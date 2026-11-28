@@ -80,6 +80,8 @@ namespace Metro.App {
         Material railGuideBadMaterial;
         Material railArrowOkMaterial;
         Material railArrowBadMaterial;
+        Material escalatorArrowOkMaterial;
+        Material escalatorArrowBadMaterial;
         Material railEdgeOkMaterial;
         Material railEdgeBadMaterial;
         Material signOkFaceTemplate;
@@ -1344,6 +1346,7 @@ namespace Metro.App {
             var world = CurrentWorld();
             if (world == null || module == null) return;
             if (TrySelectionBounds(world, module, out var bounds)) BuildLineBox(bounds, SelectionMaterial(), selectedOwned);
+            BuildDirectionArrowOverlay(module, selectedOwned);
             BuildSurfaceOverlay(module.Id, selectedOwned, FillMaterial(false));
             if (hoveredId == selectedId) ClearLayer(hoverOwned);
         }
@@ -1357,7 +1360,20 @@ namespace Metro.App {
             if (id == hoveredId) return;
             ClearHover();
             hoveredId = id;
-            if (id.Length > 0 && id != selectedId && id != carriedId) BuildSurfaceOverlay(id, hoverOwned, FillMaterial(true));
+            if (id.Length > 0 && id != selectedId && id != carriedId) {
+                BuildDirectionArrowOverlay(module, hoverOwned);
+                BuildSurfaceOverlay(id, hoverOwned, FillMaterial(true));
+            }
+        }
+
+        void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into) {
+            if (module == null || into == null) return;
+            if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
+                !string.Equals(module.Type, "walkway", StringComparison.Ordinal)) return;
+            if (!Views.VerticalModuleViews.TryBuildDirectionArrow(module, index, transform,
+                    EscalatorArrowMaterial(true), out var arrowGo, out var arrowMesh)) return;
+            overlayMeshes.Add(arrowMesh);
+            into.Add(arrowGo);
         }
 
         Material FillMaterial(bool hover) {
@@ -1484,6 +1500,8 @@ namespace Metro.App {
             ApplyClip(railGuideBadMaterial, visibility.SectionClipping, plane);
             ApplyClip(railArrowOkMaterial, visibility.SectionClipping, plane);
             ApplyClip(railArrowBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(escalatorArrowOkMaterial, visibility.SectionClipping, plane);
+            ApplyClip(escalatorArrowBadMaterial, visibility.SectionClipping, plane);
             ApplyClip(railEdgeOkMaterial, visibility.SectionClipping, plane);
             ApplyClip(railEdgeBadMaterial, visibility.SectionClipping, plane);
             for (int i = 0; i < previewSigns.Count; i++) {
@@ -1499,17 +1517,28 @@ namespace Metro.App {
         }
         void RefreshSurfaceLinks() {
             bool selectedVisible = false;
+            bool hoveredVisible = false;
             foreach (var link in surfaceLinks) {
                 if (!link.Overlay) continue;
                 bool visible = link.Source && link.Source.enabled && link.Source.gameObject.activeInHierarchy;
                 link.Overlay.SetActive(visible);
                 if (visible && link.Id == selectedId) selectedVisible = true;
+                if (visible && link.Id == hoveredId) hoveredVisible = true;
                 if (!visible) continue;
                 var source = link.Source.transform;
                 link.Overlay.transform.SetPositionAndRotation(source.position, source.rotation);
                 link.Overlay.transform.localScale = source.lossyScale;
             }
-            foreach (var go in selectedOwned) if (go != null && go.name == "selection box") go.SetActive(selectedVisible);
+            foreach (var go in selectedOwned) {
+                if (go != null && (go.name == "selection box" || go.name == "preview-direction-arrow")) {
+                    go.SetActive(selectedVisible);
+                }
+            }
+            foreach (var go in hoverOwned) {
+                if (go != null && go.name == "preview-direction-arrow") {
+                    go.SetActive(hoveredVisible);
+                }
+            }
         }
 
         /// <summary>
@@ -1619,6 +1648,8 @@ namespace Metro.App {
             if (railGuideBadMaterial != null) Destroy(railGuideBadMaterial);
             if (railArrowOkMaterial != null) Destroy(railArrowOkMaterial);
             if (railArrowBadMaterial != null) Destroy(railArrowBadMaterial);
+            if (escalatorArrowOkMaterial != null) Destroy(escalatorArrowOkMaterial);
+            if (escalatorArrowBadMaterial != null) Destroy(escalatorArrowBadMaterial);
             if (railEdgeOkMaterial != null) Destroy(railEdgeOkMaterial);
             if (railEdgeBadMaterial != null) Destroy(railEdgeBadMaterial);
             if (signOkFaceTemplate != null) Destroy(signOkFaceTemplate);
@@ -1737,7 +1768,7 @@ namespace Metro.App {
                 string.Equals(draft.Type, "walkway", StringComparison.Ordinal) ||
                 string.Equals(draft.Type, "lift", StringComparison.Ordinal)) {
                 if (Views.VerticalModuleViews.TryBuildPreview(record, index, world?.Catalogue, transform, material,
-                        out var vertGo, out var vertMeshes)) {
+                        out var vertGo, out var vertMeshes, EscalatorArrowMaterial(ok))) {
                     TrackOwnedMeshes(vertMeshes, target);
                     target.Add(vertGo);
                     return true;
@@ -2245,6 +2276,24 @@ namespace Metro.App {
             var material = CreateUnlitTransparent(ok ? "edit platform arrow" : "edit platform arrow bad", colour);
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
             if (ok) railArrowOkMaterial = material; else railArrowBadMaterial = material;
+            return material;
+        }
+
+        /// <summary>
+        /// Bright unlit travel-direction arrow material for escalator and walkway placement ghosts
+        /// (matching <c>EscalatorModel.ts</c>'s <c>mats.ledGreen</c> <c>#48e08a</c>, switching to
+        /// refusal red when blocked). Single-sided front faces avoid internal overdraw on the 3D arrow.
+        /// </summary>
+        Material EscalatorArrowMaterial(bool ok) {
+            if (ok && escalatorArrowOkMaterial != null) return escalatorArrowOkMaterial;
+            if (!ok && escalatorArrowBadMaterial != null) return escalatorArrowBadMaterial;
+            var colour = ok
+                ? new Color(0x48 / 255f, 0xe0 / 255f, 0x8a / 255f, 0.90f)
+                : new Color(1f, 0x4b / 255f, 0x42 / 255f, 0.90f);
+            var material = CreateUnlitTransparent(ok ? "edit escalator arrow" : "edit escalator arrow bad", colour);
+            if (material.HasProperty("_Cull")) material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
+            if (ok) escalatorArrowOkMaterial = material; else escalatorArrowBadMaterial = material;
             return material;
         }
 

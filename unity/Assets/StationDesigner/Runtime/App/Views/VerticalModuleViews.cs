@@ -705,7 +705,8 @@ namespace Metro.App.Views {
         /// </summary>
         public static bool TryBuildPreview(
             StationModuleRecord record, StationIndex index, RuntimeCatalogue catalogue,
-            Transform parent, Material ghostMaterial, out GameObject root, out List<Mesh> meshes) {
+            Transform parent, Material ghostMaterial, out GameObject root, out List<Mesh> meshes,
+            Material arrowMaterial = null) {
             root = null;
             meshes = null;
             if (record?.Facts == null || parent == null || ghostMaterial == null) return false;
@@ -749,22 +750,147 @@ namespace Metro.App.Views {
             if (TryFlattenPreviewMesh(root, type, ghostMaterial, out var combined)) {
                 for (int i = 0; i < view.Meshes.Count; i++) DestroyObject(view.Meshes[i]);
                 view.Meshes.Clear();
-                meshes = new List<Mesh>(1) { combined };
-                return true;
+                meshes = new List<Mesh>(2) { combined };
+            } else {
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+                    if (r == null) continue;
+                    r.forceMeshLod = 0;
+                    int count = Mathf.Max(1, r.sharedMaterials.Length);
+                    var mats = new Material[count];
+                    for (int i = 0; i < count; i++) mats[i] = ghostMaterial;
+                    r.sharedMaterials = mats;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
+                meshes = new List<Mesh>(view.Meshes.Count + 1);
+                meshes.AddRange(view.Meshes);
+                view.Meshes.Clear();
             }
-            foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
-                if (r == null) continue;
-                r.forceMeshLod = 0;
-                int count = Mathf.Max(1, r.sharedMaterials.Length);
-                var mats = new Material[count];
-                for (int i = 0; i < count; i++) mats[i] = ghostMaterial;
-                r.sharedMaterials = mats;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
+            if ((type == "escalator" || type == "walkway") && view.Band != null) {
+                var arrowMesh = BuildBandPreviewArrow(view.Band, root.transform, arrowMaterial ?? ghostMaterial);
+                if (arrowMesh != null) meshes.Add(arrowMesh);
             }
-            meshes = new List<Mesh>(view.Meshes);
-            view.Meshes.Clear();
             return true;
+        }
+
+        /// <summary>
+        /// Build a standalone floating travel-direction arrow for a placed <c>escalator</c> or
+        /// <c>walkway</c> (hover/selection overlay), using the exact same run geometry and
+        /// exit-landing lift as <see cref="TryBuildPreview"/>.
+        /// </summary>
+        public static bool TryBuildDirectionArrow(
+            StationModuleRecord record, StationIndex index, Transform parent, Material material,
+            out GameObject arrowGo, out Mesh arrowMesh) {
+            arrowGo = null;
+            arrowMesh = null;
+            if (record?.Facts == null || parent == null || material == null) return false;
+            var type = record.Type;
+            if (type != "escalator" && type != "walkway") return false;
+            var facts = record.Facts;
+            if (!facts.From.HasValue && !facts.To.HasValue) return false;
+            var from = facts.From.HasValue
+                ? new Vector3Int(facts.From.X, facts.From.Y, facts.From.Z)
+                : new Vector3Int(facts.X, facts.Y, facts.Z);
+            var to = new Vector3Int(facts.To.X, facts.To.Y, facts.To.Z);
+            bool escalator = type == "escalator";
+            float inclineDegrees = escalator ? (float)facts.Config.Number("incline", 30) : 0f;
+            float widthBlocks = (float)facts.Config.Number("width", 1);
+            List<ModuleFacts> neighbours = null;
+            if (index?.Document?.Modules != null) {
+                var mods = index.Document.Modules;
+                for (int i = 0; i < mods.Count; i++) {
+                    var m = mods[i];
+                    if (m != null && m.Type == "exit") {
+                        neighbours ??= new List<ModuleFacts>(8);
+                        neighbours.Add(m.Facts);
+                    }
+                }
+            }
+            var band = BandGeometry(from, to, inclineDegrees, widthBlocks, escalator, neighbours);
+            if (band == null) return false;
+            arrowMesh = BuildBandPreviewArrowMesh(band);
+            if (arrowMesh == null) return false;
+            arrowGo = new GameObject("preview-direction-arrow");
+            arrowGo.transform.SetParent(parent, false);
+            arrowGo.transform.localPosition = StationCoordinates.Point(band.Lower);
+            arrowGo.transform.localRotation = Quaternion.identity;
+            arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
+            var renderer = arrowGo.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.forceMeshLod = 0;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return true;
+        }
+
+        /// <summary>
+        /// Placement ghost only (<c>EscalatorModel.ts</c> lines 408-418): a bright arrow floating
+        /// 0.5 m above the handrail along <c>band.A → band.B</c> showing the travel direction
+        /// (up an ascending escalator, down a descending escalator, and along a moving walkway).
+        /// </summary>
+        static Mesh BuildBandPreviewArrow(BandRig band, Transform parent, Material material) {
+            if (band == null || parent == null || material == null) return null;
+            var mesh = BuildBandPreviewArrowMesh(band);
+            if (mesh == null) return null;
+            var go = NewMeshObject("preview-direction-arrow", parent, mesh, material);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            if (go.TryGetComponent<MeshRenderer>(out var renderer)) {
+                renderer.forceMeshLod = 0;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+            return mesh;
+        }
+
+        static Mesh BuildBandPreviewArrowMesh(BandRig band) {
+            if (band == null || band.Length < 1e-4f) return null;
+            var delta = band.B - band.A;
+            float len = delta.magnitude;
+            if (len < 1e-4f) return null;
+            var t = delta / len;
+            var docUp = new Vector3(0f, 0f, 1f);
+            var side = Vector3.Cross(docUp, t);
+            if (side.sqrMagnitude < 1e-8f) return null;
+            side.Normalize();
+            var normal = Vector3.Cross(t, side).normalized;
+            var arrowRot = RotationFromBasis(t, side, normal);
+
+            // `EscalatorModel.ts`: arrowZ = rise (1.0) + 0.5, shaft (0.18 × 0.10) starting at
+            // 0.08 * len, and a 4-sided pyramid head (radius 0.28, height 0.55) centred at
+            // 0.62 * len. Extending the shaft to meet the cone base keeps long runs gap-free.
+            const float arrowZ = 1.5f;
+            const float headRadius = 0.28f;
+            const float headLength = 0.55f;
+            float headCenter = len * 0.62f;
+            float headBase = headCenter - headLength * 0.5f;
+            float headTip = headCenter + headLength * 0.5f;
+            float shaftStart = len * 0.08f;
+            float shaftEnd = Mathf.Max(len * 0.58f, headBase);
+            float shaftLen = Mathf.Max(0.1f, shaftEnd - shaftStart);
+            float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+
+            var part = new PartMesh(band.Lower);
+            var origin = band.A + normal * arrowZ;
+            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.18f, 0.10f), arrowRot);
+
+            var baseCenter = origin + t * headBase;
+            var tip = origin + t * headTip;
+            var c0 = baseCenter + normal * headRadius;
+            var c1 = baseCenter - side * headRadius;
+            var c2 = baseCenter - normal * headRadius;
+            var c3 = baseCenter + side * headRadius;
+            Vector3[] ring = { c0, c1, c2, c3 };
+            for (int i = 0; i < 4; i++) {
+                var a = ring[i];
+                var b = ring[(i + 1) & 3];
+                var mid = (a + b) * 0.5f;
+                var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                part.TriDoc(a, b, tip, outward);
+            }
+            part.QuadDoc(c0, c3, c2, c1, -t);
+
+            return part.BuildMesh("preview-direction-arrow");
         }
 
         static int PreviewPartOrder(Transform node) {
@@ -3360,7 +3486,7 @@ namespace Metro.App.Views {
                 }
             }
 
-            public Mesh Build(Transform parent, Material material, string name) {
+            public Mesh BuildMesh(string name) {
                 var mesh = new Mesh { name = name };
                 if (vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(vertices);
@@ -3368,6 +3494,11 @@ namespace Metro.App.Views {
                 if (uvs.Count == vertices.Count) mesh.SetUVs(0, uvs);
                 mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
+                return mesh;
+            }
+
+            public Mesh Build(Transform parent, Material material, string name) {
+                var mesh = BuildMesh(name);
                 var go = NewMeshObject(name, parent, mesh, material);
                 go.transform.localPosition = Vector3.zero;
                 go.transform.localRotation = Quaternion.identity;

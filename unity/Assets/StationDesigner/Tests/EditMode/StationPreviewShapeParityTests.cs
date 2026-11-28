@@ -656,5 +656,191 @@ namespace Metro.EditModeTests {
             preview.ClearAll();
             Assert.AreEqual(0, MeasurePreview(preview).MeshCount);
         }
+
+        [Test]
+        public void EscalatorAndWalkwayPreviewsIncludeDirectionArrowMatchingTravelDirection() {
+            LoadStation(FloorStationJson(minX: -6, maxX: 40, minY: -6, maxY: 16, floorZ: 0), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            (GameObject Arrow, MeshRenderer Renderer, Vector3[] WorldVerts, Bounds WorldBounds) FindArrow() {
+                var arrows = preview.GetComponentsInChildren<MeshFilter>(false)
+                    .Where(f => f != null && f.gameObject.name == "preview-direction-arrow")
+                    .ToList();
+                Assert.AreEqual(1, arrows.Count, "Expected exactly one preview-direction-arrow child");
+                var filter = arrows[0];
+                var renderer = filter.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(renderer, "preview-direction-arrow must have a MeshRenderer");
+                Assert.IsTrue(renderer.enabled, "preview-direction-arrow must be enabled");
+                var mesh = filter.sharedMesh;
+                Assert.IsNotNull(mesh);
+                Assert.AreEqual(18, mesh.triangles.Length / 3,
+                    "Preview arrow must contain 12-tri shaft + 6-tri 4-sided pyramid head");
+                var mtx = filter.transform.localToWorldMatrix;
+                var verts = mesh.vertices.Select(v => mtx.MultiplyPoint3x4(v)).ToArray();
+                var bounds = new Bounds(verts[0], Vector3.zero);
+                for (int i = 1; i < verts.Length; i++) bounds.Encapsulate(verts[i]);
+                return (filter.gameObject, renderer, verts, bounds);
+            }
+
+            void AssertPointsAlong(Vector3[] worldVerts, Vector3 expectedTravelWorld, string label) {
+                var dir = expectedTravelWorld.normalized;
+                float minProj = float.MaxValue;
+                float maxProj = float.MinValue;
+                for (int i = 0; i < worldVerts.Length; i++) {
+                    float p = Vector3.Dot(worldVerts[i], dir);
+                    if (p < minProj) minProj = p;
+                    if (p > maxProj) maxProj = p;
+                }
+                // Count vertices near the forward apex vs near the tail end: the sharp pyramid apex
+                // has 4 coincident tip vertices at maxProj (with zero radial spread), while the wide
+                // cone base sits 0.55 m behind the apex.
+                var tipVerts = worldVerts.Where(v => Vector3.Dot(v, dir) >= maxProj - 0.01f).ToArray();
+                Assert.GreaterOrEqual(tipVerts.Length, 1, label + ": apex vertex must exist");
+                var tipCenter = Vector3.zero;
+                foreach (var v in tipVerts) tipCenter += v;
+                tipCenter /= tipVerts.Length;
+                float maxTipSpread = tipVerts.Max(v => Vector3.Distance(v, tipCenter));
+                Assert.Less(maxTipSpread, 0.01f, label + ": forward extreme along travel direction must be a pointed apex");
+
+                // Tail end is a flat 0.18 x 0.10 shaft cap (spread > 0.08 m).
+                var tailVerts = worldVerts.Where(v => Vector3.Dot(v, dir) <= minProj + 0.01f).ToArray();
+                var tailCenter = Vector3.zero;
+                foreach (var v in tailVerts) tailCenter += v;
+                tailCenter /= tailVerts.Length;
+                float maxTailSpread = tailVerts.Max(v => Vector3.Distance(v, tailCenter));
+                Assert.Greater(maxTailSpread, 0.08f, label + ": rear extreme must be the shaft tail");
+            }
+
+            // 1. Canonical narrow UP escalator (Escalator.prefab path): arrow points up +X/+Y(elev).
+            var upEsc = new StationEditDraft {
+                Id = "g-esc-up", Type = "escalator", X = 2, Y = 4, Z = 0,
+                From = new StationPoint(2, 4, 0), To = new StationPoint(11, 4, 5),
+            };
+            upEsc.Set(30, "incline");
+            upEsc.Set("dir", "up");
+            upEsc.Set(1, "width");
+            preview.Show(new StationPlacementPlan { Candidate = upEsc, Reason = "" });
+            var upArrow = FindArrow();
+            Assert.AreEqual("edit escalator arrow", upArrow.Renderer.sharedMaterial.name);
+            AssertPointsAlong(upArrow.WorldVerts, StationCoordinates.Point(new Vector3(9f, 0f, 5f)), "narrow UP escalator");
+
+            // 2. Canonical narrow DOWN escalator (Escalator.prefab path): arrow flips to point down -X/-Y(elev).
+            var downEsc = new StationEditDraft {
+                Id = "g-esc-down", Type = "escalator", X = 2, Y = 4, Z = 0,
+                From = new StationPoint(11, 4, 5), To = new StationPoint(2, 4, 0),
+            };
+            downEsc.Set(30, "incline");
+            downEsc.Set("dir", "down");
+            downEsc.Set(1, "width");
+            preview.Show(new StationPlacementPlan { Candidate = downEsc, Reason = "" });
+            var downArrow = FindArrow();
+            Assert.AreEqual("edit escalator arrow", downArrow.Renderer.sharedMaterial.name);
+            AssertPointsAlong(downArrow.WorldVerts, StationCoordinates.Point(new Vector3(-9f, 0f, -5f)), "narrow DOWN escalator");
+
+            // 3. Blocked escalator switches arrow material to refusal red while keeping direction.
+            preview.Show(new StationPlacementPlan { Candidate = downEsc, Reason = "occupied" });
+            var badArrow = FindArrow();
+            Assert.AreEqual("edit escalator arrow bad", badArrow.Renderer.sharedMaterial.name);
+            AssertPointsAlong(badArrow.WorldVerts, StationCoordinates.Point(new Vector3(-9f, 0f, -5f)), "blocked DOWN escalator");
+
+            // 4. Wide 2-lane procedural escalator (BuildBandDimensioned path).
+            var wideEsc = new StationEditDraft {
+                Id = "g-esc-wide", Type = "escalator", X = 2, Y = 8, Z = 0,
+                From = new StationPoint(2, 8, 0), To = new StationPoint(11, 8, 5),
+            };
+            wideEsc.Set(30, "incline");
+            wideEsc.Set("dir", "up");
+            wideEsc.Set(2, "width");
+            preview.Show(new StationPlacementPlan { Candidate = wideEsc, Reason = "" });
+            var wideArrow = FindArrow();
+            AssertPointsAlong(wideArrow.WorldVerts, StationCoordinates.Point(new Vector3(9f, 0f, 5f)), "wide UP escalator");
+
+            // 5. Level moving walkway (forward and reversed): arrow floats 1.5 m above floor (world y = 2.5).
+            var walkUp = new StationEditDraft {
+                Id = "g-walk-up", Type = "walkway", X = 2, Y = 12, Z = 0,
+                From = new StationPoint(2, 12, 0), To = new StationPoint(32, 12, 0),
+            };
+            walkUp.Set("dir", "up");
+            walkUp.Set(1, "width");
+            preview.Show(new StationPlacementPlan { Candidate = walkUp, Reason = "" });
+            var walkUpArrow = FindArrow();
+            Assert.AreEqual(2.5f, walkUpArrow.WorldBounds.center.y, 0.05f, "Walkway preview arrow floats 1.5 m above floor top");
+            AssertPointsAlong(walkUpArrow.WorldVerts, StationCoordinates.Point(new Vector3(30f, 0f, 0f)), "forward walkway");
+
+            var walkDown = new StationEditDraft {
+                Id = "g-walk-down", Type = "walkway", X = 2, Y = 12, Z = 0,
+                From = new StationPoint(32, 12, 0), To = new StationPoint(2, 12, 0),
+            };
+            walkDown.Set("dir", "down");
+            walkDown.Set(1, "width");
+            preview.Show(new StationPlacementPlan { Candidate = walkDown, Reason = "" });
+            var walkDownArrow = FindArrow();
+            AssertPointsAlong(walkDownArrow.WorldVerts, StationCoordinates.Point(new Vector3(-30f, 0f, 0f)), "reversed walkway");
+
+            preview.ClearAll();
+            Assert.AreEqual(0, MeasurePreview(preview).MeshCount);
+
+            // 6. Hovering and selecting placed escalators/walkways also display the direction arrow
+            //    and clean up cleanly on ClearHover / ClearSelection.
+            var placedModules = new JArray {
+                new JObject {
+                    ["id"] = "placed-esc-up", ["type"] = "escalator", ["x"] = 2, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 2, ["y"] = 4, ["z"] = 0 },
+                    ["to"] = new JObject { ["x"] = 11, ["y"] = 4, ["z"] = 5 },
+                    ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "up", ["width"] = 1 },
+                },
+                new JObject {
+                    ["id"] = "placed-esc-down", ["type"] = "escalator", ["x"] = 2, ["y"] = 8, ["z"] = 0, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 11, ["y"] = 8, ["z"] = 5 },
+                    ["to"] = new JObject { ["x"] = 2, ["y"] = 8, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "down", ["width"] = 2 },
+                },
+                new JObject {
+                    ["id"] = "placed-walk-down", ["type"] = "walkway", ["x"] = 2, ["y"] = 12, ["z"] = 0, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 32, ["y"] = 12, ["z"] = 0 },
+                    ["to"] = new JObject { ["x"] = 2, ["y"] = 12, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["dir"] = "down", ["width"] = 1 },
+                },
+            };
+            LoadStation(FloorStationJson(minX: -6, maxX: 40, minY: -6, maxY: 16, floorZ: 0, modules: placedModules), activeLevel: 0);
+            preview = StationEditHost.Ensure().Preview;
+            Assert.IsTrue(host.Index.TryGetModule("placed-esc-up", out var placedUp));
+            Assert.IsTrue(host.Index.TryGetModule("placed-esc-down", out var placedDown));
+            Assert.IsTrue(host.Index.TryGetModule("placed-walk-down", out var placedWalk));
+
+            preview.Hover(placedUp);
+            var hoverUpArrow = FindArrow();
+            Assert.AreEqual("edit escalator arrow", hoverUpArrow.Renderer.sharedMaterial.name);
+            AssertPointsAlong(hoverUpArrow.WorldVerts, StationCoordinates.Point(new Vector3(9f, 0f, 5f)), "hover placed UP escalator");
+
+            preview.Hover(placedDown);
+            var hoverDownArrow = FindArrow();
+            AssertPointsAlong(hoverDownArrow.WorldVerts, StationCoordinates.Point(new Vector3(-9f, 0f, -5f)), "hover placed DOWN escalator");
+
+            preview.Hover(placedWalk);
+            var hoverWalkArrow = FindArrow();
+            AssertPointsAlong(hoverWalkArrow.WorldVerts, StationCoordinates.Point(new Vector3(-30f, 0f, 0f)), "hover placed reversed walkway");
+
+            preview.ClearHover();
+            Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "ClearHover must remove the hover direction arrow");
+
+            // Selecting keeps the direction arrow visible and avoids duplicating it if hovered again.
+            preview.Select(placedDown);
+            var selectDownArrow = FindArrow();
+            AssertPointsAlong(selectDownArrow.WorldVerts, StationCoordinates.Point(new Vector3(-9f, 0f, -5f)), "selected placed DOWN escalator");
+
+            preview.Hover(placedDown);
+            Assert.AreEqual(1, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "Hovering an already-selected escalator must not duplicate the direction arrow");
+
+            preview.ClearSelection();
+            preview.ClearHover();
+            Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "ClearSelection must remove the selection direction arrow");
+        }
     }
 }

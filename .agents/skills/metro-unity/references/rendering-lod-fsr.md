@@ -205,9 +205,16 @@ and per-model triangle counts, see
     (`TryFlattenPreviewMesh`, `PreviewPartOrder`) flattens multi-part vertical
     ghosts (especially lifts) into one combined `UInt32` mesh in deterministic
     interior-to-exterior order to eliminate URP equal-bounds transparent sort
-    ties; every delete path shares one translucent red surface overlay
-    (`edit remove fill`) + padded red wireframe (`edit cell blocker`) with no
-    stray floor cursor square (`StationFenceAndDragPlacementTests`,
+    ties; `escalator` and `walkway` placement previews (`BuildBandPreviewArrow`),
+    placed hover overlays (`Hover`), and selection overlays (`Select` via
+    `VerticalModuleViews.TryBuildDirectionArrow`) attach a bright unlit
+    single-sided floating travel-direction arrow (`preview-direction-arrow`,
+    `EscalatorArrowMaterial`: `#48e08a` green when valid, bright red when
+    blocked, `renderQueue = Transparent + 2`, synced with storey visibility in
+    `RefreshSurfaceLinks`) 0.5 m above the handrail along `from → to`; every
+    delete path shares one translucent red surface overlay (`edit remove fill`)
+    + padded red wireframe (`edit cell blocker`) with no stray floor cursor
+    square (`StationFenceAndDragPlacementTests`,
     `StationPreviewShapeParityTests`, `StationDeletePreviewParityTests`).
 
 ## 3. Unified visibility, cutaway shaders & section dragging
