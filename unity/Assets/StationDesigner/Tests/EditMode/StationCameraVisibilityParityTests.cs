@@ -621,6 +621,103 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void GridRendererMatchesWebGroundWindowExtentAcrossEmptyCellOnlyModuleAndZooStations() {
+            // 1. Empty new station (0 cells, 0 modules): web groundWindow is [-16, 16]^2 -> meshed [-16, 17]^2
+            // -> GridSystem lattice [-25, 25]^2 (51 columns + 51 rows = 102 lines), extending past the grey slab.
+            var emptyDoc = ParseDocument("{\"v\":1,\"levelBase\":0,\"storeyHeight\":5,\"cells\":[],\"modules\":[]}", "grid-empty");
+            var emptyIdx = new StationIndex(emptyDoc);
+            var emptyFast = StationGridRenderer.DocumentBounds(emptyDoc, emptyIdx);
+            var emptyScan = StationGridRenderer.DocumentBounds(emptyDoc);
+            Assert.AreEqual(emptyScan, emptyFast, "O(1) index bounds and document-scan bounds agree on empty station");
+            Assert.AreEqual(-16f, emptyFast.min.x, 1e-4f);
+            Assert.AreEqual(17f, emptyFast.max.x, 1e-4f);
+            Assert.AreEqual(-16f, emptyFast.min.y, 1e-4f);
+            Assert.AreEqual(17f, emptyFast.max.y, 1e-4f);
+            StationGridRenderer.QuantizeGridExtent(emptyFast, out int ex0, out int ex1, out int ey0, out int ey1);
+            Assert.AreEqual((-25, 25, -25, 25), (ex0, ex1, ey0, ey1), "Empty station lattice covers [-25, 25]^2");
+
+            var rootGo = Track(new GameObject("GridParityRoot"));
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            var gridRenderer = new StationGridRenderer();
+            using (var world = new StationWorldView(
+                rootGo.transform,
+                "GridParityWorld",
+                new IStationViewRenderer[] { gridRenderer },
+                new StationViewAssets { Shader = shader })) {
+                world.Build(emptyDoc, emptyIdx);
+                Assert.AreEqual(102, gridRenderer.Lines, "[-25, 25]^2 produces 51 + 51 = 102 grid lines");
+                Assert.AreEqual(-25f, gridRenderer.Mesh.bounds.min.x, 1e-4f);
+                Assert.AreEqual(25f, gridRenderer.Mesh.bounds.max.x, 1e-4f);
+                Assert.AreEqual(-25f, gridRenderer.Mesh.bounds.min.z, 1e-4f);
+                Assert.AreEqual(25f, gridRenderer.Mesh.bounds.max.z, 1e-4f);
+            }
+            gridRenderer.Release();
+
+            // 2. Cells-only station (0 modules, levelBase 0): must NOT collapse to [-5, 5]^2.
+            var cellsOnlyDoc = ParseDocument(
+                "{\"v\":1,\"levelBase\":0,\"storeyHeight\":5,\"cells\":[{\"x\":0,\"y\":0,\"z\":0},{\"x\":20,\"y\":10,\"z\":0}],\"modules\":[]}",
+                "grid-cells-only");
+            var cellsOnlyIdx = new StationIndex(cellsOnlyDoc);
+            var cellsOnlyBounds = StationGridRenderer.DocumentBounds(cellsOnlyDoc, cellsOnlyIdx);
+            Assert.AreEqual(StationGridRenderer.DocumentBounds(cellsOnlyDoc), cellsOnlyBounds);
+            StationGridRenderer.QuantizeGridExtent(cellsOnlyBounds, out int cx0, out int cx1, out int cy0, out int cy1);
+            // Content [0, 20] x [0, 10] -> groundWindow [-16, 36] x [-16, 26] -> mesh [-16, 37] x [-16, 27] -> [-25, 45] x [-25, 35].
+            Assert.AreEqual((-25, 45, -25, 35), (cx0, cx1, cy0, cy1));
+
+            // 3. Modules (road + rotated track + stair from/to) & painted-ground cells (unpadded) + incremental index parity.
+            var mixedDoc = ParseDocument(
+                "{\"v\":1,\"levelBase\":0,\"storeyHeight\":5," +
+                "\"cells\":[{\"x\":0,\"y\":0,\"z\":0},{\"x\":40,\"y\":0,\"z\":0,\"fill\":\"solid\",\"tags\":[\"painted-ground\"]}]," +
+                "\"modules\":[" +
+                "{\"id\":\"r1\",\"type\":\"road\",\"x\":0,\"y\":0,\"z\":0,\"rot\":0,\"w\":12,\"d\":4}," +
+                "{\"id\":\"t1\",\"type\":\"track\",\"x\":0,\"y\":0,\"z\":-5,\"rot\":1,\"w\":10,\"d\":4}" +
+                "]}",
+                "grid-mixed");
+            var mixedIdx = new StationIndex(mixedDoc);
+            // Content: cell (0,0), road (0,0)-(11,3), track rot=1 (0,0)-(-3,9) -> content [-3, 11] x [0, 9]
+            // Padded +/-16: [-19, 27] x [-16, 25]; union painted-ground (40,0) -> [-19, 40] x [-16, 25] -> mesh [-19, 41] x [-16, 26].
+            var mixedFast = StationGridRenderer.DocumentBounds(mixedDoc, mixedIdx);
+            var mixedScan = StationGridRenderer.DocumentBounds(mixedDoc);
+            Assert.AreEqual(mixedScan, mixedFast, "Mixed modules + painted-ground O(1) bounds match scan");
+            Assert.AreEqual(-19f, mixedFast.min.x, 1e-4f);
+            Assert.AreEqual(41f, mixedFast.max.x, 1e-4f);
+            Assert.AreEqual(-16f, mixedFast.min.y, 1e-4f);
+            Assert.AreEqual(26f, mixedFast.max.y, 1e-4f);
+
+            // Incremental delta removing painted-ground cell and replacing track shrinks bounds identically to fresh index.
+            var shrunkDoc = ParseDocument(
+                "{\"v\":1,\"levelBase\":0,\"storeyHeight\":5," +
+                "\"cells\":[{\"x\":0,\"y\":0,\"z\":0}]," +
+                "\"modules\":[{\"id\":\"r1\",\"type\":\"road\",\"x\":0,\"y\":0,\"z\":0,\"rot\":0,\"w\":12,\"d\":4}]}",
+                "grid-mixed-shrunk");
+            var shrunkDelta = new StationIndexDelta();
+            shrunkDelta.RemovedCells.Add(new StationCellKey(40, 0, 0));
+            shrunkDelta.RemovedModules.Add("t1");
+            Assert.IsTrue(StationIndex.TryCreateIncremental(mixedIdx, shrunkDoc, shrunkDelta, out var incIdx, out var rej),
+                rej?.Reason);
+            Assert.AreEqual(
+                StationGridRenderer.DocumentBounds(shrunkDoc, new StationIndex(shrunkDoc)),
+                StationGridRenderer.DocumentBounds(shrunkDoc, incIdx),
+                "Incremental StationIndex preserves exact padded ground window");
+
+            // 4. Bundled Zoo save: web groundWindow is [-14, 148] x [-31, 55] -> mesh [-14, 149] x [-31, 56]
+            // -> GridSystem lattice [-20, 155] x [-40, 65].
+            string zooPath = System.IO.Path.GetFullPath("Assets/StationDesigner/Demos/zoo.metro.json");
+            if (System.IO.File.Exists(zooPath)) {
+                var zoo = StationDocumentReader.ReadFile(zooPath);
+                var zooFast = StationGridRenderer.DocumentBounds(zoo.Document, zoo.Index);
+                var zooScan = StationGridRenderer.DocumentBounds(zoo.Document);
+                Assert.AreEqual(zooScan, zooFast, "Zoo O(1) index bounds match document scan");
+                Assert.AreEqual(-14f, zooFast.min.x, 1e-4f);
+                Assert.AreEqual(149f, zooFast.max.x, 1e-4f);
+                Assert.AreEqual(-31f, zooFast.min.y, 1e-4f);
+                Assert.AreEqual(56f, zooFast.max.y, 1e-4f);
+                StationGridRenderer.QuantizeGridExtent(zooFast, out int zx0, out int zx1, out int zy0, out int zy1);
+                Assert.AreEqual((-20, 155, -40, 65), (zx0, zx1, zy0, zy1), "Zoo grid extent matches Web GridSystem");
+            }
+        }
+
+        [Test]
         public void CellMesherRoutesPaintedGroundEmptyVirtualGroundAndHangingPlatesCorrectly() {
             // 1. PaintedGround at GroundZ with VirtualGround=true emits only in Ground role (not Cell).
             var paintedInput = new StationCellMeshInput {

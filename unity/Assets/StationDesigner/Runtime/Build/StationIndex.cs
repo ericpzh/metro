@@ -189,6 +189,7 @@ namespace Metro.Build {
         readonly Dictionary<string, HashSet<string>> reverseReferences;
         readonly HashSet<(int X, int Y)> unsupportedBridgePillarColumns;
         readonly SortedAxisCounter axisX, axisY, axisZ, groundX, groundY;
+        readonly SortedAxisCounter contentGroundX, contentGroundY, paintedGroundX, paintedGroundY;
         readonly List<StationDiagnostic> baseDiagnostics;
         readonly List<StationDiagnostic> diagnostics;
         readonly StationBounds bounds;
@@ -210,6 +211,10 @@ namespace Metro.Build {
             var zAcc = new Dictionary<int, int>();
             var gxAcc = new Dictionary<int, int>();
             var gyAcc = new Dictionary<int, int>();
+            var cgxAcc = new Dictionary<int, int>();
+            var cgyAcc = new Dictionary<int, int>();
+            var pgxAcc = new Dictionary<int, int>();
+            var pgyAcc = new Dictionary<int, int>();
 
             var cellPages = document.CellPages;
             int indexedCells = 0;
@@ -222,6 +227,13 @@ namespace Metro.Build {
                     AddCount(zAcc, cell.Z, 1);
                     AddCount(gxAcc, cell.X, 1);
                     AddCount(gyAcc, cell.Y, 1);
+                    if (IsPaintedGround(cell)) {
+                        AddCount(pgxAcc, cell.X, 1);
+                        AddCount(pgyAcc, cell.Y, 1);
+                    } else {
+                        AddCount(cgxAcc, cell.X, 1);
+                        AddCount(cgyAcc, cell.Y, 1);
+                    }
 
                     var key = cell.Key;
                     int shardIdx = CellShardOf(key);
@@ -273,6 +285,7 @@ namespace Metro.Build {
                     list.Add(module);
 
                     AccumulateModuleCoords(module, xAcc, yAcc, zAcc, gxAcc, gyAcc, 1);
+                    AccumulateContentGroundModuleCoords(module, cgxAcc, cgyAcc, 1);
                     IndexModuleReferences(reverseReferences, module, add: true);
                 }
             }
@@ -294,6 +307,10 @@ namespace Metro.Build {
             axisZ = SortedAxisCounter.Build(zAcc);
             groundX = SortedAxisCounter.Build(gxAcc);
             groundY = SortedAxisCounter.Build(gyAcc);
+            contentGroundX = SortedAxisCounter.Build(cgxAcc);
+            contentGroundY = SortedAxisCounter.Build(cgyAcc);
+            paintedGroundX = SortedAxisCounter.Build(pgxAcc);
+            paintedGroundY = SortedAxisCounter.Build(pgyAcc);
 
             bounds = ComputeBounds(axisX, axisY, axisZ);
             Levels = axisZ.IsEmpty ? EmptyLevels : axisZ.Values;
@@ -324,6 +341,10 @@ namespace Metro.Build {
             var zDelta = new Dictionary<int, int>();
             var gxDelta = new Dictionary<int, int>();
             var gyDelta = new Dictionary<int, int>();
+            var cgxDelta = new Dictionary<int, int>();
+            var cgyDelta = new Dictionary<int, int>();
+            var pgxDelta = new Dictionary<int, int>();
+            var pgyDelta = new Dictionary<int, int>();
 
             bool hasCellChanges = delta.RemovedCells.Count > 0 || delta.ChangedCells.Count > 0;
             if (!hasCellChanges) {
@@ -341,7 +362,7 @@ namespace Metro.Build {
                     var key = delta.RemovedCells[i];
                     int s = CellShardOf(key);
                     var shard = nextCellShards[s];
-                    if (shard == null || !shard.TryGetValue(key, out _)) continue;
+                    if (shard == null || !shard.TryGetValue(key, out var oldSlot)) continue;
                     if (clonedCellShards.Add(s)) {
                         StationEditTrace.AddCloned(shard.Count);
                         shard = new Dictionary<StationCellKey, CellSlot>(shard);
@@ -354,6 +375,13 @@ namespace Metro.Build {
                     AddCount(zDelta, key.Z, -1);
                     AddCount(gxDelta, key.X, -1);
                     AddCount(gyDelta, key.Y, -1);
+                    if (IsPaintedGround(oldSlot.Record)) {
+                        AddCount(pgxDelta, key.X, -1);
+                        AddCount(pgyDelta, key.Y, -1);
+                    } else {
+                        AddCount(cgxDelta, key.X, -1);
+                        AddCount(cgyDelta, key.Y, -1);
+                    }
                 }
 
                 for (int i = 0; i < delta.ChangedCells.Count; i++) {
@@ -366,7 +394,8 @@ namespace Metro.Build {
                     }
                     int s = CellShardOf(key);
                     var shard = nextCellShards[s];
-                    bool existed = shard != null && shard.ContainsKey(key);
+                    CellSlot oldSlot = default;
+                    bool existed = shard != null && shard.TryGetValue(key, out oldSlot);
                     if (shard == null) {
                         shard = new Dictionary<StationCellKey, CellSlot>(4);
                         nextCellShards[s] = shard;
@@ -384,6 +413,29 @@ namespace Metro.Build {
                         AddCount(zDelta, cell.Z, 1);
                         AddCount(gxDelta, cell.X, 1);
                         AddCount(gyDelta, cell.Y, 1);
+                        if (IsPaintedGround(cell)) {
+                            AddCount(pgxDelta, cell.X, 1);
+                            AddCount(pgyDelta, cell.Y, 1);
+                        } else {
+                            AddCount(cgxDelta, cell.X, 1);
+                            AddCount(cgyDelta, cell.Y, 1);
+                        }
+                    } else {
+                        bool wasPainted = IsPaintedGround(oldSlot.Record);
+                        bool nowPainted = IsPaintedGround(cell);
+                        if (wasPainted != nowPainted) {
+                            if (wasPainted) {
+                                AddCount(pgxDelta, cell.X, -1);
+                                AddCount(pgyDelta, cell.Y, -1);
+                                AddCount(cgxDelta, cell.X, 1);
+                                AddCount(cgyDelta, cell.Y, 1);
+                            } else {
+                                AddCount(cgxDelta, cell.X, -1);
+                                AddCount(cgyDelta, cell.Y, -1);
+                                AddCount(pgxDelta, cell.X, 1);
+                                AddCount(pgyDelta, cell.Y, 1);
+                            }
+                        }
                     }
                 }
                 cellShards = nextCellShards;
@@ -433,6 +485,7 @@ namespace Metro.Build {
                     removedSet.Add(id);
                     dirtyTypes.Add(oldSlot.Record.Type);
                     AccumulateModuleCoords(oldSlot.Record, xDelta, yDelta, zDelta, gxDelta, gyDelta, -1);
+                    AccumulateContentGroundModuleCoords(oldSlot.Record, cgxDelta, cgyDelta, -1);
                     UpdateModuleReferencesCopyOnWrite(nextRevRefs, clonedRevTargets, oldSlot.Record, add: false);
                 }
 
@@ -459,6 +512,7 @@ namespace Metro.Build {
 
                     if (existed) {
                         AccumulateModuleCoords(oldSlot.Record, xDelta, yDelta, zDelta, gxDelta, gyDelta, -1);
+                        AccumulateContentGroundModuleCoords(oldSlot.Record, cgxDelta, cgyDelta, -1);
                         UpdateModuleReferencesCopyOnWrite(nextRevRefs, clonedRevTargets, oldSlot.Record, add: false);
                         dirtyTypes.Add(oldSlot.Record.Type);
                         if (!string.Equals(oldSlot.Record.Type, module.Type, StringComparison.Ordinal) || oldSlot.PageId != pageId) {
@@ -474,6 +528,7 @@ namespace Metro.Build {
                     shard[module.Id] = new ModuleSlot(module, pageId);
                     dirtyTypes.Add(module.Type);
                     AccumulateModuleCoords(module, xDelta, yDelta, zDelta, gxDelta, gyDelta, 1);
+                    AccumulateContentGroundModuleCoords(module, cgxDelta, cgyDelta, 1);
                     UpdateModuleReferencesCopyOnWrite(nextRevRefs, clonedRevTargets, module, add: true);
                 }
 
@@ -539,6 +594,10 @@ namespace Metro.Build {
             axisZ = previous.axisZ.Apply(zDelta);
             groundX = previous.groundX.Apply(gxDelta);
             groundY = previous.groundY.Apply(gyDelta);
+            contentGroundX = previous.contentGroundX.Apply(cgxDelta);
+            contentGroundY = previous.contentGroundY.Apply(cgyDelta);
+            paintedGroundX = previous.paintedGroundX.Apply(pgxDelta);
+            paintedGroundY = previous.paintedGroundY.Apply(pgyDelta);
 
             bounds = ComputeBounds(axisX, axisY, axisZ);
             Levels = axisZ.IsEmpty ? EmptyLevels : axisZ.Values;
@@ -561,6 +620,10 @@ namespace Metro.Build {
             axisZ = template.axisZ;
             groundX = template.groundX;
             groundY = template.groundY;
+            contentGroundX = template.contentGroundX;
+            contentGroundY = template.contentGroundY;
+            paintedGroundX = template.paintedGroundX;
+            paintedGroundY = template.paintedGroundY;
             baseDiagnostics = template.baseDiagnostics;
             diagnostics = template.diagnostics;
             bounds = template.bounds;
@@ -590,6 +653,32 @@ namespace Metro.Build {
                 else dict[coord] = next;
             } else if (delta != 0) {
                 dict[coord] = delta;
+            }
+        }
+
+        static bool IsPaintedGround(StationCellRecord cell) =>
+            cell != null && cell.Z == 0 && cell.IsSolid && cell.HasTag("painted-ground");
+
+        static void AccumulateContentGroundModuleCoords(StationModuleRecord module,
+            Dictionary<int, int> cgxAcc, Dictionary<int, int> cgyAcc, int sign) {
+            AddCount(cgxAcc, module.X, sign);
+            AddCount(cgyAcc, module.Y, sign);
+            if (string.Equals(module.Type, "road", StringComparison.Ordinal)) {
+                AddCount(cgxAcc, module.X + Math.Max(1, module.Width) - 1, sign);
+                AddCount(cgyAcc, module.Y + Math.Max(1, module.Depth) - 1, sign);
+            } else if (string.Equals(module.Type, "track", StringComparison.Ordinal) &&
+                       module.Width > 0 && module.Depth > 0) {
+                StationFootprints.RotateLocal(module.Rotation, module.Width - 1, module.Depth - 1, out var dx, out var dy);
+                AddCount(cgxAcc, module.X + (int)Math.Round(dx), sign);
+                AddCount(cgyAcc, module.Y + (int)Math.Round(dy), sign);
+            }
+            if (module.From.HasValue) {
+                AddCount(cgxAcc, (int)Math.Round(module.From.Value.X), sign);
+                AddCount(cgyAcc, (int)Math.Round(module.From.Value.Y), sign);
+            }
+            if (module.To.HasValue) {
+                AddCount(cgxAcc, (int)Math.Round(module.To.Value.X), sign);
+                AddCount(cgyAcc, (int)Math.Round(module.To.Value.Y), sign);
             }
         }
 
@@ -925,6 +1014,29 @@ namespace Metro.Build {
             y0 = groundY.Min;
             x1 = groundX.Max;
             y1 = groundY.Max;
+        }
+
+        /// <summary>
+        /// Web-equivalent <c>groundWindow(cells, modules, margin)</c> plan cell rect (inclusive),
+        /// in O(1). Non-<c>painted-ground</c> cells and modules form the content rect (defaulting
+        /// to origin when empty), padded outward by <paramref name="margin"/> and unioned with
+        /// <c>painted-ground</c> cells.
+        /// </summary>
+        public void GetPaddedGroundWindow(int margin, out int x0, out int y0, out int x1, out int y1) {
+            int cx0 = contentGroundX.IsEmpty ? 0 : contentGroundX.Min;
+            int cy0 = contentGroundY.IsEmpty ? 0 : contentGroundY.Min;
+            int cx1 = contentGroundX.IsEmpty ? 0 : contentGroundX.Max;
+            int cy1 = contentGroundY.IsEmpty ? 0 : contentGroundY.Max;
+            x0 = cx0 - margin;
+            y0 = cy0 - margin;
+            x1 = cx1 + margin;
+            y1 = cy1 + margin;
+            if (!paintedGroundX.IsEmpty && !paintedGroundY.IsEmpty) {
+                if (paintedGroundX.Min < x0) x0 = paintedGroundX.Min;
+                if (paintedGroundX.Max > x1) x1 = paintedGroundX.Max;
+                if (paintedGroundY.Min < y0) y0 = paintedGroundY.Min;
+                if (paintedGroundY.Max > y1) y1 = paintedGroundY.Max;
+            }
         }
 
         public bool TryGetCellPage(StationCellKey key, out StationCellRecord cell, out int pageId) {

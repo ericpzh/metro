@@ -233,6 +233,17 @@ and per-model triangle counts, see
   (`StationCellToolTests`, `OpeningModuleViewTests`).
   `StationContactShadowRenderer` / `PassengerCrowdView` draw unpickable
   GPU-instanced contact shadows (`StationTrainAndPlatformVisualsTests`).
+- **Editing grid lattice (`StationGridRenderer`, `StationIndex.GetPaddedGroundWindow`):**
+  Matches web `GridSystem.ts` + `ChunkSystem.ts` + `sim/ground.ts` (`groundWindow(..., GROUND_MARGIN = 16)`):
+  `StationIndex` maintains O(1) incremental `SortedAxisCounter`s for content ground
+  bounds (non-`painted-ground` cells plus module anchors, `road`, rotated `track`,
+  `From`, `To`, defaulting to origin when empty) and unpadded `painted-ground` cells,
+  so `StationGridRenderer.DocumentBounds` covers `[gx0, gx1 + 1] × [gy0, gy1 + 1]`
+  and `QuantizeGridExtent` rounds outward to 5 m ± 5 m (`[-25, 25]²` on a blank
+  station, extending past the grey street slab). Translates vertically via `SetLevel`
+  at `level + 1.002 m` without rebuilding, swaps meshes incrementally via
+  `TryStageLocalDelta` only when quantized bounds change, and hides only under `HideUi`
+  (`StationCameraVisibilityParityTests`).
 - **Section-plane shaders & handle drag (`StationSectionView`, `StationSectionDrag`):**
   Per-pixel cutaway clips fragments via `_SectionPlane` / `_SectionClip` in
   `StationSectionClip.hlsl` and `StationSectionDepth.hlsl` across

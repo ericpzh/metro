@@ -24,6 +24,8 @@ namespace Metro.App.Views {
         public static readonly Color LineColour = new Color32(42, 52, 68, 204);
         /// <summary>The storey lift the source applies so the lattice never z-fights the slab.</summary>
         public const float LevelLift = 1.002f;
+        /// <summary>Street ground-window margin from the source (`sim/ground.ts`: `GROUND_MARGIN`).</summary>
+        public const int GroundMargin = 16;
 
         static StationGridRenderer current;
 
@@ -68,8 +70,7 @@ namespace Metro.App.Views {
                         filter.sharedMesh = nextMesh;
                     }
                 }
-                float z = nextBounds.min.y;
-                var nextBox = new StationBox(nextBounds.min.x, nextBounds.min.z, z, nextBounds.max.x, nextBounds.max.z, z + 1f);
+                var nextBox = new StationBox(x0, y0, nextBounds.min.z, x1, y1, nextBounds.max.z);
                 var records = world.Records;
                 for (int i = 0; i < records.Count; i++) {
                     var rec = records[i];
@@ -121,7 +122,7 @@ namespace Metro.App.Views {
             live.Root.transform.position = new Vector3(0f, y, 0f);
         }
 
-        static void QuantizeGridExtent(Bounds bounds, out int x0, out int x1, out int y0, out int y1) {
+        public static void QuantizeGridExtent(Bounds bounds, out int x0, out int x1, out int y0, out int y1) {
             x0 = Mathf.FloorToInt(bounds.min.x / 5f) * 5 - 5;
             x1 = Mathf.CeilToInt(bounds.max.x / 5f) * 5 + 5;
             y0 = Mathf.FloorToInt(bounds.min.y / 5f) * 5 - 5;
@@ -143,7 +144,7 @@ namespace Metro.App.Views {
             root.transform.SetParent(context.RoleRoot(RoleName), false);
             root.transform.position = Vector3.zero;
 
-            var mesh = BuildMesh(bounds, out int lines);
+            var mesh = BuildMesh(x0, x1, y0, y1, out int lines);
             if (mesh == null || lines == 0) {
                 context.ReportUnresolved("grid-empty", "renderer", RoleName, "The station has no bounds to draw a lattice over.");
                 Destroy(root);
@@ -163,9 +164,8 @@ namespace Metro.App.Views {
             renderer.receiveShadows = false;
 
             // The lattice is station furniture, not a module: one record under the grid role.
-            float z = bounds.min.y;
             context.World.RegisterModule(RoleName, "", root, "grid",
-                new StationBox(bounds.min.x, bounds.min.z, z, bounds.max.x, bounds.max.z, z + 1f),
+                new StationBox(x0, y0, bounds.min.z, x1, y1, bounds.max.z),
                 int.MinValue, int.MaxValue);
             current = this;
         }
@@ -188,7 +188,7 @@ namespace Metro.App.Views {
                 stage = new StagedGridDelta(state, nextBounds, nx0, nx1, ny0, ny1, null, state.Lines, swapMesh: false);
                 return true;
             }
-            var nextMesh = BuildMesh(nextBounds, out int nextLines);
+            var nextMesh = BuildMesh(nx0, nx1, ny0, ny1, out int nextLines);
             if (nextMesh == null || nextLines == 0) {
                 if (nextMesh != null) Destroy(nextMesh);
                 fallbackReason = "grid-empty";
@@ -210,51 +210,88 @@ namespace Metro.App.Views {
             }
         }
 
-        /// <summary>The camera's own station bounds, in document axes, in O(1) when an index is supplied.</summary>
+        /// <summary>
+        /// The web renderer's effective meshed station bounds (`ChunkSystem` → `this.ctx.bounds`),
+        /// in document axes, in O(1) when an index is supplied. Includes the virtual street window
+        /// (`sim/ground.ts`: `groundWindow(..., GROUND_MARGIN = 16)`) and full 1 m cell width
+        /// `[min, max + 1]` so <see cref="QuantizeGridExtent"/> matches `GridSystem.ts` exactly.
+        /// </summary>
         public static Bounds DocumentBounds(StationDocument document, StationIndex index) {
-            if (document != null && index != null && !index.Bounds.IsEmpty) {
-                if (document.ModuleCount > 0) {
-                    var b = index.Bounds;
-                    var min = new Vector3(b.MinX + 0.5f, b.MinY + 0.5f, b.MinZ);
-                    var max = new Vector3(b.MaxX + 0.5f, b.MaxY + 0.5f, b.MaxZ);
-                    var fast = new Bounds((min + max) * 0.5f, max - min);
-                    return fast;
-                }
-                if (document.LevelBase != 0) {
-                    var b = index.Bounds;
-                    var fast = new Bounds(new Vector3(0f, 0f, document.LevelBase), Vector3.zero);
-                    fast.Encapsulate(new Vector3(b.MinX + 0.5f, b.MinY + 0.5f, b.MinZ));
-                    fast.Encapsulate(new Vector3(b.MaxX + 0.5f, b.MaxY + 0.5f, b.MaxZ));
-                    return fast;
-                }
-                return new Bounds(Vector3.zero, Vector3.zero);
+            if (document != null && index != null) {
+                index.GetPaddedGroundWindow(GroundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
+                int minZ = index.Bounds.IsEmpty ? 0 : Math.Min(0, index.Bounds.MinZ);
+                int maxZ = index.Bounds.IsEmpty ? 1 : Math.Max(1, index.Bounds.MaxZ + 1);
+                var min = new Vector3(gx0, gy0, minZ);
+                var max = new Vector3(gx1 + 1, gy1 + 1, maxZ);
+                return new Bounds((min + max) * 0.5f, max - min);
             }
             return DocumentBounds(document);
         }
 
-        /// <summary>The camera's own station bounds, in document axes.</summary>
+        /// <summary>
+        /// The web renderer's effective meshed station bounds (`ChunkSystem` → `this.ctx.bounds`),
+        /// in document axes (document-scan fallback when no <see cref="StationIndex"/> is supplied).
+        /// </summary>
         public static Bounds DocumentBounds(StationDocument document) {
-            var bounds = new Bounds();
-            bool any = false;
+            int cx0 = int.MaxValue, cy0 = int.MaxValue, cx1 = int.MinValue, cy1 = int.MinValue;
+            int px0 = int.MaxValue, py0 = int.MaxValue, px1 = int.MinValue, py1 = int.MinValue;
+            int minZ = 0, maxZ = 1;
+            void EatContent(int x, int y) {
+                if (x < cx0) cx0 = x;
+                if (y < cy0) cy0 = y;
+                if (x > cx1) cx1 = x;
+                if (y > cy1) cy1 = y;
+            }
+            void EatZ(int z) {
+                if (z < minZ) minZ = z;
+                if (z + 1 > maxZ) maxZ = z + 1;
+            }
             if (document != null) {
+                foreach (var cell in document.Cells) {
+                    EatZ(cell.Z);
+                    if (cell.Z == StationPaintSnapshot.GroundZ && cell.IsSolid && cell.HasTag("painted-ground")) {
+                        if (cell.X < px0) px0 = cell.X;
+                        if (cell.Y < py0) py0 = cell.Y;
+                        if (cell.X > px1) px1 = cell.X;
+                        if (cell.Y > py1) py1 = cell.Y;
+                    } else {
+                        EatContent(cell.X, cell.Y);
+                    }
+                }
                 foreach (var module in document.Modules) {
-                    var point = new Vector3(module.X + 0.5f, module.Y + 0.5f, module.Z);
-                    if (!any) { bounds = new Bounds(point, Vector3.zero); any = true; }
-                    else bounds.Encapsulate(point);
-                }
-                if (!any && document.LevelBase != 0) {
-                    bounds = new Bounds(new Vector3(0f, 0f, document.LevelBase), Vector3.zero);
-                    any = true;
-                }
-                if (any) {
-                    // Modules are single cells; the cells of the station reach further.
-                    foreach (var cell in document.Cells) {
-                        bounds.Encapsulate(new Vector3(cell.X + 0.5f, cell.Y + 0.5f, cell.Z));
+                    EatZ(module.Z);
+                    EatContent(module.X, module.Y);
+                    if (string.Equals(module.Type, "road", StringComparison.Ordinal)) {
+                        EatContent(module.X + Math.Max(1, module.Width) - 1, module.Y + Math.Max(1, module.Depth) - 1);
+                    } else if (string.Equals(module.Type, "track", StringComparison.Ordinal) &&
+                               module.Width > 0 && module.Depth > 0) {
+                        StationFootprints.RotateLocal(module.Rotation, module.Width - 1, module.Depth - 1, out var dx, out var dy);
+                        EatContent(module.X + (int)Math.Round(dx), module.Y + (int)Math.Round(dy));
+                    }
+                    if (module.From.HasValue) {
+                        EatContent((int)Math.Round(module.From.Value.X), (int)Math.Round(module.From.Value.Y));
+                        EatZ((int)Math.Round(module.From.Value.Z));
+                    }
+                    if (module.To.HasValue) {
+                        EatContent((int)Math.Round(module.To.Value.X), (int)Math.Round(module.To.Value.Y));
+                        EatZ((int)Math.Round(module.To.Value.Z));
                     }
                 }
             }
-            if (!any) bounds = new Bounds(Vector3.zero, Vector3.zero);
-            return bounds;
+            if (cx0 == int.MaxValue) { cx0 = cx1 = cy0 = cy1 = 0; }
+            int gx0 = cx0 - GroundMargin;
+            int gy0 = cy0 - GroundMargin;
+            int gx1 = cx1 + GroundMargin;
+            int gy1 = cy1 + GroundMargin;
+            if (px0 != int.MaxValue) {
+                if (px0 < gx0) gx0 = px0;
+                if (px1 > gx1) gx1 = px1;
+                if (py0 < gy0) gy0 = py0;
+                if (py1 > gy1) gy1 = py1;
+            }
+            var min = new Vector3(gx0, gy0, minZ);
+            var max = new Vector3(gx1 + 1, gy1 + 1, maxZ);
+            return new Bounds((min + max) * 0.5f, max - min);
         }
 
         /// <summary>
@@ -262,11 +299,7 @@ namespace Metro.App.Views {
         /// root moves it to the storey). The extent is the source's: the bounds floored and
         /// ceiled to 5 m, then one 5 m cell of margin on every side.
         /// </summary>
-        static Mesh BuildMesh(Bounds bounds, out int lineCount) {
-            int x0 = Mathf.FloorToInt(bounds.min.x / 5f) * 5 - 5;
-            int x1 = Mathf.CeilToInt(bounds.max.x / 5f) * 5 + 5;
-            int y0 = Mathf.FloorToInt(bounds.min.y / 5f) * 5 - 5;
-            int y1 = Mathf.CeilToInt(bounds.max.y / 5f) * 5 + 5;
+        static Mesh BuildMesh(int x0, int x1, int y0, int y1, out int lineCount) {
             int columns = x1 - x0 + 1;
             int rows = y1 - y0 + 1;
             int lines = columns + rows;
