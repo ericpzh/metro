@@ -324,6 +324,58 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void ABlockPlacesAnywhereOnTheVisibleGradeGridOutsideTheStreetSlab() {
+            // Empty new station on grade (0 m) with street visible (HideGround = false):
+            // the materialized street slab covers [-16, 16]^2 while the editing grid reaches [-25, 25]^2.
+            var opened = host.OpenDocument(Envelope(new JArray(), 0), "file");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            rig = StationViewFeature.Attach(host);
+            StationEditFeature.Attach(host);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.snap",
+                ["payload"] = new JObject { ["face"] = "top", ["ortho"] = true },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var snapCode), snapCode);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.zoom",
+                ["payload"] = new JObject { ["factor"] = 3 },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var zoomCode), zoomCode);
+            rig.Tick(0f);
+            SetLevel(0);
+            Assert.IsFalse(rig.Visibility.State.HideGround, "ground is visible in default grade view");
+            Assert.IsTrue(StationToolSelection.TrySelect("block", out _, out var toolCode), toolCode);
+
+            // Aim at (-20, 0), outside the [-16, 16] materialized slab but inside the [-25, 25] grid.
+            const double outsideX = -19.5, outsideY = 0.5;
+            int revision = host.CurrentRevision;
+
+            var move = Handle("pointer.move", Pointer(outsideX, outsideY, 1f, button: 0, buttons: 0));
+            var hoverCells = CellsOf(move);
+            Assert.IsNotNull(hoverCells, "hover outside street slab previews a block: " + move);
+            Assert.AreEqual("add", (string)hoverCells["kind"]);
+            Assert.AreEqual(1, ((JArray)hoverCells["accepted"]).Count,
+                "virtual ground outside the materialized slab accepts a block at z = 1: " + hoverCells);
+            Assert.AreEqual(1, (int)hoverCells["cursor"][2], "block lands on top of the street at z = 1");
+
+            Handle("pointer.down", Pointer(outsideX, outsideY, 1f));
+            Handle("pointer.up", Pointer(outsideX, outsideY, 1f));
+            Assert.AreEqual(revision + 1, host.CurrentRevision, "click commits the block outside the slab");
+            AssertSolid(host, -20, 0, 1);
+            AssertDrawn(-20, 0, 1);
+
+            // A dug void hole at grade (0, 0, 0) still refills at z = 0 rather than stacking at z = 1.
+            var holeOpened = host.OpenDocument(Envelope(new JArray {
+                new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["fill"] = "void" },
+            }, 0), "file");
+            Assert.IsTrue(holeOpened.Accepted, holeOpened.ToString());
+            SetLevel(0);
+            var holeMove = Handle("pointer.move", Pointer(0.5, 0.5, 1f, button: 0, buttons: 0));
+            var holeCells = CellsOf(holeMove);
+            Assert.IsNotNull(holeCells, holeMove.ToString());
+            Assert.AreEqual(0, (int)holeCells["cursor"][2], "a dug hole at grade still targets z = 0 to refill");
+            Assert.AreEqual(1, ((JArray)holeCells["accepted"]).Count, "dug hole is accepted for refill");
+        }
+
+        [Test]
         public void EraseInTheVoidNeverSynthesizesARemoval() {
             Open(Slab(-5), 0, -5);
             int revision = host.CurrentRevision;

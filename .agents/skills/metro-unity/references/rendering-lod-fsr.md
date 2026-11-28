@@ -134,7 +134,11 @@ and per-model triangle counts, see
   `StationCellTool.WarmUp`, and `StationEditHost.EnsureBound` so the first hover
   stays spike-free. `NeedsWorkPlane` permits active-storey
   plane fallback on adds and primary `zone`/facility room gestures (never secondary
-  erase or delete); `StationZoneTool` also resolves winning booth hits onto their
+  erase or delete); on grade (`z = 0`) with `HideGround` off, untouched virtual street
+  cells outside the materialized `GROUND_MARGIN` slab report `Solid = true` and
+  `PlaceZ = 1` (`StationScenePicker.IsVisibleVirtualGround`, matching web
+  `CameraSystem.pick`) so block/cut/wall adds place anywhere on the grid and grow the
+  street slab underneath while dug holes refill at `z = 0`; `StationZoneTool` also resolves winning booth hits onto their
   footprint, reads `facilityRot` live during held drags, cancels on `zoneBrush`
   switches, and refuses track beds (`StationFacilityPlanner.Plan`, `reason = "track"`).
   `OwnsPress` and `CancelActiveGesture` handle chord/mask-loss/Escape cancellation with zero

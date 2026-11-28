@@ -66,7 +66,11 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
 * **Surface & grid snapping**: `pickCells` (`pickCell.ts`) samples the hit block 0.02 m
   inside the surface and snaps only the outward placement step via
   `faceAxis`/`faceStep`. `pickPlacement` prioritizes the nearest visible object surface
-  over terrain behind it. `facingFrom` (`pickFacing.ts`) negates
+  over terrain behind it. On grade (`z = 0`) with `hideGround` off, `CameraSystem.pick`'s
+  work-plane fallback treats untouched virtual street (`virtualSolidAt`) outside the
+  materialized `GROUND_MARGIN` slab as `solid: true` with `place: [x, y, 1]` so block/wall
+  adds build anywhere on the grid and grow the street slab while dug holes refill at
+  `z = 0`. `facingFrom` (`pickFacing.ts`) negates
   `Camera.getWorldDirection` to return the piece-to-eye vector;
   `SceneRenderer.onCameraAim` re-aims wall ghosts when orbiting without pointer motion.
 * **Preview isolation**: Hover, drag, fence, roof, and move previews run solely in

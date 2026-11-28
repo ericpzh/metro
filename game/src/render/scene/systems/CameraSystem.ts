@@ -13,6 +13,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { facingFrom } from '../../pickFacing.ts'
 import { pickCells } from '../../pickCell.ts'
 import { BATCH_SOURCE_LAYER } from '../../batchGeometry.ts'
+import { GROUND_Z, virtualSolidAt } from '../../../sim/ground.ts'
 import { SceneSystem, PAN_DOWN, PAN_UP } from './SceneSystem.ts'
 import type { PickResult, SceneContext } from './SceneSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
@@ -683,11 +684,18 @@ export class CameraSystem extends SceneSystem {
       }
     }
     // Work plane (§9.5): the floor plane of the active level, infinite.
+    // Outside the materialized ground window at grade (when ground is visible),
+    // untouched virtual street still acts as a solid floor so block/wall adds
+    // land on top of the street (z = 1) anywhere on the grid and grow the slab.
     const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -(workPlaneZ + 1))
     const p = new THREE.Vector3()
     if (ray.intersectPlane(plane, p)) {
       const cell: [number, number, number] = [Math.floor(p.x), Math.floor(p.y), workPlaneZ]
-      return { cell, solid: false, normal: [0, 0, 1], place: cell, point: [p.x, p.y, p.z] }
+      const data = this.ctx.stationData
+      const onVirtualGround = workPlaneZ === GROUND_Z && !this.ctx.hideGround &&
+        data !== null && virtualSolidAt(data.cells, data.modules, cell[0], cell[1], GROUND_Z)
+      const place: [number, number, number] = onVirtualGround ? [cell[0], cell[1], workPlaneZ + 1] : cell
+      return { cell, solid: onVirtualGround, normal: [0, 0, 1], place, point: [p.x, p.y, p.z] }
     }
     return null
   }

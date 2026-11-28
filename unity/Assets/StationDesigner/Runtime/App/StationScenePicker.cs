@@ -361,8 +361,12 @@ namespace Metro.App {
                             var document = StationCoordinates.WorldToDocument(worldPoint);
                             int x = Mathf.FloorToInt(document.x), y = Mathf.FloorToInt(document.y);
                             var planePoint = new StationPoint(document.x, document.y, level + 1);
+                            bool onVirtualGround = IsVisibleVirtualGround(world, context.Visibility, x, y, level);
                             hit.WorkPlane = new StationPlacementHit(
-                                x, y, level, x, y, level, false, planePoint, level + 1, new StationPoint(0, 0, 1));
+                                x, y, level,
+                                x, y, onVirtualGround ? level + 1 : level,
+                                onVirtualGround,
+                                planePoint, level + 1, new StationPoint(0, 0, 1));
                             hit.WorkPlaneDistance = distance;
                         }
                     }
@@ -384,6 +388,23 @@ namespace Metro.App {
             } finally {
                 if (pickT0 != 0) StationBenchmarkRecorder.RecordPickTicks(System.Diagnostics.Stopwatch.GetTimestamp() - pickT0);
             }
+        }
+
+        /// <summary>
+        /// True when a grade (<c>z = 0</c>) work-plane hit lands on untouched virtual street outside
+        /// the materialized <c>GROUND_MARGIN</c> mesh window while ground is visible. Treating that
+        /// plane cell identically to the top face of the materialized street slab (<c>solid = true</c>,
+        /// <c>placeZ = 1</c>) lets 方块, 半墙, 三角, and 墙 place anywhere on the grade grid and expand
+        /// the street slab underneath, while dug holes, derived openings, hidden ground, and non-grade
+        /// storeys keep their non-solid plane cell.
+        /// </summary>
+        static bool IsVisibleVirtualGround(StationWorldView world, StationVisibilityRegistry visibility,
+            int x, int y, int level) {
+            if (level != (int)StationFootprints.GroundZ) return false;
+            if (visibility != null && visibility.State.HideGround) return false;
+            if (world == null || !StationCellRenderer.TryGetSnapshot(world, out var snapshot) || snapshot == null)
+                return false;
+            return snapshot.IsVirtualGround(new StationCellKey(x, y, level));
         }
 
         /// <summary>
