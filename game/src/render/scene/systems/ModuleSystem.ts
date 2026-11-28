@@ -355,7 +355,7 @@ export class ModuleSystem extends SceneSystem {
   }
 
   syncBatches(): void {
-    const batchView = `${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality}|${this.ctx.detailEnabled}|${this.surfaceRevision}`
+    const batchView = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality}|${this.ctx.detailEnabled}|${this.surfaceRevision}`
     if (this.retainedBatches && this.batchView === batchView) {
       this.restoreMovingModule()
       this.applyMovingModule()
@@ -370,7 +370,7 @@ export class ModuleSystem extends SceneSystem {
     this.batches.graphicsQuality = this.ctx.graphicsQuality ?? 'high'
     // Immutable module builds replace affected roots; view changes dress them.
     // A cell-only edit with identical roots/slice need not walk or copy them again.
-    const view = `${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality ?? 'high'}`
+    const view = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality ?? 'high'}`
     // Paving has its own revision and visibility key in SurfaceBatches.
     // Scan only non-surface equipment roots with zero string/array allocations
     // so both external transform edits and visibility changes stay exact.

@@ -228,12 +228,13 @@ namespace Metro.Persistence {
         }
 
         /// <summary>
-        /// Update station-level metadata (<c>name</c>, <c>nameEn</c>, <c>city</c>) and/or the
-        /// <c>static.lines</c> list without touching or cloning any cell or module page.
+        /// Update station-level metadata (<c>name</c>, <c>nameEn</c>, <c>city</c>, <c>levelBase</c>)
+        /// and/or the <c>static.lines</c> list without touching or cloning any cell or module page.
         /// </summary>
         public static StationReadResult TryApplyMetadata(StationReadResult committed,
             string nextName, string nextNameEn, string nextCity,
-            IReadOnlyList<StationLineRecord> nextLines, string sourceId, out string code) {
+            IReadOnlyList<StationLineRecord> nextLines, string sourceId, out string code,
+            int? nextLevelBase = null) {
             using var editSample = StationEditTrace.Measure("StationEdit.TryApplyMetadata");
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-document"; return null; }
@@ -243,17 +244,19 @@ namespace Metro.Persistence {
             string name = nextName ?? previous.Name;
             string nameEn = nextNameEn ?? previous.NameEn;
             string city = string.IsNullOrEmpty(nextCity) ? previous.City : nextCity;
+            int levelBase = nextLevelBase ?? previous.LevelBase;
             var lines = nextLines ?? previous.Lines;
 
             rootHeader["name"] = name;
             rootHeader["nameEn"] = nameEn;
             rootHeader["city"] = city;
             rootHeader.Remove("cityStyle");
+            rootHeader["levelBase"] = levelBase;
 
             var rawRootJson = StationDocumentReader.CanonicalRootJson(rootHeader);
             var document = new StationDocument(
                 name, nameEn, city, previous.Seed,
-                previous.LevelBase, previous.StoreyHeight, previous.Day,
+                levelBase, previous.StoreyHeight, previous.Day,
                 previous.CellPages, previous.ModulePages, lines,
                 previous.DroppedCells, previous.DroppedModules,
                 new StationSource(sourceId ?? "", ""), savedAt,
@@ -290,7 +293,7 @@ namespace Metro.Persistence {
                 code = "local-no-envelope";
                 return null;
             }
-            if (!SameHeaderMetadata(committed.Envelope, target.Envelope)) {
+            if (!SameHeaderMetadata(committed.Envelope, target.Envelope, allowLevelAndStorey: true)) {
                 code = "local-history-metadata";
                 return null;
             }

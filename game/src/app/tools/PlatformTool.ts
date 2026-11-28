@@ -3,7 +3,7 @@ import { msg } from '../../sim/i18n.ts'
 // line (R turns it), right-click removes one. Moved verbatim from
 // app/Viewport.tsx (GAME-SPEC §7: 站台/隧道 rail tools).
 
-import { makeTrack, railModuleAt, trackBlockReason, trackColliders, trackPieceForLine } from '../../build/rail.ts'
+import { makeTrack, railModuleAt, trackBlockedCells, trackBlockReason, trackColliders, trackPieceForLine } from '../../build/rail.ts'
 import { trackOriginForCentre } from '../../sim/track.ts'
 import type { Module } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
@@ -81,8 +81,11 @@ export class PlatformTool extends ToolController {
     const mod = h.solid ? this.railPiece() : null
     const blocked = !!mod && (mod.type !== 'track' || trackBlockReason(st.station, mod) !== null)
     const colliderIds = mod && mod.type === 'track' && blocked ? trackColliders(st.station, mod).map((m) => m.id) : []
+    const blockedCells = mod && mod.type === 'track' && blocked ? trackBlockedCells(st.station, mod) : []
+    const totalCells = mod && mod.type === 'track' ? mod.w * (mod.d ?? 1) : 0
     scene.setCursor(h.cell, mod !== null && !blocked)
     scene.setModulePreview(mod, blocked)
+    scene.setGhost?.(blockedCells.length > 0 && blockedCells.length < totalCells ? blockedCells : [], 'remove', 0xff2e24)
     scene.setCollisionHighlight(blocked ? colliderIds : null)
   }
 }

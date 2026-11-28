@@ -125,6 +125,24 @@ namespace Metro.Persistence {
             return StationLocalEdit.TryApplyMetadata(committed, trimmed, trimmedEn, null, null, sourceId, out code);
         }
 
+        public static StationReadResult TryPlanLevelBase(StationReadResult committed, double levelBase,
+            string sourceId, out string code) {
+            code = null;
+            if (committed?.Document == null) { code = "no-session"; return null; }
+            if (double.IsNaN(levelBase) || double.IsInfinity(levelBase)) {
+                code = "bad-level-base";
+                return null;
+            }
+            int height = committed.Document.StoreyHeight > 0 ? committed.Document.StoreyHeight : 5;
+            int maxBase = Math.Min(4, Math.Max(0, height - 1));
+            int normalized = (int)Math.Max(0, Math.Min(maxBase, Math.Floor(levelBase + 0.5)));
+            if (normalized == committed.Document.LevelBase) {
+                code = "no-change";
+                return null;
+            }
+            return StationLocalEdit.TryApplyMetadata(committed, null, null, null, null, sourceId, out code, nextLevelBase: normalized);
+        }
+
         // ------------------------------------------------------------- line CRUD
 
         public static StationReadResult TryPlanAddLine(StationReadResult committed, string direction, string sourceId,

@@ -65,6 +65,7 @@ namespace Metro.App {
         readonly Dictionary<string, TextAsset> demoDocuments = new Dictionary<string, TextAsset>(StringComparer.Ordinal);
         StationCameraBounds cameraBounds;
         int activeLevel;
+        int lastLevelBase;
         float stateTimer;
         /// <summary>A commit asked for one coalesced ghost re-aim on the next frame.</summary>
         bool hoverRefreshRequested;
@@ -1662,6 +1663,7 @@ namespace Metro.App {
                 StationEditSession.ClearSelection();
                 StationEditSession.ClearHistory();
                 activeLevel = info.Document == null ? 0 : info.Document.OpeningLevel;
+                lastLevelBase = info.Document == null ? 0 : info.Document.LevelBase;
                 if (frameCameraOnCommit && stationCamera != null && !info.CameraBounds.IsEmpty) FrameCamera(info.CameraBounds);
                 if (Application.isPlaying && !Application.isBatchMode) {
                     StationScenePicker.WarmUp(coordinator?.World);
@@ -1670,6 +1672,16 @@ namespace Metro.App {
                 }
             } else {
                 documentStateToken = restoringHistoryToken ?? ++nextDocumentStateToken;
+                if (info.Document != null && info.Document.LevelBase != lastLevelBase) {
+                    int previousBase = lastLevelBase;
+                    lastLevelBase = info.Document.LevelBase;
+                    var grid = StationLevelGrid.FromDocument(info.Document.LevelBase, info.Document.StoreyHeight,
+                        info.Index != null ? info.Index.Levels : null);
+                    activeLevel = grid.NearestLadderLevel(activeLevel - previousBase + grid.LevelBase);
+                    StationPaintGame.Forget();
+                    StationCellTool.ForgetWorld();
+                    StationZoneTool.ForgetWorld();
+                }
                 if (StationEditSession.HasCarried && !StationEditSession.HasPointer && !StationPointerRouter.CommittingMove) {
                     StationPointerRouter.RevalidateParkedMove(this, StationEditHost.Ensure(), out _, out _);
                 }

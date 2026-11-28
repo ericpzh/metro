@@ -264,6 +264,12 @@ export function armedActionsAnchor(s: ArmedState): string | null {
 export const PLATFORM_TILE = '__platform'
 export const TUNNEL_TILE = '__tunnel'
 
+/** The label shown on a line selector tile: the line's actual name, falling back to its id. */
+export function lineTileLabel(line: { id: string; name?: string }): string {
+  const name = line.name?.trim()
+  return name || line.id
+}
+
 /**
  * How many tiles the 分区 folder can put on screen: one per fare-zone or room
  * label in `ZONE_PAINT_LIST`, **无分区** included — that tile is the brush that takes

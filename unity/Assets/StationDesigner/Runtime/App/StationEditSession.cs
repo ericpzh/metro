@@ -639,6 +639,12 @@ namespace Metro.App {
             var bed = new JArray();
             foreach (var cell in rail.Bed) bed.Add(new JArray(cell.X, cell.Y, cell.Z));
             json["bed"] = bed;
+            if (rail.HasAnchor) json["anchor"] = new JArray(rail.AnchorX, rail.AnchorY, rail.AnchorZ);
+            if (rail.BlockedCells.Count > 0) {
+                var blocked = new JArray();
+                foreach (var cell in rail.BlockedCells) blocked.Add(new JArray(cell.X, cell.Y, cell.Z));
+                json["blockedCells"] = blocked;
+            }
             return json;
         }
 

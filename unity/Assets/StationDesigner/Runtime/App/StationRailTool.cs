@@ -41,6 +41,8 @@ namespace Metro.App {
 
         public static int ArmedRotation() => StationToolSelection.SettingInt(RotationSetting, 0);
 
+        public static string ArmedCatenaryStyle() => StationToolSelection.Setting(CatenarySetting);
+
         /// <summary>
         /// One press: lay the piece on the primary button, lift the rail on the secondary. The
         /// commit is the shared cell transaction, so the revision, the undo frame and the redo
@@ -70,7 +72,7 @@ namespace Metro.App {
                 return true;
             }
             var plan = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
-                cell.X, cell.Y, cell.Z);
+                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle());
             if (!plan.Ok) {
                 preview = plan;
                 StationEditSession.Rail = plan;
@@ -95,7 +97,7 @@ namespace Metro.App {
             var cell = hit != null ? hit.EditCell : StationPlacementHit.None;
             if (!cell.HasCell) { preview = null; StationEditSession.Rail = null; return; }
             preview = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
-                cell.X, cell.Y, cell.Z);
+                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle());
             StationEditSession.Rail = preview;
         }
 

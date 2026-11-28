@@ -147,19 +147,35 @@ test('long roof runs share placed spatial and storey LOD decisions', () => drawi
   } finally { ghost.dispose(); detail.restore(); batches.clear(); disposeObject(source) }
 }))
 
-test('multi-material hover previews preserve every material slot', () => drawing(({ mats }) => {
+test('multi-material hover previews preserve every material slot and isolate X-ray depthTest to tunnels only', () => drawing(({ mats }) => {
   const ctx = new SceneContextData(new THREE.Scene(), { owns: () => false }, mats, null), ghost = new GhostSystem(ctx)
   ghost.clocks = { previewRigs: [] }; ghost.plates = { ownsTexture: () => false }
-  const group = new THREE.Group(), source = [mats.steel, mats.white]
-  group.add(new THREE.Mesh(new THREE.BoxGeometry(), source))
+  const tunnelGroup = new THREE.Group(), platformGroup = new THREE.Group(), bridgeGroup = new THREE.Group()
+  const source = [mats.steel, mats.white]
+  tunnelGroup.add(new THREE.Mesh(new THREE.BoxGeometry(), source))
+  platformGroup.add(new THREE.Mesh(new THREE.BoxGeometry(), source))
+  bridgeGroup.add(new THREE.Mesh(new THREE.BoxGeometry(), source))
   const owned = [], bases = []
   try {
-    ghost.tintModuleGhost(group, { type: 'track' }, new THREE.Color(0x168cff), .72, owned, bases, () => true)
-    assert.equal(group.children[0].material.length, source.length)
+    ghost.tintModuleGhost(tunnelGroup, { type: 'track', cfg: { tunnel: true } }, new THREE.Color(0x168cff), .72, owned, bases, () => true)
+    assert.equal(tunnelGroup.children[0].material.length, source.length)
     for (let i = 0; i < source.length; i++) {
-      assert.notEqual(group.children[0].material[i], source[i]); assert.equal(group.children[0].material[i].depthTest, false)
+      assert.notEqual(tunnelGroup.children[0].material[i], source[i])
+      assert.equal(tunnelGroup.children[0].material[i].depthTest, false, 'tunnels keep depthTest disabled so bores remain visible inside walls')
     }
-  } finally { disposeObject(group); for (const material of owned) material.dispose(); ghost.dispose() }
+    ghost.tintModuleGhost(platformGroup, { type: 'track', cfg: { line: '1', power: 'third-rail', dir: 'up' } }, new THREE.Color(0x168cff), .72, owned, bases, () => true)
+    for (let i = 0; i < source.length; i++) {
+      assert.equal(platformGroup.children[0].material[i].depthTest, true, 'surface platform previews stay depth-tested')
+    }
+    ghost.tintModuleGhost(bridgeGroup, { type: 'track', cfg: { bridge: true } }, new THREE.Color(0x168cff), .72, owned, bases, () => true)
+    for (let i = 0; i < source.length; i++) {
+      assert.equal(bridgeGroup.children[0].material[i].depthTest, true, 'bridge previews stay depth-tested')
+    }
+  } finally {
+    disposeObject(tunnelGroup); disposeObject(platformGroup); disposeObject(bridgeGroup)
+    for (const material of owned) material.dispose()
+    ghost.dispose()
+  }
 }))
 
 test('glass previews and commits use the same aimed course and rendered height at every rotation and shifted storey', () => drawing(({ context }) => {

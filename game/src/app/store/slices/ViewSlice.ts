@@ -14,6 +14,7 @@ import type { UpscalingMode } from '../../../render/upscaling.ts'
 import { readGraphicsQuality, saveGraphicsQuality } from '../../graphicsQuality.ts'
 import { readUpscalingMode, saveUpscalingMode } from '../../upscaling.ts'
 import { readEdgeScrolling, saveEdgeScrolling } from '../../edgeScrolling.ts'
+import { stationHostCommit } from '../../stationHostBridge.ts'
 
 export interface ViewSlice {
   explodedView: boolean
@@ -185,6 +186,8 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
     const station = get().station
     const next = Math.max(0, Math.min(station.storeyHeight-1, Math.round(base)))
     if (!Number.isFinite(next) || next === station.levelBase) return
+    const host = stationHostCommit()
+    if (host?.ownsStation() && host.commitLevelBase?.(next)) return
     const activeZ = nearestLevel(get().activeZ - station.levelBase + next, next, station.storeyHeight)
     get().commit({ ...station, levelBase: next })
     set({ activeZ })

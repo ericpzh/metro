@@ -137,6 +137,7 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
                             <LineItem
                               key={l.id}
                               lineId={l.id}
+                              name={l.name}
                               colour={l.colour}
                               active={railLineNow === l.id}
                               onSelect={() => setRailLineNow(l.id)}

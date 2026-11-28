@@ -26,7 +26,7 @@ test('隔音屏 closes ground decor with three variants and a sound-barrier pare
   assert.deepEqual(options.map(option => option.id), ['noise-barrier', 'noise-barrier-half', 'noise-barrier-railing'])
   assert.equal(options[0].id, 'noise-barrier', 'the parent tile uses the full sound barrier thumbnail')
 })
-import { INSPECTOR_FOLDERS, RAIL_FOLDERS, folderForAltKey, folderForShiftKey } from '../src/app/rail/helpers.ts'
+import { INSPECTOR_FOLDERS, RAIL_FOLDERS, folderForAltKey, folderForShiftKey, lineTileLabel } from '../src/app/rail/helpers.ts'
 
 test('the rail is Shift+1 through Shift+0, one number a row down the stack', () => {
   assert.deepEqual(
@@ -166,6 +166,21 @@ test('half-height and no-screen catenary platforms expose a canopy/gantry tile b
   assert.match(src, /<RotateTile[\s\S]*?<Block[\s\S]*catenary_style_value/, 'the wire-style tile shares the rotation row')
   assert.match(src, /updateRail\(track\.id, \{ catenaryStyle: next \}\)/, 'a selected track gets a document edit')
   assert.match(src, /setRailCatenaryStyle\(next\)/, 'the tile changes the placement default when no track is selected')
+})
+
+test('platform and floor-guide line tiles follow each line’s actual name instead of its internal id', () => {
+  assert.equal(lineTileLabel({ id: '1', name: '1号线' }), '1号线')
+  assert.equal(lineTileLabel({ id: '2', name: '10号线' }), '10号线')
+  assert.equal(lineTileLabel({ id: '4', name: ' 广佛线 ' }), '广佛线')
+  assert.equal(lineTileLabel({ id: '3', name: '   ' }), '3', 'blank line names fall back to the line id')
+  assert.equal(lineTileLabel({ id: '3' }), '3')
+
+  const railFolder = read('../src/app/rail/folders/RailFolder.tsx')
+  const lineItem = read('../src/app/rail/items/LineItem.tsx')
+  const actionRow = read('../src/app/rail/actions/ActionRow.tsx')
+  assert.match(railFolder, /<LineItem[\s\S]*?lineId=\{l\.id\}[\s\S]*?name=\{l\.name\}/, 'RailFolder passes each line’s authored name to LineItem')
+  assert.match(lineItem, /label=\{lineTileLabel\(\{ id: lineId, name \}\)\}[\s\S]*?rawLabel/, 'LineItem renders the authored line name verbatim')
+  assert.match(actionRow, /label=\{lineTileLabel\(line\)\}\s+rawLabel/, 'floor-guide line tiles share the same authored line name helper')
 })
 
 test('视图 opens with the app, like every other row of the 信息栏', () => {

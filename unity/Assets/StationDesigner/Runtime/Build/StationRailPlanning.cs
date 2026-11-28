@@ -140,15 +140,23 @@ namespace Metro.Build {
         public string Direction = "up";
         public int Rotation;
         public int X, Y, Z;
+        public int AnchorX, AnchorY, AnchorZ;
+        public bool HasAnchor;
         public int Width = 1, Depth = 1;
-        /// <summary>The track draft the release appends.</summary>
+        /// <summary>The track draft the release appends (non-null only when <see cref="Ok"/>).</summary>
         public StationEditDraft Track;
+        /// <summary>The track draft the hover ghost reads (populated even on refusal so valid/blocked previews never jump).</summary>
+        public StationEditDraft PreviewTrack;
         /// <summary>The screen doors derived from the track's platforms (`derivePlatformEdges`).</summary>
         public readonly List<StationEditDraft> DerivedEdges = new List<StationEditDraft>();
+        /// <summary>The screen doors the preview would derive beside this run.</summary>
+        public readonly List<StationEditDraft> PreviewDerivedEdges = new List<StationEditDraft>();
         /// <summary>Every bed cell the release removes (the bed itself and the course under it).</summary>
         public readonly List<StationCellKey> DigCells = new List<StationCellKey>();
         /// <summary>The cells the bed covers at the track's own level (the ghost's footprint).</summary>
         public readonly List<StationCellKey> Bed = new List<StationCellKey>();
+        /// <summary>Specific bed cells that failed floor, headroom wall, or track-overlap checks.</summary>
+        public readonly List<StationCellKey> BlockedCells = new List<StationCellKey>();
         /// <summary>Pieces standing in the way, or on a cell the bed digs.</summary>
         public readonly List<string> ColliderIds = new List<string>();
         /// <summary>Pieces the release removes (only a secondary-press removal fills this).</summary>
@@ -279,12 +287,13 @@ namespace Metro.Build {
         /// solid in the headroom is `wall`, a bed cell without floor is `floor`.
         /// </summary>
         public static StationRailPlan Plan(StationIndex index, string lineId, string direction, int rotation,
-            int x, int y, int z) {
+            int x, int y, int z, string catenaryStyle = "") {
             var plan = new StationRailPlan {
                 LineId = lineId ?? "",
                 Direction = string.IsNullOrEmpty(direction) ? "up" : direction,
                 Rotation = StationRailRules.NormRot(rotation),
                 X = x, Y = y, Z = z,
+                AnchorX = x, AnchorY = y, AnchorZ = z, HasAnchor = true,
             };
             if (index == null) { plan.Reason = "no-document"; return plan; }
             var line = ResolveLine(index, lineId);
@@ -301,52 +310,6 @@ namespace Metro.Build {
             plan.X = originX;
             plan.Y = originY;
             plan.Bed.AddRange(StationRailRules.Cells(originX, originY, z, width, depth, plan.Rotation));
-            int headroom = StationRailRules.Headroom(line.Power, false, false, "");
-            // 1. Another rail's bed is never shared: that is the reference's own overlap guard.
-            var existingTracks = index.ModulesOfType("track");
-            for (int t = 0; t < existingTracks.Count; t++) {
-                var module = existingTracks[t];
-                if (module == null) continue;
-                foreach (var cell in plan.Bed) {
-                    if (!StationRailRules.Covers(module, cell.X, cell.Y, cell.Z)) continue;
-                    plan.ColliderIds.Add(module.Id);
-                    break;
-                }
-            }
-            if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
-            // 2. A wall across the headroom: the platform's ceiling is somebody's floor.
-            foreach (var cell in plan.Bed) {
-                for (int dz = 1; dz <= headroom; dz++) {
-                    var above = index.GetCell(cell.X, cell.Y, cell.Z + dz);
-                    if (above != null && above.IsSolid) { plan.Reason = "wall"; return plan; }
-                }
-            }
-            // 3. The whole bed rests on floor: authored solid, an exit pad, or the street.
-            HashSet<(int X, int Y)> groundHolesAtZero = z == 0 ? CollectStaticGroundHoles(index) : null;
-            foreach (var cell in plan.Bed) {
-                var existingCell = index.GetCell(cell.X, cell.Y, cell.Z);
-                if (existingCell != null) {
-                    if (existingCell.IsSolid) continue;
-                    plan.Reason = "floor";
-                    return plan;
-                }
-                if (z == 0 && !groundHolesAtZero.Contains((cell.X, cell.Y))) continue;
-                plan.Reason = "floor";
-                return plan;
-            }
-            // 4. Interference: any placed piece whose reserved volume shares the track's space.
-            var space = StationRailRules.SpaceBox(plan.Bed, z, headroom);
-            var allModules = index.Document.Modules;
-            for (int mIdx = 0; mIdx < allModules.Count; mIdx++) {
-                var module = allModules[mIdx];
-                if (module == null || module.Type == "track") continue;
-                if (!CouldOverlapSpaceXY(module, space)) continue;
-                // A hung fitting below the new bed hangs from its deck, so it never blocks it.
-                if (StationFootprints.IsCeilingHung(module) && module.Z < z) continue;
-                if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
-                if (box.Overlaps(space)) plan.ColliderIds.Add(module.Id);
-            }
-            if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
             var track = new StationEditDraft {
                 Id = "",
                 Type = "track",
@@ -360,6 +323,62 @@ namespace Metro.Build {
             track.Set("line", plan.LineId);
             track.Set("power", string.IsNullOrEmpty(line.Power) ? "third-rail" : line.Power);
             track.Set("dir", plan.Direction);
+            if (!string.IsNullOrEmpty(catenaryStyle)) track.Set("catenaryStyle", catenaryStyle);
+            plan.PreviewTrack = track;
+            plan.PreviewDerivedEdges.AddRange(DerivePlatformEdges(index, plan, track));
+            int headroom = StationRailRules.Headroom(line.Power, false, false, catenaryStyle);
+            // 1. Another rail's bed is never shared: that is the reference's own overlap guard.
+            var existingTracks = index.ModulesOfType("track");
+            var overlapSet = new HashSet<StationCellKey>();
+            for (int t = 0; t < existingTracks.Count; t++) {
+                var module = existingTracks[t];
+                if (module == null) continue;
+                bool hit = false;
+                foreach (var cell in plan.Bed) {
+                    if (!StationRailRules.Covers(module, cell.X, cell.Y, cell.Z)) continue;
+                    hit = true;
+                    if (overlapSet.Add(cell)) plan.BlockedCells.Add(cell);
+                }
+                if (hit) plan.ColliderIds.Add(module.Id);
+            }
+            if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
+            // 2. A wall across the headroom: the platform's ceiling is somebody's floor.
+            foreach (var cell in plan.Bed) {
+                for (int dz = 1; dz <= headroom; dz++) {
+                    var above = index.GetCell(cell.X, cell.Y, cell.Z + dz);
+                    if (above != null && above.IsSolid) {
+                        plan.BlockedCells.Add(cell);
+                        break;
+                    }
+                }
+            }
+            if (plan.BlockedCells.Count > 0) { plan.Reason = "wall"; return plan; }
+            // 3. The whole bed rests on floor: authored solid, an exit pad, or the street.
+            HashSet<(int X, int Y)> groundHolesAtZero = z == 0 ? CollectStaticGroundHoles(index) : null;
+            foreach (var cell in plan.Bed) {
+                var existingCell = index.GetCell(cell.X, cell.Y, cell.Z);
+                if (existingCell != null) {
+                    if (existingCell.IsSolid) continue;
+                    plan.BlockedCells.Add(cell);
+                    continue;
+                }
+                if (z == 0 && !groundHolesAtZero.Contains((cell.X, cell.Y))) continue;
+                plan.BlockedCells.Add(cell);
+            }
+            if (plan.BlockedCells.Count > 0) { plan.Reason = "floor"; return plan; }
+            // 4. Interference: any placed piece whose reserved volume shares the track's space.
+            var space = StationRailRules.SpaceBox(plan.Bed, z, headroom);
+            var allModules = index.Document.Modules;
+            for (int mIdx = 0; mIdx < allModules.Count; mIdx++) {
+                var module = allModules[mIdx];
+                if (module == null || module.Type == "track") continue;
+                if (!CouldOverlapSpaceXY(module, space)) continue;
+                // A hung fitting below the new bed hangs from its deck, so it never blocks it.
+                if (StationFootprints.IsCeilingHung(module) && module.Z < z) continue;
+                if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
+                if (box.Overlaps(space)) plan.ColliderIds.Add(module.Id);
+            }
+            if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
             plan.Track = track;
             // The bed is dug through two courses (`commitTrackRaw`): the floor the piece stands
             // on and the course beneath it, so the module supplies the recessed slab.
@@ -467,10 +486,12 @@ namespace Metro.Build {
         /// derives no screens until the player lays a surface of their own beside it. The run
         /// follows the track's rotation, so a north–south rail gets north–south screens.
         /// </summary>
-        public static List<StationEditDraft> DerivePlatformEdges(StationIndex index, StationRailPlan plan) {
+        public static List<StationEditDraft> DerivePlatformEdges(StationIndex index, StationRailPlan plan) =>
+            DerivePlatformEdges(index, plan, plan?.Track);
+
+        static List<StationEditDraft> DerivePlatformEdges(StationIndex index, StationRailPlan plan, StationEditDraft track) {
             var edges = new List<StationEditDraft>();
-            if (index == null || plan?.Track == null || plan.Tunnel) return edges;
-            var track = plan.Track;
+            if (index == null || plan == null || track == null || plan.Tunnel) return edges;
             var line = ResolveLine(index, plan.LineId);
             var dir = track.Text("dir");
             if (string.IsNullOrEmpty(dir)) dir = line != null && !string.IsNullOrEmpty(line.Direction) ? line.Direction : "up";
@@ -750,16 +771,27 @@ namespace Metro.Build {
             int end = FreeTunnelEnd(index, source, atX, atY, hasAt);
             var draft = MakeTunnel(source, end, length, "");
             if (bridge) {
-                if (draft.Z < StationFootprints.GroundZ) { plan.Reason = "bridge-below-ground"; return plan; }
                 draft.Config.Remove("tunnel");
                 draft.Set("bridge", "1");
                 draft.Set("bridgeRailing", railing);
+                if (draft.Z < StationFootprints.GroundZ) {
+                    plan.LineId = draft.Text("line");
+                    plan.Direction = draft.Text("dir");
+                    plan.X = draft.X; plan.Y = draft.Y; plan.Z = draft.Z;
+                    plan.Width = draft.Width; plan.Depth = draft.Depth;
+                    plan.Rotation = draft.Rotation;
+                    plan.PreviewTrack = draft;
+                    plan.Bed.AddRange(StationRailRules.Cells(draft.X, draft.Y, draft.Z, draft.Width, draft.Depth, draft.Rotation));
+                    plan.Reason = "bridge-below-ground";
+                    return plan;
+                }
             }
             plan.LineId = draft.Text("line");
             plan.Direction = draft.Text("dir");
             plan.X = draft.X; plan.Y = draft.Y; plan.Z = draft.Z;
             plan.Width = draft.Width; plan.Depth = draft.Depth;
             plan.Rotation = draft.Rotation;
+            plan.PreviewTrack = draft;
             plan.Bed.AddRange(StationRailRules.Cells(draft.X, draft.Y, draft.Z, draft.Width, draft.Depth, draft.Rotation));
             var existingTracks = index.ModulesOfType("track");
             for (int t = 0; t < existingTracks.Count; t++) {

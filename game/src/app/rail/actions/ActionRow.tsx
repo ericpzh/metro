@@ -35,7 +35,7 @@ import {
 } from '../../store.ts'
 import { LuArrowUpToLine } from 'react-icons/lu'
 import { LuArrowDownToLine } from 'react-icons/lu'
-import { armedCut } from '../helpers.ts'
+import { armedCut, lineTileLabel } from '../helpers.ts'
 import type { BuilderAttribute } from '../../store/builderAttributes.ts'
 import { DimensionArt, DirectionArt, LiftSizeArt, StoreyArt } from '../shared/AttributeArt.tsx'
 import { dimensionMarkAlign } from '../shared/dimensionMark.ts'
@@ -120,7 +120,7 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
       ) : null}
       {piece === 'floor-mark-direction' ? (
         <div className="floorLineTiles" role="group" aria-label={t('choose_floor_guide_line')}>
-          {lines.length ? lines.map((line) => <Block key={line.id} label={line.name} tone={line.colour} active={floorLine?.id === line.id} onClick={() => st().setRailLine(line.id)} />) : <span>{t('no_lines_yet')}</span>}
+          {lines.length ? lines.map((line) => <Block key={line.id} label={lineTileLabel(line)} rawLabel tone={line.colour} active={floorLine?.id === line.id} onClick={() => st().setRailLine(line.id)} />) : <span>{t('no_lines_yet')}</span>}
         </div>
       ) : null}
       {piece === 'guidepost' ? (

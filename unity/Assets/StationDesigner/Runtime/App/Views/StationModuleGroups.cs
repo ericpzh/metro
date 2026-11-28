@@ -4054,10 +4054,13 @@ namespace Metro.App.Views {
         public static bool TryBuildTrackPreview(
             StationDocument document, StationIndex index, TrainCatalogue trainCatalogue,
             ModuleFacts module, Transform parent, Material ghostMaterial,
-            out GameObject root, out List<Mesh> meshes) {
+            out GameObject root, out List<Mesh> meshes, bool aboveFloorOnly = false) {
             root = null;
             meshes = null;
             if (module == null || parent == null || ghostMaterial == null) return false;
+            bool catenary = string.Equals(StationRailGeometry.PowerOf(document, module), "catenary",
+                StringComparison.Ordinal);
+            if (aboveFloorOnly && !catenary) return false;
             float width = Mathf.Max(1f, module.Width);
             float depth = Mathf.Max(1f, module.Depth);
             float scale = StationRailGeometry.DefaultScale;
@@ -4078,9 +4081,7 @@ namespace Metro.App.Views {
             }
             int thirdRail = StationRailGeometry.ThirdRailSide(module, stationFacts,
                 StationRailGeometry.LineDirectionOf(document, module));
-            bool catenary = string.Equals(StationRailGeometry.PowerOf(document, module), "catenary",
-                StringComparison.Ordinal);
-            var bridge = RailBridgeOptionsFor(document, module, stationFacts, catenary, thirdRail);
+            var bridge = aboveFloorOnly ? null : RailBridgeOptionsFor(document, module, stationFacts, catenary, thirdRail);
             RailCatenaryOptions catenaryOptions = null;
             if (catenary) {
                 bool tunnel = module.Config.Bool("tunnel");
@@ -4091,6 +4092,7 @@ namespace Metro.App.Views {
                     VehicleWidth = StockWidthOf(document, module),
                     CeilingZ = StationRailGeometry.TrackCeilingUndersideLocal(index, module,
                         true, tunnel, bridge != null, catStyle),
+                    AboveFloorOnly = aboveFloorOnly,
                 };
             }
             var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions);

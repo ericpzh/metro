@@ -74,6 +74,14 @@ namespace Metro.App {
         Material badLineMaterial;
         Material trackOkMaterial;
         Material trackBadMaterial;
+        Material railCutSoftBadMaterial;
+        Material railCutHardBadMaterial;
+        Material railGuideOkMaterial;
+        Material railGuideBadMaterial;
+        Material railArrowOkMaterial;
+        Material railArrowBadMaterial;
+        Material railEdgeOkMaterial;
+        Material railEdgeBadMaterial;
         Material signOkFaceTemplate;
         Material signBadFaceTemplate;
         Material selectMaterial;
@@ -893,16 +901,30 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// The 站台 / 隧道 / 桥梁 rail piece (plan 27 §6): draws the real <see cref="RailRunGeometry"/>
-        /// track/bridge/tunnel mesh at the run's elevation (falling back to cell boxes only when no
-        /// track candidate exists), plus every derived bridge pier as its real round pillar mesh,
-        /// and red outlines around any blocking pieces.
+        /// The 站台 / 隧道 / 桥梁 rail piece (plan 27 §6):
+        /// * Surface platforms (`!tunnel && !bridge`) draw a depth-tested cut-footprint volume on
+        ///   the `[z, z + 1]` floor slab being carved (with specific failing cells tinted stronger
+        ///   red), crisp perimeter outline + twin rail/sleeper guides + service direction arrows +
+        ///   derived platform-edge (PSD) strips + anchor cursor ring on `z + 1.02`, and only
+        ///   above-floor catenary hardware (depth-tested) — eliminating X-ray parallax misalignment
+        ///   and valid-vs-blocked vertical jumps.
+        /// * Tunnels and bridges draw their real <see cref="RailRunGeometry"/> mesh (bridges
+        ///   depth-tested with round piers, tunnels depth-ignored so boring through walls stays
+        ///   visible), plus red outlines around any blocking pieces.
         /// </summary>
         public void ShowRail(StationRailPlan plan, IReadOnlyList<StationEditDraft> piers = null) {
             ClearCells();
-            if (!bound || plan == null || (plan.Bed.Count == 0 && plan.Track == null) || IsUiHidden()) return;
+            var previewTrack = plan != null ? (plan.Track ?? plan.PreviewTrack) : null;
+            if (!bound || plan == null || (plan.Bed.Count == 0 && previewTrack == null) || IsUiHidden()) return;
+            var previewFacts = previewTrack != null ? StationModulePlacement.ToRecord(previewTrack).Facts : null;
+            bool isTunnel = plan.Tunnel || (previewFacts != null && previewFacts.Config.Bool("tunnel"));
+            bool isBridge = previewFacts != null && previewFacts.Config.Bool("bridge");
+            if (!isTunnel && !isBridge) {
+                ShowSurfacePlatformRail(plan, previewTrack);
+                return;
+            }
             var colour = plan.Ok ? new Color(0.09f, 0.55f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
-            bool builtTrack = plan.Track != null && TryBuildPrefabGhost(plan.Track, colour, null, cellOwned);
+            bool builtTrack = previewTrack != null && TryBuildPrefabGhost(previewTrack, colour, null, cellOwned);
             if (!builtTrack) {
                 var boxColour = plan.Ok ? new Color(0.09f, 0.55f, 1f, 0.4f) : new Color(1f, 0.27f, 0.2f, 0.42f);
                 var material = CellMaterial(plan.Ok, boxColour);
@@ -921,6 +943,270 @@ namespace Metro.App {
                 BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
             }
             StationEditSession.Ghost = Summary("rail");
+        }
+
+        void ShowSurfacePlatformRail(StationRailPlan plan, StationEditDraft previewTrack) {
+            bool ok = plan.Ok;
+            // 1. Cut-footprint volume on the exact [z, z + 1] floor slab cells to be carved,
+            //    with normal depth testing (StationHighlight Offset -1, -1) and zero internal faces.
+            if (plan.Bed.Count > 0) {
+                if (ok) {
+                    BuildBox(BedVolumeBounds(plan.Bed), CellMaterial(true, new Color(0.09f, 0.55f, 1f, 0.34f)), cellOwned,
+                        "platform cut volume");
+                } else if (plan.BlockedCells.Count > 0 && plan.BlockedCells.Count < plan.Bed.Count) {
+                    var blockedSet = new HashSet<StationCellKey>(plan.BlockedCells);
+                    var nonBlocked = new List<StationCellKey>(plan.Bed.Count - blockedSet.Count);
+                    for (int i = 0; i < plan.Bed.Count; i++) {
+                        if (!blockedSet.Contains(plan.Bed[i])) nonBlocked.Add(plan.Bed[i]);
+                    }
+                    if (nonBlocked.Count > 0) {
+                        BuildMergedCellVolume(nonBlocked, RailCutSoftBadMaterial(), "platform cut volume", cellOwned);
+                    }
+                    BuildMergedCellVolume(plan.BlockedCells, RailCutHardBadMaterial(), "platform blocked cells", cellOwned);
+                } else {
+                    BuildBox(BedVolumeBounds(plan.Bed), CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f)), cellOwned,
+                        "platform cut volume");
+                }
+            }
+
+            // 2. Floor-top alignment guides (z + 1.02..1.032) in the track's own rotated local frame:
+            //    crisp perimeter frame, twin rail & sleeper schematic, direction arrows, and derived PSD edges.
+            int width = Math.Max(1, plan.Width);
+            int depth = Math.Max(1, plan.Depth);
+            var overlayRoot = new GameObject("platform surface guides");
+            overlayRoot.transform.SetParent(transform, false);
+            overlayRoot.transform.SetPositionAndRotation(
+                StationCoordinates.Point(new Vector3(plan.X + 0.5f, plan.Y + 0.5f, plan.Z)),
+                ModulePlacement.Rotation(plan.Rotation));
+            cellOwned.Add(overlayRoot);
+
+            BuildPlatformPerimeterLines(overlayRoot.transform, width, depth, CursorMaterial(ok));
+            BuildPlatformTrackGuides(overlayRoot.transform, width, depth, RailGuideMaterial(ok));
+            BuildPlatformDirectionArrows(overlayRoot.transform, width, depth, plan.Direction, RailArrowMaterial(ok));
+            if (plan.PreviewDerivedEdges.Count > 0) {
+                BuildPlatformDerivedEdges(overlayRoot.transform, plan, depth, RailEdgeMaterial(ok));
+            }
+
+            // 3. Above-floor catenary hardware only (rigid overhead rail / gantry masts starting at z + 1),
+            //    rendered with normal depth testing so nothing bleeds through uncut floor slabs or walls.
+            if (previewTrack != null && index != null) {
+                var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+                var world = host != null ? host.Coordinator?.World : null;
+                var colour = ok ? new Color(0.09f, 0.55f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
+                var facts = StationModulePlacement.ToRecord(previewTrack).Facts;
+                if (Views.StationStreetModuleRenderer.TryBuildTrackPreview(index.Document, index,
+                        world?.TrainCatalogue, facts, transform, Tinted(ok, colour),
+                        out var catGo, out var catMeshes, aboveFloorOnly: true)) {
+                    TrackOwnedMeshes(catMeshes, cellOwned);
+                    cellOwned.Add(catGo);
+                }
+            }
+
+            // 4. Hovered anchor cell cursor ring and red outlines on any colliding placed modules.
+            if (plan.HasAnchor) {
+                BuildLineBox(CursorBounds(new StationCellKey(plan.AnchorX, plan.AnchorY, plan.AnchorZ)),
+                    CursorMaterial(ok), cellOwned);
+            }
+            foreach (var id in plan.ColliderIds) {
+                if (!TryBlockerBounds(id, out var bounds)) continue;
+                BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
+            }
+            StationEditSession.Ghost = Summary("rail");
+        }
+
+        static Bounds BedVolumeBounds(IReadOnlyList<StationCellKey> bed) {
+            int minX = int.MaxValue, minY = int.MaxValue, minZ = int.MaxValue;
+            int maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
+            for (int i = 0; i < bed.Count; i++) {
+                var c = bed[i];
+                if (c.X < minX) minX = c.X;
+                if (c.Y < minY) minY = c.Y;
+                if (c.Z < minZ) minZ = c.Z;
+                if (c.X > maxX) maxX = c.X;
+                if (c.Y > maxY) maxY = c.Y;
+                if (c.Z > maxZ) maxZ = c.Z;
+            }
+            return WorldFromDocument(new StationBox(minX, minY, minZ, maxX + 1, maxY + 1, maxZ + 1));
+        }
+
+        void BuildMergedCellVolume(IReadOnlyList<StationCellKey> cells, Material material, string name,
+            List<GameObject> into) {
+            if (cells == null || cells.Count == 0) return;
+            var set = new HashSet<StationCellKey>(cells);
+            var vertices = new List<Vector3>(cells.Count * 12);
+            var triangles = new List<int>(cells.Count * 18);
+            foreach (var c in set) {
+                float x0 = c.X, x1 = c.X + 1f;
+                float y0 = c.Z, y1 = c.Z + 1f;
+                float z0 = c.Y, z1 = c.Y + 1f;
+                if (!set.Contains(new StationCellKey(c.X, c.Y, c.Z + 1)))
+                    AddQuad(vertices, triangles, new Vector3(x0, y1, z0), new Vector3(x0, y1, z1), new Vector3(x1, y1, z1), new Vector3(x1, y1, z0));
+                if (!set.Contains(new StationCellKey(c.X, c.Y, c.Z - 1)))
+                    AddQuad(vertices, triangles, new Vector3(x0, y0, z1), new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1));
+                if (!set.Contains(new StationCellKey(c.X - 1, c.Y, c.Z)))
+                    AddQuad(vertices, triangles, new Vector3(x0, y0, z1), new Vector3(x0, y1, z1), new Vector3(x0, y1, z0), new Vector3(x0, y0, z0));
+                if (!set.Contains(new StationCellKey(c.X + 1, c.Y, c.Z)))
+                    AddQuad(vertices, triangles, new Vector3(x1, y0, z0), new Vector3(x1, y1, z0), new Vector3(x1, y1, z1), new Vector3(x1, y0, z1));
+                if (!set.Contains(new StationCellKey(c.X, c.Y - 1, c.Z)))
+                    AddQuad(vertices, triangles, new Vector3(x0, y0, z0), new Vector3(x0, y1, z0), new Vector3(x1, y1, z0), new Vector3(x1, y0, z0));
+                if (!set.Contains(new StationCellKey(c.X, c.Y + 1, c.Z)))
+                    AddQuad(vertices, triangles, new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1), new Vector3(x0, y0, z1));
+            }
+            if (triangles.Count == 0) return;
+            var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            TrackOwnedMeshes(new List<Mesh> { mesh }, into);
+            into.Add(go);
+        }
+
+        static void AddQuad(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, Vector3 c, Vector3 d) {
+            int start = vertices.Count;
+            vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
+            triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
+            triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 3);
+        }
+
+        static void AddFlatRect(List<Vector3> vertices, List<int> triangles,
+            float along0, float along1, float across0, float across1, float up) {
+            if (along1 <= along0 || across1 <= across0) return;
+            AddQuad(vertices, triangles,
+                new Vector3(along0, up, across0),
+                new Vector3(along0, up, across1),
+                new Vector3(along1, up, across1),
+                new Vector3(along1, up, across0));
+        }
+
+        void AttachGuideMesh(Transform parent, string name, Mesh mesh, Material material) {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            cellPreviewMeshes.Add(mesh);
+        }
+
+        void BuildPlatformPerimeterLines(Transform parent, int w, int d, Material material) {
+            const float up = 1.022f;
+            float x0 = -0.5f, x1 = w - 0.5f;
+            float z0 = -0.5f, z1 = d - 0.5f;
+            var vertices = new[] {
+                new Vector3(x0, up, z0), new Vector3(x1, up, z0),
+                new Vector3(x1, up, z0), new Vector3(x1, up, z1),
+                new Vector3(x1, up, z1), new Vector3(x0, up, z1),
+                new Vector3(x0, up, z1), new Vector3(x0, up, z0),
+            };
+            var indices = new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
+            var mesh = new Mesh { name = "platform perimeter outline" };
+            mesh.SetVertices(vertices);
+            mesh.SetIndices(indices, MeshTopology.Lines, 0);
+            mesh.RecalculateBounds();
+            AttachGuideMesh(parent, "platform perimeter outline", mesh, material);
+        }
+
+        void BuildPlatformTrackGuides(Transform parent, int w, int d, Material material) {
+            const float up = 1.025f;
+            float cy = (d - 1f) * 0.5f;
+            float gauge = StationRailGeometry.RailCentreOffset;
+            float sleeperSpan = Mathf.Min(2.2f, Mathf.Max(1.4f, d - 0.42f));
+            int sleepers = Mathf.Max(2, Mathf.RoundToInt(w / 1.2f));
+            var vertices = new List<Vector3>((2 + sleepers) * 4);
+            var triangles = new List<int>((2 + sleepers) * 6);
+            // Twin running-rail guide lines flush with the floor top.
+            for (int sign = -1; sign <= 1; sign += 2) {
+                float across = cy + sign * gauge;
+                AddFlatRect(vertices, triangles, -0.5f, w - 0.5f, across - 0.045f, across + 0.045f, up);
+            }
+            // Periodic sleeper ticks across the bed for immediate rail legibility.
+            for (int i = 0; i < sleepers; i++) {
+                float x = ((i + 0.5f) / sleepers) * w - 0.5f;
+                AddFlatRect(vertices, triangles, x - 0.06f, x + 0.06f,
+                    cy - sleeperSpan * 0.5f, cy + sleeperSpan * 0.5f, up - 0.002f);
+            }
+            var mesh = new Mesh { name = "platform track guides", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AttachGuideMesh(parent, "platform track guides", mesh, material);
+        }
+
+        void BuildPlatformDirectionArrows(Transform parent, int w, int d, string direction, Material material) {
+            const float up = 1.032f;
+            float cy = (d - 1f) * 0.5f;
+            bool terminal = string.Equals(direction, "terminal", StringComparison.Ordinal);
+            bool flip = string.Equals(direction, "down", StringComparison.Ordinal);
+            int count = Mathf.Max(1, Mathf.Min(8, Mathf.RoundToInt(w / 18f)));
+            var vertices = new List<Vector3>(count * (terminal ? 14 : 7));
+            var triangles = new List<int>(count * (terminal ? 18 : 9));
+            void AppendArrow(float cx, float cz, bool reverse) {
+                float s = reverse ? -1f : 1f;
+                float shaftA = cx + s * (-1.1f);
+                float shaftB = cx + s * 0.4f;
+                AddFlatRect(vertices, triangles, Mathf.Min(shaftA, shaftB), Mathf.Max(shaftA, shaftB),
+                    cz - 0.22f, cz + 0.22f, up);
+                int start = vertices.Count;
+                if (!reverse) {
+                    vertices.Add(new Vector3(cx + 0.4f, up, cz - 0.72f));
+                    vertices.Add(new Vector3(cx + 0.4f, up, cz + 0.72f));
+                    vertices.Add(new Vector3(cx + 1.6f, up, cz));
+                } else {
+                    vertices.Add(new Vector3(cx - 0.4f, up, cz + 0.72f));
+                    vertices.Add(new Vector3(cx - 0.4f, up, cz - 0.72f));
+                    vertices.Add(new Vector3(cx - 1.6f, up, cz));
+                }
+                triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
+            }
+            for (int i = 0; i < count; i++) {
+                float x = ((i + 0.5f) / count) * w - 0.5f;
+                if (terminal) {
+                    AppendArrow(x, cy - 0.6f, false);
+                    AppendArrow(x, cy + 0.6f, true);
+                } else {
+                    AppendArrow(x, cy, flip);
+                }
+            }
+            var mesh = new Mesh { name = "platform direction arrows" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AttachGuideMesh(parent, "platform direction arrows", mesh, material);
+        }
+
+        void BuildPlatformDerivedEdges(Transform parent, StationRailPlan plan, int depth, Material material) {
+            const float up = 1.028f;
+            var vertices = new List<Vector3>(plan.PreviewDerivedEdges.Count * 4);
+            var triangles = new List<int>(plan.PreviewDerivedEdges.Count * 6);
+            for (int i = 0; i < plan.PreviewDerivedEdges.Count; i++) {
+                var edge = plan.PreviewDerivedEdges[i];
+                if (edge == null) continue;
+                StationRailRules.RotateLocal(-plan.Rotation, edge.X - plan.X, edge.Y - plan.Y, out var alongStart, out _);
+                float a0 = (float)Math.Round(alongStart) - 0.5f;
+                float a1 = a0 + Math.Max(1, edge.Width);
+                bool left = string.Equals(edge.Text("side"), "left", StringComparison.Ordinal);
+                float c0 = left ? depth - 0.48f : -0.78f;
+                float c1 = left ? depth - 0.22f : -0.52f;
+                AddFlatRect(vertices, triangles, a0, a1, c0, c1, up);
+            }
+            if (triangles.Count == 0) return;
+            var mesh = new Mesh { name = "platform derived edge guides" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AttachGuideMesh(parent, "platform derived edge guides", mesh, material);
         }
 
         /// <summary>
@@ -1192,6 +1478,14 @@ namespace Metro.App {
             ApplyClip(eraseMaterial, visibility.SectionClipping, plane);
             ApplyClip(trackOkMaterial, visibility.SectionClipping, plane);
             ApplyClip(trackBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railCutSoftBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railCutHardBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railGuideOkMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railGuideBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railArrowOkMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railArrowBadMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railEdgeOkMaterial, visibility.SectionClipping, plane);
+            ApplyClip(railEdgeBadMaterial, visibility.SectionClipping, plane);
             for (int i = 0; i < previewSigns.Count; i++) {
                 var signView = previewSigns[i];
                 if (signView == null) continue;
@@ -1319,6 +1613,14 @@ namespace Metro.App {
             if (badLineMaterial != null) Destroy(badLineMaterial);
             if (trackOkMaterial != null) Destroy(trackOkMaterial);
             if (trackBadMaterial != null) Destroy(trackBadMaterial);
+            if (railCutSoftBadMaterial != null) Destroy(railCutSoftBadMaterial);
+            if (railCutHardBadMaterial != null) Destroy(railCutHardBadMaterial);
+            if (railGuideOkMaterial != null) Destroy(railGuideOkMaterial);
+            if (railGuideBadMaterial != null) Destroy(railGuideBadMaterial);
+            if (railArrowOkMaterial != null) Destroy(railArrowOkMaterial);
+            if (railArrowBadMaterial != null) Destroy(railArrowBadMaterial);
+            if (railEdgeOkMaterial != null) Destroy(railEdgeOkMaterial);
+            if (railEdgeBadMaterial != null) Destroy(railEdgeBadMaterial);
             if (signOkFaceTemplate != null) Destroy(signOkFaceTemplate);
             if (signBadFaceTemplate != null) Destroy(signBadFaceTemplate);
             if (selectMaterial != null) Destroy(selectMaterial);
@@ -1442,11 +1744,11 @@ namespace Metro.App {
                 }
             }
 
-            // Track runs (platform rails, bored tunnels, and bridges with decks/barriers/catenary)
-            // reuse `RailRunGeometry.Build`. Ground/tunnel beds sit inside un-dug floor cells so
-            // they use a depth-ignored highlight material; elevated bridges use the standard Lit ghost.
+            // Track runs (bored tunnels and elevated bridges with decks/barriers/catenary)
+            // reuse `RailRunGeometry.Build`. Tunnels bore through solid walls so they use a
+            // depth-ignored highlight material; bridges and non-tunnel tracks stay depth-tested.
             if (string.Equals(draft.Type, "track", StringComparison.Ordinal)) {
-                var trackMat = facts.Config.Bool("bridge") ? material : TintedTrack(ok, colour);
+                var trackMat = facts.Config.Bool("tunnel") ? TintedTrack(ok, colour) : material;
                 if (Views.StationStreetModuleRenderer.TryBuildTrackPreview(index.Document, index,
                         world?.TrainCatalogue, facts, transform, trackMat, out var trackGo, out var trackMeshes)) {
                     TrackOwnedMeshes(trackMeshes, target);
@@ -1663,7 +1965,7 @@ namespace Metro.App {
             (into ?? owned).Add(go);
         }
 
-        void BuildBox(Bounds bounds, Material material, List<GameObject> into = null) {
+        void BuildBox(Bounds bounds, Material material, List<GameObject> into = null, string name = "preview box") {
             if (boxMesh == null) {
                 var vertices = new List<Vector3>();
                 var triangles = new List<int>();
@@ -1673,7 +1975,7 @@ namespace Metro.App {
                 boxMesh.SetTriangles(triangles, 0);
                 boxMesh.RecalculateNormals();
             }
-            var go = new GameObject("preview box");
+            var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.transform.position = bounds.center;
             go.transform.localScale = bounds.size;
@@ -1904,7 +2206,7 @@ namespace Metro.App {
             return material;
         }
 
-        /// <summary>Depth-ignored translucent ghost material for non-bridge tracks sitting inside un-dug floor cells.</summary>
+        /// <summary>Depth-ignored translucent ghost material for bored tunnels passing through solid rock/walls.</summary>
         Material TintedTrack(bool ok, Color colour) {
             if (ok && trackOkMaterial != null) return trackOkMaterial;
             if (!ok && trackBadMaterial != null) return trackBadMaterial;
@@ -1913,6 +2215,48 @@ namespace Metro.App {
             if (material.HasProperty("_ZTest")) material.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
             if (ok) trackOkMaterial = material; else trackBadMaterial = material;
+            return material;
+        }
+
+        Material RailCutSoftBadMaterial() =>
+            railCutSoftBadMaterial ??= CreateUnlitTransparent("edit platform cut soft refusal", new Color(1f, 0.27f, 0.22f, 0.20f));
+
+        Material RailCutHardBadMaterial() =>
+            railCutHardBadMaterial ??= CreateUnlitTransparent("edit platform cut blocked cells", new Color(1f, 0.20f, 0.16f, 0.52f));
+
+        Material RailGuideMaterial(bool ok) {
+            if (ok && railGuideOkMaterial != null) return railGuideOkMaterial;
+            if (!ok && railGuideBadMaterial != null) return railGuideBadMaterial;
+            var colour = ok
+                ? new Color(0x7e / 255f, 0xe8 / 255f, 1f, 0.80f)
+                : new Color(1f, 0x72 / 255f, 0x6a / 255f, 0.80f);
+            var material = CreateUnlitTransparent(ok ? "edit platform track guide" : "edit platform track guide bad", colour);
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 1;
+            if (ok) railGuideOkMaterial = material; else railGuideBadMaterial = material;
+            return material;
+        }
+
+        Material RailArrowMaterial(bool ok) {
+            if (ok && railArrowOkMaterial != null) return railArrowOkMaterial;
+            if (!ok && railArrowBadMaterial != null) return railArrowBadMaterial;
+            var colour = ok
+                ? new Color(0xdc / 255f, 0xf8 / 255f, 1f, 0.94f)
+                : new Color(1f, 0xd4 / 255f, 0xd0 / 255f, 0.94f);
+            var material = CreateUnlitTransparent(ok ? "edit platform arrow" : "edit platform arrow bad", colour);
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
+            if (ok) railArrowOkMaterial = material; else railArrowBadMaterial = material;
+            return material;
+        }
+
+        Material RailEdgeMaterial(bool ok) {
+            if (ok && railEdgeOkMaterial != null) return railEdgeOkMaterial;
+            if (!ok && railEdgeBadMaterial != null) return railEdgeBadMaterial;
+            var colour = ok
+                ? new Color(0x4b / 255f, 0xe8 / 255f, 0xc8 / 255f, 0.72f)
+                : new Color(1f, 0x70 / 255f, 0x66 / 255f, 0.28f);
+            var material = CreateUnlitTransparent(ok ? "edit platform edge guide" : "edit platform edge guide bad", colour);
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 1;
+            if (ok) railEdgeOkMaterial = material; else railEdgeBadMaterial = material;
             return material;
         }
 

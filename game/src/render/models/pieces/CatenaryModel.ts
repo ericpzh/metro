@@ -11,7 +11,7 @@ type Point = [number, number, number]
 export const CATENARY_GANTRY_Z = CONTACT_WIRE_Z + 0.72
 
 /** §5.4: rigid overhead rail under slabs, flexible catenary on open portals. */
-export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: TrackModule, mastSide: 1 | -1 = thirdRailSide(mod), vehicleWidth = 0, ceilingZ?: number): void {
+export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: TrackModule, mastSide: 1 | -1 = thirdRailSide(mod), vehicleWidth = 0, ceilingZ?: number, previewFloorZ?: number): void {
   const contact = trainContactWireZ(trainScaleForStorey(mod.storeyHeight))
   const cy = ((mod.d ?? 1) - 1) / 2, cx = (mod.w - 1) / 2
   const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, detail = true, radialSegments = 10) => {
@@ -88,7 +88,7 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
   // Upright positions/widths remain shared with barrier cutouts and PSDs.
   for (const x of layout.xs) {
     for (const y of layout.ys) {
-      const bottom = mod.cfg.bridge ? -TRACK_UNDERFLOOR_DROP : 0, postTop = top + 0.1
+      const bottom = mod.cfg.bridge ? -TRACK_UNDERFLOOR_DROP : (previewFloorZ ?? 0), postTop = top + 0.1
       bar(mod.cfg.bridge ? 'bridge-gantry-post' : 'station-gantry-post', mats.darkSteel,
         x, y, (bottom + postTop) / 2, 0.12, 0.12, postTop - bottom)
     }

@@ -46,6 +46,8 @@ export interface StationHostCommitPort {
   commitCityStyle?(city: CityStyle): boolean
   /** Send a bilingual station rename to the host. */
   commitStationName?(name: string, nameEn: string): boolean
+  /** Send a height basis (levelBase) change to the host. */
+  commitLevelBase?(levelBase: number): boolean
   /** Ask the host to add a new default line using the station's city palette. */
   commitAddLine?(direction?: LineDirection): boolean
   /** Ask the host to remove a line and all tracks/doors bound to it. */

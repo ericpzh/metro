@@ -1044,6 +1044,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     commitExit: (moduleId, patch) => sendRevisionedEdit('edit.exit', { moduleId, ...patch }),
     commitCityStyle: city => sendRevisionedEdit('edit.city', { city }),
     commitStationName: (name, nameEn) => sendRevisionedEdit('edit.rename', { name, nameEn }),
+    commitLevelBase: levelBase => sendRevisionedEdit('edit.levelBase', { levelBase }),
     commitAddLine: direction => {
       const snap = stationBridge.getSnapshot()
       let queuedAdd = false

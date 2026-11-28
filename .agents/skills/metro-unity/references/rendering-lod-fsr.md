@@ -14,7 +14,15 @@ and per-model triangle counts, see
   patch the 1-ring neighborhood onto immutable `StationRecordPages<T>` (`256`
   records/page) and sharded `StationIndex.TryCreateIncremental` (`StationIndexDelta`),
   deferring full `NormalizedJson`/`EnsureContentHash`. `StationEditClassifier.ClassifyLocal`
-  classifies edits as `DayOnly`, `Cosmetic`, or `Structural` before staging.
+  classifies edits as `DayOnly`, `Cosmetic`, or `Structural` (including `Seed`,
+  `LevelBase`, and `StoreyHeight` changes) before staging. Height-basis edits
+  (`edit.levelBase` via `StationHostEdits.TryPlanLevelBase` →
+  `StationLocalEdit.TryApplyMetadata(..., nextLevelBase)` and `TryRestore(...,
+  allowLevelAndStorey: true)`) rebuild storey bands cleanly via full
+  `StationWorldView.Build`, shift `ActiveLevel` in both `StationGameHost` and
+  `StationViewRig`, clear cached edit worlds, sync `StationGridRenderer.SetLevel`
+  immediately in `StationViewFeature.RegisterWorld`/`ApplyLocalWorld`, and
+  persist `levelBase` on save/reopen and undo/redo (`StationCityAndHostEditsTests`).
   `StationWorldView.StageLocalWorld` / `CommitLocalWorld` updates only dirty
   geometry, affected module families (16 m chunk-indexed surface modules,
   `StationEquipmentModuleRenderer`, `OutdoorModuleRenderer`,
@@ -182,9 +190,14 @@ and per-model triangle counts, see
     with `lineSpacing` and right-drag line removal, clearing selection on
     placement/right-click so newly placed modules never keep a blue highlight.
     `StationPlacementPreview` builds real 3D model/procedural shapes for
-    structures, vertical runs, openings, tracks/bridges, calligraphy, booths,
+    structures, vertical runs, openings, tunnels/bridges, calligraphy, booths,
     signs, and live-composed fences (`TryBuildFencePreview` + adjacent live
-    recomposition) instead of `1×1×1` blue cell cubes; `Show`/`ShowModules`
+    recomposition) instead of `1×1×1` blue cell cubes; surface platform rail
+    previews (`ShowSurfacePlatformRail` + `StationRailMeshes` `AboveFloorOnly`)
+    draw a depth-tested `[z, z + 1]` cut-footprint volume (tinting failing cells
+    darker red), crisp `z + 1.02` perimeter/rail/sleeper/direction-arrow/derived-PSD
+    guides + anchor cursor ring, and depth-tested above-floor catenary hardware only
+    to eliminate X-ray parallax misalignment and valid-vs-blocked jumps; `Show`/`ShowModules`
     cache the full structural plan key (`BuildShowKey`/`BuildModulesKey`,
     revision, and bound `StationIndex`) alongside `StationPointerRouter.AimMove`
     using `EnsureBound` so sub-cell mouse moves reuse the existing ghost without

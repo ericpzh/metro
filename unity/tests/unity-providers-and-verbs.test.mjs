@@ -44,6 +44,7 @@ import { pictograms } from '../../game/src/render/signFace.ts'
 import { getLanguage, setLanguage } from '../../game/src/sim/i18n.ts'
 import { PX_PER_METRE, signPlate } from '../../game/src/sim/sign.ts'
 import { useStore } from '../../game/src/app/store.ts'
+import { applyStationDelta } from '../../game/src/unity-web/stationDelta.ts'
 import localWorker from '../../tools/unity-web/local-worker.mjs'
 
 const repo = resolve(import.meta.dirname, '../..')
@@ -728,5 +729,76 @@ test('Unity shell keeps TopBar station name editable when host exposes commitSta
   } finally {
     registerStationHostCommit(prevPort)
     useStore.setState({ station: prevStation })
+  }
+})
+
+test('setLevelBase delegates to host commitLevelBase without mutating local store and delta adopts levelBase', () => {
+  const prevPort = stationHostCommit()
+  const prevStation = useStore.getState().station
+  const prevActiveZ = useStore.getState().activeZ
+  try {
+    useStore.setState({ station: { ...prevStation, levelBase: 0, storeyHeight: 5 }, activeZ: 0 })
+
+    // When a host owns the station and exposes commitLevelBase, setLevelBase delegates to it
+    // without mutating local levelBase or activeZ (preventing a premature view.set level mismatch).
+    const committedBases = []
+    registerStationHostCommit({
+      ownsStation: () => true,
+      commitSignBoards: () => false,
+      commitLevelBase: levelBase => { committedBases.push(levelBase); return true },
+      undo: () => false,
+      redo: () => false,
+      deleteSelection: () => false,
+      cancelGesture: () => false,
+    })
+
+    useStore.getState().setLevelBase(1)
+    assert.deepEqual(committedBases, [1])
+    assert.equal(useStore.getState().station.levelBase, 0, 'host-backed setLevelBase waits for host commit reply')
+    assert.equal(useStore.getState().activeZ, 0, 'host-backed setLevelBase must not shift activeZ ahead of host commit')
+
+    // Clamping and no-op guards still apply before sending to host.
+    useStore.getState().setLevelBase(0)
+    useStore.getState().setLevelBase(Number.NaN)
+    useStore.getState().setLevelBase(99)
+    assert.deepEqual(committedBases, [1, 4])
+
+    // main.tsx wires commitLevelBase to revisioned edit.levelBase.
+    const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+    assert.match(mainSource, /commitLevelBase:\s*levelBase\s*=>\s*sendRevisionedEdit\('edit\.levelBase', \{ levelBase \}\)/)
+
+    // Adopting a commit delta updates station.levelBase without mutating untouched arrays.
+    const baseState = useStore.getState().station
+    const shifted = applyStationDelta(baseState, {
+      schemaVersion: 2,
+      baseRevision: 1,
+      revision: 2,
+      savedAt: '2026-11-28T13:00:00.000Z',
+      name: baseState.name,
+      nameEn: baseState.nameEn ?? '',
+      city: baseState.cityStyle,
+      levelBase: 1,
+      storeyHeight: 5,
+      removedCells: [],
+      changedCells: [],
+      changedCellIndices: [],
+      removedModules: [],
+      changedModules: [],
+      changedModuleIndices: [],
+      sourceHash: '',
+      sourceHashRevision: -1,
+    })
+    assert.equal(shifted.levelBase, 1)
+    assert.equal(shifted.cells, baseState.cells)
+    assert.equal(shifted.modules, baseState.modules)
+
+    // Without an owning host (plain Three.js app), setLevelBase commits locally and shifts activeZ.
+    registerStationHostCommit(null)
+    useStore.getState().setLevelBase(1)
+    assert.equal(useStore.getState().station.levelBase, 1)
+    assert.equal(useStore.getState().activeZ, 1)
+  } finally {
+    registerStationHostCommit(prevPort)
+    useStore.setState({ station: prevStation, activeZ: prevActiveZ })
   }
 })

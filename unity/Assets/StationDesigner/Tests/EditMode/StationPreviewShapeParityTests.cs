@@ -570,5 +570,91 @@ namespace Metro.EditModeTests {
             preview.ClearAll();
             Assert.AreEqual(0, MeasurePreview(preview).MeshCount);
         }
+
+        [Test]
+        public void SurfacePlatformPreviewAnchorsToCutVolumeWithZeroVerticalJumpAcrossValidAndBlockedStates() {
+            // Raised z = 1 slab covering x in [0..46], y in [0..9], with a left wall along y = 0 at z = 2.
+            var cells = new JArray();
+            for (int x = 0; x <= 46; x++) {
+                for (int y = 0; y <= 9; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 1, ["fill"] = "solid" });
+                }
+                cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = 2, ["fill"] = "solid" });
+            }
+            var json = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "PlatformPreviewConsistency",
+                ["city"] = "guangzhou",
+                ["seed"] = 19,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "1", ["name"] = "1号线", ["colour"] = "#e53935",
+                            ["stock"] = "B", ["cars"] = 2, ["power"] = "catenary",
+                            ["psd"] = "full", ["direction"] = "up",
+                        },
+                    },
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None);
+            LoadStation(json, activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            // 1. Valid placement on the raised z = 1 slab, hugging the y = 0 wall (bed y in [1..3]).
+            //    Width = ceil(19.5 * 2 * 0.98) = 39, anchored at x = 22 -> x in [3..41].
+            var okPlan = StationRailPlanner.Plan(host.Index, "1", "up", 0, 22, 2, 1, "gantry");
+            Assert.IsTrue(okPlan.Ok, okPlan.Reason);
+            Assert.IsNotNull(okPlan.Track);
+            Assert.IsNotNull(okPlan.PreviewTrack);
+            Assert.IsTrue(okPlan.HasAnchor);
+            Assert.IsEmpty(okPlan.BlockedCells);
+            Assert.AreEqual(1, okPlan.PreviewDerivedEdges.Count,
+                "Wall along y = 0 leaves only the open y = 4 side with a derived PSD edge");
+            Assert.AreEqual("left", okPlan.PreviewDerivedEdges[0].Text("side"));
+
+            preview.ShowRail(okPlan);
+            var okMeasured = MeasurePreview(preview);
+            Assert.IsFalse(okMeasured.AnyPlainPreviewBox);
+            Assert.GreaterOrEqual(okMeasured.WorldBounds.min.y, 1f - 0.02f,
+                "Surface platform preview must sit at/above the [z, z+1] cut slab (no buried [z-1, z] bed)");
+            // Every renderer on a surface platform preview must use normal depth testing (never ZTest Always).
+            foreach (var r in preview.GetComponentsInChildren<MeshRenderer>(false)) {
+                var mat = r != null ? r.sharedMaterial : null;
+                if (mat != null && mat.HasProperty("_ZTest")) {
+                    Assert.AreNotEqual((float)UnityEngine.Rendering.CompareFunction.Always, mat.GetFloat("_ZTest"),
+                        "Surface platform preview renderer '" + r.gameObject.name + "' must not bypass depth testing");
+                }
+            }
+
+            // 2. Partially overhanging placement (shift right so x in [12..50] overhangs past x = 46 by 4 cols = 12 cells).
+            var blockedPlan = StationRailPlanner.Plan(host.Index, "1", "up", 0, 31, 2, 1, "gantry");
+            Assert.IsFalse(blockedPlan.Ok);
+            Assert.AreEqual("floor", blockedPlan.Reason);
+            Assert.IsNull(blockedPlan.Track, "Refused plan keeps Track null so ToPatch().HasWork stays false");
+            Assert.IsFalse(blockedPlan.ToPatch().HasWork);
+            Assert.IsNotNull(blockedPlan.PreviewTrack, "Refused plan still populates PreviewTrack for consistent visuals");
+            Assert.AreEqual(12, blockedPlan.BlockedCells.Count, "Only the 4x3 overhanging cells are flagged blocked");
+
+            preview.ShowRail(blockedPlan);
+            var blockedMeasured = MeasurePreview(preview);
+            Assert.AreEqual(okMeasured.WorldBounds.min.y, blockedMeasured.WorldBounds.min.y, 0.02f,
+                "Valid and blocked surface platform previews must share the exact same floor elevation (no vertical jump)");
+            Assert.AreEqual(okMeasured.WorldBounds.max.y, blockedMeasured.WorldBounds.max.y, 0.05f,
+                "Valid and blocked previews keep consistent top catenary height");
+
+            // 3. Wall-blocked placement (anchor on y = 1 so bed covers y in [0..2], hitting the y = 0 wall at z = 2).
+            var wallPlan = StationRailPlanner.Plan(host.Index, "1", "up", 0, 22, 1, 1, "canopy");
+            Assert.IsFalse(wallPlan.Ok);
+            Assert.AreEqual("wall", wallPlan.Reason);
+            Assert.AreEqual(39, wallPlan.BlockedCells.Count, "Only the 39 cells directly beneath the y = 0 wall are flagged blocked");
+
+            preview.ClearAll();
+            Assert.AreEqual(0, MeasurePreview(preview).MeshCount);
+        }
     }
 }

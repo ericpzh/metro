@@ -16,6 +16,8 @@ import { Icon } from './Icon.tsx'
 
 interface BlockProps {
   label: string
+  /** Keep authored labels (such as line names) verbatim instead of running UI translation. */
+  rawLabel?: boolean
   active?: boolean
   onClick?: () => void
   /** A rendered model thumbnail (equipment). */
@@ -55,7 +57,7 @@ interface BlockProps {
   tutorialId?: string
 }
 
-export function Block({ label, active, onClick, thumb, art, icon, tone, submenu, shortcut, disabled, tile, tutorialId }: BlockProps): React.ReactElement {
+export function Block({ label, rawLabel, active, onClick, thumb, art, icon, tone, submenu, shortcut, disabled, tile, tutorialId }: BlockProps): React.ReactElement {
   useLanguage()
   return (
     <button
@@ -87,7 +89,7 @@ export function Block({ label, active, onClick, thumb, art, icon, tone, submenu,
         ) : null}
         {submenu !== undefined ? <span className={submenu ? 'bpCaret on' : 'bpCaret'} aria-hidden="true" /> : null}
       </span>
-      <span className="bpBlockLabel">{translate(label)}</span>
+      <span className="bpBlockLabel">{rawLabel ? label : translate(label)}</span>
     </button>
   )
 }

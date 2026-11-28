@@ -1895,6 +1895,11 @@ namespace Metro.App {
             using var editSample = StationEditProfiling.Measure("StationEdit.ClassifyLocal");
             if (before == null || after == null || !ReferenceEquals(after.LocalParent, before) || after.LocalDelta == null)
                 return Classify(before?.Document, after?.Document);
+            if (before.Document.Seed != after.Document.Seed ||
+                before.Document.LevelBase != after.Document.LevelBase ||
+                before.Document.StoreyHeight != after.Document.StoreyHeight) {
+                return StationDocumentEditKind.Structural;
+            }
             if (!SameExtraRootTrees(before.Envelope, after.Envelope)) return StationDocumentEditKind.Structural;
             bool lineServiceChanged = false;
             if (!SameLinesExact(before.Document.Lines, after.Document.Lines)) {

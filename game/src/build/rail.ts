@@ -423,6 +423,51 @@ export function trackBlockReason(state: StationState, track: TrackModule): Track
 }
 
 /**
+ * Specific bed cells that fail placement for a surface platform preview
+ * (existing track overlap, headroom wall obstruction, or missing floor support).
+ * Used to highlight exact failing tiles without turning an entire long run opaque.
+ */
+export function trackBlockedCells(state: StationState, track: TrackModule): Array<[number, number, number]> {
+  if (track.cfg.tunnel || track.cfg.bridge) return []
+  const bed = trackCells(track)
+  const blocked: Array<[number, number, number]> = []
+  const seen = new Set<string>()
+  const add = (cell: [number, number, number]): void => {
+    const k = cellKey(cell[0], cell[1], cell[2])
+    if (seen.has(k)) return
+    seen.add(k)
+    blocked.push(cell)
+  }
+  for (const m of state.modules) {
+    if (m.type !== 'track') continue
+    for (const cell of bed) {
+      if (trackCellAt(m, cell[0], cell[1], cell[2])) add(cell)
+    }
+  }
+  if (blocked.length > 0) return blocked
+
+  const headroom = trackHeadroom(track)
+  const wallKeys = new Set<string>()
+  for (const c of state.cells) {
+    if (c.fill === 'solid' && c.z > track.z && c.z <= track.z + headroom) wallKeys.add(cellKey(c.x, c.y, track.z))
+  }
+  for (const cell of bed) {
+    if (wallKeys.has(cellKey(cell[0], cell[1], cell[2]))) add(cell)
+  }
+  if (blocked.length > 0) return blocked
+
+  const solid = new Set<string>()
+  for (const c of state.cells) if (c.z === track.z && c.fill === 'solid') solid.add(cellKey(c.x, c.y, c.z))
+  let groundHole: ReturnType<typeof groundHoleReader> | undefined
+  for (const cell of bed) {
+    if (solid.has(cellKey(cell[0], cell[1], cell[2]))) continue
+    if (cell[2] === GROUND_Z && !(groundHole ??= groundHoleReader(state.cells, state.modules))(cell[0], cell[1])) continue
+    add(cell)
+  }
+  return blocked
+}
+
+/**
  * The low-level commit: refuse an overlapping rail, dig the bed, append the
  * track, bore it if it is a tunnel, and derive its screen doors. No platform
  * clearance check — `commitTrack` adds that, and `resizeTrack` deliberately

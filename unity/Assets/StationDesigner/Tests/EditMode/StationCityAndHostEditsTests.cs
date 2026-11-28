@@ -5,6 +5,7 @@ using Metro.App.Views;
 using Metro.Build;
 using Metro.Persistence;
 using Metro.Sim;
+using Metro.View;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -170,6 +171,123 @@ namespace Metro.Tests {
             Assert.AreEqual(2, host.Index.GetModule("road-1").Rotation);
         }
 
+        [Test]
+        public void LevelBaseEditRebuildsStoreyBandsVisibilityActiveLevelUndoAndSave() {
+            var baseRead = MakeRaisedStationRead(levelBase: 0);
+
+            // Planner validation, normalization, no-op check, and structural classification.
+            Assert.IsNull(StationHostEdits.TryPlanLevelBase(baseRead, double.NaN, "test", out var err));
+            Assert.AreEqual("bad-level-base", err);
+            Assert.IsNull(StationHostEdits.TryPlanLevelBase(baseRead, 0, "test", out err));
+            Assert.AreEqual("no-change", err);
+            var planned = StationHostEdits.TryPlanLevelBase(baseRead, 1, "test", out err);
+            Assert.IsNotNull(planned, err);
+            Assert.AreEqual(1, planned.Document.LevelBase);
+            Assert.AreEqual(StationDocumentEditKind.Structural, StationEditClassifier.ClassifyLocal(baseRead, planned),
+                "Changing levelBase shifts storey bands and must not classify as Cosmetic.");
+
+            var camGo = new GameObject("LevelBaseTestCamera");
+            owned.Add(camGo);
+            var cam = camGo.AddComponent<Camera>();
+            cam.enabled = false;
+
+            var go = new GameObject("HostLevelBaseTest");
+            owned.Add(go);
+            var host = go.AddComponent<StationGameHost>();
+            host.frameCameraOnCommit = false;
+            host.stationCamera = cam;
+            host.stationShader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            typeof(StationGameHost).GetMethod("Awake",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(host, null);
+            var gridRenderer = new StationGridRenderer();
+            host.RegisterRenderer(new StationCellRenderer());
+            host.RegisterRenderer(gridRenderer);
+            var rig = StationViewFeature.Attach(host);
+            host.RegisterCommandHandler(new StationEditCommandHandler());
+            StationEditHost.Ensure().Bind(host);
+
+            var opened = host.OpenDocument(baseRead.Document.NormalizedJson, "xilang-shape");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            int rev0 = host.CurrentRevision;
+            Assert.AreEqual(0, host.Document.LevelBase);
+            Assert.AreEqual(0, host.ActiveLevel);
+
+            // Stale expectedRevision and malformed payload reject without bumping revision.
+            var staleObj = JObject.Parse(host.Router.Handle(Envelope("lb-stale", "edit.levelBase", new JObject { ["levelBase"] = 1 }, rev0 - 1)));
+            Assert.AreEqual("reject", (string)staleObj["kind"]);
+            Assert.AreEqual("revision-mismatch", (string)staleObj["code"]);
+            Assert.AreEqual(rev0, host.CurrentRevision);
+
+            var badObj = JObject.Parse(host.Router.Handle(Envelope("lb-bad", "edit.levelBase", new JObject { ["levelBase"] = "1" }, rev0)));
+            Assert.AreEqual("reject", (string)badObj["kind"]);
+            Assert.AreEqual("bad-payload", (string)badObj["code"]);
+            Assert.AreEqual(rev0, host.CurrentRevision);
+
+            // No-op levelBase acks cleanly without bumping revision.
+            var noopObj = JObject.Parse(host.Router.Handle(Envelope("lb-noop", "edit.levelBase", new JObject { ["levelBase"] = 0 }, rev0)));
+            Assert.AreEqual("ack", (string)noopObj["kind"]);
+            Assert.AreEqual(rev0, host.CurrentRevision);
+
+            // Switch basis from 0m to 1m: rebuilds cell bands to -4 (z=0 ground), 1 (z=1..5), and 6 (z=6 roof),
+            // shifts ActiveLevel to 1m, keeps band 1 opaque, hides band 6 roof, ghosts band -4 ground, and moves grid.
+            var commitObj = JObject.Parse(host.Router.Handle(Envelope("lb-1", "edit.levelBase", new JObject { ["levelBase"] = 1 }, rev0)));
+            Assert.AreEqual("commit", (string)commitObj["kind"], commitObj.ToString());
+            Assert.AreEqual(rev0 + 1, host.CurrentRevision);
+            Assert.AreEqual(1, host.Document.LevelBase);
+            Assert.AreEqual(1, (int)commitObj["payload"]?["delta"]?["levelBase"]);
+            Assert.AreEqual(1, (int)commitObj["payload"]?["level"]);
+            Assert.AreEqual(1, host.ActiveLevel);
+            Assert.AreEqual(1, rig.Commands.Camera.ActiveLevel);
+            Assert.AreEqual(1, rig.Visibility.State.LevelBase);
+            Assert.AreEqual(1, rig.Visibility.State.ActiveLevel);
+            Assert.IsTrue(rig.Visibility.ActiveBuilt, "Band 1 (z=1..5) must be recognized as occupied after shifting levelBase to 1.");
+
+            int band1Base = 0, band6Hidden = 0, bandGroundGhost = 0;
+            foreach (var target in rig.Visibility.Targets) {
+                if (target?.LevelZs == null || target.LevelZs.Count != 1) continue;
+                int band = target.LevelZs[0];
+                if (band == 1 && target.Role != StationPartRole.Ground) {
+                    Assert.AreEqual(StationDrawMode.Base, target.LastMode, "Active band 1 geometry must render opaque, not ghosted.");
+                    band1Base++;
+                } else if (band == 6 && target.Role != StationPartRole.Ground) {
+                    Assert.AreEqual(StationDrawMode.Hidden, target.LastMode, "Band 6 roof above occupied band 1 must be hidden.");
+                    band6Hidden++;
+                } else if (band == -4 && target.Role == StationPartRole.Ground) {
+                    Assert.AreEqual(StationDrawMode.Ghost, target.LastMode, "Band -4 ground below active band 1 must ghost.");
+                    bandGroundGhost++;
+                }
+            }
+            Assert.Greater(band1Base, 0, "Expected opaque cell targets in band 1.");
+            Assert.Greater(band6Hidden, 0, "Expected hidden roof cell targets in band 6.");
+            Assert.Greater(bandGroundGhost, 0, "Expected ghosted street targets in band -4.");
+            Assert.IsNotNull(gridRenderer.Root);
+            Assert.AreEqual(1f + StationGridRenderer.LevelLift, gridRenderer.Root.transform.position.y, 1e-3f,
+                "Editing grid must move immediately to the shifted active level.");
+
+            // Save & reopen preserves non-zero levelBase.
+            string saved = host.SaveDocument();
+            var reloaded = StationDocumentReader.Read(saved, new StationSource("reopen-lb", ""));
+            Assert.AreEqual(1, reloaded.Document.LevelBase);
+
+            // Undo restores levelBase=0 via local delta and shifts ActiveLevel & grid back to 0m.
+            var undoObj = JObject.Parse(host.Router.Handle(Envelope("lb-undo", "edit.undo", new JObject(), null)));
+            Assert.AreEqual("commit", (string)undoObj["kind"], undoObj.ToString());
+            Assert.AreEqual(0, host.Document.LevelBase);
+            Assert.AreEqual(0, (int)undoObj["payload"]?["delta"]?["levelBase"]);
+            Assert.AreEqual(0, host.ActiveLevel);
+            Assert.AreEqual(0, rig.Commands.Camera.ActiveLevel);
+            Assert.AreEqual(0f + StationGridRenderer.LevelLift, gridRenderer.Root.transform.position.y, 1e-3f);
+
+            // Redo restores levelBase=1 via local delta, band 1 opaque, band 6 hidden.
+            var redoObj = JObject.Parse(host.Router.Handle(Envelope("lb-redo", "edit.redo", new JObject(), null)));
+            Assert.AreEqual("commit", (string)redoObj["kind"], redoObj.ToString());
+            Assert.AreEqual(1, host.Document.LevelBase);
+            Assert.AreEqual(1, (int)redoObj["payload"]?["delta"]?["levelBase"]);
+            Assert.AreEqual(1, host.ActiveLevel);
+            Assert.IsTrue(rig.Visibility.ActiveBuilt);
+            StationCellRenderer.ClearStates();
+        }
+
         sealed class FakeMarkProvider : ITrainMarkProvider {
             readonly string targetKey;
             readonly Texture2D texture;
@@ -296,6 +414,47 @@ namespace Metro.Tests {
                 },
             };
             return StationDocumentReader.Read(doc.ToString(Formatting.None), new StationSource("test", ""));
+        }
+
+        static StationReadResult MakeRaisedStationRead(int levelBase) {
+            var cells = new JArray();
+            for (int x = 0; x <= 2; x++) {
+                for (int y = 0; y <= 2; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 1, ["fill"] = "solid", ["zone"] = "paid" });
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 6, ["fill"] = "solid" });
+                }
+            }
+            cells.Add(new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 2, ["fill"] = "solid", ["tags"] = new JArray("wall") });
+            cells.Add(new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 3, ["fill"] = "solid", ["tags"] = new JArray("wall") });
+            cells.Add(new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 4, ["fill"] = "solid", ["tags"] = new JArray("wall") });
+            cells.Add(new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 5, ["fill"] = "solid" });
+            var doc = new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "西塱",
+                ["nameEn"] = "Xilang",
+                ["city"] = "guangzhou",
+                ["seed"] = 12345,
+                ["levelBase"] = levelBase,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "1", ["name"] = "1号线", ["nameEn"] = "Line 1",
+                            ["colour"] = "#f3d03e", ["stock"] = "A", ["cars"] = 6,
+                            ["power"] = "catenary", ["psd"] = "half", ["direction"] = "up",
+                            ["headwayProfile"] = new JObject { ["peak"] = 150, ["offpeak"] = 240, ["late"] = 480 },
+                            ["alightPerTrain"] = 120, ["modelScale"] = 0.98,
+                            ["upTerminus"] = "西塱", ["downTerminus"] = "广州东站",
+                        },
+                    },
+                },
+            };
+            return StationDocumentReader.Read(doc.ToString(Formatting.None), new StationSource("xilang-test", ""));
         }
     }
 }

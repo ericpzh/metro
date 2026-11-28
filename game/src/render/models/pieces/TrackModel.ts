@@ -2,13 +2,14 @@
 
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { TRACK_BED_DROP } from '../../../sim/constants.ts'
+import { RAIL_CENTRE_OFFSET, TRACK_BED_DROP } from '../../../sim/constants.ts'
+import { floorSpeed } from '../../../sim/finishes.ts'
 import { STOCK, TRAIN_ORIGIN_Z, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
-import { thirdRailSide, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
-import type { Module } from '../../../sim/types.ts'
+import { rotateLocal, thirdRailSide, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
+import type { Cell, Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
 import { buildBridgeNoiseBarrier } from './BridgeNoiseBarrier.ts'
@@ -46,7 +47,128 @@ function buildDirectionArrow(mat: THREE.Material, x: number, y: number, z: numbe
   return g
 }
 
-function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number): THREE.Group {
+/** Contiguous walkable exposed platform runs along j = -1 (right) and j = d (left). */
+function previewPlatformEdgeRuns(cells: readonly Cell[] | undefined, mod: Extract<Module, { type: 'track' }>): Array<{ side: 'left' | 'right'; start: number; length: number }> {
+  if (!cells || cells.length === 0) return []
+  const d = mod.d ?? 1
+  const rot = mod.rot ?? 0
+  const floor = new Map<string, Cell>()
+  const above = new Set<string>()
+  for (const cell of cells) {
+    if (cell.z === mod.z) {
+      const key = `${cell.x},${cell.y}`
+      if (!floor.has(key)) floor.set(key, cell)
+    }
+    if (cell.z === mod.z + 1 && cell.fill === 'solid') above.add(`${cell.x},${cell.y}`)
+  }
+  const runs: Array<{ side: 'left' | 'right'; start: number; length: number }> = []
+  for (const { side, j } of [{ side: 'right' as const, j: -1 }, { side: 'left' as const, j: d }]) {
+    let runStart = -1
+    for (let i = 0; i <= mod.w; i++) {
+      let walkable = false
+      if (i < mod.w) {
+        const [dx, dy] = rotateLocal(rot, i, j)
+        const key = `${mod.x + dx},${mod.y + dy}`
+        const cell = floor.get(key)
+        walkable = !!cell && cell.fill === 'solid' && floorSpeed(cell) > 0 && !above.has(key)
+      }
+      if (walkable && runStart < 0) runStart = i
+      else if (!walkable && runStart >= 0) {
+        runs.push({ side, start: runStart, length: i - runStart })
+        runStart = -1
+      }
+    }
+  }
+  return runs
+}
+
+/**
+ * Surface-anchored platform preview (Option 1): wraps the exact `[z, z + 1]` floor
+ * cells to be carved, draws perimeter/rail/sleeper/arrow/PSD guides flush on `z + 1.02`
+ * with normal depth testing, and adds only above-floor catenary hardware (`z >= 1`).
+ */
+function buildPlatformPreview(
+  mats: ModelMaterials,
+  mod: Extract<Module, { type: 'track' }>,
+  cells: readonly Cell[] | undefined,
+  thirdRail: 1 | -1,
+  vehicleWidth: number,
+  ceilingZ?: number,
+): THREE.Group {
+  const g = new THREE.Group()
+  const d = mod.d ?? 1
+  const cx = (mod.w - 1) / 2
+  const cy = (d - 1) / 2
+  // 1. Cut-footprint volume on [z, z + 1] (4 mm proud to avoid z-fighting with the solid slab).
+  const cut = slab(g, mats.white, cx, cy, 0.502, mod.w + 0.008, d + 0.008, 1.008)
+  cut.name = 'platform-cut-volume'
+  cut.userData.previewOpacity = 0.32
+
+  // 2. Crisp perimeter frame on z + 1.022.
+  const borderT = 0.07
+  const borderH = 0.008
+  const borderZ = 1.022
+  const addTagged = (mesh: THREE.Mesh, name: string, opacity: number, tint?: number): THREE.Mesh => {
+    mesh.name = name
+    mesh.userData.previewOpacity = opacity
+    if (tint !== undefined) mesh.userData.previewTint = tint
+    return mesh
+  }
+  addTagged(slab(g, mats.white, cx, -0.5 + borderT / 2, borderZ, mod.w, borderT, borderH), 'platform-perimeter', 0.92, 0x6ee7ff)
+  addTagged(slab(g, mats.white, cx, d - 0.5 - borderT / 2, borderZ, mod.w, borderT, borderH), 'platform-perimeter', 0.92, 0x6ee7ff)
+  addTagged(slab(g, mats.white, -0.5 + borderT / 2, cy, borderZ, borderT, Math.max(0.01, d - borderT * 2), borderH), 'platform-perimeter', 0.92, 0x6ee7ff)
+  addTagged(slab(g, mats.white, mod.w - 0.5 - borderT / 2, cy, borderZ, borderT, Math.max(0.01, d - borderT * 2), borderH), 'platform-perimeter', 0.92, 0x6ee7ff)
+
+  // 3. Twin running-rail guide lines + sleeper ticks on z + 1.025.
+  for (const sign of [-1, 1]) {
+    addTagged(slab(g, mats.steel, cx, cy + sign * RAIL_CENTRE_OFFSET, 1.025, mod.w, 0.09, 0.006), 'platform-rail-guide', 0.82)
+  }
+  const sleepers = Math.max(2, Math.round(mod.w / 1.2))
+  const sleeperSpan = Math.min(2.2, Math.max(1.4, d - 0.42))
+  for (let i = 0; i < sleepers; i++) {
+    const x = ((i + 0.5) / sleepers) * mod.w - 0.5
+    addTagged(slab(g, mats.steel, x, cy, 1.023, 0.12, sleeperSpan, 0.004), 'platform-sleeper-guide', 0.72)
+  }
+
+  // 4. Service direction arrows on z + 1.032.
+  const flip = mod.cfg.dir === 'down'
+  const arrowCount = Math.max(1, Math.min(8, Math.round(mod.w / 18)))
+  for (let i = 0; i < arrowCount; i++) {
+    const x = ((i + 0.5) / arrowCount) * mod.w - 0.5
+    if (mod.cfg.dir === 'terminal') {
+      const a = buildDirectionArrow(mats.glow, x, cy - 0.6, 1.032, false)
+      const b = buildDirectionArrow(mats.glow, x, cy + 0.6, 1.032, true)
+      a.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.name = 'platform-direction-arrow'; o.userData.previewOpacity = 0.94 } })
+      b.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.name = 'platform-direction-arrow'; o.userData.previewOpacity = 0.94 } })
+      g.add(a, b)
+    } else {
+      const arrow = buildDirectionArrow(mats.glow, x, cy, 1.032, flip)
+      arrow.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.name = 'platform-direction-arrow'; o.userData.previewOpacity = 0.94 } })
+      g.add(arrow)
+    }
+  }
+
+  // 5. Derived platform edge (PSD) indicator strips along walkable adjacent floor on z + 1.028.
+  for (const run of previewPlatformEdgeRuns(cells, mod)) {
+    const runCx = run.start + run.length / 2 - 0.5
+    const runCy = run.side === 'left' ? d - 0.35 : -0.65
+    addTagged(slab(g, mats.white, runCx, runCy, 1.028, run.length, 0.26, 0.006), 'platform-derived-edge', 0.74, 0x4be8c8)
+  }
+
+  // 6. Above-floor catenary hardware only (gantry masts start cleanly at z + 1).
+  if (mod.cfg.power === 'catenary') {
+    buildTrackCatenary(g, mats, mod, thirdRail, vehicleWidth, ceilingZ, 1)
+  }
+
+  g.position.set(mod.x + 0.5, mod.y + 0.5, mod.z)
+  if (mod.rot) g.rotation.z = (mod.rot * Math.PI) / 2
+  return g
+}
+
+function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[]): THREE.Group {
+  if (preview && !mod.cfg.tunnel && !mod.cfg.bridge) {
+    return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ)
+  }
   const g = new THREE.Group()
   const d = mod.d ?? 1
   // Build in the track's local frame: the run along +x, the amount across +y,
@@ -174,7 +296,7 @@ export class TrackModel extends PieceBuilder {
     ] as const
     const faceIds = [faceByLocalSide[rot]![0], faceByLocalSide[rot]![1], faceByLocalSide[rot]![2], faceByLocalSide[rot]![3], 'top', 'bottom'] as const
     const surfaceMats = faceIds.map((face) => this.ctx.finish(mod.cfg.surfaceFinishes?.[face] ?? 'floor.concrete'))
-    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z)
+    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells)
   }
 }
 

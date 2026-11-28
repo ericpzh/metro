@@ -2449,6 +2449,26 @@ namespace Metro.App {
                     }
                     return true;
                 }
+                case "edit.levelBase": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var token = payload?["levelBase"];
+                    if (token == null || (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)) {
+                        rejectCode = "bad-payload";
+                        rejectReason = "edit.levelBase needs numeric payload.levelBase.";
+                        return false;
+                    }
+                    double requested = (double)token;
+                    var beforeRead = host.Coordinator.CommittedRead;
+                    var local = StationHostEdits.TryPlanLevelBase(beforeRead, requested, host.CurrentSourceId, out rejectCode);
+                    if (rejectCode == "no-change") return true;
+                    if (local == null) { rejectReason = "Invalid level basis."; return false; }
+                    if (!StationEditSession.TryApplyLocalRead(host, local, beforeRead, "level-base", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    StationPointerRouter.RefreshHover(host);
+                    return true;
+                }
                 case "edit.line.add": {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
                     string dir = String(payload, "direction");

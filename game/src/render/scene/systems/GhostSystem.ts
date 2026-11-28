@@ -754,22 +754,24 @@ export class GhostSystem extends SceneSystem {
     sceneOwns: (mat: THREE.Material) => boolean,
     cache?: PreviewMaterialCache,
   ): Map<THREE.Material, THREE.Material> {
-    const ghostOf = new Map<THREE.Material, THREE.Material>()
-    const tintedMaterial = (base: THREE.Material): THREE.Material => {
-      let ghost = ghostOf.get(base)
+    const ghostOf = new Map<string, THREE.Material>()
+    const xray = mod.type === 'track' && !!mod.cfg?.tunnel
+    const tintedMaterial = (base: THREE.Material, meshOpacity: number, meshTint: THREE.Color | null): THREE.Material => {
+      const key = `${base.uuid}:${meshOpacity}:${meshTint ? meshTint.getHex() : 'none'}`
+      let ghost = ghostOf.get(key)
       if (!ghost) {
-        const retained = cache && tint && sceneOwns(base)
-        ghost = retained ? cache.get(base, tint, opacity, mod.type === 'track' ? false : base.depthTest) : base.clone()
+        const retained = cache && meshTint && sceneOwns(base)
+        ghost = retained ? cache.get(base, meshTint, meshOpacity, xray ? false : base.depthTest) : base.clone()
         const any = ghost as THREE.MeshStandardMaterial
         any.transparent = true
-        any.opacity = opacity
+        any.opacity = meshOpacity
         any.depthWrite = false
         if (any.side !== THREE.FrontSide) any.side = THREE.DoubleSide
-        // A track bed lives *inside* the floor block until it is dug, so its ghost
-        // must ignore depth or the block hides it entirely.
-        if (mod.type === 'track') any.depthTest = false
-        if (!retained && tint && any.color) any.color = any.color.clone().lerp(tint, 0.72)
-        ghostOf.set(base, ghost)
+        // Bored tunnels pass through solid rock/walls, so their ghost ignores depth;
+        // surface platforms and bridges stay depth-tested to avoid parallax misalignment.
+        if (xray) any.depthTest = false
+        if (!retained && meshTint && any.color) any.color = any.color.clone().lerp(meshTint, 0.72)
+        ghostOf.set(key, ghost)
         if (!retained) owned.push(ghost)
         // A factory material may be shared scene-wide; a module-local one is the
         // caller's to dispose when the preview moves on.
@@ -777,14 +779,20 @@ export class GhostSystem extends SceneSystem {
       }
       return ghost
     }
+    const isBlocked = tint !== null && tint.getHex() === MODULE_GHOST_BAD.getHex()
     group.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tintedMaterial) : tintedMaterial(mesh.material)
+      const customOpacity = typeof mesh.userData.previewOpacity === 'number' ? mesh.userData.previewOpacity : opacity
+      const meshOpacity = isBlocked && typeof mesh.userData.previewTint === 'number' ? Math.min(customOpacity, 0.30) : customOpacity
+      const meshTint = !isBlocked && typeof mesh.userData.previewTint === 'number' ? new THREE.Color(mesh.userData.previewTint) : tint
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map((m) => tintedMaterial(m, meshOpacity, meshTint))
+        : tintedMaterial(mesh.material, meshOpacity, meshTint)
       mesh.renderOrder = 5
       mesh.frustumCulled = false
     })
-    return ghostOf
+    return new Map()
   }
 
   /** Drop the hover preview's geometry and the materials/geometries it owns. */

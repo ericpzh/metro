@@ -52,6 +52,8 @@ namespace Metro.View {
         public float VehicleWidth;
         /// <summary>Track-local ceiling underside (`trackCeilingUnderside - mod.z`); 0 uses headroom + 1.</summary>
         public float CeilingZ;
+        /// <summary>When true, emit only above-floor catenary hardware (gantry masts start at z + 1) for surface platform previews.</summary>
+        public bool AboveFloorOnly;
     }
 
     /// <summary>One material bin of generated track geometry: vertices and triangles only.</summary>
@@ -332,6 +334,11 @@ namespace Metro.View {
             BedTop = StationRailGeometry.BedTop(s);
             RailTopAboveModule = StationRailGeometry.RailTopAboveModule(s);
             float hardwareLift = StationRailGeometry.HardwareLift(s);
+
+            if (!IsBridge && CatenaryOptions != null && CatenaryOptions.AboveFloorOnly) {
+                if (Catenary) BuildCatenary();
+                return;
+            }
 
             // The trench: a full dug course with its top at bedTop, the raised centre slab,
             // and the two trench walls that close the exposed block sides. Unity local axes
@@ -679,7 +686,9 @@ namespace Metro.View {
             float postY = cy + mastSide * offset;
             float top = contact + .72f;
             float messengerZ = contact + .38f;
-            float bottom = IsBridge ? -StationRailGeometry.UnderfloorDrop : 0f;
+            float bottom = IsBridge
+                ? -StationRailGeometry.UnderfloorDrop
+                : (CatenaryOptions != null && CatenaryOptions.AboveFloorOnly ? 1f : 0f);
             float postTop = top + .1f;
             float inward = Mathf.Sign(cy - postY);
             if (inward == 0f) inward = -mastSide;

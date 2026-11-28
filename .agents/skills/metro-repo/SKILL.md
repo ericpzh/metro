@@ -94,7 +94,17 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
   the selected line or fall back to the first saved line. With no lines, show
   the localized Lines panel guidance and leave the document and undo history
   untouched. Keep preview and commit checks aligned in `PlatformTool` /
-  `RailSlice` and Unity's `StationRailPlanner`.
+  `RailSlice` and Unity's `StationRailPlanner`, keep line selector tiles displaying
+  actual line names (`lineTileLabel`), and keep surface platform rail previews
+  aligned across Three.js (`GhostSystem` + `TrackModel` `aboveFloorOnly`) and
+  Unity (`StationPlacementPreview.ShowSurfacePlatformRail` + `StationRailMeshes`
+  `AboveFloorOnly`).
+- **Height-basis (`levelBase`) edits**: On Unity hosts, `ViewSlice.setLevelBase`
+  must delegate through `stationHostCommit().commitLevelBase` → revisioned
+  `edit.levelBase` (never mutating local `station.levelBase`/`activeZ` ahead of
+  the host commit); Unity classifies `LevelBase` edits as `Structural`, rebuilds
+  storey bands, shifts `ActiveLevel` + editing grid height, and preserves
+  `levelBase` through Bridge v2 deltas, undo/redo, and save/reopen.
 
 - **Single pick & preview isolation** (`AGENTS.md`): Resolve at most one scene
   pick per pointer event and keep interactive preview work separate from

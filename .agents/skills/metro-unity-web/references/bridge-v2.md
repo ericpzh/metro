@@ -41,7 +41,7 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 Key shared seams in `game/src/app/`: `windows/StationHost.tsx` (`StationHost` context
 including optional `undo`/`redo`/`getHistory`/`subscribeHistory`),
 `stationHostBridge.ts` (`registerStationHostCommit` for `commitSignBoards`, `commitExit`,
-`commitCityStyle`, `commitStationName`, `commitAddLine`, `commitRemoveLine`,
+`commitCityStyle`, `commitStationName`, `commitLevelBase`, `commitAddLine`, `commitRemoveLine`,
 `commitUpdateLine`, `commitLiftDoorSide`, `commitSwitchRunDirection`,
 `commitSwitchRoadDirection`, `commitRegenRail`, `startMove`, `undo`, `redo`,
 `deleteSelection`, `cancelGesture`, `confirmMove`, `rotateCarried`,
@@ -63,7 +63,10 @@ producing one stylesheet shared by the player and benchmark route.
   `{ schemaVersion: 2, id: "c-<n>", sessionId, expectedRevision?, type, payload }`.
   - Document-mutating commands carry `expectedRevision` (checked by `StationCommandRouter` →
     `revision-mismatch` on drift) or commit through `StationEditSession` with
-    `documentRevision` fencing.
+    `documentRevision` fencing. Height-basis switches (`ViewSlice.setLevelBase`) delegate
+    through `commitLevelBase` → revisioned `edit.levelBase` without mutating local
+    `station.levelBase` or `activeZ` ahead of the host commit (which publishes the updated
+    `delta.levelBase` and shifted `state.level`, and preserves undo/redo on the local delta path).
   - Session-scoped commands (`camera.*`, `view.*`, `exploded.*`, `stats.history`, `sim.*`,
     `tool.*`, `graphics.*`, `benchmark.*`, hover `pointer.*`, artwork chunk/ready replies)
     never increment `revision`.
