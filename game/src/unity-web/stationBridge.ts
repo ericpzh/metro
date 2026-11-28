@@ -20,7 +20,7 @@ export interface Envelope {
   payload?: unknown
 }
 
-export type ReplyKind = 'ack' | 'reject' | 'state' | 'commit' | 'camera' | 'audio'
+export type ReplyKind = 'ack' | 'reject' | 'state' | 'commit' | 'camera' | 'audio' | 'closePrompt'
 
 export interface Reply {
   schemaVersion?: number
@@ -220,6 +220,11 @@ export function readHostHistory(snap: StationSnapshot): { canUndo: boolean; canR
   return { canUndo, canRedo }
 }
 
+/** Extract authoritative unsaved-changes state from a committed host snapshot. */
+export function readHostUnsaved(snap: StationSnapshot): boolean {
+  return snap.revision >= 0 && snap.state.unsaved === true
+}
+
 let snapshot: StationSnapshot = EMPTY
 let player: UnityPlayer | null = null
 let objectName = 'StationGame'
@@ -233,6 +238,7 @@ const listeners = new Set<() => void>()
  */
 const cameraPoseListeners = new Set<(camera: Record<string, unknown>, sequence: number) => void>()
 const audioListeners = new Set<(payload: Record<string, unknown>) => void>()
+const closePromptListeners = new Set<(open: boolean) => void>()
 const pending = new Map<string, { type: string; at: number }>()
 const pendingRequests = new Map<string, PendingRequest>()
 const retiredRequestIds = new Set<string>()
@@ -665,7 +671,8 @@ export function reduce(current: StationSnapshot, reply: Reply): StationSnapshot 
     const camera = payload.camera
     const view = payload.view
     const edit = payload.edit
-    const hasStateUpdate = kind === 'ack' && (camera !== undefined || view !== undefined || edit !== undefined)
+    const unsaved = typeof payload.unsaved === 'boolean' ? payload.unsaved : undefined
+    const hasStateUpdate = kind === 'ack' && (camera !== undefined || view !== undefined || edit !== undefined || unsaved !== undefined)
     if (kind === 'ack' && !hasStateUpdate && nextRev === current.revision) {
       return current
     }
@@ -675,6 +682,7 @@ export function reduce(current: StationSnapshot, reply: Reply): StationSnapshot 
       if (camera !== undefined) state.camera = camera
       if (view !== undefined) state.view = view
       if (edit !== undefined) state.edit = edit
+      if (unsaved !== undefined) state.unsaved = unsaved
       if (typeof payload.level === 'number') state.level = payload.level
       next.state = state
     }
@@ -700,6 +708,14 @@ function deliver(text: string): void {
     if (reply.sessionId === snapshot.sessionId && reply.payload) {
       for (const listener of audioListeners) listener(reply.payload)
     }
+    return
+  }
+
+  if (reply.kind === 'closePrompt') {
+    const replySession = typeof reply.sessionId === 'string' ? reply.sessionId : ''
+    if (replySession && snapshot.sessionId && replySession !== snapshot.sessionId) return
+    const open = reply.payload && typeof reply.payload === 'object' ? reply.payload.open !== false : true
+    for (const listener of closePromptListeners) listener(open)
     return
   }
 
@@ -816,6 +832,10 @@ export const stationBridge = {
   onAudio(listener: (payload: Record<string, unknown>) => void): () => void {
     audioListeners.add(listener)
     return () => { audioListeners.delete(listener) }
+  },
+  onClosePrompt(listener: (open: boolean) => void): () => void {
+    closePromptListeners.add(listener)
+    return () => { closePromptListeners.delete(listener) }
   },
   capabilities: { tools: [] as readonly string[], speeds: [1, 4, 16, 64] as readonly number[] },
   subscribe(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener) } },

@@ -31,6 +31,7 @@ namespace Metro.App {
             public string Document;
             public string SourceId;
             public string Label;
+            public long StateToken;
             public StationReadResult LocalTarget, LocalExpected;
             public StationIndexDelta InverseDelta;
 
@@ -330,9 +331,10 @@ namespace Metro.App {
             if (host == null || !host.IsLoaded) { code = "no-session"; return false; }
             if (IsDuplicate(host, commandId, out code)) return false;
             var beforeRead = host.Coordinator.CommittedRead;
+            long beforeToken = host.DocumentStateToken;
             var local = host.TryApplyLocalModule(mode, draft, removeId, host.CurrentSourceId, out var localCode);
             if (local != null) {
-                return FinishLocalEdit(host, local, beforeRead, label, commandId, out result, out code);
+                return FinishLocalEdit(host, local, beforeRead, beforeToken, label, commandId, out result, out code);
             }
             StationEditTrace.NoteDocumentFallback(localCode);
             var saved = host.SaveDocument();
@@ -355,10 +357,11 @@ namespace Metro.App {
             if (host == null || !host.IsLoaded) { code = "no-session"; return false; }
             if (IsDuplicate(host, commandId, out code)) return false;
             var beforeRead = host.Coordinator.CommittedRead;
+            long beforeToken = host.DocumentStateToken;
             var local = host.TryApplyLocalExitSettings(moduleId, hasName, name, hasInRate, inRate,
                 hasOpen, open, host.CurrentSourceId, out var localCode);
             if (local != null) {
-                return FinishLocalEdit(host, local, beforeRead, "exit", commandId, out result, out code);
+                return FinishLocalEdit(host, local, beforeRead, beforeToken, "exit", commandId, out result, out code);
             }
             StationEditTrace.NoteDocumentFallback(localCode);
             var saved = host.SaveDocument();
@@ -381,9 +384,10 @@ namespace Metro.App {
             if (host == null || !host.IsLoaded) { code = "no-session"; return false; }
             if (IsDuplicate(host, commandId, out code)) return false;
             var beforeRead = host.Coordinator.CommittedRead;
+            long beforeToken = host.DocumentStateToken;
             var local = host.TryApplyLocalCells(patch, host.CurrentSourceId, out var localCode);
             if (local != null) {
-                return FinishLocalEdit(host, local, beforeRead, label, commandId, out result, out code);
+                return FinishLocalEdit(host, local, beforeRead, beforeToken, label, commandId, out result, out code);
             }
             StationEditTrace.NoteDocumentFallback(localCode);
             var saved = host.SaveDocument();
@@ -404,9 +408,10 @@ namespace Metro.App {
             if (host == null || !host.IsLoaded) { code = "no-session"; return false; }
             if (IsDuplicate(host, commandId, out code)) return false;
             var beforeRead = host.Coordinator.CommittedRead;
+            long beforeToken = host.DocumentStateToken;
             var local = host.TryApplyLocalRoads(nextRoads, host.CurrentSourceId, out var localCode);
             if (local != null) {
-                return FinishLocalEdit(host, local, beforeRead, label, commandId, out result, out code);
+                return FinishLocalEdit(host, local, beforeRead, beforeToken, label, commandId, out result, out code);
             }
             StationEditTrace.NoteDocumentFallback(localCode);
             var saved = host.SaveDocument();
@@ -423,11 +428,12 @@ namespace Metro.App {
             if (host == null || !host.IsLoaded) { code = "no-session"; return false; }
             if (local == null) { code = "no-document"; return false; }
             if (IsDuplicate(host, commandId, out code)) return false;
+            long beforeToken = host.DocumentStateToken;
             var candidate = host.ApplyLocalHistory(local);
-            return FinishLocalEdit(host, candidate, beforeRead, label, commandId, out result, out code);
+            return FinishLocalEdit(host, candidate, beforeRead, beforeToken, label, commandId, out result, out code);
         }
 
-        static bool FinishLocalEdit(StationGameHost host, StationLoadResult candidate, StationReadResult beforeRead, string label,
+        static bool FinishLocalEdit(StationGameHost host, StationLoadResult candidate, StationReadResult beforeRead, long beforeToken, string label,
             string commandId, out StationLoadResult result, out string code) {
             code = null;
             result = candidate;
@@ -440,7 +446,7 @@ namespace Metro.App {
             var inverseDelta = beforeRead != null && afterRead != null && ReferenceEquals(afterRead.LocalParent, beforeRead)
                 ? StationLocalEdit.BuildInverseDelta(beforeRead.Index, afterRead.Index, afterRead.LocalDelta)
                 : null;
-            CommitHistory(host, null, label, commandId, beforeRead, inverseDelta);
+            CommitHistory(host, null, label, commandId, beforeToken, beforeRead, inverseDelta);
             return true;
         }
 
@@ -458,13 +464,14 @@ namespace Metro.App {
             if (string.IsNullOrEmpty(nextEnvelope)) { code = "no-document"; return false; }
             if (IsDuplicate(host, commandId, out code)) return false;
             var before = host.SaveDocument();
+            long beforeToken = host.DocumentStateToken;
             result = host.ApplyDocumentEdit(nextEnvelope, host.CurrentSourceId);
             if (result == null || !result.Accepted) {
                 code = result?.Rejection?.Code ?? "rejected";
                 return false;
             }
             FullEdits++;
-            CommitHistory(host, before, label, commandId);
+            CommitHistory(host, before, label, commandId, beforeToken);
             return true;
         }
 
@@ -473,7 +480,7 @@ namespace Metro.App {
         /// belong to another station are dropped first, so a switch can never make one station's
         /// undo land on another's document.
         /// </summary>
-        static void CommitHistory(StationGameHost host, string before, string label, string commandId,
+        static void CommitHistory(StationGameHost host, string before, string label, string commandId, long beforeToken,
             StationReadResult localBefore = null, StationIndexDelta inverseDelta = null) {
             using var sample = StationEditProfiling.Measure("StationEdit.CommitHistory");
             if (!string.IsNullOrEmpty(commandId)) Remember(commandId);
@@ -483,6 +490,7 @@ namespace Metro.App {
                     Document = before,
                     SourceId = host.CurrentSourceId,
                     Label = label ?? "",
+                    StateToken = beforeToken,
                     LocalTarget = localBefore,
                     LocalExpected = localBefore == null ? null : host.Coordinator.CommittedRead,
                     InverseDelta = inverseDelta,
@@ -532,13 +540,15 @@ namespace Metro.App {
                 return false;
             }
             var currentRead = host.Coordinator.CommittedRead;
+            long currentToken = host.DocumentStateToken;
+            long? restoreToken = frame.StateToken > 0 ? (long?)frame.StateToken : null;
             bool localHistory = frame.LocalTarget != null && MatchesExpectedRead(frame.LocalExpected, currentRead);
             StationIndexDelta reverseOfInverse = null;
             if (localHistory) {
                 var read = StationLocalEdit.TryRestore(currentRead, frame.LocalTarget, frame.InverseDelta, host.CurrentSourceId, out var restoreCode);
                 if (read != null) {
                     reverseOfInverse = StationLocalEdit.BuildInverseDelta(currentRead.Index, read.Index, read.LocalDelta);
-                    result = host.ApplyLocalHistory(read);
+                    result = host.ApplyLocalHistory(read, restoreToken);
                 } else {
                     StationEditTrace.NoteDocumentFallback(restoreCode);
                 }
@@ -550,7 +560,7 @@ namespace Metro.App {
                 fallbackBeforeJson = host.SaveDocument();
                 var targetJson = frame.GetOrMaterializeDocumentJson();
                 if (string.IsNullOrEmpty(targetJson)) { code = "no-document"; return false; }
-                result = host.ApplyDocumentEdit(targetJson, host.CurrentSourceId);
+                result = host.ApplyDocumentEditWithHistoryToken(targetJson, host.CurrentSourceId, restoreToken);
             }
             if (result == null || !result.Accepted) {
                 code = result?.Rejection?.Code ?? "rejected";
@@ -563,6 +573,7 @@ namespace Metro.App {
                 Document = localHistory ? null : fallbackBeforeJson,
                 SourceId = host.CurrentSourceId,
                 Label = frame.Label,
+                StateToken = currentToken,
                 LocalTarget = localHistory ? currentRead : null,
                 LocalExpected = localHistory ? host.Coordinator.CommittedRead : null,
                 InverseDelta = localHistory ? reverseOfInverse : null,

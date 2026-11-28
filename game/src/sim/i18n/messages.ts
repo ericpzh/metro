@@ -3401,5 +3401,25 @@ export const messages = {
   "nothing_to_remove_along_this_line": {
     "zh": "此线上没有可拆除的装饰或设备",
     "en": "No decor or equipment to remove along this line"
+  },
+  "unsaved_changes_title": {
+    "zh": "退出前保存更改？",
+    "en": "Save changes before closing?"
+  },
+  "unsaved_changes_body": {
+    "zh": "当前车站有未保存的更改。退出前要保存到文件吗？",
+    "en": "You have unsaved changes to the current station. Save to a file before closing?"
+  },
+  "save_and_quit": {
+    "zh": "保存并退出",
+    "en": "Save & quit"
+  },
+  "quit_without_saving": {
+    "zh": "不保存退出",
+    "en": "Quit without saving"
+  },
+  "saving": {
+    "zh": "正在保存…",
+    "en": "Saving…"
   }
 } as const

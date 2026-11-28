@@ -129,6 +129,26 @@ namespace Metro.App {
         public static string StandaloneAutosavePath() =>
             Path.Combine(Application.persistentDataPath, "autosave.metro.json");
 
+        /// <summary>
+        /// Pure decision gate for <see cref="Application.wantsToQuit"/> on desktop builds:
+        /// returns true when the close request must be intercepted so the player can save,
+        /// discard, or cancel. Never blocks Editor, batch mode, tests, benchmarks, clean
+        /// stations, already-approved quits, or sessions whose UI worker is unavailable.
+        /// </summary>
+        public static bool ShouldBlockQuitForUnsavedChanges(
+            bool quitApproved,
+            bool isEditor,
+            bool isBatchMode,
+            bool isAutomatedTestScene,
+            bool isBenchmark,
+            bool hasUnsavedChanges,
+            bool canShowPrompt,
+            bool nativeModalDialogOpen) {
+            if (quitApproved || isEditor || isBatchMode || isAutomatedTestScene || isBenchmark) return false;
+            if (nativeModalDialogOpen) return true;
+            return hasUnsavedChanges && canShowPrompt;
+        }
+
         public static StationDesktopUiPresenter Active => activeInstance;
         public static bool IsSupportedPlatform {
             get {
@@ -197,6 +217,9 @@ namespace Metro.App {
         Coroutine autosaveInstallCoroutine;
         int lastAutosavedRevision = -1;
         int preBenchmarkRevision = -1;
+        bool preBenchmarkUnsaved;
+        bool quitApproved;
+        bool closePromptPending;
         double nextAutosaveAt;
         long lastUploadedSequence;
         int lastUploadFrame = -1;
@@ -228,6 +251,7 @@ namespace Metro.App {
 
         public bool IsWorkerRunning => workerProcess != null && !workerProcess.HasExited;
         public bool IsWebReady => webReady;
+        public bool ClosePromptPending => closePromptPending;
 
         /// <summary>
         /// When true (`-metroBenchOut`), ignores physical OS mouse/keyboard polling so synthetic
@@ -320,6 +344,7 @@ namespace Metro.App {
             SubscribeKeyboardText();
             InputSystem.onEvent += OnMouseButtonEvent;
             StationSteamHost.OverlayActiveChanged += OnSteamOverlayActiveChanged;
+            Application.wantsToQuit += OnApplicationWantsToQuit;
             // Launch the offscreen WebView2 host (and background autosave parse) eagerly during
             // AfterSceneLoad while Unity's splash logo is still playing so #game-loading is
             // ready immediately once the logo finishes.
@@ -327,6 +352,7 @@ namespace Metro.App {
         }
 
         void OnDestroy() {
+            Application.wantsToQuit -= OnApplicationWantsToQuit;
             TryWriteStandaloneAutosave(boundHost, force: true);
             StationSteamHost.OverlayActiveChanged -= OnSteamOverlayActiveChanged;
             InputSystem.onEvent -= OnMouseButtonEvent;
@@ -350,6 +376,43 @@ namespace Metro.App {
             StopWorker();
             ResetOverlayCursor();
             StationDesktopCursors.DisposeCache();
+        }
+
+        bool OnApplicationWantsToQuit() {
+            bool isBenchmark = launchedInBenchmarkMode ||
+                StationBenchmarkRecorder.InBenchmarkUi ||
+                StationBenchmarkRecorder.IsRecordingAny;
+            bool hasUnsaved = boundHost != null && boundHost.HasUnsavedChanges;
+            bool canShowPrompt = userEnabled && !smokeSuppressed && webReady &&
+                IsWorkerRunning && activeClient != null && boundHost != null;
+            bool shouldBlock = ShouldBlockQuitForUnsavedChanges(
+                quitApproved: quitApproved,
+                isEditor: Application.isEditor,
+                isBatchMode: Application.isBatchMode,
+                isAutomatedTestScene: IsAutomatedTestScene(),
+                isBenchmark: isBenchmark,
+                hasUnsavedChanges: hasUnsaved,
+                canShowPrompt: canShowPrompt,
+                nativeModalDialogOpen: nativeModalDialogOpen);
+            if (!shouldBlock) return true;
+            if (!nativeModalDialogOpen) {
+                closePromptPending = true;
+                ReleaseHeldInput();
+                boundHost?.PublishClosePrompt(true);
+            }
+            return false;
+        }
+
+        void OnHostCloseCancelled() {
+            closePromptPending = false;
+        }
+
+        void OnHostQuitRequested() {
+            closePromptPending = false;
+            quitApproved = true;
+            if (!Application.isEditor && !Application.isBatchMode) {
+                Application.Quit();
+            }
         }
 
         void BuildCanvas() {
@@ -745,6 +808,10 @@ namespace Metro.App {
             boundHost = host;
             boundHost.ReplyPublished -= OnHostReplyPublished;
             boundHost.ReplyPublished += OnHostReplyPublished;
+            boundHost.CloseCancelled -= OnHostCloseCancelled;
+            boundHost.CloseCancelled += OnHostCloseCancelled;
+            boundHost.QuitRequested -= OnHostQuitRequested;
+            boundHost.QuitRequested += OnHostQuitRequested;
 
             webReady = false;
             lastUploadedSequence = 0;
@@ -976,8 +1043,11 @@ namespace Metro.App {
         public void StopWorker(bool clearHost = true) {
             if (boundHost != null) {
                 boundHost.ReplyPublished -= OnHostReplyPublished;
+                boundHost.CloseCancelled -= OnHostCloseCancelled;
+                boundHost.QuitRequested -= OnHostQuitRequested;
                 if (clearHost) boundHost = null;
             }
+            closePromptPending = false;
             var proc = workerProcess;
             workerProcess = null;
             var client = activeClient;
@@ -1802,16 +1872,19 @@ namespace Metro.App {
                     if (!wasInBenchmark && cmdJson.IndexOf("\"benchmark.mode\"", StringComparison.Ordinal) >= 0) {
                         TryWriteStandaloneAutosave(host, force: false);
                         preBenchmarkRevision = host.IsLoaded ? host.CurrentRevision : -1;
+                        preBenchmarkUnsaved = host.IsLoaded && host.HasUnsavedChanges;
                     }
                     host.BrowserCommand(cmdJson);
                     if (wasInBenchmark && !StationBenchmarkRecorder.InBenchmarkUi && !launchedInBenchmarkMode) {
                         if (!Application.isEditor && !Application.isBatchMode &&
                             preBenchmarkRevision >= 0 && host.CurrentRevision != preBenchmarkRevision) {
                             if (TryRestoreStandaloneAutosave(host)) {
+                                if (preBenchmarkUnsaved) host.MarkUnsaved();
                                 host.BrowserCommand("{\"type\":\"station.resync\",\"payload\":{}}");
                             }
                         }
                         preBenchmarkRevision = -1;
+                        preBenchmarkUnsaved = false;
                     }
                 } catch (Exception ex) {
                     UnityEngine.Debug.LogException(ex);
@@ -1942,6 +2015,7 @@ namespace Metro.App {
 #else
         public bool IsWorkerRunning => false;
         public bool IsWebReady => false;
+        public bool ClosePromptPending => false;
         public bool SuppressPhysicalInput { get; set; }
         public int PresentedFrameCount => 0;
         public int TextureWidth => 0;

@@ -241,11 +241,15 @@ namespace Metro.App {
                 var doc = host.Document;
                 if (!StationDocumentReader.CanStreamSavedEnvelope(doc)) return false;
                 if (command.SessionId.Length > 0) host.NoteClientSession(command.SessionId);
+                if (ShouldMarkSavedOnSaveCommand(command.Payload, includeDocument)) {
+                    host.MarkSaved(ReadOptionalInt(command.Payload, "savedRevision"));
+                }
                 var savedAt = DateTimeOffset.UtcNow;
                 var payloadWithoutDoc = new JObject {
                     ["revision"] = host.CurrentRevision,
                     ["sourceId"] = host.CurrentSourceId,
                     ["sourceHash"] = host.CurrentSourceHash,
+                    ["unsaved"] = host.HasUnsavedChanges,
                 };
                 StreamEnvelopeWithDocument("ack", command.Id, command.SessionId, true, null,
                     payloadWithoutDoc, documentFirst: false,
@@ -431,14 +435,33 @@ namespace Metro.App {
                                            command.Payload["includeDocument"].Type == JTokenType.Boolean &&
                                            (bool)command.Payload["includeDocument"];
                     string savedDoc = includeDocument ? host.SaveDocument() : null;
+                    if (ShouldMarkSavedOnSaveCommand(command.Payload, includeDocument)) {
+                        host.MarkSaved(ReadOptionalInt(command.Payload, "savedRevision"));
+                    }
                     var payload = new JObject {
                         ["revision"] = host.CurrentRevision,
                         ["sourceId"] = host.CurrentSourceId,
                         ["sourceHash"] = host.CurrentSourceHash,
+                        ["unsaved"] = host.HasUnsavedChanges,
                     };
                     if (includeDocument) payload["document"] = savedDoc ?? "";
                     preStartedTrace?.Dispose();
                     return Ack(command.Id, command.SessionId, payload);
+                }
+                case "app.close.cancel": {
+                    host.NotifyCloseCancelled();
+                    preStartedTrace?.Dispose();
+                    return Ack(command.Id, command.SessionId, new JObject {
+                        ["open"] = false,
+                        ["unsaved"] = host.HasUnsavedChanges,
+                    });
+                }
+                case "app.close.quit": {
+                    host.NotifyQuitRequested();
+                    preStartedTrace?.Dispose();
+                    return Ack(command.Id, command.SessionId, new JObject {
+                        ["quitting"] = true,
+                    });
                 }
                 case "station.resync": {
                     var result = host.Resync();
@@ -559,6 +582,19 @@ namespace Metro.App {
                 }
             }
             return Envelope("commit", command.Id, command.SessionId, true, null, commitPayload);
+        }
+
+        static bool ShouldMarkSavedOnSaveCommand(JObject payload, bool includeDocument) {
+            var token = payload?["markSaved"];
+            if (token != null && token.Type == JTokenType.Boolean) return (bool)token;
+            return !includeDocument;
+        }
+
+        static int? ReadOptionalInt(JObject payload, string key) {
+            var token = payload?[key];
+            if (token == null) return null;
+            if (token.Type == JTokenType.Integer) return (int)token;
+            return null;
         }
 
         string Ack(string id, string sessionId, JObject payload) =>

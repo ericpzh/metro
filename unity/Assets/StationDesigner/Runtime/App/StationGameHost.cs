@@ -76,6 +76,10 @@ namespace Metro.App {
         bool editingDocument;
         /// <summary>Monotonically incremented on every non-edit station replacement (new/open/openDemo).</summary>
         int stationEpoch;
+        long nextDocumentStateToken;
+        long documentStateToken;
+        long savedStateToken;
+        long? restoringHistoryToken;
         bool openInFlight;
         readonly Queue<string> queuedBrowserCommands = new Queue<string>();
 
@@ -93,6 +97,10 @@ namespace Metro.App {
 
         /// <summary>Every reply this host publishes, for EditMode/PlayMode tests.</summary>
         public event Action<string> ReplyPublished;
+        /// <summary>Raised when the player dismisses the desktop unsaved-changes close prompt.</summary>
+        public event Action CloseCancelled;
+        /// <summary>Raised when the player confirms quitting from the desktop unsaved-changes close prompt.</summary>
+        public event Action QuitRequested;
 
         public StationLoadCoordinator Coordinator => coordinator;
         public StationCommandRouter Router => router;
@@ -101,6 +109,8 @@ namespace Metro.App {
         public bool IsLoaded => coordinator != null && coordinator.IsLoaded;
         public int CurrentRevision => coordinator?.Revision ?? 0;
         public int StationEpoch => stationEpoch;
+        public long DocumentStateToken => documentStateToken;
+        public bool HasUnsavedChanges => IsLoaded && documentStateToken != savedStateToken;
         public string CurrentSourceId => coordinator?.SourceId ?? "";
         public string CurrentSourceHash => coordinator?.SourceHash ?? "";
         public IStationSimulationHost Simulation => coordinator?.Simulation;
@@ -666,6 +676,44 @@ namespace Metro.App {
             Publish(reply.ToString(Formatting.None));
         }
 
+        /// <summary>
+        /// Ask the connected React UI overlay to open or dismiss the unsaved-changes close prompt.
+        /// Routed through <see cref="PublishOutbound"/> so desktop/Editor presenters and tests observe it.
+        /// </summary>
+        public bool PublishClosePrompt(bool open) {
+            var reply = new JObject {
+                ["schemaVersion"] = StationCommandRouter.SchemaVersion,
+                ["kind"] = "closePrompt",
+                ["sessionId"] = clientSessionId,
+                ["payload"] = new JObject {
+                    ["open"] = open,
+                    ["unsaved"] = HasUnsavedChanges,
+                },
+            };
+            return Publish(reply.ToString(Formatting.None));
+        }
+
+        internal void NotifyCloseCancelled() => CloseCancelled?.Invoke();
+        internal void NotifyQuitRequested() => QuitRequested?.Invoke();
+
+        /// <summary>
+        /// Record that the player explicitly saved the station to a file. When
+        /// <paramref name="savedRevision"/> is provided, ignores stale saves if the document has
+        /// already advanced to a newer revision.
+        /// </summary>
+        public bool MarkSaved(int? savedRevision = null) {
+            if (!IsLoaded) return false;
+            if (savedRevision.HasValue && savedRevision.Value != CurrentRevision) return false;
+            savedStateToken = documentStateToken;
+            return true;
+        }
+
+        /// <summary>Mark the loaded station as having unsaved edits (e.g. after restoring pre-benchmark state).</summary>
+        public void MarkUnsaved() {
+            if (!IsLoaded) return;
+            savedStateToken = 0;
+        }
+
         public void NoteClientSession(string sessionId) {
             if (!string.IsNullOrEmpty(sessionId)) {
                 if (!string.Equals(clientSessionId, sessionId, StringComparison.Ordinal)) ResetAudioGateState();
@@ -858,7 +906,10 @@ namespace Metro.App {
         /// bumps the revision once, and the router replies with the commit for the
         /// command that caused it. The router has already checked `expectedRevision`.
         /// </summary>
-        public StationLoadResult ApplyDocumentEdit(string json, string sourceId) {
+        public StationLoadResult ApplyDocumentEdit(string json, string sourceId) =>
+            ApplyDocumentEditWithHistoryToken(json, sourceId, restoreStateToken: null);
+
+        internal StationLoadResult ApplyDocumentEditWithHistoryToken(string json, string sourceId, long? restoreStateToken) {
             if (!IsLoaded) return StationLoadResult.Rejected(new StationRejection("no-session", StationRecordKind.Document,
                 "station", "", "No station is committed, so there is nothing to edit."), CurrentRevision);
             // An edit is the same station, not a station switch: the commit must not re-home
@@ -866,9 +917,11 @@ namespace Metro.App {
             // the current level, and a fixed screen pixel has to keep aiming at the piece it
             // placed (plan 16 §1.5, and the source keeps the view for ordinary edits).
             editingDocument = true;
+            restoringHistoryToken = restoreStateToken;
             try {
                 return coordinator.InstallEditedDocument(json, string.IsNullOrEmpty(sourceId) ? CurrentSourceId : sourceId);
             } finally {
+                restoringHistoryToken = null;
                 editingDocument = false;
             }
         }
@@ -884,10 +937,14 @@ namespace Metro.App {
 
         // ------------------------------------------------------------- snapshots
 
-        internal StationLoadResult ApplyLocalHistory(StationReadResult read) {
+        internal StationLoadResult ApplyLocalHistory(StationReadResult read, long? restoreStateToken = null) {
             editingDocument = true;
+            restoringHistoryToken = restoreStateToken;
             try { return coordinator.InstallLocalEdit(read, CurrentSourceId); }
-            finally { editingDocument = false; }
+            finally {
+                restoringHistoryToken = null;
+                editingDocument = false;
+            }
         }
 
         public const int CommitDeltaSchemaVersion = 1;
@@ -1457,6 +1514,7 @@ namespace Metro.App {
             payload["stationEpoch"] = stationEpoch;
             payload["canUndo"] = StationEditSession.CanUndo;
             payload["canRedo"] = StationEditSession.CanRedo;
+            payload["unsaved"] = HasUnsavedChanges;
             payload["speed"] = publishedState != null ? publishedState.Speed : (Simulation?.Speed ?? 1);
             payload["playing"] = publishedState != null ? publishedState.Playing : (Simulation?.Playing ?? false);
             // A6: the committed tool rides the same state frame as the camera, so the
@@ -1592,6 +1650,8 @@ namespace Metro.App {
             // metre and frames the fresh bounds (plan 11 D4).
             if (!editingDocument) {
                 stationEpoch++;
+                documentStateToken = ++nextDocumentStateToken;
+                savedStateToken = documentStateToken;
                 ResetAudioGateState();
                 ClearContributorCaches();
                 Metro.App.Views.StationTvSchedule.ClearCache();
@@ -1608,8 +1668,11 @@ namespace Metro.App {
                     StationCellTool.WarmUp(this);
                     StationEditHost.Ensure().EnsureBound(this);
                 }
-            } else if (StationEditSession.HasCarried && !StationEditSession.HasPointer && !StationPointerRouter.CommittingMove) {
-                StationPointerRouter.RevalidateParkedMove(this, StationEditHost.Ensure(), out _, out _);
+            } else {
+                documentStateToken = restoringHistoryToken ?? ++nextDocumentStateToken;
+                if (StationEditSession.HasCarried && !StationEditSession.HasPointer && !StationPointerRouter.CommittingMove) {
+                    StationPointerRouter.RevalidateParkedMove(this, StationEditHost.Ensure(), out _, out _);
+                }
             }
             // The commit reply is published by StationCommandRouter for the command that
             // caused it. Publishing a second, unsolicited commit here would make the

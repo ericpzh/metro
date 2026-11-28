@@ -42,10 +42,12 @@ import { createTrainMarkPort } from './trainMarkProvider.ts'
 import { attachKeyboardNavigation } from './keyboardNavigation.ts'
 import { applyUnityClock, bindSimulationPort, createSimulationPort, receiveHostState, simulationStoreActions } from './simulationAdapter.ts'
 import { applyHostStatistics, createStatisticsAdapter } from './statisticsAdapter.ts'
-import { readHostHistory, stationBridge } from './stationBridge.ts'
+import { readHostHistory, readHostUnsaved, stationBridge } from './stationBridge.ts'
 import type { StationSnapshot } from './stationBridge.ts'
 import { applyStationDelta, seedStationCellIndex } from './stationDelta.ts'
 import { createWebGlAutosave, resolveWebGlStartupAction, type WebGlAutosaveController } from './webglAutosave.ts'
+import { attachUnsavedBeforeUnload } from './unsavedClose.ts'
+import { CloseConfirmDialog } from './CloseConfirmDialog.tsx'
 import { createLineSelectionTracker, type LineSelectionTracker } from './lineSelection.ts'
 import { createCarriedMoveAdapter } from './carriedMoveAdapter.ts'
 import { commitSignBoardsToHost, unityHostOwnsStation } from './signCommitAdapter.ts'
@@ -202,6 +204,8 @@ function UnityShellRoot({
   initialBenchmark,
   registerToggle,
   pickOpen,
+  saveFile,
+  onClosePromptChange,
 }: {
   canvas: HTMLCanvasElement
   host: StationHost
@@ -210,8 +214,12 @@ function UnityShellRoot({
   initialBenchmark: boolean
   registerToggle: (open: () => void) => void
   pickOpen?: () => void
+  saveFile: () => Promise<boolean>
+  onClosePromptChange: (open: boolean) => void
 }): React.ReactElement {
   const [benchmarkMode, setBenchmarkMode] = useState(initialBenchmark)
+  const [closePromptOpen, setClosePromptOpen] = useState(false)
+  const [closingSaveBusy, setClosingSaveBusy] = useState(false)
   useEffect(() => {
     registerToggle(() => {
       document.body.dataset.metroBenchmarkActive = 'true'
@@ -219,8 +227,57 @@ function UnityShellRoot({
       setBenchmarkMode(true)
     })
   }, [registerToggle])
+  useEffect(() => {
+    return stationBridge.onClosePrompt(open => {
+      setClosingSaveBusy(false)
+      setClosePromptOpen(open)
+    })
+  }, [])
+  useEffect(() => {
+    onClosePromptChange(closePromptOpen)
+    return () => { onClosePromptChange(false) }
+  }, [closePromptOpen, onClosePromptChange])
+  const cancelClosePrompt = (): void => {
+    if (closingSaveBusy) return
+    setClosePromptOpen(false)
+    stationBridge.send('app.close.cancel', {})
+  }
+  const quitWithoutSaving = (): void => {
+    if (closingSaveBusy) return
+    setClosePromptOpen(false)
+    stationBridge.send('app.close.quit', {})
+  }
+  const saveAndQuit = (): void => {
+    if (closingSaveBusy) return
+    setClosingSaveBusy(true)
+    void saveFile().then(saved => {
+      setClosingSaveBusy(false)
+      if (saved) {
+        setClosePromptOpen(false)
+        stationBridge.send('app.close.quit', {})
+      }
+    }, () => {
+      setClosingSaveBusy(false)
+    })
+  }
+  const closeDialog = (
+    <CloseConfirmDialog
+      open={closePromptOpen}
+      saving={closingSaveBusy}
+      onCancel={cancelClosePrompt}
+      onQuitWithoutSaving={quitWithoutSaving}
+      onSaveAndQuit={saveAndQuit}
+    />
+  )
   const unityApp = <UnityApp canvas={canvas} host={host} adapter={adapter} pickOpen={pickOpen} />
-  if (!benchmarkMode) return unityApp
+  if (!benchmarkMode) {
+    return (
+      <>
+        {unityApp}
+        {closeDialog}
+      </>
+    )
+  }
   const exitBenchmark = (): void => {
     delete document.body.dataset.metroBenchmarkActive
     window.dispatchEvent(new CustomEvent('metro:benchmark-mode', { detail: { active: false } }))
@@ -229,7 +286,12 @@ function UnityShellRoot({
       host.openDemo('zoo')
     }
   }
-  return <UnityBenchmarkRoute canvas={canvas} app={unityApp} desktop={desktop} onExit={desktop ? exitBenchmark : undefined} />
+  return (
+    <>
+      <UnityBenchmarkRoute canvas={canvas} app={unityApp} desktop={desktop} onExit={desktop ? exitBenchmark : undefined} />
+      {closeDialog}
+    </>
+  )
 }
 
 let loadingToken = 0
@@ -483,6 +545,53 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     const rev = stationBridge.getSnapshot().revision
     stationBridge.send(type, {}, rev >= 0 ? { expectedRevision: rev } : {})
   }
+  const saveStationFile = async (): Promise<boolean> => {
+    const downloadText = (docText: string, stationName: string): void => {
+      const blob = new Blob([docText], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = buildSaveFileName(stationName)
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      useStore.getState().setNotice(msg('saved'))
+    }
+    const exportDocument = async (docText: string, stationName: string, savedRevision: number): Promise<boolean> => {
+      if (desktopFiles) {
+        return saveDesktopSaveFile(desktopFiles, {
+          english: document.documentElement.lang === 'en',
+          stationName,
+          docText,
+          onSaved: () => {
+            useStore.getState().setNotice(msg('saved'))
+            stationBridge.send('station.save', { markSaved: true, savedRevision })
+          },
+          onError: () => {
+            useStore.getState().setNotice(msg('station_save_failed'))
+          },
+        })
+      }
+      downloadText(docText, stationName)
+      stationBridge.send('station.save', { markSaved: true, savedRevision })
+      return true
+    }
+    const snapshot = stationBridge.getSnapshot()
+    const name = text(snapshot.state.name) ?? useStore.getState().station.name ?? 'station'
+    const targetRevision = snapshot.revision
+    if (snapshot.document && snapshot.documentRevision === targetRevision) {
+      return exportDocument(snapshot.document, name, targetRevision)
+    }
+    try {
+      const docText = await stationBridge.readCommittedDocument()
+      if (!docText) throw new Error('No committed document')
+      const latestSnap = stationBridge.getSnapshot()
+      const savedRevision = latestSnap.documentRevision === latestSnap.revision ? latestSnap.revision : targetRevision
+      return await exportDocument(docText, name, savedRevision)
+    } catch {
+      useStore.getState().setNotice(msg('station_save_failed'))
+      return false
+    }
+  }
   const host: StationHost = {
     desktop: desktopOverlay,
     openBenchmark: desktopOverlay ? () => { openDesktopBenchmark?.() } : undefined,
@@ -544,47 +653,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       )
     },
     save: () => {
-      const downloadText = (docText: string, stationName: string): void => {
-        const blob = new Blob([docText], { type: 'application/json;charset=utf-8' })
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = buildSaveFileName(stationName)
-        link.click()
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-        useStore.getState().setNotice(msg('saved'))
-      }
-      const exportDocument = (docText: string, stationName: string, notifyHost: boolean): void => {
-        if (desktopFiles) {
-          void saveDesktopSaveFile(desktopFiles, {
-            english: document.documentElement.lang === 'en',
-            stationName,
-            docText,
-            onSaved: () => {
-              useStore.getState().setNotice(msg('saved'))
-              if (notifyHost) stationBridge.send('station.save')
-            },
-            onError: () => {
-              useStore.getState().setNotice(msg('station_save_failed'))
-            },
-          })
-          return
-        }
-        downloadText(docText, stationName)
-        if (notifyHost) stationBridge.send('station.save')
-      }
-      const snapshot = stationBridge.getSnapshot()
-      const name = text(snapshot.state.name) ?? useStore.getState().station.name ?? 'station'
-      if (snapshot.document && snapshot.documentRevision === snapshot.revision) {
-        exportDocument(snapshot.document, name, true)
-        return
-      }
-      void stationBridge.readCommittedDocument().then(docText => {
-        if (!docText) throw new Error('No committed document')
-        exportDocument(docText, name, false)
-      }).catch(() => {
-        useStore.getState().setNotice(msg('station_save_failed'))
-      })
+      void saveStationFile()
     },
   }
   const pickDesktopOpen = desktopFiles
@@ -658,6 +727,11 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const existing = stationBridge.getSnapshot()
   if (existing.revision >= 0) adopt(existing)
 
+  let closePromptOpen = false
+  const detachUnsavedBeforeUnload = attachUnsavedBeforeUnload({
+    enabled: !desktopOverlay && !isBenchmark,
+    isUnsaved: () => readHostUnsaved(stationBridge.getSnapshot()),
+  })
   // One camera port owns canvas gestures, the ViewCube and Ctrl+H, so the C#
   // camera never sees the same pointer event twice (`cameraAdapter.ts`).
   const cameraPort = createStationCameraPort()
@@ -667,7 +741,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   // so a right press is never delivered to the camera and the tool (`pointerInput.ts`).
   const rightClaimed = (): boolean => rightClaimedByTool(stationBridge.getSnapshot().state.rightClaim)
   const detachCanvas = attachCanvasCameraGestures(canvas, cameraPort, {
-    blocked: () => document.body.dataset.metroBenchmarkLocked === 'true' || useStore.getState().explodedView || useStore.getState().followAgentId !== null,
+    blocked: () => closePromptOpen || document.body.dataset.metroBenchmarkLocked === 'true' || useStore.getState().explodedView || useStore.getState().followAgentId !== null,
     claimsRight: rightClaimed,
   })
   // The tool pointer stream, on the same canvas and with the same capture rule: a press on a
@@ -697,6 +771,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   }
   const detachPointer = attachCanvasToolPointer(canvas, undefined, {
     blocked: () => {
+      if (closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
       return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
@@ -709,6 +784,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   // with `AppShell`'s single handler, so no key has two owners.
   const detachKeyboard = attachKeyboardNavigation(cameraPort, {
     blocked: () => {
+      if (closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
       return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
@@ -939,6 +1015,8 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       initialBenchmark={isBenchmark}
       registerToggle={open => { openDesktopBenchmark = open }}
       pickOpen={pickDesktopOpen}
+      saveFile={saveStationFile}
+      onClosePromptChange={open => { closePromptOpen = open }}
     />,
   )
   // The committed snapshot is the player's public state; a browser check reads it
@@ -1085,6 +1163,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     calligraphyFaces.dispose()
     trainMarks.dispose()
     detachCanvas()
+    detachUnsavedBeforeUnload()
     detachPointer()
     detachDesktopTooltip()
     canvas.removeEventListener('pointermove', trackPointer)

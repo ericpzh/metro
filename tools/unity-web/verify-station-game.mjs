@@ -4855,14 +4855,18 @@ async function main() {
   })
   page.onEvent('Runtime.exceptionThrown', rememberBrowserError('exception'))
   page.onEvent('Log.entryAdded', rememberBrowserError('log'))
+  page.onEvent('Page.javascriptDialogOpening', ({ type, message }) => {
+    if (loadProbe && type !== 'beforeunload') {
+      report.loadDialog = message
+      save()
+    }
+    if (loadProbe || type === 'beforeunload') {
+      void page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {})
+    }
+  })
   if (loadProbe) {
     report.loadStages = []
     report.wasmGrowth = []
-    page.onEvent('Page.javascriptDialogOpening', ({ message }) => {
-      report.loadDialog = message
-      save()
-      void page.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {})
-    })
     page.onEvent('Runtime.consoleAPICalled', ({ args }) => {
       for (const { value } of args ?? []) {
         if (typeof value !== 'string') continue
@@ -4878,8 +4882,8 @@ async function main() {
   }
   await page.send('Runtime.enable')
   await page.send('Log.enable')
+  await page.send('Page.enable')
   if (loadProbe) {
-    await page.send('Page.enable')
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
       const grow = WebAssembly.Memory.prototype.grow;
       WebAssembly.Memory.prototype.grow = function (pages) {

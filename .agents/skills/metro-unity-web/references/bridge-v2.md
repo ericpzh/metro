@@ -8,7 +8,7 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 | File | Responsibility |
 | --- | --- |
 | `main.tsx` | Single-tree shell entry (`mountUnityUI`), registers `StationHost` (including authoritative `undo`/`redo`/`getHistory`/`subscribeHistory`) + `stationHostCommit`, intercepts all 5 artwork streams before `stationBridge.receive`, syncs UI theme (`view.set { key: "theme" }`), runs WebGL autosave, mounts `UnityApp` / `UnityShellRoot` / `UnityExplodedView` / `UnityBenchmarkRoute`, wires `#game-loading`, `.metro-measure-chip`, audio, eye drag, and reject notices. Exposes `window.__metroStationBridge`. |
-| `stationBridge.ts` | Bridge v2 transport (`SCHEMA_VERSION = 2`), FIFO station-load queue (at most one active load), dependent-edit `targetLoadId` + revision/epoch binding, `beforeSend`/`beforeDispatch`/`onCancel` hooks, shell adoption gating (`noteAdopted` / `noteAdoptionFailed`), `sessionId` fencing, pure `reduce()` (tracking `stationEpoch`, `readHostHistory`, raw delta `*Json`/`*Indices`, and returning `current` unchanged for empty revision-unchanged `ack` frames), `onCommit`, out-of-reducer `onCameraPose` & `onAudio`, correlated `request<TPayload>()` (`BridgeRequestError`, 5 s default timeout), `readCommittedDocument()`, and `resync()`. |
+| `stationBridge.ts` | Bridge v2 transport (`SCHEMA_VERSION = 2`), FIFO station-load queue (at most one active load), dependent-edit `targetLoadId` + revision/epoch binding, `beforeSend`/`beforeDispatch`/`onCancel` hooks, shell adoption gating (`noteAdopted` / `noteAdoptionFailed`), `sessionId` fencing, pure `reduce()` (tracking `stationEpoch`, `readHostHistory`, `readHostUnsaved`, `ack` folding of `unsaved`, raw delta `*Json`/`*Indices`, and returning `current` unchanged for empty revision-unchanged `ack` frames), `onCommit`, out-of-reducer `onCameraPose`, `onAudio`, & `onClosePrompt`, correlated `request<TPayload>()` (`BridgeRequestError`, 5 s default timeout), `readCommittedDocument()`, and `resync()`. |
 | `stationDelta.ts` | O(\|delta\|) in-place application of `StationCommitDelta` (`STATION_DELTA_SCHEMA_VERSION = 1`, including `lines`) via `WeakMap`-cached cell index (`seedStationCellIndex`, `applyStationDelta`) preserving untouched object identities. |
 | `lineSelection.ts` | Authoritative rail-line selection tracker (`createLineSelectionTracker`: `reserveAdd`, `bindAdd`, `trackAdd`, `noteReject`, `syncFence`, `reconcile`) activating newly created host lines on correlated `edit.line.add` commits and falling back cleanly on remove/undo/redo/replacement. |
 | `carriedMoveAdapter.ts` | Memoized carried-move state bridge (`createCarriedMoveAdapter`, `readHostCarriedMove`) exposing host `state.edit.{carried,plan,moveReason}` and localized refusal strings to `InfoCard.tsx` for Confirm/Cancel controls. |
@@ -32,6 +32,8 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 | `trainMarkProvider.ts` | `trainMarkRequest` → city cab emblems, Chongqing line-numbered cab badge, and Nanjing side mark → `train.markChunk` + `train.markReady`. |
 | `webglAutosave.ts` | Lossless raw-JSON WebGL `localStorage` autosave (`metro-game.autosave.v1`): O(1) `noteCommit`, coalesced idle encoding, synchronous `pagehide`/`visibilitychange`/`beforeunload`/5-minute interval flush, raw root/record slicing preserving own `__proto__` and >53-bit integer tokens, final-sequence target-index validation after removals/insertions (`onSequenceBroken` → `station.resync` without overwriting coherent storage), correlated `stationEpoch` clear-before-write replacement, and demo/explicit-open startup precedence (disabled on desktop overlay & `/benchmark`). |
 | `desktopFiles.ts` | Desktop WebView2 native file picker bridge (`getDesktopFileBridge`, `buildSaveFileName`, `openDesktopSaveFile`, `saveDesktopSaveFile`) wrapping `window.__metroDesktopFiles` so Unity Editor and standalone Windows open native `OpenFileDialog`/`SaveFileDialog` (via `TopBar` `files.pickOpen` and `host.save()`) while WebGL keeps `<input type="file">` and `<a download>` (`unity/tests/desktop-files.test.mjs`). |
+| `CloseConfirmDialog.tsx` | Top-layer `<dialog>` (`showModal()`) unsaved-changes close prompt for desktop Unity (`Save & quit`, `Quit without saving`, `Cancel`) driven by `stationBridge.onClosePrompt`, blocking canvas/app shortcuts while open and keeping the dialog up if the native `SaveFileDialog` is cancelled. |
+| `unsavedClose.ts` | WebGL browser `beforeunload` guard (`attachUnsavedBeforeUnload`) that prompts on tab close/reload when `!desktopOverlay && !isBenchmark` and `readHostUnsaved` is true (`unity/tests/unsaved-close.test.mjs`). |
 | `unityAudio.ts` | Mounts shared `gameAudio` & `gameMusic` on `stationBridge.onAudio` for edit cues (`place`, `select`, `pick`, `delete`, `move`, `refused`) and camera-relative crowd/train/traffic ambience frames. |
 | `unity-ui.css` | Full-viewport layout, hides `#unity-loading-container`/`#unity-footer`, layers `.explodedViewer[data-unity-host="true"]`, hides `.app` when `html.metro-overlay body:has(.explodedViewer[open])`, styles `.metro-measure-chip`, sets `.viewport.selectCursor` to `default`, and scales `.movePointer`/`.deletePointer`/`.pickerPointer` by `calc(32px * var(--ui-scale, 1))`. |
 | `bridge.ts` / `zooUi.tsx` | Legacy `ZooPlayable` vertical-slice bridge (`zooBridge`, `metro:zoo-state`) kept for slice verification. |
@@ -98,6 +100,9 @@ producing one stylesheet shared by the player and benchmark route.
   - `audio`: Session-fenced edit cue (`{ cue }`) or ambience frame
     (`{ position, right, sources, passengers, sampleWeight, speed }`, emitted at 10 Hz or
     30 Hz when playing `>1×`) delivered to `stationBridge.onAudio`.
+  - `closePrompt`: Session-fenced desktop close confirmation (`{ open, unsaved }`, published via
+    `StationGameHost.PublishClosePrompt`) delivered to `stationBridge.onClosePrompt` outside the
+    snapshot reducer; answered by `app.close.cancel` or `app.close.quit`.
 
 ### Correlated requests, WebGL chunk streaming & yielded opens
 
@@ -202,11 +207,20 @@ producing one stylesheet shared by the player and benchmark route.
     `SendSyntheticMouse`/`SendSyntheticKey` for automated checks without OS cursor hijacking.
   - `SmokeSuppressed` hides the overlay canvas and pauses input forwarding for 3D-only smokes;
     `SuppressPhysicalInput` freezes physical polling during automated benchmarks.
-- **Shutdown & standalone autosave:** `StopWorker` sends `{"kind":"quit"}` and waits up to
+- **Shutdown, unsaved-close prompt & standalone autosave:** `StationGameHost` tracks
+  authoritative `HasUnsavedChanges` via monotonic `DocumentStateToken` (restored across
+  `StationEditSession` undo/redo frames, reset clean on non-edit loads, cleared only on confirmed
+  `station.save` with `markSaved: true` and matching `savedRevision` — never by read-only
+  `station.save { includeDocument: true }`). On standalone Windows, `StationDesktopUiPresenter`
+  intercepts `Application.wantsToQuit` (`ShouldBlockQuitForUnsavedChanges`), cancels the close
+  when unsaved edits exist and the WebView2 UI is live (or a native `SaveFileDialog` is open),
+  and opens `CloseConfirmDialog` via `PublishClosePrompt(true)` (`StationClosePromptTests`,
+  `unity/tests/unsaved-close.test.mjs`). `StopWorker` sends `{"kind":"quit"}` and waits up to
   `1000 ms` before `Kill()` so Chromium flushes `localStorage`. Standalone Windows builds
   atomically autosave to `Application.persistentDataPath/autosave.metro.json` every 15 s
   (when revision advances) and on destroy/quit, skipping benchmark runs and restoring the
-  pre-benchmark station + `station.resync` when returning from benchmark mode. On startup,
+  pre-benchmark station (preserving unsaved status) + `station.resync` when returning from
+  benchmark mode. On startup,
   standalone autosave restore is deferred past WebView2 launch:
   `ReadStandaloneAutosaveInBackground` parses the document and builds
   `StationSimulationSession` off the main thread, then `RunStandaloneAutosaveInstall` drives
