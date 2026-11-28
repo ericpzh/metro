@@ -52,8 +52,8 @@ npm test           # node --test "test/**/*.test.mjs"
   [five-metre-profile.md](references/five-metre-profile.md).
 - **Inverted street plane (`sim/ground.ts`)** — At `z = GROUND_Z` (`0`), absence means solid
   `zone: 'outside'` pavement; dug holes store `{ fill: 'void' }`, and module-derived holes
-  (at-grade platform tracks, ramp openings, head-house pads) are omitted without writing
-  document cells.
+  (non-tunnel tracks at `0 m` and `1 m` via `trackCutsGround` — including `roadPlacementIndex` —
+  ramp openings, and head-house pads) are omitted without writing document cells.
   - `withGround(cells, modules, GROUND_MARGIN = 16)` materializes the bounded window for
     `buildGraph` and meshing; point checks use O(1) `solidAt` / `virtualSolidAt` /
     `groundHoleAt`.

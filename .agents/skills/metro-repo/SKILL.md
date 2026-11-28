@@ -116,9 +116,12 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
   and `cfg.bridge` save flag for compatibility. `cfg.bridgeRailing: 'none'`
   represents 无 (None). Saves with no railing field default to `railing`.
 - Keep placement, preview, ground openings, and save repair in sync across
-  both runtimes. Runs at 0–2 m stay pier-free, and runs at 0 m and 1 m cut the
-  street course. At 3 m and above, derive supports per complete eight-metre
-  bay where there is clearance under the deck.
+  both runtimes. Open runs at 0–2 m stay pier-free, and **every non-tunnel
+  track** (both platform and open/bridge runs) at 0 m and 1 m cuts the `z = 0`
+  street course via `trackCutsGround` / `StationFootprints.TrackCutsGround`
+  (since `z = 1` tracks recess their bed into `z = 0`). At 3 m and above,
+  derive supports per complete eight-metre bay where there is clearance under
+  the deck.
 - Check `game/test/overground.test.mjs` and Unity's `StationRailToolTests` and
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.

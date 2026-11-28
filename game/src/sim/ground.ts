@@ -29,9 +29,9 @@ import { registerDocumentCache } from './documentCaches.ts'
 
 /** The street storey: the one plane the document stores inverted. */
 export const GROUND_Z = 0
-/** A surface track cuts its anchor course, and an open run also cuts the course below it. */
+/** Any non-tunnel track at 0 m or 1 m recesses its bed into the street course, so it cuts ground. */
 export function trackCutsGround(track: TrackModule): boolean {
-  return !track.cfg.tunnel && (track.z === GROUND_Z || (track.cfg.bridge === true && track.z === GROUND_Z + 1))
+  return !track.cfg.tunnel && (track.z === GROUND_Z || track.z === GROUND_Z + 1)
 }
 /** A finish stored on existing pavement, rather than newly built ground. */
 export const PAINTED_GROUND = 'painted-ground'

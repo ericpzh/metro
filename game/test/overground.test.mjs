@@ -417,6 +417,27 @@ test('open track is legal from grade up and cuts street pavement only where its 
   }
 })
 
+test('a platform track at 1 m cuts street pavement below its recessed bed, while 2 m leaves the street intact', () => {
+  const base = toState(emptyStation())
+  const line = { id: '1', name: '1号线', colour: '#f0b429', stock: 'B', cars: 2, power: 'third-rail', psd: 'full', direction: 'up', headwayProfile: { peak: 150, offpeak: 240, late: 480 }, alightPerTrain: 200, terminus: 'through', upTerminus: '', downTerminus: '', travelSign: 1, stations: [] }
+  for (const z of [1, 2]) {
+    const cells = []
+    for (let x = 0; x < 6; x++) for (let y = 0; y < 5; y++) cells.push({ x, y, z, fill: 'solid' })
+    const site = { ...base, cells, lines: [line] }
+    const track = makeTrack({ id: 'plat', lineId: '1', dir: 'up', power: 'third-rail', rot: 0, x: 0, y: 1, z, w: 6, d: 3 })
+    assert.equal(trackBlockReason(site, track), null)
+    const built = commitTrack(site, track)
+    const cutsGround = z === 1
+    assert.equal(groundHoleAt(built.cells, built.modules, 2, 2), cutsGround)
+    assert.equal(groundHoleReader(built.cells, built.modules)(2, 2), cutsGround)
+    assert.equal(blockIndex(built.cells, built.modules).ground(2, 2, 0), !cutsGround)
+    assert.equal(withGround(built.cells, built.modules).some(c => c.x === 2 && c.y === 2 && c.z === 0), !cutsGround)
+    assert.equal(blockReason(built.cells, built.modules, 2, 2, 0).reason, cutsGround ? 'track' : '')
+    assert.equal(blockReason(built.cells, built.modules, 2, 2, 0, blockIndex(built.cells, built.modules)).reason, cutsGround ? 'track' : '')
+    assert.equal(built.modules.filter(m => m.type === 'platform-edge').length, 2, 'platform edges still derive beside the raised bed')
+  }
+})
+
 test('the no-railing variant renders only the bed and rail hardware at grade and on the viaduct', () => {
   for (const z of [0, 1, 2, 3]) {
     const track = createModule('bridge', 0, 0, z, 'track')

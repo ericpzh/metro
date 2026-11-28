@@ -30,7 +30,7 @@ test('road preview prepares cells once instead of scanning the document per squa
   const blocked=[...cells,{x:40,y:0,z:1,fill:'solid'}]
   assert.equal(equipmentReason(blocked,modules,road),'occupied','a new cell array invalidates the index')
   assert.equal(equipmentReason(cells,modules,road),'','preparing a later document never poisons the earlier one')
-  const tracks=[{id:'track',type:'track',x:40,y:0,z:0,w:16,d:4,rot:0,cfg:{line:'5'}}]
+  const tracks=[{id:'track',type:'track',x:40,y:0,z:0,w:16,d:4,rot:0,cfg:{line:'5',tunnel:true}}]
   assert.equal(equipmentReason(cells,tracks,road),'track','new modules invalidate the track index')
 })
 test('indexed road verdict agrees with the original for ground holes, exits, tracks, slabs and rotations',()=>{

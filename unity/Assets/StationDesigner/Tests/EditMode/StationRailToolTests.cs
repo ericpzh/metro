@@ -2,6 +2,7 @@ using System;
 using Metro.App;
 using Metro.Build;
 using Metro.Persistence;
+using Metro.View;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -511,6 +512,52 @@ namespace Metro.EditModeTests {
             var track = Bridge(20, z);
             Assert.AreEqual(opensStreet, StationFootprints.TrackCutsGround(track));
             Assert.IsEmpty(StationBridgePillars.Candidates(host.Index, track));
+        }
+
+        [TestCase(0, true)]
+        [TestCase(1, true)]
+        [TestCase(2, false)]
+        public void RaisedPlatformTracksCutGroundOnlyWhenBedReachesGrade(int z, bool opensStreet) {
+            var draft = new StationEditDraft {
+                Type = "track", X = 10, Y = 8, Z = z, Rotation = 0, Width = PieceWidth, Depth = PieceDepth, Id = "plat-" + z,
+            };
+            draft.Set("line", "1");
+            draft.Set("dir", "up");
+            draft.Set("power", "third-rail");
+            var record = StationModulePlacement.ToRecord(draft);
+            Assert.AreEqual(opensStreet, StationFootprints.TrackCutsGround(record));
+        }
+
+        [Test]
+        public void APlatformPlacedAtOneMetreAboveGroundCutsTheStreetMeshAndPlanningWorld() {
+            // Build a 1 m raised platform slab on top of the z = 0 virtual street, then lay a 站台 on it.
+            var slab = new StationCellPatch();
+            for (int x = 10; x <= 50; x++) {
+                for (int y = 7; y <= 13; y++) {
+                    slab.Add(StationCellWrite.Set(new StationCellKey(x, y, 1), false));
+                }
+            }
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, slab, "raise slab", null, out _, out var code), code);
+            ArmRail();
+            Assert.IsTrue(StationRailTool.Begin(host, StationCellFixture.Hit(30, 10, 1, true),
+                Pointer(100, 100, 0), 0, out code, out var reason), code ?? reason);
+
+            var track = Track();
+            Assert.IsNotNull(track);
+            Assert.AreEqual(1, track.Z);
+            Assert.IsFalse(track.Config.Bool("bridge"));
+            Assert.IsTrue(StationFootprints.TrackCutsGround(track), "z = 1 platform track recesses its bed into z = 0");
+            Assert.IsTrue(StationFootprints.IsGroundHole(host.Index, 30, 10), "grade cell under z = 1 platform is a ground hole");
+            Assert.IsTrue(StationZoneWorld.Build(host.Index).IsGroundHole(30, 10));
+
+            var editWorld = StationCellEditWorld.Build(host.Index);
+            Assert.IsFalse(editWorld.IsGround(30, 10, 0), "virtual ground is cut beneath the recessed z = 1 bed");
+            Assert.IsTrue(editWorld.IsTrackCell(30, 10, 0), "blocks cannot be placed back into the recessed bed at grade");
+            Assert.IsTrue(editWorld.IsGround(30, 7, 0), "street outside the track bed remains intact");
+
+            var holes = StationCellMeshWorkspace.ComputeGroundHoles(host.Index, null, 0);
+            Assert.IsTrue(holes.Contains(new StationCellKey(30, 10, 0)), "mesher cuts the z = 0 street hole under the z = 1 bed");
+            Assert.IsFalse(holes.Contains(new StationCellKey(30, 7, 0)), "adjacent street stays solid");
         }
 
         [Test]

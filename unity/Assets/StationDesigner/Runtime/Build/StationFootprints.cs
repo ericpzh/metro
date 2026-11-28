@@ -393,10 +393,9 @@ namespace Metro.Build {
             return false;
         }
 
-        /// <summary>A surface track cuts its anchor course. An open run also cuts the course below it.</summary>
+        /// <summary>Any non-tunnel track at grade or 1 m recesses its bed into the street course, so it cuts ground.</summary>
         public static bool TrackCutsGround(StationModuleRecord track, int groundZ = 0) =>
-            !track.Config.Bool("tunnel") && (track.Z == groundZ ||
-                (track.Z == groundZ + 1 && track.Config.Bool("bridge")));
+            !track.Config.Bool("tunnel") && (track.Z == groundZ || track.Z == groundZ + 1);
 
         /// <summary>
         /// True when a 自动步道's whole run lies on floor: the belt is a surface over solid
