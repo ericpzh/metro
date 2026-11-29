@@ -427,5 +427,160 @@ namespace Metro.EditModeTests {
             update.Invoke(host, null);
             Assert.AreEqual(picks + 3, StationScenePicker.PickCount, "an idle frame picks nothing");
         }
+
+        [Test]
+        public void ElevatedLevelFollowsDisplayedGridOverVisibleGroundAndGhostedLowerStoreys() {
+            // Reproduces the 6 m elevated concourse case (`levelBase = 1`, `ActiveLevel = 6`)
+            // with street ground visible (`HideGround = false`) and lower storeys ghosted
+            // (`ShowLevels = true`): empty grid cells over the 0 m ground slab, a 0 m sidewalk,
+            // and a ghosted 1 m lower slab must place at z = 6, while aiming at the existing
+            // 6 m slab's top or side face extends from that existing geometry.
+            var cells = Slab(6);
+            // Add a ghosted lower-storey 1 m platform slab well outside the 6 m slab.
+            for (int x = 6; x < 10; x++) {
+                for (int y = 0; y < 4; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 1, ["fill"] = "solid" });
+                }
+            }
+            var doc = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "elevated 6m fixture",
+                ["city"] = "guangzhou",
+                ["seed"] = 7,
+                ["levelBase"] = 1,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["modules"] = new JArray {
+                        new JObject { ["id"] = "grade-walk", ["type"] = "sidewalk", ["x"] = 10, ["y"] = 2, ["z"] = 0, ["rot"] = 0 },
+                    },
+                    ["lines"] = new JArray(),
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None);
+
+            var opened = host.OpenDocument(doc, "file");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            rig = StationViewFeature.Attach(host);
+            StationEditFeature.Attach(host);
+
+            // Oblique perspective view looking down at the 6 m concourse so the camera ray through
+            // empty 6 m grid passes onward onto the visible 0 m street slab (at shifted XY).
+            camera.orthographic = false;
+            camera.fieldOfView = 45f;
+            camera.transform.position = StationCoordinates.Point(new Vector3(8f, -14f, 24f));
+            camera.transform.LookAt(StationCoordinates.Point(new Vector3(6f, 2f, 7f)));
+            rig.Tick(0f);
+            SetLevel(6);
+            Assert.IsFalse(rig.Visibility.State.HideGround, "ground remains visible");
+            Assert.IsTrue(rig.Visibility.State.ShowLevels, "other levels remain ghosted");
+            Assert.IsTrue(StationToolSelection.TrySelect("block", out _, out var toolCode), toolCode);
+
+            // 1. Hover & click on empty 6 m grid directly over visible 0 m street ground at (11.5, 6.5, 7):
+            // must place at (11, 6, 6), NOT down on top of the 0 m ground slab at z = 1.
+            int rev = host.CurrentRevision;
+            var overGroundMove = Handle("pointer.move", Pointer(11.5, 6.5, 7.0, button: 0, buttons: 0));
+            var overGroundCells = CellsOf(overGroundMove);
+            Assert.IsNotNull(overGroundCells, overGroundMove.ToString());
+            Assert.AreEqual(11, (int)overGroundCells["cursor"][0], "x follows the 6 m grid under cursor");
+            Assert.AreEqual(6, (int)overGroundCells["cursor"][1], "y follows the 6 m grid under cursor");
+            Assert.AreEqual(6, (int)overGroundCells["cursor"][2], "z follows the displayed 6 m grid level");
+
+            Handle("pointer.down", Pointer(11.5, 6.5, 7.0));
+            Handle("pointer.up", Pointer(11.5, 6.5, 7.0));
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            AssertSolid(host, 11, 6, 6);
+            Assert.IsNull(host.Index.GetCell(11, 6, 1), "must not place on the lower ground plane");
+
+            // 2. Hover & click over the ghosted 1 m lower platform slab (aim at 7.5, 1.5 on the 6 m grid):
+            // must land on the 6 m grid (7, 1, 6), NOT stack on the ghosted 1 m slab at z = 2.
+            rev = host.CurrentRevision;
+            var overLowerMove = Handle("pointer.move", Pointer(7.5, 1.5, 7.0, button: 0, buttons: 0));
+            var overLowerCells = CellsOf(overLowerMove);
+            Assert.IsNotNull(overLowerCells, overLowerMove.ToString());
+            Assert.AreEqual(7, (int)overLowerCells["cursor"][0]);
+            Assert.AreEqual(1, (int)overLowerCells["cursor"][1]);
+            Assert.AreEqual(6, (int)overLowerCells["cursor"][2], "ghosted 1 m slab below must not steal 6 m placement");
+            Handle("pointer.down", Pointer(7.5, 1.5, 7.0));
+            Handle("pointer.up", Pointer(7.5, 1.5, 7.0));
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            AssertSolid(host, 7, 1, 6);
+            Assert.IsNull(host.Index.GetCell(7, 1, 2));
+
+            // 3. Hover over the ghosted 0 m sidewalk tile column (aim at 10.5, 2.5 on the 6 m grid):
+            // must also stay at z = 6 rather than dropping onto the 0 m sidewalk.
+            var overSidewalkMove = Handle("pointer.move", Pointer(10.5, 2.5, 7.0, button: 0, buttons: 0));
+            var overSidewalkCells = CellsOf(overSidewalkMove);
+            Assert.IsNotNull(overSidewalkCells, overSidewalkMove.ToString());
+            Assert.AreEqual(6, (int)overSidewalkCells["cursor"][2], "ghosted 0 m sidewalk must not steal 6 m placement");
+
+            // 4. Extending from existing 6 m geometry: top face of the 6 m slab stacks at z = 7.
+            rev = host.CurrentRevision;
+            var topMove = Handle("pointer.move", Pointer(2.5, 2.5, 7.0, button: 0, buttons: 0));
+            var topCells = CellsOf(topMove);
+            Assert.IsNotNull(topCells, topMove.ToString());
+            Assert.AreEqual(2, (int)topCells["cursor"][0]);
+            Assert.AreEqual(2, (int)topCells["cursor"][1]);
+            Assert.AreEqual(7, (int)topCells["cursor"][2], "existing 6 m slab top still stacks at z = 7");
+            Handle("pointer.down", Pointer(2.5, 2.5, 7.0));
+            Handle("pointer.up", Pointer(2.5, 2.5, 7.0));
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            AssertSolid(host, 2, 2, 7);
+
+            // 5. Extending horizontally from the south (-Y) side face of the 6 m slab at (1, 0, 6) -> (1, -1, 6).
+            rev = host.CurrentRevision;
+            var sideMove = Handle("pointer.move", Pointer(1.5, 0.0, 6.5, button: 0, buttons: 0));
+            var sideCells = CellsOf(sideMove);
+            Assert.IsNotNull(sideCells, sideMove.ToString());
+            Assert.AreEqual(1, (int)sideCells["cursor"][0]);
+            Assert.AreEqual(-1, (int)sideCells["cursor"][1], "south side face extends to y = -1");
+            Assert.AreEqual(6, (int)sideCells["cursor"][2], "side extension stays at z = 6");
+            Handle("pointer.down", Pointer(1.5, 0.0, 6.5));
+            Handle("pointer.up", Pointer(1.5, 0.0, 6.5));
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            AssertSolid(host, 1, -1, 6);
+
+            // 6. Wall tool at 6 m over visible 0 m street ground also anchors at z = 6 (not z = 1).
+            Assert.IsTrue(StationToolSelection.TrySelect("wall", out _, out var wallCode), wallCode);
+            var wallMove = Handle("pointer.move", Pointer(12.5, 6.5, 7.0, button: 0, buttons: 0));
+            var wallCells = CellsOf(wallMove);
+            Assert.IsNotNull(wallCells, wallMove.ToString());
+            Assert.AreEqual(6, (int)wallCells["cursor"][2], "wall tool over visible ground anchors at 6 m");
+        }
+
+        [Test]
+        public void EmptyUndergroundLevelPlacesAtActiveDepthBeneathVisibleGhostedGround() {
+            // Blank station switched to -5 m with street ground still visible (`HideGround = false`,
+            // `ShowLevels = true`): because -5 m is empty, the 0 m ground slab ghosts above it.
+            // Placing a block must pass through the ghosted 0 m ground and land at z = -5.
+            var opened = host.OpenDocument(Envelope(new JArray(), 0), "file");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            rig = StationViewFeature.Attach(host);
+            StationEditFeature.Attach(host);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.snap",
+                ["payload"] = new JObject { ["face"] = "top", ["ortho"] = true },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var snapCode), snapCode);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.zoom",
+                ["payload"] = new JObject { ["factor"] = 4 },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var zoomCode), zoomCode);
+            rig.Tick(0f);
+            SetLevel(-5);
+            Assert.IsFalse(rig.Visibility.State.HideGround, "ground remains visible");
+            Assert.IsTrue(StationToolSelection.TrySelect("block", out _, out var toolCode), toolCode);
+
+            int rev = host.CurrentRevision;
+            var move = Handle("pointer.move", Pointer(2.5, 2.5, -4.0, button: 0, buttons: 0));
+            var cells = CellsOf(move);
+            Assert.IsNotNull(cells, move.ToString());
+            Assert.AreEqual(-5, (int)cells["cursor"][2], "empty -5 m level places at -5 m despite ghosted 0 m ground above");
+            Handle("pointer.down", Pointer(2.5, 2.5, -4.0));
+            Handle("pointer.up", Pointer(2.5, 2.5, -4.0));
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            AssertSolid(host, 2, 2, -5);
+            Assert.IsNull(host.Index.GetCell(2, 2, 1), "must not place on top of the ghosted 0 m ground");
+        }
     }
 }

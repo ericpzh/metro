@@ -146,8 +146,12 @@ and per-model triangle counts, see
   `SnapRamps`; non-batch PlayMode station loads pre-warm `StationScenePicker.WarmUp`,
   `StationCellTool.WarmUp`, and `StationEditHost.EnsureBound` so the first hover
   stays spike-free. `NeedsWorkPlane` permits active-storey
-  plane fallback on adds and primary `zone`/facility room gestures (never secondary
-  erase or delete); on grade (`z = 0`) with `HideGround` off, untouched virtual street
+  plane evaluation on adds and primary `zone`/facility room gestures (never secondary
+  erase or delete); `StationScenePicker.PickRay` records `ActiveWorkPlane` alongside
+  `CellNonActiveStorey`/`ModuleNonActiveStorey` so `StationCellTool` (`CellOf`/`PointOf`)
+  follows the displayed active editing grid level over visible off-level street ground and
+  ghosted non-active storeys while still extending from active-storey geometry
+  (`StationWorkPlanePlacementTests`); on grade (`z = 0`) with `HideGround` off, untouched virtual street
   cells outside the materialized `GROUND_MARGIN` slab report `Solid = true` and
   `PlaceZ = 1` (`StationScenePicker.IsVisibleVirtualGround`, matching web
   `CameraSystem.pick`) so block/cut/wall adds place anywhere on the grid and grow the

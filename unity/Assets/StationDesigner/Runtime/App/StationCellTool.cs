@@ -310,7 +310,7 @@ namespace Metro.App {
                 if (!remove) {
                     // The add path snaps the column to the cell that faces open space and to the
                     // R-selected face; the remove path lifts exactly the column aimed at.
-                    var point = PointOf(hit, anchor);
+                    var point = PointOf(hit, anchor, true);
                     var snap = StationCellPlanner.WallSnap(worldRef, anchor, point.X, point.Y, true,
                         settings.WallSnapCycle);
                     anchor = snap.Base;
@@ -599,17 +599,25 @@ namespace Metro.App {
         /// above the paver's own drawn top instead of at the ground behind it. A cell surface
         /// keeps its authored cell and face step.
         ///
-        /// `allowWorkPlane` lets an **add** read the active storey's plane fallback when no
-        /// visible surface answered (`CameraSystem.pick`'s `workPlaneZ` branch). The plane hit
-        /// is the cell at the edited level, exactly as web's non-solid plane `cell` is, so the
-        /// authored block lands at `level` and the plane itself was intersected at `level + 1`.
+        /// `allowWorkPlane` lets an **add** read the active storey's plane when no active-storey
+        /// surface answered (including when the ray passed through the displayed grid and met
+        /// visible street ground or ghosted non-active-storey geometry). The plane hit is the cell
+        /// at the edited level, so new blocks follow the exact displayed grid level unless extending
+        /// from existing active-storey geometry.
         /// </summary>
         static StationPlacementHit? CellOf(StationSceneHit hit, bool allowWorkPlane = false) {
             if (hit == null) return null;
+            if (allowWorkPlane && hit.WinningSurfaceNonActiveStorey) {
+                if (hit.ModuleWins && hit.HasCell && !hit.CellNonActiveStorey) return hit.Cell;
+                if (hit.HasActiveWorkPlane) return hit.ActiveWorkPlane;
+                return null;
+            }
             var cell = hit.EditCell;
             if (cell.HasCell) return cell;
-            if (!allowWorkPlane || !hit.HasWorkPlane) return null;
-            return hit.WorkPlane;
+            if (!allowWorkPlane) return null;
+            if (hit.HasWorkPlane) return hit.WorkPlane;
+            if (hit.HasActiveWorkPlane) return hit.ActiveWorkPlane;
+            return null;
         }
 
         /// <summary>The cell a hit places into (add) or takes away (erase).</summary>
@@ -639,9 +647,18 @@ namespace Metro.App {
         }
 
         /// <summary>The hit's surface point in plan space, for the wall snap's side choice.</summary>
-        static StationPoint PointOf(StationSceneHit hit, StationCellKey anchor) {
-            if (hit != null && hit.HasModule && hit.ModuleWins) return hit.ModulePoint;
-            if (hit != null && hit.HasCell) return hit.Cell.Point;
+        static StationPoint PointOf(StationSceneHit hit, StationCellKey anchor, bool allowWorkPlane = false) {
+            if (hit != null) {
+                if (allowWorkPlane && hit.WinningSurfaceNonActiveStorey) {
+                    if (hit.ModuleWins && hit.HasCell && !hit.CellNonActiveStorey) return hit.Cell.Point;
+                    if (hit.HasActiveWorkPlane) return hit.ActiveWorkPlane.Point;
+                } else {
+                    if (hit.HasModule && hit.ModuleWins) return hit.ModulePoint;
+                    if (hit.HasCell) return hit.Cell.Point;
+                    if (allowWorkPlane && hit.HasWorkPlane) return hit.WorkPlane.Point;
+                    if (allowWorkPlane && hit.HasActiveWorkPlane) return hit.ActiveWorkPlane.Point;
+                }
+            }
             return new StationPoint(anchor.X + 0.5, anchor.Y + 0.5, anchor.Z);
         }
 
@@ -690,7 +707,7 @@ namespace Metro.App {
                     if (gesture.Remove) {
                         gesture.Target = anchor;
                     } else {
-                        var point = PointOf(hit, anchor);
+                        var point = PointOf(hit, anchor, WantsWorkPlane(gesture.Tool));
                         var snap = StationCellPlanner.WallSnap(worldRef, anchor, point.X, point.Y, true,
                             StationCellToolSettings.Read().WallSnapCycle);
                         gesture.Target = snap.Base;
@@ -1392,7 +1409,8 @@ namespace Metro.App {
                         current.Target = current.Remove
                             ? anchor
                             : StationCellPlanner.WallSnap(worldRef, anchor,
-                                PointOf(hit, anchor).X, PointOf(hit, anchor).Y, true,
+                                PointOf(hit, anchor, WantsWorkPlane(current.Tool)).X,
+                                PointOf(hit, anchor, WantsWorkPlane(current.Tool)).Y, true,
                                 StationCellToolSettings.Read().WallSnapCycle).Base;
                     }
                 } else if (current.Kind == StationCellGestureKind.Delete && !current.Sweep) {

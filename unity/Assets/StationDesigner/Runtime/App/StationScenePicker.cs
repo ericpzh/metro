@@ -87,9 +87,25 @@ namespace Metro.App {
         /// <summary>
         /// The active level's horizontal work-plane fallback at <c>level + 1</c>, kept separate from
         /// <see cref="Cell"/> so empty air is never mistaken for a real block surface.
+        /// Populated only when no visible cell or module surface answered.
         /// </summary>
         public StationPlacementHit WorkPlane = StationPlacementHit.None;
         public float WorkPlaneDistance = float.PositiveInfinity;
+
+        /// <summary>
+        /// The active level's horizontal work-plane intersection at <c>level + 1</c>, populated
+        /// whenever <see cref="StationPickContext.EvaluateWorkPlane"/> is true even if a surface
+        /// on another storey answered along the same ray. Cell add tools read this so placing on
+        /// empty grid over visible street ground or ghosted lower storeys lands on the displayed
+        /// grid level rather than dropping onto background geometry.
+        /// </summary>
+        public StationPlacementHit ActiveWorkPlane = StationPlacementHit.None;
+        public float ActiveWorkPlaneDistance = float.PositiveInfinity;
+
+        /// <summary>True when <see cref="Cell"/> belongs to a non-active storey or off-level street ground.</summary>
+        public bool CellNonActiveStorey;
+        /// <summary>True when <see cref="Module"/> belongs to a non-active storey or off-level grade ground.</summary>
+        public bool ModuleNonActiveStorey;
 
         /// <summary>The nearest visible placed module whose rendered mesh triangles the ray met, or null.</summary>
         public StationModuleRecord Module;
@@ -112,6 +128,14 @@ namespace Metro.App {
         public bool HasModule => Module != null;
         public bool HasCell => Cell.HasCell;
         public bool HasWorkPlane => WorkPlane.HasCell;
+        public bool HasActiveWorkPlane => ActiveWorkPlane.HasCell;
+
+        /// <summary>
+        /// True when the winning surface (<see cref="Module"/> if <see cref="ModuleWins"/>,
+        /// otherwise <see cref="Cell"/>) belongs to a non-active storey or off-level street ground.
+        /// </summary>
+        public bool WinningSurfaceNonActiveStorey =>
+            ModuleWins ? ModuleNonActiveStorey : (HasCell && CellNonActiveStorey);
 
         /// <summary>
         /// The whole cell the **nearest drawn surface** names (plan 28 §1). A module that wins
@@ -332,6 +356,7 @@ namespace Metro.App {
                     hit.Cell = StationPlacementHit.FromCellFace(
                         cellHit.X, cellHit.Y, cellHit.Z, stepX, stepY, stepZ, true, docPoint);
                     hit.CellDistance = cellHit.Distance;
+                    hit.CellNonActiveStorey = IsCellNonActiveStorey(context.Visibility, cellHit.Z, cellHit.Role, level);
                 }
 
                 // 2. Visible module mesh triangles on the supplied world, evaluated with the same
@@ -346,11 +371,14 @@ namespace Metro.App {
                     hit.ModuleNormal = new StationPoint(found.Normal.x, found.Normal.y, found.Normal.z);
                     hit.ModuleLocal = found.Local;
                     hit.ModuleExact = found.Exact;
+                    hit.ModuleNonActiveStorey = IsModuleNonActiveStorey(context.Visibility, found.Group, found.Module, level);
                 }
 
-                // 3. Optional work-plane fallback at `level + 1`: evaluated only when requested and
-                // no visible cell or module surface answered, and only when kept by clip + section.
-                if (context.EvaluateWorkPlane && !hit.HasCell && !hit.HasModule) {
+                // 3. Optional work-plane intersection at `level + 1`: recorded in `ActiveWorkPlane`
+                // whenever requested (so cell add tools can follow the displayed editing grid over
+                // visible street ground or ghosted lower storeys) and promoted to `WorkPlane` only
+                // when no visible cell or module surface answered.
+                if (context.EvaluateWorkPlane) {
                     var planeY = StationCoordinates.Floor(level);
                     var plane = new Plane(Vector3.up, new Vector3(0f, planeY, 0f));
                     if (plane.Raycast(unitRay, out var distance) &&
@@ -362,12 +390,17 @@ namespace Metro.App {
                             int x = Mathf.FloorToInt(document.x), y = Mathf.FloorToInt(document.y);
                             var planePoint = new StationPoint(document.x, document.y, level + 1);
                             bool onVirtualGround = IsVisibleVirtualGround(world, context.Visibility, x, y, level);
-                            hit.WorkPlane = new StationPlacementHit(
+                            var activePlaneHit = new StationPlacementHit(
                                 x, y, level,
                                 x, y, onVirtualGround ? level + 1 : level,
                                 onVirtualGround,
                                 planePoint, level + 1, new StationPoint(0, 0, 1));
-                            hit.WorkPlaneDistance = distance;
+                            hit.ActiveWorkPlane = activePlaneHit;
+                            hit.ActiveWorkPlaneDistance = distance;
+                            if (!hit.HasCell && !hit.HasModule) {
+                                hit.WorkPlane = activePlaneHit;
+                                hit.WorkPlaneDistance = distance;
+                            }
                         }
                     }
                 }
@@ -404,7 +437,48 @@ namespace Metro.App {
             if (visibility != null && visibility.State.HideGround) return false;
             if (world == null || !StationCellRenderer.TryGetSnapshot(world, out var snapshot) || snapshot == null)
                 return false;
-            return snapshot.IsVirtualGround(new StationCellKey(x, y, level));
+            return snapshot.SolidAt(new StationCellKey(x, y, level));
+        }
+
+        /// <summary>
+        /// True when a hit cell sits on a non-active storey (ghosted under storey slicing) or is
+        /// background street ground (<see cref="StationSurfaceRole.Ground"/>) at a different level
+        /// from <paramref name="level"/>. Returns false under <c>HideUi</c> (grid hidden) and for
+        /// non-ground geometry under <c>Cutaway</c> (all storeys opaque).
+        /// </summary>
+        static bool IsCellNonActiveStorey(StationVisibilityRegistry visibility, int cellZ, StationSurfaceRole role, int level) {
+            if (visibility == null) return false;
+            var state = visibility.State;
+            if (state == null || state.HideUi) return false;
+            if (role == StationSurfaceRole.Ground && cellZ != level) return true;
+            if (state.Cutaway) return false;
+            int step = state.StoreyHeight > 0 ? state.StoreyHeight : StationLevelGrid.LadderStep;
+            if (cellZ >= level && cellZ < level + step) return false;
+            return state.Grid.Band(cellZ) != level;
+        }
+
+        /// <summary>
+        /// True when a hit module sits on a non-active storey (ghosted under storey slicing) or is
+        /// grade street ground (<c>GradeOwned</c> + <see cref="StationPartRole.Ground"/>) while
+        /// editing a non-grade level.
+        /// </summary>
+        static bool IsModuleNonActiveStorey(StationVisibilityRegistry visibility, RecordGroup group,
+            StationModuleRecord module, int level) {
+            if (visibility == null || group == null) return false;
+            var state = visibility.State;
+            if (state == null || state.HideUi) return false;
+            if (group.GradeOwned && group.PartRole == StationPartRole.Ground && level != (int)StationFootprints.GroundZ)
+                return true;
+            if (state.Cutaway) return false;
+            if (group.LevelBands != null && group.LevelBands.Length > 0 &&
+                StationVisibilityRules.LevelSide(group.LevelBands, level) == StationLevelSide.Active) {
+                return false;
+            }
+            if (module != null) {
+                int step = state.StoreyHeight > 0 ? state.StoreyHeight : StationLevelGrid.LadderStep;
+                if (module.Z >= level && module.Z < level + step) return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -671,13 +745,14 @@ namespace Metro.App {
         }
 
         readonly struct ModuleHit {
-            public ModuleHit(StationModuleRecord module, StationViewRecord record, float distance,
+            public ModuleHit(StationModuleRecord module, StationViewRecord record, RecordGroup group, float distance,
                 Vector3 point, Vector3 normal, Vector3 local, bool exact) {
-                Module = module; Record = record; Distance = distance;
+                Module = module; Record = record; Group = group; Distance = distance;
                 Point = point; Normal = normal; Local = local; Exact = exact;
             }
             public StationModuleRecord Module { get; }
             public StationViewRecord Record { get; }
+            public RecordGroup Group { get; }
             public float Distance { get; }
             public Vector3 Point { get; }
             public Vector3 Normal { get; }
@@ -694,10 +769,12 @@ namespace Metro.App {
         }
 
         readonly struct ModuleCandidate {
+            public readonly RecordGroup Group;
             public readonly Body Body;
             public readonly SurfaceSample Sample;
             public readonly bool IsSurface;
-            public ModuleCandidate(Body body, SurfaceSample sample, bool isSurface) {
+            public ModuleCandidate(RecordGroup group, Body body, SurfaceSample sample, bool isSurface) {
+                Group = group;
                 Body = body;
                 Sample = sample;
                 IsSurface = isSurface;
@@ -799,6 +876,7 @@ namespace Metro.App {
             return new ModuleHit(
                 best.Body.Module,
                 best.Body.Record,
+                best.Group,
                 best.Sample.Distance,
                 StationCoordinates.WorldToDocument(best.Sample.WorldPoint),
                 StationCoordinates.WorldToDocumentDirection(best.Sample.WorldNormal).normalized,
@@ -849,7 +927,7 @@ namespace Metro.App {
                 var sample = Surface(body, worldRay, context, bodyLimit);
                 if (!sample.Found) continue;
 
-                var candidate = new ModuleCandidate(body, sample, body.IsSurface);
+                var candidate = new ModuleCandidate(group, body, sample, body.IsSurface);
                 if (!hasBest || WinsOver(candidate, best)) {
                     best = candidate;
                     hasBest = true;

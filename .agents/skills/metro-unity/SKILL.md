@@ -104,7 +104,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationPointerRouter` routes `StationSectionDrag` first and resolves at most
   one `StationScenePicker.PickRay` per pointer event (accelerated by a 2-level
   `RecordGroup` + `16 m × 16 m` XY spatial DDA grid and pre-warmed on non-batch
-  station loads alongside `StationCellTool` and `StationEditHost`).
+  station loads alongside `StationCellTool` and `StationEditHost`). Within that
+  pick, `ActiveWorkPlane` plus `CellNonActiveStorey`/`ModuleNonActiveStorey` let
+  `StationCellTool` (`CellOf`/`PointOf`) anchor block/cut/wall adds onto the
+  exact displayed grid level over visible off-level street ground and ghosted
+  non-active storeys while still extending from active-storey geometry
+  (`StationWorkPlanePlacementTests`).
   `StationPlacementPreview` keeps hover, selection, and ghosts separate outside
   document commits and uses `StationHighlight.shader` for retained erase
   batches and `ShowCellHover` (including compound cuts). In the `pick`
