@@ -156,6 +156,29 @@ and per-model triangle counts, see
   moves record `StationEditSession.ParkedMoveAim` (`StationPlacementAimInput`) and
   revalidate with zero scene picks via `RevalidateParkedMove` (guarded by
   `CommittingMove`) on document commits, hover refreshes, and `ConfirmMove`.
+- **Elevator stacking, local commits & underside targeting (`StationLiftTool`,
+  `StationLiftRules`, `StationLiftEdits`, `StationScenePicker.PickLiftShaftInBounds`):**
+  `StationPointerRouter.Aim` and `Down` route the armed `lift` tool through
+  ray-aware `StationLiftTool.Aim`/`Begin` so hover preview and click commit
+  share one `StationLiftRules.PlanExtension` verdict (checking strictly interior
+  courses `oldHi+1..newHi-1` / `newLo+1..oldLo-1` via O(`size² × interval`)
+  `index.GetCell` lookups, skipping `sidewalk`/`lawn`, and leaving floor/ceiling
+  slabs unblocked). Extensions and trims commit via `StationLiftEdits.TryApplyLocal`
+  (`StationLocalEdit.TryApplyModuleInPlace` + `StationEditSession.TryApplyLocalRead`),
+  preserving `doors`/`style`/`size` and keeping extend/trim/undo/redo on the
+  retained local path with zero full-station JSON rebuilds.
+  `StationScenePicker.PickLiftShaftInBounds` intersects the event ray against
+  each visible shaft's closed exterior prism `[x, x+size] × [y, y+size] × [lo+0.95, hi+1]`
+  so underside rays aimed at the hollow bottom ring always resolve the exterior
+  bottom face downward instead of passing through to background cells or
+  inverting on upper interior triangles; it enforces visibility, section clipping,
+  and nearer-geometry occlusion while allowing upward rays through a translucent
+  ghosted base floor slab (`CellFace == Bottom && CellKey.Z == lo`) to hit the
+  shaft directly on top of it. `StationLiftRules.LiftInColumnForExtension` plus
+  an unoccluded active lower work-plane check (`z ∈ [lo - interval, lo)`) pick up
+  downward extensions directly below a shaft even when storey slicing hides the
+  upper shaft or a distant upper slab sits behind the empty lower grid
+  (`StationLiftToolTests`, `editNotices.ts` `lift-footprint`).
 - **Separated preview layers & retained highlights (`StationPlacementPreview`):**
   Hover, persistent selection, carried-piece hiding (`HideCarried` /
   `RestorableInstanced`), and cell/module ghosts have separate ownership outside

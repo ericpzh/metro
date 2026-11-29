@@ -468,6 +468,115 @@ namespace Metro.App {
             return bestRamp;
         }
 
+        /// <summary>
+        /// Scoped bounds resolver for existing elevator shafts (<c>lift</c>), used by
+        /// <see cref="StationLiftTool"/> when aiming or committing a shaft extension.
+        ///
+        /// A lift's rendered bottom cap is a hollow ring around the shaft opening and its
+        /// front doorway can be open or the cabin parked at an upper stop, so an underside ray
+        /// aimed straight at the bottom of an elevator can either pass through to a background
+        /// cell (dropping a fresh lift instead of extending) or hit an upper interior triangle
+        /// such as the top cap's underside (inverting the extension upward). Intersecting the
+        /// ray against each visible shaft's closed exterior prism
+        /// <c>[x, x+size] × [y, y+size] × [lo+0.95, hi+1]</c> yields the true exterior entry
+        /// point so the bottom face always resolves downward and the top face upward.
+        ///
+        /// Respects visibility, camera culling mask, section clipping and occlusion by nearer
+        /// geometry, while allowing a ray looking up through a translucent ghosted base floor
+        /// slab (<c>CellFace == Bottom &amp;&amp; CellKey.Z == lo</c>) to reach the visible
+        /// shaft sitting directly on top of that slab.
+        /// </summary>
+        public static StationModuleRecord PickLiftShaftInBounds(StationWorldView world, StationIndex stationIndex,
+            Ray ray, in StationPickContext context, StationSceneHit resolvedHit, out StationPoint entryDocPoint) {
+            entryDocPoint = default;
+            if (stationIndex == null || ray.direction.sqrMagnitude <= 1e-12f) return null;
+            var unitRay = new Ray(ray.origin, ray.direction.normalized);
+            var docOrigin = StationCoordinates.WorldToDocument(unitRay.origin);
+            var docDir = StationCoordinates.WorldToDocumentDirection(unitRay.direction);
+            float bestDist = context.MaxDistance;
+            StationModuleRecord bestLift = null;
+            Vector3 bestEntryDoc = default;
+
+            foreach (var lift in stationIndex.ModulesOfType("lift")) {
+                if (lift == null) continue;
+                if (!string.IsNullOrEmpty(context.ExcludeModuleId) &&
+                    string.Equals(lift.Id, context.ExcludeModuleId, StringComparison.Ordinal)) {
+                    continue;
+                }
+                if (world != null && world.IsBuilt &&
+                    !IsModuleVisible(world, context.Visibility, lift, context.CullingMask)) {
+                    continue;
+                }
+                int size = StationFootprints.LiftSize(lift);
+                int lo = (int)Math.Round(Math.Min(lift.From?.Z ?? lift.Z, lift.To?.Z ?? lift.Z));
+                int hi = (int)Math.Round(Math.Max(lift.From?.Z ?? lift.Z, lift.To?.Z ?? lift.Z));
+                float minX = lift.X;
+                float maxX = lift.X + size;
+                float minY = lift.Y;
+                float maxY = lift.Y + size;
+                // Slightly pad the underside (0.05 m below the `lo + 1 - 0.01` bottom ring, matching
+                // `SelectionPad`) so aiming right at the bottom edge/frame from underneath always
+                // hits the shaft's bottom face without reaching into the lower storey.
+                float minZ = lo + 0.95f;
+                float maxZ = hi + 1f;
+
+                float enterT = float.NegativeInfinity;
+                float exitT = bestDist;
+                if (!SlabFloat(docOrigin.x, docDir.x, minX, maxX, ref enterT, ref exitT) ||
+                    !SlabFloat(docOrigin.y, docDir.y, minY, maxY, ref enterT, ref exitT) ||
+                    !SlabFloat(docOrigin.z, docDir.z, minZ, maxZ, ref enterT, ref exitT)) {
+                    continue;
+                }
+                // Reject shafts behind the camera, near-clipped, or containing the camera origin
+                // (so an interior camera falls back to exact triangle/cell picks).
+                if (enterT < context.MinDistance || enterT > bestDist) continue;
+
+                // Another visible module strictly closer than this shaft's exterior occludes it
+                // (for example a viaduct track beam or nearer equipment passing in front).
+                if (resolvedHit != null && resolvedHit.HasModule && resolvedHit.Module != null &&
+                    !string.Equals(resolvedHit.Module.Id, lift.Id, StringComparison.Ordinal) &&
+                    resolvedHit.ModuleDistance + 1e-4f < enterT) {
+                    continue;
+                }
+
+                // A nearer solid cell normally occludes the shaft. The one exception is looking up
+                // through a translucent ghosted base floor slab at `z = lo` directly beneath the
+                // shaft, where the 1 m slab thickness shifts an oblique ray off-column before it
+                // reaches the visible elevator base at `z = lo + 1`.
+                if (resolvedHit != null && resolvedHit.HasCell && resolvedHit.CellDistance + 1e-4f < enterT) {
+                    bool throughGhostedBaseFloor =
+                        docDir.z > 0.05f &&
+                        resolvedHit.CellFace == StationFace.Bottom &&
+                        resolvedHit.CellKey.Z == lo &&
+                        IsCellLevelGhosted(context.Visibility, lo);
+                    if (!throughGhostedBaseFloor) continue;
+                }
+
+                var entryDoc = new Vector3(
+                    docOrigin.x + docDir.x * enterT,
+                    docOrigin.y + docDir.y * enterT,
+                    docOrigin.z + docDir.z * enterT);
+                if (context.Visibility != null && !context.Visibility.IsPointKept(entryDoc)) continue;
+
+                if (enterT < bestDist || (Mathf.Abs(enterT - bestDist) <= 1e-5f && bestLift != null &&
+                    string.CompareOrdinal(lift.Id, bestLift.Id) < 0)) {
+                    bestDist = enterT;
+                    bestLift = lift;
+                    bestEntryDoc = entryDoc;
+                }
+            }
+            if (bestLift == null) return null;
+            entryDocPoint = new StationPoint(bestEntryDoc.x, bestEntryDoc.y, bestEntryDoc.z);
+            return bestLift;
+        }
+
+        static bool IsCellLevelGhosted(StationVisibilityRegistry visibility, int cellZ) {
+            if (visibility == null) return false;
+            var state = visibility.State;
+            if (state == null || state.HideUi || state.Cutaway || !state.ShowLevels) return false;
+            return state.Grid.Band(cellZ) != state.ActiveLevel;
+        }
+
         static bool IsEligibleSnapRamp(StationModuleRecord module) {
             if (module == null || !module.From.HasValue || !module.To.HasValue) return false;
             if (string.Equals(module.Type, "escalator", StringComparison.Ordinal)) return true;

@@ -230,6 +230,7 @@ namespace Metro.App {
             StationSurfaceTool.Reset();
             StationRoofTool.Reset();
             StationPillarTool.Reset();
+            StationLiftTool.Reset();
         }
 
         /// <summary>Remember the pointer a settings or view refresh has to re-aim.</summary>

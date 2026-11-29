@@ -19,8 +19,8 @@ namespace Metro.Build {
         /// <summary>`liftInColumn`: the shaft standing in a plan cell  either footprint size.</summary>
         public static StationModuleRecord LiftInColumn(StationIndex index, int x, int y) {
             if (index == null) return null;
-            foreach (var module in index.Document.Modules) {
-                if (module == null || module.Type != "lift") continue;
+            foreach (var module in index.ModulesOfType("lift")) {
+                if (module == null) continue;
                 int size = StationFootprints.LiftSize(module);
                 if (x >= module.X && x < module.X + size && y >= module.Y && y < module.Y + size) return module;
             }
@@ -33,13 +33,50 @@ namespace Metro.Build {
         /// </summary>
         public static StationModuleRecord LiftInColumn(StationIndex index, int x, int y, int z) {
             if (index == null) return null;
-            foreach (var module in index.Document.Modules) {
-                if (module == null || module.Type != "lift") continue;
+            foreach (var module in index.ModulesOfType("lift")) {
+                if (module == null) continue;
                 int size = StationFootprints.LiftSize(module);
                 if (x < module.X || x >= module.X + size || y < module.Y || y >= module.Y + size) continue;
                 int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                 int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                 if (z >= lo && z <= hi) return module;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Resolve an existing lift shaft to extend from a cursor cell `(x, y, z)` at the armed
+        /// <paramref name="interval"/>. Matches shafts whose `[lo, hi]` span covers `z` first
+        /// (upper half extends up, lower half extends down), then falls back to a shaft directly
+        /// above `z` within one armed interval (`z >= lo - step && z < lo`), so hovering the lower
+        /// storey's floor or empty work plane directly under a shaft (including when storey slicing
+        /// hides the upper shaft from view) picks up the cursor and extends the shaft downward.
+        /// </summary>
+        public static StationModuleRecord LiftInColumnForExtension(StationIndex index, int x, int y, int z,
+            int interval, out bool upperHalf) {
+            upperHalf = true;
+            if (index == null) return null;
+            int step = interval > 0 ? interval : DefaultInterval;
+            StationModuleRecord belowCandidate = null;
+            int bestLo = int.MaxValue;
+            foreach (var module in index.ModulesOfType("lift")) {
+                if (module == null) continue;
+                int size = StationFootprints.LiftSize(module);
+                if (x < module.X || x >= module.X + size || y < module.Y || y >= module.Y + size) continue;
+                int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                if (z >= lo && z <= hi) {
+                    upperHalf = z >= (lo + hi) / 2.0;
+                    return module;
+                }
+                if (z >= lo - step && z < lo && lo < bestLo) {
+                    bestLo = lo;
+                    belowCandidate = module;
+                }
+            }
+            if (belowCandidate != null) {
+                upperHalf = false;
+                return belowCandidate;
             }
             return null;
         }
@@ -134,19 +171,85 @@ namespace Metro.Build {
             // half a metre above its base, so the floor it stands on would otherwise refuse
             // every downward extension.
             int newLo = (int)Math.Round(Math.Min(record.From.Value.Z, record.To.Value.Z));
-            foreach (var cell in index.Document.Cells) {
-                if (cell == null || !cell.IsSolid) continue;
-                bool isNew = up ? cell.Z >= oldHi : (cell.Z > newLo && cell.Z < oldLo);
-                if (!isNew) continue;
-                var unit = new StationBox(cell.X, cell.Y, cell.Z, cell.X + 1, cell.Y + 1, cell.Z + 1);
-                if (box.Overlaps(unit)) { blockers.Add("block " + cell.X + "," + cell.Y + "," + cell.Z); break; }
+            int newHi = (int)Math.Round(Math.Max(record.From.Value.Z, record.To.Value.Z));
+            int size = StationFootprints.LiftSize(record);
+            int zStart = up ? oldHi + 1 : newLo + 1;
+            int zEnd = up ? newHi - 1 : oldLo - 1;
+            bool blockedByCell = false;
+            for (int cz = zStart; cz <= zEnd && !blockedByCell; cz++) {
+                for (int cx = record.X; cx < record.X + size && !blockedByCell; cx++) {
+                    for (int cy = record.Y; cy < record.Y + size; cy++) {
+                        var cell = index.GetCell(cx, cy, cz);
+                        if (cell == null || !cell.IsSolid) continue;
+                        var unit = new StationBox(cx, cy, cz, cx + 1, cy + 1, cz + 1);
+                        if (box.Overlaps(unit)) {
+                            blockers.Add("block " + cx + "," + cy + "," + cz);
+                            blockedByCell = true;
+                            break;
+                        }
+                    }
+                }
             }
             foreach (var module in index.Document.Modules) {
                 if (module == null || string.Equals(module.Id, grown.Id, StringComparison.Ordinal)) continue;
+                if (string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
+                    string.Equals(module.Type, "lawn", StringComparison.Ordinal)) continue;
+                if (!module.From.HasValue && !module.To.HasValue && module.Width <= 1 && module.Depth <= 1 &&
+                    CanCoarseRejectPointModule(module.Type) &&
+                    (module.X + 4 < box.X0 || module.X - 4 > box.X1 || module.Y + 4 < box.Y0 || module.Y - 4 > box.Y1)) {
+                    continue;
+                }
                 if (!StationFootprints.TryClearance(module, out var other, out _)) continue;
+                if (other.IsEmpty) continue;
                 if (box.Overlaps(other)) blockers.Add(module.Id);
             }
             return blockers;
+        }
+
+        static bool CanCoarseRejectPointModule(string type) {
+            switch (type) {
+                case "track":
+                case "platform-edge":
+                case "road":
+                case "exit":
+                case "roof":
+                case "hanger":
+                case "billboard":
+                case "glass":
+                case "calligraphy":
+                case "shop":
+                case "booth":
+                case "retail":
+                case "court":
+                case "lift":
+                    return false;
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>
+        /// Build one extension plan for preview and commit so the hover ghost and the press share
+        /// the exact same grown shaft, refusal verdict and blocking module IDs.
+        /// </summary>
+        public static StationPlacementPlan PlanExtension(StationIndex index, StationModuleRecord shaft, bool up, int interval) {
+            if (index == null || shaft == null) return null;
+            var draft = StationModulePlacement.DraftOf(shaft);
+            int lo = (int)Math.Round(Math.Min(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
+            int hi = (int)Math.Round(Math.Max(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
+            if (up) ExtendUp(draft, interval);
+            else ExtendDown(draft, interval);
+            var blockers = Blockers(index, draft, lo, hi, up);
+            var plan = new StationPlacementPlan {
+                Candidate = draft,
+                Reason = blockers.Count > 0 ? "occupied" : "",
+            };
+            foreach (var blocker in blockers) {
+                if (!string.IsNullOrEmpty(blocker) && !blocker.StartsWith("block ", StringComparison.Ordinal)) {
+                    plan.ColliderIds.Add(blocker);
+                }
+            }
+            return plan;
         }
 
         static List<int> RisesOf(StationEditDraft draft) {

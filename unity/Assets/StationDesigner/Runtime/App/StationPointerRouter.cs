@@ -219,6 +219,7 @@ namespace Metro.App {
             StationSurfaceTool.Cancel();
             StationRoofTool.Cancel();
             StationPillarTool.Cancel();
+            StationLiftTool.Cancel();
             StationRoadTool.Cancel();
             if (host != null) CancelMove(host, editHost ?? StationEditHost.Ensure());
             ClearPlan(host, editHost);
@@ -600,6 +601,7 @@ namespace Metro.App {
                 if (IsCellTool(tool)) StationCellTool.Miss();
                 if (StationRoofTool.IsArmed()) StationRoofTool.Miss();
                 if (StationPillarTool.IsArmed()) StationPillarTool.Miss();
+                if (StationLiftTool.IsArmed()) StationLiftTool.Miss();
                 ForgetPress();
                 ClearCellLayer(editHost);
                 editHost.Preview?.ClearGhost();
@@ -860,6 +862,7 @@ namespace Metro.App {
             StationSurfaceTool.Cancel();
             StationRoofTool.Cancel();
             StationPillarTool.Cancel();
+            StationLiftTool.Cancel();
             if (StationEditSession.HasCarried) CancelMove(host, editHost);
             bool preserveSelection = StationEditSession.PreserveNextToolChangeSelection &&
                 string.Equals(previousTool, "pick", StringComparison.Ordinal);
@@ -885,6 +888,7 @@ namespace Metro.App {
                 var editHost = StationEditHost.Ensure();
                 StationRoofTool.Cancel();
                 StationPillarTool.Cancel();
+                StationLiftTool.Cancel();
                 StationCellTool.Cancel();
                 StationSurfaceTool.Cancel();
                 StationZoneTool.Cancel();
@@ -1170,11 +1174,20 @@ namespace Metro.App {
                 (pointer.Button == 0 || pointer.Button == 2)) {
                 // A press in an elevator's own column grows or trims that shaft; anywhere else it
                 // falls through to the ordinary placement, which drops a fresh one (`placeLift`).
-                if (StationLiftTool.Begin(host, hit, pointer, pointer.Button, out code, out reason)) {
+                int revisionBeforeLift = host.CurrentRevision;
+                if (StationLiftTool.Begin(host, world, ray, pickContext, hit, pointer, pointer.Button, out code, out reason)) {
                     if (!string.IsNullOrEmpty(code)) reply["code"] = code;
                     if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
-                    editHost.Bind(host);
-                    AfterCommit(host, editHost, "");
+                    if (host.CurrentRevision != revisionBeforeLift) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                        if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                    } else if (StationLiftTool.Plan != null) {
+                        StationLiftTool.Publish();
+                        editHost.EnsureBound(host);
+                        editHost.Preview?.Show(StationLiftTool.Plan);
+                    }
+                    reply["edit"] = StationEditSession.ToJson();
                     return;
                 }
             }
@@ -1535,6 +1548,19 @@ namespace Metro.App {
                     editHost.Preview?.ShowModules(StationPillarTool.Accepted, StationPillarTool.Refused);
                     StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
                         ? editHost.Preview.Summary("pillar")
+                        : null;
+                    return;
+                }
+            }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && StationLiftTool.IsArmed()) {
+                // A 电梯 on an existing shaft grows that shaft in place (`EquipmentTool.liftHover`);
+                // anywhere else, fall through to `Hover` so fresh lift placement previews its ghost.
+                if (StationLiftTool.Aim(host, world, ray, pickContext, hit, pointer)) {
+                    StationLiftTool.Publish();
+                    editHost.EnsureBound(host);
+                    editHost.Preview?.Show(StationLiftTool.Plan);
+                    StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
+                        ? editHost.Preview.Summary("lift")
                         : null;
                     return;
                 }

@@ -86,3 +86,9 @@ test('room tool refusals map to localized room messages in both languages', () =
   assert.match(noticeText(notFloor, 'zh-CN'), /地板/)
   assert.match(noticeText(notFloor, 'en'), /painted on floors/i)
 })
+
+test('lift-footprint maps to the lift floor message in both languages', () => {
+  const liftFloor = { kind: 'blocked', code: 'lift-footprint', tool: 'module', moduleType: 'lift' }
+  assert.match(noticeText(liftFloor, 'zh-CN'), /电梯/)
+  assert.match(noticeText(liftFloor, 'en'), /lift needs a floor/i)
+})
