@@ -193,6 +193,16 @@ export function Icon({ name }: { name: string }): React.ReactElement {
           <path {...s} d="M4 13h4M12 13h4" />
         </>,
       )
+    // End-of-line buffer stop (车挡): flat vertical bumper plate, spring block, and A-frame legs on the rail.
+    case 'stopper':
+      return svg(
+        <>
+          <path {...s} d="M2 16h16" />
+          <path {...s} d="M5.5 6.5v6" />
+          <path {...s} d="M5.5 8h4.5v3.2H5.5" />
+          <path {...s} d="M7.5 11.2L6.2 16M10 10l6.2 6" />
+        </>,
+      )
     // Heroicons "refresh" — a two-arrow circular sweep, the icon the player
     // expects for "reset the screen doors".
     case 'refresh':

@@ -13,7 +13,7 @@
 
 import type { SignBoards } from '../sim/sign.ts'
 import type { CityStyle } from '../sim/cityStyles.ts'
-import type { BridgeRailing, LiftDoorSide, LineDef, LineDirection, RailDirection } from '../sim/types.ts'
+import type { BridgeRailing, BridgeStopper, LiftDoorSide, LineDef, LineDirection, RailDirection, TrackCatenaryStyle } from '../sim/types.ts'
 
 /** Exit inspector settings that can be committed directly through a player host. */
 export interface ExitPatch {
@@ -64,6 +64,8 @@ export interface StationHostCommitPort {
   commitRegenRail?(trackId: string): boolean
   commitSetPlatformDirection?(trackId: string, direction: RailDirection): boolean
   commitBridgeRailing?(trackId: string, railing: BridgeRailing): boolean
+  commitRailCatenaryStyle?(trackId: string, catenaryStyle: TrackCatenaryStyle): boolean
+  commitBridgeStopper?(trackId: string, stopper: BridgeStopper): boolean
   /** Start moving a placed module on the host. */
   startMove?(moduleId: string): boolean
   /**

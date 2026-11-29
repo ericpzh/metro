@@ -51,6 +51,16 @@ encoding (`World.trainRenderState`) and renderer decoding.
   travel right (`−1` = local `−y` for `up`, `+1` = local `+y` for `down`). Platform tracks with
   PSDs on one side place the third rail on the screen-free side; two-sided (Spanish) or
   screen-free platforms fall back to travel right.
+- **Open-track overhead wire styles & end-of-line buffer stops** — Open tracks (`cfg.bridge`)
+  support `cfg.catenaryStyle: 'gantry' | 'canopy' | 'none'` (default `'gantry'` when omitted for
+  backward compatibility; `trackHeadroom` reserves 4 courses only for `'gantry'`, 3 for `'canopy'`
+  and `'none'`, and `'none'` suppresses all overhead wire/gantry geometry) and `cfg.bridgeStopper:
+  'start' | 'end'` (placed at the far end from the source track when extending off `end = ±1`,
+  oriented with its strike plate facing approaching trains). `connectedRailRun` / `StationTrainPose`
+  record `backStopped` / `fwdStopped` so terminal trains avoid approaching from stopped dead ends.
+  Keep `StructurePanel.tsx`, `PickTool.ts`, and Unity's revisioned `edit.rail.catenary` /
+  `edit.rail.stopper` aligned (`track-wire-stopper.test.mjs`, `StationRailGeometryTests`,
+  `StationRailToolTests`).
 - **Per-`(line, track)` service** — `World.dispatchTrains` runs at most one active consist per
   `(line, track)` key, boarding only at PSD door servers derived from that track
   (`doorsByTrack` via `platform-edge.cfg.from`). `connectedRun` extends approach/departure

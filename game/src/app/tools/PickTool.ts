@@ -30,6 +30,7 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 
 import { cellKey, faceFinish, facePresent } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
+import { bridgeStopperEnd, trackCatenaryStyle } from '../../sim/track.ts'
 import { finishLabel } from '../../sim/finishes.ts'
 import { moduleTarget } from './moduleTarget.ts'
 import { pillarSectionOf } from '../../sim/structures.ts'
@@ -222,13 +223,18 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'track' && mod.cfg.bridge) {
     st.beginPick()
     st.setModuleType('bridge')
-    st.setStructureOptions({ bridgeLength: mod.w, bridgeRailing: mod.cfg.bridgeRailing ?? 'railing' })
+    st.setStructureOptions({
+      bridgeLength: mod.w,
+      bridgeRailing: mod.cfg.bridgeRailing ?? 'railing',
+      bridgeCatenaryStyle: trackCatenaryStyle(mod),
+      bridgeStopper: bridgeStopperEnd(mod) !== 0,
+    })
     st.setTool('module')
     return true
   }
   if (mod.type === 'track') {
     st.beginPick()
-    st.setRailCatenaryStyle(mod.cfg.catenaryStyle ?? 'canopy')
+    st.setRailCatenaryStyle(mod.cfg.catenaryStyle === 'gantry' ? 'gantry' : 'canopy')
     if (!mod.cfg.tunnel) st.setRailDir(mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction ?? 'up')
     st.setTool('rail')
     if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })

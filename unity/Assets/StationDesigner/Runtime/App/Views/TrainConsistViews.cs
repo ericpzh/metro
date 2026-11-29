@@ -458,25 +458,29 @@ namespace Metro.App.Views {
         /// half a cell in from the track record's origin corner (`centre = w/2`).
         /// </summary>
         public static void ConnectedRun(StationDocument document, StationModuleRecord track, out float back, out float forward) {
-            ConnectedRunCore(document?.Modules, track, out back, out forward);
+            ConnectedRunCore(document?.Modules, track, out back, out forward, out _, out _);
         }
 
         /// <summary>Indexed overload of <see cref="ConnectedRun(StationDocument, StationModuleRecord, out float, out float)"/> scanning only track modules.</summary>
         public static void ConnectedRun(StationIndex index, StationModuleRecord track, out float back, out float forward) {
-            ConnectedRunCore(index?.ModulesOfType("track"), track, out back, out forward);
+            ConnectedRunCore(index?.ModulesOfType("track"), track, out back, out forward, out _, out _);
         }
 
-        static void ConnectedRunCore(IReadOnlyList<StationModuleRecord> candidates, StationModuleRecord track, out float back, out float forward) {
+        static void ConnectedRunCore(IReadOnlyList<StationModuleRecord> candidates, StationModuleRecord track,
+            out float back, out float forward, out bool backStopped, out bool forwardStopped) {
             float centre = track.Width * .5f;
             back = centre;
             forward = track.Width - centre;
+            int trackStopper = StationRailGeometry.BridgeStopperEnd(track.Config.Text("bridgeStopper"));
+            backStopped = trackStopper < 0;
+            forwardStopped = trackStopper > 0;
             if (candidates == null) return;
             int rotation = NormTurn(track.Rotation);
             var facing = Facing(rotation);
             var side = Side(rotation);
             float depth = Depth(track);
             string lineId = track.Config.Text("line");
-            var spans = new List<Vector2>();
+            var spans = new List<(float lo, float hi, bool startStopped, bool endStopped)>();
             for (int i = 0; i < candidates.Count; i++) {
                 var module = candidates[i];
                 if (module == null || module.Type != "track") continue;
@@ -488,19 +492,30 @@ namespace Metro.App.Views {
                 float across = dx * side.x + dy * side.y;
                 if (across >= depth || across + Depth(module) <= 0f) continue;
                 float along = dx * facing.x + dy * facing.y;
-                spans.Add(new Vector2(along, along + module.Width));
+                int stopper = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
+                spans.Add((along, along + module.Width, stopper < 0, stopper > 0));
             }
-            spans.Sort((a, b) => a.x.CompareTo(b.x));
+            spans.Sort((a, b) => a.lo.CompareTo(b.lo));
             float low = 0f, high = track.Width;
             for (int i = 0; i < spans.Count; i++) {
                 var span = spans[i];
-                if (span.x > high || span.y < 0f) continue;
-                high = Mathf.Max(high, span.y);
+                if (span.lo > high || span.hi < 0f) continue;
+                if (span.hi > high) {
+                    high = span.hi;
+                    forwardStopped = span.endStopped;
+                } else if (span.hi == high && span.endStopped) {
+                    forwardStopped = true;
+                }
             }
             for (int i = spans.Count - 1; i >= 0; i--) {
                 var span = spans[i];
-                if (span.y < low || span.x > track.Width) continue;
-                low = Mathf.Min(low, span.x);
+                if (span.hi < low || span.lo > track.Width) continue;
+                if (span.lo < low) {
+                    low = span.lo;
+                    backStopped = span.startStopped;
+                } else if (span.lo == low && span.startStopped) {
+                    backStopped = true;
+                }
             }
             back = centre - low;
             forward = high - centre;
@@ -552,8 +567,9 @@ namespace Metro.App.Views {
                 track.Y + .5f + offset.y,
                 StationRailGeometry.TrainOriginFor(track, modelScale));
             float back, forward;
-            if (index != null) ConnectedRun(index, track, out back, out forward);
-            else ConnectedRun(document, track, out back, out forward);
+            bool backStopped, forwardStopped;
+            if (index != null) ConnectedRunCore(index.ModulesOfType("track"), track, out back, out forward, out backStopped, out forwardStopped);
+            else ConnectedRunCore(document?.Modules, track, out back, out forward, out backStopped, out forwardStopped);
             var direction = track.Config.Text("dir");
             if (direction.Length == 0) direction = line.Direction;
             var selectedEdges = new List<StationModuleRecord>(2);
@@ -561,7 +577,7 @@ namespace Metro.App.Views {
             else StationRailGeometry.SelectBerthPlatformEdges(document, track, line.Id, direction, selectedEdges);
             var edge = selectedEdges.Count > 0 ? selectedEdges[0] : null;
             bool terminal = direction == StationTrainPose.TerminalDirection;
-            int dirSign = terminal ? StationTrainPose.TerminalApproachSign(track.Width, back, forward) : DirectionSign(track, line);
+            int dirSign = terminal ? StationTrainPose.TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line);
             float approachRun = terminal && dirSign < 0 ? forward : back;
             List<ModuleFacts> edgeFacts;
             if (index != null) {

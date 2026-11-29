@@ -756,21 +756,31 @@ export class GhostSystem extends SceneSystem {
   ): Map<THREE.Material, THREE.Material> {
     const ghostOf = new Map<string, THREE.Material>()
     const xray = mod.type === 'track' && !!mod.cfg?.tunnel
-    const tintedMaterial = (base: THREE.Material, meshOpacity: number, meshTint: THREE.Color | null): THREE.Material => {
-      const key = `${base.uuid}:${meshOpacity}:${meshTint ? meshTint.getHex() : 'none'}`
+    const realisticBridge = mod.type === 'track' && !!mod.cfg?.bridge
+    const portalCut = group.userData.previewPortalCut === true
+    const tintedMaterial = (
+      base: THREE.Material,
+      meshOpacity: number,
+      meshTint: THREE.Color | null,
+      depthWrite = false,
+      tintStrength = 0.72,
+    ): THREE.Material => {
+      const key = `${base.uuid}:${meshOpacity}:${meshTint ? meshTint.getHex() : 'none'}:${depthWrite ? 1 : 0}:${tintStrength}`
       let ghost = ghostOf.get(key)
       if (!ghost) {
         const retained = cache && meshTint && sceneOwns(base)
-        ghost = retained ? cache.get(base, meshTint, meshOpacity, xray ? false : base.depthTest) : base.clone()
+        ghost = retained
+          ? cache.get(base, meshTint, meshOpacity, xray ? false : base.depthTest, depthWrite, tintStrength)
+          : base.clone()
         const any = ghost as THREE.MeshStandardMaterial
         any.transparent = true
         any.opacity = meshOpacity
-        any.depthWrite = false
-        if (any.side !== THREE.FrontSide) any.side = THREE.DoubleSide
+        any.depthWrite = depthWrite
+        if (!depthWrite && any.side !== THREE.FrontSide) any.side = THREE.DoubleSide
         // Bored tunnels pass through solid rock/walls, so their ghost ignores depth;
         // surface platforms and bridges stay depth-tested to avoid parallax misalignment.
         if (xray) any.depthTest = false
-        if (!retained && meshTint && any.color) any.color = any.color.clone().lerp(meshTint, 0.72)
+        if (!retained && meshTint && any.color && tintStrength > 0) any.color = any.color.clone().lerp(meshTint, tintStrength)
         ghostOf.set(key, ghost)
         if (!retained) owned.push(ghost)
         // A factory material may be shared scene-wide; a module-local one is the
@@ -780,16 +790,41 @@ export class GhostSystem extends SceneSystem {
       return ghost
     }
     const isBlocked = tint !== null && tint.getHex() === MODULE_GHOST_BAD.getHex()
+    const realisticOkTint = new THREE.Color(0x56c2ff)
     group.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
+      const portalRole = mesh.userData.previewPortalRole as string | undefined
+      if (portalRole === 'mask') {
+        mesh.renderOrder = 5
+        mesh.frustumCulled = false
+        return
+      }
+      if (portalRole === 'depth-reset') {
+        mesh.renderOrder = 6
+        mesh.frustumCulled = false
+        return
+      }
+      const isOverlay = portalRole === 'overlay' || typeof mesh.userData.previewOpacity === 'number' || typeof mesh.userData.previewTint === 'number'
+      const firstBase = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+      if (realisticBridge && !isOverlay && !firstBase?.transparent) {
+        const solidOpacity = portalCut ? 1.0 : 0.90
+        const solidTint = isBlocked ? MODULE_GHOST_BAD : realisticOkTint
+        const solidStrength = isBlocked ? 0.72 : 0.12
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map((m) => tintedMaterial(m, solidOpacity, solidTint, true, solidStrength))
+          : tintedMaterial(mesh.material, solidOpacity, solidTint, true, solidStrength)
+        mesh.renderOrder = 7
+        mesh.frustumCulled = false
+        return
+      }
       const customOpacity = typeof mesh.userData.previewOpacity === 'number' ? mesh.userData.previewOpacity : opacity
       const meshOpacity = isBlocked && typeof mesh.userData.previewTint === 'number' ? Math.min(customOpacity, 0.30) : customOpacity
       const meshTint = !isBlocked && typeof mesh.userData.previewTint === 'number' ? new THREE.Color(mesh.userData.previewTint) : tint
       mesh.material = Array.isArray(mesh.material)
         ? mesh.material.map((m) => tintedMaterial(m, meshOpacity, meshTint))
         : tintedMaterial(mesh.material, meshOpacity, meshTint)
-      mesh.renderOrder = 5
+      mesh.renderOrder = realisticBridge ? 8 : 5
       mesh.frustumCulled = false
     })
     return new Map()

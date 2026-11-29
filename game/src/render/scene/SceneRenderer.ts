@@ -352,7 +352,7 @@ export class SceneRenderer {
   private raf = 0
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.upscaler = new FsrUpscaler(this.renderer)
     applyStationRenderer(this.renderer)

@@ -349,5 +349,72 @@ namespace Metro.Tests {
                 UnityEngine.Object.DestroyImmediate(root);
             }
         }
+
+        [Test]
+        public void BridgeCatenaryStylesSupportGantryCanopyAndNone() {
+            var gantry = RailRunGeometry.Build(16f, 3f, .98f, -1, true,
+                new RailBridgeOptions { Railing = "none", GroundTrack = true, VehicleWidth = 3f },
+                new RailCatenaryOptions { Style = "gantry", VehicleWidth = 3f });
+            Assert.IsFalse(gantry.RigidCatenary);
+            Assert.IsFalse(gantry.CatenarySuppressed);
+            Assert.Greater(gantry.GantryMastCount, 0);
+            Assert.Greater(gantry.Copper.TriangleCount, 0);
+            Assert.Greater(gantry.BridgeSpan, 3f, "ground bridge with gantry keeps shoulder span");
+
+            var canopy = RailRunGeometry.Build(16f, 3f, .98f, -1, true,
+                new RailBridgeOptions { Railing = "none", GroundTrack = true, VehicleWidth = 3f },
+                new RailCatenaryOptions { Style = "canopy", VehicleWidth = 3f });
+            Assert.IsTrue(canopy.RigidCatenary);
+            Assert.IsFalse(canopy.CatenarySuppressed);
+            Assert.AreEqual(0, canopy.GantryMastCount);
+            Assert.Greater(canopy.Copper.TriangleCount, 0);
+            Assert.AreEqual(3f, canopy.BridgeSpan, 1e-4f, "canopy bridge without railing needs no mast shoulder");
+
+            var none = RailRunGeometry.Build(16f, 3f, .98f, -1, true,
+                new RailBridgeOptions { Railing = "none", GroundTrack = true, VehicleWidth = 3f },
+                new RailCatenaryOptions { Style = "none", VehicleWidth = 3f });
+            Assert.IsFalse(none.RigidCatenary);
+            Assert.IsTrue(none.CatenarySuppressed);
+            Assert.AreEqual(0, none.GantryMastCount);
+            Assert.AreEqual(0, none.Copper.TriangleCount);
+            Assert.AreEqual(3f, none.BridgeSpan, 1e-4f);
+            Assert.AreEqual(4, StationRailGeometry.TrackHeadroom(true, false, true, "gantry"));
+            Assert.AreEqual(3, StationRailGeometry.TrackHeadroom(true, false, true, "canopy"));
+            Assert.AreEqual(3, StationRailGeometry.TrackHeadroom(true, false, true, "none"));
+        }
+
+        [Test]
+        public void BridgeStopperBuildsOutwardWoundMeshAtFarEndWithLodReduction() {
+            foreach (int end in new[] { 1, -1 }) {
+                var run = RailRunGeometry.Build(16f, 3f, .98f, -1, false,
+                    new RailBridgeOptions { Railing = "railing", GroundTrack = true, VehicleWidth = 3f, StopperEnd = end });
+                Assert.AreEqual(end, run.StopperEnd);
+                Assert.Greater(run.Stopper.TriangleCount, 100);
+                float minX = run.Stopper.Vertices.Min(v => v.x);
+                float maxX = run.Stopper.Vertices.Max(v => v.x);
+                Assert.Greater(minX, -.5f, "stopper stays inside [-0.5, w - 0.5]");
+                Assert.Less(maxX, 15.5f, "stopper stays inside [-0.5, w - 0.5]");
+                if (end > 0) Assert.Greater(minX, 12f, "end=+1 stopper sits at far +x end");
+                else Assert.Less(maxX, 3f, "end=-1 stopper sits at far -x end");
+
+                var mesh = run.Stopper.ToMesh("stopper-test");
+                try {
+                    // Positive signed volume proves outward winding across all closed boxes and coils.
+                    var verts = mesh.vertices;
+                    var tris = mesh.triangles;
+                    float signedVol = 0f;
+                    for (int i = 0; i + 2 < tris.Length; i += 3) {
+                        signedVol += Vector3.Dot(verts[tris[i]], Vector3.Cross(verts[tris[i + 1]], verts[tris[i + 2]])) / 6f;
+                    }
+                    Assert.Greater(signedVol, 0f, "stopper mesh has positive outward-wound volume");
+                    Assert.AreEqual(3, mesh.lodCount, "stopper mesh carries 3 native LOD tiers");
+                    var lod0 = (int)mesh.GetIndexCount(0, 0) / 3;
+                    var lod2 = (int)mesh.GetIndexCount(0, 2) / 3;
+                    Assert.Less(lod2 * 2, lod0, $"stopper LOD2 cuts triangles >=50% ({lod2}/{lod0})");
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(mesh);
+                }
+            }
+        }
     }
 }

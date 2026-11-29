@@ -22,7 +22,7 @@ import {
 } from '../../../build/rail.ts'
 import { blockerLabels } from '../../../sim/placement.ts'
 import { nextRailDirection, nextTrackRunLength, supportedTrackRunLength, trackOriginForCentre } from '../../../sim/track.ts'
-import type { BridgeRailing, RailDirection } from '../../../sim/types.ts'
+import type { BridgeRailing, BridgeStopper, RailDirection, TrackCatenaryStyle } from '../../../sim/types.ts'
 import type { AppState } from '../Store.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
 
@@ -56,7 +56,7 @@ export interface RailSlice {
   /** Remove a rail and the screen doors derived from it. */
   removeRail: (trackId: string) => void
   /** Edit a rail and re-derive its screen doors. */
-  updateRail: (trackId: string, patch: { line?: string; bridgeRailing?: BridgeRailing; catenaryStyle?: 'canopy' | 'gantry' }) => void
+  updateRail: (trackId: string, patch: { line?: string; bridgeRailing?: BridgeRailing; catenaryStyle?: TrackCatenaryStyle; bridgeStopper?: BridgeStopper }) => void
 }
 
 export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, get) => ({
@@ -158,10 +158,15 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
   updateRail: (trackId, patch) => {
     const host = stationHostCommit()
     if (patch.bridgeRailing !== undefined && host?.ownsStation() && host.commitBridgeRailing?.(trackId, patch.bridgeRailing)) return
+    if (patch.catenaryStyle !== undefined && host?.ownsStation() && host.commitRailCatenaryStyle?.(trackId, patch.catenaryStyle)) return
+    if (patch.bridgeStopper !== undefined && host?.ownsStation() && host.commitBridgeStopper?.(trackId, patch.bridgeStopper)) return
     const st = get()
-    const modules = st.station.modules.map((m) =>
-      m.id === trackId && m.type === 'track' ? { ...m, cfg: { ...m.cfg, ...patch } } : m,
-    )
+    const modules = st.station.modules.map((m) => {
+      if (m.id !== trackId || m.type !== 'track') return m
+      const cfg = { ...m.cfg, ...patch }
+      if (cfg.bridgeStopper === 'none') delete cfg.bridgeStopper
+      return { ...m, cfg }
+    })
     const edited = { ...st.station, modules }
     get().commit(regenerateRailEdges(edited, trackId))
   },

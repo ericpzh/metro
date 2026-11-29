@@ -11,8 +11,8 @@ export class PreviewMaterialCache {
   /** Start replacing one preview root. Never evict a material in its new draw. */
   begin(): void { this.active.clear(); this.pinning = true }
 
-  get(base: THREE.Material, tint: THREE.Color, opacity: number, depthTest = base.depthTest): THREE.Material {
-    const key = `${base.uuid}:${tint.getHex()}:${opacity}:${depthTest}`
+  get(base: THREE.Material, tint: THREE.Color, opacity: number, depthTest = base.depthTest, depthWrite = false, tintStrength = 0.72): THREE.Material {
+    const key = `${base.uuid}:${tint.getHex()}:${opacity}:${depthTest}:${depthWrite ? 1 : 0}:${tintStrength}`
     let material = this.materials.get(key)
     if (material) this.materials.delete(key)
     else material = base.clone()
@@ -21,11 +21,11 @@ export class PreviewMaterialCache {
     material.copy(base)
     material.transparent = true
     material.opacity = opacity
-    material.depthWrite = false
+    material.depthWrite = depthWrite
     material.depthTest = depthTest
-    if (material.side !== THREE.FrontSide) material.side = THREE.DoubleSide
+    if (!depthWrite && material.side !== THREE.FrontSide) material.side = THREE.DoubleSide
     const lit = material as THREE.MeshStandardMaterial
-    if (lit.color) lit.color.lerp(tint, 0.72)
+    if (lit.color && tintStrength > 0) lit.color.lerp(tint, tintStrength)
     material.clippingPlanes = base.clippingPlanes?.map(plane => plane.clone()) ?? null
     material.clipIntersection = base.clipIntersection
     material.clipShadows = base.clipShadows

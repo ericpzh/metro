@@ -5,7 +5,7 @@ import { isEdgeDecor, edgeDecorCurtainShare, curtainCornerJoin, curtainDoorShare
 import { hangerSupports } from '../sim/hangers.ts'
 import { isSimInertDecorModule } from '../sim/decorInert.ts'
 import { stairFlights } from '../sim/stairs.ts'
-import { trackCellAt, trackHeadroom } from '../sim/track.ts'
+import { trackCatenaryStyle, trackCellAt, trackHeadroom } from '../sim/track.ts'
 import { groundWindow } from '../sim/ground.ts'
 import { fenceConnectionIndex } from '../sim/fences.ts'
 import { localCellEdit } from './localCellEdit.ts'
@@ -169,7 +169,7 @@ function dependsOnCells(mod: Module, cells: readonly Cell[]): boolean {
   if (!cells.length) return false
   if (isOutdoorSurface(mod)) return changedInBox(cells,mod.x,mod.x,mod.y,mod.y,cell=>cell.z===mod.z)
   if (mod.type === 'track') {
-    if(mod.cfg.power!=='catenary')return false
+    if (mod.cfg.power !== 'catenary' || trackCatenaryStyle(mod) === 'none') return false
     const box=moduleEnvelope(mod)
     return !box || changedInBox(cells,box.x0,box.x1,box.y0,box.y1,cell=>
       cell.z > mod.z + 1 && cell.z <= mod.z + trackHeadroom(mod) + 1 && trackCellAt(mod,cell.x,cell.y,mod.z))

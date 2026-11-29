@@ -484,6 +484,9 @@ export const messages = {
   "catenary_style_value": { "zh": "架线：{0}", "en": "Wire: {0}" },
   "catenary_canopy": { "zh": "顶棚式", "en": "Canopy" },
   "catenary_gantry": { "zh": "门架式", "en": "Gantry" },
+  "catenary_none": { "zh": "无", "en": "None" },
+  "bridge_stopper_on": { "zh": "车挡：有", "en": "Stopper: On" },
+  "bridge_stopper_off": { "zh": "车挡：无", "en": "Stopper: Off" },
   "third_rail": {
     "zh": "第三轨",
     "en": "Third rail"

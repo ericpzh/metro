@@ -7,7 +7,7 @@ import type { StateCreator } from 'zustand'
 import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
 import { nextGateDoor } from '../../../sim/gates.ts'
-import type { BridgeRailing, GateDoor, TriangleKind } from '../../../sim/types.ts'
+import type { BridgeRailing, GateDoor, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
 import { WALKWAY_LENGTH_DEFAULT, nextWalkwayLength, type WalkwayLength } from '../../../sim/walkways.ts'
@@ -166,7 +166,9 @@ export interface ToolSlice {
    */
   bridgeLength: number
   bridgeRailing: BridgeRailing
-  setStructureOptions: (patch: Partial<Pick<ToolSlice, 'bridgeLength' | 'bridgeRailing'>>) => void
+  bridgeCatenaryStyle: TrackCatenaryStyle
+  bridgeStopper: boolean
+  setStructureOptions: (patch: Partial<Pick<ToolSlice, 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper'>>) => void
   cycleBridgeLength: () => void
   liftStyle: 'glass' | 'steel'
   counterLength: CounterLength
@@ -339,9 +341,13 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   walkwayLength: WALKWAY_LENGTH_DEFAULT,
   bridgeLength: 32,
   bridgeRailing: 'railing',
+  bridgeCatenaryStyle: 'gantry',
+  bridgeStopper: false,
   setStructureOptions: (patch) => set({
     ...(patch.bridgeLength === undefined ? {} : { bridgeLength: supportedTrackRunLength(patch.bridgeLength) }),
     ...(patch.bridgeRailing === undefined ? {} : { bridgeRailing: patch.bridgeRailing }),
+    ...(patch.bridgeCatenaryStyle === undefined ? {} : { bridgeCatenaryStyle: patch.bridgeCatenaryStyle }),
+    ...(patch.bridgeStopper === undefined ? {} : { bridgeStopper: patch.bridgeStopper }),
   }),
   cycleBridgeLength: () => set((s) => ({ bridgeLength: nextTrackRunLength(s.bridgeLength) })),
   liftStyle: 'glass',

@@ -65,7 +65,14 @@ namespace Metro.Sim {
 
         /// <summary>Use the sole connected end. The local negative end wins when both or neither connect.</summary>
         public static int TerminalApproachSign(double width, double back, double forward) =>
-            back == width * .5 && forward > width * .5 ? -1 : 1;
+            TerminalApproachSign(width, back, forward, false, false);
+
+        /// <summary>Use the open end when one end carries a buffer stop; otherwise use the sole connected end.</summary>
+        public static int TerminalApproachSign(double width, double back, double forward, bool backStopped, bool forwardStopped) {
+            if (backStopped && !forwardStopped) return -1;
+            if (forwardStopped && !backStopped) return 1;
+            return back == width * .5 && forward > width * .5 ? -1 : 1;
+        }
 
         /// <summary>`trainScaleForStorey`: the promoted car scale (`stock.ts`).</summary>
         public const double DefaultScale = .98;
@@ -228,16 +235,22 @@ namespace Metro.Sim {
         /// <summary>`World.connectedRun`: how far the consist can run past its berth before the
         /// collinear rails of the same line and storey end, in metres.</summary>
         public static void ConnectedRun(StationSessionDocument document, StationModuleFact track,
-            out double back, out double forward) {
+            out double back, out double forward) =>
+            ConnectedRun(document, track, out back, out forward, out _, out _);
+
+        public static void ConnectedRun(StationSessionDocument document, StationModuleFact track,
+            out double back, out double forward, out bool backStopped, out bool forwardStopped) {
             double centre = track.Width * .5;
             back = centre;
             forward = track.Width - centre;
+            backStopped = track.StopperEnd < 0;
+            forwardStopped = track.StopperEnd > 0;
             if (document == null) return;
             int rotation = NormTurn(track.Rot);
             RotateLocal(rotation, 1, 0, out double fx, out double fy);
             RotateLocal(rotation, 0, 1, out double sx, out double sy);
             double depth = Depth(track);
-            var spans = new List<(double lo, double hi)>();
+            var spans = new List<(double lo, double hi, bool startStopped, bool endStopped)>();
             var tracks = document.ModulesOfType("track");
             for (int i = 0; i < tracks.Count; i++) {
                 var module = tracks[i];
@@ -248,17 +261,27 @@ namespace Metro.Sim {
                 double across = dx * sx + dy * sy;
                 if (across >= depth || across + Depth(module) <= 0) continue;
                 double along = dx * fx + dy * fy;
-                spans.Add((along, along + module.Width));
+                spans.Add((along, along + module.Width, module.StopperEnd < 0, module.StopperEnd > 0));
             }
             spans.Sort((a, b) => a.lo.CompareTo(b.lo));
             double low = 0, high = track.Width;
             for (int i = 0; i < spans.Count; i++) {
                 if (spans[i].lo > high || spans[i].hi < 0) continue;
-                high = Math.Max(high, spans[i].hi);
+                if (spans[i].hi > high) {
+                    high = spans[i].hi;
+                    forwardStopped = spans[i].endStopped;
+                } else if (spans[i].hi == high && spans[i].endStopped) {
+                    forwardStopped = true;
+                }
             }
             for (int i = spans.Count - 1; i >= 0; i--) {
                 if (spans[i].hi < low || spans[i].lo > track.Width) continue;
-                low = Math.Min(low, spans[i].lo);
+                if (spans[i].lo < low) {
+                    low = spans[i].lo;
+                    backStopped = spans[i].startStopped;
+                } else if (spans[i].lo == low && spans[i].startStopped) {
+                    backStopped = true;
+                }
             }
             back = centre - low;
             forward = high - centre;
@@ -300,7 +323,7 @@ namespace Metro.Sim {
             double width = stock.Width * modelScale;
             double across = TrainCentreV(document, track, width, line.Id ?? "", line.Direction ?? "");
             RotateLocal(rotation, (track.Width - 1) * .5, across - .5, out double ox, out double oy);
-            ConnectedRun(document, track, out double back, out double forward);
+            ConnectedRun(document, track, out double back, out double forward, out bool backStopped, out bool forwardStopped);
             var direction = track.Dir ?? "";
             if (direction.Length == 0) direction = haveLine ? line.Direction : "up";
             var selectedEdges = new List<StationModuleFact>(2);
@@ -308,7 +331,7 @@ namespace Metro.Sim {
             bool hasEdge = selectedEdges.Count > 0;
             var edge = hasEdge ? selectedEdges[0] : default;
             bool terminal = track.Dir == TerminalDirection;
-            int dirSign = terminal ? TerminalApproachSign(track.Width, back, forward) : DirectionSign(track, line, haveLine);
+            int dirSign = terminal ? TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line, haveLine);
             double approachRun = terminal && dirSign < 0 ? forward : back;
             int trackSides = DoorSidesMask(selectedEdges);
             int bankMask = ConsistDoorBankMask(trackSides, dirSign);

@@ -42,6 +42,8 @@ export const C = {
   tactile: 0x505b4b,
   white: 0xeef1f4,
   exitRed: 0xc22f28,
+  /** Industrial terracotta/oxide red painted steel for rail buffer stops. */
+  stopperRed: 0xc84a36,
   glass: 0xa8d8e6,
   /**
    * The car's own paint. A painted aluminium body is **not** a metal — the metal is under
@@ -108,6 +110,7 @@ export interface ModelMaterials {
   tactile: THREE.MeshStandardMaterial
   white: THREE.MeshStandardMaterial
   exitRed: THREE.MeshStandardMaterial
+  stopperRed: THREE.MeshStandardMaterial
   glass: THREE.MeshStandardMaterial
   tintedGlass: THREE.MeshStandardMaterial
   lightDiffuser: THREE.MeshStandardMaterial
@@ -677,6 +680,7 @@ export function createModelMaterials(): ModelMaterials {
     tactile: new THREE.MeshStandardMaterial({ color: C.tactile, roughness: 0.7, metalness: 0.05 }),
     white: new THREE.MeshStandardMaterial({ color: C.white, roughness: 0.45, metalness: 0.05 }),
     exitRed: new THREE.MeshStandardMaterial({ color: C.exitRed, roughness: 0.4, metalness: 0.35 }),
+    stopperRed: new THREE.MeshStandardMaterial({ color: C.stopperRed, roughness: 0.58, metalness: 0.05 }),
     glass,
     tintedGlass,
     lightDiffuser: new THREE.MeshStandardMaterial({ color: 0xfff8e8, emissive: 0xfff4d8, emissiveIntensity: 1.5, roughness: 0.4, side: THREE.DoubleSide }),

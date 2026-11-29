@@ -49,6 +49,8 @@ function toolState(overrides = {}) {
     walkwayLength: 8,
     bridgeLength: 32,
     bridgeRailing: 'railing',
+    bridgeCatenaryStyle: 'gantry',
+    bridgeStopper: false,
     counterLength: 1,
     hangerLength: 4,
     psdEndHeight: 'half',
@@ -357,6 +359,24 @@ test('adoptPickedFace arms paint tool with stock/custom finish, keeps paintBaseM
     assert.equal(st.paintFinish, 'floor.concrete')
     assert.equal(st.paintMode, 'single')
     assert.deepEqual(st.selected, { kind: 'cell', key: '4,5,0', label: '(4, 5, 0)' })
+  } finally {
+    useStore.setState(before)
+  }
+})
+
+test('toolAdapter forwards bridgeCatenaryStyle and bridgeStopper settings to Unity', () => {
+  const before = useStore.getState()
+  try {
+    useStore.setState({ tool: 'module', moduleType: 'bridge', bridgeCatenaryStyle: 'gantry', bridgeStopper: false })
+    const initial = settingsFor(useStore.getState())
+    assert.equal(initial.bridgeCatenaryStyle, 'gantry')
+    assert.equal(initial.bridgeStopper, false)
+
+    useStore.getState().setStructureOptions({ bridgeCatenaryStyle: 'none', bridgeStopper: true })
+    const updated = settingsFor(useStore.getState())
+    assert.equal(updated.bridgeCatenaryStyle, 'none')
+    assert.equal(updated.bridgeStopper, true)
+    assert.notEqual(settingsKey('module', initial), settingsKey('module', updated))
   } finally {
     useStore.setState(before)
   }

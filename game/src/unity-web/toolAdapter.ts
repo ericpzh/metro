@@ -52,6 +52,8 @@ export interface ToolAdapterState {
   walkwayLength: Setting
   bridgeLength: Setting
   bridgeRailing: Setting
+  bridgeCatenaryStyle: Setting
+  bridgeStopper: boolean
   counterLength: Setting
   hangerLength: Setting
   psdEndHeight: Setting
@@ -112,6 +114,8 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     walkwayLength: state.walkwayLength,
     bridgeLength: state.bridgeLength,
     bridgeRailing: state.bridgeRailing,
+    bridgeCatenaryStyle: state.bridgeCatenaryStyle,
+    bridgeStopper: state.bridgeStopper,
     counterLength: state.counterLength,
     hangerLength: state.hangerLength,
     psdEndHeight: state.psdEndHeight,

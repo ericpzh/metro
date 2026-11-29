@@ -19,6 +19,8 @@ namespace Metro.App {
         public const string LengthSetting = "tunnelLength";
         public const string BridgeLengthSetting = "bridgeLength";
         public const string BridgeRailingSetting = "bridgeRailing";
+        public const string BridgeCatenaryStyleSetting = "bridgeCatenaryStyle";
+        public const string BridgeStopperSetting = "bridgeStopper";
 
         static StationRailPlan preview;
         static bool previewBridge;
@@ -46,11 +48,23 @@ namespace Metro.App {
             return Math.Max(1, length);
         }
 
-        /// <summary>The armed bridge railing (`railing` / `sound-barrier-half` / `sound-barrier`).</summary>
+        /// <summary>The armed bridge railing (`railing` / `sound-barrier-half` / `sound-barrier` / `none`).</summary>
         public static string ArmedRailing() {
             var railing = StationToolSelection.Setting(BridgeRailingSetting);
             return string.IsNullOrEmpty(railing) ? "railing" : railing;
         }
+
+        /// <summary>The armed bridge overhead-wire style (`gantry` / `canopy` / `none`).</summary>
+        public static string ArmedCatenaryStyle() {
+            var style = StationToolSelection.Setting(BridgeCatenaryStyleSetting);
+            return string.Equals(style, "canopy", StringComparison.Ordinal) ||
+                   string.Equals(style, "none", StringComparison.Ordinal)
+                ? style
+                : "gantry";
+        }
+
+        /// <summary>Whether newly placed open tracks include an end-of-line buffer stop at the far end.</summary>
+        public static bool ArmedStopper() => StationToolSelection.SettingBool(BridgeStopperSetting, false);
 
         /// <summary>
         /// The rail the pointer is over, read from the **nearest drawn surface**: its dug bed,
@@ -93,7 +107,7 @@ namespace Metro.App {
             int atY = cell.HasCell ? cell.Y : source.Y;
             return bridge
                 ? StationRailPlanner.PlanBridge(host.Index, source.Id, ArmedBridgeLength(), atX, atY, true,
-                    ArmedRailing())
+                    ArmedRailing(), ArmedCatenaryStyle(), ArmedStopper())
                 : StationRailPlanner.PlanTunnel(host.Index, source.Id, ArmedLength(), atX, atY, true);
         }
 

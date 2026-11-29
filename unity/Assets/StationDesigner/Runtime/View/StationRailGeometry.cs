@@ -56,9 +56,20 @@ namespace Metro.View {
             return TrainOrigin(s) + PantographContactZ * s + ContactWireRadius;
         }
 
+        /// <summary>Effective overhead-wire style for a catenary track; bridges default to open gantries.</summary>
+        public static string EffectiveCatenaryStyle(bool tunnel, bool bridge, string catenaryStyle) =>
+            StationRailRules.EffectiveCatenaryStyle(tunnel, bridge, catenaryStyle);
+
+        /// <summary>End of a track carrying a buffer stop: +1 local +x (`end`), −1 local −x (`start`), 0 none.</summary>
+        public static int BridgeStopperEnd(string stopper) {
+            if (string.Equals(stopper, "end", StringComparison.Ordinal)) return 1;
+            if (string.Equals(stopper, "start", StringComparison.Ordinal)) return -1;
+            return 0;
+        }
+
         /// <summary>`sim/track.ts:trackHeadroom`: clear courses above the bed, including overhead support assembly.</summary>
         public static int TrackHeadroom(bool catenary, bool tunnel, bool bridge, string catenaryStyle) =>
-            catenary && !tunnel && (bridge || string.Equals(catenaryStyle, "gantry", StringComparison.Ordinal)) ? 4 : 3;
+            catenary && string.Equals(EffectiveCatenaryStyle(tunnel, bridge, catenaryStyle), "gantry", StringComparison.Ordinal) ? 4 : 3;
 
         /// <summary>
         /// `sim/track.ts:trackCeilingUnderside` in track-local metres (`underside - track.z`).

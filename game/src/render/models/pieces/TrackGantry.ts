@@ -1,11 +1,11 @@
-import { rotateLocal, trackSideFixtureOffset, thirdRailSide } from '../../../sim/track.ts'
+import { rotateLocal, trackCatenaryStyle, trackSideFixtureOffset, thirdRailSide } from '../../../sim/track.ts'
 import type { LineDef, Module } from '../../../sim/types.ts'
 import type { TrackModule } from '../../../sim/track.ts'
 import { STOCK } from '../../../sim/stock.ts'
 
 /** Shared by gantry geometry and neighbouring barrier clearance (§5.4). */
 export function trackGantryLayout(mod: TrackModule, side: 1 | -1 = thirdRailSide(mod), vehicleWidth = 0): { xs: number[]; ys: number[] } | null {
-  if (mod.cfg.power !== 'catenary' || (!mod.cfg.bridge && (mod.cfg.tunnel || mod.cfg.catenaryStyle !== 'gantry'))) return null
+  if (mod.cfg.power !== 'catenary' || trackCatenaryStyle(mod) !== 'gantry') return null
   const d = mod.d ?? 1
   const cy = (d - 1) / 2
   const offset = trackSideFixtureOffset(d, vehicleWidth)

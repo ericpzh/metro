@@ -11,7 +11,7 @@ import { msg } from '../../../sim/i18n.ts'
 // viewport's own Escape already ends for a drag and for 移动.
 
 import type { StateCreator } from 'zustand'
-import type { BridgeRailing, GateDoor, FinishId } from '../../../sim/types.ts'
+import type { BridgeRailing, GateDoor, FinishId, TrackCatenaryStyle } from '../../../sim/types.ts'
 import type { RampLength, RampSpan } from '../../../sim/rampLengths.ts'
 import type { EscalatorWidth } from '../../../sim/escalators.ts'
 import type { LiftInterval, LiftSize } from '../../../sim/lifts.ts'
@@ -50,6 +50,8 @@ export interface PickDraft {
   roofPlateSnap: 'lower' | 'upper'
   bridgeLength: number
   bridgeRailing: BridgeRailing
+  bridgeCatenaryStyle: TrackCatenaryStyle
+  bridgeStopper: boolean
   escalatorDir: 'up' | 'down'
   escalatorWidth: EscalatorWidth
   rampLength: RampLength
@@ -113,6 +115,8 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         roofPlateSnap: s.roofPlateSnap,
         bridgeLength: s.bridgeLength,
         bridgeRailing: s.bridgeRailing,
+        bridgeCatenaryStyle: s.bridgeCatenaryStyle,
+        bridgeStopper: s.bridgeStopper,
         escalatorDir: s.escalatorDir,
         escalatorWidth: s.escalatorWidth,
         rampLength: s.rampLength,
@@ -155,6 +159,8 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       roofPlateSnap: d.roofPlateSnap,
       bridgeLength: d.bridgeLength,
       bridgeRailing: d.bridgeRailing,
+      bridgeCatenaryStyle: d.bridgeCatenaryStyle,
+      bridgeStopper: d.bridgeStopper,
       escalatorDir: d.escalatorDir,
       escalatorWidth: d.escalatorWidth,
       rampLength: d.rampLength,

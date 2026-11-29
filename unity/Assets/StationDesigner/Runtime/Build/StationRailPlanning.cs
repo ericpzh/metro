@@ -74,11 +74,24 @@ namespace Metro.Build {
             depth = Math.Max(BedDepth, (int)Math.Ceiling(stock.Width * TrainScale));
         }
 
+        /// <summary>Effective overhead-wire style for a catenary track; bridges default to open gantries.</summary>
+        public static string EffectiveCatenaryStyle(bool tunnel, bool bridge, string catenaryStyle) {
+            if (tunnel) return "canopy";
+            if (bridge) {
+                if (string.Equals(catenaryStyle, "canopy", StringComparison.Ordinal) ||
+                    string.Equals(catenaryStyle, "none", StringComparison.Ordinal)) {
+                    return catenaryStyle;
+                }
+                return "gantry";
+            }
+            return string.Equals(catenaryStyle, "gantry", StringComparison.Ordinal) ? "gantry" : "canopy";
+        }
+
         /// <summary>`trackHeadroom`: clear courses above the bed, including overhead supports.</summary>
         public static int Headroom(string power, bool tunnel, bool bridge, string catenaryStyle) {
             bool catenary = string.Equals(power, "catenary", StringComparison.Ordinal);
-            bool gantry = string.Equals(catenaryStyle, "gantry", StringComparison.Ordinal);
-            return catenary && !tunnel && (bridge || gantry) ? CatenaryHeadroom : ThirdRailHeadroom;
+            bool gantry = string.Equals(EffectiveCatenaryStyle(tunnel, bridge, catenaryStyle), "gantry", StringComparison.Ordinal);
+            return catenary && gantry ? CatenaryHeadroom : ThirdRailHeadroom;
         }
 
         /// <summary>Every world cell a track's bed covers (`trackCells`).</summary>
@@ -266,9 +279,13 @@ namespace Metro.Build {
         /// bay by `StationBridgePillars` at commit time.
         /// </summary>
         public static StationRailPlan PlanBridge(StationIndex index, string sourceId, int length,
-            int atX, int atY, bool hasAt, string railing) {
+            int atX, int atY, bool hasAt, string railing) =>
+            PlanBridge(index, sourceId, length, atX, atY, hasAt, railing, null, false);
+
+        public static StationRailPlan PlanBridge(StationIndex index, string sourceId, int length,
+            int atX, int atY, bool hasAt, string railing, string catenaryStyle, bool stopper) {
             return PlanExtension(index, sourceId, length, atX, atY, hasAt,
-                string.IsNullOrEmpty(railing) ? "railing" : railing);
+                string.IsNullOrEmpty(railing) ? "railing" : railing, catenaryStyle, stopper);
         }
 
         /// <summary>The requested saved line, or the first saved line as a fallback.</summary>
@@ -767,10 +784,10 @@ namespace Metro.Build {
         /// (`boreTunnel`) is not ported yet; the run itself is the authored `track` record.
         /// </summary>
         public static StationRailPlan PlanTunnel(StationIndex index, string sourceId, int length, int atX, int atY, bool hasAt) =>
-            PlanExtension(index, sourceId, length, atX, atY, hasAt, null);
+            PlanExtension(index, sourceId, length, atX, atY, hasAt, null, null, false);
 
         static StationRailPlan PlanExtension(StationIndex index, string sourceId, int length, int atX, int atY,
-            bool hasAt, string railing) {
+            bool hasAt, string railing, string catenaryStyle, bool stopper) {
             bool bridge = railing != null;
             var plan = new StationRailPlan { Direction = "up", Tunnel = !bridge };
             if (index == null) { plan.Reason = "no-document"; return plan; }
@@ -785,6 +802,20 @@ namespace Metro.Build {
                 draft.Config.Remove("tunnel");
                 draft.Set("bridge", "1");
                 draft.Set("bridgeRailing", railing);
+                bool explicitStyle = string.Equals(catenaryStyle, "gantry", StringComparison.Ordinal) ||
+                    string.Equals(catenaryStyle, "canopy", StringComparison.Ordinal) ||
+                    string.Equals(catenaryStyle, "none", StringComparison.Ordinal);
+                string resolvedStyle = explicitStyle
+                    ? catenaryStyle
+                    : (source.Config.Bool("bridge")
+                        ? StationRailRules.EffectiveCatenaryStyle(false, true, source.Config.Text("catenaryStyle"))
+                        : "gantry");
+                if (explicitStyle || !string.Equals(resolvedStyle, "gantry", StringComparison.Ordinal)) {
+                    draft.Set("catenaryStyle", resolvedStyle);
+                }
+                if (stopper) {
+                    draft.Set("bridgeStopper", end > 0 ? "end" : "start");
+                }
                 if (draft.Z < StationFootprints.GroundZ) {
                     plan.LineId = draft.Text("line");
                     plan.Direction = draft.Text("dir");
@@ -815,7 +846,7 @@ namespace Metro.Build {
                 }
             }
             if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
-            int headroom = StationRailRules.Headroom(draft.Text("power"), !bridge, bridge, "");
+            int headroom = StationRailRules.Headroom(draft.Text("power"), !bridge, bridge, draft.Text("catenaryStyle"));
             var space = StationRailRules.SpaceBox(plan.Bed, draft.Z, headroom);
             var allModules = index.Document.Modules;
             for (int mIdx = 0; mIdx < allModules.Count; mIdx++) {

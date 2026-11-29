@@ -3866,6 +3866,7 @@ namespace Metro.App.Views {
                 Railing = module.Config.Text("bridgeRailing"),
                 GroundTrack = module.Z <= StationBridgePillars.GroundTrackMaxZ,
                 VehicleWidth = StockWidthOf(document, module),
+                StopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper")),
             };
             if (options.Railing.Length == 0) options.Railing = "railing";
             if (catenary && options.HasRailing) options.NeighborPosts = NeighboringGantryPosts(document, module, station, thirdRail);
@@ -3892,8 +3893,9 @@ namespace Metro.App.Views {
                 if (other == null || !string.Equals(other.Type, "track", StringComparison.Ordinal)) continue;
                 if (string.Equals(other.Id, bridge.Id, StringComparison.Ordinal)) continue;
                 if (other.Z != bridge.Z) continue;
-                if (!other.Config.Bool("bridge") && !other.Config.Bool("tunnel") &&
-                    !string.Equals(other.Config.Text("catenaryStyle"), "gantry", StringComparison.Ordinal)) continue;
+                string otherStyle = StationRailGeometry.EffectiveCatenaryStyle(
+                    other.Config.Bool("tunnel"), other.Config.Bool("bridge"), other.Config.Text("catenaryStyle"));
+                if (!string.Equals(otherStyle, "gantry", StringComparison.Ordinal)) continue;
                 if (!string.Equals(StationRailGeometry.PowerOf(document, other), "catenary", StringComparison.Ordinal))
                     continue;
                 int side = StationRailGeometry.ThirdRailSide(other, station, StationRailGeometry.LineDirectionOf(document, other));
@@ -4020,7 +4022,9 @@ namespace Metro.App.Views {
                 ? TrackMaterial(shader, state, cache, "track barrier panel", StationMaterials.Light, .55f, .04f) : null;
             var copperMaterial = catenary
                 ? TrackMaterialColor(shader, state, cache, "track contact wire", new Color(.68f, .42f, .24f, 1f), .55f, .65f) : null;
-            var trackMeshes = new List<Mesh>(8);
+            var stopperMaterial = run.Stopper.TriangleCount > 0
+                ? TrackMaterialColor(shader, state, cache, "track stopper", new Color(.784f, .290f, .212f, 1f), .42f, .05f) : null;
+            var trackMeshes = new List<Mesh>(9);
             AddTrackPart(root.transform, run.Bed, bedMaterial, trackMeshes, "track-bed");
             AddTrackPart(root.transform, run.Deck, deckMaterial, trackMeshes, "track-deck");
             AddTrackPart(root.transform, run.Steel, steelMaterial, trackMeshes, "track-rail");
@@ -4029,6 +4033,7 @@ namespace Metro.App.Views {
             AddTrackPart(root.transform, run.Insulator, insulatorMaterial, trackMeshes, "track-insulator");
             AddTrackPart(root.transform, run.Panel, panelMaterial, trackMeshes, "track-barrier-panel");
             AddTrackPart(root.transform, run.Copper, copperMaterial, trackMeshes, "track-contact-wire");
+            AddTrackPart(root.transform, run.Stopper, stopperMaterial, trackMeshes, "track-stopper");
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
             var bands = StationModuleLevels.Of(module, grid);
             int levelMin = bands.Length > 0 ? bands[0] : module.Z;
@@ -4047,6 +4052,24 @@ namespace Metro.App.Views {
             };
         }
 
+        /// <summary>Per-part materials for realistic 3D track previews (matching committed track bins).</summary>
+        public struct TrackPreviewPalette {
+            public Material Bed;
+            public Material Deck;
+            public Material Steel;
+            public Material Dark;
+            public Material Power;
+            public Material Insulator;
+            public Material Panel;
+            public Material Copper;
+            public Material Stopper;
+
+            public static TrackPreviewPalette Uniform(Material material) => new TrackPreviewPalette {
+                Bed = material, Deck = material, Steel = material, Dark = material,
+                Power = material, Insulator = material, Panel = material, Copper = material, Stopper = material,
+            };
+        }
+
         /// <summary>
         /// Build a translucent placement/bridge/tunnel preview for a track run using the exact
         /// same <see cref="RailRunGeometry"/> builder the live street renderer commits.
@@ -4055,9 +4078,23 @@ namespace Metro.App.Views {
             StationDocument document, StationIndex index, TrainCatalogue trainCatalogue,
             ModuleFacts module, Transform parent, Material ghostMaterial,
             out GameObject root, out List<Mesh> meshes, bool aboveFloorOnly = false) {
+            if (ghostMaterial == null) { root = null; meshes = null; return false; }
+            return TryBuildTrackPreview(document, index, trainCatalogue, module, parent,
+                TrackPreviewPalette.Uniform(ghostMaterial), out root, out meshes, out _, aboveFloorOnly);
+        }
+
+        /// <summary>
+        /// Build a placement/bridge/tunnel track preview using per-part materials (e.g. realistic
+        /// lit concrete/steel/red-stopper materials for excavated open-track previews).
+        /// </summary>
+        public static bool TryBuildTrackPreview(
+            StationDocument document, StationIndex index, TrainCatalogue trainCatalogue,
+            ModuleFacts module, Transform parent, TrackPreviewPalette palette,
+            out GameObject root, out List<Mesh> meshes, out float bedTop, bool aboveFloorOnly = false) {
             root = null;
             meshes = null;
-            if (module == null || parent == null || ghostMaterial == null) return false;
+            bedTop = StationRailGeometry.BedTop(StationRailGeometry.DefaultScale);
+            if (module == null || parent == null) return false;
             bool catenary = string.Equals(StationRailGeometry.PowerOf(document, module), "catenary",
                 StringComparison.Ordinal);
             if (aboveFloorOnly && !catenary) return false;
@@ -4096,20 +4133,22 @@ namespace Metro.App.Views {
                 };
             }
             var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions);
+            bedTop = run.BedTop;
             root = new GameObject("ghost " + (string.IsNullOrEmpty(module.Id) ? "track" : module.Id) + " track");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(
                 StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
                 ModulePlacement.Rotation(module.Rotation));
-            meshes = new List<Mesh>(8);
-            AddTrackPart(root.transform, run.Bed, ghostMaterial, meshes, "track-bed");
-            AddTrackPart(root.transform, run.Deck, ghostMaterial, meshes, "track-deck");
-            AddTrackPart(root.transform, run.Steel, ghostMaterial, meshes, "track-rail");
-            AddTrackPart(root.transform, run.Dark, ghostMaterial, meshes, "track-hardware");
-            AddTrackPart(root.transform, run.Power, ghostMaterial, meshes, "track-power");
-            AddTrackPart(root.transform, run.Insulator, ghostMaterial, meshes, "track-insulator");
-            AddTrackPart(root.transform, run.Panel, ghostMaterial, meshes, "track-barrier-panel");
-            AddTrackPart(root.transform, run.Copper, ghostMaterial, meshes, "track-contact-wire");
+            meshes = new List<Mesh>(9);
+            if (palette.Bed != null) AddTrackPart(root.transform, run.Bed, palette.Bed, meshes, "track-bed");
+            if (palette.Deck != null) AddTrackPart(root.transform, run.Deck, palette.Deck, meshes, "track-deck");
+            if (palette.Steel != null) AddTrackPart(root.transform, run.Steel, palette.Steel, meshes, "track-rail");
+            if (palette.Dark != null) AddTrackPart(root.transform, run.Dark, palette.Dark, meshes, "track-hardware");
+            if (palette.Power != null) AddTrackPart(root.transform, run.Power, palette.Power, meshes, "track-power");
+            if (palette.Insulator != null) AddTrackPart(root.transform, run.Insulator, palette.Insulator, meshes, "track-insulator");
+            if (palette.Panel != null) AddTrackPart(root.transform, run.Panel, palette.Panel, meshes, "track-barrier-panel");
+            if (palette.Copper != null) AddTrackPart(root.transform, run.Copper, palette.Copper, meshes, "track-contact-wire");
+            if (palette.Stopper != null) AddTrackPart(root.transform, run.Stopper, palette.Stopper, meshes, "track-stopper");
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
                 r.forceMeshLod = 0;

@@ -120,6 +120,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `rail.test.mjs` | Rail carving, derived PSDs, tunnel/bridge snap, power |
 | `track-run-length.test.mjs` | Five named run lengths shared by tunnels and bridges |
 | `track-third-rail.test.mjs` | Third-rail side (`thirdRailSide`) across tunnels/platforms |
+| `track-wire-stopper.test.mjs` | Bridge overhead wire styles (`gantry`/`canopy`/`none`), red 3D buffer stop (High/Low LOD, terminal approach), 3D portal trench previews |
 | `covered-clearance.test.mjs` [P] | 5 m covered envelope, blocks, 98% train scale, PSD vinyl |
 | `catenary-model.test.mjs` [P] | Wire sag, droppers, portals, shallow mounts, Low, dispose |
 | `psd-decals.test.mjs` | Platform-face PSD safety vinyl graphics and clearance |

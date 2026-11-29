@@ -4,14 +4,16 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { RAIL_CENTRE_OFFSET, TRACK_BED_DROP } from '../../../sim/constants.ts'
 import { floorSpeed } from '../../../sim/finishes.ts'
+import { GROUND_Z, groundHoleReader } from '../../../sim/ground.ts'
 import { STOCK, TRAIN_ORIGIN_Z, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
-import { rotateLocal, thirdRailSide, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
+import { bridgeStopperEnd, rotateLocal, thirdRailSide, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
 import type { Cell, Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
+import { buildTrackStopper } from './TrackStopper.ts'
 import { buildBridgeNoiseBarrier } from './BridgeNoiseBarrier.ts'
 import { neighboringGantryPosts, trackGantryLayout } from './TrackGantry.ts'
 import { buildBridgeEdgeConcrete } from './BridgeEdgeConcrete.ts'
@@ -165,7 +167,253 @@ function buildPlatformPreview(
   return g
 }
 
-function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[]): THREE.Group {
+/**
+ * Real 3D portal trench cutout for ground-level or floor-embedded open tracks (`bridge`):
+ *
+ * 1. `bridge-portal-mask` (`renderOrder = 5`): depth-tested opening faces (`surfaceZ + 0.002` +
+ *    exposed seam faces) stamp stencil bit `64`, so foreground walls reject it cleanly.
+ * 2. `bridge-portal-depth-reset` (`renderOrder = 6`): pushes depth to far ONLY where stencil `64`
+ *    is set and clears bit `64` back to `0` in one draw call.
+ * 3. `bridge-portal-trench-wall` (`renderOrder = 7`, opaque lit concrete): seals the inward-facing
+ *    vertical walls of the dug trench from `bedTop` up to `surfaceZ`, omitting open track seams so
+ *    the preview trench flows seamlessly into the adjacent platform's trench.
+ * 4. All real 3D track parts (deck, sleepers, steel rails, clips, third rail, stopper, railings,
+ *    overhead wires) render at `renderOrder = 7` with normal depth writing/testing inside the cut,
+ *    framed by a crisp hairline rim (`bridge-perimeter`, `renderOrder = 8`).
+ */
+function addBridgePortalCut(
+  g: THREE.Group,
+  mats: ModelMaterials,
+  concrete: THREE.Material,
+  mod: Extract<Module, { type: 'track' }>,
+  bedTop: number,
+  cells: readonly Cell[] | undefined,
+  modules: readonly Module[] | undefined,
+  owned?: THREE.Material[],
+): boolean {
+  if (!cells) return false
+  const w = mod.w
+  const d = mod.d ?? 1
+  const rot = mod.rot ?? 0
+  const solidZ = new Set<string>()
+  const solidBelow = new Set<string>()
+  for (const c of cells) {
+    if (c.fill !== 'solid') continue
+    if (c.z === mod.z) solidZ.add(`${c.x},${c.y}`)
+    else if (c.z === mod.z - 1) solidBelow.add(`${c.x},${c.y}`)
+  }
+  const groundAtZ = mod.z === GROUND_Z
+  const groundBelow = mod.z - 1 === GROUND_Z
+  const holeAt = (groundAtZ || groundBelow) ? groundHoleReader(cells, modules ?? []) : null
+  const isSolidAt = (wx: number, wy: number, wz: number): boolean => {
+    const key = `${wx},${wy}`
+    if (wz === mod.z) return solidZ.has(key) || (groundAtZ && !holeAt!(wx, wy))
+    if (wz === mod.z - 1) return solidBelow.has(key) || (groundBelow && !holeAt!(wx, wy))
+    return false
+  }
+
+  const cutMap = new Int8Array(w * d)
+  let anyCut = false
+  for (let i = 0; i < w; i++) {
+    for (let j = 0; j < d; j++) {
+      const [dx, dy] = rotateLocal(rot, i, j)
+      const wx = mod.x + dx
+      const wy = mod.y + dy
+      let lv = -1
+      if (isSolidAt(wx, wy, mod.z)) lv = 1
+      else if (isSolidAt(wx, wy, mod.z - 1)) lv = 0
+      cutMap[i * d + j] = lv
+      if (lv >= 0) anyCut = true
+    }
+  }
+  if (!anyCut) return false
+
+  g.userData.previewPortalCut = true
+  const levelAt = (i: number, j: number): number =>
+    i >= 0 && i < w && j >= 0 && j < d ? cutMap[i * d + j]! : -1
+
+  const openPos: number[] = []
+  const openIdx: number[] = []
+  const pushOpenQuad = (
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number,
+  ): void => {
+    const base = openPos.length / 3
+    openPos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+    openIdx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+  }
+
+  const wallPos: number[] = []
+  const wallNorm: number[] = []
+  const wallUv: number[] = []
+  const wallIdx: number[] = []
+  const pushWallQuad = (
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number,
+    nx: number, ny: number, nz: number,
+    uSpan: number, vSpan: number,
+  ): void => {
+    const base = wallPos.length / 3
+    wallPos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+    wallNorm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz)
+    wallUv.push(0, 0, uSpan, 0, uSpan, vSpan, 0, vSpan)
+    wallIdx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+  }
+
+  const rimPos: number[] = []
+  const rimIdx: number[] = []
+  const pushRimQuad = (x0: number, y0: number, x1: number, y1: number, z: number): void => {
+    const base = rimPos.length / 3
+    rimPos.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z)
+    rimIdx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+  }
+
+  const eps = 0.004
+  const rimW = 0.05
+  const wallBottom = bedTop - 0.01
+  const dirs: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+
+  for (let i = 0; i < w; i++) {
+    for (let j = 0; j < d; j++) {
+      const lv = levelAt(i, j)
+      if (lv < 0) continue
+      const x0 = i - 0.5, x1 = i + 0.5
+      const y0 = j - 0.5, y1 = j + 0.5
+      const topZ = lv + eps
+      // Top opening face (upward normal +Z).
+      pushOpenQuad(x0, y0, topZ, x1, y0, topZ, x1, y1, topZ, x0, y1, topZ)
+
+      const cutWorldZ = mod.z + lv - 1
+      for (const [di, dj] of dirs) {
+        const ni = i + di
+        const nj = j + dj
+        const nLv = levelAt(ni, nj)
+        if (nLv >= lv) continue
+        const [ndx, ndy] = rotateLocal(rot, ni, nj)
+        const nwx = mod.x + ndx
+        const nwy = mod.y + ndy
+        const neighborSolid = isSolidAt(nwx, nwy, cutWorldZ)
+        if (!neighborSolid) {
+          // Exposed vertical side of the uncut slab (e.g. vertical earth plug at platform seam):
+          // include in the portal opening so oblique views see straight into the new trench.
+          const zLo = lv - 1
+          const zHi = lv
+          if (di === 1) pushOpenQuad(x1 + eps, y0, zLo, x1 + eps, y1, zLo, x1 + eps, y1, zHi, x1 + eps, y0, zHi)
+          else if (di === -1) pushOpenQuad(x0 - eps, y1, zLo, x0 - eps, y0, zLo, x0 - eps, y0, zHi, x0 - eps, y1, zHi)
+          else if (dj === 1) pushOpenQuad(x1, y1 + eps, zLo, x0, y1 + eps, zLo, x0, y1 + eps, zHi, x1, y1 + eps, zHi)
+          else pushOpenQuad(x0, y0 - eps, zLo, x1, y0 - eps, zLo, x1, y0 - eps, zHi, x0, y0 - eps, zHi)
+        } else {
+          // Neighboring solid ground/floor forms an inner concrete trench wall facing INTO the pit.
+          const zLo = wallBottom
+          const zHi = lv
+          const vSpan = Math.max(0.01, zHi - zLo)
+          if (di === 1) pushWallQuad(x1, y1, zLo, x1, y0, zLo, x1, y0, zHi, x1, y1, zHi, -1, 0, 0, 1, vSpan)
+          else if (di === -1) pushWallQuad(x0, y0, zLo, x0, y1, zLo, x0, y1, zHi, x0, y0, zHi, 1, 0, 0, 1, vSpan)
+          else if (dj === 1) pushWallQuad(x0, y1, zLo, x1, y1, zLo, x1, y1, zHi, x0, y1, zHi, 0, -1, 0, 1, vSpan)
+          else pushWallQuad(x1, y0, zLo, x0, y0, zLo, x0, y0, zHi, x1, y0, zHi, 0, 1, 0, 1, vSpan)
+        }
+
+        // Crisp hairline preview rim along the outer lip of the excavated opening.
+        if (nLv !== lv) {
+          const rz = lv + 0.014
+          if (di === 1) pushRimQuad(x1 - rimW, y0, x1, y1, rz)
+          else if (di === -1) pushRimQuad(x0, y0, x0 + rimW, y1, rz)
+          else if (dj === 1) pushRimQuad(x0, y1 - rimW, x1, y1, rz)
+          else pushRimQuad(x0, y0, x1, y0 + rimW, rz)
+        }
+      }
+    }
+  }
+
+  const openGeo = new THREE.BufferGeometry()
+  openGeo.setAttribute('position', new THREE.Float32BufferAttribute(openPos, 3))
+  openGeo.setIndex(openIdx)
+  openGeo.computeBoundingSphere()
+
+  const maskMat = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: false,
+    depthTest: true,
+    transparent: true,
+    side: THREE.FrontSide,
+    stencilWrite: true,
+    stencilRef: 64,
+    stencilWriteMask: 64,
+    stencilFunc: THREE.AlwaysStencilFunc,
+    stencilFail: THREE.KeepStencilOp,
+    stencilZFail: THREE.KeepStencilOp,
+    stencilZPass: THREE.ReplaceStencilOp,
+  })
+  const resetMat = new THREE.ShaderMaterial({
+    vertexShader: `void main() {
+      vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      gl_Position = vec4(clip.xy, clip.w * 0.999999, clip.w);
+    }`,
+    fragmentShader: `void main() { gl_FragColor = vec4(0.0); }`,
+    colorWrite: false,
+    depthWrite: true,
+    depthTest: true,
+    depthFunc: THREE.AlwaysDepth,
+    transparent: true,
+    side: THREE.FrontSide,
+    stencilWrite: true,
+    stencilRef: 64,
+    stencilFuncMask: 64,
+    stencilWriteMask: 64,
+    stencilFunc: THREE.EqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp,
+    stencilZFail: THREE.KeepStencilOp,
+    stencilZPass: THREE.ZeroStencilOp,
+  })
+  owned?.push(maskMat, resetMat)
+
+  const maskMesh = new THREE.Mesh(openGeo, maskMat)
+  maskMesh.name = 'bridge-portal-mask'
+  maskMesh.userData.previewPortalRole = 'mask'
+  maskMesh.renderOrder = 5
+  g.add(maskMesh)
+
+  const resetMesh = new THREE.Mesh(openGeo.clone(), resetMat)
+  resetMesh.name = 'bridge-portal-depth-reset'
+  resetMesh.userData.previewPortalRole = 'depth-reset'
+  resetMesh.renderOrder = 6
+  g.add(resetMesh)
+
+  if (wallIdx.length > 0) {
+    const wallGeo = new THREE.BufferGeometry()
+    wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3))
+    wallGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wallNorm, 3))
+    wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2))
+    const colors = new Float32Array(wallPos.length).fill(1)
+    wallGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    wallGeo.setIndex(wallIdx)
+    wallGeo.computeBoundingSphere()
+    const wallMesh = new THREE.Mesh(wallGeo, concrete)
+    wallMesh.name = 'bridge-portal-trench-wall'
+    g.add(wallMesh)
+  }
+
+  if (rimIdx.length > 0) {
+    const rimGeo = new THREE.BufferGeometry()
+    rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(rimPos, 3))
+    rimGeo.setIndex(rimIdx)
+    rimGeo.computeVertexNormals()
+    rimGeo.computeBoundingSphere()
+    const rimMesh = new THREE.Mesh(rimGeo, mats.white)
+    rimMesh.name = 'bridge-perimeter'
+    rimMesh.userData.previewPortalRole = 'overlay'
+    rimMesh.userData.previewOpacity = 0.88
+    rimMesh.userData.previewTint = 0x6ee7ff
+    g.add(rimMesh)
+  }
+  return true
+}
+
+function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[]): THREE.Group {
   if (preview && !mod.cfg.tunnel && !mod.cfg.bridge) {
     return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ)
   }
@@ -179,7 +427,8 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   // Continue the screen-door centre line across the platform/bridge join.
   const bridgeSupportOffset = trackSideFixtureOffset(d, vehicleWidth)
   const hasRailing = mod.cfg.bridgeRailing !== 'none'
-  const bridgeSpan = hasRailing || mod.cfg.power === 'catenary' || mod.z > GROUND_TRACK_MAX_Z
+  const hasGantry = mod.cfg.power === 'catenary' && trackCatenaryStyle(mod) === 'gantry'
+  const bridgeSpan = hasRailing || hasGantry || mod.z > GROUND_TRACK_MAX_Z
     ? Math.max(d, bridgeSupportOffset * 2 + 0.12) : d
   const scale = trainScaleForStorey(mod.storeyHeight)
   const hardwareLift = trainOriginForScale(scale) - TRAIN_ORIGIN_Z * scale
@@ -218,6 +467,8 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   const hardware = new THREE.Group()
   hardware.scale.set(1,scale,scale); hardware.position.set(0,cy*(1-scale),hardwareLift); g.add(hardware)
   buildTrackDetails(hardware, mats, concrete, railWeb, mod.w, d)
+  const stopperEnd = bridgeStopperEnd(mod)
+  if (stopperEnd !== 0) buildTrackStopper(hardware, mats, mod.w, d, stopperEnd)
   // The line's 供电 decides the model: a conductor rail beside the running
   // rails, or an overhead wire hung over them. Both are drawn for every piece
   // bound to the line, platform and tunnel alike, so a power switch re-cuts all
@@ -228,15 +479,30 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   else buildThirdRail(hardware, mats, mod.w, cx, cy, thirdRail)
   // Terminal trains traverse the same rail in both directions.
   if (preview) {
+    const hasPortal = mod.cfg.bridge ? addBridgePortalCut(g, mats, concrete, mod, bedTop, cells, modules, owned) : false
     const flip = mod.cfg.dir === 'down'
     const n = Math.max(1, Math.min(8, Math.round(mod.w / 18)))
+    const arrowZ = hasPortal ? -0.14 : 0.82
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) / n) * mod.w - 0.5
+      if (stopperEnd !== 0 && mod.w <= 4) continue
+      const tagArrow = (group: THREE.Group): THREE.Group => {
+        if (mod.cfg.bridge) {
+          group.traverse(o => {
+            if ((o as THREE.Mesh).isMesh) {
+              o.name = 'bridge-direction-arrow'
+              o.userData.previewPortalRole = 'overlay'
+              o.userData.previewOpacity = 0.85
+            }
+          })
+        }
+        return group
+      }
       if (mod.cfg.dir === 'terminal') {
-        g.add(buildDirectionArrow(mats.glow, x, cy - 0.6, 0.82, false))
-        g.add(buildDirectionArrow(mats.glow, x, cy + 0.6, 0.82, true))
+        g.add(tagArrow(buildDirectionArrow(mats.glow, x, cy - 0.6, arrowZ, false)))
+        g.add(tagArrow(buildDirectionArrow(mats.glow, x, cy + 0.6, arrowZ, true)))
       } else {
-        g.add(buildDirectionArrow(mats.glow, x, cy, 0.82, flip))
+        g.add(tagArrow(buildDirectionArrow(mats.glow, x, cy, arrowZ, flip)))
       }
     }
   }
@@ -296,7 +562,7 @@ export class TrackModel extends PieceBuilder {
     ] as const
     const faceIds = [faceByLocalSide[rot]![0], faceByLocalSide[rot]![1], faceByLocalSide[rot]![2], faceByLocalSide[rot]![3], 'top', 'bottom'] as const
     const surfaceMats = faceIds.map((face) => this.ctx.finish(mod.cfg.surfaceFinishes?.[face] ?? 'floor.concrete'))
-    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells)
+    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells, data?.modules, this.ctx.owned)
   }
 }
 

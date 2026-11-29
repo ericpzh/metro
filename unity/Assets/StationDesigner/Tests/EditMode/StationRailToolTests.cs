@@ -591,6 +591,137 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(StationEditSession.TryApplyCells(host, railing, "track-railing", null, out _, out code), code);
             Assert.IsTrue(host.Index.TryGetModule("bridge-2", out var track));
             Assert.AreEqual("none", track.Config.Text("bridgeRailing"));
+
+            // Wire style edits on bridge accept gantry, canopy, and none.
+            var toCanopy = StationHostEdits.PlanRailCatenaryStyle(host.Index, "bridge-2", "canopy", out code);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, toCanopy, "track-catenary", null, out _, out code), code);
+            Assert.IsTrue(host.Index.TryGetModule("bridge-2", out track));
+            Assert.AreEqual("canopy", track.Config.Text("catenaryStyle"));
+
+            var toNone = StationHostEdits.PlanRailCatenaryStyle(host.Index, "bridge-2", "none", out code);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, toNone, "track-catenary", null, out _, out code), code);
+            Assert.IsTrue(host.Index.TryGetModule("bridge-2", out track));
+            Assert.AreEqual("none", track.Config.Text("catenaryStyle"));
+
+            // Stopper placement on far end (+x => end, -x => start) and toggle edit on/off.
+            var stoppedBack = StationRailPlanner.PlanBridge(host.Index, "rail-1", 16, 0, 4, true, "railing", "none", true);
+            Assert.IsTrue(stoppedBack.Ok, stoppedBack.Reason);
+            Assert.AreEqual("none", stoppedBack.Track.Text("catenaryStyle"));
+            Assert.AreEqual("start", stoppedBack.Track.Text("bridgeStopper"), "extending -x puts stopper at far start end");
+
+            var stopperOn = StationHostEdits.PlanBridgeStopper(host.Index, "bridge-2", "end", out code);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, stopperOn, "track-stopper", null, out _, out code), code);
+            Assert.IsTrue(host.Index.TryGetModule("bridge-2", out track));
+            Assert.AreEqual("end", track.Config.Text("bridgeStopper"));
+
+            var stopperOff = StationHostEdits.PlanBridgeStopper(host.Index, "bridge-2", "none", out code);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, stopperOff, "track-stopper", null, out _, out code), code);
+            Assert.IsTrue(host.Index.TryGetModule("bridge-2", out track));
+            Assert.AreEqual("", track.Config.Text("bridgeStopper"));
+        }
+
+        [Test]
+        public void BridgePreviewDrawsSurfaceTrackGuidesWhenCuttingGroundAndSkipsWhenElevated() {
+            string SaveAt(int z) => new JObject {
+                ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "Bridge preview fixture", ["nameEn"] = "", ["city"] = "guangzhou", ["seed"] = 1234567,
+                ["levelBase"] = 0, ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray(),
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "1", ["name"] = "1", ["colour"] = "#f2c94c", ["stock"] = "A",
+                            ["cars"] = 4, ["power"] = "catenary", ["psd"] = "full", ["direction"] = "up",
+                        },
+                    },
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "rail-1", ["type"] = "track", ["x"] = 10, ["y"] = 4, ["z"] = z,
+                            ["w"] = 20, ["d"] = 3, ["rot"] = 0,
+                            ["cfg"] = new JObject { ["line"] = "1", ["dir"] = "up", ["power"] = "catenary" },
+                        },
+                    },
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None);
+
+            var previewGo = new GameObject("bridge-preview-test");
+            var preview = previewGo.AddComponent<StationPlacementPreview>();
+            try {
+                Assert.IsNotNull(Resources.Load<Shader>("StationTrackCutPortal"),
+                    "StationTrackCutPortal shader must be packaged in Resources/");
+
+                // 1. z = 1 and z = 0 platforms extending onto uncut z = 0 ground with Railing=None, Wire=None, Stopper=On:
+                //    builds the real 3D portal trench (stencil mask 3010 -> depth reset 3012 -> trench wall + realistic
+                //    lit track/stopper 3015 -> hairline rim + arrows 3018) so the real recessed track and red stopper render.
+                foreach (int z in new[] { 1, 0 }) {
+                    var opened = host.OpenDocument(SaveAt(z), "file");
+                    Assert.IsTrue(opened.Accepted, opened.ToString());
+                    preview.Bind(host.Index);
+                    var plan = StationRailPlanner.PlanBridge(host.Index, "rail-1", 20, 9, 4, true, "none", "none", true);
+                    Assert.IsTrue(plan.Ok, plan.Reason);
+                    preview.ShowRail(plan);
+
+                    var portal = FindChild(previewGo.transform, "bridge portal cut");
+                    Assert.IsNotNull(portal, $"z={z} ground bridge builds portal cut");
+                    var mask = FindChild(portal, "bridge-portal-mask");
+                    var reset = FindChild(portal, "bridge-portal-depth-reset");
+                    var walls = FindChild(portal, "bridge-portal-trench-wall");
+                    var rim = FindChild(portal, "bridge-perimeter");
+                    var rail = FindChild(previewGo.transform, "track-rail");
+                    var stopper = FindChild(previewGo.transform, "track-stopper");
+
+                    Assert.IsNotNull(mask, $"z={z} builds portal stencil mask");
+                    Assert.IsNotNull(reset, $"z={z} builds portal depth reset");
+                    Assert.IsNotNull(walls, $"z={z} builds inner concrete trench walls");
+                    Assert.IsNotNull(rim, $"z={z} builds hairline perimeter rim");
+                    Assert.IsNotNull(rail, $"z={z} builds real 3D rail mesh");
+                    Assert.IsNotNull(stopper, $"z={z} builds real 3D stopper mesh");
+
+                    int maskQ = mask.GetComponent<Renderer>().sharedMaterial.renderQueue;
+                    int resetQ = reset.GetComponent<Renderer>().sharedMaterial.renderQueue;
+                    int wallQ = walls.GetComponent<Renderer>().sharedMaterial.renderQueue;
+                    int railQ = rail.GetComponent<Renderer>().sharedMaterial.renderQueue;
+                    int stopQ = stopper.GetComponent<Renderer>().sharedMaterial.renderQueue;
+                    int rimQ = rim.GetComponent<Renderer>().sharedMaterial.renderQueue;
+
+                    Assert.Greater(maskQ, (int)UnityEngine.Rendering.RenderQueue.Transparent, "portal mask runs after editing grid (3000)");
+                    Assert.Less(maskQ, resetQ, "mask runs before depth reset");
+                    Assert.Less(resetQ, wallQ, "depth reset runs before trench walls");
+                    Assert.AreEqual(wallQ, railQ, "trench walls and track share queue");
+                    Assert.AreEqual(railQ, stopQ, "stopper and track share queue");
+                    Assert.Greater(rimQ, railQ, "rim overlay runs after solid 3D track");
+                    Assert.AreNotEqual(
+                        rail.GetComponent<Renderer>().sharedMaterial.GetColor("_BaseColor"),
+                        stopper.GetComponent<Renderer>().sharedMaterial.GetColor("_BaseColor"),
+                        "realistic preview keeps distinct steel rail vs red stopper materials");
+                    Assert.Greater(mask.GetComponent<Renderer>().bounds.max.y, 1.002f, "portal mask clears 1.002 editing grid");
+                }
+
+                // 2. z = 5 elevated open-air bridge: real 3D bridge deck & rails are visible, so no portal cut is created.
+                var openZ5 = host.OpenDocument(SaveAt(5), "file");
+                Assert.IsTrue(openZ5.Accepted, openZ5.ToString());
+                preview.Bind(host.Index);
+                var planZ5 = StationRailPlanner.PlanBridge(host.Index, "rail-1", 20, 9, 4, true, "none", "none", true);
+                Assert.IsTrue(planZ5.Ok, planZ5.Reason);
+                preview.ShowRail(planZ5);
+                Assert.IsNull(FindChild(previewGo.transform, "bridge portal cut"), "elevated bridge creates no portal cut");
+                Assert.IsNotNull(FindChild(previewGo.transform, "track-stopper"), "elevated bridge keeps 3D stopper");
+            } finally {
+                preview.ClearCells();
+                UnityEngine.Object.DestroyImmediate(previewGo);
+            }
+        }
+
+        static Transform FindChild(Transform root, string name) {
+            if (root == null) return null;
+            for (int i = 0; i < root.childCount; i++) {
+                var child = root.GetChild(i);
+                if (child.name == name) return child;
+                var nested = FindChild(child, name);
+                if (nested != null) return nested;
+            }
+            return null;
         }
     }
 }

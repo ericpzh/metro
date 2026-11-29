@@ -14,7 +14,7 @@ import { PSD_WALL_OFFSET } from './constants.ts'
 // offsets are allowed, because a run centre is a half-cell. Pure data — no
 // three, no DOM.
 
-import type { Cell, LineDef, LineDirection, Module, RailDirection } from './types.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, RailDirection, TrackCatenaryStyle } from './types.ts'
 
 export function nextRailDirection(direction: RailDirection): RailDirection {
   switch (direction) {
@@ -24,6 +24,36 @@ export function nextRailDirection(direction: RailDirection): RailDirection {
   }
 }
 
+/** Effective overhead-wire style for a catenary track; bridges default to open gantries. */
+export function trackCatenaryStyle(track: Pick<TrackModule, 'cfg'>): TrackCatenaryStyle {
+  if (track.cfg.tunnel) return 'canopy'
+  if (track.cfg.bridge) {
+    return track.cfg.catenaryStyle === 'canopy' || track.cfg.catenaryStyle === 'none'
+      ? track.cfg.catenaryStyle
+      : 'gantry'
+  }
+  return track.cfg.catenaryStyle === 'gantry' ? 'gantry' : 'canopy'
+}
+
+export function nextBridgeCatenaryStyle(style: TrackCatenaryStyle): TrackCatenaryStyle {
+  switch (style) {
+    case 'gantry': return 'canopy'
+    case 'canopy': return 'none'
+    default: return 'gantry'
+  }
+}
+
+/** End of a track carrying a buffer stop: +1 for local +x (`end`), −1 for local −x (`start`), 0 for none. */
+export function bridgeStopperEnd(track: Pick<TrackModule, 'cfg'>): 1 | -1 | 0 {
+  if (track.cfg.bridgeStopper === 'end') return 1
+  if (track.cfg.bridgeStopper === 'start') return -1
+  return 0
+}
+
+export function bridgeStopperForEnd(end: 1 | -1): Exclude<BridgeStopper, 'none'> {
+  return end > 0 ? 'end' : 'start'
+}
+
 /** A terminal platform uses the line's configured direction for destination signage. */
 export function railLineDirection(direction: RailDirection | undefined, fallback: LineDirection = 'up'): LineDirection {
   return direction === 'up' || direction === 'down' ? direction : fallback
@@ -31,7 +61,7 @@ export function railLineDirection(direction: RailDirection | undefined, fallback
 
 /** Clear courses above the bed, including the overhead support assembly. */
 export function trackHeadroom(track: TrackModule): number {
-  return track.cfg.power === 'catenary' && !track.cfg.tunnel && (track.cfg.bridge || track.cfg.catenaryStyle === 'gantry') ? 4 : 3
+  return track.cfg.power === 'catenary' && trackCatenaryStyle(track) === 'gantry' ? 4 : 3
 }
 
 /** Length presets shared by the tunnel and elevated track tools. */
@@ -56,13 +86,13 @@ export type TrackModule = Extract<Module, { type: 'track' }>
 export type PlatformEdgeModule = Extract<Module, { type: 'platform-edge' }>
 
 /** Distances from the berth to either end of the connected rail, in local metres. */
-export function connectedRailRun(track: TrackModule, modules: readonly Module[]): { back: number; fwd: number } {
+export function connectedRailRun(track: TrackModule, modules: readonly Module[]): { back: number; fwd: number; backStopped: boolean; fwdStopped: boolean } {
   const rot = normRot(track.rot)
   const [fx, fy] = trackFacing(rot)
   const [sx, sy] = trackSide(rot)
   const depth = track.d ?? 1
   const centre = track.w / 2
-  const spans: Array<[number, number]> = []
+  const spans: Array<{ start: number; end: number; startStopped: boolean; endStopped: boolean }> = []
   for (const module of modules) {
     if (module.type !== 'track' || module.cfg.line !== track.cfg.line || module.z !== track.z || normRot(module.rot) !== rot) continue
     const dx = module.x - track.x
@@ -70,24 +100,47 @@ export function connectedRailRun(track: TrackModule, modules: readonly Module[])
     const across = dx * sx + dy * sy
     if (across >= depth || across + (module.d ?? 1) <= 0) continue
     const along = dx * fx + dy * fy
-    spans.push([along, along + module.w])
+    spans.push({
+      start: along,
+      end: along + module.w,
+      startStopped: bridgeStopperEnd(module) < 0,
+      endStopped: bridgeStopperEnd(module) > 0,
+    })
   }
-  spans.sort((a, b) => a[0] - b[0])
+  spans.sort((a, b) => a.start - b.start)
   let lo = 0
   let hi = track.w
+  let fwdStopped = bridgeStopperEnd(track) > 0
+  let backStopped = bridgeStopperEnd(track) < 0
   // Follow touching spans outward from the platform on each side.
-  for (const [start, end] of spans) {
-    if (start <= hi && end >= 0) hi = Math.max(hi, end)
+  for (const span of spans) {
+    if (span.start <= hi && span.end >= 0) {
+      if (span.end > hi) {
+        hi = span.end
+        fwdStopped = span.endStopped
+      } else if (span.end === hi && span.endStopped) {
+        fwdStopped = true
+      }
+    }
   }
   for (let i = spans.length - 1; i >= 0; i--) {
-    const [start, end] = spans[i]
-    if (end >= lo && start <= track.w) lo = Math.min(lo, start)
+    const span = spans[i]!
+    if (span.end >= lo && span.start <= track.w) {
+      if (span.start < lo) {
+        lo = span.start
+        backStopped = span.startStopped
+      } else if (span.start === lo && span.startStopped) {
+        backStopped = true
+      }
+    }
   }
-  return { back: centre - lo, fwd: hi - centre }
+  return { back: centre - lo, fwd: hi - centre, backStopped, fwdStopped }
 }
 
-export function trainApproachSign(track: TrackModule, line: LineDef, run?: ReturnType<typeof connectedRailRun>): number {
+export function trainApproachSign(track: TrackModule, line: LineDef, run?: { back: number; fwd: number; backStopped?: boolean; fwdStopped?: boolean }): number {
   if (track.cfg.dir === 'terminal' && run) {
+    if (run.backStopped && !run.fwdStopped) return -1
+    if (run.fwdStopped && !run.backStopped) return 1
     return run.back === track.w / 2 && run.fwd > track.w / 2 ? -1 : 1
   }
   if (track.cfg.dir) return track.cfg.dir === 'down' ? -1 : 1

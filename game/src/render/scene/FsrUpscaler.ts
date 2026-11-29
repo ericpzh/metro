@@ -53,7 +53,7 @@ export class FsrUpscaler {
     if (!this.sceneTarget || this.sceneTarget.width !== width || this.sceneTarget.height !== height ||
         !this.easuTarget || this.easuTarget.width !== this.size.x || this.easuTarget.height !== this.size.y) {
       this.releaseTargets()
-      this.sceneTarget = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true, samples: 4 })
+      this.sceneTarget = new THREE.WebGLRenderTarget(width, height, { depthBuffer: true, stencilBuffer: true, samples: 4 })
       this.easuTarget = new THREE.WebGLRenderTarget(this.size.x, this.size.y, { depthBuffer: false })
       this.sceneTarget.texture.minFilter = this.sceneTarget.texture.magFilter = THREE.NearestFilter
       this.easuTarget.texture.minFilter = this.easuTarget.texture.magFilter = THREE.NearestFilter

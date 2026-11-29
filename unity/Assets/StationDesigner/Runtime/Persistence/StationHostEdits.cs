@@ -554,6 +554,51 @@ namespace Metro.Persistence {
             return patch;
         }
 
+        public static StationCellPatch PlanRailCatenaryStyle(StationIndex index, string trackId, string catenaryStyle, out string code) {
+            code = null;
+            if (!index.TryGetModule(trackId, out var track) || track.Type != "track" || track.Config.Bool("tunnel")) {
+                code = "not-found";
+                return null;
+            }
+            bool bridge = track.Config.Bool("bridge");
+            bool valid = bridge
+                ? (catenaryStyle == "gantry" || catenaryStyle == "canopy" || catenaryStyle == "none")
+                : (catenaryStyle == "canopy" || catenaryStyle == "gantry");
+            if (!valid) {
+                code = "bad-payload";
+                return null;
+            }
+            var patch = new StationCellPatch();
+            var current = StationRailRules.EffectiveCatenaryStyle(false, bridge, track.Config.Text("catenaryStyle"));
+            if (current == catenaryStyle) return patch;
+            var draft = StationModulePlacement.DraftOf(track);
+            draft.Set("catenaryStyle", catenaryStyle);
+            patch.ReplaceModule(draft);
+            return patch;
+        }
+
+        public static StationCellPatch PlanBridgeStopper(StationIndex index, string trackId, string stopper, out string code) {
+            code = null;
+            var normalized = string.IsNullOrEmpty(stopper) ? "none" : stopper;
+            if (normalized != "none" && normalized != "start" && normalized != "end") {
+                code = "bad-payload";
+                return null;
+            }
+            if (!index.TryGetModule(trackId, out var track) || track.Type != "track" || !track.Config.Bool("bridge")) {
+                code = "not-found";
+                return null;
+            }
+            var patch = new StationCellPatch();
+            var currentRaw = track.Config.Text("bridgeStopper");
+            var current = string.IsNullOrEmpty(currentRaw) ? "none" : currentRaw;
+            if (current == normalized) return patch;
+            var draft = StationModulePlacement.DraftOf(track);
+            if (normalized == "none") draft.Config.Remove("bridgeStopper");
+            else draft.Set("bridgeStopper", normalized);
+            patch.ReplaceModule(draft);
+            return patch;
+        }
+
         public static string TryPlanRegenRail(StationReadResult committed, string trackId, out string code) {
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-session"; return null; }

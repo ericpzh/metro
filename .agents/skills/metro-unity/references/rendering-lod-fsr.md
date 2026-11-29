@@ -261,7 +261,15 @@ and per-model triangle counts, see
     draw a depth-tested `[z, z + 1]` cut-footprint volume (tinting failing cells
     darker red), crisp `z + 1.02` perimeter/rail/sleeper/direction-arrow/derived-PSD
     guides + anchor cursor ring, and depth-tested above-floor catenary hardware only
-    to eliminate X-ray parallax misalignment and valid-vs-blocked jumps; `Show`/`ShowModules`
+    to eliminate X-ray parallax misalignment and valid-vs-blocked jumps; open-track
+    (`bridge`) previews render realistic lit 3D track/stopper materials
+    (`StationStreetModuleRenderer.TrackPreviewPalette`, `renderQueue = Transparent + 15`)
+    and, whenever footprint cells cut uncut ground/floor, punch a real 3D portal trench
+    (`ShowBridgePortalCut` + `Resources/StationTrackCutPortal.shader`: stencil mask at
+    `Transparent + 10` above the `1.002` grid, stencil-gated far-depth reset at
+    `Transparent + 12` supporting both `UNITY_REVERSED_Z` and standard Z, inward-facing
+    lit concrete trench walls at `Transparent + 15`, and hairline rim + rail arrow at
+    `Transparent + 18`) while keeping foreground wall occlusion exact; `Show`/`ShowModules`
     cache the full structural plan key (`BuildShowKey`/`BuildModulesKey`,
     revision, and bound `StationIndex`) alongside `StationPointerRouter.AimMove`
     using `EnsureBound` so sub-cell mouse moves reuse the existing ghost without

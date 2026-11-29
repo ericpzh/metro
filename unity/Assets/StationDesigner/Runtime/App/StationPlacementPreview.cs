@@ -97,6 +97,19 @@ namespace Metro.App {
         Material cursorOkMaterial;
         Material cursorBadMaterial;
         Material blockerOutlineMaterial;
+        Material portalMaskMaterial;
+        Material portalResetMaterial;
+        Material bridgeRimOkMaterial;
+        Material bridgeRimBadMaterial;
+        Material bridgeArrowOkMaterial;
+        Material bridgeArrowBadMaterial;
+        Material bridgeTrenchWallOkMaterial;
+        Material bridgeTrenchWallBadMaterial;
+        bool hasBridgeOkPalette;
+        bool hasBridgeBadPalette;
+        Views.StationStreetModuleRenderer.TrackPreviewPalette bridgeOkPalette;
+        Views.StationStreetModuleRenderer.TrackPreviewPalette bridgeBadPalette;
+        readonly List<Material> bridgePaletteOwned = new List<Material>();
         StationMaterials boothOkMaterials;
         StationMaterials boothBadMaterials;
         StationIndex index;
@@ -957,6 +970,8 @@ namespace Metro.App {
                 var boxColour = plan.Ok ? new Color(0.09f, 0.55f, 1f, 0.4f) : new Color(1f, 0.27f, 0.2f, 0.42f);
                 var material = CellMaterial(plan.Ok, boxColour);
                 foreach (var cell in plan.Bed) BuildBox(CellBounds(cell, StationCellShape.Full), material, cellOwned);
+            } else if (isBridge) {
+                ShowBridgePortalCut(plan, previewFacts);
             }
             // A bridge's piers are part of the run the press builds, so they are part of the
             // ghost as real round pillar meshes (plan 28 §3c).
@@ -1124,9 +1139,163 @@ namespace Metro.App {
             cellPreviewMeshes.Add(mesh);
         }
 
-        void BuildPlatformPerimeterLines(Transform parent, int w, int d, Material material) {
-            const float up = 1.022f;
-            float x0 = -0.5f, x1 = w - 0.5f;
+        /// <summary>
+        /// Real 3D portal trench cutout for ground-level or floor-embedded open tracks (`bridge`),
+        /// matching `TrackModel.ts:addBridgePortalCut`:
+        /// 1. `bridge-portal-mask` (`3010`): depth-tested opening faces (`surfaceZ + 0.004f` + exposed
+        ///    vertical seam faces) stamp stencil bit 64 so foreground walls reject it cleanly.
+        /// 2. `bridge-portal-depth-reset` (`3012`): pushes depth to far ONLY where stencil bit 64 is
+        ///    set and clears bit 64 back to 0 in one draw call.
+        /// 3. `bridge-portal-trench-wall` (`3015`): inward-facing lit concrete walls seal the dug
+        ///    sides/ends from `bedTop` up to `surfaceZ`, leaving open platform seams open.
+        /// 4. `bridge-perimeter` + `bridge-direction-arrow` (`3018`): crisp hairline rim on the trench
+        ///    lip and travel-direction arrow right over the real 3D rails inside the trench.
+        /// </summary>
+        void ShowBridgePortalCut(StationRailPlan plan, ModuleFacts previewFacts) {
+            if (index == null || plan == null || previewFacts == null) return;
+            int width = Math.Max(1, plan.Width);
+            int depth = Math.Max(1, plan.Depth);
+            int z = plan.Z;
+            int rot = plan.Rotation;
+            var cutMap = new int[width * depth];
+            bool anyCut = false;
+            bool SolidAt(int wx, int wy, int wz) {
+                var cell = index.GetCell(wx, wy, wz);
+                if (cell != null) return cell.IsSolid;
+                return wz == StationFootprints.GroundZ && !StationFootprints.IsGroundHole(index, wx, wy);
+            }
+            for (int i = 0; i < width; i++) {
+                for (int j = 0; j < depth; j++) {
+                    StationRailRules.RotateLocal(rot, i, j, out var dx, out var dy);
+                    int wx = plan.X + (int)Math.Round(dx);
+                    int wy = plan.Y + (int)Math.Round(dy);
+                    int lv = -1;
+                    if (SolidAt(wx, wy, z)) lv = 1;
+                    else if (SolidAt(wx, wy, z - 1)) lv = 0;
+                    cutMap[i * depth + j] = lv;
+                    if (lv >= 0) anyCut = true;
+                }
+            }
+            if (!anyCut) return;
+
+            int LevelAt(int i, int j) =>
+                i >= 0 && i < width && j >= 0 && j < depth ? cutMap[i * depth + j] : -1;
+
+            var portalRoot = new GameObject("bridge portal cut");
+            portalRoot.transform.SetParent(transform, false);
+            portalRoot.transform.SetPositionAndRotation(
+                StationCoordinates.Point(new Vector3(plan.X + 0.5f, plan.Y + 0.5f, plan.Z)),
+                ModulePlacement.Rotation(plan.Rotation));
+            cellOwned.Add(portalRoot);
+
+            var openV = new List<Vector3>(width * depth * 8);
+            var openT = new List<int>(width * depth * 12);
+            var wallV = new List<Vector3>((width + depth) * 8);
+            var wallN = new List<Vector3>((width + depth) * 8);
+            var wallT = new List<int>((width + depth) * 12);
+            var rimV = new List<Vector3>((width + depth) * 8);
+            var rimT = new List<int>((width + depth) * 12);
+
+            void AddWallQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n) {
+                int s = wallV.Count;
+                wallV.Add(a); wallV.Add(b); wallV.Add(c); wallV.Add(d);
+                wallN.Add(n); wallN.Add(n); wallN.Add(n); wallN.Add(n);
+                wallT.Add(s); wallT.Add(s + 1); wallT.Add(s + 2);
+                wallT.Add(s); wallT.Add(s + 2); wallT.Add(s + 3);
+            }
+
+            const float eps = 0.004f;
+            const float rimW = 0.05f;
+            float wallBottom = StationRailGeometry.BedTop(StationRailGeometry.DefaultScale) - 0.01f;
+            int[] dxs = { 1, -1, 0, 0 };
+            int[] dys = { 0, 0, 1, -1 };
+
+            for (int i = 0; i < width; i++) {
+                for (int j = 0; j < depth; j++) {
+                    int lv = LevelAt(i, j);
+                    if (lv < 0) continue;
+                    float x0 = i - 0.5f, x1 = i + 0.5f;
+                    float z0 = j - 0.5f, z1 = j + 0.5f;
+                    float topY = lv + eps;
+                    AddFlatRect(openV, openT, x0, x1, z0, z1, topY);
+
+                    int cutWorldZ = z + lv - 1;
+                    for (int dir = 0; dir < 4; dir++) {
+                        int di = dxs[dir], dj = dys[dir];
+                        int ni = i + di, nj = j + dj;
+                        int nLv = LevelAt(ni, nj);
+                        if (nLv >= lv) continue;
+                        StationRailRules.RotateLocal(rot, ni, nj, out var ndx, out var ndy);
+                        int nwx = plan.X + (int)Math.Round(ndx);
+                        int nwy = plan.Y + (int)Math.Round(ndy);
+                        bool neighborSolid = SolidAt(nwx, nwy, cutWorldZ);
+                        if (!neighborSolid) {
+                            float yLo = lv - 1f, yHi = lv;
+                            if (di == 1) AddQuad(openV, openT, new Vector3(x1 + eps, yLo, z0), new Vector3(x1 + eps, yHi, z0), new Vector3(x1 + eps, yHi, z1), new Vector3(x1 + eps, yLo, z1));
+                            else if (di == -1) AddQuad(openV, openT, new Vector3(x0 - eps, yLo, z1), new Vector3(x0 - eps, yHi, z1), new Vector3(x0 - eps, yHi, z0), new Vector3(x0 - eps, yLo, z0));
+                            else if (dj == 1) AddQuad(openV, openT, new Vector3(x1, yLo, z1 + eps), new Vector3(x1, yHi, z1 + eps), new Vector3(x0, yHi, z1 + eps), new Vector3(x0, yLo, z1 + eps));
+                            else AddQuad(openV, openT, new Vector3(x0, yLo, z0 - eps), new Vector3(x0, yHi, z0 - eps), new Vector3(x1, yHi, z0 - eps), new Vector3(x1, yLo, z0 - eps));
+                        } else {
+                            float yLo = wallBottom, yHi = lv;
+                            if (di == 1) AddWallQuad(new Vector3(x1, yLo, z1), new Vector3(x1, yHi, z1), new Vector3(x1, yHi, z0), new Vector3(x1, yLo, z0), Vector3.left);
+                            else if (di == -1) AddWallQuad(new Vector3(x0, yLo, z0), new Vector3(x0, yHi, z0), new Vector3(x0, yHi, z1), new Vector3(x0, yLo, z1), Vector3.right);
+                            else if (dj == 1) AddWallQuad(new Vector3(x0, yLo, z1), new Vector3(x0, yHi, z1), new Vector3(x1, yHi, z1), new Vector3(x1, yLo, z1), Vector3.back);
+                            else AddWallQuad(new Vector3(x1, yLo, z0), new Vector3(x1, yHi, z0), new Vector3(x0, yHi, z0), new Vector3(x0, yLo, z0), Vector3.forward);
+                        }
+
+                        if (nLv != lv) {
+                            float ry = lv + 0.014f;
+                            if (di == 1) AddFlatRect(rimV, rimT, x1 - rimW, x1, z0, z1, ry);
+                            else if (di == -1) AddFlatRect(rimV, rimT, x0, x0 + rimW, z0, z1, ry);
+                            else if (dj == 1) AddFlatRect(rimV, rimT, x0, x1, z1 - rimW, z1, ry);
+                            else AddFlatRect(rimV, rimT, x0, x1, z0, z0 + rimW, ry);
+                        }
+                    }
+                }
+            }
+
+            bool ok = plan.Ok;
+            if (openT.Count > 0) {
+                var maskMesh = new Mesh { name = "bridge-portal-mask", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                maskMesh.SetVertices(openV);
+                maskMesh.SetTriangles(openT, 0);
+                maskMesh.RecalculateBounds();
+                AttachGuideMesh(portalRoot.transform, "bridge-portal-mask", maskMesh, PortalMaskMaterial());
+
+                var resetMesh = new Mesh { name = "bridge-portal-depth-reset", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                resetMesh.SetVertices(openV);
+                resetMesh.SetTriangles(openT, 0);
+                resetMesh.RecalculateBounds();
+                AttachGuideMesh(portalRoot.transform, "bridge-portal-depth-reset", resetMesh, PortalResetMaterial());
+            }
+
+            if (wallT.Count > 0) {
+                var wallMesh = new Mesh { name = "bridge-portal-trench-wall", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                wallMesh.SetVertices(wallV);
+                wallMesh.SetNormals(wallN);
+                wallMesh.SetTriangles(wallT, 0);
+                wallMesh.RecalculateBounds();
+                AttachGuideMesh(portalRoot.transform, "bridge-portal-trench-wall", wallMesh, BridgeTrenchWallMaterial(ok));
+            }
+
+            if (rimT.Count > 0) {
+                var rimMesh = new Mesh { name = "bridge-perimeter", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                rimMesh.SetVertices(rimV);
+                rimMesh.SetTriangles(rimT, 0);
+                rimMesh.RecalculateNormals();
+                rimMesh.RecalculateBounds();
+                AttachGuideMesh(portalRoot.transform, "bridge-perimeter", rimMesh, BridgeRimMaterial(ok));
+            }
+
+            int stopperEnd = StationRailGeometry.BridgeStopperEnd(previewFacts.Config.Text("bridgeStopper"));
+            if (stopperEnd == 0 || width > 4) {
+                BuildPlatformDirectionArrows(portalRoot.transform, width, depth, plan.Direction,
+                    BridgeArrowMaterial(ok), 0, -0.14f);
+            }
+        }
+
+        void BuildPlatformPerimeterLines(Transform parent, int w, int d, Material material, int startI = 0, float up = 1.022f) {
+            float x0 = startI - 0.5f, x1 = startI + w - 0.5f;
             float z0 = -0.5f, z1 = d - 0.5f;
             var vertices = new[] {
                 new Vector3(x0, up, z0), new Vector3(x1, up, z0),
@@ -1142,22 +1311,22 @@ namespace Metro.App {
             AttachGuideMesh(parent, "platform perimeter outline", mesh, material);
         }
 
-        void BuildPlatformTrackGuides(Transform parent, int w, int d, Material material) {
-            const float up = 1.025f;
+        void BuildPlatformTrackGuides(Transform parent, int w, int d, Material material, int startI = 0, float up = 1.025f) {
             float cy = (d - 1f) * 0.5f;
             float gauge = StationRailGeometry.RailCentreOffset;
             float sleeperSpan = Mathf.Min(2.2f, Mathf.Max(1.4f, d - 0.42f));
             int sleepers = Mathf.Max(2, Mathf.RoundToInt(w / 1.2f));
+            float x0 = startI - 0.5f, x1 = startI + w - 0.5f;
             var vertices = new List<Vector3>((2 + sleepers) * 4);
             var triangles = new List<int>((2 + sleepers) * 6);
             // Twin running-rail guide lines flush with the floor top.
             for (int sign = -1; sign <= 1; sign += 2) {
                 float across = cy + sign * gauge;
-                AddFlatRect(vertices, triangles, -0.5f, w - 0.5f, across - 0.045f, across + 0.045f, up);
+                AddFlatRect(vertices, triangles, x0, x1, across - 0.045f, across + 0.045f, up);
             }
             // Periodic sleeper ticks across the bed for immediate rail legibility.
             for (int i = 0; i < sleepers; i++) {
-                float x = ((i + 0.5f) / sleepers) * w - 0.5f;
+                float x = x0 + ((i + 0.5f) / sleepers) * w;
                 AddFlatRect(vertices, triangles, x - 0.06f, x + 0.06f,
                     cy - sleeperSpan * 0.5f, cy + sleeperSpan * 0.5f, up - 0.002f);
             }
@@ -1169,9 +1338,9 @@ namespace Metro.App {
             AttachGuideMesh(parent, "platform track guides", mesh, material);
         }
 
-        void BuildPlatformDirectionArrows(Transform parent, int w, int d, string direction, Material material) {
-            const float up = 1.032f;
+        void BuildPlatformDirectionArrows(Transform parent, int w, int d, string direction, Material material, int startI = 0, float up = 1.032f) {
             float cy = (d - 1f) * 0.5f;
+            float x0 = startI - 0.5f;
             bool terminal = string.Equals(direction, "terminal", StringComparison.Ordinal);
             bool flip = string.Equals(direction, "down", StringComparison.Ordinal);
             int count = Mathf.Max(1, Mathf.Min(8, Mathf.RoundToInt(w / 18f)));
@@ -1196,7 +1365,7 @@ namespace Metro.App {
                 triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
             }
             for (int i = 0; i < count; i++) {
-                float x = ((i + 0.5f) / count) * w - 0.5f;
+                float x = x0 + ((i + 0.5f) / count) * w;
                 if (terminal) {
                     AppendArrow(x, cy - 0.6f, false);
                     AppendArrow(x, cy + 0.6f, true);
@@ -1710,6 +1879,20 @@ namespace Metro.App {
             if (cursorOkMaterial != null) Destroy(cursorOkMaterial);
             if (cursorBadMaterial != null) Destroy(cursorBadMaterial);
             if (blockerOutlineMaterial != null) Destroy(blockerOutlineMaterial);
+            if (portalMaskMaterial != null) Destroy(portalMaskMaterial);
+            if (portalResetMaterial != null) Destroy(portalResetMaterial);
+            if (bridgeRimOkMaterial != null) Destroy(bridgeRimOkMaterial);
+            if (bridgeRimBadMaterial != null) Destroy(bridgeRimBadMaterial);
+            if (bridgeArrowOkMaterial != null) Destroy(bridgeArrowOkMaterial);
+            if (bridgeArrowBadMaterial != null) Destroy(bridgeArrowBadMaterial);
+            if (bridgeTrenchWallOkMaterial != null) Destroy(bridgeTrenchWallOkMaterial);
+            if (bridgeTrenchWallBadMaterial != null) Destroy(bridgeTrenchWallBadMaterial);
+            for (int i = 0; i < bridgePaletteOwned.Count; i++) {
+                if (bridgePaletteOwned[i] != null) Destroy(bridgePaletteOwned[i]);
+            }
+            bridgePaletteOwned.Clear();
+            hasBridgeOkPalette = false;
+            hasBridgeBadPalette = false;
             boothOkMaterials?.Dispose();
             boothOkMaterials = null;
             boothBadMaterials?.Dispose();
@@ -1822,16 +2005,27 @@ namespace Metro.App {
                 }
             }
 
-            // Track runs (bored tunnels and elevated bridges with decks/barriers/catenary)
+            // Track runs (bored tunnels and open tracks/bridges with decks/barriers/catenary/stoppers)
             // reuse `RailRunGeometry.Build`. Tunnels bore through solid walls so they use a
-            // depth-ignored highlight material; bridges and non-tunnel tracks stay depth-tested.
+            // depth-ignored highlight material; open tracks/bridges render with realistic lit track
+            // materials at queue 3015 (after the stencil+depth portal cut for ground-embedded runs).
             if (string.Equals(draft.Type, "track", StringComparison.Ordinal)) {
-                var trackMat = facts.Config.Bool("tunnel") ? TintedTrack(ok, colour) : material;
-                if (Views.StationStreetModuleRenderer.TryBuildTrackPreview(index.Document, index,
-                        world?.TrainCatalogue, facts, transform, trackMat, out var trackGo, out var trackMeshes)) {
-                    TrackOwnedMeshes(trackMeshes, target);
-                    target.Add(trackGo);
-                    return true;
+                if (facts.Config.Bool("bridge")) {
+                    if (Views.StationStreetModuleRenderer.TryBuildTrackPreview(index.Document, index,
+                            world?.TrainCatalogue, facts, transform, BridgePreviewPalette(ok),
+                            out var trackGo, out var trackMeshes, out _)) {
+                        TrackOwnedMeshes(trackMeshes, target);
+                        target.Add(trackGo);
+                        return true;
+                    }
+                } else {
+                    var trackMat = facts.Config.Bool("tunnel") ? TintedTrack(ok, colour) : material;
+                    if (Views.StationStreetModuleRenderer.TryBuildTrackPreview(index.Document, index,
+                            world?.TrainCatalogue, facts, transform, trackMat, out var trackGo, out var trackMeshes)) {
+                        TrackOwnedMeshes(trackMeshes, target);
+                        target.Add(trackGo);
+                        return true;
+                    }
                 }
             }
 
@@ -2293,6 +2487,128 @@ namespace Metro.App {
             if (material.HasProperty("_ZTest")) material.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
             if (ok) trackOkMaterial = material; else trackBadMaterial = material;
+            return material;
+        }
+
+        const int BridgePortalMaskQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 10;
+        const int BridgePortalResetQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 12;
+        const int BridgePortalTrackQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 15;
+        const int BridgePortalOverlayQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 18;
+
+        static Shader PortalCutShader() =>
+            Resources.Load<Shader>("StationTrackCutPortal") ??
+            Shader.Find("Metro/Station Track Cut Portal") ??
+            Shader.Find("Universal Render Pipeline/Unlit");
+
+        Material PortalMaskMaterial() {
+            if (portalMaskMaterial != null) return portalMaskMaterial;
+            var material = new Material(PortalCutShader()) { name = "bridge portal mask" };
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+            if (material.HasProperty("_ZTest")) material.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.LessEqual);
+            if (material.HasProperty("_StencilRef")) material.SetFloat("_StencilRef", 64f);
+            if (material.HasProperty("_StencilComp")) material.SetFloat("_StencilComp", (float)UnityEngine.Rendering.CompareFunction.Always);
+            if (material.HasProperty("_StencilPass")) material.SetFloat("_StencilPass", (float)UnityEngine.Rendering.StencilOp.Replace);
+            if (material.HasProperty("_PushToFar")) material.SetFloat("_PushToFar", 0f);
+            material.renderQueue = BridgePortalMaskQueue;
+            portalMaskMaterial = material;
+            return material;
+        }
+
+        Material PortalResetMaterial() {
+            if (portalResetMaterial != null) return portalResetMaterial;
+            var material = new Material(PortalCutShader()) { name = "bridge portal depth reset" };
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 1f);
+            if (material.HasProperty("_ZTest")) material.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            if (material.HasProperty("_StencilRef")) material.SetFloat("_StencilRef", 64f);
+            if (material.HasProperty("_StencilComp")) material.SetFloat("_StencilComp", (float)UnityEngine.Rendering.CompareFunction.Equal);
+            if (material.HasProperty("_StencilPass")) material.SetFloat("_StencilPass", (float)UnityEngine.Rendering.StencilOp.Zero);
+            if (material.HasProperty("_PushToFar")) material.SetFloat("_PushToFar", 1f);
+            material.renderQueue = BridgePortalResetQueue;
+            portalResetMaterial = material;
+            return material;
+        }
+
+        Material CreateBridgeLitMaterial(string name, Color baseColour, float smoothness, float metallic, bool ok) {
+            var shader = Resources.Load<Shader>("StationSectionLit") ??
+                Shader.Find("Metro/Station Section Lit") ??
+                Shader.Find("Universal Render Pipeline/Lit") ??
+                Shader.Find("Unlit/Color");
+            var tint = ok ? new Color(0x56 / 255f, 0xc2 / 255f, 1f, 1f) : new Color(1f, 0.27f, 0.2f, 1f);
+            var washed = Color.Lerp(baseColour, tint, ok ? 0.12f : 0.70f);
+            washed.a = 1f;
+            var material = new Material(shader) { name = name };
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", washed.linear);
+            else material.color = washed;
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+            if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 0f);
+            if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            if (material.HasProperty("_SrcBlendAlpha")) material.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            if (material.HasProperty("_DstBlendAlpha")) material.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.Zero);
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 1f);
+            if (material.HasProperty("_ZTest")) material.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.LessEqual);
+            if (material.HasProperty("_Cull")) material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
+            material.renderQueue = BridgePortalTrackQueue;
+            return material;
+        }
+
+        Material BridgeTrenchWallMaterial(bool ok) {
+            if (ok && bridgeTrenchWallOkMaterial != null) return bridgeTrenchWallOkMaterial;
+            if (!ok && bridgeTrenchWallBadMaterial != null) return bridgeTrenchWallBadMaterial;
+            var material = CreateBridgeLitMaterial(
+                ok ? "bridge trench wall ok" : "bridge trench wall bad",
+                StationMaterials.Colours[0], 0.18f, 0f, ok);
+            if (ok) bridgeTrenchWallOkMaterial = material; else bridgeTrenchWallBadMaterial = material;
+            return material;
+        }
+
+        Views.StationStreetModuleRenderer.TrackPreviewPalette BridgePreviewPalette(bool ok) {
+            if (ok && hasBridgeOkPalette) return bridgeOkPalette;
+            if (!ok && hasBridgeBadPalette) return bridgeBadPalette;
+            string tag = ok ? " ok" : " bad";
+            Material Make(string label, Color c, float smooth, float metal) {
+                var m = CreateBridgeLitMaterial("preview " + label + tag, c, smooth, metal, ok);
+                bridgePaletteOwned.Add(m);
+                return m;
+            }
+            var palette = new Views.StationStreetModuleRenderer.TrackPreviewPalette {
+                Bed = Make("track bed", StationMaterials.Colours[StationMaterials.Platform], .86f, .02f),
+                Deck = Make("track deck", StationMaterials.Colours[StationMaterials.Platform], .86f, .02f),
+                Steel = Make("track rail", StationMaterials.Colours[StationMaterials.Steel], .7f, .55f),
+                Dark = Make("track hardware", StationMaterials.Colours[StationMaterials.Dark], .5f, .4f),
+                Power = Make("track power", StationMaterials.Colours[StationMaterials.Warm], .7f, .1f),
+                Insulator = Make("track insulator", StationMaterials.Colours[StationMaterials.Light], .4f, .02f),
+                Panel = Make("track barrier panel", StationMaterials.Colours[StationMaterials.Light], .55f, .04f),
+                Copper = Make("track contact wire", new Color(.68f, .42f, .24f, 1f), .55f, .65f),
+                Stopper = Make("track stopper", new Color(.784f, .290f, .212f, 1f), .42f, .05f),
+            };
+            if (ok) { bridgeOkPalette = palette; hasBridgeOkPalette = true; }
+            else { bridgeBadPalette = palette; hasBridgeBadPalette = true; }
+            return palette;
+        }
+
+        Material BridgeRimMaterial(bool ok) {
+            if (ok && bridgeRimOkMaterial != null) return bridgeRimOkMaterial;
+            if (!ok && bridgeRimBadMaterial != null) return bridgeRimBadMaterial;
+            var colour = ok
+                ? new Color(0x6e / 255f, 0xe7 / 255f, 1f, 0.88f)
+                : new Color(1f, 0x5a / 255f, 0x52 / 255f, 0.90f);
+            var material = CreateUnlitTransparent(ok ? "bridge portal rim ok" : "bridge portal rim bad", colour);
+            material.renderQueue = BridgePortalOverlayQueue;
+            if (ok) bridgeRimOkMaterial = material; else bridgeRimBadMaterial = material;
+            return material;
+        }
+
+        Material BridgeArrowMaterial(bool ok) {
+            if (ok && bridgeArrowOkMaterial != null) return bridgeArrowOkMaterial;
+            if (!ok && bridgeArrowBadMaterial != null) return bridgeArrowBadMaterial;
+            var colour = ok
+                ? new Color(0xdc / 255f, 0xf8 / 255f, 1f, 0.88f)
+                : new Color(1f, 0xd4 / 255f, 0xd0 / 255f, 0.90f);
+            var material = CreateUnlitTransparent(ok ? "bridge portal arrow ok" : "bridge portal arrow bad", colour);
+            material.renderQueue = BridgePortalOverlayQueue;
+            if (ok) bridgeArrowOkMaterial = material; else bridgeArrowBadMaterial = material;
             return material;
         }
 

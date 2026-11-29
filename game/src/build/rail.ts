@@ -17,8 +17,8 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorSurface, moduleEnvelope, trackAt, type ModuleBox } from '../sim/placement.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
-import { railLineDirection, rotateLocal, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
-import type { Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection } from '../sim/types.ts'
+import { bridgeStopperForEnd, railLineDirection, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackCatenaryStyle } from '../sim/types.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
 import { cellKey, nextModuleId, removeModule, type StationState } from './model.ts'
 
@@ -148,7 +148,8 @@ export function makeTrack(o: {
   tunnel?: boolean
   bridge?: boolean
   storeyHeight?: number
-  catenaryStyle?: 'canopy' | 'gantry'
+  catenaryStyle?: TrackCatenaryStyle
+  bridgeStopper?: BridgeStopper
 }): TrackModule {
   return {
     id: o.id,
@@ -160,7 +161,7 @@ export function makeTrack(o: {
     w: o.w,
     d: o.d,
     rot: o.rot,
-    cfg: { line: o.lineId, power: o.power, dir: o.dir, ...(o.tunnel ? { tunnel: true } : {}), ...(o.bridge ? { bridge: true } : {}), ...(o.catenaryStyle ? { catenaryStyle: o.catenaryStyle } : {}) },
+    cfg: { line: o.lineId, power: o.power, dir: o.dir, ...(o.tunnel ? { tunnel: true } : {}), ...(o.bridge ? { bridge: true } : {}), ...(o.catenaryStyle ? { catenaryStyle: o.catenaryStyle } : {}), ...(o.bridgeStopper && o.bridgeStopper !== 'none' ? { bridgeStopper: o.bridgeStopper } : {}) },
   }
 }
 
@@ -642,10 +643,28 @@ export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: st
  * no track on it. Refuses (same state object) when no such rail exists or the
  * run would interfere with anything, so the caller can tell "no change".
  */
-export function makeBridge(src: TrackModule, end: 1 | -1, length: number, id: string, railing: NonNullable<TrackModule['cfg']['bridgeRailing']> = src.cfg.bridgeRailing ?? 'railing'): TrackModule {
+export function makeBridge(
+  src: TrackModule,
+  end: 1 | -1,
+  length: number,
+  id: string,
+  railing: NonNullable<TrackModule['cfg']['bridgeRailing']> = src.cfg.bridgeRailing ?? 'railing',
+  catenaryStyle?: TrackCatenaryStyle,
+  stopper = false,
+): TrackModule {
   const tunnel = makeTunnel(src, end, length, id)
   const { tunnel: _tunnel, ...cfg } = tunnel.cfg
-  return { ...tunnel, cfg: { ...cfg, bridge: true, bridgeRailing: railing } }
+  const resolvedStyle: TrackCatenaryStyle = catenaryStyle ?? (src.cfg.bridge ? trackCatenaryStyle(src) : 'gantry')
+  return {
+    ...tunnel,
+    cfg: {
+      ...cfg,
+      bridge: true,
+      bridgeRailing: railing,
+      ...(catenaryStyle !== undefined || resolvedStyle !== 'gantry' ? { catenaryStyle: resolvedStyle } : {}),
+      ...(stopper ? { bridgeStopper: bridgeStopperForEnd(end) } : {}),
+    },
+  }
 }
 
 export function placeTunnel(state: StationState, sourceId: string, length: number, at?: readonly [number, number, number]): StationState {

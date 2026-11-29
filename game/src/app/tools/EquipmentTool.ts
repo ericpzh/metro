@@ -148,7 +148,7 @@ export class EquipmentTool extends ToolController {
       const src = railModuleAtPlatform(st.station, ...hit.cell) ?? railModuleAtPlatform(st.station, ...hit.place)
       if (!src) { st.setNotice(msg('select_existing_track_first_the_bridge_connects_to_its_end')); return }
       if (info.button === 2) { st.removeRail(src.id); return }
-      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, hit.cell), st.bridgeLength, nextModuleId(st.station.modules, 'track'), st.bridgeRailing)
+      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, hit.cell), st.bridgeLength, nextModuleId(st.station.modules, 'track'), st.bridgeRailing, st.bridgeCatenaryStyle, st.bridgeStopper)
       const next = commitTrack(st.station, bridge)
       if (next === st.station) {
         const block = trackBlockReason(st.station, bridge)
@@ -1441,7 +1441,7 @@ export class EquipmentTool extends ToolController {
     if (st.moduleType === 'bridge') {
       const src = railModuleAtPlatform(st.station, ...h.cell) ?? railModuleAtPlatform(st.station, ...h.place)
       if (!src) { scene.setModulePreview(null); scene.setCursor(null); scene.setCollisionHighlight(null); return }
-      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, h.cell), st.bridgeLength, 'preview', st.bridgeRailing)
+      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, h.cell), st.bridgeLength, 'preview', st.bridgeRailing, st.bridgeCatenaryStyle, st.bridgeStopper)
       const blocked = trackBlockReason(st.station, bridge) !== null
       scene.setModulePreview([bridge, ...bridgePillarCandidates(st.station.cells, st.station.modules, bridge)], blocked)
       scene.setCollisionHighlight(blocked ? trackColliders(st.station, bridge).map((m) => m.id) : null)

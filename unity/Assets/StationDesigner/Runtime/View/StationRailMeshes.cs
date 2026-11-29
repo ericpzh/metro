@@ -15,6 +15,8 @@ namespace Metro.View {
         /// <summary>`cfg.bridgeRailing`: railing, either sound barrier, or none.</summary>
         public string Railing = "railing";
         public bool GroundTrack;
+        /// <summary>End carrying a buffer stop (`cfg.bridgeStopper`): +1 local +x (`end`), −1 local −x (`start`), 0 none.</summary>
+        public int StopperEnd;
         public bool HasRailing => !string.Equals(Railing, "none", StringComparison.Ordinal);
         /// <summary>`STOCK[line.stock].width`, for the screen-door centre-line offset.</summary>
         public float VehicleWidth;
@@ -171,6 +173,92 @@ namespace Metro.View {
             }
         }
 
+        /// <summary>
+        /// Flat-shaded, outward-wound oriented box from centre and three full edge vectors
+        /// (mirroring `BoxFaces.Append`), so angled I-beams and struts render with crisp faces
+        /// regardless of basis handedness or track end sign.
+        /// </summary>
+        public void OrientedBox(Vector3 centre, Vector3 edgeX, Vector3 edgeY, Vector3 edgeZ, int lastTier = 2) {
+            int triStart = Triangles.Count;
+            AppendFace(centre, edgeX, edgeY, edgeZ);
+            AppendFace(centre, -edgeX, edgeY, edgeZ);
+            AppendFace(centre, edgeY, edgeZ, edgeX);
+            AppendFace(centre, -edgeY, edgeZ, edgeX);
+            AppendFace(centre, edgeZ, edgeX, edgeY);
+            AppendFace(centre, -edgeZ, edgeX, edgeY);
+            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
+        }
+
+        void AppendFace(Vector3 centre, Vector3 outwardEdge, Vector3 a, Vector3 b) {
+            Vector3 faceCentre = centre + outwardEdge * .5f;
+            Vector3 p0 = faceCentre - a * .5f - b * .5f;
+            Vector3 p1 = faceCentre + a * .5f - b * .5f;
+            Vector3 p2 = faceCentre + a * .5f + b * .5f;
+            Vector3 p3 = faceCentre - a * .5f + b * .5f;
+            int start = Vertices.Count;
+            Vertices.Add(p0);
+            Vertices.Add(p1);
+            Vertices.Add(p2);
+            Vertices.Add(p3);
+            bool flipped = Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), outwardEdge) < 0f;
+            if (flipped) {
+                Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 1);
+                Triangles.Add(start); Triangles.Add(start + 3); Triangles.Add(start + 2);
+            } else {
+                Triangles.Add(start); Triangles.Add(start + 1); Triangles.Add(start + 2);
+                Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 3);
+            }
+        }
+
+        /// <summary>
+        /// Continuous parallel-transported tube along a 3D curve (used for the buffer stop's
+        /// helical coil springs) with outward winding and capped ends.
+        /// </summary>
+        public void SweepTube(IReadOnlyList<Vector3> points, float radius, int radialSegments = 6, int lastTier = 2) {
+            if (points == null || points.Count < 2 || radius <= 0f) return;
+            int segs = Mathf.Max(3, radialSegments);
+            int triStart = Triangles.Count;
+            int start = Vertices.Count;
+            Vector3 prevDir = (points[1] - points[0]).normalized;
+            if (prevDir.sqrMagnitude < 1e-8f) return;
+            Vector3 normal = Vector3.Cross(prevDir, Mathf.Abs(prevDir.y) < .9f ? Vector3.up : Vector3.right).normalized;
+            for (int r = 0; r < points.Count; r++) {
+                Vector3 dir = r == 0
+                    ? (points[1] - points[0]).normalized
+                    : r == points.Count - 1
+                        ? (points[r] - points[r - 1]).normalized
+                        : (points[r + 1] - points[r - 1]).normalized;
+                if (dir.sqrMagnitude < 1e-8f) dir = prevDir;
+                if (r > 0) {
+                    Quaternion step = Quaternion.FromToRotation(prevDir, dir);
+                    normal = (step * normal);
+                    normal = (normal - dir * Vector3.Dot(normal, dir)).normalized;
+                }
+                Vector3 binormal = Vector3.Cross(dir, normal).normalized;
+                for (int i = 0; i < segs; i++) {
+                    float angle = (i / (float)segs) * Mathf.PI * 2f;
+                    Vertices.Add(points[r] + (normal * Mathf.Cos(angle) + binormal * Mathf.Sin(angle)) * radius);
+                }
+                prevDir = dir;
+            }
+            for (int r = 0; r + 1 < points.Count; r++) {
+                int r0 = start + r * segs;
+                int r1 = start + (r + 1) * segs;
+                for (int i = 0; i < segs; i++) {
+                    int next = (i + 1) % segs;
+                    int v0 = r0 + i, v1 = r0 + next, v2 = r1 + next, v3 = r1 + i;
+                    Triangles.Add(v0); Triangles.Add(v1); Triangles.Add(v2);
+                    Triangles.Add(v0); Triangles.Add(v2); Triangles.Add(v3);
+                }
+            }
+            int lastRing = start + (points.Count - 1) * segs;
+            for (int i = 1; i + 1 < segs; i++) {
+                Triangles.Add(start); Triangles.Add(start + i + 1); Triangles.Add(start + i);
+                Triangles.Add(lastRing); Triangles.Add(lastRing + i); Triangles.Add(lastRing + i + 1);
+            }
+            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
+        }
+
         /// <summary>A box placed in the source's YZ cross-section and extruded along local x.</summary>
         public void Extrude(IReadOnlyList<Vector2> profile, float x0, float x1) {
             if (profile == null || profile.Count < 3) return;
@@ -264,6 +352,10 @@ namespace Metro.View {
         public float ContactWireZ;
         /// <summary>True when catenary built the rigid overhead conductor (under cover/tunnel), false for open gantry.</summary>
         public bool RigidCatenary;
+        /// <summary>True when a catenary track suppressed its overhead wire via `catenaryStyle = "none"`.</summary>
+        public bool CatenarySuppressed;
+        /// <summary>End carrying a buffer stop (+1 local +x, −1 local −x, 0 none).</summary>
+        public int StopperEnd;
         /// <summary>Open gantry cantilever mast count (0 for rigid or third rail).</summary>
         public int GantryMastCount;
         /// <summary>Sagging messenger span count between anchors (0 for rigid or third rail).</summary>
@@ -292,11 +384,18 @@ namespace Metro.View {
         public readonly RailMeshBin Panel = new RailMeshBin();
         /// <summary>The copper overhead contact wire (`mats.wood` in `CatenaryModel.ts`).</summary>
         public readonly RailMeshBin Copper = new RailMeshBin();
+        /// <summary>The painted red steel rail buffer stop (`TrackStopper.ts`).</summary>
+        public readonly RailMeshBin Stopper = new RailMeshBin();
 
         float cx;   // local x of the run centre
         float cy;   // local y of the bed centre
 
         bool IsBridge => Bridge != null;
+        string EffectiveCatenaryStyle => StationRailGeometry.EffectiveCatenaryStyle(
+            CatenaryOptions != null && CatenaryOptions.Tunnel,
+            IsBridge,
+            CatenaryOptions != null ? CatenaryOptions.Style : "");
+        bool HasGantry => Catenary && string.Equals(EffectiveCatenaryStyle, "gantry", StringComparison.Ordinal);
 
         /// <summary>
         /// Build one run. <paramref name="width"/>/<paramref name="depth"/> are the saved
@@ -413,6 +512,10 @@ namespace Metro.View {
                 }
             }
 
+            if (Bridge != null && Bridge.StopperEnd != 0) {
+                BuildStopper(Bridge.StopperEnd > 0 ? 1 : -1);
+            }
+
             if (Catenary) {
                 BuildCatenary();
             } else {
@@ -436,7 +539,7 @@ namespace Metro.View {
             var options = Bridge;
             float support = StationRailGeometry.TrackSideFixtureOffset(d, options.VehicleWidth);
             BridgeSupportOffset = support;
-            float span = options.HasRailing || Catenary || !options.GroundTrack ? Mathf.Max(d, support * 2f + .12f) : d;
+            float span = options.HasRailing || HasGantry || !options.GroundTrack ? Mathf.Max(d, support * 2f + .12f) : d;
             BridgeSpan = span;
             float shoulderDepth = (span - d) * .5f;
             bool sound = options.SoundBarrier;
@@ -551,7 +654,7 @@ namespace Metro.View {
         /// </summary>
         List<float> OwnGantryPostXs(float y, float support) {
             var xs = new List<float>();
-            if (!Catenary) return xs;
+            if (!HasGantry) return xs;
             int side = ThirdRailSide == 0 ? -1 : ThirdRailSide;
             float gantryY = cy + side * support;
             if (Mathf.Abs(gantryY - y) > .12f) return xs;
@@ -579,6 +682,15 @@ namespace Metro.View {
 
         static void Box(RailMeshBin bin, Vector3 centre, Vector3 size) => bin.Box(centre, size);
 
+        Vector3 HardwarePoint(float along, float across, float upDetail) {
+            float s = Scale;
+            float hardwareLift = StationRailGeometry.HardwareLift(s);
+            return new Vector3(
+                along,
+                hardwareLift + (upDetail - StationRailGeometry.BedDrop) * s,
+                cy * (1f - s) + across * s);
+        }
+
         /// <summary>
         /// One running-gear box: apply the source's hardware group — across correction
         /// <c>cy·(1−scale)</c>, up scale, the lift and the final `TRACK_BED_DROP` shift.
@@ -592,6 +704,129 @@ namespace Metro.View {
                     hardwareLift + (centre.y - StationRailGeometry.BedDrop) * s,
                     cy * (1f - s) + centre.z * s),
                 new Vector3(size.x, size.y * s, size.z * s), lastTier);
+        }
+
+        /// <summary>
+        /// Port of `TrackStopper.ts:buildTrackStopper`: heavy spring rail buffer stop clamped onto
+        /// both running rails at the track's far end (`end = +1` local +x, `end = −1` local −x).
+        /// </summary>
+        void BuildStopper(int end) {
+            StopperEnd = end;
+            float w = Width;
+            float s = Scale;
+            float gauge = StationRailGeometry.RailCentreOffset;
+            float railHeadDetailZ = StationRailGeometry.RailHeadDetailZ;
+            const float headCentreH = .94f;
+            const float rearFootU = 2.2f;
+            const float tailClearance = .35f;
+            float uScale = w >= 3f ? 1f : Mathf.Max(.35f, (w - .4f) / (rearFootU + tailClearance));
+            float tail = w >= 3f ? tailClearance : .2f;
+            float seam = end > 0 ? w - .5f : -.5f;
+            float xFront = seam - end * (tail + rearFootU * uScale);
+            float XOf(float u) => xFront + end * u * uScale;
+            float ZOf(float h) => railHeadDetailZ + h;
+
+            void StopperBox(RailMeshBin bin, float u0, float u1, float yOff, float h0, float h1, float widthY, int lastTier = 2) {
+                float xa = XOf(u0);
+                float xb = XOf(u1);
+                Vector3 centre = HardwarePoint((xa + xb) * .5f, cy + yOff, ZOf((h0 + h1) * .5f));
+                bin.OrientedBox(
+                    centre,
+                    new Vector3(Mathf.Max(.005f, Mathf.Abs(xb - xa)), 0f, 0f),
+                    new Vector3(0f, Mathf.Max(.005f, Mathf.Abs(h1 - h0)) * s, 0f),
+                    new Vector3(0f, 0f, widthY * s),
+                    lastTier);
+            }
+
+            void StrutFrame(Vector3 from, Vector3 to, out Vector3 mid, out Vector3 delta, out Vector3 sideAxis, out Vector3 upAxis) {
+                delta = to - from;
+                mid = (from + to) * .5f;
+                Vector3 dir = delta.normalized;
+                sideAxis = Vector3.Cross(Vector3.up, dir).normalized;
+                upAxis = Vector3.Cross(dir, sideAxis).normalized;
+                if (upAxis.y < 0f) upAxis = -upAxis;
+            }
+
+            // 1. Vertical bumper strike plate facing the approaching train (-end) + return flanges.
+            StopperBox(Stopper, 0f, .05f, 0f, .68f, 1.20f, .56f);
+            for (int side = -1; side <= 1; side += 2) {
+                StopperBox(Stopper, .05f, .11f, side * .26f, .68f, 1.20f, .04f);
+            }
+            StopperBox(Stopper, .05f, .11f, 0f, 1.165f, 1.20f, .56f);
+            StopperBox(Stopper, .05f, .11f, 0f, .68f, .715f, .56f);
+            StopperBox(Dark, -.004f, .004f, 0f, .72f, .90f, .026f, lastTier: 0);
+            StopperBox(Insulator, .052f, .106f, -.18f, 1.201f, 1.207f, .11f, lastTier: 0);
+
+            // 2. Central spring-bay guide core + 2×2 heavy helical coil springs.
+            StopperBox(Stopper, .08f, .36f, 0f, .83f, 1.05f, .16f);
+            const int steps = 28;
+            const float turns = 3.5f;
+            const float coilR = .068f;
+            const float wireR = .021f;
+            var coilPoints = new Vector3[steps + 1];
+            for (int sy = -1; sy <= 1; sy += 2) {
+                for (int sz = -1; sz <= 1; sz += 2) {
+                    float springY = cy + sy * .135f;
+                    float springZ = ZOf(headCentreH + sz * .125f);
+                    for (int k = 0; k <= steps; k++) {
+                        float t = k / (float)steps;
+                        float angle = t * turns * Mathf.PI * 2f;
+                        coilPoints[k] = HardwarePoint(
+                            XOf(.062f + t * (.348f - .062f)),
+                            springY + Mathf.Cos(angle) * coilR,
+                            springZ + Mathf.Sin(angle) * coilR);
+                    }
+                    Stopper.SweepTube(coilPoints, wireR * s, 6, lastTier: 1);
+                }
+            }
+
+            // 3. Bolted spring housing + clamping plates + shoulder yokes + top studs.
+            StopperBox(Stopper, .36f, .72f, 0f, .70f, 1.18f, .52f);
+            StopperBox(Stopper, .34f, .74f, 0f, 1.17f, 1.22f, .58f);
+            StopperBox(Stopper, .34f, .74f, 0f, .66f, .71f, .58f);
+            for (int side = -1; side <= 1; side += 2) {
+                StopperBox(Stopper, .38f, .66f, side * .285f, .74f, 1.14f, .06f);
+                StopperBox(Stopper, .60f, .80f, side * .27f, .72f, 1.16f, .075f);
+                StopperBox(Dark, .49f, .55f, side * .325f, .91f, .97f, .04f, lastTier: 0);
+                StopperBox(Dark, .41f, .45f, side * .20f, 1.22f, 1.28f, .04f, lastTier: 0);
+                StopperBox(Dark, .61f, .65f, side * .20f, 1.22f, 1.28f, .04f, lastTier: 0);
+            }
+            StopperBox(Stopper, .70f, .86f, 0f, .76f, 1.06f, .46f);
+
+            // 4. Two front tension legs + rail clamp fishplates + transverse under-rail cross-tie.
+            StopperBox(Stopper, .14f, .30f, 0f, -.115f, -.055f, gauge * 2f + .22f);
+            for (int side = -1; side <= 1; side += 2) {
+                Vector3 fFrom = HardwarePoint(XOf(.64f), cy + side * .29f, ZOf(1.04f));
+                Vector3 fTo = HardwarePoint(XOf(.22f), cy + side * gauge, ZOf(-.04f));
+                StrutFrame(fFrom, fTo, out var fMid, out var fDelta, out var fSide, out var fUp);
+                Stopper.OrientedBox(fMid, fDelta, fSide * (.068f * s), fUp * (.125f * s));
+                StopperBox(Stopper, 0f, .44f, side * (gauge + .065f), -.065f, .025f, .045f);
+                StopperBox(Stopper, .10f, .34f, side * (gauge - .055f), -.065f, .01f, .036f);
+                StopperBox(Dark, .062f, .098f, side * (gauge + .095f), -.035f, 0f, .025f, lastTier: 0);
+                StopperBox(Dark, .342f, .378f, side * (gauge + .095f), -.035f, 0f, .025f, lastTier: 0);
+            }
+
+            // 5. Two rear compression I-beams (web + top/bottom flanges) + rear rail clamp shoes.
+            for (int side = -1; side <= 1; side += 2) {
+                Vector3 rFrom = HardwarePoint(XOf(.74f), cy + side * .24f, ZOf(.94f));
+                Vector3 rTo = HardwarePoint(XOf(rearFootU), cy + side * gauge, ZOf(.03f));
+                StrutFrame(rFrom, rTo, out var rMid, out var rDelta, out var rSide, out var rUp);
+                float flangeOff = .077f * s;
+                Stopper.OrientedBox(rMid, rDelta, rSide * (.026f * s), rUp * (.132f * s));
+                Stopper.OrientedBox(rMid + rUp * flangeOff, rDelta, rSide * (.115f * s), rUp * (.022f * s));
+                Stopper.OrientedBox(rMid - rUp * flangeOff, rDelta, rSide * (.115f * s), rUp * (.022f * s));
+                float outwardSign = rSide.z * side >= 0f ? 1f : -1f;
+                Vector3 tagCentre = Vector3.Lerp(rFrom, rTo, .28f) + rSide * (outwardSign * .016f * s);
+                Insulator.OrientedBox(tagCentre, rDelta.normalized * .15f, rSide * (.004f * s), rUp * (.075f * s), lastTier: 0);
+
+                StopperBox(Stopper, rearFootU - .16f, rearFootU + .18f, side * gauge, -.06f, .04f, .18f);
+                StopperBox(Stopper, rearFootU - .18f, rearFootU + .18f, side * (gauge + .075f), -.065f, .02f, .04f);
+                StopperBox(Dark, rearFootU - .128f, rearFootU - .092f, side * (gauge + .102f), -.035f, 0f, .025f, lastTier: 0);
+                StopperBox(Dark, rearFootU + .092f, rearFootU + .128f, side * (gauge + .102f), -.035f, 0f, .025f, lastTier: 0);
+            }
+
+            Notes.Add("track-stopper end=" + (end > 0 ? "end" : "start") +
+                " front=" + xFront.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>`TrackDetails.ts:buildThirdRail`: guarded conductor rail, cover and insulators.</summary>
@@ -623,6 +858,13 @@ namespace Metro.View {
         /// reaching both module seams (`-0.5 .. w - 0.5`).
         /// </summary>
         void BuildCatenary() {
+            string effective = EffectiveCatenaryStyle;
+            if (string.Equals(effective, "none", StringComparison.Ordinal)) {
+                RigidCatenary = false;
+                CatenarySuppressed = true;
+                Notes.Add("track-catenary:none");
+                return;
+            }
             float w = Width, d = Depth;
             // `CatenaryModel.ts`: `trainContactWireZ(trainScaleForStorey(mod.storeyHeight))`
             // derives wire elevation from the 5 m storey profile (`0.98` -> `3.903 m`), never
@@ -636,7 +878,7 @@ namespace Metro.View {
             float vehicleWidth = CatenaryOptions != null && CatenaryOptions.VehicleWidth > 0f
                 ? CatenaryOptions.VehicleWidth
                 : Bridge != null ? Bridge.VehicleWidth : 0f;
-            bool isGantry = !tunnel && (IsBridge || string.Equals(style, "gantry", StringComparison.Ordinal));
+            bool isGantry = string.Equals(effective, "gantry", StringComparison.Ordinal);
             RigidCatenary = !isGantry;
 
             // Round copper contact wire reaching both module seams; underside touches pantograph carbon.

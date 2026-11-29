@@ -3,7 +3,7 @@ import type { ModelMaterials } from '../PieceBuilder.ts'
 import { slab } from '../PieceBuilder.ts'
 import { beamModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { CONTACT_WIRE_Z, TRACK_UNDERFLOOR_DROP } from '../../../sim/constants.ts'
-import { thirdRailSide, trackHeadroom, type TrackModule } from '../../../sim/track.ts'
+import { thirdRailSide, trackCatenaryStyle, trackHeadroom, type TrackModule } from '../../../sim/track.ts'
 import { trainContactWireZ, trainScaleForStorey } from '../../../sim/stock.ts'
 import { trackGantryLayout } from './TrackGantry.ts'
 
@@ -12,6 +12,7 @@ export const CATENARY_GANTRY_Z = CONTACT_WIRE_Z + 0.72
 
 /** §5.4: rigid overhead rail under slabs, flexible catenary on open portals. */
 export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: TrackModule, mastSide: 1 | -1 = thirdRailSide(mod), vehicleWidth = 0, ceilingZ?: number, previewFloorZ?: number): void {
+  if (trackCatenaryStyle(mod) === 'none') return
   const contact = trainContactWireZ(trainScaleForStorey(mod.storeyHeight))
   const cy = ((mod.d ?? 1) - 1) / 2, cx = (mod.w - 1) / 2
   const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, detail = true, radialSegments = 10) => {

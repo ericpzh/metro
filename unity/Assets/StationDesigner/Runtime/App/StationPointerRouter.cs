@@ -2659,6 +2659,30 @@ namespace Metro.App {
                     }
                     return true;
                 }
+                case "edit.rail.catenary": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var patch = StationHostEdits.PlanRailCatenaryStyle(host.Index, String(payload, "trackId"),
+                        String(payload, "catenaryStyle"), out rejectCode);
+                    if (patch == null) { rejectReason = rejectCode; return false; }
+                    if (!patch.HasWork) return true;
+                    if (!StationEditSession.TryApplyCells(host, patch, "track-catenary", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    return true;
+                }
+                case "edit.rail.stopper": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var patch = StationHostEdits.PlanBridgeStopper(host.Index, String(payload, "trackId"),
+                        String(payload, "stopper"), out rejectCode);
+                    if (patch == null) { rejectReason = rejectCode; return false; }
+                    if (!patch.HasWork) return true;
+                    if (!StationEditSession.TryApplyCells(host, patch, "track-stopper", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    return true;
+                }
                 case "edit.rail.regen": {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
                     string trackId = String(payload, "trackId");
