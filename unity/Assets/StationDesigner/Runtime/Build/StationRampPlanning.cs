@@ -514,6 +514,32 @@ namespace Metro.Build {
             return outCells;
         }
 
+        /// <summary>Whether a fence can meet any lane of a rendered stair landing.</summary>
+        public static bool StairLandingBandContains(StationModuleRecord stair, StationCellKey cell) {
+            if (stair.Config.Bool("block")) return false;
+            var flights = FlightsOf(stair);
+            var slides = StationStairSlides.Slides(stair);
+            double halfWidth = StairTreadWidth(stair) / 2;
+            for (int i = 0; i < flights.Count; i++) {
+                var (from, to) = flights[i];
+                double dx = to.X - from.X, dy = to.Y - from.Y;
+                if (dx == 0 && dy == 0) {
+                    if (from.X == cell.X && from.Y == cell.Y && from.Z == cell.Z) return true;
+                    continue;
+                }
+                bool acrossX = Math.Abs(dx) < Math.Abs(dy);
+                bool InBand(StationPoint end) {
+                    if (end.Z != cell.Z || (acrossX ? end.Y != cell.Y : end.X != cell.X)) return false;
+                    double centre = (acrossX ? end.X + slides[i].Dx : end.Y + slides[i].Dy) + 0.5;
+                    int lane = acrossX ? cell.X : cell.Y;
+                    return lane >= Math.Floor(centre - halfWidth + 1e-9) &&
+                        lane < Math.Ceiling(centre + halfWidth - 1e-9);
+                }
+                if (InBand(from) || InBand(to)) return true;
+            }
+            return false;
+        }
+
         /// <summary>Port of <c>sim/stairs.ts:stairQuarterTurn</c>.</summary>
         public static bool StairQuarterTurn(StationModuleRecord m) {
             var flights = FlightsOf(m);

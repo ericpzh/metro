@@ -1033,10 +1033,10 @@ namespace Metro.EditModeTests {
             var host = OpenHost(WrapSave("exit-letters", SolidFloor(0, 30, 0, 15, -5, 0, 5), new JArray())
                 .ToString(Formatting.None));
 
-            // Place three exits sequentially: A -> B -> C.
+            // Place three exits sequentially with the canonical head-house names.
             var placedIds = new List<string>();
             int[] xs = { 4, 14, 24 };
-            string[] expected = { "A", "B", "C" };
+            string[] expected = { "A口", "B口", "C口" };
             for (int i = 0; i < 3; i++) {
                 var plan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
                     ToolType = "exit-covered-2", Rotation = 0,
@@ -1059,7 +1059,7 @@ namespace Metro.EditModeTests {
                 Hit = StationCellFixture.Hit(14, 8, 0, true).Cell,
             });
             Assert.IsTrue(reusePlan.Ok, reusePlan.Reason);
-            Assert.AreEqual("B", reusePlan.Candidate.Text("name"));
+            Assert.AreEqual("B口", reusePlan.Candidate.Text("name"));
 
             // Head-house exit placed underground (z = -5) or elevated (z = 5) is refused with "exit-on-slab".
             var underground = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {

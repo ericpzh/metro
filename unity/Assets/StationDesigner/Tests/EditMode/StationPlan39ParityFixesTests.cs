@@ -345,6 +345,43 @@ namespace Metro.Tests {
         // =====================================================================
 
         [Test]
+        public void MoveCommandRefusesBridgeOwnedPiersAndAllowsFreeStandingPillars() {
+            JObject Pillar(string id, int x, string bridge) {
+                var cfg = new JObject { ["size"] = "thick", ["height"] = 5 };
+                if (bridge != null) cfg["bridgeId"] = bridge;
+                return new JObject { ["id"] = id, ["type"] = "pillar", ["x"] = x, ["y"] = 1,
+                    ["z"] = 0, ["cfg"] = cfg };
+            }
+            var save = new JObject {
+                ["format"] = "metro-save", ["formatVersion"] = 1, ["name"] = "Move eligibility",
+                ["city"] = "guangzhou", ["seed"] = 1, ["levelBase"] = 0, ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray(), ["lines"] = new JArray(),
+                    ["modules"] = new JArray(Pillar("free-pillar", 2, null), Pillar("bridge-1:pillar:4", 4, "bridge-1"),
+                        new JObject { ["id"] = "bridge-1", ["type"] = "track", ["x"] = 0, ["y"] = 0,
+                            ["z"] = 5, ["w"] = 8, ["d"] = 3, ["cfg"] = new JObject { ["bridge"] = true } }),
+                },
+            };
+            var host = CreateHost(save.ToString(), "move-eligibility", withEditHandler: true);
+            var router = host.Router;
+            int revision = host.CurrentRevision;
+            Assert.IsTrue(host.Index.TryGetModule("bridge-1:pillar:4", out var pier));
+            Assert.IsFalse(StationModulePlacement.IsMovableModule(pier));
+            var refused = JObject.Parse(router.Handle(MakeCommand("pier-move", "s-1", "edit.move.start",
+                new JObject { ["moduleId"] = pier.Id })));
+            Assert.AreEqual("reject", (string)refused["kind"]);
+            Assert.AreEqual("unsupported-family", (string)refused["code"]);
+            Assert.IsFalse(StationEditSession.HasCarried);
+            Assert.AreEqual(revision, host.CurrentRevision);
+
+            var started = JObject.Parse(router.Handle(MakeCommand("pillar-move", "s-1", "edit.move.start",
+                new JObject { ["moduleId"] = "free-pillar" })));
+            Assert.AreEqual("ack", (string)started["kind"]);
+            Assert.AreEqual("free-pillar", StationEditSession.CarriedId);
+            Assert.AreEqual(revision, host.CurrentRevision);
+        }
+
+        [Test]
         public void Item5And6_HostEmitsLineIdOnAddAndPreservesCarriedMoveAcrossPointerLeaveConfirmCancelAndReplace() {
             var cells = new JArray();
             for (int x = 0; x < 8; x++)

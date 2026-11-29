@@ -1233,22 +1233,22 @@
         "rot": 2
       },
       "at": [
-        114,
+        113,
         -1,
         -20
       ],
       "rotation": 3,
       "candidate": {
         "type": "floor-mark",
-        "x": 114,
+        "x": 113,
         "y": -1,
         "z": -20,
-        "rot": 3,
+        "rot": 2,
         "w": 1,
         "d": 1
       },
-      "notice": "此处没有地板，设备需立于实心地板上",
-      "reason": "floor",
+      "notice": "",
+      "reason": "",
       "colliders": []
     }
   ],

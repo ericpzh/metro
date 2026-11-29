@@ -395,9 +395,8 @@ namespace Metro.Build {
         }
 
         /// <summary>
-        /// The first free A ~ Z among the station's exits (`nextExitLetter`). The shipped saves
-        /// name their head-houses with the bare letter, which is the same convention the source's
-        /// virtual exit uses, so a fresh piece reads like the ones beside it.
+        /// The first free A ~ Z among the station's exits (`nextExitLetter`). Both
+        /// legacy bare letters and the Web's named head-houses reserve their first letter.
         /// </summary>
         public static string NextExitLetter(StationIndex index) {
             var used = new HashSet<string>(StringComparer.Ordinal);
@@ -415,6 +414,27 @@ namespace Metro.Build {
                 if (!used.Contains(text)) return text;
             }
             return "";
+        }
+
+        // Canonical save names from Equipment.nextExitName and the shared message catalogue.
+        const string UnnamedExit = "未命名口";
+        internal static string NextExitName(StationIndex index, bool virtualExit) {
+            if (index.Document.City == "shanghai") {
+                var used = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var exit in index.ModulesOfType("exit")) {
+                    string name = exit.Config.Text("name");
+                    if (name.EndsWith("号口", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 2);
+                    else if (name.EndsWith("口", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 1);
+                    used.Add(name);
+                }
+                for (int n = 1; ; n++) {
+                    string number = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (!used.Contains(number)) return number + "号口";
+                }
+            }
+            string letter = NextExitLetter(index);
+            if (letter.Length == 0) return UnnamedExit;
+            return virtualExit ? letter : letter + "口";
         }
 
         /// <summary>Bench variants, in palette order (<c>sim/benches.ts</c>).</summary>
@@ -753,9 +773,9 @@ namespace Metro.Build {
                     if (doorway && StationWallAim.IsSide(request.Hit))
                         candidate.Set(request.Hit.Z, "mountZ");
                 }
-                // `createModule`'s exit payload; the name is the station's next free letter,
-                // filled by the resolver because only it holds the document.
-                candidate.Set("name", "");
+                // Wall doorways keep the catalogue default. The resolver assigns names to
+                // head-houses and virtual exits using the committed station's existing exits.
+                candidate.Set("name", UnnamedExit);
                 candidate.Set(900, "inRate");
                 candidate.Set(true, "open");
                 candidate.Set(covered, "covered");
@@ -867,9 +887,18 @@ namespace Metro.Build {
                     candidate.Set("variant", family.Variant);
                     break;
                 }
-                case "guidepost":
-                    if (!string.IsNullOrEmpty(request.GuideExitId)) candidate.Set("exitId", request.GuideExitId);
+                case "guidepost": {
+                    var exits = index?.ModulesOfType("exit");
+                    if (exits == null || exits.Count == 0) break;
+                    var exitId = exits[0].Id;
+                    foreach (var exit in exits) {
+                        if (exit.Id != request.GuideExitId) continue;
+                        exitId = exit.Id;
+                        break;
+                    }
+                    candidate.Set("exitId", exitId);
                     break;
+                }
                 case "extinguisher":
                 case "cubicle":
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
@@ -1167,7 +1196,7 @@ namespace Metro.Build {
                 // when the pick is not a supported ramp, so a missing/failed snap is not a
                 // refusal here.
                 if (candidate.Type == "exit" && candidate.Text("style") != "doorway") {
-                    candidate.Set("name", StationModuleFamilies.NextExitLetter(index));
+                    candidate.Set("name", StationModuleFamilies.NextExitName(index, candidate.Text("style") == "virtual"));
                     if (candidate.Text("style") != "virtual" && !string.IsNullOrEmpty(request.TargetModuleId) &&
                         index.TryGetModule(request.TargetModuleId, out var ramp) &&
                         StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _)) {
@@ -1286,10 +1315,25 @@ namespace Metro.Build {
                 : new StationPoint(hit.PlaceX, hit.PlaceY, hit.PlaceZ);
         }
 
-        /// <summary>The carried piece at its aimed cell and turn (<c>moveCandidate</c> without its sign snap).</summary>
+        // Mirrors Web's MOVABLE_TYPES. Bridge piers are laid out by their owning bridge.
+        static readonly HashSet<string> MovableTypes = new HashSet<string>(StringComparer.Ordinal) {
+            "tree", "monitor", "traffic-light", "rail-signal", "hanger", "court", "ac-unit",
+            "electrical-cabinet", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
+            "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal",
+            "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv",
+            "billboard", "glass", "door", "calligraphy", "linemap", "tv", "sign", "exit",
+            "pillar", "stair", "escalator", "walkway"
+        };
+
+        public static bool IsMovableModule(StationModuleRecord module) =>
+            module != null && MovableTypes.Contains(module.Type) &&
+            (module.Type != "pillar" || string.IsNullOrEmpty(module.Config.Text("bridgeId")));
+
+        /// <summary>The carried piece at its aimed cell and turn (<c>moveCandidate</c>).</summary>
         static StationEditDraft MoveCandidate(StationIndex index, StationPlacementRequest request, out string reason) {
             reason = "";
             var source = request.Carried;
+            if (!IsMovableModule(source)) { reason = "unsupported-family"; return null; }
             if (!request.Hit.HasCell) { reason = "no-hit"; return null; }
             // A wall panel and a hung fitting anchor on their support, not on the floor
             // the pointer is over (`moduleAim`'s wall/ceiling branches). A visible hanger
@@ -1378,6 +1422,15 @@ namespace Metro.Build {
             if (index != null) StationWallAim.SnapFixture(index, draft, request);
             if (draft.Type == "floor-mark" && index != null && index.Document.Lines.Count > 0)
                 StationPlatformDoorways.SnapFloorMark(index, draft);
+            if (draft.Type == "psd-end") {
+                if (draft.Text("variant") == "cover") {
+                    if (!StationPsdEndRules.TrySnapCover(index, draft, request.TargetModuleId) &&
+                        !string.IsNullOrEmpty(request.TargetModuleId))
+                        StationPsdEndRules.TrySnapCover(index, draft, null);
+                } else {
+                    StationPsdEndRules.TrySnap(index, draft);
+                }
+            }
             return draft;
         }
 
@@ -1640,7 +1693,10 @@ namespace Metro.Build {
                 // A 门 fitted into a curtain shares its tile and plane by design, an edge-decor
                 // piece backed against a curtain steps clear of it, and two floor-standing
                 // curtains that cross on one tile are one joined corner rather than a collision.
-                if (StationPsdEndRules.CoverSharesSupport(candidate, placed) ||
+                if (StationPsdEndRules.IsCornerPair(index, candidate, placed) ||
+                    StationPsdEndRules.IsCornerPair(index, placed, candidate) ||
+                    StationPsdEndRules.IsEndJoin(candidate, placed) ||
+                    StationPsdEndRules.CoverSharesSupport(candidate, placed) ||
                     StationPsdEndRules.CoverSharesSupport(placed, candidate) ||
                     (candidate.Type == "psd-end" && placed.Type == "psd-end" &&
                      candidate.Config.Text("variant") == "cover" && placed.Config.Text("variant") == "cover")) continue;
@@ -1754,12 +1810,11 @@ namespace Metro.Build {
                     if (mx == -dx && my == -dy) return true;
                 }
                 var key = new StationCellKey(nx, ny, fence.Z);
-                foreach (var type in new[] { "stair", "escalator", "walkway" })
-                    foreach (var run in index.ModulesOfType(type)) {
-                        if (run.Config.Bool("block")) continue;
-                        var landings = type == "stair" ? StationRampRules.StairLandings(run) : StationRampRules.EscalatorLandings(run);
-                        if (landings.Contains(key)) return true;
-                    }
+                foreach (var stair in index.ModulesOfType("stair"))
+                    if (StationRampRules.StairLandingBandContains(stair, key)) return true;
+                foreach (var type in new[] { "escalator", "walkway" })
+                    foreach (var run in index.ModulesOfType(type))
+                        if (StationRampRules.EscalatorLandings(run).Contains(key)) return true;
                 return false;
             }
             bool east = Connects(1, 0), west = Connects(-1, 0), north = Connects(0, 1), south = Connects(0, -1);

@@ -587,11 +587,10 @@ namespace Metro.EditModeTests {
 
             // 2. Truss bay run along crest axis (width=8, long press >= 160 ms, ignoring sideways wander).
             SelectTool("module", new JObject { ["moduleType"] = "roof-truss", ["rotation"] = 0, ["roofWidth"] = 8 });
-            var emptyHit = new StationSceneHit { Level = 0 };
-            var trussRayA = new Ray(StationCoordinates.Point(new Vector3(6f, 6f, 25f)), Vector3.down);
-            var trussRayB = new Ray(StationCoordinates.Point(new Vector3(14f, 9f, 25f)), Vector3.down);
-            Assert.IsTrue(StationRoofTool.Begin(host, emptyHit, Ptr(100, 100, 0), trussRayA, 0, out reason), reason);
-            StationRoofTool.AimAt(host, emptyHit, trussRayB, Ptr(300, 140, 250));
+            var trussStart = CellTopHit(6, 6, 0);
+            var trussEnd = CellTopHit(14, 9, 0);
+            Assert.IsTrue(StationRoofTool.Begin(host, trussStart, Ptr(100, 100, 0), default, 0, out reason), reason);
+            StationRoofTool.AimAt(host, trussEnd, default, Ptr(300, 140, 250));
             Assert.GreaterOrEqual(StationRoofTool.Accepted.Count, 2, "bay run places multiple 4 m bays along crest axis");
             int firstY = StationRoofTool.Accepted[0].Candidate.Y;
             foreach (var p in StationRoofTool.Accepted) {
@@ -599,7 +598,7 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(4, p.Candidate.Width, "truss bay length is 4 m");
                 Assert.AreEqual(8, p.Candidate.Depth, "truss bay breadth follows roofWidth=8");
             }
-            Assert.IsTrue(StationRoofTool.Finish(host, emptyHit, Ptr(300, 140, 260), trussRayB, out code, out reason), code ?? reason);
+            Assert.IsTrue(StationRoofTool.Finish(host, trussEnd, Ptr(300, 140, 260), default, out code, out reason), code ?? reason);
             Assert.GreaterOrEqual(host.Index.ModulesOfType("roof").Count, 2);
         }
 

@@ -79,6 +79,59 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void MovingAnEndPanelResnapsTheCornerAndClearsItOnOpenFloor() {
+            var envelope = Save();
+            ((JArray)envelope["static"]["cells"]).Add(
+                new JObject { ["x"] = 4, ["y"] = 6, ["z"] = 1, ["fill"] = "solid" });
+            var read = StationDocumentReader.Read(envelope.ToString(), StationSource.None);
+            var source = read.Index.GetModule("psd-end-full");
+            var destination = Request(4, 6, 1, rotation: 1);
+            destination.Carried = source;
+            var snapped = StationModulePlacement.Resolve(read.Index, destination);
+            Assert.IsTrue(snapped.Ok, snapped.Reason);
+            Assert.AreEqual("edge-track-1-right-full", snapped.Candidate.Text("corner"));
+            Assert.AreNotEqual(source.OffsetY, snapped.Candidate.OffsetY);
+
+            var open = Request(8, 8, 0, rotation: 1);
+            open.Carried = source;
+            var detached = StationModulePlacement.Resolve(read.Index, open);
+            Assert.IsTrue(detached.Ok, detached.Reason);
+            Assert.IsTrue(StationModuleEdits.ApplyToEnvelope(envelope, StationModuleEditMode.Replace,
+                detached.Candidate, null, out var code), code);
+            var cfg = envelope["static"]["modules"][1]["cfg"];
+            Assert.IsNull(cfg["corner"]);
+            Assert.IsNull(cfg["offset"]);
+            Assert.AreEqual("full", (string)cfg["psd"]);
+        }
+
+        [Test]
+        public void MovingACoverUpdatesItsSupportAndSavesTheNewTrim() {
+            var original = Request(5, 6, 1);
+            original.ToolType = "psd-end-cover";
+            var cover = StationModulePlacement.Resolve(index, original).Candidate;
+            var envelope = Save();
+            ((JArray)envelope["static"]["modules"]).Add(StationModuleEdits.ToSaveRecord(cover));
+            var read = StationDocumentReader.Read(envelope.ToString(), StationSource.None);
+
+            var move = Request(4, 5, 1);
+            move.Carried = read.Index.GetModule(cover.Id);
+            move.TargetModuleId = "psd-end-full";
+            var plan = StationModulePlacement.Resolve(read.Index, move);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("psd-end-full", plan.Candidate.Text("support"));
+            Assert.AreEqual(1, plan.Candidate.Rotation);
+            Assert.IsTrue(StationModuleEdits.ApplyToEnvelope(envelope, StationModuleEditMode.Replace,
+                plan.Candidate, null, out var code), code);
+            var saved = StationDocumentReader.Read(envelope.ToString(), StationSource.None);
+            var record = saved.Index.GetModule(cover.Id);
+            Assert.AreEqual("psd-end-full", record.Config.Text("support"));
+            Assert.AreEqual("left", record.Config.Text("side"));
+            Assert.AreEqual(plan.Candidate.OffsetY, record.OffsetY, 1e-9);
+            Assert.AreEqual(0.24, record.Config.Number("depth"), 1e-9);
+            Assert.IsTrue(StationPsdEndRules.HasCoverSupport(saved.Index, record));
+        }
+
+        [Test]
         public void SelectingAFullScreenPlansOneSupportedCoverPerTile() {
             var request = Request(5, 6, 1);
             request.ToolType = "psd-end-cover";

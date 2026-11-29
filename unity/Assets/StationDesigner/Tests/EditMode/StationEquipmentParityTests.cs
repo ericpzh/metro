@@ -1341,6 +1341,61 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("guangzhou", ReadStation(FloorPad(0, 1, 0, 1, 0), city: "atlantis").Document.City);
         }
 
+        [TestCase("guangzhou", "B口", "B")]
+        [TestCase("shanghai", "2号口", "2号口")]
+        public void ExitPlacementNamesHeadHousesAndVirtualExitsByCity(string city, string headHouse, string virtualExit) {
+            var read = ReadStation(FloorPad(0, 20, 0, 20, 0), new[] {
+                Module("old-letter", "exit", 1, 1, 0, cfg: new JObject { ["name"] = "A口" }),
+                Module("first-number", "exit", 2, 1, 0, cfg: new JObject { ["name"] = "1口" }),
+                Module("third-number", "exit", 3, 1, 0, cfg: new JObject { ["name"] = "3号口" }),
+            }, city: city);
+            var house = StationModulePlacement.Resolve(read.Index, FloorHit("exit-covered-1", 8, 8, 0));
+            var virtualPlan = StationModulePlacement.Resolve(read.Index, FloorHit("exit-virtual", 8, 8, 0));
+            Assert.AreEqual(headHouse, (string)StationModuleEdits.ToSaveRecord(house.Candidate)["cfg"]["name"]);
+            Assert.AreEqual(virtualExit, (string)StationModuleEdits.ToSaveRecord(virtualPlan.Candidate)["cfg"]["name"]);
+        }
+
+        [TestCase("", "z-first")]
+        [TestCase("missing", "z-first")]
+        [TestCase("bench", "z-first")]
+        [TestCase("a-selected", "a-selected")]
+        public void GuidepostUsesTheSelectedExitOrTheFirstInDocumentOrder(string selected, string expected) {
+            var read = ReadStation(FloorPad(0, 9, 0, 9, 0), new[] {
+                Module("z-first", "exit", 1, 1, 0),
+                Module("a-selected", "exit", 2, 1, 0),
+                Module("bench", "bench", 3, 1, 0),
+            });
+            var request = FloorHit("guidepost", 6, 6, 0);
+            request.GuideExitId = selected;
+            var plan = StationModulePlacement.Resolve(read.Index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual(expected, plan.Candidate.Text("exitId"));
+            var empty = ReadStation(FloorPad(0, 9, 0, 9, 0));
+            Assert.IsFalse(StationModulePlacement.Resolve(empty.Index, request).Candidate.Config.ContainsKey("exitId"));
+        }
+
+        [Test]
+        public void FenceChecksGlassAtAnOuterStairLandingLane() {
+            var glass = Module("wall-glass", "glass", 4, 3, 0, w: 1, h: 2,
+                cfg: new JObject { ["variant"] = "2x2" });
+            var stair = Module("wide-stair", "stair", 4, 5, 0,
+                cfg: new JObject { ["width"] = 2 * StationRampRules.Band });
+            stair["from"] = new JObject { ["x"] = 4, ["y"] = 5, ["z"] = 0 };
+            stair["to"] = new JObject { ["x"] = 9, ["y"] = 5, ["z"] = 5 };
+            var cells = FloorPad(0, 12, 0, 9, 0);
+            var request = FloorHit("fence-steel-blue", 4, 3, 0, rot: 0);
+            var clear = StationModulePlacement.Resolve(ReadStation(cells, new[] { glass }).Index, request);
+            Assert.IsTrue(clear.Ok, clear.Reason);
+            var withStair = ReadStation(cells, new[] { glass, stair });
+            var landed = withStair.Index.GetModule("wide-stair");
+            var lane = new StationCellKey(4, 4, 0);
+            Assert.IsFalse(StationRampRules.StairLandings(landed).Contains(lane));
+            Assert.IsTrue(StationRampRules.StairLandingBandContains(landed, lane));
+            var blocked = StationModulePlacement.Resolve(withStair.Index, request);
+            Assert.AreEqual("occupied", blocked.Reason);
+            CollectionAssert.Contains(blocked.ColliderIds, "wall-glass");
+        }
+
         [Test]
         public void NextExitLetterNextIdAndPlacementRefusalCodesCoverEdgeCases() {
             // NextExitLetter: A when empty, reuses deleted gap (B), returns "" once A..Z are all occupied.

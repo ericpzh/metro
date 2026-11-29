@@ -2114,11 +2114,6 @@ namespace Metro.App {
                     }
                     break;
                 }
-                case "guidepost": {
-                    var exitId = StationToolSelection.Setting("guideExitId");
-                    if (!string.IsNullOrEmpty(exitId)) candidate.Set("exitId", exitId);
-                    break;
-                }
                 case "psd-end": {
                     if (string.Equals(candidate.Text("variant"), "cover", StringComparison.Ordinal)) break;
                     var psdHeight = StationToolSelection.Setting("psdEndHeight");
@@ -2141,6 +2136,7 @@ namespace Metro.App {
             out string code, out string reason) {
             code = null; reason = null;
             if (hit.TargetKind != StationSceneTargetKind.Module) { reason = "no-module"; return; }
+            if (!StationModulePlacement.IsMovableModule(hit.Module)) { reason = "unsupported-family"; return; }
             StationEditSession.SetCarried(hit.Module);
             StationEditSession.SelectModule(hit.Module);
             StationEditSession.Plan = null;
@@ -2741,6 +2737,7 @@ namespace Metro.App {
                 case "edit.move.start": {
                     string id = String(payload, "moduleId");
                     if (!host.IsLoaded || !host.Index.TryGetModule(id, out var module)) { rejectCode = "not-found"; return false; }
+                    if (!StationModulePlacement.IsMovableModule(module)) { rejectCode = "unsupported-family"; return false; }
                     StationEditSession.SetCarried(module);
                     StationEditSession.Plan = null;
                     StationEditSession.MoveReason = "";

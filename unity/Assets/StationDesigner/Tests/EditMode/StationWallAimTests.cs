@@ -128,6 +128,7 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, plan.Candidate.Rotation);
             Assert.AreEqual(bays, plan.Candidate.Number("bays"));
             Assert.AreEqual(2, plan.Candidate.Number("mountZ"));
+            Assert.AreEqual("未命名口", plan.Candidate.Text("name"));
         }
 
         [Test]

@@ -194,6 +194,16 @@ namespace Metro.Persistence {
                     else cfg[key] = draft.JsonKeys.Contains(key) ? JToken.Parse(value) : new JValue(value);
                 }
             }
+            if (draft.Type == "psd-end") {
+                if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
+                foreach (var key in new[] { "psd", "support", "corner", "side", "width", "depth" }) {
+                    if (draft.Config.TryGetValue(key, out var value)) cfg[key] = Scalar(value);
+                    else cfg.Remove(key);
+                }
+                if (Math.Abs(draft.OffsetX) > 1e-9 || Math.Abs(draft.OffsetY) > 1e-9)
+                    cfg["offset"] = new JArray(draft.OffsetX, draft.OffsetY);
+                else cfg.Remove("offset");
+            }
             if (draft.Type == "floor-mark") {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
                 if (draft.Config.TryGetValue("edgeId", out var edgeId)) cfg["edgeId"] = edgeId;

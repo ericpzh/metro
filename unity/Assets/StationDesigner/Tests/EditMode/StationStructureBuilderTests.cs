@@ -247,15 +247,11 @@ namespace Metro.EditModeTests {
         public void ATaperedBayDragStepsWholeBaysAlongItsCrestAxis() {
             ArmModule("roof-tapered");
             int level = 0;
-            // The bay aim plane stands at `level + 1 + trussRoofTop`; a straight-down ray from above
-            // it resolves the pointed cell, exactly as the camera's own ray would.
-            float height = (float)(level + 1 + StationRoofRules.Top);
-            var ray = new Ray(new Vector3(6f, height + 20f, 6f), Vector3.down);
-            var hit = StationEditHit(6, 6, level);
-            Assert.IsTrue(StationRoofTool.Begin(host, hit, Pointer(400, 300, 0), ray, 0, out var reason), reason);
+            var hit = StationCellFixture.Hit(6, 6, level, true);
+            Assert.IsTrue(StationRoofTool.Begin(host, hit, Pointer(400, 300, 0), default, 0, out var reason), reason);
             // Drag two whole bays along +x: three anchors, four metres apart.
-            var dragRay = new Ray(new Vector3(14f, height + 20f, 6f), Vector3.down);
-            StationRoofTool.AimAt(host, hit, dragRay, Pointer(500, 300, 220));
+            var endHit = StationCellFixture.Hit(14, 6, level, true);
+            StationRoofTool.AimAt(host, endHit, default, Pointer(500, 300, 220));
             var cells = StationRoofTool.Accepted.Count + StationRoofTool.Refused.Count;
             Assert.AreEqual(3, cells, "two bay steps make three whole bays");
             foreach (var plan in StationRoofTool.Accepted) {
@@ -291,9 +287,6 @@ namespace Metro.EditModeTests {
             foreach (var module in host.Index.Document.Modules) if (module.Type == "roof") return module;
             return null;
         }
-
-        static StationSceneHit StationEditHit(int x, int y, int z) =>
-            new StationSceneHit { Level = z, Cell = StationPlacementHit.None };
 
         // ------------------------------------------------------------------- rails
 

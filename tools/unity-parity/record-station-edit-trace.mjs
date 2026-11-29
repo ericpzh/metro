@@ -148,10 +148,11 @@ for (const type of moveTypes) {
   if (!mod) continue
   let accepted = null
   let refused = null
+  let resnapped = null
   const cells = floorCells(mod.z)
   for (const cell of cells) {
     for (const rotation of [mod.rot ?? 0, ((mod.rot ?? 0) + 1) % 4]) {
-      const { module: moved, reason } = moveCandidate(station.cells, station.modules, mod, { x: cell[0], y: cell[1], z: cell[2] }, rotation)
+      const { module: moved, reason } = moveCandidate(station.cells, station.modules, mod, { x: cell[0], y: cell[1], z: cell[2] }, rotation, undefined, undefined, station.lines)
       const code = equipmentReason(station.cells, station.modules.filter((m) => m.id !== mod.id), moved)
       const row = {
         moduleId: mod.id,
@@ -173,6 +174,7 @@ for (const type of moveTypes) {
         colliders: placementColliders(station.modules.filter((m) => m.id !== mod.id), moved).map((m) => m.id),
       }
       if (code === '' && accepted === null) accepted = row
+      if (type === 'floor-mark' && code === '' && moved.rot !== rotation && resnapped === null) resnapped = row
       if (code !== '' && cell[0] === mod.x && cell[1] === mod.y && refused === null) refused = row
       if (accepted && refused) break
     }
@@ -180,6 +182,7 @@ for (const type of moveTypes) {
   }
   if (accepted) moves.push(accepted)
   if (refused) moves.push(refused)
+  if (resnapped && resnapped !== accepted) moves.push(resnapped)
 }
 
 // The eyedropper mapping for one placed piece of each migrated family.

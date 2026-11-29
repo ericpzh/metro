@@ -154,12 +154,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   mounts and booth-header sign attachments. Roof bays use the hit cell on the
   active editing level, with the rotated bay centre floored like Web.
   `StationEquipmentParityTests` and `StationRoofTests` cover these paths.
-- **Open equipment parity cases:** Fence-to-glass clearance still needs the
-  full tread span of wide stair landings. Unity's head-house naming still uses
-  bare letters, and guideposts need Web's first-exit fallback when the selected
-  exit is missing. PSD end-panel and cover moves still need destination
-  re-snapping. Verify canvas move acquisition for non-movable pieces such as
-  bridge-owned piers against the shared Inspector restriction.
+- In **equipment placement and Move**, fence clearance uses the shifted
+  tread band at each stair-flight landing, including outer lanes. Fresh
+  head-houses use lettered names with 口, virtual exits use a
+  bare letter, and Shanghai uses numbered 号口 for both. Wall doorways keep
+  the shared unnamed-exit label. A guidepost prefers the selected exit and
+  falls back to the first exit in document order.
+  PSD end panels re-snap the corner and offset on Move. Covers re-snap their
+  support, side and trim. Persist the resolved geometry with the same
+  verdict used for preview. Both canvas and bridge Move acquisition use
+  the Web move allowlist and exclude bridge-owned piers. Verify with
+  `StationEquipmentParityTests`, `StationPsdEndSnapTests`, and
+  `StationPlan39ParityFixesTests`.
 - **Model detail, storey camera invariance, non-active storey Mesh LODs & desktop batching:**
   Changing the active storey (`StationCameraController.SetActiveLevel`, `view.set { key: "level" }`,
   `Q`/`E`, level rail, or `levelBase` shifts) only updates what is displayed (visibility,
