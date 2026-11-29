@@ -38,6 +38,7 @@ namespace Metro.App {
             public string TileType = "";
             public int Rotation;
             public int RoofWidth = 4;
+            public double BlockHeight = 1;
             public int Button;
             public bool Remove;
             public StationCellKey Anchor;
@@ -76,8 +77,10 @@ namespace Metro.App {
         /// <summary>True while an in-flight roof gesture is removing existing roof pieces.</summary>
         public static bool IsRemoving => gesture != null && gesture.Remove;
 
-        public static bool IsArmed() => IsRoofTile(StationToolSelection.Setting("moduleType")) &&
+        public static bool IsArmed() => IsTile(StationToolSelection.Setting("moduleType")) &&
                                         string.Equals(StationToolSelection.Active, "module", StringComparison.Ordinal);
+
+        static bool IsTile(string paletteId) => paletteId == "stair-block" || IsRoofTile(paletteId);
 
         static bool IsRoofTile(string paletteId) {
             var id = paletteId ?? "";
@@ -110,6 +113,17 @@ namespace Metro.App {
             cell = default;
             plateSnap = "";
             if (host == null) return false;
+            if (tileType == "stair-block") {
+                if (hit == null) return false;
+                if (hit.HasModule && hit.ModuleWins && IsStairBlock(hit.Module)) {
+                    cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                    return true;
+                }
+                var floor = hit.EditCell;
+                if (!floor.HasCell) return false;
+                cell = new StationCellKey(floor.X, floor.Y, floor.Z);
+                return true;
+            }
             if (IsTrussRun(tileType)) {
                 int level = StationEditSession.Level;
                 double height = level + 1 + (string.Equals(tileType, "roof-canopy", StringComparison.Ordinal)
@@ -158,7 +172,7 @@ namespace Metro.App {
         public static void AimAt(StationGameHost host, StationSceneHit hit, Ray ray, StationPointerEvent pointer) {
             if (host?.Index == null) { Reset(); return; }
             string tileType = gesture != null ? gesture.TileType : StationToolSelection.Setting("moduleType");
-            if (!IsRoofTile(tileType)) { Reset(); return; }
+            if (!IsTile(tileType)) { Reset(); return; }
             if (!TryAim(host, hit, ray, tileType, out var cell, out var snap)) {
                 Miss();
                 return;
@@ -168,7 +182,8 @@ namespace Metro.App {
                 // `moduleRot`/`roofWidth` while `tileRot` is only fixed for a remove press), so a
                 // stationary rotation turns the bays the release will lay.
                 if (!gesture.Remove) {
-                    gesture.Rotation = StationToolSelection.SettingInt("rotation", 0);
+                    gesture.Rotation = TileRotation(tileType, StationToolSelection.SettingInt("rotation", 0));
+                    gesture.BlockHeight = StationToolSelection.SettingDouble("stairBlockHeight", 1);
                     gesture.RoofWidth = StationRoofRules.SupportedWidth(StationToolSelection.SettingInt("roofWidth", 4));
                 }
                 gesture.Target = cell;
@@ -197,13 +212,14 @@ namespace Metro.App {
                 pickedId = picked.Id;
                 tileType = TileOf(picked);
             }
-            if (!IsRoofTile(tileType)) { reason = "unsupported-family"; return false; }
+            if (!IsTile(tileType)) { reason = "unsupported-family"; return false; }
             if (!TryAim(host, hit, ray, tileType, out var cell, out var snap)) { reason = "no-cell"; return false; }
             ReadSettings(out var rotation, out var roofWidth, out var armedSnap);
             var pickedRoof = string.IsNullOrEmpty(pickedId) ? null : host.Index.GetModule(pickedId);
             gesture = new Gesture {
                 TileType = tileType,
-                Rotation = pickedRoof != null ? pickedRoof.Rotation : rotation,
+                Rotation = pickedRoof != null ? pickedRoof.Rotation : TileRotation(tileType, rotation),
+                BlockHeight = StationToolSelection.SettingDouble("stairBlockHeight", 1),
                 RoofWidth = pickedRoof != null ? Math.Max(1, pickedRoof.Depth) : roofWidth,
                 Button = button,
                 Remove = button == 2,
@@ -273,7 +289,8 @@ namespace Metro.App {
                 }
             }
             if (!StationEditSession.TryApplyCells(host, patch,
-                    current.Remove ? "remove roof" : "place roof", null, out _, out code)) {
+                    current.TileType == "stair-block" ? (current.Remove ? "remove stair blocks" : "place stair blocks") :
+                    (current.Remove ? "remove roof" : "place roof"), null, out _, out code)) {
                 reason = code;
                 return false;
             }
@@ -303,7 +320,8 @@ namespace Metro.App {
             var tileType = StationToolSelection.Setting("moduleType");
             ReadSettings(out var rotation, out var width, out var snap);
             var hover = new Gesture {
-                TileType = tileType, Rotation = rotation, RoofWidth = width, PlateSnap = snap,
+                TileType = tileType, Rotation = TileRotation(tileType, rotation), RoofWidth = width, PlateSnap = snap,
+                BlockHeight = StationToolSelection.SettingDouble("stairBlockHeight", 1),
                 Anchor = aim, Target = aim,
             };
             PlanCells(host, hover, new List<StationCellKey> { aim }, pointer);
@@ -339,7 +357,7 @@ namespace Metro.App {
                 foreach (var cellKey in footprint) if (claimed.Contains(cellKey)) overlapsPlanned = true;
                 if (overlapsPlanned) continue;
                 foreach (var cellKey in footprint) claimed.Add(cellKey);
-                plan.Candidate.Id = NextRoofId(host.Index, taken, plan.Candidate.Id);
+                plan.Candidate.Id = NextTileId(host.Index, taken, plan.Candidate.Type, plan.Candidate.Id);
                 if (plan.Ok) accepted.Add(plan); else refused.Add(plan);
             }
             _ = pointer;
@@ -350,6 +368,19 @@ namespace Metro.App {
             var cells = new List<StationCellKey> { current.Anchor };
             if (current.Dragging(pointer) == false) return cells;
             int z = current.Anchor.Z;
+            if (current.TileType == "stair-block") {
+                bool alongX = current.Rotation % 2 != 0;
+                int start = alongX ? current.Anchor.X : current.Anchor.Y;
+                int end = alongX ? current.Target.X : current.Target.Y;
+                int step = Math.Sign(end - start);
+                for (int n = start; n != end;) {
+                    n += step;
+                    cells.Add(alongX ? new StationCellKey(n, current.Anchor.Y, z) :
+                        new StationCellKey(current.Anchor.X, n, z));
+                    if (cells.Count > StationCellPlanner.MaxDragCells) break;
+                }
+                return cells;
+            }
             if (IsTrussRun(current.TileType)) {
                 // One anchor per whole bay along the crest axis; the lateral coordinate is the
                 // anchor's, so a sideways wander never staggers the run.
@@ -384,6 +415,7 @@ namespace Metro.App {
                 Rotation = current.Rotation,
                 Width = current.RoofWidth,
                 RoofPlateSnap = current.PlateSnap,
+                BlockHeight = current.BlockHeight,
                 Hit = new StationPlacementHit(cell.X, cell.Y, cell.Z, cell.X, cell.Y, cell.Z, false,
                     new StationPoint(cell.X + 0.5, cell.Y + 0.5, cell.Z + 1), cell.Z + 1, new StationPoint(0, 0, 1)),
             };
@@ -394,7 +426,13 @@ namespace Metro.App {
         static StationModuleRecord RoofAt(StationIndex index, StationCellKey cell, string tileType) {
             if (index == null) return null;
             foreach (var module in index.Document.Modules) {
-                if (module == null || !string.Equals(module.Type, "roof", StringComparison.Ordinal)) continue;
+                if (module == null) continue;
+                if (tileType == "stair-block") {
+                    if (IsStairBlock(module) && module.X == cell.X && module.Y == cell.Y && module.Z == cell.Z)
+                        return module;
+                    continue;
+                }
+                if (module.Type != "roof") continue;
                 if (module.Z != cell.Z) continue;
                 if (!string.Equals(TileOf(module), tileType, StringComparison.Ordinal) &&
                     !string.Equals(tileType, "roof", StringComparison.Ordinal)) continue;
@@ -409,13 +447,14 @@ namespace Metro.App {
         /// <summary>The roof piece under the pointer, for a secondary press (`pickRoof`).</summary>
         static StationModuleRecord PickRoof(StationIndex index, StationSceneHit hit) {
             if (index == null || hit == null || !hit.HasModule || !hit.ModuleWins) return null;
-            if (string.Equals(hit.Module.Type, "roof", StringComparison.Ordinal)) return hit.Module;
+            if (hit.Module.Type == "roof" || IsStairBlock(hit.Module)) return hit.Module;
             return null;
         }
 
         /// <summary>The palette id a placed roof piece belongs to (`roof` or `roof-<variant>`).</summary>
         static string TileOf(StationModuleRecord module) {
             if (module == null) return "";
+            if (IsStairBlock(module)) return "stair-block";
             var variant = module.Config.Text("variant");
             if (variant.Length == 0) return "roof";
             return variant == "tapered-truss" ? "roof-tapered" : "roof-" + variant;
@@ -425,6 +464,10 @@ namespace Metro.App {
         static List<StationCellKey> FootprintOf(StationEditDraft draft) {
             var cells = new List<StationCellKey>();
             if (draft == null) return cells;
+            if (draft.Type == "stair" && draft.Bool("block")) {
+                cells.Add(new StationCellKey(draft.X, draft.Y, draft.Z));
+                return cells;
+            }
             foreach (var point in StationFootprints.TrackCells(StationModulePlacement.ToRecord(draft))) {
                 cells.Add(new StationCellKey((int)Math.Round(point.X), (int)Math.Round(point.Y),
                     (int)Math.Round(point.Z)));
@@ -433,14 +476,20 @@ namespace Metro.App {
         }
 
         /// <summary>A free `roof-N` id, unique across the batch as well as the document.</summary>
-        static string NextRoofId(StationIndex index, HashSet<string> taken, string fallback = "") {
+        static bool IsStairBlock(StationModuleRecord module) =>
+            module != null && module.Type == "stair" && module.Config.Bool("block");
+
+        static int TileRotation(string type, int rotation) =>
+            type == "stair-block" ? StationFootprints.NormRot(1 - rotation) : rotation;
+
+        static string NextTileId(StationIndex index, HashSet<string> taken, string type, string fallback) {
             if (!string.IsNullOrEmpty(fallback) && !taken.Contains(fallback) && index.GetModule(fallback) == null) {
                 taken.Add(fallback);
                 return fallback;
             }
             int n = index.Document.ModuleCount + 1;
-            while (index.GetModule("roof-" + n) != null || taken.Contains("roof-" + n)) n++;
-            var id = "roof-" + n;
+            while (index.GetModule(type + "-" + n) != null || taken.Contains(type + "-" + n)) n++;
+            var id = type + "-" + n;
             taken.Add(id);
             return id;
         }

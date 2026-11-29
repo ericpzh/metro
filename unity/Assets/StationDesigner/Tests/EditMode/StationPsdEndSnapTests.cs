@@ -79,6 +79,20 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void SelectingAFullScreenPlansOneSupportedCoverPerTile() {
+            var request = Request(5, 6, 1);
+            request.ToolType = "psd-end-cover";
+            request.TargetModuleId = "edge-track-1-right-full";
+            var plans = StationPsdEndRules.ResolveCoverPlacement(index, request);
+            Assert.AreEqual(4, plans.Count);
+            for (int i = 0; i < plans.Count; i++) {
+                Assert.IsTrue(plans[i].Ok, plans[i].Reason);
+                Assert.AreEqual(4 + i, plans[i].Candidate.X);
+                Assert.AreEqual(request.TargetModuleId, plans[i].Candidate.Text("support"));
+            }
+        }
+
+        [Test]
         public void ACoverStacksOnTheFullHeightScreenUnderTheClick() {
             var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
                 ToolType = "psd-end-cover", Rotation = 0,

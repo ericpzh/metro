@@ -26,7 +26,7 @@ namespace Metro.Persistence {
                 ["type"] = draft.Type,
                 ["x"] = draft.X,
                 ["y"] = draft.Y,
-                ["z"] = draft.Z,
+                ["z"] = draft.ExactZ.HasValue && draft.ExactZ.Value != draft.Z ? new JValue(draft.ExactZ.Value) : new JValue(draft.Z),
                 ["rot"] = RotationOf(draft),
             };
             if (draft.Width > 1) record["w"] = draft.Width;
@@ -56,7 +56,8 @@ namespace Metro.Persistence {
             // A floor mark's sub-cell aim is authored as `cfg.offset`, never as a
             // fractional anchor (the record itself stays on a whole cell).
             if (Math.Abs(draft.OffsetX) > 1e-9 || Math.Abs(draft.OffsetY) > 1e-9) {
-                cfg["offset"] = new JObject { ["x"] = draft.OffsetX, ["y"] = draft.OffsetY };
+                cfg["offset"] = draft.Type == "psd-end" ? (JToken)new JArray(draft.OffsetX, draft.OffsetY) :
+                    new JObject { ["x"] = draft.OffsetX, ["y"] = draft.OffsetY };
             }
             record["cfg"] = cfg;
             return record;
@@ -181,7 +182,7 @@ namespace Metro.Persistence {
         internal static void ApplyMove(JObject record, StationEditDraft draft) {
             record["x"] = draft.X;
             record["y"] = draft.Y;
-            record["z"] = draft.Z;
+            record["z"] = draft.ExactZ.HasValue && draft.ExactZ.Value != draft.Z ? new JValue(draft.ExactZ.Value) : new JValue(draft.Z);
             record["rot"] = StationFootprints.NormRot(draft.Rotation);
             if (draft.From.HasValue) record["from"] = Point(draft.From.Value);
             if (draft.To.HasValue) record["to"] = Point(draft.To.Value);

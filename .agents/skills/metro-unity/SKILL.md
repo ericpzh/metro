@@ -125,6 +125,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   and highlights hovered walls/blocks directly (`ShowCellHover`) rather than a
   flat tile on the adjacent air cell. See
   [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md).
+- **Equipment placement parity:** `StationModulePlacement` handles authored
+  traffic lights, virtual exits and all four wall-doorway widths. Wall hits use
+  the clicked backing side and course. Preserve fractional authored wall heights
+  through the ghost key, `ModuleFacts.ExactZ` and save edits. Escalator placement
+  checks every lower landing tile, including side lanes. PSD cover placement
+  resolves one preview and commit batch from the picked full-height support,
+  skips covered tiles, and commits a whole screen run in one undo frame.
+  `StationRoofTool` owns stair-block clicks and held drags. It converts the UI
+  heading with `NormRot(1 - rotation)` and lays the drag across the treads.
+  Verify with `StationDecorTests`, `StationWallAimTests`,
+  `StationPsdEndSnapTests` and `StationRoofTests`, then check the rebuilt
+  portable player on the affected gestures.
 - **Model detail, storey camera invariance, non-active storey Mesh LODs & desktop batching:**
   Changing the active storey (`StationCameraController.SetActiveLevel`, `view.set { key: "level" }`,
   `Q`/`E`, level rail, or `levelBase` shifts) only updates what is displayed (visibility,

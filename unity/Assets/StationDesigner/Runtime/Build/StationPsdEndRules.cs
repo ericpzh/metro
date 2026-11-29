@@ -118,10 +118,6 @@ namespace Metro.Build {
         /// screen run under the click, an existing cover, or a full end door. It stacks one
         /// course above its support and copies the support's side and span, so the cover
         /// finishes the column the end door left.
-        ///
-        /// The end-door-to-cover branch (`fromEnd`) needs that door's trimmed local span; it is
-        /// not ported yet, so a cover clicked where only a full end door stands is left
-        /// unsnapped rather than guessed at.
         /// </summary>
         public static bool TrySnapCover(StationIndex index, StationEditDraft draft, string preferredId) {
             if (index == null || draft == null) return false;
@@ -169,6 +165,51 @@ namespace Metro.Build {
                 StackOnScreen(draft, screen);
                 return true;
             }
+            return false;
+        }
+
+        public static bool HasCoverSupport(StationIndex index, StationModuleRecord cover) =>
+            index.TryGetModule(cover.Config.Text("support"), out var support) &&
+            CoverSharesSupport(cover, support) &&
+            (support.Type != "platform-edge" || ScreenHeight(index, support) == "full");
+
+        public static bool CoverSharesSupport(StationModuleRecord cover, StationModuleRecord support) {
+            if (cover.Type != "psd-end" || cover.Config.Text("variant") != "cover" ||
+                cover.Config.Text("support") != support.Id || cover.Rotation != support.Rotation) return false;
+            if (support.Type == "platform-edge")
+                return cover.Z == support.Z + 1 + (int)Math.Round(StationFootprints.PsdFullHeight) && Covers(support, cover.X, cover.Y);
+            if (support.Type != "psd-end" || cover.X != support.X || cover.Y != support.Y) return false;
+            return support.Config.Text("variant") == "cover" ? cover.Z == support.Z + 1 :
+                support.Config.Text("psd") == "full" && cover.Z == support.Z + 1 + (int)Math.Round(StationFootprints.PsdFullHeight);
+        }
+
+        public static List<StationPlacementPlan> ResolveCoverPlacement(StationIndex index, StationPlacementRequest request) {
+            var plans = new List<StationPlacementPlan>();
+            if (!index.TryGetModule(request.TargetModuleId, out var support) || support.Type != "platform-edge") {
+                var plan = StationModulePlacement.Resolve(index, request);
+                if (plan.Candidate != null && AlreadyCovered(index, plan.Candidate)) return plans;
+                plans.Add(plan);
+                return plans;
+            }
+            foreach (var cell in StationFootprints.Footprint(support)) {
+                int x = (int)cell.X, y = (int)cell.Y;
+                var tile = new StationPlacementRequest {
+                    ToolType = request.ToolType, Rotation = request.Rotation, TargetModuleId = support.Id,
+                    Hit = StationPlacementHit.FromCellFace(x, y, support.Z, 0, 0, 1, true,
+                        new StationPoint(x + 0.5, y + 0.5, support.Z + 1))
+                };
+                var plan = StationModulePlacement.Resolve(index, tile);
+                if (plan.Candidate == null || !AlreadyCovered(index, plan.Candidate)) plans.Add(plan);
+            }
+            return plans;
+        }
+
+        static bool AlreadyCovered(StationIndex index, StationEditDraft draft) {
+            string support = draft.Text("support");
+            if (string.IsNullOrEmpty(support)) return false;
+            foreach (var placed in index.ModulesOfType("psd-end"))
+                if (placed.X == draft.X && placed.Y == draft.Y && placed.Z == draft.Z &&
+                    placed.Config.Text("variant") == "cover" && placed.Config.Text("support") == support) return true;
             return false;
         }
 

@@ -447,7 +447,7 @@ namespace Metro.App {
               .Append(plan.Reason ?? "").Append('|')
               .Append(c.Id ?? "").Append('|')
               .Append(c.Type ?? "").Append('|')
-              .Append(c.X).Append(',').Append(c.Y).Append(',').Append(c.Z).Append('|')
+              .Append(c.X).Append(',').Append(c.Y).Append(',').Append((c.ExactZ ?? c.Z).ToString("R", inv)).Append('|')
               .Append(c.Width).Append('x').Append(c.Depth).Append('x').Append(c.Height).Append('|')
               .Append(c.PanelHeight.ToString("R", inv)).Append('|')
               .Append(c.OffsetX.ToString("R", inv)).Append(',').Append(c.OffsetY.ToString("R", inv)).Append('|')

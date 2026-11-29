@@ -18,6 +18,32 @@ namespace Metro.Build {
             return !StationFootprints.GlassStandsOnFloor(config ?? ModuleConfig.Empty);
         }
 
+        public static bool IsSide(StationPlacementHit hit) =>
+            hit.X != hit.PlaceX || hit.Y != hit.PlaceY;
+
+        public static int FaceRotation(StationPlacementHit hit, int fallback) {
+            if (!IsSide(hit)) return fallback;
+            int dx = hit.X - hit.PlaceX, dy = hit.Y - hit.PlaceY;
+            for (int rot = 0; rot < 4; rot++) {
+                StationFootprints.WallSide(rot, out var x, out var y);
+                if (x == dx && y == dy) return rot;
+            }
+            return fallback;
+        }
+
+        public static void AlignDecor(StationEditDraft draft, StationPlacementHit hit) {
+            if (!IsSide(hit)) return;
+            var record = StationModulePlacement.ToRecord(draft);
+            if (record.Type == "exit" || record.Type == "urinal" || !StationFootprints.IsWallMounted(record) ||
+                !StationFootprints.TryClearance(record, out var box, out _)) return;
+            double height = box.Z1 - box.Z0;
+            double inset = record.Type == "sign" && height < 1 ? (1 - height) / 2 : 0;
+            double z = record.ExactZ + hit.Z + inset - box.Z0;
+            if (record.Type == "calligraphy") z = Math.Floor(z + 0.5);
+            draft.ExactZ = z;
+            draft.Z = (int)Math.Truncate(z);
+        }
+
         /// <summary>
         /// `wallMountStandCell`: the anchor of a wall piece for one hit. <paramref name="followCourse"/>
         /// pins a glass panel to the course it was aimed at; every other wall piece stands on the

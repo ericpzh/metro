@@ -18,6 +18,7 @@ namespace Metro.Build {
         public int X;
         public int Y;
         public int Z;
+        public double? ExactZ;
         public int Rotation;
         public int Width = 1;
         public int Depth = 1;
@@ -55,7 +56,7 @@ namespace Metro.Build {
 
         public StationEditDraft Clone() {
             var copy = new StationEditDraft {
-                Id = Id, Type = Type, X = X, Y = Y, Z = Z, Rotation = Rotation,
+                Id = Id, Type = Type, X = X, Y = Y, Z = Z, ExactZ = ExactZ, Rotation = Rotation,
                 Width = Width, Depth = Depth, Height = Height, CeilingAnchored = CeilingAnchored,
                 From = From, To = To, PanelHeight = PanelHeight, OffsetX = OffsetX, OffsetY = OffsetY,
                 SourceId = SourceId,
@@ -506,10 +507,9 @@ namespace Metro.Build {
             } else if (id == "court" || id == "court-pickleball" || id == "court-badminton" || id == "court-divider") {
                 parsed.Type = "court";
                 parsed.Variant = id == "court-divider" ? "divider" : id == "court-badminton" ? "badminton" : "pickleball";
-            } else if (TryParseExit(id, out _, out _)) {
-                // A head-house is a creatable family; its palette id carries the cover and bay
-                // count, read again in `TryCreate`. Doorway/virtual exits are wall/surface
-                // mounts of their own and stay unsupported here.
+            } else if (TryParseExit(id, out _, out _) || id == "exit-virtual" ||
+                       (id.StartsWith("exit-doorway-", StringComparison.Ordinal) &&
+                        id.Length == 14 && id[13] >= '1' && id[13] <= '4')) {
                 parsed.Type = "exit";
                 parsed.Variant = id;
             } else if (id == "stair" || id == "stair-straight" ||
@@ -559,7 +559,7 @@ namespace Metro.Build {
                 parsed.Variant = id == "busstop-long" ? "long" : "short";
                 parsed.Width = id == "busstop-long" ? 8 : 4;
                 parsed.Centred = true;
-            } else if (id == "ac-unit" || id == "electrical-cabinet" || id == "rail-signal") {
+            } else if (id == "ac-unit" || id == "electrical-cabinet" || id == "rail-signal" || id == "traffic-light") {
                 parsed.Type = id;
             } else if (id == "shelf" || id.StartsWith("shelf-", StringComparison.Ordinal)) {
                 // A store shelf: the palette id names the variant, and the variant decides how
@@ -732,6 +732,8 @@ namespace Metro.Build {
                 cell = baySnap.Value.Base;
                 rotation = baySnap.Value.Rotation;
             }
+            if (IsWallPalette(request.ToolType))
+                rotation = StationWallAim.FaceRotation(request.Hit, rotation);
             var candidate = new StationEditDraft {
                 Id = string.IsNullOrEmpty(request.Id) ? family.Type + "-edit" : request.Id,
                 Type = family.Type,
@@ -741,9 +743,15 @@ namespace Metro.Build {
                 Rotation = rotation,
             };
             if (family.Type == "exit") {
-                if (!TryParseExit(family.Variant.Length == 0 ? request.ToolType : family.Variant, out var bays, out var covered)) {
-                    reason = "unsupported-family";
-                    return false;
+                var variant = family.Variant;
+                bool doorway = variant.StartsWith("exit-doorway-", StringComparison.Ordinal);
+                bool virtualExit = variant == "exit-virtual";
+                TryParseExit(variant, out var bays, out var covered);
+                if (doorway || virtualExit) {
+                    bays = virtualExit ? 1 : variant[13] - '0';
+                    candidate.Set("style", doorway ? "doorway" : "virtual");
+                    if (doorway && StationWallAim.IsSide(request.Hit))
+                        candidate.Set(request.Hit.Z, "mountZ");
                 }
                 // `createModule`'s exit payload; the name is the station's next free letter,
                 // filled by the resolver because only it holds the document.
@@ -1022,6 +1030,7 @@ namespace Metro.Build {
                     // Every remaining migrated type has an empty authored cfg.
                     break;
             }
+            StationWallAim.AlignDecor(candidate, request.Hit);
             // The 站台门 end panel seats itself on the nearest screen endpoint (or on the
             // glass plane a neighbouring panel holds) before the verdict runs; its cover stacks
             // on the full-height support under the click. Multi-cell drags opt out of corner
@@ -1091,7 +1100,7 @@ namespace Metro.Build {
             "gate", "tvm", "vending", "bench", "cubicle", "sink", "urinal",
             "bin", "extinguisher", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
             "tactile", "floor-mark", "court", "stair", "roof",
-            "ac-unit", "electrical-cabinet", "rail-signal",
+            "ac-unit", "electrical-cabinet", "rail-signal", "traffic-light",
             "shelf", "checkout",
             // A 支柱 is a free-standing shaft: its envelope must not share a block (plan 28 §3).
             "pillar",
@@ -1139,9 +1148,9 @@ namespace Metro.Build {
                 // landing (`snapExitToRamp`). The source falls back to the unsnapped candidate
                 // when the pick is not a supported ramp, so a missing/failed snap is not a
                 // refusal here.
-                if (candidate.Type == "exit") {
+                if (candidate.Type == "exit" && candidate.Text("style") != "doorway") {
                     candidate.Set("name", StationModuleFamilies.NextExitLetter(index));
-                    if (!string.IsNullOrEmpty(request.TargetModuleId) &&
+                    if (candidate.Text("style") != "virtual" && !string.IsNullOrEmpty(request.TargetModuleId) &&
                         index.TryGetModule(request.TargetModuleId, out var ramp) &&
                         StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _)) {
                         candidate.X = (int)Math.Round(exitSnap.X);
@@ -1284,6 +1293,8 @@ namespace Metro.Build {
             int rot = slimPillar
                 ? ((request.Rotation % 9) + 9) % 9
                 : StationFootprints.NormRot(request.Rotation);
+            if (StationFootprints.IsWallMounted(source))
+                rot = StationWallAim.FaceRotation(request.Hit, rot);
             var draft = DraftOf(source);
             if (source.Type == "light" && source.Config.Text("variant") == "rectangular" && request.LightPosition.HasValue)
                 draft.Set(request.LightPosition.Value, "position");
@@ -1330,12 +1341,15 @@ namespace Metro.Build {
             }
             // A ground 出入口 keeps the offset of the course it was mounted on.
             if (source.Type == "exit" && source.Config.Text("style") == "doorway" && source.Config.Has("mountZ")) {
-                draft.Set("mountZ", FormatNumber(z + (source.Config.Number("mountZ", source.Z) - source.Z)));
+                draft.Set("mountZ", FormatNumber(StationWallAim.IsSide(request.Hit) ? request.Hit.Z :
+                    z + (source.Config.Number("mountZ", source.Z) - source.Z)));
             }
             draft.X = x;
             draft.Y = y;
             draft.Z = z;
             draft.Rotation = rot;
+            draft.ExactZ = source.ExactZ == source.Z ? (double?)null : z + source.ExactZ - source.Z;
+            StationWallAim.AlignDecor(draft, request.Hit);
             return draft;
         }
 
@@ -1346,7 +1360,7 @@ namespace Metro.Build {
                 Rotation = record.Rotation, Width = record.Width, Depth = record.Depth, Height = record.Height,
                 CeilingAnchored = record.CeilingAnchored, From = record.From, To = record.To,
                 PanelHeight = record.PanelHeight, OffsetX = record.OffsetX, OffsetY = record.OffsetY,
-                SourceId = record.Id,
+                SourceId = record.Id, ExactZ = record.ExactZ == record.Z ? (double?)null : record.ExactZ,
             };
             var config = record.Config;
             foreach (var key in config.Keys) {
@@ -1365,6 +1379,7 @@ namespace Metro.Build {
                 Rotation = draft.Rotation, Width = draft.Width, Depth = draft.Depth,
                 CeilingAnchored = draft.CeilingAnchored,
                 Config = new ModuleConfig(draft.Config),
+                ExactZ = draft.ExactZ ?? draft.Z,
             };
             if (draft.From.HasValue) facts.From = new ModuleFacts.Point {
                 X = (int)Math.Round(draft.From.Value.X), Y = (int)Math.Round(draft.From.Value.Y),
@@ -1438,10 +1453,12 @@ namespace Metro.Build {
             // `equipmentReason`, so a refused placement still names what it would have hit.
             CollectColliders(index, record, box, colliders, unverified);
             if (wall) {
-                if (!WallSupport(index, record)) return "wall";
+                if (!WallSupport(index, record, draft.ExactZ.HasValue ? box : (StationBox?)null)) return "wall";
                 return colliders.Count > 0 ? "occupied" : "";
             }
-            if (!hung && draft.Type != "escalator" && draft.Type != "roof") {
+            bool cover = draft.Type == "psd-end" && draft.Text("variant") == "cover";
+            if (cover && !StationPsdEndRules.HasCoverSupport(index, record)) return "floor";
+            if (!cover && !hung && draft.Type != "escalator" && draft.Type != "roof") {
                 bool floorOk;
                 try { floorOk = StationFootprints.ModuleFloorOk(record, index); }
                 catch (NotSupportedException) { return "unsupported-family"; }
@@ -1461,6 +1478,13 @@ namespace Metro.Build {
                 }
             }
             if (colliders.Count > 0) return "occupied";
+            if (draft.Type == "escalator" && record.From.HasValue && record.To.HasValue) {
+                double lower = Math.Min(record.From.Value.Z, record.To.Value.Z);
+                foreach (var landing in StationRampRules.EscalatorLandings(record)) {
+                    if (landing.Z == lower && !StationFootprints.IsSolidAt(index, landing.X, landing.Y, landing.Z) &&
+                        !StationFootprints.IsExitFloorAt(index, landing.X, landing.Y, landing.Z)) return "escalator-bases";
+                }
+            }
             if (hung && !CeilingSupport(index, record, draft)) return "ceiling";
             return "";
         }
@@ -1563,6 +1587,10 @@ namespace Metro.Build {
                 // A 门 fitted into a curtain shares its tile and plane by design, an edge-decor
                 // piece backed against a curtain steps clear of it, and two floor-standing
                 // curtains that cross on one tile are one joined corner rather than a collision.
+                if (StationPsdEndRules.CoverSharesSupport(candidate, placed) ||
+                    StationPsdEndRules.CoverSharesSupport(placed, candidate) ||
+                    (candidate.Type == "psd-end" && placed.Type == "psd-end" &&
+                     candidate.Config.Text("variant") == "cover" && placed.Config.Text("variant") == "cover")) continue;
                 if (GlassDoorShare(candidate, placed)) continue;
                 if (EdgeDecorGlassShare(candidate, placed)) continue;
                 if (string.Equals(candidate.Type, "glass", StringComparison.Ordinal) &&
@@ -1704,7 +1732,7 @@ namespace Metro.Build {
         /// must have solid backing on the wall side, with half-walls and compound cuts required to
         /// keep the full half facing the panel.
         /// </summary>
-        static bool WallSupport(StationIndex index, StationModuleRecord record) {
+        static bool WallSupport(StationIndex index, StationModuleRecord record, StationBox? alignedBox) {
             if (!StationFootprints.IsWallMounted(record)) return true;
             StationFootprints.WallSide(record.Rotation, out var dx, out var dy);
             var needed = StepSide(-dx, -dy);
@@ -1717,6 +1745,9 @@ namespace Metro.Build {
             bool doorway = string.Equals(record.Type, "exit", StringComparison.Ordinal) &&
                 string.Equals(record.Config.Text("style"), "doorway", StringComparison.Ordinal);
             int groundZ = (int)Math.Round(StationFootprints.GroundZ);
+            if (alignedBox.HasValue)
+                courses = StationFootprints.Courses(alignedBox.Value.Z0 - record.Z - 1,
+                    alignedBox.Value.Z1 - alignedBox.Value.Z0);
             foreach (var course in courses) {
                 int nz = doorway && record.Config.Has("mountZ")
                     ? (int)Math.Round(record.Config.Number("mountZ", record.Z + 1 + course))

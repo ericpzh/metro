@@ -815,7 +815,7 @@ namespace Metro.Build {
             unsupported = "";
             box = default;
             if (m == null) { unsupported = "no module"; return false; }
-            double z0 = m.Z + 1;
+            double z0 = m.ExactZ + 1;
             if (m.Type == "road") {
                 box = new StationBox(m.X, m.Y, m.Z + 1.01, m.X + m.Width, m.Y + m.Depth, m.Z + 1.07);
                 return true;
@@ -968,7 +968,7 @@ namespace Metro.Build {
                 case "billboard": {
                     var spec = BillboardSpec(m);
                     var cells = Run(m);
-                    double pz = m.Z + 1 + spec.PanelZ;
+                    double pz = z0 + spec.PanelZ;
                     double half = spec.PanelH / 2 + (spec.TotalHeight > 0 ? 0.12 : 0.14);
                     box = WallPanelBox(m, cells, pz - half, pz + half);
                     return true;
@@ -1218,7 +1218,7 @@ namespace Metro.Build {
         /// with a 0.1 m frame depth). Either way the air beside it stays the room's.
         /// </summary>
         static StationBox GlassEnvelope(StationModuleRecord m, double height) {
-            double z0 = m.Z + 1;
+            double z0 = m.ExactZ + 1;
             if (!GlassStandsOnFloor(m.Config)) return WallPanelBox(m, Run(m), z0, z0 + height);
             const double edgeIn = GlassFrameDepth * .5 - .5;
             const double halfDepth = GlassFrameDepth * .5;

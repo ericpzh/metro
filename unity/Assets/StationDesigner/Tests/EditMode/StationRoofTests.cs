@@ -55,6 +55,37 @@ namespace Metro.EditModeTests {
             return null;
         }
 
+        [TestCase(0, 1, 7, 4)]
+        [TestCase(1, 0, 4, 7)]
+        public void StairBlockDragUsesTheArmedHeadingAndHeight(int armedRotation, int savedRotation, int x, int y) {
+            StationToolSelection.TrySelect("module", out _, out _);
+            StationToolSelection.ApplySettings(new Newtonsoft.Json.Linq.JObject {
+                ["moduleType"] = "stair-block", ["rotation"] = armedRotation, ["stairBlockHeight"] = 0.5,
+            });
+            var press = StationPointerEvent.Synthetic(20, 20, 800, 600, timeMs: 100);
+            var release = StationPointerEvent.Synthetic(90, 90, 800, 600, timeMs: 400);
+            var start = StationCellFixture.Hit(4, 4, 0, true);
+            var end = StationCellFixture.Hit(7, 7, 0, true);
+            Assert.IsTrue(StationRoofTool.Begin(host, start, press, default, 0, out var reason), reason);
+            StationRoofTool.AimAt(host, end, default, release);
+            Assert.AreEqual(4, StationRoofTool.Accepted.Count);
+            Assert.IsTrue(StationRoofTool.Finish(host, end, release, default, out var code, out reason), code ?? reason);
+            int count = 0;
+            foreach (var block in host.Index.ModulesOfType("stair")) {
+                if (!block.Config.Bool("block")) continue;
+                count++;
+                Assert.AreEqual(savedRotation, block.Rotation);
+                Assert.AreEqual(0.5, block.Config.Number("blockHeight"));
+            }
+            Assert.AreEqual(4, count);
+            bool hasProjectedEnd = false;
+            foreach (var block in host.Index.ModulesOfType("stair"))
+                if (block.X == x && block.Y == y) hasProjectedEnd = true;
+            Assert.IsTrue(hasProjectedEnd);
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            Assert.AreEqual(0, host.Index.ModulesOfType("stair").Count);
+        }
+
         [Test]
         public void ARoofTileHangsOneTrussBaseAboveItsCell() {
             var plan = StationModulePlacement.Resolve(host.Index, Request(4, 4, 0));
@@ -147,7 +178,7 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
-        public void APsdEndPanelCarriesItsHalfHeightAndTheCoverItsFullOne() {
+        public void AnUnsupportedPsdCoverIsRefusedEvenAboveSolidFloor() {
             var panel = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
                 ToolType = "psd-end", Rotation = 0,
                 Hit = StationCellFixture.Hit(4, 4, 0, true).Cell,
@@ -159,7 +190,7 @@ namespace Metro.EditModeTests {
                 ToolType = "psd-end-cover", Rotation = 0,
                 Hit = StationCellFixture.Hit(4, 4, 0, true).Cell,
             });
-            Assert.IsTrue(cover.Ok, cover.Reason);
+            Assert.AreEqual("floor", cover.Reason);
             Assert.AreEqual("full", cover.Candidate.Text("psd"));
             Assert.AreEqual("cover", cover.Candidate.Text("variant"));
         }

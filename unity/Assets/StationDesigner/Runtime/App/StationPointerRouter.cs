@@ -1735,6 +1735,12 @@ namespace Metro.App {
 
         static void Hover(StationGameHost host, StationEditHost editHost, StationWorldView world, Ray ray,
             in StationPickContext pickContext, StationSceneHit hit) {
+            if (StationToolSelection.Setting("moduleType") == "psd-end-cover") {
+                var request = RequestFor(world, ray, pickContext, hit, null, 0);
+                var covers = StationPsdEndRules.ResolveCoverPlacement(host.Index, request);
+                ShowCoverPlacement(host, editHost, covers);
+                return;
+            }
             var plan = ResolvePlacement(host, world, ray, pickContext, hit);
             StationEditSession.Plan = plan;
             editHost.EnsureBound(host);
@@ -1744,10 +1750,43 @@ namespace Metro.App {
                 : null;
         }
 
+        static void ShowCoverPlacement(StationGameHost host, StationEditHost editHost,
+            List<StationPlacementPlan> covers) {
+            var accepted = covers.FindAll(plan => plan.Ok);
+            var refused = covers.FindAll(plan => !plan.Ok);
+            StationEditSession.Plan = refused.Count > 0 ? refused[0] : accepted.Count > 0 ? accepted[0] : null;
+            editHost.EnsureBound(host);
+            editHost.Preview?.ShowModules(refused.Count == 0 ? accepted : Array.Empty<StationPlacementPlan>(),
+                refused.Count == 0 ? null : covers);
+            StationEditSession.Ghost = editHost.Preview?.Summary("module");
+        }
+
         static void Place(StationGameHost host, StationEditHost editHost, StationWorldView world, Ray ray,
             in StationPickContext pickContext, StationSceneHit hit, JObject reply,
             out string code, out string reason) {
             code = null; reason = null;
+            if (StationToolSelection.Setting("moduleType") == "psd-end-cover") {
+                var request = RequestFor(world, ray, pickContext, hit, null, 0);
+                var covers = StationPsdEndRules.ResolveCoverPlacement(host.Index, request);
+                ShowCoverPlacement(host, editHost, covers);
+                var refused = covers.Find(plan => !plan.Ok);
+                if (refused != null) { reason = refused.Reason; return; }
+                if (covers.Count == 0) return;
+                var patch = new StationCellPatch();
+                int suffix = host.Index.Document.ModuleCount + 1;
+                foreach (var cover in covers) {
+                    string id;
+                    do { id = "psd-end-" + suffix++; } while (host.Index.GetModule(id) != null);
+                    cover.Candidate.Id = id;
+                    patch.AddModule(cover.Candidate);
+                }
+                if (!StationEditSession.TryApplyCells(host, patch, "place PSD covers", null, out _, out code)) {
+                    reason = code;
+                    return;
+                }
+                AfterCommit(host, editHost, "");
+                return;
+            }
             var plan = ResolvePlacement(host, world, ray, pickContext, hit);
             if (plan.Candidate == null) {
                 StationEditSession.Plan = plan;

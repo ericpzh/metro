@@ -107,6 +107,30 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void AWallBillboardFacesTheBackingAndSavesItsExactElevation() {
+            var request = WallHit("billboard-wide", 2, 2, 2, 2, 3);
+            request.Rotation = 2;
+            var plan = StationModulePlacement.Resolve(index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual(0, plan.Candidate.Rotation);
+            Assert.AreEqual(-0.22, (double)StationModuleEdits.ToSaveRecord(plan.Candidate)["z"], 0.00001);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void AWallExitKeepsItsBayCountAndBackingCourse(int bays) {
+            var request = WallHit("exit-doorway-" + bays, 2, 2, 2, 2, 3);
+            request.Rotation = 2;
+            var plan = StationModulePlacement.Resolve(index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual(0, plan.Candidate.Rotation);
+            Assert.AreEqual(bays, plan.Candidate.Number("bays"));
+            Assert.AreEqual(2, plan.Candidate.Number("mountZ"));
+        }
+
+        [Test]
         public void AStandingLineMapTotemStandsOnTheFloor() {
             var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
                 ToolType = "linemap-stand",

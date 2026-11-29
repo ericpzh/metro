@@ -60,6 +60,27 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(4, (int)json["measure"]["width"], "width in metres");
         }
 
+        [TestCase("traffic-light", "traffic-light")]
+        [TestCase("exit-virtual", "exit")]
+        public void SurfacePalettePlacesPreviouslyUnsupportedPieces(string palette, string type) {
+            var plan = StationModulePlacement.Resolve(host.Index, Request(palette, 4, 4, 0));
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual(type, plan.Candidate.Type);
+            if (type == "exit") {
+                Assert.AreEqual("virtual", plan.Candidate.Text("style"));
+                Assert.AreEqual(1, plan.Candidate.Number("bays"));
+            }
+        }
+
+        [Test]
+        public void AnEscalatorCannotStartFromAnUnsupportedBasementPlane() {
+            var request = Request("escalator", 4, 4, -100);
+            request.EscalatorWidth = 3;
+            request.EscalatorDown = true;
+            var plan = StationModulePlacement.Resolve(host.Index, request);
+            Assert.AreEqual("escalator-bases", plan.Reason);
+        }
+
         [Test]
         public void AStreetTreePlacesOnTheSurface() {
             var plan = StationModulePlacement.Resolve(host.Index, Request("tree", 4, 4, 0));
