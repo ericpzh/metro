@@ -1076,5 +1076,214 @@ namespace Metro.EditModeTests {
             }
             Assert.IsTrue(walkGraph.TryNode(3, 0, -5, out _), "floor immediately outside booth must stay walkable");
         }
+
+        [Test]
+        public void GroundPlaneExtensionMatchesWebAcrossModulesTracksPaintedGroundAndLocalDeltas() {
+            static bool HasGroundTopFace(IEnumerable<StationCellMeshGroup> groups, int x, int y) {
+                var target = new StationCellKey(x, y, StationPaintSnapshot.GroundZ);
+                foreach (var g in groups) {
+                    if (g.Role != StationSurfaceRole.Ground || g.LocalFaces == null) continue;
+                    for (int i = 0; i < g.LocalFaces.Length; i++) {
+                        var f = g.LocalFaces[i];
+                        if (f.CellKey.Equals(target) && f.Face == StationFace.Top) return true;
+                    }
+                }
+                return false;
+            }
+
+            // 1. Extended grade + rotated underground tracks extend ground window +16 m beyond track tips,
+            // matching Web `sim/ground.ts:groundWindow(cells, modules, 16)`.
+            var baseCells = new JArray();
+            for (int x = 0; x <= 5; x++)
+                for (int y = 0; y <= 4; y++)
+                    baseCells.Add(CellJson(x, y, 0));
+            var trackMods = new JArray {
+                new JObject { ["id"] = "trk-east", ["type"] = "track", ["x"] = 6, ["y"] = 1, ["z"] = 0, ["rot"] = 0, ["w"] = 40, ["d"] = 4, ["cfg"] = new JObject { ["line"] = "1", ["bridge"] = true } },
+                new JObject { ["id"] = "trk-north", ["type"] = "track", ["x"] = 0, ["y"] = 5, ["z"] = -5, ["rot"] = 1, ["w"] = 20, ["d"] = 4, ["cfg"] = new JObject { ["line"] = "1", ["tunnel"] = true } },
+            };
+            var lines = new JArray {
+                new JObject { ["id"] = "1", ["name"] = "1号线", ["colour"] = "#f3d03e", ["stock"] = "A", ["cars"] = 6 },
+            };
+            var trackRead = ReadSave(BaseSave(baseCells, trackMods, lines));
+
+            // Content: cells [0,5]x[0,4], trk-east [6,45]x[1,4], trk-north [-3,0]x[5,24] -> [-3,45]x[0,24].
+            // Padded +/-16: [-19, 61] x [-16, 40].
+            trackRead.Index.GetPaddedGroundWindow(16, out int ix0, out int iy0, out int ix1, out int iy1);
+            StationIndex.ComputePaddedGroundWindow(trackRead.Document, 16, out int dx0, out int dy0, out int dx1, out int dy1);
+            Assert.AreEqual((-19, 61, -16, 40), (ix0, ix1, iy0, iy1), "StationIndex O(1) padded ground window");
+            Assert.AreEqual((ix0, ix1, iy0, iy1), (dx0, dx1, dy0, dy1), "Document scan matches StationIndex");
+
+            var input = StationCellRenderer.BuildInput(trackRead.Document, null, null, null);
+            Assert.IsTrue(input.HasGroundWindow, "BuildInput must populate explicit padded ground window");
+            Assert.AreEqual((-19, 61, -16, 40), (input.GroundX0, input.GroundX1, input.GroundY0, input.GroundY1));
+
+            var meshed = StationCellMesher.Mesh(input);
+            Assert.IsTrue(HasGroundTopFace(meshed.Groups, 61, 2), "ground slab reaches +16 m past extended track tip");
+            Assert.IsFalse(HasGroundTopFace(meshed.Groups, 62, 2), "ground slab stops at +16 m past extended track tip");
+            Assert.IsTrue(HasGroundTopFace(meshed.Groups, 40, 0), "ground slab flanks extended grade track south edge");
+            Assert.IsTrue(HasGroundTopFace(meshed.Groups, 40, 5), "ground slab flanks extended grade track north edge");
+            Assert.IsFalse(HasGroundTopFace(meshed.Groups, 40, 2), "extended grade track cuts trench through ground slab");
+            Assert.IsTrue(HasGroundTopFace(meshed.Groups, -19, 40), "ground slab reaches +16 m past rotated underground track");
+            Assert.IsFalse(HasGroundTopFace(meshed.Groups, -19, 41), "ground slab stops at +16 m past rotated underground track");
+
+            var snapDoc = StationPaintSnapshot.FromDocument(trackRead.Document, input.GroundHoles);
+            var snapIdx = StationPaintSnapshot.FromIndex(trackRead.Index, input.GroundHoles);
+            Assert.AreEqual((-19, 61, -16, 40), (snapDoc.GroundX0, snapDoc.GroundX1, snapDoc.GroundY0, snapDoc.GroundY1));
+            Assert.AreEqual((-19, 61, -16, 40), (snapIdx.GroundX0, snapIdx.GroundX1, snapIdx.GroundY0, snapIdx.GroundY1));
+            Assert.IsTrue(snapIdx.IsGroundSurface(new StationCellKey(61, 2, 0)));
+            Assert.IsFalse(snapIdx.IsGroundSurface(new StationCellKey(62, 2, 0)));
+
+            var simDoc = StationSessionProjection.Document(trackRead.Document, trackRead.Index);
+            var walkFull = StationWalkGraphBuilder.Build(simDoc, new StationWalkGraphOptions { IncludeGround = true });
+            var walkWs = StationWalkGraphBuilder.BuildWorkspace(simDoc, new StationWalkGraphOptions { IncludeGround = true });
+            Assert.AreEqual(walkFull.NodeCount, walkWs.Graph.NodeCount, "WalkGraphWorkspace matches WalkGraphBuilder node count");
+            Assert.IsTrue(walkFull.TryNode(61, 2, 0, out _), "walk graph extends +16 m past extended track");
+            Assert.IsFalse(walkFull.TryNode(62, 2, 0, out _), "walk graph stops at +16 m past extended track");
+            Assert.IsTrue(walkWs.Graph.TryNode(-19, 40, 0, out _), "workspace walk graph extends past rotated track");
+            Assert.IsFalse(walkWs.Graph.TryNode(-19, 41, 0, out _), "workspace walk graph stops past rotated track");
+
+            // 2. Painted-ground cells union into the window WITHOUT adding +16 m margin.
+            var paintedCells = new JArray(baseCells) {
+                CellJson(80, 0, 0, tags: new[] { "painted-ground" }, finish: new JObject { ["top"] = "floor.granite" }),
+            };
+            var paintedRead = ReadSave(BaseSave(paintedCells, trackMods, lines));
+            paintedRead.Index.GetPaddedGroundWindow(16, out int px0, out int py0, out int px1, out int py1);
+            Assert.AreEqual((-19, 80, -16, 40), (px0, px1, py0, py1), "painted-ground cell must not receive +16 m margin");
+
+            var paintedInput = StationCellRenderer.BuildInput(paintedRead.Document, null, null, null);
+            Assert.AreEqual((-19, 80, -16, 40), (paintedInput.GroundX0, paintedInput.GroundX1, paintedInput.GroundY0, paintedInput.GroundY1));
+            var paintedMeshed = StationCellMesher.Mesh(paintedInput);
+            Assert.IsTrue(HasGroundTopFace(paintedMeshed.Groups, 80, 0), "painted-ground cell emits in Ground pass");
+            Assert.IsFalse(HasGroundTopFace(paintedMeshed.Groups, 81, 0), "painted-ground must not grow street past x=80");
+
+            // Standalone fallback (HasGroundWindow = false) also keeps painted-ground unpadded.
+            var fallbackInput = new StationCellMeshInput {
+                VirtualGround = true,
+                GroundZ = 0,
+                GroundMargin = 16,
+                BuildGround = true,
+                Cells = new List<StationMeshCell> {
+                    new StationMeshCell { X = 0, Y = 0, Z = 0, Solid = true, Shape = StationCellShape.Full },
+                    new StationMeshCell { X = 40, Y = 0, Z = 0, Solid = true, Shape = StationCellShape.Full, Flags = StationMeshCellFlags.PaintedGround },
+                },
+            };
+            var fallbackMesh = StationCellMesher.Mesh(fallbackInput);
+            Assert.IsTrue(HasGroundTopFace(fallbackMesh.Groups, 40, 0));
+            Assert.IsFalse(HasGroundTopFace(fallbackMesh.Groups, 41, 0), "mesher fallback must not pad painted-ground");
+            var fallbackWs = StationCellMeshWorkspace.Create(fallbackInput);
+            fallbackWs.GetGroundWindow(out bool fbHas, out int fbx0, out int fbx1, out int fby0, out int fby1);
+            Assert.IsTrue(fbHas);
+            Assert.AreEqual((-16, 40, -16, 16), (fbx0, fbx1, fby0, fby1), "workspace fallback must not pad painted-ground");
+
+            var paintedSimDoc = StationSessionProjection.Document(paintedRead.Document, paintedRead.Index);
+            var paintedWalkFull = StationWalkGraphBuilder.Build(paintedSimDoc, new StationWalkGraphOptions { IncludeGround = true });
+            var paintedWalkWs = StationWalkGraphBuilder.BuildWorkspace(paintedSimDoc, new StationWalkGraphOptions { IncludeGround = true });
+            Assert.AreEqual(paintedWalkFull.NodeCount, paintedWalkWs.Graph.NodeCount);
+            Assert.IsTrue(paintedWalkFull.TryNode(80, 0, 0, out _));
+            Assert.IsFalse(paintedWalkFull.TryNode(81, 0, 0, out _), "walk graph must not pad painted-ground");
+
+            // 3. Retained incremental deltas: adding/removing an extended track expands/shrinks both cell mesh
+            // workspace and walk graph workspace, supports rollback, and classifies perimeter decor as Structural.
+            var smallCells = new JArray();
+            for (int x = 0; x <= 4; x++)
+                for (int y = 0; y <= 4; y++)
+                    smallCells.Add(CellJson(x, y, 0));
+            var r0 = ReadSave(BaseSave(smallCells, new JArray(), lines));
+            var wsInput = StationCellRenderer.BuildInput(r0.Document, null, null, null);
+            var meshWs = StationCellMeshWorkspace.Create(wsInput, StationRampOpenings.PrepareOpenings(r0.Index));
+            var initChunks = meshWs.MeshAll();
+            meshWs.GetGroundWindow(out _, out int gx0, out int gx1, out int gy0, out int gy1);
+            Assert.AreEqual((-16, 20, -16, 20), (gx0, gx1, gy0, gy1));
+
+            var simWs0 = StationWalkGraphBuilder.BuildWorkspace(
+                StationSessionProjection.Document(r0.Document, r0.Index),
+                new StationWalkGraphOptions { IncludeGround = true });
+
+            var addTrackDraft = new StationEditDraft { Id = "trk-ext", Type = "track", X = 5, Y = 1, Z = 0, Rotation = 0, Width = 32, Depth = 4 };
+            addTrackDraft.Set("line", "1");
+            var r1 = StationLocalEdit.TryApplyModule(r0, StationModuleEditMode.Add, addTrackDraft, null, "ext-track", out var err1);
+            Assert.IsNotNull(r1, err1);
+
+            // Rollback check before committing the real delta.
+            var stagedRollback = meshWs.StageDocumentDelta(r1.Document, r1.Index, r1.LocalDelta, r0.Index);
+            meshWs.GetGroundWindow(out _, out int rx0, out int rx1, out int ry0, out int ry1);
+            Assert.AreEqual((-16, 52, -16, 20), (rx0, rx1, ry0, ry1));
+            stagedRollback.Rollback();
+            meshWs.GetGroundWindow(out _, out int afterRbX0, out int afterRbX1, out int afterRbY0, out int afterRbY1);
+            Assert.AreEqual((-16, 20, -16, 20), (afterRbX0, afterRbX1, afterRbY0, afterRbY1), "rollback must restore previous ground window");
+
+            var stagedAdd = meshWs.StageDocumentDelta(r1.Document, r1.Index, r1.LocalDelta, r0.Index);
+            foreach (var kv in stagedAdd.GroupsByChunk) initChunks[kv.Key] = kv.Value;
+            stagedAdd.Commit();
+            Assert.AreEqual((-16, 52, -16, 20), (stagedAdd.GroundX0, stagedAdd.GroundX1, stagedAdd.GroundY0, stagedAdd.GroundY1));
+            var allAfterAdd = initChunks.Values.SelectMany(list => list).ToList();
+            Assert.IsTrue(HasGroundTopFace(allAfterAdd, 52, 2), "incremental delta meshes expanded ground chunks");
+            Assert.IsFalse(HasGroundTopFace(allAfterAdd, 53, 2));
+            Assert.IsFalse(HasGroundTopFace(allAfterAdd, 30, 2), "incremental delta cuts grade track ground hole");
+            Assert.IsTrue(HasGroundTopFace(allAfterAdd, 30, 0), "incremental delta keeps ground beside grade track");
+
+            var simDeltaAdd = StationSessionProjection.Delta(r1.LocalDelta, r1.Document, r0.Index, r1.Index);
+            var simAddRes = StationWalkGraphBuilder.StageCellDelta(
+                simWs0, StationSessionProjection.Document(r1.Document, r1.Index), simDeltaAdd);
+            var simRefAdd = StationWalkGraphBuilder.Build(
+                StationSessionProjection.Document(r1.Document, r1.Index),
+                new StationWalkGraphOptions { IncludeGround = true });
+            Assert.AreEqual(simRefAdd.NodeCount, simAddRes.Graph.NodeCount, "incremental walk graph expansion matches full build");
+            Assert.IsTrue(simAddRes.Graph.TryNode(52, 2, 0, out _));
+            Assert.IsFalse(simAddRes.Graph.TryNode(53, 2, 0, out _));
+
+            // Distant sim-inert decor module grows groundWindow -> must classify as Structural;
+            // decor inside the extended track's groundWindow stays Cosmetic.
+            var innerBin = new StationEditDraft { Id = "bin-in", Type = "bin", X = 30, Y = 2, Z = 0, Rotation = 0 };
+            var rInner = StationLocalEdit.TryApplyModule(r1, StationModuleEditMode.Add, innerBin, null, "inner-bin", out var errIn);
+            Assert.IsNotNull(rInner, errIn);
+            Assert.AreEqual(StationDocumentEditKind.Cosmetic, StationEditClassifier.ClassifyLocal(r1, rInner));
+            Assert.AreEqual(StationDocumentEditKind.Cosmetic, StationEditClassifier.Classify(r1.Document, rInner.Document));
+
+            var farBin = new StationEditDraft { Id = "bin-far", Type = "bin", X = 40, Y = 2, Z = 0, Rotation = 0 };
+            var rFar = StationLocalEdit.TryApplyModule(r0, StationModuleEditMode.Add, farBin, null, "far-bin", out var errFar);
+            Assert.IsNotNull(rFar, errFar);
+            Assert.AreEqual(StationDocumentEditKind.Structural, StationEditClassifier.ClassifyLocal(r0, rFar));
+            Assert.AreEqual(StationDocumentEditKind.Structural, StationEditClassifier.Classify(r0.Document, rFar.Document));
+
+            // Remove extended track -> shrinks ground mesh and walk graph back cleanly.
+            var r2 = StationLocalEdit.TryApplyModule(r1, StationModuleEditMode.Remove, null, "trk-ext", "rm-track", out var err2);
+            Assert.IsNotNull(r2, err2);
+            var stagedRm = meshWs.StageDocumentDelta(r2.Document, r2.Index, r2.LocalDelta, r1.Index);
+            foreach (var kv in stagedRm.GroupsByChunk) initChunks[kv.Key] = kv.Value;
+            stagedRm.Commit();
+            Assert.AreEqual((-16, 20, -16, 20), (stagedRm.GroundX0, stagedRm.GroundX1, stagedRm.GroundY0, stagedRm.GroundY1));
+            var allAfterRm = initChunks.Values.SelectMany(list => list).ToList();
+            Assert.IsTrue(HasGroundTopFace(allAfterRm, 20, 2));
+            Assert.IsFalse(HasGroundTopFace(allAfterRm, 21, 2), "shrunk ground chunks past x=20 must retire");
+
+            var simDeltaRm = StationSessionProjection.Delta(r2.LocalDelta, r2.Document, r1.Index, r2.Index);
+            var simRmRes = StationWalkGraphBuilder.StageCellDelta(
+                simAddRes.Workspace, StationSessionProjection.Document(r2.Document, r2.Index), simDeltaRm);
+            var simRefRm = StationWalkGraphBuilder.Build(
+                StationSessionProjection.Document(r2.Document, r2.Index),
+                new StationWalkGraphOptions { IncludeGround = true });
+            Assert.AreEqual(simRefRm.NodeCount, simRmRes.Graph.NodeCount, "incremental walk graph shrink matches full build");
+            Assert.IsFalse(simRmRes.Graph.TryNode(21, 2, 0, out _));
+
+            // 4. Bundled shipped demos match Web `groundWindow(cells, modules, 16)` in BuildInput and PaintSnapshot.
+            var demoCases = new[] {
+                ("zoo.metro.json", -14, 148, -31, 55),
+                ("tanwei.metro.json", -98, 98, -70, 100),
+                ("tianhe.metro.json", -97, 267, -207, 126),
+            };
+            foreach (var (file, ex0, ex1, ey0, ey1) in demoCases) {
+                string path = Path.Combine(Application.dataPath, "StationDesigner/Demos", file);
+                if (!File.Exists(path)) continue;
+                var demo = StationDocumentReader.ReadFile(path);
+                var demoInput = StationCellRenderer.BuildInput(demo.Document, null, null, null);
+                Assert.IsTrue(demoInput.HasGroundWindow, file + ": HasGroundWindow");
+                Assert.AreEqual((ex0, ex1, ey0, ey1), (demoInput.GroundX0, demoInput.GroundX1, demoInput.GroundY0, demoInput.GroundY1),
+                    file + ": BuildInput ground window must match Web");
+                var demoSnap = StationPaintSnapshot.FromIndex(demo.Index, demoInput.GroundHoles);
+                Assert.AreEqual((ex0, ex1, ey0, ey1), (demoSnap.GroundX0, demoSnap.GroundX1, demoSnap.GroundY0, demoSnap.GroundY1),
+                    file + ": PaintSnapshot ground window must match Web");
+            }
+        }
     }
 }

@@ -564,11 +564,19 @@ namespace Metro.View {
                 minY = input.GroundY0; maxY = input.GroundY1;
             } else {
                 minX = int.MaxValue; maxX = int.MinValue; minY = int.MaxValue; maxY = int.MinValue;
+                int pMinX = int.MaxValue, pMaxX = int.MinValue, pMinY = int.MaxValue, pMaxY = int.MinValue;
                 foreach (var cell in input.Cells) {
-                    if (cell.X < minX) minX = cell.X;
-                    if (cell.X > maxX) maxX = cell.X;
-                    if (cell.Y < minY) minY = cell.Y;
-                    if (cell.Y > maxY) maxY = cell.Y;
+                    if (cell.Solid && cell.Z == input.GroundZ && (cell.Flags & StationMeshCellFlags.PaintedGround) != 0) {
+                        if (cell.X < pMinX) pMinX = cell.X;
+                        if (cell.X > pMaxX) pMaxX = cell.X;
+                        if (cell.Y < pMinY) pMinY = cell.Y;
+                        if (cell.Y > pMaxY) pMaxY = cell.Y;
+                    } else {
+                        if (cell.X < minX) minX = cell.X;
+                        if (cell.X > maxX) maxX = cell.X;
+                        if (cell.Y < minY) minY = cell.Y;
+                        if (cell.Y > maxY) maxY = cell.Y;
+                    }
                 }
                 foreach (var voidKey in input.Voids) {
                     if (voidKey.X < minX) minX = voidKey.X;
@@ -579,6 +587,12 @@ namespace Metro.View {
                 if (minX == int.MaxValue) { minX = maxX = 0; minY = maxY = 0; }
                 minX -= input.GroundMargin; maxX += input.GroundMargin;
                 minY -= input.GroundMargin; maxY += input.GroundMargin;
+                if (pMinX != int.MaxValue) {
+                    if (pMinX < minX) minX = pMinX;
+                    if (pMaxX > maxX) maxX = pMaxX;
+                    if (pMinY < minY) minY = pMinY;
+                    if (pMaxY > maxY) maxY = pMaxY;
+                }
             }
             for (var x = minX; x <= maxX; x++) {
                 for (var y = minY; y <= maxY; y++) {

@@ -724,6 +724,7 @@ namespace Metro.Sim {
         /// <summary>The source <c>withGround</c>: the authored records plus the generated street window.</summary>
         static void AppendGround(List<CellShape> cells, StationSessionDocument document, StationWalkGraphOptions options, HashSet<long> authoredAtGrade, List<StationCellFact> docCells) {
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
+            int px0 = int.MaxValue, py0 = int.MaxValue, px1 = int.MinValue, py1 = int.MinValue;
             void Eat(double x, double y) {
                 if (double.IsNaN(x) || double.IsNaN(y) || double.IsInfinity(x) || double.IsInfinity(y)) return;
                 if (x < x0) x0 = (int)x;
@@ -731,15 +732,37 @@ namespace Metro.Sim {
                 if (x > x1) x1 = (int)x;
                 if (y > y1) y1 = (int)y;
             }
-            foreach (var cell in docCells) Eat(cell.X, cell.Y);
+            foreach (var cell in docCells) {
+                if (cell.Z == GroundZ && cell.Solid && cell.PaintedGround) {
+                    if (cell.X < px0) px0 = cell.X;
+                    if (cell.Y < py0) py0 = cell.Y;
+                    if (cell.X > px1) px1 = cell.X;
+                    if (cell.Y > py1) py1 = cell.Y;
+                } else {
+                    Eat(cell.X, cell.Y);
+                }
+            }
             foreach (var module in document.Modules) {
                 Eat(module.X, module.Y);
-                if (module.Type == "road") Eat(module.X + Math.Max(1, module.Width) - 1, module.Y + Math.Max(1, module.Depth) - 1);
+                if (module.Type == "road") {
+                    Eat(module.X + Math.Max(1, module.Width) - 1, module.Y + Math.Max(1, module.Depth) - 1);
+                } else if (module.Type == "track") {
+                    int tw = Math.Max(1, module.Width);
+                    int td = Math.Max(1, module.Depth);
+                    StationActivityStops.RotateLocalInt(module.Rot, tw - 1, td - 1, out int tdx, out int tdy);
+                    Eat(module.X + tdx, module.Y + tdy);
+                }
                 if (module.HasEndpoints) { Eat(module.FromX, module.FromY); Eat(module.ToX, module.ToY); }
             }
             if (x0 == int.MaxValue) { x0 = x1 = y0 = y1 = 0; }
             x0 -= (int)options.GroundMargin; x1 += (int)options.GroundMargin;
             y0 -= (int)options.GroundMargin; y1 += (int)options.GroundMargin;
+            if (px0 != int.MaxValue) {
+                if (px0 < x0) x0 = px0;
+                if (px1 > x1) x1 = px1;
+                if (py0 < y0) y0 = py0;
+                if (py1 > y1) y1 = py1;
+            }
             for (int x = x0; x <= x1; x++) {
                 for (int y = y0; y <= y1; y++) {
                     if (authoredAtGrade.Contains(Pack(x, y))) continue;

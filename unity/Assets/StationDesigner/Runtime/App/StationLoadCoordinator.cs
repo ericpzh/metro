@@ -1405,6 +1405,7 @@ namespace Metro.App {
                 Solid = cell.IsSolid,
                 Zone = ZoneIndex(cell.Zone),
                 Speed = cell.IsSolid ? FloorSpeed(cell.FinishTop) : 0,
+                PaintedGround = cell.Z == StationWalkGraphBuilder.GroundZ && cell.IsSolid && cell.HasTag("painted-ground"),
             };
         }
 
@@ -1431,6 +1432,7 @@ namespace Metro.App {
                 GateHasLane = module.Type != "gate" || OpeningModuleViews.GateHasLane(cfg.Text("door")),
                 Tunnel = cfg.Bool("tunnel"),
                 Bridge = cfg.Bool("bridge"),
+                StopperEnd = StationRailGeometry.BridgeStopperEnd(cfg.Text("bridgeStopper")),
                 Block = cfg.Bool("block"),
                 HasEndpoints = module.HasFrom && module.HasTo,
                 RunLength = 0,
@@ -1937,8 +1939,8 @@ namespace Metro.App {
                 StationEditTrace.AddScanned(1);
                 if (oldCell == null || !IsCellChangeCosmetic(oldCell, nextCell)) return StationDocumentEditKind.Structural;
             }
-            before.Index.GetGroundWindow(out var x0, out var y0, out var x1, out var y1);
-            after.Index.GetGroundWindow(out var nx0, out var ny0, out var nx1, out var ny1);
+            before.Index.GetPaddedGroundWindow(StationIndex.DefaultGroundMargin, out var x0, out var y0, out var x1, out var y1);
+            after.Index.GetPaddedGroundWindow(StationIndex.DefaultGroundMargin, out var nx0, out var ny0, out var nx1, out var ny1);
             if (x0 != nx0 || y0 != ny0 || x1 != nx1 || y1 != ny1) return StationDocumentEditKind.Structural;
             return lineServiceChanged ? StationDocumentEditKind.DayOnly : StationDocumentEditKind.Cosmetic;
         }
@@ -2278,28 +2280,7 @@ namespace Metro.App {
         }
 
         internal static void GroundWindow(StationDocument doc, out int x0, out int y0, out int x1, out int y1) {
-            x0 = int.MaxValue; y0 = int.MaxValue; x1 = int.MinValue; y1 = int.MinValue;
-            int ex0 = x0, ey0 = y0, ex1 = x1, ey1 = y1;
-            void Eat(int x, int y) {
-                if (x < ex0) ex0 = x;
-                if (y < ey0) ey0 = y;
-                if (x > ex1) ex1 = x;
-                if (y > ey1) ey1 = y;
-            }
-            for (int i = 0; i < doc.Cells.Count; i++) Eat(doc.Cells[i].X, doc.Cells[i].Y);
-            for (int i = 0; i < doc.Modules.Count; i++) {
-                var m = doc.Modules[i];
-                Eat(m.X, m.Y);
-                if (string.Equals(m.Type, "road", StringComparison.Ordinal)) {
-                    Eat(m.X + Math.Max(1, m.Width) - 1, m.Y + Math.Max(1, m.Depth) - 1);
-                }
-                if (m.HasFrom && m.HasTo) {
-                    Eat((int)Math.Round(m.From.Value.X), (int)Math.Round(m.From.Value.Y));
-                    Eat((int)Math.Round(m.To.Value.X), (int)Math.Round(m.To.Value.Y));
-                }
-            }
-            if (ex0 == int.MaxValue) { ex0 = ex1 = ey0 = ey1 = 0; }
-            x0 = ex0; y0 = ey0; x1 = ex1; y1 = ey1;
+            StationIndex.ComputePaddedGroundWindow(doc, StationIndex.DefaultGroundMargin, out x0, out y0, out x1, out y1);
         }
 
         static bool SameJsonExcept(string beforeRaw, string afterRaw, HashSet<string> ignoredKeys) {

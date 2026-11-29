@@ -1503,36 +1503,10 @@ namespace Metro.App {
         }
 
         static Bounds ReferenceGroundBounds(StationDocument document) {
-            const float margin = 16f;
-            var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
-            var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
-            var paintedMin = min;
-            var paintedMax = max;
-            void Include(double x, double y) {
-                var point = new Vector2((float)x, (float)y);
-                min = Vector2.Min(min, point);
-                max = Vector2.Max(max, point);
-            }
-            foreach (var cell in document.Cells) {
-                if (cell.Z == StationPaintSnapshot.GroundZ && cell.IsSolid && cell.HasTag("painted-ground")) {
-                    var point = new Vector2(cell.X, cell.Y);
-                    paintedMin = Vector2.Min(paintedMin, point);
-                    paintedMax = Vector2.Max(paintedMax, point);
-                } else Include(cell.X, cell.Y);
-            }
-            foreach (var module in document.Modules) {
-                Include(module.X, module.Y);
-                if (module.Type == "road") Include(module.X + module.Width - 1, module.Y + module.Depth - 1);
-                if (module.Type == "track")
-                    foreach (var cell in StationFootprints.TrackCells(module)) Include(cell.X, cell.Y);
-                if (module.From.HasValue) Include(module.From.Value.X, module.From.Value.Y);
-                if (module.To.HasValue) Include(module.To.Value.X, module.To.Value.Y);
-            }
-            if (float.IsPositiveInfinity(min.x)) min = max = Vector2.zero;
-            min = Vector2.Min(min - Vector2.one * margin, paintedMin);
-            max = Vector2.Max(max + Vector2.one * margin, paintedMax) + Vector2.one;
+            StationIndex.ComputePaddedGroundWindow(document, StationIndex.DefaultGroundMargin,
+                out int gx0, out int gy0, out int gx1, out int gy1);
             var bounds = new Bounds();
-            bounds.SetMinMax(new Vector3(min.x, 0f, min.y), new Vector3(max.x, 0f, max.y));
+            bounds.SetMinMax(new Vector3(gx0, 0f, gy0), new Vector3(gx1 + 1f, 0f, gy1 + 1f));
             return bounds;
         }
 

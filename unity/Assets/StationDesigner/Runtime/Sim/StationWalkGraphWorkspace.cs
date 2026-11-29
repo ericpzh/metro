@@ -207,6 +207,7 @@ namespace Metro.Sim {
             public bool Solid;
             public int Zone;
             public double Speed;
+            public bool PaintedGround;
         }
 
         internal struct RampWall {
@@ -247,6 +248,8 @@ namespace Metro.Sim {
         Dictionary<long, StoredCell>[] authoredShards;
         SimAxisCounter contentX;
         SimAxisCounter contentY;
+        SimAxisCounter paintedX;
+        SimAxisCounter paintedY;
         bool hasGroundWindow;
         int gx0, gx1, gy0, gy1;
 
@@ -347,7 +350,7 @@ namespace Metro.Sim {
             for (int s = 0; s < ShardCount; s++) {
                 foreach (var kv in authoredShards[s]) {
                     var c = kv.Value;
-                    list.Add(new StationCellFact { X = c.X, Y = c.Y, Z = c.Z, Solid = c.Solid, Zone = c.Zone, Speed = c.Speed });
+                    list.Add(new StationCellFact { X = c.X, Y = c.Y, Z = c.Z, Solid = c.Solid, Zone = c.Zone, Speed = c.Speed, PaintedGround = c.PaintedGround });
                 }
             }
             return list;
@@ -365,9 +368,15 @@ namespace Metro.Sim {
 
             var cxAcc = new Dictionary<int, int>();
             var cyAcc = new Dictionary<int, int>();
+            var pxAcc = new Dictionary<int, int>();
+            var pyAcc = new Dictionary<int, int>();
             void AddContentXY(int x, int y) {
                 cxAcc[x] = cxAcc.TryGetValue(x, out int cx) ? cx + 1 : 1;
                 cyAcc[y] = cyAcc.TryGetValue(y, out int cy) ? cy + 1 : 1;
+            }
+            void AddPaintedXY(int x, int y) {
+                pxAcc[x] = pxAcc.TryGetValue(x, out int px) ? px + 1 : 1;
+                pyAcc[y] = pyAcc.TryGetValue(y, out int py) ? py + 1 : 1;
             }
 
             var cells = document.EnsureCells();
@@ -376,9 +385,9 @@ namespace Metro.Sim {
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
                 double spd = double.IsNaN(cell.Speed) ? opts.UnknownFloorSpeed : cell.Speed;
-                var sc = new StoredCell { X = cell.X, Y = cell.Y, Z = cell.Z, Solid = cell.Solid, Zone = cell.Zone, Speed = spd };
+                bool isPainted = cell.Z == StationWalkGraphBuilder.GroundZ && cell.Solid && cell.PaintedGround;
+                var sc = new StoredCell { X = cell.X, Y = cell.Y, Z = cell.Z, Solid = cell.Solid, Zone = cell.Zone, Speed = spd, PaintedGround = isPainted };
                 authoredOrder.Add(sc);
-                AddContentXY(cell.X, cell.Y);
                 if (cell.Z == StationWalkGraphBuilder.GroundZ) {
                     authoredGrade2D.Add(PackBucket2(cell.X, cell.Y));
                 }
@@ -386,14 +395,23 @@ namespace Metro.Sim {
                 int sh = ShardOf(pk);
                 if (!ws.authoredShards[sh].TryGetValue(pk, out var prev)) {
                     ws.authoredShards[sh][pk] = sc;
+                    if (isPainted) AddPaintedXY(cell.X, cell.Y);
+                    else AddContentXY(cell.X, cell.Y);
                 } else {
                     bool mergedSolid = prev.Solid || sc.Solid;
                     bool keepPrev = prev.Solid && prev.Speed > 0;
+                    bool mergedPainted = prev.PaintedGround && isPainted;
+                    if (prev.PaintedGround && !mergedPainted) {
+                        pxAcc[cell.X] = pxAcc[cell.X] - 1;
+                        pyAcc[cell.Y] = pyAcc[cell.Y] - 1;
+                        AddContentXY(cell.X, cell.Y);
+                    }
                     ws.authoredShards[sh][pk] = new StoredCell {
                         X = sc.X, Y = sc.Y, Z = sc.Z,
                         Solid = mergedSolid,
                         Zone = keepPrev ? prev.Zone : sc.Zone,
                         Speed = keepPrev ? prev.Speed : sc.Speed,
+                        PaintedGround = mergedPainted,
                     };
                 }
             }
@@ -439,6 +457,8 @@ namespace Metro.Sim {
 
             ws.contentX = SimAxisCounter.Build(cxAcc);
             ws.contentY = SimAxisCounter.Build(cyAcc);
+            ws.paintedX = SimAxisCounter.Build(pxAcc);
+            ws.paintedY = SimAxisCounter.Build(pyAcc);
             ws.ComputeGroundWindow(out ws.hasGroundWindow, out ws.gx0, out ws.gx1, out ws.gy0, out ws.gy1);
 
             // Build nodes in exact reference order (authored cells first, then generated street x -> y):
@@ -572,10 +592,17 @@ namespace Metro.Sim {
 
             var cxDelta = new Dictionary<int, int>();
             var cyDelta = new Dictionary<int, int>();
+            var pxDelta = new Dictionary<int, int>();
+            var pyDelta = new Dictionary<int, int>();
             void NoteContentDelta(int x, int y, int d) {
                 if (d == 0) return;
                 cxDelta[x] = (cxDelta.TryGetValue(x, out int vx) ? vx : 0) + d;
                 cyDelta[y] = (cyDelta.TryGetValue(y, out int vy) ? vy : 0) + d;
+            }
+            void NotePaintedDelta(int x, int y, int d) {
+                if (d == 0) return;
+                pxDelta[x] = (pxDelta.TryGetValue(x, out int vx) ? vx : 0) + d;
+                pyDelta[y] = (pyDelta.TryGetValue(y, out int vy) ? vy : 0) + d;
             }
 
             var dirtyCellCoords = new HashSet<long>();
@@ -584,8 +611,10 @@ namespace Metro.Sim {
                 long pk = Pack3(rc.X, rc.Y, rc.Z);
                 int sh = ShardOf(pk);
                 if (authoredShards[sh].ContainsKey(pk) || (clonedAuthoredShard[sh] && next.authoredShards[sh].ContainsKey(pk))) {
-                    if (WritableAuthoredShard(sh).Remove(pk)) {
-                        NoteContentDelta(rc.X, rc.Y, -1);
+                    var shard = WritableAuthoredShard(sh);
+                    if (shard.TryGetValue(pk, out var oldCell) && shard.Remove(pk)) {
+                        if (oldCell.PaintedGround) NotePaintedDelta(rc.X, rc.Y, -1);
+                        else NoteContentDelta(rc.X, rc.Y, -1);
                         dirtyCellCoords.Add(pk);
                     }
                 }
@@ -593,12 +622,24 @@ namespace Metro.Sim {
             for (int i = 0; i < delta.ChangedCells.Count; i++) {
                 var cc = delta.ChangedCells[i];
                 double spd = double.IsNaN(cc.Speed) ? options.UnknownFloorSpeed : cc.Speed;
+                bool nowPainted = cc.Z == StationWalkGraphBuilder.GroundZ && cc.Solid && cc.PaintedGround;
                 long pk = Pack3(cc.X, cc.Y, cc.Z);
                 int sh = ShardOf(pk);
                 var shard = WritableAuthoredShard(sh);
-                bool existed = shard.ContainsKey(pk);
-                shard[pk] = new StoredCell { X = cc.X, Y = cc.Y, Z = cc.Z, Solid = cc.Solid, Zone = cc.Zone, Speed = spd };
-                if (!existed) NoteContentDelta(cc.X, cc.Y, 1);
+                bool existed = shard.TryGetValue(pk, out var oldCell);
+                shard[pk] = new StoredCell { X = cc.X, Y = cc.Y, Z = cc.Z, Solid = cc.Solid, Zone = cc.Zone, Speed = spd, PaintedGround = nowPainted };
+                if (!existed) {
+                    if (nowPainted) NotePaintedDelta(cc.X, cc.Y, 1);
+                    else NoteContentDelta(cc.X, cc.Y, 1);
+                } else if (oldCell.PaintedGround != nowPainted) {
+                    if (oldCell.PaintedGround) {
+                        NotePaintedDelta(cc.X, cc.Y, -1);
+                        NoteContentDelta(cc.X, cc.Y, 1);
+                    } else {
+                        NoteContentDelta(cc.X, cc.Y, -1);
+                        NotePaintedDelta(cc.X, cc.Y, 1);
+                    }
+                }
                 dirtyCellCoords.Add(pk);
             }
 
@@ -902,6 +943,8 @@ namespace Metro.Sim {
 
             next.contentX = contentX.Apply(cxDelta);
             next.contentY = contentY.Apply(cyDelta);
+            next.paintedX = paintedX.Apply(pxDelta);
+            next.paintedY = paintedY.Apply(pyDelta);
             next.ComputeGroundWindow(out next.hasGroundWindow, out next.gx0, out next.gx1, out next.gy0, out next.gy1);
 
             // If virtual street window expanded/shrunk at the station perimeter, add symmetric difference:
@@ -2069,15 +2112,20 @@ namespace Metro.Sim {
             }
             hasWindow = true;
             int margin = (int)options.GroundMargin;
-            if (contentX.IsEmpty || contentY.IsEmpty) {
-                x0 = -margin; x1 = margin;
-                y0 = -margin; y1 = margin;
-                return;
+            int cx0 = contentX.IsEmpty ? 0 : contentX.Min;
+            int cx1 = contentX.IsEmpty ? 0 : contentX.Max;
+            int cy0 = contentY.IsEmpty ? 0 : contentY.Min;
+            int cy1 = contentY.IsEmpty ? 0 : contentY.Max;
+            x0 = cx0 - margin;
+            x1 = cx1 + margin;
+            y0 = cy0 - margin;
+            y1 = cy1 + margin;
+            if (!paintedX.IsEmpty && !paintedY.IsEmpty) {
+                if (paintedX.Min < x0) x0 = paintedX.Min;
+                if (paintedX.Max > x1) x1 = paintedX.Max;
+                if (paintedY.Min < y0) y0 = paintedY.Min;
+                if (paintedY.Max > y1) y1 = paintedY.Max;
             }
-            x0 = contentX.Min - margin;
-            x1 = contentX.Max + margin;
-            y0 = contentY.Min - margin;
-            y1 = contentY.Max + margin;
         }
 
         static void CollectGroundWindowDiff(
@@ -2145,6 +2193,12 @@ namespace Metro.Sim {
             if (module.Type == "road") {
                 cxs.Add(module.X + Math.Max(1, module.Width) - 1);
                 cys.Add(module.Y + Math.Max(1, module.Depth) - 1);
+            } else if (module.Type == "track") {
+                int tw = Math.Max(1, module.Width);
+                int td = Math.Max(1, module.Depth);
+                StationActivityStops.RotateLocalInt(module.Rot, tw - 1, td - 1, out int tdx, out int tdy);
+                cxs.Add(module.X + tdx);
+                cys.Add(module.Y + tdy);
             }
             if (module.HasEndpoints) {
                 cxs.Add(module.FromX); cys.Add(module.FromY);

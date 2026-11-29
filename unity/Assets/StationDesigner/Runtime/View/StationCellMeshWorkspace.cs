@@ -139,6 +139,8 @@ namespace Metro.View {
         readonly Dictionary<(int cx, int cy), HashSet<StationCellKey>> chunkCells = new Dictionary<(int cx, int cy), HashSet<StationCellKey>>();
         readonly AxisSpanCounter xSpan = new AxisSpanCounter();
         readonly AxisSpanCounter ySpan = new AxisSpanCounter();
+        readonly AxisSpanCounter paintedXSpan = new AxisSpanCounter();
+        readonly AxisSpanCounter paintedYSpan = new AxisSpanCounter();
 
         StationRampOpenings.PreparedRampOpenings preparedRamps;
         int levelBase;
@@ -240,15 +242,20 @@ namespace Metro.View {
                 y0 = explicitGy0; y1 = explicitGy1;
                 return;
             }
-            if (xSpan.Count == 0) {
-                x0 = -groundMargin; x1 = groundMargin;
-                y0 = -groundMargin; y1 = groundMargin;
-                return;
+            int cx0 = xSpan.Count == 0 ? 0 : xSpan.Min;
+            int cx1 = xSpan.Count == 0 ? 0 : xSpan.Max;
+            int cy0 = ySpan.Count == 0 ? 0 : ySpan.Min;
+            int cy1 = ySpan.Count == 0 ? 0 : ySpan.Max;
+            x0 = cx0 - groundMargin;
+            x1 = cx1 + groundMargin;
+            y0 = cy0 - groundMargin;
+            y1 = cy1 + groundMargin;
+            if (paintedXSpan.Count > 0 && paintedYSpan.Count > 0) {
+                if (paintedXSpan.Min < x0) x0 = paintedXSpan.Min;
+                if (paintedXSpan.Max > x1) x1 = paintedXSpan.Max;
+                if (paintedYSpan.Min < y0) y0 = paintedYSpan.Min;
+                if (paintedYSpan.Max > y1) y1 = paintedYSpan.Max;
             }
-            x0 = xSpan.Min - groundMargin;
-            x1 = xSpan.Max + groundMargin;
-            y0 = ySpan.Min - groundMargin;
-            y1 = ySpan.Max + groundMargin;
         }
 
         /* ----------------------------------------------------- full & chunk meshing */
@@ -571,6 +578,9 @@ namespace Metro.View {
             int prevLevelBase = levelBase;
             int prevStoreyHeight = storeyHeight;
             var prevRamps = preparedRamps;
+            bool prevExplicitGroundWindow = explicitGroundWindow;
+            int prevExplicitGx0 = explicitGx0, prevExplicitGx1 = explicitGx1;
+            int prevExplicitGy0 = explicitGy0, prevExplicitGy1 = explicitGy1;
             GetGroundWindow(out bool oldHasWin, out int oldGx0, out int oldGx1, out int oldGy0, out int oldGy1);
 
             var prevAuthored = new Dictionary<StationCellKey, (bool Existed, StationMeshCell Cell, StationCellShape RawShape)>();
@@ -596,6 +606,9 @@ namespace Metro.View {
                 levelBase = prevLevelBase;
                 storeyHeight = prevStoreyHeight;
                 preparedRamps = prevRamps;
+                explicitGroundWindow = prevExplicitGroundWindow;
+                explicitGx0 = prevExplicitGx0; explicitGx1 = prevExplicitGx1;
+                explicitGy0 = prevExplicitGy0; explicitGy1 = prevExplicitGy1;
                 foreach (var kv in prevAuthored) {
                     if (kv.Value.Existed) SetAuthoredCellInternal(kv.Value.Cell, kv.Value.RawShape);
                     else RemoveAuthoredCellInternal(kv.Key);
@@ -857,6 +870,14 @@ namespace Metro.View {
                     }
                 }
 
+                if (virtualGround) {
+                    nextIndex.GetPaddedGroundWindow(groundMargin, out int nextGx0, out int nextGy0, out int nextGx1, out int nextGy1);
+                    explicitGroundWindow = true;
+                    explicitGx0 = nextGx0;
+                    explicitGx1 = nextGx1;
+                    explicitGy0 = nextGy0;
+                    explicitGy1 = nextGy1;
+                }
                 GetGroundWindow(out bool newHasWin, out int newGx0, out int newGx1, out int newGy0, out int newGy1);
 
                 // 3. Expand dirty coordinates into dirty ChunkBandKeys.
@@ -1071,13 +1092,20 @@ namespace Metro.View {
 
         /* ------------------------------------------------- internal state mutation */
 
+        bool IsPaintedGroundCell(StationMeshCell cell) =>
+            cell.Solid && cell.Z == groundZ && (cell.Flags & StationMeshCellFlags.PaintedGround) != 0;
+
         void SetAuthoredCellInternal(StationMeshCell cell, StationCellShape rawShape) {
             var key = cell.Key;
-            bool existed = authoredCells.ContainsKey(key);
+            bool nowPainted = IsPaintedGroundCell(cell);
+            bool existed = authoredCells.TryGetValue(key, out var previous);
             authoredCells[key] = cell;
             rawShapes[key] = rawShape;
             if (!existed) {
-                if (!voids.Contains(key)) {
+                if (nowPainted) {
+                    paintedXSpan.Add(key.X);
+                    paintedYSpan.Add(key.Y);
+                } else {
                     xSpan.Add(key.X);
                     ySpan.Add(key.Y);
                 }
@@ -1091,13 +1119,32 @@ namespace Metro.View {
                 var ck = (FloorChunk(key.X), FloorChunk(key.Y));
                 if (!chunkCells.TryGetValue(ck, out var set)) chunkCells[ck] = set = new HashSet<StationCellKey>();
                 set.Add(key);
+            } else {
+                bool wasPainted = IsPaintedGroundCell(previous);
+                if (wasPainted != nowPainted) {
+                    if (wasPainted) {
+                        paintedXSpan.Remove(key.X);
+                        paintedYSpan.Remove(key.Y);
+                        xSpan.Add(key.X);
+                        ySpan.Add(key.Y);
+                    } else {
+                        xSpan.Remove(key.X);
+                        ySpan.Remove(key.Y);
+                        paintedXSpan.Add(key.X);
+                        paintedYSpan.Add(key.Y);
+                    }
+                }
             }
         }
 
         void RemoveAuthoredCellInternal(StationCellKey key) {
-            if (!authoredCells.Remove(key)) return;
+            if (!authoredCells.TryGetValue(key, out var existing)) return;
+            authoredCells.Remove(key);
             rawShapes.Remove(key);
-            if (!voids.Contains(key)) {
+            if (IsPaintedGroundCell(existing)) {
+                paintedXSpan.Remove(key.X);
+                paintedYSpan.Remove(key.Y);
+            } else {
                 xSpan.Remove(key.X);
                 ySpan.Remove(key.Y);
             }
@@ -1116,18 +1163,14 @@ namespace Metro.View {
 
         void AddVoidInternal(StationCellKey key) {
             if (!voids.Add(key)) return;
-            if (!authoredCells.ContainsKey(key)) {
-                xSpan.Add(key.X);
-                ySpan.Add(key.Y);
-            }
+            xSpan.Add(key.X);
+            ySpan.Add(key.Y);
         }
 
         void RemoveVoidInternal(StationCellKey key) {
             if (!voids.Remove(key)) return;
-            if (!authoredCells.ContainsKey(key)) {
-                xSpan.Remove(key.X);
-                ySpan.Remove(key.Y);
-            }
+            xSpan.Remove(key.X);
+            ySpan.Remove(key.Y);
         }
 
         static long PackColumn(int x, int y) => ((long)x << 32) | (uint)y;

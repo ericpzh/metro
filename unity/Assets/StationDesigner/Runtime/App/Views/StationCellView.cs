@@ -1349,7 +1349,9 @@ namespace Metro.App.Views {
             markLoad?.Invoke("cells.input.end");
             markLoad?.Invoke("cells.workspace.begin");
             var workspace = StationCellMeshWorkspace.Create(input, preparedRamps, unthinnedShapes);
-            var snapshot = StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1);
+            var snapshot = context.Index != null
+                ? StationPaintSnapshot.FromIndex(context.Index, input.GroundHoles, -1, input.GroundMargin)
+                : StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1, input.GroundMargin);
             unthinnedShapes = null;
             preparedRamps = null;
             input = null;
@@ -1397,7 +1399,9 @@ namespace Metro.App.Views {
             }
             workspace = wsTask.GetAwaiter().GetResult();
 #endif
-            var snapshot = StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1);
+            var snapshot = context.Index != null
+                ? StationPaintSnapshot.FromIndex(context.Index, input.GroundHoles, -1, input.GroundMargin)
+                : StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1, input.GroundMargin);
             unthinnedShapes = null;
             preparedRamps = null;
             input = null;
@@ -1536,7 +1540,7 @@ namespace Metro.App.Views {
                 StoreyHeight = document.StoreyHeight,
                 VirtualGround = !isViewer,
                 GroundZ = StationPaintSnapshot.GroundZ,
-                GroundMargin = 16,
+                GroundMargin = StationIndex.DefaultGroundMargin,
                 DefaultFinish = library != null ? library.DefaultFinishFor(StationFace.Top) : StationFinishIds.DefaultMaterial,
                 RampSoffitFinish = library != null ? library.RampSoffitId : "ceil.steel",
                 BuildCeilings = true,
@@ -1545,6 +1549,19 @@ namespace Metro.App.Views {
                 OmitSuspendedCeilings = isViewer && viewerPolicy.OmitSuspendedCeilings,
                 IsolateBandOcclusion = isViewer && viewerPolicy.IsolateBandOcclusion,
             };
+            if (input.VirtualGround) {
+                int gx0, gy0, gx1, gy1;
+                if (stationIndex != null) {
+                    stationIndex.GetPaddedGroundWindow(input.GroundMargin, out gx0, out gy0, out gx1, out gy1);
+                } else {
+                    StationIndex.ComputePaddedGroundWindow(document, input.GroundMargin, out gx0, out gy0, out gx1, out gy1);
+                }
+                input.HasGroundWindow = true;
+                input.GroundX0 = gx0;
+                input.GroundX1 = gx1;
+                input.GroundY0 = gy0;
+                input.GroundY1 = gy1;
+            }
             var cellIndices = new Dictionary<StationCellKey, int>(document.Cells.Count);
             var solidKeys = new HashSet<StationCellKey>();
             unthinnedShapes = isViewer ? null : new Dictionary<StationCellKey, StationCellShape>(document.Cells.Count);

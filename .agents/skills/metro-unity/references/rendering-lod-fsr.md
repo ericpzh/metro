@@ -321,17 +321,28 @@ and per-model triangle counts, see
   (`StationCellToolTests`, `OpeningModuleViewTests`).
   `StationContactShadowRenderer` / `PassengerCrowdView` draw unpickable
   GPU-instanced contact shadows (`StationTrainAndPlatformVisualsTests`).
-- **Editing grid lattice (`StationGridRenderer`, `StationIndex.GetPaddedGroundWindow`):**
-  Matches web `GridSystem.ts` + `ChunkSystem.ts` + `sim/ground.ts` (`groundWindow(..., GROUND_MARGIN = 16)`):
-  `StationIndex` maintains O(1) incremental `SortedAxisCounter`s for content ground
-  bounds (non-`painted-ground` cells plus module anchors, `road`, rotated `track`,
-  `From`, `To`, defaulting to origin when empty) and unpadded `painted-ground` cells,
-  so `StationGridRenderer.DocumentBounds` covers `[gx0, gx1 + 1] × [gy0, gy1 + 1]`
-  and `QuantizeGridExtent` rounds outward to 5 m ± 5 m (`[-25, 25]²` on a blank
-  station, extending past the grey street slab). Translates vertically via `SetLevel`
-  at `level + 1.002 m` without rebuilding, swaps meshes incrementally via
-  `TryStageLocalDelta` only when quantized bounds change, and hides only under `HideUi`
-  (`StationCameraVisibilityParityTests`).
+- **Unified ground plane & editing grid window (`StationIndex.GetPaddedGroundWindow`, `StationCellView`, `StationCellMeshWorkspace`, `StationPaintSnapshot`, `StationWalkGraphBuilder`, `StationGridRenderer`):**
+  Matches web `sim/ground.ts` (`groundWindow(..., GROUND_MARGIN = 16)`) across every
+  consumer: `StationIndex` maintains O(1) incremental `SortedAxisCounter`s (with
+  `StationIndex.ComputePaddedGroundWindow` as the document-scan fallback and
+  `DefaultGroundMargin = 16`) for content ground bounds (non-`painted-ground` cells
+  plus module anchors, `road`, rotated `track`, `From`, `To`, defaulting to origin when
+  empty) and unpadded `painted-ground` cells. `StationCellRenderer.BuildInputCore`
+  populates `HasGroundWindow` / `GroundX0..GroundY1` and initializes
+  `StationPaintSnapshot.FromIndex` from that window; `StationCellMeshWorkspace.StageDocumentDelta`
+  refreshes `explicitGroundWindow` from `nextIndex.GetPaddedGroundWindow(groundMargin)`
+  (with rollback restoration) so adding or removing extended tracks, roads, or outer
+  modules incrementally meshes/retires border ground chunks via `DirtyGroundStrip`;
+  `StationCellMesher` / `StationCellMeshWorkspace` / `StationPaintSnapshot` standalone
+  fallbacks also keep `PaintedGround` unpadded; `StationWalkGraphBuilder` and
+  `StationWalkGraphWorkspace` (via `StationCellFact.PaintedGround` and rotated `track`
+  opposite corners) and `StationEditClassifier` share the same padded window;
+  `StationSectionView.ReferenceGroundBounds` and `StationGridRenderer.DocumentBounds`
+  reuse it (`[gx0, gx1 + 1] × [gy0, gy1 + 1]`, quantized outward to 5 m ± 5 m,
+  `[-25, 25]²` on a blank station, translated via `SetLevel` at `level + 1.002 m`,
+  swapped incrementally on quantized bound changes, hidden only under `HideUi`)
+  (`StationGroundAndZoneParityTests.GroundPlaneExtensionMatchesWebAcrossModulesTracksPaintedGroundAndLocalDeltas`,
+  `StationCameraVisibilityParityTests`).
 - **Section-plane shaders & handle drag (`StationSectionView`, `StationSectionDrag`):**
   Per-pixel cutaway clips fragments via `_SectionPlane` / `_SectionClip` in
   `StationSectionClip.hlsl` and `StationSectionDepth.hlsl` across

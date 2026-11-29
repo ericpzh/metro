@@ -233,62 +233,20 @@ namespace Metro.App.Views {
         /// in document axes (document-scan fallback when no <see cref="StationIndex"/> is supplied).
         /// </summary>
         public static Bounds DocumentBounds(StationDocument document) {
-            int cx0 = int.MaxValue, cy0 = int.MaxValue, cx1 = int.MinValue, cy1 = int.MinValue;
-            int px0 = int.MaxValue, py0 = int.MaxValue, px1 = int.MinValue, py1 = int.MinValue;
             int minZ = 0, maxZ = 1;
-            void EatContent(int x, int y) {
-                if (x < cx0) cx0 = x;
-                if (y < cy0) cy0 = y;
-                if (x > cx1) cx1 = x;
-                if (y > cy1) cy1 = y;
-            }
             void EatZ(int z) {
                 if (z < minZ) minZ = z;
                 if (z + 1 > maxZ) maxZ = z + 1;
             }
             if (document != null) {
-                foreach (var cell in document.Cells) {
-                    EatZ(cell.Z);
-                    if (cell.Z == StationPaintSnapshot.GroundZ && cell.IsSolid && cell.HasTag("painted-ground")) {
-                        if (cell.X < px0) px0 = cell.X;
-                        if (cell.Y < py0) py0 = cell.Y;
-                        if (cell.X > px1) px1 = cell.X;
-                        if (cell.Y > py1) py1 = cell.Y;
-                    } else {
-                        EatContent(cell.X, cell.Y);
-                    }
-                }
+                foreach (var cell in document.Cells) EatZ(cell.Z);
                 foreach (var module in document.Modules) {
                     EatZ(module.Z);
-                    EatContent(module.X, module.Y);
-                    if (string.Equals(module.Type, "road", StringComparison.Ordinal)) {
-                        EatContent(module.X + Math.Max(1, module.Width) - 1, module.Y + Math.Max(1, module.Depth) - 1);
-                    } else if (string.Equals(module.Type, "track", StringComparison.Ordinal) &&
-                               module.Width > 0 && module.Depth > 0) {
-                        StationFootprints.RotateLocal(module.Rotation, module.Width - 1, module.Depth - 1, out var dx, out var dy);
-                        EatContent(module.X + (int)Math.Round(dx), module.Y + (int)Math.Round(dy));
-                    }
-                    if (module.From.HasValue) {
-                        EatContent((int)Math.Round(module.From.Value.X), (int)Math.Round(module.From.Value.Y));
-                        EatZ((int)Math.Round(module.From.Value.Z));
-                    }
-                    if (module.To.HasValue) {
-                        EatContent((int)Math.Round(module.To.Value.X), (int)Math.Round(module.To.Value.Y));
-                        EatZ((int)Math.Round(module.To.Value.Z));
-                    }
+                    if (module.From.HasValue) EatZ((int)Math.Round(module.From.Value.Z));
+                    if (module.To.HasValue) EatZ((int)Math.Round(module.To.Value.Z));
                 }
             }
-            if (cx0 == int.MaxValue) { cx0 = cx1 = cy0 = cy1 = 0; }
-            int gx0 = cx0 - GroundMargin;
-            int gy0 = cy0 - GroundMargin;
-            int gx1 = cx1 + GroundMargin;
-            int gy1 = cy1 + GroundMargin;
-            if (px0 != int.MaxValue) {
-                if (px0 < gx0) gx0 = px0;
-                if (px1 > gx1) gx1 = px1;
-                if (py0 < gy0) gy0 = py0;
-                if (py1 > gy1) gy1 = py1;
-            }
+            StationIndex.ComputePaddedGroundWindow(document, GroundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
             var min = new Vector3(gx0, gy0, minZ);
             var max = new Vector3(gx1 + 1, gy1 + 1, maxZ);
             return new Bounds((min + max) * 0.5f, max - min);

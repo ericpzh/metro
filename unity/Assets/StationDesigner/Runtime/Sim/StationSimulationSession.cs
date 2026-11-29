@@ -77,6 +77,8 @@ namespace Metro.Sim {
         public int Zone;
         /// <summary>Floor-finish walk-speed multiplier at this cell (§4.3); 0 = not walkable (a track bed).</summary>
         public double Speed;
+        /// <summary>True when this cell is a grade <c>painted-ground</c> record (unpadded in <c>groundWindow</c>).</summary>
+        public bool PaintedGround;
     }
 
     /// <summary>
@@ -119,6 +121,8 @@ namespace Metro.Sim {
         /// <summary>A gate has a lane; a doorless machine walls its cell instead.</summary>
         public bool GateHasLane;
         public bool Tunnel, Bridge;
+        /// <summary>End of a track carrying a buffer stop: +1 local +x (`end`), −1 local −x (`start`), 0 none.</summary>
+        public int StopperEnd;
         /// <summary>A stair placed as a solid block fills its anchor's headroom.</summary>
         public bool Block;
         /// <summary>Does this module carry authored <c>from</c>/<c>to</c> endpoints?</summary>

@@ -619,13 +619,43 @@ namespace Metro.Build {
             snapshot.Cells.AddRange(document.Cells);
             if (groundHoles != null) foreach (var hole in groundHoles) snapshot.GroundHoles.Add(hole);
             snapshot.Index();
-            return snapshot.BuildGroundWindow(groundMargin);
+            if (snapshot.VirtualGround) {
+                StationIndex.ComputePaddedGroundWindow(document, groundMargin,
+                    out int gx0, out int gy0, out int gx1, out int gy1);
+                snapshot.HasGroundWindow = true;
+                snapshot.GroundX0 = gx0;
+                snapshot.GroundX1 = gx1;
+                snapshot.GroundY0 = gy0;
+                snapshot.GroundY1 = gy1;
+            } else {
+                snapshot.HasGroundWindow = false;
+            }
+            return snapshot;
         }
 
-        /// <summary>Project an index into the brush's view of it (same cells, no re-parse).</summary>
-        public static StationPaintSnapshot FromIndex(StationIndex index, IEnumerable<StationCellKey> groundHoles = null, int revision = -1) {
+        /// <summary>Project an index into the brush's view of it (same cells, O(1) ground window).</summary>
+        public static StationPaintSnapshot FromIndex(StationIndex index, IEnumerable<StationCellKey> groundHoles = null, int revision = -1, int groundMargin = 16) {
             if (index == null) throw new ArgumentNullException(nameof(index));
-            return FromDocument(index.Document, groundHoles, revision);
+            var document = index.Document;
+            var snapshot = new StationPaintSnapshot {
+                LevelBase = document.LevelBase,
+                StoreyHeight = document.StoreyHeight,
+                Revision = revision,
+            };
+            snapshot.Cells.AddRange(document.Cells);
+            if (groundHoles != null) foreach (var hole in groundHoles) snapshot.GroundHoles.Add(hole);
+            snapshot.Index();
+            if (snapshot.VirtualGround) {
+                index.GetPaddedGroundWindow(groundMargin, out int gx0, out int gy0, out int gx1, out int gy1);
+                snapshot.HasGroundWindow = true;
+                snapshot.GroundX0 = gx0;
+                snapshot.GroundX1 = gx1;
+                snapshot.GroundY0 = gy0;
+                snapshot.GroundY1 = gy1;
+            } else {
+                snapshot.HasGroundWindow = false;
+            }
+            return snapshot;
         }
 
         public StationCellRecord Find(StationCellKey key) => byKey.TryGetValue(key, out var cell) ? cell : null;
@@ -648,9 +678,15 @@ namespace Metro.Build {
         public StationPaintSnapshot BuildGroundWindow(int margin) {
             if (!VirtualGround) { HasGroundWindow = false; return this; }
             var minX = int.MaxValue; var maxX = int.MinValue; var minY = int.MaxValue; var maxY = int.MinValue;
+            var pMinX = int.MaxValue; var pMaxX = int.MinValue; var pMinY = int.MaxValue; var pMaxY = int.MinValue;
             foreach (var cell in Cells) {
-                if (cell.X < minX) minX = cell.X; if (cell.X > maxX) maxX = cell.X;
-                if (cell.Y < minY) minY = cell.Y; if (cell.Y > maxY) maxY = cell.Y;
+                if (cell.Z == GroundLevel && cell.IsSolid && cell.HasTag("painted-ground")) {
+                    if (cell.X < pMinX) pMinX = cell.X; if (cell.X > pMaxX) pMaxX = cell.X;
+                    if (cell.Y < pMinY) pMinY = cell.Y; if (cell.Y > pMaxY) pMaxY = cell.Y;
+                } else {
+                    if (cell.X < minX) minX = cell.X; if (cell.X > maxX) maxX = cell.X;
+                    if (cell.Y < minY) minY = cell.Y; if (cell.Y > maxY) maxY = cell.Y;
+                }
             }
             foreach (var key in Voids) {
                 if (key.X < minX) minX = key.X; if (key.X > maxX) maxX = key.X;
@@ -659,6 +695,12 @@ namespace Metro.Build {
             if (minX == int.MaxValue) { minX = maxX = 0; minY = maxY = 0; }
             GroundX0 = minX - margin; GroundX1 = maxX + margin;
             GroundY0 = minY - margin; GroundY1 = maxY + margin;
+            if (pMinX != int.MaxValue) {
+                if (pMinX < GroundX0) GroundX0 = pMinX;
+                if (pMaxX > GroundX1) GroundX1 = pMaxX;
+                if (pMinY < GroundY0) GroundY0 = pMinY;
+                if (pMaxY > GroundY1) GroundY1 = pMaxY;
+            }
             HasGroundWindow = true;
             return this;
         }
