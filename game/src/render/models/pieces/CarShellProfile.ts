@@ -7,6 +7,8 @@ import type { TrainDoorFrame } from './TrainDoorLow.ts'
 
 export const CAR_ROUND_SILL = .49
 export const CAR_ROUND_WAIST = trainRoofSection('B').shoulder
+const WELL_HALF_WIDTH = .55
+const ROOF_CROWN_Z = 3.15
 type Sample = { y: number; z: number; ny: number; nz: number }
 const profiles = new Map<string, Sample[]>()
 // Door parts repeat across a consist and its prepared fleet. Cache exact vertex
@@ -75,7 +77,8 @@ export function carRoofSection(width: number, low = false, wellZ?: number): THRE
   const shape = new THREE.Shape();shape.moveTo(-width/2,CAR_ROUND_WAIST)
   for (const p of shoulder)shape.lineTo(-p.y,p.z)
   if (wellZ!==undefined) {
-    shape.lineTo(-.55,3.15);shape.lineTo(-.55,wellZ);shape.lineTo(.55,wellZ);shape.lineTo(.55,3.15)
+    shape.lineTo(-WELL_HALF_WIDTH, ROOF_CROWN_Z);shape.lineTo(-WELL_HALF_WIDTH, wellZ)
+    shape.lineTo(WELL_HALF_WIDTH, wellZ);shape.lineTo(WELL_HALF_WIDTH, ROOF_CROWN_Z)
   }
   for (const p of [...shoulder].reverse())shape.lineTo(p.y,p.z)
   shape.closePath();return shape
@@ -166,13 +169,29 @@ export function curveCarDoor(root: THREE.Mesh, width: number, side: number): voi
 }
 
 /** Keep the exterior roof skin, opening its solid underside to the higher cabin. */
-export function openRoofUnderside(geometry: THREE.BufferGeometry): void {
+export function openRoofUnderside(geometry: THREE.BufferGeometry, openEnds = false): void {
   const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal')
   const index = geometry.index, count = index?.count ?? positions.count, kept: number[] = []
   for (let i = 0; i < count; i += 3) {
     const corners = [0,1,2].map(j => index ? index.getX(i+j) : i+j)
     if (corners.every(vertex => normals.getZ(vertex) < -.99)) continue
+    // The lining closes the cabin below these joins. Extrusion caps would cut
+    // across the aisle and through the displays where the roof segments meet.
+    if (openEnds && corners.every(vertex => Math.abs(normals.getX(vertex)) > .99)) continue
     kept.push(...corners)
   }
   geometry.setIndex(kept)
+}
+
+/** Cap the exposed well recess above the roof insert, clear of the cabin. */
+export function addCollectorWellEnds(parent: THREE.Group, material: THREE.Material, start: number, end: number, bottom: number): void {
+  for (const [x, side] of [[start, 1], [end, -1]]) {
+    const geometry = new THREE.PlaneGeometry(2 * WELL_HALF_WIDTH, ROOF_CROWN_Z - bottom)
+    geometry.rotateY(side * Math.PI / 2)
+    geometry.rotateX(side * Math.PI / 2)
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.name = 'car-roof-well-end'
+    mesh.position.set(x, 0, (bottom + ROOF_CROWN_Z) / 2)
+    parent.add(mesh)
+  }
 }

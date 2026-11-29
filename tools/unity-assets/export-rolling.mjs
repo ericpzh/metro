@@ -94,7 +94,7 @@ async function exportConsist(mats, spec) {
   const colour = lineColourFor(spec.line)
   const train = buildTrain(mats, {
     x: 0, y: 0, z: 0, yaw: 0, stock: spec.stock, cars, power: POWER,
-    doorsOpen: false, colour, dirSign: 1,
+    doorsOpen: false, colour, dirSign: 1, refitCabin: true,
   })
   // The consist's own material identities, captured before userData is stripped.
   const liveryMaterial = train.userData.liveryMaterial
@@ -154,7 +154,7 @@ async function exportConsist(mats, spec) {
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       let name = materials.get(material)
       if (!name) {
-        const base = baseNames.get(material) ?? `trainMaterial${materials.size}`
+        const base = baseNames.get(material) ?? (material.name || `trainMaterial${materials.size}`)
         name = base
         let suffix = 2
         while (usedNames.has(name)) name = `${base}${suffix++}`
@@ -308,7 +308,10 @@ const summary = {
     'game/src/render/models/pieces/CarShellProfile.ts',
     'game/src/render/models/pieces/TrainGangway.ts',
     'game/src/render/models/pieces/DTrainShell.ts',
+    'game/src/render/models/pieces/DTrainInterior.ts',
     'game/src/render/models/pieces/TrainInterior.ts',
+    'game/src/render/models/pieces/TrainCabinRefit.ts',
+    'game/src/render/models/pieces/TrainDoorInterior.ts',
     'game/src/render/models/pieces/TrainBogie.ts',
     'game/src/render/models/pieces/NanjingTrainMark.ts',
     'game/src/render/models/PieceBuilder.ts',
@@ -331,7 +334,7 @@ const summary = {
     livery: 'captureTrains.ts LIVERY_LINE: A=line 1 #edcf3b, B=line 2 #00679e, C=line 4 #01824a, L=line 5 #c70541, D=line 18 #364c9c',
     doors: 'every leaf named <Prefab>Door<nn>; five setDoorsSides poses sampled (closed, +plug 0.18, +open 1, -plug 0.18, -open 1); clips OpenPlus and OpenMinus, one second each, one track per leaf',
     basis: 'source Z-up wrapped -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
-    textures: 'createModelMaterials canvases: 64 px brushed steel grain (seeded Math.random), 384 x 150 metro mark, 256 x 256 Nanjing mark, 512 x 128 Chongqing badge (cleared without a city style)',
+    textures: 'Brushed steel grain, metro marks, and original route display, TV and door decal artwork',
     scene: 'five consists on parallel 7.5 m tracks, centred on the same x, raised three-quarter review camera',
   },
   assets,

@@ -333,10 +333,11 @@ namespace Metro.App {
         /// pair gap does, and the rig reports that it had to measure.
         /// </summary>
         void Bind(SortedDictionary<int, float> anchorX, ref bool anyAnchored, ref bool anyMeasured, ref bool anyOpen) {
+            if (anchorX.Count > 0 && anchors.Stock == "D") BindAuthoredMotion(anchorX, ref anyAnchored, ref anyOpen);
             var pairs = new List<(int bank, int a, int b, float centre, bool anchor, int anchorIndex)>();
             foreach (int bank in new[] { -1, 1 }) {
                 var byBank = Enumerable.Range(0, leaves.Count)
-                    .Where(i => leaves[i].bank == bank)
+                    .Where(i => leaves[i].bank == bank && leaves[i].door < 0)
                     .OrderBy(i => leaves[i].closed.x).ToList();
                 if (byBank.Count < 2) continue;
                 if (anchorX.Count > 0) {
@@ -424,6 +425,29 @@ namespace Metro.App {
                 leaves[b] = right;
                 if (seen.Add(left.door)) doors.Add(left.door);
                 if (pair.anchor) anyAnchored = true; else anyMeasured = true;
+            }
+        }
+
+        void BindAuthoredMotion(SortedDictionary<int, float> anchorX, ref bool anyAnchored, ref bool anyOpen) {
+            for (int i = 0; i < leaves.Count; i++) {
+                var leaf = leaves[i];
+                var marker = leaf.node.Find("d-door-motion");
+                if (marker == null) continue;
+                var delta = root.InverseTransformVector(leaf.node.TransformVector(marker.localPosition));
+                leaf.bank = delta.z > 0f ? 1 : -1;
+                leaf.openSign = Mathf.Sign(delta.x);
+                leaf.travel = Mathf.Abs(delta.x);
+                leaf.plugTravel = Mathf.Abs(delta.z);
+                // D's closed leaf pivot is on the centreline of the car. Review
+                // prefabs may already be at the fully plugged and slid pose.
+                if (leaf.closed.z * leaf.bank > leaf.plugTravel * .5f) {
+                    leaf.closed -= delta;
+                    anyOpen = true;
+                }
+                leaf.door = NearestDoor(anchorX, leaf.closed.x);
+                leaves[i] = leaf;
+                doors.Add(leaf.door);
+                anyAnchored = true;
             }
         }
 

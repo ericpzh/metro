@@ -36,12 +36,13 @@ import validator from 'gltf-validator'
 import * as THREE from '../../game/node_modules/three/build/three.module.js'
 import { GLTFExporter } from '../../game/node_modules/three/examples/jsm/exporters/GLTFExporter.js'
 import { mergeVertices } from '../../game/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js'
-import { createModelMaterials, slab } from '../../game/src/render/models/PieceBuilder.ts'
+import { createModelMaterials } from '../../game/src/render/models/PieceBuilder.ts'
 import { buildTrain, setDoorsSides } from '../../game/src/render/models/pieces/TrainModel.ts'
 import { buildTrainPantograph, pantographElbowDirection, PANTOGRAPH_MOUNT_Z, PANTOGRAPH_WELL_HALF_LENGTH } from '../../game/src/render/models/pieces/TrainPantograph.ts'
 import { buildConsistGangways, CAR_GAP } from '../../game/src/render/models/pieces/TrainGangway.ts'
-import { carRoofSection, openRoofUnderside, smoothCarRoof } from '../../game/src/render/models/pieces/CarShellProfile.ts'
-import { dSurface, D_CROWN_HALF, D_ROOF, buildDGangway } from '../../game/src/render/models/pieces/DTrainShell.ts'
+import { buildCabinGangway, createCabinLight } from '../../game/src/render/models/pieces/TrainCabinRefit.ts'
+import { addCollectorWellEnds, carRoofSection, openRoofUnderside, smoothCarRoof } from '../../game/src/render/models/pieces/CarShellProfile.ts'
+import { dSurface, D_CROWN_HALF, D_ROOF, buildDCollectorWell, buildDGangway } from '../../game/src/render/models/pieces/DTrainShell.ts'
 import { STOCK, STOCK_CLASSES, PANTOGRAPH_CONTACT_Z, doorCentres, doorWidthAt } from '../../game/src/sim/stock.ts'
 import { FORMATION_OPTIONS } from '../../game/src/sim/headway.ts'
 import { lineColourFor } from '../../game/src/sim/cityStyles.ts'
@@ -117,7 +118,7 @@ async function resolveZoo() {
 function buildCanonical(mats, stock, cars, colour) {
   return buildTrain(mats, {
     x: 0, y: 0, z: 0, yaw: 0, stock, cars, power: 'catenary',
-    doorsOpen: false, colour, dirSign: 1,
+    doorsOpen: false, colour, dirSign: 1, refitCabin: true,
   })
 }
 
@@ -155,7 +156,7 @@ function partition(train, stock, cars) {
   train.updateMatrixWorld(true)
   for (const child of [...train.children]) {
     const name = child.name
-    if (name === 'car-intercar-gangway' || name === 'd-intercar-gangway') {
+    if (name === 'car-intercar-gangway' || name === 'd-intercar-gangway' || name === 'cabin-gangway-interior') {
       train.remove(child)
       continue
     }
@@ -206,7 +207,9 @@ function removeWell(group, stock, panLocalX) {
         Math.abs((b.min.x + b.max.x) / 2 - panLocalX) < 0.06
     })
     assert.equal(roofs.length, 1, `${stock}: expected one 2.24 m roof run over the well, got ${roofs.length}`)
-    for (const roof of roofs) group.remove(roof)
+    const wellEnds = group.children.filter(child => child.name === 'car-roof-well-end')
+    assert.equal(wellEnds.length, 2, `${stock}: expected two well end walls`)
+    group.remove(...roofs, ...wellEnds)
     for (const roof of group.children.filter(child => child.name === 'car-roof')) {
       const b = box(roof)
       assert.ok(b.max.x <= panLocalX - WELL_HALF + 0.02 || b.min.x >= panLocalX + WELL_HALF - 0.02,
@@ -337,7 +340,7 @@ function buildPlainRoof(mats, stock, id, file) {
     })
     geometry.rotateY(Math.PI / 2)
     geometry.rotateX(Math.PI / 2)
-    openRoofUnderside(geometry)
+    openRoofUnderside(geometry, true)
     smoothCarRoof(geometry, s.width)
     const mesh = new THREE.Mesh(geometry, mats.trainBody)
     mesh.name = 'car-roof'
@@ -352,32 +355,20 @@ function buildWellRoof(mats, stock, id, file) {
   group.name = id
   const s = STOCK[stock]
   if (stock === 'D') {
-    const height = D_ROOF - PANTOGRAPH_MOUNT_Z
-    const floor = slab(group, mats.trainBody, 0, 0, PANTOGRAPH_MOUNT_Z - 0.01, WELL_LENGTH, D_CROWN_HALF * 2, 0.02)
-    floor.name = 'pantograph-roof-well'
-    openRoofUnderside(floor.geometry)
-    for (const side of [-1, 1]) {
-      const wall = slab(group, mats.trainBody, 0, side * D_CROWN_HALF, (D_ROOF + PANTOGRAPH_MOUNT_Z) / 2,
-        WELL_LENGTH, 0.02, height)
-      wall.name = 'pantograph-roof-well-side'
-    }
-    for (const end of [-1, 1]) {
-      const wall = slab(group, mats.trainBody, end * WELL_HALF, 0, (D_ROOF + PANTOGRAPH_MOUNT_Z) / 2,
-        0.02, D_CROWN_HALF * 2, height)
-      wall.name = 'pantograph-roof-well-end'
-    }
+    buildDCollectorWell(group, mats, 0)
   } else {
     const geometry = new THREE.ExtrudeGeometry(carRoofSection(s.width, false, PANTOGRAPH_MOUNT_Z), {
       depth: WELL_LENGTH, bevelEnabled: false, curveSegments: 32,
     })
     geometry.rotateY(Math.PI / 2)
     geometry.rotateX(Math.PI / 2)
-    openRoofUnderside(geometry)
+    openRoofUnderside(geometry, true)
     smoothCarRoof(geometry, s.width)
     const mesh = new THREE.Mesh(geometry, mats.trainBody)
     mesh.name = 'car-roof'
     mesh.position.x = -WELL_HALF
     group.add(mesh)
+    addCollectorWellEnds(group, mats.trainBody, -WELL_HALF, WELL_HALF, PANTOGRAPH_MOUNT_Z)
   }
   return { group, id, file, kind: 'roof-well', stock }
 }
@@ -387,6 +378,7 @@ function buildGangwayPart(mats, stock, id, file) {
   group.name = id
   if (stock === 'D') buildDGangway(group, mats, 0)
   else buildConsistGangways(group, mats, [0], STOCK[stock].width)
+  buildCabinGangway(group, mats, 0, createCabinLight())
   return { group, id, file, kind: 'gangway', stock }
 }
 
@@ -425,7 +417,7 @@ function nameMaterials(mats, part, livery, badge, owned) {
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       let name = materials.get(material)
       if (!name) {
-        const base = baseNames.get(material) ?? `trainMaterial${materials.size}`
+        const base = baseNames.get(material) ?? (material.name || `trainMaterial${materials.size}`)
         name = base
         let suffix = 2
         while (used.has(name)) name = `${base}${suffix++}`
@@ -978,9 +970,12 @@ const summary = {
     'game/src/render/models/pieces/CabModel.ts',
     'game/src/render/models/pieces/StreamlinedCab.ts',
     'game/src/render/models/pieces/DTrainShell.ts',
+    'game/src/render/models/pieces/DTrainInterior.ts',
     'game/src/render/models/pieces/CarShellProfile.ts',
     'game/src/render/models/pieces/TrainGangway.ts',
     'game/src/render/models/pieces/TrainInterior.ts',
+    'game/src/render/models/pieces/TrainCabinRefit.ts',
+    'game/src/render/models/pieces/TrainDoorInterior.ts',
     'game/src/render/models/pieces/TrainBogie.ts',
     'game/src/render/models/pieces/TrainPantograph.ts',
     'game/src/render/models/pieces/TrainRoofAc.ts',

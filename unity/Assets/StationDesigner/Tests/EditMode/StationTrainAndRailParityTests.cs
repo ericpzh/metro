@@ -990,14 +990,31 @@ namespace Metro.EditModeTests {
                 var consistNode = instance.GetComponentsInChildren<Transform>(true)
                     .First(t => t.name == "Consist");
 
-                foreach (var partName in new[] { "cabin-ceiling", "cabin-route-panel", "cabin-roof-lining" }) {
-                    var partFilters = instance.GetComponentsInChildren<MeshFilter>(true)
+                bool express = key.StartsWith("D.", StringComparison.Ordinal);
+                const string routePanel = "cabin-route-display-screen";
+                var filters = instance.GetComponentsInChildren<MeshFilter>(true);
+                foreach (var partName in new[] { "cabin-ceiling", routePanel, "cabin-roof-lining" }) {
+                    var partFilters = filters
                         .Where(mf => mf.name.StartsWith(partName, StringComparison.Ordinal))
                         .ToArray();
                     Assert.IsNotEmpty(partFilters, $"{key} missing {partName}");
                     Assert.IsTrue(TryConsistLocalBounds(consistNode, partFilters, out var bounds), key + " " + partName);
                     Assert.GreaterOrEqual(bounds.min.y, DoorHeadY - 0.02f,
                         $"{key} {partName} underside ({bounds.min.y:0.###}) must sit above door head ({DoorHeadY})");
+                }
+                foreach (var partName in new[] { "cabin-tv-screen", "cabin-gangway-frame", "cabin-gangway-bridge-plate" }) {
+                    Assert.IsTrue(filters.Any(mf => mf.name.StartsWith(partName, StringComparison.Ordinal)), $"{key} missing {partName}");
+                }
+                int doorBanks = filters.Count(mf => mf.name.StartsWith(routePanel, StringComparison.Ordinal));
+                var leafWarnings = filters.Where(mf => mf.name.StartsWith("cabin-door-leaf-warnings", StringComparison.Ordinal)).ToArray();
+                Assert.AreEqual(doorBanks * 2 - (express ? 4 : 0), leafWarnings.Length, key + " one decal per moving leaf");
+                Assert.IsTrue(leafWarnings.All(mf => mf.transform.parent.name.Contains("Door")), key + " decals follow their leaves");
+                Assert.AreEqual(doorBanks * 2, filters.Count(mf => mf.name.StartsWith("cabin-door-jamb-stripe", StringComparison.Ordinal)), key + " stripes on both fixed jambs");
+                Assert.AreEqual(doorBanks, filters.Count(mf => mf.name.StartsWith("cabin-door-emergency-label", StringComparison.Ordinal)), key + " one fixed emergency panel per doorway");
+                if (express) {
+                    Assert.AreEqual(2, filters.Count(mf => mf.name.StartsWith("d-driver-cab-partition", StringComparison.Ordinal)), "solid partitions at both driving cabs");
+                    Assert.IsTrue(filters.Any(mf => mf.name.StartsWith("d-transverse-seat", StringComparison.Ordinal)));
+                    Assert.IsTrue(filters.Any(mf => mf.name.StartsWith("cabin-bench", StringComparison.Ordinal)));
                 }
 
                 // Compact and verify Low LOD reduces decorative tris while keeping interior roof/ceiling geometry.
@@ -1010,6 +1027,10 @@ namespace Metro.EditModeTests {
                     Assert.Less(lod2Tris, lod0Tris, key + " Low LOD must drop decorative details");
                     Assert.IsTrue(owned.Any(m => m.bounds.max.y >= 2.90f && SubmeshIndexCount(m, 2) > 0),
                         key + " cabin ceiling/interior envelope must survive Low LOD");
+                    foreach (var materialName in new[] { "cabinRouteArtwork", "cabinTvArtwork", "cabinDoorDecals" }) {
+                        Assert.IsTrue(owned.Any(m => m.name.Contains($"[{materialName}]") && SubmeshIndexCount(m, 2) > 0),
+                            $"{key} {materialName} must survive Low LOD");
+                    }
                 } finally {
                     foreach (var m in owned) UnityEngine.Object.DestroyImmediate(m);
                 }
@@ -1103,6 +1124,26 @@ namespace Metro.EditModeTests {
             }
             Assert.AreEqual(2, singleAnchorCount, "D-stock cab ends each have 1 single door leaf per side");
             Assert.AreEqual(6, doubleAnchorCount, "D-stock inner doorways each have 2 double door leaves per side");
+
+            var expressRig = new TrainDoorRig(instance, TrainDoorRig.ForLine("D", 2, 1f));
+            Assert.AreEqual(8, expressRig.Doors, "D rig binds both single and paired doorways");
+            Assert.AreEqual(2, expressRig.Banks);
+            var closed = leafNodes.Select(leaf => instance.transform.InverseTransformPoint(leaf.position)).ToArray();
+            Assert.IsTrue(closed.All(position => Mathf.Abs(position.z) < 1e-4f), "D leaves close on their authored centreline pivots");
+            foreach (int bank in new[] { -1, 1 }) {
+                expressRig.SetBank(-bank, 0f);
+                expressRig.SetBank(bank, 1f);
+                for (int i = 0; i < leafNodes.Length; i++) {
+                    var leaf = leafNodes[i];
+                    var marker = leaf.Find("d-door-motion");
+                    Assert.IsNotNull(marker, leaf.name);
+                    var travel = instance.transform.InverseTransformVector(leaf.TransformVector(marker.localPosition));
+                    var expected = Mathf.Sign(travel.z) == bank ? travel : Vector3.zero;
+                    var actual = instance.transform.InverseTransformPoint(leaf.position) - closed[i];
+                    Assert.Less((actual - expected).magnitude, 1e-4f, leaf.name + " follows the authored travel on its own bank");
+                }
+            }
+            expressRig.Reset();
 
             // 3. Test TrainDoorRig plug-before-slide (0.18) across all 4 quarter rotations (0, 90, 180, 270 deg).
             Assert.IsTrue(catalogue.TryGet("A.2.overhead", out var aEntry));
