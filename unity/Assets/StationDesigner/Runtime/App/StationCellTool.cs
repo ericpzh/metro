@@ -21,6 +21,10 @@ namespace Metro.App {
         public readonly List<StationCellKey> AutoWalls = new List<StationCellKey>();
         /// <summary>Placed pieces a delete gesture would remove, in pending order.</summary>
         public readonly List<string> ModuleIds = new List<string>();
+        /// <summary>When a delete target trims one outer lift extension instead of deleting the whole shaft.</summary>
+        public string LiftTrimModuleId = "";
+        public StationLiftTrimEnd LiftTrimEnd;
+        public StationEditDraft LiftTrimDraft;
         /// <summary>`add`, `floor`, `ceiling`, `cut`, `erase`, `wall` or `delete`.</summary>
         public string Kind = "";
         /// <summary>A stable code for a whole-gesture refusal (`over-limit`).</summary>
@@ -60,6 +64,9 @@ namespace Metro.App {
             if (!Check.Shape.IsFull) json["shape"] = Check.Shape.ToString();
             if (Check.ColliderIds.Count > 0) json["blockedBy"] = new JArray(Check.ColliderIds);
             if (ModuleIds.Count > 0) json["modules"] = new JArray(ModuleIds);
+            if (LiftTrimEnd != StationLiftTrimEnd.None) {
+                json["liftExtension"] = LiftTrimEnd == StationLiftTrimEnd.Bottom ? "bottom" : "top";
+            }
             return json;
         }
 
@@ -101,6 +108,8 @@ namespace Metro.App {
         public int SweepZ;
         public string SweepFamily = "";
         public readonly List<string> ModuleIds = new List<string>();
+        /// <summary>For a delete press aimed at an outer lift extension, trims only that interval on release.</summary>
+        public StationLiftTrimEnd LiftTrimEnd;
         /// <summary>
         /// The pressed run's own template for a 删除 **line erase** (a 盲道 path, a 围栏 run,
         /// a 场地分隔) or a dragged equipment run (`BeginModuleRun`).
@@ -281,6 +290,9 @@ namespace Metro.App {
                     deleteGesture.ModuleId = hit.Module.Id;
                     deleteGesture.SweepFamily = StationSweep.FamilyOf(hit.Module) ?? "";
                     deleteGesture.ModuleIds.Add(hit.Module.Id);
+                    if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
+                        deleteGesture.LiftTrimEnd = StationLiftRules.ExtensionAtPoint(hit.Module, hit.ModulePoint.Z);
+                    }
                 } else {
                     // A press on a block is a **rectangle dig** for the whole gesture: it never
                     // collects a module the pointer happens to cross on the way.
@@ -855,6 +867,16 @@ namespace Metro.App {
             if (string.Equals(tool, "delete", StringComparison.Ordinal)) {
                 if (hit != null && hit.HasModule && hit.ModuleWins && !StationRailPlanner.IsBarePlatformEdge(hit.Module)) {
                     var previewOut = new StationCellPreview { Kind = "delete", Cursor = hoverCell };
+                    if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
+                        var trimEnd = StationLiftRules.ExtensionAtPoint(hit.Module, hit.ModulePoint.Z);
+                        if (trimEnd != StationLiftTrimEnd.None) {
+                            previewOut.LiftTrimModuleId = hit.Module.Id;
+                            previewOut.LiftTrimEnd = trimEnd;
+                            previewOut.LiftTrimDraft = StationLiftRules.ExtensionPreviewDraft(hit.Module, trimEnd);
+                            previewOut.ModuleIds.Add(hit.Module.Id);
+                            return previewOut;
+                        }
+                    }
                     foreach (var id in StationModuleTeardown.Expand(worldRef.Index, new[] { hit.Module.Id })) {
                         if (worldRef.Index.TryGetModule(id, out _)) previewOut.ModuleIds.Add(id);
                     }
@@ -1230,6 +1252,15 @@ namespace Metro.App {
             StationCellKey cursor) {
             if (current.HasModules) {
                 var previewOut = new StationCellPreview { Kind = "delete", Cursor = cursor };
+                if (current.LiftTrimEnd != StationLiftTrimEnd.None && current.ModuleIds.Count == 1 &&
+                    worldRef.Index.TryGetModule(current.ModuleIds[0], out var liftMod) &&
+                    liftMod != null && string.Equals(liftMod.Type, "lift", StringComparison.Ordinal)) {
+                    previewOut.LiftTrimModuleId = liftMod.Id;
+                    previewOut.LiftTrimEnd = current.LiftTrimEnd;
+                    previewOut.LiftTrimDraft = StationLiftRules.ExtensionPreviewDraft(liftMod, current.LiftTrimEnd);
+                    previewOut.ModuleIds.Add(liftMod.Id);
+                    return previewOut;
+                }
                 foreach (var id in StationModuleTeardown.Expand(worldRef.Index, current.ModuleIds)) {
                     if (worldRef.Index.TryGetModule(id, out _)) previewOut.ModuleIds.Add(id);
                 }
@@ -1414,6 +1445,19 @@ namespace Metro.App {
                 patch = StationCellPlanner.PlanWalls(worldRef, line, null, 0);
             } else if (current.Kind == StationCellGestureKind.Delete) {
                 if (current.Sweep) {
+                    if (current.LiftTrimEnd != StationLiftTrimEnd.None && current.ModuleIds.Count == 1 &&
+                        host.Index.TryGetModule(current.ModuleIds[0], out var trimLift) &&
+                        trimLift != null && string.Equals(trimLift.Type, "lift", StringComparison.Ordinal)) {
+                        if (!StationLiftTool.TryCommitTrim(host, trimLift,
+                                bottom: current.LiftTrimEnd == StationLiftTrimEnd.Bottom,
+                                commandId, out code, out reason)) {
+                            return false;
+                        }
+                        preview = new StationCellPreview();
+                        StationEditSession.Cells = null;
+                        hasHover = false;
+                        return true;
+                    }
                     // The ids the **preview actually collected**, plus the dependent records
                     // that cannot stand without them (a 站名 hung on a removed post), in one
                     // patch: one revision and one undo frame for the whole sweep (plan 30 §2).

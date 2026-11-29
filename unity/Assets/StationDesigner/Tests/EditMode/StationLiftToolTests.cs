@@ -120,15 +120,23 @@ namespace Metro.EditModeTests {
         [Test]
         public void APieceInTheNewVolumeRefusesTheGrowth() {
             PlaceShaft(4, 4, 0);
-            // A block poured at the level the shaft would grow into.
+            // A conflicting module standing in the level the shaft would grow into.
             var world = StationCellEditWorld.Build(host.Index);
-            var block = StationCellPlanner.PlanAddCells(world, new[] { new StationCellKey(4, 4, 6) });
-            Assert.IsTrue(StationEditSession.TryApplyCells(host, block, "place", null, out _, out var placeCode), placeCode);
+            var upperFloor = StationCellPlanner.PlanAddCells(world, new[] {
+                new StationCellKey(4, 4, 5), new StationCellKey(5, 4, 5),
+                new StationCellKey(4, 5, 5), new StationCellKey(5, 5, 5),
+            });
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, upperFloor, "place", null, out _, out var placeCode), placeCode);
+            var benchId = StationModulePlacement.NextId(host.Index, "bench");
+            var bench = new StationEditDraft { Id = benchId, Type = "bench", X = 4, Y = 4, Z = 5, Width = 1, Depth = 1 };
+            Assert.IsTrue(StationEditSession.TryApply(host, StationModuleEditMode.Add, bench, null, "place",
+                null, out _, out var benchCode), benchCode);
             ArmLift();
             int revision = host.CurrentRevision;
             Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(4, 4, 4, true),
                 Pointer(100, 100, 0), 0, out _, out var reason));
             Assert.AreEqual("occupied", reason);
+            CollectionAssert.Contains(StationLiftTool.Plan.ColliderIds, benchId);
             Assert.AreEqual(revision, host.CurrentRevision, "a refused growth writes nothing");
             Assert.AreEqual(5, Shaft().To.Value.Z, 0.001);
         }
@@ -244,6 +252,15 @@ namespace Metro.EditModeTests {
                 code ?? reason);
             Assert.AreEqual(10, Shaft().To.Value.Z, 0.001);
             Assert.AreEqual("[5,5]", Shaft().Config.Text("rises").Replace(" ", ""));
+            // The intermediate floor slab at z = 5 is automatically displaced inside the 2x2 shaft,
+            // while the base floor (z = 0) and upper ceiling slab (z = 10) stay solid.
+            for (int x = 4; x <= 5; x++) {
+                for (int y = 4; y <= 5; y++) {
+                    Assert.IsTrue(host.Index.GetCell(x, y, 0)?.IsSolid == true, $"base floor ({x},{y},0) stays solid");
+                    Assert.IsNull(host.Index.GetCell(x, y, 5), $"intermediate floor ({x},{y},5) must be displaced");
+                    Assert.IsTrue(host.Index.GetCell(x, y, 10)?.IsSolid == true, $"upper ceiling ({x},{y},10) stays solid");
+                }
+            }
         }
 
         [Test]
@@ -910,6 +927,464 @@ namespace Metro.EditModeTests {
                     moveReply, out var moveCode, out var moveReason), moveCode ?? moveReason);
                 Assert.IsFalse(StationLiftTool.HasExtension,
                     "a lift hidden behind a nearer solid foreground wall must not be picked through the wall");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(camObj);
+            }
+        }
+
+        [Test]
+        public void DownwardExtensionDisplacesOldBaseFloorAndInteriorWallsAtomicallyWithLocalUndoRedo() {
+            PlaceShaft(4, 4, 0);
+            // Pour a lower floor slab at z = -5 plus solid/wall blocks strictly inside (-5, 0).
+            var setupPatch = new StationCellPatch();
+            for (int x = 3; x <= 6; x++) {
+                for (int y = 3; y <= 6; y++) {
+                    setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(x, y, -5), isVoid: false));
+                }
+            }
+            setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(4, 4, -2), isVoid: false, "wall"));
+            setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(5, 5, -3), isVoid: false));
+            setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(3, 4, -2), isVoid: false));
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, setupPatch, "place", null, out _, out var setupCode), setupCode);
+            Assert.IsTrue(host.Index.GetCell(4, 4, 0)?.IsSolid == true, "precondition: base floor at z = 0 is solid");
+            Assert.IsTrue(host.Index.GetCell(4, 4, -2)?.IsSolid == true, "precondition: interior wall at z = -2 is solid");
+
+            ArmLift(5);
+            int localBefore = StationEditSession.LocalEdits;
+            int fullBefore = StationEditSession.FullEdits;
+            var lowerHit = new StationSceneHit {
+                Module = Shaft(),
+                ModuleExact = true,
+                ModuleDistance = 8f,
+                ModulePoint = new StationPoint(4.5, 4.0, 1.5),
+                ModuleNormal = new StationPoint(0, -1, 0),
+                Level = 0,
+            };
+            Assert.IsTrue(StationLiftTool.Aim(host, lowerHit, Pointer(100, 100, 0)));
+            Assert.IsTrue(StationLiftTool.Plan.Ok, "interior blocks/walls must not refuse downward lift growth: " + StationLiftTool.Plan.Reason);
+            Assert.IsTrue(StationLiftTool.Begin(host, lowerHit, Pointer(100, 100, 16), 0, out var code, out var reason),
+                code ?? reason);
+
+            Assert.AreEqual(-5, Shaft().From.Value.Z, 0.001);
+            Assert.AreEqual(5, Shaft().To.Value.Z, 0.001);
+            Assert.AreEqual(localBefore + 1, StationEditSession.LocalEdits, "extension + carve commits in one bounded local edit");
+            Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "extension + carve triggers zero full rebuilds");
+
+            for (int x = 4; x <= 5; x++) {
+                for (int y = 4; y <= 5; y++) {
+                    Assert.IsNull(host.Index.GetCell(x, y, 0), $"old base floor ({x},{y},0) must be displaced");
+                    Assert.IsTrue(host.Index.GetCell(x, y, -5)?.IsSolid == true, $"new base floor ({x},{y},-5) stays solid");
+                    Assert.IsTrue(StationFootprints.IsGroundHole(host.Index, x, y),
+                        $"virtual street ground at ({x},{y},0) must stay open inside (-5, 5) shaft");
+                }
+            }
+            Assert.IsNull(host.Index.GetCell(4, 4, -2), "interior wall block at z = -2 must be displaced");
+            Assert.IsNull(host.Index.GetCell(5, 5, -3), "interior block at z = -3 must be displaced");
+            Assert.IsTrue(host.Index.GetCell(3, 4, 0)?.IsSolid == true, "adjacent floor outside shaft at z = 0 stays solid");
+            Assert.IsTrue(host.Index.GetCell(3, 4, -2)?.IsSolid == true, "adjacent block outside shaft at z = -2 stays solid");
+
+            // BlockTool reservations keep the opened interior (lo, hi) blocked from hand refilling,
+            // while allowing blocks at lo (-5) and hi (5).
+            var reservations = new StationCellReservations(host.Index);
+            var openingsAtZero = reservations.OpeningsAt(0);
+            Assert.IsTrue(openingsAtZero.Contains(new StationCellKey(4, 4, 0)));
+            Assert.IsTrue(openingsAtZero.Contains(new StationCellKey(5, 5, 0)));
+            Assert.IsFalse(reservations.OpeningsAt(-5).Contains(new StationCellKey(4, 4, -5)));
+            Assert.IsFalse(reservations.OpeningsAt(5).Contains(new StationCellKey(4, 4, 5)));
+
+            // One atomic Undo restores both the lift reach AND every displaced block locally.
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            Assert.AreEqual(0, Shaft().From.Value.Z, 0.001);
+            Assert.AreEqual(5, Shaft().To.Value.Z, 0.001);
+            Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "undo stays local");
+            for (int x = 4; x <= 5; x++) {
+                for (int y = 4; y <= 5; y++) {
+                    Assert.IsTrue(host.Index.GetCell(x, y, 0)?.IsSolid == true, $"undo restores floor ({x},{y},0)");
+                    Assert.IsFalse(StationFootprints.IsGroundHole(host.Index, x, y), "undo closes virtual ground hole");
+                }
+            }
+            Assert.IsTrue(host.Index.GetCell(4, 4, -2)?.IsSolid == true, "undo restores displaced interior wall");
+            Assert.IsTrue(host.Index.GetCell(5, 5, -3)?.IsSolid == true, "undo restores displaced interior block");
+
+            // One atomic Redo re-extends the shaft and re-displaces every interior block locally.
+            Assert.IsTrue(StationEditSession.TryRedo(host, out _, out code), code);
+            Assert.AreEqual(-5, Shaft().From.Value.Z, 0.001);
+            Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "redo stays local");
+            Assert.IsNull(host.Index.GetCell(4, 4, 0), "redo re-displaces floor at z = 0");
+            Assert.IsNull(host.Index.GetCell(4, 4, -2), "redo re-displaces interior wall at z = -2");
+        }
+
+        [Test]
+        public void FreshLiftPlacementThroughRouterDisplacesInteriorBlocksAndWalls() {
+            var camObj = new GameObject("fresh lift carve camera");
+            try {
+                var cam = camObj.AddComponent<Camera>();
+                cam.orthographic = true;
+                cam.orthographicSize = 10f;
+                cam.nearClipPlane = 0.5f;
+                cam.farClipPlane = 200f;
+                host.catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                host.stationShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+                host.stationCamera = cam;
+                host.Coordinator.RegisterRenderer(new StationCellRenderer());
+                host.Coordinator.RegisterRenderer(new VerticalModuleRenderer());
+                Assert.IsTrue(host.OpenDocument(StationCellFixture.Save, "file").Accepted);
+
+                // Pour solid/wall blocks inside z = 1..4 over (4..5, 4..5), a ceiling at z = 5,
+                // and an adjacent wall at (3, 4, 2). Keep (4, 4, 1..4) clear on the corner we aim at
+                // so the orthographic ray lands cleanly on the base floor cell (4, 4, 0).
+                var setupPatch = new StationCellPatch();
+                for (int x = 4; x <= 5; x++) {
+                    for (int y = 4; y <= 5; y++) {
+                        setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(x, y, 5), isVoid: false));
+                    }
+                }
+                setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(5, 5, 2), isVoid: false, "wall"));
+                setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(5, 4, 3), isVoid: false));
+                setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(4, 5, 1), isVoid: false));
+                setupPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(3, 4, 2), isVoid: false));
+                Assert.IsTrue(StationEditSession.TryApplyCells(host, setupPatch, "place", null, out _, out var setupCode), setupCode);
+
+                ArmLift(5);
+                var floorTop = StationCoordinates.Point(new Vector3(4.5f, 4.5f, 1.0f));
+                cam.transform.position = StationCoordinates.Point(new Vector3(4.5f, 3.0f, 3.5f));
+                cam.transform.LookAt(floorTop, Vector3.up);
+                var screen = cam.WorldToScreenPoint(floorTop);
+                float w = Mathf.Max(1f, Screen.width);
+                float h = Mathf.Max(1f, Screen.height);
+                var downPayload = new JObject {
+                    ["x"] = screen.x,
+                    ["y"] = h - screen.y,
+                    ["w"] = w,
+                    ["h"] = h,
+                    ["pointerId"] = 1,
+                    ["button"] = 0,
+                    ["buttons"] = 1,
+                    ["toolGeneration"] = StationToolSelection.Generation,
+                    ["documentRevision"] = host.CurrentRevision,
+                };
+                var downReply = new JObject();
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.down", downPayload,
+                    downReply, out var code, out var reason), code ?? reason);
+                var upPayload = (JObject)downPayload.DeepClone();
+                upPayload["buttons"] = 0;
+                upPayload["documentRevision"] = host.CurrentRevision;
+                var upReply = new JObject();
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.up", upPayload,
+                    upReply, out code, out reason), code ?? reason);
+                Assert.IsNotNull(Shaft(), "fresh lift must be placed: " + upReply);
+                Assert.IsNull(host.Index.GetCell(5, 5, 2), "interior wall block at (5,5,2) must be displaced on fresh placement");
+                Assert.IsNull(host.Index.GetCell(5, 4, 3), "interior block at (5,4,3) must be displaced on fresh placement");
+                Assert.IsNull(host.Index.GetCell(4, 5, 1), "interior block at (4,5,1) must be displaced on fresh placement");
+                Assert.IsTrue(host.Index.GetCell(4, 4, 0)?.IsSolid == true, "base floor at z = 0 stays solid");
+                Assert.IsTrue(host.Index.GetCell(5, 5, 5)?.IsSolid == true, "ceiling slab at z = 5 stays solid");
+                Assert.IsTrue(host.Index.GetCell(3, 4, 2)?.IsSolid == true, "adjacent block outside shaft stays solid");
+
+                // Single Undo removes the fresh lift AND restores every displaced block.
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.IsNull(Shaft());
+                Assert.IsTrue(host.Index.GetCell(5, 5, 2)?.IsSolid == true, "undo restores interior wall");
+                Assert.IsTrue(host.Index.GetCell(5, 4, 3)?.IsSolid == true, "undo restores interior block");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(camObj);
+            }
+        }
+
+        [Test]
+        public void LargeLiftExtensionDisplacesFullThreeByThreeFootprintAndOpensGroundHoles() {
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var selCode), selCode);
+            StationToolSelection.ApplySettings(new JObject {
+                ["moduleType"] = "lift",
+                ["liftInterval"] = 5,
+                ["liftSize"] = "large",
+            });
+            var plan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
+                ToolType = "lift", Rotation = 0, LiftInterval = 5, LiftSizeLarge = true,
+                Hit = StationCellFixture.Hit(4, 4, 0, true).Cell,
+            });
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            plan.Candidate.Id = StationModulePlacement.NextId(host.Index, "lift");
+            Assert.IsTrue(StationEditSession.TryApply(host, StationModuleEditMode.Add, plan.Candidate, null, "place",
+                null, out _, out var placeCode), placeCode);
+
+            // Lower slab at z = -5 covering the 3x3 footprint (4..6, 4..6).
+            var lowerPatch = new StationCellPatch();
+            for (int x = 4; x <= 6; x++) {
+                for (int y = 4; y <= 6; y++) lowerPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(x, y, -5), isVoid: false));
+            }
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, lowerPatch, "place", null, out _, out var lowerCode), lowerCode);
+
+            var lowerHit = new StationSceneHit {
+                Module = Shaft(),
+                ModuleExact = true,
+                ModuleDistance = 8f,
+                ModulePoint = new StationPoint(5.5, 4.0, 1.5),
+                ModuleNormal = new StationPoint(0, -1, 0),
+                Level = 0,
+            };
+            Assert.IsTrue(StationLiftTool.Begin(host, lowerHit, Pointer(100, 100, 16), 0, out var code, out var reason),
+                code ?? reason);
+            for (int x = 4; x <= 6; x++) {
+                for (int y = 4; y <= 6; y++) {
+                    Assert.IsNull(host.Index.GetCell(x, y, 0), $"3x3 old base floor ({x},{y},0) must be displaced");
+                    Assert.IsTrue(host.Index.GetCell(x, y, -5)?.IsSolid == true, $"3x3 new base floor ({x},{y},-5) stays solid");
+                    Assert.IsTrue(StationFootprints.IsGroundHole(host.Index, x, y), $"3x3 ground hole open at ({x},{y})");
+                }
+            }
+            Assert.IsFalse(StationFootprints.IsGroundHole(host.Index, 7, 4), "outside 3x3 footprint is not a ground hole");
+        }
+
+        [Test]
+        public void DeleteToolHoverHighlightsOnlyPointedOuterExtensionAndClickTrimsLocallyWithDoorCleanup() {
+            var camObj = new GameObject("delete lift extension camera");
+            try {
+                var cam = camObj.AddComponent<Camera>();
+                cam.orthographic = true;
+                cam.orthographicSize = 14f;
+                cam.nearClipPlane = 0.5f;
+                cam.farClipPlane = 200f;
+                host.catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                host.stationShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+                host.stationCamera = cam;
+                host.Coordinator.RegisterRenderer(new StationCellRenderer());
+                host.Coordinator.RegisterRenderer(new VerticalModuleRenderer());
+                Assert.IsTrue(host.OpenDocument(StationCellFixture.Save, "file").Accepted);
+
+                // Place a 0..5 lift at (4,4,0), extend down by 3 (-3..5) and up by 4 (-3..9, rises [3,5,4]),
+                // and author per-floor door overrides at -3 ("back") and 5 ("both").
+                PlaceShaft(4, 4, 0);
+                ArmLift(3);
+                Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(4, 4, 0, true),
+                    Pointer(100, 100, 0), 0, out var c1, out var r1), c1 ?? r1);
+                ArmLift(4);
+                Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(4, 4, 4, true),
+                    Pointer(100, 100, 16), 0, out var c2, out var r2), c2 ?? r2);
+                var shaftId = Shaft().Id;
+                var beforeDoor = host.Coordinator.CommittedRead;
+                var withDoors = StationLocalEdit.TryApplyModuleInPlace(beforeDoor, shaftId, rec => {
+                    if (!(rec["cfg"] is JObject cfg)) {
+                        cfg = new JObject();
+                        rec["cfg"] = cfg;
+                    }
+                    cfg["doors"] = new JObject { ["-3"] = "back", ["5"] = "both" };
+                    return null;
+                }, host.CurrentSourceId, out var doorCode);
+                Assert.IsNotNull(withDoors, doorCode);
+                Assert.IsTrue(StationEditSession.TryApplyLocalRead(host, withDoors, beforeDoor, "set doors", null,
+                    out _, out doorCode), doorCode);
+                Assert.AreEqual(-3, Shaft().From.Value.Z, 0.001);
+                Assert.AreEqual(9, Shaft().To.Value.Z, 0.001);
+                Assert.AreEqual("[3,5,4]", Shaft().Config.Text("rises").Replace(" ", ""));
+                Assert.IsNotNull(JObject.Parse(Shaft().RawJson)["cfg"]?["doors"] as JObject, "precondition doors raw=" + Shaft().RawJson);
+                Assert.IsTrue(StationFootprints.IsGroundHole(host.Index, 4, 4), "precondition: -3..9 opens z = 0 ground hole");
+
+                Assert.IsTrue(StationToolSelection.TrySelect("delete", out _, out var delCode), delCode);
+                var editHost = StationEditHost.Ensure();
+
+                JObject AimSide(float docZ, int button, int buttons, double timeMs) {
+                    var targetWorld = StationCoordinates.Point(new Vector3(5.0f, 4.0f, docZ));
+                    cam.transform.position = StationCoordinates.Point(new Vector3(5.0f, -10.0f, docZ));
+                    cam.transform.LookAt(targetWorld, Vector3.up);
+                    var screen = cam.WorldToScreenPoint(targetWorld);
+                    float w = Mathf.Max(1f, Screen.width);
+                    float h = Mathf.Max(1f, Screen.height);
+                    return new JObject {
+                        ["x"] = screen.x,
+                        ["y"] = h - screen.y,
+                        ["w"] = w,
+                        ["h"] = h,
+                        ["pointerId"] = 1,
+                        ["button"] = button,
+                        ["buttons"] = buttons,
+                        ["timeMs"] = timeMs,
+                        ["toolGeneration"] = StationToolSelection.Generation,
+                        ["documentRevision"] = host.CurrentRevision,
+                    };
+                }
+
+                Bounds ReadOutlineBounds() {
+                    var p = editHost.Preview;
+                    Assert.IsNotNull(p);
+                    int outlineCount = 0;
+                    int surfaceCount = 0;
+                    Bounds outline = default;
+                    for (int i = 0; i < p.transform.childCount; i++) {
+                        var child = p.transform.GetChild(i);
+                        if (!child.gameObject.activeSelf) continue;
+                        if (child.name == "surface highlight " + shaftId) {
+                            surfaceCount++;
+                            var mr = child.GetComponent<MeshRenderer>();
+                            Assert.IsNotNull(mr);
+                            Assert.AreEqual("edit remove fill", mr.sharedMaterial.name);
+                        } else if (child.name == "selection box") {
+                            var mr = child.GetComponent<MeshRenderer>();
+                            Assert.IsNotNull(mr);
+                            Assert.AreEqual("edit cell blocker", mr.sharedMaterial.name, "no floor cursor ring on lift delete");
+                            outline = new Bounds(child.position, child.localScale);
+                            outlineCount++;
+                        }
+                    }
+                    Assert.AreEqual(1, surfaceCount, "exactly one red segment surface highlight");
+                    Assert.AreEqual(1, outlineCount, "exactly one red wireframe outline box");
+                    return outline;
+                }
+
+                // 1. Hovering the TOP outer extension [5..9] (rendered doc Z = [5.99..9.99], aim at 8.0).
+                var hoverTopReply = new JObject();
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.move", AimSide(8.0f, -1, 0, 100),
+                    hoverTopReply, out var code, out var reason), code ?? reason);
+                Assert.AreEqual(StationLiftTrimEnd.Top, StationCellTool.Preview.LiftTrimEnd);
+                Assert.IsNotNull(StationCellTool.Preview.LiftTrimDraft);
+                Assert.AreEqual(5, StationCellTool.Preview.LiftTrimDraft.From.Value.Z, 0.001);
+                Assert.AreEqual(9, StationCellTool.Preview.LiftTrimDraft.To.Value.Z, 0.001);
+                Assert.AreEqual("top", (string)hoverTopReply["cells"]?["liftExtension"]);
+                var topOutline = ReadOutlineBounds();
+                // Segment height is 4 m + 2 * 0.06 m pad = ~4.12 m, centered at y = 7.99 m (NOT full 12 m shaft!).
+                Assert.AreEqual(4.12f, topOutline.size.y, 0.25f, "top trim outline must cover only the 4 m upper extension");
+                Assert.AreEqual(7.99f, topOutline.center.y, 0.25f, "top trim outline must be centered on the upper extension");
+
+                // 2. Clicking the top outer extension trims only [5..9] locally and drops cfg.doors["5"].
+                int localBefore = StationEditSession.LocalEdits;
+                int fullBefore = StationEditSession.FullEdits;
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.down", AimSide(8.0f, 0, 1, 200),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.up", AimSide(8.0f, 0, 0, 220),
+                    new JObject(), out code, out reason), code ?? reason);
+                var afterTop = Shaft();
+                Assert.IsNotNull(afterTop, "trimming top extension must keep the lift module");
+                Assert.AreEqual(shaftId, afterTop.Id);
+                Assert.AreEqual(-3, afterTop.From.Value.Z, 0.001);
+                Assert.AreEqual(5, afterTop.To.Value.Z, 0.001);
+                Assert.AreEqual("[3,5]", afterTop.Config.Text("rises").Replace(" ", ""));
+                Assert.AreEqual(localBefore + 1, StationEditSession.LocalEdits, "trim commits locally");
+                Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "trim triggers zero full rebuilds");
+                var afterTopDoors = JObject.Parse(afterTop.RawJson)["cfg"]?["doors"] as JObject;
+                Assert.IsNotNull(afterTopDoors, "afterTop raw=" + afterTop.RawJson);
+                Assert.IsNull(afterTopDoors["5"], "removed top landing door override must be discarded");
+                Assert.AreEqual("back", (string)afterTopDoors["-3"], "remaining bottom door override must be kept");
+
+                // 3. Single Undo restores -3..9 and cfg.doors["5"] locally.
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.AreEqual(9, Shaft().To.Value.Z, 0.001);
+                Assert.AreEqual("[3,5,4]", Shaft().Config.Text("rises").Replace(" ", ""));
+                Assert.AreEqual("both", (string)JObject.Parse(Shaft().RawJson)["cfg"]?["doors"]?["5"]);
+                Assert.AreEqual(fullBefore, StationEditSession.FullEdits);
+
+                // 4. Hovering & clicking the BOTTOM outer extension [-3..0] (rendered doc Z = [-2.01..0.99], aim at -0.5).
+                var hoverBotReply = new JObject();
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.move", AimSide(-0.5f, -1, 0, 300),
+                    hoverBotReply, out code, out reason), code ?? reason);
+                Assert.AreEqual(StationLiftTrimEnd.Bottom, StationCellTool.Preview.LiftTrimEnd);
+                Assert.AreEqual(-3, StationCellTool.Preview.LiftTrimDraft.From.Value.Z, 0.001);
+                Assert.AreEqual(0, StationCellTool.Preview.LiftTrimDraft.To.Value.Z, 0.001);
+                Assert.AreEqual("bottom", (string)hoverBotReply["cells"]?["liftExtension"]);
+                var botOutline = ReadOutlineBounds();
+                Assert.AreEqual(3.12f, botOutline.size.y, 0.25f, "bottom trim outline must cover only the 3 m lower extension");
+                Assert.AreEqual(-0.51f, botOutline.center.y, 0.25f, "bottom trim outline must be centered on the lower extension");
+
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.down", AimSide(-0.5f, 0, 1, 400),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.up", AimSide(-0.5f, 0, 0, 420),
+                    new JObject(), out code, out reason), code ?? reason);
+                var afterBot = Shaft();
+                Assert.IsNotNull(afterBot, "trimming bottom extension must keep the lift module");
+                Assert.AreEqual(0, afterBot.From.Value.Z, 0.001);
+                Assert.AreEqual(9, afterBot.To.Value.Z, 0.001);
+                Assert.AreEqual("[5,4]", afterBot.Config.Text("rises").Replace(" ", ""));
+                var afterBotDoors = JObject.Parse(afterBot.RawJson)["cfg"]?["doors"] as JObject;
+                Assert.IsNotNull(afterBotDoors);
+                Assert.IsNull(afterBotDoors["-3"], "removed bottom landing door override must be discarded");
+                Assert.AreEqual("both", (string)afterBotDoors["5"], "remaining top door override must be kept");
+                Assert.IsFalse(StationFootprints.IsGroundHole(host.Index, 4, 4),
+                    "trimming bottom extension back to z = 0 heals virtual ground hole");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(camObj);
+            }
+        }
+
+        [Test]
+        public void DeleteToolOnBaseOrInteriorLiftIntervalHighlightsAndDeletesWholeShaft() {
+            var camObj = new GameObject("delete lift whole camera");
+            try {
+                var cam = camObj.AddComponent<Camera>();
+                cam.orthographic = true;
+                cam.orthographicSize = 18f;
+                cam.nearClipPlane = 0.5f;
+                cam.farClipPlane = 200f;
+                host.catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                host.stationShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+                host.stationCamera = cam;
+                host.Coordinator.RegisterRenderer(new StationCellRenderer());
+                host.Coordinator.RegisterRenderer(new VerticalModuleRenderer());
+                Assert.IsTrue(host.OpenDocument(StationCellFixture.Save, "file").Accepted);
+
+                // Build a 4-interval lift spanning -3..15 (rises [3,5,4,6], base [0..5], interior [5..9]).
+                PlaceShaft(4, 4, 0);
+                ArmLift(3);
+                Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(4, 4, 0, true),
+                    Pointer(100, 100, 0), 0, out _, out _));
+                ArmLift(4);
+                Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(4, 4, 4, true),
+                    Pointer(100, 100, 16), 0, out _, out _));
+                ArmLift(6);
+                Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(4, 4, 8, true),
+                    Pointer(100, 100, 32), 0, out _, out _));
+                Assert.AreEqual("[3,5,4,6]", Shaft().Config.Text("rises").Replace(" ", ""));
+
+                // Unit checks for ExtensionAtPoint across all 4 segments + caps.
+                var rec = Shaft();
+                Assert.AreEqual(StationLiftTrimEnd.Bottom, StationLiftRules.ExtensionAtPoint(rec, -2.01), "bottom cap");
+                Assert.AreEqual(StationLiftTrimEnd.Bottom, StationLiftRules.ExtensionAtPoint(rec, -0.5), "bottom extension");
+                Assert.AreEqual(StationLiftTrimEnd.None, StationLiftRules.ExtensionAtPoint(rec, 3.0), "base interval");
+                Assert.AreEqual(StationLiftTrimEnd.None, StationLiftRules.ExtensionAtPoint(rec, 7.5), "interior interval");
+                Assert.AreEqual(StationLiftTrimEnd.Top, StationLiftRules.ExtensionAtPoint(rec, 12.5), "top extension");
+                Assert.AreEqual(StationLiftTrimEnd.Top, StationLiftRules.ExtensionAtPoint(rec, 15.99), "top cap");
+
+                Assert.IsTrue(StationToolSelection.TrySelect("delete", out _, out var delCode), delCode);
+
+                JObject AimSide(float docZ, int button, int buttons, double timeMs) {
+                    var targetWorld = StationCoordinates.Point(new Vector3(5.0f, 4.0f, docZ));
+                    cam.transform.position = StationCoordinates.Point(new Vector3(5.0f, -12.0f, docZ));
+                    cam.transform.LookAt(targetWorld, Vector3.up);
+                    var screen = cam.WorldToScreenPoint(targetWorld);
+                    float w = Mathf.Max(1f, Screen.width);
+                    float h = Mathf.Max(1f, Screen.height);
+                    return new JObject {
+                        ["x"] = screen.x,
+                        ["y"] = h - screen.y,
+                        ["w"] = w,
+                        ["h"] = h,
+                        ["pointerId"] = 1,
+                        ["button"] = button,
+                        ["buttons"] = buttons,
+                        ["timeMs"] = timeMs,
+                        ["toolGeneration"] = StationToolSelection.Generation,
+                        ["documentRevision"] = host.CurrentRevision,
+                    };
+                }
+
+                // Hovering and clicking the BASE interval (docZ = 3.0) highlights and removes the WHOLE shaft.
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.move", AimSide(3.0f, -1, 0, 100),
+                    new JObject(), out var code, out var reason), code ?? reason);
+                Assert.AreEqual(StationLiftTrimEnd.None, StationCellTool.Preview.LiftTrimEnd);
+                Assert.IsNull(StationCellTool.Preview.LiftTrimDraft);
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.down", AimSide(3.0f, 0, 1, 200),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.up", AimSide(3.0f, 0, 0, 220),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.IsNull(Shaft(), "deleting base interval must delete the whole shaft");
+
+                // Undo and verify clicking the INTERIOR interval [5..9] (docZ = 7.5) also deletes the whole shaft.
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.IsNotNull(Shaft());
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.move", AimSide(7.5f, -1, 0, 300),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.AreEqual(StationLiftTrimEnd.None, StationCellTool.Preview.LiftTrimEnd);
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.down", AimSide(7.5f, 0, 1, 400),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.IsTrue(StationPointerRouter.Handle(host, "pointer.up", AimSide(7.5f, 0, 0, 420),
+                    new JObject(), out code, out reason), code ?? reason);
+                Assert.IsNull(Shaft(), "deleting an interior interval must delete the whole shaft");
             } finally {
                 UnityEngine.Object.DestroyImmediate(camObj);
             }

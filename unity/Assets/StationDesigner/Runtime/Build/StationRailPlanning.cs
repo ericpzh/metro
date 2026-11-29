@@ -407,6 +407,17 @@ namespace Metro.Build {
                 for (int i = 0; i < runs.Count; i++) {
                     var run = runs[i];
                     if (run == null) continue;
+                    if (string.Equals(run.Type, "lift", StringComparison.Ordinal)) {
+                        int lo = (int)Math.Round(Math.Min(run.From?.Z ?? run.Z, run.To?.Z ?? run.Z));
+                        int hi = (int)Math.Round(Math.Max(run.From?.Z ?? run.Z, run.To?.Z ?? run.Z));
+                        if (lo < 0 && hi > 0) {
+                            int size = StationFootprints.LiftSize(run);
+                            for (int lx = 0; lx < size; lx++)
+                                for (int ly = 0; ly < size; ly++)
+                                    holes.Add((run.X + lx, run.Y + ly));
+                        }
+                        continue;
+                    }
                     foreach (var cell in StationFootprints.Footprint(run)) {
                         if (cell.Z == 0) holes.Add(((int)Math.Round(cell.X), (int)Math.Round(cell.Y)));
                     }

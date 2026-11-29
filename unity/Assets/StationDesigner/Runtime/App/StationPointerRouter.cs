@@ -575,6 +575,10 @@ namespace Metro.App {
             var world = host.Coordinator?.World;
             var hit = StationEditScene.PickRay(host, world, camera, ray, activeLevel, visibility,
                 NeedsWorkPlane(tool, ActiveGestureButton(pointer)), out var pickContext, out code);
+            if (string.Equals(tool, "delete", StringComparison.Ordinal) || pointer.Button == 2 || type == "pointer.rightTap") {
+                RefineDeleteLiftHit(host, world, ray, pickContext, activeLevel, tool,
+                    allowDirectEmpty: string.Equals(tool, "delete", StringComparison.Ordinal), ref hit);
+            }
             if (tool == "select" && type == "pointer.down" && pointer.Button == 0 &&
                 PassengerCrowdRenderer.Current != null &&
                 PassengerCrowdRenderer.Current.TryPick(world, ray,
@@ -933,6 +937,9 @@ namespace Metro.App {
             var ray = camera.ScreenPointToRay(StationEditSession.PointerScreen());
             var hit = StationEditScene.PickRay(host, world, camera, ray, activeLevel, visibility,
                 NeedsWorkPlane(tool), out var pickContext, out _);
+            if (string.Equals(tool, "delete", StringComparison.Ordinal)) {
+                RefineDeleteLiftHit(host, world, ray, pickContext, activeLevel, tool, allowDirectEmpty: true, ref hit);
+            }
             if (hit == null) {
                 // A miss under a still pointer drops what the old aim drew, exactly like a move
                 // that leaves the station: no stale ghost survives a camera that no longer
@@ -1759,9 +1766,10 @@ namespace Metro.App {
             plan.Candidate.Id = StationModulePlacement.NextId(host.Index, plan.Candidate.Type);
             // A fresh ad screen rolls its poster once, from the id it was just given (`needsPoster`).
             StationAdPosters.RollFor(plan.Candidate);
-            // A run's corridor and the blocks it carves commit as one revision: the piece is
-            // placed and the corridor opened together (`carveRampOpenings`).
-            if (StationModuleFamilies.IsRamp(plan.Candidate.Type) && !plan.Candidate.Bool("block")) {
+            // A run's corridor (or lift shaft interior) and the blocks it carves commit as one
+            // revision: the piece is placed and its corridor/shaft opened together (`carveRampOpenings`).
+            if ((StationModuleFamilies.IsRamp(plan.Candidate.Type) && !plan.Candidate.Bool("block")) ||
+                string.Equals(plan.Candidate.Type, "lift", StringComparison.Ordinal)) {
                 var patch = new StationCellPatch();
                 var candidateRecord = StationModulePlacement.ToRecord(plan.Candidate);
                 patch.ModuleAdds.Add(plan.Candidate);
@@ -2331,12 +2339,56 @@ namespace Metro.App {
                 ClearSelectionHighlight(editHost);
                 return;
             }
+            if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
+                var trimEnd = StationLiftRules.ExtensionAtPoint(hit.Module, hit.ModulePoint.Z);
+                if (trimEnd != StationLiftTrimEnd.None) {
+                    if (!StationLiftTool.TryCommitTrim(host, hit.Module,
+                            bottom: trimEnd == StationLiftTrimEnd.Bottom, null, out code, out reason)) {
+                        reason ??= code;
+                        return;
+                    }
+                    StationEditSession.ClearSelection();
+                    ClearSelectionHighlight(editHost);
+                    return;
+                }
+            }
             if (!StationEditSession.TryApply(host, StationModuleEditMode.Remove, null, hit.Module.Id, "delete", null, out _, out code)) {
                 reason = code;
                 return;
             }
             StationEditSession.ClearSelection();
             ClearSelectionHighlight(editHost);
+        }
+
+        /// <summary>
+        /// When deleting an elevator shaft, snap the surface point onto the shaft's closed exterior
+        /// prism (`PickLiftShaftInBounds`) so aiming through an open doorway or hollow bottom ring
+        /// resolves the exterior interval under the pointer rather than an interior wall of another
+        /// storey. Only populates an empty miss when <paramref name="allowDirectEmpty"/> is true
+        /// (Delete tool aiming up through a hollow bottom ring into empty air).
+        /// </summary>
+        static void RefineDeleteLiftHit(StationGameHost host, StationWorldView world, Ray ray,
+            in StationPickContext pickContext, int activeLevel, string tool, bool allowDirectEmpty, ref StationSceneHit hit) {
+            if (host?.Index == null) return;
+            if (hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
+                string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
+                var prism = StationScenePicker.PickLiftShaftInBounds(world, host.Index, ray, pickContext, hit, out var entryDoc);
+                if (prism != null && string.Equals(prism.Id, hit.Module.Id, StringComparison.Ordinal)) {
+                    hit.ModulePoint = entryDoc;
+                }
+                return;
+            }
+            if (!allowDirectEmpty || !string.Equals(tool, "delete", StringComparison.Ordinal)) return;
+            if (hit != null && (hit.HasCell || hit.HasModule)) return;
+            var direct = StationScenePicker.PickLiftShaftInBounds(world, host.Index, ray, pickContext, hit, out var directEntry);
+            if (direct == null) return;
+            hit ??= new StationSceneHit { Level = activeLevel };
+            hit.Module = direct;
+            hit.ModuleExact = true;
+            hit.ModulePoint = directEntry;
+            var docOrigin = StationCoordinates.WorldToDocument(ray.origin);
+            hit.ModuleDistance = Vector3.Distance(docOrigin,
+                new Vector3((float)directEntry.X, (float)directEntry.Y, (float)directEntry.Z));
         }
 
         // ----------------------------------------------------------------- helpers

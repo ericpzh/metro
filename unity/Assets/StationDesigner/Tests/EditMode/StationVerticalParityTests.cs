@@ -335,12 +335,32 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, blockers.Count,
                 "existing lower floor slab at cell.Z == oldLo - interval must NOT block downward extension");
 
-            // A solid block INSIDE the newly added shaft volume (z = -3) MUST still refuse the downward growth.
-            var blockedCells = SolidFloor(0, 8, 0, 8, -5, 0);
-            blockedCells.Add(new JObject { ["x"] = 4, ["y"] = 4, ["z"] = -3, ["fill"] = "solid" });
-            var blockedIndex = ReadIndex(WrapSave("lift-down-blocked", blockedCells, new JArray { upperLift }), out _);
+            // Solid blocks strictly inside the downward extension volume (z = -3) and the old base
+            // floor (z = 0) are displaced automatically on commit rather than blocking growth.
+            var interiorCells = SolidFloor(0, 8, 0, 8, -5, 0);
+            interiorCells.Add(new JObject { ["x"] = 4, ["y"] = 4, ["z"] = -3, ["fill"] = "solid" });
+            var interiorIndex = ReadIndex(WrapSave("lift-down-carve", interiorCells, new JArray { upperLift }), out _);
+            var interiorBlockers = StationLiftRules.Blockers(interiorIndex, draft, oldLo: 0, oldHi: 5, up: false);
+            Assert.AreEqual(0, interiorBlockers.Count,
+                "solid blocks strictly inside downward extension volume must be displaced, not refuse growth");
+            var carveWrites = StationRampCarve.Carve(interiorIndex, new[] { StationModulePlacement.ToRecord(draft) },
+                excludeModuleId: draft.Id, onlyExtraRuns: true);
+            var dropped = new System.Collections.Generic.HashSet<StationCellKey>();
+            foreach (var w in carveWrites) if (w.Mode == StationCellWriteMode.Remove) dropped.Add(w.Key);
+            Assert.IsTrue(dropped.Contains(new StationCellKey(4, 4, -3)), "interior block at z = -3 must be carved");
+            Assert.IsTrue(dropped.Contains(new StationCellKey(4, 4, 0)), "old base floor at z = 0 must be carved");
+            Assert.IsTrue(dropped.Contains(new StationCellKey(5, 5, 0)), "full 2x2 old base floor at z = 0 must be carved");
+            Assert.IsFalse(dropped.Contains(new StationCellKey(4, 4, -5)), "new base floor at z = -5 must be preserved");
+
+            // A conflicting module (e.g. a bench standing on z = -5 inside the grown volume) MUST still block.
+            var bench = new JObject {
+                ["id"] = "bench-1", ["type"] = "bench", ["x"] = 4, ["y"] = 4, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject(),
+            };
+            var blockedIndex = ReadIndex(WrapSave("lift-down-blocked", SolidFloor(0, 8, 0, 8, -5, 0),
+                new JArray { upperLift, bench }), out _);
             var blocked = StationLiftRules.Blockers(blockedIndex, draft, oldLo: 0, oldHi: 5, up: false);
-            Assert.Greater(blocked.Count, 0, "solid obstruction strictly inside downward extension volume must block");
+            CollectionAssert.Contains(blocked, "bench-1",
+                "conflicting module strictly inside downward extension volume must still block");
         }
 
         [Test]

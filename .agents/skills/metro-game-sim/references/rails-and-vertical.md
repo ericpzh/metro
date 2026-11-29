@@ -144,11 +144,15 @@ encoding (`World.trainRenderState`) and renderer decoding.
 - **Single verdict (`sim/placement.ts`, `build/validation.ts`)** — `blockReason`,
   `equipmentReason`, `trackBlockReason`, and `moveDropReason` are the sole authorities shared
   by hover previews and commits. Never inline placement rules in UI tools.
-- **Exact ramp undersides and carving (`sim/openings.ts`, `sim/rampSurface.ts`)** — Vertical
+- **Exact ramp undersides and carving (`sim/openings.ts`, `sim/rampSurface.ts`, `build/model/Lifts.ts`)** — Vertical
   underside drops below the walking line are `RAMP_FOOT = 0.5 m` (escalators) and
-  `STAIR_BODY_DROP = 0.36 m` (stairs). `carveRampOpenings` opens only the run's lane span
+  `STAIR_BODY_DROP = 0.36 m` (stairs). `carveRampOpenings` opens only a ramp's lane span
   (`Ramp.coreHalf`); grazed side blocks become derived `rampThinCells` (preserving user-cut
-  `CellShape`s). `rampBodyBoxes` builds per-tile sloped boxes for ramp-vs-flat equipment
+  `CellShape`s). Lift shafts emit vertical segments (`Ramp.liftSize = 2 | 3`) so fresh
+  placement (`addEquipment`) and upward/downward `extendLift` displace solid blocks and wall
+  blocks strictly inside `size × size × (lo, hi)` while protecting the base floor at `lo`,
+  leaving the upper cap slab at `hi` intact, and deriving virtual street ground openings and
+  `blockReason` `'opening'` reservations whenever `lo < z < hi`. `rampBodyBoxes` builds per-tile sloped boxes for ramp-vs-flat equipment
   collision (`1e-9 m` surface-contact tolerance on ramp pairs) while leaving stair landing
   tiles and slabs below a flight buildable when `rampSurfaceRetainsVolume` proves non-zero
   remaining volume.

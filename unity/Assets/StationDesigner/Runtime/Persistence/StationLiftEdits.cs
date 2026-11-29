@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Metro.Build;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -14,12 +15,13 @@ namespace Metro.Persistence {
     public static class StationLiftEdits {
         /// <summary>
         /// Patch one lift's reach and rises through the bounded retained local edit path
-        /// (<see cref="StationLocalEdit.TryApplyModuleInPlace"/>), avoiding full-station JSON
-        /// serialization, parsing, and world rebuilds while preserving every other authored field
+        /// (<see cref="StationLocalEdit.TryApplyModuleInPlace"/>), optionally carving any solid
+        /// blocks displaced by the grown shaft in the same atomic commit and/or pruning the
+        /// trimmed landing's door override, while preserving every other authored field
         /// (`doors`, `style`, `size`, etc.).
         /// </summary>
         public static StationReadResult TryApplyLocal(StationReadResult committed, StationEditDraft draft,
-            string sourceId, out string code) {
+            string sourceId, out string code, StationCellPatch cellPatch = null, int? removeDoorLevel = null) {
             code = null;
             if (draft == null || string.IsNullOrEmpty(draft.Id)) { code = "bad-payload"; return null; }
             if (committed?.Document == null || committed.Index == null) { code = "no-document"; return null; }
@@ -39,12 +41,16 @@ namespace Metro.Persistence {
                     }
                     cfg["rises"] = risesToken.DeepClone();
                 }
+                if (removeDoorLevel.HasValue && record["cfg"] is JObject doorCfg) {
+                    RemoveDoorOverride(doorCfg, removeDoorLevel.Value);
+                }
                 return null;
-            }, sourceId, out code);
+            }, sourceId, out code, cellPatch);
         }
 
-        /// <summary>Rewrite one lift's reach and rises; returns the new envelope or null with a code.</summary>
-        public static string Apply(string savedJson, StationEditDraft draft, out string code) {
+        /// <summary>Rewrite one lift's reach and rises (and optional displaced cell writes); returns the new envelope or null with a code.</summary>
+        public static string Apply(string savedJson, StationEditDraft draft, out string code,
+            StationCellPatch cellPatch = null, int? removeDoorLevel = null) {
             code = null;
             if (draft == null || string.IsNullOrEmpty(draft.Id)) { code = "bad-payload"; return null; }
             if (string.IsNullOrEmpty(savedJson)) { code = "no-document"; return null; }
@@ -72,7 +78,18 @@ namespace Metro.Persistence {
             if (rises.Length > 0) {
                 try { cfg["rises"] = JToken.Parse(rises); } catch (JsonException) { code = "bad-payload"; return null; }
             }
-            return envelope.ToString(Formatting.None);
+            if (removeDoorLevel.HasValue) RemoveDoorOverride(cfg, removeDoorLevel.Value);
+            var nextJson = envelope.ToString(Formatting.None);
+            if (cellPatch != null && cellPatch.Writes.Count > 0) {
+                return StationCellEdits.Apply(nextJson, cellPatch, out code);
+            }
+            return nextJson;
+        }
+
+        static void RemoveDoorOverride(JObject cfg, int level) {
+            if (cfg == null || !(cfg["doors"] is JObject doors)) return;
+            doors.Remove(level.ToString(CultureInfo.InvariantCulture));
+            if (doors.Count == 0) cfg.Remove("doors");
         }
 
         static JObject Point(StationPoint point) => new JObject {

@@ -3,6 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 
 namespace Metro.Build {
+    /// <summary>Which outer extension interval of a multi-storey elevator shaft was targeted for removal.</summary>
+    public enum StationLiftTrimEnd {
+        None = 0,
+        Bottom = 1,
+        Top = 2,
+    }
+
     /// <summary>
     /// The elevator shaft's growth (`build/model/Lifts.ts` `extendLift` / `removeLiftExtension`):
     /// the piece keeps its id, column and size, and only its reach and stacked rises change, so
@@ -140,14 +147,24 @@ namespace Metro.Build {
         /// `removeLiftExtension`: take one outer interval off, bottom or top, keeping the rest of
         /// the shaft. A single-interval shaft has no outer extension to remove.
         /// </summary>
-        public static bool TryTrim(StationEditDraft draft, bool bottom) {
+        public static bool TryTrim(StationEditDraft draft, bool bottom) =>
+            TryTrim(draft, bottom, out _);
+
+        /// <summary>
+        /// `removeLiftExtension`: take one outer interval off, bottom or top, reporting the removed
+        /// landing floor level so its per-floor door override (<c>cfg.doors</c>) is discarded too.
+        /// </summary>
+        public static bool TryTrim(StationEditDraft draft, bool bottom, out int removedDoorLevel) {
+            removedDoorLevel = 0;
             var rises = RisesOf(draft);
             if (rises.Count < 2) return false;
             if (bottom) {
+                removedDoorLevel = (int)Math.Round(draft.From.Value.Z);
                 draft.From = new StationPoint(draft.From.Value.X, draft.From.Value.Y, draft.From.Value.Z + rises[0]);
                 rises.RemoveAt(0);
             } else {
                 int last = rises[rises.Count - 1];
+                removedDoorLevel = (int)Math.Round(draft.To.Value.Z) - last;
                 draft.To = new StationPoint(draft.To.Value.X, draft.To.Value.Y, draft.To.Value.Z - last);
                 rises.RemoveAt(rises.Count - 1);
             }
@@ -156,40 +173,97 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Port of <c>DeleteTool.ts:liftExtensionAtPoint</c>: returns <see cref="StationLiftTrimEnd.Bottom"/>
+        /// or <see cref="StationLiftTrimEnd.Top"/> only when <paramref name="docZ"/> (in rendered document
+        /// coordinates, where a shaft spans <c>[lo + 0.99, hi + 0.99]</c>) lies on an outer extension
+        /// interval that is not the shaft's original base storey (<c>lift.Z</c>). Pointing at the base
+        /// storey, an interior interval, or a single-interval shaft returns <see cref="StationLiftTrimEnd.None"/>
+        /// so the whole shaft is removed.
+        /// </summary>
+        public static StationLiftTrimEnd ExtensionAtPoint(StationModuleRecord lift, double docZ) {
+            if (lift == null || !lift.From.HasValue || !lift.To.HasValue) return StationLiftTrimEnd.None;
+            if (double.IsNaN(docZ) || double.IsInfinity(docZ)) return StationLiftTrimEnd.None;
+            var rises = Rises(lift);
+            if (rises.Count < 2) return StationLiftTrimEnd.None;
+            int lo = (int)Math.Round(Math.Min(lift.From.Value.Z, lift.To.Value.Z));
+            int hi = (int)Math.Round(Math.Max(lift.From.Value.Z, lift.To.Value.Z));
+            var starts = new int[rises.Count];
+            int cursor = lo;
+            for (int i = 0; i < rises.Count; i++) {
+                starts[i] = cursor;
+                cursor += rises[i];
+            }
+            int baseIndex = -1;
+            for (int i = 0; i < rises.Count; i++) {
+                if (lift.Z >= starts[i] - 1e-6 && lift.Z < starts[i] + rises[i] - 1e-6) {
+                    baseIndex = i;
+                    break;
+                }
+            }
+            if (baseIndex < 0) return StationLiftTrimEnd.None;
+            // Rendered lift meshes sit at `from.z + 1 - LIFT_FLOOR_SINK` (`from.z + 0.99`), so
+            // subtracting 0.99 maps the physical shaft onto its logical floor-level intervals `[lo, hi]`.
+            double hitZ = docZ - 0.99;
+            int hitIndex = -1;
+            for (int i = 0; i < rises.Count; i++) {
+                if (hitZ >= starts[i] - 1e-4 && hitZ < starts[i] + rises[i] - 1e-4) {
+                    hitIndex = i;
+                    break;
+                }
+            }
+            if (hitIndex < 0 && hitZ >= lo - 0.06 && hitZ <= lo + 1e-4) hitIndex = 0;
+            if (hitIndex < 0 && hitZ >= hi - 1e-4 && hitZ <= hi + 0.06) hitIndex = rises.Count - 1;
+            if (hitIndex < 0) return StationLiftTrimEnd.None;
+            if (hitIndex == 0 && baseIndex != 0) return StationLiftTrimEnd.Bottom;
+            if (hitIndex == rises.Count - 1 && baseIndex != rises.Count - 1) return StationLiftTrimEnd.Top;
+            return StationLiftTrimEnd.None;
+        }
+
+        /// <summary>
+        /// Port of <c>DeleteTool.ts:liftExtensionPreview</c>: builds a single-interval lift draft covering
+        /// only the outer extension interval that deletion will trim, so the delete highlight covers only
+        /// that segment instead of the entire shaft.
+        /// </summary>
+        public static StationEditDraft ExtensionPreviewDraft(StationModuleRecord lift, StationLiftTrimEnd end) {
+            if (lift == null || end == StationLiftTrimEnd.None || !lift.From.HasValue || !lift.To.HasValue) return null;
+            var rises = Rises(lift);
+            if (rises.Count < 2) return null;
+            int lo = (int)Math.Round(Math.Min(lift.From.Value.Z, lift.To.Value.Z));
+            int hi = (int)Math.Round(Math.Max(lift.From.Value.Z, lift.To.Value.Z));
+            var draft = StationModulePlacement.DraftOf(lift);
+            draft.Config.Remove("doors");
+            if (end == StationLiftTrimEnd.Bottom) {
+                int rise = rises[0];
+                draft.Z = lo;
+                draft.From = new StationPoint(lift.X, lift.Y, lo);
+                draft.To = new StationPoint(lift.X, lift.Y, lo + rise);
+                WriteRises(draft, new List<int> { rise });
+            } else {
+                int rise = rises[rises.Count - 1];
+                draft.Z = hi - rise;
+                draft.From = new StationPoint(lift.X, lift.Y, hi - rise);
+                draft.To = new StationPoint(lift.X, lift.Y, hi);
+                WriteRises(draft, new List<int> { rise });
+            }
+            return draft;
+        }
+
+        /// <summary>
         /// The pieces a grown shaft would share space with  the source's `placementColliders`
         /// call before an extension (`placeLift`). The shaft itself is skipped, and a hung
         /// fitting under the new volume is not in the way (the shaft is below it).
         /// </summary>
         public static List<string> Blockers(StationIndex index, StationEditDraft grown, int oldLo, int oldHi, bool up) {
+            _ = oldLo;
+            _ = oldHi;
+            _ = up;
             var blockers = new List<string>();
             if (index == null || grown == null) return blockers;
             var record = StationModulePlacement.ToRecord(grown);
             if (!StationFootprints.TryClearance(record, out var box, out _)) return blockers;
-            // A poured block in the **new** volume refuses the growth as surely as another piece
-            // does. The courses the shaft already stands through — and the lower floor slab at
-            // `newLo` that a downward extension stands on — are not blockers: a lift's box starts
-            // half a metre above its base, so the floor it stands on would otherwise refuse
-            // every downward extension.
-            int newLo = (int)Math.Round(Math.Min(record.From.Value.Z, record.To.Value.Z));
-            int newHi = (int)Math.Round(Math.Max(record.From.Value.Z, record.To.Value.Z));
-            int size = StationFootprints.LiftSize(record);
-            int zStart = up ? oldHi + 1 : newLo + 1;
-            int zEnd = up ? newHi - 1 : oldLo - 1;
-            bool blockedByCell = false;
-            for (int cz = zStart; cz <= zEnd && !blockedByCell; cz++) {
-                for (int cx = record.X; cx < record.X + size && !blockedByCell; cx++) {
-                    for (int cy = record.Y; cy < record.Y + size; cy++) {
-                        var cell = index.GetCell(cx, cy, cz);
-                        if (cell == null || !cell.IsSolid) continue;
-                        var unit = new StationBox(cx, cy, cz, cx + 1, cy + 1, cz + 1);
-                        if (box.Overlaps(unit)) {
-                            blockers.Add("block " + cx + "," + cy + "," + cz);
-                            blockedByCell = true;
-                            break;
-                        }
-                    }
-                }
-            }
+            // Solid blocks strictly inside the grown shaft's `(lo, hi)` interior are automatically
+            // displaced on commit by `StationRampCarve.Carve` (matching escalators/stairs), so only
+            // conflicting modules refuse the growth.
             foreach (var module in index.Document.Modules) {
                 if (module == null || string.Equals(module.Id, grown.Id, StringComparison.Ordinal)) continue;
                 if (string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||

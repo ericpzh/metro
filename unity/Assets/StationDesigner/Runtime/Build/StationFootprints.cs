@@ -377,7 +377,17 @@ namespace Metro.Build {
             for (int t = 0; t < runTypes.Length; t++) {
                 var runs = index.ModulesOfType(runTypes[t]);
                 for (int i = 0; i < runs.Count; i++) {
-                    foreach (var cell in Footprint(runs[i]))
+                    var run = runs[i];
+                    if (run == null) continue;
+                    if (string.Equals(run.Type, "lift", StringComparison.Ordinal)) {
+                        int lo = (int)Math.Round(Math.Min(run.From?.Z ?? run.Z, run.To?.Z ?? run.Z));
+                        int hi = (int)Math.Round(Math.Max(run.From?.Z ?? run.Z, run.To?.Z ?? run.Z));
+                        int size = LiftSize(run);
+                        if (lo < 0 && hi > 0 && x >= run.X && x < run.X + size && y >= run.Y && y < run.Y + size)
+                            return true;
+                        continue;
+                    }
+                    foreach (var cell in Footprint(run))
                         if (cell.Z == 0 && cell.X == x && cell.Y == y) return true;
                 }
             }

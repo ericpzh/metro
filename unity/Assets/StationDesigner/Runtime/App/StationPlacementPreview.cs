@@ -656,12 +656,19 @@ namespace Metro.App {
                 BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
             }
             // A delete/erase gesture's pending pieces: the exact same red surface overlay +
-            // padded red wireframe bounding box used by right-click module removal.
+            // padded red wireframe bounding box used by right-click module removal. When a
+            // multi-storey lift delete targets an outer extension interval, highlight only that
+            // extension segment instead of the entire shaft (`DeleteTool.ts:liftExtensionPreview`).
             if (preview.ModuleIds.Count > 0) {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 for (int i = 0; i < preview.ModuleIds.Count; i++) {
                     var id = preview.ModuleIds[i];
                     if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
+                    if (preview.LiftTrimDraft != null &&
+                        string.Equals(id, preview.LiftTrimModuleId, StringComparison.Ordinal)) {
+                        BuildLiftTrimRemoveHighlight(preview.LiftTrimDraft, cellOwned);
+                        continue;
+                    }
                     BuildModuleRemoveHighlight(id, cellOwned);
                 }
             }
@@ -1397,6 +1404,29 @@ namespace Metro.App {
             if (TryBlockerBounds(id, out var bounds)) {
                 BuildLineBox(bounds, RefusalOutlineMaterial(), into);
             }
+        }
+
+        void BuildLiftTrimRemoveHighlight(StationEditDraft segmentDraft, List<GameObject> into) {
+            if (segmentDraft == null || !segmentDraft.From.HasValue || !segmentDraft.To.HasValue) return;
+            var record = StationModulePlacement.ToRecord(segmentDraft);
+            var world = CurrentWorld();
+            int size = StationFootprints.LiftSize(record);
+            double lo = Math.Min(segmentDraft.From.Value.Z, segmentDraft.To.Value.Z);
+            double hi = Math.Max(segmentDraft.From.Value.Z, segmentDraft.To.Value.Z);
+            var segBox = new StationBox(
+                segmentDraft.X, segmentDraft.Y, lo + 1.0 - 0.01,
+                segmentDraft.X + size, segmentDraft.Y + size, hi + 1.0 - 0.01);
+            var bounds = WorldFromDocument(segBox);
+            if (Views.VerticalModuleViews.TryBuildPreview(record, index, world?.Catalogue, transform,
+                    RemoveFillMaterial(), out var vertGo, out var vertMeshes, null)) {
+                vertGo.name = "surface highlight " + segmentDraft.Id;
+                TrackOwnedMeshes(vertMeshes, into);
+                into.Add(vertGo);
+            } else {
+                BuildBox(bounds, RemoveFillMaterial(), into);
+            }
+            bounds.Expand(SelectionPad * 2f);
+            BuildLineBox(bounds, RefusalOutlineMaterial(), into);
         }
 
         void ClearLayer(List<GameObject> layer) {

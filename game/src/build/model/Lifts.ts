@@ -1,6 +1,7 @@
 // Build model: lifts — the elevator shaft column and its growth (§5).
 
 import { liftExtendedDown, liftExtendedUp, liftRises, liftSizeOf, type LiftInterval } from '../../sim/lifts.ts';
+import { carveRampOpenings } from '../../sim/openings.ts';
 import type { Module } from '../../sim/types.ts';
 import type { StationState } from './State.ts';
 
@@ -26,7 +27,10 @@ export function extendLift(state: StationState, id: string, up: boolean, interva
   const mod = state.modules.find((m) => m.id === id);
   if (!mod || mod.type !== 'lift') return state;
   const grown = up ? liftExtendedUp(mod, interval) : liftExtendedDown(mod, interval);
-  return { ...state, modules: state.modules.map((m) => (m.id === id ? grown : m)) };
+  const modules = state.modules.map((m) => (m.id === id ? grown : m));
+  const cells = [...state.cells];
+  const carved = carveRampOpenings(cells, modules);
+  return { ...state, cells: carved ? cells : state.cells, modules };
 }
 
 /** Remove one outer extension interval, keeping the rest of the shaft intact. */

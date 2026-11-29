@@ -36,6 +36,7 @@ import { registerDocumentCache } from './documentCaches.ts'
 export { RAMP_FOOT, STAIR_BODY_DROP } from './rampSurface.ts'
 import { exitFloorAt } from './exits.ts'
 import { virtualSolidAt } from './ground.ts'
+import { liftFootprintCells, liftSizeOf } from './lifts.ts'
 import { stairTreadWidth, stairRunBlocks, stairOnBlockGrid, stairFlightSlides, stairFlights, stairLandings, stairTreadTrim } from './stairs.ts'
 
 /** Headroom above the walking line that must be clear, metres. */
@@ -764,6 +765,12 @@ interface Ramp {
    */
   sx?: number
   sy?: number
+  /**
+   * Plan footprint width (2 or 3 cells) for a vertical elevator shaft. When set,
+   * the shaft displaces blocks strictly inside its interior `z ∈ (lo, hi)` across
+   * `[from.x, from.x + liftSize) × [from.y, from.y + liftSize)`.
+   */
+  liftSize?: number
 }
 
 /**
@@ -793,7 +800,16 @@ function rampSegments(m: Module): Ramp[] | null {
   const railHalf = rampCorridorHalf(m)
   const coreHalf = rampLaneHalf(m)
   if (m.type === 'escalator' || m.type === 'walkway') return [{ ...escalatorRun(m), bodyHalf, railHalf, coreHalf }]
-  if (m.type === 'lift') return [{ from: m.from, to: m.to, bodyHalf, railHalf, coreHalf }]
+  if (m.type === 'lift') {
+    const lo = Math.min(m.from.z, m.to.z)
+    const hi = Math.max(m.from.z, m.to.z)
+    return [{
+      from: { x: m.x, y: m.y, z: lo },
+      to: { x: m.x, y: m.y, z: hi },
+      bodyHalf, railHalf, coreHalf,
+      liftSize: liftSizeOf(m),
+    }]
+  }
   if (m.type === 'stair') return stairSegments(m)
   return null
 }
@@ -932,6 +948,13 @@ function within(c: Cell, r: Ramp, half: number): boolean {
  * ownership check prevents another run's cut from excusing this corridor.
  */
 function intrudes(c: Cell, r: Ramp): boolean {
+  if (r.liftSize) {
+    const lo = Math.min(r.from.z, r.to.z)
+    const hi = Math.max(r.from.z, r.to.z)
+    return c.x >= r.from.x && c.x < r.from.x + r.liftSize &&
+      c.y >= r.from.y && c.y < r.from.y + r.liftSize &&
+      c.z > lo && c.z < hi
+  }
   return !r.groundCells?.has(packKey(c.x, c.y, c.z)) && within(c, r, r.coreHalf)
 }
 
@@ -956,13 +979,21 @@ function nearbyRamps(ramps: readonly Ramp[]): (x: number, y: number) => readonly
   if (buckets === undefined) {
     buckets = new Map()
     for (const r of ramps) {
-      // A projected point is on the slid segment plus a perpendicular reach
-      // of at most the widest tested half-width and the cell's half-width.
-      const reach = Math.max(r.coreHalf, r.railHalf, r.bodyHalf) + 0.5
-      const x0 = Math.floor((Math.min(r.from.x, r.to.x) + (r.sx ?? 0) - reach) / RAMP_BUCKET_SIZE)
-      const x1 = Math.floor((Math.max(r.from.x, r.to.x) + (r.sx ?? 0) + reach) / RAMP_BUCKET_SIZE)
-      const y0 = Math.floor((Math.min(r.from.y, r.to.y) + (r.sy ?? 0) - reach) / RAMP_BUCKET_SIZE)
-      const y1 = Math.floor((Math.max(r.from.y, r.to.y) + (r.sy ?? 0) + reach) / RAMP_BUCKET_SIZE)
+      let x0: number, x1: number, y0: number, y1: number
+      if (r.liftSize) {
+        x0 = Math.floor(r.from.x / RAMP_BUCKET_SIZE)
+        x1 = Math.floor((r.from.x + r.liftSize - 1) / RAMP_BUCKET_SIZE)
+        y0 = Math.floor(r.from.y / RAMP_BUCKET_SIZE)
+        y1 = Math.floor((r.from.y + r.liftSize - 1) / RAMP_BUCKET_SIZE)
+      } else {
+        // A projected point is on the slid segment plus a perpendicular reach
+        // of at most the widest tested half-width and the cell's half-width.
+        const reach = Math.max(r.coreHalf, r.railHalf, r.bodyHalf) + 0.5
+        x0 = Math.floor((Math.min(r.from.x, r.to.x) + (r.sx ?? 0) - reach) / RAMP_BUCKET_SIZE)
+        x1 = Math.floor((Math.max(r.from.x, r.to.x) + (r.sx ?? 0) + reach) / RAMP_BUCKET_SIZE)
+        y0 = Math.floor((Math.min(r.from.y, r.to.y) + (r.sy ?? 0) - reach) / RAMP_BUCKET_SIZE)
+        y1 = Math.floor((Math.max(r.from.y, r.to.y) + (r.sy ?? 0) + reach) / RAMP_BUCKET_SIZE)
+      }
       if (![x0, x1, y0, y1].every(Number.isSafeInteger) || (x1 - x0 + 1) * (y1 - y0 + 1) > 1024) {
         buckets = null
         break
@@ -1024,6 +1055,19 @@ export function rampOpeningsInWindow(
   if (ramps.length === 0) return out
   const probe: Cell = { x: 0, y: 0, z, fill: 'solid' }
   for (const r of ramps) {
+    if (r.liftSize) {
+      const lo = Math.min(r.from.z, r.to.z)
+      const hi = Math.max(r.from.z, r.to.z)
+      if (z <= lo || z >= hi) continue
+      const x0 = Math.max(w.x0, r.from.x)
+      const x1 = Math.min(w.x1, r.from.x + r.liftSize - 1)
+      const y0 = Math.max(w.y0, r.from.y)
+      const y1 = Math.min(w.y1, r.from.y + r.liftSize - 1)
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) out.add(`${x},${y}`)
+      }
+      continue
+    }
     const x0 = Math.max(w.x0, Math.floor(Math.min(r.from.x, r.to.x)) - 2)
     const x1 = Math.min(w.x1, Math.ceil(Math.max(r.from.x, r.to.x)) + 2)
     const y0 = Math.max(w.y0, Math.floor(Math.min(r.from.y, r.to.y)) - 2)
@@ -1056,10 +1100,15 @@ export function carveRampOpenings(cells: Cell[], modules: readonly Module[]): nu
     if (m.type === 'stair') {
       // A stair's half/quarter landings are its interior graph nodes — never carve them.
       for (const p of stairLandings(m)) protectPoint(p)
-    } else if (m.type === 'escalator' || m.type === 'lift') {
+    } else if (m.type === 'escalator') {
       // An escalator cuts the full wall/ceiling corridor along its run; only
       // its two landing cells are kept as graph nodes.
-      for (const p of m.type === 'escalator' ? escalatorLandings(m) : [m.from, m.to]) protectPoint(p)
+      for (const p of escalatorLandings(m)) protectPoint(p)
+    } else if (m.type === 'lift') {
+      // A lift stands on its base floor at `lo`; every intermediate floor and
+      // block strictly inside `(lo, hi)` is displaced like an escalator run.
+      const lo = Math.min(m.from.z, m.to.z)
+      for (const [lx, ly] of liftFootprintCells(m)) protectPoint({ x: lx, y: ly, z: lo })
     }
   }
   if (ramps.length === 0) return 0
@@ -1070,11 +1119,12 @@ export function carveRampOpenings(cells: Cell[], modules: readonly Module[]): nu
     if (c.fill !== 'solid') continue
     const nearby = at(c.x, c.y)
     if (!nearby.length || protect.has(`${c.x},${c.y},${c.z}`)) continue
-    // A wall is never carved: the ramp's rail is allowed to touch it. It is
-    // drawn half a metre thick instead (`rampThinWalls`), so the wall stays
-    // solid and the run still fits beside it.
-    if (isWallBlock(c)) continue
+    // A wall beside a stair/escalator is never carved (the handrail thins it via
+    // `rampThinCells`), whereas a block or wall standing strictly inside a lift
+    // shaft volume is displaced whole.
+    const wall = isWallBlock(c)
     for (const r of nearby) {
+      if (wall && !r.liftSize) continue
       if (intrudes(c, r)) {
         kill.add(i)
         break

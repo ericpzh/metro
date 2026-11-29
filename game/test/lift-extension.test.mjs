@@ -20,8 +20,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { createModule, toState } from '../src/build/model.ts'
-import { equipmentReason, liftAt, moduleAt } from '../src/sim/placement.ts'
+import { addEquipment, createModule, extendLift, toState } from '../src/build/model.ts'
+import { blockReason, equipmentReason, liftAt, moduleAt } from '../src/sim/placement.ts'
+import { rampOpeningAt, rampOpeningsInWindow } from '../src/sim/openings.ts'
 import { liftExtendedDown, liftModule } from '../src/sim/lifts.ts'
 import { buildModule, disposeObject } from '../src/render/models.ts'
 import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
@@ -219,4 +220,107 @@ test('the canopy fixture legally shares the lift column, and its extension is cl
   assert.equal(equipmentReason(cells(), [roof], lift, true), '', 'the lift can stand under the canopy')
   const grown = liftExtendedDown(lift, 3)
   assert.equal(equipmentReason(cells(), [roof, lift], grown, true), '', 'the extension is not refused')
+})
+
+/* --------------------------------------------------------- block carving */
+
+test('fresh lift placement displaces solid blocks and walls strictly inside (lo, hi)', () => {
+  const baseCells = cells()
+  // Solid wall and filler blocks inside the 2x2 shaft interior z = 1..4, plus a ceiling slab at z = 5
+  // and an adjacent wall block outside the shaft at (3, 3, 2).
+  for (let x = 1; x <= 2; x++) {
+    for (let y = 3; y <= 4; y++) {
+      baseCells.push({ x, y, z: 5, fill: 'solid' })
+    }
+  }
+  baseCells.push(
+    { x: 1, y: 3, z: 1, fill: 'solid', tags: ['wall'] },
+    { x: 1, y: 3, z: 2, fill: 'solid', tags: ['wall'] },
+    { x: 2, y: 4, z: 3, fill: 'solid' },
+    { x: 2, y: 3, z: 4, fill: 'solid' },
+    { x: 3, y: 3, z: 2, fill: 'solid', tags: ['wall'] },
+  )
+  const initial = toState({ name: '电梯 carve fresh', seed: 1, cells: baseCells, modules: [], lines: [] })
+  const lift = liftModule({ x: 1, y: 3, z: 0 }, 0, 'lift-1', 5)
+  const after = addEquipment(initial, lift)
+  const solid = (x, y, z) => after.cells.some((c) => c.x === x && c.y === y && c.z === z && c.fill === 'solid')
+
+  for (let x = 1; x <= 2; x++) {
+    for (let y = 3; y <= 4; y++) {
+      assert.equal(solid(x, y, 0), true, `base floor (${x},${y},0) stays solid`)
+      for (let z = 1; z <= 4; z++) {
+        assert.equal(solid(x, y, z), false, `interior cell (${x},${y},${z}) is displaced`)
+      }
+      assert.equal(solid(x, y, 5), true, `upper cap slab (${x},${y},5) stays solid`)
+    }
+  }
+  assert.equal(solid(3, 3, 2), true, 'adjacent wall outside the shaft stays untouched')
+})
+
+test('upward and downward lift extensions displace intermediate slabs and interior walls', () => {
+  const baseCells = []
+  for (let z of [-5, 0, 5, 10]) {
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < 6; y++) baseCells.push({ x, y, z, fill: 'solid' })
+    }
+  }
+  baseCells.push(
+    { x: 1, y: 3, z: 6, fill: 'solid', tags: ['wall'] },
+    { x: 2, y: 4, z: -2, fill: 'solid', tags: ['wall'] },
+  )
+  let st = toState({ name: '电梯 carve extend', seed: 1, cells: baseCells, modules: [], lines: [] })
+  st = addEquipment(st, liftModule({ x: 1, y: 3, z: 0 }, 0, 'lift-1', 5))
+  const solid = (stateNow, x, y, z) => stateNow.cells.some((c) => c.x === x && c.y === y && c.z === z && c.fill === 'solid')
+
+  // Before extending, z = 0 (lo) and z = 5 (hi) are both solid.
+  assert.equal(solid(st, 1, 3, 0), true)
+  assert.equal(solid(st, 1, 3, 5), true)
+
+  // Extend UP to 0..10 -> z = 5 intermediate slab and z = 6 wall are displaced; z = 0 and z = 10 stay.
+  st = extendLift(st, 'lift-1', true, 5)
+  for (let x = 1; x <= 2; x++) {
+    for (let y = 3; y <= 4; y++) {
+      assert.equal(solid(st, x, y, 0), true, 'base floor z = 0 stays after upward extension')
+      assert.equal(solid(st, x, y, 5), false, `intermediate floor (${x},${y},5) is displaced on upward extension`)
+      assert.equal(solid(st, x, y, 10), true, 'upper ceiling z = 10 stays after upward extension')
+    }
+  }
+  assert.equal(solid(st, 1, 3, 6), false, 'interior wall at z = 6 is displaced')
+  assert.equal(solid(st, 3, 3, 5), true, 'adjacent floor tile outside shaft at z = 5 stays solid')
+
+  // Extend DOWN to -5..10 -> former base z = 0 and wall z = -2 are displaced; new base z = -5 stays.
+  st = extendLift(st, 'lift-1', false, 5)
+  for (let x = 1; x <= 2; x++) {
+    for (let y = 3; y <= 4; y++) {
+      assert.equal(solid(st, x, y, -5), true, 'new base floor z = -5 stays after downward extension')
+      assert.equal(solid(st, x, y, 0), false, `former base floor (${x},${y},0) is displaced on downward extension`)
+    }
+  }
+  assert.equal(solid(st, 2, 4, -2), false, 'interior wall at z = -2 is displaced')
+  assert.equal(solid(st, 3, 3, 0), true, 'adjacent floor tile outside shaft at z = 0 stays solid')
+})
+
+test('lift spanning across street level opens virtual ground holes and blocks refilling inside (lo, hi)', () => {
+  const spanning = liftExtendedDown(liftModule({ x: 2, y: 3, z: 0 }, 0, 'lift-span', 5), 5) // -5..5
+  const large = liftExtendedDown(liftModule({ x: 10, y: 10, z: 0 }, 0, 'lift-lg', 5, 3), 5) // -5..5, 3x3
+  const underground = liftModule({ x: 20, y: 20, z: -5 }, 0, 'lift-under', 5) // -5..0
+  const modules = [spanning, large, underground]
+
+  const atGround = rampOpeningsInWindow(modules, 0, { x0: 0, x1: 30, y0: 0, y1: 30 })
+  for (let dx = 0; dx < 2; dx++) {
+    for (let dy = 0; dy < 2; dy++) {
+      assert.equal(rampOpeningAt(modules, 2 + dx, 3 + dy, 0), true, `2x2 lift opens z = 0 at (${2 + dx},${3 + dy})`)
+      assert.equal(atGround.has(`${2 + dx},${3 + dy}`), true)
+    }
+  }
+  for (let dx = 0; dx < 3; dx++) {
+    for (let dy = 0; dy < 3; dy++) {
+      assert.equal(rampOpeningAt(modules, 10 + dx, 10 + dy, 0), true, `3x3 lift opens z = 0 at (${10 + dx},${10 + dy})`)
+      assert.equal(atGround.has(`${10 + dx},${10 + dy}`), true)
+    }
+  }
+  assert.equal(rampOpeningAt(modules, 20, 20, 0), false, 'underground lift stopping at hi = 0 does not punch street ground')
+  assert.equal(rampOpeningAt(modules, 2, 3, -5), false, 'base floor lo = -5 is not an opening')
+  assert.equal(rampOpeningAt(modules, 2, 3, 5), false, 'cap slab hi = 5 is not an opening')
+  assert.equal(blockReason([], modules, 2, 3, 0).reason, 'opening', 'hand-placing a block back inside (lo, hi) is refused')
 })

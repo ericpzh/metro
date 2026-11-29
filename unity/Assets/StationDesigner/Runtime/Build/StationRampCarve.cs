@@ -143,19 +143,29 @@ namespace Metro.Build {
             return c.Z + 1 > h + Eps && c.Z < h + r.Headroom;
         }
 
+        /// <summary>One vertical lift shaft volume whose interior <c>(lo, hi)</c> displaces solid blocks.</summary>
+        readonly struct LiftVolume {
+            public readonly int X, Y, Size, Lo, Hi;
+            public LiftVolume(int x, int y, int size, int lo, int hi) {
+                X = x; Y = y; Size = size; Lo = lo; Hi = hi;
+            }
+        }
+
         /// <summary>
-        /// `<c>carveRampOpenings</c>`: drop every reached cell (a wall or any ramp/lift landing is
-        /// never carved) and tag each opened column's new ceiling. Passing
-        /// <paramref name="excludeModuleId"/> ignores an old copy of a moved module, and
-        /// <paramref name="preRemoved"/> skips cells already being dropped in the same transaction
-        /// (such as abandoned legacy stair turn landings) so they are neither double-dropped nor
-        /// tagged as opening ceilings.
+        /// `<c>carveRampOpenings</c>`: drop every reached cell (a wall beside a stair/escalator or
+        /// any ramp/lift landing is never carved, while blocks and walls strictly inside a lift
+        /// shaft's <c>(lo, hi)</c> volume are displaced whole) and tag each opened column's new
+        /// ceiling. Passing <paramref name="excludeModuleId"/> ignores an old copy of a moved or
+        /// extended module, and <paramref name="preRemoved"/> skips cells already being dropped in
+        /// the same transaction (such as abandoned legacy stair turn landings) so they are neither
+        /// double-dropped nor tagged as opening ceilings.
         /// </summary>
         public static List<StationCellWrite> Carve(StationIndex index, IEnumerable<StationModuleRecord> extra = null,
             string excludeModuleId = null, ISet<StationCellKey> preRemoved = null, bool onlyExtraRuns = false) {
             var writes = new List<StationCellWrite>();
             if (index == null) return writes;
             var runs = new List<Run>();
+            var lifts = new List<LiftVolume>();
             var protect = new HashSet<StationCellKey>();
             void CollectModule(StationModuleRecord module, bool collectRuns) {
                 if (module == null) return;
@@ -165,11 +175,16 @@ namespace Metro.Build {
                 } else if (module.Type == "escalator" || module.Type == "walkway") {
                     foreach (var l in StationRampRules.EscalatorLandings(module)) protect.Add(l);
                 } else if (module.Type == "lift") {
-                    int size = module.Config.Int("size", 2) == 3 ? 3 : 2;
+                    int size = StationFootprints.LiftSize(module);
+                    int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                    int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                     for (int lx = 0; lx < size; lx++) {
                         for (int ly = 0; ly < size; ly++) {
-                            protect.Add(new StationCellKey(module.X + lx, module.Y + ly, module.Z));
+                            protect.Add(new StationCellKey(module.X + lx, module.Y + ly, lo));
                         }
+                    }
+                    if (collectRuns && hi > lo + 1) {
+                        lifts.Add(new LiftVolume(module.X, module.Y, size, lo, hi));
                     }
                 }
             }
@@ -185,11 +200,11 @@ namespace Metro.Build {
             CollectType("stair", !onlyExtraRuns);
             CollectType("escalator", !onlyExtraRuns);
             CollectType("walkway", false);
-            CollectType("lift", false);
+            CollectType("lift", !onlyExtraRuns);
             if (extra != null) {
                 foreach (var module in extra) CollectModule(module, true);
             }
-            if (runs.Count == 0) return writes;
+            if (runs.Count == 0 && lifts.Count == 0) return writes;
             var kill = new HashSet<StationCellKey>();
             var opened = new Dictionary<(int X, int Y), int>();
             for (int rIdx = 0; rIdx < runs.Count; rIdx++) {
@@ -232,6 +247,24 @@ namespace Metro.Build {
                             var cell = index.GetCell(key);
                             if (cell == null || !cell.IsSolid) continue;
                             if (StationCellRules.IsWallBlock(cell.Tags)) continue;
+                            kill.Add(key);
+                            var col = (x, y);
+                            if (!opened.TryGetValue(col, out var top) || z > top) opened[col] = z;
+                        }
+                    }
+                }
+            }
+            for (int lIdx = 0; lIdx < lifts.Count; lIdx++) {
+                var lift = lifts[lIdx];
+                for (int z = lift.Lo + 1; z < lift.Hi; z++) {
+                    for (int x = lift.X; x < lift.X + lift.Size; x++) {
+                        for (int y = lift.Y; y < lift.Y + lift.Size; y++) {
+                            var key = new StationCellKey(x, y, z);
+                            if (kill.Contains(key)) continue;
+                            if (preRemoved != null && preRemoved.Contains(key)) continue;
+                            if (protect.Contains(key)) continue;
+                            var cell = index.GetCell(key);
+                            if (cell == null || !cell.IsSolid) continue;
                             kill.Add(key);
                             var col = (x, y);
                             if (!opened.TryGetValue(col, out var top) || z > top) opened[col] = z;

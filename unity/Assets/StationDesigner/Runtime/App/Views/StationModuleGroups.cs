@@ -1935,7 +1935,7 @@ namespace Metro.App.Views {
         }
 
         static bool IsRampType(string type) =>
-            type == "stair" || type == "escalator" || type == "walkway";
+            type == "stair" || type == "escalator" || type == "walkway" || type == "lift";
 
         static bool AffectsTactile(string type) =>
             type == "tactile" || type == "gate" || type == "door" || type == "psd" || type == "stair" || type == "escalator";

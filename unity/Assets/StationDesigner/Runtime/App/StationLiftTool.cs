@@ -99,6 +99,44 @@ namespace Metro.App {
             int button, out string code, out string reason) =>
             Begin(host, world, ray, pickContext, true, hit, pointer, button, out code, out reason);
 
+        /// <summary>
+        /// Trim one outer extension interval from <paramref name="shaft"/> through the bounded
+        /// retained local edit path, dropping any door override on the removed landing level.
+        /// Shared by Delete-tool extension removal, right-click delete, and the lift tool's own
+        /// secondary-button trim.
+        /// </summary>
+        public static bool TryCommitTrim(StationGameHost host, StationModuleRecord shaft, bool bottom,
+            string commandId, out string code, out string reason) {
+            code = null;
+            reason = null;
+            if (host == null || shaft == null) { reason = "not-found"; return false; }
+            var draft = StationModulePlacement.DraftOf(shaft);
+            if (!StationLiftRules.TryTrim(draft, bottom, out int removedDoorLevel)) {
+                reason = "lift-single-interval";
+                return false;
+            }
+            var beforeRead = host.Coordinator?.CommittedRead;
+            var local = beforeRead != null
+                ? Metro.Persistence.StationLiftEdits.TryApplyLocal(beforeRead, draft, host.CurrentSourceId, out code,
+                    removeDoorLevel: removedDoorLevel)
+                : null;
+            if (local != null) {
+                if (!StationEditSession.TryApplyLocalRead(host, local, beforeRead, "trim lift", commandId, out _, out code)) {
+                    reason = code;
+                    return false;
+                }
+                return true;
+            }
+            var next = Metro.Persistence.StationLiftEdits.Apply(host.SaveDocument(), draft, out code,
+                removeDoorLevel: removedDoorLevel);
+            if (next == null) { reason = code; return false; }
+            if (!StationEditSession.TryApplyPatch(host, next, "trim lift", commandId, out _, out code)) {
+                reason = code;
+                return false;
+            }
+            return true;
+        }
+
         static bool Begin(StationGameHost host, StationWorldView world, Ray ray,
             in StationPickContext pickContext, bool hasRay, StationSceneHit hit, StationPointerEvent pointer,
             int button, out string code, out string reason) {
@@ -110,41 +148,47 @@ namespace Metro.App {
                 Reset();
                 return false;
             }
-            StationEditDraft draft;
-            string label;
             if (button == 2) {
-                draft = StationModulePlacement.DraftOf(shaft);
-                if (!StationLiftRules.TryTrim(draft, bottom: !upperHalf)) {
-                    reason = "lift-single-interval";
-                    return true;
-                }
-                label = "trim lift";
-            } else {
-                var aimed = StationLiftRules.PlanExtension(host.Index, shaft, upperHalf, interval);
-                plan = aimed;
-                extension = aimed != null;
-                if (aimed == null || !aimed.Ok) {
-                    reason = aimed?.Reason ?? "occupied";
-                    return true;
-                }
-                draft = aimed.Candidate;
-                label = "extend lift";
+                if (TryCommitTrim(host, shaft, bottom: !upperHalf, null, out code, out reason)) Reset();
+                return true;
+            }
+            var aimed = StationLiftRules.PlanExtension(host.Index, shaft, upperHalf, interval);
+            plan = aimed;
+            extension = aimed != null;
+            if (aimed == null || !aimed.Ok) {
+                reason = aimed?.Reason ?? "occupied";
+                return true;
+            }
+            var draft = aimed.Candidate;
+            StationCellPatch carvePatch = null;
+            // Automatically displace solid blocks/walls strictly inside the grown shaft's
+            // `(lo, hi)` interior in the same atomic local commit (matching escalators/stairs).
+            // Exclude the old shaft id so a downward extension does not keep protecting the
+            // old base slab that is now an intermediate floor inside the shaft.
+            var carveWrites = StationRampCarve.Carve(
+                host.Index,
+                new[] { StationModulePlacement.ToRecord(draft) },
+                excludeModuleId: draft.Id,
+                onlyExtraRuns: true);
+            if (carveWrites.Count > 0) {
+                carvePatch = new StationCellPatch();
+                for (int i = 0; i < carveWrites.Count; i++) carvePatch.Writes.Add(carveWrites[i]);
             }
             var beforeRead = host.Coordinator?.CommittedRead;
             var local = beforeRead != null
-                ? Metro.Persistence.StationLiftEdits.TryApplyLocal(beforeRead, draft, host.CurrentSourceId, out code)
+                ? Metro.Persistence.StationLiftEdits.TryApplyLocal(beforeRead, draft, host.CurrentSourceId, out code, carvePatch)
                 : null;
             if (local != null) {
-                if (!StationEditSession.TryApplyLocalRead(host, local, beforeRead, label, null, out _, out code)) {
+                if (!StationEditSession.TryApplyLocalRead(host, local, beforeRead, "extend lift", null, out _, out code)) {
                     reason = code;
                     return true;
                 }
                 Reset();
                 return true;
             }
-            var next = Metro.Persistence.StationLiftEdits.Apply(host.SaveDocument(), draft, out code);
+            var next = Metro.Persistence.StationLiftEdits.Apply(host.SaveDocument(), draft, out code, carvePatch);
             if (next == null) { reason = code; return true; }
-            if (!StationEditSession.TryApplyPatch(host, next, label, null, out _, out code)) {
+            if (!StationEditSession.TryApplyPatch(host, next, "extend lift", null, out _, out code)) {
                 reason = code;
                 return true;
             }

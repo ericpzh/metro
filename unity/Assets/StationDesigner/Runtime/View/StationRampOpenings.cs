@@ -62,6 +62,7 @@ namespace Metro.View {
             public double CoreHalf;
             public double Sx;
             public double Sy;
+            public int LiftSize;
             public HashSet<StationCellKey> GroundCells;
         }
 
@@ -529,6 +530,19 @@ namespace Metro.View {
                 var holes = new HashSet<StationCellKey>();
                 for (int i = 0; i < ramps.Count; i++) {
                     var r = ramps[i];
+                    if (r.LiftSize > 0) {
+                        int lo = RoundCell(Math.Min(r.From.Z, r.To.Z));
+                        int hi = RoundCell(Math.Max(r.From.Z, r.To.Z));
+                        if (z <= lo || z >= hi) continue;
+                        int lx = RoundCell(r.From.X);
+                        int ly = RoundCell(r.From.Y);
+                        for (int x = lx; x < lx + r.LiftSize; x++) {
+                            for (int y = ly; y < ly + r.LiftSize; y++) {
+                                holes.Add(new StationCellKey(x, y, z));
+                            }
+                        }
+                        continue;
+                    }
                     double minH = Math.Min(r.From.Z, r.To.Z);
                     double maxH = Math.Max(r.From.Z, r.To.Z) + 1.0 + (r.Headroom > 0 ? r.Headroom : Headroom);
                     if (z + 1.0 < minH || z > maxH) continue;
@@ -574,6 +588,7 @@ namespace Metro.View {
         /// </summary>
         public static void CollectThinCandidateCells(ModuleFacts module, HashSet<StationCellKey> outCells) {
             if (module == null || outCells == null) return;
+            if (string.Equals(module.Type, "lift", StringComparison.Ordinal)) return;
             var segs = RampSegments(module);
             if (segs == null || segs.Count == 0) return;
             double segHeadroom = string.Equals(module.Type, "escalator", StringComparison.Ordinal) ? EscalatorHeadroom : Headroom;
@@ -607,6 +622,21 @@ namespace Metro.View {
             if (ramps.Count == 0) return holes;
             for (int i = 0; i < ramps.Count; i++) {
                 var r = ramps[i];
+                if (r.LiftSize > 0) {
+                    int lo = RoundCell(Math.Min(r.From.Z, r.To.Z));
+                    int hi = RoundCell(Math.Max(r.From.Z, r.To.Z));
+                    if (z <= lo || z >= hi) continue;
+                    int lx = RoundCell(r.From.X);
+                    int ly = RoundCell(r.From.Y);
+                    int xStart = Math.Max(minX, lx);
+                    int xEnd = Math.Min(maxX, lx + r.LiftSize - 1);
+                    int yStart = Math.Max(minY, ly);
+                    int yEnd = Math.Min(maxY, ly + r.LiftSize - 1);
+                    for (int x = xStart; x <= xEnd; x++) {
+                        for (int y = yStart; y <= yEnd; y++) holes.Add(new StationCellKey(x, y, z));
+                    }
+                    continue;
+                }
                 int x0 = Math.Max(minX, (int)Math.Floor(Math.Min(r.From.X, r.To.X)) - 2);
                 int x1 = Math.Min(maxX, (int)Math.Ceiling(Math.Max(r.From.X, r.To.X)) + 2);
                 int y0 = Math.Max(minY, (int)Math.Floor(Math.Min(r.From.Y, r.To.Y)) - 2);
@@ -727,8 +757,16 @@ namespace Metro.View {
             }
             if (string.Equals(m.Type, "lift", StringComparison.Ordinal)) {
                 if (!m.From.HasValue || !m.To.HasValue) return null;
+                int size = LiftSizeOf(m);
+                int lo = Math.Min(m.From.Z, m.To.Z);
+                int hi = Math.Max(m.From.Z, m.To.Z);
                 return new List<RampSegment>(1) {
-                    new RampSegment { From = RunPt(m.From), To = RunPt(m.To), BodyHalf = bodyHalf, RailHalf = railHalf, CoreHalf = coreHalf, Headroom = Headroom },
+                    new RampSegment {
+                        From = new StationRunPoint(m.X, m.Y, lo),
+                        To = new StationRunPoint(m.X, m.Y, hi),
+                        BodyHalf = bodyHalf, RailHalf = railHalf, CoreHalf = coreHalf,
+                        Headroom = Headroom, LiftSize = size,
+                    },
                 };
             }
             if (string.Equals(m.Type, "stair", StringComparison.Ordinal)) {
@@ -832,7 +870,21 @@ namespace Metro.View {
             return cz + 1.0 > h + Eps && cz < h + headroom;
         }
 
+        static int LiftSizeOf(ModuleFacts m) =>
+            m != null && (Math.Abs(m.Config.Number("size", 2) - 3) < 1e-6 ||
+                string.Equals(m.Config.Text("size"), "large", StringComparison.Ordinal))
+                ? 3 : 2;
+
         static bool Intrudes(int cx, int cy, int cz, RampSegment r) {
+            if (r.LiftSize > 0) {
+                int lo = RoundCell(Math.Min(r.From.Z, r.To.Z));
+                int hi = RoundCell(Math.Max(r.From.Z, r.To.Z));
+                int lx = RoundCell(r.From.X);
+                int ly = RoundCell(r.From.Y);
+                return cx >= lx && cx < lx + r.LiftSize &&
+                       cy >= ly && cy < ly + r.LiftSize &&
+                       cz > lo && cz < hi;
+            }
             if (r.GroundCells != null && r.GroundCells.Contains(new StationCellKey(cx, cy, cz))) return false;
             return Within(cx, cy, cz, r, r.CoreHalf);
         }
@@ -871,11 +923,21 @@ namespace Metro.View {
             var buckets = new Dictionary<(int x, int y), List<RampSegment>>();
             for (int i = 0; i < ramps.Count; i++) {
                 var r = ramps[i];
-                double reach = Math.Max(r.CoreHalf, Math.Max(r.RailHalf, r.BodyHalf)) + .5;
-                int x0 = FloorDiv(Math.Min(r.From.X, r.To.X) + r.Sx - reach, RampBucketSize);
-                int x1 = FloorDiv(Math.Max(r.From.X, r.To.X) + r.Sx + reach, RampBucketSize);
-                int y0 = FloorDiv(Math.Min(r.From.Y, r.To.Y) + r.Sy - reach, RampBucketSize);
-                int y1 = FloorDiv(Math.Max(r.From.Y, r.To.Y) + r.Sy + reach, RampBucketSize);
+                int x0, x1, y0, y1;
+                if (r.LiftSize > 0) {
+                    int lx = RoundCell(r.From.X);
+                    int ly = RoundCell(r.From.Y);
+                    x0 = FloorDiv(lx, RampBucketSize);
+                    x1 = FloorDiv(lx + r.LiftSize - 1, RampBucketSize);
+                    y0 = FloorDiv(ly, RampBucketSize);
+                    y1 = FloorDiv(ly + r.LiftSize - 1, RampBucketSize);
+                } else {
+                    double reach = Math.Max(r.CoreHalf, Math.Max(r.RailHalf, r.BodyHalf)) + .5;
+                    x0 = FloorDiv(Math.Min(r.From.X, r.To.X) + r.Sx - reach, RampBucketSize);
+                    x1 = FloorDiv(Math.Max(r.From.X, r.To.X) + r.Sx + reach, RampBucketSize);
+                    y0 = FloorDiv(Math.Min(r.From.Y, r.To.Y) + r.Sy - reach, RampBucketSize);
+                    y1 = FloorDiv(Math.Max(r.From.Y, r.To.Y) + r.Sy + reach, RampBucketSize);
+                }
                 if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > 1024) return null;
                 for (int x = x0; x <= x1; x++) {
                     for (int y = y0; y <= y1; y++) {

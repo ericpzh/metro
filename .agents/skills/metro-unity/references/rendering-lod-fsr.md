@@ -161,17 +161,37 @@ and per-model triangle counts, see
   moves record `StationEditSession.ParkedMoveAim` (`StationPlacementAimInput`) and
   revalidate with zero scene picks via `RevalidateParkedMove` (guarded by
   `CommittingMove`) on document commits, hover refreshes, and `ConfirmMove`.
-- **Elevator stacking, local commits & underside targeting (`StationLiftTool`,
-  `StationLiftRules`, `StationLiftEdits`, `StationScenePicker.PickLiftShaftInBounds`):**
+- **Elevator stacking, block displacement, local commits & underside targeting
+  (`StationLiftTool`, `StationLiftRules`, `StationLiftEdits`, `StationRampCarve`,
+  `StationRampOpenings`, `StationScenePicker.PickLiftShaftInBounds`):**
   `StationPointerRouter.Aim` and `Down` route the armed `lift` tool through
   ray-aware `StationLiftTool.Aim`/`Begin` so hover preview and click commit
-  share one `StationLiftRules.PlanExtension` verdict (checking strictly interior
-  courses `oldHi+1..newHi-1` / `newLo+1..oldLo-1` via O(`size² × interval`)
-  `index.GetCell` lookups, skipping `sidewalk`/`lawn`, and leaving floor/ceiling
-  slabs unblocked). Extensions and trims commit via `StationLiftEdits.TryApplyLocal`
-  (`StationLocalEdit.TryApplyModuleInPlace` + `StationEditSession.TryApplyLocalRead`),
-  preserving `doors`/`style`/`size` and keeping extend/trim/undo/redo on the
-  retained local path with zero full-station JSON rebuilds.
+  share one `StationLiftRules.PlanExtension` verdict (refusing only conflicting
+  modules while skipping `sidewalk`/`lawn`). Fresh lift placement
+  (`StationPointerRouter.Place`) and shaft extensions (`StationLiftTool.Begin`,
+  excluding `draft.Id` so a downward extension does not protect its old base slab)
+  run `StationRampCarve.Carve(..., onlyExtraRuns: true)` to automatically displace
+  solid blocks and walls strictly inside the shaft's `size × size × (lo, hi)`
+  interior while keeping the base floor at `lo` and upper cap slab at `hi`
+  (matching escalators and stairs, and mirrored in web `openings.ts` / `Lifts.ts`).
+  `StationRampOpenings` (`RampSegment.LiftSize`), `StationFootprints.IsGroundHole`,
+  `StationZonePlanning`, `StationRailPlanning`, and `StationModuleGroups.IsRampType`
+  open virtual street ground (`z = 0`) and block-refill reservations whenever a
+  shaft spans `lo < 0 && hi > 0` (healing on trim/delete). Extensions + carved
+  cells and Delete-tool outer-extension trims commit atomically via
+  `StationLiftEdits.TryApplyLocal` (`StationLocalEdit.TryApplyModuleInPlace` with
+  optional `StationCellPatch` and `removeDoorLevel` door-override cleanup +
+  `StationEditSession.TryApplyLocalRead`), preserving `doors`/`style`/`size` on
+  remaining levels and keeping extend/trim/undo/redo on the retained local path
+  with zero full-station JSON rebuilds. Under Delete (`B`) and right-click delete,
+  `StationLiftRules.ExtensionAtPoint` and `ExtensionPreviewDraft` mirror
+  `DeleteTool.ts:liftExtensionAtPoint`/`liftExtensionPreview`: hovering an outer
+  top or bottom extension highlights only that single interval
+  (`BuildLiftTrimRemoveHighlight`) and clicking trims only that interval via
+  `StationLiftTool.TryCommitTrim`, whereas pointing at the base storey, an
+  interior interval, or a single-interval shaft highlights and deletes the whole
+  shaft (`StationPointerRouter.RefineDeleteLiftHit` snaps lift delete hits onto
+  the exterior prism so doorway/hollow-bottom rays target the pointed interval).
   `StationScenePicker.PickLiftShaftInBounds` intersects the event ray against
   each visible shaft's closed exterior prism `[x, x+size] × [y, y+size] × [lo+0.95, hi+1]`
   so underside rays aimed at the hollow bottom ring always resolve the exterior

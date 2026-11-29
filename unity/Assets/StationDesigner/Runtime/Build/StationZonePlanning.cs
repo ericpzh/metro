@@ -109,9 +109,19 @@ namespace Metro.Build {
                     }
                     case "stair":
                     case "escalator":
-                    case "walkway":
-                    case "lift": {
+                    case "walkway": {
                         foreach (var at in StationFootprints.Footprint(module)) AddGroundHole(at);
+                        break;
+                    }
+                    case "lift": {
+                        int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                        int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                        if (lo < GroundZ && hi > GroundZ) {
+                            int size = StationFootprints.LiftSize(module);
+                            for (int lx = 0; lx < size; lx++)
+                                for (int ly = 0; ly < size; ly++)
+                                    groundHoles.Add((module.X + lx, module.Y + ly));
+                        }
                         break;
                     }
                     case "exit": {

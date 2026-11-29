@@ -98,12 +98,15 @@ namespace Metro.Persistence {
         }
 
         /// <summary>
-        /// Patch one module's JSON in place through the bounded local path (e.g. lift door sides,
-        /// escalator/walkway direction reversal, one-way road reversal). Returns null with a stable
-        /// code if the module is missing, refuses the edit, or requires full-document repair.
+        /// Patch one module's JSON in place through the bounded local path (e.g. lift extension,
+        /// lift door sides, escalator/walkway direction reversal, one-way road reversal), with an
+        /// optional atomic cell patch (such as blocks displaced by a grown lift shaft). Returns null
+        /// with a stable code if the module is missing, refuses the edit, or requires full-document
+        /// repair.
         /// </summary>
         public static StationReadResult TryApplyModuleInPlace(StationReadResult committed, string moduleId,
-            Func<JObject, string> mutator, string sourceId, out string code) {
+            Func<JObject, string> mutator, string sourceId, out string code,
+            StationCellPatch cellPatch = null) {
             using var editSample = StationEditTrace.Measure("StationEdit.TryApplyModuleInPlace");
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-document"; return null; }
@@ -129,7 +132,13 @@ namespace Metro.Persistence {
             StationEditTrace.AddScanned(1);
             StationEditTrace.AddCloned(builder.ClonedRecordCount + 1);
             var modulePages = builder.Build(committed.Document.ModulePages);
-            return BuildResult(committed, rootHeader, savedAt, committed.Document.CellPages, modulePages, delta, sourceId, out code);
+            var cellPages = committed.Document.CellPages;
+            if (cellPatch != null && cellPatch.Writes.Count > 0) {
+                if (!TryProjectCells(committed.Document, committed.Index, cellPatch, delta, out cellPages, out code)) {
+                    return null;
+                }
+            }
+            return BuildResult(committed, rootHeader, savedAt, cellPages, modulePages, delta, sourceId, out code);
         }
 
         /// <summary>
