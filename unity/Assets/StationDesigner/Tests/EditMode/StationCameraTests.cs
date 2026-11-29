@@ -135,19 +135,25 @@ public class StationCameraTests {
     }
 
     [Test]
-    public void LevelStepPreservesOrientationAndZoom() {
+    public void LevelStepKeepsCameraPositionTargetOrientationAndZoomPut() {
         var rig = Rig();
         rig.OrbitByPixels(37f, -21f);
+        rig.PanByMetres(new Vector2(14f, -9f));
+        rig.SetHeldVertical(1);
+        rig.Tick(0.5f);
+        rig.SetHeldVertical(0);
         rig.ZoomBy(.7f);
         rig.SetFov(68f);
         var before = rig.Snapshot();
         float orthoZoom = rig.State.OrthoZoom;
-        var targetBefore = before.Target;
-        var positionBefore = before.Position;
         rig.SetActiveLevel(-15);
         var after = rig.Snapshot();
-        Assert.AreEqual(-14f, after.Target.z, 1e-4, "the aim sits one metre above the active floor");
-        Assert.AreEqual(after.Target - targetBefore, after.Position - positionBefore, "eye and aim move by the same delta");
+        Assert.AreEqual(before.Target.x, after.Target.x, 1e-4, "changing level must not move the aim X");
+        Assert.AreEqual(before.Target.y, after.Target.y, 1e-4, "changing level must not move the aim Y");
+        Assert.AreEqual(before.Target.z, after.Target.z, 1e-4, "changing level must not move the aim Z");
+        Assert.AreEqual(before.Position.x, after.Position.x, 1e-4, "changing level must not move the eye X");
+        Assert.AreEqual(before.Position.y, after.Position.y, 1e-4, "changing level must not move the eye Y");
+        Assert.AreEqual(before.Position.z, after.Position.z, 1e-4, "changing level must not move the eye Z");
         Assert.AreEqual(before.Right.x, after.Right.x, 1e-4);
         Assert.AreEqual(before.Right.y, after.Right.y, 1e-4);
         Assert.AreEqual(before.Right.z, after.Right.z, 1e-4);
@@ -161,6 +167,36 @@ public class StationCameraTests {
         Assert.AreEqual(orthoZoom, rig.State.OrthoZoom, 1e-5);
         Assert.AreEqual(68f, after.Fov, 1e-5, "and the lens");
         Assert.AreEqual(-15, after.ActiveLevel);
+    }
+
+    [Test]
+    public void ViewSetLevelChangesDisplayedStoreyWithoutMovingCamera() {
+        var rig = Rig(0);
+        rig.OrbitByPixels(-28f, 15f);
+        rig.PanByMetres(new Vector2(-12f, 18f));
+        rig.ZoomBy(0.6f);
+        using var visibility = new StationVisibilityRegistry();
+        var grid = StationLevelGrid.FromDocument(0, 5, new[] { -15, -10, -5, 0 });
+        var applier = new StationViewCommandApplier(rig, visibility, grid);
+        visibility.State.ActiveLevel = 0;
+        visibility.Apply();
+
+        var before = rig.Snapshot();
+        Assert.IsTrue(StationViewCommandParser.TryParse("{\"type\":\"view.set\",\"payload\":{\"key\":\"level\",\"value\":-10}}", out var down, out var parseError), parseError);
+        Assert.IsTrue(applier.TryApply(down, out var code), code);
+        var afterDown = rig.Snapshot();
+        Assert.AreEqual(-10, afterDown.ActiveLevel);
+        Assert.AreEqual(-10, visibility.State.ActiveLevel);
+        Assert.That(Vector3.Distance(before.Position, afterDown.Position), Is.LessThan(1e-4f), "view.set level must keep camera eye put");
+        Assert.That(Vector3.Distance(before.Target, afterDown.Target), Is.LessThan(1e-4f), "view.set level must keep camera target put");
+
+        Assert.IsTrue(StationViewCommandParser.TryParse("{\"type\":\"view.set\",\"payload\":{\"key\":\"level\",\"value\":-5}}", out var up, out parseError), parseError);
+        Assert.IsTrue(applier.TryApply(up, out code), code);
+        var afterUp = rig.Snapshot();
+        Assert.AreEqual(-5, afterUp.ActiveLevel);
+        Assert.AreEqual(-5, visibility.State.ActiveLevel);
+        Assert.That(Vector3.Distance(before.Position, afterUp.Position), Is.LessThan(1e-4f), "stepping back up must keep camera eye put");
+        Assert.That(Vector3.Distance(before.Target, afterUp.Target), Is.LessThan(1e-4f), "stepping back up must keep camera target put");
     }
 
     [Test]

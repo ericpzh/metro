@@ -177,8 +177,9 @@ Reference for `tools/unity-web/`, `tools/unity-windows-bundle/`, `unity/wrangler
     `game/src/app/benchmark/benchmarkCameraTour.ts` — opens at `2/3` overview, zooms way in to
     `13.5 m` full-LOD0 distance, and stays within `13.2–14.2 m` across framerate-invariant
     station-specific world pans, orbits, and `Q`/`E` ±5 m storey transitions + `frame()` +
-    per-storey hotspot recentering via `view.set level`, `camera.orbit`, `camera.pan`, and
-    `camera.zoom`, initialized from live `camera.zoom` ack / `state.camera` pose and plotting
+    per-storey hotspot recentering via `view.set level`, explicit `camera.frame`,
+    `camera.orbit`, `camera.pan`, and `camera.zoom`, initialized from live `camera.zoom`
+    ack / `state.camera` pose and plotting
     teal Q/E floor-switch markers on both the FPS and `FrameTimeChart` graphs).
   - Before opening the station, `UnityBenchmarkRoute.tsx` snapshots saved `PlayerPrefs` via
     `graphics.get`, applies the chosen profile + upscaling via `graphics.set` (`urp-fsr1` on

@@ -15,8 +15,10 @@ namespace Metro.View {
     /// Source parity notes:
     /// * presets and face snaps aim at the **bounds centre** (`setPreset`,
     ///   `setViewDirection`), not at the active storey;
-    /// * a storey step (`frame`) moves the eye and the aim together, preserving the
-    ///   orbit offset, bearing and zoom;
+    /// * changing the active storey (`SetActiveLevel`) only updates what is displayed
+    ///   and leaves the eye, aim, orientation and zoom untouched; explicit `Frame()`
+    ///   (`camera.frame`) recentres on the bounds centre at `ActiveLevel + 1` while
+    ///   preserving the orbit offset, bearing and zoom;
     /// * 显示其他层 / ceiling / walls / section are not camera state: a view tool must
     ///   never move this rig.
     /// </summary>
@@ -76,14 +78,15 @@ namespace Metro.View {
         }
 
         /// <summary>
-        /// Step the edited storey. The source <c>frame</c> keeps the plan centre but
-        /// follows the storey vertically, moving eye and aim by the same delta so the
-        /// orbit, bearing, distance and ortho zoom are untouched.
+        /// Record the edited storey without moving the camera. Changing levels (Q/E or
+        /// the level rail) only changes which storey is displayed; the eye, aim,
+        /// orientation and zoom stay put. Explicit <see cref="Frame"/> recentres on the
+        /// active storey.
         /// </summary>
         public void SetActiveLevel(int level) {
             if (State.ActiveLevel == level) return;
             State.ActiveLevel = level;
-            Frame();
+            Raise();
         }
 
         /// <summary>Recenter on the active storey while preserving orientation and zoom.</summary>

@@ -120,7 +120,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   and highlights hovered walls/blocks directly (`ShowCellHover`) rather than a
   flat tile on the adjacent air cell. See
   [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md).
-- **Model detail, non-active storey Mesh LODs & desktop batching:**
+- **Model detail, storey camera invariance, non-active storey Mesh LODs & desktop batching:**
+  Changing the active storey (`StationCameraController.SetActiveLevel`, `view.set { key: "level" }`,
+  `Q`/`E`, level rail, or `levelBase` shifts) only updates what is displayed (visibility,
+  grid height, overlays, hover re-aim) and never moves or resets the camera (`Position`,
+  `Target`, orientation, zoom, and FOV stay put); only explicit `Frame()` (`camera.frame`)
+  recentres on `(Bounds.center.x, Bounds.center.y, ActiveLevel + 1)` (`StationCameraTests`).
   `StationGraphicsSettings` owns `high` / `balanced` / `low` (`graphics.get` /
   `graphics.set`). Non-active storeys step down one Unity LOD tier
   (`High → LOD1`, `Balanced`/`Low → LOD2`) via

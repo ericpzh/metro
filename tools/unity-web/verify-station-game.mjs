@@ -1949,8 +1949,8 @@ async function runKeyboardNavigationCase() {
   const dropped = await page.evaluate(cameraExpr)
   if (!(beforeDrop.position[2] - dropped.position[2] > 0.5)) problems.push('Ctrl+Q did not lower the view')
 
-  // A plain Q is the storey step, not the vertical pan: the level moves and the eye
-  // does not keep climbing afterwards.
+  // A plain Q is the storey step, not a camera move: the level changes, the camera
+  // stays put (position and target unchanged), and the eye does not drift afterwards.
   const levelBefore = await page.evaluate(levelExpr)
   await pressKey('q', 'KeyQ', 81)
   let levelAfter = levelBefore
@@ -1959,6 +1959,9 @@ async function runKeyboardNavigationCase() {
     levelAfter = await page.evaluate(levelExpr)
   } catch { problems.push('a plain Q did not step the storey') }
   const afterStep = await page.evaluate(cameraExpr)
+  if (distanceOf(afterStep.position, dropped.position) > 0.05 || distanceOf(afterStep.target, dropped.target) > 0.05) {
+    problems.push('a plain Q storey step moved the camera')
+  }
   await sleep(600)
   const afterStepSettled = await page.evaluate(cameraExpr)
   if (distanceOf(afterStepSettled.position, afterStep.position) > 0.05) problems.push('a plain Q left the view still moving')
@@ -4379,6 +4382,7 @@ async function runStationEditingCase() {
       try {
         await poll('window.__metroStationBridge.getSnapshot().state.level === -10', 'level -10', 15000)
       } catch { problems.push('view.set level -10 did not settle') }
+      await send('camera.frame', {})
       await send('camera.zoom', { factor: 0.45 })
       await sleep(600)
 

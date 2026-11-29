@@ -1418,6 +1418,7 @@ namespace Metro.Tests {
                 ExecView("view.set", new JObject { ["key"] = "level", ["value"] = 0 });
                 ExecView("camera.home", new JObject());
                 ExecView("view.set", new JObject { ["key"] = "level", ["value"] = -10 });
+                ExecView("camera.frame", new JObject());
                 ExecView("camera.zoom", new JObject { ["factor"] = 0.45 });
                 rig.Tick(0f);
 

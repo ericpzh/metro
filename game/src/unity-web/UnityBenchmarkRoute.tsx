@@ -524,6 +524,7 @@ export function UnityBenchmarkRoute({
             for (const step of move.levelSteps) {
               useStore.getState().setActiveZ(step.level)
               stationBridge.send('view.set', { key: 'level', value: step.level })
+              stationBridge.send('camera.frame', {})
               levelSwitches.push({ at: elapsed, level: step.level, key: step.key })
             }
             if (Math.abs(move.orbitDx) > 1e-5 || Math.abs(move.orbitDy) > 1e-5) {
