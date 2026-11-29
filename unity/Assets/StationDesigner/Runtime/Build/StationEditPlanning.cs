@@ -1612,6 +1612,11 @@ namespace Metro.Build {
             List<string> colliders, List<string> unverified) {
             bool candidateSticker = IsFloorSticker(candidate.Type);
             bool candidateOutdoor = IsOutdoorSurface(candidate.Type);
+            bool candidateMulti = StationFootprints.HasMultiBoxCollision(candidate);
+            List<StationBox> candidateBoxes = candidateMulti ? StationFootprints.CollisionBoxes(candidate, box) : null;
+            var candidateBounds = candidateBoxes != null && candidateBoxes.Count > 0
+                ? StationFootprints.CollisionBounds(candidateBoxes)
+                : box;
             foreach (var placed in index.Document.Modules) {
                 if (string.Equals(placed.Id, candidate.Id, StringComparison.Ordinal)) continue;
                 // The source's outdoor-surface pair rule (`placementColliders`): paving never
@@ -1664,7 +1669,25 @@ namespace Metro.Build {
                     continue;
                 }
                 if (CourtDividerClearsNet(candidate, box, placed, other)) continue;
-                if (!box.Overlaps(other)) continue;
+                bool placedMulti = StationFootprints.HasMultiBoxCollision(placed);
+                if (!candidateMulti && !placedMulti) {
+                    if (!candidateBounds.Overlaps(other)) continue;
+                } else if (candidateMulti && !placedMulti) {
+                    if (!candidateBounds.Overlaps(other)) continue;
+                    double eps = StationRampRules.IsRun(candidate) ? 1e-9 : 0.0;
+                    bool hit = false;
+                    for (int bi = 0; bi < candidateBoxes.Count; bi++) {
+                        if (candidateBoxes[bi].Overlaps(other, eps)) { hit = true; break; }
+                    }
+                    if (!hit) continue;
+                } else if (!candidateMulti) {
+                    if (!StationFootprints.OverlapsModuleBody(placed, other, box)) continue;
+                } else {
+                    var placedBoxes = StationFootprints.CollisionBoxes(placed, other);
+                    var placedBounds = StationFootprints.CollisionBounds(placedBoxes);
+                    if (!candidateBounds.Overlaps(placedBounds)) continue;
+                    if (!StationFootprints.CollisionBoxesOverlap(candidate, candidateBoxes, placed, placedBoxes)) continue;
+                }
                 colliders.Add(placed.Id);
             }
 

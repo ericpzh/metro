@@ -376,7 +376,7 @@ namespace Metro.Build {
                 // A hung fitting below the new bed hangs from its deck, so it never blocks it.
                 if (StationFootprints.IsCeilingHung(module) && module.Z < z) continue;
                 if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
-                if (box.Overlaps(space)) plan.ColliderIds.Add(module.Id);
+                if (StationFootprints.OverlapsModuleBody(module, box, space)) plan.ColliderIds.Add(module.Id);
             }
             if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
             plan.Track = track;
@@ -824,7 +824,7 @@ namespace Metro.Build {
                 if (!CouldOverlapSpaceXY(module, space)) continue;
                 if (StationFootprints.IsCeilingHung(module) && module.Z < draft.Z) continue;
                 if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
-                if (box.Overlaps(space)) plan.ColliderIds.Add(module.Id);
+                if (StationFootprints.OverlapsModuleBody(module, box, space)) plan.ColliderIds.Add(module.Id);
             }
             if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
             if (bridge) {

@@ -39,6 +39,10 @@ namespace Metro.Build {
         }
         public bool Overlaps(StationBox other) =>
             X0 < other.X1 && X1 > other.X0 && Y0 < other.Y1 && Y1 > other.Y0 && Z0 < other.Z1 && Z1 > other.Z0;
+        public bool Overlaps(StationBox other, double epsilon) =>
+            X0 < other.X1 - epsilon && X1 > other.X0 + epsilon &&
+            Y0 < other.Y1 - epsilon && Y1 > other.Y0 + epsilon &&
+            Z0 < other.Z1 - epsilon && Z1 > other.Z0 + epsilon;
         public bool Contains(double x, double y, double z) =>
             x >= X0 && x < X1 && y >= Y0 && y < Y1 && z >= Z0 && z < Z1;
         public override string ToString() =>
@@ -1178,6 +1182,95 @@ namespace Metro.Build {
 
         static StationBox Single(StationModuleRecord m, double z0, double height) =>
             new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + height);
+
+        /// <summary>True when a module's narrow-phase collision uses multi-box body volumes instead of one AABB.</summary>
+        public static bool HasMultiBoxCollision(StationModuleRecord m) =>
+            m != null && (StationRampRules.IsRun(m) || m.Type == "hanger" ||
+                (m.Type == "roof" && m.Config.Text("variant") == "canopy"));
+
+        /// <summary>
+        /// Port of <c>sim/placement.ts:collisionBoxes</c>: returns the physical multi-box body for
+        /// canopy roofs, hangers, and run pieces (stairs/escalators/walkways via per-tile sloped
+        /// <see cref="StationRampRules.BodyBoxes"/>), falling back to <paramref name="envelope"/>
+        /// for flat modules or degenerate/oblique runs.
+        /// </summary>
+        public static List<StationBox> CollisionBoxes(StationModuleRecord m, StationBox envelope) {
+            if (m != null) {
+                if (m.Type == "roof" && m.Config.Text("variant") == "canopy") {
+                    var canopy = StationRoofRules.CanopyBodyBoxes(m);
+                    if (canopy.Count > 0) return canopy;
+                } else if (m.Type == "hanger") {
+                    var hanger = StationHangerRules.Boxes(m);
+                    if (hanger.Count > 0) {
+                        double minZ0 = hanger[0].Z0;
+                        for (int i = 1; i < hanger.Count; i++) if (hanger[i].Z0 < minZ0) minZ0 = hanger[i].Z0;
+                        double lift = envelope.Z0 - minZ0;
+                        if (Math.Abs(lift) > 1e-9) {
+                            for (int i = 0; i < hanger.Count; i++) {
+                                var b = hanger[i];
+                                hanger[i] = new StationBox(b.X0, b.Y0, b.Z0 + lift, b.X1, b.Y1, b.Z1 + lift);
+                            }
+                        }
+                        return hanger;
+                    }
+                } else if (StationRampRules.IsRun(m)) {
+                    var body = StationRampRules.BodyBoxes(m);
+                    if (body.Count > 0) return body;
+                }
+            }
+            return new List<StationBox>(1) { envelope };
+        }
+
+        /// <summary>Union AABB of a non-empty collision box list (<c>collisionBounds</c>).</summary>
+        public static StationBox CollisionBounds(IReadOnlyList<StationBox> boxes) {
+            if (boxes == null || boxes.Count == 0) return default;
+            double x0 = boxes[0].X0, y0 = boxes[0].Y0, z0 = boxes[0].Z0;
+            double x1 = boxes[0].X1, y1 = boxes[0].Y1, z1 = boxes[0].Z1;
+            for (int i = 1; i < boxes.Count; i++) {
+                var b = boxes[i];
+                if (b.X0 < x0) x0 = b.X0;
+                if (b.Y0 < y0) y0 = b.Y0;
+                if (b.Z0 < z0) z0 = b.Z0;
+                if (b.X1 > x1) x1 = b.X1;
+                if (b.Y1 > y1) y1 = b.Y1;
+                if (b.Z1 > z1) z1 = b.Z1;
+            }
+            return new StationBox(x0, y0, z0, x1, y1, z1);
+        }
+
+        /// <summary>
+        /// Narrow-phase collision test between two modules' body box lists, using <c>1e-9</c>
+        /// contact tolerance whenever either module is a sloped run (<c>sim/placement.ts:placementColliders</c>).
+        /// </summary>
+        public static bool CollisionBoxesOverlap(
+            StationModuleRecord a, IReadOnlyList<StationBox> boxesA,
+            StationModuleRecord b, IReadOnlyList<StationBox> boxesB) {
+            if (boxesA == null || boxesB == null || boxesA.Count == 0 || boxesB.Count == 0) return false;
+            double epsilon = StationRampRules.IsRun(a) || StationRampRules.IsRun(b) ? 1e-9 : 0.0;
+            for (int i = 0; i < boxesA.Count; i++) {
+                var ba = boxesA[i];
+                for (int j = 0; j < boxesB.Count; j++) {
+                    if (ba.Overlaps(boxesB[j], epsilon)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// True when a single query box (such as a track clearance volume, lift shaft, or road deck)
+        /// overlaps a placed module's physical body boxes rather than only its outer AABB.
+        /// </summary>
+        public static bool OverlapsModuleBody(StationModuleRecord module, StationBox moduleEnvelope,
+            StationBox query, double epsilon = 0.0) {
+            if (moduleEnvelope.IsEmpty || query.IsEmpty) return false;
+            if (!HasMultiBoxCollision(module)) return moduleEnvelope.Overlaps(query, epsilon);
+            var boxes = CollisionBoxes(module, moduleEnvelope);
+            double eps = StationRampRules.IsRun(module) ? Math.Max(epsilon, 1e-9) : epsilon;
+            for (int i = 0; i < boxes.Count; i++) {
+                if (boxes[i].Overlaps(query, eps)) return true;
+            }
+            return false;
+        }
 
         /// <summary>Port of <c>pillarWidth</c>.</summary>
         public static double PillarWidth(StationModuleRecord m) => m.Config.Text("size") == "thick" ? 1 : 0.3;

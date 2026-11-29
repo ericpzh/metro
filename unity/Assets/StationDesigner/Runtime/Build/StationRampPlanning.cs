@@ -19,6 +19,10 @@ namespace Metro.Build {
     public static class StationRampRules {
         /// <summary>How deep a run's body hangs under its walking line (`RAMP_FOOT`).</summary>
         public const double Foot = 0.5;
+        /// <summary>How deep a stair's stringers and soffit hang below its trimmed tread line (`STAIR_BODY_DROP`).</summary>
+        public const double StairBodyDrop = 0.36;
+        /// <summary>Half-width a one-lane run reserves (`RAMP_TILE_HALF`).</summary>
+        public const double TileHalf = 0.5;
         /// <summary>Balustrade height above the walking line (`RAMP_HEADROOM`).</summary>
         public const double Headroom = 1.2;
         /// <summary>Vertical padding so a run never reads as touching the storey above/below.</summary>
@@ -27,6 +31,8 @@ namespace Metro.Build {
         public const double Band = 0.68;
         /// <summary>The spacing between an escalator's balustrades (`ESCALATOR_BALUSTRADE`).</summary>
         public const double Balustrade = 0.82;
+        /// <summary>Skirt inset inside an escalator's balustrade (`ESCALATOR_SKIRT_INSET`).</summary>
+        public const double SkirtInset = 0.08;
         /// <summary>How far an escalator's casing stands proud of its body (`ESCALATOR_CASING_PROUD`).</summary>
         public const double CasingProud = 0.08;
         /// <summary>A stair handrail's proud run (`STAIR_RAIL_PROUD`).</summary>
@@ -77,6 +83,121 @@ namespace Metro.Build {
 
         /// <summary>`escalatorBodyWidth`: the casing's width for a lane count.</summary>
         public static double EscalatorBodyWidth(int width) => Balustrade + (Math.Max(1, width) - 1);
+
+        /// <summary>`escalatorBandWidth`: the clear step band width for a lane count.</summary>
+        public static double EscalatorBandWidth(int width) => Band + (Math.Max(1, width) - 1) - 2 * SkirtInset;
+
+        /// <summary>`stairTreadTrim`: half a landing cell trim at each end of a stair flight.</summary>
+        public static double StairTreadTrim(double run) => Math.Min(0.5, Math.Max(0.0, (run - 0.4) / 2.0));
+
+        /// <summary>`rampBodyHalf`: half-width of the physical tread/step band, without handrails.</summary>
+        public static double PhysicalBodyHalf(StationModuleRecord m) {
+            if (m == null) return Band / 2;
+            if (m.Type == "stair") return StairTreadWidth(m) / 2;
+            if (m.Type == "escalator" || m.Type == "walkway") return EscalatorBandWidth(Width(m)) / 2;
+            return Band / 2;
+        }
+
+        /// <summary>
+        /// Port of <c>sim/openings.ts:rampBodyBoxes</c>: per-tile sloped body boxes for a stair,
+        /// escalator, or moving walkway. Each tile spans the run's walking line across that tile
+        /// down by <see cref="StairBodyDrop"/> / <see cref="Foot"/> + <see cref="Clear"/> and up by
+        /// <see cref="Headroom"/> + <see cref="Clear"/>, leaving the space underneath an elevated
+        /// section and above a lower section free (so stacked escalators on adjacent floors and
+        /// equipment beneath the upper slope do not collide). Returns an empty list for oblique or
+        /// degenerate runs so callers fall back to <see cref="TryEnvelope"/>.
+        /// </summary>
+        public static List<StationBox> BodyBoxes(StationModuleRecord m) {
+            var boxes = new List<StationBox>();
+            if (!IsRun(m)) return boxes;
+            bool isStair = string.Equals(m.Type, "stair", StringComparison.Ordinal);
+            double extra = Math.Max(0.0, PhysicalBodyHalf(m) - TileHalf);
+            double drop = isStair ? StairBodyDrop : Foot;
+
+            if (isStair) {
+                var flights = FlightsOf(m);
+                if (flights.Count == 0) return boxes;
+                var slides = StationStairSlides.Slides(m);
+                for (int i = 0; i < flights.Count; i++) {
+                    var slide = i < slides.Count ? slides[i] : (Dx: 0.0, Dy: 0.0);
+                    if (!AppendFlightBodyBoxes(flights[i].From, flights[i].To, slide.Dx, slide.Dy,
+                            trimLandings: true, extra, drop, boxes)) {
+                        boxes.Clear();
+                        return boxes;
+                    }
+                }
+                return boxes;
+            }
+
+            if (!m.From.HasValue || !m.To.HasValue) return boxes;
+            var from = m.From.Value;
+            var to = m.To.Value;
+            int width = Width(m);
+            if (width > 1) {
+                bool lowerFirst = from.Z != to.Z
+                    ? from.Z < to.Z
+                    : from.X != to.X
+                        ? from.X < to.X
+                        : from.Y < to.Y;
+                var lower = lowerFirst ? from : to;
+                var upper = lowerFirst ? to : from;
+                double ux = upper.X - lower.X, uy = upper.Y - lower.Y;
+                double len = Math.Sqrt(ux * ux + uy * uy);
+                if (len > 0) {
+                    double k = (width - 1) * 0.5 / len;
+                    double shiftX = uy * k;
+                    double shiftY = -ux * k;
+                    from = new StationPoint(from.X + shiftX, from.Y + shiftY, from.Z);
+                    to = new StationPoint(to.X + shiftX, to.Y + shiftY, to.Z);
+                }
+            }
+            if (!AppendFlightBodyBoxes(from, to, 0.0, 0.0, trimLandings: false, extra, drop, boxes)) {
+                boxes.Clear();
+            }
+            return boxes;
+        }
+
+        static bool AppendFlightBodyBoxes(StationPoint from, StationPoint to, double slideX, double slideY,
+            bool trimLandings, double extra, double drop, List<StationBox> outBoxes) {
+            double dx = to.X - from.X;
+            double dy = to.Y - from.Y;
+            // Every catalogue flight is axis-aligned; oblique runs fall back to TryEnvelope.
+            if (Math.Abs(dx) > 1e-9 && Math.Abs(dy) > 1e-9) return false;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-6) return false;
+            double trim = trimLandings ? StairTreadTrim(len) : 0.0;
+            bool alongX = Math.Abs(dx) > 1e-9;
+            double start = (alongX ? from.X : from.Y) + 0.5;
+            double end = (alongX ? to.X : to.Y) + 0.5;
+            double forward = end > start ? 1.0 : -1.0;
+            int first = (int)Math.Floor(Math.Min(start, end) + trim + 1e-9);
+            int last = (int)Math.Ceiling(Math.Max(start, end) - trim - 1e-9) - 1;
+            double az = from.Z + 1.0;
+            double bz = to.Z + 1.0;
+            double span = len - trim * 2.0;
+            int fixedX = (int)Math.Floor(from.X);
+            int fixedY = (int)Math.Floor(from.Y);
+            double tileSx = slideX + (alongX ? 0.0 : from.X - fixedX);
+            double tileSy = slideY + (alongX ? from.Y - fixedY : 0.0);
+            for (int i = first; i <= last; i++) {
+                int tx = alongX ? i : fixedX;
+                int ty = alongX ? fixedY : i;
+                double ua = (i - start) * forward;
+                double ub = (i + 1 - start) * forward;
+                double a = trimLandings ? az + (bz - az) * ((ua - trim) / span) : az + (bz - az) * (ua / len);
+                double b = trimLandings ? az + (bz - az) * ((ub - trim) / span) : az + (bz - az) * (ub / len);
+                double lo = Math.Min(a, b);
+                double hi = Math.Max(a, b);
+                outBoxes.Add(new StationBox(
+                    tx - (alongX ? 0.0 : extra) + (alongX ? 0.0 : tileSx),
+                    ty - (alongX ? extra : 0.0) + (alongX ? tileSy : 0.0),
+                    lo - drop - Clear,
+                    tx + 1.0 + (alongX ? 0.0 : extra) + (alongX ? 0.0 : tileSx),
+                    ty + 1.0 + (alongX ? extra : 0.0) + (alongX ? tileSy : 0.0),
+                    hi + Headroom + Clear));
+            }
+            return true;
+        }
 
         /// <summary>`cfg.width`, the lane count a wide escalator/walkway fills.</summary>
         public static int Width(StationModuleRecord m) =>

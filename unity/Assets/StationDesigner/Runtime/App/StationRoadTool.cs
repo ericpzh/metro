@@ -120,7 +120,7 @@ namespace Metro.App {
                 foreach (var module in index.Document.Modules) {
                     if (string.Equals(module.Type, "road", StringComparison.Ordinal)) continue;
                     if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
-                    if (box.Overlaps(deck)) return true;
+                    if (StationFootprints.OverlapsModuleBody(module, box, deck)) return true;
                 }
                 return false;
             }

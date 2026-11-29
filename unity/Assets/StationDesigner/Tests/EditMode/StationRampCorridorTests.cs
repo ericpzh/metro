@@ -192,5 +192,172 @@ namespace Metro.EditModeTests {
                 "a multi-flight stair has a known union envelope");
             Assert.IsTrue(StationRampRules.IsStraightRun(Module("stair-1")));
         }
+
+        static StationIndex BuildTwoStoreyIndex(JArray modules) {
+            var cells = new JArray();
+            for (int x = 0; x < 20; x++) {
+                for (int y = 0; y < 20; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid" });
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid" });
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 5, ["fill"] = "solid" });
+                }
+            }
+            var save = new JObject {
+                ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "Two-storey ramp fixture", ["nameEn"] = "", ["city"] = "guangzhou", ["seed"] = 1234567,
+                ["levelBase"] = 0, ["storeyHeight"] = 5,
+                ["static"] = new JObject { ["cells"] = cells, ["modules"] = modules ?? new JArray(), ["lines"] = new JArray() },
+            };
+            var read = StationDocumentReader.Read(save.ToString(Newtonsoft.Json.Formatting.None), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var idx, out var rejection), rejection?.ToString() ?? "");
+            return idx;
+        }
+
+        static JObject EscalatorJson(string id, int x, int y, int z, int rot = 0, bool down = false, int width = 1) {
+            StationExitSnapping.StairFacing(rot, out int fx, out int fy);
+            int ux = x + fx * 9, uy = y + fy * 9, uz = z + 5;
+            var cfg = new JObject { ["incline"] = 30, ["dir"] = down ? "down" : "up" };
+            if (width > 1) cfg["width"] = width;
+            return new JObject {
+                ["id"] = id, ["type"] = "escalator", ["x"] = x, ["y"] = y, ["z"] = z, ["rot"] = rot,
+                ["from"] = new JObject { ["x"] = down ? ux : x, ["y"] = down ? uy : y, ["z"] = down ? uz : z },
+                ["to"] = new JObject { ["x"] = down ? x : ux, ["y"] = down ? y : uy, ["z"] = down ? z : uz },
+                ["cfg"] = cfg,
+            };
+        }
+
+        [Test]
+        public void EscalatorsStackAtSameXYOnDifferentFloorsInEitherOrderAndWidth() {
+            foreach (int width in new[] { 1, 2, 3 }) {
+                foreach (bool down in new[] { false, true }) {
+                    // Lower escalator first at (4, 4, -5) -> (4, 13, 0); place upper escalator at (4, 4, 0) -> (4, 13, 5).
+                    var lowerFirst = BuildTwoStoreyIndex(new JArray {
+                        EscalatorJson("esc-lower", 4, 4, -5, rot: 0, down: down, width: width),
+                    });
+                    var placeUpper = StationModulePlacement.Resolve(lowerFirst, new StationPlacementRequest {
+                        ToolType = "escalator",
+                        Rotation = 0,
+                        EscalatorDown = !down,
+                        EscalatorWidth = width,
+                        Hit = new StationPlacementHit(4, 4, 0, 4, 4, 1, true, new StationPoint(4.5, 4.5, 1), 1),
+                    });
+                    Assert.IsTrue(placeUpper.Ok, $"upper escalator (w={width}, down={!down}) should stack over lower: {placeUpper.Reason}");
+                    Assert.IsEmpty(placeUpper.ColliderIds);
+
+                    // Upper escalator first at (4, 4, 0) -> (4, 13, 5); place lower escalator at (4, 4, -5) -> (4, 13, 0).
+                    var upperFirst = BuildTwoStoreyIndex(new JArray {
+                        EscalatorJson("esc-upper", 4, 4, 0, rot: 0, down: down, width: width),
+                    });
+                    var placeLower = StationModulePlacement.Resolve(upperFirst, new StationPlacementRequest {
+                        ToolType = "escalator",
+                        Rotation = 0,
+                        EscalatorDown = !down,
+                        EscalatorWidth = width,
+                        Hit = new StationPlacementHit(4, 4, -5, 4, 4, -4, true, new StationPoint(4.5, 4.5, -4), 1),
+                    });
+                    Assert.IsTrue(placeLower.Ok, $"lower escalator (w={width}, down={!down}) should stack under upper: {placeLower.Reason}");
+                    Assert.IsEmpty(placeLower.ColliderIds);
+                }
+            }
+
+            // Same-storey escalators at the same (x, y) must still collide in either travel direction.
+            var sameFloor = BuildTwoStoreyIndex(new JArray {
+                EscalatorJson("esc-existing", 4, 4, 0, rot: 0, down: false, width: 1),
+            });
+            var duplicate = StationModulePlacement.Resolve(sameFloor, new StationPlacementRequest {
+                ToolType = "escalator",
+                Rotation = 0,
+                EscalatorDown = true,
+                EscalatorWidth = 1,
+                Hit = new StationPlacementHit(4, 4, 0, 4, 4, 1, true, new StationPoint(4.5, 4.5, 1), 1),
+            });
+            Assert.IsFalse(duplicate.Ok, "same-floor escalator at the same (x, y) must collide");
+            Assert.AreEqual("occupied", duplicate.Reason);
+            CollectionAssert.Contains(duplicate.ColliderIds, "esc-existing");
+        }
+
+        [Test]
+        public void EscalatorSlopeLeavesSpaceUnderUpperHalfAndOverLowerHalfFree() {
+            // Escalator at (4, 4, 0) -> (4, 13, 5): upper half around y=10..12 sits well above z=0 floor.
+            var withUpperEsc = BuildTwoStoreyIndex(new JArray {
+                EscalatorJson("esc-0", 4, 4, 0, rot: 0, down: false, width: 1),
+            });
+
+            // Equipment under the upper half (y=11, z=0: escalator truss is ~4.3 m above z=0) is clear.
+            var underHigh = StationModulePlacement.Resolve(withUpperEsc, new StationPlacementRequest {
+                ToolType = "bench",
+                Rotation = 0,
+                Hit = new StationPlacementHit(4, 11, 0, 4, 11, 1, true, new StationPoint(4.5, 11.5, 1), 1),
+            });
+            Assert.IsTrue(underHigh.Ok, "bench under upper escalator slope must be clear: " + underHigh.Reason);
+
+            var gateUnderHigh = StationModulePlacement.Resolve(withUpperEsc, new StationPlacementRequest {
+                ToolType = "gate",
+                Rotation = 0,
+                Hit = new StationPlacementHit(4, 11, 0, 4, 11, 1, true, new StationPoint(4.5, 11.5, 1), 1),
+            });
+            Assert.IsTrue(gateUnderHigh.Ok, "gate under upper escalator slope must be clear: " + gateUnderHigh.Reason);
+
+            // Equipment inside the low undercroft wedge (y=5, z=0: escalator truss sits at ~0.6..1.8 m) still collides.
+            var underLow = StationModulePlacement.Resolve(withUpperEsc, new StationPlacementRequest {
+                ToolType = "fence",
+                Rotation = 0,
+                Hit = new StationPlacementHit(4, 5, 0, 4, 5, 1, true, new StationPoint(4.5, 5.5, 1), 1),
+            });
+            Assert.IsFalse(underLow.Ok, "fence inside low escalator undercroft must collide");
+            Assert.AreEqual("occupied", underLow.Reason);
+            CollectionAssert.Contains(underLow.ColliderIds, "esc-0");
+
+            // Symmetry: placing the escalator over an existing bench under its upper half must also succeed.
+            var withBenchUnderHigh = BuildTwoStoreyIndex(new JArray {
+                new JObject {
+                    ["id"] = "bench-under", ["type"] = "bench", ["x"] = 4, ["y"] = 11, ["z"] = 0, ["rot"] = 0, ["w"] = 1,
+                    ["cfg"] = new JObject { ["variant"] = "steel-1" },
+                },
+            });
+            var escOverBench = StationModulePlacement.Resolve(withBenchUnderHigh, new StationPlacementRequest {
+                ToolType = "escalator",
+                Rotation = 0,
+                Hit = new StationPlacementHit(4, 4, 0, 4, 4, 1, true, new StationPoint(4.5, 4.5, 1), 1),
+            });
+            Assert.IsTrue(escOverBench.Ok, "escalator over bench beneath its upper slope must be clear: " + escOverBench.Reason);
+
+            // Floor above the lower half of an escalator (z=0 above an escalator climbing from z=-5 to z=0) is clear.
+            var withLowerEsc = BuildTwoStoreyIndex(new JArray {
+                EscalatorJson("esc-low", 4, 4, -5, rot: 0, down: false, width: 1),
+            });
+            var overLow = StationModulePlacement.Resolve(withLowerEsc, new StationPlacementRequest {
+                ToolType = "fence",
+                Rotation = 0,
+                Hit = new StationPlacementHit(4, 5, 0, 4, 5, 1, true, new StationPoint(4.5, 5.5, 1), 1),
+            });
+            Assert.IsTrue(overLow.Ok, "fence on upper floor above lower escalator section must be clear: " + overLow.Reason);
+        }
+
+        [Test]
+        public void LiftExtensionAndBodyBoxesFollowEscalatorSlope() {
+            // Escalator climbing from (4, 4, 0) to (4, 13, 5).
+            var idx = BuildTwoStoreyIndex(new JArray {
+                EscalatorJson("esc-slope", 4, 4, 0, rot: 0, down: false, width: 1),
+                new JObject {
+                    ["id"] = "lift-1", ["type"] = "lift", ["x"] = 4, ["y"] = 10, ["z"] = -5, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 4, ["y"] = 10, ["z"] = -5 },
+                    ["to"] = new JObject { ["x"] = 4, ["y"] = 10, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["size"] = 2, ["rises"] = new JArray { 5 } },
+                },
+            });
+            Assert.IsTrue(idx.TryGetModule("esc-slope", out var esc));
+            var body = StationRampRules.BodyBoxes(esc);
+            Assert.AreEqual(10, body.Count, "9-cell escalator produces 10 per-tile sloped body boxes (landings included)");
+            Assert.Less(body[0].Z1, body[body.Count - 1].Z0, "first tile top clears last tile underside along the slope");
+
+            // Lift shaft at (4..6, 10..12, -5..0): top of shaft is z = 0 + 1 + 0.6 = 1.6, well below the escalator
+            // underside at y=10..11 (~3.4..4.0 m), so the shaft does not collide with the escalator above it.
+            Assert.IsTrue(idx.TryGetModule("lift-1", out var lift));
+            var grownDraft = StationModulePlacement.DraftOf(lift);
+            var blockers = StationLiftRules.Blockers(idx, grownDraft, -5, 0, up: false);
+            Assert.IsFalse(blockers.Contains("esc-slope"), "lift shaft beneath upper escalator slope must not be blocked");
+        }
     }
 }

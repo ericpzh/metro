@@ -129,14 +129,22 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   traffic lights, virtual exits and all four wall-doorway widths. Wall hits use
   the clicked backing side and course. Preserve fractional authored wall heights
   through the ghost key, `ModuleFacts.ExactZ` and save edits. Escalator placement
-  checks every lower landing tile, including side lanes. PSD cover placement
+  checks every lower landing tile, including side lanes. Ramp collisions
+  (escalators, non-block stairs, walkways) use per-tile sloped body boxes
+  (`StationRampRules.BodyBoxes` + `StationFootprints.CollisionBoxes` /
+  `OverlapsModuleBody` with `1e-9` contact tolerance, matching Web's
+  `rampBodyBoxes` / `collisionBoxes`) across `StationModulePlacement`,
+  `StationLiftRules`, `StationRailPlanner`, and `StationRoadTool` rather than
+  the full rectangular `TryEnvelope`, so escalators stack at the same `(x, y)`
+  across floors and open space beneath the upper slope / above the lower run
+  stays clear (`StationRampCorridorTests`). PSD cover placement
   resolves one preview and commit batch from the picked full-height support,
   skips covered tiles, and commits a whole screen run in one undo frame.
   `StationRoofTool` owns stair-block clicks and held drags. It converts the UI
   heading with `NormRot(1 - rotation)` and lays the drag across the treads.
   Verify with `StationDecorTests`, `StationWallAimTests`,
-  `StationPsdEndSnapTests` and `StationRoofTests`, then check the rebuilt
-  portable player on the affected gestures.
+  `StationPsdEndSnapTests`, `StationRampCorridorTests` and `StationRoofTests`,
+  then check the rebuilt portable player on the affected gestures.
 - **Equipment variants and attachments:** A double-sided TV is two opposing
   records in one edit, including in a dragged run. Reuse the same pair verdict
   in preview and commit. `StationPlatformDoorways` snaps boarding ink using

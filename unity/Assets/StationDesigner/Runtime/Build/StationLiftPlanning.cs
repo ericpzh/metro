@@ -275,7 +275,7 @@ namespace Metro.Build {
                 }
                 if (!StationFootprints.TryClearance(module, out var other, out _)) continue;
                 if (other.IsEmpty) continue;
-                if (box.Overlaps(other)) blockers.Add(module.Id);
+                if (StationFootprints.OverlapsModuleBody(module, other, box)) blockers.Add(module.Id);
             }
             return blockers;
         }
