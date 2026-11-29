@@ -210,8 +210,20 @@ and per-model triangle counts, see
   (`StationLiftToolTests`, `editNotices.ts` `lift-footprint`).
 - **Separated preview layers & retained highlights (`StationPlacementPreview`):**
   Hover, persistent selection, carried-piece hiding (`HideCarried` /
-  `RestorableInstanced`), and cell/module ghosts have separate ownership outside
+  `RestorableInstanced`), cell/module ghosts, and the 1 m grid cursor ring
+  (`cursorOwned` / `BuildCursorRing`) have separate ownership outside
   document commits and the pick registry.
+  - **Hide UI (`隐藏UI`) building parity:** Matching Web's
+    `GridSystem.setHideUI`, `HideUi` suppresses only the grid lattice and the
+    1 m grid cell cursor ring (`ShowCursor` and embedded cursor rings in
+    `cursorOwned`, cleared alone by `SyncVisibility()`). All build previews and
+    ghosts (`Show`, `ShowCells`, `ShowModuleRun`, `ShowModuleRemove`,
+    `ShowBoxRemove`, `ShowModules`, `ShowCellHover`, `ShowFaces`, `ShowZone`,
+    `ShowRail`, `ShowSurface`), `Hover`, `Select`, and `StationPointerRouter`
+    `DrawCells`/`DrawRoofPreview`/`DrawRoadDeletePreview`/`RefreshHover` remain
+    active so stations remain fully editable while `HideUi` is on
+    (`StationToolsAndPickingParityTests.HideUiSuppressesOnlyGridCursorRingWhileKeepingBuildPreviewsAndHoverActive`,
+    `CanPreviewBuildHoverAndRefreshInHideUiMode`).
   - Selection draws the module's rendered bounds expanded by `SelectionPad = 0.06 m`
     as a `#55b6ff` `MeshTopology.Lines` box.
   - Placement previews pin `renderer.forceMeshLod = 0` so ghosts stay full detail,

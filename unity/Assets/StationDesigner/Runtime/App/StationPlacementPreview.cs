@@ -44,6 +44,8 @@ namespace Metro.App {
         readonly List<StationSignViewBinding> signBindings = new List<StationSignViewBinding>();
         /// <summary>The cell tool's own ghost objects, cleared independently of a module ghost.</summary>
         readonly List<GameObject> cellOwned = new List<GameObject>();
+        /// <summary>The 1 m grid cell cursor ring, hidden alongside the lattice under 隐藏UI.</summary>
+        readonly List<GameObject> cursorOwned = new List<GameObject>();
         readonly List<Restorable> hidden = new List<Restorable>();
         readonly List<RestorableInstanced> hiddenInstanced = new List<RestorableInstanced>();
         readonly List<Restorable> previewHidden = new List<Restorable>();
@@ -140,13 +142,14 @@ namespace Metro.App {
             ClearHover();
         }
 
-        /// <summary>Hide transient cursor/preview layers immediately when <c>HideUi</c> turns on.</summary>
+        /// <summary>
+        /// Hide only the 1 m grid cursor ring when <c>HideUi</c> turns on, matching Web's
+        /// <c>GridSystem.setHideUI</c> while keeping build ghosts, hover highlights and selection
+        /// active so the station stays editable in Hide UI mode.
+        /// </summary>
         public void SyncVisibility() {
             if (!IsUiHidden()) return;
-            if (owned.Count > 0 || cellOwned.Count > 0 || hoverOwned.Count > 0 ||
-                (eraseBatch != null && eraseBatch.activeSelf)) {
-                ClearAll();
-            }
+            if (cursorOwned.Count > 0) ClearLayer(cursorOwned);
         }
 
         /// <summary>Draw the candidate, or just the selection when there is none.</summary>
@@ -155,7 +158,7 @@ namespace Metro.App {
                 ShowModules(new[] { plan, new StationPlacementPlan { Candidate = plan.OppositeTv } });
                 return;
             }
-            if (!bound || plan?.Candidate == null || IsUiHidden()) {
+            if (!bound || plan?.Candidate == null) {
                 if (owned.Count > 0 || cellOwned.Count > 0 || lastGhostKey != null) {
                     var staleBindings = DetachSignBindings();
                     try {
@@ -220,7 +223,7 @@ namespace Metro.App {
             try {
                 ClearGhostObjects();
                 ClearCells();
-                if (!bound || runPlan == null || IsUiHidden()) return;
+                if (!bound || runPlan == null) return;
                 if (overLimit) {
                     var red = CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f));
                     if (overLimitCells != null) {
@@ -229,7 +232,7 @@ namespace Metro.App {
                             BuildBox(CellBounds(overLimitCells[i], StationCellShape.Full), red, cellOwned);
                         }
                     }
-                    if (showCursor) BuildLineBox(CursorBounds(cursorFloor), CursorMaterial(false), cellOwned);
+                    if (showCursor) BuildCursorRing(cursorFloor, false);
                     StationEditSession.Ghost = Summary("modules");
                     return;
                 }
@@ -240,7 +243,7 @@ namespace Metro.App {
                         if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
                         BuildModuleRemoveHighlight(id, owned);
                     }
-                    if (showCursor) BuildLineBox(CursorBounds(cursorFloor), CursorMaterial(false), cellOwned);
+                    if (showCursor) BuildCursorRing(cursorFloor, false);
                     StationEditSession.Ghost = Summary("modules");
                     return;
                 }
@@ -279,7 +282,7 @@ namespace Metro.App {
                 }
                 if (showCursor) {
                     bool cursorOk = runPlan.Blocked.Count == 0 && runPlan.Accepted.Count > 0;
-                    BuildLineBox(CursorBounds(cursorFloor), CursorMaterial(cursorOk), cellOwned);
+                    BuildCursorRing(cursorFloor, cursorOk);
                 }
                 StationEditSession.Ghost = Summary("modules");
             } finally {
@@ -297,7 +300,7 @@ namespace Metro.App {
             try {
                 ClearGhostObjects();
                 ClearCells();
-                if (!bound || moduleIds == null || IsUiHidden()) return;
+                if (!bound || moduleIds == null) return;
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 for (int i = 0; i < moduleIds.Count; i++) {
                     var id = moduleIds[i];
@@ -319,7 +322,7 @@ namespace Metro.App {
             try {
                 ClearGhostObjects();
                 ClearCells();
-                if (!bound || documentBox.IsEmpty || IsUiHidden()) return;
+                if (!bound || documentBox.IsEmpty) return;
                 var worldBox = WorldFromDocument(documentBox);
                 BuildBox(worldBox, RemoveFillMaterial(), owned);
                 var padded = worldBox;
@@ -338,7 +341,7 @@ namespace Metro.App {
         /// cell layer is cleared, so one gesture draws one thing.
         /// </summary>
         public void ShowModules(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused = null) {
-            if (!bound || IsUiHidden()) {
+            if (!bound) {
                 if (owned.Count > 0 || cellOwned.Count > 0 || lastGhostKey != null) {
                     var staleBindings = DetachSignBindings();
                     try {
@@ -625,7 +628,7 @@ namespace Metro.App {
         /// </summary>
         public void ShowCells(StationCellPreview preview) {
             ClearCells();
-            if (!bound || preview == null || !preview.HasPlan || IsUiHidden()) return;
+            if (!bound || preview == null || !preview.HasPlan) return;
             var shape = preview.Check.Shape;
             // A removal gesture draws what it would take away, in the reference's own red
             // (`setGhost(..., 'remove')`), while an add keeps the shared blue: those cells are
@@ -687,9 +690,19 @@ namespace Metro.App {
             if (!(removing && preview.ModuleIds.Count > 0 && !hasCellTargets)) {
                 bool cursorOk = !preview.OverLimit && !removing && preview.Check.Blocked.Count == 0 &&
                                 (preview.Check.Accepted.Count > 0 || preview.Check.Ignored.Count > 0);
-                BuildLineBox(CursorBounds(preview.Cursor), CursorMaterial(cursorOk), cellOwned);
+                BuildCursorRing(preview.Cursor, cursorOk);
             }
             StationEditSession.Ghost = Summary("cells");
+        }
+
+        /// <summary>
+        /// Draw the 1 m grid cell cursor ring into its own layer so <c>隐藏UI</c> hides only
+        /// the grid cursor ring (matching Web's <c>GridSystem.setCursor</c>) without suppressing
+        /// build ghosts.
+        /// </summary>
+        void BuildCursorRing(StationCellKey cell, bool ok) {
+            if (IsUiHidden()) return;
+            BuildLineBox(CursorBounds(cell), CursorMaterial(ok), cursorOwned);
         }
 
         /// <summary>The pointer ring's own material: the web's `#6ee7ff` or its `#ff5d5d`.</summary>
@@ -716,7 +729,7 @@ namespace Metro.App {
         public void ShowCursor(StationCellKey cell, bool ok = true) {
             ClearCells();
             if (!bound || IsUiHidden()) return;
-            BuildLineBox(CursorBounds(cell), CursorMaterial(ok), cellOwned);
+            BuildCursorRing(cell, ok);
             StationEditSession.Ghost = Summary("cursor");
         }
 
@@ -727,7 +740,7 @@ namespace Metro.App {
         /// </summary>
         public void ShowCellHover(StationCellKey cell) {
             ClearCells();
-            if (!bound || IsUiHidden()) return;
+            if (!bound) return;
             BuildEraseBatch(new[] { cell }, FillMaterial(true));
             StationEditSession.Ghost = Summary("cell-hover");
         }
@@ -736,6 +749,7 @@ namespace Metro.App {
         public void ClearCells() {
             if (eraseBatch != null) eraseBatch.SetActive(false);
             ClearLayer(cellOwned);
+            ClearLayer(cursorOwned);
             for (int i = 0; i < cellPreviewMeshes.Count; i++) Destroy(cellPreviewMeshes[i]);
             cellPreviewMeshes.Clear();
             StationEditSession.Ghost = null;
@@ -750,6 +764,7 @@ namespace Metro.App {
         public Newtonsoft.Json.Linq.JObject Summary(string kind) {
             int count = 0, visible = 0;
             CountLayer(cellOwned, ref count, ref visible);
+            CountLayer(cursorOwned, ref count, ref visible);
             CountLayer(owned, ref count, ref visible);
             if (eraseBatch != null && eraseBatch.activeSelf) { count++; if (eraseBatch.GetComponent<Renderer>().isVisible) visible++; }
             return new Newtonsoft.Json.Linq.JObject {
@@ -757,7 +772,7 @@ namespace Metro.App {
                 ["bound"] = bound,
                 ["count"] = count,
                 ["visible"] = visible,
-                ["cells"] = cellOwned.Count + (eraseBatch != null && eraseBatch.activeSelf ? 1 : 0),
+                ["cells"] = cellOwned.Count + cursorOwned.Count + (eraseBatch != null && eraseBatch.activeSelf ? 1 : 0),
                 ["ghosts"] = owned.Count,
             };
         }
@@ -785,7 +800,7 @@ namespace Metro.App {
         /// </summary>
         public void ShowFaces(StationPaintPreview preview) {
             ClearCells();
-            if (!bound || preview == null || preview.Cells.Count == 0 || IsUiHidden()) return;
+            if (!bound || preview == null || preview.Cells.Count == 0) return;
             var material = preview.Mode == "erase"
                 ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
                 : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
@@ -808,7 +823,7 @@ namespace Metro.App {
         public void ShowZone(StationZonePreview preview) {
             ClearGhost();
             ClearCells();
-            if (!bound || preview == null || IsUiHidden()) return;
+            if (!bound || preview == null) return;
             if (preview.Facility.Length > 0 && preview.Width > 0 && preview.Height > 0) {
                 bool ok = string.IsNullOrEmpty(preview.Notice);
                 var tint = ok ? new Color(0x16 / 255f, 0x8c / 255f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
@@ -832,7 +847,7 @@ namespace Metro.App {
                     BuildLineBox(blocker, RefusalOutlineMaterial(), cellOwned);
                 }
                 if (preview.HasCursor) {
-                    BuildLineBox(CursorBounds(preview.Cursor), CursorMaterial(ok), cellOwned);
+                    BuildCursorRing(preview.Cursor, ok);
                 }
                 StationEditSession.Ghost = Summary("zone");
                 return;
@@ -846,9 +861,9 @@ namespace Metro.App {
             }
             if (preview.HasCursor) {
                 bool cursorOk = string.IsNullOrEmpty(preview.Notice) && !preview.Erase;
-                BuildLineBox(CursorBounds(preview.Cursor), CursorMaterial(cursorOk), cellOwned);
+                BuildCursorRing(preview.Cursor, cursorOk);
             }
-            if (tintCells.Count > 0 || preview.HasCursor) {
+            if (tintCells.Count > 0 || (preview.HasCursor && !IsUiHidden())) {
                 StationEditSession.Ghost = Summary("zone");
             }
         }
@@ -928,7 +943,7 @@ namespace Metro.App {
         public void ShowRail(StationRailPlan plan, IReadOnlyList<StationEditDraft> piers = null) {
             ClearCells();
             var previewTrack = plan != null ? (plan.Track ?? plan.PreviewTrack) : null;
-            if (!bound || plan == null || (plan.Bed.Count == 0 && previewTrack == null) || IsUiHidden()) return;
+            if (!bound || plan == null || (plan.Bed.Count == 0 && previewTrack == null)) return;
             var previewFacts = previewTrack != null ? StationModulePlacement.ToRecord(previewTrack).Facts : null;
             bool isTunnel = plan.Tunnel || (previewFacts != null && previewFacts.Config.Bool("tunnel"));
             bool isBridge = previewFacts != null && previewFacts.Config.Bool("bridge");
@@ -1017,8 +1032,7 @@ namespace Metro.App {
 
             // 4. Hovered anchor cell cursor ring and red outlines on any colliding placed modules.
             if (plan.HasAnchor) {
-                BuildLineBox(CursorBounds(new StationCellKey(plan.AnchorX, plan.AnchorY, plan.AnchorZ)),
-                    CursorMaterial(ok), cellOwned);
+                BuildCursorRing(new StationCellKey(plan.AnchorX, plan.AnchorY, plan.AnchorZ), ok);
             }
             foreach (var id in plan.ColliderIds) {
                 if (!TryBlockerBounds(id, out var bounds)) continue;
@@ -1229,7 +1243,7 @@ namespace Metro.App {
         /// </summary>
         public void ShowSurface(StationSurfacePreview preview) {
             ClearCells();
-            if (!bound || preview == null || IsUiHidden()) return;
+            if (!bound || preview == null) return;
             if (preview.Erase) {
                 ClearGhostObjects();
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1366,7 +1380,6 @@ namespace Metro.App {
         public void ClearHover() { hoveredId = ""; ClearLayer(hoverOwned); }
 
         public void Hover(StationModuleRecord module) {
-            if (IsUiHidden()) { ClearHover(); return; }
             var id = module?.Id ?? "";
             if (id == hoveredId) return;
             ClearHover();

@@ -722,38 +722,25 @@ namespace Metro.App {
         /// </summary>
         static void DrawCells(StationGameHost host, StationEditHost editHost) {
             if (editHost == null) return;
-            StationEditScene.ResolveView(host, out _, out _, out _, out var visibility);
-            if (visibility != null && visibility.State.HideUi) {
-                editHost.Preview?.ClearCells();
-                editHost.Preview?.ClearGhost();
-                StationEditSession.Ghost = null;
-                return;
-            }
             editHost.EnsureBound(host);
             var preview = StationCellTool.Preview;
             if (preview != null && string.Equals(preview.Kind, "run", StringComparison.Ordinal)) {
                 if (StationCellTool.HasGesture && !StationCellTool.Gesture.Dragging &&
                     !StationCellTool.Gesture.Remove && StationCellTool.Gesture.SingleClickPlan != null) {
                     editHost.Preview?.Show(StationCellTool.Gesture.SingleClickPlan);
-                    StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                        ? editHost.Preview.Summary("module")
-                        : null;
+                    StationEditSession.Ghost = editHost.Preview?.Summary("module");
                     return;
                 }
                 if (preview.RunPlan != null || preview.OverLimit) {
                     editHost.Preview?.ShowModuleRun(preview.RunPlan, preview.CursorFloor, preview.ShowCursor,
                         preview.OverLimit, preview.Check.Blocked);
-                    StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                        ? editHost.Preview.Summary("modules")
-                        : null;
+                    StationEditSession.Ghost = editHost.Preview?.Summary("modules");
                     return;
                 }
             }
             editHost.Preview?.ClearGhost();
             editHost.Preview?.ShowCells(preview);
-            StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                ? editHost.Preview.Summary("cells")
-                : null;
+            StationEditSession.Ghost = editHost.Preview?.Summary("cells");
         }
 
         /// <summary>
@@ -762,13 +749,6 @@ namespace Metro.App {
         /// </summary>
         static void DrawRoofPreview(StationGameHost host, StationEditHost editHost) {
             if (editHost == null) return;
-            StationEditScene.ResolveView(host, out _, out _, out _, out var visibility);
-            if (visibility != null && visibility.State.HideUi) {
-                editHost.Preview?.ClearCells();
-                editHost.Preview?.ClearGhost();
-                StationEditSession.Ghost = null;
-                return;
-            }
             editHost.EnsureBound(host);
             if (StationRoofTool.IsRemoving) {
                 var ids = new List<string>(StationRoofTool.Accepted.Count);
@@ -780,9 +760,7 @@ namespace Metro.App {
             } else {
                 editHost.Preview?.ShowModules(StationRoofTool.Accepted, StationRoofTool.Refused);
             }
-            StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                ? editHost.Preview.Summary("roof")
-                : null;
+            StationEditSession.Ghost = editHost.Preview?.Summary("roof");
         }
 
         static bool TryPreviewRoadDelete(StationGameHost host, StationSceneHit hit, out RoadEditPreview roadPreview) {
@@ -808,13 +786,6 @@ namespace Metro.App {
         /// </summary>
         static void DrawRoadDeletePreview(StationGameHost host, StationEditHost editHost, RoadEditPreview roadPreview) {
             if (editHost == null) return;
-            StationEditScene.ResolveView(host, out _, out _, out _, out var visibility);
-            if (visibility != null && visibility.State.HideUi) {
-                editHost.Preview?.ClearCells();
-                editHost.Preview?.ClearGhost();
-                StationEditSession.Ghost = null;
-                return;
-            }
             editHost.EnsureBound(host);
             if (roadPreview == null || !roadPreview.Valid || roadPreview.Candidate == null) {
                 editHost.Preview?.ClearGhost();
@@ -839,9 +810,7 @@ namespace Metro.App {
                     r.X + Math.Max(1, r.W), r.Y + Math.Max(1, r.D), r.Z + 1.07);
                 editHost.Preview?.ShowBoxRemove(box, "road");
             }
-            StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                ? editHost.Preview.Summary("road")
-                : null;
+            StationEditSession.Ghost = editHost.Preview?.Summary("road");
         }
 
         /// <summary>Drop the cell tool's drawn layer without touching its gesture.</summary>
@@ -914,11 +883,6 @@ namespace Metro.App {
             var tool = StationToolSelection.Active;
             var editHost = StationEditHost.Ensure();
             StationEditScene.ResolveView(host, out _, out var camera, out var activeLevel, out var visibility);
-            if (visibility != null && visibility.State.HideUi) {
-                editHost.Preview?.ClearAll();
-                StationEditSession.Ghost = null;
-                return false;
-            }
             if (!StationEditSession.HasPointer) {
                 if (StationEditSession.HasCarried) {
                     return RevalidateParkedMove(host, editHost, out _, out _);
@@ -1333,7 +1297,12 @@ namespace Metro.App {
                 // A right **tap** (no drag) is one erase, exactly like a left tap is one block:
                 // the reference begins a remove gesture on the right press and releases it.
                 if (StationCellTool.Begin(host, hit, tool, 2, pointer, out reason)) {
-                    StationCellTool.Finish(host, hit, pointer, out code, out reason);
+                    bool committed = StationCellTool.Finish(host, hit, pointer, out code, out reason);
+                    if (committed) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                        if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                    }
                     StationCellTool.Publish();
                     DrawCells(host, editHost);
                     if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
@@ -1553,9 +1522,7 @@ namespace Metro.App {
                     StationPillarTool.Publish();
                     editHost.EnsureBound(host);
                     editHost.Preview?.ShowModules(StationPillarTool.Accepted, StationPillarTool.Refused);
-                    StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                        ? editHost.Preview.Summary("pillar")
-                        : null;
+                    StationEditSession.Ghost = editHost.Preview?.Summary("pillar");
                     return;
                 }
             }
@@ -1566,9 +1533,7 @@ namespace Metro.App {
                     StationLiftTool.Publish();
                     editHost.EnsureBound(host);
                     editHost.Preview?.Show(StationLiftTool.Plan);
-                    StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                        ? editHost.Preview.Summary("lift")
-                        : null;
+                    StationEditSession.Ghost = editHost.Preview?.Summary("lift");
                     return;
                 }
             }
@@ -1745,9 +1710,7 @@ namespace Metro.App {
             StationEditSession.Plan = plan;
             editHost.EnsureBound(host);
             editHost.Preview?.Show(plan);
-            StationEditSession.Ghost = editHost.Preview != null && !editHost.Preview.UiHidden
-                ? editHost.Preview.Summary("module")
-                : null;
+            StationEditSession.Ghost = editHost.Preview?.Summary("module");
         }
 
         static void ShowCoverPlacement(StationGameHost host, StationEditHost editHost,

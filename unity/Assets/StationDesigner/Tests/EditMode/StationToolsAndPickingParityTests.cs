@@ -353,8 +353,16 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
-        public void HideUiSuppressesPlacementPreviewCursorAndRestoresWhenUnhidden() {
-            OpenSave(MakeSave(0, SolidFloorPatch(0, 6, 0, 6, 0)));
+        public void HideUiSuppressesOnlyGridCursorRingWhileKeepingBuildPreviewsAndHoverActive() {
+            var modules = new JArray {
+                new JObject {
+                    ["id"] = "bench-1",
+                    ["type"] = "bench",
+                    ["x"] = 4, ["y"] = 4, ["z"] = 0, ["w"] = 1, ["d"] = 1, ["rot"] = 0,
+                    ["cfg"] = new JObject(),
+                },
+            };
+            OpenSave(MakeSave(0, SolidFloorPatch(0, 6, 0, 6, 0), modules));
             var preview = EnsurePreview();
 
             var cellPreview = new StationCellPreview { Kind = "add", Cursor = new StationCellKey(2, 2, 1) };
@@ -362,23 +370,111 @@ namespace Metro.EditModeTests {
             cellPreview.Check.Accepted.Add(new StationCellKey(2, 2, 1));
 
             preview.ShowCells(cellPreview);
-            Assert.Greater(PreviewRendererCount(preview), 0, "cursor and cell preview draw when HideUi is off");
+            int withCursorCount = PreviewRendererCount(preview);
+            Assert.AreEqual(2, withCursorCount, "block preview box + 1 m grid cursor ring draw when HideUi is off");
 
-            // Turning HideUi on clears and suppresses subsequent ShowCells calls.
+            // Turning HideUi on clears ONLY the 1 m grid cursor ring, leaving the block build ghost visible.
             rig.Visibility.State.ActiveLevel = 0;
-            rig.Visibility.State.HideUi = true;
+            rig.Visibility.State.SetHideUi(true);
             rig.Visibility.Apply();
             preview.SyncVisibility();
             Assert.IsTrue(preview.UiHidden);
-            Assert.AreEqual(0, PreviewRendererCount(preview), "HideUi clears active cell cursor immediately");
+            Assert.AreEqual(1, PreviewRendererCount(preview),
+                "HideUi clears only the 1 m grid cursor ring while preserving the active cell build ghost");
 
             preview.ShowCells(cellPreview);
-            Assert.AreEqual(0, PreviewRendererCount(preview), "ShowCells stays hidden while HideUi is active");
+            Assert.AreEqual(1, PreviewRendererCount(preview),
+                "ShowCells keeps drawing the cell build ghost (without the 1 m grid cursor ring) while HideUi is active");
 
-            rig.Visibility.State.HideUi = false;
+            // Pure grid cursor ring (`ShowCursor`) stays suppressed while HideUi is active.
+            preview.ShowCursor(new StationCellKey(2, 2, 1), true);
+            Assert.AreEqual(0, PreviewRendererCount(preview), "ShowCursor stays hidden while HideUi is active");
+            Assert.IsNull(StationEditSession.Ghost, "ShowCursor publishes no ghost while HideUi is active");
+
+            // Module placement preview (`Show`) and module hover (`Hover`) stay visible while HideUi is active.
+            var floorHit = CellTopHit(1, 1, 0);
+            var benchPlan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
+                ToolType = "bench",
+                Hit = floorHit.Cell,
+            });
+            Assert.IsTrue(benchPlan.Ok, benchPlan.Reason);
+            preview.Show(benchPlan);
+            Assert.Greater(PreviewRendererCount(preview), 0, "module placement ghost still draws while HideUi is active");
+
+            Assert.IsTrue(host.Index.TryGetModule("bench-1", out var existingBench));
+            preview.Hover(existingBench);
+            Assert.AreEqual("bench-1", preview.HoveredId, "module hover highlight stays active while HideUi is active");
+
+            // Turning HideUi off restores the 1 m grid cursor ring on ShowCells and ShowCursor.
+            preview.ClearGhost();
+            preview.ClearHover();
+            rig.Visibility.State.SetHideUi(false);
             rig.Visibility.Apply();
             preview.ShowCells(cellPreview);
-            Assert.Greater(PreviewRendererCount(preview), 0, "turning HideUi off restores preview drawing");
+            Assert.AreEqual(withCursorCount, PreviewRendererCount(preview),
+                "turning HideUi off restores the 1 m grid cursor ring alongside the cell ghost");
+
+            preview.ShowCursor(new StationCellKey(2, 2, 1), true);
+            Assert.AreEqual(1, PreviewRendererCount(preview), "turning HideUi off restores ShowCursor");
+        }
+
+        [Test]
+        public void CanPreviewBuildHoverAndRefreshInHideUiMode() {
+            host.Coordinator.RegisterRenderer(new StationEquipmentModuleRenderer());
+            OpenSave(MakeSave(0, SolidFloorPatch(0, 6, 0, 6, 0)));
+            rig.Visibility.State.ActiveLevel = 0;
+            rig.Visibility.State.SetHideUi(true);
+            rig.Visibility.Apply();
+            Assert.IsTrue(rig.Visibility.State.HideUi);
+
+            AimCameraAt(new Vector3(3.5f, 3.5f, 1.0f), new Vector3(3.5f, 0.5f, 6.0f));
+            var editHost = StationEditHost.Ensure();
+
+            // 1. Block tool: hover shows ghost & 1x1 measure badge, click commits a solid block, RefreshHover re-aims.
+            SelectTool("block");
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.move", -1, out var moveReply, out _, out _));
+            Assert.IsNotNull(StationEditSession.Ghost, "block ghost summary published in HideUi mode");
+            Assert.Greater((int)StationEditSession.Ghost["count"], 0, "block preview draws in HideUi mode");
+            Assert.AreEqual(1, (int)moveReply["cells"]?["measure"]?["length"]);
+            Assert.AreEqual(1, (int)moveReply["cells"]?["measure"]?["width"]);
+            Assert.AreEqual(1, PreviewRendererCount(editHost.Preview),
+                "block preview renders only the block ghost (no 1 m grid cursor ring) in HideUi mode");
+
+            int revBeforeBlock = host.CurrentRevision;
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.up", 0, out _, out _, out _));
+            Assert.Greater(host.CurrentRevision, revBeforeBlock, "block click commits in HideUi mode");
+            Assert.IsNotNull(host.Index.GetCell(new StationCellKey(3, 3, 1)), "built block exists at (3,3,1)");
+
+            Assert.IsTrue(StationPointerRouter.RefreshHover(host), "RefreshHover re-aims in HideUi mode");
+            Assert.IsNotNull(StationEditSession.Ghost, "RefreshHover redraws ghost in HideUi mode");
+            Assert.Greater((int)StationEditSession.Ghost["count"], 0, "RefreshHover ghost is non-empty in HideUi mode");
+
+            // 2. Module tool: hover draws module ghost and click commits bench onto the floor beside the block.
+            AimCameraAt(new Vector3(1.5f, 3.5f, 1.0f), new Vector3(1.5f, 0.5f, 6.0f));
+            SelectTool("module", new JObject { ["moduleType"] = "bench" });
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.move", -1, out _, out _, out _));
+            Assert.IsNotNull(StationEditSession.Ghost, "module ghost summary published in HideUi mode");
+            Assert.Greater((int)StationEditSession.Ghost["count"], 0, "module ghost draws in HideUi mode");
+            Assert.Greater(PreviewRendererCount(editHost.Preview), 0, "module preview renderers exist in HideUi mode");
+
+            int revBeforeBench = host.CurrentRevision;
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.up", 0, out _, out _, out _));
+            Assert.Greater(host.CurrentRevision, revBeforeBench, "module click commits in HideUi mode");
+            string placedBenchId = null;
+            foreach (var mod in host.Index.Document.Modules) {
+                if (mod.Type == "bench") { placedBenchId = mod.Id; break; }
+            }
+            Assert.IsFalse(string.IsNullOrEmpty(placedBenchId), "placed bench exists in document");
+
+            // 3. Select tool: hover and click select the placed bench in HideUi mode.
+            AimCameraAt(new Vector3(1.5f, 3.5f, 1.35f), new Vector3(1.5f, 0.5f, 6.0f));
+            SelectTool("select");
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.move", -1, out _, out _, out _));
+            Assert.AreEqual(placedBenchId, editHost.Preview.HoveredId, "select hover highlights module in HideUi mode");
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.AreEqual(placedBenchId, StationEditSession.SelectionKey, "select click selects module in HideUi mode");
         }
 
         // ------------------------------------------------------------------ PickCell normals & PlacementSurface

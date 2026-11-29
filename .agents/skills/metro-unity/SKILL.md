@@ -110,9 +110,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   exact displayed grid level over visible off-level street ground and ghosted
   non-active storeys while still extending from active-storey geometry
   (`StationWorkPlanePlacementTests`).
-  `StationPlacementPreview` keeps hover, selection, and ghosts separate outside
-  document commits and uses `StationHighlight.shader` for retained erase
-  batches and `ShowCellHover` (including compound cuts). In the `pick`
+  `StationPlacementPreview` keeps hover, selection, ghosts, and the 1 m grid
+  cursor ring (`cursorOwned` / `BuildCursorRing`) separate outside document
+  commits, uses `StationHighlight.shader` for retained erase batches and
+  `ShowCellHover` (including compound cuts), and suppresses only the 1 m grid
+  cursor ring under `HideUi` (`隐藏UI`) so build previews, hover highlights, and
+  `StationPointerRouter` hover/commit flows stay active like Web
+  (`StationToolsAndPickingParityTests`). In the `pick`
   (eyedropper) tool, `StationPointerRouter` resolves visible modules, dug track
   beds (`StationRailPlanner.RailAt`), standing/room fallbacks
   (`StationFootprints.ModuleTarget` / `NeedsSurfaceHit` gated by
