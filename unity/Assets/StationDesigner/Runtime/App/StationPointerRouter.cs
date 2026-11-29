@@ -1805,6 +1805,19 @@ namespace Metro.App {
             plan.Candidate.Id = StationModulePlacement.NextId(host.Index, plan.Candidate.Type);
             // A fresh ad screen rolls its poster once, from the id it was just given (`needsPoster`).
             StationAdPosters.RollFor(plan.Candidate);
+            if (plan.OppositeTv != null) {
+                var patch = new StationCellPatch();
+                patch.AddModule(plan.Candidate);
+                plan.OppositeTv.Id = StationModulePlacement.NextId(host.Index, "tv", plan.Candidate.Id);
+                StationAdPosters.RollFor(plan.OppositeTv);
+                patch.AddModule(plan.OppositeTv);
+                if (!StationEditSession.TryApplyCells(host, patch, "place TV pair", null, out _, out code)) {
+                    reason = code;
+                    return;
+                }
+                AfterCommit(host, editHost, "");
+                return;
+            }
             // A run's corridor (or lift shaft interior) and the blocks it carves commit as one
             // revision: the piece is placed and its corridor/shaft opened together (`carveRampOpenings`).
             if ((StationModuleFamilies.IsRamp(plan.Candidate.Type) && !plan.Candidate.Bool("block")) ||
@@ -1938,6 +1951,7 @@ namespace Metro.App {
                 request.GateDoor = StationToolSelection.Setting("gateDoor");
                 request.LiftStyle = StationToolSelection.Setting("liftStyle");
                 request.GuideExitId = StationToolSelection.Setting("guideExitId");
+                request.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 request.PsdEndHeight = StationToolSelection.Setting("psdEndHeight");
             }
             return request;
@@ -2103,14 +2117,6 @@ namespace Metro.App {
                 case "guidepost": {
                     var exitId = StationToolSelection.Setting("guideExitId");
                     if (!string.IsNullOrEmpty(exitId)) candidate.Set("exitId", exitId);
-                    break;
-                }
-                case "calligraphy": {
-                    if (StationToolSelection.SettingBool("calligraphyEnglish")) {
-                        candidate.Set(true, "showEnglish");
-                    } else {
-                        candidate.Config.Remove("showEnglish");
-                    }
                     break;
                 }
                 case "psd-end": {

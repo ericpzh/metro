@@ -44,6 +44,67 @@ namespace Metro.Build {
             draft.Z = (int)Math.Truncate(z);
         }
 
+        public static void SnapFixture(StationIndex index, StationEditDraft draft, StationPlacementRequest request) {
+            if (draft.Type == "calligraphy") {
+                draft.Config.Remove("pillarId");
+                if (draft.Text("axis") != "v" || !request.ModulePoint.HasValue ||
+                    !index.TryGetModule(request.TargetModuleId, out var pillar) || pillar.Type != "pillar" ||
+                    pillar.Config.Text("size") != "thick") return;
+                var point = request.ModulePoint.Value;
+                double dx = point.X - pillar.X - 0.5, dy = point.Y - pillar.Y - 0.5;
+                draft.Rotation = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
+                draft.X = pillar.X;
+                draft.Y = pillar.Y;
+                draft.Z = (int)Math.Floor(point.Z) - 1;
+                draft.ExactZ = null;
+                draft.Set("pillarId", pillar.Id);
+                return;
+            }
+            if (draft.Type != "sign" || draft.Text("mount") != "wall") return;
+            draft.Config.Remove("boothId");
+            draft.Config.Remove("boothOffset");
+            draft.JsonKeys.Remove("boothOffset");
+            if (!request.ModulePoint.HasValue || !index.TryGetModule(request.TargetModuleId, out var booth)) return;
+            if (booth.Type == "sign" && !index.TryGetModule(booth.Config.Text("boothId"), out booth)) return;
+            if (booth.Type != "booth") return;
+            var hit = request.ModulePoint.Value;
+            double[] distance = { Math.Abs(hit.Y - booth.Y), Math.Abs(hit.Y - booth.Y - booth.Height),
+                Math.Abs(hit.X - booth.X), Math.Abs(hit.X - booth.X - booth.Width) };
+            int side = 0;
+            for (int i = 1; i < distance.Length; i++) if (distance[i] < distance[side]) side = i;
+            double cx = booth.X + booth.Width * 0.5, cy = booth.Y + booth.Height * 0.5;
+            draft.X = side == 2 ? booth.X - 1 : side == 3 ? booth.X + booth.Width : (int)Math.Floor(cx - 0.5);
+            draft.Y = side == 0 ? booth.Y - 1 : side == 1 ? booth.Y + booth.Height : (int)Math.Floor(cy - 0.5);
+            draft.Rotation = side == 0 ? 2 : side == 1 ? 0 : side == 2 ? 1 : 3;
+            draft.Z = booth.Z;
+            draft.ExactZ = null;
+            draft.Set("boothId", booth.Id);
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            double ox = side < 2 ? cx - draft.X - 0.5 : 0;
+            double oy = side >= 2 ? cy - draft.Y - 0.5 : 0;
+            draft.SetJson("boothOffset", "{\"x\":" + ox.ToString("R", invariant) +
+                ",\"y\":" + oy.ToString("R", invariant) + "}");
+        }
+
+        public static bool SupportsFixture(StationModuleRecord support, StationModuleRecord fixture) {
+            if (support.Type == "pillar" && support.Config.Text("size") == "thick" &&
+                fixture.Type == "calligraphy" && fixture.Config.Text("axis") == "v" &&
+                fixture.Config.Text("pillarId") == support.Id && fixture.X == support.X && fixture.Y == support.Y) {
+                double bottom = fixture.ExactZ + 0.4;
+                double top = support.Z + support.Config.Number("height", 5);
+                return bottom >= support.Z + 0.1 && bottom + fixture.PanelHeight <= top - 0.1;
+            }
+            if (support.Type != "booth" || fixture.Type != "sign" ||
+                fixture.Config.Text("mount") != "wall" || fixture.Config.Text("boothId") != support.Id) return false;
+            double cx = support.X + support.Width * 0.5, cy = support.Y + support.Height * 0.5;
+            int rot = StationFootprints.NormRot(fixture.Rotation);
+            int x = rot == 1 ? support.X - 1 : rot == 3 ? support.X + support.Width : (int)Math.Floor(cx - 0.5);
+            int y = rot == 2 ? support.Y - 1 : rot == 0 ? support.Y + support.Height : (int)Math.Floor(cy - 0.5);
+            double width = rot % 2 == 0 ? support.Width : support.Height;
+            return fixture.X == x && fixture.Y == y && fixture.Z == support.Z &&
+                StationFootprints.SignBoardWidth(fixture.Config) <= width - 0.36;
+        }
+
         /// <summary>
         /// `wallMountStandCell`: the anchor of a wall piece for one hit. <paramref name="followCourse"/>
         /// pins a glass panel to the course it was aimed at; every other wall piece stands on the

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
-using Metro.View;
 using UnityEngine;
 
 namespace Metro.App {
@@ -13,9 +12,8 @@ namespace Metro.App {
     /// Unlike the one-piece equipment palette, a roof tile is an **area or bay gesture**: a thin
     /// plate fills a rectangle the drag draws, a truss bay runs a line of four-metre bays along
     /// its own crest axis, and the release lays (or lifts) every piece the ghost showed. The aim
-    /// plane is the tile's own, not the pointer's surface — a slab follows the block face it is
-    /// dropped over (so it can sit on the upper or lower half of a cell), while a truss/canopy
-    /// aims on a **horizontal plane** at the shell's eave height — and the same
+    /// uses the hit cell and active level for a roof bay, the hit face for a thin slab, and
+    /// the floor for a stair block. The same
     /// <see cref="Cells"/> answer feeds hover, the settings refresh and the release, so the ghost
     /// is the batch the press commits.
     ///
@@ -105,8 +103,7 @@ namespace Metro.App {
         /// The aim cell for one hit. A thin plate follows the pointed **surface**: a roof piece
         /// already under the pointer snaps to its own cell and plate snap (`roofSnap`), and any
         /// other surface steps one cell out along its face (`hit.place`). A truss bay or canopy
-        /// instead aims on the horizontal plane at its eave height, so it stays on the storey
-        /// being edited however the camera looks at the shell.
+        /// uses the hit cell's plan coordinates on the active editing level.
         /// </summary>
         static bool TryAim(StationGameHost host, StationSceneHit hit, Ray ray, string tileType,
             out StationCellKey cell, out string plateSnap) {
@@ -125,12 +122,11 @@ namespace Metro.App {
                 return true;
             }
             if (IsTrussRun(tileType)) {
-                int level = StationEditSession.Level;
-                double height = level + 1 + (string.Equals(tileType, "roof-canopy", StringComparison.Ordinal)
-                    ? 0
-                    : StationRoofRules.Top);
-                if (!TryRayHeight(ray, (float)height, out var point)) return false;
-                cell = new StationCellKey(Mathf.RoundToInt(point.x), Mathf.RoundToInt(point.y), level);
+                if (hit == null) return false;
+                var surfaceHit = hit.HasCell ? hit.Cell : hit.EditCell;
+                if (!surfaceHit.HasCell && hit.HasWorkPlane) surfaceHit = hit.WorkPlane;
+                if (!surfaceHit.HasCell) return false;
+                cell = new StationCellKey(surfaceHit.X, surfaceHit.Y, StationEditSession.Level);
                 return true;
             }
             // A roof slab under the pointer: its own cell, which is what makes a click on the
@@ -149,17 +145,6 @@ namespace Metro.App {
         static bool IsSlab(StationModuleRecord module) =>
             module != null && string.Equals(module.Type, "roof", StringComparison.Ordinal) &&
             !StationRoofRules.IsVariant(module.Config.Text("variant"));
-
-        /// <summary>The ray's hit on the horizontal document plane at `height` metres.</summary>
-        static bool TryRayHeight(Ray ray, float height, out Vector3 point) {
-            point = default;
-            var plane = new Plane(Vector3.up, new Vector3(0f, height, 0f));
-            if (!plane.Raycast(ray, out var distance) || distance < 0f) return false;
-            var world = ray.origin + ray.direction * distance;
-            // Unity world (x, z, y) → document (x, y, z): the one conversion lives in StationCoordinates.
-            point = StationCoordinates.WorldToDocument(world);
-            return true;
-        }
 
         /// <summary>The armed tile's rotation, width and plate snap.</summary>
         static void ReadSettings(out int rotation, out int roofWidth, out string plateSnap) {

@@ -23,6 +23,87 @@ namespace Metro.EditModeTests {
     public sealed class StationEquipmentParityTests {
         /* ------------------------------------------------------------- fixtures */
 
+        [Test]
+        public void DoubleTvPlansTwoScreensAboveFloorEquipment() {
+            var cells = FloorPad(0, 7, 0, 7, 0);
+            cells.Add(Cell(4, 4, 5));
+            var index = new StationIndex(ReadStation(cells, new[] { Module("vendor", "vending", 4, 4, 0) }).Document);
+            var plan = StationModulePlacement.Resolve(index, FloorHit("tv-double", 4, 4, 0));
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.IsNotNull(plan.OppositeTv);
+            Assert.AreEqual(2, plan.OppositeTv.Rotation);
+            var row = StationModuleRuns.PlanAdd(index, FloorHit("tv-double", 4, 4, 0), null,
+                new[] { new StationCellKey(4, 4, 1) }, false);
+            Assert.AreEqual(2, row.Accepted.Count);
+            Assert.AreNotEqual(row.Accepted[0].Id, row.Accepted[1].Id);
+        }
+
+        [Test]
+        public void ASecondSingleTvCanFaceTheOppositeWayButADoubleCannotAddAThird() {
+            var cells = new[] { Cell(4, 4, 0), Cell(4, 4, 5) };
+            var existing = Module("tv-1", "tv", 4, 4, 4, rot: 2, ceilingAnchored: true);
+            var index = new StationIndex(ReadStation(cells, new[] { existing }).Document);
+            Assert.IsTrue(StationModulePlacement.Resolve(index, FloorHit("tv", 4, 4, 0)).Ok);
+            Assert.IsFalse(StationModulePlacement.Resolve(index, FloorHit("tv-double", 4, 4, 0)).Ok);
+        }
+
+        [Test]
+        public void MetalDoorAndFenceUseTheCurtainFromAFloorHit() {
+            var pane = Module("curtain", "glass", 4, 4, 0, w: 2,
+                cfg: new JObject { ["variant"] = "2x4" });
+            var index = new StationIndex(ReadStation(FloorPad(0, 7, 0, 7, 0), new[] { pane }).Document);
+            var door = StationModulePlacement.Resolve(index, FloorHit("door-steel-2", 4, 4, 0, rot: 1));
+            Assert.IsTrue(door.Ok, door.Reason);
+            Assert.AreEqual(0, door.Candidate.Rotation);
+            Assert.IsTrue(StationModulePlacement.Resolve(index, FloorHit("fence-iron", 4, 4, 0, rot: 1)).Ok);
+        }
+
+        [Test]
+        public void QueueInkUsesTheExistingBoardingStripAndDirectionUsesAValidLine() {
+            var cells = FloorPad(0, 9, 0, 9, 0);
+            var ink = Module("boarding", "floor-mark", 4, 4, 0,
+                cfg: new JObject { ["variant"] = "boarding" });
+            var index = new StationIndex(ReadStation(cells, new[] { ink }, new[] {
+                Line("2", "2", "#008000", "A", "B"), Line("5", "5", "#700000", "A", "B")
+            }).Document);
+            var waiting = StationModulePlacement.Resolve(index, FloorHit("floor-mark-waiting", 5, 4, 0));
+            Assert.IsTrue(waiting.Ok, waiting.Reason);
+            Assert.AreEqual(-1.65, waiting.Candidate.OffsetY, 0.0001);
+            Assert.IsFalse(waiting.Candidate.Config.ContainsKey("line"));
+            var request = FloorHit("floor-mark-direction", 1, 1, 0);
+            request.LineId = "deleted";
+            Assert.AreEqual("5", StationModulePlacement.Resolve(index, request).Candidate.Text("line"));
+        }
+
+        [Test]
+        public void VerticalCalligraphyMountsOnThePointedThickPillarAndKeepsEnglish() {
+            var pillar = Module("pillar", "pillar", 4, 4, 0,
+                cfg: new JObject { ["size"] = "thick", ["height"] = 5 });
+            var index = new StationIndex(ReadStation(FloorPad(0, 8, 0, 8, 0), new[] { pillar }).Document);
+            var request = FloorHit("calligraphy-kai-v", 4, 4, 0, targetModuleId: "pillar");
+            request.ModulePoint = new StationPoint(4.5, 4.9, 2.5);
+            request.CalligraphyEnglish = true;
+            var plan = StationModulePlacement.Resolve(index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("pillar", plan.Candidate.Text("pillarId"));
+            Assert.AreEqual(1, plan.Candidate.Z);
+            Assert.IsTrue(plan.Candidate.Bool("showEnglish"));
+        }
+
+        [Test]
+        public void WallSignSnapsToThePointedBoothHeader() {
+            var booth = Module("booth", "booth", 4, 4, 0, w: 4, h: 2,
+                cfg: new JObject { ["stocked"] = true });
+            var index = new StationIndex(ReadStation(FloorPad(0, 9, 0, 9, 0), new[] { booth }).Document);
+            var request = FloorHit("sign-wall", 5, 6, 0, targetModuleId: "booth");
+            request.ModulePoint = new StationPoint(6, 6, 2.2);
+            var plan = StationModulePlacement.Resolve(index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("booth", plan.Candidate.Text("boothId"));
+            Assert.AreEqual(5, plan.Candidate.X);
+            Assert.AreEqual(6, plan.Candidate.Y);
+        }
+
         static JObject Cell(int x, int y, int z, string fill = "solid", string[] tags = null, string finishTop = null) {
             var cell = new JObject { ["x"] = x, ["y"] = y, ["z"] = z, ["fill"] = fill };
             if (tags != null && tags.Length > 0) cell["tags"] = new JArray(tags);
@@ -123,9 +204,9 @@ namespace Metro.EditModeTests {
         public void MultiCellWallMountsRequireBackingOnEveryCellAndEveryCourseAtGradeAndUnderground() {
             var cases = new (string Tool, int Width, int[] Courses, int AimX, bool Centred)[] {
                 ("billboard-16x9-4m", 7, new[] { 0, 1, 2, 3 }, 5, true),
-                ("linemap-wall", 2, new[] { 1, 2 }, 5, true),
-                ("monitor-wall", 3, new[] { 0, 1, 2 }, 5, true),
-                ("calligraphy-wei-h", 3, new[] { 1, 2 }, 5, false),
+                ("linemap-wall", 2, new[] { 0, 1 }, 5, true),
+                ("monitor-wall", 3, new[] { 0, 1 }, 5, true),
+                ("calligraphy-wei-h", 3, new[] { 0, 1 }, 5, true),
                 ("glass-3x2", 3, new[] { 0, 1 }, 5, true),
             };
             foreach (int floorZ in new[] { 0, -5, -15 }) {
@@ -149,7 +230,8 @@ namespace Metro.EditModeTests {
                         WallHit(item.Tool, item.AimX, 2, hitCourseZ, item.AimX, 3, rot: 0));
                     Assert.IsTrue(okPlan.Ok, $"{item.Tool} at z={floorZ} full backing failed: {okPlan.Reason}");
                     Assert.AreEqual(startX, okPlan.Candidate.X, $"{item.Tool} anchor X at z={floorZ}");
-                    Assert.AreEqual(floorZ, okPlan.Candidate.Z, $"{item.Tool} anchor Z at z={floorZ}");
+                    Assert.IsTrue(StationFootprints.TryClearance(StationModulePlacement.ToRecord(okPlan.Candidate), out var aligned, out _));
+                    Assert.AreEqual(hitCourseZ, Math.Floor(aligned.Z0 + 1e-9), $"{item.Tool} starts in the aimed course");
 
                     // Missing ONE cell at the far end of the run must refuse with "wall".
                     var shortEnd = fullCells.Where(c => !((int)c["x"] == endX && (int)c["y"] == 2 && (int)c["z"] == floorZ + 1 + item.Courses[0])).ToList();
@@ -215,12 +297,16 @@ namespace Metro.EditModeTests {
             // Multi-cell billboard run (width 2 along +y at rot=1 -> y=4 and y=5): both cells need facing half.
             var goodRun = ResolveWithWall("billboard-large",
                 Cell(5, 4, 1, tags: new[] { "wall", "half-wall:w" }),
-                Cell(5, 5, 1, tags: new[] { "wall", "half-wall:w" }));
+                Cell(5, 4, 2, tags: new[] { "wall", "half-wall:w" }),
+                Cell(5, 5, 1, tags: new[] { "wall", "half-wall:w" }),
+                Cell(5, 5, 2, tags: new[] { "wall", "half-wall:w" }));
             Assert.IsTrue(goodRun.Ok, goodRun.Reason);
 
             var mixedRun = ResolveWithWall("billboard-large",
                 Cell(5, 4, 1, tags: new[] { "wall", "half-wall:w" }),
-                Cell(5, 5, 1, tags: new[] { "wall", "half-wall:e" }));
+                Cell(5, 4, 2, tags: new[] { "wall", "half-wall:w" }),
+                Cell(5, 5, 1, tags: new[] { "wall", "half-wall:w" }),
+                Cell(5, 5, 2, tags: new[] { "wall", "half-wall:e" }));
             Assert.IsFalse(mixedRun.Ok);
             Assert.AreEqual("wall", mixedRun.Reason, "second cell with half-wall facing away refuses the run");
         }
@@ -242,8 +328,8 @@ namespace Metro.EditModeTests {
                 var record = StationModulePlacement.ToRecord(plan.Candidate);
                 Assert.IsTrue(StationFootprints.TryClearance(record, out var box, out var err), err);
                 Assert.AreEqual(0.003, box.Depth, 1e-6, "wall sign reserves 3 mm stand-off along wall normal");
-                Assert.AreEqual(z + 1 + 1.45, box.Z0, 1e-6);
-                Assert.AreEqual(z + 1 + 1.85, box.Z1, 1e-6);
+                Assert.AreEqual(z + 2.3, box.Z0, 1e-6);
+                Assert.AreEqual(z + 2.7, box.Z1, 1e-6);
 
                 // Moving a wall sign to another backed cell works; moving to open air refuses with "wall".
                 var cells2 = new List<JObject>(cells) {
@@ -268,13 +354,12 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual("wall", movedOpenAir.Reason);
             }
 
-            // Only course 0 backed (missing course 1 required by sign-wall) -> refused with "wall".
+            // A small wall sign fits entirely inside the clicked course.
             var lowWall = FloorPad(0, 8, 0, 8, 0);
             lowWall.Add(Cell(4, 2, 1, tags: new[] { "wall" }));
             var lowRead = ReadStation(lowWall);
             var lowPlan = StationModulePlacement.Resolve(lowRead.Index, WallHit("sign-wall", 4, 2, 1, 4, 3, rot: 0));
-            Assert.IsFalse(lowPlan.Ok);
-            Assert.AreEqual("wall", lowPlan.Reason);
+            Assert.IsTrue(lowPlan.Ok, lowPlan.Reason);
 
             // Booth-attached wall sign uses BOOTH_SIGN_PANEL_Z (2.2 m) and boothOffset.
             var boothSign = RecordOf("sign-booth", "sign", 10, 20, -15, rot: 0, cfg: new JObject {

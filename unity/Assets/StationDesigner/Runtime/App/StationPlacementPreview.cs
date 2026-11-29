@@ -151,6 +151,10 @@ namespace Metro.App {
 
         /// <summary>Draw the candidate, or just the selection when there is none.</summary>
         public void Show(StationPlacementPlan plan) {
+            if (plan?.OppositeTv != null) {
+                ShowModules(new[] { plan, new StationPlacementPlan { Candidate = plan.OppositeTv } });
+                return;
+            }
             if (!bound || plan?.Candidate == null || IsUiHidden()) {
                 if (owned.Count > 0 || cellOwned.Count > 0 || lastGhostKey != null) {
                     var staleBindings = DetachSignBindings();

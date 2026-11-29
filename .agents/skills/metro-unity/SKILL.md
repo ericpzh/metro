@@ -137,6 +137,21 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   Verify with `StationDecorTests`, `StationWallAimTests`,
   `StationPsdEndSnapTests` and `StationRoofTests`, then check the rebuilt
   portable player on the affected gestures.
+- **Equipment variants and attachments:** A double-sided TV is two opposing
+  records in one edit, including in a dragged run. Reuse the same pair verdict
+  in preview and commit. `StationPlatformDoorways` snaps boarding ink using
+  consist cadence and places waiting ink behind existing boarding marks before
+  falling back to a doorway. Preserve `edgeId` and world-space `cfg.offset`
+  through move and save edits. `StationWallAim` carries vertical calligraphy
+  mounts and booth-header sign attachments. Roof bays use the hit cell on the
+  active editing level, with the rotated bay centre floored like Web.
+  `StationEquipmentParityTests` and `StationRoofTests` cover these paths.
+- **Open equipment parity cases:** Fence-to-glass clearance still needs the
+  full tread span of wide stair landings. Unity's head-house naming still uses
+  bare letters, and guideposts need Web's first-exit fallback when the selected
+  exit is missing. PSD end-panel and cover moves still need destination
+  re-snapping. Verify canvas move acquisition for non-movable pieces such as
+  bridge-owned piers against the shared Inspector restriction.
 - **Model detail, storey camera invariance, non-active storey Mesh LODs & desktop batching:**
   Changing the active storey (`StationCameraController.SetActiveLevel`, `view.set { key: "level" }`,
   `Q`/`E`, level rail, or `levelBase` shifts) only updates what is displayed (visibility,

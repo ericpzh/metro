@@ -1,4 +1,5 @@
 using System;
+using Metro.Sim;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -172,6 +173,77 @@ namespace Metro.Build {
                 found = true;
             }
             return found;
+        }
+
+        public static void SnapFloorMark(StationIndex index, StationEditDraft draft) {
+            string variant = draft.Text("variant");
+            if (variant == "direction") return;
+            draft.Config.Remove("edgeId");
+            draft.Config.Remove("offset");
+            draft.JsonKeys.Remove("offset");
+            draft.OffsetX = draft.OffsetY = 0;
+            double x = draft.X + 0.5, y = draft.Y + 0.5;
+            double best = 2.5 * 2.5;
+            if (variant == "waiting") {
+                StationModuleRecord nearest = null;
+                foreach (var mark in index.ModulesOfType("floor-mark")) {
+                    if (mark.Z != draft.Z || mark.Config.Text("variant") != "boarding") continue;
+                    var centre = MarkCentre(mark);
+                    double distance = DistanceSquared(x, y, centre.X, centre.Y);
+                    if (distance >= best) continue;
+                    best = distance;
+                    nearest = mark;
+                }
+                if (nearest != null) {
+                    var centre = MarkCentre(nearest);
+                    SetFloorMarkSnap(draft, nearest.Config.Text("edgeId"), nearest.Rotation, centre.X, centre.Y, 1.65);
+                    return;
+                }
+            }
+
+            best = SnapRadius * SnapRadius;
+            StationDoorway? match = null;
+            foreach (var edge in index.ModulesOfType("platform-edge")) {
+                if (edge.Z != draft.Z) continue;
+                var line = StationRailPlanner.ResolveLine(index, edge.Config.Text("line"));
+                double scale = line != null && TryJsonNumber(line.RawJson, "modelScale", out var saved) && saved > 0 ? saved : 0.98;
+                string stock = line?.Stock ?? "B";
+                int cars = line != null && line.Cars > 0 ? line.Cars : 6;
+                var track = index.GetModule(edge.Config.Text("from"));
+                bool onTrack = track != null && track.Type == "track";
+                int bed = onTrack ? track.Width : edge.Width;
+                double start = (bed - edge.Width) * 0.5;
+                if (onTrack)
+                    StationFootprints.RotateLocal(-track.Rotation, edge.X - track.X, edge.Y - track.Y, out start, out _);
+                double widthScale = (edge.Config.Has("psd") ? edge.Config.Text("psd") : line?.Psd) == "half" ? 1 : 1.5;
+                var offsets = StationServiceCadence.DoorRunOffsets(stock, cars, scale, bed);
+                for (int i = 0; i < offsets.Length; i++) {
+                    double run = offsets[i] - start - 0.5;
+                    double width = StationServiceCadence.DoorWidthAt(stock, cars, scale, offsets[i] - bed * 0.5) * widthScale;
+                    if (run - width * 0.5 <= -0.4 || run + width * 0.5 >= edge.Width - 0.6) continue;
+                    var door = At(edge, i, run, width);
+                    double distance = DistanceSquared(x, y, door.MarkX, door.MarkY);
+                    if (distance >= best) continue;
+                    best = distance;
+                    match = door;
+                }
+            }
+            if (match.HasValue) {
+                var door = match.Value;
+                SetFloorMarkSnap(draft, door.EdgeId, door.MarkRotation, door.MarkX, door.MarkY,
+                    variant == "waiting" ? 1.65 : 0);
+            }
+        }
+
+        static double DistanceSquared(double x, double y, double sx, double sy) =>
+            (x - sx) * (x - sx) + (y - sy) * (y - sy);
+
+        static void SetFloorMarkSnap(StationEditDraft draft, string edgeId, int rot, double x, double y, double back) {
+            draft.Rotation = rot;
+            if (!string.IsNullOrEmpty(edgeId)) draft.Set("edgeId", edgeId);
+            StationFootprints.RotateLocal(rot, 1, back, out var dx, out var dy);
+            draft.OffsetX = x - (draft.X + .5 + dx);
+            draft.OffsetY = y - (draft.Y + .5 + dy);
         }
 
         static bool TryJsonNumber(string text, string key, out double value) {

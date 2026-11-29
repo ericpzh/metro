@@ -154,8 +154,8 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("truss", plan.Candidate.Text("variant"));
             Assert.AreEqual(StationRoofRules.Bay, plan.Candidate.Width, "four cells along the run");
             Assert.AreEqual(8, plan.Candidate.Depth, "the tool's breadth");
-            Assert.AreEqual(4, plan.Candidate.X, "the bay is centred on the aim");
-            Assert.AreEqual(2, plan.Candidate.Y);
+            Assert.AreEqual(3, plan.Candidate.X, "the bay uses the floored centre anchor");
+            Assert.AreEqual(1, plan.Candidate.Y);
             var record = StationModulePlacement.ToRecord(plan.Candidate);
             Assert.IsTrue(StationFootprints.TryClearance(record, out var box, out var unsupported), unsupported);
             Assert.AreEqual(6, box.Z0, 0.001, "the shell starts one truss base above the slab");
@@ -166,7 +166,7 @@ namespace Metro.EditModeTests {
         public void ACanopyReservesItsPostsAndTheSlabTheyCarry() {
             var plan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
                 ToolType = "roof-canopy", Rotation = 0, Width = 4,
-                Hit = StationCellFixture.Hit(5, 5, 0, true).Cell,
+                Hit = StationCellFixture.Hit(6, 6, 0, true).Cell,
             });
             Assert.IsTrue(plan.Ok, plan.Reason);
             Assert.AreEqual("canopy", plan.Candidate.Text("variant"));

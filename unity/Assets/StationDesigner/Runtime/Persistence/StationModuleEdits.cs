@@ -187,6 +187,21 @@ namespace Metro.Persistence {
             if (draft.From.HasValue) record["from"] = Point(draft.From.Value);
             if (draft.To.HasValue) record["to"] = Point(draft.To.Value);
             var cfg = record["cfg"] as JObject;
+            if (draft.Type == "sign" || draft.Type == "calligraphy") {
+                if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
+                foreach (var key in draft.Type == "sign" ? new[] { "boothId", "boothOffset" } : new[] { "pillarId" }) {
+                    if (!draft.Config.TryGetValue(key, out var value)) cfg.Remove(key);
+                    else cfg[key] = draft.JsonKeys.Contains(key) ? JToken.Parse(value) : new JValue(value);
+                }
+            }
+            if (draft.Type == "floor-mark") {
+                if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
+                if (draft.Config.TryGetValue("edgeId", out var edgeId)) cfg["edgeId"] = edgeId;
+                else cfg.Remove("edgeId");
+                if (Math.Abs(draft.OffsetX) > 1e-9 || Math.Abs(draft.OffsetY) > 1e-9)
+                    cfg["offset"] = new JObject { ["x"] = draft.OffsetX, ["y"] = draft.OffsetY };
+                else cfg.Remove("offset");
+            }
             if (draft.Config.TryGetValue("flights", out var flightsText) && !string.IsNullOrEmpty(flightsText)) {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
                 try { cfg["flights"] = JToken.Parse(flightsText); } catch (JsonException) { }

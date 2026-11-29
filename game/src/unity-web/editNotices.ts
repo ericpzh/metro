@@ -39,6 +39,7 @@ const MESSAGES: Record<string, MessageKey> = {
   wall: 'cannot_place_equipment_here_choose_another_location',
   ceiling: 'cannot_place_equipment_here_choose_another_location',
   'unsupported-mount': 'cannot_place_equipment_here_choose_another_location',
+  'booth-width': 'the_board_is_wider_than_the_booth_header_remove_some_content_or_build_a',
   'escalator-bases': 'the_escalator_bottom_needs_a_solid_floor',
   'unsupported-family': 'cannot_place_equipment_here_choose_another_location',
   'exit-below-ground': 'cannot_place_equipment_here_choose_another_location',

@@ -271,6 +271,7 @@ namespace Metro.Build {
         public string LiftStyle = "";
         /// <summary>Optional exit id carried by a fresh guidepost (`guideExitId`).</summary>
         public string GuideExitId = "";
+        public bool CalligraphyEnglish;
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
         /// <summary>When true, a dragged <c>psd-end</c> row lays plain grid panels instead of folding onto one corner.</summary>
@@ -304,6 +305,7 @@ namespace Metro.Build {
         public bool Ok => string.IsNullOrEmpty(Reason);
         /// <summary>The normalized candidate, or null when the request never produced a piece.</summary>
         public StationEditDraft Candidate;
+        public StationEditDraft OppositeTv;
         /// <summary>Stable refusal code (`floor`, `occupied`, `track`, `wall`, `ceiling`, `unsupported-family`, …).</summary>
         public string Reason = "";
         /// <summary>The module the piece stands on / hangs from, when the document names one.</summary>
@@ -541,7 +543,6 @@ namespace Metro.Build {
                     : id == "roof-tapered" ? "tapered-truss"
                     : "canopy";
                 parsed.Width = StationRoofRules.Bay;
-                parsed.Centred = true;
             } else if (id == "linemap" || id == "linemap-wall" || id == "linemap-stand") {
                 // The 线网图 board: the palette id names the mount (`lineMapSpec`), and both
                 // mounts are the same two-cell board — one on a wall, one on a floor totem.
@@ -604,8 +605,7 @@ namespace Metro.Build {
                 parsed.Width = width == 6 || width == 8 ? width : 4;
                 parsed.Centred = true;
             } else if (id == "tv-double") {
-                // The double-sided screen is the same `tv` record: the palette names the face
-                // count, the piece hangs from the same hanger.
+                // A double-sided placement adds two ordinary TV records on the same tile.
                 parsed.Type = "tv";
             } else if (id == "psd-end" || id == "psd-end-cover") {
                 // The 站台门 end piece (`createModule`'s psd-end branch): a half-height end
@@ -839,7 +839,15 @@ namespace Metro.Build {
                 case "tactile":
                 case "floor-mark":
                     candidate.Set("variant", family.Variant.Length == 0 ? "guide" : family.Variant);
-                    if (family.Type == "floor-mark" && request.LineId.Length > 0) candidate.Set("line", request.LineId);
+                    if (family.Type == "floor-mark") {
+                        if (family.Variant == "direction") {
+                            var line = StationRailPlanner.ResolveLine(index, request.LineId);
+                            var preferred = StationRailPlanner.ResolveLine(index, "5");
+                            candidate.Set("line", line != null && line.Id == request.LineId ? line.Id : preferred?.Id ?? "5");
+                        } else if (index != null) {
+                            StationPlatformDoorways.SnapFloorMark(index, candidate);
+                        }
+                    }
                     break;
                 case "clock":
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
@@ -878,10 +886,10 @@ namespace Metro.Build {
                         int depth = StationRoofRules.SupportedWidth(request.Width);
                         candidate.Depth = depth;
                         candidate.Set("variant", family.Variant);
-                        StationFootprints.RotateLocal(candidate.Rotation, 0, -Math.Floor((depth - 1) / 2.0),
-                            out var bdx, out var bdy);
-                        candidate.X += (int)Math.Round(bdx);
-                        candidate.Y += (int)Math.Round(bdy);
+                        StationFootprints.RotateLocal(candidate.Rotation, (candidate.Width - 1) / 2.0, (depth - 1) / 2.0,
+                            out var dx, out var dy);
+                        candidate.X = (int)Math.Floor(candidate.X - dx);
+                        candidate.Y = (int)Math.Floor(candidate.Y - dy);
                         break;
                     }
                     candidate.Width = 1;
@@ -899,9 +907,15 @@ namespace Metro.Build {
                     string axis = dash >= 0 ? hand.Substring(dash + 1) : "h";
                     var geometry = StationCalligraphy.For(index?.Document?.Name, axis);
                     candidate.Width = geometry.Cells;
+                    StationFootprints.RotateLocal(candidate.Rotation, -(geometry.Cells - 1) / 2.0, 0,
+                        out var centreX, out var centreY);
+                    candidate.X += (int)Math.Round(centreX);
+                    candidate.Y += (int)Math.Round(centreY);
                     candidate.PanelHeight = geometry.PanelH;
                     candidate.Set("style", style);
                     candidate.Set("axis", axis);
+                    if (request.CalligraphyEnglish && !string.IsNullOrWhiteSpace(index?.Document.NameEn))
+                        candidate.Set(true, "showEnglish");
                     break;
                 }
                 case "billboard":
@@ -1031,6 +1045,7 @@ namespace Metro.Build {
                     break;
             }
             StationWallAim.AlignDecor(candidate, request.Hit);
+            if (index != null) StationWallAim.SnapFixture(index, candidate, request);
             // The 站台门 end panel seats itself on the nearest screen endpoint (or on the
             // glass plane a neighbouring panel holds) before the verdict runs; its cover stacks
             // on the full-height support under the click. Multi-cell drags opt out of corner
@@ -1099,6 +1114,7 @@ namespace Metro.Build {
         static readonly HashSet<string> BlockChecked = new HashSet<string>(StringComparer.Ordinal) {
             "gate", "tvm", "vending", "bench", "cubicle", "sink", "urinal",
             "bin", "extinguisher", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
+            "tree", "desk", "busstop",
             "tactile", "floor-mark", "court", "stair", "roof",
             "ac-unit", "electrical-cabinet", "rail-signal", "traffic-light",
             "shelf", "checkout",
@@ -1139,10 +1155,12 @@ namespace Metro.Build {
                 // edge and centres its run on the curtain cell the pointer landed in. The source
                 // runs this **before** validation, so the snapped door's own envelope is what the
                 // clearance and collider checks read.
-                if (candidate.Type == "door" && !string.IsNullOrEmpty(request.TargetModuleId) &&
-                    index.TryGetModule(request.TargetModuleId, out var host) &&
-                    TrySnapDoorToCurtain(index, candidate, host, request.ModulePoint, request.Hit)) {
-                    // The candidate moved: keep the plan's cell fields in step below.
+                if (candidate.Type == "door") {
+                    if (!index.TryGetModule(request.TargetModuleId, out var host) ||
+                        !TrySnapDoorToCurtain(index, candidate, host, request.ModulePoint, request.Hit)) {
+                        foreach (var curtain in index.ModulesOfType("glass"))
+                            if (TrySnapDoorToCurtain(index, candidate, curtain, null, request.Hit)) break;
+                    }
                 }
                 // §5.2(a): a fresh head-house dropped on a picked ramp wraps that ramp's upper
                 // landing (`snapExitToRamp`). The source falls back to the unsnapped candidate
@@ -1171,6 +1189,13 @@ namespace Metro.Build {
             // run keeps its own stable refusal. A 楼梯块 is not a flight — it is one solid box —
             // so it takes the ordinary clearance path.
             plan.Reason = Validate(index, candidate, request.Carried, plan.ColliderIds, plan.UnverifiedIds);
+            if (plan.Ok && request.Carried == null && request.ToolType == "tv-double") {
+                var opposite = candidate.Clone();
+                opposite.Id += "-opposite";
+                opposite.Rotation = (candidate.Rotation + 2) % 4;
+                plan.Reason = Validate(index, opposite, null, plan.ColliderIds, plan.UnverifiedIds);
+                if (plan.Ok) plan.OppositeTv = opposite;
+            }
             plan.SupportId = Support(index, candidate);
             return plan;
         }
@@ -1350,6 +1375,9 @@ namespace Metro.Build {
             draft.Rotation = rot;
             draft.ExactZ = source.ExactZ == source.Z ? (double?)null : z + source.ExactZ - source.Z;
             StationWallAim.AlignDecor(draft, request.Hit);
+            if (index != null) StationWallAim.SnapFixture(index, draft, request);
+            if (draft.Type == "floor-mark" && index != null && index.Document.Lines.Count > 0)
+                StationPlatformDoorways.SnapFloorMark(index, draft);
             return draft;
         }
 
@@ -1448,12 +1476,25 @@ namespace Metro.Build {
                     }
                 }
             }
+            if (draft.Type == "hanger") {
+                foreach (var body in StationHangerRules.Boxes(record)) {
+                    for (int x = (int)Math.Floor(body.X0); x < body.X1; x++)
+                        for (int y = (int)Math.Floor(body.Y0); y < body.Y1; y++)
+                            for (int z = (int)Math.Floor(body.Z0); z < body.Z1; z++)
+                                if (index.GetCell(x, y, z)?.IsSolid == true &&
+                                    body.Overlaps(new StationBox(x, y, z, x + 1, y + 1, z + 1))) return "occupied";
+                }
+            }
             // The pieces in the way are a property of the *candidate*, not of the refusal that
             // happens to come first: the source's callers read `placementColliders` beside
             // `equipmentReason`, so a refused placement still names what it would have hit.
             CollectColliders(index, record, box, colliders, unverified);
             if (wall) {
-                if (!WallSupport(index, record, draft.ExactZ.HasValue ? box : (StationBox?)null)) return "wall";
+                string backingId = draft.Type == "sign" ? draft.Text("boothId") : draft.Text("pillarId");
+                if (index.TryGetModule(backingId, out var backing)) {
+                    if (!StationWallAim.SupportsFixture(backing, record))
+                        return backing.Type == "booth" ? "booth-width" : "wall";
+                } else if (!WallSupport(index, record, draft.ExactZ.HasValue ? box : (StationBox?)null)) return "wall";
                 return colliders.Count > 0 ? "occupied" : "";
             }
             bool cover = draft.Type == "psd-end" && draft.Text("variant") == "cover";
@@ -1583,6 +1624,13 @@ namespace Metro.Build {
                 if (candidateOutdoor && !placedOutdoor && placed.Type != "road") continue;
                 if (IsExitRampPair(candidate, placed)) continue;
                 if (HangerSupports(placed, candidate) || HangerSupports(candidate, placed)) continue;
+                if (StationWallAim.SupportsFixture(placed, candidate) || StationWallAim.SupportsFixture(candidate, placed) ||
+                    (candidate.Type == "calligraphy" && placed.Type == "calligraphy" &&
+                     candidate.Config.Has("pillarId") && candidate.Config.Text("pillarId") == placed.Config.Text("pillarId") &&
+                     candidate.Rotation != placed.Rotation)) continue;
+                if (OppositeTvPair(candidate, placed) || SharesHangingSpace(candidate, placed) ||
+                    SharesHangingSpace(placed, candidate) || FenceSharesCurtain(candidate, placed) ||
+                    FenceSharesCurtain(placed, candidate)) continue;
                 // Plan 22 §2: the glass exceptions the source documents (`placementColliders`).
                 // A 门 fitted into a curtain shares its tile and plane by design, an edge-decor
                 // piece backed against a curtain steps clear of it, and two floor-standing
@@ -1605,9 +1653,34 @@ namespace Metro.Build {
                     continue;
                 }
                 if (other.IsEmpty) continue;
+                if (candidate.Type == "fence" && placed.Type == "glass") {
+                    if (FenceArmsHitGlass(index, candidate, placed, other, candidate))
+                        colliders.Add(placed.Id);
+                    continue;
+                }
+                if (candidate.Type == "glass" && placed.Type == "fence") {
+                    if (FenceArmsHitGlass(index, placed, candidate, box, candidate))
+                        colliders.Add(placed.Id);
+                    continue;
+                }
                 if (CourtDividerClearsNet(candidate, box, placed, other)) continue;
                 if (!box.Overlaps(other)) continue;
                 colliders.Add(placed.Id);
+            }
+
+            if (candidate.Type == "fence") {
+                foreach (var fence in index.ModulesOfType("fence")) {
+                    if (fence.Id == candidate.Id || fence.Z != candidate.Z ||
+                        Math.Abs(fence.X - candidate.X) + Math.Abs(fence.Y - candidate.Y) != 1 ||
+                        colliders.Contains(fence.Id)) continue;
+                    foreach (var glass in index.ModulesOfType("glass")) {
+                        if (FenceSharesCurtain(fence, glass) || !StationFootprints.TryClearance(glass, out var panel, out _) ||
+                            FenceArmsHitGlass(index, fence, glass, panel, null, candidate.Id) ||
+                            !FenceArmsHitGlass(index, fence, glass, panel, candidate)) continue;
+                        colliders.Add(fence.Id);
+                        break;
+                    }
+                }
             }
         }
 
@@ -1636,6 +1709,66 @@ namespace Metro.Build {
                 acrossX ? cy + 0.2 : fieldBox.Y1,
                 fieldBox.Z1);
             return !net.Overlaps(dividerBox);
+        }
+
+        static bool FenceArmsHitGlass(StationIndex index, StationModuleRecord fence, StationModuleRecord glass,
+            StationBox panel, StationModuleRecord proposed, string ignoreId = null) {
+            double x = fence.X + .5, y = fence.Y + .5, z = fence.Z + 1;
+            if (!panel.Overlaps(new StationBox(fence.X, fence.Y, z, fence.X + 1, fence.Y + 1, z + 1)))
+                return false;
+            if (FenceSharesCurtain(fence, glass)) return false;
+            string excluded = proposed?.Id ?? ignoreId;
+            bool Connects(int dx, int dy) {
+                int nx = fence.X + dx, ny = fence.Y + dy;
+                if (proposed?.Type == "fence" && proposed.X == nx && proposed.Y == ny && proposed.Z == fence.Z)
+                    return true;
+                foreach (var other in index.ModulesOfType("fence"))
+                    if (other.Id != excluded && other.X == nx && other.Y == ny && other.Z == fence.Z) return true;
+                foreach (var gate in index.ModulesOfType("gate")) {
+                    if (gate.X != nx || gate.Y != ny || gate.Z != fence.Z) continue;
+                    if (gate.Config.Text("door") == "fence") return true;
+                    StationFootprints.RotateLocal(gate.Rotation, -1, 0, out var mx, out var my);
+                    if (mx == -dx && my == -dy) return true;
+                }
+                var key = new StationCellKey(nx, ny, fence.Z);
+                foreach (var type in new[] { "stair", "escalator", "walkway" })
+                    foreach (var run in index.ModulesOfType(type)) {
+                        if (run.Config.Bool("block")) continue;
+                        var landings = type == "stair" ? StationRampRules.StairLandings(run) : StationRampRules.EscalatorLandings(run);
+                        if (landings.Contains(key)) return true;
+                    }
+                return false;
+            }
+            bool east = Connects(1, 0), west = Connects(-1, 0), north = Connects(0, 1), south = Connects(0, -1);
+            int count = (east ? 1 : 0) + (west ? 1 : 0) + (north ? 1 : 0) + (south ? 1 : 0);
+            if (count == 0) {
+                east = west = fence.Rotation % 2 == 0;
+                north = south = !east;
+            } else if (count == 1) {
+                east = west = east || west;
+                north = south = north || south;
+            }
+            return ((east || west) && panel.Overlaps(new StationBox(x - (west ? .5 : 0), y - .05, z,
+                x + (east ? .5 : 0), y + .05, z + 1))) ||
+                ((north || south) && panel.Overlaps(new StationBox(x - .05, y - (south ? .5 : 0), z,
+                    x + .05, y + (north ? .5 : 0), z + 1)));
+        }
+
+        static bool OppositeTvPair(StationModuleRecord a, StationModuleRecord b) =>
+            a.Type == "tv" && b.Type == "tv" && a.Point == b.Point &&
+            StationFootprints.NormRot(a.Rotation - b.Rotation) == 2;
+
+        static bool SharesHangingSpace(StationModuleRecord hung, StationModuleRecord other) =>
+            StationFootprints.IsCeilingHung(hung) && !StationFootprints.IsCeilingHung(other) &&
+            hung.Type != "light" && hung.Type != "vent" && hung.Type != "hanger" &&
+            other.Type != "light" && other.Type != "vent" && other.Type != "hanger" &&
+            other.Type != "stair" && other.Type != "escalator" && other.Type != "walkway" && other.Type != "lift";
+
+        static bool FenceSharesCurtain(StationModuleRecord fence, StationModuleRecord glass) {
+            if (fence.Type != "fence" || glass.Type != "glass" || fence.Z != glass.Z ||
+                !StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
+            StationFootprints.RotateLocal(-glass.Rotation, fence.X - glass.X, fence.Y - glass.Y, out var x, out var y);
+            return y == 0 && x >= 0 && x < glass.Width;
         }
 
         static bool IsFloorSticker(string type) => type == "tactile" || type == "floor-mark";
@@ -1846,9 +1979,9 @@ namespace Metro.Build {
         }
 
         /// <summary>The first module id of the form <c>&lt;type&gt;-N</c> free in the document.</summary>
-        public static string NextId(StationIndex index, string type) {
+        public static string NextId(StationIndex index, string type, string reservedId = null) {
             int n = index.Document.ModuleCount + 1;
-            while (index.GetModule(type + "-" + n) != null) n++;
+            while (index.GetModule(type + "-" + n) != null || type + "-" + n == reservedId) n++;
             return type + "-" + n;
         }
 

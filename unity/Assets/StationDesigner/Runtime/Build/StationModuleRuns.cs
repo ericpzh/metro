@@ -402,6 +402,11 @@ namespace Metro.Build {
                 placement.Candidate.Id = request.Id;
                 StationAdPosters.RollFor(placement.Candidate);
                 plan.Accepted.Add(placement.Candidate);
+                if (placement.OppositeTv != null) {
+                    placement.OppositeTv.Id = NextRunId(index, template.ToolType, ref next, taken);
+                    StationAdPosters.RollFor(placement.OppositeTv);
+                    plan.Accepted.Add(placement.OppositeTv);
+                }
                 plan.AcceptedCells.Add(cell);
             }
             return plan;
@@ -504,6 +509,7 @@ namespace Metro.Build {
                 GateDoor = template.GateDoor,
                 LiftStyle = template.LiftStyle,
                 GuideExitId = template.GuideExitId,
+                CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap || skipPsdCornerSnap,
                 HasWallLine = template.HasWallLine,
@@ -549,6 +555,7 @@ namespace Metro.Build {
                 GateDoor = template.GateDoor,
                 LiftStyle = template.LiftStyle,
                 GuideExitId = template.GuideExitId,
+                CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 HasWallLine = template.HasWallLine,

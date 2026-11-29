@@ -132,6 +132,17 @@ namespace Metro.Sim {
             return centres;
         }
 
+        public static double DoorWidthAt(string stock, int cars, double scale, double offset) {
+            switch ((stock ?? "").ToUpperInvariant()) {
+                case "B": return 1.3 * scale;
+                case "C": return 1.2 * scale;
+                case "D":
+                    double inset = (CarLength(stock) * cars * 0.5 * scale - Math.Abs(offset)) / scale;
+                    return (Math.Abs(inset - 5.3) < 0.06 ? 0.8 : 1.4) * scale;
+                default: return 1.4 * scale;
+            }
+        }
+
         /// <summary>`rotateLocal(rot, along, across)`: a track-local offset → a plan offset.</summary>
         public static void RotateLocal(int rotation, double along, double across, out double x, out double y) {
             switch (((rotation % 4) + 4) % 4) {

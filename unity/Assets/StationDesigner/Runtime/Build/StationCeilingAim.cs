@@ -29,6 +29,11 @@ namespace Metro.Build {
             string kind = type ?? "";
             if (string.Equals(kind, "hanger", StringComparison.Ordinal) ||
                 kind.StartsWith("hanger-", StringComparison.Ordinal)) {
+                if (index != null && hit.PlaceZ < hit.Z)
+                    return new StationPoint(hit.X, hit.Y,
+                        StationWallAim.ExposedFloorZ(index, hit.X, hit.Y, hit.Z - 1) ?? hit.PlaceZ);
+                if (index != null && StationWallAim.IsSide(hit))
+                    return new StationPoint(hit.PlaceX, hit.PlaceY, StationWallAim.AnchorZ(index, hit.PlaceX, hit.PlaceY, hit.Z));
                 return stand;
             }
             bool hangerProp = request.Carried != null

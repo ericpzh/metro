@@ -1180,6 +1180,12 @@ namespace Metro.App {
                     draft.Id = StationModulePlacement.NextId(worldRef.Index, draft.Type);
                     StationAdPosters.RollFor(draft);
                     singlePlan.Accepted.Add(draft);
+                    if (single.OppositeTv != null) {
+                        var opposite = single.OppositeTv.Clone();
+                        opposite.Id = StationModulePlacement.NextId(worldRef.Index, "tv", draft.Id);
+                        StationAdPosters.RollFor(opposite);
+                        singlePlan.Accepted.Add(opposite);
+                    }
                     singlePlan.AcceptedCells.Add(anchor);
                 } else {
                     singlePlan.Blocked.Add(anchor);
@@ -1241,6 +1247,7 @@ namespace Metro.App {
                 // Keep wall-face anchor metadata from press while following live R / lineSpacing edits.
                 var live = current.Run;
                 if (!live.HasWallLine) live.Rotation = StationToolSelection.SettingInt("rotation", live.Rotation);
+                live.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));
                 return live;
             }
@@ -1261,6 +1268,7 @@ namespace Metro.App {
             GateDoor = StationToolSelection.Setting("gateDoor"),
             LiftStyle = StationToolSelection.Setting("liftStyle"),
             GuideExitId = StationToolSelection.Setting("guideExitId"),
+            CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
             PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),
         };
 
