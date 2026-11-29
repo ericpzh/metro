@@ -54,11 +54,16 @@ and per-model triangle counts, see
   to the exposed cap of a backed deck at or above grade with a full `2 × 2`
   footprint; retained remeshing keeps a `±2` XY and adjacent-storey halo so
   upper-course edits refresh lower classifications and AO (`StationCellMeshTests`).
-- **Automatic walls & edge placement parity:** Automatic walls belong to
+- **Automatic walls, `(G)` wall tool & edge placement parity:** Automatic walls belong to
   elevations strictly above a tracked floor through one storey height; preview
   and release reuse the same patch for matching revision/gesture inputs (pinned
   against web by `node tools/unity-parity/record-auto-wall-edits.mjs --check`,
-  `StationLocalEditTests`, `StationCellPlannerTests`). `ModulePlacement.Resolve`
+  `StationLocalEditTests`, `StationCellPlannerTests`). `StationCellTool` always
+  previews and commits the `(G)` `wall` tool at full thickness
+  (`Shape = StationCellShape.Full`, `StationCellPlanner.PlanWalls(..., null, 0)`)
+  even when `halfWall` remains set in tool state from an earlier `block` cut mode
+  (matching `WallTool.ts:onUp`, `StationCellPlannerTests.AWallRunBuildsFullThicknessEvenWhenHalfWallSettingRemainsActive`).
+  `ModulePlacement.Resolve`
   rotates catalogue insets around cell centre, applies `EdgeDecorGlassShare`
   `0.15 m` curtain clearance once, and matches `edge-placement-oracle.json`
   (`node tools/unity-parity/record-edge-placement.mjs --check`).

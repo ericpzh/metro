@@ -467,6 +467,34 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void AWallRunBuildsFullThicknessEvenWhenHalfWallSettingRemainsActive() {
+            // Switching from Half Wall / Half Corner (block cut mode) to Wall (G) leaves
+            // `halfWall = true` in the shared tool state. Wall (G) must still preview and commit
+            // full-thickness walls (`WallTool.ts:onUp` always passes `side = null`).
+            StationToolSelection.ApplySettings(new JObject { ["halfWall"] = true, ["wallSnapCycle"] = 1 });
+            StationToolSelection.TrySelect("wall", out _, out _);
+            var down = StationCellFixture.Hit(0, 3, 0, true);
+            Assert.IsTrue(StationCellTool.Begin(host, down, "wall", 0,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0), out var reason), reason);
+            Assert.IsTrue(StationCellTool.Gesture.Shape.IsFull, "wall gesture stays full thickness");
+            var far = StationCellFixture.Hit(0, 5, 0, true);
+            StationCellTool.Aim(host, far, StationPointerEvent.Synthetic(100, 160, 800, 600, timeMs: 200));
+            Assert.IsTrue(StationCellTool.Preview.Shape.IsFull, "wall preview stays full thickness");
+            Assert.IsTrue(StationCellTool.Finish(host, far,
+                StationPointerEvent.Synthetic(100, 160, 800, 600, timeMs: 260), out var code, out reason), code ?? reason);
+            foreach (int y in new[] { 3, 5 }) {
+                for (int z = 1; z <= 4; z++) {
+                    var cell = host.Index.GetCell(0, y, z);
+                    Assert.IsNotNull(cell, $"course (0,{y},{z}) was laid");
+                    Assert.IsTrue(cell.HasTag("wall"), $"course (0,{y},{z}) is tagged wall");
+                    Assert.IsFalse(cell.HasTag("half-wall:n") || cell.HasTag("half-wall:e") ||
+                        cell.HasTag("half-wall:s") || cell.HasTag("half-wall:w"),
+                        $"wall (G) must never emit half-wall tags on (0,{y},{z})");
+                }
+            }
+        }
+
+        [Test]
         public void AHalfWallRunKeepsOnePanelSideForTheWholeRun() {
             var cells = new[] { new StationCellKey(1, 1, 0), new StationCellKey(2, 1, 0), new StationCellKey(3, 1, 0) };
             var open = new[] { StationWallSide.N, StationWallSide.S };

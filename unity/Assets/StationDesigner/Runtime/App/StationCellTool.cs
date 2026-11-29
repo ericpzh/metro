@@ -88,8 +88,6 @@ namespace Metro.App {
         public StationCellShape Shape = StationCellShape.Full;
         public StationCellKey Anchor;
         public StationCellKey Target;
-        /// <summary>The faces the anchor's geometry offers, for a 半墙 run's side.</summary>
-        public IReadOnlyList<StationWallSide> WallDirs = Array.Empty<StationWallSide>();
         /// <summary>The piece a delete press took, or empty.</summary>
         public string ModuleId = "";
         /// <summary>
@@ -297,7 +295,6 @@ namespace Metro.App {
                 var aim = AnchorFor(hit, remove, !remove);
                 if (!aim.HasValue) { reason = "no-cell"; return false; }
                 var anchor = aim.Value;
-                IReadOnlyList<StationWallSide> dirs = Array.Empty<StationWallSide>();
                 if (!remove) {
                     // The add path snaps the column to the cell that faces open space and to the
                     // R-selected face; the remove path lifts exactly the column aimed at.
@@ -305,7 +302,6 @@ namespace Metro.App {
                     var snap = StationCellPlanner.WallSnap(worldRef, anchor, point.X, point.Y, true,
                         settings.WallSnapCycle);
                     anchor = snap.Base;
-                    dirs = snap.Dirs;
                 }
                 gesture = new StationCellGesture {
                     Kind = StationCellGestureKind.Wall,
@@ -314,8 +310,7 @@ namespace Metro.App {
                     Remove = remove,
                     Anchor = anchor,
                     Target = anchor,
-                    WallDirs = dirs,
-                    Shape = settings.HalfWall ? StationCellShape.Half(StationWallSide.N) : StationCellShape.Full,
+                    Shape = StationCellShape.Full,
                     PressX = pointer.X,
                     PressY = pointer.Y,
                     PressTimeMs = pointer.TimeMs,
@@ -1413,11 +1408,10 @@ namespace Metro.App {
                 var line = current.Dragging
                     ? StationCellPlanner.StraightLineCells(current.Anchor, current.Target, current.Anchor.Z)
                     : new List<StationCellKey> { current.Anchor };
-                var settings = StationCellToolSettings.Read();
-                StationWallSide? side = settings.HalfWall
-                    ? StationCellPlanner.HalfWallRunSide(line, current.WallDirs, settings.WallSnapCycle)
-                    : (StationWallSide?)null;
-                patch = StationCellPlanner.PlanWalls(worldRef, line, side, 0);
+                // The 墙 (G) tool always lays full-thickness walls (`WallTool.ts:onUp` leaves
+                // `d.wallDirs` undefined so `side` is always null); `halfWall` belongs only to
+                // the 方块 tool's cut modes and may remain set in tool state after switching.
+                patch = StationCellPlanner.PlanWalls(worldRef, line, null, 0);
             } else if (current.Kind == StationCellGestureKind.Delete) {
                 if (current.Sweep) {
                     // The ids the **preview actually collected**, plus the dependent records
