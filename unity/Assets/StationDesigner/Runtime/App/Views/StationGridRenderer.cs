@@ -22,6 +22,10 @@ namespace Metro.App.Views {
         public const string RoleName = "grid";
         /// <summary>Line colour from the source (`GridSystem`): 0x2a3444 at 0.8 alpha.</summary>
         public static readonly Color LineColour = new Color32(42, 52, 68, 204);
+        public const string GridShaderResource = "StationGrid";
+        public const string GridShaderName = "Metro/Station Grid";
+        public const float MajorLineAlpha = 0.85f;
+        public const float MajorLineStep = 5f;
         /// <summary>The storey lift the source applies so the lattice never z-fights the slab.</summary>
         public const float LevelLift = 1.002f;
         /// <summary>Street ground-window margin from the source (`sim/ground.ts`: `GROUND_MARGIN`).</summary>
@@ -253,50 +257,55 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Build the 1 m lattice as `MeshTopology.Lines`, in Unity world axes at y = 0 (the
-        /// root moves it to the storey). The extent is the source's: the bounds floored and
-        /// ceiled to 5 m, then one 5 m cell of margin on every side.
+        /// Build the editing lattice as a single quad rendered by `Metro/Station Grid`
+        /// (analytically anti-aliased 1 m minor + 5 m major lines), in Unity world axes
+        /// at y = 0 (the root moves it to the storey). The extent is the source's: the
+        /// bounds floored and ceiled to 5 m, then one 5 m cell of margin on every side.
+        /// `lineCount` reports the logical 1 m column + row count spanned by the quad.
         /// </summary>
         static Mesh BuildMesh(int x0, int x1, int y0, int y1, out int lineCount) {
             int columns = x1 - x0 + 1;
             int rows = y1 - y0 + 1;
             int lines = columns + rows;
             lineCount = lines;
-            if (lines == 0 || (columns + rows) > 40000) return null;
-            var vertices = new Vector3[lines * 2];
-            int index = 0;
-            for (int x = x0; x <= x1; x++) {
-                vertices[index++] = new Vector3(x, 0f, y0);
-                vertices[index++] = new Vector3(x, 0f, y1);
-            }
-            for (int y = y0; y <= y1; y++) {
-                vertices[index++] = new Vector3(x0, 0f, y);
-                vertices[index++] = new Vector3(x1, 0f, y);
-            }
-            var indices = new int[vertices.Length];
-            for (int i = 0; i < indices.Length; i++) indices[i] = i;
+            if (lines == 0 || x1 <= x0 || y1 <= y0 || (columns + rows) > 40000) return null;
+            var vertices = new[] {
+                new Vector3(x0, 0f, y0),
+                new Vector3(x1, 0f, y0),
+                new Vector3(x1, 0f, y1),
+                new Vector3(x0, 0f, y1),
+            };
+            var indices = new[] { 0, 2, 1, 0, 3, 2 };
             var mesh = new Mesh { name = "station grid" };
-            if (vertices.Length > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices);
-            mesh.SetIndices(indices, MeshTopology.Lines, 0);
+            mesh.SetIndices(indices, MeshTopology.Triangles, 0);
+            mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
         }
 
         static Material CreateMaterial(Shader fallback) {
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? fallback;
+            var shader = Resources.Load<Shader>(GridShaderResource)
+                ?? Shader.Find(GridShaderName)
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? fallback;
             var material = new Material(shader) { name = "station grid" };
             material.SetColor("_BaseColor", LineColour);
-            material.SetColor("_Color", LineColour);
+            if (material.HasProperty("_Color")) material.SetColor("_Color", LineColour);
+            if (material.HasProperty("_MajorAlpha")) material.SetFloat("_MajorAlpha", MajorLineAlpha);
+            if (material.HasProperty("_MajorStep")) material.SetFloat("_MajorStep", MajorLineStep);
             if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
             if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
             if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
             if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
-            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.SetOverrideTag("RenderType", "Transparent");
-            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            if (shader == null || !string.Equals(shader.name, GridShaderName, StringComparison.Ordinal)) {
+                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                material.SetOverrideTag("RenderType", "Transparent");
+                material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            }
             return material;
         }
 

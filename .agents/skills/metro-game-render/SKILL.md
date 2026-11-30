@@ -52,7 +52,7 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
 | `RoadTrafficSystem` | Bounded instanced ambient road vehicles across 6 variants (High/Low + depth prepass) and animated road signal lenses driven by simulation time. |
 | `PlateSystem` | Retains and repaints canvas textures for TV station boards (`tvPlates`), wayfinding signs (`signPlates`), calligraphy/line-map faces (`decorPlates`), cycling TV ad windows, and live rail signals. |
 | `ClockSystem` | Sweeps analogue `ClockRig` hands and digital clock displays from interpolated simulation time (both placed clocks and active hover ghosts); snaps on seek jumps > 60 s. |
-| `GridSystem` | Editing lattice translated vertically on Q/E (rebuilt only on horizontal bound changes) and cell cursor ring; hidden with `hideUI`. |
+| `GridSystem` | Single-quad analytically anti-aliased procedural editing grid (`createGridMaterial`, 1 m minor / 5 m major box-filtered `dFdx`/`dFdy` + Nyquist and grazing-angle fade) translated vertically on Q/E (rebuilt only on horizontal bound changes) and cell cursor ring; hidden with `hideUI`. |
 | `CameraSystem` | Perspective (`DEFAULT_FOV = 45°`, 30°–120°) and orthographic cameras, OrbitControls (middle orbit, wheel/pinch zoom, WASD + edge pan, `PAN_UP`/`PAN_DOWN` vertical pan), eye view, shared per-event raycasting. |
 | `SkySystem` | Procedural 512² Z-up cloud `CubeTexture` active during `hideUI`, with a 05:00–07:00 dawn / 17:00–19:00 dusk intensity curve and matching horizon fog. |
 

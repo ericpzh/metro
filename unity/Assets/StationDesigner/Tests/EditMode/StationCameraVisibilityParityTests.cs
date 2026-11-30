@@ -645,7 +645,13 @@ namespace Metro.EditModeTests {
                 new IStationViewRenderer[] { gridRenderer },
                 new StationViewAssets { Shader = shader })) {
                 world.Build(emptyDoc, emptyIdx);
-                Assert.AreEqual(102, gridRenderer.Lines, "[-25, 25]^2 produces 51 + 51 = 102 grid lines");
+                Assert.AreEqual(102, gridRenderer.Lines, "[-25, 25]^2 produces 51 + 51 = 102 logical grid lines");
+                Assert.AreEqual(MeshTopology.Triangles, gridRenderer.Mesh.GetTopology(0), "Grid uses an anti-aliased procedural quad rather than unfiltered line primitives");
+                Assert.AreEqual(4, gridRenderer.Mesh.vertexCount, "Single quad has 4 vertices");
+                Assert.AreEqual(6, gridRenderer.Mesh.GetIndices(0).Length, "Single quad has 2 triangles");
+                Assert.AreEqual(StationGridRenderer.GridShaderName, gridRenderer.Material.shader.name, "Grid uses Metro/Station Grid shader");
+                Assert.AreEqual(StationGridRenderer.MajorLineStep, gridRenderer.Material.GetFloat("_MajorStep"), 1e-4f);
+                Assert.AreEqual(StationGridRenderer.MajorLineAlpha, gridRenderer.Material.GetFloat("_MajorAlpha"), 1e-4f);
                 Assert.AreEqual(-25f, gridRenderer.Mesh.bounds.min.x, 1e-4f);
                 Assert.AreEqual(25f, gridRenderer.Mesh.bounds.max.x, 1e-4f);
                 Assert.AreEqual(-25f, gridRenderer.Mesh.bounds.min.z, 1e-4f);

@@ -347,8 +347,11 @@ and per-model triangle counts, see
   opposite corners) and `StationEditClassifier` share the same padded window;
   `StationSectionView.ReferenceGroundBounds` and `StationGridRenderer.DocumentBounds`
   reuse it (`[gx0, gx1 + 1] × [gy0, gy1 + 1]`, quantized outward to 5 m ± 5 m,
-  `[-25, 25]²` on a blank station, translated via `SetLevel` at `level + 1.002 m`,
-  swapped incrementally on quantized bound changes, hidden only under `HideUi`)
+  `[-25, 25]²` on a blank station, rendered as a single 4-vertex quad via
+  `Resources/StationGrid.shader` (`Metro/Station Grid`) with analytic box-filtered
+  1 m minor / 5 m major lines and per-axis Nyquist + grazing-angle fade to avoid
+  far-distance moiré, translated via `SetLevel` at `level + 1.002 m`, swapped
+  incrementally on quantized bound changes, hidden only under `HideUi`)
   (`StationGroundAndZoneParityTests.GroundPlaneExtensionMatchesWebAcrossModulesTracksPaintedGroundAndLocalDeltas`,
   `StationCameraVisibilityParityTests`).
 - **Section-plane shaders & handle drag (`StationSectionView`, `StationSectionDrag`):**

@@ -1,20 +1,110 @@
 // GridSystem — the editing grid and the placement cursor (moved verbatim from
 // `render/scene.ts`: `clearGrid`, `buildGrid`, `setGridVisible`, `setCursor`).
 //
-// The grid is drawn from the station bounds at the active storey and rebuilt
-// only when its extent key moves — most edits rebuild an identical grid, so
-// the key check skips the VBO churn.
+// The grid is drawn as one anti-aliased procedural quad (analytic box-filtered
+// 1 m minor + 5 m major lines with Nyquist & grazing-angle fade) over the
+// station bounds at the active storey and rebuilt only when its extent key
+// moves — most edits rebuild an identical grid, so the key check skips VBO churn.
 
 import * as THREE from 'three'
 import { SceneSystem } from './SceneSystem.ts'
 import { packKey, wallShapeBounds } from '../../../sim/types.ts'
 import type { SceneContext } from './SceneSystem.ts'
 
+const GRID_VERTEX_SHADER = /* glsl */ `
+varying vec3 vWorldPos;
+varying float vIsOrtho;
+varying float vOrthoViewUp;
+
+void main() {
+  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  vWorldPos = worldPos.xyz;
+  vIsOrtho = projectionMatrix[3][3] > 0.5 ? 1.0 : 0.0;
+  vOrthoViewUp = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])).z;
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
+}
+`
+
+const GRID_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 uColor;
+uniform float uMinorOpacity;
+uniform float uMajorOpacity;
+uniform float uMajorStep;
+
+varying vec3 vWorldPos;
+varying float vIsOrtho;
+varying float vOrthoViewUp;
+
+// Exact analytic box-filter integral of a 1-period pulse of width w centered on
+// integers. Shifting by fract(p) keeps float precision intact at large coords.
+vec2 gridBoxFilter(vec2 p, vec2 filterW, vec2 w) {
+  vec2 fw = max(filterW, vec2(1e-5));
+  vec2 base = fract(p) + 0.5 * w;
+  vec2 a = base + 0.5 * fw;
+  vec2 b = base - 0.5 * fw;
+  vec2 Fa = w * floor(a) + min(fract(a), w);
+  vec2 Fb = w * floor(b) + min(fract(b), w);
+  return clamp((Fa - Fb) / fw, 0.0, 1.0);
+}
+
+float gridLayer(vec2 p, vec2 deriv, float targetPx, float worldCap) {
+  vec2 fw = max(deriv, vec2(1e-5));
+  vec2 w = min(vec2(worldCap), fw * targetPx);
+  vec2 cov = gridBoxFilter(p, fw * 1.25, w);
+  // Fade each axis smoothly to 0 before the 2 px Nyquist limit (deriv = 0.5)
+  // so distant foreshortened lines never beat into moire waves.
+  vec2 fade = 1.0 - smoothstep(vec2(0.10), vec2(0.34), fw);
+  cov *= fade;
+  return max(cov.x, cov.y);
+}
+
+void main() {
+  vec2 p = vWorldPos.xy;
+  vec2 ddxP = dFdx(p);
+  vec2 ddyP = dFdy(p);
+  vec2 deriv1 = vec2(length(vec2(ddxP.x, ddyP.x)), length(vec2(ddxP.y, ddyP.y)));
+
+  float minorCov = gridLayer(p, deriv1, 1.25, 0.032);
+  float majorCov = gridLayer(p / uMajorStep, deriv1 / uMajorStep, 1.50, 0.042);
+
+  float viewDirUp = vIsOrtho > 0.5
+    ? vOrthoViewUp
+    : normalize(cameraPosition - vWorldPos).z;
+  float grazing = smoothstep(0.03, 0.16, abs(viewDirUp));
+
+  float alpha = max(minorCov * uMinorOpacity, majorCov * uMajorOpacity) * grazing;
+  if (alpha < 0.002) discard;
+
+  gl_FragColor = vec4(uColor, alpha);
+  #include <colorspace_fragment>
+}
+`
+
+export function createGridMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0x2a3444) },
+      uMinorOpacity: { value: 0.8 },
+      uMajorOpacity: { value: 0.85 },
+      uMajorStep: { value: 5.0 },
+    },
+    vertexShader: GRID_VERTEX_SHADER,
+    fragmentShader: GRID_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+}
+
 export class GridSystem extends SceneSystem {
   grid: THREE.Group = new THREE.Group()
   /** The horizontal extent; storey changes only translate the group. */
   private gridKey = ''
-  private readonly lineMaterial=new THREE.LineBasicMaterial({color:0x2a3444,transparent:true,opacity:.8})
+  private readonly gridMaterial: THREE.ShaderMaterial = createGridMaterial()
   cursor: THREE.Mesh
   /** 隐藏UI: the lattice and its cell cursor are put away. */
   private hideUI = false
@@ -35,8 +125,8 @@ export class GridSystem extends SceneSystem {
     // `Group.clear()` only unparents: release each old VBO while the grid's
     // scene-lifetime material keeps its compiled program across resizes.
     for (const child of this.grid.children) {
-      const seg = child as THREE.LineSegments
-      seg.geometry?.dispose()
+      const mesh = child as THREE.Mesh
+      mesh.geometry?.dispose()
     }
     this.grid.clear()
   }
@@ -56,18 +146,20 @@ export class GridSystem extends SceneSystem {
     if (key === this.gridKey && this.grid.children.length > 0) return
     this.clearGrid()
     this.gridKey = key
-    const minor = new Float32Array(((x1 - x0) + (y1 - y0) + 2) * 6)
-    let k = 0
-    for (let x = x0; x <= x1; x++) {
-      minor[k++] = x; minor[k++] = y0; minor[k++] = 0; minor[k++] = x; minor[k++] = y1; minor[k++] = 0
-    }
-    for (let y = y0; y <= y1; y++) {
-      minor[k++] = x0; minor[k++] = y; minor[k++] = 0; minor[k++] = x1; minor[k++] = y; minor[k++] = 0
-    }
+    const positions = new Float32Array([
+      x0, y0, 0,
+      x1, y0, 0,
+      x1, y1, 0,
+      x0, y1, 0,
+    ])
     const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.BufferAttribute(minor.subarray(0, k), 3))
-    this.grid.add(new THREE.LineSegments(geo, this.lineMaterial))
-    void k
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    geo.setIndex([0, 1, 2, 0, 2, 3])
+    geo.computeBoundingBox()
+    geo.computeBoundingSphere()
+    const mesh = new THREE.Mesh(geo, this.gridMaterial)
+    mesh.frustumCulled = true
+    this.grid.add(mesh)
   }
 
   /**
@@ -106,9 +198,9 @@ export class GridSystem extends SceneSystem {
 
   override dispose(): void {
     // Scene-lifetime objects: the lattice group, the cursor ring and its
-    // material. `clearGrid` disposes the replaced line geometries.
+    // material. `clearGrid` disposes the replaced quad geometries.
     this.clearGrid()
-    this.lineMaterial.dispose()
+    this.gridMaterial.dispose()
     this.ctx.scene.remove(this.grid)
     this.ctx.scene.remove(this.cursor)
     this.cursor.geometry.dispose()

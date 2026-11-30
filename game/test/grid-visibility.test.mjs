@@ -88,3 +88,30 @@ test('disposing the scene takes the lattice and its cursor with it', () => {
   assert.ok(geoGone, 'the cursor geometry is freed')
   assert.ok(matGone, 'and its material')
 })
+
+test('the lattice renders as a single anti-aliased procedural quad with 1 m minor and 5 m major lines', () => {
+  const grid = gridSystem()
+  try {
+    grid.buildGrid()
+    assert.equal(grid.grid.children.length, 1, 'one quad mesh covers the entire extent')
+    const mesh = grid.grid.children[0]
+    assert.ok(mesh instanceof THREE.Mesh, 'lattice uses a quad Mesh rather than unfiltered LineSegments')
+    assert.equal(mesh.geometry.getAttribute('position').count, 4, 'single quad has 4 vertices')
+    assert.equal(mesh.geometry.getIndex().count, 6, 'single quad has 2 triangles')
+    assert.deepEqual(mesh.geometry.boundingBox.min.toArray(), [-5, -5, 0])
+    assert.deepEqual(mesh.geometry.boundingBox.max.toArray(), [25, 25, 0])
+
+    const mat = mesh.material
+    assert.ok(mat instanceof THREE.ShaderMaterial, 'uses the procedural anti-aliased grid shader')
+    assert.equal(mat.transparent, true)
+    assert.equal(mat.depthWrite, false)
+    assert.equal(mat.side, THREE.DoubleSide)
+    assert.equal(mat.polygonOffset, true)
+    assert.equal(mat.uniforms.uMajorStep.value, 5)
+    assert.match(mat.fragmentShader, /dFdx\(/, 'uses screen-space derivatives to prevent far-distance moire')
+    assert.match(mat.fragmentShader, /gridBoxFilter/, 'uses analytic box-filter coverage')
+    assert.match(mat.fragmentShader, /#include <colorspace_fragment>/, 'matches renderer sRGB output')
+  } finally {
+    grid.dispose()
+  }
+})
