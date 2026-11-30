@@ -1,8 +1,7 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { setModelDetail } from '../../modelDetail.ts'
-import { seatCabFront } from './CabSkin.ts'
+import { cabLampBand, seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
 
 export function bCabPaintRegions(width: number): THREE.Vector2[][] {
@@ -90,7 +89,7 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     lens('upper-round-marker', head ? mats.headlight : mats.darkSteel, .042, side * width * .123, 2.756, .042)
 
     // The housings sweep up and around the corners. Each has two circular
-    // projectors flanked by triangular arrays of small tail LEDs.
+    // projectors flanked by solid tail-light lenses.
     const start = width * .205, end = width * .467
     const housing = new THREE.Shape()
     housing.moveTo(side * start, 1.274)
@@ -102,26 +101,16 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     housing.quadraticCurveTo(side * (start + .014), 1.246, side * start, 1.274)
     panel('lower-lamp-housing', mats.darkSteel, housing, .014)
 
-    for (const [y, z] of [[width * .314, 1.400], [width * .380, 1.455]]) {
+    const band = cabLampBand(housing, side)
+    for (const y of [width * .314, width * .380]) {
+      const z = band.centreHeight(y)
       lens('lower-projector-bezel', mats.rubber, .067, side * y, z, .035)
       lens('lower-projector', head ? mats.headlight : mats.darkSteel, .053, side * y, z, .043)
     }
 
-    const ledPositions: [number, number][] = []
-    for (const [centre, bottom] of [[width * .254, 1.300], [width * .431, 1.466]]) {
-      for (let row = 0; row < 3; row++) {
-        for (let col = 0; col < 4 - row; col++) {
-          ledPositions.push([side * (centre + (col - (3 - row) / 2) * .025 + row * .006), bottom + row * .025])
-        }
-      }
-    }
-    const leds = (segments: number): THREE.BufferGeometry => {
-      const dots = ledPositions.map(([y, z]) => new THREE.CircleGeometry(.0095, segments).translate(y, z, 0))
-      const geometry = mergeGeometries(dots)
-      dots.forEach(dot => dot.dispose())
-      return geometry
-    }
-    fit('lower-tail-leds', head ? mats.rubber : mats.taillight, leds(10), leds(5), .039)
+    const tailLight = head ? mats.rubber : mats.taillight
+    panel('lower-tail-light', tailLight, band.endLens(.269, 'inner'), .026)
+    panel('lower-tail-light', tailLight, band.endLens(.827, 'outer'), .026)
   }
 
   buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + outward * (.24 + lift), y, z),

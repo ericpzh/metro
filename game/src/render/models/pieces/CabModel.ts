@@ -11,8 +11,9 @@ import { cabSkinGeometry, seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
 import { rakeCabFittings } from './CabRake.ts'
 import { trainMarkAtlasUV } from '../../trainMarkAtlas.ts'
+import { aCabApertures, aCabPaintRegions, buildACabFace } from './ACabFace.ts'
 import { bCabPaintRegions, bCabWindscreen, buildBCabFace } from './BCabFace.ts'
-import { B_CAB_RECESS_BACK, bCabBumperOpenings, buildBCabBumper } from './BCabBumper.ts'
+import { CAB_RECESS_BACK, cabBumperOpenings, buildCabBumper } from './CabBumper.ts'
 import { buildLCabFace, lCabPaintRegions, lCabWindscreen } from './LCabFace.ts'
 import { cabPaneOutline, cutCabApertures } from './CabApertures.ts'
 import { buildDriverCab } from './DriverCab.ts'
@@ -36,8 +37,10 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
   const firstPart = g.children.length
   const d = outward
   const lamp = head ? mats.headlight : mats.taillight
+  const hasACabFace = s.cls === 'A' && refit !== undefined
   const hasBCabFace = s.cls === 'B' && refit !== undefined
   const hasLCabFace = s.cls === 'L' && refit !== undefined
+  const bumperStock = hasACabFace ? 'A' : hasBCabFace ? 'B' : undefined
   const frontParts: Array<{mesh: THREE.Mesh; reference: number; lift: number; scale?: number}> = []
   /** A box `dist` metres out along the nose's own axis, thickness `sx`. */
   const out = (mat: THREE.Material, dist: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh =>
@@ -56,11 +59,13 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
   }
 
   // Shell, roof cap and underframe continue the car's silhouette to the nose.
-  const paintRegions = hasBCabFace ? bCabPaintRegions(s.width) : hasLCabFace ? lCabPaintRegions(s.width) : undefined
-  const skins = cabSkinGeometry(s.width, 5, paintRegions, hasBCabFace)
-  const lowSkins = cabSkinGeometry(s.width, 1, paintRegions, hasBCabFace)
-  const skinMaterials = [mats.trainBody, hasBCabFace ? mats.bCabGraphite : mats.trainDark, livery, mats.bCabAccent]
-  const names = ['cab-shell', 'cab-face-paint', 'cab-livery-paint', 'b-cab-accent-paint']
+  const paintRegions = hasACabFace ? aCabPaintRegions(s.width) : hasBCabFace
+    ? bCabPaintRegions(s.width) : hasLCabFace ? lCabPaintRegions(s.width) : undefined
+  const skins = cabSkinGeometry(s.width, 5, paintRegions, bumperStock !== undefined)
+  const lowSkins = cabSkinGeometry(s.width, 1, paintRegions, bumperStock !== undefined)
+  const skinMaterials = [mats.trainBody, bumperStock ? mats.bCabGraphite : mats.trainDark, livery,
+    hasACabFace ? mats.darkSteel : mats.bCabAccent]
+  const names = ['cab-shell', 'cab-face-paint', 'cab-livery-paint', hasACabFace ? 'a-cab-apron-paint' : 'b-cab-accent-paint']
   for (let i = 0; i < skins.length; i++) {
     const mesh = new THREE.Mesh(skins[i], skinMaterials[i])
     mesh.name = names[i]; mesh.rotation.z = d > 0 ? 0 : Math.PI
@@ -71,7 +76,7 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
   const referenceShell = new THREE.Mesh(cabShellGeometry(s.width), mats.trainBody)
   referenceShell.rotation.z = d > 0 ? 0 : Math.PI
   referenceShell.position.set(nose - d * 1.4, 0, 1.82)
-  if (hasBCabFace) out(mats.trainDark, -1.19, 0, 0.39, 1.62, 1.25, 0.22)
+  if (bumperStock) out(mats.trainDark, -1.19, 0, 0.39, 1.62, 1.25, 0.22)
   else out(mats.trainDark, -1, 0, 0.39, 2, 1.25, 0.22)
   const apertures: THREE.Vector2[][] = []
   const windscreen = (name: string, dist: number, y: number, z: number, thickness: number, width: number, height: number, radius: number) => {
@@ -90,7 +95,10 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
     frontParts.push({ mesh, reference: dist, lift: .014, scale: 1 })
     apertures.push(cabPaneOutline(width - .035, height - .035, y * d, z, radius).getPoints(4).slice(0, -1))
   }
-  if (s.cls === 'B') {
+  if (hasACabFace) {
+    buildACabFace(g, mats, referenceShell, s.width, nose, d, head)
+    apertures.push(...aCabApertures(s.width))
+  } else if (s.cls === 'B') {
     if (hasBCabFace) {
       buildBCabFace(g, mats, referenceShell, s.width, nose, d, head)
       apertures.push(bCabWindscreen(s.width, .018).getPoints(8).slice(0, -1))
@@ -141,7 +149,7 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
   trainMarkAtlasUV(beijingMark, true)
   frontParts.push({mesh: beijingMark, reference: .2, lift: .004, scale: 1})
   // Chengdu's black METRO lettering sits on the lower bumper, below the dark mask.
-  const bumperMarkZ = hasBCabFace ? 1.106 : .99
+  const bumperMarkZ = bumperStock ? 1.106 : .99
   const chengduMark = plate(g, mats.trainMark, .32, .30,
     nose + d * .2, 0, bumperMarkZ, d > 0 ? Math.PI / 2 : -Math.PI / 2)
   chengduMark.name = `${s.cls.toLowerCase()}-chengdu-cab-mark`
@@ -152,7 +160,7 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
     badge.name=`${s.cls.toLowerCase()}-chongqing-cab-mark`
     frontParts.push({mesh:badge,reference:.2,lift:.010,scale:1})
   }
-  if (!hasBCabFace && !hasLCabFace) {
+  if (!bumperStock && !hasLCabFace) {
     const wiperY = s.cls === 'C' ? -d * s.width * 0.205 : 0
     buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + d * (0.24 + lift), y, z),
       wiperY - d * 0.18, 1.59, wiperY + d * 0.12, 2.12, wiperY + d * 0.18, 2.51)
@@ -187,20 +195,21 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
   const crewPart = (part: THREE.Object3D) => s.cls !== 'C' &&
     (part.name.includes('-crew-') || part.name === `${s.cls.toLowerCase()}-cab-side-window`)
   const cabParts = g.children.slice(firstPart) as THREE.Mesh[]
-  const bumperOpenings = hasBCabFace ? bCabBumperOpenings() : undefined
+  const bumperOpenings = bumperStock && cabBumperOpenings(bumperStock)
   if (refit) for (const part of cabParts) {
-    if (names.includes(part.name) || ['b-cab-windscreen-seal', 'c-cab-front-door-frame', 'c-cab-front-door', 'l-cab-windscreen-seal'].includes(part.name))
+    if (names.includes(part.name) || part.name.endsWith('windscreen-seal') || ['c-cab-front-door-frame', 'c-cab-front-door'].includes(part.name))
       cutCabApertures(part, apertures, d)
-    if (bumperOpenings && part.name === 'cab-shell')
-      cutCabApertures(part, bumperOpenings, d, d * nose + B_CAB_RECESS_BACK)
+    if (bumperOpenings && (part.name === 'cab-shell' || part.name === 'a-cab-apron-paint'))
+      cutCabApertures(part, bumperOpenings, d, d * nose + CAB_RECESS_BACK)
   }
   rakeCabFittings(cabParts.filter(part=>!crewPart(part)), nose, d)
-  if (bumperOpenings) buildBCabBumper(g, mats, s.width, nose, d)
+  if (bumperStock) buildCabBumper(g, mats, bumperStock, s.width, nose, d)
   if (refit) buildDriverCab(g, mats, refit, s, nose, d,
     cabShellGeometry(s.width, 3).translate(-1.4, 0, 1.82), cabShellGeometry(s.width, 1).translate(-1.4, 0, 1.82),
-    apertures, bumperOpenings && { contours: bumperOpenings, back: B_CAB_RECESS_BACK })
+    apertures, bumperOpenings && { contours: bumperOpenings, back: CAB_RECESS_BACK })
   // Automatic coupler: drawgear, projecting shaft and a metal head with the
   // separate guide cone / receiving socket visible in the reference (§1.12).
+  const firstCouplerPart = g.children.length
   out(mats.darkSteel, -0.05, 0, 0.32, 0.34, 0.32, 0.2)
   out(mats.steel, 0.26, 0, 0.32, 0.5, 0.16, 0.14)
   rounded(mats.darkSteel, 0.57, 0, 0.34, 0.24, 0.56, 0.32, 0.06)
@@ -232,6 +241,8 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
     setModelDetail(hoseMesh, new THREE.TubeGeometry(hose, 4, 0.023, 4, false))
     g.add(hoseMesh)
   }
+  // The Type A drawgear sits higher within the apron cutout.
+  if (hasACabFace) for (const part of g.children.slice(firstCouplerPart)) part.position.z += .145
 }
 
 export class CabModel extends PieceBuilder {

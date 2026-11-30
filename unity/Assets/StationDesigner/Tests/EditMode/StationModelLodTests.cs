@@ -113,6 +113,28 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void TrainMeshLodsRebuildsLookupWhenEntriesAreReplaced() {
+            var library = ScriptableObject.CreateInstance<TrainMeshLods>();
+            var full = new Mesh { name = "full" };
+            var firstLow = new Mesh { name = "low-1" };
+            var secondLow = new Mesh { name = "low-2" };
+            try {
+                library.entries = new[] { new TrainMeshLods.Entry { full = full, low = firstLow } };
+                Assert.That(library.FindLow(full), Is.SameAs(firstLow));
+
+                library.entries = new[] { new TrainMeshLods.Entry { full = full, low = secondLow } };
+                Object.DestroyImmediate(firstLow);
+                firstLow = null;
+                Assert.That(library.FindLow(full), Is.SameAs(secondLow));
+            } finally {
+                Object.DestroyImmediate(library);
+                Object.DestroyImmediate(full);
+                if (firstLow != null) Object.DestroyImmediate(firstLow);
+                Object.DestroyImmediate(secondLow);
+            }
+        }
+
+        [Test]
         public void TrainCompactionKeepsDoorRigAndDropsOnlyDecorativeFaces() {
             var root = new GameObject("consist");
             var car = new GameObject("Car0-Test");

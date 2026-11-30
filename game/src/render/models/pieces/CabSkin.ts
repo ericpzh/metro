@@ -8,6 +8,84 @@ const frontSurfaces = new WeakMap<THREE.Mesh, CabFrontSurface>()
 
 type Vertex = { p: THREE.Vector3; n: THREE.Vector3 }
 
+function insetLampOutline(points: THREE.Vector2[], margin: number): THREE.Vector2[] {
+  const winding = THREE.ShapeUtils.isClockWise(points) ? -1 : 1
+  const normals = points.map((point, i) => {
+    const next = points[(i + 1) % points.length]
+    return new THREE.Vector2(point.y - next.y, next.x - point.x).normalize().multiplyScalar(winding)
+  })
+  // Meet neighbouring parallel segments at their shared inset corner.
+  let rim = points.map((point, i) => {
+    const a = normals[(i + normals.length - 1) % normals.length], b = normals[i]
+    return point.clone().addScaledVector(a.clone().add(b), margin / (1 + a.dot(b)))
+  })
+  // Radii smaller than the inset can leave loops at the rounded tips. Keep
+  // the longer path at each crossing so the inset rounds off cleanly.
+  let trimmed = true
+  while (trimmed) {
+    trimmed = false
+    const n = rim.length
+    crossing: for (let i = 0; i < n; i++) {
+      const a = rim[i], ab = rim[(i + 1) % n].clone().sub(a)
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue
+        const c = rim[j], cd = rim[(j + 1) % n].clone().sub(c)
+        const cross = ab.cross(cd)
+        if (Math.abs(cross) < 1e-12) continue
+        const ac = c.clone().sub(a)
+        const t = ac.cross(cd) / cross, u = ac.cross(ab) / cross
+        if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue
+        const join = a.clone().addScaledVector(ab, t)
+        rim = j - i <= n / 2
+          ? [...rim.slice(0, i + 1), join, ...rim.slice(j + 1)]
+          : [join, ...rim.slice(i + 1, j + 1)]
+        trimmed = true
+        break crossing
+      }
+    }
+  }
+  return rim
+}
+
+/** Lay out the lights from the actual swept face of the housing. */
+export function cabLampBand(outline: THREE.Shape, side: number) {
+  const points = outline.getPoints(16).map(p => new THREE.Vector2(p.x * side, p.y))
+  if (points[0].equals(points[points.length - 1])) points.pop()
+  const min = Math.min(...points.map(p => p.x)), max = Math.max(...points.map(p => p.x))
+  const edgesAt = (y: number): [bottom: number, top: number] => {
+    const heights = points.flatMap((a, i) => {
+      const b = points[(i + 1) % points.length]
+      return (a.x <= y && y < b.x) || (b.x <= y && y < a.x)
+        ? [THREE.MathUtils.lerp(a.y, b.y, (y - a.x) / (b.x - a.x))] : []
+    })
+    return [Math.min(...heights), Math.max(...heights)]
+  }
+  const centreHeight = (y: number) => {
+    const [bottom, top] = edgesAt(y)
+    return (bottom + top) / 2
+  }
+  const inset = insetLampOutline(points, .024)
+  const endLens = (cut: number, end: 'inner' | 'outer') => {
+    const y = THREE.MathUtils.lerp(min, max, cut)
+    const middle = centreHeight(y)
+    // Close the lens across the band, perpendicular to its local centreline.
+    const run = .02
+    const slope = (centreHeight(y + run) - centreHeight(y - run)) / (2 * run)
+    const sign = end === 'inner' ? -1 : 1
+    const distance = (p: THREE.Vector2) => sign * (p.x - y + slope * (p.y - middle))
+    const rim = inset.flatMap((p, i) => {
+      const q = inset[(i + 1) % inset.length], dp = distance(p), dq = distance(q)
+      const retained = dp >= 0 ? [p] : []
+      if ((dp >= 0) !== (dq >= 0)) retained.push(p.clone().lerp(q, dp / (dp - dq)))
+      return retained
+    })
+    const shape = new THREE.Shape(rim.map(p => new THREE.Vector2(side * p.x, p.y)))
+    shape.closePath()
+    return shape
+  }
+  return { centreHeight, endLens }
+}
+
 /** Split the existing skin at paint boundaries. The colours share the
  * original surface; there are no stacked mask/bumper solids or hidden skins. */
 export function cabSkinGeometry(width: number, segments = 5, paintRegions?: THREE.Vector2[][],

@@ -263,7 +263,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         // the doorways themselves stay clear for the people walking out of them.
       }
     }
-    const frameEndInset = s.cabLength ? 1.5 : refit && s.cls === 'B' ? .52 : 0
+    const frameEndInset = s.cabLength ? 1.5 : refit && (s.cls === 'A' || s.cls === 'B') ? .52 : 0
     const frameStart = carCentre - halfLen + (c === 0 ? frameEndInset : 0)
     const frameEnd = carCentre + halfLen - (c === pose.cars - 1 ? frameEndInset : 0)
     slab(g, mats.trainDark, (frameStart + frameEnd) / 2, 0, 0.39, frameEnd - frameStart, 1.25, 0.22)

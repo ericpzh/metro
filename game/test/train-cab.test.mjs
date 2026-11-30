@@ -6,6 +6,7 @@ import { carShellAt, curveCarDoor } from '../src/render/models/pieces/CarShellPr
 import { cabSkinGeometry } from '../src/render/models/pieces/CabSkin.ts'
 import { cabShellGeometry } from '../src/render/models/pieces/TrainShell.ts'
 import { buildCab } from '../src/render/models/pieces/CabModel.ts'
+import { aCabPaintRegions } from '../src/render/models/pieces/ACabFace.ts'
 import { bCabPaintRegions } from '../src/render/models/pieces/BCabFace.ts'
 import { lCabPaintRegions } from '../src/render/models/pieces/LCabFace.ts'
 import { createTrainCabinRefit } from '../src/render/models/pieces/TrainCabinRefit.ts'
@@ -119,6 +120,127 @@ test('Beijing lettering is 50% larger and vertically centred on both headlight p
  }
 }))
 
+function lampSpanAt(mesh, y) {
+  const points = mesh.geometry.attributes.position, index = mesh.geometry.index
+  const a = new THREE.Vector3(), b = new THREE.Vector3()
+  let bottom = Infinity, top = -Infinity
+  for (let i = 0; i < (index?.count ?? points.count); i++) {
+    const next = i % 3 === 2 ? i - 2 : i + 1
+    a.fromBufferAttribute(points, index?.getX(i) ?? i).applyMatrix4(mesh.matrixWorld)
+    b.fromBufferAttribute(points, index?.getX(next) ?? next).applyMatrix4(mesh.matrixWorld)
+    if ((a.y <= y && y < b.y) || (b.y <= y && y < a.y)) {
+      const z = THREE.MathUtils.lerp(a.z, b.z, (y - a.y) / (b.y - a.y))
+      bottom = Math.min(bottom, z)
+      top = Math.max(top, z)
+    }
+  }
+  return [bottom, top]
+}
+
+function assertLightsCentred(bands, projectors, tailLights, visibleAt) {
+  for (const band of bands) {
+    const box = new THREE.Box3().setFromObject(band, true)
+    const sameHousing = y => y > box.min.y && y < box.max.y
+    const circles = projectors.filter(light => sameHousing(light.position.y))
+    const ends = tailLights.map(light => [light, new THREE.Box3().setFromObject(light, true)])
+      .filter(([, bounds]) => sameHousing(bounds.min.y) && sameHousing(bounds.max.y))
+    assert.deepEqual([circles.length, ends.length], [2, 2])
+    for (const circle of circles) {
+      const { y, z } = circle.position
+      const [bottom, top] = lampSpanAt(band, y)
+      assert.ok(Math.abs(z - (bottom + top) / 2) < .004, 'the projector sits on the band centreline')
+      assert.equal(visibleAt(y, z), circle)
+    }
+    for (const [light, bounds] of ends) {
+      for (const t of [.32, .5, .68]) {
+        const y = THREE.MathUtils.lerp(bounds.min.y, bounds.max.y, t)
+        const [bottom, top] = lampSpanAt(band, y)
+        const [lensBottom, lensTop] = lampSpanAt(light, y)
+        assert.ok(lensBottom > bottom + .008 && lensTop < top - .008, 'the lens follows the housing with a visible border')
+        const inset = [Infinity, Infinity]
+        for (let i = -15; i <= 15; i++) {
+          const delta = i * .002
+          const [edgeBottom, edgeTop] = lampSpanAt(band, y + delta)
+          inset[0] = Math.min(inset[0], Math.hypot(delta, lensBottom - edgeBottom))
+          inset[1] = Math.min(inset[1], Math.hypot(delta, lensTop - edgeTop))
+        }
+        for (const gap of inset)
+          assert.ok(Math.abs(gap - .024) < .004, `the lens follows the housing at a uniform inset (got ${gap} m)`)
+        assert.equal(visibleAt(y, (lensTop + lensBottom) / 2), light, 'the tail light is continuous')
+      }
+    }
+  }
+}
+
+test('A cab retains its centre evacuation door, three separate openings and a recessed apron at both details', () => withKit(mats => {
+  const refit = createTrainCabinRefit()
+  try {
+    for (const outward of [-1, 1]) {
+      const cab = new THREE.Group()
+      const head = outward > 0
+      buildCab(cab, mats, STOCK.A, 0, outward, head, mats.trainTrim, undefined, refit)
+      cab.updateMatrixWorld(true)
+      const names = name => cab.children.filter(part => part.name === `a-cab-${name}`)
+      const quarterPanes = names('quarter-windscreen')
+      const centrePane = names('windscreen')[0]
+      const housings = names('lower-lamp-housing')
+      const projectors = names('lower-projector')
+      const tailLights = names('lower-tail-light')
+      const body = cab.children.filter(part => /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint)$/.test(part.name))
+      const lining = cab.getObjectByName('driver-cab-lining')
+      const originals = []
+      cab.traverse(mesh => { if (mesh.isMesh) originals.push([mesh, mesh.geometry]) })
+      try {
+        assert.deepEqual([quarterPanes.length, housings.length, projectors.length, tailLights.length], [2, 2, 4, 4])
+        assert.equal(names('centre-door-seam').length, 1)
+        assert.equal(names('upper-marker-bar').filter(part => part.material === mats.taillight).length, head ? 0 : 2)
+        assert.ok(projectors.every(part => part.material === (head ? mats.headlight : mats.darkSteel)))
+        assert.ok(tailLights.every(part => part.material === (head ? mats.rubber : mats.taillight)))
+        assert.equal(originals.filter(([mesh]) => mesh.name === 'a-cab-bumper-grille-slat').length, 8)
+        for (const low of [false, true]) {
+          for (const [mesh, geometry] of originals) mesh.geometry = low ? mesh.userData.lowDetailGeometry ?? geometry : geometry
+          const cast = (y, z, objects = cab.children) =>
+            new THREE.Raycaster(new THREE.Vector3(outward * 4, y, z), new THREE.Vector3(-outward, 0, 0))
+              .intersectObjects(objects, true)[0]
+          for (const y of [-.8, 0, .8]) {
+            const glass = cast(y, 2.35)?.object
+            assert.ok(y === 0 ? glass === centrePane : quarterPanes.includes(glass))
+            assert.equal(cast(y, 2.35, body), undefined, 'the cab skin is open behind the glass')
+            const fromInside = new THREE.Raycaster(new THREE.Vector3(-outward * .6, y, 2.35), new THREE.Vector3(outward, 0, 0))
+            assert.equal(fromInside.intersectObject(lining).length, 0, 'the driver lining clears all three panes')
+          }
+          for (const side of [-1, 1]) {
+            assert.equal(cast(side * .4, 2.35)?.object.name, 'cab-face-paint', 'the centre door has a solid stile')
+            assert.ok(quarterPanes.includes(cast(side * 1.06, 2.62)?.object), 'the upper glass flares outward')
+            assert.equal(cast(side * 1.06, 1.87)?.object.name, 'cab-face-paint', 'the outer sill sweeps upward')
+            assert.equal(cast(side * 1.10, .744, body), undefined, 'the vents are cut into the apron')
+            assert.equal(cast(side * 1.10, .765)?.object.name, 'a-cab-bumper-grille-slat')
+            assert.equal(cast(side * 1.10, .744)?.object.name, 'a-cab-bumper-grille-back')
+          }
+          assert.equal(cast(.84, .56, body), undefined, 'the coupler opening flares toward the floor')
+          assert.ok(cast(.84, .81, body), 'the upper skirt hugs the sides of the drawgear')
+          assert.equal(cast(0, .876)?.object.name, 'a-cab-bumper-coupler-rim')
+          assert.equal(cast(0, .78)?.object.name, 'a-cab-bumper-coupler-back')
+          assertLightsCentred(names('lower-lamp-insert'), projectors, tailLights, (y, z) => cast(y, z)?.object)
+          for (const projector of projectors) {
+            const { y, z } = projector.position
+            assert.equal(cast(y, z)?.object, projector)
+            assert.ok(cast(y, z, housings), 'both projectors fit the swept housing')
+          }
+        }
+      } finally {
+        for (const [mesh, geometry] of originals) mesh.geometry = geometry
+        disposeObject(cab)
+      }
+    }
+  } finally {
+    for (const material of Object.values(refit)) {
+      material.map?.dispose()
+      material.dispose()
+    }
+  }
+}))
+
 test('B cab has a tapered windshield, five brow markers and swept lamp clusters in High and Low', () => withKit(mats => {
   const refit = createTrainCabinRefit()
   try {
@@ -129,14 +251,14 @@ test('B cab has a tapered windshield, five brow markers and swept lamp clusters 
       const glass = cab.getObjectByName('b-cab-windscreen')
       const parts = name => cab.children.filter(part => part.name === `b-cab-${name}`)
       const bars = parts('upper-marker-bar'), rounds = parts('upper-round-marker')
-      const housings = parts('lower-lamp-housing'), projectors = parts('lower-projector'), leds = parts('lower-tail-leds')
+      const housings = parts('lower-lamp-housing'), projectors = parts('lower-projector'), tailLights = parts('lower-tail-light')
       const originals = cab.children.filter(part => part.isMesh).map(part => [part, part.geometry])
       try {
         assert.equal(glass.material, mats.glass)
-        assert.deepEqual([bars.length, rounds.length, housings.length, projectors.length, leds.length], [3, 2, 2, 4, 2])
+        assert.deepEqual([bars.length, rounds.length, housings.length, projectors.length, tailLights.length], [3, 2, 2, 4, 4])
         assert.equal(bars.filter(part => part.material === mats.taillight).length, head ? 0 : 2)
         assert.ok([...rounds, ...projectors].every(lamp => (lamp.material === mats.headlight) === head))
-        assert.ok(leds.every(array => (array.material === mats.taillight) === !head))
+        assert.ok(tailLights.every(lens => (lens.material === mats.taillight) === !head))
         for (const low of [false, true]) {
           for (const [part, geometry] of originals) part.geometry = low ? part.userData.lowDetailGeometry ?? geometry : geometry
           const ray = (y, z, objects = cab.children) =>
@@ -155,12 +277,11 @@ test('B cab has a tapered windshield, five brow markers and swept lamp clusters 
           for (const side of [-1, 1]) {
             assert.ok(ray(side * 1.22, 1.52, housings), 'the housing rises at the outer shoulder')
             assert.equal(ray(side * .67, 1.52, housings), undefined, 'the inner tip stays low')
-            assert.ok(leds.includes(ray(side * (STOCK.B.width * .254 + .0125), 1.300)))
-            assert.ok(leds.includes(ray(side * (STOCK.B.width * .431 + .0125), 1.466)))
             assert.equal(ray(side * 1.22, 1.62)?.name, 'cab-livery-paint', 'the line colour flares above the outer lamp')
             assert.equal(ray(side * 1.22, 1.36)?.name, 'b-cab-accent-paint', 'the accent follows the lower edge of the housing')
             assert.equal(ray(side * 1.22, 1.29)?.name, 'cab-shell', 'the lower bumper clears the lamps')
           }
+          assertLightsCentred(housings, projectors, tailLights, ray)
           assert.equal(ray(.24, 1.38)?.name, 'cab-face-paint', 'graphite carries through to the centre')
           assert.equal(ray(.24, 1.27)?.name, 'cab-livery-paint', 'a narrow band connects the blue cheeks')
           assert.equal(ray(.24, 1.22)?.name, 'b-cab-accent-paint')
@@ -375,7 +496,7 @@ test('black face and lower colour are disjoint paint sections of the white shell
   const p=geometry.attributes.position,a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();let total=0
   for(let i=0;i<p.count;i+=3){a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2);total+=b.sub(a).cross(c.sub(a)).length()/2}return total
  }
- for(const [width,regions,frontFacingOnly] of [[2.6],[2.8],[3],[2.8,lCabPaintRegions(2.8)],[2.8,bCabPaintRegions(2.8),true]])for(const segments of [1,5]){
+ for(const [width,regions,frontFacingOnly] of [[2.6],[2.8],[3],[3,aCabPaintRegions(3),true],[2.8,lCabPaintRegions(2.8)],[2.8,bCabPaintRegions(2.8),true]])for(const segments of [1,5]){
   const original=cabShellGeometry(width,segments), skins=cabSkinGeometry(width,segments,regions,frontFacingOnly)
   try{
    assert.ok(Math.abs(skins.reduce((n,g)=>n+area(g),0)-area(original))<1e-5,'paint partitions conserve the original surface area without overlapping backing faces')

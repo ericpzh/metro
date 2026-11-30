@@ -458,9 +458,11 @@ async function exportPart(mats, spec, context, out) {
   const cabDetails = new WeakMap()
   if (EXPORT_LODS && spec.kind === 'cab') group.traverse(mesh => {
     if (!mesh.isMesh || !mesh.userData.lowDetailGeometry) return
-    // Keep the B paint panels on their shared shell at every detail level.
-    const bCabSkin = spec.stock === 'B' && /^(cab-shell|cab-(face|livery)-paint|b-cab-accent-paint)$/.test(mesh.name)
-    if (bCabSkin || /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-/.test(mesh.name)) {
+    // Keep the A/B paint panels on their shared shell at every detail level.
+    const shapedCabSkin = ['A', 'B'].includes(spec.stock) &&
+      /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint|b-cab-accent-paint)$/.test(mesh.name)
+    if (shapedCabSkin ||
+      /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)/.test(mesh.name)) {
       cabDetails.set(mesh, mesh.userData.lowDetailGeometry)
     }
   })
@@ -978,8 +980,9 @@ const summary = {
     'game/src/render/models/pieces/TrainModel.ts',
     'game/src/render/models/pieces/CabModel.ts',
     'game/src/render/models/pieces/CabApertures.ts',
+    'game/src/render/models/pieces/ACabFace.ts',
     'game/src/render/models/pieces/BCabFace.ts',
-    'game/src/render/models/pieces/BCabBumper.ts',
+    'game/src/render/models/pieces/CabBumper.ts',
     'game/src/render/models/pieces/LCabFace.ts',
     'game/src/render/models/pieces/DriverCab.ts',
     'game/src/render/models/pieces/StreamlinedCab.ts',

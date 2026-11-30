@@ -7,37 +7,55 @@ import { CabFrontSurface } from './CabFrontSurface.ts'
 import { rakeCabFittings } from './CabRake.ts'
 import { cabShellGeometry } from './TrainShell.ts'
 
-export const B_CAB_RECESS_BACK = -.59
-const grilleCentre = .995
-const grilleZ = .769
-const archBottom = .498
+export const CAB_RECESS_BACK = -.59
+type BumperStock = 'A' | 'B'
+const profiles = {
+  A: { foot: .913, knee: .752, bend: .699, span: .612, bottom: .503, shoulder: .754, crown: .848, lowerSpan: 1.081, bayWidth: 1.72,
+    grilleCentre: 1.099, grilleZ: .744, grilleWidth: .321, grilleHeight: .252, grilleRadius: .052,
+    grilleBackWidth: .279, grilleBackHeight: .214, slatCount: 4, slatBase: .681, slatPitch: .042,
+    slatWidth: .242, endSlatWidth: .210, seamWidth: 1.42, seamZ: .928 },
+  B: { foot: .798, knee: .639, bend: .595, span: .527, bottom: .498, shoulder: .801, crown: .887, lowerSpan: .951, bayWidth: 1.49,
+    grilleCentre: .995, grilleZ: .769, grilleWidth: .402, grilleHeight: .292, grilleRadius: .068,
+    grilleBackWidth: .36, grilleBackHeight: .254, slatCount: 6, slatBase: .675, slatPitch: .038,
+    slatWidth: .304, endSlatWidth: .272, seamWidth: 1.345, seamZ: 1.006 },
+}
+type BumperProfile = typeof profiles.A
 
 // Start at the right foot with the opening to the left of the path.
-function arch(margin: number, steps: number): THREE.Vector2[] {
+function arch(profile: BumperProfile, margin: number, steps: number): THREE.Vector2[] {
+  const { foot, knee, bend, span, bottom, shoulder, crown } = profile
   const path = new THREE.Path()
-  path.moveTo(.798 + margin, archBottom)
-  path.lineTo(.639 + margin, .801 + margin)
-  path.quadraticCurveTo(.595 + margin, .887 + margin, .527 + margin, .887 + margin)
-  path.lineTo(-.527 - margin, .887 + margin)
-  path.quadraticCurveTo(-.595 - margin, .887 + margin, -.639 - margin, .801 + margin)
-  path.lineTo(-.798 - margin, archBottom)
+  path.moveTo(foot + margin, bottom)
+  path.lineTo(knee + margin, shoulder + margin)
+  path.quadraticCurveTo(bend + margin, crown + margin, span + margin, crown + margin)
+  path.lineTo(-span - margin, crown + margin)
+  path.quadraticCurveTo(-bend - margin, crown + margin, -knee - margin, shoulder + margin)
+  path.lineTo(-foot - margin, bottom)
   return path.getPoints(steps)
 }
 
-function grille(side: number, margin: number, steps: number): THREE.Vector2[] {
-  return cabPaneOutline(.402 + 2 * margin, .292 + 2 * margin, side * grilleCentre, grilleZ, .068 + margin)
+function grille(profile: BumperProfile, side: number, margin: number, steps: number): THREE.Vector2[] {
+  const { grilleCentre, grilleZ, grilleWidth, grilleHeight, grilleRadius } = profile
+  return cabPaneOutline(grilleWidth + 2 * margin, grilleHeight + 2 * margin, side * grilleCentre, grilleZ, grilleRadius + margin)
     .getPoints(steps).slice(0, -1)
 }
 
-export function bCabBumperOpenings(): THREE.Vector2[][] {
-  const centre = [...arch(0, 5), new THREE.Vector2(-.951, .206), new THREE.Vector2(.951, .206)]
-  return [centre, grille(-1, 0, 5), grille(1, 0, 5)]
+export function cabBumperOpenings(stock: BumperStock): THREE.Vector2[][] {
+  const profile = profiles[stock]
+  const { lowerSpan } = profile
+  const centre = [...arch(profile, 0, 5), new THREE.Vector2(-lowerSpan, .206), new THREE.Vector2(lowerSpan, .206)]
+  return [centre, grille(profile, -1, 0, 5), grille(profile, 1, 0, 5)]
 }
 
 /** Model the lip and the sides of each recess using the actual shell as the outer edge. */
-export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width: number, nose: number, outward: number): void {
+export function buildCabBumper(parent: THREE.Group, mats: ModelMaterials, stock: BumperStock,
+  width: number, nose: number, outward: number): void {
+  const profile = profiles[stock]
+  const { bayWidth, grilleCentre, grilleZ, grilleBackWidth, grilleBackHeight,
+    slatCount, slatBase, slatPitch, slatWidth, endSlatWidth, seamWidth, seamZ } = profile
+  const prefix = `${stock.toLowerCase()}-cab-bumper`
   const group = new THREE.Group()
-  group.name = 'b-cab-bumper'
+  group.name = prefix
   group.position.x = nose
   group.rotation.z = outward > 0 ? 0 : Math.PI
   parent.add(group)
@@ -53,7 +71,7 @@ export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width
   const onShell = (profile: THREE.Vector2[], surface: CabFrontSurface, offset: number) =>
     profile.map(({ x: y, y: z }) => {
       ray.origin.set(2, y, z)
-      if (!surface.intersect(ray, hit)) throw new Error(`Type B bumper contour outside its shell at ${y}, ${z}`)
+      if (!surface.intersect(ray, hit)) throw new Error(`Type ${stock} bumper contour outside its shell at ${y}, ${z}`)
       return new THREE.Vector3(hit.x + offset, y, z)
     })
   const atDepth = (profile: THREE.Vector2[], x: number) => profile.map(point => new THREE.Vector3(x, point.x, point.y))
@@ -68,8 +86,8 @@ export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width
     if (!closed) points.push(profile[profile.length - 1])
     return points
   }
-  const archEdge = (margin: number, steps: number) => subdivide(arch(margin, steps), steps, false)
-  const grilleEdge = (side: number, margin: number, steps: number) => subdivide(grille(side, margin, steps), steps, true)
+  const archEdge = (margin: number, steps: number) => subdivide(arch(profile, margin, steps), steps, false)
+  const grilleEdge = (side: number, margin: number, steps: number) => subdivide(grille(profile, side, margin, steps), steps, true)
   const ribbon = (outer: THREE.Vector3[], inner: THREE.Vector3[], closed: boolean) => {
     const n = outer.length, indices: number[] = []
     const geometry = new THREE.BufferGeometry().setFromPoints([...outer, ...inner])
@@ -84,7 +102,7 @@ export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width
   const addDetail = (name: string, material: THREE.Material,
     geometry: (surface: CabFrontSurface, steps: number) => THREE.BufferGeometry) => {
     const mesh = new THREE.Mesh(geometry(high, 6), material)
-    mesh.name = `b-cab-bumper-${name}`
+    mesh.name = `${prefix}-${name}`
     setModelDetail(mesh, geometry(low, 3))
     group.add(mesh)
   }
@@ -96,8 +114,9 @@ export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width
   addDetail('coupler-bevel', mats.trainRoof, (surface, steps) =>
     ribbon(onShell(archEdge(.002, steps), surface, .014), onShell(archEdge(-.035, steps), surface, -.075), false))
   addDetail('coupler-throat', mats.trainDark, (surface, steps) =>
-    ribbon(onShell(archEdge(-.035, steps), surface, -.075), atDepth(archEdge(-.035, steps), B_CAB_RECESS_BACK), false))
-  slab(group, mats.trainDark, B_CAB_RECESS_BACK - .016, 0, .675, .035, 1.49, .354).name = 'b-cab-bumper-coupler-back'
+    ribbon(onShell(archEdge(-.035, steps), surface, -.075), atDepth(archEdge(-.035, steps), CAB_RECESS_BACK), false))
+  slab(group, mats.trainDark, CAB_RECESS_BACK - .016, 0, .675, .035, bayWidth, .354)
+    .name = `${prefix}-coupler-back`
 
   for (const side of [-1, 1]) {
     addDetail('grille-surround', mats.darkSteel, (surface, steps) =>
@@ -106,15 +125,17 @@ export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width
       ribbon(onShell(grilleEdge(side, 0, steps), surface, .011), onShell(grilleEdge(side, -.022, steps), surface, -.063), true))
     addDetail('grille-recess', mats.trainDark, (surface, steps) =>
       ribbon(onShell(grilleEdge(side, -.022, steps), surface, -.063), atDepth(grilleEdge(side, -.022, steps), -.31), true))
-    slab(group, mats.rubber, -.325, side * grilleCentre, grilleZ, .03, .36, .254).name = 'b-cab-bumper-grille-back'
-    for (let i = 0; i < 6; i++) {
-      const z = .675 + i * .038
-      const slatWidth = i === 0 || i === 5 ? .272 : .304
+    slab(group, mats.rubber, -.325, side * grilleCentre, grilleZ, .03, grilleBackWidth, grilleBackHeight)
+      .name = `${prefix}-grille-back`
+    for (let i = 0; i < slatCount; i++) {
+      const z = slatBase + i * slatPitch
+      const width = i === 0 || i === slatCount - 1 ? endSlatWidth : slatWidth
       const faceX = Math.min(...[high, low].flatMap(surface =>
-        onShell([new THREE.Vector2(side * grilleCentre - slatWidth / 2, z), new THREE.Vector2(side * grilleCentre + slatWidth / 2, z)], surface, 0)
+        onShell([new THREE.Vector2(side * grilleCentre - width / 2, z), new THREE.Vector2(side * grilleCentre + width / 2, z)], surface, 0)
           .map(point => point.x)))
-      const slat = slab(group, mats.darkSteel, faceX - .094, side * grilleCentre, z, .070, slatWidth, .017)
-      slat.name = 'b-cab-bumper-grille-slat'
+      const slat = slab(group, stock === 'A' ? mats.bCabGraphite : mats.darkSteel,
+        faceX - .094, side * grilleCentre, z, .070, width, .017)
+      slat.name = `${prefix}-grille-slat`
       slat.rotation.y = -.18
     }
   }
@@ -122,7 +143,7 @@ export function buildBCabBumper(parent: THREE.Group, mats: ModelMaterials, width
     const segments = steps * 14
     const profile = Array.from({ length: segments + 1 }, (_, i) => {
       const t = 2 * i / segments - 1
-      return new THREE.Vector2(t * 1.345, 1.006 + .032 * t * t)
+      return new THREE.Vector2(t * seamWidth, seamZ + .032 * t * t)
     })
     return ribbon(onShell(profile, surface, .008),
       onShell(profile.map(p => new THREE.Vector2(p.x, p.y + .013)), surface, .008), false)
