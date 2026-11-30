@@ -310,6 +310,7 @@ const summary = {
     'game/src/render/models/pieces/LCabFace.ts',
     'game/src/render/models/pieces/DriverCab.ts',
     'game/src/render/models/pieces/StreamlinedCab.ts',
+    'game/src/render/models/pieces/DTrainCabFace.ts',
     'game/src/render/models/pieces/TrainShell.ts',
     'game/src/render/models/pieces/CarShellProfile.ts',
     'game/src/render/models/pieces/TrainGangway.ts',

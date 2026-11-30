@@ -18,8 +18,9 @@ export function cabPaneOutline(width: number, height: number, y: number, z: numb
   return outline
 }
 
-/** Remove convex front-view openings. A recess may stop at a plane inside the nose. */
-export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], outward = 1, minOutwardX?: number): void {
+/** Remove convex openings in the front or crown. A recess can stop at an interior plane. */
+export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], outward = 1, depthLimit?: number,
+  projection: 'front' | 'plan' = 'front'): void {
   mesh.updateMatrix()
   const contours = apertures.map(points => ({
     points: THREE.ShapeUtils.isClockWise(points) ? [...points].reverse() : points,
@@ -35,7 +36,8 @@ export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], 
       const world = position.clone().applyMatrix4(mesh.matrix)
       return {
         position, normal: new THREE.Vector3().fromBufferAttribute(normals, slot),
-        front: new THREE.Vector2(outward * world.y, world.z), longitudinal: outward * world.x,
+        front: projection === 'plan' ? new THREE.Vector2(world.x, world.y) : new THREE.Vector2(outward * world.y, world.z),
+        longitudinal: projection === 'plan' ? world.z : outward * world.x,
       }
     }
     const emit = (polygon: Vertex[]) => {
@@ -50,12 +52,12 @@ export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], 
       bounds.setFromPoints(triangle.map(v => v.front))
       for (const { points, bounds: opening } of contours) if (bounds.intersectsBox(opening)) {
         const outside: Vertex[][] = []
-        const planeCount = minOutwardX === undefined ? points.length : points.length + 1
+        const planeCount = depthLimit === undefined ? points.length : points.length + 1
         for (let polygon of remaining) for (let edge = 0; edge < planeCount && polygon.length >= 3; edge++) {
           const a = points[edge], b = points[(edge + 1) % points.length]
           const distance = edge < points.length
             ? ({ front: p }: Vertex) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
-            : (v: Vertex) => v.longitudinal - minOutwardX!
+            : (v: Vertex) => v.longitudinal - depthLimit!
           const inner: Vertex[] = [], outer: Vertex[] = []
           for (let j = 0; j < polygon.length; j++) {
             const v = polygon[j], w = polygon[(j + 1) % polygon.length]

@@ -298,7 +298,6 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       const shell = cab.getObjectByName('d-cab-shell')
       const glass = cab.getObjectByName('d-cab-windscreen')
       assert.ok(shell && glass, 'a separate shell and sloped windscreen are present')
-      assert.ok(glass.geometry.userData.projectionError < 0.002, `window projection fits without a folded edge: ${glass.geometry.userData.projectionError}`)
       const glassBounds = new THREE.Box3().setFromObject(glass)
       assert.ok(glassBounds.max.z - glassBounds.min.z > 0.7 && glassBounds.max.z - glassBounds.min.z < 0.95, 'windscreen preserves its physical U outline in the front view')
       const area = mesh => {
@@ -321,113 +320,22 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       colour.geometry.computeBoundingBox()
       assert.ok(colour.geometry.boundingBox.min.z<1.55,'coloured surround reaches down the front of the nose')
       assert.ok(area(glass) / area(mask) > 0.15, 'the shorter shield keeps a substantial glazed area')
-      assert.equal(cab.children.filter(o => o.name === 'd-cab-side-window').length, 2)
-      for (const window of cab.children.filter(o => o.name === 'd-cab-side-window')) {
-        window.geometry.computeBoundingBox()
-        const box = window.geometry.boundingBox
-        // The four-sided pane retains a finite short edge.
-        const projectedArea = mesh => {
-          const p = mesh.geometry.attributes.position, ix = mesh.geometry.index
-          let sum = 0
-          for (let i = 0; i < ix.count; i += 3) {
-            const [a,b,c] = [ix.getX(i),ix.getX(i+1),ix.getX(i+2)]
-            sum += Math.abs((p.getY(b)-p.getY(a))*(p.getZ(c)-p.getZ(a)) - (p.getZ(b)-p.getZ(a))*(p.getY(c)-p.getY(a))) / 2
-          }
-          return sum
-        }
-        const ratio = projectedArea(window) / ((box.max.y-box.min.y)*(box.max.z-box.min.z))
-        assert.ok(ratio > 0.55 && ratio < 0.95, 'side glazing has a full trapezoid silhouette rather than a triangle')
-        const p = window.geometry.attributes.position
-        const a = new THREE.Vector2(p.getY(48*13),p.getZ(48*13))
-        const b = new THREE.Vector2(p.getY(48*13+12),p.getZ(48*13+12))
-        assert.ok(a.distanceTo(b) > 0.16,'trapezoid keeps a visible short top edge')
-        assert.ok(Math.abs(p.getX(48*13)-p.getX(48*13+12))<0.002,'rear pane edge is cut across the cab instead of trailing into a spike')
-        assert.ok(Math.abs(p.getZ(48*13)-p.getZ(48*13+12))>0.12,'rear pane edge has a finite height in side view')
+      const quarterWindows = cab.children.filter(o => o.name === 'd-cab-quarter-window-glass')
+      assert.equal(quarterWindows.length, 2, 'a tapered quarter window sits on each shoulder')
+      const housings = cab.children.filter(o => o.name === 'd-cab-lamp-housing')
+      assert.equal(housings.length, 2)
+      for (const side of [-1, 1]) {
+        const bounds = part => new THREE.Box3().setFromBufferAttribute(part.geometry.attributes.position)
+        const pane = quarterWindows.map(bounds).find(box => Math.sign(box.min.y) === side)
+        const housing = housings.map(bounds).find(box => Math.sign(box.min.y) === side)
+        assert.ok(pane.max.x < -.9 && pane.min.x < -2.5, 'quarter glass sweeps back past the lamps')
+        assert.ok(pane.max.z > housing.max.z, 'the quarter glass reaches above the lamp housing')
+        assert.ok(housing.max.z - housing.min.z > .30, 'the lamp follows the steep shoulder')
       }
       assert.equal(cab.children.filter(o => o.name.startsWith('d-crew-door')).length, 0, 'no extra cab door beyond the passenger door run')
-      cab.updateWorldMatrix(true, true)
-      assert.ok(cab.getObjectByName('d-windscreen-upper-brow'))
-      assert.ok(cab.getObjectByName('d-cab-upper-display'))
-      const markers = cab.children.filter(o => o.name === 'd-upper-marker-light')
-      assert.equal(markers.length,2,'two marker lamps above the windscreen')
-      for (const marker of markers) {
-        const centre = new THREE.Vector3().fromBufferAttribute(marker.geometry.attributes.position,0)
-        const origin = cab.localToWorld(new THREE.Vector3(5,centre.y,centre.z))
-        const direction = new THREE.Vector3(-1,0,0).transformDirection(cab.matrixWorld)
-        assert.equal(new THREE.Raycaster(origin,direction).intersectObject(cab,true)[0]?.object,marker,'upper lamps remain visible over the brow')
-      }
-      const lamps = cab.children.filter(o => o.name === 'd-headlight' || o.name === 'd-taillight')
-      assert.equal(lamps.length, 2)
-      for (const side of [-1,1]) {
-        const panels = ['d-cab-accent-band', lamps[0].name, 'd-cab-side-window'].map(name =>
-          cab.children.find(o => o.name === name && Math.sign(o.geometry.attributes.position.getY(24*13+6)) === side))
-        const point = (mesh,row,col) => new THREE.Vector2().fromArray([
-          mesh.geometry.attributes.position.getY(row*13+col),mesh.geometry.attributes.position.getZ(row*13+col)])
-        for (let i=1;i<panels.length;i++) for (const col of [0,12]) {
-          const end = point(panels[i-1],48,col),start = point(panels[i],0,col)
-          const before = end.clone().sub(point(panels[i-1],47,col)).normalize()
-          const after = point(panels[i],1,col).sub(start).normalize()
-          const gap = start.clone().sub(end)
-          assert.ok(gap.length()>0.01 && gap.length()<0.10,'panel sections retain small gaps')
-          assert.ok(before.dot(after)>0.99,'both boundary lines continue smoothly across each gap')
-          assert.ok(gap.normalize().dot(before)>0.99 && gap.dot(after)>0.99,'window, light and accent share both boundary curves')
-        }
-      }
-      for (const lamp of lamps) {
-        lamp.geometry.computeBoundingBox()
-        const box = lamp.geometry.boundingBox
-        assert.ok(box.max.z - box.min.z > 0.3 && box.max.y - box.min.y > 0.25, 'lamp is a steep diagonal wedge rather than a horizontal bar')
-        const p = lamp.geometry.attributes.position
-        const end = (row) => Math.hypot(p.getY(row*13)-p.getY(row*13+12),p.getZ(row*13)-p.getZ(row*13+12))
-        assert.ok(end(0)>0.10 && end(48)>0.20,'lamp retains two finite end edges instead of oval caps')
-        const sample = new THREE.Vector3().fromBufferAttribute(p, 24 * 13 + 6)
-        const origin = cab.localToWorld(new THREE.Vector3(5, sample.y, sample.z))
-        const direction = new THREE.Vector3(-1, 0, 0).transformDirection(cab.matrixWorld)
-        const hit = new THREE.Raycaster(origin, direction).intersectObject(cab, true)[0]
-        assert.equal(hit?.object, lamp, 'both corner lamps are exposed in the direct front view')
-      }
-      const maskOutline=cab.getObjectByName('d-cab-mask').geometry.attributes.position
-      const edgePoints=Array.from({length:128},(_,i)=>new THREE.Vector2(maskOutline.getX(48*129+i),maskOutline.getY(48*129+i)))
-      const outlineBounds=new THREE.Box2().setFromPoints(edgePoints)
-      const centre=outlineBounds.getCenter(new THREE.Vector2()),radii=outlineBounds.getSize(new THREE.Vector2()).multiplyScalar(0.5)
-      for (const panel of cab.children.filter(o=>['d-cab-side-window','d-side-window-seal',lamps[0].name,'d-cab-lamp-housing','d-cab-accent-band'].includes(o.name))) {
-        const p=panel.geometry.attributes.position
-        for (let i=0;i<p.count;i++) {
-          const radius=Math.hypot((p.getX(i)-centre.x)/radii.x,(p.getY(i)-centre.y)/radii.y)
-          assert.ok(radius>0.99999,`${panel.name} is trimmed out of the black surround`)
-          if (i%13===0) assert.ok(Math.abs(radius-1)<0.00002,'all inner panel edges follow the black boundary')
-        }
-      }
-      for (const panel of [...lamps,...cab.children.filter(o=>o.name==='d-cab-side-window')]) {
-        const p = panel.geometry.attributes.position
-        const index = 24*13
-        const glazing = glass.geometry.attributes.position
-        let gap = Infinity
-        for (let i=0;i<glazing.count;i++) gap = Math.min(gap,Math.hypot(p.getY(index)-glazing.getY(i),p.getZ(index)-glazing.getZ(i)))
-        assert.ok(gap>0.02 && gap<0.22,`side panels closely hug the windshield without overlap (${gap})`)
-      }
-      for (const ribbon of cab.children.filter(o => ['d-headlight','d-taillight','d-cab-accent-band'].includes(o.name))) {
-        const p = ribbon.geometry.attributes.position
-        const a = new THREE.Vector2(),b = new THREE.Vector2(),c = new THREE.Vector2()
-        for (let row = 2; row < 47; row++) {
-          const index = row * 13 + 6
-          a.set(p.getY(index-13),p.getZ(index-13))
-          b.set(p.getY(index),p.getZ(index))
-          c.set(p.getY(index+13),p.getZ(index+13))
-          const previous = b.clone().sub(a).normalize(),next = c.sub(b).normalize()
-          assert.ok(previous.dot(next) > 0.995,'band and lamp tangents stay smooth along the shared arc')
-        }
-      }
-      for (const name of ['d-cab-windscreen','d-cab-side-window',lamps[0].name,'d-cab-accent-band']) {
-        for (const panel of cab.children.filter(o=>o.name===name)) {
-          const p=panel.geometry.attributes.position,n=panel.geometry.attributes.normal
-          const index=name==='d-cab-windscreen'?16*37+18:24*13+6
-          const origin=cab.localToWorld(new THREE.Vector3().fromBufferAttribute(p,index))
-          const direction=new THREE.Vector3().fromBufferAttribute(n,index).negate().transformDirection(cab.matrixWorld)
-          const hit=new THREE.Raycaster(origin,direction).intersectObject(shell)[0]
-          assert.ok(hit && hit.distance<0.025,`${name} sits against the rendered skin rather than floating (${hit?.distance})`)
-        }
-      }
+      assert.ok(cab.getObjectByName('d-cab-coupler-cover-seam'))
+      assert.ok(cab.getObjectByName('d-cab-coupler-cover-split'))
+      assert.ok(cab.getObjectByName('d-cab-roof-hatch-seam'))
       for (const z of [0.55,2.9,3.21]) {
         const edges=[]
         for (const offset of [-0.001,0.001]) {
@@ -458,14 +366,22 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       assert.ok(Math.abs(Math.max(...back.map(v => v[1])) - 3.25) < 1e-5)
       const trim = cab.getObjectByName('d-cab-gold-trim').geometry.attributes.position
       assert.ok(Math.min(...Array.from({length:129},(_,i)=>trim.getZ(48*129+i))) + 0.45 < trim.getZ(48*129+64), 'trim curves from the lower nose back over the crown')
-      for (const name of ['d-cab-livery','d-cab-gold-trim','d-cab-mask']) {
+      const outlineFor = name => {
         const p = cab.getObjectByName(name).geometry.attributes.position
-        const outline = Array.from({length:128},(_,i)=>new THREE.Vector2(p.getX(48*129+i),p.getY(48*129+i)))
-        const bounds = new THREE.Box2().setFromPoints(outline),centre = bounds.getCenter(new THREE.Vector2())
-        const size = bounds.getSize(new THREE.Vector2())
+        return Array.from({length:129},(_,i)=>new THREE.Vector2(p.getX(48*129+i),p.getY(48*129+i)))
+      }
+      const paintEdge = outlineFor('d-cab-livery')
+      for (const [name, offset] of [['d-cab-gold-trim', .025], ['d-cab-mask', -.33]]) {
+        const outline = outlineFor(name)
+        const size = new THREE.Box2().setFromPoints(outline).getSize(new THREE.Vector2())
         assert.ok(size.x / size.y > 1.4,'surround remains elongated along the original nose')
-        const radii = outline.map(v=>Math.hypot((v.x-centre.x)/(size.x/2),(v.y-centre.y)/(size.y/2)))
-        assert.ok(Math.max(...radii)-Math.min(...radii)<0.002,'surround closes into an ellipse in plan without squared rear corners')
+        assert.ok(outline[0].distanceTo(outline[128]) < 1e-5, 'the offset closes smoothly around the rear')
+        for (let i = 1; i < 128; i++) {
+          const delta = outline[i].clone().sub(paintEdge[i])
+          const chord = paintEdge[i + 1].clone().sub(paintEdge[i - 1]).normalize()
+          assert.ok(Math.abs(delta.length() - Math.abs(offset)) < 1e-5, 'paint offsets keep constant width')
+          assert.ok(Math.abs(delta.dot(chord)) < 1e-5 && delta.cross(chord) * offset > 0, 'paint edges are parallel offsets')
+        }
       }
       assert.equal(cab.getObjectByName('d-cab-rear-livery'),undefined,'no broad rectangular rear colour patch')
       const carShoulder = parts.find(o => o.name === 'd-car-shoulder')
@@ -474,7 +390,7 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       for (const y of [-0.50, 0.50]) assert.ok(back.some(v => Math.abs(v[0] - y) < 1e-5 && Math.abs(v[1] - 3.25) < 1e-5), 'narrow crown and rounded shoulders share the car section')
     }
     assert.ok(cabs[0].getObjectByName('d-headlight'))
-    assert.ok(cabs[1].getObjectByName('d-taillight'))
+    assert.ok(cabs[1].getObjectByName('d-taillight-chevron'))
     const roof=parts.find(o=>o.name==='d-car-roof')
     roof.geometry.computeBoundingBox()
     assert.ok(roof.geometry.boundingBox.max.y-roof.geometry.boundingBox.min.y<1.1,'flat roof strip is narrow between the broad curved shoulders')

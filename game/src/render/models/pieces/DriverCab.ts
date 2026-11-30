@@ -28,7 +28,7 @@ function partitionShape(stock: Stock, low: boolean): THREE.Shape {
 /** Local +x faces the windscreen on either end of the consist. */
 export function buildDriverCab(parent: THREE.Group, mats: ModelMaterials, refit: TrainCabinRefit, stock: Stock,
   nose: number, outward: number, shell: THREE.BufferGeometry, lowShell: THREE.BufferGeometry, apertures: THREE.Vector2[][],
-  bumper?: { contours: THREE.Vector2[][]; back: number }): void {
+  bumper?: { contours: THREE.Vector2[][]; back: number }, quarterWindows?: { contours: THREE.Vector2[][]; above: number }): void {
   const cab = new THREE.Group()
   cab.name = 'driver-cab-interior'
   cab.position.x = nose
@@ -77,6 +77,7 @@ export function buildDriverCab(parent: THREE.Group, mats: ModelMaterials, refit:
   }
 
   cutCabApertures(glazedLining, apertures)
+  if (quarterWindows) cutCabApertures(glazedLining, quarterWindows.contours, 1, quarterWindows.above, 'plan')
   if (bumper) cutCabApertures(glazedLining, bumper.contours, 1, bumper.back)
   for (const geometry of [glazedLining.geometry, glazedLining.userData.lowDetailGeometry as THREE.BufferGeometry]) {
     const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal')

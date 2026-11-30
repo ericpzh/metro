@@ -9,6 +9,8 @@ import { buildCab } from '../src/render/models/pieces/CabModel.ts'
 import { aCabPaintRegions } from '../src/render/models/pieces/ACabFace.ts'
 import { bCabPaintRegions } from '../src/render/models/pieces/BCabFace.ts'
 import { lCabPaintRegions } from '../src/render/models/pieces/LCabFace.ts'
+import { dCabSweepAt } from '../src/render/models/pieces/DTrainCabFace.ts'
+import { buildStreamlinedCab } from '../src/render/models/pieces/StreamlinedCab.ts'
 import { createTrainCabinRefit } from '../src/render/models/pieces/TrainCabinRefit.ts'
 import { buildTrain, createModelMaterials, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
 import { STOCK, STOCK_CLASSES } from '../src/sim/stock.ts'
@@ -57,12 +59,134 @@ test('D Low windshield stays above the coarse crown and solid rubber surround',(
     p.multiplyScalar(1/3)
     const origin=cab.localToWorld(p.clone().add(new THREE.Vector3(3,0,0)))
     const direction=new THREE.Vector3(-1,0,0).transformDirection(cab.matrixWorld)
-    const hit=new THREE.Raycaster(origin,direction).intersectObject(cab)[0]
+    const parts = cab.children.filter(part => !part.name.startsWith('cab-wiper-'))
+    const hit=new THREE.Raycaster(origin,direction).intersectObjects(parts)[0]
     assert.equal(hit?.object?.name,glass.name,`Low windshield sample ${row},${column} is unobstructed`)
    }
   }
  } finally {for(const [mesh,geometry]of originals)mesh.geometry=geometry;disposeObject(root)}
 }))
+
+test('D lamps and accents run parallel to the paint and quarter panes have real openings', () => withKit(mats => {
+  const refit = createTrainCabinRefit()
+  try {
+    for (const head of [false, true]) {
+      const root = new THREE.Group()
+      root.userData.ownedMats = []
+      buildStreamlinedCab(root, mats, STOCK.D, 0, 1, head, mats.trainBlue, undefined, refit)
+      const cab = root.getObjectByName('streamlined-cab')
+      const meshes = cab.children.filter(part => part.isMesh)
+      const named = name => meshes.filter(part => part.name === name)
+      const markers = named('d-cab-upper-marker-light')
+      const projectors = named('d-cab-upper-projector')
+      const chevrons = named(head ? 'd-cab-lamp-chevron' : 'd-taillight-chevron')
+      const projectorPanels = named(head ? 'd-headlight' : 'd-cab-lower-projector-unlit')
+      const glass = named('d-cab-quarter-window-glass')
+      const windowSeals = named('d-cab-quarter-window-seal')
+      const housings = named('d-cab-lamp-housing')
+      const flashes = named('d-cab-accent-band')
+      const inserts = named('d-cab-lamp-insert')
+      const trim = named('d-cab-gold-trim')[0]
+      assert.deepEqual([markers.length, projectors.length, chevrons.length, projectorPanels.length, glass.length], [4, 4, 6, 2, 2])
+      assert.ok(markers.every(part => part.material === (head ? mats.headlight : mats.taillight)))
+      assert.ok(chevrons.every(part => part.material === (head ? mats.trainSeat : mats.taillight)))
+      const originals = new Map(meshes.map(part => [part, part.geometry]))
+      const lining = cab.getObjectByName('driver-cab-lining')
+      const liningHigh = lining.geometry
+      const probe = (mesh, fraction = .5) => {
+        const { index, attributes: { position } } = mesh.geometry
+        const first = Math.floor(index.count / 3 * fraction) * 3
+        const centre = new THREE.Vector3(), point = new THREE.Vector3()
+        for (let i = 0; i < 3; i++) centre.add(point.fromBufferAttribute(position, index.getX(first + i)))
+        return centre.divideScalar(3)
+      }
+      try {
+        for (const low of [false, true]) {
+          for (const part of meshes) part.geometry = (low && part.userData.lowDetailGeometry) || originals.get(part)
+          lining.geometry = low ? lining.userData.lowDetailGeometry : liningHigh
+          root.updateMatrixWorld(true)
+          const frontRay = point => new THREE.Raycaster(new THREE.Vector3(5, point.y, point.z), new THREE.Vector3(-1, 0, 0))
+          const columnCount = low ? 61 : 129
+          const paintPositions = trim.geometry.attributes.position
+          const paintEdge = Array.from({ length: columnCount }, (_, i) =>
+            new THREE.Vector2(paintPositions.getX(i), paintPositions.getY(i)))
+          const distanceToPaint = target => Math.min(...paintEdge.slice(1).map((b, i) => {
+            const a = paintEdge[i], segment = b.clone().sub(a)
+            const t = THREE.MathUtils.clamp(target.clone().sub(a).dot(segment) / segment.lengthSq(), 0, 1)
+            return a.clone().addScaledVector(segment, t).distanceTo(target)
+          }))
+          for (const [index, housing] of housings.entries()) {
+            const flash = flashes[index]
+            const lamp = housing.geometry.attributes.position, accent = flash.geometry.attributes.position
+            const planVertex = (attribute, i) => new THREE.Vector2(attribute.getX(i), attribute.getY(i))
+            for (const rail of [0, 1, 2]) {
+              const from = planVertex(accent, accent.count - 3 + rail)
+              const to = planVertex(lamp, rail)
+              assert.ok(from.distanceTo(to) < 1e-6, 'the whole accent edge meets the lamp housing')
+              const approach = from.sub(planVertex(accent, accent.count - 6 + rail)).normalize()
+              const departure = planVertex(lamp, rail + 3).sub(to).normalize()
+              assert.ok(approach.dot(departure) > .998, 'the gold taper continues through the housing with no kink')
+            }
+            const insert = inserts[index].geometry.attributes.position
+            const projector = projectorPanels[index].geometry.attributes.position
+            const frame = windowSeals[index].geometry.attributes.position
+            const pane = glass[index].geometry.attributes.position
+            const side = Math.sign(lamp.getY(0))
+            const frameVertices = Array.from({ length: frame.count }, (_, i) => planVertex(frame, i))
+            const gaps = [0, 1, 2].map(rail => {
+              const across = rail / 2
+              const target = dCabSweepAt(2.388 - .13 * across, .093 + .160 * across)
+              target.y *= side
+              assert.ok(frameVertices.some(vertex => vertex.distanceTo(target) < 1e-5), 'the frame picks up the lamp end cut')
+              return target.distanceTo(planVertex(lamp, lamp.count - 3 + rail))
+            })
+            assert.ok(gaps.every(gap => gap > .034 && gap < .040), `window and lamp have a narrow, raked joint (${gaps})`)
+            assert.ok(Math.max(...gaps) - Math.min(...gaps) < .003, 'the joint stays consistent across both rails')
+            const rails = [[accent, 2, .253], [lamp, 0, .093, .5], [lamp, 2, .253], [insert, 0, .109, .5], [insert, 2, .237],
+              [projector, 0, .127, .75], [projector, 2, .220], [pane, 0, .108], [pane, 2, .238]]
+            for (const [position, rail, wanted, start = 0] of rails) {
+              const first = Math.ceil((position.count / 3 - 1) * start) * 3 + rail
+              for (let i = first; i < position.count; i += 3) {
+                const distance = distanceToPaint(planVertex(position, i))
+                assert.ok(Math.abs(distance - wanted) < .0035, 'the long edge follows the paint at a fixed normal offset')
+              }
+            }
+            const projectorFoot = distanceToPaint(planVertex(projector, 0))
+            assert.ok(projectorFoot > .168 && projectorFoot < .191, 'the lens follows the narrowing outer rail near the badge')
+          }
+          for (const part of [...markers, ...projectors, ...chevrons, ...projectorPanels]) {
+            const ray = frontRay(probe(part))
+            assert.equal(ray.intersectObjects(meshes)[0]?.object, part, `${part.name} reads on ${low ? 'Low' : 'High'}`)
+            if (chevrons.includes(part) || projectorPanels.includes(part)) {
+              const backing = ray.intersectObjects(housings)[0]
+              assert.ok(backing, 'each light stays within its swept housing')
+            }
+          }
+          for (const pane of glass) {
+            const wall = meshes.filter(part => part !== pane && !glass.includes(part))
+            for (const fraction of [.2, .5, .8]) {
+              const point = probe(pane, fraction)
+              const ray = new THREE.Raycaster(new THREE.Vector3(point.x, point.y, 5), new THREE.Vector3(0, 0, -1))
+              assert.equal(ray.intersectObjects(meshes)[0]?.object, pane, 'quarter glazing faces the exterior')
+              const hit = ray.intersectObjects([...wall, lining])[0]
+              assert.ok(!hit || hit.point.z < point.z - .5, 'quarter glazing has no opaque shell or lining behind it')
+            }
+          }
+        }
+      } finally {
+        for (const [part, geometry] of originals) part.geometry = geometry
+        lining.geometry = liningHigh
+        disposeObject(root)
+      }
+    }
+  } finally {
+    for (const material of Object.values(refit)) {
+      material.map?.dispose()
+      material.dispose()
+    }
+  }
+}))
+
 test('A/B/C/L fronts rake inward at the roof while their square rear seams and couplers stay fixed',()=>withKit(mats=>{
  for(const cls of ['A','B','C','L']) for(const outward of [-1,1]) {
   const root=new THREE.Group();buildCab(root,mats,STOCK[cls],0,outward,true);root.updateMatrixWorld(true)
@@ -436,14 +560,14 @@ for(const city of ['chengdu','chongqing'])test(`D ${city} logos follow the colou
  }finally{disposeObject(root)}
 }))
 
-test('D Beijing lettering follows the curved lamp centre at both cab ends',()=>withKit(mats=>{
+test('D Beijing lettering follows the lamp housing centre at both cab ends',()=>withKit(mats=>{
  const root=buildTrain(mats,{x:0,y:0,z:0,cars:1,stock:'D',doorsOpen:false,colour:'#a4343a',dirSign:1,yaw:0})
  root.updateMatrixWorld(true)
  try {
   const marks=[];root.traverse(m=>{if(m.name==='d-beijing-cab-mark')marks.push(m)})
   assert.equal(marks.length,2)
   for(const mark of marks){
-   const lamps=new THREE.Box3();for(const child of mark.parent.children)if(['d-headlight','d-taillight'].includes(child.name))lamps.union(new THREE.Box3().setFromObject(child,true))
+   const lamps=new THREE.Box3();for(const child of mark.parent.children)if(child.name==='d-cab-lamp-housing')lamps.union(new THREE.Box3().setFromObject(child,true))
    const bounds=new THREE.Box3().setFromObject(mark,true)
    const delta=bounds.getCenter(new THREE.Vector3()).z-lamps.getCenter(new THREE.Vector3()).z
    assert.ok(Math.abs(delta)<.001,`D centre offset ${delta}`)

@@ -217,11 +217,11 @@ budget, pinned by `game/test/train-lod.test.mjs`).
 | C-4 | 35200 | 398260 | 36856 | 411948 |
 | C-6 | 49732 | 538640 | 51388 | 552328 |
 | C-8 | 64264 | 679020 | 65920 | 692708 |
-| D-2 | 27032 | 418820 | 28624 | 431932 |
-| D-3 | 35178 | 566934 | 36770 | 580046 |
-| D-4 | 43612 | 715336 | 45204 | 728448 |
-| D-6 | 60192 | 1011852 | 61784 | 1024964 |
-| D-8 | 76772 | 1308368 | 78364 | 1321480 |
+| D-2 | 33852 | 413700 | 35444 | 426812 |
+| D-3 | 41998 | 561814 | 43590 | 574926 |
+| D-4 | 50432 | 710216 | 52024 | 723328 |
+| D-6 | 67012 | 1006732 | 68604 | 1019844 |
+| D-8 | 83592 | 1303248 | 85184 | 1316360 |
 | L-2 | 17944 | 225872 | 19600 | 239560 |
 | L-3 | 24330 | 286486 | 25986 | 300174 |
 | L-4 | 30716 | 347100 | 32372 | 360788 |
@@ -237,6 +237,6 @@ All 440 baked soft-human variants (`game/src/assets/passenger-approved.json`) sh
 Unity uses native 3-tier Mesh LODs (`LOD0` High, `LOD1` Balanced, `LOD2` Low) targeting `LOD2 × 2 ≤ LOD0` (≥ 50% reduction; zero-triangle geometry, 2-triangle quads, and explicitly retained procedural paths are exceptions).
 
 - **Rigid prefabs**: `StationRigidModelLods` sidecars under `unity/Assets/StationDesigner/Resources/ModelLods/Rigid/`, baked via `Metro / Station Game / Bake All Rigid Model LODs` or `metro bake_rigid_model_lod --prefab <PrefabName>`.
-- **Train formations**: All 50 compacted formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) use baked Low meshes in `Resources/ModelLods/TrainMeshes.asset` (`node tools/unity-assets/export-formations.mjs <dir> --lod-meshes` + `metro bake_train_lods --export-path <dir>`), saving 50.5%–66.3% triangles at `LOD2`.
+- **Train formations**: All 50 compacted formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) use baked Low meshes in `Resources/ModelLods/TrainMeshes.asset` (`node tools/unity-assets/export-formations.mjs <dir> --lod-meshes` + `metro bake_train_lods --export-path <dir>`), saving 50.5%–68.8% triangles at `LOD2`.
 - **Procedural & passengers**: Procedural builders (rails, ticket/info booths) pack 3-tier ranges with `StationMeshLodIndices`; stand-in and local soft-human passenger catalogues carry per-tier meshes.
 - **Inventory refresh**: Run `metro model_lod_inventory` in the live Editor then `node tools/unity-assets/write-model-lod-inventory.mjs --strict` to refresh [unity-model-lod-inventory.md](unity-model-lod-inventory.md).

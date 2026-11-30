@@ -461,7 +461,8 @@ async function exportPart(mats, spec, context, out) {
     // Keep the A/B paint panels on their shared shell at every detail level.
     const shapedCabSkin = ['A', 'B'].includes(spec.stock) &&
       /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint|b-cab-accent-paint)$/.test(mesh.name)
-    if (shapedCabSkin ||
+    const streamlinedCabSkin = spec.stock === 'D' && mesh.parent?.name === 'streamlined-cab'
+    if (shapedCabSkin || streamlinedCabSkin ||
       /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)/.test(mesh.name)) {
       cabDetails.set(mesh, mesh.userData.lowDetailGeometry)
     }
@@ -986,6 +987,7 @@ const summary = {
     'game/src/render/models/pieces/LCabFace.ts',
     'game/src/render/models/pieces/DriverCab.ts',
     'game/src/render/models/pieces/StreamlinedCab.ts',
+    'game/src/render/models/pieces/DTrainCabFace.ts',
     'game/src/render/models/pieces/DTrainShell.ts',
     'game/src/render/models/pieces/DTrainInterior.ts',
     'game/src/render/models/pieces/CarShellProfile.ts',
