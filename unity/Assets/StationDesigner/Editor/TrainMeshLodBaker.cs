@@ -19,6 +19,19 @@ namespace Metro.Editor {
             Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
         internal static ExitCode BakeTrainLods(CommandContext cmd,
             [CliArg("export-path", "Directory containing the formations export manifest and GLBs.")] string exportPath) {
+            int count = BakeTrainLodsFromExport(exportPath);
+            cmd.Log.Info("Baked " + count + " train mesh replacements.");
+            return ExitCode.Success;
+        }
+
+        [MenuItem("Metro/Station Game/Bake Train LODs")]
+        public static void BakeDefaultTrainLods() {
+            string exportPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "train-lod-catalogue"));
+            int count = BakeTrainLodsFromExport(exportPath);
+            Debug.Log("Baked " + count + " train mesh replacements.");
+        }
+
+        public static int BakeTrainLodsFromExport(string exportPath) {
             var manifest = JObject.Parse(File.ReadAllText(Path.Combine(exportPath, "manifest.json")));
             var stage = "Assets/TrainLodBake-" + Guid.NewGuid().ToString("N");
             var entries = new Dictionary<Mesh, Mesh>();
@@ -62,8 +75,7 @@ namespace Metro.Editor {
                 foreach (var mesh in old) Object.DestroyImmediate(mesh, true);
                 EditorUtility.SetDirty(asset);
                 AssetDatabase.SaveAssets();
-                cmd.Log.Info("Baked " + entries.Count + " train mesh replacements.");
-                return ExitCode.Success;
+                return entries.Count;
             } finally {
                 AssetDatabase.DeleteAsset(stage);
             }

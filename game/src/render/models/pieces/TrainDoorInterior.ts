@@ -181,20 +181,83 @@ function decal(parent: THREE.Object3D, material: THREE.Material, tile: DoorTile,
   return mesh
 }
 
-function roundedPlate(width: number, height: number, radius: number): THREE.Shape {
+export function roundedPlate(width: number, height: number, radius: number, centerZ = 0): THREE.Shape {
   const x = width / 2, z = height / 2
   const shape = new THREE.Shape()
-  shape.moveTo(-x + radius, -z)
-  shape.lineTo(x - radius, -z)
-  shape.quadraticCurveTo(x, -z, x, -z + radius)
-  shape.lineTo(x, z - radius)
-  shape.quadraticCurveTo(x, z, x - radius, z)
-  shape.lineTo(-x + radius, z)
-  shape.quadraticCurveTo(-x, z, -x, z - radius)
-  shape.lineTo(-x, -z + radius)
-  shape.quadraticCurveTo(-x, -z, -x + radius, -z)
+  shape.moveTo(-x + radius, centerZ - z)
+  shape.lineTo(x - radius, centerZ - z)
+  shape.quadraticCurveTo(x, centerZ - z, x, centerZ - z + radius)
+  shape.lineTo(x, centerZ + z - radius)
+  shape.quadraticCurveTo(x, centerZ + z, x - radius, centerZ + z)
+  shape.lineTo(-x + radius, centerZ + z)
+  shape.quadraticCurveTo(-x, centerZ + z, -x, centerZ + z - radius)
+  shape.lineTo(-x, centerZ - z + radius)
+  shape.quadraticCurveTo(-x, centerZ - z, -x + radius, centerZ - z)
   shape.closePath()
   return shape
+}
+
+/** Two opposite-facing rounded plates at ±halfDepth for lightweight Low door frames and gaskets. */
+export function doubleSidedShape(shape: THREE.Shape, halfDepth: number, curveSegments: number): THREE.BufferGeometry {
+  const base = new THREE.ShapeGeometry(shape, curveSegments)
+  base.rotateX(Math.PI / 2)
+  const p = base.getAttribute('position'), index = base.index
+  const count = index?.count ?? p.count
+  const positions: number[] = [], normals: number[] = []
+  for (const [y, ny, flip] of [[-halfDepth, -1, false], [halfDepth, 1, true]] as const) {
+    for (let i = 0; i < count; i += 3) {
+      const tri = flip ? [i, i + 2, i + 1] : [i, i + 1, i + 2]
+      for (const k of tri) {
+        const slot = index?.getX(k) ?? k
+        positions.push(p.getX(slot), p.getY(slot) + y, p.getZ(slot))
+        normals.push(0, ny, 0)
+      }
+    }
+  }
+  base.dispose()
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  return geometry
+}
+
+/** Split the door leaf above the curved lower skirt so skirt bending only slices the plain lower strip. */
+export function roundedDoorLeafGeometry(width: number, height: number, windowWidth: number,
+  skirtZ: number, low: boolean): THREE.BufferGeometry {
+  const rect = (bottom: number, top: number) => new THREE.Shape([
+    new THREE.Vector2(-width / 2, bottom), new THREE.Vector2(width / 2, bottom),
+    new THREE.Vector2(width / 2, top), new THREE.Vector2(-width / 2, top),
+  ])
+  const upper = rect(skirtZ, height / 2)
+  upper.holes.push(roundedPlate(windowWidth, .86, .075, .28))
+  const lower = rect(-height / 2, skirtZ)
+  const build = (shape: THREE.Shape) => {
+    if (low) return doubleSidedShape(shape, .025, 3)
+    const g = new THREE.ExtrudeGeometry(shape, { depth: .05, bevelEnabled: false, curveSegments: 6 })
+    g.rotateX(Math.PI / 2)
+    g.translate(0, .025, 0)
+    return g
+  }
+  const parts = [build(upper), build(lower)]
+  const positions: number[] = [], normals: number[] = []
+  for (const part of parts) {
+    const p = part.getAttribute('position'), n = part.getAttribute('normal'), idx = part.index
+    const count = idx?.count ?? p.count
+    for (let i = 0; i < count; i += 3) {
+      const slots = [idx?.getX(i) ?? i, idx?.getX(i + 1) ?? i + 1, idx?.getX(i + 2) ?? i + 2]
+      // Omit the hidden internal cap along the split seam between upper and lower halves.
+      if (!low && slots.every(s => Math.abs(p.getZ(s) - skirtZ) < 1e-5 && Math.abs(n.getZ(s)) > .99)) continue
+      for (const s of slots) {
+        positions.push(p.getX(s), p.getY(s), p.getZ(s))
+        normals.push(n.getX(s), n.getY(s), n.getZ(s))
+      }
+    }
+    part.dispose()
+  }
+  const merged = new THREE.BufferGeometry()
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  return merged
 }
 
 function plate(parent: THREE.Object3D, material: THREE.Material, shape: THREE.Shape, side: number,
@@ -212,16 +275,17 @@ function plate(parent: THREE.Object3D, material: THREE.Material, shape: THREE.Sh
 
 export function buildCabinDoorLeaf(door: THREE.Mesh, mats: ModelMaterials, refit: TrainCabinRefit,
   side: number, leaf: number, width: number, height: number, windowWidth: number): void {
-  // An inner liner rounds the aperture while retaining the exterior pane and its original shell cut.
-  const reveal = new THREE.Shape([new THREE.Vector2(-windowWidth / 2 - .012, -.442),
-    new THREE.Vector2(windowWidth / 2 + .012, -.442), new THREE.Vector2(windowWidth / 2 + .012, .442),
-    new THREE.Vector2(-windowWidth / 2 - .012, .442)])
-  const outsideGasket = roundedPlate(windowWidth + .008, .868, .075)
-  reveal.holes.push(outsideGasket)
-  plate(door, mats.trainBody, reveal, side, 0, -side * .026, .28, 'cabin-door-window-reveal')
-  const gasket = roundedPlate(windowWidth + .011, .871, .077)
-  gasket.holes.push(roundedPlate(windowWidth - .032, .828, .055))
-  plate(door, mats.rubber, gasket, side, 0, -side * .028, .28, 'cabin-door-window-gasket')
+  // Continuous 3D rounded rubber surround wraps both faces and lines the 50 mm aperture thickness.
+  const gasket = roundedPlate(windowWidth + .020, .880, .082)
+  gasket.holes.push(roundedPlate(windowWidth - .032, .828, .056))
+  const gasketGeometry = new THREE.ExtrudeGeometry(gasket, { depth: .056, bevelEnabled: false, curveSegments: 6 })
+  gasketGeometry.rotateX(Math.PI / 2)
+  gasketGeometry.translate(0, .028, 0)
+  const gasketMesh = new THREE.Mesh(gasketGeometry, mats.rubber)
+  gasketMesh.name = 'cabin-door-window-gasket'
+  gasketMesh.position.set(0, 0, .28)
+  setModelDetail(gasketMesh, doubleSidedShape(gasket, .028, 3))
+  door.add(gasketMesh)
 
   const meetingEdge = -leaf * (width / 2 - .009)
   slab(door, mats.rubber, meetingEdge, -side * .026, 0, .018, .006, height - .018).name = 'cabin-door-meeting-seal'

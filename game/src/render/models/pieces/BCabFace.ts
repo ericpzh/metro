@@ -19,9 +19,12 @@ export function bCabPaintRegions(width: number): THREE.Vector2[][] {
     [[0, 1.295], [.19, 1.295], [.218, 1.324], [.257, 1.428], [.30, 1.55], [.34, 1.69],
       [.38, 1.86], [.416, 2.09], [.449, 2.49], [.469, 2.97]],
     [[0, 3.40], [.35, 3.39], [.41, 3.33], [.449, 3.24], [.469, 3.14]])
-  const crown: Profile = [[0, 3.40], [.38, 3.40], [.43, 3.34], [.469, 3.14], [.493, 2.78]]
+  // Extend past the rounded nose half-width so `frontFacingOnly` clips the
+  // livery cheek and accent band cleanly along the cab's continuous front
+  // tangent seam without hooking inward below the upper shoulder corner.
+  const crown: Profile = [[0, 3.40], [.505, 3.40]]
   const accentBottom: Profile = [[0, 1.194], [.15, 1.194], [.21, 1.202], [.27, 1.220],
-    [.33, 1.251], [.39, 1.295], [.45, 1.350], [.493, 1.400]]
+    [.33, 1.251], [.39, 1.295], [.45, 1.350], [.505, 1.414]]
   const liveryBottom: Profile = accentBottom.map(([y, z]) => [y, z + .054])
   return [graphite, region(liveryBottom, crown), region(accentBottom, crown)]
 }

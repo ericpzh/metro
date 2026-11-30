@@ -17,7 +17,7 @@ import { buildDCabinEnd } from './DTrainInterior.ts'
 import { CAR_GAP, buildConsistGangways } from './TrainGangway.ts'
 import { buildTrainInterior, buildTrainCeiling } from './TrainInterior.ts'
 import { buildCabinDisplays, buildCabinGangway, buildCabinGangwayFrame, createTrainCabinRefit, cutCabinGangway } from './TrainCabinRefit.ts'
-import { buildCabinDoorJamb, buildCabinDoorLeaf } from './TrainDoorInterior.ts'
+import { buildCabinDoorJamb, buildCabinDoorLeaf, roundedDoorLeafGeometry, roundedPlate } from './TrainDoorInterior.ts'
 import { syncTrainDoorBatches } from '../../trainBatches.ts'
 import { buildBWindowBay } from './BTrainWindows.ts'
 import { buildLWindowBay } from './LTrainWindows.ts'
@@ -322,29 +322,49 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
           // itself records). Steel is for the fittings: the grab poles below.
           // A real aperture: a glass box against an uncut painted slab shares
           // its back face and flickers. The frame surrounds the pane (§1.13).
-          const frame = new THREE.Shape()
-          frame.moveTo(-lw / 2, -doorH / 2)
-          frame.lineTo(lw / 2, -doorH / 2)
-          frame.lineTo(lw / 2, doorH / 2)
-          frame.lineTo(-lw / 2, doorH / 2)
-          frame.closePath()
-          const window = new THREE.Path()
           const windowHalfW = (lw - 0.18) / 2
-          window.moveTo(-windowHalfW, 0.28 - 0.43)
-          window.lineTo(-windowHalfW, 0.28 + 0.43)
-          window.lineTo(windowHalfW, 0.28 + 0.43)
-          window.lineTo(windowHalfW, 0.28 - 0.43)
-          window.closePath()
-          frame.holes.push(window)
-          const geometry = new THREE.ExtrudeGeometry(frame, { depth: 0.05, bevelEnabled: false })
-          geometry.rotateX(Math.PI / 2)
-          geometry.translate(0, 0.025, 0)
-          const m = new THREE.Mesh(geometry, mats.trainBody)
-          m.userData.trainDoorFrame={outer:[-lw/2,lw/2,-doorH/2,doorH/2],hole:[-windowHalfW,windowHalfW,.28-.43,.28+.43],front:.025,back:-.025}
+          let m: THREE.Mesh
+          if (refit) {
+            const skirtZ = 0.92 - doorZMid
+            m = new THREE.Mesh(roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, false), mats.trainBody)
+            setModelDetail(m, roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, true))
+          } else {
+            const frame = new THREE.Shape()
+            frame.moveTo(-lw / 2, -doorH / 2)
+            frame.lineTo(lw / 2, -doorH / 2)
+            frame.lineTo(lw / 2, doorH / 2)
+            frame.lineTo(-lw / 2, doorH / 2)
+            frame.closePath()
+            const window = new THREE.Path()
+            window.moveTo(-windowHalfW, 0.28 - 0.43)
+            window.lineTo(-windowHalfW, 0.28 + 0.43)
+            window.lineTo(windowHalfW, 0.28 + 0.43)
+            window.lineTo(windowHalfW, 0.28 - 0.43)
+            window.closePath()
+            frame.holes.push(window)
+            const geometry = new THREE.ExtrudeGeometry(frame, { depth: 0.05, bevelEnabled: false })
+            geometry.rotateX(Math.PI / 2)
+            geometry.translate(0, 0.025, 0)
+            m = new THREE.Mesh(geometry, mats.trainBody)
+            m.userData.trainDoorFrame={outer:[-lw/2,lw/2,-doorH/2,doorH/2],hole:[-windowHalfW,windowHalfW,.28-.43,.28+.43],front:.025,back:-.025}
+          }
           m.position.set(dx + (leaf * s.doorWidth) / 4, face - side * 0.025, doorZMid)
           g.add(m)
           // Inset 5 mm from the aperture edges; the pane has no opaque backing.
-          const pane = slab(m, mats.glass, 0, 0, 0.28, lw - 0.19, 0.02, 0.85)
+          let pane: THREE.Mesh
+          if (refit) {
+            const paneShape = roundedPlate(lw - 0.19, 0.85, 0.070)
+            const paneGeometry = new THREE.ShapeGeometry(paneShape, 6)
+            paneGeometry.rotateX(Math.PI / 2)
+            const paneLow = new THREE.ShapeGeometry(paneShape, 2)
+            paneLow.rotateX(Math.PI / 2)
+            pane = new THREE.Mesh(paneGeometry, mats.glass)
+            pane.position.set(0, 0, 0.28)
+            setModelDetail(pane, paneLow)
+            m.add(pane)
+          } else {
+            pane = slab(m, mats.glass, 0, 0, 0.28, lw - 0.19, 0.02, 0.85)
+          }
           pane.name = 'train-door-window'
           m.name = 'passenger-curved-door'
           const sealShape = new THREE.Shape()

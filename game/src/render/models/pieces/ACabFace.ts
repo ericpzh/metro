@@ -10,10 +10,13 @@ export function aCabPaintRegions(width: number): THREE.Vector2[][] {
     ...profile.slice(1).reverse().map(([y, z]) => new THREE.Vector2(-y * width, z)),
     ...profile.map(([y, z]) => new THREE.Vector2(y * width, z)),
   ]
-  const crown = symmetric([[0, 3.4], [.37, 3.4], [.438, 3.30], [.479, 3.07], [.498, 2.65]]).reverse()
+  // Extend past the rounded nose half-width so `frontFacingOnly` clips the
+  // dark mask and belt cleanly along the cab's continuous front tangent seam
+  // without dipping inside the upper shoulder corner.
+  const crown = [new THREE.Vector2(width * .505, 3.4), new THREE.Vector2(-width * .505, 3.4)]
   const belt = symmetric([[0, 1.187], [.17, 1.187], [.225, 1.215], [.287, 1.294],
-    [.37, 1.420], [.439, 1.532], [.498, 1.665]])
-  const visor = belt.map(p => new THREE.Vector2(p.x, p.y + .070 + .065 * (p.x / (width * .498)) ** 2))
+    [.37, 1.420], [.439, 1.532], [.505, 1.681]])
+  const visor = belt.map(p => new THREE.Vector2(p.x, p.y + .070 + .065 * (p.x / (width * .505)) ** 2))
   return [
     [...visor, ...crown], [...belt, ...crown],
     cabPaneOutline(width * .877, .407, 0, .777, .113).getPoints(7).slice(0, -1),

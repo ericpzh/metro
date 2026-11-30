@@ -456,14 +456,16 @@ function centreTopZ(group) {
 async function exportPart(mats, spec, context, out) {
   const { group } = spec
   const cabDetails = new WeakMap()
-  if (EXPORT_LODS && spec.kind === 'cab') group.traverse(mesh => {
+  if (EXPORT_LODS && (spec.kind === 'cab' || spec.kind === 'mid')) group.traverse(mesh => {
     if (!mesh.isMesh || !mesh.userData.lowDetailGeometry) return
     // Keep the A/B paint panels on their shared shell at every detail level.
-    const shapedCabSkin = ['A', 'B'].includes(spec.stock) &&
+    const shapedCabSkin = spec.kind === 'cab' && ['A', 'B'].includes(spec.stock) &&
       /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint|b-cab-accent-paint)$/.test(mesh.name)
-    const streamlinedCabSkin = spec.stock === 'D' && mesh.parent?.name === 'streamlined-cab'
-    if (shapedCabSkin || streamlinedCabSkin ||
-      /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)/.test(mesh.name)) {
+    const streamlinedCabSkin = spec.kind === 'cab' && spec.stock === 'D' && mesh.parent?.name === 'streamlined-cab'
+    const shapedDoor = /Door\d+$/.test(mesh.name) ||
+      /^(cabin-door-window-gasket|cabin-wall-lining|train-door-window|d-passenger-door-seal|d-door-interior-|d-door-window-)/.test(mesh.name)
+    if (shapedCabSkin || streamlinedCabSkin || shapedDoor || (spec.kind === 'cab' &&
+      /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)/.test(mesh.name))) {
       cabDetails.set(mesh, mesh.userData.lowDetailGeometry)
     }
   })

@@ -340,6 +340,19 @@ test('A cab retains its centre evacuation door, three separate openings and a re
             assert.equal(cast(side * 1.10, .744, body), undefined, 'the vents are cut into the apron')
             assert.equal(cast(side * 1.10, .765)?.object.name, 'a-cab-bumper-grille-slat')
             assert.equal(cast(side * 1.10, .744)?.object.name, 'a-cab-bumper-grille-back')
+            for (const z of [1.85, 2.35, 2.65, 2.75, 2.82, 2.88, 2.95, 3.05]) {
+              const edgeY = carShellAt(STOCK.A.width, z, low).y - .003
+              assert.equal(cast(side * edgeY, z, body)?.object.name, 'cab-face-paint',
+                `Type A front face stays continuous along the outer shoulder at z=${z} (${low ? 'Low' : 'High'})`)
+              const seam = -.42 - .18 * (z - .9)
+              const sideHit = dx => new THREE.Raycaster(
+                new THREE.Vector3(outward * (seam + dx), side * 4, z), new THREE.Vector3(0, -side, 0)
+              ).intersectObjects(body, true)[0]?.object.name
+              assert.equal(sideHit(.015), 'cab-face-paint',
+                `Type A dark front reaches the raked tangent seam at z=${z} (${low ? 'Low' : 'High'})`)
+              assert.equal(sideHit(-.015), 'cab-shell',
+                `Type A dark front stops at the raked tangent seam without bleeding onto the car side at z=${z}`)
+            }
           }
           assert.equal(cast(.84, .56, body), undefined, 'the coupler opening flares toward the floor')
           assert.ok(cast(.84, .81, body), 'the upper skirt hugs the sides of the drawgear')
@@ -398,12 +411,30 @@ test('B cab has a tapered windshield, five brow markers and swept lamp clusters 
             const size = new THREE.Box3().setFromObject(projector).getSize(new THREE.Vector3())
             assert.ok(Math.abs(size.y - size.z) < 1e-5 && size.y > .10 && size.y < .11)
           }
+          const body = cab.children.filter(part => /^(cab-shell|cab-(face|livery)-paint|b-cab-accent-paint)$/.test(part.name))
           for (const side of [-1, 1]) {
             assert.ok(ray(side * 1.22, 1.52, housings), 'the housing rises at the outer shoulder')
             assert.equal(ray(side * .67, 1.52, housings), undefined, 'the inner tip stays low')
             assert.equal(ray(side * 1.22, 1.62)?.name, 'cab-livery-paint', 'the line colour flares above the outer lamp')
             assert.equal(ray(side * 1.22, 1.36)?.name, 'b-cab-accent-paint', 'the accent follows the lower edge of the housing')
             assert.equal(ray(side * 1.22, 1.29)?.name, 'cab-shell', 'the lower bumper clears the lamps')
+            const shoulderBands = [
+              ...[1.55, 2.00, 2.45, 2.65, 2.75, 2.82, 2.88, ...(low ? [] : [2.94])].map(z => [z, 'cab-livery-paint']),
+              [3.05, 'cab-face-paint'],
+            ]
+            for (const [z, expected] of shoulderBands) {
+              const edgeY = carShellAt(STOCK.B.width, z, low).y - .003
+              assert.equal(ray(side * edgeY, z, body)?.name, expected,
+                `Type B front face stays continuous along the outer shoulder at z=${z} (${low ? 'Low' : 'High'})`)
+              const seam = -.42 - .18 * (z - .9)
+              const sideHit = dx => new THREE.Raycaster(
+                new THREE.Vector3(outward * (seam + dx), side * 4, z), new THREE.Vector3(0, -side, 0)
+              ).intersectObjects(body, true)[0]?.object.name
+              assert.equal(sideHit(.015), expected,
+                `Type B front paint reaches the raked tangent seam at z=${z} (${low ? 'Low' : 'High'})`)
+              assert.equal(sideHit(-.015), 'cab-shell',
+                `Type B front paint stops at the raked tangent seam without bleeding onto the car side at z=${z}`)
+            }
           }
           assertLightsCentred(housings, projectors, tailLights, ray)
           assert.equal(ray(.24, 1.38)?.name, 'cab-face-paint', 'graphite carries through to the centre')

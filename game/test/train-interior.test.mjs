@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { buildTrain, createModelMaterials, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
-import { STOCK, STOCK_CLASSES, DOOR_HEAD_Z, CABIN_CEILING_Z, CABIN_FLOOR_Z, doorCentres } from '../src/sim/stock.ts'
+import { STOCK, STOCK_CLASSES, DOOR_HEAD_Z, CABIN_CEILING_Z, CABIN_FLOOR_Z, doorCentres, doorWidthAt } from '../src/sim/stock.ts'
 import { carRoofSection, openRoofUnderside, carShellAt } from '../src/render/models/pieces/CarShellProfile.ts'
 import { dHalfWidth } from '../src/render/models/pieces/DTrainShell.ts'
 import { CAR_GAP } from '../src/render/models/pieces/TrainGangway.ts'
@@ -225,14 +225,27 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
             if (node.isMesh && low) node.geometry = modelDetailGeometry(node) ?? node.geometry
           })
           train.updateMatrixWorld(true)
+          const windowHalfW = (STOCK[stock].doorWidth / 2 - .18) / 2
           for (const leaf of train.userData.doors) {
             const gasket = leaf.getObjectByName('cabin-door-window-gasket')
+            const pane = leaf.getObjectByName('train-door-window')
             const centre = gasket.getWorldPosition(new THREE.Vector3())
-            const inward = new THREE.Vector3(0, leaf.userData.side, 0)
+            const side = leaf.userData.side
+            const inward = new THREE.Vector3(0, side, 0)
+            const outward = new THREE.Vector3(0, -side, 0)
             const ray = new THREE.Raycaster(new THREE.Vector3(centre.x, 0, centre.z), inward)
             assert.equal(ray.intersectObject(gasket).length, 0, `${stock}: gasket leaves glazing clear`)
+            const throughCenter = ray.intersectObject(leaf)
+            assert.ok(throughCenter.length > 0 && throughCenter.every(hit => hit.object === pane), `${stock}: door window is unbacked`)
             ray.ray.origin.z += .423
             assert.ok(ray.intersectObject(gasket).length > 0, `${stock}: cabin-side gasket survives detail selection`)
+            // Both exterior and interior faces have a rounded black rubber surround at the window corners.
+            const cornerX = centre.x + windowHalfW - .016
+            const cornerZ = centre.z + .414 - .016
+            const fromInside = new THREE.Raycaster(new THREE.Vector3(cornerX, 0, cornerZ), inward).intersectObject(leaf)[0]
+            const fromOutside = new THREE.Raycaster(new THREE.Vector3(cornerX, side * 4, cornerZ), outward).intersectObject(leaf)[0]
+            assert.equal(fromInside?.object, gasket, `${stock}: interior door window corner is rounded rubber (Low=${low})`)
+            assert.equal(fromOutside?.object, gasket, `${stock}: exterior door window corner is rounded rubber (Low=${low})`)
           }
           const roof = train.children.filter(node => node.name === 'car-roof' || node.name === 'car-roof-well-end')
           for (const y of [-.9, 0, .9]) {
@@ -322,10 +335,49 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
       }
       for (const leaf of parts) {
         const pane = leaf.getObjectByName('train-door-window')
+        const innerGasket = leaf.getObjectByName('cabin-door-window-gasket')
+        const outerGasket = leaf.getObjectByName('d-door-window-exterior-gasket')
         const x = pane.getWorldPosition(new THREE.Vector3()).x
-        const through = new THREE.Raycaster(new THREE.Vector3(x, 0, 1.77), new THREE.Vector3(0, leaf.userData.side, 0))
+        const side = leaf.userData.side
+        const through = new THREE.Raycaster(new THREE.Vector3(x, 0, 1.77), new THREE.Vector3(0, side, 0))
         const hits = through.intersectObject(leaf)
         assert.ok(hits.length > 0 && hits.every(hit => hit.object === pane), 'glazing has a real visible aperture at each detail level')
+        // Smooth circular top and bottom caps (not hexagonal chords) on both glazing and gaskets.
+        for (const z of [2.4016, 1.2884]) {
+          for (const sign of [-1, 1]) {
+            const innerGlass = new THREE.Raycaster(new THREE.Vector3(x + sign * .065, 0, z), new THREE.Vector3(0, side, 0)).intersectObject(leaf)
+            assert.ok(innerGlass.length > 0 && innerGlass.every(hit => hit.object === pane),
+              `D door window stays smoothly rounded at z=${z} (Low=${low})`)
+            const hitIn = new THREE.Raycaster(new THREE.Vector3(x + sign * .102, 0, z), new THREE.Vector3(0, side, 0)).intersectObject(leaf)[0]
+            const hitOut = new THREE.Raycaster(new THREE.Vector3(x + sign * .102, side * 4, z), new THREE.Vector3(0, -side, 0)).intersectObject(leaf)[0]
+            assert.equal(hitIn?.object, innerGasket, `D interior window gasket stays concentric and rounded at z=${z} (Low=${low})`)
+            assert.equal(hitOut?.object, outerGasket, `D exterior window gasket stays concentric and rounded at z=${z} (Low=${low})`)
+          }
+        }
+      }
+      // Every closed D doorway is sealed from inside with no sky gaps at the header, corners, or jambs.
+      for (const dx of doorCentres(pose)) {
+        const w = doorWidthAt(pose, dx)
+        for (const side of [-1, 1]) {
+          const probes = [
+            [dx, DOOR_HEAD_Z - .006],
+            [dx - w / 2 + .018, DOOR_HEAD_Z - .04], [dx + w / 2 - .018, DOOR_HEAD_Z - .04],
+            [dx - w / 2 + .008, 1.70], [dx + w / 2 - .008, 1.70],
+            [dx - w / 2 + .018, CABIN_FLOOR_Z + .02], [dx + w / 2 - .018, CABIN_FLOOR_Z + .02],
+          ]
+          for (const [px, pz] of probes) {
+            const hit = new THREE.Raycaster(new THREE.Vector3(px, 0, pz), new THREE.Vector3(0, side, 0)).intersectObject(train)[0]
+            assert.ok(hit && !hit.object.material.transparent,
+              `D closed doorway is opaque at (${px.toFixed(2)}, ${pz.toFixed(2)}), side=${side}, Low=${low}`)
+          }
+          for (const jamb of [-1, 1]) {
+            const eye = new THREE.Vector3(dx - jamb * 1.4, 0, 1.85)
+            const target = new THREE.Vector3(dx + jamb * (w / 2 - .002), side * (dHalfWidth(1.9) - .035), 1.9)
+            const oblique = new THREE.Raycaster(eye, target.sub(eye).normalize()).intersectObject(train)[0]
+            assert.ok(oblique && !oblique.object.material.transparent,
+              `D doorway jamb pocket seals oblique aisle views (jamb=${jamb}, side=${side}, Low=${low})`)
+          }
+        }
       }
     }
   } finally {

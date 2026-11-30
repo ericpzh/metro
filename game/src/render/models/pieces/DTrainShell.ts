@@ -98,19 +98,35 @@ function doorEdges(outline: DoorOutline, z: number): [number, number] {
   return [outline.half === 1 ? centre : centre - extent, outline.half === -1 ? centre : centre + extent]
 }
 
-/** Sweep strips around a real curved aperture. Explicit corner heights keep the rim at Low. */
+function doorArcLevels(bottom: number, top: number, profiles: DoorOutline[], low: boolean): number[] {
+  const count = low ? 2 : 6
+  const raw: number[] = Array.from({ length: count + 1 }, (_, i) => THREE.MathUtils.lerp(bottom, top, i / count))
+  for (const bend of [1.05, 2.30]) if (bend > bottom + 1e-5 && bend < top - 1e-5) raw.push(bend)
+  const arcSteps = low ? 4 : 10
+  for (const profile of profiles) {
+    if (profile.radius <= 0) continue
+    for (let k = 0; k <= arcSteps; k++) {
+      const sin = Math.sin(k / arcSteps * Math.PI / 2)
+      for (const at of [profile.low + profile.radius * (1 - sin), profile.high - profile.radius * (1 - sin)]) {
+        if (at > bottom + 1e-5 && at < top - 1e-5) raw.push(at)
+      }
+    }
+  }
+  raw.sort((a, b) => a - b)
+  const levels: number[] = []
+  for (const z of raw) if (!levels.length || z - levels[levels.length - 1] > 1e-5) levels.push(z)
+  if (levels[levels.length - 1] < top - 1e-6) levels.push(top)
+  else levels[levels.length - 1] = top
+  return levels
+}
+
+/** Sweep strips around a real curved aperture. Angular cap sampling keeps windows round at both LODs. */
 function dDoorFrame(outline: DoorOutline, aperture: DoorOutline, side: number, lift: number, inward: boolean, low: boolean): THREE.BufferGeometry {
   const positions: number[] = [], indices: number[] = [], uv: number[] = []
   const add = (bottom: number, top: number, segment: 'full' | 'left' | 'right') => {
-    const count = low ? 3 : 12
-    const levels = new Set(Array.from({ length: count + 1 }, (_, i) => THREE.MathUtils.lerp(bottom, top, i / count)))
-    for (const profile of [outline, aperture]) {
-      for (const at of [profile.low + profile.radius, profile.high - profile.radius]) {
-        if (at > bottom && at < top) levels.add(at)
-      }
-    }
+    const levels = doorArcLevels(bottom, top, [outline, aperture], low)
     const first = positions.length / 3
-    for (const [row, z] of [...levels].sort((a, b) => a - b).entries()) {
+    for (const [row, z] of levels.entries()) {
       let [left, right] = doorEdges(outline, z)
       if (segment === 'left') right = doorEdges(aperture, z)[0]
       if (segment === 'right') left = doorEdges(aperture, z)[1]
@@ -130,6 +146,57 @@ function dDoorFrame(outline: DoorOutline, aperture: DoorOutline, side: number, l
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Smooth rounded capsule pane following the curved D flank without hexagonal end chords. */
+function dDoorPane(outline: DoorOutline, side: number, lift: number, low: boolean): THREE.BufferGeometry {
+  const levels = doorArcLevels(outline.low, outline.high, [outline], low)
+  const positions: number[] = [], indices: number[] = [], uv: number[] = []
+  for (const [row, z] of levels.entries()) {
+    const [left, right] = doorEdges(outline, z)
+    for (const x of [left, right]) {
+      positions.push(x, side * (dHalfWidth(z) + lift), z)
+      uv.push((x - (outline.centre ?? 0)) / outline.width + .5, (z - outline.low) / (outline.high - outline.low))
+    }
+    if (row === 0) continue
+    const a = (row - 1) * 2
+    indices.push(...(side > 0 ? [a, a + 2, a + 1, a + 1, a + 2, a + 3] : [a, a + 1, a + 2, a + 1, a + 3, a + 2]))
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Continuous inner rubber channel lining the rounded D window thickness between exterior and interior gaskets. */
+function dDoorWindowEdge(aperture: DoorOutline, side: number, outerLift: number, innerLift: number, low: boolean): THREE.BufferGeometry {
+  const levels = doorArcLevels(aperture.low, aperture.high, [aperture], low)
+  const ring: Array<[number, number]> = []
+  for (let i = 0; i < levels.length; i++) {
+    const [, right] = doorEdges(aperture, levels[i])
+    ring.push([right, levels[i]])
+  }
+  for (let i = levels.length - 2; i >= 1; i--) {
+    const [left] = doorEdges(aperture, levels[i])
+    ring.push([left, levels[i]])
+  }
+  const positions: number[] = [], indices: number[] = []
+  for (const [x, z] of ring) {
+    const base = dHalfWidth(z)
+    positions.push(x, side * (base + outerLift), z, x, side * (base + innerLift), z)
+  }
+  for (let i = 0; i < ring.length; i++) {
+    const next = (i + 1) % ring.length
+    const o0 = i * 2, i0 = o0 + 1, o1 = next * 2, i1 = o1 + 1
+    indices.push(...(side > 0 ? [o0, i0, o1, o1, i0, i1] : [o0, o1, i0, o1, i1, i0]))
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   return geometry
@@ -166,13 +233,67 @@ export function buildDDoor(g: THREE.Group, mats: ModelMaterials, x: number, side
     setModelDetail(infill, dSurface(infillPoint, 1, 6, side * jamb < 0))
     g.add(infill)
   }
+  if (refit) {
+    // Stationary cabin doorway surround: inward corner infills, curved jamb reveals,
+    // and top/bottom soffits seal the 54 mm wall recess around the curved plug leaves.
+    for (const top of [false, true]) for (const jamb of [-1, 1]) {
+      const radius = 0.14
+      const cornerPoint = (u: number, v: number) => {
+        const angle = v * Math.PI / 2
+        const depth = radius * Math.sin(angle)
+        const inset = radius * (1 - Math.cos(angle))
+        const z = top ? DOOR_HEAD_Z - radius + depth : DOOR_SILL_Z + radius - depth
+        const edge = width / 2 - inset
+        return new THREE.Vector3(x + jamb * THREE.MathUtils.lerp(edge - 0.008, width / 2 + 0.004, u),
+          side * (dHalfWidth(z) - 0.0155), z)
+      }
+      const reverse = top ? side * jamb > 0 : side * jamb < 0
+      const corner = new THREE.Mesh(dSurface(cornerPoint, 1, 10, reverse), refit.lining)
+      corner.name = top ? 'd-door-interior-upper-corner' : 'd-door-interior-lower-corner'
+      setModelDetail(corner, dSurface(cornerPoint, 1, 4, reverse))
+      g.add(corner)
+    }
+    for (const jamb of [-1, 1]) {
+      const jambX = x + jamb * width / 2
+      const jambGeometry = (steps: number) => {
+        const low = CABIN_FLOOR_Z - 0.01, high = DOOR_HEAD_Z + 0.004
+        const levels = [low]
+        for (let i = 1; i < steps; i++) {
+          const z = dSideLevel(i / steps)
+          if (z > low + 1e-6 && z < high - 1e-6) levels.push(z)
+        }
+        levels.push(high)
+        return dSurface((u, v) => {
+          const k = v * (levels.length - 1), idx = Math.min(levels.length - 2, Math.floor(k))
+          const z = THREE.MathUtils.lerp(levels[idx], levels[idx + 1], k - idx)
+          return new THREE.Vector3(jambX, side * (dHalfWidth(z) + THREE.MathUtils.lerp(-0.056, 0.006, u)), z)
+        }, 1, levels.length - 1, side * jamb < 0)
+      }
+      const reveal = new THREE.Mesh(jambGeometry(32), refit.lining)
+      reveal.name = 'd-door-interior-jamb'
+      setModelDetail(reveal, jambGeometry(6))
+      g.add(reveal)
+    }
+    const headBase = dHalfWidth(DOOR_HEAD_Z)
+    const header = new THREE.Mesh(dSurface((u, v) => new THREE.Vector3(
+      THREE.MathUtils.lerp(x - width / 2 - 0.004, x + width / 2 + 0.004, u),
+      side * (headBase + THREE.MathUtils.lerp(-0.022, 0.006, v)), DOOR_HEAD_Z), 1, 1, side < 0), refit.lining)
+    header.name = 'd-door-interior-header'
+    g.add(header)
+    const sillBase = dHalfWidth(CABIN_FLOOR_Z)
+    const sill = new THREE.Mesh(dSurface((u, v) => new THREE.Vector3(
+      THREE.MathUtils.lerp(x - width / 2 - 0.004, x + width / 2 + 0.004, u),
+      side * (sillBase + THREE.MathUtils.lerp(-0.060, 0.004, v)), CABIN_FLOOR_Z - 0.002), 1, 1, side > 0), refit.aisle)
+    sill.name = 'd-door-interior-sill'
+    g.add(sill)
+  }
   for (const half of single ? [0] : [-1, 1]) {
     const centre = half * width / 4
     const slideSign = half || 1, travel = single ? width + .03 : width / 2 + .02, plugTravel = .09
     const paint = { width: width - .04, low: DOOR_SILL_Z + .015, high: DOOR_HEAD_Z - .015, radius: .13, half }
     const rubber = { width, low: DOOR_SILL_Z, high: DOOR_HEAD_Z, radius: .14, half }
     const paneCut = { width: .242, low: 1.253, high: 2.437, radius: .121, centre }
-    const glassRim = { width: .29, low: 1.23, high: 2.46, radius: .14, centre }
+    const glassRim = { width: .288, low: 1.230, high: 2.460, radius: .144, centre }
     const leaf = new THREE.Mesh(refit ? dDoorFrame(paint, paneCut, side, 0, false, false)
       : rounded(width - 0.04, DOOR_SILL_Z + 0.015, DOOR_HEAD_Z - DOOR_SILL_Z - 0.03, 0.13, 0, half), mats.trainBody)
     leaf.name = single ? 'd-passenger-single-door' : 'd-passenger-double-door'
@@ -199,6 +320,7 @@ export function buildDDoor(g: THREE.Group, mats: ModelMaterials, x: number, side
       leaf.add(motion)
       for (const [name, material, outline, lift, inward] of [
         ['d-door-window-exterior-gasket', mats.rubber, glassRim, .013, false],
+        ['d-door-interior-seal', mats.rubber, rubber, -.014, true],
         ['d-door-interior-panel', refit.lining, paint, -.017, true],
         ['cabin-door-window-gasket', mats.rubber, glassRim, -.022, true],
       ] as const) {
@@ -207,6 +329,10 @@ export function buildDDoor(g: THREE.Group, mats: ModelMaterials, x: number, side
         setModelDetail(face, dDoorFrame(outline, paneCut, side, lift, inward, true))
         leaf.add(face)
       }
+      const windowEdge = new THREE.Mesh(dDoorWindowEdge(paneCut, side, .013, -.022, false), mats.rubber)
+      windowEdge.name = 'd-door-window-reveal-edge'
+      setModelDetail(windowEdge, dDoorWindowEdge(paneCut, side, .013, -.022, true))
+      leaf.add(windowEdge)
       if (half) {
         const meeting = new THREE.Mesh(dSideGeometry(half < 0 ? -.014 : 0, half > 0 ? .014 : 0,
           DOOR_SILL_Z, DOOR_HEAD_Z, side, -.027), refit.aisle)
@@ -219,9 +345,12 @@ export function buildDDoor(g: THREE.Group, mats: ModelMaterials, x: number, side
       paneSeal.position.x = centre; leaf.add(paneSeal)
       setModelDetail(paneSeal, rounded(0.29, 1.23, 1.23, 0.14, 0.013, 0, 3, 6))
     }
-    const pane = new THREE.Mesh(rounded(0.25, 1.25, 1.19, 0.124, 0.023), refit ? mats.glass : mats.trainGlass)
+    const paneOutline = { width: .244, low: 1.252, high: 2.438, radius: .122 }
+    const pane = new THREE.Mesh(refit ? dDoorPane(paneOutline, side, .023, false)
+      : rounded(0.25, 1.25, 1.19, 0.124, 0.023), refit ? mats.glass : mats.trainGlass)
     pane.position.x = centre; pane.name = 'train-door-window'; leaf.add(pane)
-    setModelDetail(pane, rounded(0.25, 1.25, 1.19, 0.124, 0.023, 0, 3, 6))
+    setModelDetail(pane, refit ? dDoorPane(paneOutline, side, .023, true)
+      : rounded(0.25, 1.25, 1.19, 0.124, 0.023, 0, 3, 6))
     if (single) slab(leaf, mats.darkSteel, -width * 0.32, side * (dHalfWidth(1.2) + 0.035), 1.2, 0.025, 0.025, 0.34).name = 'd-passenger-door-handle'
     registerDoorLeaf(leaf, slideSign, travel, doors, side)
     leaf.userData.closedY = 0
@@ -254,6 +383,11 @@ export function buildDCarShell(g: THREE.Group, mats: ModelMaterials, start: numb
         sidePatch('cabin-wall-lining', lining, a, b, CABIN_FLOOR_Z, 1.85, side, -.054)
         sidePatch('cabin-wall-lining', lining, a, b, 2.35, DOOR_HEAD_Z, side, -.054)
         if (!panes) sidePatch('cabin-wall-lining', lining, a, b, 1.85, 2.35, side, -.054)
+        const headBase = dHalfWidth(DOOR_HEAD_Z)
+        const wallHeader = new THREE.Mesh(dSurface((u, v) => new THREE.Vector3(
+          THREE.MathUtils.lerp(a, b, u), side * (headBase + THREE.MathUtils.lerp(-0.056, -0.018, v)), DOOR_HEAD_Z), 1, 1, side < 0), lining)
+        wallHeader.name = 'cabin-wall-header'
+        g.add(wallHeader)
       }
       if (!panes) sidePatch('d-car-window-pillar', mats.trainDark, a, b, 1.85, 2.35, side)
       for (let i = 0; i < panes; i++) {
