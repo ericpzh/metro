@@ -5,6 +5,9 @@ import type { Stock } from '../../../sim/stock.ts'
 import { setModelDetail } from '../../modelDetail.ts'
 import { trainMarkAtlasUV } from '../../trainMarkAtlas.ts'
 import { dSection, dCrown, dSurface, D_CROWN_HALF } from './DTrainShell.ts'
+import { cutCabApertures } from './CabApertures.ts'
+import { buildDriverCab } from './DriverCab.ts'
+import type { TrainCabinRefit } from './TrainCabinRefit.ts'
 
 const NOSE_Z = 0.78
 
@@ -68,7 +71,8 @@ function frontPoint(y: number, z: number, length: number, lift: number): { point
   return { point: cabSurface(q, distance, length, lift), error: Math.hypot(fitted.y - y, fitted.z - z), distance, q }
 }
 
-export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, stock: Stock, nose: number, outward: number, head: boolean, livery: THREE.Material, chongqing?:THREE.Material): void {
+export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, stock: Stock, nose: number, outward: number, head: boolean,
+  livery: THREE.Material, chongqing?: THREE.Material, refit?: TrainCabinRefit): void {
   const cab = new THREE.Group()
   cab.name = 'streamlined-cab'
   cab.position.x = nose
@@ -179,12 +183,17 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
   const glass = new THREE.MeshStandardMaterial({color:0x527c91, roughness:0.13, metalness:0.08})
   const accent = new THREE.MeshStandardMaterial({color:0xe73541,roughness:0.45,metalness:0})
   ;(root.userData.ownedMats as THREE.Material[]).push(glass,accent)
+  const windshield = (u: number, v: number, extra: number): THREE.Vector2 => {
+    const across = v * 2 - 1
+    const halfWidth = 0.88 * (0.43 + 0.32 * Math.sin(u * Math.PI / 2) - 0.08 * THREE.MathUtils.smoothstep(u, 0.85, 1))
+    return new THREE.Vector2(across * (halfWidth + extra),
+      2.08 - extra + (0.80 + 2 * extra) * u + 0.18 * across ** 2 * (1 - u) ** 3 - 0.08 * across ** 4 * u ** 3)
+  }
   const shield = (name: string, material: THREE.Material, extra: number, lift: number) => {
     let error = 0
     const point = (u: number, v: number, lowLift = 0) => {
-      const across = v * 2 - 1
-      const halfWidth = 0.88 * (0.43 + 0.32 * Math.sin(u * Math.PI / 2) - 0.08 * THREE.MathUtils.smoothstep(u, 0.85, 1))
-      const fitted = frontPoint(across * (halfWidth + extra), 2.08 - extra + (0.80 + 2 * extra) * u + 0.18 * across ** 2 * (1 - u) ** 3 - 0.08 * across ** 4 * u ** 3, length, lift + lowLift)
+      const target = windshield(u, v, extra)
+      const fitted = frontPoint(target.x, target.y, length, lift + lowLift)
       error = Math.max(error, fitted.error)
       return fitted.point
     }
@@ -196,7 +205,7 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
     setModelDetail(part, dSurface((u, v) => point(u, v, extra ? 0.04 : 0.08), 16, 18))
   }
   shield('d-windscreen-seal', mats.rubber, 0.025, 0.012)
-  shield('d-cab-windscreen', glass, 0, 0.014)
+  shield('d-cab-windscreen', refit ? mats.glass : glass, 0, 0.014)
   buildTrainWiper(cab, mats, (y, z, lift) => frontPoint(y, z, length, 0.035 + lift).point,
     -0.12, 1.96, -0.20, 2.36, -0.26, 2.70)
   // One pair of rails runs from the badge to the upper windshield corner.
@@ -329,7 +338,17 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
     const rx=THREE.MathUtils.lerp(colourEdge[0],maskEdge[0],t),ry=THREE.MathUtils.lerp(colourEdge[1],maskEdge[1],t)
     return planPoint(-2.35+rx*Math.cos(angle),ry*Math.sin(angle),.020)
   },4,12,false,2,4)
-  surface('d-cab-bulkhead', mats.trainInterior, (u, v) => {
+  if (refit) {
+    const perimeter: THREE.Vector2[] = []
+    for (let i = 0; i < 12; i++) perimeter.push(windshield(0, i / 12, -.019))
+    for (let i = 0; i < 12; i++) perimeter.push(windshield(i / 12, 1, -.019))
+    for (let i = 0; i < 12; i++) perimeter.push(windshield(1, 1 - i / 12, -.019))
+    for (let i = 0; i < 12; i++) perimeter.push(windshield(1 - i / 12, 0, -.019))
+    for (const part of cab.children as THREE.Mesh[]) {
+      if (['d-cab-shell', 'd-cab-mask', 'd-windscreen-seal'].includes(part.name)) cutCabApertures(part, [perimeter])
+    }
+    buildDriverCab(cab, mats, refit, stock, 0, 1, dSurface(shellPoint, 24, 64, true), dSurface(shellPoint, 16, 32, true), [perimeter])
+  } else surface('d-cab-bulkhead', mats.trainInterior, (u, v) => {
     const edge = dCabPoint(dSection(v), length - 0.05, length)
     return new THREE.Vector3(-length + 0.05, 0, 1.85).lerp(edge, u)
   }, 1, 128, true, 1, 16)

@@ -77,6 +77,7 @@ export interface TrainCabinRefit {
   light: THREE.Material
   route: THREE.Material
   tv: THREE.Material
+  driverDisplay: THREE.Material
   doorDecals: THREE.Material
   expressSeat?: THREE.Material
 }
@@ -99,9 +100,25 @@ export function createTrainCabinRefit(express = false): TrainCabinRefit {
     light: createCabinLight(),
     route: screen('cabinRouteArtwork', 512, 128, paintRoute),
     tv: screen('cabinTvArtwork', 256, 128, paintTv),
+    driverDisplay: screen('driverCabDisplay', 256, 144, paintDriverDisplay),
     doorDecals: createCabinDoorDecals(),
     ...(express ? { expressSeat: new THREE.MeshStandardMaterial({ name: 'dSeatSatin', color: 0xada398,
       emissive: 0x32302c, roughness: .43, metalness: .16, side: THREE.DoubleSide }) } : {}),
+  }
+}
+
+function paintDriverDisplay(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = '#10212b'; ctx.fillRect(0, 0, 256, 144)
+  ctx.fillStyle = '#2d5162'; ctx.fillRect(0, 0, 256, 19)
+  ctx.strokeStyle = '#77919c'; ctx.lineWidth = 3
+  ctx.beginPath(); ctx.arc(71, 84, 37, Math.PI * .77, Math.PI * 2.23); ctx.stroke()
+  ctx.strokeStyle = '#b8e9ec'; ctx.lineWidth = 4
+  ctx.beginPath(); ctx.moveTo(71, 84); ctx.lineTo(92, 62); ctx.stroke()
+  ctx.fillStyle = '#34525f'
+  for (const y of [34, 61, 88, 115]) ctx.fillRect(129, y, 111, 13)
+  for (const [i, width] of [76, 42, 62, 32].entries()) {
+    ctx.fillStyle = i === 2 ? '#e6bf66' : '#78bfaa'
+    ctx.fillRect(129, 34 + i * 27, width, 13)
   }
 }
 

@@ -455,6 +455,15 @@ function centreTopZ(group) {
 /** Finish one part: deterministic materials, wrapper, GLB and manifest. */
 async function exportPart(mats, spec, context, out) {
   const { group } = spec
+  const cabDetails = new WeakMap()
+  if (EXPORT_LODS && spec.kind === 'cab') group.traverse(mesh => {
+    if (!mesh.isMesh || !mesh.userData.lowDetailGeometry) return
+    // Keep the B paint panels on their shared shell at every detail level.
+    const bCabSkin = spec.stock === 'B' && /^(cab-shell|cab-(face|livery)-paint|b-cab-accent-paint)$/.test(mesh.name)
+    if (bCabSkin || /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-/.test(mesh.name)) {
+      cabDetails.set(mesh, mesh.userData.lowDetailGeometry)
+    }
+  })
   const naming = nameMaterials(mats, group, context.livery, context.badge, context.owned)
   assert.ok(naming.triangles > 0, `${spec.id}: no geometry`)
   const bounds = new THREE.Box3().setFromObject(group)
@@ -484,7 +493,7 @@ async function exportPart(mats, spec, context, out) {
   const options = { binary: true }
   if (clips.length) options.animations = clips
   const bytes = new Uint8Array(await new GLTFExporter().parseAsync(root, options))
-  const lodAssets = EXPORT_LODS ? await exportPartLods(root, group, spec.file, out, options) : null
+  const lodAssets = EXPORT_LODS ? await exportPartLods(root, group, spec.file, out, options, cabDetails) : null
   const report = await validator.validateBytes(bytes, { uri: spec.file })
   const reportName = spec.file.replace(/\.glb$/, '.validation.json')
   await writeFile(join(out, reportName), JSON.stringify(report, null, 2) + '\n')
@@ -543,7 +552,7 @@ async function exportPart(mats, spec, context, out) {
   return manifest
 }
 
-async function exportPartLods(root, group, file, out, options) {
+async function exportPartLods(root, group, file, out, options, cabDetails) {
   await MeshoptSimplifier.ready
   const details = []
   const generated = []
@@ -551,7 +560,7 @@ async function exportPartLods(root, group, file, out, options) {
   group.traverse(mesh => {
     if (!mesh.isMesh || mesh.isInstancedMesh) return
     const full = mesh.geometry
-    const authored = modelDetailGeometry(mesh)
+    const authored = cabDetails.get(mesh) ?? modelDetailGeometry(mesh)
     const canSimplify = !Array.isArray(mesh.material) && !mesh.material.transparent &&
       !mesh.material.map && full.groups.length <= 1 && trainTriangles(full) >= 48
     const reduced = canSimplify ? simplifyTrainGeometry(full, .6, generated) : null
@@ -968,6 +977,11 @@ const summary = {
   sourcePaths: [
     'game/src/render/models/pieces/TrainModel.ts',
     'game/src/render/models/pieces/CabModel.ts',
+    'game/src/render/models/pieces/CabApertures.ts',
+    'game/src/render/models/pieces/BCabFace.ts',
+    'game/src/render/models/pieces/BCabBumper.ts',
+    'game/src/render/models/pieces/LCabFace.ts',
+    'game/src/render/models/pieces/DriverCab.ts',
     'game/src/render/models/pieces/StreamlinedCab.ts',
     'game/src/render/models/pieces/DTrainShell.ts',
     'game/src/render/models/pieces/DTrainInterior.ts',

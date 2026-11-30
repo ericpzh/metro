@@ -130,6 +130,8 @@ export interface ModelMaterials {
   trainBody: THREE.MeshStandardMaterial
   trainBlue: THREE.MeshStandardMaterial
   trainDark: THREE.MeshStandardMaterial
+  bCabGraphite: THREE.MeshStandardMaterial
+  bCabAccent: THREE.MeshStandardMaterial
   trainRoof: THREE.MeshStandardMaterial
   /** The car's own cabin: floor, ceiling and the lining behind the seats. Double-sided,
    *  because the player reads it from inside through the doorways and the glazing. */
@@ -702,6 +704,8 @@ export function createModelMaterials(): ModelMaterials {
     trainBody: new THREE.MeshStandardMaterial({ color: C.trainBody, roughness: 0.5, metalness: 0 }),
     trainBlue: new THREE.MeshStandardMaterial({ color: C.trainBlue, roughness: 0.3, metalness: 0.4 }),
     trainDark: new THREE.MeshStandardMaterial({ color: C.trainDark, roughness: 0.45, metalness: 0.3 }),
+    bCabGraphite: new THREE.MeshStandardMaterial({ color: 0x505258, roughness: .48 }),
+    bCabAccent: new THREE.MeshStandardMaterial({ color: 0x83b3ce, roughness: .42 }),
     trainRoof: new THREE.MeshStandardMaterial({ color: C.trainRoof, roughness: 0.55, metalness: 0 }),
     trainInterior: new THREE.MeshStandardMaterial({ color: C.trainInterior, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide }),
     trainSeat: new THREE.MeshStandardMaterial({ color: C.trainSeat, roughness: 0.7, metalness: 0.1 }),

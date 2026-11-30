@@ -160,10 +160,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     buildTrainCeiling(g, refit?.lining ?? mats.trainInterior, shellStart, shellEnd, s.width, pose.stock === 'D')
     if (express) {
       buildDCarShell(g, mats, shellStart, shellEnd, sideRuns(shellStart, shellEnd, 0), blue, pantographX, refit?.lining)
-      if (refit) {
-        buildDCabinEnd(g, mats, refit, shellStart, -1, c === 0)
-        buildDCabinEnd(g, mats, refit, shellEnd, 1, c === pose.cars - 1)
-      }
+      if (refit && c > 0) buildDCabinEnd(g, mats, refit, shellStart, -1)
+      if (refit && c < pose.cars - 1) buildDCabinEnd(g, mats, refit, shellEnd, 1)
     } else {
       for (const e of [-1, 1]) {
         if ((e < 0 && c === 0) || (e > 0 && c === pose.cars - 1)) continue
@@ -265,12 +263,15 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         // the doorways themselves stay clear for the people walking out of them.
       }
     }
-    const frameStart = carCentre - halfLen + (s.cabLength && c === 0 ? 1.5 : 0)
-    const frameEnd = carCentre + halfLen - (s.cabLength && c === pose.cars - 1 ? 1.5 : 0)
+    const frameEndInset = s.cabLength ? 1.5 : refit && s.cls === 'B' ? .52 : 0
+    const frameStart = carCentre - halfLen + (c === 0 ? frameEndInset : 0)
+    const frameEnd = carCentre + halfLen - (c === pose.cars - 1 ? frameEndInset : 0)
     slab(g, mats.trainDark, (frameStart + frameEnd) / 2, 0, 0.39, frameEnd - frameStart, 1.25, 0.22)
 
-    // Ceiling lighting down the cabin, so the interior reads as a lit room.
-    buildTrainInterior(g, mats, s.cabLength ? shellStart : carCentre - halfLen, s.cabLength ? shellEnd : carCentre + halfLen,
+    // Passenger and driver floors meet behind each rounded nose at the bulkhead.
+    const floorStart = s.cabLength || (refit && c === 0) ? shellStart : carCentre - halfLen
+    const floorEnd = s.cabLength || (refit && c === pose.cars - 1) ? shellEnd : carCentre + halfLen
+    buildTrainInterior(g, mats, floorStart, floorEnd,
       sideRuns(shellStart + 0.1, shellEnd - 0.1, 0.25), inCar, floor, pose.stock === 'D', [shellStart, shellEnd], s.width, refit)
     if (refit) buildCabinDisplays(g, mats, refit, s.width, doorwayWidth, inCar, express ? dHalfWidth : undefined)
 
@@ -383,11 +384,11 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   const lead = (total / 2) * (pose.dirSign >= 0 ? 1 : -1)
   const leadOut = pose.dirSign >= 0 ? 1 : -1
   if (s.cabLength) {
-    buildStreamlinedCab(g, mats, s, lead, leadOut, true, blue,badge)
-    buildStreamlinedCab(g, mats, s, -lead, -leadOut, false, blue,badge)
+    buildStreamlinedCab(g, mats, s, lead, leadOut, true, blue, badge, refit)
+    buildStreamlinedCab(g, mats, s, -lead, -leadOut, false, blue, badge, refit)
   } else {
-    buildCab(g, mats, s, lead, leadOut, true, blue,badge)
-    buildCab(g, mats, s, -lead, -leadOut, false, blue,badge)
+    buildCab(g, mats, s, lead, leadOut, true, blue, badge, refit)
+    buildCab(g, mats, s, -lead, -leadOut, false, blue, badge, refit)
   }
   buildNanjingTrainMarks(g,mats,pose.stock,pose.cars)
   // The train keeps its own pose; the caller moves the group.

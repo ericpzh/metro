@@ -8,12 +8,12 @@ const frontSurfaces = new WeakMap<THREE.Mesh, CabFrontSurface>()
 
 type Vertex = { p: THREE.Vector3; n: THREE.Vector3 }
 
-/** Split the existing skin at paint boundaries. All three colours share the
+/** Split the existing skin at paint boundaries. The colours share the
  * original surface; there are no stacked mask/bumper solids or hidden skins. */
-export function cabSkinGeometry(width: number, segments = 5): THREE.BufferGeometry[] {
+export function cabSkinGeometry(width: number, segments = 5, paintRegions?: THREE.Vector2[][],
+  frontFacingOnly = false): THREE.BufferGeometry[] {
   const source = cabShellGeometry(width, segments)
   const p = source.getAttribute('position'), n = source.getAttribute('normal')
-  const positions: number[][] = [[], [], []], normals: number[][] = [[], [], []]
   const contour = (halfWidth: number, bottom: number, top: number, radius: number) => {
     const points: THREE.Vector2[] = []
     for (const [y, z, start] of [[halfWidth-radius, top-radius, 0], [-halfWidth+radius, top-radius, 90],
@@ -25,7 +25,9 @@ export function cabSkinGeometry(width: number, segments = 5): THREE.BufferGeomet
     }
     return points
   }
-  const regions = [contour(width * .43, 1.13, 3.03, .26), contour(width * .43, .86, 1.12, .11)]
+  const regions = paintRegions ?? [contour(width * .43, 1.13, 3.03, .26), contour(width * .43, .86, 1.12, .11)]
+  const positions: number[][] = Array.from({ length: regions.length + 1 }, () => [])
+  const normals: number[][] = Array.from({ length: positions.length }, () => [])
   const emit = (polygon: Vertex[], material: number) => {
     for (let j = 1; j + 1 < polygon.length; j++) for (const v of [polygon[0], polygon[j], polygon[j+1]]) {
       positions[material].push(v.p.x, v.p.y, v.p.z)
@@ -34,6 +36,15 @@ export function cabSkinGeometry(width: number, segments = 5): THREE.BufferGeomet
   }
   for (let i = 0; i < p.count; i += 3) {
     const triangle = [0,1,2].map(j=>({p:new THREE.Vector3().fromBufferAttribute(p,i+j),n:new THREE.Vector3().fromBufferAttribute(n,i+j)}))
+    if (frontFacingOnly) {
+      // A broad front projection can touch the long roof and car-side faces,
+      // whose triangles have no area in the front view.
+      const [{ p: a }, { p: b }, { p: c }] = triangle
+      if ((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y) <= 1e-8) {
+        emit(triangle, 0)
+        continue
+      }
+    }
     let remaining = [triangle]
     if (triangle.some(v=>v.p.x > .9)) for (const [region, boundary] of regions.entries()) {
       const outside: Vertex[][] = []

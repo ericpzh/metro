@@ -18,7 +18,7 @@ namespace Metro.AssetExample
     /// - the GLB digest, the two door clips and every sampled door-leaf position
     ///   (closed, plug-out, open on each bank, with the other bank stationary);
     /// - source-space bounds, triangle count, the authored material set and the
-    ///   four embedded canvas textures, plus the route display, TV and door decals;
+    ///   four embedded canvas textures, plus the route display, TV, driver display and door decals;
     /// - the parts the checklist names: both cab shells, the intermediate car
     ///   (one cabin floor/ceiling per car), the inter-car gangway, the roof,
     ///   bogies, the catenary pantographs and the livery paint;
@@ -247,7 +247,7 @@ namespace Metro.AssetExample
                 $"{label}missing material partitions");
             Require(asset.materials.Contains("lineLivery"), $"{label}missing lineLivery");
             Require(asset.materials.Contains("glass"), $"{label}missing glass");
-            const int expectedTextures = 7;
+            const int expectedTextures = 8;
             Require(asset.textures == expectedTextures, $"{label}expected {expectedTextures} embedded textures, got {asset.textures}");
             Require(!string.IsNullOrEmpty(asset.sha256) && asset.sha256.Length == 64, $"{label}missing digest");
         }

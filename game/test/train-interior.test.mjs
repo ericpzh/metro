@@ -5,8 +5,80 @@ import { buildTrain, createModelMaterials, disposeModelMaterials, disposeObject,
 import { STOCK, STOCK_CLASSES, DOOR_HEAD_Z, CABIN_CEILING_Z, CABIN_FLOOR_Z, doorCentres } from '../src/sim/stock.ts'
 import { carRoofSection, openRoofUnderside, carShellAt } from '../src/render/models/pieces/CarShellProfile.ts'
 import { dHalfWidth } from '../src/render/models/pieces/DTrainShell.ts'
+import { CAR_GAP } from '../src/render/models/pieces/TrainGangway.ts'
 import { modelDetailGeometry } from '../src/render/modelDetail.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
+
+test('L passenger flooring stops at both cab seams and reaches the gangway', () => {
+ const previous = globalThis.document
+ globalThis.document = { createElement() { const canvas={width:0,height:0};const {g}=stubCanvas();g.canvas=canvas;canvas.getContext=()=>g;return canvas } }
+ const mats = createModelMaterials()
+ const root = buildTrain(mats, {x:0,y:0,z:0,stock:'L',cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,refitCabin:true})
+ try {
+  root.updateMatrixWorld(true)
+  for (const name of ['cabin-floor', 'cabin-aisle-floor']) {
+   const floors = root.children.filter(mesh => mesh.name === name).sort((a,b) => a.position.x - b.position.x)
+   assert.equal(floors.length, 2)
+   const a = new THREE.Box3().setFromObject(floors[0]), b = new THREE.Box3().setFromObject(floors[1])
+   const cabSeam = STOCK.L.length - 2
+   assert.ok(Math.abs(a.min.x + cabSeam) < 1e-6, `${name} is behind the trailing cab`)
+   assert.ok(Math.abs(b.max.x - cabSeam) < 1e-6, `${name} is behind the leading cab`)
+   assert.ok(Math.abs(a.max.x + CAR_GAP / 2) < 1e-6, `${name} reaches the gangway bridge on the trailing car`)
+   assert.ok(Math.abs(b.min.x - CAR_GAP / 2) < 1e-6, `${name} reaches the gangway bridge on the leading car`)
+  }
+ } finally {
+  disposeObject(root); disposeModelMaterials(mats); globalThis.document = previous
+ }
+})
+
+test('all Unity driver cabs have sealed passenger partitions, floors and clear windshields in High and Low', () => {
+ const previous = globalThis.document
+ globalThis.document = { createElement() { const {g}=stubCanvas();g.canvas.getContext=()=>g;return g.canvas } }
+ const mats = createModelMaterials()
+ try {
+  for (const stock of STOCK_CLASSES) {
+   const root = buildTrain(mats, { x:0,y:0,z:0,stock,cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,refitCabin:true })
+   const interiors = [], geometries = new Map()
+   root.traverse(node => {
+    if (node.name === 'driver-cab-interior') interiors.push(node)
+    if (node.isMesh) geometries.set(node,node.geometry)
+   })
+   try {
+    assert.equal(interiors.length, 2, `${stock} has two driving cabs`)
+    root.updateMatrixWorld(true)
+    for (const low of [false,true]) {
+     if (low) for (const [mesh,geometry] of geometries) mesh.geometry = modelDetailGeometry(mesh) ?? geometry
+     for (const cab of interiors) {
+      const section = STOCK[stock], length = section.cabLength ?? 2
+      const partition = cab.getObjectByName(`${stock.toLowerCase()}-driver-cab-partition`)
+      const floor = cab.getObjectByName('driver-cab-floor')
+      const seat = cab.getObjectByName('driver-cab-seat')
+      assert.ok(cab.getObjectByName('driver-cab-crew-door') && seat)
+      assert.ok(cab.getObjectByName('driver-cab-console') && cab.getObjectByName('driver-cab-instrument-display'))
+      const cast = (origin, direction, target, far = 10) => new THREE.Raycaster(
+       cab.localToWorld(new THREE.Vector3(...origin)), new THREE.Vector3(...direction).transformDirection(cab.matrixWorld), 0, far
+      ).intersectObject(target)
+      for (const y of [-section.width * .40,0,section.width * .40]) for (const z of [.65,1.6,2.56]) {
+       assert.ok(cast([-length-.22,y,z],[1,0,0],partition,.4).length, `${stock} sealed passenger wall at ${y}, ${z}`)
+      }
+      const level = cast([-length*.55,0,1],[0,0,-1],floor)[0]?.point.z
+      assert.ok(Math.abs(level-CABIN_FLOOR_Z)<1e-5, `${stock} has a level cab floor`)
+      const y = stock === 'C' ? -section.width * .205 : 0
+      const forward = cast([-length+.19,y,2.4],[1,0,0],root)
+      assert.equal(forward[0]?.object.name, `${stock.toLowerCase()}-cab-windscreen`, `${stock} sees through the front opening in ${low?'Low':'High'}`)
+      assert.ok(forward.every(hit => hit.object.material.transparent), `${stock} has no opaque skin behind the windscreen`)
+      const eye = [seat.position.x, seat.position.y, seat.position.z + .86]
+      const towardsTrack = [38 - eye[0], 0, -.65 - eye[2]]
+      assert.equal(cast(eye,towardsTrack,root)[0]?.object.name, `${stock.toLowerCase()}-cab-windscreen`, `${stock} can see the track from the seat`)
+     }
+    }
+   } finally {
+    for (const [mesh,geometry] of geometries) mesh.geometry = geometry
+    disposeObject(root)
+   }
+  }
+ } finally { disposeModelMaterials(mats); globalThis.document = previous }
+})
 
 test('the entire cabin ceiling is raised continuously with clear door headers at High and Low', () => {
  const previous = globalThis.document
@@ -214,7 +286,8 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
   const train = buildTrain(mats, { ...pose, refitCabin: true })
   try {
     assert.deepEqual(new THREE.Box3().setFromObject(train), new THREE.Box3().setFromObject(original), 'D exterior envelope')
-    const partitions = train.children.filter(mesh => mesh.name === 'd-driver-cab-partition')
+    const partitions = []
+    train.traverse(mesh => { if (mesh.name === 'd-driver-cab-partition') partitions.push(mesh) })
     assert.equal(partitions.length, 2)
     const seats = train.children.filter(mesh => mesh.name === 'd-transverse-seat')
     assert.ok(train.children.some(mesh => mesh.name === 'cabin-bench'))
@@ -235,7 +308,7 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
       if (low) train.traverse(mesh => { if (mesh.isMesh) mesh.geometry = modelDetailGeometry(mesh) ?? mesh.geometry })
       train.updateMatrixWorld(true)
       for (const cab of partitions) {
-        const x = cab.position.x, direction = Math.sign(x)
+        const x = cab.getWorldPosition(new THREE.Vector3()).x, direction = Math.sign(x)
         for (const y of [-1.04, 0, 1.04]) for (const z of [.67, 1.55, 2.55]) {
           const across = new THREE.Raycaster(new THREE.Vector3(x - direction * .4, y, z), new THREE.Vector3(direction, 0, 0), 0, .6)
           assert.ok(across.intersectObject(cab).length > 0, 'solid from both cab approaches')

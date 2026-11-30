@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CABIN_FLOOR_Z, CABIN_CEILING_Z } from '../../../sim/stock.ts'
+import { CABIN_FLOOR_Z } from '../../../sim/stock.ts'
 import { setModelDetail } from '../../modelDetail.ts'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
@@ -7,46 +7,23 @@ import { dSection } from './DTrainShell.ts'
 import { cutCabinGangway, buildCabinGangwayFrame, CABIN_END_DEPTH } from './TrainCabinRefit.ts'
 import type { TrainCabinRefit } from './TrainCabinRefit.ts'
 
-/** Both the passage surround and the driver's solid partition use the real D cross-section. */
+/** The passage surround fits the D cross-section at coupled ends. */
 export function buildDCabinEnd(g: THREE.Group, mats: ModelMaterials, refit: TrainCabinRefit,
-  end: number, outward: number, driver: boolean): void {
+  end: number, outward: number): void {
   const section = new THREE.Shape(Array.from({ length: 64 }, (_, i) => {
     const edge = dSection(i / 64)
     return new THREE.Vector2(.985 * edge.x, edge.y)
   }))
   section.closePath()
-  if (!driver) cutCabinGangway(section)
+  cutCabinGangway(section)
   const surface = new THREE.ExtrudeGeometry(section, { depth: CABIN_END_DEPTH, bevelEnabled: false, curveSegments: 4 })
   surface.rotateY(Math.PI / 2)
   surface.rotateX(Math.PI / 2)
-  const driverFinish = refit.expressSeat ?? refit.brushed
-  const bulkhead = new THREE.Mesh(surface, driver ? driverFinish : refit.lining)
-  bulkhead.name = driver ? 'd-driver-cab-partition' : 'car-end-bulkhead'
-  bulkhead.position.x = driver ? end - (outward < 0 ? CABIN_END_DEPTH : 0) : end - (outward > 0 ? CABIN_END_DEPTH : 0)
+  const bulkhead = new THREE.Mesh(surface, refit.lining)
+  bulkhead.name = 'car-end-bulkhead'
+  bulkhead.position.x = end - (outward > 0 ? CABIN_END_DEPTH : 0)
   g.add(bulkhead)
-  if (!driver) {
-    buildCabinGangwayFrame(g, mats, end, outward)
-    return
-  }
-
-  // The crew door is a closed panel set into the solid bulkhead. Its hardware
-  // and recessed seams face passengers at both ends of the consist.
-  const height = CABIN_CEILING_Z - CABIN_FLOOR_Z - .14
-  const centreZ = CABIN_FLOOR_Z + height / 2
-  const face = end - outward * .012
-  slab(g, mats.trainDark, face, 0, centreZ, .017, .78, height).name = 'd-driver-cab-door-seal'
-  slab(g, driverFinish, face - outward * .012, 0, centreZ, .011, .755, height - .023).name = 'd-driver-cab-door'
-  slab(g, refit.brushed, face - outward * .024, .283, 1.59, .018, .047, .153).name = 'd-driver-cab-door-pull'
-  slab(g, mats.trainDark, face - outward * .035, .283, 1.59, .005, .021, .102).name = 'd-driver-cab-door-pull-recess'
-  for (const side of [-1, 1]) {
-    slab(g, refit.brushed, face, side * .876, CABIN_FLOOR_Z + .071, .017, .96, .14).name = 'd-driver-cab-kickplate'
-    slab(g, mats.trainDark, face - outward * .012, side * .89, 2.06, .025, .427, .264).name = 'd-driver-cab-monitor-bezel'
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(.396, .232), refit.tv)
-    screen.rotation.set(Math.PI / 2, 0, -outward * Math.PI / 2, 'ZYX')
-    screen.position.set(face - outward * .026, side * .89, 2.06)
-    screen.name = 'd-driver-cab-monitor-screen'
-    g.add(screen)
-  }
+  buildCabinGangwayFrame(g, mats, end, outward)
 }
 
 function seatShell(low = false): THREE.BufferGeometry {
