@@ -955,6 +955,164 @@ namespace Metro.EditModeTests {
             foreach (var module in host.Index.Document.Modules) if (module.Type == "road") remaining++;
             Assert.AreEqual(0, remaining, "the segment is gone");
         }
+
+        static string BlankGroundSave(JArray cells = null, JArray modules = null) => new JObject {
+            ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+            ["savedAt"] = "2026-01-01T00:00:00.000Z",
+            ["name"] = "Blank virtual ground", ["nameEn"] = "", ["city"] = "guangzhou", ["seed"] = 1234567,
+            ["levelBase"] = 0, ["storeyHeight"] = 5,
+            ["static"] = new JObject {
+                ["cells"] = cells ?? new JArray(),
+                ["modules"] = modules ?? new JArray(),
+                ["lines"] = new JArray(),
+            },
+        }.ToString(Newtonsoft.Json.Formatting.None);
+
+        [Test]
+        public void DiggingVirtualGradeGroundWritesVoidHoleSkipsDerivedOpeningsAndRefillsCleanly() {
+            var modules = new JArray {
+                new JObject {
+                    ["id"] = "bench-vg", ["type"] = "bench", ["x"] = 6, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "steel-1" },
+                },
+                new JObject {
+                    ["id"] = "exit-vg", ["type"] = "exit", ["x"] = 20, ["y"] = 20, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["style"] = "covered", ["name"] = "A", ["bays"] = 2 },
+                },
+                new JObject {
+                    ["id"] = "trk-vg", ["type"] = "track", ["x"] = -10, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["w"] = 6,
+                    ["cfg"] = new JObject { ["line"] = "1" },
+                },
+            };
+            Assert.IsTrue(host.OpenDocument(BlankGroundSave(modules: modules), "file").Accepted);
+            Assert.IsNull(host.Index.GetCell(3, 4, 0), "blank station starts with no explicit grade cell");
+
+            // 1. Digging untouched virtual ground writes a single `void` record and is idempotent.
+            var world = StationCellTool.World(host);
+            Assert.IsTrue(world.IsGround(3, 4, 0));
+            Assert.IsTrue(world.IsFloor(3, 4, 0));
+            var dig = StationCellPlanner.PlanRemoveCells(world, new[] { new StationCellKey(3, 4, 0) });
+            Assert.IsTrue(dig.HasWork, "virtual grade cell must be diggable");
+            Assert.AreEqual(1, dig.Writes.Count);
+            Assert.AreEqual(StationCellWriteMode.Set, dig.Writes[0].Mode);
+            Assert.IsTrue(dig.Writes[0].Void);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, dig, "erase", null, out _, out var code), code);
+            var hole = host.Index.GetCell(3, 4, 0);
+            Assert.IsNotNull(hole);
+            Assert.IsFalse(hole.IsSolid, "dug virtual ground stores a void hole record");
+
+            var digAgain = StationCellPlanner.PlanRemoveCells(StationCellTool.World(host), new[] { new StationCellKey(3, 4, 0) });
+            Assert.IsFalse(digAgain.HasWork, "digging an existing void hole twice is a no-op");
+
+            // 2. Derived openings (recessed track bed and head-house exit floor) are already holes.
+            var derived = StationCellPlanner.PlanRemoveCells(StationCellTool.World(host), new[] {
+                new StationCellKey(-8, 0, 0),
+                new StationCellKey(20, 20, 0),
+            });
+            Assert.IsFalse(derived.HasWork, "derived track and exit ground holes must not write void records");
+
+            // 3. Digging virtual ground hosting a bench removes the bench too.
+            var digWithBench = StationCellPlanner.PlanRemoveCells(StationCellTool.World(host), new[] { new StationCellKey(6, 4, 0) });
+            Assert.IsTrue(digWithBench.HasWork);
+            CollectionAssert.Contains(digWithBench.RemoveModuleIds, "bench-vg");
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, digWithBench, "erase", null, out _, out code), code);
+            Assert.IsNull(host.Index.GetModule("bench-vg"));
+            Assert.IsFalse(host.Index.GetCell(6, 4, 0).IsSolid);
+
+            // 4. Undo restores the bench and removes the void record; refilling drops the void record cleanly.
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            Assert.IsNotNull(host.Index.GetModule("bench-vg"));
+            Assert.IsNull(host.Index.GetCell(6, 4, 0), "undo restores implicit virtual ground");
+
+            var refill = StationCellPlanner.PlanAddCells(StationCellTool.World(host), new[] { new StationCellKey(3, 4, 0) });
+            Assert.IsTrue(refill.HasWork);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, refill, "place", null, out _, out code), code);
+            Assert.IsNull(host.Index.GetCell(3, 4, 0), "refilling drops the void record so ground stays implicit");
+        }
+
+        [Test]
+        public void DeleteToolHoverClickAndDragWorkOnVirtualGradeGround() {
+            Assert.IsTrue(host.OpenDocument(BlankGroundSave(), "file").Accepted);
+            StationToolSelection.TrySelect("delete", out _, out _);
+
+            // Hover over untouched virtual ground highlights the cell for removal.
+            var firstHit = StationCellFixture.Hit(3, 4, 0, true);
+            StationCellTool.Aim(host, firstHit, StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0));
+            Assert.AreEqual("erase", StationCellTool.Preview.Kind);
+            CollectionAssert.AreEqual(new[] { new StationCellKey(3, 4, 0) }, StationCellTool.Preview.Check.Accepted);
+            CollectionAssert.AreEqual(new[] { new StationCellKey(3, 4, 0) }, StationCellTool.Preview.RemovedCells,
+                "virtual ground erase preview must populate RemovedCells for the red surface highlight");
+
+            // Click deletes the single virtual ground cell.
+            Assert.IsTrue(StationCellTool.Begin(host, firstHit, "delete", 0,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 10), out var reason), reason);
+            Assert.IsTrue(StationCellTool.Finish(host, firstHit,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 30), out var code, out reason), code ?? reason);
+            var dug = host.Index.GetCell(3, 4, 0);
+            Assert.IsNotNull(dug);
+            Assert.IsFalse(dug.IsSolid);
+
+            // Drag a 3 x 2 rectangle spanning the dug hole (3, 4, 0) plus 5 intact virtual ground cells.
+            var startHit = StationCellFixture.Hit(2, 4, 0, true);
+            var endHit = StationCellFixture.Hit(4, 5, 0, true);
+            Assert.IsTrue(StationCellTool.Begin(host, startHit, "delete", 0,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 100), out reason), reason);
+            StationCellTool.Aim(host, endHit, StationPointerEvent.Synthetic(220, 140, 800, 600, timeMs: 320));
+            Assert.AreEqual(5, StationCellTool.Preview.Check.Accepted.Count,
+                "rectangle skips the existing void hole and targets the 5 intact virtual ground cells");
+            Assert.AreEqual(5, StationCellTool.Preview.RemovedCells.Count);
+            CollectionAssert.DoesNotContain(StationCellTool.Preview.RemovedCells, new StationCellKey(3, 4, 0));
+
+            Assert.IsTrue(StationCellTool.Finish(host, endHit,
+                StationPointerEvent.Synthetic(220, 140, 800, 600, timeMs: 350), out code, out reason), code ?? reason);
+            for (int x = 2; x <= 4; x++) {
+                for (int y = 4; y <= 5; y++) {
+                    var cell = host.Index.GetCell(x, y, 0);
+                    Assert.IsNotNull(cell, $"({x},{y},0) should carry a void hole");
+                    Assert.IsFalse(cell.IsSolid, $"({x},{y},0) should be void");
+                }
+            }
+
+            // Undo restores the 5 cells from the drag while keeping the earlier single click's hole.
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            Assert.IsFalse(host.Index.GetCell(3, 4, 0).IsSolid);
+            Assert.IsNull(host.Index.GetCell(2, 4, 0));
+            Assert.IsNull(host.Index.GetCell(4, 5, 0));
+        }
+
+        [Test]
+        public void BlockToolRightClickAndDragEraseVirtualGradeGround() {
+            Assert.IsTrue(host.OpenDocument(BlankGroundSave(), "file").Accepted);
+            StationToolSelection.TrySelect("block", out _, out _);
+
+            // Single right-click on virtual ground digs one hole.
+            var singleHit = StationCellFixture.Hit(5, 5, 0, true);
+            Assert.IsTrue(StationCellTool.Begin(host, singleHit, "block", 2,
+                StationPointerEvent.Synthetic(120, 120, 800, 600, button: 2, timeMs: 0), out var reason), reason);
+            CollectionAssert.AreEqual(new[] { new StationCellKey(5, 5, 0) }, StationCellTool.Preview.RemovedCells);
+            Assert.IsTrue(StationCellTool.Finish(host, singleHit,
+                StationPointerEvent.Synthetic(120, 120, 800, 600, button: 2, timeMs: 25), out var code, out reason), code ?? reason);
+            var hole = host.Index.GetCell(5, 5, 0);
+            Assert.IsNotNull(hole);
+            Assert.IsFalse(hole.IsSolid);
+
+            // Right-drag digs a 2 x 2 rectangle of virtual ground.
+            var dragStart = StationCellFixture.Hit(6, 5, 0, true);
+            var dragEnd = StationCellFixture.Hit(7, 6, 0, true);
+            Assert.IsTrue(StationCellTool.Begin(host, dragStart, "block", 2,
+                StationPointerEvent.Synthetic(150, 150, 800, 600, button: 2, timeMs: 100), out reason), reason);
+            StationCellTool.Aim(host, dragEnd, StationPointerEvent.Synthetic(260, 220, 800, 600, button: 2, timeMs: 320));
+            Assert.AreEqual(4, StationCellTool.Preview.RemovedCells.Count);
+            Assert.IsTrue(StationCellTool.Finish(host, dragEnd,
+                StationPointerEvent.Synthetic(260, 220, 800, 600, button: 2, timeMs: 360), out code, out reason), code ?? reason);
+            for (int x = 6; x <= 7; x++) {
+                for (int y = 5; y <= 6; y++) {
+                    var cell = host.Index.GetCell(x, y, 0);
+                    Assert.IsNotNull(cell);
+                    Assert.IsFalse(cell.IsSolid);
+                }
+            }
+        }
     }
 
     /// <summary>

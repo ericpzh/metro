@@ -768,9 +768,28 @@ namespace Metro.Build {
             return openings != null && openings.Contains(new StationCellKey(x, y, z));
         }
 
+        /// <summary>True when grade (<c>z = 0</c>) is already opened by a recessed track, exit head-house, ramp corridor, or lift shaft.</summary>
+        public bool IsDerivedGroundHole(int x, int y) {
+            if (trackGroundAtGrade.Contains((x, y)) || IsOpening(x, y, (int)StationFootprints.GroundZ)) return true;
+            if (preparedReservations == null && reservations == null && Index != null) {
+                var lifts = Index.ModulesOfType("lift");
+                for (int i = 0; i < lifts.Count; i++) {
+                    var lift = lifts[i];
+                    if (lift == null || (excludedModuleIds != null && excludedModuleIds.Contains(lift.Id))) continue;
+                    int lo = (int)Math.Round(Math.Min(lift.From?.Z ?? lift.Z, lift.To?.Z ?? lift.Z));
+                    int hi = (int)Math.Round(Math.Max(lift.From?.Z ?? lift.Z, lift.To?.Z ?? lift.Z));
+                    int size = StationFootprints.LiftSize(lift);
+                    if (lo < StationFootprints.GroundZ && hi > StationFootprints.GroundZ &&
+                        x >= lift.X && x < lift.X + size && y >= lift.Y && y < lift.Y + size)
+                        return true;
+                }
+            }
+            return false;
+        }
+
         public bool IsGround(int x, int y, int z) =>
             z == StationFootprints.GroundZ && !IsVoid(x, y, (int)StationFootprints.GroundZ) &&
-            !trackGroundAtGrade.Contains((x, y)) && !IsOpening(x, y, z);
+            !IsDerivedGroundHole(x, y);
 
         public bool IsFloor(int x, int y, int z) => IsSolid(x, y, z) || IsGround(x, y, z);
 
@@ -1895,14 +1914,18 @@ namespace Metro.Build {
             var removed = new HashSet<StationCellKey>();
             var droppedFloors = new HashSet<int>();
             foreach (var cell in cells) {
-                if (!world.IsSolid(cell.X, cell.Y, cell.Z)) continue;
+                bool solid = world.IsSolid(cell.X, cell.Y, cell.Z);
+                bool ground = !solid && world.IsGround(cell.X, cell.Y, cell.Z);
+                if (!solid && !ground) continue;
                 if (!removed.Add(cell)) continue;
-                patch.Add(StationCellWrite.Drop(cell));
-                if (world.IsAutoFloor(cell.X, cell.Y, cell.Z)) droppedFloors.Add(cell.Z);
+                if (solid) {
+                    patch.Add(StationCellWrite.Drop(cell));
+                    if (world.IsAutoFloor(cell.X, cell.Y, cell.Z)) droppedFloors.Add(cell.Z);
+                }
                 // Digging the street leaves a hole record: without it the virtual plane would
                 // pave the dig back over on the next read. A coordinate that is a hole either
-                // way (a ramp corridor, an exit floor) needs no record.
-                if (cell.Z == StationFootprints.GroundZ && !StationFootprints.IsGroundHole(world.Index, cell.X, cell.Y)) {
+                // way (a ramp corridor, an exit floor, a recessed track bed) needs no record.
+                if (cell.Z == StationFootprints.GroundZ && !world.IsDerivedGroundHole(cell.X, cell.Y)) {
                     patch.Add(StationCellWrite.Set(cell, true));
                 }
             }

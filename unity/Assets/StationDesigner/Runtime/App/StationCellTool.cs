@@ -902,7 +902,7 @@ namespace Metro.App {
                 }
                 var erase = new StationCellPreview { Kind = "erase", Cursor = hoverCell };
                 erase.Check.Cells.Add(hoverCell);
-                if (worldRef.IsSolid(hoverCell.X, hoverCell.Y, hoverCell.Z)) {
+                if (worldRef.IsFloor(hoverCell.X, hoverCell.Y, hoverCell.Z)) {
                     erase.Check.Accepted.Add(hoverCell);
                     SetPreviewPatch(erase, StationCellPlanner.PlanRemoveCells(worldRef, erase.Check.Accepted));
                 }
@@ -967,6 +967,7 @@ namespace Metro.App {
             var removed = new HashSet<StationCellKey>();
             foreach (var write in patch.Writes) {
                 if (write.Mode == StationCellWriteMode.Remove) removed.Add(write.Key);
+                else if (write.Mode == StationCellWriteMode.Set && write.Void) removed.Add(write.Key);
                 else if (write.Mode == StationCellWriteMode.Set && write.Tags.Contains(StationCellPlanner.AutoWallTag)) {
                     removed.Remove(write.Key);
                     plan.AutoWalls.Add(write.Key);
@@ -987,10 +988,10 @@ namespace Metro.App {
                 var rect = current.Dragging
                     ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
                     : new List<StationCellKey> { anchor };
-                // A remove drag is narrowed to the blocks it would really change, so the red
-                // highlight reads as "what this release will do".
+                // A remove drag is narrowed to the blocks it would really change (authored solids
+                // and intact virtual street ground at z = 0, matching `pendingCells` over `withGround`).
                 var solid = new List<StationCellKey>();
-                foreach (var cell in rect) if (worldRef.IsSolid(cell.X, cell.Y, cell.Z)) solid.Add(cell);
+                foreach (var cell in rect) if (worldRef.IsFloor(cell.X, cell.Y, cell.Z)) solid.Add(cell);
                 var check = new StationCellPreview {
                     Kind = "erase",
                     Cursor = cursor,
@@ -1305,7 +1306,7 @@ namespace Metro.App {
                 Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
             };
             previewErase.Check.Cells.AddRange(rect);
-            foreach (var cell in rect) if (worldRef.IsSolid(cell.X, cell.Y, cell.Z)) previewErase.Check.Accepted.Add(cell);
+            foreach (var cell in rect) if (worldRef.IsFloor(cell.X, cell.Y, cell.Z)) previewErase.Check.Accepted.Add(cell);
             return previewErase;
         }
 
