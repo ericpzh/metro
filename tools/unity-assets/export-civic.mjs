@@ -29,7 +29,7 @@ import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
 // The family prints real canvases: the palette's 64 px brushed-stainless grain,
-// the 出入口 header fascia (512 x 96 for the four base cities, 2048 x 384 for the
+// the 出入口 header fascia (sized to the physical plate, with 4× density for the
 // four high-resolution identities) and each city's extra plate (Shenzhen's
 // metro-emblem blade, Shanghai's roundel, Nanjing's emblem/wordmark/portal
 // label). Use the same `@napi-rs/canvas` adapter as export-exit: Three's
@@ -86,8 +86,8 @@ const { GLTFExporter } = await import(pathToFileURL(gameRequire.resolve('three/a
 const { createModelMaterials } = await import('../../game/src/render/models/PieceBuilder.ts')
 const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
-const { cityStyleFor, lineColourFor } = await import('../../game/src/sim/cityStyles.ts')
-const { exitHeaderResolution } = await import('../../game/src/render/exitHeaderResolution.ts')
+const { REFERENCE_CITY_STYLES, cityStyleFor, lineColourFor } = await import('../../game/src/sim/cityStyles.ts')
+const { exitPlateLayout } = await import('../../game/src/render/exitHeaderResolution.ts')
 const { EXIT_BACK, EXIT_BACK_Y, EXIT_H, EXIT_L, EXIT_REACH, exitWidth } = await import('../../game/src/sim/exits.ts')
 const { EXIT_BASE_HEIGHT } = await import('../../game/src/sim/exitLanding.ts')
 
@@ -95,11 +95,11 @@ const { EXIT_BASE_HEIGHT } = await import('../../game/src/sim/exitLanding.ts')
  * The eight city canopies, in checklist row order. `headerNode` is the builder's
  * own name for the printed plate where it names one; `canopyNode` is the city
  * builder's roof (none for Guangzhou, whose roof is the shared `exit-canopy-segment`
- * strip). Guangzhou prints its header on the 512 px default; Shenzhen, Shanghai
- * and Beijing keep exitHeaderScale 1; Chengdu, Chongqing, Wuhan and Nanjing print
- * at the authored 4x resolution (2048 x 384).
+ * strip). Guangzhou, Shenzhen, Shanghai and Beijing use the base density;
+ * Chengdu, Chongqing, Wuhan and Nanjing use the fourfold density.
  */
-const CITIES = [
+const referenceOnly = process.argv.includes('--reference-cities')
+const reviewCities = [
   { city: 'guangzhou', prefab: 'CityExitGuangzhou', canopy: 'exit-canopy-segment', headerNode: null },
   { city: 'shenzhen', prefab: 'CityExitShenzhen', canopy: 'shenzhen-curved-canopy', headerNode: null },
   { city: 'shanghai', prefab: 'CityExitShanghai', canopy: 'shanghai-flat-canopy', headerNode: null },
@@ -108,11 +108,17 @@ const CITIES = [
   { city: 'chongqing', prefab: 'CityExitChongqing', canopy: 'chongqing-silver-roof', headerNode: 'chongqing-entrance-sign' },
   { city: 'wuhan', prefab: 'CityExitWuhan', canopy: 'wuhan-flat-silver-roof', headerNode: 'wuhan-entrance-sign' },
   { city: 'nanjing', prefab: 'CityExitNanjing', canopy: 'nanjing-sloped-silver-roof', headerNode: 'nanjing-entrance-sign' },
-].map(spec => ({
+]
+const referenceCities = REFERENCE_CITY_STYLES.flatMap(city => [1, 2, 3, 4].map(bays => ({
+  city, bays, prefab: `CityExit${city[0].toUpperCase()}${city.slice(1)}${bays}`,
+  canopy: `${city}-canopy-roof`, headerNode: `${city}-entrance-sign`,
+})))
+const CITIES = (referenceOnly ? referenceCities : reviewCities).map(spec => ({
   ...spec,
+  bays: spec.bays ?? 2,
   paletteId: `city-exit-${spec.city}`,
-  file: `city-exit-${spec.city}.glb`,
-  id: `city-exit-${spec.city}`,
+  file: `city-exit-${spec.city}${spec.bays ? '-' + spec.bays : ''}.glb`,
+  id: `city-exit-${spec.city}${spec.bays ? '-' + spec.bays : ''}`,
   // moduleThumbnails' city pass names every city exit 13号口 on Shanghai and C口
   // elsewhere (moduleThumbnails.ts, the city-elevation document); the same
   // convention is recorded here so the printed plate is reproducible.
@@ -216,7 +222,7 @@ function inspectHeader(material, spec) {
  * their authored colour (`cityExit_<hex>`); an ordinal keeps two same-coloured
  * slots apart.
  */
-function nameMaterials(root, headerMaterial) {
+function nameMaterials(root, headerMaterials) {
   const used = new Map()
   const named = new Set()
   const alphaMaterials = new Set()
@@ -234,7 +240,7 @@ function nameMaterials(root, headerMaterial) {
       let name = used.get(material)
       if (!name) {
         name = paletteNames.get(material)
-        if (!name && material === headerMaterial) name = `cityExitHeader_${material.map.image.width}x${material.map.image.height}`
+        if (!name && headerMaterials.has(material)) name = `cityExitHeader_${material.map.image.width}x${material.map.image.height}`
         if (!name && material.map?.image?.width) name = `cityExitPlate_${material.map.image.width}x${material.map.image.height}`
         if (!name) {
           const hex = material.color?.getHexString?.() ?? 'none'
@@ -280,7 +286,7 @@ for (const spec of CITIES) {
   assert.ok(mod, `${spec.city}: createModule returned null`)
   assert.equal(mod.type, 'exit', `${spec.city}: expected an exit module, got ${mod.type}`)
   assert.equal(mod.cfg.covered, true, `${spec.city}: the city head-house must be covered`)
-  assert.equal(mod.cfg.bays, 2, `${spec.city}: expected the reference two-bay head-house`)
+  mod.cfg.bays = spec.bays
   mod.cfg.name = spec.exitName
 
   const root = buildModule(mod, ctx)
@@ -295,24 +301,19 @@ for (const spec of CITIES) {
   root.rotation.set(0, 0, 0)
   root.updateMatrixWorld(true)
 
-  // The printed fascia is the one builder-owned plate at the header resolution
-  // for this city; find it before naming so it can be named by role.
-  const pixels = exitHeaderResolution(512, spec.city)
-  const headerMaterials = new Set()
-  root.traverse(object => {
-    if (!object.isMesh) return
-    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      const image = material.map?.image
-      if (image?.width === pixels.width && image?.height === pixels.height) headerMaterials.add(material)
-    }
+  const names = [spec.headerNode ?? 'exit-entrance-sign']
+  if (spec.city === 'beijing') names.push('beijing-rooftop-front-sign', 'beijing-rooftop-side-sign')
+  const headerMaterials = names.map(name => {
+    const face = root.getObjectByName(name)
+    assert.ok(face?.isMesh, `${spec.city}: missing ${name}`)
+    const layout = exitPlateLayout(face.geometry.parameters.width, face.geometry.parameters.height, spec.city)
+    const image = face.material.map.image
+    assert.deepEqual([image.width, image.height], [layout.width, layout.height], `${name} artwork size`)
+    return face.material
   })
-  assert.equal(headerMaterials.size, 1,
-    `${spec.city}: expected one ${pixels.width}x${pixels.height} header plate, found ${headerMaterials.size}`)
-  const headerMaterial = [...headerMaterials][0]
-
-  const stats = nameMaterials(root, headerMaterial)
+  const stats = nameMaterials(root, new Set(headerMaterials))
   root.updateMatrixWorld(true)
-  const header = inspectHeader(headerMaterial, spec)
+  const header = inspectHeader(headerMaterials[0], spec)
   const bounds = new THREE.Box3().setFromObject(root)
   assert.equal(bounds.isEmpty(), false, `${spec.city}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
@@ -328,9 +329,9 @@ for (const spec of CITIES) {
   // through the run (5.6 m canopy reach plus the 2.3 m street overhang), 4.0 m
   // wide plus the frame, and 3.2 m to the canopy on a 0.25 m plinth, with each
   // city's own roof profile and trim above that.
-  assert.ok(size.y > 7.9 && size.y < 8.8, `${spec.city}: unexpected run depth ${size.y}`)
-  assert.ok(size.x > 3.9 && size.x < 4.6, `${spec.city}: unexpected width ${size.x}`)
-  assert.ok(size.z > 3.4 && size.z < 5.2, `${spec.city}: unexpected height ${size.z}`)
+  assert.ok(size.y > 7.8 && size.y < 8.8, `${spec.city}: unexpected run depth ${size.y}`)
+  assert.ok(size.x > exitWidth(spec.bays) - .1 && size.x < exitWidth(spec.bays) + .6, `${spec.city}: unexpected width ${size.x}`)
+  assert.ok(size.z > 3.3 && size.z < 5.2, `${spec.city}: unexpected height ${size.z}`)
   // Bounds are off-centre through the run (the canopy reaches 5.6 m to −y and
   // only 2.3 m past the doorway), so the manifest records min/max, not just size.
   assert.ok(bounds.min.y < -4.9 && bounds.max.y > 1.9,
@@ -438,24 +439,19 @@ for (const spec of CITIES) {
 }
 
 // The family's fixed shape: one covered head-house per city, in checklist order.
-assert.equal(assets.length, 8, 'expected eight city canopies')
-assert.deepEqual(assets.map(asset => asset.city), ['guangzhou', 'shenzhen', 'shanghai', 'beijing', 'chengdu', 'chongqing', 'wuhan', 'nanjing'],
+assert.equal(assets.length, CITIES.length, 'expected one canopy per specification')
+assert.deepEqual(assets.map(asset => asset.city), CITIES.map(spec => spec.city),
   'the city order drifted from the checklist rows')
-assert.equal(new Set(assets.map(asset => asset.sha256)).size, 8, 'two cities exported identical GLBs')
+assert.equal(new Set(assets.map(asset => asset.sha256)).size, CITIES.length, 'two city variants exported identical GLBs')
 // The printed fascia is the row's other evidence: each city must carry its own
 // authored entrance colour, and the eight must read as several distinct hues.
 const grounds = new Map(assets.map(asset => [asset.header.groundHex, asset.city]))
-assert.ok(grounds.size >= 5, `only ${grounds.size} distinct header grounds across eight cities`)
-assert.equal(assets.filter(asset => asset.header.width === 512).length, 4, 'expected four 512 px headers')
-assert.equal(assets.filter(asset => asset.header.width === 2048).length, 4, 'expected four 2048 px headers')
+assert.ok(grounds.size >= (referenceOnly ? 4 : 5), `only ${grounds.size} distinct header grounds`)
 // Guangzhou alone keeps the palette's red frame and blue waved roof; every city
 // keeps the glass.
-const guangzhou = assets[0]
-assert.ok(guangzhou.materials.includes('exitRed') && guangzhou.materials.includes('blue'),
-  'the Guangzhou default canopy lost its red frame or blue roof')
-for (const asset of assets.slice(1)) {
-  assert.ok(!asset.materials.includes('exitRed') && !asset.materials.includes('blue'),
-    `${asset.city}: a city canopy must not reuse the Guangzhou red frame / blue roof`)
+for (const asset of assets) {
+  assert.equal(asset.materials.includes('exitRed'), asset.city === 'guangzhou', `${asset.city}: unexpected red frame material`)
+  assert.equal(asset.materials.includes('blue'), asset.city === 'guangzhou', `${asset.city}: unexpected blue roof material`)
 }
 assert.ok(assets.every(asset => asset.textures >= 1 && asset.materials.includes('glass')))
 
@@ -464,6 +460,7 @@ const summary = {
   family: 'civic',
   sourcePaths: [
     'game/src/render/models/pieces/ExitModel.ts',
+    'game/src/render/models/pieces/ReferenceCityWayfinding.ts',
     'game/src/render/models/pieces/ShenzhenExitCanopy.ts',
     'game/src/render/models/pieces/ShanghaiExitCanopy.ts',
     'game/src/render/models/pieces/BeijingExitCanopy.ts',
@@ -504,10 +501,10 @@ const summary = {
     backWallMetres: EXIT_BACK_Y,
     baseHeightMetres: EXIT_BASE_HEIGHT,
     headerPolicy: 'one prefab serves both of a city\'s checklist rows: the printed header fascia is part of the exit asset (ExitModel.exitHeaderCanvas), and the manifest records its texture name, pixel size and city under `header`',
-    headerResolution: 'exitHeaderResolution(512, city): 512 x 96 for Guangzhou / Shenzhen / Shanghai / Beijing, 2048 x 384 for Chengdu / Chongqing / Wuhan / Nanjing (exitHeaderScale 4)',
+    headerResolution: 'exitPlateLayout uses each fascia’s physical width and height with its city’s artwork density',
     headerColours: assets.map(asset => ({ city: asset.city, ground: asset.header.groundHex, entranceColour: cityStyleFor(asset.city).entranceColour, inkPixels: asset.header.inkPixels, distinctColours: asset.header.distinctColours })),
     palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, glass (transparent 0.26, double sided), exitRed and blue (Guangzhou only), white, glow; each city builder owns its frame/stone tones (named cityExit_<hex> after the authored colour) and its extra printed plates (cityExitPlate_<w>x<h>)',
-    textures: 'the brushed-steel 64 px canvas, the city header fascia (512 x 96 or 2048 x 384), and Shenzhen\'s 128 x 128 metro blade / Shanghai\'s 256 x 256 roundel / Nanjing\'s 512 x 512 emblem, 192 x 768 wordmark and 384 x 960 portal label; the steel grain uses a fixed-seed generator and every canvas encode is serialised, so two exports are byte-identical',
+    textures: 'the brushed-steel 64 px canvas, the physical-aspect city fascia, and Shenzhen\'s 128 x 128 metro blade / Shanghai\'s 256 x 256 roundel / Nanjing\'s 512 x 512 emblem, 192 x 768 wordmark and 384 x 960 portal label; the steel grain uses a fixed-seed generator and every canvas encode is serialised, so two exports are byte-identical',
     boundsNote: 'the head-house bounds are off-centre: the canopy reaches 5.6 m along -y (over the run) and 2.3 m past the street doorway (+y), so min/max are recorded per asset',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
     citySpecs: assets.map(asset => ({

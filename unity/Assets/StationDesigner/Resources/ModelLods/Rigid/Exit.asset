@@ -229,16 +229,4 @@ MonoBehaviour:
   - Source: {fileID: -8339025629579625360, guid: 3cb11eaf7d093fa4dbddf2eb86675822, type: 3}
     Baked: {fileID: 0}
     ReuseReason: Unity produced no simpler index buffer.
-  - Source: {fileID: 8405663083287936479, guid: 3cb11eaf7d093fa4dbddf2eb86675822, type: 3}
-    Baked: {fileID: 0}
-    ReuseReason: Unity produced no simpler index buffer.
-  - Source: {fileID: -1793501964074991179, guid: 3cb11eaf7d093fa4dbddf2eb86675822, type: 3}
-    Baked: {fileID: 0}
-    ReuseReason: Unity produced no simpler index buffer.
-  - Source: {fileID: 1600265804711763052, guid: 3cb11eaf7d093fa4dbddf2eb86675822, type: 3}
-    Baked: {fileID: 0}
-    ReuseReason: Unity produced no simpler index buffer.
-  - Source: {fileID: 7289126636127415513, guid: 3cb11eaf7d093fa4dbddf2eb86675822, type: 3}
-    Baked: {fileID: 0}
-    ReuseReason: Unity produced no simpler index buffer.
-  PrefabDependencyHash: 1b2f85d577cefe49ec476500f446eb09
+  PrefabDependencyHash: edb846df15b6c1214a745d3b0ea350b9

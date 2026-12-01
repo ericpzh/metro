@@ -13,11 +13,12 @@ import { parse, serialize } from '../src/persistence/save.ts'
 import { populationEdit, applyPopulationEdit } from '../src/sim/populationEdit.ts'
 import { useStore } from '../src/app/store.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
-import { exitHeaderCanvas } from '../src/render/models/pieces/ExitModel.ts'
+import { exitHeaderCanvas, paintExitHeaderPlate } from '../src/render/models/pieces/ExitModel.ts'
 import { drawChengduGuideLabels } from '../src/render/models/pieces/ChengduGuidepost.ts'
 import { drawChengduHeader } from '../src/render/models/pieces/ChengduExitHeader.ts'
-import { exitHeaderResolution } from '../src/render/exitHeaderResolution.ts'
-import { drawMetroMark, refreshCityTrainMark } from '../src/render/cityBranding.ts'
+import { exitHeaderResolution, exitPlateLayout } from '../src/render/exitHeaderResolution.ts'
+import { drawCityTrainAtlas, drawMetroMark, refreshCityTrainMark } from '../src/render/cityBranding.ts'
+import { cityLineMapSlug } from '../src/render/lineMapCity.ts'
 import { drawChengduLogo } from '../src/render/chengduBranding.ts'
 import chengduContours from '../src/assets/branding/chengdu-contours.json' with { type: 'json' }
 import { presentationKeepIds } from '../src/render/presentationEdit.ts'
@@ -27,8 +28,115 @@ import { refreshChongqingTrainMark } from '../src/render/chongqingTrainMark.ts'
 import { drawWuhanHeader } from '../src/render/models/pieces/WuhanExitHeader.ts'
 import { drawWuhanGuideLabels } from '../src/render/models/pieces/WuhanGuidepost.ts'
 import { drawChongqingHeader } from '../src/render/models/pieces/ChongqingExitHeader.ts'
+import { drawReferenceCityHeader, paintReferenceCityGuide } from '../src/render/models/pieces/ReferenceCityWayfinding.ts'
 
 const fixture = () => toState({ name: '光明', nameEn: 'Guangming', seed: 1, cells: [], modules: [], lines: [defaultLine('6', 'up', 'third-rail')] })
+
+test('exit plate artwork scales equally on both axes and fits long text by font size', () => {
+  const station = 'An exceptionally long bilingual station name'
+  const paints = [2, 5].map(width => {
+    const layout = exitPlateLayout(width, .58, 'tianjin')
+    const { g, ops } = stubCanvas(layout.width, layout.height)
+    const scales = []
+    g.scale = (...args) => scales.push(args)
+    g.measureText = text => ({ width: .6 * text.length * Number(/([\d.]+)px/.exec(g.font)?.[1]) })
+    const fillText = g.fillText
+    g.fillText = (...args) => {
+      assert.equal(args.length, 3, 'canvas maxWidth would squeeze the artwork horizontally')
+      fillText(...args)
+    }
+    paintExitHeaderPlate(g, layout, '动物园', 'A', station, { cityStyle: 'tianjin', lines: [{ id: '5', colour: '#db1342' }] })
+    assert.ok(scales.length > 0 && scales.every(([x, y]) => x === y))
+    return ops.words.find(word => word.text === station.toUpperCase()).size
+  })
+  assert.ok(paints[0] < paints[1], 'the narrower plate reduces the long station font')
+})
+
+test('reference city fascia painters print each city’s own line and exit format', () => {
+  const lines = [{ id: '1', colour: '#0077c8' }, { id: '10', colour: '#cb333b' }]
+  for (const [city, words, firstStroke] of [
+    ['tianjin', ['光 明', 'GUANGMING', 'Line 1', 'Line 10', 'A2'], '#777a76'],
+    ['hangzhou', ['光明站', 'Guangming Station', 'Line 1', 'Line 10', 'A', '2', '出入口', 'Entrance'], '#e6efeda8'],
+    ['xian', ['光明站', 'GUANGMING', '西安地铁', 'XI’AN METRO', 'Line 1', 'Line 10', 'A', '2', '入口', 'Entrance'], '#eacbd0'],
+    ['zhengzhou', ['光明站', 'GUANGMING', 'Line 1/10', 'A2', '口', 'Entrance'], '#b7b9b1'],
+  ]) {
+    const { g, ops } = stubCanvas(512, 96)
+    drawReferenceCityHeader(g, city, '光明', 'A2口', 'Guangming', 512, lines)
+    for (const word of words) assert.ok(ops.texts.includes(word), `${city}: ${word}`)
+    assert.equal(ops.stroked[0], firstStroke)
+    assert.equal(ops.stroked.includes('#eeeae2'), city === 'tianjin')
+    assert.equal(ops.strokeWidths.includes(5), city === 'tianjin' || city === 'zhengzhou')
+  }
+})
+
+test('Hangzhou, Tianjin, and Xi’an guidepost painters use their own station and exit layouts', () => {
+  const lines = [{ id: '3', colour: '#b7488c' }, { id: '14', colour: '#49c4bf' }]
+  const hangzhou = stubCanvas(256, 1500)
+  paintReferenceCityGuide(hangzhou.g, 'hangzhou', { nameEn: 'Hemu', lines }, '和睦站', 'B')
+  assert.deepEqual(hangzhou.ops.texts.slice(0, 7), ['HANGZHOU METRO', 'INFORMATION', '和睦站', 'Hemu Station', 'B', '出入口', 'Entrance'])
+  assert.deepEqual(hangzhou.ops.rotations, [])
+  assert.ok(hangzhou.ops.filled.includes('#e60012'))
+
+  const tianjin = stubCanvas(256, 1500)
+  paintReferenceCityGuide(tianjin.g, 'tianjin', { nameEn: 'Jinzhonghe Dajie', lines }, '金钟河大街站', 'B')
+  assert.deepEqual(tianjin.ops.texts.slice(-7), ['金', '钟', '河', '大', '街', '站', 'JINZHONGHE DAJIE'])
+  assert.deepEqual(tianjin.ops.rotations, [Math.PI / 2])
+  assert.ok(tianjin.ops.stroked.includes('#aeb9c0'), 'exit letter sits inside an outlined square')
+
+  const xian = stubCanvas(256, 1500)
+  paintReferenceCityGuide(xian.g, 'xian', { nameEn: 'Shuangzhai Zhan', lines }, '双寨站', 'B1')
+  assert.deepEqual(xian.ops.texts, ['B', '1', '3', '号线', 'Line 3', '14', '号线', 'Line 14', '双', '寨', '站', 'SHUANGZHAI ZHAN'])
+  assert.deepEqual(xian.ops.rotations, [Math.PI / 2])
+  assert.ok(xian.ops.strokeWidths.includes(5), 'generic train icon prints below the exit')
+})
+
+test('Zhengzhou guideposts show the train pictogram, city emblem, station and exit without line badges', () => {
+  const paint = (lines) => {
+    const { g, ops } = stubCanvas(256, 1500)
+    const drawingOrder = []
+    const { fill, stroke, fillText } = g
+    g.fill = () => { drawingOrder.push(['fill', g.fillStyle]); fill() }
+    g.stroke = () => { drawingOrder.push(['stroke', g.strokeStyle]); stroke() }
+    g.fillText = (...args) => { drawingOrder.push(['text', args[0]]); fillText(...args) }
+    paintReferenceCityGuide(g, 'zhengzhou', { nameEn: 'Erqi Guangchang', lines }, '二七广场站', 'H')
+    return { ops, drawingOrder }
+  }
+  const { ops, drawingOrder } = paint([{ id: '1', colour: '#e60012' }])
+  const pictogram = drawingOrder.findIndex(op => op[0] === 'stroke' && op[1] === '#fff')
+  const logo = drawingOrder.findIndex(op => op[0] === 'fill' && op[1] === '#c99a45')
+  const station = drawingOrder.findIndex(op => op[1] === '二')
+  const exit = drawingOrder.findIndex(op => op[1] === 'H')
+  assert.ok(pictogram >= 0 && pictogram < logo && logo < station && station < exit)
+  assert.deepEqual(ops.texts, ['地铁', 'METRO', '二', '七', '广', '场', '站', 'ERQI GUANGCHANG', 'H', '口', 'Entrance'])
+  assert.deepEqual(ops.rotations, [Math.PI / 2])
+  assert.deepEqual(paint([]), { ops, drawingOrder })
+})
+
+test('the four new station identities round-trip and share the default train nose', () => {
+  const defaultMark = stubCanvas(384, 150)
+  drawCityTrainAtlas(defaultMark.g, 384, 150, 'guangzhou')
+  for (const [city, colour, alias, aliasColour] of [
+    ['tianjin', '#cb333b', '津静线', '#f8b5c4'],
+    ['hangzhou', '#df4661', '杭海城际', '#0077c8'],
+    ['xian', '#0077c8', '西户线', '#6c0b74'],
+    ['zhengzhou', '#e60012', '郑许线', '#0b4355'],
+  ]) {
+    const state = { ...fixture(), cityStyle: city }
+    const loaded = parse(serialize(state)).state
+    assert.equal(loaded.cityStyle, city)
+    assert.equal(loaded.lines[0].colour, state.lines[0].colour)
+    assert.equal(lineColourFor('1', city), colour)
+    assert.equal(lineColourFor(alias, city), aliasColour)
+    assert.equal(cityLineMapSlug(city), `${city}-map`)
+    const mark = stubCanvas(384, 150)
+    drawCityTrainAtlas(mark.g, 384, 150, city)
+    assert.deepEqual(mark.ops, defaultMark.ops, city)
+    const logo = stubCanvas(384, 150)
+    drawMetroMark(logo.g, 64, 75, 112, '#ffffff', city)
+    assert.ok(logo.ops.fills > 0, city)
+    assert.notDeepEqual(logo.ops, defaultMark.ops, city)
+  }
+})
 
 test('Chongqing preserves custom colours, undo and saved identity and uses every supplied default',()=>{
   assert.equal(CITY_STYLE_IDS[5],'chongqing')
@@ -114,6 +222,7 @@ test('Chongqing cream entrance plate prints live interchange colours and numeric
 test('Chengdu line badges share the station-name ink centre with and without English',()=>{
   for(const english of ['Tanwei','']) {
     const {g,ops}=stubCanvas(512,96),rectangles=[],fill=g.fillRect
+    g.measureText = text => ({ width: Array.from(text).reduce((units, ch) => units + (/\p{Script=Han}/u.test(ch) ? 1 : .54), 0) * (Number(/([\d.]+)px/.exec(g.font)?.[1]) || 0) })
     g.fillRect=(x,y,w,h)=>{rectangles.push({x,y,w,h,colour:g.fillStyle});fill(x,y,w,h)}
     const lines=[{...defaultLine('5','up','third-rail'),colour:'#123456'},{...defaultLine('6','up','third-rail'),colour:'#654321'}]
     drawChengduHeader(g,'坦尾','B',english,512,lines)

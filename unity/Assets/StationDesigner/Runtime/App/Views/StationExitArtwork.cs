@@ -28,6 +28,7 @@ namespace Metro.App {
         GuideStationUpper = 1,
         GuideStationRear = 2,
         GuideExitLetter = 3,
+        GuideCityFace = 4,
     }
 
     public static class ExitFaceVocabulary {
@@ -36,6 +37,7 @@ namespace Metro.App {
                 case ExitFacePainter.GuideStationUpper: return "guideStationUpper";
                 case ExitFacePainter.GuideStationRear: return "guideStationRear";
                 case ExitFacePainter.GuideExitLetter: return "guideExitLetter";
+                case ExitFacePainter.GuideCityFace: return "guideCityFace";
                 default: return "exitHeader";
             }
         }
@@ -45,6 +47,7 @@ namespace Metro.App {
                 case "guideStationUpper": return ExitFacePainter.GuideStationUpper;
                 case "guideStationRear": return ExitFacePainter.GuideStationRear;
                 case "guideExitLetter": return ExitFacePainter.GuideExitLetter;
+                case "guideCityFace": return ExitFacePainter.GuideCityFace;
                 default: return ExitFacePainter.ExitHeader;
             }
         }
@@ -90,7 +93,7 @@ namespace Metro.App {
     public sealed class ExitFaceFacts {
         public string ModuleId = "";
         public string RecordType = "exit";
-        /// <summary>Saved exit style when it affects plate density (`doorway` scales width from `Width`).</summary>
+        /// <summary>Saved exit style for the asset and diagnostic records.</summary>
         public string Style = "";
         public ExitFacePainter Painter;
         /// <summary>Target canvas width for a guidepost plate; 0 = the painter decides.</summary>
@@ -136,10 +139,7 @@ namespace Metro.App {
             if (string.Equals(facts.Style, "doorway", StringComparison.Ordinal)) {
                 text.Append("\nstyle=doorway");
             }
-            // Only a fascia prints line badges, and only some city styles do; the guidepost's
-            // plates print the station and exit words alone. Keeping the line list off the
-            // guidepost key means a line recolour does not repaint every pillar in the street.
-            if (facts.Painter == ExitFacePainter.ExitHeader) {
+            if (facts.Painter == ExitFacePainter.ExitHeader || facts.Painter == ExitFacePainter.GuideCityFace) {
                 text.Append("\nlines=");
                 var lines = new List<string>(facts.Lines != null ? facts.Lines.Length : 0);
                 foreach (var line in facts.Lines ?? Array.Empty<ExitFaceLine>()) {
@@ -1234,6 +1234,7 @@ namespace Metro.App {
                 ExitFacePainter painter;
                 if (!guidePlates) {
                     if (materialName.IndexOf("exitHeaderPlate", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        !materialName.StartsWith("cityExitHeader_", StringComparison.Ordinal) &&
                         nodeName.IndexOf("exit-doorway-sign", StringComparison.Ordinal) < 0) continue;
                     painter = ExitFacePainter.ExitHeader;
                 } else if (!TryGuidePainter(nodeName, materialName, out painter)) {
@@ -1299,6 +1300,10 @@ namespace Metro.App {
         static bool TryGuidePainter(string nodeName, string materialName, out ExitFacePainter painter) {
             painter = ExitFacePainter.GuideStationUpper;
             var material = MaterialBaseName(materialName);
+            if (material == "guidePlate_256x1500" && nodeName.Contains("-guide-live-face")) {
+                painter = ExitFacePainter.GuideCityFace;
+                return true;
+            }
             for (int i = 0; i < GuidePlates.Length; i++) {
                 var spec = GuidePlates[i];
                 if (!nodeName.StartsWith(spec.Node, StringComparison.Ordinal)) continue;
@@ -1356,6 +1361,7 @@ namespace Metro.App {
                 case ExitFacePainter.GuideStationUpper: width = 256; height = 277; return true;
                 case ExitFacePainter.GuideStationRear: width = 256; height = 993; return true;
                 case ExitFacePainter.GuideExitLetter: width = 256; height = 256; return true;
+                case ExitFacePainter.GuideCityFace: width = 256; height = 1500; return true;
                 default: return false;
             }
         }
@@ -1367,8 +1373,12 @@ namespace Metro.App {
             var mesh = filter != null ? filter.sharedMesh : null;
             if (!mesh) return;
             var size = mesh.bounds.size;
-            width = Mathf.Max(size.x, size.z);
-            height = size.y;
+            var x = renderer.transform.TransformVector(Vector3.right * size.x);
+            var y = renderer.transform.TransformVector(Vector3.up * size.y);
+            var z = renderer.transform.TransformVector(Vector3.forward * size.z);
+            height = Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y);
+            x.y = y.y = z.y = 0f;
+            width = Mathf.Max(x.magnitude, y.magnitude, z.magnitude);
         }
 
         /// <summary>One binding refusal/gap, in the shape a world diagnostic takes.</summary>
@@ -1455,6 +1465,8 @@ namespace Metro.App {
             scope.Cache.Pump();
             if (!string.IsNullOrEmpty(baseFacts.City) &&
                 !string.Equals(baseFacts.City, "guangzhou", StringComparison.OrdinalIgnoreCase) &&
+                !(StationCityStyles.HasReferenceWayfinding(baseFacts.City) &&
+                  (prefabPath?.Contains("/CityExit") == true || prefabPath?.Contains("/CityGuidepost") == true)) &&
                 !string.Equals(baseFacts.Style, "doorway", StringComparison.Ordinal)) {
                 // The promoted street prefabs are the Guangzhou exports; a per-city canopy or
                 // pillar shape is a separate asset gap, named rather than silently drawn.

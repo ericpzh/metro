@@ -74,7 +74,7 @@ const { GLTFExporter } = await import(pathToFileURL(gameRequire.resolve('three/a
 const { createModelMaterials } = await import('../../game/src/render/models/PieceBuilder.ts')
 const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
-const { CITY_STYLE_IDS, cityStyleFor, lineColourFor } = await import('../../game/src/sim/cityStyles.ts')
+const { CITY_STYLE_IDS, REFERENCE_CITY_STYLES, isReferenceCityStyle, cityStyleFor, lineColourFor } = await import('../../game/src/sim/cityStyles.ts')
 
 /**
  * The city family, in review-row order: the eight 导向柱 guideposts and the eight
@@ -82,7 +82,8 @@ const { CITY_STYLE_IDS, cityStyleFor, lineColourFor } = await import('../../game
  * plates and the header real content; the line supplies the badge colour the
  * city's header and live-label plates print.
  */
-const CITIES = [
+const referenceOnly = process.argv.includes('--reference-cities')
+const reviewCities = [
   { city: 'guangzhou', station: '体育西路', stationEn: 'Tiyu Xilu', guidePlates: 7 },
   { city: 'shenzhen', station: '福田', stationEn: 'Futian', guidePlates: 3 },
   { city: 'shanghai', station: '人民广场', stationEn: "People's Square", guidePlates: 1 },
@@ -93,7 +94,10 @@ const CITIES = [
   { city: 'nanjing', station: '新街口', stationEn: 'Xinjiekou', guidePlates: 1 },
 ]
 // `CITY_STYLE_IDS` is the document's own order; the family must cover it exactly.
-assert.deepEqual(CITIES.map(entry => entry.city), CITY_STYLE_IDS, 'the family must cover every city style')
+assert.deepEqual(reviewCities.map(entry => entry.city), CITY_STYLE_IDS.filter(city => !isReferenceCityStyle(city)))
+const CITIES = referenceOnly ? REFERENCE_CITY_STYLES.map(city => ({
+  city, station: '人民广场', stationEn: "People's Square", guidePlates: city === 'tianjin' ? 2 : 1,
+})) : reviewCities
 
 /**
  * The doorway header style each city draws (`exitHeaderCanvas`) and the game's
@@ -110,6 +114,7 @@ const HEADER = {
   chongqing: { style: 'chongqing' },
   wuhan: { style: 'wuhan' },
   nanjing: { style: 'nanjing' },
+  ...Object.fromEntries(REFERENCE_CITY_STYLES.map(city => [city, { style: city }])),
 }
 /** How many line badges each header draws at most (guangzhou's has none). */
 const HEADER_BADGES = { guangzhou: 0, shenzhen: 3, shanghai: 1, beijing: 3, chengdu: 2, chongqing: 3, wuhan: 3, nanjing: 3 }
@@ -117,12 +122,8 @@ const EXIT_NAME = city => (city === 'shanghai' ? '13号口' : 'C口')
 /** True when the header prints the exit identifier (Beijing's fascia has no exit field). */
 const HEADER_DRAWS_EXIT = { beijing: false }
 const DOORWAY_WIDTH = 3
-const DOORWAY_PIXELS = (city) => {
-  const logicalWidth = Math.round(512 * (DOORWAY_WIDTH - 0.12) / 2.88)
-  const scale = ['chengdu', 'chongqing', 'wuhan', 'nanjing'].includes(city) ? 4 : 1
-  const width = Math.min(4096, Math.round(logicalWidth * scale))
-  return { logicalWidth, width, height: Math.round(width * 96 / logicalWidth) }
-}
+const { exitPlateLayout } = await import('../../game/src/render/exitHeaderResolution.ts')
+const DOORWAY_PIXELS = (city) => exitPlateLayout(DOORWAY_WIDTH - .12, .48, city)
 
 const MODELS = CITIES.flatMap(entry => ([
   {
@@ -135,7 +136,7 @@ const MODELS = CITIES.flatMap(entry => ([
     station: entry.station,
     stationEn: entry.stationEn,
     guidePlates: entry.guidePlates,
-    source: entry.city === 'guangzhou'
+    source: isReferenceCityStyle(entry.city) ? 'game/src/render/models/pieces/ReferenceCityWayfinding.ts' : entry.city === 'guangzhou'
       ? 'game/src/render/models/pieces/StreetDecorModel.ts'
       : `game/src/render/models/pieces/${entry.city[0].toUpperCase()}${entry.city.slice(1)}Guidepost.ts`,
   },
@@ -378,8 +379,8 @@ for (const spec of MODELS) {
       bandColour: cityStyle.entranceColour,
       panelMaterial: panel.name,
       canvas: `${pixels.width}x${pixels.height}`,
-      logicalWidth: pixels.logicalWidth,
-      lineBadges: Math.min(1, HEADER_BADGES[spec.city]),
+      logicalWidth: pixels.layoutWidth,
+      lineBadges: Math.min(1, HEADER_BADGES[spec.city] ?? 3),
       drawsExitName: HEADER_DRAWS_EXIT[spec.city] !== false,
       exitIdentifier: exitName.replace(/(?:号口|出入口|出口|入口|口)$/u, ''),
     }
@@ -475,17 +476,17 @@ function hexTriplet(hex) {
 }
 
 // The family's fixed shape: eight cities, one guidepost and one doorway each.
-assert.equal(assets.length, 16, 'expected sixteen wayfinding assets')
-assert.equal(assets.filter(asset => asset.kind === 'guidepost').length, 8, 'expected eight city guideposts')
-assert.equal(assets.filter(asset => asset.kind === 'doorway').length, 8, 'expected eight city doorways')
-assert.equal(assets.filter(asset => asset.kind === 'guidepost' && asset.cityStyle === 'guangzhou')[0].textures, 7,
-  'the Guangzhou default guidepost must carry its seven plates')
+assert.equal(assets.length, CITIES.length * 2, 'expected a guidepost and doorway for each city')
+assert.equal(assets.filter(asset => asset.kind === 'guidepost').length, CITIES.length)
+assert.equal(assets.filter(asset => asset.kind === 'doorway').length, CITIES.length)
+if (!referenceOnly) assert.equal(assets.find(asset => asset.kind === 'guidepost' && asset.cityStyle === 'guangzhou').textures, 7)
 
 const summary = {
   schemaVersion: 1,
   family: 'wayfinding',
   sourcePaths: [
     'game/src/render/models/pieces/StreetDecorModel.ts',
+    'game/src/render/models/pieces/ReferenceCityWayfinding.ts',
     'game/src/render/models/pieces/GuidepostGeometry.ts',
     'game/src/render/models/pieces/ShenzhenGuidepost.ts',
     'game/src/render/models/pieces/ShanghaiGuidepost.ts',
@@ -511,10 +512,10 @@ const summary = {
     stationData: 'one station document per asset: { cells: [], modules: [the piece, a virtual 1x1 exit], lines: [line 1 in the city colour], name: the city sample station, nameEn: its English gloss, cityStyle: the asset city } — no slab, track deck, run or wall block',
     stationSamples: CITIES.map(entry => ({ city: entry.city, name: entry.station, nameEn: entry.stationEn, line: '1', lineColour: lineColourFor('1', entry.city) })),
     placement: 'placeLocal offset [0.5, 0.5, 1] for both kinds (the doorway then nudges z by its mountZ, 0 here)',
-    guidepost: 'eight ~4 m 导向柱 pillars, one per city; plate/texture counts: ' +
+    guidepost: '~4 m 导向柱 pillars, one per city; plate/texture counts: ' +
       CITIES.map(entry => `${entry.city} ${entry.guidePlates}`).join(', ') +
       '; the Guangzhou default (StreetDecorModel) carries the train icon, exit letter, station face (front/rear), Metro logo and its two triangular side logos',
-    doorway: `${DOORWAY_WIDTH} m wide x 0.07 m deep x 0.78 m tall 地面 entrance panel: a darkSteel backing, a 2.94 m panel in the city entrance colour and the printed header canvas (a 512 x 96 logical header, 2048 x 384 for the 4x Chengdu/Chongqing/Wuhan/Nanjing print)`,
+    doorway: `${DOORWAY_WIDTH} m wide x 0.07 m deep x 0.78 m tall 地面 entrance panel: a darkSteel backing, a 2.94 m panel in the city entrance colour and the printed header sized to the plate`,
     exitNames: CITIES.map(entry => `${entry.city} ${EXIT_NAME(entry.city)}`).join(', ') +
       '; the sim letters exits A-Z (C口) except Shanghai, which numbers them (nextExitName: 13号口)',
     headerStyles: CITIES.map(entry => `${entry.city} ${HEADER[entry.city].style}`).join(', '),

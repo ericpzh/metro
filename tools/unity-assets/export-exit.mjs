@@ -193,7 +193,8 @@ function removePads(root) {
   return pads.size
 }
 
-const round = (value) => Number(value.toFixed(6))const out = resolve(process.argv[2] ?? '.preview/unity/exit-proof/export')
+const round = (value) => Number(value.toFixed(6))
+const out = resolve(process.argv[2] ?? '.preview/unity/exit-proof/export')
 await mkdir(out, { recursive: true })
 
 const assets = []
@@ -350,10 +351,10 @@ assert.equal(assets.length, 11, 'expected eleven exit models')
 assert.equal(assets.filter(asset => asset.style === 'head-house').length, 6, 'expected six head-houses (three covered, three open)')
 assert.equal(assets.filter(asset => asset.style === 'doorway').length, 4, 'expected four doorway headers')
 assert.equal(assets.find(asset => asset.paletteId === 'exit-virtual').textures, 7, 'the 虚拟 marker must carry its seven canvas plates')
-// The street head-houses reach 8.1 m in source y (5.6 m of canopy over the run
-// plus the street overhang); the doorway headers are wide and thin.
+// Covered head-houses include the roof overhang. Open head-houses end at the railings.
 for (const asset of assets.filter(entry => entry.style === 'head-house')) {
-  assert.ok(asset.size[1] > 7.5 && asset.size[1] < 8.5, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
+  const [minDepth, maxDepth] = asset.parameters.covered ? [7.5, 8.5] : [7.3, 7.6]
+  assert.ok(asset.size[1] > minDepth && asset.size[1] < maxDepth, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
 }
 for (const asset of assets.filter(entry => entry.style === 'doorway')) {
   assert.ok(asset.size[1] < 0.2 && asset.size[2] > 0.6 && asset.size[2] < 1.0,
@@ -401,7 +402,7 @@ const summary = {
       depthMetres: asset.size[1],
     })),
     palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, glass (transparent 0.26, double sided), exitRed, blue, glow; the 出入口 header canvas plate and the doorway entrance-colour panel are named by pixel size / authored colour. The head-house concrete plinth is **not** exported (padFree): the runtime lays the floor from the saved runs\' own openings with the `floor.concrete` station finish and metre UVs',
-    textures: 'brushed steel 64 px canvas (steel), the 出入口 header canvas (512 x 96 for the head-houses and the 3 m doorway, wider for the 4-6 m headers) and, for the 虚拟 marker, its seven 导向柱 plates; the steel grain uses a fixed-seed generator and every canvas encode is serialised, so two exports are byte-identical',
+    textures: 'brushed steel 64 px canvas (steel), the 出入口 header sized to the physical sign, and the 虚拟 marker’s seven 导向柱 plates; steel grain and canvas encoding are deterministic',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },
   assets,

@@ -6,6 +6,7 @@ import {cpus} from 'node:os'
 import {createModule,toState} from '../game/src/build/model.ts'
 import {serialize} from '../game/src/persistence/save.ts'
 import {defaultLine} from '../game/src/build/rail.ts'
+import { CITY_STYLE_IDS } from '../game/src/sim/cityStyles.ts'
 import {serveDir,withPage,waitFor} from './browser-harness.mjs'
 
 const out=resolve('.preview/city-styles/chengdu-browser');mkdirSync(out,{recursive:true})
@@ -24,7 +25,7 @@ try {
   await page.evaluate(`__metro.getState().loadFromText(${JSON.stringify(fixture)})`)
   await waitFor(page.evaluate,`__scene.ctx.stationData?.name==='成都大学'`)
   await page.evaluate(`document.querySelector('.cityStyleButton').click()`)
-  assert.equal(await page.evaluate(`document.querySelectorAll('.cityStyleTile').length`),6)
+  assert.equal(await page.evaluate(`document.querySelectorAll('.cityStyleTile').length`),CITY_STYLE_IDS.length)
   await page.send('Page.captureScreenshot',{format:'png'}).then(r=>writeFileSync(resolve(out,'selector.png'),Buffer.from(r.data,'base64')))
   await page.evaluate(`(()=>{
     window.cdAudit={chunks:0,rays:0};const chunks=__scene.chunks,mesh=chunks.meshStation;chunks.meshStation=function(...a){cdAudit.chunks++;return mesh.apply(this,a)};
@@ -59,7 +60,7 @@ try {
     await page.send('Page.captureScreenshot',{format:'png'}).then(r=>writeFileSync(resolve(out,`scene-${quality}.png`),Buffer.from(r.data,'base64')))
   }
   report.entrancePixels=await page.evaluate(`({width:cdRetained.map.image.width,height:cdRetained.map.image.height})`)
-  assert.deepEqual(report.entrancePixels,{width:2048,height:384})
+  assert.deepEqual(report.entrancePixels,{width:2842,height:384})
   for(const subject of ['exit','pillar','doorway'])for(const quality of ['high','low']) {
     const isPillar=subject==='pillar'
     await page.evaluate(`(()=>{

@@ -22,8 +22,8 @@ export function beijingDiamondPanel(group:THREE.Group,metal:THREE.Material,glass
   setModelDetail(pane,inSidePlane(new THREE.ShapeGeometry(diamond),x,0))
 }
 
-/** Beijing's stainless entrance; upper and lower signs share the exact same artwork. */
-export function buildBeijingCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width:number,header:THREE.MeshBasicMaterial):void {
+/** The rooftop faces share the station data and each lays out to its own dimensions. */
+export function buildBeijingCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width:number,header:(width:number,height:number)=>THREE.MeshBasicMaterial):void {
   const metal=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#929a9e',roughness:.48,metalness:.42,side:THREE.DoubleSide}))
   const half=width/2,y0=-EXIT_REACH,y1=EXIT_BACK,side=half-.13
   const roof=new THREE.Mesh(new RoundedBoxGeometry(width,y1-y0,.28,3,.035),metal)
@@ -47,12 +47,12 @@ export function buildBeijingCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wid
   for(const x of [cx-width*.28,cx+width*.28])surfaceModelDetail(slab(g,metal,x,frontY,EXIT_H+.38,.065,.09,.25),'y',1)
   const top=slab(g,ctx.mats.darkSteel,cx,frontY,signZ,width-.3,.10,.70)
   top.name='beijing-rooftop-front-board';panelModelDetail(top)
-  plate(g,header,width-.38,.62,cx,frontY+.056,signZ,Math.PI).name='beijing-rooftop-front-sign'
+  plate(g,header(width-.38,.62),width-.38,.62,cx,frontY+.056,signZ,Math.PI).name='beijing-rooftop-front-sign'
   const sx=cx-half+.12,sy=.27
   for(const y of [sy-.95,sy+.95])surfaceModelDetail(slab(g,metal,sx,y,EXIT_H+.38,.09,.065,.25),'x',1)
   const sideBoard=slab(g,ctx.mats.darkSteel,sx,sy,signZ,.10,2.70,.70)
   sideBoard.name='beijing-rooftop-side-board';panelModelDetail(sideBoard,'x')
-  plate(g,header,2.62,.62,sx-.056,sy,signZ,-Math.PI/2).name='beijing-rooftop-side-sign'
+  plate(g,header(2.62,.62),2.62,.62,sx-.056,sy,signZ,-Math.PI/2).name='beijing-rooftop-side-sign'
   for(const x of [cx-width*.24,cx+width*.24])for(const y of [1.6,-1,-3.8]){
     const lamp=slab(g,ctx.mats.glow,x,y,EXIT_H-.06,.22,.50,.025)
     lamp.name='beijing-soffit-light';omitModelDetail(lamp)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MODULE_OPTIONS } from '../src/app/store/catalog.ts'
+import { REFERENCE_CITY_STYLES } from '../src/sim/cityStyles.ts'
 
 const assetDir = new URL('../public/module-thumbnails/', import.meta.url)
 const index = JSON.parse(readFileSync(new URL('index.json', assetDir), 'utf8'))
@@ -60,7 +61,7 @@ test('Shanghai city models have cached 132px PNG previews',()=>{
   }
 })
 
-for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing'])test(`${city} exits, guideposts and maps have distinct cached 132px PNG previews`,()=>{
+for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFERENCE_CITY_STYLES])test(`${city} exits, guideposts and maps have distinct cached 132px PNG previews`,()=>{
   for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap'].includes(o.type))) {
     const png=readFileSync(new URL(`${city}/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)

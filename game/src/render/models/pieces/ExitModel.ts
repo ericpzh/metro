@@ -1,4 +1,5 @@
 import { buildNanjingCanopy } from './NanjingExitCanopy.ts'
+import { buildReferenceCityCanopy, drawReferenceCityHeader, referenceFascia } from './ReferenceCityWayfinding.ts'
 import { drawNanjingHeader } from './NanjingExitHeader.ts'
 import { buildChengduCanopy } from './ChengduExitCanopy.ts'
 import { buildWuhanCanopy } from './WuhanExitCanopy.ts'
@@ -6,13 +7,14 @@ import { drawWuhanHeader } from './WuhanExitHeader.ts'
 import { buildChongqingCanopy } from './ChongqingExitCanopy.ts'
 import { drawChongqingHeader } from './ChongqingExitHeader.ts'
 import { drawChengduHeader } from './ChengduExitHeader.ts'
-import { exitHeaderScale, exitHeaderResolution } from '../../exitHeaderResolution.ts'
+import { exitHeaderScale, exitPlateLayout } from '../../exitHeaderResolution.ts'
+import { drawModelText } from '../../modelLabels.ts'
 import { buildBeijingCanopy } from './BeijingExitCanopy.ts'
 import { drawBeijingHeader } from './BeijingExitHeader.ts'
 import { buildShanghaiCanopy } from './ShanghaiExitCanopy.ts'
 import { drawShanghaiHeader } from './ShanghaiExitHeader.ts'
 import { buildShenzhenCanopy } from './ShenzhenExitCanopy.ts'
-import { cityStyleFor } from '../../../sim/cityStyles.ts'
+import { cityStyleFor, isReferenceCityStyle } from '../../../sim/cityStyles.ts'
 import type { StationData } from '../../../sim/types.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 // Exit portal (出入口) builder. Lane E split of render/models.ts: moved verbatim, see PieceBuilder.ts.
@@ -28,25 +30,53 @@ import { GuidepostModel } from './StreetDecorModel.ts'
 import type { Module } from '../../../sim/types.ts'
 import { omitModelDetail, panelModelDetail, setModelDetail, surfaceModelDetail, panelStripModelDetail, tubeModelDetail } from '../../modelDetail.ts'
 
-/**
- * The exit portal header: the metro logo, station name and the exit's name.
- */
-export function exitHeaderCanvas(stationName: string, exitName: string, stationNameEn = '', width = 512, style: Partial<Pick<StationData, 'cityStyle' | 'lines'>> = {}, resolution = 1): HTMLCanvasElement {
+type ExitHeaderStyle = Partial<Pick<StationData, 'cityStyle' | 'lines'>>
+
+/** The unmounted exit artwork in the design's 96-unit-high coordinate space. */
+export function exitHeaderCanvas(stationName: string, exitName: string, stationNameEn = '', width = 512, style: ExitHeaderStyle = {}, resolution = 1): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = Math.round(width*resolution)
   c.height = Math.round(96*resolution)
   const g = c.getContext('2d') as CanvasRenderingContext2D
   if(resolution!==1)g.scale(c.width/width,c.height/96)
+  drawExitHeader(g, stationName, exitName, stationNameEn, width, style)
+  return c
+}
+
+/** Paint in square pixels at the physical aspect of the plate. Narrow layouts
+ * scale both axes together and keep the extra plate surface above and below. */
+export function paintExitHeaderPlate(
+  g: CanvasRenderingContext2D, layout: ReturnType<typeof exitPlateLayout>,
+  stationName: string, exitName: string, stationNameEn: string, style: ExitHeaderStyle,
+): void {
+  const { width, height, layoutWidth, scale } = layout
+  const padY = (height / scale - 96) / 2
+  g.fillStyle = cityStyleFor(style.cityStyle).entranceColour
+  g.fillRect(0, 0, width, height)
+  g.save()
+  g.translate((width - layoutWidth * scale) / 2, padY * scale)
+  g.scale(scale, scale)
+  drawExitHeader(g, stationName, exitName, stationNameEn, layoutWidth, style, padY)
+  g.restore()
+}
+
+function drawExitHeader(
+  g: CanvasRenderingContext2D, stationName: string, exitName: string, stationNameEn: string,
+  width: number, style: ExitHeaderStyle, padY = 0,
+): void {
   const city = cityStyleFor(style.cityStyle)
-  if (city.entrance === 'nanjing') { drawNanjingHeader(g,stationName,exitName,stationNameEn,width,style.lines??[]);return c }
-  if (city.entrance === 'wuhan') { drawWuhanHeader(g,stationName,exitName,stationNameEn,width,style.lines??[]);return c }
-  if (city.entrance === 'chongqing') { drawChongqingHeader(g,stationName,exitName,stationNameEn,width,style.lines??[]);return c }
-  if (city.entrance === 'chengdu') { drawChengduHeader(g,stationName,exitName,stationNameEn,width,style.lines??[]);return c }
-  if (city.entrance === 'beijing') { drawBeijingHeader(g,stationName,stationNameEn,width,style.lines??[]);return c }
-  if (city.entrance === 'shanghai') { drawShanghaiHeader(g,stationName,exitName,stationNameEn,width,style.lines??[]);return c }
+  if (isReferenceCityStyle(city.entrance)) {
+    drawReferenceCityHeader(g, city.entrance, stationName, exitName, stationNameEn, width, style.lines ?? [], padY)
+    return
+  }
+  if (city.entrance === 'nanjing') return drawNanjingHeader(g, stationName, exitName, stationNameEn, width, style.lines ?? [])
+  if (city.entrance === 'wuhan') return drawWuhanHeader(g, stationName, exitName, stationNameEn, width, style.lines ?? [])
+  if (city.entrance === 'chongqing') return drawChongqingHeader(g, stationName, exitName, stationNameEn, width, style.lines ?? [])
+  if (city.entrance === 'chengdu') return drawChengduHeader(g, stationName, exitName, stationNameEn, width, style.lines ?? [])
+  if (city.entrance === 'beijing') return drawBeijingHeader(g, stationName, stationNameEn, width, style.lines ?? [])
+  if (city.entrance === 'shanghai') return drawShanghaiHeader(g, stationName, exitName, stationNameEn, width, style.lines ?? [])
   if (city.entrance === 'shenzhen') {
-    drawShenzhenHeader(g, stationName, exitName, stationNameEn, width, style)
-    return c
+    return drawShenzhenHeader(g, stationName, exitName, stationNameEn, width, style)
   }
   g.fillStyle = city.entranceColour
   g.fillRect(0, 0, width, 96)
@@ -55,9 +85,9 @@ export function exitHeaderCanvas(stationName: string, exitName: string, stationN
   g.textBaseline = 'middle'
   g.textAlign = 'left'
   g.font = 'bold 19px "Microsoft YaHei", sans-serif'
-  g.fillText(tForLanguage('zh-CN', city.brandKey), 64, 39, 108)
+  drawModelText(g, tForLanguage('zh-CN', city.brandKey), 64, 39, 108)
   g.font = '11px Arial, sans-serif'
-  g.fillText(t(city.brandEnglishKey), 64, 61, 108)
+  drawModelText(g, t(city.brandEnglishKey), 64, 61, 108)
 
   // Keep long station names within the centre field, clear of the brand and exit.
   const station = (stationName || tForLanguage('zh-CN', 'metro')).trim()
@@ -66,10 +96,10 @@ export function exitHeaderCanvas(stationName: string, exitName: string, stationN
   g.font = 'bold 29px "Microsoft YaHei", sans-serif'
   const stationCentre = width / 2 + 24
   const stationWidth = Math.max(198, width - 314)
-  g.fillText(stationLabel, stationCentre, stationNameEn.trim() ? 36 : 48, stationWidth)
+  drawModelText(g, stationLabel, stationCentre, stationNameEn.trim() ? 36 : 48, stationWidth)
   if (stationNameEn.trim()) {
     g.font = '16px Arial, sans-serif'
-    g.fillText(stationNameEn.trim(), stationCentre, 64, stationWidth)
+    drawModelText(g, stationNameEn.trim(), stationCentre, 64, stationWidth)
   }
 
   // Preserve multi-character identifiers such as C1; named exits remain readable.
@@ -77,16 +107,29 @@ export function exitHeaderCanvas(stationName: string, exitName: string, stationN
   const identifier = label.match(/^([A-Za-z]\d*)(?:入口|出口|口)?$/)?.[1]
   if (identifier) {
     g.font = 'bold 40px Arial, sans-serif'
-    g.fillText(identifier.toUpperCase(), width - 85, 48, 64)
+    drawModelText(g, identifier.toUpperCase(), width - 85, 48, 64)
     g.font = 'bold 21px "Microsoft YaHei", sans-serif'
-    g.fillText(tForLanguage('zh-CN', 'entrance'), width - 30, 39, 48)
+    drawModelText(g, tForLanguage('zh-CN', 'entrance'), width - 30, 39, 48)
     g.font = '10px Arial, sans-serif'
-    g.fillText(t('printed_entrance'), width - 30, 62, 48)
+    drawModelText(g, t('printed_entrance'), width - 30, 62, 48)
   } else {
     g.font = 'bold 25px "Microsoft YaHei", sans-serif'
-    g.fillText(label, width - 61, 48, 106)
+    drawModelText(g, label, width - 61, 48, 106)
   }
-  return c
+}
+
+export function bindExitHeaderMap(
+  parent: THREE.Group, ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>, width: number, height: number,
+): THREE.CanvasTexture {
+  const layout = exitPlateLayout(width, height, ctx.data.cityStyle)
+  const paint = (g: CanvasRenderingContext2D, data: StationData) => {
+    const next = data.modules.find(m => m.id === mod.id)
+    const exit = next?.type === 'exit' ? next.cfg.name : mod.cfg.name
+    paintExitHeaderPlate(g, layout, data.name || tForLanguage('zh-CN', 'metro'), exit || t('entrances'), data.nameEn ?? '', data)
+  }
+  const map = canvasTexture(layout.width, layout.height, g => paint(g, ctx.data))
+  bindArtworkTexture(parent, map, paint)
+  return map
 }
 
 /** Shenzhen's navy fascia: white emblem, exit letter, rail pictogram and line badges. */
@@ -98,7 +141,7 @@ function drawShenzhenHeader(g: CanvasRenderingContext2D, stationName: string, ex
   const label = (exitName || tForLanguage('zh-CN', 'entrance')).trim()
   const identifier = label.match(/^([A-Za-z]\d*)(?:入口|出口|口)?$/)?.[1]
   g.font = 'bold 54px Arial, sans-serif'
-  g.fillText(identifier?.toUpperCase() || label, 91, 49, 62)
+  drawModelText(g, identifier?.toUpperCase() || label, 91, 49, 62)
   // Framed rail pictogram, kept white like the reference fascia.
   g.strokeStyle = '#ffffff'; g.lineWidth = 2
   g.beginPath(); g.roundRect(137, 25, 41, 46, 4); g.stroke()
@@ -116,10 +159,10 @@ function drawShenzhenHeader(g: CanvasRenderingContext2D, stationName: string, ex
   const station = (stationName || tForLanguage('zh-CN', 'metro')).trim()
   const name = station.endsWith(tForLanguage('zh-CN', 'station')) ? station : tForLanguage('zh-CN', 'value_station', station)
   g.font = 'bold 28px "Microsoft YaHei", sans-serif'
-  g.fillText(name, centre, english.trim() ? 36 : 48, room)
+  drawModelText(g, name, centre, english.trim() ? 36 : 48, room)
   if (english.trim()) {
     g.font = 'bold 16px Arial, sans-serif'
-    g.fillText(english.trim(), centre, 64, room)
+    drawModelText(g, english.trim(), centre, 64, room)
   }
   lines.forEach((line, i) => {
     const x = badgesLeft + i * (badgeWidth + badgeGap)
@@ -128,11 +171,11 @@ function drawShenzhenHeader(g: CanvasRenderingContext2D, stationName: string, ex
     g.strokeStyle = '#ffffff'; g.lineWidth = 1
     g.beginPath(); g.roundRect(x, 23, badgeWidth, 50, 4); g.stroke()
     g.fillStyle = '#ffffff'; g.font = '38px Arial, sans-serif'
-    g.fillText(line.id, x + 19, 48, 31)
+    drawModelText(g, line.id, x + 19, 48, 31)
     g.font = '14px "Microsoft YaHei", sans-serif'
-    g.fillText(t('printed_line_suffix'), x + 49, 43, 29)
+    drawModelText(g, t('printed_line_suffix'), x + 49, 43, 29)
     g.font = '9px Arial, sans-serif'
-    g.fillText(t('printed_line_value', line.id), x + 49, 59, 30)
+    drawModelText(g, t('printed_line_value', line.id), x + 49, 59, 30)
   })
 }
 
@@ -232,6 +275,8 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
   const BACK = EXIT_BACK // canopy overhang past the street doorway (+y)
   const hl = L / 2
   const covered = mod.cfg.covered !== false
+  const entrance = cityStyleFor(ctx.data.cityStyle).entrance
+  const referenceCity = isReferenceCityStyle(entrance) ? entrance : undefined
   const shenzhen = cityStyleFor(ctx.data.cityStyle).entrance === 'shenzhen'
   const shanghai = cityStyleFor(ctx.data.cityStyle).entrance === 'shanghai'
   const chengdu = cityStyleFor(ctx.data.cityStyle).entrance === 'chengdu'
@@ -354,11 +399,12 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
   const ry1 = BACK
   const waveAmp = 0.16
   const periods = 0.85
-  const heightAt = (t: number): number => (shenzhen || shanghai || beijing || chengdu || chongqing || wuhan || nanjing) ? H : H + 0.4 * (t - 0.5) - waveAmp * Math.sin(t * Math.PI * 2 * periods)
+  const heightAt = (t: number): number => (referenceCity || shenzhen || shanghai || beijing || chengdu || chongqing || wuhan || nanjing) ? H : H + 0.4 * (t - 0.5) - waveAmp * Math.sin(t * Math.PI * 2 * periods)
   const topAt = (y: number): number => heightAt((y - ry0) / (ry1 - ry0))
 
-  const beijingHeader = covered && beijing ? ownedMaterial(ctx,new THREE.MeshBasicMaterial({map:canvasTexture(512,96,c=>drawBeijingHeader(c,ctx.data.name,ctx.data.nameEn??'',512,ctx.data.lines))})) : undefined
-  if (covered && nanjing) {
+  if (covered && referenceCity) {
+    buildReferenceCityCanopy(house, ctx, referenceCity, xc, W)
+  } else if (covered && nanjing) {
     buildNanjingCanopy(house,ctx,xc,W,mod)
   } else if (covered && wuhan) {
     buildWuhanCanopy(house,ctx,xc,W)
@@ -367,7 +413,8 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
   } else if (covered && chengdu) {
     buildChengduCanopy(house,ctx,xc,W)
   } else if (covered && beijing) {
-    buildBeijingCanopy(house,ctx,xc,W,beijingHeader!)
+    buildBeijingCanopy(house, ctx, xc, W, (width, height) =>
+      ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: bindExitHeaderMap(house, ctx, mod, width, height) })))
   } else if (covered && shanghai) {
     buildShanghaiCanopy(house,ctx,xc,W)
   } else if (covered && shenzhen) {
@@ -477,21 +524,24 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
   // carries it and it needs no posts of its own. Both read from the same side
   // (+y, the head-house's own length), which is where a passenger stands.
   const signBoard = 0.62
-  const signY = covered ? nanjing ? 2.44 : chongqing ? 2.50 : chengdu ? hl + .22 : hl - .02 : BACKY
+  const fascia = covered && referenceCity ? referenceFascia(referenceCity, W) : undefined
+  const signY = fascia?.y ?? (covered ? nanjing ? 2.44 : chongqing ? 2.50 : chengdu ? hl + .22 : hl - .02 : BACKY)
   const signZ = covered ? topAt(hl + 0.06) - signBoard / 2 - 0.02 : 0.52
-  panelModelDetail(slab(house, mats.darkSteel, xc, signY, signZ, W - 0.06, 0.12, signBoard))
-  const pixels=exitHeaderResolution(512,ctx.data.cityStyle)
-  const paintHeader=(c:CanvasRenderingContext2D,data:StationData)=>{
-    const next=data.modules.find(m=>m.id===mod.id)
-    c.drawImage(exitHeaderCanvas(data.name || tForLanguage('zh-CN','metro'),next?.type==='exit'?next.cfg.name||t('entrances'):mod.cfg.name,data.nameEn,512,data,pixels.width/512),0,0)
-  }
-  const header = plate(house, beijingHeader ?? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: canvasTexture(pixels.width,pixels.height,c=>paintHeader(c,ctx.data)) })), W - .3, 0.5, xc, signY + 0.08, signZ, Math.PI)
+  // Hangzhou's backing matches the printed plate's charcoal in the same lighting.
+  const beam = fascia?.beamColour ? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ color: fascia.beamColour })) : mats.darkSteel
+  panelModelDetail(slab(house, beam, xc, signY, signZ, fascia ? fascia.width + .04 : W - .06, 0.12, signBoard))
+  const plateWidth = fascia?.width ?? W - .3
+  const plateHeight = fascia ? .58 : .5
+  const map = bindExitHeaderMap(house, ctx, mod, plateWidth, plateHeight)
+  const headerMaterial = ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map }))
+  const header = plate(house, headerMaterial, plateWidth, plateHeight, xc, signY + 0.08, signZ, Math.PI)
+  header.name = 'exit-entrance-sign'
   if (chengdu) header.name = 'chengdu-entrance-sign'
   if (chongqing) header.name = 'chongqing-entrance-sign'
   if (nanjing) header.name = 'nanjing-entrance-sign'
   if (wuhan) header.name = 'wuhan-entrance-sign'
   if (beijing) header.name = 'beijing-entrance-sign'
-  bindArtworkTexture(house,(header.material as THREE.MeshBasicMaterial).map!,paintHeader)
+  if (referenceCity) header.name = `${referenceCity}-entrance-sign`
   header.renderOrder = 1
   return g
 }
@@ -508,7 +558,7 @@ export class ExitModel extends PieceBuilder {
       for (const child of root.children) {
         if (!(child instanceof THREE.Mesh)) continue
         if (child.name === 'guide-triangular-base' || child.name === 'chengdu-guide-triangular-base') omitModelDetail(child)
-        else if (root.userData.guideCityStyle === 'chengdu' || root.userData.guideCityStyle === 'chongqing' || root.userData.guideCityStyle === 'wuhan' || root.userData.guideCityStyle === 'nanjing') continue // Keep each city's authored Low silhouette.
+        else if (root.userData.guideCityStyle === 'chengdu' || root.userData.guideCityStyle === 'chongqing' || root.userData.guideCityStyle === 'wuhan' || root.userData.guideCityStyle === 'nanjing' || isReferenceCityStyle(root.userData.guideCityStyle)) continue // Keep each city's authored Low silhouette.
         else if (child.geometry.type === 'ExtrudeGeometry') {
           // Adjacent column sections cover the two triangular end caps.
           const simple = child.geometry.clone()

@@ -18,6 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { COUNTER_LENGTHS, COUNTER_VARIANTS, counterPaletteId } from '../../game/src/sim/counters.ts'
+import { CITY_STYLE_IDS, isReferenceCityStyle } from '../../game/src/sim/cityStyles.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
@@ -69,7 +70,7 @@ const PARTIAL = new Set(['hanger-roof', 'platform-edge', 'structure-ceiling', 's
 const SKIP_ROW = /^(train-|vehicle-|city-|structure-|platform-edge-|track-|bridge-|shop-|street-|dynamic-|ramp-|passenger-|catalogue-variant-audit|renderer-source-audit)/
 /** Checklist rows for the non-palette bench, door and glass sizes. */
 const SUPPLEMENTAL = ['bench-seat-2', 'bench-steel-2', 'bench-wood-2', 'door-steel-2', 'door-wood-2', 'door-glass-2', 'glass-1x4', 'glass-2x4', 'glass-3x4', 'glass-4x4']
-const CITY_VIEWS = ['guangzhou', 'shenzhen', 'shanghai', 'beijing', 'chengdu', 'chongqing', 'wuhan', 'nanjing']
+const CITY_VIEWS = CITY_STYLE_IDS
 const CITY_PARTS = ['exit-canopy', 'exit-header', 'doorway-entrance', 'guidepost', 'train-mark']
 const LIVE_CITY_PARTS = new Set(['exit-header', 'doorway-entrance', 'guidepost'])
 /** Non-palette view keys the gameplay document can place directly. */
@@ -210,6 +211,25 @@ export async function build() {
   const city = {}
   for (const id of CITY_VIEWS) {
     city[id] = {}
+    if (isReferenceCityStyle(id)) {
+      const title = id[0].toUpperCase() + id.slice(1)
+      const prefabRoot = 'Assets/StationDesigner/Generated/Prefabs'
+      for (const bays of [1, 2, 3, 4]) {
+        const part = bays === 2 ? 'exit-canopy' : `exit-canopy-${bays}`
+        const key = `city:${id}:${part}`
+        city[id][part] = key
+        add({ key, kind: 'live', prefab: `${prefabRoot}/CityExit${title}${bays}.prefab`, palette: false,
+          status: 'DONE', city: id, part, binding: 'exit-header' })
+      }
+      const key = `city:${id}:guidepost`
+      city[id].guidepost = key
+      add({ key, kind: 'live', prefab: `${prefabRoot}/CityGuidepost${title}.prefab`, palette: false,
+        status: 'DONE', city: id, part: 'guidepost', binding: 'guidepost-plates' })
+      city[id]['exit-header'] = city[id]['exit-canopy']
+      city[id]['train-mark'] = city.guangzhou['train-mark']
+      city[id]['doorway-entrance'] = 'exit-doorway-1'
+      continue
+    }
     for (const part of CITY_PARTS) {
       const row = rows.get(`city-${id}-${part}`)
       if (!row?.prefab) { city[id][part] = null; continue }

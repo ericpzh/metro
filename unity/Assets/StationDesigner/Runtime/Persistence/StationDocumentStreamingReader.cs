@@ -15,10 +15,6 @@ namespace Metro.Persistence {
     /// preserving byte-identical round-trip semantics and all load-time repairs.
     /// </summary>
     internal static class StationDocumentStreamingReader {
-        static readonly string[] ValidCities = {
-            "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing", "wuhan", "nanjing",
-        };
-
         sealed class StringInterner {
             readonly Dictionary<string, string> strings = new Dictionary<string, string>(256, StringComparer.Ordinal);
             readonly Dictionary<string, string[]> tagArrays = new Dictionary<string, string[]>(64, StringComparer.Ordinal);
@@ -249,7 +245,7 @@ namespace Metro.Persistence {
                 ? rootEnvelope["cityStyle"]
                 : rootEnvelope["city"] ?? rootEnvelope["cityStyle"];
             string city = cityToken?.Type == JTokenType.String ? (string)cityToken : "";
-            if (Array.IndexOf(ValidCities, city) < 0) city = "guangzhou";
+            city = StationCityStyles.Normalize(city);
 
             var baseValue = rootEnvelope["levelBase"];
             double level = baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float)

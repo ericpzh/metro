@@ -3,16 +3,20 @@
   "source": "game/src/assets/linemaps/*",
   "note": "slug = file stem (render/lineMapCity.ts cityLineMapSlug); Unity loads Resources/LineMaps/<slug>",
   "maxEdge": 1024,
-  "count": 8,
+  "count": 12,
   "cities": {
     "beijing": "beijing-map",
     "chengdu": "chengdu-map",
     "chongqing": "chongqing-map",
+    "hangzhou": "hangzhou-map",
     "nanjing": "nanjing-map",
     "guangzhou": "network-map",
     "shanghai": "shanghai-map",
     "shenzhen": "shenzhen-map",
-    "wuhan": "wuhan-map"
+    "tianjin": "tianjin-map",
+    "wuhan": "wuhan-map",
+    "xian": "xian-map",
+    "zhengzhou": "zhengzhou-map"
   },
   "maps": [
     {
@@ -47,6 +51,17 @@
       "source": "game/src/assets/linemaps/chongqing-map.png",
       "sourceBytes": "2000x1833",
       "sourceSha256": "64aeba07cc45215a4f32f4b9920a208f6b65b7cadd9d80420fa6b85c2c944708"
+    },
+    {
+      "slug": "hangzhou-map",
+      "city": "hangzhou",
+      "file": "hangzhou-map.png",
+      "width": 1024,
+      "height": 811,
+      "aspect": 1.263,
+      "source": "game/src/assets/linemaps/hangzhou-map.jpg",
+      "sourceBytes": "1772x1403",
+      "sourceSha256": "e2b7dfea551d239b1b6f74f89ba811111e5ae3c6d1d8a670b2272ab986b79fe7"
     },
     {
       "slug": "nanjing-map",
@@ -93,6 +108,17 @@
       "sourceSha256": "ba3333ccf238bec222c97d8f142842681338f1625dbb42cf518c9e9386ea22a1"
     },
     {
+      "slug": "tianjin-map",
+      "city": "tianjin",
+      "file": "tianjin-map.png",
+      "width": 683,
+      "height": 1024,
+      "aspect": 0.6667,
+      "source": "game/src/assets/linemaps/tianjin-map.jpg",
+      "sourceBytes": "700x1050",
+      "sourceSha256": "870ec37624c09bb63d228c51f236058db211c4e2624dfdc68b6f07a7405c1f45"
+    },
+    {
       "slug": "wuhan-map",
       "city": "wuhan",
       "file": "wuhan-map.png",
@@ -102,6 +128,28 @@
       "source": "game/src/assets/linemaps/wuhan-map.png",
       "sourceBytes": "2732x2731",
       "sourceSha256": "d8eecada4f1acc026ac28670efc7b610d4a82c35467403b438fef12f556d7316"
+    },
+    {
+      "slug": "xian-map",
+      "city": "xian",
+      "file": "xian-map.png",
+      "width": 1024,
+      "height": 544,
+      "aspect": 1.8832,
+      "source": "game/src/assets/linemaps/xian-map.jpg",
+      "sourceBytes": "4096x2175",
+      "sourceSha256": "c2c22c98cc78439a023164936f3feccdcc45b0c76fa24b1657c524c7cfd36d48"
+    },
+    {
+      "slug": "zhengzhou-map",
+      "city": "zhengzhou",
+      "file": "zhengzhou-map.png",
+      "width": 701,
+      "height": 1024,
+      "aspect": 0.6846,
+      "source": "game/src/assets/linemaps/zhengzhou-map.jpg",
+      "sourceBytes": "2804x4096",
+      "sourceSha256": "ec8e28c7c0dc7bd95242ba978a58c628001712ea7cf975add76a1530f5d1b697"
     }
   ]
 }

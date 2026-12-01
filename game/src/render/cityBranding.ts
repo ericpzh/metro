@@ -3,7 +3,8 @@ import { drawChengduLogo } from './chengduBranding.ts'
 import { drawWuhanLogo } from './wuhanBranding.ts'
 import { drawChongqingLogo } from './chongqingBranding.ts'
 import { drawBeijingTrainMark } from './beijingTrainMark.ts'
-import { cityStyleFor, type CityStyle } from '../sim/cityStyles.ts'
+import { cityStyleFor, isReferenceCityStyle, type CityStyle } from '../sim/cityStyles.ts'
+import referenceContours from '../assets/branding/reference-city-contours.json' with { type: 'json' }
 import type * as THREE from 'three'
 
 /**
@@ -21,6 +22,17 @@ import type * as THREE from 'three'
  * `cx, cy` is the centre of the mark's bounding box and `size` its height.
  */
 export function drawMetroMark(g: CanvasRenderingContext2D, cx: number, cy: number, size: number, colour: string, city?: CityStyle): void {
+  if (city && isReferenceCityStyle(city)) {
+    g.fillStyle = colour
+    g.beginPath()
+    for (const [first, ...points] of referenceContours[city]) {
+      g.moveTo(cx + first[0] * size, cy + first[1] * size)
+      for (const [x, y] of points) g.lineTo(cx + x * size, cy + y * size)
+      g.closePath()
+    }
+    g.fill('evenodd')
+    return
+  }
   if (cityStyleFor(city).logo === 'nanjing') { drawNanjingLogo(g,cx,cy,size);return }
   if (cityStyleFor(city).logo === 'wuhan') { drawWuhanLogo(g,cx,cy,size);return }
   if (cityStyleFor(city).logo === 'chongqing') { drawChongqingLogo(g,cx,cy,size,colour);return }
@@ -73,6 +85,16 @@ function drawShenzhenMark(g: CanvasRenderingContext2D, cx: number, cy: number, s
 }
 
 /** Repaint the scene-owned cab texture in place, retaining all live/prepared trains. */
+export function drawCityTrainAtlas(g: CanvasRenderingContext2D, width: number, height: number, city?: CityStyle): void {
+  const cityForMark = cityStyleFor(city).trainMark === 'guangzhou' ? 'guangzhou' : city
+  const style = cityStyleFor(cityForMark)
+  const slot = width >= 256 ? 128 : width
+  if (style.logo === 'chongqing' || style.logo === 'nanjing') return
+  if (style.logo === 'chengdu') drawChengduLogo(g, width - slot / 2, height / 2, slot - 10)
+  else if (style.trainMark === 'beijing-calligraphy') drawBeijingTrainMark(g, width >= 256 ? slot * 1.5 : slot / 2, height / 2, slot - 8, style.trainMarkColour)
+  else drawMetroMark(g, slot / 2, height / 2, (style.logo === 'shanghai' || style.logo === 'wuhan' ? Math.min(slot, height) : height) - 10, style.logoColour, cityForMark)
+}
+
 export function refreshCityTrainMark(material: THREE.MeshBasicMaterial, city?: CityStyle): void {
   const style = cityStyleFor(city)
   const mark = style.trainMark ?? style.logo
@@ -81,12 +103,7 @@ export function refreshCityTrainMark(material: THREE.MeshBasicMaterial, city?: C
   const g = canvas?.getContext('2d')
   if (!g || !canvas || !material.map) return
   g.clearRect(0, 0, canvas.width, canvas.height)
-  const width = canvas.width >= 256 ? 128 : canvas.width
-  // Chongqing uses each consist's own line-numbered badge material.
-  if (style.logo === 'chongqing' || style.logo === 'nanjing') { /* shared atlas stays transparent */ }
-  else if (style.logo === 'chengdu') drawChengduLogo(g,canvas.width-width/2,canvas.height/2,width-10)
-  else if (style.trainMark === 'beijing-calligraphy') drawBeijingTrainMark(g,canvas.width >= 256 ? width*1.5 : width/2,canvas.height/2,width-8,style.trainMarkColour)
-  else drawMetroMark(g, width / 2, canvas.height / 2, (style.logo==='shanghai'||style.logo==='wuhan'?Math.min(width,canvas.height):canvas.height) - 10, style.logoColour, city)
+  drawCityTrainAtlas(g, canvas.width, canvas.height, city)
   material.map.needsUpdate = true
   material.userData.cityLogo = style.logo
   material.userData.cityTrainMark = mark

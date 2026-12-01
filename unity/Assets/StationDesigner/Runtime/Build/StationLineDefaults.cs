@@ -31,7 +31,7 @@ namespace Metro.Build {
     }
 
     /// <summary>
-    /// All eight canonical city style palettes ported from <c>game/src/sim/cityStyles.ts</c>.
+    /// Canonical city style palettes ported from <c>game/src/sim/cityStyles.ts</c>.
     /// Engine-free and JSON-free so <c>Metro.Build</c>, <c>Metro.Persistence</c>, <c>Metro.View</c>
     /// and <c>Metro.App</c> share one source of truth.
     /// </summary>
@@ -41,6 +41,7 @@ namespace Metro.Build {
 
         public static readonly string[] CityIds = {
             "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing", "wuhan", "nanjing",
+            "tianjin", "hangzhou", "xian", "zhengzhou",
         };
 
         static readonly Dictionary<string, Dictionary<string, string>> Palettes =
@@ -130,6 +131,34 @@ namespace Metro.Build {
                     ["S5"] = "#9c6b30", ["S6"] = "#c98bdb", ["S7"] = "#de8ca5", ["S8"] = "#ff8000",
                     ["S9"] = "#e4a826",
                 },
+                ["tianjin"] = new Dictionary<string, string>(StringComparer.Ordinal) {
+                    ["1"] = "#cb333b", ["2"] = "#e1e000", ["3"] = "#00acd0", ["4"] = "#007a33",
+                    ["5"] = "#de6d10", ["6"] = "#994878", ["7"] = "#c6893f", ["8"] = "#714993",
+                    ["9"] = "#0047bb", ["10"] = "#c4d600", ["11"] = "#002d72", ["Z4"] = "#a57fb2",
+                    ["Jinjing"] = "#f8b5c4", ["津静线"] = "#f8b5c4",
+                },
+                ["hangzhou"] = new Dictionary<string, string>(StringComparer.Ordinal) {
+                    ["1"] = "#df4661", ["2"] = "#f1803a", ["3"] = "#ffcd00", ["4"] = "#6cc24a",
+                    ["5"] = "#00aec7", ["6"] = "#0072ce", ["7"] = "#87189d", ["8"] = "#ac145a",
+                    ["9"] = "#be4d00", ["10"] = "#daaa00", ["11"] = "#007a3e", ["12"] = "#008c95",
+                    ["13"] = "#0047bb", ["14"] = "#753bbd", ["15"] = "#f67599", ["16"] = "#ffb25b",
+                    ["17"] = "#efdf00", ["18"] = "#97d700", ["19"] = "#05c3dd", ["20"] = "#6cace4",
+                    ["21"] = "#ac4fc6", ["D"] = "#aa8a00", ["杭德城际"] = "#aa8a00", ["H"] = "#0077c8",
+                    ["杭海城际"] = "#0077c8",
+                },
+                ["xian"] = new Dictionary<string, string>(StringComparer.Ordinal) {
+                    ["1"] = "#0077c8", ["2"] = "#ef3340", ["3"] = "#ce70cc", ["4"] = "#2cccd3",
+                    ["5"] = "#a6e35f", ["6"] = "#485cc7", ["7"] = "#934054", ["8"] = "#deae39",
+                    ["9"] = "#ff9e1b", ["10"] = "#4aaa94", ["11"] = "#ce7810", ["12"] = "#343839",
+                    ["14"] = "#00c1d4", ["15"] = "#ce607e", ["16"] = "#de8663", ["17"] = "#495c7d",
+                    ["21"] = "#5b735d", ["xh"] = "#6c0b74", ["西户线"] = "#6c0b74",
+                },
+                ["zhengzhou"] = new Dictionary<string, string>(StringComparer.Ordinal) {
+                    ["1"] = "#e60012", ["2"] = "#fff100", ["3"] = "#f39939", ["4"] = "#00a0e9",
+                    ["5"] = "#006934", ["6"] = "#920783", ["7"] = "#d6a053", ["8"] = "#e5e289",
+                    ["9"] = "#a2ae73", ["10"] = "#be6254", ["12"] = "#1a60a5", ["14"] = "#b289bc",
+                    ["17"] = "#0b4355", ["郑许线"] = "#0b4355",
+                },
             };
 
         public static string Normalize(string city) =>
@@ -137,6 +166,9 @@ namespace Metro.Build {
 
         public static bool IsValid(string city) =>
             !string.IsNullOrEmpty(city) && Palettes.ContainsKey(city);
+
+        public static bool HasReferenceWayfinding(string city) =>
+            city == "tianjin" || city == "hangzhou" || city == "xian" || city == "zhengzhou";
 
         public static string LineColourFor(string id, string city = DefaultCity) {
             if (string.IsNullOrEmpty(id)) return DefaultLineColour;

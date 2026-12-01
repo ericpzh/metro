@@ -1,3 +1,4 @@
+import { drawModelText } from '../../modelLabels.ts'
 import { drawChengduLogo } from '../../chengduBranding.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import type { LineDef } from '../../../sim/types.ts'
@@ -12,16 +13,16 @@ export function drawChengduHeader(g:CanvasRenderingContext2D,name:string,exit:st
   // Centre the badge on the combined station-name ink (30 px Chinese / 14 px English).
   const centreY=english.trim()?((37-15)+(65+7))/2:48
   g.fillStyle='#ffffff';g.textBaseline='middle';g.textAlign='center'
-  g.font='30px "Microsoft YaHei",sans-serif';g.fillText(title,(140+right)/2,english.trim()?37:48,Math.max(36,right-151))
-  if(english.trim()){g.font='14px Arial,sans-serif';g.fillText(english.trim(),(140+right)/2,65,Math.max(36,right-151))}
+  g.font='30px "Microsoft YaHei",sans-serif';drawModelText(g, title,(140+right)/2,english.trim()?37:48,Math.max(36,right-151))
+  if(english.trim()){g.font='14px Arial,sans-serif';drawModelText(g, english.trim(),(140+right)/2,65,Math.max(36,right-151))}
   badges.forEach((line,i)=>{
     const x=right+5+i*(badgeW+gap)
     g.fillStyle=line.colour;g.fillRect(x,centreY-15.5,badgeW,31);g.strokeStyle='#dddddd';g.lineWidth=.8;g.strokeRect(x,centreY-15.5,badgeW,31)
-    g.fillStyle='#ffffff';g.font='14px "Microsoft YaHei",sans-serif';g.fillText(`${line.id}号线`,x+badgeW/2,centreY-6,badgeW-4)
-    g.font='9px Arial,sans-serif';g.fillText(t('printed_line_value',line.id),x+badgeW/2,centreY+8,badgeW-4)
+    g.fillStyle='#ffffff';g.font='14px "Microsoft YaHei",sans-serif';drawModelText(g, `${line.id}号线`,x+badgeW/2,centreY-6,badgeW-4)
+    g.font='9px Arial,sans-serif';drawModelText(g, t('printed_line_value',line.id),x+badgeW/2,centreY+8,badgeW-4)
   })
   const label=exit.trim()||'A',identifier=label.match(/^([A-Za-z]\d*)(?:入口|出口|口)?$/)?.[1]
-  g.fillStyle='#ffffff';g.font='62px Arial,sans-serif';g.fillText(identifier?.toUpperCase()??label,width-76,49,56)
-  g.font='27px "Microsoft YaHei",sans-serif';g.fillText('入口',width-31,33,53)
-  g.font='11px Arial,sans-serif';g.fillText(t('printed_entrance'),width-31,68,55)
+  g.fillStyle='#ffffff';g.font='62px Arial,sans-serif';drawModelText(g, identifier?.toUpperCase()??label,width-76,49,56)
+  g.font='27px "Microsoft YaHei",sans-serif';drawModelText(g, '入口',width-31,33,53)
+  g.font='11px Arial,sans-serif';drawModelText(g, t('printed_entrance'),width-31,68,55)
 }

@@ -23,7 +23,7 @@ namespace Metro.App.Views {
     /// player's line list — that is the placeholder's job, and the placeholder is what the real
     /// art replaces.
     ///
-    /// The fit follows the source: six cities fill their board whole (`contain`, the quad shrunk
+    /// The fit follows the source: city posters fill their board whole (`contain`, the quad shrunk
     /// to the poster's own aspect), the network and Shenzhen posters are cropped to the panel
     /// window (`panelUvWindow`). A city with no exported poster keeps the placeholder and is
     /// reported by exact city and slug.
@@ -36,11 +36,12 @@ namespace Metro.App.Views {
         public const string GuangzhouSlug = "network-map";
 
         /// <summary>
-        /// `render/lineMapArt.ts:face` — the six filled city maps are fitted whole rather than
+        /// `render/lineMapArt.ts:face` — the city maps are fitted whole rather than
         /// cropped, because their posters print the tunnels and the legend to the edge.
         /// </summary>
         static readonly string[] ContainSlugs = {
             "shanghai-map", "beijing-map", "chengdu-map", "chongqing-map", "wuhan-map", "nanjing-map",
+            "tianjin-map", "hangzhou-map", "xian-map", "zhengzhou-map",
         };
 
         /// <summary>One printed face of a bound board, for the binding report and the tests.</summary>
@@ -65,7 +66,7 @@ namespace Metro.App.Views {
         public static IReadOnlyList<Face> FacesFor(StationDisplayArtwork.Scope scope) =>
             scope != null && byScope.TryGetValue(scope, out var list) ? (IReadOnlyList<Face>)list : Array.Empty<Face>();
 
-        /// <summary>`normalizeCityStyle`: the eight supported cities, Guangzhou by default.</summary>
+        /// <summary>`normalizeCityStyle`: Guangzhou by default.</summary>
         public static string Normalise(string city) {
             var value = string.IsNullOrEmpty(city) ? "guangzhou" : city.Trim().ToLowerInvariant();
             return value.Length == 0 ? "guangzhou" : value;

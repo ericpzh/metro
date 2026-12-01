@@ -2045,7 +2045,7 @@ namespace Metro.App {
 
             if (world?.Catalogue == null) return false;
             var station = StationFacts(index);
-            var visual = ModuleViews.Resolve(facts, station, world.Catalogue);
+            var visual = ModuleViews.Resolve(facts, station, world.Catalogue, index.Document?.City);
             if (visual.Kind == ModuleViewKind.None || !visual.HasModel) return false;
             if (!world.Catalogue.TryGet(visual.Key, out var entry) || entry.prefab == null) return false;
             var go = Instantiate(entry.prefab, transform, false);

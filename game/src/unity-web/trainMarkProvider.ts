@@ -4,10 +4,8 @@
 // `beijingTrainMark.ts`, `nanjingBranding.ts`, `chongqingBranding.ts`) with
 // zero runtime Three.js imports.
 
-import { cityStyleFor, normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
-import { drawMetroMark } from '../render/cityBranding.ts'
-import { drawChengduLogo } from '../render/chengduBranding.ts'
-import { drawBeijingTrainMark } from '../render/beijingTrainMark.ts'
+import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
+import { drawCityTrainAtlas } from '../render/cityBranding.ts'
 import { drawNanjingLogo } from '../render/nanjingBranding.ts'
 import { drawChongqingTrainBadge } from '../render/chongqingBranding.ts'
 import { SIGN_FACE_CHUNK_CHARS } from './signFaceProvider.ts'
@@ -61,7 +59,6 @@ export function isTrainMarkRequest(message: unknown): boolean {
 export function paintTrainMarkCanvas(item: TrainMarkRequestItem): { width: number; height: number; pngBase64: string } | null {
   if (typeof document === 'undefined') return null
   const city: CityStyle = normalizeCityStyle(item.city)
-  const style = cityStyleFor(city)
   const canvas = document.createElement('canvas')
   if (item.kind === 'chongqing') {
     canvas.width = 512
@@ -86,17 +83,7 @@ export function paintTrainMarkCanvas(item: TrainMarkRequestItem): { width: numbe
       drawNanjingLogo(g, canvas.width / 2, canvas.height / 2, canvas.height - 12)
     }
   } else {
-    const slotW = 128
-    if (style.logo === 'chongqing' || style.logo === 'nanjing') {
-      // Shared 3-slot atlas stays transparent.
-    } else if (style.logo === 'chengdu') {
-      drawChengduLogo(g, canvas.width - slotW / 2, canvas.height / 2, slotW - 10)
-    } else if (style.trainMark === 'beijing-calligraphy') {
-      drawBeijingTrainMark(g, slotW * 1.5, canvas.height / 2, slotW - 8, style.trainMarkColour)
-    } else {
-      const dim = (style.logo === 'shanghai' || style.logo === 'wuhan' ? Math.min(slotW, canvas.height) : canvas.height) - 10
-      drawMetroMark(g, slotW / 2, canvas.height / 2, dim, style.logoColour, city)
-    }
+    drawCityTrainAtlas(g, canvas.width, canvas.height, city)
   }
 
   const dataUrl = canvas.toDataURL('image/png')

@@ -545,7 +545,7 @@ namespace Metro.App.Views {
             entry = null;
             key = null;
             diagnostic = null;
-            var visual = ModuleViews.Resolve(module, station, context.Catalogue);
+            var visual = ModuleViews.Resolve(module, station, context.Catalogue, context.Document?.City);
             if (visual.Kind == ModuleViewKind.None) return false;
             if (!visual.HasModel) {
                 diagnostic = "unresolved:" + (visual.Detail.Length > 0 ? visual.Detail : "no-view");
@@ -3310,23 +3310,33 @@ namespace Metro.App.Views {
             }
 
             if (context.NameChanged || context.CityChanged || context.VisualChangedLineIds.Count > 0) {
+                bool newCityModels = StationCityStyles.HasReferenceWayfinding(context.NextDocument?.City);
+                bool cityShapeChanged = context.CityChanged &&
+                    (newCityModels || StationCityStyles.HasReferenceWayfinding(context.PrevDocument?.City));
                 var allExits = context.NextIndex.ModulesOfType("exit");
                 for (int i = 0; i < allExits.Count; i++) {
                     var ex = allExits[i];
                     if (ex == null || customRemovedIds.Contains(ex.Id) || customDirtyIds.Contains(ex.Id)) continue;
-                    if (context.CityChanged && string.Equals(ex.Config.Text("style"), "doorway", StringComparison.Ordinal)) {
+                    var style = ex.Config.Text("style");
+                    if ((context.CityChanged && style == "doorway") ||
+                        (cityShapeChanged && (style == "virtual" || ex.Config.Text("covered") != "false"))) {
                         customDirtyIds.Add(ex.Id);
                         customHandledIds.Add(ex.Id);
                     } else {
                         rebindArtworkIds.Add(ex.Id);
                     }
                 }
-                if (context.NameChanged || context.CityChanged) {
+                if (context.NameChanged || context.CityChanged || newCityModels) {
                     var allGuideposts = context.NextIndex.ModulesOfType("guidepost");
                     for (int i = 0; i < allGuideposts.Count; i++) {
                         var gp = allGuideposts[i];
                         if (gp == null || customRemovedIds.Contains(gp.Id) || customDirtyIds.Contains(gp.Id)) continue;
-                        rebindArtworkIds.Add(gp.Id);
+                        if (cityShapeChanged) {
+                            customDirtyIds.Add(gp.Id);
+                            customHandledIds.Add(gp.Id);
+                        } else {
+                            rebindArtworkIds.Add(gp.Id);
+                        }
                     }
                 }
             }
@@ -3380,7 +3390,7 @@ namespace Metro.App.Views {
                             DestroyUncommittedStreetItems(stagedItems);
                             return false;
                         }
-                        var item = StageGuidepostItem(context.NextIndex, catalogue, context.StagingRoot, modRecord,
+                        var item = StageGuidepostItem(context.NextDocument, context.NextIndex, catalogue, context.StagingRoot, modRecord,
                             context.ReportUnresolved);
                         if (item != null) (stagedItems ??= new List<StagedStreetItem>()).Add(item);
                     }
@@ -3507,7 +3517,7 @@ namespace Metro.App.Views {
             List<StationModuleRecord> rampRecords, WorldState state, StreetWorldCache cache,
             Action<string, string, string, string> reportUnresolved) {
             var module = record.Facts;
-            var visual = ModuleViews.Resolve(module, Array.Empty<ModuleFacts>(), catalogue);
+            var visual = ModuleViews.Resolve(module, Array.Empty<ModuleFacts>(), catalogue, document?.City);
             if (visual.Kind == ModuleViewKind.None) return null;
             if (!visual.HasModel) {
                 reportUnresolved("module-group", module.Type, module.Id,
@@ -3568,10 +3578,10 @@ namespace Metro.App.Views {
         }
 
         StagedStreetItem StageGuidepostItem(
-            StationIndex index, RuntimeCatalogue catalogue, Transform stagingRoot, StationModuleRecord record,
+            StationDocument document, StationIndex index, RuntimeCatalogue catalogue, Transform stagingRoot, StationModuleRecord record,
             Action<string, string, string, string> reportUnresolved) {
             var module = record.Facts;
-            var visual = ModuleViews.Resolve(module, Array.Empty<ModuleFacts>(), catalogue);
+            var visual = ModuleViews.Resolve(module, Array.Empty<ModuleFacts>(), catalogue, document?.City);
             if (visual.Kind == ModuleViewKind.None) return null;
             if (!visual.HasModel) {
                 reportUnresolved("module-group", module.Type, module.Id,
@@ -3828,6 +3838,10 @@ namespace Metro.App.Views {
                 case "chongqing": return "#f2f0dd";
                 case "wuhan": return "#183b70";
                 case "nanjing": return "#14213f";
+                case "tianjin": return "#171b1d";
+                case "hangzhou": return "#25292b";
+                case "xian": return "#a51b31";
+                case "zhengzhou": return "#282724";
                 default: return "#c22f28";
             }
         }

@@ -271,52 +271,52 @@
     {
       "id": "exit",
       "file": "exit.png",
-      "bytes": 9472
+      "bytes": 9224
     },
     {
       "id": "exit-covered-1",
       "file": "exit-covered-1.png",
-      "bytes": 9162
+      "bytes": 9104
     },
     {
       "id": "exit-covered-3",
       "file": "exit-covered-3.png",
-      "bytes": 9879
+      "bytes": 9575
     },
     {
       "id": "exit-doorway-1",
       "file": "exit-doorway-1.png",
-      "bytes": 3434
+      "bytes": 3309
     },
     {
       "id": "exit-doorway-2",
       "file": "exit-doorway-2.png",
-      "bytes": 2838
+      "bytes": 2775
     },
     {
       "id": "exit-doorway-3",
       "file": "exit-doorway-3.png",
-      "bytes": 2646
+      "bytes": 2571
     },
     {
       "id": "exit-doorway-4",
       "file": "exit-doorway-4.png",
-      "bytes": 2453
+      "bytes": 2385
     },
     {
       "id": "exit-uncovered-1",
       "file": "exit-uncovered-1.png",
-      "bytes": 7971
+      "bytes": 8138
     },
     {
       "id": "exit-uncovered-2",
       "file": "exit-uncovered-2.png",
-      "bytes": 8704
+      "bytes": 8773
     },
     {
       "id": "exit-uncovered-3",
       "file": "exit-uncovered-3.png",
-      "bytes": 9280
+      "bytes": 9233
     },
     {
       "id": "exit-virtual",

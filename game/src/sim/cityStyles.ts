@@ -1,5 +1,11 @@
 /** Station-wide visual identity. Old saves default to Guangzhou. */
-export type CityStyle = 'guangzhou' | 'shenzhen' | 'shanghai' | 'beijing' | 'chengdu' | 'chongqing' | 'wuhan' | 'nanjing'
+export type CityStyle = 'guangzhou' | 'shenzhen' | 'shanghai' | 'beijing' | 'chengdu' | 'chongqing' | 'wuhan' | 'nanjing' | ReferenceCityStyle
+export const REFERENCE_CITY_STYLES = ['tianjin', 'hangzhou', 'xian', 'zhengzhou'] as const
+export type ReferenceCityStyle = typeof REFERENCE_CITY_STYLES[number]
+export function isReferenceCityStyle(city: CityStyle): city is ReferenceCityStyle {
+  return (REFERENCE_CITY_STYLES as readonly CityStyle[]).includes(city)
+}
+
 export const DEFAULT_CITY_STYLE: CityStyle = 'guangzhou'
 export function normalizeCityStyle(value: unknown): CityStyle {
   return typeof value === 'string' && Object.hasOwn(CITY_STYLES, value) ? value as CityStyle : DEFAULT_CITY_STYLE
@@ -11,7 +17,7 @@ export interface CityStyleDefinition {
   logo: CityStyle
   logoColour: string
   /** Station identity and train nose artwork can differ. */
-  trainMark?: 'beijing-calligraphy'
+  trainMark?: 'beijing-calligraphy' | 'guangzhou'
   trainMarkColour?: string
   entrance: CityStyle
   entranceColour: string
@@ -126,6 +132,33 @@ export const NANJING_LINE_COLOURS: Readonly<Record<string,string>> = {
   S1:'#4bbbb4',S2:'#93282c',S3:'#ba84ac',S4:'#ff631b',S5:'#f2df67',
   S6:'#c98bdb',S7:'#b46b7a',S8:'#ff8000',S9:'#ffc600',
 }
+const TIANJIN_LINE_COLOURS = {
+  '1': '#cb333b', '2': '#e1e000', '3': '#00acd0', '4': '#007a33', '5': '#de6d10',
+  '6': '#994878', '7': '#c6893f', '8': '#714993', '9': '#0047bb', '10': '#c4d600',
+  '11': '#002d72', 'Z4': '#a57fb2', 'Jinjing': '#f8b5c4', '津静线': '#f8b5c4',
+}
+
+const HANGZHOU_LINE_COLOURS = {
+  '1': '#df4661', '2': '#f1803a', '3': '#ffcd00', '4': '#6cc24a', '5': '#00aec7',
+  '6': '#0072ce', '7': '#87189d', '8': '#ac145a', '9': '#be4d00', '10': '#daaa00',
+  '11': '#007a3e', '12': '#008c95', '13': '#0047bb', '14': '#753bbd', '15': '#f67599',
+  '16': '#ffb25b', '17': '#efdf00', '18': '#97d700', '19': '#05c3dd', '20': '#6cace4',
+  '21': '#ac4fc6', 'D': '#aa8a00', '杭德城际': '#aa8a00', 'H': '#0077c8', '杭海城际': '#0077c8',
+}
+
+const XIAN_LINE_COLOURS = {
+  '1': '#0077c8', '2': '#ef3340', '3': '#ce70cc', '4': '#2cccd3', '5': '#a6e35f',
+  '6': '#485cc7', '7': '#934054', '8': '#deae39', '9': '#ff9e1b', '10': '#4aaa94',
+  '11': '#ce7810', '12': '#343839', '14': '#00c1d4', '15': '#ce607e', '16': '#de8663',
+  '17': '#495c7d', '21': '#5b735d', 'xh': '#6c0b74', '西户线': '#6c0b74',
+}
+
+const ZHENGZHOU_LINE_COLOURS = {
+  '1': '#e60012', '2': '#fff100', '3': '#f39939', '4': '#00a0e9', '5': '#006934',
+  '6': '#920783', '7': '#d6a053', '8': '#e5e289', '9': '#a2ae73', '10': '#be6254',
+  '12': '#1a60a5', '14': '#b289bc', '17': '#0b4355', '郑许线': '#0b4355',
+}
+
 export const CITY_STYLES: Readonly<Record<CityStyle, CityStyleDefinition>> = {
   guangzhou: { nameKey: 'city_guangzhou', brandKey: 'guangzhou_metro',
     brandEnglishKey: 'printed_guangzhou_metro', logo: 'guangzhou', logoColour: '#d8231c',
@@ -146,6 +179,18 @@ export const CITY_STYLES: Readonly<Record<CityStyle, CityStyleDefinition>> = {
     logo:'wuhan',logoColour:'#0067a1',entrance:'wuhan',entranceColour:'#183b70',lineColours:WUHAN_LINE_COLOURS },
   nanjing: { nameKey:'city_nanjing',brandKey:'nanjing_metro',brandEnglishKey:'printed_nanjing_metro',
     logo:'nanjing',logoColour:'#d82316',entrance:'nanjing',entranceColour:'#14213f',lineColours:NANJING_LINE_COLOURS },
+  tianjin: { nameKey: 'city_tianjin', brandKey: 'tianjin_metro', brandEnglishKey: 'printed_tianjin_metro',
+    logo: 'tianjin', logoColour: '#cb333b', trainMark: 'guangzhou', entrance: 'tianjin',
+    entranceColour: '#171b1d', lineColours: TIANJIN_LINE_COLOURS },
+  hangzhou: { nameKey: 'city_hangzhou', brandKey: 'hangzhou_metro', brandEnglishKey: 'printed_hangzhou_metro',
+    logo: 'hangzhou', logoColour: '#e60012', trainMark: 'guangzhou', entrance: 'hangzhou',
+    entranceColour: '#25292b', lineColours: HANGZHOU_LINE_COLOURS },
+  xian: { nameKey: 'city_xian', brandKey: 'xian_metro', brandEnglishKey: 'printed_xian_metro',
+    logo: 'xian', logoColour: '#e5002b', trainMark: 'guangzhou', entrance: 'xian',
+    entranceColour: '#a51b31', lineColours: XIAN_LINE_COLOURS },
+  zhengzhou: { nameKey: 'city_zhengzhou', brandKey: 'zhengzhou_metro', brandEnglishKey: 'printed_zhengzhou_metro',
+    logo: 'zhengzhou', logoColour: '#c99a45', trainMark: 'guangzhou', entrance: 'zhengzhou',
+    entranceColour: '#282724', lineColours: ZHENGZHOU_LINE_COLOURS },
 }
 export const CITY_STYLE_IDS = Object.keys(CITY_STYLES) as CityStyle[]
 export function cityStyleFor(value?: CityStyle): CityStyleDefinition {

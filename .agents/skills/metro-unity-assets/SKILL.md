@@ -183,9 +183,14 @@ Graphics** via `StationGraphicsProjectSettings`) uses native Unity 3-tier meshes
   `PassengerCatalogueBuilder`.
 - **Regenerate `unity-model-lod-inventory.md`:**
   ```powershell
-  unity --no-banner --no-pager --format json command --project-path "$PWD/unity" --timeout 180 metro model_lod_inventory
+  ./unity/scripts/metro-unity.ps1 lod-inventory
+  ./unity/scripts/metro-unity.ps1 lod-coverage
+  node tools/unity-assets/audit-runtime-models.mjs .preview/unity/model-inventory/runtime-model-inventory.json
+  node tools/unity-assets/audit-model-lod-coverage.mjs .preview/unity/model-inventory/runtime-model-inventory.json .preview/unity/model-lod-rigid-coverage.csv .preview/unity/model-lod-coverage.json
   node tools/unity-assets/write-model-lod-inventory.mjs
   ```
+  With the Editor already open, use **Metro → Station Game → Write Model LOD Inventory** and
+  **Audit Rigid Model LOD Coverage**, then run the Node commands above.
   Pass `--strict` to fail if any shipped model misses the Low target or lacks valid counts. Pass
   positional args (`<inventoryJson> <coverageJson> <passengerManifestJson> <passengerLodsJson>
   [outputMd]`) to read staged `Generated/Passengers/Lods/passenger-lods.json` when `.preview/` lacks

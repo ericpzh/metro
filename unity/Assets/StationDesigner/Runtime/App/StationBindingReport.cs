@@ -351,7 +351,7 @@ namespace Metro.App {
             var factsArray = new ModuleFacts[document.Modules.Count];
             for (int i = 0; i < factsArray.Length; i++) factsArray[i] = document.Modules[i].Facts;
             for (int i = 0; i < document.Modules.Count; i++) {
-                report.Rows.Add(report.BuildRow(document.Modules[i], factsArray, catalogue, drawn, diagnostics,
+                report.Rows.Add(report.BuildRow(document.Modules[i], factsArray, catalogue, document.City, drawn, diagnostics,
                     verticalViews, openingViews, dispatch, openingsLost));
             }
             for (int i = 0; i < report.Trains.Count; i++) report.Rows.Add(report.TrainRow(report.Trains[i], dispatch));
@@ -503,7 +503,7 @@ namespace Metro.App {
             }
         }
 
-        StationBindingRow BuildRow(StationModuleRecord record, ModuleFacts[] facts, RuntimeCatalogue catalogue,
+        StationBindingRow BuildRow(StationModuleRecord record, ModuleFacts[] facts, RuntimeCatalogue catalogue, string city,
             Dictionary<string, string> drawn, Dictionary<string, StationDiagnostic> diagnostics,
             Dictionary<string, VerticalModuleView> verticalViews, Dictionary<string, OpeningView> openingViews,
             ModuleMotionDispatch dispatch, bool openingsLost) {
@@ -519,7 +519,7 @@ namespace Metro.App {
             ModuleVisual visual = ModuleVisual.None;
             RuntimeCatalogue.Entry entry = null;
             if (catalogue != null) {
-                visual = ModuleViews.Resolve(record.Facts, facts, catalogue);
+                visual = ModuleViews.Resolve(record.Facts, facts, catalogue, city);
                 if (visual.Key.Length > 0) catalogue.TryGet(visual.Key, out entry);
             }
             row.ResolutionKey = visual.Key;

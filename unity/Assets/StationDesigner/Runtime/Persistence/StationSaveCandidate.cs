@@ -1,4 +1,5 @@
 using System;
+using Metro.Build;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -57,7 +58,7 @@ namespace Metro.Persistence {
             var day=JObject.Parse(StationDayRepair.RepairJson(dayInput.ToString(Formatting.None)));
             var city=source["city"]?.Type == JTokenType.Null ? source["cityStyle"] : source["city"] ?? source["cityStyle"];
             string cityName=city?.Type == JTokenType.String ? (string)city : "";
-            if (Array.IndexOf(new[] { "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing", "wuhan", "nanjing" }, cityName) < 0) cityName="guangzhou";
+            cityName = StationCityStyles.Normalize(cityName);
             var baseValue=source["levelBase"];
             double level=baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float) ? (double)baseValue : 0;
             if (double.IsNaN(level) || double.IsInfinity(level)) level=0;

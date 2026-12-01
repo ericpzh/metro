@@ -5,6 +5,7 @@ import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {createModule,toState} from '../game/src/build/model.ts'
 import {serialize} from '../game/src/persistence/save.ts'
 import {defaultLine} from '../game/src/build/rail.ts'
+import { CITY_STYLE_IDS } from '../game/src/sim/cityStyles.ts'
 import {serveDir,withPage,waitFor} from './browser-harness.mjs'
 
 const out=resolve('.preview/city-styles/nanjing-browser');mkdirSync(out,{recursive:true})
@@ -31,7 +32,7 @@ try{
   await page.evaluate(`__metro.getState().loadFromText(${JSON.stringify(fixture)})`)
   await waitFor(page.evaluate,`__scene.ctx.stationData?.name==='诚信大道'`);await frame()
   await page.evaluate(`document.querySelector('.cityStyleButton').click()`)
-  assert.equal(await page.evaluate(`document.querySelectorAll('.cityStyleTile').length`),8);await shot('selector')
+  assert.equal(await page.evaluate(`document.querySelectorAll('.cityStyleTile').length`),CITY_STYLE_IDS.length);await shot('selector')
   await page.evaluate(`(()=>{
     window.njAudit={chunks:0,rays:0};const chunks=__scene.chunks,mesh=chunks.meshStation;chunks.meshStation=function(...a){njAudit.chunks++;return mesh.apply(this,a)};
     const ray=__scene.cameraSys.raycaster,intersect=ray.intersectObjects;ray.intersectObjects=function(...a){njAudit.rays++;return intersect.apply(this,a)};

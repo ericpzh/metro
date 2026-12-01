@@ -47,11 +47,12 @@ namespace Metro.View {
         /// resolve. `station` is the module list in document order (the tv pair rule
         /// reads it); `views` answers which keys the catalogue actually carries.
         /// </summary>
-        public static ModuleVisual Resolve(ModuleFacts module, IReadOnlyList<ModuleFacts> station, IModuleViewSet views) {
+        public static ModuleVisual Resolve(ModuleFacts module, IReadOnlyList<ModuleFacts> station, IModuleViewSet views, string city = null) {
             if (module == null) throw new ArgumentNullException(nameof(module));
             if (views == null) throw new ArgumentNullException(nameof(views));
             var type = module.Type ?? "";
             var cfg = module.Config ?? ModuleConfig.Empty;
+            string CityPart(string part) => StationCityStyles.HasReferenceWayfinding(city) ? "city:" + city + ":" + part : "";
 
             ModuleVisual Key(string candidate, string detail = null) {
                 if (string.IsNullOrEmpty(candidate)) return new ModuleVisual("", ModuleViewKind.Unresolved, detail ?? "no-key");
@@ -149,14 +150,23 @@ namespace Metro.View {
                 }
                 case "exit": {
                     var style = cfg.Text("style");
-                    if (style == "virtual") return Key("exit-virtual");
+                    if (style == "virtual") {
+                        var cityGuidepost = CityPart("guidepost");
+                        return views.Has(cityGuidepost) ? Key(cityGuidepost) : Key("exit-virtual");
+                    }
                     var bays = Math.Max(1, cfg.Int("bays", 2));
                     if (style == "doorway") return First("exit-doorway-" + Math.Min(bays, 4), "exit-doorway-1");
                     bool covered = !string.Equals(cfg.Text("covered"), "false", StringComparison.Ordinal);
-                    if (covered) return First("exit-covered-" + bays, "exit");
+                    if (covered) {
+                        var canopyBays = bays == 1 || bays == 3 || bays == 4 ? bays : 2;
+                        return First(CityPart(canopyBays == 2 ? "exit-canopy" : "exit-canopy-" + canopyBays), "exit-covered-" + bays, "exit");
+                    }
                     return First("exit-uncovered-" + bays, "exit-uncovered-1");
                 }
-                case "guidepost": return Key("guidepost");
+                case "guidepost": {
+                    var cityGuidepost = CityPart("guidepost");
+                    return views.Has(cityGuidepost) ? Key(cityGuidepost) : Key("guidepost");
+                }
                 case "calligraphy": {
                     var style = cfg.Text("style");
                     var axis = cfg.Text("axis");

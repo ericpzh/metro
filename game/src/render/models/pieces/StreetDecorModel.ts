@@ -1,4 +1,5 @@
 import { buildNanjingGuidepost } from './NanjingGuidepost.ts'
+import { buildReferenceCityGuide } from './ReferenceCityWayfinding.ts'
 import { GUIDE_WIDTH_SCALE, GUIDE_PLAN, GUIDE_MIDDLE_PLAN, GUIDE_YELLOW_PLAN, GUIDE_LOGO_BOTTOM, GUIDE_LOGO_TOP, triangleColumn, threeFaces } from './GuidepostGeometry.ts'
 export { GUIDE_WIDTH_SCALE, GUIDE_RED_SCALE, GUIDE_PLAN, GUIDE_YELLOW_PLAN, GUIDE_LOGO_BOTTOM, GUIDE_LOGO_TOP } from './GuidepostGeometry.ts'
 import { buildChengduGuidepost } from './ChengduGuidepost.ts'
@@ -7,7 +8,7 @@ import { buildChongqingGuidepost } from './ChongqingGuidepost.ts'
 import { buildBeijingGuidepost } from './BeijingGuidepost.ts'
 import { buildShanghaiGuidepost } from './ShanghaiGuidepost.ts'
 import { buildShenzhenGuidepost } from './ShenzhenGuidepost.ts'
-import { cityStyleFor, type CityStyle } from '../../../sim/cityStyles.ts'
+import { cityStyleFor, isReferenceCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import { drawModelText } from '../../modelLabels.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import * as THREE from 'three'
@@ -129,6 +130,8 @@ export function yellowPyramidGeometry(face?: 'left' | 'right'): THREE.BufferGeom
 export class GuidepostModel extends PieceBuilder {
   readonly kind = 'guidepost'
   build(mod: Extract<Module, { type: 'guidepost' }>): THREE.Group {
+    const city = cityStyleFor(this.ctx.data.cityStyle).logo
+    if (isReferenceCityStyle(city)) return buildReferenceCityGuide(this.ctx, mod, city, guideLabels)
     if (cityStyleFor(this.ctx.data.cityStyle).logo === 'nanjing') return buildNanjingGuidepost(this.ctx,mod,guideLabels)
     if (cityStyleFor(this.ctx.data.cityStyle).logo === 'wuhan') return buildWuhanGuidepost(this.ctx,mod,guideLabels)
     if (cityStyleFor(this.ctx.data.cityStyle).logo === 'chongqing') return buildChongqingGuidepost(this.ctx,mod)

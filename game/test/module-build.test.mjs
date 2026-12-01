@@ -69,6 +69,145 @@ const { DOOR_SPECS } = await import('../src/sim/doors.ts')
 const { TrainSystem } = await import('../src/render/scene/systems/TrainSystem.ts')
 const { LiftSystem } = await import('../src/render/scene/systems/LiftSystem.ts')
 const { exitHeaderCanvas } = await import('../src/render/models/pieces/ExitModel.ts')
+const { CITY_STYLE_IDS } = await import('../src/sim/cityStyles.ts')
+
+test('every city renders exit plates at the aspect of the mesh for all four bay widths', () => {
+  for (const cityStyle of CITY_STYLE_IDS) {
+    for (const [kind, plateType] of [['exit', 'covered'], ['exit', 'uncovered'], ['exit-doorway-1', 'doorway']]) {
+      for (const bays of [1, 2, 3, 4]) {
+        const mod = createModule(kind, 0, 0, 0, 'plate')
+        mod.cfg.bays = bays
+        if (plateType === 'uncovered') mod.cfg.covered = false
+        const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle, modules: [mod] } })
+        try {
+          const faces = []
+          root.traverse(object => {
+            if (/(?:entrance-sign|rooftop-.*-sign|exit-doorway-sign)$/.test(object.name)) faces.push(object)
+          })
+          assert.equal(faces.length, cityStyle === 'beijing' && plateType === 'covered' ? 3 : 1)
+          for (const face of faces) {
+            assert.ok(face.material.isMeshBasicMaterial, `${cityStyle} ${plateType}: plate ink is independent of scene lighting`)
+            const { width, height } = face.geometry.parameters
+            const image = face.material.map.image
+            assert.ok(Math.abs(image.height - image.width * height / width) <= .50001,
+              `${cityStyle} ${plateType} ${bays} bays: ${face.name}`)
+          }
+        } finally {
+          disposeObject(root)
+        }
+      }
+    }
+  }
+})
+
+test('reference city street fasciae clear the portal columns for every width and rotation', () => {
+  for (const cityStyle of ['tianjin', 'hangzhou', 'xian', 'zhengzhou']) {
+    for (const bays of [1, 2, 3, 4]) for (const rot of [0, 1, 2, 3]) {
+      const mod = createModule('exit', 0, 0, 0, cityStyle)
+      mod.cfg.bays = bays
+      mod.rot = rot
+      const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle, modules: [mod] } })
+      try {
+        root.updateMatrixWorld(true)
+        const face = root.getObjectByName(`${cityStyle}-entrance-sign`)
+        const normal = new THREE.Vector3(0, 0, 1).transformDirection(face.matrixWorld)
+        for (const across of [-.49, 0, .49]) {
+          const point = face.localToWorld(new THREE.Vector3(across * face.geometry.parameters.width, 0, 0))
+          const ray = new THREE.Raycaster(point.addScaledVector(normal, 2), normal.clone().negate())
+          assert.equal(ray.intersectObject(root, true)[0]?.object, face, `${cityStyle}, bays ${bays}, rotation ${rot}, x ${across}`)
+        }
+      } finally {
+        disposeObject(root)
+      }
+    }
+  }
+})
+
+test('Tianjin’s side pictogram clears the portal column for every width and rotation', () => {
+  for (const bays of [1, 2, 3, 4]) for (const rot of [0, 1, 2, 3]) {
+    const mod = createModule('exit', 0, 0, 0, 'tianjin')
+    mod.cfg.bays = bays
+    mod.rot = rot
+    const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle: 'tianjin', modules: [mod] } })
+    try {
+      root.updateMatrixWorld(true)
+      const face = root.getObjectByName('tianjin-column-pictogram')
+      const column = root.getObjectsByProperty('name', 'tianjin-portal-column')
+        .filter(part => part.position.y > 0)
+        .sort((a, b) => a.position.x - b.position.x)[0]
+      const clearance = column.position.x - column.geometry.parameters.width / 2
+        - (face.position.x + face.geometry.parameters.width / 2)
+      assert.ok(clearance >= .09, `side sign clearance for ${bays} bays, rotation ${rot}`)
+      for (const side of [-1, 1]) {
+        const front = new THREE.Vector3(side * .32, 1, .12).transformDirection(face.parent.matrixWorld)
+        for (const across of [-.49, .49]) {
+          const point = face.localToWorld(new THREE.Vector3(across * face.geometry.parameters.width, 0, 0))
+          const ray = new THREE.Raycaster(point.addScaledVector(front, 2), front.clone().negate())
+          assert.equal(ray.intersectObject(root, true)[0]?.object.name, face.name, `street angle for ${bays} bays, rotation ${rot}`)
+        }
+      }
+    } finally {
+      disposeObject(root)
+    }
+  }
+})
+
+test('reference city entrance side profiles survive model construction', () => {
+  for (const [cityStyle, profile] of [
+    ['hangzhou', ['hangzhou-rising-stone-end', 'hangzhou-diagonal-glass-sill']],
+    ['xian', ['xian-blue-glass-band', 'xian-steel-end']],
+    ['zhengzhou', ['zhengzhou-steel-side-skirt']],
+  ]) {
+    const mod = createModule('exit', 0, 0, 0, cityStyle)
+    const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle, modules: [mod] } })
+    try {
+      for (const name of profile) {
+        assert.equal(root.getObjectsByProperty('name', name).length, 2)
+      }
+      if (cityStyle === 'zhengzhou') {
+        const steps = root.getObjectsByProperty('name', 'zhengzhou-roof-step')
+        assert.equal(new Set(steps.map(step => step.position.z)).size, 6)
+        assert.equal(root.getObjectByName('zhengzhou-steel-side-skirt').geometry.parameters.depth, .75)
+      }
+    } finally {
+      disposeObject(root)
+    }
+  }
+})
+
+test('city guideposts and virtual exits mount live artwork on every specified face', () => {
+  for (const [cityStyle, count] of [['hangzhou', 2], ['tianjin', 4], ['xian', 4], ['zhengzhou', 3]]) {
+    for (const kind of ['guidepost', 'exit-virtual']) {
+      const mod = createModule(kind, 0, 0, 0, kind)
+      const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle, modules: [mod] } })
+      try {
+        const base = root.getObjectByName(`${cityStyle}-guide-plinth`)
+        const faces = root.getObjectsByProperty('name', `${cityStyle}-guide-live-face`)
+        assert.equal(faces.length, count)
+        assert.equal(new Set(faces.map(face => face.rotation.z)).size, count)
+        assert.equal(new Set(faces.map(face => face.material.map)).size, 1)
+        if (cityStyle === 'xian' || cityStyle === 'tianjin') {
+          const size = box(base).getSize(new THREE.Vector3())
+          assert.equal(size.x, size.y)
+        }
+        if (cityStyle === 'tianjin') {
+          const neck = root.getObjectByName('tianjin-guide-neck')
+          const crown = root.getObjectByName('tianjin-guide-crown')
+          const shaft = root.getObjectByName('tianjin-guide-pylon')
+          assert.ok(crown.position.z > neck.position.z && neck.position.z > shaft.position.z)
+          assert.ok(neck.geometry.parameters.width < shaft.geometry.parameters.width)
+          assert.equal(root.getObjectsByProperty('name', 'tianjin-guide-crown-face').length, 4)
+        }
+        if (cityStyle === 'zhengzhou') {
+          const points = base.geometry.parameters.shapes.getPoints()
+          assert.equal(new Set(points.map(point => point.toArray().join(','))).size, 3)
+        }
+      } finally {
+        disposeObject(root)
+      }
+    }
+  }
+})
 
 test('wide 地面 exit headers keep their text size and fill the full red background', () => {
   const drawHeader = (width) => {
@@ -77,6 +216,8 @@ test('wide 地面 exit headers keep their text size and fill the full red backgr
       fillStyle: '#000', font: '', textAlign: '', textBaseline: '',
       fillRect: (...args) => recorded.fills.push({ colour: context.fillStyle, args }),
       fillText: (text, x, y) => recorded.words.push({ text, x, y, font: context.font }),
+      measureText: text => ({ width: text.length * 7 }),
+      save() {}, restore() {},
       beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, closePath() {}, fill() {},
     }
     const previousDocument = globalThis.document
@@ -2315,7 +2456,8 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Chengdu covered exit 
   for(const [name,count] of [['chengdu-green-rolled-edge',2],['chengdu-slanted-front-jamb',2],['chengdu-side-glass',10]])assert.equal(names.filter(n=>n===name).length,count)
   assert.ok(names.includes('chengdu-silver-curved-roof'))
   const sign=root.getObjectByName('chengdu-entrance-sign'),map=sign.material.map,version=map.version
-  assert.equal(map.image.width,2048);assert.equal(map.image.height,384)
+  const expectedWidth = Math.round((bays + 2 - .3) * 768)
+  assert.equal(map.image.width,expectedWidth);assert.equal(map.image.height,384)
   const {modelDetailGeometry}=await import('../src/render/modelDetail.ts'),original=[]
   root.traverse(o=>{if(o.isMesh)original.push([o,o.geometry])})
   try {
@@ -2360,7 +2502,7 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Chengdu covered exit 
   artworkTest.prepareArtwork(root)
   assert.ok(artworkTest.repaintArtwork(root,{...local.data,name:'孵化园',nameEn:'Incubation Park Station',lines:[{...LINE,colour:'#123456'}]}))
   assert.equal(sign.material.map,map);assert.equal(map.version,version+1)
-  assert.equal(map.image.width,2048);assert.equal(map.image.height,384,'repaint retains native resolution')
+  assert.equal(map.image.width,expectedWidth);assert.equal(map.image.height,384,'repaint retains native resolution')
   assert.deepEqual(mod,saved,'preview geometry must not mutate authored placement')
   assert.ok(box(root).getSize(new THREE.Vector3()).z<4.01)
   disposeObject(root)
@@ -2430,12 +2572,12 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Beijing covered exit 
   assert.equal(root.userData.exitCityStyle,'beijing')
   assert.equal(panes.length,9);assert.equal(shells.length,9);assert.equal(signs.length,3)
   assert.ok(root.getObjectByName('beijing-stainless-canopy'))
-  assert.equal(signs[1].material,signs[0].material);assert.equal(signs[2].material,signs[0].material)
-  const map=signs[0].material.map,version=map.version
+  const maps = signs.map(sign => sign.material.map)
+  const versions = maps.map(map => map.version)
+  assert.equal(new Set(maps).size, 3, 'different plate proportions have their own layouts')
   artworkTest.prepareArtwork(root)
   assert.ok(artworkTest.repaintArtwork(root,{...local.data,name:'双井',nameEn:'SHUANGJING Station',lines:[{...LINE,colour:'#123456'}]}))
-  assert.equal(map.version,version+1,'one upload updates all three plates')
-  assert.ok(signs.every(s=>s.material.map===map))
+  assert.ok(signs.every((sign, i) => sign.material.map === maps[i] && maps[i].version === versions[i] + 1))
   // A view through each diamond must hit glass but no opaque metal, at High and Low.
   const {modelDetailGeometry}=await import('../src/render/modelDetail.ts')
   root.updateMatrixWorld(true)

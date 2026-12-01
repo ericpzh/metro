@@ -1,8 +1,8 @@
 # Unity per-model LOD geometry inventory
 
-Measured triangle counts for Unity `6000.6.8f1` native 3-tier Mesh LODs (`LOD0` High / full, `LOD1` Balanced / reduced, `LOD2` Low / simplified). Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md#unity-native-mesh-lod-generation) for methodology, frame-rate captures, and open gates, and [perf-benchmarks.md](perf-benchmarks.md) for benchmark and profiling commands.
+Measured triangle counts for Unity `6000.6.8f1` native 3-tier Mesh LODs (`LOD0` High / full, `LOD1` Balanced / reduced, `LOD2` Low / simplified). Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md#unity-native-mesh-lod-generation) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.
 
-Summary: **236 rigid prefabs** (78 with `LOD2 < LOD0`, 361 / 6372 distinct meshes carrying 3 baked tiers), **5 procedural LOD probes**, **50 runtime compacted train formations**, **2 public stand-in passenger assets**, and **440 local soft-human passenger variants**.
+Summary: **256 rigid prefabs** (78 with `LOD2 < LOD0`, 361 / 7076 distinct meshes carrying 3 baked tiers), **5 procedural LOD probes**, **50 runtime compacted train formations**, **2 public stand-in passenger assets**, and **440 local soft-human passenger variants**.
 
 ## Low triangle target
 
@@ -10,15 +10,18 @@ Low targets at least 50% fewer triangles than High for every model. A pass requi
 
 | Model family | Pass | Miss | Exception | Unmeasured |
 | --- | ---: | ---: | ---: | ---: |
-| Rigid prefabs | 61 | 159 | 16 | 0 |
+| Rigid prefabs | 61 | 179 | 16 | 0 |
 | Procedural probes | 5 | 0 | 0 | 0 |
 | Train formations | 50 | 0 | 0 | 0 |
 | Public stand-in passengers | 0 | 2 | 0 | 0 |
 | Review-only passengers | 440 | 0 | 0 | 0 |
 
-Regenerate from the open Unity Editor with:
+Refresh the measurements and runtime coverage from a closed Unity project with:
 ```powershell
-unity --no-banner --no-pager --format json command --project-path "$PWD/unity" --timeout 180 metro model_lod_inventory
+./unity/scripts/metro-unity.ps1 lod-inventory
+./unity/scripts/metro-unity.ps1 lod-coverage
+node tools/unity-assets/audit-runtime-models.mjs .preview/unity/model-inventory/runtime-model-inventory.json
+node tools/unity-assets/audit-model-lod-coverage.mjs .preview/unity/model-inventory/runtime-model-inventory.json .preview/unity/model-lod-rigid-coverage.csv .preview/unity/model-lod-coverage.json
 node tools/unity-assets/write-model-lod-inventory.mjs
 ```
 Pass `--strict` to exit with an error when an inventoried shipped model misses the target or lacks valid triangle counts.
@@ -39,7 +42,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `ShelfCooler` | shelf-cooler | 15 / 51 | 3036 | 5468 | 9852 | 30.8% | Pass |
 | `ShelfCoolerDark` | shelf-cooler-dark | 15 / 51 | 3036 | 5468 | 9852 | 30.8% | Pass |
 | `Bridge` | bridge | 4 / 46 | 2904 | 5141 | 9576 | 30.3% | Pass |
-| `CityExitChengdu` | — | 16 / 45 | 3786 | 5706 | 8706 | 43.5% | Pass |
+| `CityExitChengdu` | — | 16 / 45 | 1866 | 5706 | 8706 | 21.4% | Pass |
 | `CheckoutCafePastry4m` | — | 2 / 122 | 4300 | 5260 | 8620 | 49.9% | Pass |
 | `ShelfCafeBackbar4` | shelf-cafe-backbar-4 | 9 / 48 | 3188 | 5044 | 8488 | 37.6% | Pass |
 | `ShelfWhiteTall` | shelf-white-tall | 13 / 49 | 3440 | 4912 | 7556 | 45.5% | Pass |
@@ -60,12 +63,12 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `Sink` | sink | 8 / 15 | 1692 | 2778 | 4972 | 34.0% | Pass |
 | `CctvPtz` | cctv-ptz | 3 / 12 | 2019 | 2979 | 4924 | 41.0% | Pass |
 | `PlatformEdge` | generated:platform-edge | 8 / 123 | 2234 | 3266 | 4738 | 47.2% | Pass |
-| `CityExitWuhan` | — | 6 / 58 | 1892 | 2853 | 4634 | 40.8% | Pass |
+| `CityExitWuhan` | — | 6 / 58 | 1058 | 2853 | 4634 | 22.8% | Pass |
 | `ShelfWhiteShort` | shelf-white-short | 7 / 41 | 2208 | 3232 | 4420 | 50.0% | Pass |
 | `Walkway` | walkway | 5 / 23 | 1890 | 2786 | 4202 | 45.0% | Pass |
 | `VehicleBicycle` | — | 5 / 6 | 1355 | 2343 | 4080 | 33.2% | Pass |
 | `CheckoutCafePastry2m` | checkout-cafe-pastry-2m | 2 / 74 | 1740 | 2508 | 4044 | 43.0% | Pass |
-| `CityExitNanjing` | — | 6 / 38 | 1402 | 2298 | 3818 | 36.7% | Pass |
+| `CityExitNanjing` | — | 6 / 38 | 762 | 2298 | 3818 | 20.0% | Pass |
 | `ShelfCafeBackbar2` | shelf-cafe-backbar-2 | 7 / 37 | 1776 | 2416 | 3712 | 47.8% | Pass |
 | `VehicleMoped` | — | 5 / 8 | 1388 | 2076 | 3560 | 39.0% | Pass |
 | `Escalator` | escalator, generated:escalator | 6 / 25 | 1198 | 2350 | 3362 | 35.6% | Pass |
@@ -76,7 +79,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `RampJoin` | — | 2 / 2 | 704 | 1343 | 2612 | 27.0% | Pass |
 | `VehicleSuv` | — | 3 / 7 | 984 | 1596 | 2568 | 38.3% | Pass |
 | `VehicleSedan` | — | 3 / 7 | 972 | 1578 | 2492 | 39.0% | Pass |
-| `CityExitChongqing` | — | 5 / 30 | 994 | 1506 | 2350 | 42.3% | Pass |
+| `CityExitChongqing` | — | 5 / 30 | 610 | 1506 | 2350 | 26.0% | Pass |
 | `StairLeftForward` | stair-leftForward | 0 / 124 | 2336 | 2336 | 2336 | 100.0% | Miss |
 | `StairRightForward` | stair-rightForward | 0 / 124 | 2336 | 2336 | 2336 | 100.0% | Miss |
 | `StairLeft180` | stair-left180 | 0 / 120 | 2288 | 2288 | 2288 | 100.0% | Miss |
@@ -108,16 +111,24 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `CheckoutCafe` | checkout-cafe | 1 / 49 | 752 | 816 | 928 | 81.0% | Miss |
 | `ExtinguisherGlass` | extinguisher-glass | 0 / 53 | 918 | 918 | 918 | 100.0% | Miss |
 | `CityExitGuangzhou` | — | 0 / 76 | 902 | 902 | 902 | 100.0% | Miss |
-| `Exit` | exit | 0 / 76 | 902 | 902 | 902 | 100.0% | Miss |
-| `ExitCovered1` | exit-covered-1 | 0 / 76 | 902 | 902 | 902 | 100.0% | Miss |
-| `ExitCovered3` | exit-covered-3 | 0 / 76 | 902 | 902 | 902 | 100.0% | Miss |
 | `ShelfIceCream` | shelf-ice-cream | 1 / 27 | 676 | 804 | 900 | 75.1% | Miss |
+| `Exit` | exit | 0 / 72 | 854 | 854 | 854 | 100.0% | Miss |
+| `ExitCovered1` | exit-covered-1 | 0 / 72 | 854 | 854 | 854 | 100.0% | Miss |
+| `ExitCovered3` | exit-covered-3 | 0 / 72 | 854 | 854 | 854 | 100.0% | Miss |
 | `RoofCanopy` | roof-canopy | 0 / 14 | 840 | 840 | 840 | 100.0% | Miss |
 | `TactileWarning` | tactile-warning | 1 / 2 | 268 | 460 | 812 | 33.0% | Pass |
+| `CityExitXian1` | — | 0 / 35 | 794 | 794 | 794 | 100.0% | Miss |
+| `CityExitXian2` | — | 0 / 35 | 794 | 794 | 794 | 100.0% | Miss |
+| `CityExitXian3` | — | 0 / 35 | 794 | 794 | 794 | 100.0% | Miss |
+| `CityExitXian4` | — | 0 / 35 | 794 | 794 | 794 | 100.0% | Miss |
 | `FenceIron` | fence-iron | 0 / 16 | 768 | 768 | 768 | 100.0% | Miss |
 | `Checkout2m` | checkout-2m | 1 / 39 | 634 | 698 | 762 | 83.2% | Miss |
 | `Checkout3m` | — | 1 / 39 | 634 | 698 | 762 | 83.2% | Miss |
 | `Checkout4m` | — | 1 / 39 | 634 | 698 | 762 | 83.2% | Miss |
+| `CityExitZhengzhou1` | — | 0 / 64 | 758 | 758 | 758 | 100.0% | Miss |
+| `CityExitZhengzhou2` | — | 0 / 64 | 758 | 758 | 758 | 100.0% | Miss |
+| `CityExitZhengzhou3` | — | 0 / 64 | 758 | 758 | 758 | 100.0% | Miss |
+| `CityExitZhengzhou4` | — | 0 / 64 | 758 | 758 | 758 | 100.0% | Miss |
 | `Checkout` | checkout | 1 / 38 | 622 | 686 | 750 | 82.9% | Miss |
 | `ShelfClothingTable` | shelf-clothing-table | 1 / 16 | 484 | 612 | 732 | 66.1% | Miss |
 | `GateNew` | gate-new | 0 / 23 | 720 | 720 | 720 | 100.0% | Miss |
@@ -132,10 +143,18 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `PillarThick` | — | 3 / 3 | 192 | 384 | 576 | 33.3% | Pass |
 | `DoorGlass2` | — | 0 / 33 | 564 | 564 | 564 | 100.0% | Miss |
 | `DoorSteel2` | door-steel-2 | 0 / 33 | 564 | 564 | 564 | 100.0% | Miss |
-| `ExitUncovered2` | exit-uncovered-2 | 0 / 47 | 554 | 554 | 554 | 100.0% | Miss |
-| `ExitUncovered3` | exit-uncovered-3 | 0 / 47 | 554 | 554 | 554 | 100.0% | Miss |
-| `ExitUncovered1` | exit-uncovered-1 | 0 / 45 | 530 | 530 | 530 | 100.0% | Miss |
+| `ExitUncovered2` | exit-uncovered-2 | 0 / 43 | 506 | 506 | 506 | 100.0% | Miss |
+| `ExitUncovered3` | exit-uncovered-3 | 0 / 43 | 506 | 506 | 506 | 100.0% | Miss |
+| `ExitUncovered1` | exit-uncovered-1 | 0 / 41 | 482 | 482 | 482 | 100.0% | Miss |
+| `CityExitTianjin1` | — | 0 / 40 | 450 | 450 | 450 | 100.0% | Miss |
+| `CityExitTianjin2` | — | 0 / 40 | 450 | 450 | 450 | 100.0% | Miss |
+| `CityExitTianjin3` | — | 0 / 40 | 450 | 450 | 450 | 100.0% | Miss |
+| `CityExitTianjin4` | — | 0 / 40 | 450 | 450 | 450 | 100.0% | Miss |
 | `FenceGate` | fence-gate | 0 / 18 | 432 | 432 | 432 | 100.0% | Miss |
+| `CityExitHangzhou1` | — | 0 / 36 | 422 | 422 | 422 | 100.0% | Miss |
+| `CityExitHangzhou2` | — | 0 / 36 | 422 | 422 | 422 | 100.0% | Miss |
+| `CityExitHangzhou3` | — | 0 / 36 | 422 | 422 | 422 | 100.0% | Miss |
+| `CityExitHangzhou4` | — | 0 / 36 | 422 | 422 | 422 | 100.0% | Miss |
 | `TicketBooth` | generated:booth-info, generated:booth-ticket | 0 / 37 | 414 | 414 | 414 | 100.0% | Miss |
 | `RoofTapered` | roof-tapered | 0 / 33 | 396 | 396 | 396 | 100.0% | Miss |
 | `BusstopLong` | busstop-long | 0 / 34 | 372 | 372 | 372 | 100.0% | Miss |
@@ -191,6 +210,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `BenchSteel2` | bench-steel-2 | 0 / 7 | 84 | 84 | 84 | 100.0% | Miss |
 | `SignCeiling` | sign-ceiling | 0 / 7 | 74 | 74 | 74 | 100.0% | Miss |
 | `MonitorCeiling` | monitor-ceiling | 0 / 11 | 72 | 72 | 72 | 100.0% | Miss |
+| `CityGuidepostTianjin` | — | 0 / 12 | 64 | 64 | 64 | 100.0% | Miss |
 | `CityGuidepostGuangzhou` | — | 0 / 17 | 60 | 60 | 60 | 100.0% | Miss |
 | `CurtainWall` | generated:curtain-wall, curtain-wall | 0 / 5 | 60 | 60 | 60 | 100.0% | Miss |
 | `ExitVirtual` | exit-virtual | 0 / 17 | 60 | 60 | 60 | 100.0% | Miss |
@@ -216,6 +236,9 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `LinemapStand` | linemap-stand | 0 / 5 | 40 | 40 | 40 | 100.0% | Miss |
 | `HangerPost` | hanger-post | 0 / 3 | 36 | 36 | 36 | 100.0% | Miss |
 | `PillarSlim` | generated:pillar-run | 0 / 3 | 36 | 36 | 36 | 100.0% | Miss |
+| `CityGuidepostXian` | — | 0 / 6 | 32 | 32 | 32 | 100.0% | Miss |
+| `CityGuidepostZhengzhou` | — | 0 / 6 | 30 | 30 | 30 | 100.0% | Miss |
+| `CityGuidepostHangzhou` | — | 0 / 4 | 28 | 28 | 28 | 100.0% | Miss |
 | `Billboard16x9_3m` | billboard-16x9-3m | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
 | `Billboard16x9_4m` | billboard-16x9-4m | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
 | `Billboard4x3_3m` | billboard-4x3-3m | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
@@ -274,9 +297,9 @@ Procedural C# builders that emit native 3-tier index ranges via `StationMeshLodI
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | pillar-round (1×3 m) | 32 | 64 | 128 | 25.0% | Pass | Closed 32 / 16 / 8 segment cylinder |
 | track-24m (third-rail) | 1916 | 3836 | 5756 | 33.3% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
-| track-24m (catenary) | 1820 | 3740 | 5660 | 32.2% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
+| track-24m (catenary) | 3392 | 5312 | 7304 | 46.4% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
 | booth-ticket (3×3 m) | 192 | 396 | 396 | 48.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
-| booth-info (3×3 m) | 144 | 336 | 384 | 37.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
+| booth-info (3×3 m) | 80 | 176 | 176 | 45.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
 
 Explicitly retained procedural paths (same geometry across `LOD0`–`LOD2` to preserve motion, walk-contact, cutaway, or pick fidelity):
 
@@ -332,12 +355,12 @@ Low submits **50.7%–67.0% fewer triangles** than High per formation when the w
 
 | Asset | Meshes | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Target |
 | --- | ---: | ---: | ---: | ---: | --- |
-| passenger-adult | 7 | 2350 | 2350 | 2350 | Miss |
-| soft-human-adult-commuter-daypack-low | 1 | 616 | 616 | 616 | Miss |
+| `passenger-adult` | 7 | 2350 | 2350 | 2350 | Miss |
+| `soft-human-adult-commuter-daypack-low` | 1 | 616 | 616 | 616 | Miss |
 
 ### Local soft-human passenger library (440 variants, review-only)
 
-All 440 local soft-human passenger recipes (INTERNAL_REVIEW_ONLY), grouped when exact LOD0 / LOD1 / LOD2 triangle counts match. Source counts come from passenger-library.manifest.json (LOD0) and .preview/unity/passenger-lod-library/passenger-lods.json (LOD1, LOD2).
+All 440 local soft-human passenger recipes (`INTERNAL_REVIEW_ONLY`), grouped when exact `LOD0` / `LOD1` / `LOD2` triangle counts match. Source counts come from `passenger-library.manifest.json` (`LOD0`) and `.preview/unity/passenger-lod-library/passenger-lods.json` (`LOD1`, `LOD2`).
 
 | Variants | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target |
 | ---: | ---: | ---: | ---: | ---: | --- |

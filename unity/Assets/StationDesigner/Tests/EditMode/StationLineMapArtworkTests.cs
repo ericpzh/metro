@@ -70,8 +70,7 @@ namespace Metro.EditModeTests {
         static StationDocument WithCity(string city) {
             // The reader repairs an unknown city back to Guangzhou, so an unpackaged city can only
             // be expressed on a clone of the typed document.
-            if (city != "guangzhou" && city != "shanghai" && city != "beijing" && city != "chengdu" &&
-                city != "chongqing" && city != "wuhan" && city != "nanjing" && city != "shenzhen") {
+            if (!StationCityStyles.IsValid(city)) {
                 var typed = zoo;
                 return new StationDocument(typed.Name, typed.NameEn, city, typed.Seed, typed.LevelBase,
                     typed.StoreyHeight, typed.Day, typed.Cells.ToArray(), typed.Modules.ToArray(),
@@ -96,15 +95,42 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("beijing-map", StationLineMapArtwork.SlugOf("Beijing"));
             Assert.AreEqual("shenzhen-map", StationLineMapArtwork.SlugOf("shenzhen"));
             // The exported table carries every city the source supports.
-            foreach (var city in new[] { "guangzhou", "shanghai", "beijing", "chengdu", "chongqing", "wuhan", "nanjing", "shenzhen" }) {
+            foreach (var city in StationCityStyles.CityIds) {
                 var slug = StationLineMapArtwork.SlugOf(city);
                 Assert.IsNotNull(StationLineMapArtwork.Artwork(slug), "no exported poster for " + city + " (" + slug + ")");
+                Assert.AreEqual(city != "guangzhou" && city != "shenzhen", StationLineMapArtwork.Contain(slug), slug);
             }
-            // The fit rule: six filled maps are contained, the network and Shenzhen posters cropped.
-            foreach (var slug in new[] { "shanghai-map", "beijing-map", "chengdu-map", "chongqing-map", "wuhan-map", "nanjing-map" })
-                Assert.IsTrue(StationLineMapArtwork.Contain(slug), slug + " is fitted whole");
-            foreach (var slug in new[] { "network-map", "shenzhen-map" })
-                Assert.IsFalse(StationLineMapArtwork.Contain(slug), slug + " is cropped to its panel");
+        }
+
+        [TestCase("tianjin", "#cb333b")]
+        [TestCase("hangzhou", "#df4661")]
+        [TestCase("xian", "#0077c8")]
+        [TestCase("zhengzhou", "#e60012")]
+        public void CityWayfindingUsesItsOwnPrefabsAndLiveFaces(string city, string lineColour) {
+            Assert.AreEqual(city, WithCity(city).City);
+            Assert.AreEqual(lineColour, StationCityStyles.LineColourFor("1", city));
+            var guide = new ModuleFacts { Type = "guidepost" };
+            var virtualExit = new ModuleFacts { Type = "exit", Config = new ModuleConfig(new Dictionary<string, string> { ["style"] = "virtual" }) };
+            var guideView = ModuleViews.Resolve(guide, System.Array.Empty<ModuleFacts>(), catalogue, city);
+            Assert.AreEqual("city:" + city + ":guidepost", guideView.Key);
+            Assert.AreEqual(guideView.Key, ModuleViews.Resolve(virtualExit, System.Array.Empty<ModuleFacts>(), catalogue, city).Key);
+            var guidePrefab = catalogue.Prefab(guideView.Key);
+            Assert.IsNotNull(guidePrefab);
+            var guideFaces = StationExitArtwork.Discover(guidePrefab, guide);
+            int expectedFaces = city == "zhengzhou" ? 3 : city == "xian" || city == "tianjin" ? 4 : 2;
+            Assert.AreEqual(expectedFaces, guideFaces.Count);
+            Assert.AreEqual(expectedFaces, StationExitArtwork.Discover(guidePrefab, virtualExit).Count);
+            Assert.IsTrue(guideFaces.All(face => face.Painter == ExitFacePainter.GuideCityFace && face.Pixels == 256 && face.PixelsHigh == 1500));
+            for (int bays = 1; bays <= 4; bays++) {
+                var exit = new ModuleFacts { Type = "exit", Config = new ModuleConfig(new Dictionary<string, string> { ["bays"] = bays.ToString() }) };
+                var view = ModuleViews.Resolve(exit, System.Array.Empty<ModuleFacts>(), catalogue, city);
+                Assert.AreEqual("city:" + city + ":exit-canopy" + (bays == 2 ? "" : "-" + bays), view.Key);
+                var prefab = catalogue.Prefab(view.Key);
+                Assert.IsNotNull(prefab);
+                var faces = StationExitArtwork.Discover(prefab, exit);
+                Assert.AreEqual(1, faces.Count);
+                Assert.AreEqual(ExitFacePainter.ExitHeader, faces[0].Painter);
+            }
         }
 
         /// <summary>

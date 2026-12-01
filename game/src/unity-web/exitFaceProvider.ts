@@ -19,10 +19,11 @@
 //            `exit.faceReady` (painted metadata + ink, and any face still pending)
 //   TS → C#  `exit.locale` (session-scoped notice: the shell's print language changed)
 
-import { exitHeaderCanvas } from '../render/models/pieces/ExitModel.ts'
-import { exitHeaderResolution } from '../render/exitHeaderResolution.ts'
+import { paintExitHeaderPlate } from '../render/models/pieces/ExitModel.ts'
+import { exitPlateLayout } from '../render/exitHeaderResolution.ts'
 import { guideEnglishFace, guideExitLetterFace, guideFace, guideLabels } from '../render/models/pieces/StreetDecorModel.ts'
-import type { CityStyle } from '../sim/cityStyles.ts'
+import { isReferenceCityStyle, normalizeCityStyle } from '../sim/cityStyles.ts'
+import { paintReferenceCityGuide } from '../render/models/pieces/ReferenceCityWayfinding.ts'
 import { getLanguage, setLanguage, subscribeLanguage, t, type Language } from '../sim/i18n.ts'
 import type { Module, StationData } from '../sim/types.ts'
 import { defaultEnsureFonts, SIGN_FACE_CHUNK_CHARS } from './signFaceProvider.ts'
@@ -30,7 +31,7 @@ import { stationBridge } from './stationBridge.ts'
 
 /* ------------------------------------------------------------------ shapes */
 
-export type ExitFacePainter = 'exitHeader' | 'guideStationUpper' | 'guideStationRear' | 'guideExitLetter'
+export type ExitFacePainter = 'exitHeader' | 'guideStationUpper' | 'guideStationRear' | 'guideExitLetter' | 'guideCityFace'
 
 /** One line fact an exit fascia prints. Only what the per-city headers read. */
 export interface ExitFaceLineFacts {
@@ -48,7 +49,7 @@ export interface ExitFaceFacts {
   moduleId: string
   /** `exit` for a head-house fascia; `guidepost` for the pillar's plates. */
   recordType?: 'exit' | 'guidepost'
-  /** Saved exit style (`doorway` scales header width at constant pixel density like `DoorwayExitModel`). */
+  /** Saved exit style for the asset and diagnostic records. */
   style?: string
   painter: ExitFacePainter
   /** Target canvas width/height for a guidepost plate; 0 for an exit fascia. */
@@ -238,15 +239,14 @@ function inkOf(context: CanvasRenderingContext2D, width: number, height: number)
 }
 
 function painterOf(value: unknown): ExitFacePainter {
-  return value === 'guideStationUpper' || value === 'guideStationRear' || value === 'guideExitLetter' ? value : 'exitHeader'
+  return value === 'guideStationUpper' || value === 'guideStationRear' || value === 'guideExitLetter' || value === 'guideCityFace' ? value : 'exitHeader'
 }
 
 /**
  * Paint one plate with the shipping engines.
  *
- * The exit fascia is the source's own per-city canvas at its own resolution
- * (`exitHeaderResolution`), so a Chengdu fascia is the source's 2048 × 384 print rather
- * than a stretched lowercase copy. A guidepost plate is painted at the promoted
+ * The exit fascia uses the source's own per-city artwork at the aspect of the
+ * physical plate. A guidepost plate is painted at the promoted
  * material's texture size; the station upper face reuses the source's top-of-canvas crop
  * (`guideFace`'s 256 × 277 window) scaled to the plate, and the rear/letter faces scale
  * their own square/tall canvases to it.
@@ -264,20 +264,17 @@ export function paintExitFace(
   const painter = painterOf(facts.painter)
   const createSurface = options.createSurface ?? domExitFaceSurface
   const locale = exitFaceLocale(facts.locale, getLanguage())
-  const city = (facts.city || undefined) as CityStyle | undefined
+  const city = normalizeCityStyle(facts.city)
   const previous = getLanguage()
   const switched = locale !== previous
   if (switched) setLanguage(locale)
   try {
     let width: number
     let height: number
-    const baseWidth = painter === 'exitHeader' && facts.style === 'doorway' && facts.width > 0
-      ? Math.max(512, Math.round(512 * facts.width / 2.88))
-      : 512
-    if (painter === 'exitHeader') {
-      const resolution = exitHeaderResolution(baseWidth, city)
-      width = resolution.width
-      height = resolution.height
+    const layout = painter === 'exitHeader' ? exitPlateLayout(facts.width, facts.height, city) : null
+    if (layout) {
+      width = layout.width
+      height = layout.height
     } else {
       if (!(facts.pixels > 0) || !(facts.pixelsHigh > 0)) {
         return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'pixels' }
@@ -289,20 +286,19 @@ export function paintExitFace(
     if (!surface) return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'canvas' }
     const context = surface.context
     if (typeof context.clearRect === 'function') context.clearRect(0, 0, surface.width, surface.height)
-    if (painter === 'exitHeader') {
+    if (layout) {
       const lines = Array.isArray(facts.lines) ? facts.lines : []
-      const header = exitHeaderCanvas(
-        facts.station || '',
-        facts.exitName || '',
-        facts.stationEn || '',
-        baseWidth,
-        { cityStyle: city, lines } as Partial<Pick<StationData, 'cityStyle' | 'lines'>>,
-        surface.width / baseWidth,
-      )
-      context.drawImage(header, 0, 0, surface.width, surface.height)
+      paintExitHeaderPlate(context, layout, facts.station || '', facts.exitName || '', facts.stationEn || '',
+        { cityStyle: city, lines } as Partial<Pick<StationData, 'cityStyle' | 'lines'>>)
     } else {
       const label = guideExitLabel(facts)
-      if (painter === 'guideStationUpper') {
+      if (painter === 'guideCityFace') {
+        if (!isReferenceCityStyle(city)) return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'city' }
+        context.save()
+        context.scale(surface.width / 256, surface.height / 1500)
+        paintReferenceCityGuide(context, city, { nameEn: facts.stationEn, lines: facts.lines ?? [] }, facts.station || t('metro_station'), label)
+        context.restore()
+      } else if (painter === 'guideStationUpper') {
         // The source crops the top 256 × 277 window of the tall station canvas and mounts
         // it on the upper plate; scale that same window to the plate's own pixels.
         const ink = guideFace(facts.station || '', label)

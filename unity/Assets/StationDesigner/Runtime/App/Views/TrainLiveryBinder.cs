@@ -298,13 +298,14 @@ namespace Metro.App.Views {
                 if (blank) {
                     markTex = TrainMarkTextureCache.ClearTransparentTexture();
                 } else {
-                    string key = TrainMarkTextureCache.CityMarkKey(normCity);
+                    string markCity = StationCityStyles.HasReferenceWayfinding(normCity) ? StationCityStyles.DefaultCity : normCity;
+                    string key = TrainMarkTextureCache.CityMarkKey(markCity);
                     if (!TrainMarkTextureCache.TryGet(key, out markTex)) {
                         if (!TrainMarkTextureCache.RequestIfMissing(new TrainMarkRequestItem {
-                            Key = key, Kind = "city", City = normCity,
+                            Key = key, Kind = "city", City = markCity,
                         }) || !TrainMarkTextureCache.TryGet(key, out markTex)) {
                             // Keep baked Guangzhou texture on Guangzhou while request is pending; clear other cities to avoid wrong emblem flash.
-                            if (normCity != "guangzhou") markTex = TrainMarkTextureCache.ClearTransparentTexture();
+                            if (markCity != StationCityStyles.DefaultCity) markTex = TrainMarkTextureCache.ClearTransparentTexture();
                         }
                     }
                 }

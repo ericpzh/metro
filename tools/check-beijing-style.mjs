@@ -6,6 +6,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {createModule,toState} from '../game/src/build/model.ts'
 import {serialize} from '../game/src/persistence/save.ts'
 import {defaultLine} from '../game/src/build/rail.ts'
+import { CITY_STYLE_IDS } from '../game/src/sim/cityStyles.ts'
 import {serveDir,withPage,waitFor} from './browser-harness.mjs'
 
 const out=resolve('.preview/city-styles/beijing-browser');mkdirSync(out,{recursive:true})
@@ -23,7 +24,7 @@ try {
   await page.evaluate(`__metro.getState().loadFromText(${JSON.stringify(fixture)})`)
   await waitFor(page.evaluate,`__scene.ctx.stationData?.name==='北宫门'`)
   await page.evaluate(`document.querySelector('.cityStyleButton').click()`)
-  assert.equal(await page.evaluate(`document.querySelectorAll('.cityStyleTile').length`),6)
+  assert.equal(await page.evaluate(`document.querySelectorAll('.cityStyleTile').length`),CITY_STYLE_IDS.length)
   await page.evaluate(`document.querySelector('.cityStyleTile[data-city=beijing]').click()`)
   await waitFor(page.evaluate,`__scene.ctx.stationData?.cityStyle==='beijing' && __scene.ctx.lineMaps.ready('beijing')`)
   const state=await page.evaluate(`(()=>{

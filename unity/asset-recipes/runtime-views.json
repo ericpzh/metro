@@ -3,7 +3,7 @@
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
     "prefab": 135,
-    "live": 66,
+    "live": 86,
     "generated": 15
   },
   "problems": [],
@@ -1055,6 +1055,81 @@
       ]
     },
     {
+      "key": "city:hangzhou:exit-canopy",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitHangzhou2.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "exit-canopy",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:hangzhou:exit-canopy-1",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitHangzhou1.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "exit-canopy-1",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:hangzhou:exit-canopy-3",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitHangzhou3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "exit-canopy-3",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:hangzhou:exit-canopy-4",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitHangzhou4.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "exit-canopy-4",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:hangzhou:guidepost",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityGuidepostHangzhou.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "guidepost",
+      "binding": "guidepost-plates",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "city:nanjing:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayNanjing.prefab",
@@ -1246,6 +1321,81 @@
       ]
     },
     {
+      "key": "city:tianjin:exit-canopy",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitTianjin2.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "exit-canopy",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:tianjin:exit-canopy-1",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitTianjin1.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "exit-canopy-1",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:tianjin:exit-canopy-3",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitTianjin3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "exit-canopy-3",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:tianjin:exit-canopy-4",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitTianjin4.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "exit-canopy-4",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:tianjin:guidepost",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityGuidepostTianjin.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "guidepost",
+      "binding": "guidepost-plates",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "city:wuhan:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayWuhan.prefab",
@@ -1296,6 +1446,156 @@
       "palette": false,
       "status": "DONE",
       "city": "wuhan",
+      "part": "guidepost",
+      "binding": "guidepost-plates",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:xian:exit-canopy",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitXian2.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "exit-canopy",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:xian:exit-canopy-1",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitXian1.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "exit-canopy-1",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:xian:exit-canopy-3",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitXian3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "exit-canopy-3",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:xian:exit-canopy-4",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitXian4.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "exit-canopy-4",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:xian:guidepost",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityGuidepostXian.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "guidepost",
+      "binding": "guidepost-plates",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:zhengzhou:exit-canopy",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitZhengzhou2.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
+      "part": "exit-canopy",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:zhengzhou:exit-canopy-1",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitZhengzhou1.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
+      "part": "exit-canopy-1",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:zhengzhou:exit-canopy-3",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitZhengzhou3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
+      "part": "exit-canopy-3",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:zhengzhou:exit-canopy-4",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitZhengzhou4.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
+      "part": "exit-canopy-4",
+      "binding": "exit-header",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "city:zhengzhou:guidepost",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityGuidepostZhengzhou.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
       "part": "guidepost",
       "binding": "guidepost-plates",
       "offset": [
@@ -3052,6 +3352,46 @@
       "doorway-entrance": "city:nanjing:doorway-entrance",
       "guidepost": "city:nanjing:guidepost",
       "train-mark": "city:nanjing:train-mark"
+    },
+    "tianjin": {
+      "exit-canopy-1": "city:tianjin:exit-canopy-1",
+      "exit-canopy": "city:tianjin:exit-canopy",
+      "exit-canopy-3": "city:tianjin:exit-canopy-3",
+      "exit-canopy-4": "city:tianjin:exit-canopy-4",
+      "guidepost": "city:tianjin:guidepost",
+      "exit-header": "city:tianjin:exit-canopy",
+      "train-mark": "city:guangzhou:train-mark",
+      "doorway-entrance": "exit-doorway-1"
+    },
+    "hangzhou": {
+      "exit-canopy-1": "city:hangzhou:exit-canopy-1",
+      "exit-canopy": "city:hangzhou:exit-canopy",
+      "exit-canopy-3": "city:hangzhou:exit-canopy-3",
+      "exit-canopy-4": "city:hangzhou:exit-canopy-4",
+      "guidepost": "city:hangzhou:guidepost",
+      "exit-header": "city:hangzhou:exit-canopy",
+      "train-mark": "city:guangzhou:train-mark",
+      "doorway-entrance": "exit-doorway-1"
+    },
+    "xian": {
+      "exit-canopy-1": "city:xian:exit-canopy-1",
+      "exit-canopy": "city:xian:exit-canopy",
+      "exit-canopy-3": "city:xian:exit-canopy-3",
+      "exit-canopy-4": "city:xian:exit-canopy-4",
+      "guidepost": "city:xian:guidepost",
+      "exit-header": "city:xian:exit-canopy",
+      "train-mark": "city:guangzhou:train-mark",
+      "doorway-entrance": "exit-doorway-1"
+    },
+    "zhengzhou": {
+      "exit-canopy-1": "city:zhengzhou:exit-canopy-1",
+      "exit-canopy": "city:zhengzhou:exit-canopy",
+      "exit-canopy-3": "city:zhengzhou:exit-canopy-3",
+      "exit-canopy-4": "city:zhengzhou:exit-canopy-4",
+      "guidepost": "city:zhengzhou:guidepost",
+      "exit-header": "city:zhengzhou:exit-canopy",
+      "train-mark": "city:guangzhou:train-mark",
+      "doorway-entrance": "exit-doorway-1"
     }
   }
 }

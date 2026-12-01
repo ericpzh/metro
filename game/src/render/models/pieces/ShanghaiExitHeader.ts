@@ -1,3 +1,4 @@
+import { drawModelText } from '../../modelLabels.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import type { LineDef } from '../../../sim/types.ts'
 
@@ -9,17 +10,17 @@ export function drawShanghaiHeader(g:CanvasRenderingContext2D,name:string,exit:s
   const line=lines[0]
   if(line){
     g.fillStyle=line.colour;g.fillRect(12,22,48,52)
-    g.fillStyle='#ffffff';g.textAlign='center';g.textBaseline='middle';g.font='38px Arial,sans-serif';g.fillText(line.id,36,49,44)
-    g.textAlign='left';g.font='27px "Microsoft YaHei",sans-serif';g.fillText(t('printed_line_suffix'),66,40,70)
-    g.font='12px Arial,sans-serif';g.fillText(t('printed_line_value',line.id),66,64,70)
+    g.fillStyle='#ffffff';g.textAlign='center';g.textBaseline='middle';g.font='38px Arial,sans-serif';drawModelText(g, line.id,36,49,44)
+    g.textAlign='left';g.font='27px "Microsoft YaHei",sans-serif';drawModelText(g, t('printed_line_suffix'),66,40,70)
+    g.font='12px Arial,sans-serif';drawModelText(g, t('printed_line_value',line.id),66,64,70)
   }
   const station=name.endsWith('站')?name:tForLanguage('zh-CN','value_station',name)
   const middle=(142+width-130)/2,room=Math.max(60,width-294)
   g.fillStyle='#ffffff';g.textAlign='center';g.textBaseline='middle';g.font='bold 31px "Microsoft YaHei",sans-serif'
-  g.fillText(station,middle,english.trim()?36:48,room)
-  if(english.trim()){g.font='15px Arial,sans-serif';g.fillText(english.trim(),middle,65,room)}
+  drawModelText(g, station,middle,english.trim()?36:48,room)
+  if(english.trim()){g.font='15px Arial,sans-serif';drawModelText(g, english.trim(),middle,65,room)}
   const label=(exit||'').replace(/(?:出入口|出口|入口|号口|口)$/u,'').trim()
-  g.font='49px Arial,sans-serif';g.fillText(label,width-91,49,60)
-  g.font='24px "Microsoft YaHei",sans-serif';g.fillText(t('printed_number_exit'),width-36,36,55)
-  g.font='12px Arial,sans-serif';g.fillText(t('printed_exit').toUpperCase(),width-36,61,55)
+  g.font='49px Arial,sans-serif';drawModelText(g, label,width-91,49,60)
+  g.font='24px "Microsoft YaHei",sans-serif';drawModelText(g, t('printed_number_exit'),width-36,36,55)
+  g.font='12px Arial,sans-serif';drawModelText(g, t('printed_exit').toUpperCase(),width-36,61,55)
 }
