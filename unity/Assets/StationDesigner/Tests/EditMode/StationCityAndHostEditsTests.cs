@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Metro.App;
 using Metro.App.Views;
 using Metro.Build;
@@ -9,6 +10,7 @@ using Metro.View;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace Metro.Tests {
@@ -353,6 +355,271 @@ namespace Metro.Tests {
             } finally {
                 for (int i = 0; i < created.Count; i++) {
                     if (created[i] != null) UnityEngine.Object.DestroyImmediate(created[i]);
+                }
+            }
+        }
+
+        [Test]
+        public void TrainLiveryBinderRecoloursGltfastLiveryAccentAndMarksAcrossAllFiveStocks() {
+            var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue, "Expected promoted TrainCatalogue asset.");
+
+            var cases = new[] {
+                (key: "A.4.overhead", lineId: "1", hex: "#f3d03e", expectAccent: false),
+                (key: "B.4.overhead", lineId: "2", hex: "#eca154", expectAccent: true),
+                (key: "C.4.overhead", lineId: "3", hex: "#eca154", expectAccent: false),
+                (key: "D.4.third-rail", lineId: "4", hex: "#00843d", expectAccent: false),
+                (key: "L.4.third-rail", lineId: "5", hex: "#230b55", expectAccent: false),
+            };
+
+            var compact = typeof(TrainConsistViews).GetMethod("CompactConsistInstance",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(compact, "Expected TrainConsistViews.CompactConsistInstance");
+            var compactCache = Activator.CreateInstance(compact.GetParameters()[2].ParameterType);
+            var ownedMeshes = new List<Mesh>();
+            var pool = new Dictionary<string, Material>(StringComparer.Ordinal);
+            var createdMats = new List<Material>();
+            try {
+                foreach (var c in cases) {
+                    Assert.IsTrue(catalogue.TryGet(c.key, out var entry) && entry != null && entry.prefab != null, c.key);
+                    var instance = UnityEngine.Object.Instantiate(entry.prefab);
+                    owned.Add(instance);
+                    compact.Invoke(null, new object[] { instance, c.key, compactCache, ownedMeshes, null });
+
+                    var binding = TrainLiveryBinder.Capture(instance);
+                    Assert.Greater(binding.Livery.Count, 0, c.key + " must expose lineLivery slots after compaction");
+                    if (c.expectAccent) {
+                        Assert.Greater(binding.CabAccent.Count, 0, c.key + " must expose bCabAccent slots after compaction");
+                    }
+
+                    var originalLiveryColors = binding.Livery
+                        .Select(s => s.Template.HasProperty("baseColorFactor") ? s.Template.GetColor("baseColorFactor") : s.Template.color)
+                        .ToArray();
+
+                    var fakeCqTex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                    owned.Add(fakeCqTex);
+                    TrainMarkTextureCache.SetProviderForTests(
+                        new FakeMarkProvider(TrainMarkTextureCache.ChongqingMarkKey(c.lineId, c.hex), fakeCqTex));
+
+                    TrainLiveryBinder.Apply(binding, c.lineId, c.hex, "chongqing", pool, createdMats, recaptureVisibility: false);
+
+                    Assert.IsTrue(ColorUtility.TryParseHtmlString(c.hex, out var expected));
+                    for (int i = 0; i < binding.Livery.Count; i++) {
+                        var slot = binding.Livery[i];
+                        var mat = slot.Renderer.sharedMaterials[slot.MaterialIndex];
+                        Assert.AreNotSame(slot.Template, mat, c.key + " must clone lineLivery instead of mutating imported template");
+                        Assert.IsTrue(mat.HasProperty("baseColorFactor"), c.key + " imported glTFast livery should carry baseColorFactor");
+                        var actual = mat.GetColor("baseColorFactor");
+                        Assert.AreEqual(expected.r, actual.r, 0.01f, c.key + " livery red");
+                        Assert.AreEqual(expected.g, actual.g, 0.01f, c.key + " livery green");
+                        Assert.AreEqual(expected.b, actual.b, 0.01f, c.key + " livery blue");
+                        var templateNow = slot.Template.HasProperty("baseColorFactor")
+                            ? slot.Template.GetColor("baseColorFactor") : slot.Template.color;
+                        Assert.AreEqual(originalLiveryColors[i], templateNow, c.key + " imported template must remain immutable");
+                    }
+
+                    if (c.expectAccent) {
+                        var expectedAccent = TrainLiveryBinder.DeriveCabAccent(expected);
+                        for (int i = 0; i < binding.CabAccent.Count; i++) {
+                            var slot = binding.CabAccent[i];
+                            var mat = slot.Renderer.sharedMaterials[slot.MaterialIndex];
+                            Assert.AreNotSame(slot.Template, mat, c.key + " must clone bCabAccent");
+                            var actual = mat.GetColor("baseColorFactor");
+                            Assert.AreEqual(expectedAccent.r, actual.r, 0.01f, c.key + " accent red");
+                            Assert.AreEqual(expectedAccent.g, actual.g, 0.01f, c.key + " accent green");
+                            Assert.AreEqual(expectedAccent.b, actual.b, 0.01f, c.key + " accent blue");
+                        }
+                    }
+
+                    Assert.Greater(binding.ChongqingMark.Count, 0, c.key + " must expose chongqingTrainMark slots");
+                    for (int i = 0; i < binding.ChongqingMark.Count; i++) {
+                        var slot = binding.ChongqingMark[i];
+                        var mat = slot.Renderer.sharedMaterials[slot.MaterialIndex];
+                        Assert.IsTrue(mat.HasProperty("baseColorTexture"), c.key + " glTF-unlit mark should carry baseColorTexture");
+                        Assert.AreSame(fakeCqTex, mat.GetTexture("baseColorTexture"), c.key + " Chongqing badge bound to baseColorTexture");
+                        if (mat.HasProperty("baseColorTexture_ST")) {
+                            Assert.AreEqual(new Vector4(1f, 1f, 0f, 0f), mat.GetVector("baseColorTexture_ST"),
+                                c.key + " cloned runtime mark must use identity ST");
+                        }
+                    }
+                    for (int i = 0; i < binding.CityMark.Count; i++) {
+                        var slot = binding.CityMark[i];
+                        var mat = slot.Renderer.sharedMaterials[slot.MaterialIndex];
+                        Assert.AreSame(TrainMarkTextureCache.ClearTransparentTexture(), mat.GetTexture("baseColorTexture"),
+                            c.key + " generic trainMark cleared on Chongqing");
+                        if (mat.HasProperty("baseColorTexture_ST")) {
+                            Assert.AreEqual(new Vector4(1f, 1f, 0f, 0f), mat.GetVector("baseColorTexture_ST"),
+                                c.key + " cloned city trainMark must use identity ST");
+                        }
+                    }
+                }
+
+                // Guangzhou Line 2 (#00629b) accent derives the exact baked #83b3ce tone.
+                Assert.IsTrue(ColorUtility.TryParseHtmlString("#00629b", out var gz2));
+                Assert.IsTrue(ColorUtility.TryParseHtmlString("#83b3ce", out var bakedAccent));
+                var derivedGz2 = TrainLiveryBinder.DeriveCabAccent(gz2);
+                Assert.AreEqual(bakedAccent.r, derivedGz2.r, 0.01f);
+                Assert.AreEqual(bakedAccent.g, derivedGz2.g, 0.01f);
+                Assert.AreEqual(bakedAccent.b, derivedGz2.b, 0.01f);
+            } finally {
+                for (int i = 0; i < createdMats.Count; i++) {
+                    if (createdMats[i] != null) UnityEngine.Object.DestroyImmediate(createdMats[i]);
+                }
+                for (int i = 0; i < ownedMeshes.Count; i++) {
+                    if (ownedMeshes[i] != null) UnityEngine.Object.DestroyImmediate(ownedMeshes[i]);
+                }
+            }
+        }
+
+        [Test]
+        public void TrainMarkTextureCacheFlipsDecodedPngVerticallyForGltfastUvs() {
+            // Confirm promoted glTFast cab mark meshes map mesh top to Unity v = 0 and mesh bottom to Unity v = 1.
+            var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue);
+            Assert.IsTrue(catalogue.TryGet("A.4.overhead", out var entry) && entry != null && entry.prefab != null);
+            var markFilter = entry.prefab.GetComponentsInChildren<MeshFilter>(true)
+                .FirstOrDefault(mf => mf.name == "a-cab-mark" && mf.sharedMesh != null);
+            Assert.IsNotNull(markFilter, "Expected a-cab-mark mesh on FormationA4Overhead");
+            var mesh = markFilter.sharedMesh;
+            var verts = mesh.vertices;
+            var uvs = mesh.uv;
+            float maxY = verts.Max(v => v.y);
+            float minY = verts.Min(v => v.y);
+            float vAtTop = uvs[Array.FindIndex(verts, v => Mathf.Abs(v.y - maxY) < 1e-4f)].y;
+            float vAtBot = uvs[Array.FindIndex(verts, v => Mathf.Abs(v.y - minY) < 1e-4f)].y;
+            Assert.Less(vAtTop, vAtBot, "glTFast imports Three.js v=1-top cab marks with Unity v=0 at top");
+
+            // Encode an upright PNG whose top half (Unity y=3, PNG row 0) is red and bottom half (Unity y=0, PNG row 3) is blue.
+            var src = new Texture2D(2, 4, TextureFormat.RGBA32, false);
+            owned.Add(src);
+            for (int x = 0; x < 2; x++) {
+                src.SetPixel(x, 0, Color.blue);
+                src.SetPixel(x, 1, Color.blue);
+                src.SetPixel(x, 2, Color.red);
+                src.SetPixel(x, 3, Color.red);
+            }
+            src.Apply(false, false);
+            string b64 = Convert.ToBase64String(src.EncodeToPNG());
+            string key = TrainMarkTextureCache.CityMarkKey("guangzhou");
+
+            Assert.IsTrue(TrainMarkTextureCache.HandleCommand("train.markChunk", new JObject {
+                ["key"] = key, ["index"] = 0, ["data"] = b64,
+            }));
+            Assert.IsTrue(TrainMarkTextureCache.HandleCommand("train.markReady", new JObject {
+                ["requestId"] = "tm-test-flip",
+                ["marks"] = new JArray { new JObject { ["key"] = key, ["width"] = 2, ["height"] = 4 } },
+            }));
+
+            Assert.IsTrue(TrainMarkTextureCache.TryGet(key, out var decoded) && decoded != null);
+            // Because mesh top samples v_unity = 0 (y = 0) and mesh bottom samples v_unity = 1 (y = 3),
+            // y = 0 must hold the PNG's top color (red) and y = 3 must hold the PNG's bottom color (blue).
+            var sampleAtMeshTop = decoded.GetPixel(0, 0);
+            var sampleAtMeshBot = decoded.GetPixel(0, 3);
+            Assert.Greater(sampleAtMeshTop.r, 0.9f, "mesh top (v=0) must sample top row of PNG (red)");
+            Assert.Less(sampleAtMeshTop.b, 0.1f, "mesh top (v=0) must not sample bottom row of PNG (blue)");
+            Assert.Greater(sampleAtMeshBot.b, 0.9f, "mesh bottom (v=1) must sample bottom row of PNG (blue)");
+            Assert.Less(sampleAtMeshBot.r, 0.1f, "mesh bottom (v=1) must not sample top row of PNG (red)");
+        }
+
+        [Test]
+        public void LiveLineUpdateUpdatesTrainLiveryColourAndSwitchesPowerWithPantographs() {
+            var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue, "Expected promoted TrainCatalogue asset.");
+
+            var go = new GameObject("HostTrainLiveryPowerTest");
+            owned.Add(go);
+            var host = go.AddComponent<StationGameHost>();
+            host.frameCameraOnCommit = false;
+            host.trainCatalogue = catalogue;
+
+            var previousRenderers = StationRenderers.Snapshot();
+            var trainRenderer = new TrainConsistRenderer();
+            StationRenderers.Add(trainRenderer);
+            try {
+                typeof(StationGameHost).GetMethod("Awake",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(host, null);
+                host.RegisterCommandHandler(new StationEditCommandHandler());
+                StationEditHost.Ensure().Bind(host);
+
+                var doc = new JObject {
+                    ["format"] = "metro-save",
+                    ["formatVersion"] = 1,
+                    ["gameVersion"] = "0.2.0",
+                    ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                    ["name"] = "测试站",
+                    ["nameEn"] = "Test Station",
+                    ["city"] = "guangzhou",
+                    ["seed"] = 12345,
+                    ["levelBase"] = 0,
+                    ["storeyHeight"] = 5,
+                    ["static"] = new JObject {
+                        ["cells"] = new JArray {
+                            new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                        },
+                        ["modules"] = new JArray {
+                            new JObject {
+                                ["id"] = "track-9", ["type"] = "track", ["x"] = -39, ["y"] = 15, ["z"] = 10,
+                                ["rot"] = 0, ["w"] = 79, ["d"] = 4,
+                                ["cfg"] = new JObject { ["line"] = 4.0, ["power"] = "third-rail", ["dir"] = "up" },
+                            },
+                        },
+                        ["lines"] = new JArray {
+                            new JObject {
+                                ["id"] = "4", ["name"] = "4号线", ["nameEn"] = "Line 4",
+                                ["colour"] = "#364c9c", ["stock"] = "D", ["cars"] = 4,
+                                ["power"] = "third-rail", ["psd"] = "none", ["direction"] = "up",
+                                ["headwayProfile"] = new JObject { ["peak"] = 150, ["offpeak"] = 240, ["late"] = 480 },
+                                ["alightPerTrain"] = 133, ["modelScale"] = 0.98,
+                                ["upTerminus"] = "", ["downTerminus"] = "",
+                            },
+                        },
+                    },
+                };
+
+                var opened = host.OpenDocument(doc.ToString(Formatting.None), "train-livery-test");
+                Assert.IsTrue(opened.Accepted);
+                Assert.IsTrue(trainRenderer.TryGetConsist("4|track-9", out var before));
+                Assert.AreEqual("D.4.third-rail", before.FormationKey);
+
+                // 1. Live colour edit recolours retained D-stock glTFast livery in place.
+                string colReply = host.Router.Handle(Envelope("c-col", "edit.line.update",
+                    new JObject { ["lineId"] = "4", ["patch"] = new JObject { ["colour"] = "#00843d" } },
+                    host.CurrentRevision));
+                Assert.AreEqual("commit", (string)JObject.Parse(colReply)["kind"], colReply);
+                Assert.IsTrue(trainRenderer.TryGetConsist("4|track-9", out var recoloured));
+                Assert.IsTrue(ColorUtility.TryParseHtmlString("#00843d", out var green));
+                foreach (var slot in recoloured.LiveryBinding.Livery) {
+                    var c = slot.Renderer.sharedMaterials[slot.MaterialIndex].GetColor("baseColorFactor");
+                    Assert.AreEqual(green.r, c.r, 0.01f);
+                    Assert.AreEqual(green.g, c.g, 0.01f);
+                    Assert.AreEqual(green.b, c.b, 0.01f);
+                }
+
+                // 2. Live power edit switches track & consist to catenary with active pantographs and 0.98 scale.
+                string pwrReply = host.Router.Handle(Envelope("c-pwr", "edit.line.update",
+                    new JObject { ["lineId"] = "4", ["patch"] = new JObject { ["power"] = "catenary" } },
+                    host.CurrentRevision));
+                Assert.AreEqual("commit", (string)JObject.Parse(pwrReply)["kind"], pwrReply);
+                Assert.AreEqual("catenary", host.Index.GetModule("track-9").Config.Text("power"));
+                Assert.IsTrue(trainRenderer.TryGetConsist("4|track-9", out var overhead));
+                Assert.AreEqual("D.4.overhead", overhead.FormationKey);
+                Assert.AreEqual(0.98f, overhead.Scale, 1e-4f);
+                var consistNode = overhead.Root.transform.Find("Unity basis/Consist");
+                Assert.IsNotNull(consistNode);
+                Assert.AreEqual(0.98f, consistNode.localScale.x, 1e-4f);
+                int panCount = overhead.Root.GetComponentsInChildren<Transform>(true)
+                    .Count(t => t.name.StartsWith("Pan", StringComparison.Ordinal));
+                Assert.AreEqual(2, panCount, "4-car overhead D-stock must mount 2 pantograph assemblies");
+                foreach (var slot in overhead.LiveryBinding.Livery) {
+                    var c = slot.Renderer.sharedMaterials[slot.MaterialIndex].GetColor("baseColorFactor");
+                    Assert.AreEqual(green.r, c.r, 0.01f);
+                    Assert.AreEqual(green.g, c.g, 0.01f);
+                    Assert.AreEqual(green.b, c.b, 0.01f);
+                }
+            } finally {
+                StationRenderers.Clear();
+                for (int i = 0; i < previousRenderers.Count; i++) {
+                    if (previousRenderers[i] != null) StationRenderers.Add(previousRenderers[i]);
                 }
             }
         }

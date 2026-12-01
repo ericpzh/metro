@@ -826,8 +826,9 @@ namespace Metro.App.Views {
             if (library == null) return;
             foreach (var filter in consist.GetComponentsInChildren<MeshFilter>(true)) {
                 var full = filter.sharedMesh;
+                if (full == null || !full.isReadable) continue;
                 var low = library.FindLow(full);
-                if (low == null) continue;
+                if (low == null || !low.isReadable) continue;
                 // Keep the original leaf/pantograph transform and renderer, including its animation and materials.
                 string key = "train-lod-mesh|" + full.GetEntityId();
                 if (!cache.TryGetValue(key, out var parts)) {
@@ -1728,7 +1729,7 @@ namespace Metro.App.Views {
                     "); nothing is drawn and no box stands in for it.");
                 return false;
             }
-            float scale = entry.bakedScale > 0f ? entry.bakedScale : 1f;
+            float scale = ResolveModelScale(line);
             if (!TrainConsistGeometry.TryBerth(document, index, line, track, scale, out var berth, out var failure)) {
                 reportUnresolved?.Invoke("train-berth", "train", recordId,
                     "The track record cannot give this consist a berth: " + failure + ".");
@@ -1741,7 +1742,7 @@ namespace Metro.App.Views {
             }
             var instance = UnityEngine.Object.Instantiate(entry.prefab, stagingParent);
             instance.name = "consist " + trainId;
-            instance.transform.localScale = Vector3.one;
+            float rigScale = ApplyConsistScale(instance, entry.bakedScale, scale);
             StationEditTrace.AddInstantiatedPrefab();
 
             var view = new TrainConsistView {
@@ -1777,7 +1778,7 @@ namespace Metro.App.Views {
                 }
             }
 
-            var rig = new TrainDoorRig(instance, TrainDoorRig.ForLine(line.Stock, line.Cars, scale));
+            var rig = new TrainDoorRig(instance, TrainDoorRig.ForLine(line.Stock, line.Cars, rigScale));
             view.Rig = rig;
             int bankMask = berth.DoorBankMask;
             view.DoorBankMask = bankMask;
@@ -2014,7 +2015,7 @@ namespace Metro.App.Views {
                 var tracks = TrainConsistGeometry.ServiceTracks(nextIndex, line.Id);
                 if (tracks.Count == 0) continue;
                 if (!catalogue.TryGet(formationKey, out var entry) || entry == null || entry.prefab == null) return false;
-                float scale = entry.bakedScale > 0f ? entry.bakedScale : 1f;
+                float scale = TrainConsistViews.ResolveModelScale(line);
                 for (int t = 0; t < tracks.Count; t++) {
                     var track = tracks[t];
                     if (!TrainConsistGeometry.TryBerth(nextDocument, nextIndex, line, track, scale, out var berth, out _)) {
@@ -2249,13 +2250,9 @@ namespace Metro.App.Views {
                                     "Line '" + line.Id + "' runs no saved track module, so no consist is drawn for it.");
                                 continue;
                             }
-                            bool hasEntry = false;
-                            float scale = 1f;
-                            if (catalogue != null && catalogue.TryGet(formationKey, out var entry) &&
-                                entry != null && entry.prefab != null) {
-                                hasEntry = true;
-                                if (entry.bakedScale > 0f) scale = entry.bakedScale;
-                            }
+                            bool hasEntry = catalogue != null && catalogue.TryGet(formationKey, out var entry) &&
+                                entry != null && entry.prefab != null;
+                            float scale = TrainConsistViews.ResolveModelScale(line);
                             for (int t = 0; t < tracks.Count; t++) {
                                 var track = tracks[t];
                                 string trainId = line.Id + "|" + track.Id;

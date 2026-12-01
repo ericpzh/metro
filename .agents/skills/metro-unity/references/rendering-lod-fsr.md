@@ -306,8 +306,18 @@ and per-model triangle counts, see
   `world.RecaptureArtwork(renderer)` (`StationVisibilityTarget.Recapture` →
   `SyncDerived` updates `Ghost`, `Clear`, and section-shader clones in place) and
   set glTFast ShaderGraph `baseColorTexture` / `baseColorFactor` alongside URP
-  `_BaseMap`. `StationRailMeshes` builds full 5 m rigid/gantry catenary;
-  `TrainConsistViews`, `StationRailGeometry`, and `StationTrainPose` align consist
+  `_BaseMap` / `_BaseColor`. `TrainLiveryBinder` clones imported `lineLivery`,
+  Type B `bCabAccent` (`DeriveCabAccent`), and `trainMark` / `chongqingTrainMark`
+  / `nanjingTrainMark` materials without mutating GLB templates; because Three.js
+  `GLTFExporter` pre-flips embedded `CanvasTexture` PNGs while glTFast imports
+  mark mesh UVs as `v_unity = 1 - v_gltf` with identity `baseColorTexture_ST`,
+  `TrainMarkTextureCache.HandleCommand` runs `FlipVertical` once after
+  `ImageConversion.LoadImage` and keeps identity `*_ST` on cloned mark materials
+  (`StationCityAndHostEditsTests`). `StationRailMeshes` builds full 5 m rigid/gantry catenary;
+  `TrainConsistViews` (both full `BuildConsist` and local-delta staging
+  `TryStageSingleConsist` / `TryMatchExistingConsists` / `TryStageLocalDelta`,
+  using `ResolveModelScale` + `ApplyConsistScale` and guarding `ApplyUnbatchedLods`
+  on `isReadable`), `StationRailGeometry`, and `StationTrainPose` align consist
   berths to platform PSD doorways (`PlatformDoorCentreOffsets`) and centre
   dual-platform (Spanish-solution) tracks at `track.d / 2` (`1.50 m`);
   `TrainDoorRig` supports both-bank platform doors and pulls `closed.z` back by

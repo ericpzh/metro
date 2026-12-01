@@ -8,8 +8,8 @@ using UnityEngine;
 namespace Metro.App.Views {
     /// <summary>
     /// Cached renderer slots on one consist instance whose materials are bound to live
-    /// line colour and city cab artwork (<c>lineLivery</c>, <c>trainMark</c>,
-    /// <c>chongqingTrainMark</c>, <c>nanjingTrainMark</c>).
+    /// line colour and city cab artwork (<c>lineLivery</c>, <c>bCabAccent</c>,
+    /// <c>trainMark</c>, <c>chongqingTrainMark</c>, <c>nanjingTrainMark</c>).
     /// </summary>
     public sealed class TrainLiveryBinding {
         public struct Slot {
@@ -22,6 +22,7 @@ namespace Metro.App.Views {
         public string LineColour = "";
         public string City = StationCityStyles.DefaultCity;
         public readonly List<Slot> Livery = new List<Slot>();
+        public readonly List<Slot> CabAccent = new List<Slot>();
         public readonly List<Slot> CityMark = new List<Slot>();
         public readonly List<Slot> ChongqingMark = new List<Slot>();
         public readonly List<Slot> NanjingMark = new List<Slot>();
@@ -182,6 +183,12 @@ namespace Metro.App.Views {
                                 hideFlags = HideFlags.HideAndDontSave,
                             };
                             if (ImageConversion.LoadImage(tex, png, markNonReadable: false)) {
+                                // Three.js GLTFExporter pre-flips CanvasTexture PNGs while keeping Three.js
+                                // v=1-top mesh UVs, and glTFast imports those mesh UVs as v_unity = 1 - v_gltf
+                                // (so mesh top samples v_unity = 0 and mesh bottom samples v_unity = 1).
+                                // Runtime canvas PNGs decoded by LoadImage have PNG row 0 at v_unity = 1, so
+                                // flip vertically once at decode time to match the imported glTFast mark UVs.
+                                FlipVertical(tex);
                                 if (Textures.TryGetValue(key, out var oldTex) && oldTex != null && oldTex != clearTexture) {
                                     UnityEngine.Object.DestroyImmediate(oldTex);
                                 }
@@ -201,6 +208,26 @@ namespace Metro.App.Views {
             return false;
         }
 
+        static void FlipVertical(Texture2D tex) {
+            if (tex == null) return;
+            int w = tex.width;
+            int h = tex.height;
+            if (w <= 0 || h <= 1) return;
+            var pixels = tex.GetPixels32();
+            int half = h / 2;
+            for (int y = 0; y < half; y++) {
+                int topRow = y * w;
+                int botRow = (h - 1 - y) * w;
+                for (int x = 0; x < w; x++) {
+                    var tmp = pixels[topRow + x];
+                    pixels[topRow + x] = pixels[botRow + x];
+                    pixels[botRow + x] = tmp;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: false);
+        }
+
         static void NotifyListeners() {
             for (int i = Listeners.Count - 1; i >= 0; i--) {
                 try { Listeners[i]?.Invoke(); } catch (Exception) { }
@@ -216,8 +243,17 @@ namespace Metro.App.Views {
     public static class TrainLiveryBinder {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int GltfBaseColorId = Shader.PropertyToID("baseColorFactor");
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        static readonly int GltfBaseTextureId = Shader.PropertyToID("baseColorTexture");
+        static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
+        static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
+        static readonly int GltfBaseTextureStId = Shader.PropertyToID("baseColorTexture_ST");
+        static readonly Vector4 IdentityTexSt = new Vector4(1f, 1f, 0f, 0f);
+
+        // Matches PieceBuilder's baked Type B accent (#83b3ce) for Guangzhou Line 2 (#00629b).
+        const float CabAccentWhiteMix = 0.514f;
 
         static string BaseMaterialName(Material mat) {
             if (mat == null || string.IsNullOrEmpty(mat.name)) return "";
@@ -225,6 +261,20 @@ namespace Metro.App.Views {
             const string inst = " (Instance)";
             if (n.EndsWith(inst, StringComparison.Ordinal)) n = n.Substring(0, n.Length - inst.Length);
             return n.Trim();
+        }
+
+        public static Color DeriveCabAccent(Color lineSrgb) {
+            var accent = Color.Lerp(lineSrgb, Color.white, CabAccentWhiteMix);
+            accent.a = 1f;
+            return accent;
+        }
+
+        static void SetMaterialColor(Material mat, Color srgb) {
+            // Imported train GLBs use Shader Graphs/glTF-pbrMetallicRoughness whose colour
+            // property is sRGB `baseColorFactor`, while synthetic/URP materials use `_BaseColor`/`_Color`.
+            if (mat.HasProperty(GltfBaseColorId)) mat.SetColor(GltfBaseColorId, srgb);
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, srgb);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, srgb);
         }
 
         public static TrainLiveryBinding Capture(GameObject consistRoot) {
@@ -241,6 +291,8 @@ namespace Metro.App.Views {
                     string name = BaseMaterialName(mat);
                     if (string.Equals(name, "lineLivery", StringComparison.Ordinal)) {
                         binding.Livery.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
+                    } else if (string.Equals(name, "bCabAccent", StringComparison.Ordinal)) {
+                        binding.CabAccent.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "trainMark", StringComparison.Ordinal)) {
                         binding.CityMark.Add(new TrainLiveryBinding.Slot { Renderer = mr, MaterialIndex = m, Template = mat });
                     } else if (string.Equals(name, "chongqingTrainMark", StringComparison.Ordinal)) {
@@ -268,11 +320,12 @@ namespace Metro.App.Views {
             binding.LineColour = normHex;
             binding.City = normCity;
 
-            // 1. Live line livery colour (opaque).
-            if (binding.Livery.Count > 0) {
+            // 1. Live line livery colour (opaque) + Type B harmonised lower cab accent band.
+            if (binding.Livery.Count > 0 || binding.CabAccent.Count > 0) {
                 Color srgb = ColorUtility.TryParseHtmlString(normHex, out var parsed)
                     ? parsed
                     : new Color(0.184f, 0.494f, 0.949f, 1f);
+                srgb.a = 1f;
                 for (int i = 0; i < binding.Livery.Count; i++) {
                     var slot = binding.Livery[i];
                     if (slot.Renderer == null || slot.Template == null) continue;
@@ -282,12 +335,29 @@ namespace Metro.App.Views {
                             name = "lineLivery:" + normHex,
                             hideFlags = HideFlags.HideAndDontSave,
                         };
-                        if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, srgb);
-                        if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, srgb);
+                        SetMaterialColor(mat, srgb);
                         materialPool[poolKey] = mat;
                         ownedMaterials?.Add(mat);
                     }
                     AssignSlot(slot, mat, recaptureVisibility);
+                }
+                if (binding.CabAccent.Count > 0) {
+                    Color accent = DeriveCabAccent(srgb);
+                    for (int i = 0; i < binding.CabAccent.Count; i++) {
+                        var slot = binding.CabAccent[i];
+                        if (slot.Renderer == null || slot.Template == null) continue;
+                        string poolKey = "cabAccent|" + slot.Template.GetEntityId() + "|" + normHex;
+                        if (!materialPool.TryGetValue(poolKey, out var mat) || mat == null) {
+                            mat = new Material(slot.Template) {
+                                name = "bCabAccent:" + normHex,
+                                hideFlags = HideFlags.HideAndDontSave,
+                            };
+                            SetMaterialColor(mat, accent);
+                            materialPool[poolKey] = mat;
+                            ownedMaterials?.Add(mat);
+                        }
+                        AssignSlot(slot, mat, recaptureVisibility);
+                    }
                 }
             }
 
@@ -373,8 +443,16 @@ namespace Metro.App.Views {
                         name = matName,
                         hideFlags = HideFlags.HideAndDontSave,
                     };
+                    if (mat.HasProperty(GltfBaseTextureId)) mat.SetTexture(GltfBaseTextureId, tex);
                     if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
                     if (mat.HasProperty(MainTexId)) mat.SetTexture(MainTexId, tex);
+                    // Keep identity texture transform on cloned mark materials (vertical orientation
+                    // for glTFast's v_unity = 1 - v_gltf UVs is applied at PNG decode time).
+                    mat.mainTextureScale = Vector2.one;
+                    mat.mainTextureOffset = Vector2.zero;
+                    if (mat.HasProperty(GltfBaseTextureStId)) mat.SetVector(GltfBaseTextureStId, IdentityTexSt);
+                    if (mat.HasProperty(BaseMapStId)) mat.SetVector(BaseMapStId, IdentityTexSt);
+                    if (mat.HasProperty(MainTexStId)) mat.SetVector(MainTexStId, IdentityTexSt);
                     materialPool[poolKey] = mat;
                     ownedMaterials?.Add(mat);
                 }
