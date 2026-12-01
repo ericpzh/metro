@@ -11,7 +11,7 @@ import {authoredState,authoredSteps,authoredFrameSteps,validateAuthoredReplay,is
 import {serialize,parse} from '../../game/src/persistence/save.ts'
 import {decorCatalogue} from './catalogue.mjs'
 
-test('both locales produce the same contiguous 70.2-second recording schedule', () => {
+test('both locales produce the same contiguous 71.8-second recording schedule', () => {
   const en = timeline('en'), zh = timeline('zh')
   for (const plan of [en, zh]) {
     validatePlan(plan)
@@ -43,7 +43,7 @@ test('both locales produce the same contiguous 70.2-second recording schedule', 
 
 test('montage angles carry forward at constant speed across every cut',()=>{
  const plan=timeline('zh')
- for(const [kind,total,step] of [['city',180,22.5],['stock',50,10]]){
+ for(const [kind,total,step] of [['city',180,180/CITY_STYLE_IDS.length],['stock',50,10]]){
   const group=plan.filter(s=>s.kind===kind)
   assert.equal(group.at(-1).spin.to-group[0].spin.from,total)
   for(let i=0;i<group.length;i++){

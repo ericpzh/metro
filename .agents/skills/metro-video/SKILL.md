@@ -15,7 +15,7 @@ or brand asset changes to [metro-web](../metro-web/SKILL.md), and repo-wide conv
 
 ## Film Contract
 
-The default deliverable is **70.2 s**, **2560 × 1440**, **30 fps**, H.264 (`yuv420p`,
+The default deliverable is **71.8 s**, **2560 × 1440**, **30 fps**, H.264 (`yuv420p`,
 BT.709) / AAC (`--lang zh` default; `--lang en` supported). Editorial overlays use the
 light Studio theme while recorded editor UI keeps the default Blueprint theme at High /
 native quality.
@@ -29,7 +29,7 @@ native quality.
   (`09-demand`, waits for `06:34:00` and ≥ 45 concourse passengers, records `8.8 s` at
   `1×`, retimes `4×`, slider drag is preview-only).
 - **Closing montages & outro:** One continuous build (`montage-placement`, `22.5 s` at
-  `8×`, `180 s` raw capture, `trimStart: 1`), 8 city styles (`city-*`, `0.4 s` each,
+  `8×`, `180 s` raw capture, `trimStart: 1`), 12 city styles (`city-*`, `0.4 s` each,
   continuous 180° sweep on a Zoo entrance head-house with two down escalators), 5 rolling
   stock classes (`stock-A/B/C/D/L`, `0.8 s` each, continuous 50° front-3/4 nose-tracking
   sweep on a 1200 m bridge at `0.18×` sim speed, Guangzhou line 1–5 colours, third rail
@@ -42,7 +42,7 @@ native quality.
   audio, validates delivery, and writes `manifest.json`, `review.html`, `poster.jpg`, and
   `contact-sheet.jpg`.
 - **`tools/demo-video/plan.mjs` & `plan.test.mjs`:** Bilingual timeline (`VIDEO_SECONDS =
-  70.2`, 30 fps aligned), sweep angles, and contract tests for schedule, replay, fixtures,
+  71.8`, 30 fps aligned), sweep angles, and contract tests for schedule, replay, fixtures,
   copy, and closing credits.
 - **`video/demo-station.metro.json` & `video/demo-camera.json`:** User-owned working save
   and low-angle P1→P2 camera/timing config (`fov: 30`, `frameSeconds: 48`,
@@ -110,7 +110,7 @@ explicitly for new revisions rather than relying on the built-in default path.
 
 ## Verification & Delivery
 
-- **Automated checks:** `validateVideo` (`media.mjs`) checks `70.2 s` (±0.08 s),
+- **Automated checks:** `validateVideo` (`media.mjs`) checks `71.8 s` (±0.08 s),
   configured dimensions and `30 fps`, H.264 `yuv420p` + AAC, integrated loudness
   `−18 ± 2 LUFS`, and true peak `≤ −1 dBTP`. `verifyBridgeCuts` (`montage.mjs`) enforces
   locked nose tracking and cut continuity across `stock-A`–`stock-L`. `renderGraphics`
