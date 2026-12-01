@@ -105,6 +105,16 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
   the host commit); Unity classifies `LevelBase` edits as `Structural`, rebuilds
   storey bands, shifts `ActiveLevel` + editing grid height, and preserves
   `levelBase` through Bridge v2 deltas, undo/redo, and save/reopen.
+- **Storey slicing (`显示其他层` / `hideAbove`)**: Keep Web (`levelSlicing.ts` /
+  `LevelSystem.ts`) and Unity (`StationVisibility.cs`) aligned: `hideAbove`
+  hides upper storeys only on **occupied underground** levels (`activeZ < 0` and
+  built non-ground geometry) so street/plaza levels do not blanket underground
+  rooms. At grade (`activeZ >= 0`) and above — or on any empty storey — upper
+  storeys (slabs, non-active chunk walls, equipment, roofs, elevated trains, and
+  Unity actors) draw as 35% transparent ghosts, with `隐藏天花板` (`autoCeiling`)
+  lifting supported ceilings while keeping unsupported plates and roofs
+  (`隐藏屋顶` owns roofs) and Unity's `ApplyLevelChange` tracking
+  `lastAppliedHideAbove` across `0 m` transitions.
 
 - **Single pick & preview isolation** (`AGENTS.md`): Resolve at most one scene
   pick per pointer event and keep interactive preview work separate from

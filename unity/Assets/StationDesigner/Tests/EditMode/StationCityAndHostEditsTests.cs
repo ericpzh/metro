@@ -231,7 +231,7 @@ namespace Metro.Tests {
             Assert.AreEqual(rev0, host.CurrentRevision);
 
             // Switch basis from 0m to 1m: rebuilds cell bands to -4 (z=0 ground), 1 (z=1..5), and 6 (z=6 roof),
-            // shifts ActiveLevel to 1m, keeps band 1 opaque, hides band 6 roof, ghosts band -4 ground, and moves grid.
+            // shifts ActiveLevel to 1m, keeps band 1 opaque, ghosts band 6 above grade, ghosts band -4 ground, and moves grid.
             var commitObj = JObject.Parse(host.Router.Handle(Envelope("lb-1", "edit.levelBase", new JObject { ["levelBase"] = 1 }, rev0)));
             Assert.AreEqual("commit", (string)commitObj["kind"], commitObj.ToString());
             Assert.AreEqual(rev0 + 1, host.CurrentRevision);
@@ -244,7 +244,7 @@ namespace Metro.Tests {
             Assert.AreEqual(1, rig.Visibility.State.ActiveLevel);
             Assert.IsTrue(rig.Visibility.ActiveBuilt, "Band 1 (z=1..5) must be recognized as occupied after shifting levelBase to 1.");
 
-            int band1Base = 0, band6Hidden = 0, bandGroundGhost = 0;
+            int band1Base = 0, band6Ghost = 0, bandGroundGhost = 0;
             foreach (var target in rig.Visibility.Targets) {
                 if (target?.LevelZs == null || target.LevelZs.Count != 1) continue;
                 int band = target.LevelZs[0];
@@ -252,15 +252,15 @@ namespace Metro.Tests {
                     Assert.AreEqual(StationDrawMode.Base, target.LastMode, "Active band 1 geometry must render opaque, not ghosted.");
                     band1Base++;
                 } else if (band == 6 && target.Role != StationPartRole.Ground) {
-                    Assert.AreEqual(StationDrawMode.Hidden, target.LastMode, "Band 6 roof above occupied band 1 must be hidden.");
-                    band6Hidden++;
+                    Assert.AreEqual(StationDrawMode.Ghost, target.LastMode, "Band 6 above-grade geometry must ghost transparently above band 1.");
+                    band6Ghost++;
                 } else if (band == -4 && target.Role == StationPartRole.Ground) {
                     Assert.AreEqual(StationDrawMode.Ghost, target.LastMode, "Band -4 ground below active band 1 must ghost.");
                     bandGroundGhost++;
                 }
             }
             Assert.Greater(band1Base, 0, "Expected opaque cell targets in band 1.");
-            Assert.Greater(band6Hidden, 0, "Expected hidden roof cell targets in band 6.");
+            Assert.Greater(band6Ghost, 0, "Expected ghosted cell targets in band 6.");
             Assert.Greater(bandGroundGhost, 0, "Expected ghosted street targets in band -4.");
             Assert.IsNotNull(gridRenderer.Root);
             Assert.AreEqual(1f + StationGridRenderer.LevelLift, gridRenderer.Root.transform.position.y, 1e-3f,
@@ -380,6 +380,12 @@ namespace Metro.Tests {
             var pool = new Dictionary<string, Material>(StringComparer.Ordinal);
             var createdMats = new List<Material>();
             try {
+                var cityTextures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+                foreach (string city in new[] { "tianjin", "hangzhou", "xian", "zhengzhou" }) {
+                    var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                    owned.Add(texture);
+                    cityTextures.Add(city, texture);
+                }
                 foreach (var c in cases) {
                     Assert.IsTrue(catalogue.TryGet(c.key, out var entry) && entry != null && entry.prefab != null, c.key);
                     var instance = UnityEngine.Object.Instantiate(entry.prefab);
@@ -442,6 +448,7 @@ namespace Metro.Tests {
                                 c.key + " cloned runtime mark must use identity ST");
                         }
                     }
+                    Assert.Greater(binding.CityMark.Count, 0, c.key + " must expose trainMark slots");
                     for (int i = 0; i < binding.CityMark.Count; i++) {
                         var slot = binding.CityMark[i];
                         var mat = slot.Renderer.sharedMaterials[slot.MaterialIndex];
@@ -450,6 +457,16 @@ namespace Metro.Tests {
                         if (mat.HasProperty("baseColorTexture_ST")) {
                             Assert.AreEqual(new Vector4(1f, 1f, 0f, 0f), mat.GetVector("baseColorTexture_ST"),
                                 c.key + " cloned city trainMark must use identity ST");
+                        }
+                    }
+                    foreach (var cityMark in cityTextures) {
+                        string city = cityMark.Key;
+                        TrainMarkTextureCache.SetProviderForTests(
+                            new FakeMarkProvider(TrainMarkTextureCache.CityMarkKey(city), cityMark.Value));
+                        TrainLiveryBinder.Apply(binding, c.lineId, c.hex, city, pool, createdMats, recaptureVisibility: false);
+                        foreach (var slot in binding.CityMark) {
+                            var mark = slot.Renderer.sharedMaterials[slot.MaterialIndex].GetTexture("baseColorTexture");
+                            Assert.AreSame(cityMark.Value, mark, c.key + " city cab texture for " + city);
                         }
                     }
                 }

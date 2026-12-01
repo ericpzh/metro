@@ -479,6 +479,6 @@ test('switching to a non-zero levelBase re-bands z=1..6 storeys and updates Leve
   const band6Meshes = chunks.levelGroups.get(6).children.filter(c => c.isMesh)
   const bandGroundMeshes = chunks.levelGroups.get(-4).children.filter(c => c.isMesh && c.userData.ground === true)
   assert.ok(band1Meshes.length > 0 && band1Meshes.every(m => m.visible && !m.material.transparent), 'active band 1 draws opaque')
-  assert.ok(band6Meshes.length > 0 && band6Meshes.every(m => !m.visible), 'roof in band 6 hides above occupied band 1')
+  assert.ok(band6Meshes.length > 0 && band6Meshes.every(m => m.visible && m.material.transparent && m.material.opacity === 0.35), 'above-grade band 6 ghosts transparently above occupied band 1')
   assert.ok(bandGroundMeshes.length > 0 && bandGroundMeshes.every(m => m.visible && m.material.transparent), 'ground in band -4 ghosts below band 1')
 })

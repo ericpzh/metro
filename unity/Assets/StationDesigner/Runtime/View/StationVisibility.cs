@@ -185,12 +185,12 @@ namespace Metro.View {
         }
 
         /// <summary>隐藏UI and 剖切 put the slice away: every storey, no ceiling lifted.</summary>
-        public static StationSliceOptions SliceOptions(bool showLevels, bool autoCeiling, bool hideUI, bool cutaway, bool built) {
+        public static StationSliceOptions SliceOptions(bool showLevels, bool autoCeiling, bool hideUI, bool cutaway, bool built, int activeLevel = 0) {
             if (hideUI || cutaway) return new StationSliceOptions { Ghost = true, AutoCeiling = false, HideAbove = false };
             return new StationSliceOptions {
                 Ghost = showLevels,
                 AutoCeiling = autoCeiling,
-                HideAbove = showLevels && built,
+                HideAbove = showLevels && built && activeLevel < 0,
             };
         }
 
@@ -199,7 +199,7 @@ namespace Metro.View {
             if (side == StationLevelSide.Active) return true;
             if (!options.Ghost) return false;
             if (side == StationLevelSide.Below) return true;
-            // An occupied storey hides everything above it; an empty one still ghosts.
+            // An occupied underground storey hides everything above it; grade/elevated and empty storeys still ghost.
             if (options.HideAbove) return false;
             return !options.AutoCeiling || options.Unsupported;
         }
@@ -224,12 +224,13 @@ namespace Metro.View {
         public static bool UnsupportedAbove(int activeZ, int groundBand) => groundBand != StationVisibilityTarget.NoGroundBand && groundBand > activeZ;
 
         /// <summary>
-        /// A consist is parked between services; a train never shows from a storey above
-        /// the active one (its own floor is not drawn there).
+        /// A consist is parked between services; when <paramref name="hideAbove"/> is true
+        /// (occupied underground floor or lifted ceilings) trains above stay hidden, while
+        /// above-ground storeys ghost trains alongside their viaduct and platform.
         /// </summary>
-        public static bool TrainVisible(StationLevelSide side, bool showLevels, bool parked) {
+        public static bool TrainVisible(StationLevelSide side, bool showLevels, bool parked, bool hideAbove = true) {
             if (parked) return false;
-            return side == StationLevelSide.Active || (showLevels && side == StationLevelSide.Below);
+            return side == StationLevelSide.Active || (showLevels && (side == StationLevelSide.Below || (!hideAbove && side == StationLevelSide.Above)));
         }
 
         /// <summary>Whether the crowd standing on <paramref name="z"/> draws.</summary>
@@ -1282,6 +1283,7 @@ namespace Metro.View {
         readonly List<int> affectedLevelsScratch = new List<int>(8);
         readonly StationVisibilityPalette palette;
         bool hasFullApply;
+        bool lastAppliedHideAbove;
         GlobalPolicySnapshot lastAppliedPolicy;
         public readonly StationVisibilityState State = new StationVisibilityState();
         public StationSectionPlane Section = StationSectionPlane.Default;
@@ -1427,6 +1429,7 @@ namespace Metro.View {
             dynamicTargets.Clear();
             occupiedLevelCounts.Clear();
             hasFullApply = false;
+            lastAppliedHideAbove = false;
             VisibleTargets = HiddenTargets = GhostTargets = ClearTargets = CutTargets = StraddlingTargets = 0;
             SectionShaderTargets = 0;
         }
@@ -1509,7 +1512,7 @@ namespace Metro.View {
             if (target == null) return StationDrawMode.Hidden;
             if (target is UnityEngine.Object unityObject && unityObject == null) return StationDrawMode.Hidden;
             SyncPaletteSection();
-            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt);
+            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt, State.ActiveLevel);
             SubtractSummary(target);
             var mode = Decide(target, slice);
             ApplyMode(target, mode);
@@ -1520,7 +1523,7 @@ namespace Metro.View {
         public void ApplyTargets(IReadOnlyList<IStationVisibilityTarget> subset) {
             if (subset == null || subset.Count == 0) return;
             SyncPaletteSection();
-            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt);
+            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt, State.ActiveLevel);
             for (int i = 0; i < subset.Count; i++) {
                 var target = subset[i];
                 if (target == null) continue;
@@ -1599,9 +1602,10 @@ namespace Metro.View {
                 return;
             }
 
+            bool prevHideAbove = lastAppliedHideAbove;
             ActiveBuilt = nextActiveBuilt;
             SyncPaletteSection();
-            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt);
+            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt, State.ActiveLevel);
             LastApplyVisitedTargets = 0;
             LastApplyChangedTargets = 0;
             LastApplyUsedSubset = true;
@@ -1616,19 +1620,19 @@ namespace Metro.View {
                 AddAffectedLevel(nextLevel);
             } else if (State.Dense) {
                 int step = State.StoreyHeight > 0 ? State.StoreyHeight : StationLevelGrid.LadderStep;
-                AddAffectedLevel(previousActiveLevel - step);
-                AddAffectedLevel(previousActiveLevel);
-                AddAffectedLevel(nextLevel - step);
-                AddAffectedLevel(nextLevel);
-                if (!slice.HideAbove) {
-                    AddAffectedLevel(previousActiveLevel + step);
-                    AddAffectedLevel(nextLevel + step);
+                foreach (var level in singleLevelTargets.Keys) {
+                    bool nearPrev = Math.Abs(level - previousActiveLevel) <= step &&
+                        (level <= previousActiveLevel || !prevHideAbove);
+                    bool nearNext = Math.Abs(level - nextLevel) <= step &&
+                        (level <= nextLevel || !slice.HideAbove);
+                    if (nearPrev || nearNext) affectedLevelsScratch.Add(level);
                 }
             } else {
                 int lo = Math.Min(previousActiveLevel, nextLevel);
                 int hi = Math.Max(previousActiveLevel, nextLevel);
+                bool hideAboveChanged = prevHideAbove != slice.HideAbove;
                 foreach (var level in singleLevelTargets.Keys) {
-                    if (level >= lo && level <= hi) affectedLevelsScratch.Add(level);
+                    if (level >= lo && (hideAboveChanged || level <= hi)) affectedLevelsScratch.Add(level);
                 }
             }
 
@@ -1647,13 +1651,14 @@ namespace Metro.View {
                     if (t == null || !targetSet.Contains(t)) targets.RemoveAt(i);
                 }
             }
+            lastAppliedHideAbove = slice.HideAbove;
             Applied?.Invoke();
         }
 
         public void Apply() {
             ActiveBuilt = ComputeActiveBuilt();
             SyncPaletteSection();
-            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt);
+            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt, State.ActiveLevel);
             VisibleTargets = HiddenTargets = GhostTargets = ClearTargets = CutTargets = StraddlingTargets = 0;
             SectionShaderTargets = 0;
             LastApplyVisitedTargets = 0;
@@ -1688,13 +1693,14 @@ namespace Metro.View {
                 RecordSummary(target, mode);
             }
             hasFullApply = true;
+            lastAppliedHideAbove = slice.HideAbove;
             lastAppliedPolicy = GlobalPolicySnapshot.Capture(State, SectionClipping);
             Applied?.Invoke();
         }
 
         /// <summary>The one mode decision for a target; renderers, actors and picking share it.</summary>
         public StationDrawMode Decide(IStationVisibilityTarget target) {
-            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt);
+            var slice = StationVisibilityRules.SliceOptions(State.ShowLevels, State.AutoCeiling, State.HideUi, State.Cutaway, ActiveBuilt, State.ActiveLevel);
             return Decide(target, slice);
         }
 
@@ -1789,6 +1795,7 @@ namespace Metro.View {
 
             var side = StationVisibilityRules.LevelSide(target.LevelZs, State.ActiveLevel);
             if (!State.HideUi) {
+                if (role == StationPartRole.Roof) slice.AutoCeiling = false;
                 slice.Unsupported = target.Floating ||
                     StationVisibilityRules.UnsupportedAbove(State.ActiveLevel, target.GroundBand);
                 if (!StationVisibilityRules.BoundedLevelVisible(side, target.LevelZs, State.ActiveLevel, slice, State.Dense, State.StoreyHeight)) {
@@ -1852,6 +1859,7 @@ namespace Metro.View {
             dynamicTargets.Clear();
             occupiedLevelCounts.Clear();
             hasFullApply = false;
+            lastAppliedHideAbove = false;
             Applied = null;
             palette.Dispose();
         }

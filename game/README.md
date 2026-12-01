@@ -1211,14 +1211,14 @@ crowd and trains alike — in a plan, an elevation and a corner isometric; nothi
 leaks in through a "plate
 hanging in space" rule any more. With it on, the active storey stays crisp and the storeys **below**
 it draw as a 35% ghost that keeps their real depth, which is how a lower floor shows through an
-opening or a stairwell. **Once the active storey has built geometry, nothing above it is drawn at
-all**: the floor over an occupied room is its ceiling, and a ghost of the street or plaza above
-covers the room being edited. That is the rule the crowd and the trains already followed
-(`crowdVisible` / `trainVisible`), now shared by every mesh and by the paving instances. An
-**empty** storey still ghosts the storeys above it, so the editor can show where they are; that is
-the only state where **隐藏天花板** (`H`, off by default) still lifts ceilings, keeping a plate with
-nothing under it (the street outside, a canopy on its own columns). On a **dense** document
-(20,000+ modules) the below-storey ghost is bounded to the storey next to the active one —
+opening or a stairwell. **Once an underground active storey (`activeZ < 0`) has built geometry, nothing above it is drawn
+at all**: the street or plaza over an occupied underground room would blanket the room being edited.
+At grade (`activeZ >= 0`) and above — or on any **empty** storey — storeys above still draw as 35%
+ghosts (slabs, walls, equipment, roofs, and elevated consists), so elevated viaducts, platforms and
+canopies remain visible transparently above the active floor; **隐藏天花板** (`H`, off by default)
+lifts supported ceilings above the active storey there (keeping unsupported plates and roofs, plus
+hiding suspended ceilings on any storey). On a **dense** document
+(20,000+ modules) the ghost slice is bounded to the storey next to the active one —
 `boundedLevelVisible` in that module — because a five-storey, 76k-module station otherwise drew
 four extra storeys by default (see the performance reference's dense-station ghost budget).
 隐藏UI and 剖切 still draw the station whole. The instanced 草坪 / 人行道 layer follows the same
@@ -1231,14 +1231,15 @@ storey is hidden, including when a rail or fixture is found by its footprint ins
 objects marked invisible; coordinate-based select/picker/delete fallbacks ask the module system's
 current visibility before resolving a document module. `batching-lifecycle`, `delete-tool`, `move`,
 `pick-tool` and `select-agent` pin those paths.
-**隐藏天花板** (`H`, off by default) only comes into play on an **empty** storey: there the storeys
-above still ghost, and the toggle lifts the ceiling plates over the room while keeping a plate with
-nothing under it (the street outside, a canopy on its own columns). On an occupied storey the whole
-storey above is hidden outright, so the toggle has nothing to lift. The crowd follows the same
-`crowdVisible` rule — never one floating on a hidden floor — and the 剖切 clip applies to it too, so
-people no longer show through a slab. A consist is tagged with the storey its floor block is in (`storeyBand` of the rounded
-track surface), so a train berthed at the platform disappears with the platform and never hangs in the
-air above it. The nav cube only ever moves the camera: no face, corner, **Home** click, arrow or slider
+**隐藏天花板** (`H`, off by default) hides suspended ceiling tiles and — whenever storeys above are
+ghosted (at grade/above ground, or on an empty underground storey) — lifts supported ceiling plates
+over the room while keeping plates with nothing under them (the street outside, a canopy on its own
+columns) and roofs. On an occupied underground storey (`activeZ < 0`) the whole storey above is
+hidden outright. The crowd follows the `crowdVisible` rule — never one floating on a hidden floor —
+and the 剖切 clip applies to it too, so people no longer show through a slab. A consist is tagged
+with the storey its floor block is in (`storeyBand` of the rounded track surface), so a train
+berthed at the platform disappears when its floor is hidden and ghosts transparently above grade
+alongside its elevated viaduct. The nav cube only ever moves the camera: no face, corner, **Home** click, arrow or slider
 drag rewrites the slice behind the player's back.
 
 **隐藏UI shows the station whole: no lattice, no ghost sheet, every storey as itself.** The 视图

@@ -133,11 +133,11 @@ export class LevelSystem extends SceneSystem {
     this.denseGhost = isDenseStation(this.ctx.stationData?.modules?.length ?? 0)
     this.modules.restoreMovingModule()
     this.ctx.levelKey = key
-    // An occupied storey hides every storey above it (`SliceOptions.hideAbove`).
-    // The chunk groups are the built geometry of each storey: a level with no
-    // meshes has nothing in it, so its storeys above still ghost as context. The
-    // generated street pass does not count — the ground is everywhere, and an
-    // empty level 0 must still show a canopy or roof placed above it.
+    // An occupied underground storey (`activeZ < 0`) hides every storey above it
+    // (`SliceOptions.hideAbove`), while grade (`>= 0`) and elevated storeys ghost
+    // upper levels transparently. The chunk groups are the built geometry of each
+    // storey: an empty level still ghosts above storeys as context, and the
+    // generated street pass never counts as built geometry.
     const activeGroup = this.chunks.levelGroups.get(this.ctx.activeZ)
     const activeBuilt = activeGroup !== undefined && activeGroup.children.some(child => {
       const mesh = child as THREE.Mesh
@@ -150,6 +150,7 @@ export class LevelSystem extends SceneSystem {
       hideUI: this.ctx.hideUI,
       cutaway: this.ctx.cutaway,
       built: activeBuilt,
+      activeZ: this.ctx.activeZ,
     })
     this.slice.ghost = slice.ghost
     this.slice.autoCeiling = slice.autoCeiling
@@ -216,14 +217,13 @@ export class LevelSystem extends SceneSystem {
         // **A wall takes its `visible` flag from this branch, not from the walk
         // before it** — and the walk may have been the one that hid it (隐藏墙壁 with
         // a cut on hides walls outright). Setting it back is what lets a wall return
-        // when either toggle is switched off.
+        // when either toggle is switched off. When 隐藏墙壁 is off, a non-active
+        // storey's walls still ghost at 35% alongside its slabs.
+        const base = isOutline ? mesh.userData.baseMaterial ?? mesh.material : this.baseOf(mesh)
         if (mesh.userData.wall === true) {
           mesh.visible = true
-          this.dressWall(mesh, this.baseOf(mesh), isOutline, clip)
-          this.clipMesh(mesh, clip)
-          continue
+          if (this.dressWall(mesh, base, isOutline, clip)) continue
         }
-        const base = isOutline ? mesh.userData.baseMaterial ?? mesh.material : this.baseOf(mesh)
         mesh.material = side === 'active' ? base : this.dimOf(base)
       }
     }
@@ -288,7 +288,12 @@ export class LevelSystem extends SceneSystem {
       // does not become a 35% ghost because it stands on another storey.
       root.visible = kind === 'train' ? root.userData.parked !== true : true
     } else if (kind === 'train') {
-      root.visible = trainVisible(side, this.ctx.ghost, root.userData.parked === true)
+      root.visible = trainVisible(
+        side,
+        this.ctx.ghost,
+        root.userData.parked === true,
+        this.slice.hideAbove === true || this.slice.autoCeiling,
+      )
     } else {
       // A fixture whose column starts above the active storey stands on a plate
       // that is itself above it — the fixture's `float`, so 隐藏天花板 keeps it.

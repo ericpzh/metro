@@ -151,8 +151,10 @@ trains, crowds, and previews:
   or `cutaway` to straight opaque rendering (`{ ghost: true, autoCeiling: false,
   hideAbove: false }`), restoring base materials (`baseOf`) rather than toggling
   visibility alone. Normal editing ghosts lower storeys at 35% (`dimOf`,
-  `depthWrite: false`), hides upper storeys when the active storey has built non-ground
-  chunks (`hideAbove`), fades walls/PSDs to 16% (`clearOf`) or hides them completely
+  `depthWrite: false`), ghosts upper storeys (slabs, walls, props, roofs, and trains)
+  at 35% at grade (`activeZ >= 0`) and above or on empty storeys, hides upper storeys
+  only above occupied underground storeys (`activeZ < 0` and built non-ground chunks,
+  `hideAbove`), fades walls/PSDs to 16% (`clearOf`) or hides them completely
   during cutaway, and hides street ground (`hideGround`), roofs (`hideRoof`), or pass
   `c` ceilings (`autoCeiling`) via visibility flags.
 * **Q/E view prewarm**: `SceneRenderer.prepareBuildViews` calls

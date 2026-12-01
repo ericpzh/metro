@@ -103,12 +103,15 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 
 - **Level slicing** (`game/src/render/levelSlicing.ts`, `detailPolicy.ts`):
   - `显示其他层` OFF draws only the active storey at any camera angle.
-  - `显示其他层` ON hides every storey above an occupied active storey
-    (`SliceOptions.hideAbove`, derived from chunk meshes excluding generated
-    street passes). An empty active storey still ghosts upper storeys, where
-    `隐藏天花板` lifts ceilings while preserving unsupported plates.
-  - On dense stations (`DENSE_STATION_MODULES = 20,000`), below-storey ghosting
-    is bounded to the immediate neighbouring storey (`boundedLevelVisible`).
+  - `显示其他层` ON hides every storey above an occupied **underground** active
+    storey (`SliceOptions.hideAbove`: `ghost && built && activeZ < 0`, derived
+    from chunk meshes excluding generated street passes). At grade (`activeZ >= 0`)
+    and above — or on any empty storey — upper storeys (slabs, non-active chunk
+    walls, equipment, roofs, and elevated consists) ghost transparently at 35%,
+    where `隐藏天花板` lifts supported ceilings while preserving unsupported
+    plates and roofs.
+  - On dense stations (`DENSE_STATION_MODULES = 20,000`), non-active ghosting
+    is bounded to immediate neighbouring storeys (`boundedLevelVisible`).
   - `隐藏UI` and `剖切` bypass slicing and draw all storeys with base materials.
 - **Geometry detail** (`detailHeight` in `game/src/render/detailPolicy.ts`):
   Low quality renders authored Low geometry everywhere; High renders full detail

@@ -1338,14 +1338,16 @@ the **lens**: 30° telephoto to 120° wide, perspective only.
 level slice.
 Off, the storey being edited is the *only* thing drawn — its blocks, its equipment, its crowd and
 its trains — in the plan, in an elevation and in a corner isometric alike; nothing from another
-storey can leak in. On, the active storey stays crisp and every other storey is drawn as a 35%
-ghost *where it does not block the depth you are working on*: the ghosts are translucent and keep
-their true depth, so a storey the active one covers is simply behind it. `H` (隐藏天花板, on by
-default) is the one thing above the active storey that always draws: a slab one storey up is that
-room's own ceiling, the nearest thing to a top-down camera, so it is hidden — but only when
-something stands under it. A plate with nothing beneath it (the street outside the station, a
-canopy on its own columns) stays, so the model is never guillotined. A face or corner click on the
-nav cube only ever moves the camera; it never changes the slice.
+storey can leak in. On, the active storey stays crisp and other visible storeys are drawn as a 35%
+ghost *where they do not block the depth you are working on*: the ghosts are translucent and keep
+their true depth, so a storey the active one covers is simply behind it. Occupied **underground**
+storeys (`activeZ < 0`) hide every storey above them so the street and upper concourses do not
+blanket the underground room; at grade (`0 m`) and above — or on an empty underground storey —
+storeys above draw as 35% ghosts so elevated viaducts, concourses, platforms and canopies remain
+legible. `H` (隐藏天花板, off by default) hides suspended ceilings and lifts supported slabs above
+the active storey when storeys above are ghosting, while keeping plates with nothing beneath them
+(the street outside the station, a canopy on its own columns) and roofs (owned by 隐藏屋顶). A face
+or corner click on the nav cube only ever moves the camera; it never changes the slice.
 
 **The flat views are the section drawings.** In an orthographic X-Z elevation you are looking at
 the station edge-on: level stacking, headroom, shaft depth and the vertical circulation all become

@@ -296,6 +296,12 @@ and per-model triangle counts, see
   `Clear`) across stationary geometry, soft-human `Actor` targets
   (`PassengerSupportResolver`), whole `Train` consists, and pooled `Vehicle`
   targets (`StationVisibilityTests`, `StationMovingVisibilityTests`).
+  `StationVisibilityRules.SliceOptions` enables `HideAbove` only on occupied
+  underground storeys (`showLevels && built && activeLevel < 0`), so grade
+  (`0 m`) and elevated storeys ghost upper levels transparently at 35% (with
+  `AutoCeiling` lifting ceilings while keeping `Roof` independent for `隐藏屋顶`),
+  and `ApplyLevelChange` tracks `lastAppliedHideAbove` so crossing `0 m` updates
+  upper levels accurately on both dense and non-dense stations.
   `ComputeActiveBuilt` inspects non-grade station geometry only; `GradeOwned`
   separates `0 m` street furniture/surfaces/traffic for `隐藏地面` while
   preserving `0 m` head-house exit pads.

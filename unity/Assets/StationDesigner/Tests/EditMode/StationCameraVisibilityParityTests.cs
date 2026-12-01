@@ -541,9 +541,13 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(StationVisibilityRules.LevelVisible(StationLevelSide.Above, opts),
                 "LevelVisible(Above, HideAbove:true, Unsupported:true) must be false");
 
-            // SliceOptions with showLevels=false disables HideAbove even when built=true.
-            var slice = StationVisibilityRules.SliceOptions(showLevels: false, autoCeiling: true, hideUI: false, cutaway: false, built: true);
-            Assert.IsFalse(slice.HideAbove, "SliceOptions(showLevels:false, built:true).HideAbove == false");
+            // SliceOptions only enables HideAbove on occupied underground storeys (activeLevel < 0).
+            var sliceOff = StationVisibilityRules.SliceOptions(showLevels: false, autoCeiling: true, hideUI: false, cutaway: false, built: true, activeLevel: -5);
+            Assert.IsFalse(sliceOff.HideAbove, "SliceOptions(showLevels:false, built:true, activeLevel:-5).HideAbove == false");
+            var sliceUnderground = StationVisibilityRules.SliceOptions(showLevels: true, autoCeiling: false, hideUI: false, cutaway: false, built: true, activeLevel: -5);
+            Assert.IsTrue(sliceUnderground.HideAbove, "SliceOptions(showLevels:true, built:true, activeLevel:-5).HideAbove == true");
+            var sliceGrade = StationVisibilityRules.SliceOptions(showLevels: true, autoCeiling: false, hideUI: false, cutaway: false, built: true, activeLevel: 0);
+            Assert.IsFalse(sliceGrade.HideAbove, "SliceOptions(showLevels:true, built:true, activeLevel:0).HideAbove == false");
 
             // ContactShadowVisible with shifted LevelBase = 2 (band 2 covers z=2..6, band 7 covers z=7..11).
             var shifted = StationLevelGrid.FromDocument(2, 5);

@@ -128,15 +128,21 @@ public class StationVisibilityTests {
 
     [Test]
     public void SliceOptionsPutTheSliceAwayForHideUiAndCutaway() {
-        var normal = StationVisibilityRules.SliceOptions(true, true, false, false, true);
-        Assert.IsTrue(normal.Ghost);
-        Assert.IsTrue(normal.AutoCeiling);
-        Assert.IsTrue(normal.HideAbove, "an occupied storey hides the ones above it");
-        var empty = StationVisibilityRules.SliceOptions(true, true, false, false, false);
-        Assert.IsFalse(empty.HideAbove, "an empty storey still ghosts above");
+        var underground = StationVisibilityRules.SliceOptions(true, true, false, false, true, -5);
+        Assert.IsTrue(underground.Ghost);
+        Assert.IsTrue(underground.AutoCeiling);
+        Assert.IsTrue(underground.HideAbove, "an occupied underground storey hides the ones above it");
+        var grade = StationVisibilityRules.SliceOptions(true, true, false, false, true, 0);
+        Assert.IsTrue(grade.Ghost);
+        Assert.IsTrue(grade.AutoCeiling);
+        Assert.IsFalse(grade.HideAbove, "grade (0 m) ghosts elevated storeys above");
+        var elevated = StationVisibilityRules.SliceOptions(true, true, false, false, true, 5);
+        Assert.IsFalse(elevated.HideAbove, "elevated storeys ghost storeys above");
+        var empty = StationVisibilityRules.SliceOptions(true, true, false, false, false, -5);
+        Assert.IsFalse(empty.HideAbove, "an empty underground storey still ghosts above");
         foreach (var slice in new[] {
-            StationVisibilityRules.SliceOptions(true, true, true, false, true),
-            StationVisibilityRules.SliceOptions(false, true, false, true, true),
+            StationVisibilityRules.SliceOptions(true, true, true, false, true, -5),
+            StationVisibilityRules.SliceOptions(false, true, false, true, true, -5),
         }) {
             Assert.IsTrue(slice.Ghost);
             Assert.IsFalse(slice.AutoCeiling);
@@ -180,15 +186,38 @@ public class StationVisibilityTests {
 
     [Test]
     public void ShowLevelsGhostsBelowAndHidesAboveAnOccupiedStorey() {
-        var active = Target("active", StationPartRole.Prop, new[] { 0 }, new Vector3(0, 0, 0), Vector3.one);
-        var below = Target("below", StationPartRole.Prop, new[] { -5 }, new Vector3(0, 0, -5), Vector3.one);
+        var deep = Target("deep", StationPartRole.Prop, new[] { -10 }, new Vector3(0, 0, -10), Vector3.one);
+        var b1 = Target("b1", StationPartRole.Prop, new[] { -5 }, new Vector3(0, 0, -5), Vector3.one);
+        var grade = Target("grade", StationPartRole.Prop, new[] { 0 }, new Vector3(0, 0, 0), Vector3.one);
         var above = Target("above", StationPartRole.Prop, new[] { 5 }, new Vector3(0, 0, 5), Vector3.one);
+        var aboveRoof = Target("above-roof", StationPartRole.Roof, new[] { 5 }, new Vector3(2, 0, 5), Vector3.one);
         registry.State.ShowLevels = true;
+
+        // Underground occupied (-5 m): hides everything above (0 m, +5 m) while ghosting -10 m below.
+        registry.State.ActiveLevel = -5;
         registry.Apply();
-        Assert.AreEqual(StationDrawMode.Base, active.LastMode);
-        Assert.AreEqual(StationDrawMode.Ghost, below.LastMode);
-        Assert.AreEqual(StationDrawMode.Hidden, above.LastMode, "the floor above an occupied room is its ceiling");
+        Assert.AreEqual(StationDrawMode.Base, b1.LastMode);
+        Assert.AreEqual(StationDrawMode.Ghost, deep.LastMode);
+        Assert.AreEqual(StationDrawMode.Hidden, grade.LastMode, "0 m street/hall hides above occupied underground -5 m");
+        Assert.AreEqual(StationDrawMode.Hidden, above.LastMode, "elevated storeys hide above occupied underground -5 m");
+        Assert.AreEqual(StationDrawMode.Hidden, aboveRoof.LastMode, "roof hides above occupied underground -5 m");
         Assert.AreEqual(1, registry.GhostTargets);
+
+        // At grade (0 m): storeys above (+5 m) ghost transparently alongside storeys below (-5 m, -10 m).
+        registry.State.ActiveLevel = 0;
+        registry.Apply();
+        Assert.AreEqual(StationDrawMode.Base, grade.LastMode);
+        Assert.AreEqual(StationDrawMode.Ghost, b1.LastMode);
+        Assert.AreEqual(StationDrawMode.Ghost, deep.LastMode);
+        Assert.AreEqual(StationDrawMode.Ghost, above.LastMode, "elevated storeys ghost transparently above grade 0 m");
+        Assert.AreEqual(StationDrawMode.Ghost, aboveRoof.LastMode, "elevated roof ghosts above grade 0 m");
+        Assert.AreEqual(4, registry.GhostTargets);
+
+        // At grade (0 m) with AutoCeiling ON: supported prop above hides while Roof stays ghosted.
+        registry.State.AutoCeiling = true;
+        registry.Apply();
+        Assert.AreEqual(StationDrawMode.Hidden, above.LastMode, "AutoCeiling hides supported geometry above 0 m");
+        Assert.AreEqual(StationDrawMode.Ghost, aboveRoof.LastMode, "隐藏天花板 does not hide roofs (隐藏屋顶 owns roofs)");
     }
 
     [Test]
@@ -391,6 +420,7 @@ public class StationVisibilityTests {
 
     [Test]
     public void TrainsAndActorsFollowTheirOwnRules() {
+        var b1Platform = Target("b1-platform", StationPartRole.Slab, new[] { -5 }, new Vector3(-2, 0, -5), Vector3.one);
         var platform = Target("platform", StationPartRole.Slab, new[] { 0 }, new Vector3(-1, 0, 0), Vector3.one);
         var parked = Target("parked", StationPartRole.Train, new[] { 0 }, new Vector3(0, 0, 0), Vector3.one, parked: true);
         var active = Target("train", StationPartRole.Train, new[] { 0 }, new Vector3(1, 0, 0), Vector3.one);
@@ -398,13 +428,26 @@ public class StationVisibilityTests {
         var belowActor = Target("below-actor", StationPartRole.Actor, new[] { -5 }, new Vector3(3, 0, -5), Vector3.one);
         var aboveActor = Target("above-actor", StationPartRole.Actor, new[] { 5 }, new Vector3(4, 0, 5), Vector3.one);
         registry.State.ShowLevels = true;
+
+        // Underground occupied (-5 m): trains and actors above (-5 m < 0) stay hidden.
+        registry.State.ActiveLevel = -5;
+        registry.Apply();
+        Assert.AreEqual(StationDrawMode.Base, b1Platform.LastMode);
+        Assert.AreEqual(StationDrawMode.Hidden, parked.LastMode);
+        Assert.AreEqual(StationDrawMode.Hidden, active.LastMode, "0 m train hides above occupied underground -5 m");
+        Assert.AreEqual(StationDrawMode.Hidden, aboveTrain.LastMode, "elevated train hides above occupied underground -5 m");
+        Assert.AreEqual(StationDrawMode.Base, belowActor.LastMode);
+        Assert.AreEqual(StationDrawMode.Hidden, aboveActor.LastMode);
+
+        // At grade (0 m): elevated (+5 m) train and actor ghost transparently alongside their elevated storey.
+        registry.State.ActiveLevel = 0;
         registry.Apply();
         Assert.AreEqual(StationDrawMode.Base, platform.LastMode);
         Assert.AreEqual(StationDrawMode.Hidden, parked.LastMode);
         Assert.AreEqual(StationDrawMode.Base, active.LastMode);
-        Assert.AreEqual(StationDrawMode.Hidden, aboveTrain.LastMode, "a train never hangs above an occupied floor");
+        Assert.AreEqual(StationDrawMode.Ghost, aboveTrain.LastMode, "elevated train ghosts above grade 0 m");
         Assert.AreEqual(StationDrawMode.Ghost, belowActor.LastMode);
-        Assert.AreEqual(StationDrawMode.Hidden, aboveActor.LastMode);
+        Assert.AreEqual(StationDrawMode.Ghost, aboveActor.LastMode, "elevated actor ghosts above grade 0 m");
     }
 
     [Test]
@@ -1247,12 +1290,13 @@ public class StationVisibilityTests {
                 incTargets.Add(incReg.Register(g2.transform, role, lvls, gradeOwned: gradeOwned));
             }
 
-            // Occupied storeys at -20, -10, -5, 0; -15 is intentionally empty (only a spanning lift crosses it).
-            foreach (int z in new[] { -20, -10, -5, 0 }) {
+            // Occupied storeys at -20, -10, -5, 0, 5, 10; -15 is intentionally empty (only a spanning lift crosses it).
+            foreach (int z in new[] { -20, -10, -5, 0, 5, 10 }) {
                 AddPair("slab_" + z, StationPartRole.Slab, new[] { z });
                 AddPair("wall_" + z, StationPartRole.Wall, new[] { z });
                 AddPair("prop_" + z, StationPartRole.Prop, new[] { z });
             }
+            AddPair("roof_10", StationPartRole.Roof, new[] { 10 });
             AddPair("grade_lawn", StationPartRole.Surface, new[] { 0 }, gradeOwned: true);
             AddPair("lift_span", StationPartRole.Prop, new[] { -20, 0 });
             AddPair("stair_span", StationPartRole.Prop, new[] { -10, -5 });
@@ -1260,42 +1304,46 @@ public class StationVisibilityTests {
 
             foreach (bool dense in new[] { false, true }) {
                 foreach (bool showLevels in new[] { true, false }) {
-                    fullReg.State.Dense = incReg.State.Dense = dense;
-                    fullReg.State.ShowLevels = incReg.State.ShowLevels = showLevels;
-                    fullReg.State.ActiveLevel = incReg.State.ActiveLevel = -5;
-                    fullReg.Apply();
-                    incReg.Apply();
-
-                    // Walk across occupied, empty (-15), adjacent, and distant levels.
-                    var sequence = new[] { 0, -5, -10, -15, -20, -15, -10, -5, 0, -5 };
-                    int prev = -5;
-                    foreach (int next in sequence) {
-                        fullReg.State.ActiveLevel = next;
+                    foreach (bool autoCeiling in new[] { false, true }) {
+                        fullReg.State.Dense = incReg.State.Dense = dense;
+                        fullReg.State.ShowLevels = incReg.State.ShowLevels = showLevels;
+                        fullReg.State.AutoCeiling = incReg.State.AutoCeiling = autoCeiling;
+                        fullReg.State.ActiveLevel = incReg.State.ActiveLevel = -5;
                         fullReg.Apply();
+                        incReg.Apply();
 
-                        incReg.State.ActiveLevel = next;
-                        incReg.ApplyLevelChange(prev);
-                        prev = next;
+                        // Walk across underground occupied, empty (-15), grade (0), elevated (+5, +10), and back across 0.
+                        var sequence = new[] { 0, 5, 10, 5, 0, -5, -10, -15, -20, -15, -10, -5, 0, -5 };
+                        int prev = -5;
+                        foreach (int next in sequence) {
+                            fullReg.State.ActiveLevel = next;
+                            fullReg.Apply();
 
-                        Assert.AreEqual(fullReg.ActiveBuilt, incReg.ActiveBuilt, $"ActiveBuilt mismatch dense={dense} show={showLevels} level={next}");
-                        Assert.AreEqual(fullReg.VisibleTargets, incReg.VisibleTargets, $"VisibleTargets mismatch dense={dense} show={showLevels} level={next}");
-                        Assert.AreEqual(fullReg.HiddenTargets, incReg.HiddenTargets, $"HiddenTargets mismatch dense={dense} show={showLevels} level={next}");
-                        Assert.AreEqual(fullReg.GhostTargets, incReg.GhostTargets, $"GhostTargets mismatch dense={dense} show={showLevels} level={next}");
-                        for (int i = 0; i < fullTargets.Count; i++) {
-                            Assert.AreEqual(fullTargets[i].LastMode, incTargets[i].LastMode,
-                                $"Mode mismatch on {fullTargets[i].name} dense={dense} show={showLevels} level={next}");
-                            Assert.AreEqual(fullTargets[i].Renderers[0].enabled, incTargets[i].Renderers[0].enabled,
-                                $"Renderer.enabled mismatch on {fullTargets[i].name} dense={dense} show={showLevels} level={next}");
-                            Assert.AreEqual(fullTargets[i].Colliders[0].enabled, incTargets[i].Colliders[0].enabled,
-                                $"Collider.enabled mismatch on {fullTargets[i].name} dense={dense} show={showLevels} level={next}");
+                            incReg.State.ActiveLevel = next;
+                            incReg.ApplyLevelChange(prev);
+                            prev = next;
+
+                            Assert.AreEqual(fullReg.ActiveBuilt, incReg.ActiveBuilt, $"ActiveBuilt mismatch dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                            Assert.AreEqual(fullReg.VisibleTargets, incReg.VisibleTargets, $"VisibleTargets mismatch dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                            Assert.AreEqual(fullReg.HiddenTargets, incReg.HiddenTargets, $"HiddenTargets mismatch dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                            Assert.AreEqual(fullReg.GhostTargets, incReg.GhostTargets, $"GhostTargets mismatch dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                            for (int i = 0; i < fullTargets.Count; i++) {
+                                Assert.AreEqual(fullTargets[i].LastMode, incTargets[i].LastMode,
+                                    $"Mode mismatch on {fullTargets[i].name} dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                                Assert.AreEqual(fullTargets[i].Renderers[0].enabled, incTargets[i].Renderers[0].enabled,
+                                    $"Renderer.enabled mismatch on {fullTargets[i].name} dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                                Assert.AreEqual(fullTargets[i].Colliders[0].enabled, incTargets[i].Colliders[0].enabled,
+                                    $"Collider.enabled mismatch on {fullTargets[i].name} dense={dense} show={showLevels} autoCeil={autoCeiling} level={next}");
+                            }
                         }
                     }
                 }
             }
 
-            // Warm adjacent step on dense slice between occupied levels (-5 -> 0) must use subset path and skip -20 targets.
+            // Warm adjacent step on dense slice between occupied levels (-5 -> 0) must use subset path and skip -20/+10 targets.
             incReg.State.Dense = true;
             incReg.State.ShowLevels = true;
+            incReg.State.AutoCeiling = false;
             incReg.State.ActiveLevel = -5;
             incReg.Apply();
             incReg.State.ActiveLevel = 0;

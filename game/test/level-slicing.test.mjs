@@ -7,9 +7,12 @@
 // disappeared.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as THREE from 'three'
 import { boundedLevelVisible, contactShadowVisible, crowdVisible, levelSide, levelVisible, sliceOptions, storeyNear, trainVisible, unsupportedAbove } from '../src/render/levelSlicing.ts'
 import { DENSE_STATION_MODULES, isDenseStation } from '../src/render/detailPolicy.ts'
 import { storeyBand } from '../src/sim/constants.ts'
+import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
+import { LevelSystem } from '../src/render/scene/systems/LevelSystem.ts'
 
 test('contact shadows use actual floor bands, including shifted editing grids', () => {
   for (const base of [0, 2]) for (const active of [-5 + base, base, 5 + base]) {
@@ -72,14 +75,18 @@ test('an occupied storey hides every storey above it', () => {
   assert.equal(levelVisible('above', { ...occupied, hideAbove: false }), true)
 })
 
-test('only an occupied storey asks the slice to hide what is above it', () => {
+test('only an occupied underground storey asks the slice to hide what is above it', () => {
   const base = { ghost: true, autoCeiling: false, hideUI: false, cutaway: false }
-  assert.equal(sliceOptions({ ...base, built: true }).hideAbove, true)
-  assert.equal(sliceOptions({ ...base, built: false }).hideAbove, false)
-  assert.equal(sliceOptions({ ...base, built: undefined }).hideAbove, false)
-  assert.equal(sliceOptions({ ...base, built: true, ghost: false }).hideAbove, false, '显示其他层 off hides them anyway')
-  assert.equal(sliceOptions({ ...base, built: true, hideUI: true }).hideAbove, false, '隐藏UI draws every storey')
-  assert.equal(sliceOptions({ ...base, built: true, cutaway: true }).hideAbove, false, '剖切 only lets the plane hide')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: -5 }).hideAbove, true, 'occupied underground level hides above')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: -1 }).hideAbove, true, 'shifted underground level hides above')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: 0 }).hideAbove, false, 'grade (0 m) ghosts elevated storeys above')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: 5 }).hideAbove, false, 'elevated storeys ghost storeys above')
+  assert.equal(sliceOptions({ ...base, built: true }).hideAbove, false, 'omitted activeZ defaults to grade (0 m)')
+  assert.equal(sliceOptions({ ...base, built: false, activeZ: -5 }).hideAbove, false, 'empty underground storey still ghosts above')
+  assert.equal(sliceOptions({ ...base, built: undefined, activeZ: -5 }).hideAbove, false)
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, ghost: false }).hideAbove, false, '显示其他层 off hides them anyway')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, hideUI: true }).hideAbove, false, '隐藏UI draws every storey')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, cutaway: true }).hideAbove, false, '剖切 only lets the plane hide')
 })
 
 test('隐藏天花板 off draws the ceiling of the storey above as well', () => {
@@ -137,7 +144,73 @@ test('a consist is drawn in the storey it stands in, never one up', () => {
   assert.equal(trainVisible('active', false, true), false, 'a parked consist never shows')
   assert.equal(trainVisible('below', true, false), true)
   assert.equal(trainVisible('below', false, false), false)
-  assert.equal(trainVisible('above', true, false), false, 'its floor is not drawn up there, so it would float')
+  assert.equal(trainVisible('above', true, false), false, 'its floor is hidden when hideAbove is true')
+  assert.equal(trainVisible('above', true, false, false), true, 'elevated train ghosts when storeys above are visible')
+  assert.equal(trainVisible('above', false, false, false), false, '显示其他层 off still hides trains above')
+})
+
+test('LevelSystem ghosts storeys (slabs, walls, props, trains) above 0 m and hides them above occupied underground floors', () => {
+  const ctx = new SceneContextData(new THREE.Scene(), {})
+  const level = new LevelSystem(ctx)
+  const levelGroups = new Map()
+  const addChunk = (lz, wall = false) => {
+    let group = levelGroups.get(lz)
+    if (!group) {
+      group = new THREE.Group()
+      levelGroups.set(lz, group)
+    }
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x8899aa }))
+    if (wall) mesh.userData.wall = true
+    group.add(mesh)
+    return mesh
+  }
+  const slabB1 = addChunk(-5)
+  const slabG = addChunk(0)
+  const slabUp = addChunk(5)
+  const wallUp = addChunk(5, true)
+
+  const moduleMeshes = new THREE.Group()
+  const propUp = new THREE.Group()
+  propUp.userData.levelZs = [5]
+  const propUpMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x667788 }))
+  propUp.add(propUpMesh)
+  moduleMeshes.add(propUp)
+
+  const trainGroup = new THREE.Group()
+  const trainUp = new THREE.Group()
+  trainUp.userData.levelZs = [5]
+  const trainUpMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x3366cc }))
+  trainUp.add(trainUpMesh)
+  trainGroup.add(trainUp)
+
+  level.chunks = { levelGroups, outlineSet: new Set(), meshRevision: 1 }
+  level.modules = { moduleMeshes, syncBatches() {}, restoreMovingModule() {} }
+  level.trains = { trainGroup }
+
+  // At grade (0 m) with 显示其他层 ON: elevated (+5 m) slabs, walls, props and trains draw as 35% ghosts.
+  level.setLevel(0, true)
+  assert.equal(slabG.visible, true)
+  assert.equal(slabG.material.transparent, false, 'active 0 m slab stays opaque')
+  assert.equal(slabB1.visible, true)
+  assert.equal(slabB1.material.opacity, 0.35, 'lower -5 m slab ghosts')
+  assert.equal(slabUp.visible, true, 'elevated +5 m slab draws above 0 m')
+  assert.equal(slabUp.material.opacity, 0.35, 'elevated +5 m slab draws as 35% ghost')
+  assert.equal(wallUp.visible, true, 'elevated +5 m wall draws above 0 m')
+  assert.equal(wallUp.material.opacity, 0.35, 'elevated +5 m wall draws as 35% ghost (not opaque)')
+  assert.equal(propUp.visible, true, 'elevated +5 m prop draws above 0 m')
+  assert.equal(propUpMesh.material.opacity, 0.35, 'elevated +5 m prop draws as 35% ghost')
+  assert.equal(trainUp.visible, true, 'elevated +5 m train draws above 0 m')
+  assert.equal(trainUpMesh.material.opacity, 0.35, 'elevated +5 m train draws as 35% ghost')
+
+  // Stepping underground to occupied -5 m: hideAbove hides 0 m and +5 m completely.
+  level.setLevel(-5, true)
+  assert.equal(slabB1.visible, true)
+  assert.equal(slabB1.material.transparent, false, 'active -5 m slab stays opaque')
+  assert.equal(slabG.visible, false, '0 m hides above occupied underground -5 m')
+  assert.equal(slabUp.visible, false, '+5 m hides above occupied underground -5 m')
+  assert.equal(wallUp.visible, false)
+  assert.equal(propUp.visible, false)
+  assert.equal(trainUp.visible, false)
 })
 
 test('the crowd follows the same storeys as the floor under it', () => {

@@ -6,26 +6,27 @@
 // * **显示其他层 OFF is absolute.** Only the storey being edited is drawn — at
 //   *any* camera angle. A side elevation, a top-down plan and a corner
 //   isometric all show the same storey and nothing else.
-// * **显示其他层 ON** draws the active storey crisp and the storeys **below** it
+// * **显示其他层 ON** draws the active storey crisp and the other visible storeys
 //   as 35% ghosts. Ghosts keep their true depth and are drawn as translucent
 //   geometry, so a storey the active one covers simply loses the depth test.
-//   **Nothing above the active storey is drawn once that storey has geometry**:
-//   the floor over an occupied room is its ceiling, and ghosting the storeys over
-//   it covers the room being edited (the crowd and trains already follow this
-//   rule). An empty storey still ghosts the storeys above it, so the editor can
-//   show where they are; `SliceOptions.hideAbove` carries the decision.
+//   **Occupied underground storeys (`activeZ < 0`) hide everything above them**:
+//   the street and floors over an occupied underground room act as its ceiling
+//   and would blanket the room being edited. At grade (`activeZ >= 0`) and above,
+//   or on any empty storey, storeys above still ghost transparently so elevated
+//   viaducts, concourses, platforms and canopies remain legible above the active
+//   floor; `SliceOptions.hideAbove` carries the decision.
 //   On a **dense** document (`DENSE_STATION_MODULES`, `detailPolicy.ts`) the
 //   ghost slice is also bounded to the storey next to the active one: drawing
 //   every distant storey had no cost bound and made a five-storey, 76k-module
 //   station cost four extra storeys' draws.
-// * **隐藏天花板** (off by default) only matters while the active storey is
-//   **empty**: there the storeys above still ghost, and a slab one storey up is
-//   the room's ceiling — the nearest thing to a top-down camera and the one thing
-//   that hides the room you are about to build. With the toggle on, a storey
+// * **隐藏天花板** (off by default) applies whenever storeys above still ghost
+//   (at grade/above ground, or on an empty underground storey): a slab one storey
+//   up is the room's ceiling — the nearest thing to a top-down camera and the one
+//   thing that hides the room you are building. With the toggle on, a storey
 //   above keeps only the pieces with nothing under them — the street outside, a
 //   canopy on its own columns — and loses its ceilings. With it off, the ceilings
-//   draw with the rest of the storey. Once the active storey has geometry the
-//   whole storey above is hidden, so the toggle has nothing to lift.
+//   draw with the rest of the storey. On an occupied underground storey the whole
+//   storey above is already hidden, so the toggle only hides suspended ceilings.
 
 import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
 
@@ -62,10 +63,11 @@ export interface SliceOptions {
   /** 隐藏天花板: drop the ceilings of the storey above the active one. */
   autoCeiling: boolean
   /**
-   * The active storey has geometry of its own. When it does, **nothing above it
-   * is drawn**: an occupied room's floor above is its ceiling, and a ghost of the
-   * storeys over it covers the room instead of giving context. An empty storey
-   * still ghosts them, so the editor can show where the floors above are.
+   * The active storey is an occupied underground level (`activeZ < 0`). When it
+   * is, **nothing above it is drawn**: the street and upper concourses over an
+   * underground room act as its ceiling and cover the room instead of giving
+   * context. At grade (`activeZ >= 0`) and above — or on any empty storey —
+   * storeys above still ghost transparently.
    */
   hideAbove?: boolean
   /**
@@ -88,6 +90,12 @@ export interface SliceToggles {
   cutaway: boolean
   /** The active storey has any built geometry (see `SliceOptions.hideAbove`). */
   built?: boolean
+  /**
+   * Elevation of the active storey in metres. `hideAbove` applies only when the
+   * active storey is underground (`activeZ < 0`) and occupied (`built === true`);
+   * at grade (`>= 0`) and above, upper storeys draw as 35% ghosts.
+   */
+  activeZ?: number
 }
 
 /**
@@ -117,7 +125,11 @@ export interface SliceToggles {
  */
 export function sliceOptions(toggles: SliceToggles): SliceOptions {
   if (toggles.hideUI || toggles.cutaway) return { ghost: true, autoCeiling: false, hideAbove: false }
-  return { ghost: toggles.ghost, autoCeiling: toggles.autoCeiling, hideAbove: toggles.ghost && toggles.built === true }
+  return {
+    ghost: toggles.ghost,
+    autoCeiling: toggles.autoCeiling,
+    hideAbove: toggles.ghost && toggles.built === true && (toggles.activeZ ?? 0) < 0,
+  }
 }
 
 /**
@@ -134,10 +146,9 @@ export function levelVisible(side: LevelSide, opts: SliceOptions): boolean {
   if (side === 'active') return true
   if (!opts.ghost) return false
   if (side === 'below') return true
-  // An occupied storey hides everything above it: the floor over the room is its
-  // ceiling, and ghosting the storeys above would cover the room being edited
-  // (crowd and trains already follow this rule). An empty storey still ghosts
-  // them so the editor can show where the floors above are.
+  // An occupied underground storey hides everything above it so the street and
+  // upper floors do not blanket the room being edited. Above-ground and empty
+  // storeys still ghost what is above them (subject to 隐藏天花板).
   if (opts.hideAbove === true) return false
   return !opts.autoCeiling || opts.unsupported === true
 }
@@ -184,12 +195,14 @@ export function unsupportedAbove(activeZ: number, groundBand: number | undefined
 /**
  * A consist is parked between services by `setTrains` (its `visible` flag is the
  * sim's, not the slicing's), so a train is drawn when the slicing allows it *and*
- * the sim has it on the road. A train never shows from a storey above the active
- * one: its own floor is not drawn there, so it would hang in mid-air.
+ * the sim has it on the road. When `hideAbove` is true (occupied underground
+ * storey or lifted ceilings), trains above stay hidden so they never hang in
+ * mid-air; when storeys above are ghosted (e.g. elevated lines viewed from 0 m),
+ * above consists ghost alongside their viaduct and platform.
  */
-export function trainVisible(side: LevelSide, ghost: boolean, parked: boolean): boolean {
+export function trainVisible(side: LevelSide, ghost: boolean, parked: boolean, hideAbove = true): boolean {
   if (parked) return false
-  return side === 'active' || (ghost && side === 'below')
+  return side === 'active' || (ghost && (side === 'below' || (!hideAbove && side === 'above')))
 }
 
 /**
