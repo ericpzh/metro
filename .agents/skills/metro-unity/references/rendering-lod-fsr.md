@@ -319,7 +319,14 @@ and per-model triangle counts, see
   mark mesh UVs as `v_unity = 1 - v_gltf` with identity `baseColorTexture_ST`,
   `TrainMarkTextureCache.HandleCommand` runs `FlipVertical` once after
   `ImageConversion.LoadImage` and keeps identity `*_ST` on cloned mark materials
-  (`StationCityAndHostEditsTests`). `StationRailMeshes` builds full 5 m rigid/gantry catenary;
+  (`StationCityAndHostEditsTests`). For reference-wayfinding cities
+  (`StationCityStyles.HasReferenceWayfinding`: `tianjin`, `hangzhou`, `xian`,
+  `zhengzhou`), `TrainLiveryBinder` loads pre-flipped `384 × 150` textures
+  directly from `Resources/CityTrainMarks/<city>` (baked by
+  `tools/unity-assets/export-city-train-marks.mjs`) before falling back to
+  WebView `TrainMarkTextureCache` so both cab ends show their emblems even
+  without WebView (`PackagedCityMarksRenderOnBothUnityCabEndsWithoutWebView`).
+  `StationRailMeshes` builds full 5 m rigid/gantry catenary;
   `TrainConsistViews` (both full `BuildConsist` and local-delta staging
   `TryStageSingleConsist` / `TryMatchExistingConsists` / `TryStageLocalDelta`,
   using `ResolveModelScale` + `ApplyConsistScale` and guarding `ApplyUnbatchedLods`

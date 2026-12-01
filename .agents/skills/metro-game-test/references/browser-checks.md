@@ -65,7 +65,7 @@ Scripts serving `game/dist` require `npm --prefix game run build` first unless r
 
 | Script | Launch | Focus |
 |---|---|---|
-| `check-city-styles.mjs` | `game/dist` | Multi-city keyboard selection, redraws, retained models, reload |
+| `check-city-styles.mjs` | `game/dist` | Multi-city selection, redraws, retained models, reload, and reference-city train nose marks |
 | `check-shanghai-style.mjs` | `game/dist` | Shanghai preset selection, artwork, and rendering |
 | `check-beijing-style.mjs` | `game/dist` | Beijing station/cab marks, overlapping decal depth, synchronized signs, poster |
 | `check-chengdu-style.mjs` | `game/dist` | Chengdu selection, retained artwork, supplied poster, High/Low views |

@@ -17,7 +17,7 @@ export interface CityStyleDefinition {
   logo: CityStyle
   logoColour: string
   /** Station identity and train nose artwork can differ. */
-  trainMark?: 'beijing-calligraphy' | 'guangzhou'
+  trainMark?: 'beijing-calligraphy'
   trainMarkColour?: string
   entrance: CityStyle
   entranceColour: string
@@ -180,16 +180,16 @@ export const CITY_STYLES: Readonly<Record<CityStyle, CityStyleDefinition>> = {
   nanjing: { nameKey:'city_nanjing',brandKey:'nanjing_metro',brandEnglishKey:'printed_nanjing_metro',
     logo:'nanjing',logoColour:'#d82316',entrance:'nanjing',entranceColour:'#14213f',lineColours:NANJING_LINE_COLOURS },
   tianjin: { nameKey: 'city_tianjin', brandKey: 'tianjin_metro', brandEnglishKey: 'printed_tianjin_metro',
-    logo: 'tianjin', logoColour: '#cb333b', trainMark: 'guangzhou', entrance: 'tianjin',
+    logo: 'tianjin', logoColour: '#cb333b', entrance: 'tianjin',
     entranceColour: '#171b1d', lineColours: TIANJIN_LINE_COLOURS },
   hangzhou: { nameKey: 'city_hangzhou', brandKey: 'hangzhou_metro', brandEnglishKey: 'printed_hangzhou_metro',
-    logo: 'hangzhou', logoColour: '#e60012', trainMark: 'guangzhou', entrance: 'hangzhou',
+    logo: 'hangzhou', logoColour: '#e60012', entrance: 'hangzhou',
     entranceColour: '#25292b', lineColours: HANGZHOU_LINE_COLOURS },
   xian: { nameKey: 'city_xian', brandKey: 'xian_metro', brandEnglishKey: 'printed_xian_metro',
-    logo: 'xian', logoColour: '#e5002b', trainMark: 'guangzhou', entrance: 'xian',
+    logo: 'xian', logoColour: '#e5002b', entrance: 'xian',
     entranceColour: '#a51b31', lineColours: XIAN_LINE_COLOURS },
   zhengzhou: { nameKey: 'city_zhengzhou', brandKey: 'zhengzhou_metro', brandEnglishKey: 'printed_zhengzhou_metro',
-    logo: 'zhengzhou', logoColour: '#c99a45', trainMark: 'guangzhou', entrance: 'zhengzhou',
+    logo: 'zhengzhou', logoColour: '#c99a45', entrance: 'zhengzhou',
     entranceColour: '#282724', lineColours: ZHENGZHOU_LINE_COLOURS },
 }
 export const CITY_STYLE_IDS = Object.keys(CITY_STYLES) as CityStyle[]

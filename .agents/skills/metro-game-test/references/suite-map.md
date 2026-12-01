@@ -149,7 +149,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `calligraphy.test.mjs` | Station-name wall calligraphy, edit retention, rename |
 | `ceiling-decor.test.mjs` | Ceiling clocks & CCTV (bullet/dome/hemi), stems, index |
 | `checkout.test.mjs` | Four shop counter styles/lengths, support, café, chair |
-| `city-style.test.mjs` | GZ/SZ/SH/BJ/CD/CQ/WH/NJ palettes, undo, badges, cab marks |
+| `city-style.test.mjs` | 12-city (GZ/SZ/SH/BJ/CD/CQ/WH/NJ/TJ/HZ/XA/ZZ) palettes, undo, badges, wayfinding, cab marks |
 | `court.test.mjs` | 14×7 m ball courts & dividers: nets, bounds, drag delete |
 | `decor.test.mjs` | Litter bins, fire cabinets (S/M/L), glazing, footprints |
 | `desk.test.mjs` | Office desks: placeable, rotatable furniture in rooms |

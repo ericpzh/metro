@@ -86,13 +86,16 @@ function drawShenzhenMark(g: CanvasRenderingContext2D, cx: number, cy: number, s
 
 /** Repaint the scene-owned cab texture in place, retaining all live/prepared trains. */
 export function drawCityTrainAtlas(g: CanvasRenderingContext2D, width: number, height: number, city?: CityStyle): void {
-  const cityForMark = cityStyleFor(city).trainMark === 'guangzhou' ? 'guangzhou' : city
-  const style = cityStyleFor(cityForMark)
+  const style = cityStyleFor(city)
   const slot = width >= 256 ? 128 : width
   if (style.logo === 'chongqing' || style.logo === 'nanjing') return
   if (style.logo === 'chengdu') drawChengduLogo(g, width - slot / 2, height / 2, slot - 10)
   else if (style.trainMark === 'beijing-calligraphy') drawBeijingTrainMark(g, width >= 256 ? slot * 1.5 : slot / 2, height / 2, slot - 8, style.trainMarkColour)
-  else drawMetroMark(g, slot / 2, height / 2, (style.logo === 'shanghai' || style.logo === 'wuhan' ? Math.min(slot, height) : height) - 10, style.logoColour, cityForMark)
+  else {
+    const fitSlot = style.logo === 'shanghai' || style.logo === 'wuhan' || isReferenceCityStyle(style.logo)
+    const size = (fitSlot ? Math.min(slot, height) : height) - 10
+    drawMetroMark(g, slot / 2, height / 2, size, style.logoColour, style.logo)
+  }
 }
 
 export function refreshCityTrainMark(material: THREE.MeshBasicMaterial, city?: CityStyle): void {

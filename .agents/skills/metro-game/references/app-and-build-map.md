@@ -57,7 +57,7 @@ Pure document-editing commands (`build/` imports `sim/` only; never `render/` or
 | `data/demo-station.json`, `tanwei-station.json`, `tianhe-station.json` | Shipped `StationData` demo documents (re-baked via `tools/bake-demo-station.mjs`, never hand-edited). |
 | `data/line-colours.ts` | Compatibility re-export of palette constants and `lineColourFor` from `sim/cityStyles.ts`. |
 | `assets/PASSENGERS.md`, `passenger-{approved,activities,human,source-lf}.json` | Baked soft-human passenger atlases and LF verification record (`npm run bake:passengers`). |
-| `assets/brand/`, `branding/`, `linemaps/`, `pictograms/`, `posters/`, `stations/`, `trees/` | Favicons, city logo contour JSONs, 8 city network maps, sign pictograms, 74 `.webp` ad posters, 3 demo card `.webp` previews, and EZ-Tree ash JSON/leaf assets. |
+| `assets/brand/`, `branding/`, `linemaps/`, `pictograms/`, `posters/`, `stations/`, `trees/` | Favicons, city logo contour JSONs (`{chengdu,chongqing,nanjing,wuhan}-contours.json`, `reference-city-contours.json`), 12 city network maps, sign pictograms, 74 `.webp` ad posters, 3 demo card `.webp` previews, and EZ-Tree ash JSON/leaf assets. |
 
 ## App Layer (`game/src/app/`)
 

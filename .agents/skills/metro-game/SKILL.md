@@ -14,7 +14,7 @@ It imports nothing from `web/`, `art/`, `model/`, or `stats/` at runtime.
 | Area | Owner |
 | --- | --- |
 | `build/`, `persistence/`, `data/`, `assets/`, `app/`, `worker/` map | [references/app-and-build-map.md](references/app-and-build-map.md) |
-| City styles (8 cities, branding, canopies, maps, thumbnails) | [references/city-styles.md](references/city-styles.md) |
+| City styles (12 cities, branding, canopies, maps, thumbnails) | [references/city-styles.md](references/city-styles.md) |
 | Game SFX, spatial ambience, speed scaling & music | [references/audio.md](references/audio.md) |
 | Pure simulation (`game/src/sim/`, 5 m profile, routing, trains) | [`metro-game-sim`](../metro-game-sim/SKILL.md) |
 | Three.js renderer (`game/src/render/`, models, batching, LOD) | [`metro-game-render`](../metro-game-render/SKILL.md) |
@@ -184,8 +184,9 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
 
 ### 4. City Identity and Audio
 
-- **City styles:** Eight cities (`guangzhou` default, `shenzhen`, `shanghai`,
-  `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`) control new-line palettes,
+- **City styles:** Twelve cities (`guangzhou` default, `shenzhen`, `shanghai`,
+  `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, plus reference-wayfinding
+  cities `tianjin`, `hangzhou`, `xian`, `zhengzhou`) control new-line palettes,
   new-exit naming, train marks, entrance canopies/headers, guideposts, lazy-decoded
   network maps, and 14 cached city menu PNGs per non-Guangzhou city. See
   [references/city-styles.md](references/city-styles.md).

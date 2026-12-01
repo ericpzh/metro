@@ -382,8 +382,10 @@ namespace Metro.Tests {
             try {
                 var cityTextures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
                 foreach (string city in new[] { "tianjin", "hangzhou", "xian", "zhengzhou" }) {
-                    var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
-                    owned.Add(texture);
+                    var texture = Resources.Load<Texture2D>("CityTrainMarks/" + city);
+                    Assert.IsNotNull(texture, city);
+                    Assert.AreEqual(384, texture.width, city);
+                    Assert.AreEqual(150, texture.height, city);
                     cityTextures.Add(city, texture);
                 }
                 foreach (var c in cases) {
@@ -459,10 +461,9 @@ namespace Metro.Tests {
                                 c.key + " cloned city trainMark must use identity ST");
                         }
                     }
+                    TrainMarkTextureCache.SetProviderForTests(null);
                     foreach (var cityMark in cityTextures) {
                         string city = cityMark.Key;
-                        TrainMarkTextureCache.SetProviderForTests(
-                            new FakeMarkProvider(TrainMarkTextureCache.CityMarkKey(city), cityMark.Value));
                         TrainLiveryBinder.Apply(binding, c.lineId, c.hex, city, pool, createdMats, recaptureVisibility: false);
                         foreach (var slot in binding.CityMark) {
                             var mark = slot.Renderer.sharedMaterials[slot.MaterialIndex].GetTexture("baseColorTexture");
@@ -485,6 +486,70 @@ namespace Metro.Tests {
                 for (int i = 0; i < ownedMeshes.Count; i++) {
                     if (ownedMeshes[i] != null) UnityEngine.Object.DestroyImmediate(ownedMeshes[i]);
                 }
+            }
+        }
+
+        [Test]
+        public void PackagedCityMarksRenderOnBothUnityCabEndsWithoutWebView() {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("Requires metro-unity.ps1 test -Graphics.");
+            var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue);
+            Assert.IsTrue(catalogue.TryGet("B.4.overhead", out var entry) && entry?.prefab != null);
+            var train = UnityEngine.Object.Instantiate(entry.prefab);
+            owned.Add(train);
+            const int layer = 30;
+            foreach (var part in train.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = layer;
+
+            var cabMarks = train.GetComponentsInChildren<MeshRenderer>(true)
+                .Where(renderer => renderer.name == "b-cab-mark").ToArray();
+            Assert.AreEqual(2, cabMarks.Length);
+            var midpoint = (cabMarks[0].bounds.center + cabMarks[1].bounds.center) / 2;
+
+            var cameraRoot = new GameObject("Native train cab test camera");
+            owned.Add(cameraRoot);
+            var camera = cameraRoot.AddComponent<Camera>();
+            camera.cullingMask = 1 << layer;
+            camera.orthographic = true;
+            camera.orthographicSize = .45f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            var target = new RenderTexture(192, 192, 24);
+            var readback = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            owned.Add(target);
+            owned.Add(readback);
+            camera.targetTexture = target;
+
+            var binding = TrainLiveryBinder.Capture(train);
+            var materialPool = new Dictionary<string, Material>(StringComparer.Ordinal);
+            var materials = new List<Material>();
+            var previous = RenderTexture.active;
+            try {
+                foreach (var reference in new[] {
+                    (city: "tianjin", colour: "#cb333b"), (city: "hangzhou", colour: "#e60012"),
+                    (city: "xian", colour: "#e5002b"), (city: "zhengzhou", colour: "#c99a45"),
+                }) {
+                    TrainLiveryBinder.Apply(binding, "1", "#505050", reference.city, materialPool, materials, recaptureVisibility: false);
+                    Assert.IsTrue(ColorUtility.TryParseHtmlString(reference.colour, out var expected));
+                    Color32 ink = expected;
+                    foreach (var cab in cabMarks) {
+                        var center = cab.bounds.center;
+                        var forward = Vector3.ProjectOnPlane(center - midpoint, Vector3.up).normalized;
+                        camera.transform.position = center + forward * 2f;
+                        camera.transform.LookAt(center);
+                        camera.Render();
+                        RenderTexture.active = target;
+                        readback.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                        int matching = readback.GetPixels32().Count(pixel =>
+                            Math.Abs(pixel.r - ink.r) < 20 && Math.Abs(pixel.g - ink.g) < 20 && Math.Abs(pixel.b - ink.b) < 20);
+                        Assert.Greater(matching, 100, reference.city + " emblem must show on " + cab.transform.parent.name);
+                    }
+                }
+            } finally {
+                RenderTexture.active = previous;
+                camera.targetTexture = null;
+                target.Release();
+                foreach (var material in materials) UnityEngine.Object.DestroyImmediate(material);
             }
         }
 

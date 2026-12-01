@@ -1,8 +1,10 @@
 # City Styles: Contracts and Verification
 
-`game/src/sim/cityStyles.ts` defines eight station-wide visual identities:
+`game/src/sim/cityStyles.ts` defines twelve station-wide visual identities:
 `CITY_STYLE_IDS = ['guangzhou', 'shenzhen', 'shanghai', 'beijing', 'chengdu',
-'chongqing', 'wuhan', 'nanjing']`, with `DEFAULT_CITY_STYLE = 'guangzhou'`.
+'chongqing', 'wuhan', 'nanjing', 'tianjin', 'hangzhou', 'xian', 'zhengzhou']`
+(with `REFERENCE_CITY_STYLES = ['tianjin', 'hangzhou', 'xian', 'zhengzhou']`
+and `DEFAULT_CITY_STYLE = 'guangzhou'`).
 
 ## Save Schema, Defaults, and Preserved Data
 
@@ -24,8 +26,9 @@
 - **New-exit naming (`build/model/Equipment.ts` `nextExitName`):**
   - `shanghai`: numeric `1号口`, `2号口`, ...
   - `chongqing`, `nanjing`: numeric `1口`, `2口`, ...
-  - `guangzhou`, `shenzhen`, `beijing`, `chengdu`, `wuhan`: alphabetic `A`–`Z` via
-    `nextExitLetter` wrapped in `exit_value` (`A口`, `B口`, ...).
+  - `guangzhou`, `shenzhen`, `beijing`, `chengdu`, `wuhan`, `tianjin`, `hangzhou`,
+    `xian`, `zhengzhou`: alphabetic `A`–`Z` via `nextExitLetter` wrapped in
+    `exit_value` (`A口`, `B口`, ...).
 
 ## Shared Rendering, Artwork, and Presentation Invalidation
 
@@ -36,18 +39,26 @@
   - Covered entrance roots tag `userData.exitCityStyle`; guidepost and virtual-exit
     roots tag `userData.guideCityStyle`; exit headers tag `userData.exitHeaderScale`
     (`render/exitHeaderResolution.ts`: `4×` native resolution capped at `4096 px`
-    width for `chengdu`, `chongqing`, `wuhan`, `nanjing`, and `1×` for others).
+    width for `chengdu`, `chongqing`, `wuhan`, `nanjing`, and
+    `REFERENCE_CITY_STYLES`, and `1×` for others; `exitPlateLayout` scales width
+    and height uniformly to each plate's physical aspect).
   - `ModuleSystem.repaintPresentation` rebuilds roots whenever any of those three
     tags disagrees with the active city, while retaining all unaffected equipment.
   - Virtual exits participate in presentation invalidation alongside decor guideposts.
 - **Train branding & retained consists:**
-  - `render/cityBranding.ts` owns `drawMetroMark`, `refreshCityTrainMark`, and
-    `refreshNanjingTrainMark` (suppressing no-op texture uploads).
+  - `render/cityBranding.ts` owns `drawMetroMark`, `drawCityTrainAtlas`,
+    `refreshCityTrainMark`, and `refreshNanjingTrainMark` (suppressing no-op texture
+    uploads).
   - `render/trainMarkAtlas.ts` maps a shared 3-slot `384 × 150` nose decal texture
-    (slot 0: Guangzhou/Shenzhen/Shanghai/Wuhan; slot 1: Beijing calligraphy; slot 2:
-    Chengdu). All slots remain in prepared cab geometry so switching city repaints
-    the retained atlas in place without rebuilding live or parked trains. Empty
-    pixels discard via `alphaTest` before depth writes.
+    (slot 0: Guangzhou/Shenzhen/Shanghai/Wuhan plus Tianjin/Hangzhou/Xi'an/Zhengzhou,
+    with Shanghai/Wuhan and `REFERENCE_CITY_STYLES` fitted inside the `128 px` slot;
+    slot 1: Beijing calligraphy; slot 2: Chengdu). All slots remain in prepared cab
+    geometry so switching city repaints the retained atlas in place without
+    rebuilding live or parked trains. Empty pixels discard via `alphaTest` before
+    depth writes. Unity additionally ships pre-flipped `384 × 150` PNGs for
+    `REFERENCE_CITY_STYLES` under `Resources/CityTrainMarks/` (exported by
+    `tools/unity-assets/export-city-train-marks.mjs`) so `TrainLiveryBinder` displays
+    their emblems immediately without waiting on WebView.
   - Chongqing uses a per-consist retained `512 × 128` badge texture
     (`render/chongqingTrainMark.ts`) driven by the 1-based document line index packed
     into bits 3+ of the 10-float train pose flags (`sim/trainFlags.ts`), because line
@@ -99,6 +110,10 @@
 | **Chongqing** (`chongqing`) | `chongqingBranding.ts` + `chongqing-contours.json` (`tools/trace-chongqing-branding.py`) | `ChongqingExitCanopy.ts` (silver curved roof, 3 sealed glass sides), `ChongqingExitHeader.ts` (cream 4× plate), `ChongqingGuidepost.ts` (dark shaft, silver ring, bowed green CRT box) | Per-consist `chongqingTrainMark.ts` (`512×128` CRT + line number in line colour) | `chongqing-map.png` (`2000×1833`, lazy decode) | `tools/check-chongqing-style.mjs` |
 | **Wuhan** (`wuhan`) | `wuhanBranding.ts` + `wuhan-contours.json` (`tools/trace-wuhan-branding.py`) | `WuhanExitCanopy.ts` (folded silver roof, 3 sealed glass sides, retracted shutter), `WuhanExitHeader.ts` (navy 4× plate with letter+subscript exit), `WuhanGuidepost.ts` (closed square shaft & logo cube) | Nose atlas slot 0 (square gradient M inside 128 px slot) | `wuhan-map.png` (`2732×2731`, lazy decode) | `tools/check-wuhan-style.mjs` |
 | **Nanjing** (`nanjing`) | `nanjingBranding.ts` + `nanjing-contours.json` (`tools/trace-nanjing-branding.py`) | `NanjingExitCanopy.ts` (descending curved rear roof, 3 sealed glass sides, 1.2 m side-labeled white columns), `NanjingRoofSign.ts` (raised blossom), `NanjingExitHeader.ts` (navy 4× plate), `NanjingGuidepost.ts` (white blade, blue crown) | Side-only `NanjingTrainMark.ts` + `StreamlinedCab.ts` (`256 px` texture; nose cleared) | `nanjing-map.png` (`1497×1618`, lazy decode) | `tools/check-nanjing-style.mjs` |
+| **Tianjin** (`tianjin`) | `cityBranding.ts` + `reference-city-contours.json` (`#cb333b`) | `ReferenceCityWayfinding.ts` (sloped dark roof with metallic rim, roof emblem & column pictogram blade, framed dark 4× fascia with portal-train & bilingual badges, square crown-topped pylon) | Nose atlas slot 0 (128 px fit; Unity `Resources/CityTrainMarks/tianjin.png`) | `tianjin-map.jpg` (`700×1050`, lazy decode) | `tools/check-city-styles.mjs` |
+| **Hangzhou** (`hangzhou`) | `cityBranding.ts` + `reference-city-contours.json` (`#e60012`) | `ReferenceCityWayfinding.ts` (sloped glass roof, rising rear stone wedge & diagonal sill, dark steel 4× fascia with boxed exit & bilingual badges, wide grey pylon with light crown) | Nose atlas slot 0 (128 px fit; Unity `Resources/CityTrainMarks/hangzhou.png`) | `hangzhou-map.jpg` (`1772×1403`, lazy decode) | `tools/check-city-styles.mjs` |
+| **Xi'an** (`xian`) | `cityBranding.ts` + `reference-city-contours.json` (`#e5002b`) | `ReferenceCityWayfinding.ts` (sloped dark roof, curved blue-glass side ribbon & steel rear wall, crimson 4× fascia with crenelated emblem & white-tile badges, square slate pylon with crimson arch crown) | Nose atlas slot 0 (128 px fit; Unity `Resources/CityTrainMarks/xian.png`) | `xian-map.jpg` (`4096×2175`, lazy decode) | `tools/check-city-styles.mjs` |
+| **Zhengzhou** (`zhengzhou`) | `cityBranding.ts` + `reference-city-contours.json` (`#c99a45`) | `ReferenceCityWayfinding.ts` (6-step terraced glass/steel canopy with raised front eave, charcoal 4× fascia with portal-train & compact badges, triangular 3-face pylon with red edge trim) | Nose atlas slot 0 (128 px fit; Unity `Resources/CityTrainMarks/zhengzhou.png`) | `zhengzhou-map.jpg` (`2804×4096`, lazy decode) | `tools/check-city-styles.mjs` |
 
 ### City-Specific Geometry Guardrails
 
@@ -124,6 +139,13 @@
   outward side faces (`1.2 m` deep), not the narrow entrance front. Keep all four
   cab-side decals on A/B/C/L (between crew door/cab window and first passenger door)
   and on D's tapered black cab panel.
+- **Reference cities (`tianjin`, `hangzhou`, `xian`, `zhengzhou`):** Share
+  `ReferenceCityWayfinding.ts` canopies/headers/guideposts, `reference-city-contours.json`
+  emblems, `4×` exit headers, and per-bay Unity prefabs (`CityExit<City><1..4>`,
+  `CityGuidepost<City>` via `ImportCityWayfinding.cs`, plus `guideCityFace` in
+  `exitFaceProvider.ts`). Re-export Unity's packaged `Resources/CityTrainMarks/*.png`
+  with `node tools/unity-assets/export-city-train-marks.mjs` whenever their logos or
+  colours change.
 
 ## Deterministic Verification Ownership
 

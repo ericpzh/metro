@@ -6,7 +6,7 @@ import { bindArtwork, prepareArtwork } from '../src/render/artwork.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { CITY_STYLE_IDS, lineColourFor, SHENZHEN_LINE_COLOURS } from '../src/sim/cityStyles.ts'
+import { CITY_STYLES, CITY_STYLE_IDS, lineColourFor, SHENZHEN_LINE_COLOURS } from '../src/sim/cityStyles.ts'
 import { toState, toData, cloneState } from '../src/build/model.ts'
 import { defaultLine } from '../src/build/rail.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
@@ -17,7 +17,7 @@ import { exitHeaderCanvas, paintExitHeaderPlate } from '../src/render/models/pie
 import { drawChengduGuideLabels } from '../src/render/models/pieces/ChengduGuidepost.ts'
 import { drawChengduHeader } from '../src/render/models/pieces/ChengduExitHeader.ts'
 import { exitHeaderResolution, exitPlateLayout } from '../src/render/exitHeaderResolution.ts'
-import { drawCityTrainAtlas, drawMetroMark, refreshCityTrainMark } from '../src/render/cityBranding.ts'
+import { drawMetroMark, refreshCityTrainMark } from '../src/render/cityBranding.ts'
 import { cityLineMapSlug } from '../src/render/lineMapCity.ts'
 import { drawChengduLogo } from '../src/render/chengduBranding.ts'
 import chengduContours from '../src/assets/branding/chengdu-contours.json' with { type: 'json' }
@@ -112,9 +112,13 @@ test('Zhengzhou guideposts show the train pictogram, city emblem, station and ex
   assert.deepEqual(paint([]), { ops, drawingOrder })
 })
 
-test('the four new station identities round-trip and share the default train nose', () => {
-  const defaultMark = stubCanvas(384, 150)
-  drawCityTrainAtlas(defaultMark.g, 384, 150, 'guangzhou')
+test('the four station identities round-trip and paint their own emblem on the train nose', () => {
+  const { g, ops } = stubCanvas(384, 150)
+  const points = []
+  g.moveTo = g.lineTo = (x, y) => points.push([x, y])
+  const map = new THREE.CanvasTexture({ width: 384, height: 150, getContext: () => g })
+  const material = new THREE.MeshBasicMaterial({ map })
+  refreshCityTrainMark(material, 'guangzhou')
   for (const [city, colour, alias, aliasColour] of [
     ['tianjin', '#cb333b', '津静线', '#f8b5c4'],
     ['hangzhou', '#df4661', '杭海城际', '#0077c8'],
@@ -128,14 +132,22 @@ test('the four new station identities round-trip and share the default train nos
     assert.equal(lineColourFor('1', city), colour)
     assert.equal(lineColourFor(alias, city), aliasColour)
     assert.equal(cityLineMapSlug(city), `${city}-map`)
-    const mark = stubCanvas(384, 150)
-    drawCityTrainAtlas(mark.g, 384, 150, city)
-    assert.deepEqual(mark.ops, defaultMark.ops, city)
-    const logo = stubCanvas(384, 150)
-    drawMetroMark(logo.g, 64, 75, 112, '#ffffff', city)
-    assert.ok(logo.ops.fills > 0, city)
-    assert.notDeepEqual(logo.ops, defaultMark.ops, city)
+    const version = map.version
+    points.length = 0
+    refreshCityTrainMark(material, city)
+    assert.equal(material.map, map, city)
+    assert.ok(map.version > version, `${city} refreshes the retained texture`)
+    assert.equal(material.userData.cityTrainMark, city)
+    assert.ok(points.length > 0 && points.every(([x, y]) => x > 0 && x < 128 && y > 0 && y < 150), city)
+    const expected = stubCanvas(384, 150)
+    const expectedPoints = []
+    expected.g.moveTo = expected.g.lineTo = (x, y) => expectedPoints.push([x, y])
+    drawMetroMark(expected.g, 64, 75, 118, CITY_STYLES[city].logoColour, city)
+    assert.deepEqual(points, expectedPoints, city)
+    assert.equal(ops.filled.at(-1), CITY_STYLES[city].logoColour, city)
   }
+  material.dispose()
+  map.dispose()
 })
 
 test('Chongqing preserves custom colours, undo and saved identity and uses every supplied default',()=>{

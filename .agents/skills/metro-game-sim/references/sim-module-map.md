@@ -124,7 +124,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `boothSigns.ts` | Booth-header wall-sign snapping and fit validation (`snapSignToBooth`, `boothHoldsSign`, `boothSignFits`, `boothSupportsSign`). |
 | `calligraphy.ts` | Station-name calligraphy styles, horizontal/vertical sizing (`calligraphyGeometry`, `calligraphyPanelCells`, `calligraphyPanelSize`), and wall/pillar mount math. |
 | `calligraphyFonts.ts` | Approved font-face manifest (`CALLIGRAPHY_FONT_MANIFEST`) and CSS shorthand helpers shared by canvas painters. |
-| `cityStyles.ts` | Eight city identities (`guangzhou`, `shenzhen`, `shanghai`, `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`), normalization, brand keys, and default line-colour palettes. |
+| `cityStyles.ts` | Twelve city identities (`guangzhou`, `shenzhen`, `shanghai`, `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, plus `REFERENCE_CITY_STYLES`: `tianjin`, `hangzhou`, `xian`, `zhengzhou`), normalization, brand keys, and default line-colour palettes. |
 
 ## Clock, Demand, History, Global Stats, and i18n
 

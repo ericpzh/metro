@@ -63,7 +63,7 @@ commands and workflows.
     explicitly.
   - Pin font inputs before asserting pixel parity on text-bearing artwork.
 - **2D `TextureImporter` `.meta` requirement:** Every image under
-  `unity/Assets/` (such as `Resources/{StationFinishes,Posters,LineMaps}/`)
+  `unity/Assets/` (such as `Resources/{StationFinishes,Posters,LineMaps,CityTrainMarks}/`)
   must carry a full 2D sRGB `Repeat` `TextureImporter:` block in its `.meta`.
   A GUID-only `.meta` causes Unity to import PNGs as `Cubemap`s so
   `Resources.Load<Texture2D>` returns `null`. Run

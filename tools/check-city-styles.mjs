@@ -90,6 +90,32 @@ try {
   await page.send('Emulation.setDeviceMetricsOverride',{width:1024,height:768,deviceScaleFactor:1,mobile:false})
   report.topbarFits1024=await page.evaluate(`(()=>{const bar=document.querySelector('.topbar');return bar.scrollWidth<=bar.clientWidth})()`)
   assert.equal(report.topbarFits1024,true)
+  report.trainNoseMarks = await page.evaluate(`(async () => {
+    const mark = __scene.modelMats.trainMark.map
+    const canvas = mark.image
+    const context = canvas.getContext('2d')
+    const results = []
+    for (const city of ['guangzhou', 'tianjin', 'hangzhou', 'xian', 'zhengzhou']) {
+      __metro.getState().setCityStyle(city)
+      await new Promise(resolve => { __scene.onNextFrame = resolve; __scene.requestRender() })
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+      const colours = new Map()
+      let inkOutsideNose = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] === 0) continue
+        if ((i / 4) % canvas.width >= 128) inkOutsideNose++
+        if (pixels[i + 3] !== 255) continue
+        const colour = '#' + [pixels[i], pixels[i + 1], pixels[i + 2]]
+          .map(value => value.toString(16).padStart(2, '0')).join('')
+        colours.set(colour, (colours.get(colour) ?? 0) + 1)
+      }
+      results.push({ city, colour: [...colours.entries()].sort((a, b) => b[1] - a[1])[0]?.[0],
+        inkOutsideNose, retainedTexture: mark === __scene.modelMats.trainMark.map })
+    }
+    return results
+  })()`)
+  assert.deepEqual(report.trainNoseMarks.map(({ colour }) => colour), ['#d8231c', '#cb333b', '#e60012', '#e5002b', '#c99a45'])
+  assert.ok(report.trainNoseMarks.every(({ inkOutsideNose, retainedTexture }) => inkOutsideNose === 0 && retainedTexture))
   report.assetHash=createHash('sha256').update(readFileSync('game/dist/index.html')).digest('hex')
   writeFileSync(resolve(output,'report.json'),JSON.stringify(report,null,2))
   console.log(JSON.stringify(report,null,2))

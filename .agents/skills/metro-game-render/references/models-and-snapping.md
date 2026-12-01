@@ -137,7 +137,8 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   canopies/headers/guideposts): Covered/uncovered 1–3 bay head-houses on 0.25 m plinths,
   wall-mounted 1–4 bay doorways (fixed font size with bay-width spacing), and 1×1 × 4 m
   virtual exits sharing `GuidepostModel`. `exitHeaderResolution` applies 4× logical
-  print scale for Chengdu, Chongqing, Wuhan, and Nanjing.
+  print scale for Chengdu, Chongqing, Wuhan, Nanjing, and `REFERENCE_CITY_STYLES`
+  (`tianjin`, `hangzhou`, `xian`, `zhengzhou` via `ReferenceCityWayfinding.ts`).
 * **Outdoor surfaces, trees & street roads**:
   * `OutdoorSurfaceModel`: 0.1 m raised vertex-coloured `sidewalk`/`lawn` geometries
     shared across `SurfaceBatches` and previews, masked over openings via

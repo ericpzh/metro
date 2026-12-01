@@ -251,6 +251,7 @@ namespace Metro.App.Views {
         static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
         static readonly int GltfBaseTextureStId = Shader.PropertyToID("baseColorTexture_ST");
         static readonly Vector4 IdentityTexSt = new Vector4(1f, 1f, 0f, 0f);
+        static readonly Dictionary<string, Texture2D> BakedCityMarks = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
         // Matches PieceBuilder's baked Type B accent (#83b3ce) for Guangzhou Line 2 (#00629b).
         const float CabAccentWhiteMix = 0.514f;
@@ -361,21 +362,28 @@ namespace Metro.App.Views {
                 }
             }
 
-            // 2. Shared 3-slot cab trainMark (guangzhou/shenzhen/shanghai/beijing/chengdu/wuhan; blank for chongqing/nanjing).
+            // 2. Shared 3-slot cab trainMark (blank for cities using separate decals).
             if (binding.CityMark.Count > 0) {
                 bool blank = normCity == "chongqing" || normCity == "nanjing";
                 Texture2D markTex = null;
                 if (blank) {
                     markTex = TrainMarkTextureCache.ClearTransparentTexture();
                 } else {
-                    string markCity = StationCityStyles.HasReferenceWayfinding(normCity) ? StationCityStyles.DefaultCity : normCity;
-                    string key = TrainMarkTextureCache.CityMarkKey(markCity);
-                    if (!TrainMarkTextureCache.TryGet(key, out markTex)) {
+                    string key = TrainMarkTextureCache.CityMarkKey(normCity);
+                    // These fixed emblems ship with the player so the first visible cab
+                    // can display them even before the WebView is available.
+                    if (StationCityStyles.HasReferenceWayfinding(normCity)) {
+                        if (!BakedCityMarks.TryGetValue(normCity, out markTex) || markTex == null) {
+                            markTex = Resources.Load<Texture2D>("CityTrainMarks/" + normCity);
+                            BakedCityMarks[normCity] = markTex;
+                        }
+                    }
+                    if (markTex == null && !TrainMarkTextureCache.TryGet(key, out markTex)) {
                         if (!TrainMarkTextureCache.RequestIfMissing(new TrainMarkRequestItem {
-                            Key = key, Kind = "city", City = markCity,
+                            Key = key, Kind = "city", City = normCity,
                         }) || !TrainMarkTextureCache.TryGet(key, out markTex)) {
                             // Keep baked Guangzhou texture on Guangzhou while request is pending; clear other cities to avoid wrong emblem flash.
-                            if (markCity != StationCityStyles.DefaultCity) markTex = TrainMarkTextureCache.ClearTransparentTexture();
+                            if (normCity != StationCityStyles.DefaultCity) markTex = TrainMarkTextureCache.ClearTransparentTexture();
                         }
                     }
                 }

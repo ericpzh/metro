@@ -98,7 +98,7 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
 `metro-unity.ps1 import-assets`) is verified by
 `node tools/unity-assets/test-import-transaction.mjs <scratch-project> <evidence-dir>`.
 
-## Finishes, posters & city line maps
+## Finishes, posters, city line maps & train marks
 
 - **Station finishes (`export-station-finishes.mjs`):** Renders `game/src/render/materials.ts` with
   seeded RNG (`0x9e3779b9`) into `unity/asset-recipes/finishes/` (stock finishes, neutral white-base
@@ -111,9 +111,16 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
   ```
 - **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` into PNGs
   capped at `512 px` plus `posters.json` under `unity/Assets/StationDesigner/Resources/Posters/`.
-- **City line maps (`export-linemaps.mjs`):** Decodes `game/src/assets/linemaps/*` into
-  opaque-backed PNGs capped at `1024 px` (`--edge`) plus `linemaps.json` (with source SHA-256) under
-  `unity/Assets/StationDesigner/Resources/LineMaps/`.
+- **City line maps (`export-linemaps.mjs`):** Decodes `game/src/assets/linemaps/*` (all 12 cities)
+  into opaque-backed PNGs capped at `1024 px` (`--edge`) plus `linemaps.json` (with source SHA-256)
+  under `unity/Assets/StationDesigner/Resources/LineMaps/`.
+- **Reference-city train marks (`export-city-train-marks.mjs`):** Renders `drawCityTrainAtlas`
+  for `REFERENCE_CITY_STYLES` (`tianjin`, `hangzhou`, `xian`, `zhengzhou`) vertically flipped for
+  glTFast UVs (`384×150` PNGs) under `unity/Assets/StationDesigner/Resources/CityTrainMarks/` for
+  immediate no-WebView loading in `TrainLiveryBinder`.
+- **Reference-city canopies & guideposts (`ImportCityWayfinding.cs`):** Imports per-bay
+  `city-exit-<city>-<1..4>.glb` and `city-guidepost-<city>.glb` exports into `Generated/{Models,Prefabs}/`
+  and bakes their rigid Mesh LOD sidecars via `StationMeshLodImporter.BakeRigidPrefab`.
 
 Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity so every image
 carries a 2D sRGB `TextureImporter` `.meta` (`unity/tests/asset-meta.test.mjs`).
