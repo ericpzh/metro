@@ -26,10 +26,22 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
 
 ## Rolling Stock (`TrainModel` & Helpers)
 
-* **Five stock classes**: `A`, `B`, `C`, `L` use `CarShellProfile` + `CabModel`
-  (`CabRake`, `CabSkin`, `CabFrontSurface`, `TrainShell`, `TrainWiper`) and class window
-  bays (`BTrainWindows`, `CTrainWindows`, `LTrainWindows`); `D` uses `StreamlinedCab` +
-  `DTrainShell`.
+* **Five stock classes (unified Unity model)**: All five stocks (`A`, `B`, `C`, `D`, `L`)
+  unconditionally build the Unity refit cab, driver cab, doorway, and passenger-cabin
+  geometry (legacy non-refit branches removed). `A`, `B`, `C`, `L` use `CarShellProfile` +
+  `CabModel` (`ACabFace`, `BCabFace`, `CCabFace`, `LCabFace`, `CabApertures`, `CabBumper`,
+  `CabRake`, `CabSkin`, `CabFrontSurface`, `DriverCab`, `TrainShell`, `TrainWiper`) and
+  class window bays (`BTrainWindows`, `CTrainWindows`, `LTrainWindows`); `D` uses
+  `StreamlinedCab` (`DTrainCabFace`, `DriverCab`) + `DTrainShell` + `DTrainInterior`.
+* **Shared refit kit & Type B accent**: Constant refit materials and artwork canvases
+  (route display, bay TV, driver console, door warnings) live in `trainCabinRefitFor(mats)`
+  (`TrainCabinRefit.ts`, `WeakMap<ModelMaterials, TrainCabinRefit>`) and dispose via
+  `onDisposeModelMaterials(mats, ...)` so `Object.entries(mats)` stays clean for Unity GLB
+  exporters and consists never duplicate canvas textures. Type B mints a per-consist
+  `userData.cabAccentMaterial` (`bCabAccent`) harmonised from line colour via
+  `deriveCabAccentColour` (exact sRGB `0.514` white-mix matching Unity
+  `TrainLiveryBinder.DeriveCabAccent`, e.g. `#00629b` → `#83b3ce`), updated in place by
+  `TrainSystem` on live recolouring and parked-consist reuse.
 * **Five-metre profile scale**: Consists scale uniformly by `trainScaleForStorey()`
   (`0.98`); door cadence comes from `doorCentres` / `doorRunOffsets` (`sim/stock.ts`),
   matching PSD openings and platform floor vinyls.
@@ -38,17 +50,24 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   (`BOGIE_AXLE_HALF_SPAN = 0.72`), centred 0.25 m inward of outer passenger doors
   (`carBogieCentres`). All wheel/suspension hardware stays below door sills so the cabin
   floor stays flat with no raised housings.
-* **Cabs & interiors** (`CabModel`, `TrainInterior`, `TrainRoofAc`, `TrainPantograph`,
-  `TrainGangway`):
+* **Cabs & interiors** (`CabModel`, `DriverCab`, `TrainInterior`, `TrainCabinRefit`,
+  `TrainDoorInterior`, `DTrainInterior`, `TrainRoofAc`, `TrainPantograph`, `TrainGangway`):
   * Both ends share one cab geometry (white headlights leading, red tail lamps
-    trailing). `A/B/C/L` cabs carry a 10° front rake fading to zero at the rear body
-    seam; passenger roofs/skirts derive from the cab rear cut in High and Low.
+    trailing) with glazed windscreen apertures cut through the shell and full `DriverCab`
+    interiors behind them. `A/B/L` carry a 10° front rake (`0.18`) and `C` carries a 16°
+    rake (`cabRakeForStock('C') = 0.29`), fading to zero at the rear body seam; `A/B` add
+    recessed coupler/grille bumpers (`CabBumper`).
   * `A/B/L` carry upright crew doors moved forward to clear opening passenger leaves by
-    > 10 cm; `A/B/L` share the small centred emblem with `C` (whose narrower evacuation
-    door clears it). All classes carry surface-fitted wipers below the glass.
+    > 10 cm; `A/B/L` share the small centred emblem with `C` (whose front evacuation door
+    seam clears it). Chengdu and Chongqing bumper logos sit at `z = 1.106` on `A/B` (white
+    bumper band) and `z = 0.99` on `C/L`. All classes carry surface-fitted wipers below
+    the glass.
   * `CABIN_CEILING_Z` is 2.99 m with lining 5 cm below it (`buildTrainCeiling`),
-    stopping at the cab seam. `openRoofUnderside` removes downward closure faces without
-    changing exterior crown or collector wells.
+    stopping at the cab seam, with overhead `cabin-route-display` headers, inter-door
+    `cabin-tv` monitors, brushed stainless benches (`refit.brushed`) with red grips
+    (`refit.accent`), open gangway sleeves, and `D` 2+2 satin transverse seating bays.
+    `openRoofUnderside` removes downward closure faces without changing exterior crown or
+    collector wells.
 * **Doors & city marks**: `trainDoorMotion` (`TRAIN_DOOR_PLUG_PHASE = 0.18`) drives
   reversible plug-out then slide travel, with independent left/right door banks
   (`setDoorsSides`). Shared nose marks live on a 3-slot UV atlas (`trainMarkAtlasUV`);

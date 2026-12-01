@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { CABIN_FLOOR_Z } from '../../../sim/stock.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { dSection } from './DTrainShell.ts'
@@ -10,18 +10,22 @@ import type { TrainCabinRefit } from './TrainCabinRefit.ts'
 /** The passage surround fits the D cross-section at coupled ends. */
 export function buildDCabinEnd(g: THREE.Group, mats: ModelMaterials, refit: TrainCabinRefit,
   end: number, outward: number): void {
-  const section = new THREE.Shape(Array.from({ length: 64 }, (_, i) => {
-    const edge = dSection(i / 64)
-    return new THREE.Vector2(.985 * edge.x, edge.y)
-  }))
-  section.closePath()
-  cutCabinGangway(section)
-  const surface = new THREE.ExtrudeGeometry(section, { depth: CABIN_END_DEPTH, bevelEnabled: false, curveSegments: 4 })
-  surface.rotateY(Math.PI / 2)
-  surface.rotateX(Math.PI / 2)
-  const bulkhead = new THREE.Mesh(surface, refit.lining)
+  const wall = (steps: number, curveSegments: number) => {
+    const section = new THREE.Shape(Array.from({ length: steps }, (_, i) => {
+      const edge = dSection(i / steps)
+      return new THREE.Vector2(.985 * edge.x, edge.y)
+    }))
+    section.closePath()
+    cutCabinGangway(section)
+    const surface = new THREE.ExtrudeGeometry(section, { depth: CABIN_END_DEPTH, bevelEnabled: false, curveSegments })
+    surface.rotateY(Math.PI / 2)
+    surface.rotateX(Math.PI / 2)
+    return surface
+  }
+  const bulkhead = new THREE.Mesh(wall(64, 4), refit.lining)
   bulkhead.name = 'car-end-bulkhead'
   bulkhead.position.x = end - (outward > 0 ? CABIN_END_DEPTH : 0)
+  setModelDetail(bulkhead, wall(16, 1))
   g.add(bulkhead)
   buildCabinGangwayFrame(g, mats, end, outward)
 }
@@ -53,7 +57,7 @@ function seatRail(g: THREE.Group, material: THREE.Material, name: string, points
   const curve = new THREE.CatmullRomCurve3(points)
   const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 6, false), material)
   mesh.name = name
-  setModelDetail(mesh, new THREE.TubeGeometry(curve, 4, radius, 3, false))
+  omitModelDetail(mesh)
   g.add(mesh)
 }
 
@@ -62,22 +66,24 @@ export function buildDTransverseBay(g: THREE.Group, mats: ModelMaterials, refit:
   const span = b - a
   const rows = span >= 2.85 ? 4 : span >= 2 ? 2 : 1
   const geometry = seatShell()
-  const lowGeometry = seatShell(true)
   for (let row = 0; row < rows; row++) {
     const facing = row < rows / 2 ? 1 : -1
     const inset = .39 + (facing > 0 ? row : rows - row - 1) * .63
     const centre = rows === 1 ? (a + b) / 2 : facing > 0 ? a + inset : b - inset
     const point = (x: number, y: number, z: number) => new THREE.Vector3(centre + x * facing, side * y, CABIN_FLOOR_Z + z)
     slab(g, mats.trainDark, centre, side * .913, CABIN_FLOOR_Z + .389, .414, 1.013, .075).name = 'd-seat-pair-base'
-    slab(g, mats.trainDark, centre, side * .69, CABIN_FLOOR_Z + .19, .12, .09, .38).name = 'd-seat-pedestal'
-    slab(g, refit.accent, centre, side * .642, CABIN_FLOOR_Z + .195, .038, .012, .368).name = 'd-seat-pedestal-trim'
+    const pedestal = slab(g, mats.trainDark, centre, side * .69, CABIN_FLOOR_Z + .19, .12, .09, .38)
+    pedestal.name = 'd-seat-pedestal'
+    omitModelDetail(pedestal)
+    const trim = slab(g, refit.accent, centre, side * .642, CABIN_FLOOR_Z + .195, .038, .012, .368)
+    trim.name = 'd-seat-pedestal-trim'
+    omitModelDetail(trim)
     for (const y of [.66, 1.17]) {
       const seat = new THREE.Mesh(geometry.clone(), refit.expressSeat ?? refit.brushed)
       seat.position.copy(point(0, y, 0))
       seat.rotation.z = facing > 0 ? 0 : Math.PI
       seat.name = 'd-transverse-seat'
-      // The moulded back and pan keep their concave outline at Low.
-      setModelDetail(seat, lowGeometry.clone())
+      boxModelDetail(seat)
       g.add(seat)
     }
     seatRail(g, refit.brushed, 'd-seatback-grab-handle', [point(-.29, .52, 1.045), point(-.303, .55, 1.135),
@@ -86,5 +92,4 @@ export function buildDTransverseBay(g: THREE.Group, mats: ModelMaterials, refit:
       point(.117, .424, .632), point(.222, .424, .474)], .018)
   }
   geometry.dispose()
-  lowGeometry.dispose()
 }

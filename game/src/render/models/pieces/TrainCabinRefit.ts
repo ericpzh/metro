@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { canvasTexture, slab } from '../PieceBuilder.ts'
+import { canvasTexture, onDisposeModelMaterials, slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
+import { omitModelDetail } from '../../modelDetail.ts'
 import { CABIN_FLOOR_Z, DOOR_HEAD_Z } from '../../../sim/stock.ts'
 import { CAR_GAP } from './TrainGangway.ts'
 import { createCabinDoorDecals } from './TrainDoorInterior.ts'
@@ -44,6 +45,7 @@ export function buildCabinGangwayFrame(g: THREE.Group, mats: ModelMaterials, she
   const depth = .022
   const frame = portalRing(mats.steel, shellEnd - outward * (CABIN_END_DEPTH + depth / 2), depth, .052)
   frame.name = 'cabin-gangway-frame'
+  omitModelDetail(frame)
   g.add(frame)
 }
 
@@ -56,17 +58,23 @@ export function buildCabinGangway(g: THREE.Group, mats: ModelMaterials, joint: n
   const span = CAR_GAP + 2 * CABIN_END_DEPTH
   const sleeve = portalRing(mats.trainDark, 0, span, .048, .018)
   sleeve.name = 'cabin-gangway-sleeve'
+  omitModelDetail(sleeve)
   interior.add(sleeve)
   for (const x of [-.09, -.03, .03, .09]) {
     const rib = portalRing(mats.rubber, x, .026, .035)
     rib.name = 'cabin-gangway-fold'
+    omitModelDetail(rib)
     interior.add(rib)
   }
   slab(interior, mats.steel, 0, 0, CABIN_FLOOR_Z - .015, CAR_GAP + .012, 2 * PORTAL_HALF_WIDTH + .034, .032).name = 'cabin-gangway-bridge-plate'
   for (const x of [-.102, -.068, -.034, 0, .034, .068, .102]) {
-    slab(interior, mats.darkSteel, x, 0, CABIN_FLOOR_Z + .001, .006, 2 * PORTAL_HALF_WIDTH - .045, .002).name = 'cabin-gangway-floor-groove'
+    const groove = slab(interior, mats.darkSteel, x, 0, CABIN_FLOOR_Z + .001, .006, 2 * PORTAL_HALF_WIDTH - .045, .002)
+    groove.name = 'cabin-gangway-floor-groove'
+    omitModelDetail(groove)
   }
-  slab(interior, light, 0, 0, PORTAL_HEAD - .018, .16, .38, .025).name = 'cabin-gangway-light'
+  const lamp = slab(interior, light, 0, 0, PORTAL_HEAD - .018, .16, .38, .025)
+  lamp.name = 'cabin-gangway-light'
+  omitModelDetail(lamp)
 }
 
 export interface TrainCabinRefit {
@@ -80,6 +88,26 @@ export interface TrainCabinRefit {
   driverDisplay: THREE.Material
   doorDecals: THREE.Material
   expressSeat?: THREE.Material
+}
+
+const sharedRefits = new WeakMap<ModelMaterials, TrainCabinRefit>()
+
+/** Shared constant cabin refit materials and artwork textures owned by one `ModelMaterials` kit. */
+export function trainCabinRefitFor(mats: ModelMaterials): TrainCabinRefit {
+  let refit = sharedRefits.get(mats)
+  if (!refit) {
+    refit = createTrainCabinRefit(true)
+    sharedRefits.set(mats, refit)
+    onDisposeModelMaterials(mats, () => {
+      sharedRefits.delete(mats)
+      for (const material of Object.values(refit!)) {
+        const map = (material as THREE.MeshStandardMaterial).map
+        if (map) map.dispose()
+        material.dispose()
+      }
+    })
+  }
+  return refit
 }
 
 export function createCabinLight(): THREE.Material {
@@ -205,8 +233,12 @@ function display(g: THREE.Group, mats: ModelMaterials, face: THREE.Material, nam
   panel.name = name
   panel.position.set(x, side * y, z)
   panel.rotation.set(tilt, 0, side === 1 ? 0 : Math.PI, 'ZYX')
-  slab(panel, mats.trainBody, 0, 0, -.016, width + .028, height + .022, .026).name = name + '-housing'
-  slab(panel, mats.trainDark, 0, 0, 0, width, height, .012).name = name + '-bezel'
+  const housing = slab(panel, mats.trainBody, 0, 0, -.016, width + .028, height + .022, .026)
+  housing.name = name + '-housing'
+  omitModelDetail(housing)
+  const bezel = slab(panel, mats.trainDark, 0, 0, 0, width, height, .012)
+  bezel.name = name + '-bezel'
+  omitModelDetail(bezel)
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(width - .023, height - .022), face)
   screen.name = name + '-screen'
   screen.position.z = .007

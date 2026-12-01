@@ -824,7 +824,21 @@ export function refreshSignFaceMaterial(mats: ModelMaterials): void {
   if (texture) texture.needsUpdate = true
 }
 
+const materialDisposers = new WeakMap<ModelMaterials, Array<() => void>>()
+
+/** Register a cleanup hook owned by a `ModelMaterials` kit (e.g. lazy shared train cabin materials). */
+export function onDisposeModelMaterials(m: ModelMaterials, dispose: () => void): void {
+  let list = materialDisposers.get(m)
+  if (!list) { list = []; materialDisposers.set(m, list) }
+  list.push(dispose)
+}
+
 export function disposeModelMaterials(m: ModelMaterials): void {
+  const extra = materialDisposers.get(m)
+  if (extra) {
+    materialDisposers.delete(m)
+    for (const fn of extra) fn()
+  }
   for (const value of Object.values(m)) {
     const list = Array.isArray(value) ? value : [value]
     for (const mat of list as THREE.Material[]) {

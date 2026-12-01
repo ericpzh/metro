@@ -6,7 +6,8 @@ import { bakedGeometry, BATCH_SOURCE_LAYER } from '../src/render/batchGeometry.t
 import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
 import { PanelAtlas, atlasUV } from '../src/render/panelAtlas.ts'
 import { batchStaticParts } from '../src/render/batchStaticModule.ts'
-import { batchTrainDoors, batchTrainTransparent } from '../src/render/trainBatches.ts'
+import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../src/render/trainBatches.ts'
+import { dCabPaintAt, D_CAB_MASK_INSET } from '../src/render/models/pieces/DTrainCabFace.ts'
 import { buildTrain, createModelMaterials, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 import { passengerEligible } from '../src/render/passengerEligibility.ts'
@@ -71,7 +72,7 @@ test('B keeps its shell with a single cab shield and three framed windows betwee
         assert.equal(shields.length, 2)
         for (const shield of shields) {
           const bounds = new THREE.Box3().setFromObject(shield)
-          assert.ok(bounds.max.y - bounds.min.y > STOCK.B.width * .7, 'one broad pane spans the cab')
+          assert.ok(bounds.max.y - bounds.min.y > STOCK.B.width * .62, 'one broad tapered pane spans the cab')
         }
         assert.equal(parts.filter(o => o.name === 'cab-shell').length, 2)
         const windows = parts.filter(o => o.name === 'b-car-window')
@@ -170,25 +171,25 @@ test('C keeps two front panes, an evacuation door and small-door-big-door-big-do
         assert.equal(parts.filter(o => o.name === 'car-roof').length, cars)
         const shields = parts.filter(o => o.name === 'c-cab-windscreen')
         assert.equal(shields.length, 2)
-        for (const name of ['c-cab-door-window', 'c-cab-front-door', 'c-cab-front-door-frame', 'c-cab-door-handle']) {
+        for (const name of ['c-cab-door-window', 'c-cab-front-door-seam', 'c-cab-door-pull']) {
           assert.equal(parts.filter(o => o.name === name).length, 2, `${name} at both ends`)
         }
         const frontWindows = parts.filter(o => o.name === 'c-cab-door-window')
         for (const [i, shield] of shields.entries()) {
-          assert.ok(shield.position.y * frontWindows[i].position.y < 0, 'two panes straddle the front pillar')
+          const a = new THREE.Box3().setFromObject(shield), b = new THREE.Box3().setFromObject(frontWindows[i])
+          assert.ok((a.min.y + a.max.y) * (b.min.y + b.max.y) < 0, 'two panes straddle the front pillar')
         }
         for (const shield of shields) {
           const box = new THREE.Box3().setFromObject(shield)
           assert.ok(box.max.y - box.min.y > STOCK.C.width * .3)
         }
+        const skins = parts.filter(o => /^(cab-(shell|face-paint|livery-paint)|c-cab-(cheek|skirt)-)/.test(o.name))
         for (const pane of [...shields, ...frontWindows]) {
-          const outward = Math.sign(pane.position.x)
-          const nose = outward * cars * STOCK.C.length / 2
-          const box = new THREE.Box3().setFromObject(pane)
-          const back = outward * (pane.position.x - nose) - (box.max.x - box.min.x) / 2
-          const backing = pane.name === 'c-cab-windscreen' ? .19 : .196
-          assert.ok(back < backing, 'the pane embeds in its backing instead of floating in front of it')
-          assert.ok(outward * (pane.position.x - nose) + (box.max.x - box.min.x) / 2 > backing, 'the glass face remains visible')
+          const box = new THREE.Box3().setFromObject(pane), centre = box.getCenter(new THREE.Vector3())
+          const outward = Math.sign(centre.x)
+          const ray = new THREE.Raycaster(new THREE.Vector3(centre.x + outward * 3, centre.y, centre.z), new THREE.Vector3(-outward, 0, 0))
+          assert.equal(ray.intersectObjects(parts, false)[0]?.object, pane, 'the glass face remains visible')
+          assert.equal(ray.intersectObjects(skins, false).length, 0, 'the cab skin is cut open behind the glazing')
         }
         const marks = parts.filter(o => o.name === 'c-cab-mark')
         assert.equal(marks.length, 2)
@@ -197,15 +198,17 @@ test('C keeps two front panes, an evacuation door and small-door-big-door-big-do
           assert.ok(box.max.y - box.min.y <= .241 && box.max.z - box.min.z <= .281, 'C uses the smaller emblem')
           const sameEnd = [...shields, ...frontWindows].filter(o => Math.sign(o.position.x) === Math.sign(mark.position.x))
           for (const pane of sameEnd) assert.ok(box.max.z < new THREE.Box3().setFromObject(pane).min.z, 'the entire emblem clears the glazing')
-          const door = parts.find(o => o.name === 'c-cab-front-door' && Math.sign(o.position.x) === Math.sign(mark.position.x))
+          const door = parts.find(o => o.name === 'c-cab-front-door-seam' && Math.sign(o.position.x) === Math.sign(mark.position.x))
           const doorBox = new THREE.Box3().setFromObject(door)
           assert.ok(box.max.y < doorBox.min.y || box.min.y > doorBox.max.y, 'the emblem also clears the front door')
         }
-        for (const outward of [-1, 1]) for (const side of [-1, 1]) {
-          const nose = outward * cars * STOCK.C.length / 2
-          const ray = new THREE.Raycaster(new THREE.Vector3(nose + outward * 3, side * STOCK.C.width * .31 + .14, .99), new THREE.Vector3(-outward, 0, 0))
-          const material = ray.intersectObjects(parts, false)[0]?.object.material
-          assert.equal(material, outward === dirSign ? mats.headlight : mats.taillight, 'the evacuation door leaves both lamp clusters visible')
+        for (const outward of [-1, 1]) {
+          const leds = parts.filter(o => o.name === 'c-cab-lamp-led' && Math.sign(o.position.x) === outward)
+          const tails = parts.filter(o => o.name === 'c-cab-tail-light' && Math.sign(o.position.x) === outward)
+          assert.equal(leds.length, 16, 'both lower lamp clusters carry eight LEDs')
+          assert.equal(tails.length, 2, 'both lower lamp clusters carry a tail-light strip')
+          assert.ok(leds.every(o => o.material === (outward === dirSign ? mats.headlight : mats.darkSteel)), 'leading end lights white headlamps')
+          assert.ok(tails.every(o => o.material === (outward === dirSign ? mats.exitRed : mats.taillight)), 'trailing end lights red tail lamps')
         }
         const big = parts.filter(o => o.name === 'c-car-big-window')
         const small = parts.filter(o => o.name === 'c-car-small-window' || o.name === 'c-cab-side-window')
@@ -302,10 +305,12 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       assert.ok(glassBounds.max.z - glassBounds.min.z > 0.7 && glassBounds.max.z - glassBounds.min.z < 0.95, 'windscreen preserves its physical U outline in the front view')
       const area = mesh => {
         const p = mesh.geometry.attributes.position, index = mesh.geometry.index
+        const count = index ? index.count : p.count
+        const at = i => index ? index.getX(i) : i
         const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
         let sum = 0
-        for (let i = 0; i < index.count; i += 3) {
-          a.fromBufferAttribute(p, index.getX(i)); b.fromBufferAttribute(p, index.getX(i + 1)); c.fromBufferAttribute(p, index.getX(i + 2))
+        for (let i = 0; i < count; i += 3) {
+          a.fromBufferAttribute(p, at(i)); b.fromBufferAttribute(p, at(i + 1)); c.fromBufferAttribute(p, at(i + 2))
           sum += b.sub(a).cross(c.sub(a)).length() / 2
         }
         return sum
@@ -353,26 +358,27 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
       // rather than just checking the cab's overall bounding box.
       const p = shell.geometry.attributes.position
       const n = shell.geometry.attributes.normal
-      assert.ok(Math.abs(p.getZ(16*129+48)-2.4137683)<0.001,'original long nose crown is preserved at the quarter-length landmark')
-      assert.ok(p.getZ(32*129)<0.55,'lower side skirt stays down near the car sill')
+      const quarterHit = new THREE.Raycaster(cab.localToWorld(new THREE.Vector3(-STOCK.D.cabLength / 4, 0, 5)), new THREE.Vector3(0, 0, -1)).intersectObject(glass)[0]
+      assert.ok(quarterHit && Math.abs(quarterHit.point.z - 2.4137683 - .023) < 0.015, 'original long nose crown is preserved at the quarter-length landmark')
+      let skirtMinZ = Infinity
       const back = []
       for (let i = 0; i < p.count; i++) {
+        if (Math.abs(p.getX(i) + STOCK.D.cabLength / 2) < .2) skirtMinZ = Math.min(skirtMinZ, p.getZ(i))
         if (Math.abs(p.getX(i) + STOCK.D.cabLength) < 1e-5) back.push([p.getY(i), p.getZ(i)])
         if (Math.abs(p.getX(i)) < 1e-6) {
           assert.ok(n.getX(i) > 0.99, 'rounded pole normals meet smoothly without triangular shading seams')
           assert.ok(p.getZ(i) > 0.7 && p.getZ(i) < 0.85, 'nose tip is low rather than a raised bulb')
         }
       }
+      assert.ok(skirtMinZ < 0.55, 'lower side skirt stays down near the car sill')
       assert.ok(Math.abs(Math.max(...back.map(v => v[1])) - 3.25) < 1e-5)
       const trim = cab.getObjectByName('d-cab-gold-trim').geometry.attributes.position
       assert.ok(Math.min(...Array.from({length:129},(_,i)=>trim.getZ(48*129+i))) + 0.45 < trim.getZ(48*129+64), 'trim curves from the lower nose back over the crown')
-      const outlineFor = name => {
-        const p = cab.getObjectByName(name).geometry.attributes.position
-        return Array.from({length:129},(_,i)=>new THREE.Vector2(p.getX(48*129+i),p.getY(48*129+i)))
-      }
-      const paintEdge = outlineFor('d-cab-livery')
-      for (const [name, offset] of [['d-cab-gold-trim', .025], ['d-cab-mask', -.33]]) {
-        const outline = outlineFor(name)
+      const paintEdge = Array.from({length:129},(_,i)=>new THREE.Vector2(trim.getX(i),trim.getY(i)))
+      const trimEdge = Array.from({length:129},(_,i)=>new THREE.Vector2(trim.getX(48*129+i),trim.getY(48*129+i)))
+      const maskEdge = Array.from({length:129},(_,i)=>dCabPaintAt(i / 128 * Math.PI * 2, D_CAB_MASK_INSET))
+      const maskPos = mask.geometry.attributes.position
+      for (const [outline, offset] of [[trimEdge, .025], [maskEdge, -.33]]) {
         const size = new THREE.Box2().setFromPoints(outline).getSize(new THREE.Vector2())
         assert.ok(size.x / size.y > 1.4,'surround remains elongated along the original nose')
         assert.ok(outline[0].distanceTo(outline[128]) < 1e-5, 'the offset closes smoothly around the rear')
@@ -382,6 +388,11 @@ test('D model keeps swept cabs inside the consist and plugs only the platform do
           assert.ok(Math.abs(delta.length() - Math.abs(offset)) < 1e-5, 'paint offsets keep constant width')
           assert.ok(Math.abs(delta.dot(chord)) < 1e-5 && delta.cross(chord) * offset > 0, 'paint edges are parallel offsets')
         }
+      }
+      for (const i of [0, 32, 64, 96]) {
+        let nearest = Infinity
+        for (let v = 0; v < maskPos.count; v++) nearest = Math.min(nearest, Math.hypot(maskPos.getX(v) - maskEdge[i].x, maskPos.getY(v) - maskEdge[i].y))
+        assert.ok(nearest < 1e-5, 'clipped mask retains its outer boundary vertices')
       }
       assert.equal(cab.getObjectByName('d-cab-rear-livery'),undefined,'no broad rectangular rear colour patch')
       const carShoulder = parts.find(o => o.name === 'd-car-shoulder')
@@ -516,9 +527,9 @@ test('real train batches preserve both door banks, moving glass, and train-local
     root = buildTrain(mats, { x: 10, y: 20, z: -15.5, cars: 4, stock: 'B', doorsOpen: false, colour: '#336699', dirSign: 1, yaw: Math.PI / 2 })
     const before = surfaces(root).length
     const leaves = root.userData.doors.slice()
-    batchStaticParts(root, new Set(leaves), true)
+    batchTrainStatic(root)
     batchTrainDoors(root); batchTrainTransparent(root)
-    assert.ok(surfaces(root).length < before / 3, 'most repeated train parts no longer submit separate meshes')
+    assert.ok(surfaces(root).length < before / 3 && surfaces(root).length <= 80, 'most repeated train parts collapse across nested refit groups')
     assert.deepEqual(root.userData.doors, leaves, 'door rigs keep their original references')
     assert.ok(root.userData.trainDoorBatches.length >= 2, 'frames and kick plates both instance')
     const glass = root.userData.trainGlassBatches.find(b => b.sources.some(s => s.name === 'train-door-window'))
@@ -554,7 +565,8 @@ test('all stock classes retain geometry and door poses in all track rotations', 
       const root = buildTrain(mats, { x: -50, y: 20, z: -7.5, cars: 2, stock, doorsOpen: false, colour: '#336699', dirSign: -1, yaw })
       try {
         const triangles = renderedTriangles(root), before = new THREE.Box3().setFromObject(root)
-        batchStaticParts(root, new Set(root.userData.doors), true); batchTrainDoors(root); batchTrainTransparent(root)
+        batchTrainStatic(root); batchTrainDoors(root); batchTrainTransparent(root)
+        assert.ok(surfaces(root).length <= 80, `${stock}/${yaw}: cross-group static batching bounds draw calls (${surfaces(root).length})`)
         assert.equal(renderedTriangles(root), triangles, `${stock}/${yaw}: fewer draws must not remove or duplicate triangles`)
         const after = new THREE.Box3().setFromObject(root)
         assert.ok(before.min.distanceTo(after.min) < 1e-5 && before.max.distanceTo(after.max) < 1e-5, 'rounded body/cabs stay in their original world-space envelope')

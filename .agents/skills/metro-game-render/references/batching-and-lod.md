@@ -52,9 +52,14 @@ trains, crowds, and previews:
     validated by `npm run check:equipment-lod`.
 * **Train LODs & batching** (`batchStaticModule.ts`, `trainBatches.ts`,
   `trainDetail.ts`, `trainPreparation.ts`):
-  * `batchStaticParts(group, doors, reflections)` merges opaque siblings per material,
-    baking reflections with corrected winding (`bakedGeometry`) and merging authored Low
-    variants alongside High.
+  * `batchTrainStatic(group)` merges opaque siblings inside each moving door leaf before
+    instancing and collapses opaque static meshes across nested refit sub-groups
+    (`cabin-route-display`, `cabin-tv`, `cabin-gangway-interior`, `driver-cab-interior`,
+    `a/b-cab-bumper`, `streamlined-cab`, `train-pantograph`) into consist-root batches
+    (stripping unused `uv` on untextured materials, preserving empty named group anchors,
+    baking reflected winding via `bakedGeometry`, and merging authored Low variants while
+    safely filtering 0-vertex `omitModelDetail` omissions). This bounds full refit consists
+    to ~44–76 draws (down from 300–900 unbatched).
   * `batchTrainDoors` instances identical opaque door parts into `InstancedMesh`
     (`trainDoorDetail` holds `{ near, far }`); `batchTrainTransparent` and
     `batchPlatformDoors` pack transparent panes/straps/PSD leaves into depth-sorted
@@ -62,7 +67,9 @@ trains, crowds, and previews:
     `syncTrainDoorBatches` updates only when door poses change.
   * `trainDetails` prepares reference-only High/Low swaps; untagged loose parts use
     `coarseGeometry` only when `boundingSphere.radius ≤ TRAIN_DETAIL_MAX_RADIUS`
-    (`8 m`). Door/glass swaps restore exact sources before disposal.
+    (`8 m`). All 80 formations (`A`–`L` × 1–8 cars × third-rail/catenary) stay within
+    `≤ 10%` Low triangles (`game/test/train-lod.test.mjs`). Door/glass swaps restore exact
+    sources before disposal.
   * `trainPreparationFleet` prebuilds up to `TRAIN_PARKED_LIMIT = 8` dormant consists
     (allocating a 2nd spare per appearance where room permits) via `requestIdleCallback`
     after opening paint. In dense Low mode with `KHR_parallel_shader_compile`,

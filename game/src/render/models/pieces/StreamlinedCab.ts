@@ -9,6 +9,7 @@ import { cutCabApertures } from './CabApertures.ts'
 import { CabFrontSurface } from './CabFrontSurface.ts'
 import { buildDriverCab } from './DriverCab.ts'
 import { buildDTrainCabFace, dCabPaintAt, D_CAB_MASK_INSET, D_CAB_TRIM_WIDTH } from './DTrainCabFace.ts'
+import { trainCabinRefitFor } from './TrainCabinRefit.ts'
 import type { TrainCabinRefit } from './TrainCabinRefit.ts'
 
 const NOSE_Z = 0.78
@@ -56,7 +57,7 @@ function cabSurface(q: number, distance: number, length: number, lift = 0): THRE
 }
 
 export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, stock: Stock, nose: number, outward: number, head: boolean,
-  livery: THREE.Material, chongqing?: THREE.Material, refit?: TrainCabinRefit): void {
+  livery: THREE.Material, chongqing?: THREE.Material, refit: TrainCabinRefit = trainCabinRefitFor(mats)): void {
   const cab = new THREE.Group()
   cab.name = 'streamlined-cab'
   cab.position.x = nose
@@ -82,7 +83,7 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
   // Concentrate Low samples at the tip where the gold band crosses the tight bend.
   const lowShellPoint = (u: number, v: number) => shellPoint(u ** 1.45, v)
   shell.name = 'd-cab-shell'; cab.add(shell)
-  const lowShell = smoothShell(dSurface(lowShellPoint, 24, 64, true))
+  const lowShell = smoothShell(dSurface(lowShellPoint, 16, 40, true))
   setModelDetail(shell, lowShell)
   // Fit each set of details to the same triangles as its shell. The plan
   // projection rotates the crown toward the existing +x fitting ray.
@@ -122,18 +123,18 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
   }
   // The line colour wraps the side panes and lamps and reaches down the nose.
   // Adjacent rings share boundaries, keeping the paint against the skin.
-  const face = (name: string, material: THREE.Material, contour: (u: number, angle: number) => THREE.Vector2, lowRows: number) => {
+  const face = (name: string, material: THREE.Material, contour: (u: number, angle: number) => THREE.Vector2, lowRows: number, lowColumns = 60) => {
     const point = (u: number, v: number, low: boolean) => {
       const { x, y } = contour(u, v * Math.PI * 2)
       return planPoint(x, y, cabPaintLift(low), low)
     }
     const part = mesh(name, dSurface((u, v) => point(u, v, false), 48, 128, true), material)
-    setModelDetail(part, dSurface((u, v) => point(u, v, true), lowRows, 60, true))
+    setModelDetail(part, dSurface((u, v) => point(u, v, true), lowRows, lowColumns, true))
   }
-  face('d-cab-gold-trim', mats.trainTrim, (u, angle) => dCabPaintAt(angle, -D_CAB_TRIM_WIDTH * u), 2)
-  face('d-cab-livery', livery, (u, angle) => dCabPaintAt(angle, D_CAB_MASK_INSET * (1 - u)), 8)
+  face('d-cab-gold-trim', mats.trainTrim, (u, angle) => dCabPaintAt(angle, -D_CAB_TRIM_WIDTH * u), 2, 60)
+  face('d-cab-livery', livery, (u, angle) => dCabPaintAt(angle, D_CAB_MASK_INSET * (1 - u)), 6, 60)
   const paintCentre = dCabPaintAt(0, 0).add(dCabPaintAt(Math.PI, 0)).multiplyScalar(.5)
-  face('d-cab-mask', mats.trainDark, (u, angle) => dCabPaintAt(angle, D_CAB_MASK_INSET).lerp(paintCentre, 1 - u), 10)
+  face('d-cab-mask', mats.trainDark, (u, angle) => dCabPaintAt(angle, D_CAB_MASK_INSET).lerp(paintCentre, 1 - u), 6, 60)
   // Continue the passenger-window band as solid paint over the cab side,
   // and sweep the low car stripes down toward the skirt.
   const sidePoint = (distance: number, z: number, side: number, paintLift = 0.008) => {
@@ -170,35 +171,32 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
     stripe('d-cab-side-livery-sweep', livery, 1.05, 1.16)
     stripe('d-cab-side-gold-sweep', mats.trainTrim, 1.01, 1.045)
     // Nanjing's emblem sits on the black taper ahead of the single doorway.
-    const sideMark=surface('d-nanjing-side-mark',mats.nanjingTrainMark,(u,v)=>
-      sidePoint(4.15+(u-.5)*.38,2.08+(v-.5)*.43,side,.016),2,2,side>0,1,1)
-    for(const [geometry,rows,columns] of [[sideMark.geometry,2,2],[sideMark.userData.lowDetailGeometry,1,1]] as const){
-      const uv=geometry.getAttribute('uv')
-      for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++)uv.setXY(i*(columns+1)+j,i/rows,j/columns)
+    const sideMark = surface('d-nanjing-side-mark', mats.nanjingTrainMark, (u, v) =>
+      sidePoint(4.15 + (u - .5) * .38, 2.08 + (v - .5) * .43, side, .016), 2, 2, side > 0, 1, 1)
+    for (const [geometry, rows, columns] of [[sideMark.geometry, 2, 2], [sideMark.userData.lowDetailGeometry, 1, 1]] as const) {
+      const uv = geometry.getAttribute('uv')
+      for (let i = 0; i <= rows; i++) for (let j = 0; j <= columns; j++) uv.setXY(i * (columns + 1) + j, i / rows, j / columns)
     }
-
   }
-  const glass = new THREE.MeshStandardMaterial({color:0x527c91, roughness:0.13, metalness:0.08})
-  ;(root.userData.ownedMats as THREE.Material[]).push(glass)
   const windshield = (u: number, v: number, extra: number): THREE.Vector2 => {
     const across = v * 2 - 1
     const halfWidth = 0.414 + 0.232 * Math.sin(u * Math.PI / 2) - 0.045 * THREE.MathUtils.smoothstep(u, 0.85, 1)
     return new THREE.Vector2(across * (halfWidth + extra),
       2.075 - extra + (.755 + 2 * extra) * u + .165 * across ** 4 * (1 - u) ** 3 - .060 * across ** 8 * u ** 4)
   }
-  const shield = (name: string, material: THREE.Material, extra: number, lift: number) => {
+  const shield = (name: string, material: THREE.Material, extra: number, lift: number, lowRows = 16, lowCols = 18) => {
     const point = (u: number, v: number, low: boolean) => {
       const target = windshield(u, v, extra)
       return frontPoint(target.x, target.y, lift, low)
     }
     const part = mesh(name, dSurface((u, v) => point(u, v, false), 32, 36), material)
-    setModelDetail(part, dSurface((u, v) => point(u, v, true), 16, 18))
+    setModelDetail(part, dSurface((u, v) => point(u, v, true), lowRows, lowCols))
   }
-  shield('d-windscreen-seal', mats.rubber, 0.032, 0.014)
-  shield('d-cab-windscreen', refit ? mats.glass : glass, 0, 0.023)
+  shield('d-windscreen-seal', mats.rubber, 0.032, 0.014, 6, 10)
+  shield('d-cab-windscreen', mats.glass, 0, 0.023)
   buildTrainWiper(cab, mats, (y, z, lift) => frontPoint(y, z, 0.051 + lift),
     0.08, 1.948, 0.37, 2.375, 0.43, 2.712)
-  const quarterWindows = buildDTrainCabFace(cab, mats, planPoint, frontPoint, head, refit ? mats.glass : glass)
+  const quarterWindows = buildDTrainCabFace(cab, mats, planPoint, frontPoint, head, mats.glass)
   trainMarkAtlasUV(surface('d-metro-mark', mats.trainMark, (u, v) =>
     frontPoint((v - .5) * .20, 1.756 + u * .142, .020), 8, 12, false, 4, 6))
   const lamps = new THREE.Box3()
@@ -209,29 +207,33 @@ export function buildStreamlinedCab(root: THREE.Group, mats: ModelMaterials, sto
   trainMarkAtlasUV(surface('d-beijing-cab-mark', mats.trainMark, (u, v) =>
     frontPoint((v - .5) * .30, centreZ + (u - .5) * .195, .020), 4, 8, false, 2, 4), true)
   // Follow the middle of the livery ring, with a margin from both paint edges.
-  trainMarkAtlasUV(surface('d-chengdu-cab-mark', mats.trainMark, (u,v)=>{
+  trainMarkAtlasUV(surface('d-chengdu-cab-mark', mats.trainMark, (u, v) => {
     const { x, y } = dCabPaintAt((v - .5) * .32, D_CAB_MASK_INSET * (.25 + .5 * u))
     return planPoint(x, y, .018)
-  },4,8,false,2,4),'chengdu')
-  if(chongqing)surface('d-chongqing-cab-mark',chongqing,(u,v)=>{
+  }, 4, 8, false, 2, 4), 'chengdu')
+  if (chongqing) surface('d-chongqing-cab-mark', chongqing, (u, v) => {
     const { x, y } = dCabPaintAt((v - .5) * .62, D_CAB_MASK_INSET * (.32 + .36 * u))
     return planPoint(x, y, .020)
-  },4,12,false,2,4)
-  if (refit) {
-    const perimeter: THREE.Vector2[] = []
-    for (let i = 0; i < 12; i++) perimeter.push(windshield(0, i / 12, -.019))
-    for (let i = 0; i < 12; i++) perimeter.push(windshield(i / 12, 1, -.019))
-    for (let i = 0; i < 12; i++) perimeter.push(windshield(1, 1 - i / 12, -.019))
-    for (let i = 0; i < 12; i++) perimeter.push(windshield(1 - i / 12, 0, -.019))
-    for (const part of cab.children as THREE.Mesh[]) {
-      if (['d-cab-shell', 'd-cab-mask', 'd-windscreen-seal'].includes(part.name)) cutCabApertures(part, [perimeter])
-      if (['d-cab-shell', 'd-cab-livery', 'd-cab-quarter-window-seal'].includes(part.name))
-        cutCabApertures(part, quarterWindows, 1, 1.55, 'plan')
+  }, 4, 12, false, 2, 4)
+  const perimeter: THREE.Vector2[] = []
+  for (let i = 0; i < 12; i++) perimeter.push(windshield(0, i / 12, -.019))
+  for (let i = 0; i < 12; i++) perimeter.push(windshield(i / 12, 1, -.019))
+  for (let i = 0; i < 12; i++) perimeter.push(windshield(1, 1 - i / 12, -.019))
+  for (let i = 0; i < 12; i++) perimeter.push(windshield(1 - i / 12, 0, -.019))
+  const lowQuarterWindows: THREE.Vector2[][] = []
+  const perSide = quarterWindows.length / 2
+  for (let side = 0; side < 2; side++) {
+    for (let i = 0; i < perSide; i += 4) {
+      const first = quarterWindows[side * perSide + i]
+      const last = quarterWindows[side * perSide + Math.min(perSide - 1, i + 3)]
+      lowQuarterWindows.push([first[0], last[1], last[2], first[3]])
     }
-    buildDriverCab(cab, mats, refit, stock, 0, 1, dSurface(shellPoint, 24, 64, true), dSurface(lowShellPoint, 24, 64, true), [perimeter],
-      undefined, { contours: quarterWindows, above: 1.55 })
-  } else surface('d-cab-bulkhead', mats.trainInterior, (u, v) => {
-    const edge = dCabPoint(dSection(v), length - 0.05, length)
-    return new THREE.Vector3(-length + 0.05, 0, 1.85).lerp(edge, u)
-  }, 1, 128, true, 1, 16)
+  }
+  for (const part of cab.children as THREE.Mesh[]) {
+    if (['d-cab-shell', 'd-cab-mask', 'd-windscreen-seal'].includes(part.name)) cutCabApertures(part, [perimeter])
+    if (['d-cab-shell', 'd-cab-livery', 'd-cab-quarter-window-seal'].includes(part.name))
+      cutCabApertures(part, quarterWindows, 1, 1.55, 'plan', lowQuarterWindows)
+  }
+  buildDriverCab(cab, mats, refit, stock, 0, 1, dSurface(shellPoint, 24, 64, true), dSurface(lowShellPoint, 10, 24, true), [perimeter],
+    undefined, { contours: quarterWindows, lowContours: lowQuarterWindows, above: 1.55 })
 }

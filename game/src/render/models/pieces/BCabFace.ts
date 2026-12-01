@@ -65,11 +65,11 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     seatCabFront(part, shell, nose, outward, reference, lift, 1)
     g.add(part)
   }
-  const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number): void => {
-    fit(name, material, new THREE.ShapeGeometry(shape, 8), new THREE.ShapeGeometry(shape, 4), lift)
+  const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number, lowSegments = 2): void => {
+    fit(name, material, new THREE.ShapeGeometry(shape, 8), new THREE.ShapeGeometry(shape, lowSegments), lift)
   }
   const lens = (name: string, material: THREE.Material, radius: number, y: number, z: number, lift: number): void => {
-    fit(name, material, new THREE.CircleGeometry(radius, 24), new THREE.CircleGeometry(radius, 12), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, 24), new THREE.CircleGeometry(radius, 8), lift, y, z)
   }
   const markerBar = (y: number, barWidth: number, material: THREE.Material): void => {
     const half = barWidth / 2, radius = .014
@@ -102,7 +102,7 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     housing.quadraticCurveTo(side * (end + .015), 1.473, side * (end - .026), 1.455)
     housing.quadraticCurveTo(side * (end - .245), 1.358, side * (start + .086), 1.261)
     housing.quadraticCurveTo(side * (start + .014), 1.246, side * start, 1.274)
-    panel('lower-lamp-housing', mats.darkSteel, housing, .014)
+    panel('lower-lamp-housing', mats.darkSteel, housing, .014, 4)
 
     const band = cabLampBand(housing, side)
     for (const y of [width * .314, width * .380]) {
@@ -112,8 +112,8 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     }
 
     const tailLight = head ? mats.rubber : mats.taillight
-    panel('lower-tail-light', tailLight, band.endLens(.269, 'inner'), .026)
-    panel('lower-tail-light', tailLight, band.endLens(.827, 'outer'), .026)
+    panel('lower-tail-light', tailLight, band.endLens(.269, 'inner'), .026, 4)
+    panel('lower-tail-light', tailLight, band.endLens(.827, 'outer'), .026, 4)
   }
 
   buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + outward * (.24 + lift), y, z),

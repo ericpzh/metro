@@ -24,8 +24,7 @@ import { msg } from '../sim/i18n.ts'
 import * as THREE from 'three'
 import { createModelMaterials, disposeModelMaterials, disposeObject, type ModelMaterials } from '../render/models.ts'
 import { buildTrain, setDoors } from '../render/models/pieces/TrainModel.ts'
-import { batchStaticParts } from '../render/batchStaticModule.ts'
-import { batchTrainDoors, batchTrainTransparent } from '../render/trainBatches.ts'
+import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../render/trainBatches.ts'
 import { trainDetails } from '../render/trainDetail.ts'
 import { TrackModel } from '../render/models/pieces/TrackModel.ts'
 import type { ModuleContext } from '../render/models/PieceBuilder.ts'
@@ -654,7 +653,7 @@ export async function captureTrains(
       // Explicit review frames exercise production static/door/glass batching.
       // Existing art frames keep their full-detail capture path unchanged.
       const details = frame.detail && !show.scene.track ? (() => {
-        batchStaticParts(group,new Set(group.userData.doors),true)
+        batchTrainStatic(group)
         batchTrainDoors(group);batchTrainTransparent(group)
         return trainDetails(group)
       })() : []

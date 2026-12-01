@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { cabPaneOutline } from './CabApertures.ts'
 import { CabFrontSurface } from './CabFrontSurface.ts'
 import { rakeCabFittings } from './CabRake.ts'
@@ -100,10 +100,11 @@ export function buildCabBumper(parent: THREE.Group, mats: ModelMaterials, stock:
     return geometry
   }
   const addDetail = (name: string, material: THREE.Material,
-    geometry: (surface: CabFrontSurface, steps: number) => THREE.BufferGeometry) => {
+    geometry: (surface: CabFrontSurface, steps: number) => THREE.BufferGeometry, omitLow = false) => {
     const mesh = new THREE.Mesh(geometry(high, 6), material)
     mesh.name = `${prefix}-${name}`
-    setModelDetail(mesh, geometry(low, 3))
+    if (omitLow) omitModelDetail(mesh)
+    else setModelDetail(mesh, geometry(low, 1))
     group.add(mesh)
   }
 
@@ -147,6 +148,6 @@ export function buildCabBumper(parent: THREE.Group, mats: ModelMaterials, stock:
     })
     return ribbon(onShell(profile, surface, .008),
       onShell(profile.map(p => new THREE.Vector2(p.x, p.y + .013)), surface, .008), false)
-  })
+  }, true)
   rakeCabFittings(group.children as THREE.Mesh[], 0, 1)
 }

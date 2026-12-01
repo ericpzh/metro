@@ -18,15 +18,26 @@ export function cabPaneOutline(width: number, height: number, y: number, z: numb
   return outline
 }
 
+function simplifyConvexContour(points: THREE.Vector2[], maxVertices = 8): THREE.Vector2[] {
+  if (points.length <= maxVertices) return points
+  const simplified: THREE.Vector2[] = []
+  for (let i = 0; i < maxVertices; i++) {
+    simplified.push(points[Math.floor(i * points.length / maxVertices)])
+  }
+  return simplified
+}
+
 /** Remove convex openings in the front or crown. A recess can stop at an interior plane. */
 export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], outward = 1, depthLimit?: number,
-  projection: 'front' | 'plan' = 'front'): void {
+  projection: 'front' | 'plan' = 'front', lowApertures?: THREE.Vector2[][]): void {
   mesh.updateMatrix()
-  const contours = apertures.map(points => ({
+  const makeContours = (list: THREE.Vector2[][]) => list.map(points => ({
     points: THREE.ShapeUtils.isClockWise(points) ? [...points].reverse() : points,
     bounds: new THREE.Box2().setFromPoints(points),
   }))
-  const cutGeometry = (source: THREE.BufferGeometry) => {
+  const highContours = makeContours(apertures)
+  const lowContours = makeContours(lowApertures ?? apertures.map(points => simplifyConvexContour(points, 8)))
+  const cutGeometry = (source: THREE.BufferGeometry, contours: ReturnType<typeof makeContours>) => {
     const positions = source.getAttribute('position'), normals = source.getAttribute('normal')
     const index = source.index, count = index?.count ?? positions.count
     const result: number[] = [], resultNormals: number[] = []
@@ -85,7 +96,7 @@ export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], 
     return geometry
   }
   const source = mesh.geometry, low = modelDetailGeometry(mesh)
-  mesh.geometry = cutGeometry(source)
-  if (low) setModelDetail(mesh, cutGeometry(low))
+  mesh.geometry = cutGeometry(source, highContours)
+  if (low) setModelDetail(mesh, cutGeometry(low, lowContours))
   source.dispose()
 }

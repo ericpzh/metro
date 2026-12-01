@@ -1,8 +1,119 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { attributeKey, bakedGeometry, BATCH_SOURCE_LAYER, geometryKey, equalGeometry } from './batchGeometry.ts'
-import { modelDetailGeometry } from './modelDetail.ts'
+import { batchStaticParts } from './batchStaticModule.ts'
+import { modelDetailGeometry, setModelDetail } from './modelDetail.ts'
 
 interface DoorBatch { mesh: THREE.InstancedMesh; sources: THREE.Mesh[] }
+
+function usesTextureUv(material: THREE.Material): boolean {
+  const m = material as THREE.MeshStandardMaterial
+  return Boolean(m.map || m.alphaMap || m.roughnessMap || m.metalnessMap || m.normalMap || m.emissiveMap)
+}
+
+function staticAttrSignature(geometry: THREE.BufferGeometry, keepUv: boolean): string {
+  return Object.entries(geometry.attributes)
+    .filter(([name]) => keepUv || name !== 'uv')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, attr]) => `${name}:${attr.itemSize}:${attr.normalized}:${attr.array.constructor.name}`)
+    .join('|')
+}
+
+function bakeStaticCopy(source: THREE.BufferGeometry, matrix: THREE.Matrix4, keepUv: boolean): THREE.BufferGeometry {
+  const copy = bakedGeometry(source, matrix)
+  if (!keepUv && copy.hasAttribute('uv')) copy.deleteAttribute('uv')
+  return copy
+}
+
+/**
+ * Collapse opaque static meshes across nested train sub-groups (displays, TVs,
+ * gangways, bumpers, driver cabs, pantographs) into consist-root batches while
+ * keeping moving door subtrees independent for `batchTrainDoors` and empty
+ * named group anchors intact.
+ */
+export function batchTrainStatic(root: THREE.Group): void {
+  const doors = (root.userData.doors ?? []) as THREE.Object3D[]
+  const doorSet = new Set(doors)
+  // Merge repeated opaque siblings inside each door leaf before instancing.
+  for (const door of doors) batchStaticParts(door, new Set([door]), true)
+
+  root.updateWorldMatrix(true, true)
+  const inverse = root.matrixWorld.clone().invert()
+  type Entry = { mesh: THREE.Mesh; local: THREE.Matrix4; keepUv: boolean }
+  const buckets = new Map<string, Entry[]>()
+
+  const collect = (parent: THREE.Object3D): void => {
+    for (const child of parent.children) {
+      if (doorSet.has(child)) continue
+      if (child instanceof THREE.Mesh && !(child instanceof THREE.InstancedMesh) &&
+          !(child instanceof THREE.SkinnedMesh) && !(child instanceof THREE.BatchedMesh) &&
+          !Array.isArray(child.material) && !child.material.transparent &&
+          child.visible && child.children.length === 0 &&
+          !Object.keys(child.userData).some(key => key !== 'lowDetailGeometry' && key !== 'coherentModelDetail')) {
+        const geometry = child.geometry as THREE.BufferGeometry
+        if (!Object.keys(geometry.morphAttributes).length &&
+            geometry.drawRange.start === 0 && geometry.drawRange.count === Infinity) {
+          const local = inverse.clone().multiply(child.matrixWorld)
+          if (local.determinant() !== 0) {
+            const keepUv = usesTextureUv(child.material)
+            const key = `${child.material.uuid}/${staticAttrSignature(geometry, keepUv)}/${child.renderOrder}/${child.castShadow}/${child.receiveShadow}/${child.layers.mask}/${child.frustumCulled}/${child.userData.coherentModelDetail === true}`
+            const bucket = buckets.get(key)
+            if (bucket) bucket.push({ mesh: child, local, keepUv })
+            else buckets.set(key, [{ mesh: child, local, keepUv }])
+          }
+        }
+        continue
+      }
+      if (child.visible && child.children.length) collect(child)
+    }
+  }
+  collect(root)
+
+  for (const items of buckets.values()) {
+    if (items.length < 2) continue
+    const keepUv = items[0].keepUv
+    const copies = items.map(({ mesh, local }) => bakeStaticCopy(mesh.geometry, local, keepUv))
+    const geometry = mergeGeometries(copies)
+    for (const copy of copies) copy.dispose()
+    if (!geometry) continue
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+    const first = items[0].mesh
+    const merged = new THREE.Mesh(geometry, first.material)
+    if (first.userData.coherentModelDetail) merged.userData.coherentModelDetail = true
+    if (items.some(({ mesh }) => mesh.userData.lowDetailGeometry)) {
+      const reduced: THREE.BufferGeometry[] = []
+      for (const { mesh, local } of items) {
+        const src = (mesh.userData.lowDetailGeometry as THREE.BufferGeometry | undefined) ?? mesh.geometry
+        if ((src.index?.count ?? src.getAttribute('position').count) === 0) continue
+        reduced.push(bakeStaticCopy(src, local, keepUv))
+      }
+      let detail: THREE.BufferGeometry | null
+      if (reduced.length === 0) {
+        detail = new THREE.BufferGeometry()
+        for (const [name, attr] of Object.entries(geometry.attributes)) {
+          detail.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), attr.itemSize, attr.normalized))
+        }
+      } else if (reduced.length === 1) {
+        detail = reduced[0]
+      } else {
+        detail = mergeGeometries(reduced)
+        for (const copy of reduced) copy.dispose()
+      }
+      if (detail) setModelDetail(merged, detail)
+    }
+    merged.renderOrder = first.renderOrder
+    merged.castShadow = first.castShadow
+    merged.receiveShadow = first.receiveShadow
+    merged.layers.mask = first.layers.mask
+    merged.frustumCulled = first.frustumCulled
+    for (const { mesh } of items) {
+      mesh.parent?.remove(mesh)
+      mesh.geometry.dispose()
+    }
+    root.add(merged)
+  }
+}
 
 /** Keep each transparent surface sortable inside a material batch. */
 export function sortedBatch(sources: THREE.Mesh[], geometries: THREE.BufferGeometry[], material: THREE.Material, reserved: THREE.BufferGeometry[] = []): THREE.BatchedMesh {

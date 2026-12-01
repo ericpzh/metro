@@ -8,6 +8,13 @@ const frontSurfaces = new WeakMap<THREE.Mesh, CabFrontSurface>()
 
 type Vertex = { p: THREE.Vector3; n: THREE.Vector3 }
 
+export type CabPaintRegion = THREE.Vector2[] | {
+  /** Convex outline in longitudinal shell coordinates and height above rail. */
+  outline: THREE.Vector2[]
+  side: -1 | 1
+  minHalfWidth: number
+}
+
 function insetLampOutline(points: THREE.Vector2[], margin: number): THREE.Vector2[] {
   const winding = THREE.ShapeUtils.isClockWise(points) ? -1 : 1
   const normals = points.map((point, i) => {
@@ -88,7 +95,7 @@ export function cabLampBand(outline: THREE.Shape, side: number) {
 
 /** Split the existing skin at paint boundaries. The colours share the
  * original surface; there are no stacked mask/bumper solids or hidden skins. */
-export function cabSkinGeometry(width: number, segments = 5, paintRegions?: THREE.Vector2[][],
+export function cabSkinGeometry(width: number, segments = 5, paintRegions?: CabPaintRegion[],
   frontFacingOnly = false): THREE.BufferGeometry[] {
   const source = cabShellGeometry(width, segments)
   const p = source.getAttribute('position'), n = source.getAttribute('normal')
@@ -114,23 +121,24 @@ export function cabSkinGeometry(width: number, segments = 5, paintRegions?: THRE
   }
   for (let i = 0; i < p.count; i += 3) {
     const triangle = [0,1,2].map(j=>({p:new THREE.Vector3().fromBufferAttribute(p,i+j),n:new THREE.Vector3().fromBufferAttribute(n,i+j)}))
-    if (frontFacingOnly) {
-      // A broad front projection can touch the long roof and car-side faces,
-      // whose triangles have no area in the front view.
-      const [{ p: a }, { p: b }, { p: c }] = triangle
-      if ((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y) <= 1e-8) {
-        emit(triangle, 0)
-        continue
-      }
-    }
+    // A front projection must skip the long roof and side faces, which have
+    // no area in the front view. Side patches have their own lateral limit.
+    const [{ p: a }, { p: b }, { p: c }] = triangle
+    const front = !frontFacingOnly || (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y) > 1e-8
     let remaining = [triangle]
-    if (triangle.some(v=>v.p.x > .9)) for (const [region, boundary] of regions.entries()) {
+    if (triangle.some(v=>v.p.x > .9)) for (const [region, paint] of regions.entries()) {
+      const side = Array.isArray(paint) ? undefined : paint
+      if (side ? triangle.every(v => v.p.y * side.side < side.minHalfWidth) : !front) continue
+      const boundary = Array.isArray(paint) ? paint : paint.outline
       const outside: Vertex[][] = []
       for (const polygon of remaining) {
         let inside = polygon
-        for (let edge = 0; edge < boundary.length && inside.length; edge++) {
+        const planes = boundary.length + (side ? 1 : 0)
+        for (let edge = 0; edge < planes && inside.length; edge++) {
           const a = boundary[edge], b = boundary[(edge+1)%boundary.length]
-          const distance = (v: Vertex) => (b.x-a.x)*(v.p.z+1.82-a.y) - (b.y-a.y)*(v.p.y-a.x)
+          const distance = edge === boundary.length && side
+            ? (v: Vertex) => side.side * v.p.y - side.minHalfWidth
+            : (v: Vertex) => (b.x-a.x)*(v.p.z+1.82-a.y) - (b.y-a.y)*((side ? v.p.x : v.p.y)-a.x)
           const next: Vertex[] = [], cut: Vertex[] = []
           for (let j = 0; j < inside.length; j++) {
             const v = inside[j], w = inside[(j+1)%inside.length], dv = distance(v), dw = distance(w)
@@ -165,7 +173,7 @@ export function seatCabFront(mesh: THREE.Mesh, shell: THREE.Mesh, nose: number, 
   // chord across the rounded shoulder and disappear behind the painted shell.
   const source = mesh.geometry, low = mesh.userData.lowDetailGeometry as THREE.BufferGeometry | undefined
   const detailed = new TessellateModifier(.12, 8).modify(source)
-  const reduced = low ? new TessellateModifier(.25, 6).modify(low) : undefined
+  const reduced = low ? new TessellateModifier(.55, 2).modify(low) : undefined
   source.dispose(); mesh.geometry = detailed
   if (reduced) setModelDetail(mesh, reduced)
   mesh.updateMatrix(); shell.updateMatrixWorld(true)

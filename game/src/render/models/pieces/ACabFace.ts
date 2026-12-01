@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { cabPaneOutline } from './CabApertures.ts'
 import { cabLampBand, seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
@@ -62,14 +62,15 @@ export function buildACabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     seatCabFront(part, shell, nose, outward, reference, lift, 1)
     g.add(part)
   }
-  const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number) =>
-    fit(name, material, low => new THREE.ShapeGeometry(shape, low ? 4 : 8), lift)
+  const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number, lowSegments = 2) =>
+    fit(name, material, low => new THREE.ShapeGeometry(shape, low ? lowSegments : 8), lift)
   const lens = (name: string, material: THREE.Material, radius: number, y: number, z: number, lift: number) =>
-    fit(name, material, low => new THREE.CircleGeometry(radius, low ? 12 : 24), lift, y, z)
+    fit(name, material, low => new THREE.CircleGeometry(radius, low ? 8 : 24), lift, y, z)
 
   const doorSeam = cabPaneOutline(.934, 1.846, 0, 2.058, .046)
   doorSeam.holes.push(cabPaneOutline(.912, 1.824, 0, 2.058, .034))
   panel('centre-door-seam', mats.rubber, doorSeam, .010)
+  omitModelDetail(g.children.at(-1)!, true)
   panel('windscreen-seal', mats.rubber, doorPane(-.039), .016)
   panel('windscreen', mats.glass, doorPane(0), .025)
 
@@ -92,9 +93,9 @@ export function buildACabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
       shape.quadraticCurveTo(side * (inner + .011), 1.183 + inset, side * inner, 1.197 + inset)
       return shape
     }
-    panel('lower-lamp-housing', mats.rubber, housing(0), .019)
+    panel('lower-lamp-housing', mats.rubber, housing(0), .019, 4)
     const insert = housing(.026)
-    panel('lower-lamp-insert', mats.bCabGraphite, insert, .033)
+    panel('lower-lamp-insert', mats.bCabGraphite, insert, .033, 4)
     const band = cabLampBand(insert, side)
     for (const y of [.288 * width, .370 * width]) {
       const z = band.centreHeight(y)
@@ -103,8 +104,8 @@ export function buildACabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     }
 
     const tailLight = head ? mats.rubber : mats.taillight
-    panel('lower-tail-light', tailLight, band.endLens(.26, 'inner'), .044)
-    panel('lower-tail-light', tailLight, band.endLens(.836, 'outer'), .044)
+    panel('lower-tail-light', tailLight, band.endLens(.26, 'inner'), .044, 4)
+    panel('lower-tail-light', tailLight, band.endLens(.836, 'outer'), .044, 4)
   }
 
   buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + outward * (.24 + lift), y, z),

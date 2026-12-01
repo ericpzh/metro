@@ -9,11 +9,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { buildTrain, createModelMaterials, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
+import { buildTrain, createModelMaterials, deriveCabAccentColour, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
 import { geometryDetailReady } from '../src/render/geometryDetail.ts'
 import { modelDetailGeometry } from '../src/render/modelDetail.ts'
-import { batchStaticParts } from '../src/render/batchStaticModule.ts'
-import { batchTrainDoors, batchTrainTransparent } from '../src/render/trainBatches.ts'
+import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../src/render/trainBatches.ts'
+import { trainCabinRefitFor } from '../src/render/models/pieces/TrainCabinRefit.ts'
 import { gangwayGeometry } from '../src/render/models/pieces/TrainGangway.ts'
 import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
 import { TrainSystem } from '../src/render/scene/systems/TrainSystem.ts'
@@ -66,6 +66,7 @@ test('a live line recolour retains consist geometry, door banks, poses and detai
     const entry=[...trains.trainSlots.values()].find(e=>e.active)
     assert.equal(entry.group,group)
     assert.equal(group.userData.liveryMaterial.color.getHex(),0x995533)
+    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x995533)),'live recolour harmonises Type B lower cab accent')
     assert.equal(group.userData.doors,doors);assert.equal(group.userData.trainDoorBatches,banks)
     assert.equal(trains.details.get(group),details)
     for(const [mesh,buffer] of geometry)assert.equal(mesh.geometry,buffer)
@@ -74,9 +75,11 @@ test('a live line recolour retains consist geometry, door banks, poses and detai
     trains.setTrains(new Float32Array([50,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x775599,1,0,3]))
     assert.equal(trains.trainGroup.children.length,count,'a parked consist can be recoloured for the next service')
     assert.equal([...trains.trainSlots.values()].find(e=>e.active).group,group)
+    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x775599)),'reused parked Type B consist re-harmonises its cab accent')
     trains.setTrains(new Float32Array([50,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x775599,1,0,3,100,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x445566,1,0,3]))
     assert.equal(trains.trainGroup.children.length,count+1,'a simultaneous second service keeps its own model and material')
     assert.equal(group.userData.liveryMaterial.color.getHex(),0x775599)
+    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x775599)))
   } finally {trains.dispose()}
 }))
 
@@ -276,7 +279,7 @@ test('batching carries both variants of the body and of the door banks', () => w
   try {
     const doors = new Set(group.userData.doors), leafGeometry = new Map()
     for (const leaf of group.userData.doors) leafGeometry.set(leaf, leaf.geometry)
-    batchStaticParts(group, new Set(group.userData.doors), true)
+    batchTrainStatic(group)
     batchTrainDoors(group)
     batchTrainTransparent(group)
     for (const [leaf, geometry] of leafGeometry) assert.equal(leaf.geometry, geometry, 'an animated leaf keeps its exact source')
@@ -309,3 +312,29 @@ test('platform-aligned train origins keep their track storey when other levels a
   trains.setTrains(new Float32Array())
  }}finally{trains.dispose()}
 }))
+
+test('shared cabin refit materials and textures reuse across consists and dispose with ModelMaterials', () => {
+  const previous = globalThis.document
+  globalThis.document = { createElement: () => { const canvas = { width: 0, height: 0 }; const { g } = stubCanvas(); g.canvas = canvas; canvas.getContext = () => g; return canvas } }
+  const mats = createModelMaterials()
+  const refit = trainCabinRefitFor(mats)
+  let disposedMaterials = 0, disposedTextures = 0
+  const matsList = Object.values(refit)
+  const textures = matsList.map(m => m.map).filter(Boolean)
+  for (const m of matsList) m.addEventListener('dispose', () => disposedMaterials++)
+  for (const t of textures) t.addEventListener('dispose', () => disposedTextures++)
+  const a = consist(mats, 'A', 2), b = consist(mats, 'B', 2)
+  try {
+    assert.equal(trainCabinRefitFor(mats), refit, 'consists share one refit material kit per ModelMaterials')
+    assert.ok(a.userData.ownedMats.length <= 3, 'Type A consist owns only its livery, route and Chongqing materials')
+    assert.ok(b.userData.ownedMats.length <= 4, 'Type B consist adds only its per-consist harmonised cab accent material')
+    disposeObject(a); disposeObject(b)
+    assert.equal(disposedMaterials, 0, 'disposing individual consists keeps shared refit materials alive')
+    assert.equal(disposedTextures, 0, 'disposing individual consists keeps shared refit textures alive')
+  } finally {
+    disposeModelMaterials(mats)
+    globalThis.document = previous
+  }
+  assert.equal(disposedMaterials, matsList.length, 'disposeModelMaterials disposes all shared refit materials')
+  assert.equal(disposedTextures, textures.length, 'disposeModelMaterials disposes all shared refit textures')
+})

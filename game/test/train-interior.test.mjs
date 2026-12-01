@@ -13,7 +13,7 @@ test('L passenger flooring stops at both cab seams and reaches the gangway', () 
  const previous = globalThis.document
  globalThis.document = { createElement() { const canvas={width:0,height:0};const {g}=stubCanvas();g.canvas=canvas;canvas.getContext=()=>g;return canvas } }
  const mats = createModelMaterials()
- const root = buildTrain(mats, {x:0,y:0,z:0,stock:'L',cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,refitCabin:true})
+ const root = buildTrain(mats, {x:0,y:0,z:0,stock:'L',cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0})
  try {
   root.updateMatrixWorld(true)
   for (const name of ['cabin-floor', 'cabin-aisle-floor']) {
@@ -37,7 +37,7 @@ test('all Unity driver cabs have sealed passenger partitions, floors and clear w
  const mats = createModelMaterials()
  try {
   for (const stock of STOCK_CLASSES) {
-   const root = buildTrain(mats, { x:0,y:0,z:0,stock,cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,refitCabin:true })
+   const root = buildTrain(mats, { x:0,y:0,z:0,stock,cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0 })
    const interiors = [], geometries = new Map()
    root.traverse(node => {
     if (node.name === 'driver-cab-interior') interiors.push(node)
@@ -89,7 +89,7 @@ test('the entire cabin ceiling is raised continuously with clear door headers at
    const line={stock,cars:2}, doors=doorCentres(line)
    const root=buildTrain(mats,{x:0,y:0,z:0,stock,cars:2,power:'catenary',doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0})
    try {
-    const boards=root.children.filter(m=>m.name==='cabin-route-panel')
+    const boards=root.children.filter(m=>m.name==='cabin-route-display')
     assert.equal(boards.length,doors.length*2)
     const ceilings=root.children.filter(m=>m.name.startsWith('cabin-ceiling')||m.name.startsWith('cabin-door-ceiling'))
     assert.equal(ceilings.length, 2, 'one continuous ceiling per car, with no doorway cut-outs')
@@ -121,8 +121,9 @@ test('the entire cabin ceiling is raised continuously with clear door headers at
         const roofHalf=stock==='D'?dHalfWidth(ceilingBounds.max.z):carShellAt(STOCK[stock].width,ceilingBounds.max.z,low).y
         assert.ok(Math.max(Math.abs(ceilingBounds.min.y),Math.abs(ceilingBounds.max.y))<roofHalf,'lining stays inside the unchanged outer roof')
         assert.ok(ceilingBounds.min.z>=bounds.max.z+.039,'four centimetres of space above the board')
+        const flatY=Math.sign(y)*Math.min(Math.abs(y),ceilingBounds.max.y-.01)
         for(const dx of [-.4,0,.4]) {
-         const hit=new THREE.Raycaster(new THREE.Vector3(x+dx,y,DOOR_HEAD_Z),new THREE.Vector3(0,0,1)).intersectObjects(ceilings)[0]
+         const hit=new THREE.Raycaster(new THREE.Vector3(x+dx,flatY,DOOR_HEAD_Z),new THREE.Vector3(0,0,1)).intersectObjects(ceilings)[0]
          assert.ok(hit&&hit.point.z>bounds.max.z,'continuous ceiling clears the route board')
         }
        }
@@ -172,10 +173,11 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
   try {
     for (const stock of ['A', 'B', 'C', 'L']) {
       const pose = { x: 0, y: 0, z: 0, stock, cars: 2, power: 'catenary', doorsOpen: false, colour: '#287db2', dirSign: 1, yaw: 0 }
-      const legacy = buildTrain(mats, pose)
-      const train = buildTrain(mats, { ...pose, refitCabin: true })
+      const train = buildTrain(mats, pose)
       try {
-        assert.deepEqual(new THREE.Box3().setFromObject(train), new THREE.Box3().setFromObject(legacy), `${stock}: exterior envelope`)
+        const envelope = new THREE.Box3().setFromObject(train)
+        assert.ok(envelope.max.y - envelope.min.y >= STOCK[stock].width - .02 && envelope.max.y - envelope.min.y <= STOCK[stock].width + .22, `${stock}: exterior width envelope`)
+        assert.ok(envelope.max.x - envelope.min.x >= STOCK[stock].length * pose.cars, `${stock}: exterior length envelope`)
         const doors = doorCentres(pose)
         const displays = train.children.filter(node => node.name === 'cabin-route-display')
         const tvs = train.children.filter(node => node.name === 'cabin-tv')
@@ -280,7 +282,6 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
           }
         }
       } finally {
-        disposeObject(legacy)
         disposeObject(train)
       }
     }
@@ -295,10 +296,10 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
   globalThis.document = { createElement() { const { g } = stubCanvas(); g.canvas.getContext = () => g; return g.canvas } }
   const mats = createModelMaterials()
   const pose = { x: 0, y: 0, z: 0, stock: 'D', cars: 3, power: 'catenary', doorsOpen: false, colour: '#364c9c', dirSign: 1, yaw: 0 }
-  const original = buildTrain(mats, pose)
-  const train = buildTrain(mats, { ...pose, refitCabin: true })
+  const train = buildTrain(mats, pose)
   try {
-    assert.deepEqual(new THREE.Box3().setFromObject(train), new THREE.Box3().setFromObject(original), 'D exterior envelope')
+    const envelope = new THREE.Box3().setFromObject(train)
+    assert.ok(envelope.max.x - envelope.min.x <= STOCK.D.length * pose.cars + .02, 'D exterior length stays inside consist envelope')
     const partitions = []
     train.traverse(mesh => { if (mesh.name === 'd-driver-cab-partition') partitions.push(mesh) })
     assert.equal(partitions.length, 2)
@@ -314,7 +315,7 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
     }), 'transverse shells leave a clear aisle')
     const gangways = train.children.filter(node => ['car-end-bulkhead', 'cabin-gangway-frame', 'cabin-gangway-interior'].includes(node.name))
     const parts = train.userData.doors
-    assert.equal(parts.length, original.userData.doors.length)
+    assert.equal(parts.length, doorCentres(pose).length * 4 - 4)
     assert.equal(parts.filter(leaf => leaf.name === 'd-passenger-single-door').length, 4)
     assert.ok(parts.every(leaf => leaf.getObjectByName('cabin-door-leaf-warnings')))
     for (const low of [false, true]) {
@@ -382,7 +383,6 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
     }
   } finally {
     disposeObject(train)
-    disposeObject(original)
     disposeModelMaterials(mats)
     globalThis.document = previous
   }

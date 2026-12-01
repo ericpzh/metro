@@ -1,4 +1,5 @@
 import * as artworkTest from '../src/render/artwork.ts'
+import { trainCabinRefitFor } from '../src/render/models/pieces/TrainCabinRefit.ts'
 import { trackTrainCentreV } from '../src/sim/track.ts'
 import { TRACK_UNDERFLOOR_DROP, TRACK_BED_DROP, CONTACT_STRIP_Z, CONTACT_WIRE_Z } from '../src/sim/constants.ts'
 // Every piece the station can draw, and the handles the scene animates it by.
@@ -1582,8 +1583,10 @@ test('the cabin carries formed benches, seat-end guards, straps and ceiling ligh
   for (const name of ['cabin-bench', 'seat-end-panel', 'seat-end-handrail', 'overhead-handrail', 'hanging-strap', 'cabin-centre-pole', 'cabin-ring-light', 'cabin-light-strip', 'cabin-floor']) {
     assert.ok(g.getObjectByName(name), `the cabin is missing ${name}`)
   }
-  assert.equal(g.getObjectByName('cabin-bench').material, mats.steel, 'the formed bench is stainless steel')
-  assert.equal(g.getObjectByName('seat-end-handrail').material, mats.gateRed, 'the seat-end handrail follows the red reference fittings')
+  const refit = trainCabinRefitFor(mats)
+  assert.equal(g.getObjectByName('cabin-bench').material, refit.brushed, 'the formed bench uses brushed stainless steel')
+  assert.equal(g.getObjectByName('seat-end-handrail').material, refit.brushed, 'the seat-end handrail uses brushed stainless steel')
+  assert.equal(g.getObjectByName('seat-end-grip').material, refit.accent, 'the seat-end grip follows the red reference fittings')
 })
 
 test('train-door glazing sits in an aperture with no painted backing in any pose', () => {
@@ -1932,7 +1935,7 @@ test('a consist is cars × carLength of body, with a cab and its doors on both s
         `${stock}: a door leaf wears no window`,
       )
     }
-    assert.equal(g.userData.ownedMats.length, 3, `${stock}: the consist owns its livery, cabin floor and line badge materials`)
+    assert.equal(g.userData.ownedMats.length, stock === 'B' ? 4 : 3, `${stock}: the consist owns its livery, cabin floor, line badge${stock === 'B' ? ' and cab accent' : ''} materials`)
 
     // Both ends wear a cab, and only the lamps tell them apart: white leads, red trails.
     const head = []

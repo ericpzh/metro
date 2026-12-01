@@ -118,7 +118,7 @@ async function resolveZoo() {
 function buildCanonical(mats, stock, cars, colour) {
   return buildTrain(mats, {
     x: 0, y: 0, z: 0, yaw: 0, stock, cars, power: 'catenary',
-    doorsOpen: false, colour, dirSign: 1, refitCabin: true,
+    doorsOpen: false, colour, dirSign: 1,
   })
 }
 
@@ -458,14 +458,14 @@ async function exportPart(mats, spec, context, out) {
   const cabDetails = new WeakMap()
   if (EXPORT_LODS && (spec.kind === 'cab' || spec.kind === 'mid')) group.traverse(mesh => {
     if (!mesh.isMesh || !mesh.userData.lowDetailGeometry) return
-    // Keep the A/B paint panels on their shared shell at every detail level.
-    const shapedCabSkin = spec.kind === 'cab' && ['A', 'B'].includes(spec.stock) &&
-      /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint|b-cab-accent-paint)$/.test(mesh.name)
+    // Keep each fitted patch on the shared shell at every detail level.
+    const shapedCabSkin = spec.kind === 'cab' && ['A', 'B', 'C'].includes(spec.stock) &&
+      /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint|b-cab-accent-paint|c-cab-(cheek|skirt)-)/.test(mesh.name)
     const streamlinedCabSkin = spec.kind === 'cab' && spec.stock === 'D' && mesh.parent?.name === 'streamlined-cab'
     const shapedDoor = /Door\d+$/.test(mesh.name) ||
       /^(cabin-door-window-gasket|cabin-wall-lining|train-door-window|d-passenger-door-seal|d-door-interior-|d-door-window-)/.test(mesh.name)
     if (shapedCabSkin || streamlinedCabSkin || shapedDoor || (spec.kind === 'cab' &&
-      /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)/.test(mesh.name))) {
+      /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)|^c-cab-(front-door|door-window|door-pull|lamp-|tail-light|bumper-)/.test(mesh.name))) {
       cabDetails.set(mesh, mesh.userData.lowDetailGeometry)
     }
   })
@@ -570,7 +570,10 @@ async function exportPartLods(root, group, file, out, options, cabDetails) {
       !mesh.material.map && full.groups.length <= 1 && trainTriangles(full) >= 48
     const reduced = canSimplify ? simplifyTrainGeometry(full, .6, generated) : null
     const simplified = canSimplify ? simplifyTrainGeometry(full, .20, generated, true) : null
-    const low = authored && trainTriangles(authored) < trainTriangles(full) ? authored : simplified
+    // Web can omit a fitting with an empty mesh. Unity matches every baked
+    // replacement to a mesh at the same node, so retain that node in the GLB.
+    const authoredTriangles = authored ? trainTriangles(authored) : 0
+    const low = authoredTriangles > 0 && authoredTriangles < trainTriangles(full) ? authored : simplified
     const mid = trainTriangles(full) >= 256 && low && trainTriangles(low) > 0 &&
       trainTriangles(low) < trainTriangles(reduced ?? full) ? low : reduced ?? full
     if (reduced || low) details.push({ mesh, full, reduced: mid, low: low ?? reduced })
@@ -985,6 +988,7 @@ const summary = {
     'game/src/render/models/pieces/CabApertures.ts',
     'game/src/render/models/pieces/ACabFace.ts',
     'game/src/render/models/pieces/BCabFace.ts',
+    'game/src/render/models/pieces/CCabFace.ts',
     'game/src/render/models/pieces/CabBumper.ts',
     'game/src/render/models/pieces/LCabFace.ts',
     'game/src/render/models/pieces/DriverCab.ts',

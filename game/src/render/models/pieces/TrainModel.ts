@@ -8,7 +8,7 @@ import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
-import { STOCK, CABIN_FLOOR_Z, CABIN_HALF_W, DOOR_HEAD_Z, DOOR_SILL_Z, doorCentres, doorWidthAt } from '../../../sim/stock.ts'
+import { STOCK, CABIN_FLOOR_Z, DOOR_HEAD_Z, DOOR_SILL_Z, doorCentres, doorWidthAt } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
 import { buildCab } from './CabModel.ts'
 import { buildStreamlinedCab } from './StreamlinedCab.ts'
@@ -16,7 +16,7 @@ import { buildDCarShell, buildDGangway, buildDDoor, dHalfWidth } from './DTrainS
 import { buildDCabinEnd } from './DTrainInterior.ts'
 import { CAR_GAP, buildConsistGangways } from './TrainGangway.ts'
 import { buildTrainInterior, buildTrainCeiling } from './TrainInterior.ts'
-import { buildCabinDisplays, buildCabinGangway, buildCabinGangwayFrame, createTrainCabinRefit, cutCabinGangway } from './TrainCabinRefit.ts'
+import { buildCabinDisplays, buildCabinGangway, buildCabinGangwayFrame, trainCabinRefitFor, cutCabinGangway } from './TrainCabinRefit.ts'
 import { buildCabinDoorJamb, buildCabinDoorLeaf, roundedDoorLeafGeometry, roundedPlate } from './TrainDoorInterior.ts'
 import { syncTrainDoorBatches } from '../../trainBatches.ts'
 import { buildBWindowBay } from './BTrainWindows.ts'
@@ -39,6 +39,22 @@ import { buildTrainPantograph, pantographElbowDirection, PANTOGRAPH_MOUNT_Z, PAN
  */
 const WINDOW_SILL_Z = 1.6
 
+/** Matches PieceBuilder's baked Type B accent (#83b3ce) for Guangzhou Line 2 (#00629b). */
+const CAB_ACCENT_WHITE_MIX = 0.514
+const _accentSrgb = { r: 0, g: 0, b: 0 }
+
+/** Harmonise Type B's lower cab accent strip with any line colour in sRGB space (parity with Unity TrainLiveryBinder). */
+export function deriveCabAccentColour(lineColour: THREE.ColorRepresentation, target = new THREE.Color()): THREE.Color {
+  target.set(lineColour)
+  target.getRGB(_accentSrgb, THREE.SRGBColorSpace)
+  return target.setRGB(
+    _accentSrgb.r + (1 - _accentSrgb.r) * CAB_ACCENT_WHITE_MIX,
+    _accentSrgb.g + (1 - _accentSrgb.g) * CAB_ACCENT_WHITE_MIX,
+    _accentSrgb.b + (1 - _accentSrgb.b) * CAB_ACCENT_WHITE_MIX,
+    THREE.SRGBColorSpace,
+  )
+}
+
 export interface TrainPose {
   x: number
   y: number
@@ -55,8 +71,6 @@ export interface TrainPose {
   modelScale?: number
   lineId?: string
   cityStyle?: CityStyle
-  /** Unity's asset exports use the reference cabin fit-out. */
-  refitCabin?: boolean
 }
 
 /**
@@ -92,8 +106,17 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   const floor = new THREE.MeshStandardMaterial({ color: 0x586879, roughness: 0.85, metalness: 0 })
   g.userData.ownedMats = [blue, floor]
   const express = pose.stock === 'D'
-  const refit = pose.refitCabin ? createTrainCabinRefit(express) : undefined
-  if (refit) g.userData.ownedMats.push(...Object.values(refit))
+  const refit = trainCabinRefitFor(mats)
+  let cabAccent: THREE.MeshStandardMaterial | undefined
+  if (pose.stock === 'B') {
+    cabAccent = new THREE.MeshStandardMaterial({
+      name: 'bCabAccent',
+      color: deriveCabAccentColour(pose.colour),
+      roughness: 0.42,
+    })
+    g.userData.cabAccentMaterial = cabAccent
+    g.userData.ownedMats.push(cabAccent)
+  }
   const badge=new THREE.MeshBasicMaterial({transparent:true,alphaTest:.01,map:canvasTexture(512,128,()=>{})})
   g.userData.chongqingTrainMark=badge;g.userData.lineId=pose.lineId
   g.userData.ownedMats.push(badge)
@@ -157,11 +180,11 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     const skinY = s.width / 2 - 0.03
     const doorH = DOOR_HEAD_Z - DOOR_SILL_Z
     const doorZMid = (DOOR_SILL_Z + DOOR_HEAD_Z) / 2
-    buildTrainCeiling(g, refit?.lining ?? mats.trainInterior, shellStart, shellEnd, s.width, pose.stock === 'D')
+    buildTrainCeiling(g, refit.lining, shellStart, shellEnd, s.width, pose.stock === 'D')
     if (express) {
-      buildDCarShell(g, mats, shellStart, shellEnd, sideRuns(shellStart, shellEnd, 0), blue, pantographX, refit?.lining)
-      if (refit && c > 0) buildDCabinEnd(g, mats, refit, shellStart, -1)
-      if (refit && c < pose.cars - 1) buildDCabinEnd(g, mats, refit, shellEnd, 1)
+      buildDCarShell(g, mats, shellStart, shellEnd, sideRuns(shellStart, shellEnd, 0), blue, pantographX, refit.lining)
+      if (c > 0) buildDCabinEnd(g, mats, refit, shellStart, -1)
+      if (c < pose.cars - 1) buildDCabinEnd(g, mats, refit, shellEnd, 1)
     } else {
       for (const e of [-1, 1]) {
         if ((e < 0 && c === 0) || (e > 0 && c === pose.cars - 1)) continue
@@ -170,20 +193,20 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         for(const p of profile)endShape.lineTo(p.y,p.z)
         for(const p of [...profile].reverse())endShape.lineTo(-p.y,p.z)
         endShape.closePath()
-        if (refit) cutCabinGangway(endShape)
+        cutCabinGangway(endShape)
         const geometry=new THREE.ExtrudeGeometry(endShape,{depth:.08,bevelEnabled:false})
         geometry.rotateY(Math.PI/2);geometry.rotateX(Math.PI/2)
-        const end=new THREE.Mesh(geometry,refit?.lining ?? mats.trainBody);end.name='car-end-bulkhead'
+        const end=new THREE.Mesh(geometry,refit.lining);end.name='car-end-bulkhead'
         const lowProfile=carShellProfile(s.width,true),lowShape=new THREE.Shape()
         lowShape.moveTo(-lowProfile[0].y,lowProfile[0].z)
         for(const p of lowProfile)lowShape.lineTo(p.y,p.z)
         for(const p of [...lowProfile].reverse())lowShape.lineTo(-p.y,p.z)
         lowShape.closePath()
-        if (refit) cutCabinGangway(lowShape)
-        const lowEnd=new THREE.ExtrudeGeometry(lowShape,{depth:.08,bevelEnabled:false})
+        cutCabinGangway(lowShape)
+        const lowEnd=new THREE.ExtrudeGeometry(lowShape,{depth:.08,bevelEnabled:false,curveSegments:2})
         lowEnd.rotateY(Math.PI/2);lowEnd.rotateX(Math.PI/2);setModelDetail(end,lowEnd)
         end.position.x=carCentre+e*(halfLen-.04)-.04;g.add(end)
-        if (refit) buildCabinGangwayFrame(g, mats, carCentre + e * halfLen, e)
+        buildCabinGangwayFrame(g, mats, carCentre + e * halfLen, e)
       }
       // A rolled shoulder joins the flat side to the roof without a square eave. The
       // outline is `TrainGangway`'s own (`CAR_WAIST_Z`, `CAR_CROWN_Z`, `CAR_SHOULDER`),
@@ -200,7 +223,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         const roofGeometry = new THREE.ExtrudeGeometry(run.section, { depth: run.end - run.start, bevelEnabled: false, curveSegments: 32 })
         roofGeometry.rotateY(Math.PI / 2)
         roofGeometry.rotateX(Math.PI / 2)
-        openRoofUnderside(roofGeometry, Boolean(refit))
+        openRoofUnderside(roofGeometry, true)
         smoothCarRoof(roofGeometry,s.width)
         const roof = new THREE.Mesh(roofGeometry, mats.trainBody)
         roof.name = 'car-roof'
@@ -210,12 +233,12 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         const lowRoof = new THREE.ExtrudeGeometry(run.lowSection, { depth: run.end - run.start, bevelEnabled: false, curveSegments: 4 })
         lowRoof.rotateY(Math.PI / 2)
         lowRoof.rotateX(Math.PI / 2)
-        openRoofUnderside(lowRoof, Boolean(refit))
+        openRoofUnderside(lowRoof, true)
         smoothCarRoof(lowRoof,s.width,true)
         setModelDetail(roof, lowRoof)
         g.add(roof)
       }
-      if (refit && pantographX !== undefined) {
+      if (pantographX !== undefined) {
         addCollectorWellEnds(g, mats.trainBody, pantographX - PANTOGRAPH_WELL_HALF_LENGTH,
           pantographX + PANTOGRAPH_WELL_HALF_LENGTH, PANTOGRAPH_MOUNT_Z)
       }
@@ -243,13 +266,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
             slab(g, mats.glass, (a + b) / 2, y, (WINDOW_SILL_Z + DOOR_HEAD_Z) / 2, b - a, 0.04, DOOR_HEAD_Z - WINDOW_SILL_Z)
           }
           // The lining behind the seats, so a passenger looking out of one window
-          // sees a wall and not the platform through the window opposite. It stands
-          // at the cabin's own clear half-width, the box the sim seats riders in.
-          if (refit) {
-            addCarSideSkin(g, refit.lining, s.width, a, b, CABIN_FLOOR_Z, WINDOW_SILL_Z, side, -.063).name = 'cabin-wall-lining'
-          } else {
-            slab(g, mats.trainInterior, (a + b) / 2, side * (CABIN_HALF_W + 0.02), (CABIN_FLOOR_Z + WINDOW_SILL_Z) / 2, b - a, 0.04, WINDOW_SILL_Z - CABIN_FLOOR_Z)
-          }
+          // sees a wall and not the platform through the window opposite.
+          addCarSideSkin(g, refit.lining, s.width, a, b, CABIN_FLOOR_Z, WINDOW_SILL_Z, side, -.063).name = 'cabin-wall-lining'
         }
       }
 
@@ -263,47 +281,30 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         // the doorways themselves stay clear for the people walking out of them.
       }
     }
-    const frameEndInset = s.cabLength ? 1.5 : refit && (s.cls === 'A' || s.cls === 'B') ? .52 : 0
+    const frameEndInset = s.cabLength ? 1.5 : (s.cls === 'A' || s.cls === 'B') ? .52 : 0
     const frameStart = carCentre - halfLen + (c === 0 ? frameEndInset : 0)
     const frameEnd = carCentre + halfLen - (c === pose.cars - 1 ? frameEndInset : 0)
     slab(g, mats.trainDark, (frameStart + frameEnd) / 2, 0, 0.39, frameEnd - frameStart, 1.25, 0.22)
 
     // Passenger and driver floors meet behind each rounded nose at the bulkhead.
-    const floorStart = s.cabLength || (refit && c === 0) ? shellStart : carCentre - halfLen
-    const floorEnd = s.cabLength || (refit && c === pose.cars - 1) ? shellEnd : carCentre + halfLen
+    const floorStart = s.cabLength || c === 0 ? shellStart : carCentre - halfLen
+    const floorEnd = s.cabLength || c === pose.cars - 1 ? shellEnd : carCentre + halfLen
     buildTrainInterior(g, mats, floorStart, floorEnd,
       sideRuns(shellStart + 0.1, shellEnd - 0.1, 0.25), inCar, floor, pose.stock === 'D', [shellStart, shellEnd], s.width, refit)
-    if (refit) buildCabinDisplays(g, mats, refit, s.width, doorwayWidth, inCar, express ? dHalfWidth : undefined)
+    buildCabinDisplays(g, mats, refit, s.width, doorwayWidth, inCar, express ? dHalfWidth : undefined)
 
     // Sliding doors onto the cabin: two leaves per side part to reveal the
     // interior the platform is about to trade passengers with.
-    //
-    // A leaf has to **read as a door**, not as a hole, and it has to wear the car's own
-    // paint. It used to be one `mats.trainDark` slab — the same value as the cabin's
-    // shadow behind the doorway — so a closed consist photographed as a row of black
-    // rectangles with no door in them, which is what the elevations on sheets 05 and 11
-    // showed. A leaf is now the body's own material with a **window** in its upper half,
-    // a thin rubber perimeter around each leaf and seals at each jamb of the doorway it
-    // closes: the leaf is the door, the window is what the cabin is still watched through,
-    // and the two closed leaves stay two leaves.
     for (const dx of inCar) {
       for (const side of [-1, 1]) {
         const face = side * s.width / 2
         if (express) {
           const width = doorwayWidth(dx)
-          if (refit) buildCabinDoorJamb(g, mats, refit, dx, side, s.width, width, dHalfWidth)
+          buildCabinDoorJamb(g, mats, refit, dx, side, s.width, width, dHalfWidth)
           buildDDoor(g, mats, dx, side, width, doors, width === s.singleEndDoorWidth, refit)
           continue
         }
-        if (refit) buildCabinDoorJamb(g, mats, refit, dx, side, s.width, s.doorWidth)
-        else for (const px of [-1, 1]) {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, doorH - 0.12, 8), mats.steel)
-          setModelDetail(pole,new THREE.CylinderGeometry(.028,.028,doorH-.12,3,1,true))
-          // A cylinder's axis is +y; the cabin's up is +z, so tip it upright.
-          pole.rotation.x = Math.PI / 2
-          pole.position.set(dx + px * (s.doorWidth / 2 + 0.1), side * (skinY - 0.16), doorZMid)
-          g.add(pole)
-        }
+        buildCabinDoorJamb(g, mats, refit, dx, side, s.width, s.doorWidth)
         // The doorway's own seal, at each jamb: the skin's cut edge is body colour,
         // and a door needs a frame to sit in. It does not move with the leaves.
         // Low drops the 3 cm rubber strip: the leaf still sits in its painted
@@ -314,57 +315,22 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         }
         for (const leaf of [-1, 1]) {
           const lw = s.doorWidth / 2
-          // The leaf wears the **body's own paint** (`mats.trainBody`): a door is part of
-          // the car's skin, and the two have to read as one colour. It was `mats.steel`
-          // first, which is `metalness: 0.72` — with no environment map a metal has no
-          // diffuse, so the ambient light in the rig does not reach it and the leaf came out
-          // charcoal while the body beside it stayed near-white (the same trap `trainBody`
-          // itself records). Steel is for the fittings: the grab poles below.
-          // A real aperture: a glass box against an uncut painted slab shares
-          // its back face and flickers. The frame surrounds the pane (§1.13).
           const windowHalfW = (lw - 0.18) / 2
-          let m: THREE.Mesh
-          if (refit) {
-            const skirtZ = 0.92 - doorZMid
-            m = new THREE.Mesh(roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, false), mats.trainBody)
-            setModelDetail(m, roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, true))
-          } else {
-            const frame = new THREE.Shape()
-            frame.moveTo(-lw / 2, -doorH / 2)
-            frame.lineTo(lw / 2, -doorH / 2)
-            frame.lineTo(lw / 2, doorH / 2)
-            frame.lineTo(-lw / 2, doorH / 2)
-            frame.closePath()
-            const window = new THREE.Path()
-            window.moveTo(-windowHalfW, 0.28 - 0.43)
-            window.lineTo(-windowHalfW, 0.28 + 0.43)
-            window.lineTo(windowHalfW, 0.28 + 0.43)
-            window.lineTo(windowHalfW, 0.28 - 0.43)
-            window.closePath()
-            frame.holes.push(window)
-            const geometry = new THREE.ExtrudeGeometry(frame, { depth: 0.05, bevelEnabled: false })
-            geometry.rotateX(Math.PI / 2)
-            geometry.translate(0, 0.025, 0)
-            m = new THREE.Mesh(geometry, mats.trainBody)
-            m.userData.trainDoorFrame={outer:[-lw/2,lw/2,-doorH/2,doorH/2],hole:[-windowHalfW,windowHalfW,.28-.43,.28+.43],front:.025,back:-.025}
-          }
+          const skirtZ = 0.92 - doorZMid
+          const m = new THREE.Mesh(roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, false), mats.trainBody)
+          setModelDetail(m, roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, true))
           m.position.set(dx + (leaf * s.doorWidth) / 4, face - side * 0.025, doorZMid)
           g.add(m)
           // Inset 5 mm from the aperture edges; the pane has no opaque backing.
-          let pane: THREE.Mesh
-          if (refit) {
-            const paneShape = roundedPlate(lw - 0.19, 0.85, 0.070)
-            const paneGeometry = new THREE.ShapeGeometry(paneShape, 6)
-            paneGeometry.rotateX(Math.PI / 2)
-            const paneLow = new THREE.ShapeGeometry(paneShape, 2)
-            paneLow.rotateX(Math.PI / 2)
-            pane = new THREE.Mesh(paneGeometry, mats.glass)
-            pane.position.set(0, 0, 0.28)
-            setModelDetail(pane, paneLow)
-            m.add(pane)
-          } else {
-            pane = slab(m, mats.glass, 0, 0, 0.28, lw - 0.19, 0.02, 0.85)
-          }
+          const paneShape = roundedPlate(lw - 0.19, 0.85, 0.070)
+          const paneGeometry = new THREE.ShapeGeometry(paneShape, 6)
+          paneGeometry.rotateX(Math.PI / 2)
+          const paneLow = new THREE.ShapeGeometry(paneShape, 2)
+          paneLow.rotateX(Math.PI / 2)
+          const pane = new THREE.Mesh(paneGeometry, mats.glass)
+          pane.position.set(0, 0, 0.28)
+          setModelDetail(pane, paneLow)
+          m.add(pane)
           pane.name = 'train-door-window'
           m.name = 'passenger-curved-door'
           const sealShape = new THREE.Shape()
@@ -381,7 +347,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
           leafSeal.position.y = side * .031 + .004
           leafSeal.name = 'train-door-perimeter-seal'
           m.add(leafSeal)
-          if (refit) buildCabinDoorLeaf(m, mats, refit, side, leaf, lw, doorH, windowHalfW * 2)
+          buildCabinDoorLeaf(m, mats, refit, side, leaf, lw, doorH, windowHalfW * 2)
           curveCarDoor(m,s.width,side)
           registerDoorLeaf(m, leaf, s.doorWidth / 2, doors, side)
           m.userData.closedY = m.position.y
@@ -396,7 +362,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
 
   // The black bellows in every gap between two cars, one mesh for the whole consist.
   if (!express) buildConsistGangways(g, mats, joints, s.width)
-  if (refit) for (const joint of joints) buildCabinGangway(g, mats, joint, refit.light)
+  for (const joint of joints) buildCabinGangway(g, mats, joint, refit.light)
 
   // A cab at each end (車头), identical but for the lamps: the leading one burns
   // white, the trailing one red — the only difference the reference photos show
@@ -407,8 +373,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     buildStreamlinedCab(g, mats, s, lead, leadOut, true, blue, badge, refit)
     buildStreamlinedCab(g, mats, s, -lead, -leadOut, false, blue, badge, refit)
   } else {
-    buildCab(g, mats, s, lead, leadOut, true, blue, badge, refit)
-    buildCab(g, mats, s, -lead, -leadOut, false, blue, badge, refit)
+    buildCab(g, mats, s, lead, leadOut, true, blue, badge, refit, cabAccent)
+    buildCab(g, mats, s, -lead, -leadOut, false, blue, badge, refit, cabAccent)
   }
   buildNanjingTrainMarks(g,mats,pose.stock,pose.cars)
   // The train keeps its own pose; the caller moves the group.

@@ -3,7 +3,7 @@ import { tForLanguage } from '../../../sim/i18n.ts'
 import type { MessageKey } from '../../../sim/i18n.ts'
 import { CABIN_FLOOR_Z, DOOR_SILL_Z } from '../../../sim/stock.ts'
 import { drawModelText } from '../../modelLabels.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { canvasTexture, slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { carShellAt, curveCarDoor } from './CarShellProfile.ts'
@@ -232,7 +232,7 @@ export function roundedDoorLeafGeometry(width: number, height: number, windowWid
   upper.holes.push(roundedPlate(windowWidth, .86, .075, .28))
   const lower = rect(-height / 2, skirtZ)
   const build = (shape: THREE.Shape) => {
-    if (low) return doubleSidedShape(shape, .025, 3)
+    if (low) return doubleSidedShape(shape, .025, 1)
     const g = new THREE.ExtrudeGeometry(shape, { depth: .05, bevelEnabled: false, curveSegments: 6 })
     g.rotateX(Math.PI / 2)
     g.translate(0, .025, 0)
@@ -284,19 +284,27 @@ export function buildCabinDoorLeaf(door: THREE.Mesh, mats: ModelMaterials, refit
   const gasketMesh = new THREE.Mesh(gasketGeometry, mats.rubber)
   gasketMesh.name = 'cabin-door-window-gasket'
   gasketMesh.position.set(0, 0, .28)
-  setModelDetail(gasketMesh, doubleSidedShape(gasket, .028, 3))
+  setModelDetail(gasketMesh, doubleSidedShape(gasket, .028, 2))
   door.add(gasketMesh)
 
   const meetingEdge = -leaf * (width / 2 - .009)
-  slab(door, mats.rubber, meetingEdge, -side * .026, 0, .018, .006, height - .018).name = 'cabin-door-meeting-seal'
+  const meeting = slab(door, mats.rubber, meetingEdge, -side * .026, 0, .018, .006, height - .018)
+  meeting.name = 'cabin-door-meeting-seal'
+  omitModelDetail(meeting)
   const pullX = -leaf * (width / 2 - .043)
   const pullRim = roundedPlate(.046, .156, .012)
   pullRim.holes.push(roundedPlate(.026, .128, .007))
   plate(door, refit.brushed, pullRim, side, pullX, -side * .036, -.035, 'cabin-door-pull-rim')
+  omitModelDetail(door.children.at(-1)!, true)
   plate(door, mats.trainDark, roundedPlate(.029, .131, .008), side, pullX, -side * .028, -.035, 'cabin-door-pull-recess')
-  slab(door, refit.brushed, 0, -side * .029, -height / 2 + .13, width - .028, .012, .037).name = 'cabin-door-kick-rail'
-  decal(door, refit.doorDecals, leaf === -side ? 'caution' : 'prohibition', side,
-    -leaf * (width / 2 - .05), -side * .028, .585, .072, .25).name = 'cabin-door-leaf-warnings'
+  omitModelDetail(door.children.at(-1)!, true)
+  const kickRail = slab(door, refit.brushed, 0, -side * .029, -height / 2 + .13, width - .028, .012, .037)
+  kickRail.name = 'cabin-door-kick-rail'
+  omitModelDetail(kickRail)
+  const warnings = decal(door, refit.doorDecals, leaf === -side ? 'caution' : 'prohibition', side,
+    -leaf * (width / 2 - .05), -side * .028, .585, .072, .25)
+  warnings.name = 'cabin-door-leaf-warnings'
+  omitModelDetail(warnings)
 }
 
 export function buildCabinDoorJamb(g: THREE.Group, mats: ModelMaterials, refit: TrainCabinRefit,
@@ -313,28 +321,39 @@ export function buildCabinDoorJamb(g: THREE.Group, mats: ModelMaterials, refit: 
       for (let i = 0; i < points.count; i++) points.setY(i, side * (flank(1.7 + points.getZ(i)) - face))
       stripe.geometry.computeVertexNormals()
     } else curveCarDoor(stripe, width, side)
+    omitModelDetail(stripe, true)
 
     const handleX = edge + jamb * .138, handleY = side * (at(1.43) - .118)
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .73, 10), refit.brushed)
-    setModelDetail(handle, new THREE.CylinderGeometry(.019, .019, .73, 5))
+    omitModelDetail(handle)
     handle.rotation.x = Math.PI / 2
     handle.position.set(handleX, handleY, 1.43)
     handle.name = 'cabin-door-jamb-handle'
     g.add(handle)
     for (const z of [1.07, 1.79]) {
-      slab(g, refit.brushed, handleX, side * (at(z) - .094), z, .037, .06, .035).name = 'cabin-door-jamb-handle-mount'
+      const mount = slab(g, refit.brushed, handleX, side * (at(z) - .094), z, .037, .06, .035)
+      mount.name = 'cabin-door-jamb-handle-mount'
+      omitModelDetail(mount)
     }
   }
 
   // Opposite the TV pillar, above the fixed grab handle.
   const emergencyX = x - side * (doorWidth / 2 + .16)
-  slab(g, refit.accent, emergencyX, side * (at(2.27) - .069), 2.27, .112, .022, .208).name = 'cabin-door-emergency-cover'
-  decal(g, refit.doorDecals, 'emergency', side, emergencyX, side * (at(2.235) - .083), 2.235, .113, .288).name = 'cabin-door-emergency-label'
+  const emergencyCover = slab(g, refit.accent, emergencyX, side * (at(2.27) - .069), 2.27, .112, .022, .208)
+  emergencyCover.name = 'cabin-door-emergency-cover'
+  omitModelDetail(emergencyCover)
+  const emergencyLabel = decal(g, refit.doorDecals, 'emergency', side, emergencyX, side * (at(2.235) - .083), 2.235, .113, .288)
+  emergencyLabel.name = 'cabin-door-emergency-label'
+  omitModelDetail(emergencyLabel)
 
   const sillY = side * ((flank?.(CABIN_FLOOR_Z) ?? carShellAt(width, CABIN_FLOOR_Z).y) - .132)
-  slab(g, refit.brushed, x, sillY, CABIN_FLOOR_Z - .004, doorWidth - .036, .185, .012).name = 'cabin-door-threshold'
+  const threshold = slab(g, refit.brushed, x, sillY, CABIN_FLOOR_Z - .004, doorWidth - .036, .185, .012)
+  threshold.name = 'cabin-door-threshold'
+  omitModelDetail(threshold)
   for (const offset of [-.058, -.02, .02, .058]) {
-    slab(g, mats.darkSteel, x, sillY + offset, CABIN_FLOOR_Z + .002, doorWidth - .06, .004, .002).name = 'cabin-door-threshold-groove'
+    const groove = slab(g, mats.darkSteel, x, sillY + offset, CABIN_FLOOR_Z + .002, doorWidth - .06, .004, .002)
+    groove.name = 'cabin-door-threshold-groove'
+    omitModelDetail(groove)
   }
 }
 
@@ -346,12 +365,18 @@ export function buildDLeafTrim(door: THREE.Mesh, mats: ModelMaterials, refit: Tr
   const pullRim = roundedPlate(.046, .156, .012)
   pullRim.holes.push(roundedPlate(.026, .128, .007))
   plate(door, refit.brushed, pullRim, side, pullX, side * (flank(pullZ) - .038), pullZ, 'cabin-door-pull-rim')
+  omitModelDetail(door.children.at(-1)!, true)
   plate(door, mats.trainDark, roundedPlate(.029, .131, .008), side,
     pullX, side * (flank(pullZ) - .03), pullZ, 'cabin-door-pull-recess')
+  omitModelDetail(door.children.at(-1)!, true)
   const kickZ = DOOR_SILL_Z + .164
-  slab(door, refit.brushed, half * width / 4, side * (flank(kickZ) - .055), kickZ,
-    (half ? width / 2 : width) - .09, .012, .033).name = 'cabin-door-kick-rail'
+  const kickRail = slab(door, refit.brushed, half * width / 4, side * (flank(kickZ) - .055), kickZ,
+    (half ? width / 2 : width) - .09, .012, .033)
+  kickRail.name = 'cabin-door-kick-rail'
+  omitModelDetail(kickRail)
   const decalZ = 2.236
-  decal(door, refit.doorDecals, half === side ? 'prohibition' : 'caution', side, pullX,
-    side * (flank(decalZ) - .032), decalZ, .072, .25).name = 'cabin-door-leaf-warnings'
+  const warnings = decal(door, refit.doorDecals, half === side ? 'prohibition' : 'caution', side, pullX,
+    side * (flank(decalZ) - .032), decalZ, .072, .25)
+  warnings.name = 'cabin-door-leaf-warnings'
+  omitModelDetail(warnings)
 }

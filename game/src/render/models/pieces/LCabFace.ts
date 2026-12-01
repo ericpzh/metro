@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
 
@@ -50,10 +50,10 @@ export function buildLCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     g.add(part)
   }
   const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number): void => {
-    fit(name, material, new THREE.ShapeGeometry(shape, 8), new THREE.ShapeGeometry(shape, 4), lift)
+    fit(name, material, new THREE.ShapeGeometry(shape, 8), new THREE.ShapeGeometry(shape, 2), lift)
   }
   const lens = (name: string, material: THREE.Material, y: number, z: number, radius: number, lift: number): void => {
-    fit(name, material, new THREE.CircleGeometry(radius, 32), new THREE.CircleGeometry(radius, 16), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, 32), new THREE.CircleGeometry(radius, 8), lift, y, z)
   }
   const bezel = (name: string, material: THREE.Material, y: number, z: number, radius: number, lift: number): void => {
     lens(`${name}-bezel`, mats.rubber, y, z, radius + .010, lift)
@@ -64,6 +64,7 @@ export function buildLCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   panel('l-cab-windscreen', mats.glass, lCabWindscreen(width), .025)
   fit('l-cab-windscreen-header', mats.darkSteel,
     new THREE.PlaneGeometry(width * .683, .020), new THREE.PlaneGeometry(width * .683, .020), .031, 0, 2.522)
+  omitModelDetail(g.children.at(-1)!, true)
 
   for (const side of [-1, 1]) {
     // Two separated round markers per corner. The inner marker leads, and
@@ -94,6 +95,7 @@ export function buildLCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     for (const z of [.705, .767, .829]) {
       fit('l-cab-bumper-vent-slat', mats.steel, new THREE.PlaneGeometry(ventWidth, .018),
         new THREE.PlaneGeometry(ventWidth, .018), .021, y, z)
+      omitModelDetail(g.children.at(-1)!, true)
     }
   }
   buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + outward * (.24 + lift), y, z),

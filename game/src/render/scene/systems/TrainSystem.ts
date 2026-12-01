@@ -8,8 +8,8 @@
 
 import * as THREE from 'three'
 import { batchStaticParts } from '../../batchStaticModule.ts'
-import { batchTrainDoors, batchTrainTransparent } from '../../trainBatches.ts'
-import { buildTrain, disposeObject, setDoors, setDoorsSides } from '../../models.ts'
+import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../../trainBatches.ts'
+import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSides } from '../../models.ts'
 import type { TrainPose } from '../../models.ts'
 import type { StationData } from '../../../sim/types.ts'
 import { trainPreparationFleet } from '../../trainPreparation.ts'
@@ -133,6 +133,8 @@ export class TrainSystem extends SceneSystem {
       if(entry){
         this.trainSlots.delete(entry.sig);entry.sig=sig;this.trainSlots.set(sig,entry)
         ;(entry.group.userData.liveryMaterial as THREE.MeshStandardMaterial).color.set(pose.colour)
+        const accent = entry.group.userData.cabAccentMaterial as THREE.MeshStandardMaterial | undefined
+        if (accent) deriveCabAccentColour(pose.colour, accent.color)
         entry.group.rotation.z=pose.yaw
       }else entry=this.createEntry(sig,shapeKey,pose)
       entry.active = false; entry.missed = 2
@@ -151,8 +153,13 @@ export class TrainSystem extends SceneSystem {
     const group = buildTrain(this.ctx.modelMats, {...pose,cityStyle:pose.cityStyle??this.presentationData?.cityStyle})
     group.userData.renderFamily = 'train'
     group.userData.shapeKey = shapeKey
-    batchStaticParts(group, new Set(group.userData.doors as THREE.Object3D[]), this.drawBatching)
-    if (this.drawBatching) { batchTrainDoors(group); batchTrainTransparent(group) }
+    if (this.drawBatching) {
+      batchTrainStatic(group)
+      batchTrainDoors(group)
+      batchTrainTransparent(group)
+    } else {
+      batchStaticParts(group, new Set(group.userData.doors as THREE.Object3D[]), false)
+    }
     this.details.set(group, trainDetails(group))
     group.userData.doorT = [0, 0]
     this.trainGroup.add(group)
@@ -246,6 +253,8 @@ export class TrainSystem extends SceneSystem {
           entry.sig = sig
           const material = entry.group.userData.liveryMaterial as THREE.MeshStandardMaterial
           material.color.setHex(colour)
+          const accent = entry.group.userData.cabAccentMaterial as THREE.MeshStandardMaterial | undefined
+          if (accent) deriveCabAccentColour(colour, accent.color)
           this.trainSlots.set(sig, entry)
         }
       }

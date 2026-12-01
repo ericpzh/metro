@@ -94,7 +94,7 @@ async function exportConsist(mats, spec) {
   const colour = lineColourFor(spec.line)
   const train = buildTrain(mats, {
     x: 0, y: 0, z: 0, yaw: 0, stock: spec.stock, cars, power: POWER,
-    doorsOpen: false, colour, dirSign: 1, refitCabin: true,
+    doorsOpen: false, colour, dirSign: 1,
   })
   // The consist's own material identities, captured before userData is stripped.
   const liveryMaterial = train.userData.liveryMaterial
@@ -306,6 +306,7 @@ const summary = {
     'game/src/render/models/pieces/CabApertures.ts',
     'game/src/render/models/pieces/ACabFace.ts',
     'game/src/render/models/pieces/BCabFace.ts',
+    'game/src/render/models/pieces/CCabFace.ts',
     'game/src/render/models/pieces/CabBumper.ts',
     'game/src/render/models/pieces/LCabFace.ts',
     'game/src/render/models/pieces/DriverCab.ts',
