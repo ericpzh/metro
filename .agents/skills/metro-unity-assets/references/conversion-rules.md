@@ -160,8 +160,10 @@ and methodology/frame captures in
 - **Procedural 3-tier `StationMeshLodIndices` builders:**
   - `pillar-round` (`StructureParts.Cylinder`): closed 32 / 16 / 8 segment
     cylinder sharing vertex positions.
-  - `track-24m` (`RailRunGeometry.Build`): retains rail heads and sleepers;
-    drops fasteners/clips across `LOD1` / `LOD2`.
+  - `track-24m` (`RailRunGeometry.Build` / `StationRailMeshes.cs`, measured for
+    concrete and ballasted `third-rail` / `catenary` variants): retains rail heads,
+    sleepers, and trapezoidal gravel prisms; drops 3D gravel stones and
+    fasteners/clips across `LOD1` / `LOD2`.
   - `booth-ticket` / `booth-info` (`BoothModuleViews`): retains counter,
     fascia, and glazing; omits small fittings, posts, and recess trim at `LOD2`.
 - **Explicitly retained procedural paths** (same geometry across `LOD0`–`LOD2`

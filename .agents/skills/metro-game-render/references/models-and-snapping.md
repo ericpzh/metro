@@ -99,7 +99,7 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   `userData.liftCabin` and served-floor `userData.liftLandings` (no doors at floorless
   stops). Shaft meshes register in `liftPickMeshes`.
 * **PSDs & bridges** (`PsdModel`, `PsdHeader`, `PsdHousing`, `PsdDecals`, `PsdEndModel`,
-  `TrackModel`, `TrackGantry`, `Bridge*`, `NoiseBarrierModel`):
+  `TrackModel`, `BallastTrackModel`, `TrackGantry`, `Bridge*`, `NoiseBarrierModel`):
   * Full-height PSDs stand `PSD_FULL_HEIGHT = 3 m`: 2.35 m glazing, 0.6 m top
     information plate, 0.05 m cap (no top padding); half-height PSDs stand
     `PSD_HALF_HEIGHT = 1.45 m` with route/station glass stickers. Both share
@@ -113,6 +113,13 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     next-destination arrow at terminals and drawing a schematic line with no invented
     stops at mid-line stations.
   * `finishPsdHousing` strips buried coplanar faces on intersecting opaque PSD boxes.
+  * `BallastTrackModel.ts` builds ballasted (`有砟`, `cfg.trackBed === 'ballast'`)
+    track beds using the shared deterministic 256×256 procedural crushed-gravel
+    `ballast` material (`PieceBuilder.ts`): a 1:1 world-UV trapezoidal gravel prism,
+    8-station chamfered concrete sleepers (`ballast-sleepers`, 12-tri Low box),
+    deterministic LOD0 octahedron gravel stones (`ballast-stones`, omitted in Low via
+    `omitModelDetail`), heavier tie plates/clips, standard rails at exact `RAIL_HEAD_Z`,
+    and surface platform shoulder guides (`platform-ballast-guide`).
   * Bridge noise barriers/railings (`BridgeNoiseBarrier`, `BridgeRailing`,
     `BridgeEdgeConcrete`), ground `NoiseBarrierModel`, and `TrackGantry` share
     `PSD_WALL_OFFSET` / `trackSideFixtureOffset` alignment and clear neighbouring gantry

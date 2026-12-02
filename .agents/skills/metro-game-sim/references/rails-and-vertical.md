@@ -61,6 +61,12 @@ encoding (`World.trainRenderState`) and renderer decoding.
   Keep `StructurePanel.tsx`, `PickTool.ts`, and Unity's revisioned `edit.rail.catenary` /
   `edit.rail.stopper` aligned (`track-wire-stopper.test.mjs`, `StationRailGeometryTests`,
   `StationRailToolTests`).
+- **Track bed variants (`有砟 / 无砟`, `sim/track.ts`)** — Platforms, open tracks (`cfg.bridge`),
+  and tunnels (`cfg.tunnel`) support `cfg.trackBed: 'concrete' | 'ballast'` (`trackBedStyle`
+  defaults omitted values to `'concrete'` for backward compatibility; `nextTrackBedStyle`
+  toggles). Keep `RailFolder.tsx`, `StructurePanel.tsx`, `PickTool.ts`, `moduleGhostKey.ts`,
+  `toolAdapter.ts`, and Unity's revisioned `edit.rail.trackBed` (`StationHostEdits.PlanRailTrackBed`)
+  aligned (`track-ballast.test.mjs`, `StationRailGeometryTests`, `StationRailToolTests`).
 - **Per-`(line, track)` service** — `World.dispatchTrains` runs at most one active consist per
   `(line, track)` key, boarding only at PSD door servers derived from that track
   (`doorsByTrack` via `platform-edge.cfg.from`). `connectedRun` extends approach/departure
