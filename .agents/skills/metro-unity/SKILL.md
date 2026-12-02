@@ -232,6 +232,15 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   undo/redo). Lifts model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
   mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2);
   stairs charge `32 s × StairFlights` (`StationServiceFrameTests`).
+- **Save `cfg` JSON typing & load normalization:** `StationModuleEdits.ToSaveRecord` /
+  `Scalar(key, text)` enforces v1 JSON scalar types using `StringConfigKeys` (so numeric
+  line IDs like `"1"`, exit names, and module-reference IDs never serialize as JSON
+  numbers and break strict `m.cfg.line === lineId` matching in Web) and `BoolConfigKeys`
+  (so `track` `bridge`/`tunnel` flags always serialize as JSON booleans; `StationRailPlanner`
+  sets `draft.Set(true, "bridge")`). Both `StationSaveCandidate` and
+  `StationDocumentStreamingReader` run `StationModuleEdits.NormalizeModuleConfigInPlace`
+  (with `StationLineRepair` coercing numeric `lines[].id` to strings) so legacy saves
+  normalize on load (`StationRailToolTests`, `StationStructureBuilderTests`).
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of

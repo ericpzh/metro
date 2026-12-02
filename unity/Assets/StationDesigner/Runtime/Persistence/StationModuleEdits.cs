@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Metro.Build;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -50,7 +51,7 @@ namespace Metro.Persistence {
                 if (draft.JsonKeys.Contains(key)) {
                     try { cfg[key] = JToken.Parse(text); } catch (JsonException) { cfg[key] = text; }
                 } else {
-                    cfg[key] = Scalar(text);
+                    cfg[key] = Scalar(key, text);
                 }
             }
             // A floor mark's sub-cell aim is authored as `cfg.offset`, never as a
@@ -81,12 +82,70 @@ namespace Metro.Persistence {
             return StationFootprints.NormRot(draft.Rotation);
         }
 
-        static JToken Scalar(string text) {
+        /// <summary>
+        /// Config keys whose v1 save schema is always a JSON string (ids, names, enum tokens).
+        /// Without this guard, numeric line ids such as <c>"1"</c> would serialize as JSON numbers
+        /// and fail strict string matching in the TypeScript simulation (<c>m.cfg.line === lineId</c>).
+        /// </summary>
+        static readonly HashSet<string> StringConfigKeys = new HashSet<string>(StringComparer.Ordinal) {
+            "line", "name", "from", "exitId", "edgeId", "bridgeId", "boothId", "pillarId",
+            "support", "corner", "flight", "poster", "finish", "bridgeFinish",
+            "style", "variant", "dir", "direction", "power", "psd", "side", "mount",
+            "axis", "kind", "door", "plateSnap", "catenaryStyle", "bridgeRailing", "bridgeStopper",
+        };
+
+        /// <summary>Config keys whose v1 save schema is a JSON boolean.</summary>
+        static readonly HashSet<string> BoolConfigKeys = new HashSet<string>(StringComparer.Ordinal) {
+            "open", "headHouse", "covered", "block", "auto", "showEnglish", "bare", "stocked", "tunnel", "bridge",
+        };
+
+        static JToken Scalar(string key, string text) {
+            if (StringConfigKeys.Contains(key)) return new JValue(text ?? "");
+            if (BoolConfigKeys.Contains(key)) {
+                if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(text, "1", StringComparison.Ordinal)) return true;
+                if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase) || string.Equals(text, "0", StringComparison.Ordinal)) return false;
+            }
             if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase)) return false;
             if (double.TryParse(text, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var number)) return number;
             return text;
+        }
+
+        /// <summary>
+        /// Repair legacy saves written with numeric string-typed cfg fields (such as <c>"line": 1</c>)
+        /// or numeric track boolean flags (<c>"bridge": 1</c> / <c>"tunnel": 1</c>) in place.
+        /// </summary>
+        internal static void NormalizeModuleConfigInPlace(JObject module) {
+            if (module == null || !(module["cfg"] is JObject cfg)) return;
+            foreach (var prop in cfg.Properties()) {
+                var value = prop.Value;
+                if (value == null) continue;
+                if (StringConfigKeys.Contains(prop.Name)) {
+                    if (value.Type == JTokenType.Integer || value.Type == JTokenType.Float || value.Type == JTokenType.Boolean) {
+                        prop.Value = new JValue(StationDocumentReader.Str(value));
+                    }
+                }
+            }
+            if (string.Equals(StationDocumentReader.Str(module["type"]), "track", StringComparison.Ordinal)) {
+                NormalizeTrackFlag(cfg, "bridge");
+                NormalizeTrackFlag(cfg, "tunnel");
+            }
+        }
+
+        static void NormalizeTrackFlag(JObject cfg, string key) {
+            var token = cfg[key];
+            if (token == null) return;
+            if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float) {
+                cfg[key] = Math.Abs(StationDocumentReader.Num(token)) > 1e-9;
+            } else if (token.Type == JTokenType.String) {
+                var text = ((string)token ?? "").Trim();
+                if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(text, "1", StringComparison.Ordinal)) {
+                    cfg[key] = true;
+                } else if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase) || string.Equals(text, "0", StringComparison.Ordinal)) {
+                    cfg[key] = false;
+                }
+            }
         }
 
         /// <summary>
@@ -197,7 +256,7 @@ namespace Metro.Persistence {
             if (draft.Type == "psd-end") {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
                 foreach (var key in new[] { "psd", "support", "corner", "side", "width", "depth" }) {
-                    if (draft.Config.TryGetValue(key, out var value)) cfg[key] = Scalar(value);
+                    if (draft.Config.TryGetValue(key, out var value)) cfg[key] = Scalar(key, value);
                     else cfg.Remove(key);
                 }
                 if (Math.Abs(draft.OffsetX) > 1e-9 || Math.Abs(draft.OffsetY) > 1e-9)
@@ -218,11 +277,11 @@ namespace Metro.Persistence {
             }
             if (draft.Config.ContainsKey("mountZ")) {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
-                cfg["mountZ"] = Scalar(draft.Config["mountZ"]);
+                cfg["mountZ"] = Scalar("mountZ", draft.Config["mountZ"]);
             }
             if (draft.Type == "light" && draft.Config.TryGetValue("position", out var position)) {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
-                cfg["position"] = Scalar(position);
+                cfg["position"] = Scalar("position", position);
             }
         }
 

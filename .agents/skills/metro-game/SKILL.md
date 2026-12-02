@@ -106,12 +106,15 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
 
 ### 2. Persistence, Shipped Demos, Startup, and Tutorial
 
-- **Save envelope (`persistence/save.ts`):** `metro-save` v1 (`SAVE_FORMAT`,
-  `SAVE_VERSION = 1`, `GAME_VERSION = '0.2.0'`). `serialize` writes top-level `city`
-  and runs `repairGrid`; `parse` validates the envelope strictly (never partially
-  loads), normalizes `d.city ?? d.cityStyle` (defaulting to `guangzhou`), repairs
-  off-grid coordinates via `toStateRepairing`, and reports `droppedCells` /
-  `droppedModules`.
+- **Save envelope (`persistence/save.ts`, `build/model/State.ts`):** `metro-save` v1
+  (`SAVE_FORMAT`, `SAVE_VERSION = 1`, `GAME_VERSION = '0.2.0'`). `serialize` writes
+  top-level `city` and runs `repairGrid`; `parse` validates the envelope strictly (never
+  partially loads), normalizes `d.city ?? d.cityStyle` (defaulting to `guangzhou`),
+  repairs off-grid coordinates via `toStateRepairing`, and reports `droppedCells` /
+  `droppedModules`. `toStateFrom` also normalizes legacy numeric/string-typed module
+  `cfg` scalars (coercing string-schema keys such as `line`, `name`, and module IDs to
+  strings, `lines[].id` to strings, and numeric `track` `bridge`/`tunnel` flags to
+  booleans before `syncBridgePillars`; guarded by `game/test/save.test.mjs`).
 - **Shipped demos (`data/reference-station.ts`):** `EXAMPLE_STATION_IDS = ['zoo',
   'tanwei', 'tianhe']` (`demo-station.json`, `tanwei-station.json`,
   `tianhe-station.json`), returned via `structuredClone` and booted cold at

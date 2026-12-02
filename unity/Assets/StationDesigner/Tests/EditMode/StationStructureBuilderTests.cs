@@ -341,7 +341,8 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(tunnel.Tunnel);
             var bridge = StationTunnelTool.Plan(host, hover, true);
             Assert.IsNotNull(bridge, "the bridge reads the same aim");
-            Assert.AreEqual("1", bridge.Track.Text("bridge"), "the bridge variant sets cfg.bridge");
+            Assert.IsTrue(bridge.Track.Bool("bridge"), "the bridge variant sets cfg.bridge");
+            Assert.AreEqual("true", bridge.Track.Text("bridge"), "bridge flag serializes as JSON boolean true");
             Assert.AreEqual(tunnel.X, bridge.X, "one aim, the same free end");
             Assert.AreEqual(tunnel.Y, bridge.Y);
         }

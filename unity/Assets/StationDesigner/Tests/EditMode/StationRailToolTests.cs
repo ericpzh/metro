@@ -572,7 +572,8 @@ namespace Metro.EditModeTests {
             var plan = StationRailPlanner.PlanBridge(host.Index, "rail-1", 20, 8, 4, true, "sound-barrier");
             Assert.IsTrue(plan.Ok, plan.Reason);
             Assert.AreEqual("", plan.Track.Text("tunnel"), "a bridge does not bore a tunnel");
-            Assert.AreEqual("1", plan.Track.Text("bridge"), "it spans as a bridge");
+            Assert.IsTrue(plan.Track.Bool("bridge"), "it spans as a bridge");
+            Assert.AreEqual("true", plan.Track.Text("bridge"), "bridge flag serializes as JSON boolean true");
             Assert.AreEqual("sound-barrier", plan.Track.Text("bridgeRailing"), "with the armed railing");
             plan.Track.Id = "bridge-2";
             // This span sits at the source rail's own height (z 0), with no room for piers.
@@ -711,6 +712,105 @@ namespace Metro.EditModeTests {
                 preview.ClearCells();
                 UnityEngine.Object.DestroyImmediate(previewGo);
             }
+        }
+
+        [Test]
+        public void RailAndBridgeSaveRecordsKeepStringLineIdsAndBooleanBridgeFlag() {
+            var line = StationRailPlanner.ResolveLine(host.Index, "");
+            Assert.IsNotNull(line);
+            var rail = StationRailPlanner.Plan(host.Index, line.Id, "up", 0, 4, 4, 0);
+            Assert.IsTrue(rail.Ok, rail.Reason);
+            rail.Track.Id = "rail-json";
+            var railRecord = StationModuleEdits.ToSaveRecord(rail.Track);
+            Assert.AreEqual(JTokenType.String, railRecord["cfg"]["line"].Type, "track cfg.line must serialize as a JSON string even when numeric");
+            Assert.AreEqual(line.Id, (string)railRecord["cfg"]["line"]);
+
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, rail.ToPatch(), "place rail", null, out _, out var code), code);
+            var bridge = StationRailPlanner.PlanBridge(host.Index, "rail-json", 16, 8, 4, true, "none");
+            Assert.IsTrue(bridge.Ok, bridge.Reason);
+            bridge.Track.Id = "bridge-json";
+            var bridgeRecord = StationModuleEdits.ToSaveRecord(bridge.Track);
+            Assert.AreEqual(JTokenType.String, bridgeRecord["cfg"]["line"].Type, "bridge cfg.line must serialize as a JSON string");
+            Assert.AreEqual(JTokenType.Boolean, bridgeRecord["cfg"]["bridge"].Type, "bridge cfg.bridge must serialize as a JSON boolean");
+            Assert.IsTrue((bool)bridgeRecord["cfg"]["bridge"]);
+
+            var numericExit = new StationEditDraft { Id = "exit-1", Type = "exit", X = 2, Y = 2, Z = 0 };
+            numericExit.Set("name", "1");
+            numericExit.Set(900, "inRate");
+            numericExit.Set(true, "open");
+            var exitRecord = StationModuleEdits.ToSaveRecord(numericExit);
+            Assert.AreEqual(JTokenType.String, exitRecord["cfg"]["name"].Type, "exit cfg.name stays a string when numeric");
+            Assert.AreEqual(JTokenType.Float, exitRecord["cfg"]["inRate"].Type == JTokenType.Integer ? JTokenType.Float : exitRecord["cfg"]["inRate"].Type);
+            Assert.AreEqual(JTokenType.Boolean, exitRecord["cfg"]["open"].Type);
+        }
+
+        [Test]
+        public void LegacyNumericLineAndBridgeConfigsNormalizeOnLoad() {
+            var cells = new JArray();
+            for (int x = 0; x < 16; x++) {
+                cells.Add(new JObject { ["x"] = x, ["y"] = 2, ["z"] = 5, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = 3, ["z"] = 5, ["fill"] = "solid" });
+            }
+            var rawSave = new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["gameVersion"] = "0.2.0",
+                ["name"] = "Legacy Numeric Save",
+                ["city"] = "guangzhou",
+                ["seed"] = 1234567,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "track-1", ["type"] = "track", ["x"] = 0, ["y"] = 4, ["z"] = 5, ["rot"] = 0, ["w"] = 16, ["d"] = 3,
+                            ["cfg"] = new JObject { ["line"] = 1, ["power"] = "catenary", ["dir"] = "up" },
+                        },
+                        new JObject {
+                            ["id"] = "edge-1", ["type"] = "platform-edge", ["x"] = 0, ["y"] = 3, ["z"] = 5, ["rot"] = 0, ["w"] = 16,
+                            ["cfg"] = new JObject { ["name"] = "站台门", ["line"] = 1, ["dir"] = "up", ["side"] = "right", ["psd"] = "none", ["from"] = "track-1" },
+                        },
+                        new JObject {
+                            ["id"] = "bridge-1", ["type"] = "track", ["x"] = 16, ["y"] = 4, ["z"] = 5, ["rot"] = 0, ["w"] = 16, ["d"] = 3,
+                            ["cfg"] = new JObject { ["line"] = 1, ["power"] = "catenary", ["dir"] = "up", ["bridge"] = 1, ["bridgeRailing"] = "none" },
+                        },
+                    },
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = 1, ["name"] = "1号线", ["colour"] = "#f3d03e", ["stock"] = "A", ["cars"] = 4,
+                            ["power"] = "catenary", ["psd"] = "none", ["direction"] = "up",
+                            ["headwayProfile"] = new JObject { ["peak"] = 60, ["offpeak"] = 60, ["late"] = 60 },
+                        },
+                    },
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None);
+
+            // Both the JObject path (StationSaveV1) and the streaming reader (via StationDocumentReader.Read) normalize numeric cfg.line and cfg.bridge.
+            var save = StationSaveV1.Read(rawSave);
+            var written = JObject.Parse(save.Write(DateTimeOffset.UtcNow));
+            Assert.AreEqual(JTokenType.String, written["static"]["lines"][0]["id"].Type);
+            Assert.AreEqual("1", (string)written["static"]["lines"][0]["id"]);
+            var savedModules = (JArray)written["static"]["modules"];
+            var savedTrack = (JObject)savedModules[0];
+            var savedEdge = (JObject)savedModules[1];
+            var savedBridge = (JObject)savedModules[2];
+            Assert.AreEqual(JTokenType.String, savedTrack["cfg"]["line"].Type);
+            Assert.AreEqual(JTokenType.String, savedEdge["cfg"]["line"].Type);
+            Assert.AreEqual(JTokenType.String, savedBridge["cfg"]["line"].Type);
+            Assert.AreEqual(JTokenType.Boolean, savedBridge["cfg"]["bridge"].Type);
+            Assert.IsTrue((bool)savedBridge["cfg"]["bridge"]);
+
+            var read = StationDocumentReader.Read(rawSave, new StationSource("legacy-numeric", ""));
+            var exported = JObject.Parse(StationDocumentReader.Write(read.Document, DateTimeOffset.UtcNow));
+            var streamBridge = (JObject)((JArray)exported["static"]["modules"])[2];
+            Assert.AreEqual(JTokenType.String, streamBridge["cfg"]["line"].Type);
+            Assert.AreEqual(JTokenType.Boolean, streamBridge["cfg"]["bridge"].Type);
+            Assert.IsTrue((bool)streamBridge["cfg"]["bridge"]);
+            var loadedIndex = new StationIndex(read.Document);
+            Assert.IsTrue(loadedIndex.TryGetModule("bridge-1", out var loadedBridge));
+            Assert.IsTrue(loadedBridge.Config.Bool("bridge"));
+            Assert.Greater(loadedIndex.ModulesOfType("pillar").Count, 0, "normalized elevated bridge syncs its piers into the loaded document");
         }
 
         static Transform FindChild(Transform root, string name) {

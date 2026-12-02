@@ -822,6 +822,7 @@ namespace Metro.Persistence {
                 return null;
             }
             if (obj.Property("storeyHeight") != null) obj["storeyHeight"] = 5;
+            StationModuleEdits.NormalizeModuleConfigInPlace(obj);
 
             string modType = StationDocumentReader.Str(obj["type"]);
             if (modType == "sign") {

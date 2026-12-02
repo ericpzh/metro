@@ -351,3 +351,62 @@ test('the worker ready message does not reset the active storey to the 0 m groun
   const simSlice = src('app/store/slices/SimSlice.ts')
   assert.doesNotMatch(simSlice, /type === 'ready'[\s\S]*?setActiveZ\(msg\.levelsZ\[0\]\)/, 'the ready handler keeps the load path’s active storey')
 })
+
+test('numeric cfg.line, cfg.name and cfg.bridge from legacy Unity saves normalize so trains and piers work', async () => {
+  const { toData } = await import('../src/build/model.ts')
+  const { World } = await import('../src/sim/world.ts')
+  const cells = []
+  for (let x = 0; x < 24; x++) {
+    cells.push({ x, y: 2, z: 5, fill: 'solid' })
+    cells.push({ x, y: 3, z: 5, fill: 'solid' })
+  }
+  const doc = {
+    format: SAVE_FORMAT,
+    formatVersion: SAVE_VERSION,
+    gameVersion: '0.2.0',
+    savedAt: '2026-12-01T00:00:00.000Z',
+    name: 'Unity Numeric Cfg',
+    seed: 1234567,
+    levelBase: 0,
+    storeyHeight: 5,
+    static: {
+      cells,
+      modules: [
+        { id: 'track-1', type: 'track', x: 0, y: 4, z: 5, rot: 0, w: 24, d: 3, cfg: { line: 1, power: 'catenary', dir: 'up' } },
+        { id: 'edge-1', type: 'platform-edge', x: 0, y: 3, z: 5, rot: 0, w: 24, cfg: { name: '站台门', line: 1, dir: 'up', side: 'right', psd: 'none', from: 'track-1' } },
+        { id: 'bridge-1', type: 'track', x: 24, y: 4, z: 5, rot: 0, w: 16, d: 3, cfg: { line: 1, power: 'catenary', dir: 'up', bridge: 1, bridgeRailing: 'none' } },
+        { id: 'mark-1', type: 'floor-mark', x: 2, y: 3, z: 5, rot: 0, cfg: { variant: 'boarding', line: 1 } },
+        { id: 'exit-1', type: 'exit', x: 2, y: 2, z: 5, rot: 0, cfg: { style: 'virtual', name: 1, inRate: 900, open: true } },
+      ],
+      lines: [
+        {
+          id: '1', name: '1号线', colour: '#f3d03e', stock: 'A', cars: 4, power: 'catenary', psd: 'none',
+          direction: 'up', headwayProfile: { peak: 60, offpeak: 60, late: 60 }, alightPerTrain: 100,
+        },
+      ],
+    },
+  }
+  const parsed = parse(JSON.stringify(doc))
+  assert.equal(parsed.ok, true)
+  const track = parsed.state.modules.find((m) => m.id === 'track-1')
+  const edge = parsed.state.modules.find((m) => m.id === 'edge-1')
+  const bridge = parsed.state.modules.find((m) => m.id === 'bridge-1')
+  const mark = parsed.state.modules.find((m) => m.id === 'mark-1')
+  const exit = parsed.state.modules.find((m) => m.id === 'exit-1')
+  assert.strictEqual(track.cfg.line, '1', 'track cfg.line normalizes from number to string')
+  assert.strictEqual(edge.cfg.line, '1', 'platform-edge cfg.line normalizes from number to string')
+  assert.strictEqual(bridge.cfg.line, '1', 'bridge cfg.line normalizes from number to string')
+  assert.strictEqual(bridge.cfg.bridge, true, 'bridge cfg.bridge normalizes from 1 to boolean true')
+  assert.strictEqual(mark.cfg.line, '1', 'floor-mark cfg.line normalizes from number to string')
+  assert.strictEqual(exit.cfg.name, '1', 'exit cfg.name normalizes from number to string')
+  assert.ok(
+    parsed.state.modules.some((m) => m.type === 'pillar' && m.cfg.bridgeId === 'bridge-1'),
+    'normalized elevated bridge receives synced bridge pillars',
+  )
+
+  const world = new World(toData(parsed.state))
+  assert.equal(world.lineAnchors.size, 1, 'normalized track registers its berth anchor')
+  assert.ok((world.doorsByTrack.get('1|track-1')?.length ?? 0) > 0, 'normalized platform edge attaches door servers to the track')
+  for (let i = 0; i < 10; i++) world.tickOnce()
+  assert.ok(world.trainRenderState().length >= 10, 'trains spawn and emit render poses')
+})

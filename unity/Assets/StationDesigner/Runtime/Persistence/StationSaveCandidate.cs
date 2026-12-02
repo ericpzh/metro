@@ -45,7 +45,11 @@ namespace Metro.Persistence {
             StationGridRepair.RepairArrays(rawCells, (modules as JArray) ?? new JArray(), consumeInput,
                 out var keptCells, out var keptModules, out int droppedCells, out int droppedModules);
             if (consumeInput) source.Remove("static");
-            foreach (var item in keptModules) if (item is JObject mod && mod.Property("storeyHeight") != null) mod["storeyHeight"]=5;
+            foreach (var item in keptModules) {
+                if (!(item is JObject mod)) continue;
+                if (mod.Property("storeyHeight") != null) mod["storeyHeight"]=5;
+                StationModuleEdits.NormalizeModuleConfigInPlace(mod);
+            }
             StationCellNormalization.NormalizeArrayInPlace(keptCells);
             // The day repair reads four authored keys only: repair a small object instead of
             // serializing and re-parsing the whole station for it (plan 29 §3).

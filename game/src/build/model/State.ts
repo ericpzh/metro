@@ -58,9 +58,57 @@ export function toState(data: StationData): StationState {
   return toStateFrom(data, repairGrid(data));
 }
 
+/**
+ * Module `cfg` keys whose v1 save schema is always a JSON string (ids, names, enum tokens).
+ * Older Unity saves serialized numeric-looking strings (e.g. `"line": "1"`) as JSON numbers.
+ */
+const STRING_CFG_KEYS = new Set([
+  'line', 'name', 'from', 'exitId', 'edgeId', 'bridgeId', 'boothId', 'pillarId',
+  'support', 'corner', 'flight', 'poster', 'finish', 'bridgeFinish',
+  'style', 'variant', 'dir', 'direction', 'power', 'psd', 'side', 'mount',
+  'axis', 'kind', 'door', 'plateSnap', 'catenaryStyle', 'bridgeRailing', 'bridgeStopper',
+]);
+
+/** Coerce legacy numeric/string-typed cfg scalars back to the v1 schema types. */
+function normalizeModuleCfg(m: Module): Module {
+  const rawCfg = m.cfg as Record<string, unknown> | undefined;
+  if (!rawCfg || typeof rawCfg !== 'object') return m;
+  let cfg: Record<string, unknown> | null = null;
+  const set = (key: string, value: unknown): void => {
+    if (!cfg) cfg = { ...rawCfg };
+    cfg[key] = value;
+  };
+  for (const key of Object.keys(rawCfg)) {
+    if (!STRING_CFG_KEYS.has(key)) continue;
+    const value = rawCfg[key];
+    if (typeof value === 'number' || typeof value === 'boolean') set(key, String(value));
+  }
+  if (m.type === 'track') {
+    for (const flagKey of ['bridge', 'tunnel'] as const) {
+      const value = rawCfg[flagKey];
+      if (typeof value === 'number') set(flagKey, value !== 0);
+      else if (typeof value === 'string') {
+        const text = value.trim().toLowerCase();
+        if (text === 'true' || text === '1') set(flagKey, true);
+        else if (text === 'false' || text === '0') set(flagKey, false);
+      }
+    }
+  }
+  return cfg ? ({ ...m, cfg } as Module) : m;
+}
+
 /** The one load path: a document already through `repairGrid` becomes a `StationState`. */
 function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>): StationState {
   const storeyHeight = STOREY_HEIGHT;
+  const lines = data.lines.map((l) => repairLineRunning({
+    ...l,
+    id: typeof l.id === 'string' ? l.id : String(l.id),
+    modelScale: trainScaleForStorey(),
+    upTerminus: l.upTerminus ?? '',
+    downTerminus: l.downTerminus ?? '',
+  }));
+  const normalizedData = { ...data, lines };
+  const normalizedModules = repaired.modules.map(normalizeModuleCfg);
   const state: StationState = {
     cityStyle: normalizeCityStyle(data.city ?? data.cityStyle),
     name: data.name,
@@ -77,14 +125,14 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
     // A save written before ad screens carried a poster (or the demo) gets one
     // printed now, so a loaded station shows the same campaign on every frame
     // instead of re-rolling it at draw time.
-    modules: ensureSignLayouts(assignAdPosters(repaired.modules), data).map((m) =>
+    modules: ensureSignLayouts(assignAdPosters(normalizedModules), normalizedData).map((m) =>
       m.storeyHeight === undefined ? { ...m } : { ...m, storeyHeight: STOREY_HEIGHT },
     ),
     // Older saves predate the per-line direction termini; default them to ''
     // so the screen header falls back to the direction word instead of undefined.
     // A pre-chip save may also hold any integer consist or an out-of-range
     // headway, so snap both here where every load path passes.
-    lines: data.lines.map((l) => repairLineRunning({ ...l, modelScale:trainScaleForStorey(), upTerminus: l.upTerminus ?? '', downTerminus: l.downTerminus ?? '' })),
+    lines,
     // Same for the authored day (§9.6C): a file that never carried one opens on the
     // defaults, and one that carries a window the day cannot hold (an inverted pair, a
     // stray second, a knob past its slider) is bent into range here, where every load

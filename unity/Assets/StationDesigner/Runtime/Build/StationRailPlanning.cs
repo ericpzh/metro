@@ -800,7 +800,7 @@ namespace Metro.Build {
             var draft = MakeTunnel(source, end, length, "");
             if (bridge) {
                 draft.Config.Remove("tunnel");
-                draft.Set("bridge", "1");
+                draft.Set(true, "bridge");
                 draft.Set("bridgeRailing", railing);
                 bool explicitStyle = string.Equals(catenaryStyle, "gantry", StringComparison.Ordinal) ||
                     string.Equals(catenaryStyle, "canopy", StringComparison.Ordinal) ||
