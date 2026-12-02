@@ -257,7 +257,11 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationSurfaceModuleRenderer` for tactile colour variants), while
   `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away
   instances on non-section shaders (`StationSectionPlane` keeps
-  `dot(n, p - point) <= 0`). Procedural track (`StationModuleGroups.TrackMaterialColor`,
+  `dot(n, p - point) <= 0`). For ghosted alpha-cutout foliage (`_ALPHATEST_ON`),
+  `StationVisibilityPalette.ApplyTranslucentOverrides` scales `alphaCutoff`/`_Cutoff`
+  by `resolvedAlpha` so all 9 tree variants (`ModuleViews`, `OutdoorModuleViews`,
+  `StationFootprints.TreeHeight`, `StationTreeVariantTests`) stay visible when ghosted.
+  Procedural track (`StationModuleGroups.TrackMaterialColor`,
   including `cfg.trackBed = "ballast"` gravel prisms/sleepers)
   and road (`StationRoadView`) materials pass authored sRGB directly to `_BaseColor`
   (never `.linear`), map Three.js roughness to `_Smoothness = 1 - roughness`, and

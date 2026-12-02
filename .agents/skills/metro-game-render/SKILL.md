@@ -83,8 +83,12 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
 
 * **Models** (`render/models.ts` → `models/PieceBuilder.ts` + `models/pieces/*`): Every
   piece builder is a self-contained file producing procedural geometry (9 tree & shrub
-  variants load offline EZ-Tree JSONs and leaf atlases from `assets/trees/` via
-  `sim/trees.ts`; sidewalks support 10 paving variants via `sim/outdoorSurfaces.ts`;
+  variants load offline EZ-Tree JSONs and 6 alpha-cutout leaf PNGs from `assets/trees/`
+  via `sim/trees.ts`, storing shared materials on `ModelMaterials.treeVariantBark` /
+  `treeVariantLeaves` so `GhostSystem.sceneOwns` never disposes them on preview clear,
+  preloading leaf textures via `preloadTreeLeafTextures` in `SceneRenderer.artworkReady`
+  and `moduleThumbnails.ts`, and scaling `alphaTest` by `opacity` in `ghostMaterial`;
+  sidewalks support 10 paving variants via `sim/outdoorSurfaces.ts`;
   tactile paving supports 3 colours — default grey-green `#505b4b`, yellow `#e5b822`,
   and matte concrete grey `#b6babd` — via `cfg.colour` and a `Tab`-cycled swatch tile;
   tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`;

@@ -167,8 +167,12 @@ Graphics** via `StationGraphicsProjectSettings`) uses native Unity 3-tier meshes
   - Bake one prefab: **Assets → Station Designer → Bake Rigid Model LODs** or CLI
     `metro bake_rigid_model_lod --prefab <PrefabName>`.
   - Bake all rigid prefabs & write `../.preview/unity/model-lod-rigid-coverage.csv`:
-    **Metro → Station Game → Bake All Rigid Model LODs** (or audit via
+    **Metro → Station Game → Bake All Rigid Model LODs** (or only missing/outdated sidecars via
+    **Metro → Station Game → Bake Outdated Rigid Model LODs** / `BakeOutdatedRigid`, and audit via
     **Metro → Station Game → Audit Rigid Model LOD Coverage**).
+  - Tree GLBs (`export-transit.mjs` for `tree.glb`, `export-trees.mjs` for the 8 variants in
+    `trees`) decode and embed `512×512` alpha-cutout leaf PNGs via `@napi-rs/canvas` (`textures: 1`)
+    so Unity foliage matches Web instead of rendering solid untextured leaf cards.
   - Commit sidecars under `Resources/ModelLods/Rigid/<Prefab>.asset` with paired `.meta` files, then
     verify strict coverage:
     ```powershell
