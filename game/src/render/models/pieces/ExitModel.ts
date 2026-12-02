@@ -23,7 +23,7 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { PieceBuilder, finishSlab, canvasTexture, drawMetroMark, slab, plate, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_REACH, exitLandingBack, exitRunOpenings, exitSpan } from '../../../sim/exits.ts'
+import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_REACH, attachedExitLift, exitLandingBack, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
 import { EXIT_BASE_HEIGHT } from './ExitLanding.ts'
 import { DoorwayExitModel } from './DoorwayExitModel.ts'
 import { GuidepostModel } from './StreetDecorModel.ts'
@@ -264,7 +264,72 @@ function coalesceExitFloorDetail(pads: readonly THREE.Mesh[]): void {
  * centre — `xc` — is the middle of that plan, which for an even width falls on a
  * cell boundary.
  */
-function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): THREE.Group {
+export function buildExitLiftBay(
+  ctx: ModuleContext, exit: ExitModule, parent: THREE.Group, { side, size, x, back, front }: ExitLiftBay,
+  height: number, doors: readonly number[], liftId: string,
+): void {
+  const bay = new THREE.Group()
+  bay.name = 'exit-elevator-bay'
+  bay.userData.exitLiftId = liftId
+  bay.position.set(x, (front + back) / 2, 0)
+  const k = size / 2
+  const cap = height + 0.025
+  const stone = ctx.finish('floor.concrete')
+  const { mats } = ctx
+  const clad = (face: THREE.Group, name: string, x: number, y: number, z: number, w: number, d: number, h: number): void => {
+    finishSlab(face, stone, x, y, z, w, d, h).name = name
+  }
+  for (let turn = 0; turn < 4; turn++) {
+    const face = new THREE.Group()
+    face.rotation.z = turn * Math.PI / 2
+    bay.add(face)
+    const door = doors.includes(turn)
+    for (let bottom = 0; bottom < cap; bottom += 0.76) {
+      const course = Math.min(0.752, cap - bottom)
+      if (course < 0.018) continue
+      if (door) {
+        for (const sx of [-1, 1]) clad(face, 'exit-elevator-jamb', sx * 0.858 * k, k - 0.012,
+          bottom + course / 2, 0.276 * k, 0.066, course)
+      } else {
+        clad(face, 'exit-elevator-side', 0, k - 0.027, bottom + course / 2, size, 0.056, course)
+      }
+    }
+    if (!door) continue
+    clad(face, 'exit-elevator-head', 0, k - 0.01, (cap + 2.32) / 2, 1.45 * k, 0.075, cap - 2.32)
+    slab(face, mats.steel, 0, k + 0.014, 0.015, 1.46 * k, 0.14, 0.03).name = 'exit-elevator-threshold'
+    slab(face, mats.darkSteel, -0.84 * k, k + 0.029, 1.13, 0.10, 0.032, 0.21).name = 'exit-elevator-call-panel'
+    slab(face, mats.ledGreen, -0.84 * k, k + 0.047, 1.15, 0.035, 0.01, 0.033)
+
+    const canopyZ = 2.79
+    slab(face, mats.glass, 0, k + 0.29, canopyZ, 1.7 * k, 0.63, 0.042).name = 'exit-elevator-door-canopy'
+    slab(face, mats.steel, 0, k + 0.602, canopyZ, 1.74 * k, 0.035, 0.052)
+    for (const x of [-0.85 * k, 0.85 * k]) slab(face, mats.steel, x, k + 0.29, canopyZ, 0.033, 0.63, 0.052)
+    for (const x of [-0.67 * k, 0.67 * k]) {
+      const stay = slab(face, mats.steel, x, k + 0.16, canopyZ - 0.09, 0.045, 0.35, 0.045)
+      stay.rotation.x = Math.atan2(0.13, 0.35)
+      omitModelDetail(stay)
+    }
+    const ventZ = cap - 0.145
+    slab(face, mats.darkSteel, 0, k + 0.031, ventZ, 0.86, 0.035, 0.10).name = 'exit-elevator-vent'
+    for (const dz of [-0.027, 0, 0.027]) omitModelDetail(slab(face, mats.steel, 0, k + 0.052, ventZ + dz, 0.80, 0.016, 0.012))
+
+    const signWidth = 1.66 * k
+    const signHeight = 0.28
+    const signZ = 2.59
+    slab(face, mats.darkSteel, 0, k + 0.029, signZ, signWidth + 0.05, 0.055, signHeight + 0.035)
+    const map = bindExitHeaderMap(parent, ctx, exit, signWidth, signHeight)
+    const material = ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map }))
+    const sign = plate(face, material, signWidth, signHeight, 0, k + 0.061, signZ, Math.PI)
+    sign.name = 'exit-elevator-sign'
+    sign.renderOrder = 1
+  }
+  clad(bay, 'exit-elevator-cap', 0, 0, cap - 0.045, size + 0.02, size + 0.04, 0.09)
+  if (side) clad(bay, 'exit-elevator-shared-wall', -side * (k + 0.045), 0, cap / 2, 0.105, size, cap)
+  else clad(bay, 'exit-elevator-shared-wall', 0, k + 0.045, cap / 2, size, 0.105, cap)
+  parent.add(bay)
+}
+
+function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const mats = ctx.mats
   const g = new THREE.Group()
   const { centre: xc, half: hw } = exitSpan(mod)
@@ -276,6 +341,10 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
   const hl = L / 2
   const covered = mod.cfg.covered !== false
   const entrance = cityStyleFor(ctx.data.cityStyle).entrance
+  const lift = attachedExitLift(mod, modelNeighbours(ctx, 'lift'))
+  const bay = lift && exitLiftBay(mod, lift)
+  const bayHeight = lift ? exitLiftBayHeight(lift) : 0
+  if (lift && bay && bayHeight) buildExitLiftBay(ctx, mod, g, bay, bayHeight, exitLiftDoorTurns(mod, lift, bay), lift.id)
   const referenceCity = isReferenceCityStyle(entrance) ? entrance : undefined
   const shenzhen = cityStyleFor(ctx.data.cityStyle).entrance === 'shenzhen'
   const shanghai = cityStyleFor(ctx.data.cityStyle).entrance === 'shanghai'
@@ -459,11 +528,12 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
     buildWavyRoof(house, mats.blue, xc, ry0, ry1, roofW, 22, heightAt)
 
     // Glass sides, each panel tilted to follow the roof, top edge tucked into it.
-    const sideGlass = (x: number): void => {
-      const n = 16
-      const step = (EXIT_GLASS_Y1 - EXIT_GLASS_Y0) / n
+    const sideGlass = (x: number, start: number, end: number): void => {
+      if (end <= start) return
+      const n = Math.max(1, Math.ceil(16 * (end - start) / (EXIT_GLASS_Y1 - EXIT_GLASS_Y0)))
+      const step = (end - start) / n
       for (let i = 0; i < n; i++) {
-        const ya = EXIT_GLASS_Y0 + i * step
+        const ya = start + i * step
         const yb = ya + step
         const za = topAt(ya)
         const zb = topAt(yb)
@@ -480,7 +550,7 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
             const start = t < .5 ? 0 : .5
             return THREE.MathUtils.lerp(heightAt(start), heightAt(start + .5), (t - start) * 2)
           }
-          const cuts = [EXIT_GLASS_Y0, (ry0 + ry1) / 2, EXIT_GLASS_Y1].filter((y, j) => j !== 1 || y > EXIT_GLASS_Y0 && y < EXIT_GLASS_Y1)
+          const cuts = [start, (ry0 + ry1) / 2, end].filter((y, j) => j !== 1 || y > start && y < end)
           const quads = cuts.slice(1).map((b, j) => {
             const a = cuts[j]
             return [new THREE.Vector3(x, a, FLOOR_TOP), new THREE.Vector3(x, b, FLOOR_TOP), new THREE.Vector3(x, b, lowAt(b)), new THREE.Vector3(x, a, lowAt(a))]
@@ -489,10 +559,23 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
         } else omitModelDetail(panel)
       }
     }
-    for (const sx of [-1, 1]) sideGlass(xc + sx * side)
+    for (const sx of [-1, 1]) {
+      const x = xc + sx * side
+      if (bayHeight && bay?.side === sx) {
+        sideGlass(x, EXIT_GLASS_Y0, Math.min(EXIT_GLASS_Y1, bay.back))
+        sideGlass(x, Math.max(EXIT_GLASS_Y0, bay.front), EXIT_GLASS_Y1)
+      } else sideGlass(x, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
+    }
     // Glass back wall (glazed like the sides); its head follows the roof there.
     const zBack = topAt(BACKY)
-    panelModelDetail(slab(house, mats.glass, xc, BACKY, (zBack + FLOOR_TOP) / 2, side * 2, 0.05, zBack - FLOOR_TOP))
+    const backGlass = (lo: number, hi: number): void => {
+      if (hi <= lo) return
+      panelModelDetail(slab(house, mats.glass, (lo + hi) / 2, BACKY, (zBack + FLOOR_TOP) / 2, hi - lo, 0.05, zBack - FLOOR_TOP))
+    }
+    if (bayHeight && bay?.side === 0) {
+      backGlass(xc - side, bay.x - bay.size / 2)
+      backGlass(bay.x + bay.size / 2, xc + side)
+    } else backGlass(xc - side, xc + side)
 
     // Under-canopy light strips down the middle, tucked under the wave.
     for (let i = 0; i < 3; i++) {
@@ -508,8 +591,17 @@ function buildExit(ctx: ModuleContext, mod: Extract<Module, { type: 'exit' }>): 
   } else {
     // 无盖: no canopy, frame or walls — a railing stands where each wall was, all
     // the way along the sides and across the back, plus each divider between runs.
-    for (const sx of [-1, 1]) railZ(xc + sx * side, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
-    railX(BACKY, xc - side, xc + side)
+    for (const sx of [-1, 1]) {
+      const x = xc + sx * side
+      if (bayHeight && bay?.side === sx) {
+        if (bay.back > EXIT_GLASS_Y0) railZ(x, EXIT_GLASS_Y0, bay.back)
+        if (bay.front < EXIT_GLASS_Y1) railZ(x, bay.front, EXIT_GLASS_Y1)
+      } else railZ(x, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
+    }
+    if (bayHeight && bay?.side === 0) {
+      if (bay.x - bay.size / 2 > xc - side) railX(BACKY, xc - side, bay.x - bay.size / 2)
+      if (bay.x + bay.size / 2 < xc + side) railX(BACKY, bay.x + bay.size / 2, xc + side)
+    } else railX(BACKY, xc - side, xc + side)
     for (const cx of dividers) railZ(cx, BACKY, EXIT_GLASS_Y1)
   }
 

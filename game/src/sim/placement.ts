@@ -36,7 +36,7 @@ import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snap
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
 import { LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
 import { canopyBodyBoxes, canopyPostCells, CANOPY_ROOF_DROP, pillarSupportsBridge, pillarWidth, pillarOffset, ROOF_THICKNESS, TRUSS_ROOF_BASE, trussRoofTop, BRIDGE_DECK_DEPTH, bridgeBarrierTop } from './structures.ts'
-import { EXIT_L, exitSpan, exitBays, exitFloorAt, exitWidth, isExitHeadHouse } from './exits.ts'
+import { EXIT_L, attachedExitLift, exitSpan, exitBays, exitFloorAt, exitLiftBay, exitWidth, isExitHeadHouse } from './exits.ts'
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
 import { GLASS_FRAME, glassModuleSpec, glassSpec, glassStandsOnFloor, glassWallCourses } from './glassPanels.ts'
 import { doorSpec } from './doors.ts'
@@ -1941,6 +1941,13 @@ export function placementColliders(modules: readonly Module[], candidate: Module
   const candidateBoxes = collisionBoxes(candidate, c)
   const bounds = collisionBounds(candidateBoxes)
   if (!bounds) return out
+  if (candidate.type === 'lift' && candidate.cfg.exitId) {
+    const exit = modules.find(m => m.id === candidate.cfg.exitId)
+    if (exit?.type === 'exit' && exitLiftBay(exit, candidate)) {
+      const other = attachedExitLift(exit, modules, candidate.id)
+      if (other) out.push(other)
+    }
+  }
   const includePaving = isOutdoorSurface(candidate) || candidate.type === 'road'
   for (const { module: m, boxes, bounds: placedBounds } of collisionCandidates(modules, collisionSearchBounds(candidate, bounds), includePaving)) {
     if ((isOutdoorSurface(m) && !isOutdoorSurface(candidate) && candidate.type !== 'road')
@@ -1959,7 +1966,7 @@ export function placementColliders(modules: readonly Module[], candidate: Module
       if (!boxesOverlap(net, moduleEnvelope(divider, modules)!)) continue
     }
     if (m.type === 'road' && candidate.type === 'road') continue
-    if (m === candidate || (candidate.id && m.id === candidate.id)) continue
+    if (m === candidate || (candidate.id && m.id === candidate.id) || m === out[0]) continue
     if (!isFenceGlassPair(m, candidate) && (!placedBounds || !boxesOverlap(bounds, placedBounds))) continue
     if (pillarSupportsCalligraphy(m, candidate) || pillarSupportsCalligraphy(candidate, m)) continue
     if (m.type === 'calligraphy' && candidate.type === 'calligraphy' && m.cfg.pillarId && m.cfg.pillarId === candidate.cfg.pillarId && m.rot !== candidate.rot) continue
@@ -1971,6 +1978,10 @@ export function placementColliders(modules: readonly Module[], candidate: Module
       || (candidate.type === 'pillar' && candidate.cfg.size === 'slim' && m.type === 'roof' && m.cfg.variant)) continue
     if (pillarSupportsBridge(m, candidate) || pillarSupportsBridge(candidate, m)) continue
     if (isExitRampPair(m, candidate)) continue
+    // The legacy head-house envelope is centred on the anchor. The bay
+    // predicate checks that the actual shaft meets the true plan edge.
+    if ((m.type === 'exit' && candidate.type === 'lift' && exitLiftBay(m, candidate)) ||
+      (candidate.type === 'exit' && m.type === 'lift' && exitLiftBay(candidate, m))) continue
     if (isFurnitureRoomPair(m, candidate)) continue
     // Floor vinyl can run along a screen-door strip; the glass stands above it (§9.5).
     if ((isFloorSticker(m) && candidate.type === 'platform-edge') || (isFloorSticker(candidate) && m.type === 'platform-edge')) continue

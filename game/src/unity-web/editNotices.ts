@@ -35,6 +35,8 @@ const MESSAGES: Record<string, MessageKey> = {
   occupied: 'equipment_already_occupies_this_location',
   floor: 'equipment_needs_a_solid_floor_here',
   'lift-footprint': 'a_lift_needs_a_floor_under_its_whole_footprint',
+  'exit-lift-extends-down-only': 'exit_lift_extends_down_only',
+  'exit-lift-door-faces-hall': 'exit_lift_door_faces_hall',
   track: 'cannot_place_blocks_on_track',
   wall: 'cannot_place_equipment_here_choose_another_location',
   ceiling: 'cannot_place_equipment_here_choose_another_location',

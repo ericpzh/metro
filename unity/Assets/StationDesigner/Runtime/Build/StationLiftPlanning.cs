@@ -73,7 +73,7 @@ namespace Metro.Build {
                 int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                 int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                 if (z >= lo && z <= hi) {
-                    upperHalf = z >= (lo + hi) / 2.0;
+                    upperHalf = PointsUp(index, module, z);
                     return module;
                 }
                 if (z >= lo - step && z < lo && lo < bestLo) {
@@ -86,6 +86,14 @@ namespace Metro.Build {
                 return belowCandidate;
             }
             return null;
+        }
+
+        /// <summary>Keep the aim split at street height when the shaft can only grow downward.</summary>
+        public static bool PointsUp(StationIndex index, StationModuleRecord lift, double z) {
+            int bayHeight = StationExitSnapping.LiftBayHeight(lift);
+            if (bayHeight > 0 && StationExitSnapping.ExitForLift(index, lift) != null)
+                return z >= bayHeight / 2.0;
+            return z >= ((lift.From?.Z ?? lift.Z) + (lift.To?.Z ?? lift.Z)) / 2.0;
         }
 
         /// <summary>The numbers in a JSON array of positive ints (`[5,5]`), in order.</summary>
@@ -266,6 +274,7 @@ namespace Metro.Build {
             // conflicting modules refuse the growth.
             foreach (var module in index.Document.Modules) {
                 if (module == null || string.Equals(module.Id, grown.Id, StringComparison.Ordinal)) continue;
+                if (StationExitSnapping.TryLiftBay(module, record, out _)) continue;
                 if (string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
                     string.Equals(module.Type, "lawn", StringComparison.Ordinal)) continue;
                 if (!module.From.HasValue && !module.To.HasValue && module.Width <= 1 && module.Depth <= 1 &&
@@ -313,6 +322,9 @@ namespace Metro.Build {
             int hi = (int)Math.Round(Math.Max(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
             if (up) ExtendUp(draft, interval);
             else ExtendDown(draft, interval);
+            if (up && StationExitSnapping.ExitForLift(index, shaft) != null) {
+                return new StationPlacementPlan { Candidate = draft, Reason = "exit-lift-extends-down-only" };
+            }
             var blockers = Blockers(index, draft, lo, hi, up);
             var plan = new StationPlacementPlan {
                 Candidate = draft,

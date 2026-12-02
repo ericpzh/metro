@@ -5,10 +5,10 @@
 // head-house solid: the crowd crosses at the opening and never through the glass
 // sides or the back wall (§5.6). Pure data — no three, no DOM.
 
-import type { ExitBays, Module, Vec3i } from './types.ts'
+import type { ExitBays, LiftDoorSide, Module, Vec3i } from './types.ts'
 import { ESCALATOR_CASING_PROUD, STAIR_RAIL_PROUD } from './constants.ts'
 import { escalatorBodyWidth, escalatorRun } from './escalators.ts'
-import { liftSizeOf } from './lifts.ts'
+import { liftDoorSide, liftLevels, liftSizeOf, liftStops, type LiftModule } from './lifts.ts'
 import { STAIR_RISE, STAIR_RUN, stairTreadWidth, stairRotFor, stairFlightSlides } from './stairs.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
@@ -152,6 +152,128 @@ function runTop(run: Module): Vec3i | null {
 export function exitSpan(m: ExitModule): ExitSpan {
   const bays = exitBays(m)
   return { centre: exitCentre(bays), half: exitWidth(bays) / 2 }
+}
+
+export function acceptsLiftBay(exit: ExitModule): boolean {
+  return exit.z === 0 && isExitHeadHouse(exit) && exit.cfg.headHouse !== false
+}
+
+export interface ExitLiftBay {
+  /** -1 and 1 are the long sides. 0 is the back. */
+  side: -1 | 0 | 1
+  back: number
+  front: number
+  size: number
+  x: number
+}
+
+/** The lift's actual contact span in the hall's local plan. */
+export function exitLiftBay(exit: ExitModule, lift: LiftModule): ExitLiftBay | null {
+  if (!acceptsLiftBay(exit) || (lift.cfg.exitId && lift.cfg.exitId !== exit.id)) return null
+  const size = liftSizeOf(lift)
+  const offset = (size - 1) / 2
+  const [x, y] = exitLocal(lift.x + offset - exit.x, lift.y + offset - exit.y, exit.rot)
+  const back = y - size / 2
+  const front = y + size / 2
+  const { centre, half } = exitSpan(exit)
+  if (lift.cfg.exitId && front === EXIT_BACK_Y && Math.abs(x - centre) + size / 2 <= half) {
+    return { side: 0, back, front, size, x }
+  }
+  if (back < EXIT_BACK_Y || front > EXIT_DOOR_Y + 0.5) return null
+  // Prior saves used an unlinked 2×2 steel shaft in just the front two rows.
+  if (!lift.cfg.exitId && (exit.cfg.covered === false || lift.cfg.style !== 'steel' || size !== 2 ||
+    front !== EXIT_DOOR_Y + 0.5 || quarter((lift.rot ?? 0) - (exit.rot ?? 0)) !== 2)) return null
+  if (x === centre - half - size / 2) return { side: -1, back, front, size, x }
+  if (x === centre + half + size / 2) return { side: 1, back, front, size, x }
+  return null
+}
+
+function sharedLiftTurn(side: ExitLiftBay['side']): number {
+  return side === -1 ? 3 : side === 1 ? 1 : 0
+}
+
+/** Door faces in the head-house frame, measured from local +y. */
+export function exitLiftDoorTurns(exit: ExitModule, lift: LiftModule, bay: ExitLiftBay, doors = liftDoorSide(lift.cfg, 0)): number[] {
+  const front = quarter((lift.rot ?? 0) - (exit.rot ?? 0) + 2)
+  const turns = []
+  if (doors === 'front' || doors === 'both') turns.push(front)
+  if (doors === 'back' || doors === 'both') turns.push(quarter(front + 2))
+  return turns.filter(turn => turn !== sharedLiftTurn(bay.side))
+}
+
+export function exitLiftDoorSideAllowed(exit: ExitModule, lift: LiftModule, doors: LiftDoorSide): boolean {
+  const bay = exitLiftBay(exit, lift)
+  return !bay || doors === 'none' || exitLiftDoorTurns(exit, lift, bay, doors).length === (doors === 'both' ? 2 : 1)
+}
+
+/** The anchor is the minimum world x and y at every rotation. A direct hit
+ * chooses the nearer side of the hall, and pavement aims use the outside strip. */
+export function snapLiftToExitBay(lift: LiftModule, modules: readonly Module[], targetId?: string, point?: readonly [number, number]): LiftModule {
+  if (lift.z !== 0 && !targetId) return lift
+  const size = liftSizeOf(lift)
+  const minimumRow = Math.ceil(EXIT_BACK_Y)
+  for (const exit of modules) {
+    if (exit.type !== 'exit' || !acceptsLiftBay(exit)) continue
+    if (targetId && exit.id !== targetId) continue
+    const direct = exit.id === targetId
+    const [lx, ly] = direct && point
+      ? exitLocal(point[0] - exit.x - 0.5, point[1] - exit.y - 0.5, exit.rot)
+      : exitLocal(lift.x - exit.x, lift.y - exit.y, exit.rot)
+    const upperSide = exitBays(exit) + 1
+    const lowerSide = -1 - size
+    const leftDistance = Math.abs(lx + 1.5)
+    const rightDistance = Math.abs(lx - (upperSide - 0.5))
+    const rear = direct ? Math.abs(ly - EXIT_BACK_Y) < Math.min(leftDistance, rightDistance)
+      : ly >= minimumRow - size && ly < minimumRow && lx >= -1 && lx < upperSide
+    let side: ExitLiftBay['side'] = 0
+    if (!rear) {
+      if (!direct && (ly < minimumRow || ly > EXIT_DOOR_Y)) continue
+      if (direct) side = leftDistance < rightDistance ? -1 : 1
+      else if (lx >= lowerSide && lx < -1) side = -1
+      else if (lx >= upperSide && lx < upperSide + size) side = 1
+      else continue
+    }
+    const column = rear ? Math.max(-1, Math.min(upperSide - size, Math.floor(lx + 0.5))) : side < 0 ? lowerSide : upperSide
+    const row = rear ? minimumRow - size : Math.max(minimumRow, Math.min(EXIT_DOOR_Y + 1 - size, Math.floor(ly + 0.5)))
+    const [ax, ay] = exitRotate(column, row, exit.rot)
+    const [bx, by] = exitRotate(column + size - 1, row + size - 1, exit.rot)
+    const x = exit.x + Math.min(ax, bx)
+    const y = exit.y + Math.min(ay, by)
+    const armed = quarter(lift.rot)
+    const intoHall = quarter((exit.rot ?? 0) + sharedLiftTurn(side) + 2)
+    const rot = armed === intoHall ? quarter(armed + 1) : armed
+    return { ...lift, x, y, z: exit.z, rot,
+      from: { x, y, z: exit.z }, to: { x, y, z: exit.z + lift.to.z - lift.from.z },
+      cfg: { ...lift.cfg, exitId: exit.id } }
+  }
+  return lift
+}
+
+export function exitLiftBayHeight(lift: LiftModule): number {
+  const levels = liftLevels(lift)
+  if (!levels.includes(0)) return 0
+  if (!lift.cfg.exitId && (!(levels[0] < 0 && levels.at(-1) === 0) || liftDoorSide(lift.cfg, 0) !== 'front')) return 0
+  return liftStops(lift).find(z => z > 0) ?? 0
+}
+
+export function isExitLiftBay(lift: LiftModule): boolean {
+  return exitLiftBayHeight(lift) > 0
+}
+
+/** Prefer a saved attachment. Old ambiguous placements resolve in document order. */
+export function attachedExitLift(exit: ExitModule, modules: readonly Module[], omitId?: string): LiftModule | undefined {
+  let legacy: LiftModule | undefined
+  for (const lift of modules) {
+    if (lift.type !== 'lift' || lift.id === omitId || !exitLiftBay(exit, lift)) continue
+    if (lift.cfg.exitId === exit.id) return lift
+    if (!legacy && isExitLiftBay(lift)) legacy = lift
+  }
+  return legacy
+}
+
+export function exitForAttachedLift(lift: LiftModule, modules: readonly Module[]): ExitModule | undefined {
+  return modules.find((m): m is ExitModule => m.type === 'exit' && !!exitLiftBay(m, lift) &&
+    attachedExitLift(m, modules)?.id === lift.id)
 }
 
 /** A thin barrier plane of a head-house, in world space (see `station.ts`). */

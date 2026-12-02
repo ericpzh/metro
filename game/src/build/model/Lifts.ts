@@ -2,6 +2,7 @@
 
 import { liftExtendedDown, liftExtendedUp, liftRises, liftSizeOf, type LiftInterval } from '../../sim/lifts.ts';
 import { carveRampOpenings } from '../../sim/openings.ts';
+import { exitForAttachedLift } from '../../sim/exits.ts';
 import type { Module } from '../../sim/types.ts';
 import type { StationState } from './State.ts';
 
@@ -26,6 +27,7 @@ export function liftInColumn(modules: readonly Module[], x: number, y: number): 
 export function extendLift(state: StationState, id: string, up: boolean, interval?: LiftInterval): StationState {
   const mod = state.modules.find((m) => m.id === id);
   if (!mod || mod.type !== 'lift') return state;
+  if (up && exitForAttachedLift(mod, state.modules)) return state;
   const grown = up ? liftExtendedUp(mod, interval) : liftExtendedDown(mod, interval);
   const modules = state.modules.map((m) => (m.id === id ? grown : m));
   const cells = [...state.cells];

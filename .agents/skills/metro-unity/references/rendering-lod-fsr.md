@@ -211,6 +211,13 @@ and per-model triangle counts, see
   downward extensions directly below a shaft even when storey slicing hides the
   upper shaft or a distant upper slab sits behind the empty lower grid
   (`StationLiftToolTests`, `editNotices.ts` `lift-footprint`).
+  For a covered or uncovered exit, the winning casing triangle identifies the
+  attached elevator to Picker (P) and `StationLiftTool` through the same scene hit.
+  `StationLiftRules.PointsUp` uses the fixed street casing midpoint so a low street
+  hit can extend the shaft repeatedly. The street casing is assembled at runtime
+  and the street landing doors use steel. Underground shaft sections and landings
+  use the chosen glass or steel material. The baked prefab LOD table measures the
+  individual assets.
 - **Separated preview layers & retained highlights (`StationPlacementPreview`):**
   Hover, persistent selection, carried-piece hiding (`HideCarried` /
   `RestorableInstanced`), cell/module ghosts, and the 1 m grid cursor ring

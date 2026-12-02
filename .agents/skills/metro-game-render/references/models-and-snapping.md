@@ -98,6 +98,11 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   `cfg.rises`, closed by caps only at total shaft ends, with independent moving
   `userData.liftCabin` and served-floor `userData.liftLandings` (no doors at floorless
   stops). Shaft meshes register in `liftPickMeshes`.
+  Covered and uncovered head-houses accept one lift along either side or at the
+  rear. `ExitModel` trims its barrier and owns the street stone casing and canopy.
+  The casing tags the lift ID so Picker (P) can adopt it from the event's exact
+  surface hit. `LiftModel` keeps the configured shaft and cabin material, with steel
+  doors at the street bay.
 * **PSDs & bridges** (`PsdModel`, `PsdHeader`, `PsdHousing`, `PsdDecals`, `PsdEndModel`,
   `TrackModel`, `BallastTrackModel`, `TrackGantry`, `Bridge*`, `NoiseBarrierModel`):
   * Full-height PSDs stand `PSD_FULL_HEIGHT = 3 m`: 2.35 m glazing, 0.6 m top

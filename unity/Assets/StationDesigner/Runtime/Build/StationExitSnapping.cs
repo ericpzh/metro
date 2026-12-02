@@ -45,27 +45,146 @@ namespace Metro.Build {
             " top " + Top + " base " + Base + " rot " + Rotation;
     }
 
-    /// <summary>
-    /// The two edit-time exit snaps of `sim/exits.ts`, ported into `Metro.Build` so the
-    /// one placement resolver (`StationModulePlacement.Resolve`) can normalize a fresh
-    /// exit against a picked ramp — and a fresh ramp against the exit bay under the
-    /// pointer — before preview or commit sees the candidate.
-    ///
-    /// **Ported verbatim:** <c>snapExitToRamp</c>, <c>exitRunSnap</c>, their helpers
-    /// (<c>isExitHeadHouse</c>, <c>isSnapRamp</c>, <c>exitBays</c>, <c>exitBayCell</c>,
-    /// <c>exitLocal</c>/<c>exitRotate</c>, <c>stairRotFor</c>, <c>runTop</c>) and the
-    /// single-flight branch of <c>stairFlightSlides</c> the two functions can reach: a
-    /// snap-eligible stair is straight by construction. A lift is deliberately not
-    /// snapped — the source's <c>snapExitToRamp</c> accepts only a stair or escalator,
-    /// and no source rule links a lift shaft to a head-house (plan 16 §5.2). Turning
-    /// stairs are refused for the same reason the source refuses them: their run does
-    /// not end at the bay, so snapping would not line up the opening.
-    ///
-    /// The document record is the input; the result is a pure value. Nothing here reads
-    /// an engine type, the view layer, or the current edit session. The `reason` codes
-    /// are stable and only describe why a source `null` came back.
-    /// </summary>
+    /// <summary>The shared wall segment of a lift in the head-house's local plan.</summary>
+    public readonly struct StationExitLiftBay {
+        public readonly int Side, Size;
+        public readonly double Back, Front, X;
+        public StationExitLiftBay(int side, int size, double back, double front, double x) {
+            Side = side; Size = size; Back = back; Front = front; X = x;
+        }
+    }
+
+    /// <summary>Document-space equivalents of the Web exit, ramp and lift snaps.</summary>
     public static class StationExitSnapping {
+        const int FirstLiftRow = -5;
+        const int LastLiftRow = 2;
+
+        public static bool AcceptsLift(StationModuleRecord exit) =>
+            IsHeadHouse(exit) && exit.Z == 0 && exit.Config.Bool("headHouse", true);
+
+        public static bool TryLiftBay(StationModuleRecord exit, StationModuleRecord lift, out StationExitLiftBay bay) {
+            bay = default;
+            if (!AcceptsLift(exit) || lift?.Type != "lift") return false;
+            string attached = lift.Config.Text("exitId");
+            if (attached.Length > 0 && attached != exit.Id) return false;
+            int size = StationFootprints.LiftSize(lift);
+            double offset = (size - 1) / 2.0;
+            ExitLocal(lift.X + offset - exit.X, lift.Y + offset - exit.Y, exit.Rotation, out double x, out double y);
+            double back = y - size / 2.0, front = y + size / 2.0;
+            var span = StationFootprints.ExitSpan(exit);
+            if (attached.Length > 0 && front == FirstLiftRow - .5 && Math.Abs(x - span.Centre) + size / 2.0 <= span.Half) {
+                bay = new StationExitLiftBay(0, size, back, front, x);
+                return true;
+            }
+            if (back < FirstLiftRow - .5 || front > LastLiftRow + .5) return false;
+            if (attached.Length == 0 && (!exit.Config.Bool("covered", true) || lift.Config.Text("style") != "steel" ||
+                size != 2 || front != LastLiftRow + .5 || NormRot(lift.Rotation - exit.Rotation) != 2))
+                return false;
+            int side = x == span.Centre - span.Half - size / 2.0 ? -1
+                : x == span.Centre + span.Half + size / 2.0 ? 1 : 0;
+            if (side == 0) return false;
+            bay = new StationExitLiftBay(side, size, back, front, x);
+            return true;
+        }
+
+        static int SharedLiftTurn(int side) => side < 0 ? 3 : side > 0 ? 1 : 0;
+
+        static string StreetDoor(StationModuleRecord lift) {
+            var setting = System.Text.RegularExpressions.Regex.Match(lift.Config.Text("doors"), "\"0\"\\s*:\\s*\"([^\"]+)\"");
+            return setting.Success ? setting.Groups[1].Value : "front";
+        }
+
+        public static int LiftDoorFaces(StationModuleRecord exit, StationModuleRecord lift, StationExitLiftBay bay, string doors = null) {
+            doors ??= StreetDoor(lift);
+            int front = NormRot(lift.Rotation - exit.Rotation + 2);
+            int mask = 0;
+            if (doors == "front" || doors == "both") mask |= 1 << front;
+            if (doors == "back" || doors == "both") mask |= 1 << NormRot(front + 2);
+            return mask & ~(1 << SharedLiftTurn(bay.Side));
+        }
+
+        public static bool LiftDoorSideAllowed(StationModuleRecord exit, StationModuleRecord lift, string doors) {
+            if (!TryLiftBay(exit, lift, out var bay) || doors == "none") return true;
+            int faces = LiftDoorFaces(exit, lift, bay, doors);
+            return doors == "both" ? (faces & (faces - 1)) != 0 : faces != 0;
+        }
+
+        public static bool TrySnapLift(StationIndex index, StationEditDraft lift, string targetId, StationPoint? point) {
+            if (index == null || lift?.Type != "lift") return false;
+            StationModuleRecord target = null;
+            if (!string.IsNullOrEmpty(targetId) && index.TryGetModule(targetId, out var picked) && AcceptsLift(picked))
+                target = picked;
+            if (lift.Z != 0 && target == null) return false;
+            int size = lift.Number("size", 2) == 3 ? 3 : 2;
+            var exits = index.ModulesOfType("exit");
+            foreach (var exit in exits) {
+                if (!AcceptsLift(exit) || (target != null && target.Id != exit.Id)) continue;
+                bool direct = target != null;
+                double px = direct && point.HasValue ? point.Value.X - .5 : lift.X;
+                double py = direct && point.HasValue ? point.Value.Y - .5 : lift.Y;
+                ExitLocal(px - exit.X, py - exit.Y, exit.Rotation, out double lx, out double ly);
+                int left = -1 - size, right = StationFootprints.ExitBays(exit) + 1;
+                double leftDistance = Math.Abs(lx + 1.5), rightDistance = Math.Abs(lx - (right - .5));
+                bool rear = direct ? Math.Abs(ly - (FirstLiftRow - .5)) < Math.Min(leftDistance, rightDistance)
+                    : ly >= FirstLiftRow - size && ly < FirstLiftRow && lx >= -1 && lx < right;
+                int side = 0;
+                if (!rear) {
+                    if (!direct && (ly < FirstLiftRow || ly > LastLiftRow)) continue;
+                    if (direct) side = leftDistance < rightDistance ? -1 : 1;
+                    else if (lx >= left && lx < -1) side = -1;
+                    else if (lx >= right && lx < right + size) side = 1;
+                    else continue;
+                }
+                int column = rear ? Math.Max(-1, Math.Min(right - size, (int)Math.Floor(lx + .5))) : side < 0 ? left : right;
+                int row = rear ? FirstLiftRow - size : Math.Max(FirstLiftRow, Math.Min(LastLiftRow + 1 - size, (int)Math.Floor(ly + .5)));
+                ExitRotate(column, row, exit.Rotation, out double ax, out double ay);
+                ExitRotate(column + size - 1, row + size - 1, exit.Rotation, out double bx, out double by);
+                int rise = (int)((lift.To?.Z ?? lift.Z + 5) - (lift.From?.Z ?? lift.Z));
+                lift.X = exit.X + (int)Math.Min(ax, bx);
+                lift.Y = exit.Y + (int)Math.Min(ay, by);
+                lift.Z = exit.Z;
+                lift.ExactZ = null;
+                int armed = NormRot(lift.Rotation);
+                int intoHall = NormRot(exit.Rotation + SharedLiftTurn(side) + 2);
+                lift.Rotation = armed == intoHall ? NormRot(armed + 1) : armed;
+                lift.From = new StationPoint(lift.X, lift.Y, lift.Z);
+                lift.To = new StationPoint(lift.X, lift.Y, lift.Z + rise);
+                lift.Set("exitId", exit.Id);
+                return true;
+            }
+            return false;
+        }
+
+        public static int LiftBayHeight(StationModuleRecord lift) {
+            if (lift?.From == null || lift.To == null) return 0;
+            int lo = (int)Math.Min(lift.From.Value.Z, lift.To.Value.Z), z = lo;
+            var rises = StationLiftRules.Rises(lift);
+            for (int i = 0; i < rises.Count; i++) {
+                if (z == 0) return lift.Config.Has("exitId") ||
+                    (lo < 0 && i == rises.Count - 1 && StreetDoor(lift) == "front") ? rises[i] : 0;
+                z += rises[i];
+            }
+            return 0;
+        }
+
+        public static StationModuleRecord AttachedLift(StationModuleRecord exit, IReadOnlyList<StationModuleRecord> lifts, string omitId = null) {
+            StationModuleRecord legacy = null;
+            foreach (var lift in lifts) {
+                if (lift == null || lift.Id == omitId || !TryLiftBay(exit, lift, out _)) continue;
+                if (lift.Config.Text("exitId") == exit.Id) return lift;
+                if (legacy == null && LiftBayHeight(lift) > 0) legacy = lift;
+            }
+            return legacy;
+        }
+
+        public static StationModuleRecord ExitForLift(StationIndex index, StationModuleRecord lift, bool preview = false) {
+            if (index == null || lift?.Type != "lift") return null;
+            foreach (var exit in index.ModulesOfType("exit")) {
+                if (TryLiftBay(exit, lift, out _) &&
+                    (preview || AttachedLift(exit, index.ModulesOfType("lift"))?.Id == lift.Id)) return exit;
+            }
+            return null;
+        }
         /// <summary>`STAIR_RUN` / `STAIR_RISE`: the 长 5 m rung on the five-metre grid (8 cells).</summary>
         public const double StairRun = 8;
         public const double StairRise = 5;

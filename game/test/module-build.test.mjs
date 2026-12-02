@@ -59,7 +59,11 @@ globalThis.document = { createElement: () => stubCanvas() }
 // The kit and the dispatcher are imported after the DOM stub, the way the scene
 // imports them behind a browser: `createModelMaterials` prints its textures at once.
 const { buildModule, buildTrain, createModelMaterials, disposeObject, setDoors, setDoorsSides, setGateWing, rollEscalator } = await import('../src/render/models.ts')
-const { createModule } = await import('../src/build/model.ts')
+const { createModule, toState } = await import('../src/build/model.ts')
+const { cameraRig } = await import('./support/camera-rig.mjs')
+const { EquipmentTool } = await import('../src/app/tools/EquipmentTool.ts')
+const { PickTool } = await import('../src/app/tools/PickTool.ts')
+const { useStore } = await import('../src/app/store.ts')
 const { STOCK, doorCentres, doorWidthAt } = await import('../src/sim/stock.ts')
 const { trainOriginForScale, trainScaleForStorey } = await import('../src/sim/stock.ts')
 const { STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, stairFlights, stairRight, stairTurnCells } = await import('../src/sim/stairs.ts')
@@ -305,6 +309,155 @@ const ctx = {
 }
 
 const round = (n) => Math.round(n * 1000) / 1000
+
+test('a Guangzhou exit replaces its shared glazing with a stone elevator bay', () => {
+  const exit = createModule('exit', 0, 0, 0, 'exit', 0)
+  const shaft = createModule('lift', 3, 1, -5, 'lift', 2)
+  shaft.cfg = { style: 'steel', rises: [5, 3] }
+  shaft.to = { ...shaft.to, z: 3 }
+  const assembled = { ...ctx, data: { ...data, modules: [exit, shaft] } }
+  const root = buildModule(exit, assembled)
+  const old = buildModule(exit, { ...ctx, data: { ...data, modules: [exit] } })
+  const bay = root.getObjectByName('exit-elevator-bay')
+  assert.ok(bay?.getObjectByName('exit-elevator-shared-wall'))
+  const threshold = bay.getObjectByName('exit-elevator-threshold')
+  assert.equal(round(threshold.position.z - 0.015), 0, 'the threshold starts at sidewalk grade')
+  assert.ok(bay.getObjectByName('exit-elevator-door-canopy'))
+  assert.ok(bay.getObjectByName('exit-elevator-sign').material.map)
+  assert.equal(old.getObjectByName('exit-elevator-bay'), undefined)
+
+  const glazingEnd = (model, side) => {
+    let end = -Infinity
+    model.traverse(mesh => {
+      if (mesh.name === 'exit-side-glass' && Math.sign(mesh.position.x - 0.5) === side) {
+        end = Math.max(end, mesh.position.y + Math.cos(mesh.rotation.x) * mesh.geometry.parameters.height / 2)
+      }
+    })
+    return round(end)
+  }
+  assert.equal(glazingEnd(root, 1), 0.5, 'the shared side stops at the lift wall')
+  assert.equal(glazingEnd(root, -1), glazingEnd(old, -1), 'the opposite side still reaches the portal')
+  const liftRoot = buildModule(shaft, assembled)
+  assert.ok(liftRoot.userData.liftLandings.some(group => group.name === 'landing-doors-front'))
+  const ghost = buildModule(shaft, { ...assembled, preview: true })
+  const worldPosition = model => model.getObjectByName('exit-elevator-threshold').getWorldPosition(new THREE.Vector3()).toArray().map(round)
+  assert.deepEqual(worldPosition(ghost), worldPosition(root), 'the proposed shaft previews the exact street portal')
+  for (const model of [root, old, liftRoot, ghost]) disposeObject(model)
+})
+
+test('the exit casing picks the glass lift and grows it twice from the same street face', () => {
+  const exit = createModule('exit', 0, 0, 0, 'exit', 0)
+  const shaft = createModule('lift', 3, 1, 0, 'lift', 2)
+  shaft.cfg = { style: 'glass', exitId: exit.id, rises: [3] }
+  shaft.to = { ...shaft.to, z: 3 }
+  const plan = []
+  for (const z of [-9, -5, 0]) {
+    for (let x = -2; x <= 8; x++) for (let y = -8; y <= 8; y++) plan.push({ x, y, z, fill: 'solid' })
+  }
+  const fixture = { ...data, cells: plan, modules: [exit, shaft] }
+  const assembled = { ...ctx, data: fixture }
+  const root = buildModule(exit, assembled)
+  root.userData.moduleId = exit.id
+  root.userData.moduleType = exit.type
+  const meshes = new THREE.Group()
+  meshes.add(root)
+  meshes.updateMatrixWorld(true)
+  const { cam, ctx: cameraContext } = cameraRig()
+  cameraContext.stationData = fixture
+  cam.modules = { moduleMeshes: meshes }
+  const previous = useStore.getState()
+  let grownRoot
+  try {
+    const scene = { setModulePreview() {}, setGhost() {}, setCursor() {} }
+    const toolContext = { scene: () => scene, drag: { current: null }, hover: { current: null }, facing: () => undefined }
+    const picker = new PickTool(toolContext)
+    const equipment = new EquipmentTool(toolContext)
+    useStore.setState({ station: toState(fixture), tool: 'pick', pickDraft: null, selected: null, past: [], future: [], liftStyle: 'steel' })
+    const aim = (eye, at) => {
+      cam.camera.position.set(...eye)
+      cam.camera.lookAt(...at)
+      cam.camera.updateMatrixWorld(true)
+    }
+    const placedSurface = () => cam.pick(640, 410, 0, true)
+    const press = tool => cam.withPointerPick(() => {
+      const hit = placedSurface()
+      assert.ok(hit)
+      tool.onDown({ clientX: 640, clientY: 410, button: 0, buttons: 1, hit })
+    })
+    aim([4, 2, 12], [4, 2.001, 4])
+    assert.equal(placedSurface().exitLiftId, shaft.id)
+    press(picker)
+    assert.equal(useStore.getState().selected.key, shaft.id)
+    assert.equal(useStore.getState().liftStyle, 'glass')
+    aim([0, -1, 12], [0, -0.999, 4])
+    assert.equal(placedSurface().moduleId, exit.id)
+    assert.equal(placedSurface().exitLiftId, undefined)
+    press(picker)
+    assert.equal(useStore.getState().selected.key, exit.id)
+
+    useStore.setState({ moduleType: 'lift', liftInterval: 5 })
+    aim([9, 2, 1.5], [4, 2, 1.5])
+    assert.equal(placedSurface().exitLiftId, shaft.id)
+    press(equipment)
+    useStore.setState({ liftInterval: 4 })
+    press(equipment)
+    const station = useStore.getState().station
+    const grown = station.modules.find(m => m.id === shaft.id)
+    assert.equal(grown.from.z, -9)
+    assert.equal(grown.to.z, 3)
+    assert.deepEqual(grown.cfg, { style: 'glass', exitId: exit.id, rises: [4, 5, 3] })
+    aim([4, 2, 12], [4, 2.001, 4])
+    press(equipment)
+    assert.equal(useStore.getState().station, station, 'the casing roof still refuses upward growth')
+
+    grownRoot = buildModule(grown, { ...ctx, data: station })
+    const glass = []
+    grownRoot.traverse(part => { if (part.name === 'shaft-glass') glass.push(part.getWorldPosition(new THREE.Vector3()).z) })
+    assert.ok(glass.some(z => z < -4) && glass.some(z => z > -4 && z < 1))
+    assert.ok(grownRoot.getObjectByName('cabin-glass'))
+    for (const z of [-9, -5, 0]) {
+      const group = grownRoot.userData.liftLandings.find(landing => landing.position.z === z - grown.from.z)
+      assert.equal(group?.userData.doors[0].material.transparent, z < 0, 'only the street landing has steel doors')
+    }
+  } finally {
+    useStore.setState(previous)
+    cam.dispose()
+    disposeObject(root)
+    if (grownRoot) disposeObject(grownRoot)
+  }
+})
+
+test('a rear elevator bay trims the middle of its side and leaves the main doorway glazed', () => {
+  const exit = createModule('exit', 0, 0, 0, 'exit', 0)
+  const shaft = createModule('lift', 3, -4, 0, 'lift', 2)
+  shaft.cfg = { size: 3, exitId: exit.id, rises: [3] }
+  shaft.to = { ...shaft.to, z: 3 }
+  const assembled = { ...ctx, data: { ...data, modules: [exit, shaft] } }
+  const root = buildModule(exit, assembled)
+  const bay = root.getObjectByName('exit-elevator-bay')
+  assert.equal(round(bay.getObjectByName('exit-elevator-threshold').getWorldPosition(new THREE.Vector3()).y), -0.986)
+  const glass = []
+  root.traverse(part => {
+    if (part.name === 'exit-side-glass' && part.position.x > 0.5) glass.push(part.position.y)
+  })
+  assert.ok(glass.some(y => y < -4.5))
+  assert.ok(glass.some(y => y > -1.5))
+  assert.ok(glass.every(y => y <= -4.5 || y >= -1.5))
+  disposeObject(root)
+})
+
+test('an uncovered exit accepts a rear bay and draws its portal facing away from the hall', () => {
+  const exit = createModule('exit-uncovered-2', 0, 0, 0, 'exit', 0)
+  const shaft = createModule('lift', 0, -7, 0, 'lift', 0)
+  shaft.cfg = { exitId: exit.id, rises: [3] }
+  shaft.to = { ...shaft.to, z: 3 }
+  const root = buildModule(exit, { ...ctx, data: { ...data, modules: [exit, shaft] } })
+  const threshold = root.getObjectByName('exit-elevator-threshold').getWorldPosition(new THREE.Vector3())
+  assert.equal(round(threshold.y), -7.014)
+  assert.ok(root.getObjectByName('exit-elevator-shared-wall'))
+  disposeObject(root)
+})
+
 const dims = (size) => size.split('×').map(Number)
 const box = (group) => {
   group.updateMatrixWorld(true)

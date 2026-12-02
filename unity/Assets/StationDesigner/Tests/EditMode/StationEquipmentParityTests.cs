@@ -24,6 +24,220 @@ namespace Metro.EditModeTests {
         /* ------------------------------------------------------------- fixtures */
 
         [Test]
+        public void ExitElevatorFollowsThePointedRowAndReservesOneBay() {
+            for (int rotation = 0; rotation < 4; rotation++) {
+                var exit = Module("exit-a", "exit", 10, 10, 0, rotation,
+                    cfg: new JObject { ["bays"] = 2, ["covered"] = true, ["name"] = "C" });
+                var cells = FloorPad(0, 20, 0, 20, 0);
+                var read = ReadStation(cells, new[] { exit });
+                for (int size = 2; size <= 3; size++) {
+                    StationPlacementRequest Aim(int side, int row, string id) {
+                        StationExitSnapping.ExitRotate(side < 0 ? -1.46 : 2.46, row, rotation, out var dx, out var dy);
+                        var request = FloorHit("lift", 10, 10, 3, targetModuleId: "exit-a");
+                        request.Id = id;
+                        request.LiftInterval = 3;
+                        request.LiftSizeLarge = size == 3;
+                        request.ModulePoint = new StationPoint(10.5 + dx, 10.5 + dy, 3);
+                        return request;
+                    }
+                    for (int side = -1; side <= 1; side += 2) {
+                        for (int row = -5; row <= 2; row++) {
+                            var plan = StationModulePlacement.Resolve(read.Index, Aim(side, row, "lift-a"));
+                            Assert.IsTrue(plan.Ok, plan.Reason);
+                            var shaft = StationModulePlacement.ToRecord(plan.Candidate);
+                            Assert.AreEqual("exit-a", shaft.Config.Text("exitId"));
+                            Assert.AreEqual(0, shaft.Z);
+                            Assert.AreEqual(3, StationExitSnapping.LiftBayHeight(shaft));
+                            Assert.IsTrue(StationExitSnapping.TryLiftBay(read.Index.GetModule("exit-a"), shaft, out var bay));
+                            Assert.AreEqual(side, bay.Side);
+                            Assert.AreEqual(size, bay.Size);
+                            Assert.AreEqual(Math.Min(row, 3 - size) - .5, bay.Back);
+                        }
+                    }
+                    var first = StationModulePlacement.Resolve(read.Index, Aim(-1, -5, "lift-a"));
+                    var saved = StationModuleEdits.ToSaveRecord(first.Candidate);
+                    var joined = ReadStation(cells, new[] { exit, saved });
+                    var second = StationModulePlacement.Resolve(joined.Index, Aim(1, 2, "lift-b"));
+                    Assert.IsFalse(second.Ok);
+                    Assert.AreEqual("occupied", second.Reason);
+                    CollectionAssert.Contains(second.ColliderIds, "lift-a");
+                    Assert.IsTrue(StationLiftRules.PlanExtension(joined.Index, joined.Index.GetModule("lift-a"), false, 5).Ok);
+                }
+            }
+        }
+
+        [Test]
+        public void ExitElevatorPreviewBuildsTheAdaptiveShellAtStreetGrade() {
+            var exit = Module("exit-a", "exit", 1, 1, 0, cfg: new JObject { ["bays"] = 2 });
+            var read = ReadStation(FloorPad(-5, 10, -8, 8, 0), new[] { exit });
+            var request = FloorHit("lift", 4, -1, 0);
+            request.LiftInterval = 3;
+            var plan = StationModulePlacement.Resolve(read.Index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            var parent = new GameObject("exit elevator preview test");
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            List<Mesh> meshes = null;
+            try {
+                Assert.IsTrue(VerticalModuleViews.TryBuildPreview(StationModulePlacement.ToRecord(plan.Candidate),
+                    read.Index, null, parent.transform, material, out var ghost, out meshes));
+                var shell = ghost.transform.Find("exit-elevator-preview/exit-elevator-bay");
+                Assert.IsNotNull(shell);
+                Assert.AreEqual(1f, shell.position.y, 1e-5f);
+                Assert.IsNotNull(shell.Find("exit-elevator-door-canopy"));
+                Assert.IsNotNull(shell.Find("exit-elevator-stone"));
+            } finally {
+                UnityEngine.Object.DestroyImmediate(parent);
+                if (meshes != null) foreach (var mesh in meshes) if (mesh) UnityEngine.Object.DestroyImmediate(mesh);
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ExitElevatorAllowsThreeExposedFacingsOnTheSidesAndRear(bool covered) {
+            var cells = FloorPad(-12, 12, -12, 12, 0);
+            for (int turn = 0; turn < 4; turn++) {
+                var exit = Module("exit-a", "exit", 0, 0, 0, turn,
+                    cfg: new JObject { ["bays"] = 2, ["covered"] = covered });
+                var read = ReadStation(cells, new[] { exit });
+                var hall = read.Index.GetModule("exit-a");
+                foreach (var edge in new[] { (Side: -1, X: -1.46, Y: -2.0, Inward: 3),
+                    (Side: 1, X: 2.46, Y: -2.0, Inward: 1), (Side: 0, X: .5, Y: -5.5, Inward: 0) }) {
+                    StationExitSnapping.ExitRotate(edge.X, edge.Y, turn, out double dx, out double dy);
+                    var facings = new HashSet<int>();
+                    for (int armed = 0; armed < 4; armed++) {
+                        var req = FloorHit("lift", 0, 0, 3, rot: armed, targetModuleId: "exit-a");
+                        req.Id = "lift-a";
+                        req.LiftInterval = 3;
+                        req.ModulePoint = new StationPoint(.5 + dx, .5 + dy, 3);
+                        var plan = StationModulePlacement.Resolve(read.Index, req);
+                        Assert.IsTrue(plan.Ok, plan.Reason);
+                        var lift = StationModulePlacement.ToRecord(plan.Candidate);
+                        Assert.IsTrue(StationExitSnapping.TryLiftBay(hall, lift, out var bay));
+                        Assert.AreEqual(edge.Side, bay.Side);
+                        if (bay.Side == 0) Assert.AreEqual(-5.5, bay.Front);
+                        int mask = StationExitSnapping.LiftDoorFaces(hall, lift, bay);
+                        Assert.AreEqual(0, mask & (1 << edge.Inward));
+                        facings.Add(mask);
+                        var saved = ReadStation(cells, new[] { exit, StationModuleEdits.ToSaveRecord(plan.Candidate) });
+                        var shaft = saved.Index.GetModule("lift-a");
+                        Assert.AreEqual("exit-lift-extends-down-only",
+                            StationLiftRules.PlanExtension(saved.Index, shaft, true, 5).Reason);
+                        Assert.IsTrue(StationLiftRules.PlanExtension(saved.Index, shaft, false, 5).Ok);
+                        var changed = StationHostEdits.TryPlanLiftDoorSide(saved, "lift-a", 0, "back", "", out string code);
+                        if (!StationExitSnapping.LiftDoorSideAllowed(hall, shaft, "back")) {
+                            Assert.IsNull(changed);
+                            Assert.AreEqual("exit-lift-door-faces-hall", code);
+                        } else Assert.IsNotNull(changed, code);
+                    }
+                    Assert.AreEqual(3, facings.Count);
+                }
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ExitElevatorCommitTrimsThePromotedGlassAndUndoRestoresIt(bool covered) {
+            var exit = Module("exit-a", "exit", 1, 1, 0,
+                cfg: new JObject { ["bays"] = 2, ["name"] = "C", ["covered"] = covered });
+            var read = ReadStation(FloorPad(-5, 10, -8, 8, 0), new[] { exit });
+            var go = new GameObject("exit elevator edit test");
+            var host = go.AddComponent<StationGameHost>();
+            host.catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            host.stationShader = StationFinishLibrary.FindShader();
+            host.frameCameraOnCommit = false;
+            typeof(StationGameHost).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(host, null);
+            host.RegisterRenderer(new StationStreetModuleRenderer());
+            host.RegisterRenderer(new VerticalModuleRenderer());
+            try {
+                Assert.IsTrue(host.OpenDocument(StationDocumentReader.Write(read.Document), "exit-elevator-test").Accepted);
+                GameObject Hall() {
+                    Assert.IsTrue(host.Coordinator.World.TryGetModule("exit-a", out var hall));
+                    return hall.View;
+                }
+                int Panes() {
+                    var hall = Hall();
+                    var bay = hall.transform.Find("exit-elevator-bay");
+                    return hall.GetComponentsInChildren<MeshRenderer>(false)
+                        .Count(renderer => renderer.sharedMaterial && renderer.sharedMaterial.name.StartsWith("glass", StringComparison.Ordinal)
+                            && (bay == null || !renderer.transform.IsChildOf(bay)));
+                }
+                int before = Panes();
+                Assert.Greater(before, 0, "the promoted canopy has individual glazing panels");
+                var request = covered ? FloorHit("lift", 4, -1, 0) : FloorHit("lift", 1, -5, 0);
+                request.Id = "lift-a";
+                request.LiftInterval = 3;
+                request.LiftStyle = "glass";
+                var plan = StationModulePlacement.Resolve(host.Index, request);
+                Assert.IsTrue(plan.Ok, plan.Reason);
+                var patch = new StationCellPatch();
+                patch.ModuleAdds.Add(plan.Candidate);
+                Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "place lift", null, out _, out var code), code);
+                var shell = Hall().transform.Find("exit-elevator-bay");
+                Assert.IsNotNull(shell);
+                Assert.IsNotNull(shell.Find("exit-elevator-sign"));
+                var placed = host.Index.GetModule("lift-a");
+                var world = host.Coordinator.World;
+                StationSceneHit PickRay(Vector3 origin, Vector3 direction) =>
+                    StationScenePicker.PickRay(world, new Ray(StationCoordinates.Point(origin), StationCoordinates.Point(direction)), 0);
+                StationSceneHit RoofHit() => PickRay(new Vector3(placed.X + 1, placed.Y + 1, 12), Vector3.back);
+                var roof = RoofHit();
+                Assert.AreEqual("exit-a", roof.Module?.Id);
+                Assert.IsTrue(roof.ModuleWins && roof.ExitLiftShell);
+                var pick = typeof(StationPointerRouter).GetMethod("Pick", BindingFlags.Static | BindingFlags.NonPublic);
+                var editHost = StationEditHost.Ensure();
+                pick.Invoke(null, new object[] { host, editHost, world, StationPickContext.Default(), roof });
+                Assert.AreEqual("lift-a", (string)StationEditSession.Picked["moduleId"]);
+                Assert.AreEqual("glass", (string)StationEditSession.Picked["cfg"]["style"]);
+                var hallHit = PickRay(new Vector3(1.5f, 0.5f, 12), Vector3.back);
+                Assert.AreEqual("exit-a", hallHit.Module?.Id);
+                Assert.IsFalse(hallHit.ExitLiftShell);
+                pick.Invoke(null, new object[] { host, editHost, world, StationPickContext.Default(), hallHit });
+                Assert.AreEqual("exit-a", (string)StationEditSession.Picked["moduleId"]);
+
+                Assert.IsTrue(StationLiftTool.Aim(host, roof, default));
+                Assert.AreEqual("exit-lift-extends-down-only", StationLiftTool.Plan.Reason);
+                if (covered) Assert.Less(Panes(), before);
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.IsNull(Hall().transform.Find("exit-elevator-bay"));
+                Assert.AreEqual(before, Panes());
+                Assert.IsTrue(StationEditSession.TryRedo(host, out _, out code), code);
+                Assert.IsNotNull(Hall().transform.Find("exit-elevator-bay"));
+
+                Vector3 aim = covered
+                    ? new Vector3(placed.X + 6, placed.Y + 1, 1.5f)
+                    : new Vector3(placed.X + .2f, placed.Y - 4, 1.5f);
+                var direction = covered ? Vector3.left : Vector3.up;
+                StationToolSelection.ApplySettings(new JObject { ["liftInterval"] = 5 });
+                Assert.IsTrue(StationLiftTool.Begin(host, PickRay(aim, direction), default, 0, out code, out var reason), reason);
+                Assert.IsNull(reason, code);
+                StationToolSelection.ApplySettings(new JObject { ["liftInterval"] = 4 });
+                var lowHit = PickRay(aim, direction);
+                Assert.IsTrue(lowHit.ModuleWins && lowHit.ExitLiftShell);
+                Assert.IsTrue(StationLiftTool.Aim(host, lowHit, default));
+                Assert.IsTrue(StationLiftTool.Plan.Ok, StationLiftTool.Plan.Reason);
+                Assert.IsTrue(StationLiftTool.Begin(host, lowHit, default, 0, out code, out reason), reason);
+                Assert.IsNull(reason, code);
+                var grown = host.Index.GetModule("lift-a");
+                Assert.AreEqual(-9, grown.From?.Z);
+                Assert.AreEqual(3, grown.To?.Z);
+                Assert.AreEqual("exit-a", grown.Config.Text("exitId"));
+                Assert.AreEqual("glass", grown.Config.Text("style"));
+                CollectionAssert.AreEqual(new[] { 4, 5, 3 }, StationLiftRules.Rises(grown));
+                Assert.IsTrue(world.TryGetModule("lift-a", out var liftRecord));
+                Assert.IsTrue(liftRecord.View.GetComponentsInChildren<MeshRenderer>(true)
+                    .Any(renderer => renderer.name == "shaft-glass" && renderer.bounds.min.y < -6));
+                Assert.IsTrue(StationLiftTool.Aim(host, RoofHit(), default));
+                Assert.AreEqual("exit-lift-extends-down-only", StationLiftTool.Plan.Reason);
+            } finally {
+                StationToolSelection.ApplySettings(new JObject { ["liftInterval"] = 5 });
+                StationLiftTool.Reset();
+                StationEditSession.Reset();
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
         public void DoubleTvPlansTwoScreensAboveFloorEquipment() {
             var cells = FloorPad(0, 7, 0, 7, 0);
             cells.Add(Cell(4, 4, 5));

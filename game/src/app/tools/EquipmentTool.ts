@@ -26,10 +26,10 @@ import { extendedPillar } from '../../sim/structures.ts'
 import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
 import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthSpec } from '../../sim/rampLengths.ts'
-import { exitFloorAt, exitRunSnap, snapExitToRamp } from '../../sim/exits.ts'
+import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, snapExitToRamp, snapLiftToExitBay } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
-import { liftExtendedDown, liftExtendedUp, type LiftModule } from '../../sim/lifts.ts'
+import { liftExtendedDown, liftExtendedUp, liftModule, type LiftModule } from '../../sim/lifts.ts'
 import {
   autofaceWallMount,
   calligraphyOnPillar,
@@ -61,8 +61,7 @@ import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
 import { snapBoardingMark } from '../../sim/floorDecor.ts'
 import { ToolController } from './ToolController.ts'
-import type { PointerInfo } from './ToolContext.ts'
-import type { AreaDrag } from './ToolContext.ts'
+import type { AreaDrag, HoverTile, PointerInfo } from './ToolContext.ts'
 import { deletionTarget } from './deletionTarget.ts'
 import { canPlaceWithoutFloorHit } from './placementInput.ts'
 import { snapSignToBooth } from '../../sim/boothSigns.ts'
@@ -238,9 +237,7 @@ export class EquipmentTool extends ToolController {
         this.bulldoze(hit.cell, hit.place, this.facing())
         return
       }
-      const shaft = liftAt(st.station.modules, hit.cell[0], hit.cell[1], hit.cell[2], st.station.levelBase, st.station.storeyHeight)
-      if (shaft || hit.solid) this.placeLift(hit)
-      else st.setNotice(equipmentRefusalNotice('lift-footprint'))
+      this.placeLift(hit)
       return
     }
     // Every loose 装饰 / 设备 piece lays a line: press, drag along one axis and
@@ -439,6 +436,7 @@ export class EquipmentTool extends ToolController {
         ? pickedCoverId
         : isHeadHouseExitType(st.moduleType) ? this.pickSnapRamp(info)?.id ?? null : hit.moduleId ?? null,
       point: [hit.point[0], hit.point[1], hit.point[2]],
+      exitLiftId: hit.exitLiftId,
     }
     this.refreshHover()
   }
@@ -1048,16 +1046,26 @@ export class EquipmentTool extends ToolController {
    * answers one of those whenever it is earlier in the document, so the snap
    * silently never fires. Hover and release ask the same resolver.
    */
-  private liftHover(x: number, y: number, z: number): { mod: LiftModule } | null {
-    const st = useStore.getState()
-    const shaft = liftAt(st.station.modules, x, y, z, st.station.levelBase, st.station.storeyHeight)
+  private liftExtensionTarget(hit: Pick<HoverTile, 'cell' | 'moduleId' | 'exitLiftId' | 'point'>): { shaft: LiftModule; up: boolean; attached: boolean } | null {
+    const { station } = useStore.getState()
+    const pointed = station.modules.find(m => m.id === (hit.exitLiftId ?? hit.moduleId))
+    const picked = pointed?.type === 'lift' ? pointed : undefined
+    const shaft = picked ?? liftAt(station.modules, ...hit.cell, station.levelBase, station.storeyHeight)
     if (!shaft) return null
-    const lo = Math.min(shaft.from.z, shaft.to.z)
-    const hi = Math.max(shaft.from.z, shaft.to.z)
-    // The midpoint belongs to the upper half, so hovering the exact middle of a
-    // two-storey shaft grows it up rather than down.
-    const up = z >= (lo + hi) / 2
-    return { mod: up ? liftExtendedUp(shaft, st.liftInterval) : liftExtendedDown(shaft, st.liftInterval) }
+    const z = picked && hit.point?.[2] !== undefined ? hit.point[2] - 1 : hit.cell[2]
+    const attached = !!exitForAttachedLift(shaft, station.modules)
+    // Keep the street controls at the same height as the shaft grows below them.
+    const split = attached ? exitLiftBayHeight(shaft) / 2 : (shaft.from.z + shaft.to.z) / 2
+    return { shaft, up: z >= split, attached }
+  }
+
+  private liftHover(hit: HoverTile): { mod: LiftModule; blocked: boolean } | null {
+    const target = this.liftExtensionTarget(hit)
+    if (!target) return null
+    const { shaft, up, attached } = target
+    const st = useStore.getState()
+    return { mod: up ? liftExtendedUp(shaft, st.liftInterval) : liftExtendedDown(shaft, st.liftInterval),
+      blocked: up && attached }
   }
 
   /**
@@ -1504,20 +1512,20 @@ export class EquipmentTool extends ToolController {
     }
     // 电梯: hovering any cell of an existing shaft previews its extension even
     // where that level has no floor; a fresh lift still needs floor under it.
-    const liftExt = st.moduleType === 'lift' ? this.liftHover(x, y, z) : null
+    const liftExt = st.moduleType === 'lift' ? this.liftHover(h) : null
+    const lift = st.moduleType === 'lift' && !liftExt ? this.freshLift(h, 'preview') : null
     // A ramp dropped inside an exit snaps into a bay and descends to the floor
     // below, so the exit's own floor is enough to stand its upper landing on.
     const snapSpec = this.isStraightRamp(st.moduleType) ? this.rampSnapSpec(st.moduleType) : null
     const snap = snapSpec ? exitRunSnap(st.station.modules, x, y, z, snapSpec.run, snapSpec.rise) : null
     const directCoverTarget = st.moduleType === 'psd-end-cover' && (pointed?.type === 'platform-edge' || pointed?.type === 'psd-end')
-    const placeable = floorHere || !!liftExt || !!snap || directCoverTarget
+    const placeable = floorHere || !!liftExt || !!lift?.cfg.exitId || !!snap || directCoverTarget
     let mods: Module[] = []
     if (st.moduleType === 'lift') {
       if (liftExt) {
         mods = [liftExt.mod]
-      } else if (floorHere) {
-        const lift = this.buildPlacementModule('lift', [x, y, z], 'preview')
-        if (lift) mods = [lift]
+      } else if (lift && placeable) {
+        mods = [lift]
       }
     } else if (placeable) {
       mods = st.moduleType === 'psd-end-cover'
@@ -1533,7 +1541,7 @@ export class EquipmentTool extends ToolController {
       st.station,
       mods.map((module) => ({ id: module.id, module, layer: true })),
     )
-    const blocked = check.refused.size > 0
+    const blocked = check.refused.size > 0 || !!liftExt?.blocked
     scene.setCursor(h.cell, placeable && !blocked)
     scene.setModulePreview(mods.length > 0 ? mods : null, blocked)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
@@ -1637,14 +1645,26 @@ export class EquipmentTool extends ToolController {
    * below — with no floor check, so a shaft can run past a level that has no
    * slab. Otherwise a fresh two-storey shaft is dropped on the hovered floor.
    */
-  private placeLift(hit: { cell: [number, number, number]; place: [number, number, number]; solid: boolean }): void {
+  private freshLift(hit: { cell: [number, number, number]; moduleId?: string | null; point?: readonly [number, number, number?] }, id: string): LiftModule {
     const st = useStore.getState()
     const [x, y, z] = hit.cell
-    const shaft = liftAt(st.station.modules, x, y, z, st.station.levelBase, st.station.storeyHeight)
-    if (shaft) {
-      const lo = Math.min(shaft.from.z, shaft.to.z)
-      const hi = Math.max(shaft.from.z, shaft.to.z)
-      const up = z >= (lo + hi) / 2
+    const lift = liftModule({ x, y, z }, st.moduleRot, id, st.liftInterval, st.liftSize)
+    lift.cfg.style = st.liftStyle
+    const target = st.station.modules.find(m => m.id === hit.moduleId)
+    const exit = target?.type === 'exit' && acceptsLiftBay(target) ? target : undefined
+    const point = hit.point ? [hit.point[0], hit.point[1]] as const : undefined
+    return snapLiftToExitBay(lift, st.station.modules, exit?.id, point)
+  }
+
+  private placeLift(hit: { cell: [number, number, number]; solid: boolean; moduleId?: string; exitLiftId?: string; point?: [number, number, number] }): void {
+    const st = useStore.getState()
+    const target = this.liftExtensionTarget(hit)
+    if (target) {
+      const { shaft, up, attached } = target
+      if (up && attached) {
+        st.setNotice(msg('exit_lift_extends_down_only'))
+        return
+      }
       const grown = up ? liftExtendedUp(shaft, st.liftInterval) : liftExtendedDown(shaft, st.liftInterval)
       const blockers = placementColliders(st.station.modules, grown)
       if (blockers.length > 0) {
@@ -1655,6 +1675,12 @@ export class EquipmentTool extends ToolController {
       st.setNotice(up ? msg('lift_extended_up_one_floor', st.liftInterval) : msg('lift_extended_down_one_floor', st.liftInterval))
       return
     }
-    this.placeModule(hit.cell, hit.place, hit.solid, 'lift')
+    const lift = this.freshLift(hit, nextModuleId(st.station.modules, 'lift'))
+    const reason = hit.solid || lift.cfg.exitId ? equipmentReason(st.station.cells, st.station.modules, lift, true) : 'lift-footprint'
+    if (reason) {
+      st.setNotice(equipmentRefusalNotice(reason, placementColliders(st.station.modules, lift)))
+      return
+    }
+    st.commit(addEquipment(st.station, lift))
   }
 }

@@ -866,6 +866,7 @@ export function Viewport(): React.ReactElement {
       if (hit) hit.cell = [Math.round(hit.point[0]), Math.round(hit.point[1]), st.activeZ]
       return hit
     }
+    if (st.tool === 'pick') return scene.pickPlacement(clientX, clientY, st.activeZ)
     if ((st.moveDraft || ['module', 'block', 'wall', 'rail', 'tunnel'].includes(st.tool))
       && button !== 2 && dragRef.current?.mode !== 'remove') {
       const surface = scene.pickPlacement(clientX, clientY, st.activeZ)

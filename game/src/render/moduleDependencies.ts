@@ -11,6 +11,7 @@ import { fenceConnectionIndex } from '../sim/fences.ts'
 import { localCellEdit } from './localCellEdit.ts'
 import { changedCellRecords } from './cellChanges.ts'
 import { exitLandingHeight } from '../sim/exitLanding.ts'
+import { exitLiftBay, isExitLiftBay, type ExitModule } from '../sim/exits.ts'
 import { registerDocumentCache } from '../sim/documentCaches.ts'
 
 // These pieces change equipment geometry and possibly pedestrian routing, but
@@ -28,6 +29,10 @@ const RAMPS = new Set<Module['type']>(['stair', 'escalator', 'walkway'])
 const OPENINGS = new Set<Module['type']>(['stair', 'escalator', 'exit', 'track'])
 const isOpening=(m:Module):boolean=>OPENINGS.has(m.type)&&!(m.type==='stair'&&m.cfg.block)
 const isRamp=(m:Module):boolean=>RAMPS.has(m.type)&&!(m.type==='stair'&&m.cfg.block)
+
+function changesExitLiftBay(exit: ExitModule, changes: readonly Module[]): boolean {
+  return changes.some(m => m.type === 'lift' && !!exitLiftBay(exit, m) && isExitLiftBay(m))
+}
 
 function equal(a: unknown, b: unknown): boolean { return a === b || JSON.stringify(a) === JSON.stringify(b) }
 function sameStationFields(before: StationData, after: StationData): boolean {
@@ -338,7 +343,7 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     if (mod.type === 'hanger' && mod.cfg.mount === 'roof' && types.has('roof') && !equal(hangerModelInputs(before, mod), hangerModelInputs(after, mod))) continue
     if (mod.type === 'booth' && mod.cfg.kind === 'info' && (types.has('roof') || openingChanged) && !equal(boothModelInputs(before, mod), boothModelInputs(after, mod))) continue
     if ((RAMPS.has(mod.type) || mod.type === 'lift') && openingChanged && changes.some(m => isOpening(m) && nearbyOpening(mod, m))) continue
-    if (mod.type === 'exit' && changes.some(m => isRamp(m) && nearbyOpening(mod, m))) continue
+    if (mod.type === 'exit' && (changesExitLiftBay(mod, changes) || changes.some(m => isRamp(m) && nearbyOpening(mod, m)))) continue
     if (mod.type === 'guidepost' && changes.some(m => m.id === mod.cfg.exitId)) continue
     retained.add(mod.id)
   }
@@ -651,10 +656,10 @@ export function moduleEditDelta(
       }
     }
   }
-  if (rampChanged) {
+  if (rampChanged || types.has('lift')) {
     for (const mod of byType.get('exit') ?? []) {
-      if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
-      if (changes.some(m => isRamp(m) && nearbyOpening(mod, m))) markRebuild(mod)
+      if (mod.type !== 'exit' || changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
+      if (changesExitLiftBay(mod, changes) || changes.some(m => isRamp(m) && nearbyOpening(mod, m))) markRebuild(mod)
     }
   }
   if (types.has('exit')) {

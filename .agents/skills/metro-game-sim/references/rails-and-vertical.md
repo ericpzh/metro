@@ -144,7 +144,10 @@ encoding (`World.trainRenderState`) and renderer decoding.
 - **Lifts (`sim/lifts.ts`, `World.stepLift`)** — One car per shaft; `2 × 2` (`size: 2`) or
   `3 × 3` (`cfg.size: 3`) plan footprint. Stories stack upward or downward (`liftExtendedUp` /
   `liftExtendedDown`) with arbitrary intervals from `LIFT_INTERVALS = [3, 4, 5, 6, 7]` m stored
-  in `cfg.rises`. Each story serves the level at its base (`liftLevels`; the top of the highest
+  in `cfg.rises`. A head-house can attach one lift (`cfg.exitId`) along a side or
+  the rear. The street doors face exposed sides, and the attached shaft can grow
+  repeatedly downward. The lower half of the street enclosure stays the downward
+  target as the shaft deepens. Each story serves the level at its base (`liftLevels`; the top of the highest
   story is a cap, not a landing). Per-level `cfg.doors[z]` selects `front` (default, local
   `−y`), `back` (local `+y`), `both`, or `none`; only `liftLandingCells` outside the shaft are
   walkable boarding tiles. Car state machine: `idle → move` (smoothstep at `LIFT_SPEED =

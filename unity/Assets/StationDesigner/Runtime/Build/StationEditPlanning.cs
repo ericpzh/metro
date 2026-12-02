@@ -1200,6 +1200,7 @@ namespace Metro.Build {
                             if (TrySnapDoorToCurtain(index, candidate, curtain, null, request.Hit)) break;
                     }
                 }
+                if (candidate.Type == "lift") StationExitSnapping.TrySnapLift(index, candidate, request.TargetModuleId, request.ModulePoint);
                 // §5.2(a): a fresh head-house dropped on a picked ramp wraps that ramp's upper
                 // landing (`snapExitToRamp`). The source falls back to the unsnapped candidate
                 // when the pick is not a supported ramp, so a missing/failed snap is not a
@@ -1492,6 +1493,11 @@ namespace Metro.Build {
         static string Validate(StationIndex index, StationEditDraft draft, StationModuleRecord carried,
             List<string> colliders, List<string> unverified) {
             var record = ToRecord(draft);
+            if (draft.Type == "lift" && index.TryGetModule(draft.Text("exitId"), out var parent) &&
+                StationExitSnapping.TryLiftBay(parent, record, out _)) {
+                var existing = StationExitSnapping.AttachedLift(parent, index.ModulesOfType("lift"), draft.Id);
+                if (existing != null) { colliders.Add(existing.Id); return "occupied"; }
+            }
             if (!StationFootprints.TryClearance(record, out var box, out _)) return "unsupported-family";
             // A doorway exit is a shallow sign on a block face: it may sit at any height
             // at or above the ground, while a real head-house belongs to the street.
@@ -1690,6 +1696,8 @@ namespace Metro.Build {
                 if (placedOutdoor && !candidateOutdoor && candidate.Type != "road") continue;
                 if (candidateOutdoor && !placedOutdoor && placed.Type != "road") continue;
                 if (IsExitRampPair(candidate, placed)) continue;
+                if (StationExitSnapping.TryLiftBay(candidate, placed, out _) ||
+                    StationExitSnapping.TryLiftBay(placed, candidate, out _)) continue;
                 if (HangerSupports(placed, candidate) || HangerSupports(candidate, placed)) continue;
                 if (StationWallAim.SupportsFixture(placed, candidate) || StationWallAim.SupportsFixture(candidate, placed) ||
                     (candidate.Type == "calligraphy" && placed.Type == "calligraphy" &&

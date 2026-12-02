@@ -3075,7 +3075,7 @@ namespace Metro.App.Views {
             int size = Math.Abs(config.Number("size", 2) - 3) < 1e-6 ||
                 string.Equals(config.Text("size"), "large", StringComparison.Ordinal) ? 3 : 2;
             float k = size * .5f;
-            bool steel = request.HasExitLiftBay || string.Equals(config.Text("style"), "steel", StringComparison.Ordinal);
+            bool steel = string.Equals(config.Text("style"), "steel", StringComparison.Ordinal);
             view.OpaqueShaftSidePanels = steel ? 2 : 0;
             var stops = LiftStops(fromZ, toZ, rises);
             var levels = LiftLevels(fromZ, rises);
@@ -3195,10 +3195,13 @@ namespace Metro.App.Views {
                 int level = levels[i];
                 float local = level - fromZ;
                 var rig = new LiftLevelRig { LevelZ = level };
-                if (frontServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, -1, k, steel, height,
-                    callPanel: level != 0 || !request.HasExitLiftBay);
-                if (backServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, 1, k, steel, height,
-                    callPanel: level != 0 || !request.HasExitLiftBay);
+                bool streetBay = level == 0 && request.HasExitLiftBay;
+                bool steelLanding = steel || streetBay;
+                var landingMaterial = context.Material(steelLanding ? PaletteSteel : PaletteLiftGlass);
+                if (frontServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, -1, k, steelLanding, height,
+                    callPanel: !streetBay);
+                if (backServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, 1, k, steelLanding, height,
+                    callPanel: !streetBay);
                 if (frontServed[i]) {
                     var group = new GameObject("landing-doors-" + level + "-front").transform;
                     group.SetParent(frame, false);
@@ -3206,7 +3209,7 @@ namespace Metro.App.Views {
                     group.localRotation = Quaternion.identity;
                     rig.FrontGroup = group;
                     rig.Front = new List<LiftLeaf>(4);
-                    BuildLiftLeaves(view, group, rig.Front, false, k, context.Material(steel ? PaletteSteel : PaletteLiftGlass), 2.24f, 1.19f, false);
+                    BuildLiftLeaves(view, group, rig.Front, false, k, landingMaterial, 2.24f, 1.19f, false);
                     view.Register("landing-doors-" + level + "-front", group, true);
                 }
                 if (backServed[i]) {
@@ -3216,7 +3219,7 @@ namespace Metro.App.Views {
                     group.localRotation = Quaternion.identity;
                     rig.BackGroup = group;
                     rig.Back = new List<LiftLeaf>(4);
-                    BuildLiftLeaves(view, group, rig.Back, true, k, context.Material(steel ? PaletteSteel : PaletteLiftGlass), 2.24f, 1.19f, false);
+                    BuildLiftLeaves(view, group, rig.Back, true, k, landingMaterial, 2.24f, 1.19f, false);
                     view.Register("landing-doors-" + level + "-back", group, true);
                 }
                 levelRigs.Add(rig);

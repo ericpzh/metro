@@ -120,6 +120,15 @@ namespace Metro.App {
         public Vector3 ModuleLocal;
         /// <summary>True when a real rendered mesh triangle on <see cref="Module"/> was met.</summary>
         public bool ModuleExact;
+        /// <summary>The winning module triangle belongs to an exit's elevator casing.</summary>
+        public bool ExitLiftShell;
+
+        internal StationModuleRecord EquipmentModule(StationIndex index) {
+            if (!ModuleWins) return null;
+            return ExitLiftShell && index != null
+                ? StationExitSnapping.AttachedLift(Module, index.ModulesOfType("lift")) ?? Module
+                : Module;
+        }
         /// <summary>The ray distance to the nearest kept module triangle, or +inf when none was hit.</summary>
         public float ModuleDistance = float.PositiveInfinity;
         /// <summary>The ray distance to the nearest kept cell triangle, or +inf when none was hit.</summary>
@@ -371,6 +380,7 @@ namespace Metro.App {
                     hit.ModuleNormal = new StationPoint(found.Normal.x, found.Normal.y, found.Normal.z);
                     hit.ModuleLocal = found.Local;
                     hit.ModuleExact = found.Exact;
+                    hit.ExitLiftShell = found.ExitLiftShell;
                     hit.ModuleNonActiveStorey = IsModuleNonActiveStorey(context.Visibility, found.Group, found.Module, level);
                 }
 
@@ -746,9 +756,9 @@ namespace Metro.App {
 
         readonly struct ModuleHit {
             public ModuleHit(StationModuleRecord module, StationViewRecord record, RecordGroup group, float distance,
-                Vector3 point, Vector3 normal, Vector3 local, bool exact) {
+                Vector3 point, Vector3 normal, Vector3 local, bool exact, bool exitLiftShell) {
                 Module = module; Record = record; Group = group; Distance = distance;
-                Point = point; Normal = normal; Local = local; Exact = exact;
+                Point = point; Normal = normal; Local = local; Exact = exact; ExitLiftShell = exitLiftShell;
             }
             public StationModuleRecord Module { get; }
             public StationViewRecord Record { get; }
@@ -758,6 +768,7 @@ namespace Metro.App {
             public Vector3 Normal { get; }
             public Vector3 Local { get; }
             public bool Exact { get; }
+            public bool ExitLiftShell { get; }
         }
 
         struct SurfaceSample {
@@ -766,6 +777,7 @@ namespace Metro.App {
             public Vector3 WorldPoint;
             public Vector3 WorldNormal;
             public Vector3 LocalPoint;
+            public bool ExitLiftShell;
         }
 
         readonly struct ModuleCandidate {
@@ -881,7 +893,8 @@ namespace Metro.App {
                 StationCoordinates.WorldToDocument(best.Sample.WorldPoint),
                 StationCoordinates.WorldToDocumentDirection(best.Sample.WorldNormal).normalized,
                 best.Sample.LocalPoint,
-                true);
+                true,
+                best.Sample.ExitLiftShell);
         }
 
         static void VisitGridCell(Index idx, int cx, int cy, int stamp, int[] visited, RecordGroup[] groups,
@@ -1036,6 +1049,7 @@ namespace Metro.App {
                 var cached = GetCachedMesh(mesh);
                 var vertices = cached.Vertices;
                 var materials = part.Renderer.sharedMaterials;
+                float previousDistance = sample.Distance;
                 var toWorld = part.Filter.transform.localToWorldMatrix;
                 bool identity = toWorld.isIdentity;
                 bool flip = !identity && toWorld.determinant < 0f;
@@ -1051,6 +1065,8 @@ namespace Metro.App {
                         context.MinDistance, maxDistance, context.Visibility, record.View.transform,
                         null, ref sample);
                 }
+                if (body.Module.Type == "exit" && sample.Distance < previousDistance)
+                    sample.ExitLiftShell = part.Filter.transform.parent?.name == StationStreetModuleRenderer.ExitLiftShellName;
             }
             return sample;
         }

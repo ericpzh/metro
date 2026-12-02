@@ -362,6 +362,10 @@ export function adoptPickedFace(
 export class PickTool extends ToolController {
   readonly tool = 'pick' as const
 
+  protected override pickModuleAt(info: PointerInfo): string | null {
+    return info.hit?.exitLiftId ?? info.hit?.moduleId ?? super.pickModuleAt(info)
+  }
+
   onDown(info: PointerInfo): void {
     const scene = this.ctx.scene()
     if (!scene) return

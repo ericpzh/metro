@@ -1542,7 +1542,7 @@ namespace Metro.App {
                 return;
             }
             if (string.Equals(tool, "pick", StringComparison.Ordinal)) {
-                var hoverMod = hit.HasModule && hit.ModuleWins ? hit.Module : null;
+                var hoverMod = hit.EquipmentModule(host.Index);
                 if (hoverMod == null && host.Index != null) {
                     StationModuleRecord railCandidate = null;
                     if (hit.HasCell) {
@@ -1599,7 +1599,7 @@ namespace Metro.App {
             in StationPickContext pickContext, StationSceneHit hit) {
             ClearPlan(host, editHost);
             var index = host?.Index;
-            StationModuleRecord picked = hit.HasModule && hit.ModuleWins ? hit.Module : null;
+            var picked = hit.EquipmentModule(index);
             StationModuleRecord rail = null;
             if (picked == null && index != null) {
                 StationModuleRecord railCandidate = null;

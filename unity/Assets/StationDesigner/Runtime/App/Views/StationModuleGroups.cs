@@ -3241,6 +3241,15 @@ namespace Metro.App.Views {
 
             void NoteCatenaryLevel(int z) => (catenaryChangedLevels ??= new HashSet<int>()).Add(z);
 
+            void MarkExitsForLift(StationModuleRecord lift) {
+                if (lift?.Type != "lift") return;
+                foreach (var exit in context.NextIndex.ModulesOfType("exit")) {
+                    if (!StationExitSnapping.TryLiftBay(exit, lift, out _)) continue;
+                    customDirtyIds.Add(exit.Id);
+                    customHandledIds.Add(exit.Id);
+                }
+            }
+
             void MarkTracksForEdge(StationModuleRecord edge) {
                 if (edge == null || !string.Equals(edge.Type, "platform-edge", StringComparison.Ordinal)) return;
                 var from = edge.Config.Text("from");
@@ -3276,6 +3285,7 @@ namespace Metro.App.Views {
             for (int i = 0; i < delta.RemovedModules.Count; i++) {
                 var id = delta.RemovedModules[i];
                 if (!context.PrevIndex.TryGetModule(id, out var oldMod) || oldMod == null) continue;
+                if (oldMod.Type == "lift") MarkExitsForLift(oldMod);
                 if (StationSurfaceRules.IsSurface(oldMod.Type)) {
                     (touchedSurfaceCells ??= new HashSet<(int, int, int)>()).Add((oldMod.X, oldMod.Y, oldMod.Z));
                     continue;
@@ -3305,6 +3315,10 @@ namespace Metro.App.Views {
                 var mod = delta.ChangedModules[i];
                 if (mod == null) continue;
                 context.PrevIndex.TryGetModule(mod.Id, out var prevMod);
+                if (mod.Type == "lift") {
+                    MarkExitsForLift(prevMod);
+                    MarkExitsForLift(mod);
+                }
                 if (StationSurfaceRules.IsSurface(mod.Type)) {
                     (touchedSurfaceCells ??= new HashSet<(int, int, int)>()).Add((mod.X, mod.Y, mod.Z));
                     if (prevMod != null) touchedSurfaceCells.Add((prevMod.X, prevMod.Y, prevMod.Z));
@@ -3629,14 +3643,17 @@ namespace Metro.App.Views {
             }
             var built = Place(context, module, entry, key, state);
             root = built.View;
+            List<Mesh> exitMeshes = null;
+            AddExitLiftBay(context.Index, record, context.Shader, state, cache, root, ref exitMeshes);
             // Plan 16 §5.3: the promoted exit prefabs bake their printed fascia or guide plates
             // from the empty Guangzhou export. Replace those plates with the committed station/exit
             // identity; canopy, frame, glass, railing and posts are left untouched.
             StationExitArtwork.Bind(context, () => FacesFor(context, state), root, module, station, entry.prefabPath);
             if (openings == null || !openings.IsHeadHouse) return true;
             var padMesh = BuildHeadHousePadStrips(context.Shader, state, cache, module, openings, root, out int retired);
-            state.Meshes.Add(padMesh);
-            if (!string.IsNullOrEmpty(module.Id)) cache.MeshesByModuleId[module.Id] = new List<Mesh>(1) { padMesh };
+            (exitMeshes ??= new List<Mesh>()).Add(padMesh);
+            state.Meshes.AddRange(exitMeshes);
+            if (!string.IsNullOrEmpty(module.Id)) cache.MeshesByModuleId[module.Id] = exitMeshes;
             ExitNotes.Add("exit-floor-composed:" + openings.Pads.Count + "strips:" + openings.Runs.Count +
                 "runs:retired" + retired + ":" + openings.LandingPads.Count + "landing");
             AuditExitWellway(context, module, openings, root);
@@ -3691,10 +3708,11 @@ namespace Metro.App.Views {
             root.transform.SetPositionAndRotation(ModulePlacement.Resolve(record, entry, index),
                 ModulePlacement.Rotation(module.Rotation));
             List<Mesh> exitMeshes = null;
+            AddExitLiftBay(index, record, shader, state, cache, root, ref exitMeshes);
             var openings = StationExitOpenings.For(rampRecords, record);
             if (openings != null && openings.IsHeadHouse) {
                 var padMesh = BuildHeadHousePadStrips(shader, state, cache, module, openings, root, out _);
-                exitMeshes = new List<Mesh>(1) { padMesh };
+                (exitMeshes ??= new List<Mesh>()).Add(padMesh);
             }
             return new StagedStreetItem {
                 Module = module,
@@ -3740,6 +3758,165 @@ namespace Metro.App.Views {
                 NeedsExitArtwork = true,
                 PrefabPath = entry.prefabPath,
             };
+        }
+
+        void AddExitLiftBay(StationIndex index, StationModuleRecord exit, Shader shader, WorldState state,
+            StreetWorldCache cache, GameObject root, ref List<Mesh> meshes) {
+            if (index == null || !StationExitSnapping.AcceptsLift(exit)) return;
+            var lift = StationExitSnapping.AttachedLift(exit, index.ModulesOfType("lift"));
+            if (!StationExitSnapping.TryLiftBay(exit, lift, out var bay)) return;
+            int height = StationExitSnapping.LiftBayHeight(lift);
+            if (height <= 0) return;
+            Material glass = null;
+            var span = StationFootprints.ExitSpan(exit);
+            bool covered = exit.Config.Bool("covered", true);
+            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
+                var material = renderer.sharedMaterial;
+                var materialName = material ? material.name : "";
+                bool glazing = materialName.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (glazing && !glass) glass = material;
+                bool rail = !covered && materialName.StartsWith("steel", StringComparison.OrdinalIgnoreCase);
+                if (glazing || rail) TrimExitBarrier(renderer, root.transform, span, bay);
+            }
+            var concrete = ExitConcreteMaterial(shader, state, cache);
+            var steel = TrackMaterial(shader, state, cache, "exit elevator steel", StationMaterials.Steel, .65f, .46f);
+            var trim = TrackMaterial(shader, state, cache, "exit elevator trim", StationMaterials.Dark, .4f, .18f);
+            var sign = TrackMaterial(shader, state, cache, "exitHeaderPlate_elevator", StationMaterials.Light, .5f, .02f);
+            BuildExitLiftShell(bay, height, StationExitSnapping.LiftDoorFaces(exit, lift, bay), root.transform,
+                concrete, steel, trim, glass ? glass : steel, sign,
+                meshes ??= new List<Mesh>());
+        }
+
+        static void TrimExitBarrier(MeshRenderer renderer, Transform hall, StationFootprints.ExitSpanValue span, StationExitLiftBay bay) {
+            var part = renderer.transform;
+            var mesh = renderer.GetComponent<MeshFilter>()?.sharedMesh;
+            if (!mesh) return;
+            var bounds = mesh.bounds;
+            var centre = hall.InverseTransformPoint(part.TransformPoint(bounds.center));
+            bool rear = bay.Side == 0;
+            float wall = rear ? (float)bay.Front : (float)(span.Centre + span.Half * bay.Side);
+            if (Mathf.Abs((rear ? centre.z : centre.x) - wall) > .18f) return;
+            var alongWall = rear ? Vector3.right : Vector3.forward;
+            int axis = 0;
+            float depth = 0;
+            for (int i = 0; i < 3; i++) {
+                var direction = Vector3.zero;
+                direction[i] = 1;
+                float alignment = Mathf.Abs(Vector3.Dot(hall.InverseTransformDirection(part.TransformDirection(direction)), alongWall));
+                if (alignment <= depth) continue;
+                depth = alignment;
+                axis = i;
+            }
+            var lengthAxis = Vector3.zero;
+            lengthAxis[axis] = bounds.extents[axis];
+            float half = Mathf.Abs(Vector3.Dot(hall.InverseTransformVector(part.TransformVector(lengthAxis)), alongWall));
+            if (half <= .0001f) return;
+            float mid = Vector3.Dot(centre, alongWall);
+            float lo = mid - half, hi = mid + half;
+            float cutLo = (float)(rear ? bay.X - bay.Size / 2.0 : bay.Back);
+            float cutHi = (float)(rear ? bay.X + bay.Size / 2.0 : bay.Front);
+            if (hi <= cutLo || lo >= cutHi) return;
+            bool left = lo < cutLo - .001f, right = hi > cutHi + .001f;
+            if (!left && !right) {
+                part.gameObject.SetActive(false);
+                return;
+            }
+            void Fit(Transform segment, float keepLo, float keepHi) {
+                var scale = segment.localScale;
+                scale[axis] *= (keepHi - keepLo) / (2 * half);
+                segment.localScale = scale;
+                float current = Vector3.Dot(hall.InverseTransformPoint(segment.TransformPoint(bounds.center)), alongWall);
+                segment.position += hall.TransformVector(alongWall * ((keepLo + keepHi) * .5f - current));
+            }
+            if (left && right) {
+                var other = UnityEngine.Object.Instantiate(part.gameObject, part.parent, false).transform;
+                Fit(other, cutHi, hi);
+            }
+            if (left) Fit(part, lo, cutLo);
+            else Fit(part, cutHi, hi);
+        }
+
+        internal const string ExitLiftShellName = "exit-elevator-bay";
+
+        internal static void BuildExitLiftShell(StationExitLiftBay bay, int height, int doors,
+            Transform parent, Material stone, Material steel, Material trim, Material glass, Material sign, List<Mesh> meshes) {
+            var root = new GameObject(ExitLiftShellName).transform;
+            root.SetParent(parent, false);
+            root.localPosition = new Vector3((float)bay.X, 0, (float)(bay.Back + bay.Front) * .5f);
+            float k = bay.Size * .5f;
+            float cap = height + .025f;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            var uv = new List<Vector2>();
+            Vector3 Point(float x, float y, float z, int turn) {
+                StationExitSnapping.ExitRotate(x, y, turn, out var dx, out var dy);
+                return new Vector3((float)dx, z, (float)dy);
+            }
+            void Box(float x, float y, float z, float w, float d, float h, int turn = 0) {
+                var size = (turn & 1) == 0 ? new Vector3(w, h, d) : new Vector3(d, h, w);
+                BoxFaces.AppendAxisAlignedUv(vertices, triangles, uv, Point(x, y, z, turn), size);
+            }
+            void Mount(string name, Material material) {
+                if (vertices.Count == 0) return;
+                var mesh = new Mesh { name = name };
+                mesh.SetVertices(vertices);
+                mesh.SetTriangles(triangles, 0);
+                mesh.SetUVs(0, uv);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(root, false);
+                go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                go.GetComponent<MeshRenderer>().sharedMaterial = material;
+                meshes.Add(mesh);
+                vertices.Clear(); triangles.Clear(); uv.Clear();
+            }
+            bool HasDoor(int turn) => (doors & (1 << turn)) != 0;
+            for (int turn = 0; turn < 4; turn++) {
+                bool door = HasDoor(turn);
+                for (float bottom = 0; bottom < cap; bottom += .76f) {
+                    float course = Math.Min(.752f, cap - bottom);
+                    if (course < .018f) continue;
+                    if (door) {
+                        Box(-.858f * k, k - .012f, bottom + course * .5f, .276f * k, .066f, course, turn);
+                        Box(.858f * k, k - .012f, bottom + course * .5f, .276f * k, .066f, course, turn);
+                    } else Box(0, k - .027f, bottom + course * .5f, bay.Size, .056f, course, turn);
+                }
+                if (door) Box(0, k - .01f, (cap + 2.32f) * .5f, 1.45f * k, .075f, cap - 2.32f, turn);
+            }
+            Box(0, 0, cap - .045f, bay.Size + .02f, bay.Size + .04f, .09f);
+            if (bay.Side == 0) Box(0, k + .045f, cap * .5f, bay.Size, .105f, cap);
+            else Box(-bay.Side * (k + .045f), 0, cap * .5f, .105f, bay.Size, cap);
+            Mount("exit-elevator-stone", stone);
+
+            for (int turn = 0; turn < 4; turn++) {
+                if (!HasDoor(turn)) continue;
+                Box(0, k + .014f, .015f, 1.46f * k, .14f, .03f, turn);
+                Box(0, k + .602f, 2.79f, 1.74f * k, .035f, .052f, turn);
+                for (int side = -1; side <= 1; side += 2)
+                    Box(side * .85f * k, k + .29f, 2.79f, .033f, .63f, .052f, turn);
+            }
+            Mount("exit-elevator-threshold-and-frame", steel);
+            for (int turn = 0; turn < 4; turn++)
+                if (HasDoor(turn)) Box(0, k + .29f, 2.79f, 1.7f * k, .63f, .042f, turn);
+            Mount("exit-elevator-door-canopy", glass);
+            for (int turn = 0; turn < 4; turn++) {
+                if (!HasDoor(turn)) continue;
+                Box(-.84f * k, k + .029f, 1.13f, .10f, .032f, .21f, turn);
+                Box(0, k + .031f, cap - .145f, .86f, .035f, .1f, turn);
+                Box(0, k + .029f, 2.59f, 1.71f * k, .055f, .315f, turn);
+            }
+            Mount("exit-elevator-trim", trim);
+            if (!sign) return;
+            for (int turn = 0; turn < 4; turn++) {
+                if (!HasDoor(turn)) continue;
+                float half = .83f * k;
+                vertices.AddRange(new[] { Point(-half, k + .061f, 2.45f, turn), Point(half, k + .061f, 2.45f, turn),
+                    Point(half, k + .061f, 2.73f, turn), Point(-half, k + .061f, 2.73f, turn) });
+                triangles.AddRange(new[] { 0, 1, 2, 0, 2, 3 });
+                uv.AddRange(new[] { Vector2.right, Vector2.zero, Vector2.up, Vector2.one });
+                Mount("exit-elevator-sign", sign);
+            }
         }
 
         Mesh BuildHeadHousePadStrips(Shader shader, WorldState state, StreetWorldCache cache,

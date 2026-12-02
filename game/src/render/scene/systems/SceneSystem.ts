@@ -31,6 +31,8 @@ import type { CellShape, Face, FinishId, Module, StationData } from '../../../si
 export interface PickResult {
   /** Visible object surface used by placement, from the shared event pick. */
   moduleId?: string
+  /** Elevator represented by an exit-owned casing surface. */
+  exitLiftId?: string
   /** The enclosing cell of the hit surface, or the cell under the work plane. */
   cell: [number, number, number]
   solid: boolean

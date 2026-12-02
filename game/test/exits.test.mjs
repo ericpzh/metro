@@ -4,11 +4,104 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_SIDE, EXIT_W } from '../src/sim/exits.ts'
-import { exitBayCell, exitBayOffsets, exitBays, exitCentre, exitDoorCell, exitFloorAt, exitFloorBounds, exitFootprintCells, exitLandingBack, exitRunHalf, exitRunOpenings, exitRunSnap, exitSide, exitSpan, exitWallPlanes, exitWidth, isExitHeadHouse, snapExitToRamp } from '../src/sim/exits.ts'
+import { attachedExitLift, exitBayCell, exitBayOffsets, exitBays, exitCentre, exitDoorCell, exitFloorAt, exitFloorBounds, exitFootprintCells, exitLandingBack, exitLiftBay, exitLiftDoorSideAllowed, exitLiftDoorTurns, exitRunHalf, exitRunOpenings, exitRunSnap, exitSide, exitSpan, exitWallPlanes, exitWidth, isExitHeadHouse, isExitLiftBay, snapExitToRamp, snapLiftToExitBay } from '../src/sim/exits.ts'
 import { STAIR_WIDTH_DOUBLE } from '../src/sim/stairs.ts'
-import { createModule } from '../src/build/model.ts'
+import { createModule, extendLift, toState } from '../src/build/model.ts'
+import { liftExtendedDown, liftModule, liftWithDoorSide } from '../src/sim/lifts.ts'
+import { placementBlocked } from '../src/sim/placement.ts'
+import { rotateLocal } from '../src/sim/track.ts'
+import { buildGraph } from '../src/sim/station.ts'
+import { buildSparseTopology } from '../src/sim/sparseGraph.ts'
 
 const exit = (rot) => ({ id: 'e', type: 'exit', x: 0, y: 0, z: 0, rot, cfg: { name: 'A口', inRate: 900, open: true } })
+
+test('a flush elevator bay fits either side in all rotations and serves the concourse', () => {
+  const cells = []
+  for (let x = -7; x <= 7; x++) for (let y = -7; y <= 7; y++) cells.push({ x, y, z: -5, fill: 'solid' })
+  for (const rot of [0, 1, 2, 3]) {
+    for (const side of [-1, 1]) {
+      const head = exit(rot)
+      const firstColumn = side === -1 ? -3 : 3
+      const footprint = [firstColumn, firstColumn + 1].flatMap(x => [1, 2].map(y => rotateLocal(rot, x, y)))
+      const x = Math.min(...footprint.map(point => point[0]))
+      const y = Math.min(...footprint.map(point => point[1]))
+      const street = liftModule({ x, y, z: 0 }, (rot + 2) % 4, 'lift', 3)
+      street.cfg.style = 'steel'
+      for (const [px, py] of footprint) {
+        const aimed = { ...street, x: px, y: py }
+        assert.deepEqual(snapLiftToExitBay(aimed, [head]), { ...street, cfg: { ...street.cfg, exitId: head.id } })
+      }
+      assert.equal(exitLiftBay(head, street)?.side, side)
+      assert.equal(isExitLiftBay(street), false, 'a street shell without a lower stop is not attached')
+      const lift = liftExtendedDown(street, 5)
+      assert.equal(isExitLiftBay(lift), true)
+      assert.equal(placementBlocked([head], lift), false)
+      assert.equal(placementBlocked([lift], head), false)
+      assert.equal(isExitLiftBay(liftWithDoorSide(lift, 0, 'none')), false)
+      assert.equal(exitLiftBay(head, { ...lift, rot }), null, 'legacy attachment retains its original fit')
+      const graph = buildGraph({ name: 't', seed: 1, cells, modules: [head, lift], lines: [] })
+      const lower = graph.servers.find(server => server.kind === 'lift').lift.stops[0]
+      const streetOpening = graph.exits[0].node
+      const { topology } = buildSparseTopology(graph, 1)
+      assert.ok(topology.canReach(streetOpening, lower, true))
+      assert.ok(topology.canReach(lower, streetOpening, true))
+    }
+  }
+})
+
+test('both lift sizes follow a picked exit at every row, but one exit can own only one shaft', () => {
+  for (const rot of [0, 1, 2, 3]) for (const size of [2, 3]) {
+    const head = exit(rot)
+    const make = (side, row, id) => {
+      const [dx, dy] = rotateLocal(rot, side < 0 ? -1.46 : 2.46, row)
+      const aim = liftModule({ x: Math.floor(dx + 0.5), y: Math.floor(dy + 0.5), z: 3 }, 0, id, 3, size)
+      return snapLiftToExitBay(aim, [head], head.id, [dx + 0.5, dy + 0.5])
+    }
+    for (const side of [-1, 1]) for (let row = -5; row <= 2; row++) {
+      const shaft = make(side, row, 'lift')
+      const back = Math.min(row, 3 - size) - 0.5
+      assert.deepEqual(exitLiftBay(head, shaft), { side, back, front: back + size, size, x: side === -1 ? -1.5 - size / 2 : 2.5 + size / 2 })
+      assert.equal(shaft.z, 0)
+      assert.equal(isExitLiftBay(shaft), true, 'a saved attachment renders from first placement')
+    }
+    const first = make(-1, -5, 'first')
+    const second = make(1, 2, 'second')
+    assert.equal(placementBlocked([head, first], second), true)
+    assert.equal(placementBlocked([head], second), false)
+    assert.equal(attachedExitLift(head, [first, second]), first)
+    assert.equal(placementBlocked([head, first], liftExtendedDown(first, 5)), false, 'the same shaft can extend')
+    const separate = liftModule({ x: 20, y: 20, z: 0 }, 0, 'standalone', 3, size)
+    assert.equal(snapLiftToExitBay(separate, [head]), separate)
+  }
+})
+
+test('covered and uncovered exits accept all exposed faces at the sides and rear, with downward extension only', () => {
+  const cells = []
+  for (let x = -10; x <= 10; x++) for (let y = -10; y <= 10; y++) cells.push({ x, y, z: -5, fill: 'solid' })
+  for (const covered of [true, false]) for (const rot of [0, 1, 2, 3]) {
+    const head = { ...exit(rot), cfg: { ...exit(rot).cfg, covered } }
+    for (const [side, px, py, inward] of [[-1, -1.46, -2, 3], [1, 2.46, -2, 1], [0, 0.5, -5.5, 0]]) {
+      const [dx, dy] = rotateLocal(rot, px, py)
+      const doors = new Set()
+      for (const armed of [0, 1, 2, 3]) {
+        const draft = liftModule({ x: 0, y: 0, z: 3 }, armed, 'lift', 3)
+        const lift = snapLiftToExitBay(draft, [head], head.id, [dx + 0.5, dy + 0.5])
+        const bay = exitLiftBay(head, lift)
+        assert.equal(bay.side, side)
+        if (side === 0) assert.equal(bay.front, EXIT_BACK_Y)
+        const [facing] = exitLiftDoorTurns(head, lift, bay)
+        assert.notEqual(facing, inward)
+        doors.add(facing)
+        assert.equal(exitLiftDoorSideAllowed(head, lift, 'both'), (facing + 2) % 4 !== inward)
+        const state = toState({ name: 'test', seed: 1, cells, modules: [head, lift], lines: [] })
+        assert.equal(extendLift(state, lift.id, true, 5), state)
+        assert.equal(extendLift(state, lift.id, false, 5).modules.find(m => m.id === lift.id).from.z, -5)
+        assert.equal(placementBlocked([head], lift), false)
+      }
+      assert.equal(doors.size, 3)
+    }
+  }
+})
 
 test('warm exit floor queries skip unrelated equipment and invalidate with immutable module replacement',()=>{
   let reads=0

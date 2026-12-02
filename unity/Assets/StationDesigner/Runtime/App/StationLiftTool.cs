@@ -202,29 +202,27 @@ namespace Metro.App {
             shaft = null;
             upperHalf = true;
             if (index == null || hit == null) return false;
+            if (hit.ExitLiftShell && hit.EquipmentModule(index) is { Type: "lift" } attached) {
+                shaft = attached;
+                upperHalf = StationLiftRules.PointsUp(index, shaft, hit.ModulePoint.Z - 1.0);
+                return true;
+            }
             if (hasRay) {
                 var prismShaft = StationScenePicker.PickLiftShaftInBounds(world, index, ray, pickContext, hit,
                     out var entryDoc);
                 if (prismShaft != null) {
                     shaft = index.GetModule(prismShaft.Id) ?? prismShaft;
-                    int lo = (int)Math.Round(Math.Min(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
-                    int hi = (int)Math.Round(Math.Max(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
                     // The exterior entry point on the closed shaft prism (`[lo + 0.95, hi + 1]`)
                     // guarantees that aiming at the hollow bottom cap from underneath always falls
                     // in the lower half instead of hitting an upper interior triangle.
-                    upperHalf = (entryDoc.Z - 1.0) >= (lo + hi) / 2.0;
+                    upperHalf = StationLiftRules.PointsUp(index, shaft, entryDoc.Z - 1.0);
                     return true;
                 }
             }
             if (hit.HasModule && hit.ModuleWins && hit.Module != null) {
                 if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
                     shaft = index.GetModule(hit.Module.Id) ?? hit.Module;
-                    int lo = (int)Math.Round(Math.Min(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
-                    int hi = (int)Math.Round(Math.Max(shaft.From?.Z ?? shaft.Z, shaft.To?.Z ?? shaft.Z));
-                    // A rendered shaft spans document z = [lo + 1, hi + 1]; compare against its
-                    // physical vertical midpoint (`(lo + hi) / 2 + 1`), keeping the midpoint in
-                    // the upper half just like `EquipmentTool.liftHover`.
-                    upperHalf = (hit.ModulePoint.Z - 1.0) >= (lo + hi) / 2.0;
+                    upperHalf = StationLiftRules.PointsUp(index, shaft, hit.ModulePoint.Z - 1.0);
                     return true;
                 }
                 var editCell = hit.EditCell;

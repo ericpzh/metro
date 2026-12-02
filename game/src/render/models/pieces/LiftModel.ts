@@ -1,12 +1,15 @@
 // Elevator (电梯) builder. Lane E split of render/models.ts: moved verbatim, see PieceBuilder.ts.
 
 import * as THREE from 'three'
-import { PieceBuilder, slab, plate, registerDoorLeaf, ownedMaterial } from '../PieceBuilder.ts'
+import { PieceBuilder, slab, plate, registerDoorLeaf, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { LIFT_STEP, liftLandingRows, liftLevels, liftServesSide, liftSizeOf, liftStops } from '../../../sim/lifts.ts'
 import { solidAt } from '../../../sim/ground.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { modelNeighbours } from '../../modelNeighbours.ts'
+import { attachedExitLift, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, type ExitModule } from '../../../sim/exits.ts'
+import { buildExitLiftBay } from './ExitModel.ts'
 
 /** Wall centre-line of the 2 × 2 小 assembly; the 大 one scales this in plan. */
 const LIFT_OUTER = 0.94
@@ -99,15 +102,17 @@ function landingDoors(g: THREE.Group, height: number, back: boolean, panel: THRE
 }
 
 /** The steel lift's threshold, jambs, header and call panel on one face. */
-function steelLandingPortal(g: THREE.Group, height: number, back: boolean, mats: ModuleContext['mats'], k = 1): void {
+function steelLandingPortal(g: THREE.Group, height: number, back: boolean, mats: ModuleContext['mats'], k = 1, callPanel = true): void {
   const side = back ? 1 : -1
   const y = side * LIFT_OUTER * k
   landingDoors(g, height, back, mats.steel, mats.steel, false, k)
   for (const x of [-0.79, 0.79]) slab(g, mats.darkSteel, x * k, y, height + 1.16, 0.18 * k, 0.16 * k, 2.32)
   slab(g, mats.darkSteel, 0, y, height + 2.43, 1.74 * k, 0.16 * k, 0.22)
   slab(g, mats.darkSteel, 0, y - side * 0.02 * k, height + 0.03, 1.9 * k, 0.22 * k, 0.06)
-  slab(g, mats.black, 0.6 * k, y + side * 0.03 * k, height + 1.35, 0.3 * k, 0.04 * k, 0.18)
-  slab(g, mats.ledGreen, 0.6 * k, y + side * 0.05 * k, height + 1.35, 0.12 * k, 0.02 * k, 0.07)
+  if (callPanel) {
+    slab(g, mats.black, 0.6 * k, y + side * 0.03 * k, height + 1.35, 0.3 * k, 0.04 * k, 0.18)
+    slab(g, mats.ledGreen, 0.6 * k, y + side * 0.05 * k, height + 1.35, 0.12 * k, 0.02 * k, 0.07)
+  }
 }
 
 /** The glazed lift's stainless portal and transom on one face. */
@@ -194,7 +199,7 @@ function glassCabinDoors(cabin: THREE.Group, back: boolean, mats: ModuleContext[
  * (and the cabin's own back wall) is cut wherever a back door stands so the
  * doorway is real and not glassed over.
  */
-function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>): THREE.Group {
+function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>, hasExitBay: boolean): THREE.Group {
   const mats = ctx.mats
   const g = new THREE.Group()
   const size = liftSizeOf(mod)
@@ -264,8 +269,8 @@ function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>): 
     const i = stops.indexOf(z)
     const hi = i >= 0 && i < stories ? storyTop(i) : ceiling
     if (!portalFits(L, hi)) continue
-    if (portalAt(z, 'front')) steelLandingPortal(g, L, false, mats, k)
-    if (portalAt(z, 'back')) steelLandingPortal(g, L, true, mats, k)
+    if (portalAt(z, 'front')) steelLandingPortal(g, L, false, mats, k, z !== 0 || !hasExitBay)
+    if (portalAt(z, 'back')) steelLandingPortal(g, L, true, mats, k, z !== 0 || !hasExitBay)
   }
 
   // A closed plate at the top; the bottom cap is a ring around the cabin so the
@@ -300,7 +305,7 @@ function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>): 
 }
 
 /** Glazed station lift (§5.1), with the same shaft and animated car contract. */
-function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>): THREE.Group {
+function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>, hasExitBay: boolean): THREE.Group {
   const { mats } = ctx
   // Keep stainless readable under the station's lights without an environment map.
   const steel = ownedMaterial(ctx, mats.steel.clone())
@@ -386,8 +391,12 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
     const hi = i >= 0 && i < stories ? storyTop(i) : ceiling
     if (!portalFits(L, hi)) continue
     // The story glass covers above the doorway; the portal itself is frame + leaves.
-    if (portalAt(z, 'front')) glassLandingPortal(g, L, false, H, mats, steel, glass, LIFT_DOORWAY_H, k)
-    if (portalAt(z, 'back')) glassLandingPortal(g, L, true, H, mats, steel, glass, LIFT_DOORWAY_H, k)
+    for (const side of ['front', 'back'] as const) {
+      if (!portalAt(z, side)) continue
+      const back = side === 'back'
+      if (z === 0 && hasExitBay) steelLandingPortal(g, L, back, mats, k, false)
+      else glassLandingPortal(g, L, back, H, mats, steel, glass, LIFT_DOORWAY_H, k)
+    }
   }
   // Closed caps at the shaft's two ends, both inside the interval: a plate over
   // the top and a ring around the cabin at the foot.
@@ -424,7 +433,13 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
 export class LiftModel extends PieceBuilder {
   readonly kind = 'lift'
   build(mod: Extract<Module, { type: 'lift' }>): THREE.Group {
-    const model = mod.cfg.style === 'steel' ? buildLift(this.ctx, mod) : buildGlassLift(this.ctx, mod)
+    const { ctx } = this
+    const bayHeight = exitLiftBayHeight(mod)
+    const exit = bayHeight ? modelNeighbours(ctx, 'exit').find((candidate): candidate is ExitModule =>
+      candidate.type === 'exit' && !!exitLiftBay(candidate, mod) &&
+      (ctx.preview || attachedExitLift(candidate, modelNeighbours(ctx, 'lift'))?.id === mod.id)) : undefined
+    const bay = exit && exitLiftBay(exit, mod)
+    const model = mod.cfg.style === 'steel' ? buildLift(ctx, mod, !!bay) : buildGlassLift(ctx, mod, !!bay)
     model.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return
       if (object.name === 'landing-door-leaf' || object.name === 'cabin-door-leaf') {
@@ -439,6 +454,13 @@ export class LiftModel extends PieceBuilder {
       // narrow frame trims, guide brackets and cabin instruments at a distance.
       if (size[0] < 0.4 || size[1] <= 0.12 || object.material === this.ctx.mats.glow || object.material === this.ctx.mats.screen) omitModelDetail(object)
     })
+    // The committed cladding belongs to the exit. A proposed lift extension
+    // still draws that same shell on its ghost without editing the placed exit.
+    if (ctx.preview && exit && bay) {
+      const shell = placeLocal(new THREE.Group(), exit)
+      buildExitLiftBay(ctx, exit, shell, bay, bayHeight, exitLiftDoorTurns(exit, mod, bay), mod.id)
+      model.attach(shell)
+    }
     return model
   }
 }

@@ -451,6 +451,13 @@ namespace Metro.Persistence {
                 code = "not-found";
                 return null;
             }
+            if (z == 0) {
+                var exit = StationExitSnapping.ExitForLift(committed.Index, existing);
+                if (exit != null && !StationExitSnapping.LiftDoorSideAllowed(exit, existing, side)) {
+                    code = "exit-lift-door-faces-hall";
+                    return null;
+                }
+            }
             string zKey = z.ToString(CultureInfo.InvariantCulture);
             return StationLocalEdit.TryApplyModuleInPlace(committed, moduleId, json => {
                 var cfg = json["cfg"] as JObject;

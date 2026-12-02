@@ -19,6 +19,7 @@ export interface HoverTile {
   solid: boolean
   /** The drawn module under the pointer, when one was picked. */
   moduleId?: string | null
+  exitLiftId?: string
   point?: [number, number, number?]
   roofSnap?: 'lower' | 'upper'
 }

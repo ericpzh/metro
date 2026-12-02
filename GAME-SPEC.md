@@ -665,6 +665,19 @@ entered at the street doorway and descend one storey to the hall below; a run dr
 the head-house snaps to the column under the pointer, so they cannot end up a bay apart.
 A virtual exit is a pure opening in a wall with no head-house.
 
+In Web and Unity, a covered or uncovered street exit accepts one attached elevator.
+Aim at either long side, the rear, or the adjacent pavement. The shaft snaps
+at the aimed metre row or rear column. Rotate it to face any of the three
+exposed sides.
+The outside tiles must fit the chosen 2 × 2 or 3 × 3 footprint. The exit replaces
+the glazing shared with the shaft, adds a matching exit sign and gives the door
+its own glass canopy. An uncovered exit's rail ends at the shared wall. The
+elevator threshold meets the sidewalk beside the raised stair landing. Picker
+(P) copies the elevator when aimed at its casing, doors, or awning. Aim at the
+lower half of the street enclosure to add another interval below the shaft.
+The street casing keeps its stone finish and steel doors. The underground shaft
+and its doors use the chosen glass or steel style.
+
 ### 5.7 Rooms and variable-area fit-out (可变面积)
 
 A room is a `shop` module with a `w × h` footprint and a **purpose**: `store` (商店),

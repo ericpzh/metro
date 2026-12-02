@@ -679,9 +679,17 @@ export class CameraSystem extends SceneSystem {
         ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
         : new THREE.Vector3(0, 0, 1)
       const picked = pickCells([p.x, p.y, p.z], [n.x, n.y, n.z])
-      return { cell: picked.cell, solid: true, normal: picked.normal, place: picked.place, point: [p.x, p.y, p.z],
-        ...(includeObjects && hit === deck && object ? { moduleId: object.moduleId } : {}),
+      const result: PickResult = {
+        cell: picked.cell, solid: true, normal: picked.normal, place: picked.place, point: [p.x, p.y, p.z],
       }
+      if (includeObjects && hit === deck && object) {
+        result.moduleId = object.moduleId
+        if (object.moduleType === 'exit') {
+          const liftId = this.exitLiftId(hit.object)
+          if (liftId) result.exitLiftId = liftId
+        }
+      }
+      return result
     }
     // Work plane (§9.5): the floor plane of the active level, infinite.
     // Outside the materialized ground window at grade (when ground is visible),
@@ -754,6 +762,14 @@ export class CameraSystem extends SceneSystem {
       if (!nearest || distance < nearest.distance) nearest = { id, distance }
     }
     return nearest?.id ?? null
+  }
+
+  private exitLiftId(object: THREE.Object3D): string | undefined {
+    for (let part: THREE.Object3D | null = object; part; part = part.parent) {
+      if (typeof part.userData.exitLiftId === 'string') return part.userData.exitLiftId
+      if (part.userData.moduleId) break
+    }
+    return undefined
   }
 
   /** Actual visible surface, so a booth-mounted sign snaps to the frame under the ray. */
