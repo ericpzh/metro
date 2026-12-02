@@ -15,7 +15,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { msg } from '../src/sim/i18n.ts'
+import { getLanguage, msg, setLanguage, tForLanguage, translate } from '../src/sim/i18n.ts'
 import { folderTiles, familyFor, familyOptions } from '../src/app/store/catalog.ts'
 
 test('隔音屏 lives in the rail folder with three variants and a sound-barrier parent preview', () => {
@@ -27,7 +27,7 @@ test('隔音屏 lives in the rail folder with three variants and a sound-barrier
   assert.deepEqual(options.map(option => option.id), ['noise-barrier', 'noise-barrier-half', 'noise-barrier-railing'])
   assert.equal(options[0].id, 'noise-barrier', 'the parent tile uses the full sound barrier thumbnail')
 })
-import { INSPECTOR_FOLDERS, RAIL_FOLDERS, RAIL_SECTIONS, RAIL_SHIFT_LADDER, folderForAltKey, folderForShiftKey, lineTileLabel, shiftKeyFromEvent } from '../src/app/rail/helpers.ts'
+import { INSPECTOR_FOLDERS, RAIL_FOLDERS, RAIL_FOLDER_LABEL_KEYS, RAIL_SECTIONS, RAIL_SECTION_LABEL_KEYS, RAIL_SHIFT_LADDER, folderForAltKey, folderForShiftKey, lineTileLabel, shiftKeyFromEvent } from '../src/app/rail/helpers.ts'
 
 test('the rail groups single-concept folders under non-clickable section headers', () => {
   assert.deepEqual(
@@ -51,10 +51,49 @@ test('the rail groups single-concept folders under non-clickable section headers
   )
   assert.deepEqual(RAIL_FOLDERS[0], { key: 'tools', section: 'build', title: '工具', shift: '1' })
   assert.deepEqual(RAIL_FOLDERS[1], { key: 'structure', section: 'build', title: '结构', shift: '2' })
-  assert.deepEqual(RAIL_FOLDERS[2], { key: 'rail', section: 'build', title: '轨道', shift: '3' })
+  assert.deepEqual(RAIL_FOLDERS[2], { key: 'rail', section: 'build', title: '轨行', shift: '3' })
   assert.equal(RAIL_FOLDERS.at(-1).key, 'zones', '分区 ends the column')
   for (const folder of RAIL_FOLDERS) {
     assert.ok(RAIL_SECTIONS.some((s) => s.key === folder.section), `${folder.key} belongs to a declared rail section`)
+  }
+  assert.deepEqual(
+    RAIL_SECTIONS.map((s) => s.title),
+    ['基础', '设施', '房间', '站外', '笔刷'],
+  )
+  assert.deepEqual(
+    RAIL_SECTIONS.map((s) => tForLanguage('en', RAIL_SECTION_LABEL_KEYS[s.key])),
+    ['Core', 'Facilities', 'Rooms', 'Exterior', 'Brushes'],
+  )
+  assert.deepEqual(
+    RAIL_FOLDERS.map((f) => f.title),
+    [
+      '工具', '结构', '轨行', '通道', '围护',
+      '客运', '导向', '广告', '屏显', '机电', '安全',
+      '商铺', '公厕', '办公',
+      '街道', '景观',
+      '材质', '分区',
+    ],
+  )
+  assert.deepEqual(
+    RAIL_FOLDERS.map((f) => tForLanguage('en', RAIL_FOLDER_LABEL_KEYS[f.key])),
+    [
+      'Tools', 'Structure', 'Rail', 'Access', 'Enclosures',
+      'Service', 'Wayfinding', 'Advertising', 'Displays', 'Utilities', 'Safety',
+      'Shops', 'Restroom', 'Office',
+      'Street', 'Landscape',
+      'Surface', 'Zones',
+    ],
+  )
+  // Keeping dedicated rail_* keys avoids clobbering room/zone/item labels.
+  const initialLang = getLanguage()
+  try {
+    setLanguage('en')
+    assert.equal(translate(msg('outside')), 'Outside')
+    assert.equal(translate(msg('track')), 'Track')
+    assert.equal(translate(msg('restroom')), 'Restroom')
+    assert.equal(translate(msg('office')), 'Office')
+  } finally {
+    setLanguage(initialLang)
   }
 })
 

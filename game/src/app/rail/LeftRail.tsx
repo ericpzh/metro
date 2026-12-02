@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FACILITY_OPTIONS, folderForModule, folderTiles, isFacilityBrush, useStore } from '../store.ts'
 import type { ModuleFolder, Tool } from '../store.ts'
 import { FINISH_LIST } from '../../sim/finishes.ts'
-import { RAIL_FOLDERS, RAIL_SECTIONS, REVEAL_SETTLE_MS, armedRailTile, findSelectedTrack, revealScrollDelta, subMenuForModule, toolsFolderTiles, zoneFolderTiles } from './helpers.ts'
+import { RAIL_FOLDERS, RAIL_FOLDER_LABEL_KEYS, RAIL_SECTIONS, RAIL_SECTION_LABEL_KEYS, REVEAL_SETTLE_MS, armedRailTile, findSelectedTrack, revealScrollDelta, subMenuForModule, toolsFolderTiles, zoneFolderTiles } from './helpers.ts'
 import type { FolderKey, RailFolderKey, SubMenuKey } from './helpers.ts'
 import { Folder } from './shared/Folder.tsx'
 export { Folder } from './shared/Folder.tsx'
@@ -211,12 +211,12 @@ export function LeftRail(): React.ReactElement {
 
       {RAIL_SECTIONS.map((section) => (
         <div className="railSection" key={section.key} data-rail-section={section.key}>
-          <div className="railSectionHead">{translate(section.title)}</div>
-          {RAIL_FOLDERS.filter((f) => f.section === section.key).map(({ key, title, shift }) => (
+          <div className="railSectionHead">{t(RAIL_SECTION_LABEL_KEYS[section.key])}</div>
+          {RAIL_FOLDERS.filter((f) => f.section === section.key).map(({ key, shift }) => (
             <Folder
               key={key}
               tutorialId={key}
-              title={translate(title)}
+              title={t(RAIL_FOLDER_LABEL_KEYS[key])}
               count={folders[key].count}
               shortcut={shift ? `Shift+${shift}` : undefined}
               open={open[key]}

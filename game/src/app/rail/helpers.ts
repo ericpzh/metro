@@ -1,4 +1,4 @@
-import { msg } from '../../sim/i18n.ts'
+import { msg, type MessageKey } from '../../sim/i18n.ts'
 // Types and pure helpers shared by the rail shell and its folders (plan.md R6).
 //
 // `FolderKey` (and the two tables it spans — the rail's Shift ladder and the 信息栏's Alt
@@ -25,12 +25,20 @@ import type { Module, TriangleKind } from '../../sim/types.ts'
 /** Non-clickable visual sections that group related folders in the build rail. */
 export type RailSectionKey = 'build' | 'station' | 'interiors' | 'exterior' | 'finishing'
 
+export const RAIL_SECTION_LABEL_KEYS: Readonly<Record<RailSectionKey, MessageKey>> = {
+  build: 'rail_section_build',
+  station: 'rail_section_station',
+  interiors: 'rail_section_interiors',
+  exterior: 'rail_section_exterior',
+  finishing: 'rail_section_finishing',
+}
+
 export const RAIL_SECTIONS: ReadonlyArray<{ key: RailSectionKey; title: string }> = [
-  { key: 'build', title: msg('rail_section_build') },
-  { key: 'station', title: msg('rail_section_station') },
-  { key: 'interiors', title: msg('rail_section_interiors') },
-  { key: 'exterior', title: msg('rail_section_exterior') },
-  { key: 'finishing', title: msg('rail_section_finishing') },
+  { key: 'build', title: msg(RAIL_SECTION_LABEL_KEYS.build) },
+  { key: 'station', title: msg(RAIL_SECTION_LABEL_KEYS.station) },
+  { key: 'interiors', title: msg(RAIL_SECTION_LABEL_KEYS.interiors) },
+  { key: 'exterior', title: msg(RAIL_SECTION_LABEL_KEYS.exterior) },
+  { key: 'finishing', title: msg(RAIL_SECTION_LABEL_KEYS.finishing) },
 ]
 
 /** One build-rail folder per key; `RAIL_FOLDERS` is the order they are stacked in. */
@@ -72,25 +80,46 @@ export const RAIL_SHIFT_LADDER: readonly string[] = [
   'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']',
 ]
 
+export const RAIL_FOLDER_LABEL_KEYS: Readonly<Record<RailFolderKey, MessageKey>> = {
+  tools: 'tools',
+  structure: 'structure',
+  rail: 'rail_trackway',
+  access: 'rail_access',
+  partitions: 'rail_partitions',
+  concourse: 'rail_concourse',
+  wayfinding: 'rail_wayfinding',
+  advertising: 'rail_advertising',
+  screens: 'rail_screens',
+  utilities: 'rail_utilities',
+  security: 'rail_security',
+  shops: 'rail_shops',
+  restroom: 'rail_restroom',
+  office: 'rail_office',
+  street: 'rail_street',
+  landscape: 'rail_landscape',
+  surfaces: 'materials',
+  zones: 'zones',
+}
+
 export const RAIL_FOLDERS: ReadonlyArray<{ key: RailFolderKey; section: RailSectionKey; title: string; shift: string }> = [
-  { key: 'tools', section: 'build', title: msg('tools'), shift: '1' },
-  { key: 'structure', section: 'build', title: msg('structure'), shift: '2' },
-  { key: 'rail', section: 'build', title: msg('track'), shift: '3' },
-  { key: 'access', section: 'build', title: msg('rail_access'), shift: '4' },
-  { key: 'partitions', section: 'build', title: msg('rail_partitions'), shift: '5' },
-  { key: 'concourse', section: 'station', title: msg('rail_concourse'), shift: '6' },
-  { key: 'wayfinding', section: 'station', title: msg('rail_wayfinding'), shift: '7' },
-  { key: 'advertising', section: 'station', title: msg('rail_advertising'), shift: '8' },
-  { key: 'screens', section: 'station', title: msg('rail_screens'), shift: '9' },
-  { key: 'utilities', section: 'station', title: msg('rail_utilities'), shift: '0' },
-  { key: 'security', section: 'station', title: msg('rail_security'), shift: '-' },
-  { key: 'shops', section: 'interiors', title: msg('rail_shops'), shift: '=' },
-  { key: 'restroom', section: 'interiors', title: msg('restroom'), shift: 'Q' },
-  { key: 'office', section: 'interiors', title: msg('office'), shift: 'W' },
-  { key: 'street', section: 'exterior', title: msg('rail_street'), shift: 'E' },
-  { key: 'landscape', section: 'exterior', title: msg('rail_landscape'), shift: 'R' },
-  { key: 'surfaces', section: 'finishing', title: msg('materials'), shift: 'T' },
-  { key: 'zones', section: 'finishing', title: msg('zones'), shift: 'Y' },
+  { key: 'tools', section: 'build', title: msg(RAIL_FOLDER_LABEL_KEYS.tools), shift: '1' },
+  { key: 'structure', section: 'build', title: msg(RAIL_FOLDER_LABEL_KEYS.structure), shift: '2' },
+  { key: 'rail', section: 'build', title: msg(RAIL_FOLDER_LABEL_KEYS.rail), shift: '3' },
+  { key: 'access', section: 'build', title: msg(RAIL_FOLDER_LABEL_KEYS.access), shift: '4' },
+  { key: 'partitions', section: 'build', title: msg(RAIL_FOLDER_LABEL_KEYS.partitions), shift: '5' },
+  { key: 'concourse', section: 'station', title: msg(RAIL_FOLDER_LABEL_KEYS.concourse), shift: '6' },
+  { key: 'wayfinding', section: 'station', title: msg(RAIL_FOLDER_LABEL_KEYS.wayfinding), shift: '7' },
+  { key: 'advertising', section: 'station', title: msg(RAIL_FOLDER_LABEL_KEYS.advertising), shift: '8' },
+  { key: 'screens', section: 'station', title: msg(RAIL_FOLDER_LABEL_KEYS.screens), shift: '9' },
+  { key: 'utilities', section: 'station', title: msg(RAIL_FOLDER_LABEL_KEYS.utilities), shift: '0' },
+  { key: 'security', section: 'station', title: msg(RAIL_FOLDER_LABEL_KEYS.security), shift: '-' },
+  { key: 'shops', section: 'interiors', title: msg(RAIL_FOLDER_LABEL_KEYS.shops), shift: '=' },
+  { key: 'restroom', section: 'interiors', title: msg(RAIL_FOLDER_LABEL_KEYS.restroom), shift: 'Q' },
+  { key: 'office', section: 'interiors', title: msg(RAIL_FOLDER_LABEL_KEYS.office), shift: 'W' },
+  { key: 'street', section: 'exterior', title: msg(RAIL_FOLDER_LABEL_KEYS.street), shift: 'E' },
+  { key: 'landscape', section: 'exterior', title: msg(RAIL_FOLDER_LABEL_KEYS.landscape), shift: 'R' },
+  { key: 'surfaces', section: 'finishing', title: msg(RAIL_FOLDER_LABEL_KEYS.surfaces), shift: 'T' },
+  { key: 'zones', section: 'finishing', title: msg(RAIL_FOLDER_LABEL_KEYS.zones), shift: 'Y' },
 ]
 
 /**

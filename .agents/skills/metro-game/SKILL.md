@@ -150,11 +150,13 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
 - **Shortcuts & dialogs (`AppShell.tsx`, `rail/helpers.ts`, `topbar/`):**
   - `B` (delete), `P` (pick), and `M` (move) toggle back to `previousTool`.
   - Build-rail folders are grouped into 5 non-clickable sections (`RAIL_SECTIONS`:
-    Build, Station, Interiors, Exterior, Finishing) covering 18 single-concept folders
-    bound to `Shift+1..0,-=,Q..Y` (`RAIL_FOLDERS` / `RAIL_SHIFT_LADDER` via
-    `shiftKeyFromEvent` in `app/rail/helpers.ts`, with store-grouped `Shops` families,
-    standard/giant `Advertising` billboards, collapsed `.inlineRow` expansion stacks,
-    and portal `TileHoverCard` ground/wall/ceiling + snap hints from
+    Core/基础, Facilities/设施, Rooms/房间, Exterior/站外, Brushes/笔刷) covering 18
+    single-concept folders bound to `Shift+1..0,-=,Q..Y` (`RAIL_FOLDERS` /
+    `RAIL_SHIFT_LADDER` via `shiftKeyFromEvent` in `app/rail/helpers.ts`, rendered
+    directly through `RAIL_SECTION_LABEL_KEYS` / `RAIL_FOLDER_LABEL_KEYS` so dedicated
+    `rail_*` keys never collide with zone/room/item labels, with store-grouped `Shops`
+    families, standard/giant `Advertising` billboards, collapsed `.inlineRow`
+    expansion stacks, and portal `TileHoverCard` ground/wall/ceiling + snap hints from
     `app/rail/placementInfo.ts`); inspector folders use `Alt+1..4` (`INSPECTOR_FOLDERS`).
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
