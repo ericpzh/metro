@@ -286,6 +286,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'psd-end' && mod.cfg.variant !== 'cover') useStore.setState({ psdEndHeight: mod.cfg.psd })
   if (mod.type === 'floor-mark' && mod.cfg.variant === 'direction' && mod.cfg.line) st.setRailLine(mod.cfg.line)
   if (mod.type === 'tactile') st.setTactileColour(tactileColourOf(mod.cfg.colour))
+  if (mod.type === 'sidewalk') st.setSidewalkFlat(mod.cfg.flat === true)
   if (mod.type === 'guidepost') st.setGuideExitId(mod.cfg.exitId ?? null)
   if (mod.type === 'light') st.setLightPosition(mod.cfg.position ?? 0)
   if (mod.type === 'pillar') useStore.setState({ pillarLength: pillarSectionOf(mod.cfg.height) })

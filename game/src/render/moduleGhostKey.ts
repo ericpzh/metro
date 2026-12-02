@@ -28,7 +28,7 @@ export function moduleGhostKey(mod: Module): string {
 
 function modelGhostKey(mod: Module): string {
   if (mod.type === 'road') return `road:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.d}:${mod.cfg.direction}:${mod.cfg.from?.join(',')??''}:${mod.cfg.to?.join(',')??''}`
-  if (mod.type === 'sidewalk') return `sidewalk:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
+  if (mod.type === 'sidewalk') return `sidewalk:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}:${mod.cfg.flat ? 'flat' : 'raised'}`
   if (mod.type === 'tree') return `tree:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'ash'}`
   if (mod.type === 'extinguisher') return `extinguisher:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
   if (mod.type === 'fence') return `fence:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'glass'}`

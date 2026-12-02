@@ -276,3 +276,42 @@ test('every tactile variant exposes a Tab-cycled colour swatch and refreshes its
     }
   } finally { useStore.setState(before, true) }
 })
+
+test('every sidewalk variant exposes a Tab-toggled flush/raised height control and refreshes its ghost without a document edit', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { SIDEWALK_VARIANTS, sidewalkPaletteId } = await import('../src/sim/outdoorSurfaces.ts')
+  const { dimensionSelection } = await import('../src/app/rail/shared/dimensionSelection.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { createModule } = await import('../src/build/model.ts')
+  const before = useStore.getState()
+  try {
+    for (const variant of SIDEWALK_VARIANTS) {
+      const id = sidewalkPaletteId(variant)
+      useStore.setState({ moduleType: id, sidewalkFlat: false })
+      const raisedState = useStore.getState()
+      const raisedAttrs = moduleBuilderAttributes(id, raisedState)
+      assert.deepEqual(raisedAttrs.map(a => a.kind), ['rotation', 'height'], id)
+      assert.equal(raisedAttrs[1].shortcut, 'Tab', id)
+      assert.equal(raisedAttrs[1].visual, 'slab-thickness', id)
+      assert.equal(raisedAttrs[1].label, '凸起', id)
+      assert.deepEqual(dimensionSelection('height', id, raisedState), { selected: 1, count: 2 })
+      const raisedKey = placementPreviewKey(raisedState)
+
+      assert.equal(activateModuleBuilderShortcut(id, raisedState, 'Tab'), true)
+      const flatState = useStore.getState()
+      assert.equal(flatState.sidewalkFlat, true)
+      const flatAttrs = moduleBuilderAttributes(id, flatState)
+      assert.equal(flatAttrs[1].label, '平铺', id)
+      assert.deepEqual(dimensionSelection('height', id, flatState), { selected: 0, count: 2 })
+      assert.notEqual(placementPreviewKey(flatState), raisedKey)
+      assert.equal(flatState.station, before.station)
+      assert.equal(flatState.past, before.past)
+    }
+    adoptPickedModule(createModule('sidewalk-stripe', 0, 0, 0, 'picked-flat', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: true }))
+    assert.equal(useStore.getState().moduleType, 'sidewalk-stripe')
+    assert.equal(useStore.getState().sidewalkFlat, true)
+    adoptPickedModule(createModule('sidewalk-granite', 1, 0, 0, 'picked-raised', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: false }))
+    assert.equal(useStore.getState().moduleType, 'sidewalk-granite')
+    assert.equal(useStore.getState().sidewalkFlat, false)
+  } finally { useStore.setState(before, true) }
+})

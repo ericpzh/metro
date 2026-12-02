@@ -70,6 +70,7 @@ export interface PickDraft {
   psdEndHeight: 'half' | 'full'
   gateDoor: GateDoor
   tactileColour: TactileColour
+  sidewalkFlat: boolean
   doorWide: boolean
   zoneBrush: ZoneBrush
   paintMode: PaintMode
@@ -137,6 +138,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         psdEndHeight: s.psdEndHeight,
         gateDoor: s.gateDoor,
         tactileColour: s.tactileColour,
+        sidewalkFlat: s.sidewalkFlat,
         doorWide: s.doorWide,
         zoneBrush: s.zoneBrush,
         paintMode: s.paintMode,
@@ -183,6 +185,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       psdEndHeight: d.psdEndHeight,
       gateDoor: d.gateDoor,
       tactileColour: d.tactileColour,
+      sidewalkFlat: d.sidewalkFlat,
       doorWide: d.doorWide,
       zoneBrush: d.zoneBrush,
       paintMode: d.paintMode,

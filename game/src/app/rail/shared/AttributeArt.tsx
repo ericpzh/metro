@@ -61,3 +61,15 @@ export function LiftSizeArt({ size }: { size: 2 | 3 }): React.ReactElement {
     <path d={carPath} fill="none" strokeWidth="0.9" opacity="0.95" />
   </svg>
 }
+
+/**
+ * Sidewalk slab thickness: 平铺 (flush/material-like) fills only the top plane over an
+ * outlined block; 凸起 (raised) fills the whole 3D slab solid.
+ */
+export function SlabThicknessArt({ flat }: { flat: boolean }): React.ReactElement {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.9" strokeLinejoin="round">
+    <path d="M2 10.5H13.5V15H2Z" fill={flat ? 'none' : 'currentColor'} fillOpacity={flat ? 0 : 0.68} opacity={flat ? 0.55 : 1} />
+    <path d="M13.5 10.5 18 5V9.5L13.5 15Z" fill={flat ? 'none' : 'currentColor'} fillOpacity={flat ? 0 : 0.45} opacity={flat ? 0.55 : 1} />
+    <path d="M2 10.5 6.5 5H18L13.5 10.5Z" fill="currentColor" />
+  </svg>
+}

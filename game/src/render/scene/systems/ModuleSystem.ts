@@ -44,10 +44,11 @@ import {
 } from '../../models.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
 import { isCeilingHung, isOutdoorSurface, isWallMounted, outdoorSurfaceHidden, outdoorSurfaceLift, trackBedKeys } from '../../../sim/placement.ts'
+import { outdoorSurfaceHeightOf } from '../../../sim/outdoorSurfaces.ts'
 import { rotateLocal, trackFacing } from '../../../sim/track.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
 import { blobRadius, moduleLevels, SceneSystem } from './SceneSystem.ts'
-import { OUTDOOR_SURFACE_HEIGHT, STOREY_HEIGHT } from '../../../sim/constants.ts'
+import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { SurfaceBatches, SURFACE_BUCKET_SIZE } from '../../surfaceBatches.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import { packKey, type Module, type StationData } from '../../../sim/types.ts'
@@ -545,9 +546,10 @@ export class ModuleSystem extends SceneSystem {
   /** The box a bare paving tile occupies, for selection and hover highlights. */
   private bareSurfaceBox(root: THREE.Object3D): THREE.Box3 {
     const p = root.position
+    const height = outdoorSurfaceHeightOf(root.userData.module as Module | undefined)
     return new THREE.Box3(
       new THREE.Vector3(p.x - 0.5, p.y - 0.5, p.z),
-      new THREE.Vector3(p.x + 0.5, p.y + 0.5, p.z + OUTDOOR_SURFACE_HEIGHT),
+      new THREE.Vector3(p.x + 0.5, p.y + 0.5, p.z + height),
     )
   }
 

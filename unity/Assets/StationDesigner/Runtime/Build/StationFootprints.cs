@@ -65,6 +65,7 @@ namespace Metro.Build {
         public const double StoreyHeight = 5;
         public const double GroundZ = 0;
         public const double OutdoorSurfaceHeight = 0.1;
+        public const double OutdoorSurfaceFlatHeight = 0.004;
         public const double PsdFullHeight = 3;
         public const double PsdHalfHeight = 1.45;
         public const double DeskHeight = 1.22;
@@ -855,6 +856,8 @@ namespace Metro.Build {
             }
             switch (m.Type) {
                 case "sidewalk":
+                    box = new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + (m.Config.Bool("flat") ? OutdoorSurfaceFlatHeight : OutdoorSurfaceHeight));
+                    return true;
                 case "lawn":
                     box = new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + OutdoorSurfaceHeight);
                     return true;

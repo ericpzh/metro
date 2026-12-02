@@ -128,10 +128,10 @@ trains, crowds, and previews:
     carried/adjacent-fence root (restoring their siblings to layer 0) without rebuilding
     GPU allocations. Retired entries drop lazily via `requestIdleCallback`.
 * **Outdoor paving (`SurfaceBatches`)**: Draws visible `sidewalk`/`lawn` tiles directly
-  in 64 m per-finish per-storey `StaticInstances` buckets (unchanged buckets reuse GPU
-  buffers). Tile roots carry no mesh, equipment source, or contact blob; ghosted storeys
-  use `ghostMaterial`, and picking maps `hit.instanceId` via
-  `userData.surfaceModuleIds`.
+  in 64 m per-finish (`type` / `variant` / `flat`) per-storey `StaticInstances` buckets
+  (unchanged buckets reuse GPU buffers). Tile roots carry no mesh, equipment source, or
+  contact blob; ghosted storeys use `ghostMaterial`, and picking maps `hit.instanceId`
+  via `userData.surfaceModuleIds`.
 
 ## `PanelAtlas` & Live Canvas Panels
 

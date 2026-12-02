@@ -84,14 +84,17 @@ and per-model triangle counts, see
   - **Outdoor paving lift & full-catalogue placement parity (`StationOutdoorSurfaceLift`,
     `StationModulePlacementParityTests`):**
     - `StationOutdoorSurfaceLift` (`Height = 0.10 m`, `ConditionalWeakTable`-cached
-      per `StationIndex` / module list, ignoring exit head-house & ramp openings
+      per `StationIndex` / module list, ignoring exit head-house & ramp openings,
+      skipping flush `cfg.flat: true` sidewalks via `StationSurfaceRules.IsFlat`,
       and reading `hangerBoxes` for `hanger-post`) lifts eligible floor-standing
       equipment, booths, fences, doors, gates, pillars, post hangers, virtual
-      exits, trees, and floor marks resting on intact `sidewalk`/`lawn` tiles
+      exits, trees, and floor marks resting on intact raised `sidewalk`/`lawn` tiles
       across `ModulePlacement`, `OpeningModuleViews`, `BoothModuleViews`,
       `OutdoorModuleViews`, `StationFamilyRenderers`, `StationStructureModuleViews`,
-      `StationModuleGroups`, and `StationPlacementPreview`; local-delta edits that
-      add, remove, or alter `sidewalk`/`lawn` tiles invalidate affected renderers.
+      `StationModuleGroups`, and `StationPlacementPreview`; `SurfaceModuleGroup`
+      scales flush sidewalk prefabs vertically by `0.04` (`0.004 m` / `0.10 m`) in
+      place without extra prefabs, and local-delta edits that add, remove, or alter
+      `sidewalk`/`lawn` tiles invalidate affected renderers.
     - **Doors & PSD returns (`OpeningModuleViews`):** 2-cell standing doors
       (`door-{steel,wood,glass}-2`, implicit width resolved via
       `StationModuleFamilies.DoorWidth`) apply `(run - 1) * 0.5 m` local X offset

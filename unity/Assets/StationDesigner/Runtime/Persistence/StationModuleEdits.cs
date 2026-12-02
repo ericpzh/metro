@@ -96,7 +96,7 @@ namespace Metro.Persistence {
 
         /// <summary>Config keys whose v1 save schema is a JSON boolean.</summary>
         static readonly HashSet<string> BoolConfigKeys = new HashSet<string>(StringComparer.Ordinal) {
-            "open", "headHouse", "covered", "block", "auto", "showEnglish", "bare", "stocked", "tunnel", "bridge",
+            "open", "headHouse", "covered", "block", "auto", "showEnglish", "bare", "stocked", "tunnel", "bridge", "flat",
         };
 
         static JToken Scalar(string key, string text) {

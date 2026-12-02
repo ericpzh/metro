@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Module, SidewalkVariant } from '../../../sim/types.ts'
-import { sidewalkVariant } from '../../../sim/outdoorSurfaces.ts'
+import { isFlatSidewalk, sidewalkVariant } from '../../../sim/outdoorSurfaces.ts'
 import { outdoorSurfaceHidden } from '../../../sim/placement.ts'
-import { OUTDOOR_SURFACE_HEIGHT, OUTDOOR_TILE_DETAIL_PX } from '../../../sim/constants.ts'
+import { OUTDOOR_SURFACE_FLAT_HEIGHT, OUTDOOR_SURFACE_HEIGHT, OUTDOOR_TILE_DETAIL_PX } from '../../../sim/constants.ts'
 import { PieceBuilder, placeLocal } from '../PieceBuilder.ts'
 
 type Surface = Extract<Module, { type: 'sidewalk' | 'lawn' }>
@@ -23,17 +23,19 @@ const COARSE_PALETTE: Record<SidewalkVariant, { top: number; side: number }> = {
   stripe: { top: 0xa2a9af, side: 0x757b82 },
 }
 
-function surfaceCacheKey(type: Surface['type'], variant?: string): string {
-  return type === 'lawn' ? 'lawn' : `sidewalk:${sidewalkVariant(variant)}`
+function surfaceCacheKey(type: Surface['type'], variant?: string, flat = false): string {
+  return type === 'lawn' ? 'lawn' : `sidewalk:${sidewalkVariant(variant)}${flat ? ':flat' : ''}`
 }
 
-/** A subpixel paver seam needs no box faces; keep the same raised tile envelope. */
-export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: string): THREE.BufferGeometry {
-  const key = surfaceCacheKey(type, variant)
+/** A subpixel paver seam needs no box faces; keep the same raised or flush tile envelope. */
+export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: string, flat = false): THREE.BufferGeometry {
+  const isFlat = type === 'sidewalk' && flat
+  const key = surfaceCacheKey(type, variant, isFlat)
   const cached = coarseCache.get(key)
   if (cached) return cached
-  const geometry = new THREE.BoxGeometry(1, 1, OUTDOOR_SURFACE_HEIGHT)
-  geometry.translate(0, 0, OUTDOOR_SURFACE_HEIGHT / 2)
+  const h = isFlat ? OUTDOOR_SURFACE_FLAT_HEIGHT : OUTDOOR_SURFACE_HEIGHT
+  const geometry = new THREE.BoxGeometry(1, 1, h)
+  geometry.translate(0, 0, h / 2)
   const normal = geometry.getAttribute('normal')
   const tone = type === 'lawn' ? { top: 0x70964a, side: 0x6a6046 } : COARSE_PALETTE[sidewalkVariant(variant)]
   const top = new THREE.Color(tone.top)
@@ -45,12 +47,17 @@ export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: st
   return geometry
 }
 
-/** Immutable shared meshes, one per surface finish / sidewalk variant. §4.3. */
-export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string): THREE.BufferGeometry {
-  const key = surfaceCacheKey(type, variant)
+/** Immutable shared meshes, one per surface finish / sidewalk variant / thickness profile. §4.3. */
+export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, flat = false): THREE.BufferGeometry {
+  const isFlat = type === 'sidewalk' && flat
+  const key = surfaceCacheKey(type, variant, isFlat)
   const held = geometryCache.get(key)
   if (held) return held
-  const h = OUTDOOR_SURFACE_HEIGHT, parts: THREE.BufferGeometry[] = []
+  const h = isFlat ? OUTDOOR_SURFACE_FLAT_HEIGHT : OUTDOOR_SURFACE_HEIGHT
+  const baseH = isFlat ? h * .5 : h - .02
+  const paverH = isFlat ? h * .5 : .018
+  const paverZ = h - paverH / 2
+  const parts: THREE.BufferGeometry[] = []
   const slab = (colour: number, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
     const geometry = new THREE.BoxGeometry(sx, sy, sz)
     geometry.translate(x, y, z)
@@ -70,11 +77,11 @@ export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string):
     gapY1 = .004,
   ) => {
     const lx = x0 + gapX0, rx = x1 - gapX1, by = y0 + gapY0, ty = y1 - gapY1
-    slab(colour, (lx + rx) / 2, (by + ty) / 2, h - .009, rx - lx, ty - by, .018)
+    slab(colour, (lx + rx) / 2, (by + ty) / 2, paverZ, rx - lx, ty - by, paverH)
   }
   const style = sidewalkVariant(variant)
   const baseColour = type === 'lawn' ? 0x6a6046 : COARSE_PALETTE[style].side
-  slab(baseColour, 0, 0, (h - .02) / 2, 1, 1, h - .02)
+  slab(baseColour, 0, 0, baseH / 2, 1, 1, baseH)
   if (type === 'sidewalk') {
     switch (style) {
       case 'standard': {
@@ -83,7 +90,7 @@ export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string):
           const cuts = row % 2 ? [-.5, -.25, .25, .5] : [-.5, 0, .5]
           for (let i = 0; i < cuts.length - 1; i++) {
             const left = cuts[i], right = cuts[i + 1]
-            slab(colours[(row + i) % colours.length], (left + right) / 2, -.375 + row * .25, h - .009, right - left - .008, .242, .018)
+            slab(colours[(row + i) % colours.length], (left + right) / 2, -.375 + row * .25, paverZ, right - left - .008, .242, paverH)
           }
         }
         break
@@ -235,11 +242,12 @@ export class OutdoorSurfaceModel extends PieceBuilder {
     // Re-evaluate saved tiles too: placing an exit after paving must expose its wellway.
     if (outdoorSurfaceHidden(this.ctx.data.cells, this.ctx.data.modules, mod)) return placeLocal(group, mod)
     const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : undefined
+    const flat = isFlatSidewalk(mod)
     const material = this.ctx.mats.outdoorSurface ?? this.ownedMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }))
-    const mesh = new THREE.Mesh(outdoorSurfaceGeometry(mod.type, variant), material)
+    const mesh = new THREE.Mesh(outdoorSurfaceGeometry(mod.type, variant, flat), material)
     mesh.name = 'raised-surface'; mesh.userData.sharedGeometry = true
     mesh.userData.staticInstances = true
-    mesh.userData.staticDetailGeometry = outdoorSurfaceCoarseGeometry(mod.type, variant)
+    mesh.userData.staticDetailGeometry = outdoorSurfaceCoarseGeometry(mod.type, variant, flat)
     mesh.userData.staticDetailSize = 1
     mesh.userData.staticDetailPixels = OUTDOOR_TILE_DETAIL_PX
     group.add(mesh)

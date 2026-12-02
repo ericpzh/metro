@@ -37,7 +37,7 @@ import { LuArrowUpToLine } from 'react-icons/lu'
 import { LuArrowDownToLine } from 'react-icons/lu'
 import { armedCut, lineTileLabel } from '../helpers.ts'
 import type { BuilderAttribute } from '../../store/builderAttributes.ts'
-import { DimensionArt, DirectionArt, LiftSizeArt, StoreyArt } from '../shared/AttributeArt.tsx'
+import { DimensionArt, DirectionArt, LiftSizeArt, SlabThicknessArt, StoreyArt } from '../shared/AttributeArt.tsx'
 import { dimensionMarkAlign } from '../shared/dimensionMark.ts'
 import { dimensionSelection } from '../shared/dimensionSelection.ts'
 import { Block } from '../shared/Block.tsx'
@@ -152,6 +152,7 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
   const dimension = dimensionSelection(attribute.kind, moduleType, state)
   const art = attribute.kind === 'span' ? <StoreyArt span={state.escalatorSpan} />
     : attribute.kind === 'size' ? <LiftSizeArt size={state.liftSize} />
+    : attribute.visual === 'slab-thickness' ? <SlabThicknessArt flat={state.sidewalkFlat} />
     : dimension ? <DimensionArt vertical={attribute.kind === 'height' || (attribute.kind === 'length' && (moduleType.startsWith('pillar') || moduleType === 'lift'))} {...dimension} align={dimensionMarkAlign(attribute.kind)} />
     : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : state.escalatorDir} />
     : attribute.visual === 'roof-snap' ? (state.roofPlateSnap === 'lower' ? <LuArrowDownToLine /> : <LuArrowUpToLine />)

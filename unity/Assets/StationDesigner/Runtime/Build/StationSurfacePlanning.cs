@@ -52,12 +52,21 @@ namespace Metro.Build {
             return normalized.Length > 0 ? "sidewalk-" + normalized : "sidewalk";
         }
 
-        /// <summary>True when an existing surface record matches the target type + variant.</summary>
-        public static bool SameSurface(StationModuleRecord existing, string surfaceType, string sidewalkVariant) {
+        /// <summary>True when a sidewalk tile is laid flush/material-like (zero extra curb lift).</summary>
+        public static bool IsFlat(StationModuleRecord m) =>
+            m != null && string.Equals(m.Type, "sidewalk", StringComparison.Ordinal) && m.Config.Bool("flat");
+
+        /// <summary>True when a sidewalk module fact is laid flush/material-like (zero extra curb lift).</summary>
+        public static bool IsFlat(ModuleFacts m) =>
+            m != null && string.Equals(m.Type, "sidewalk", StringComparison.Ordinal) && m.Config.Bool("flat");
+
+        /// <summary>True when an existing surface record matches the target type + variant + flatness.</summary>
+        public static bool SameSurface(StationModuleRecord existing, string surfaceType, string sidewalkVariant, bool flat = false) {
             if (existing == null || !string.Equals(existing.Type, surfaceType, StringComparison.Ordinal)) return false;
             if (!string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)) return true;
             return string.Equals(NormalizeSidewalkVariant(existing.Config.Text("variant")),
-                NormalizeSidewalkVariant(sidewalkVariant), StringComparison.Ordinal);
+                NormalizeSidewalkVariant(sidewalkVariant), StringComparison.Ordinal) &&
+                IsFlat(existing) == flat;
         }
 
         /// <summary>Stable refusal codes the tile brush publishes.</summary>
@@ -93,6 +102,7 @@ namespace Metro.Build {
     public sealed class StationSurfacePlan {
         public string Type = "";
         public string Variant = "";
+        public bool Flat;
         public bool Erase;
         public readonly List<StationCellKey> Accepted = new List<StationCellKey>();
         public readonly List<StationCellKey> Refused = new List<StationCellKey>();
@@ -150,12 +160,13 @@ namespace Metro.Build {
         /// above, real floor under it, no track bed — and never two finishes on one tile.
         /// </summary>
         public static StationSurfacePlan Plan(StationIndex index, StationCellEditWorld world,
-            IReadOnlyList<StationCellKey> cells, string type, int rotation, bool remove, string idPrefix = null) {
+            IReadOnlyList<StationCellKey> cells, string type, int rotation, bool remove, string idPrefix = null, bool flat = false) {
             var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
-            var variant = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)
+            bool isSidewalk = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal);
+            var variant = isSidewalk
                 ? StationSurfaceRules.SidewalkVariantOf(type)
                 : "";
-            var plan = new StationSurfacePlan { Type = surfaceType.Length > 0 ? surfaceType : (type ?? ""), Variant = variant, Erase = remove };
+            var plan = new StationSurfacePlan { Type = surfaceType.Length > 0 ? surfaceType : (type ?? ""), Variant = variant, Flat = isSidewalk && flat, Erase = remove };
             if (index == null || world == null) { plan.Reason = "no-document"; return plan; }
             if (surfaceType.Length == 0) { plan.Reason = "unsupported-surface"; return plan; }
             if (cells == null) return plan;
@@ -191,7 +202,7 @@ namespace Metro.Build {
                     }
                     continue;
                 }
-                if (StationSurfaceRules.SameSurface(existing, plan.Type, plan.Variant)) {
+                if (StationSurfaceRules.SameSurface(existing, plan.Type, plan.Variant, plan.Flat)) {
                     plan.Skipped.Add(cell);
                     continue;
                 }
@@ -213,9 +224,10 @@ namespace Metro.Build {
                     Rotation = StationFootprints.NormRot(rotation),
                 };
                 if (plan.Variant.Length > 0) draft.Set("variant", plan.Variant);
+                if (plan.Flat) draft.Set(true, "flat");
                 plan.Adds.Add(draft);
                 plan.Accepted.Add(cell);
-                // One finish per tile: another surface kind or sidewalk variant is replaced once accepted.
+                // One finish per tile: another surface kind, sidewalk variant, or thickness is replaced once accepted.
                 if (existing != null) plan.RemoveModuleIds.Add(existing.Id);
             }
             return plan;

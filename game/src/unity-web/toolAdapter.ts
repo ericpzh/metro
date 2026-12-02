@@ -33,6 +33,7 @@ export interface ToolAdapterState {
   moduleRot: number
   gateDoor: Setting
   tactileColour?: Setting
+  sidewalkFlat?: boolean
   curtainWidth: Setting
   curtainHeight: Setting
   doorWide: Setting
@@ -97,6 +98,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     lineId: state.railLineId,
     gateDoor: state.gateDoor,
     tactileColour: state.tactileColour ?? 'default',
+    sidewalkFlat: state.sidewalkFlat ?? false,
     curtainWidth: state.curtainWidth,
     curtainHeight: state.curtainHeight,
     doorWide: state.doorWide,

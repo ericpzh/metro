@@ -47,9 +47,13 @@ namespace Metro.EditModeTests {
         static StationPointerEvent Pointer(float x, float y, double timeMs, int button = 0) =>
             StationPointerEvent.Synthetic(x, y, 800, 600, button: button, timeMs: timeMs);
 
-        void ArmTile(string type) {
+        void ArmTile(string type, bool flat = false) {
             Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var code), code);
-            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = type, ["rotation"] = 0 });
+            StationToolSelection.ApplySettings(new JObject {
+                ["moduleType"] = type,
+                ["rotation"] = 0,
+                ["sidewalkFlat"] = flat,
+            });
         }
 
         int Tiles(string type) {
@@ -204,6 +208,54 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 300, 2), 2, out reason), reason);
             Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 340, 2), out code, out reason), code ?? reason);
             Assert.AreEqual("", TileAt(4, 4, 0));
+        }
+
+        [Test]
+        public void FlatSidewalkHasZeroLiftReplacesRaisedAndPersistsFlatFlag() {
+            var raisedCell = StationCellFixture.Hit(4, 4, 0, true);
+            var flatCell = StationCellFixture.Hit(5, 4, 0, true);
+
+            // 1. Place raised stripe sidewalk at (4,4,0) and flat stripe sidewalk at (5,4,0).
+            ArmTile("sidewalk-stripe", flat: false);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, raisedCell, Pointer(100, 100, 0), 0, out var reason), reason);
+            Assert.IsFalse(StationSurfaceTool.Preview.Flat);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, raisedCell, Pointer(100, 100, 40), out var code, out reason), code ?? reason);
+
+            ArmTile("sidewalk-stripe", flat: true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, flatCell, Pointer(120, 100, 100), 0, out reason), reason);
+            Assert.IsTrue(StationSurfaceTool.Preview.Flat);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, flatCell, Pointer(120, 100, 140), out code, out reason), code ?? reason);
+
+            var raised = StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0);
+            var flat = StationSurfacePlanner.ModuleAt(host.Index, 5, 4, 0);
+            Assert.IsFalse(StationSurfaceRules.IsFlat(raised));
+            Assert.IsTrue(StationSurfaceRules.IsFlat(flat));
+            Assert.IsTrue(StationFootprints.TryClearance(raised, out var raisedBox, out _));
+            Assert.IsTrue(StationFootprints.TryClearance(flat, out var flatBox, out _));
+            Assert.AreEqual(1.1, raisedBox.Z1, 1e-6);
+            Assert.AreEqual(1.004, flatBox.Z1, 1e-6);
+
+            // 2. Floor-standing tactile paving lifts +0.10 m on raised sidewalk, 0 m on flat sidewalk.
+            var lift = Metro.View.StationOutdoorSurfaceLift.ForIndex(host.Index);
+            var tactileRaised = StationModulePlacement.ToRecord(new StationEditDraft { Id = "t-r", Type = "tactile", X = 4, Y = 4, Z = 0 });
+            var tactileFlat = StationModulePlacement.ToRecord(new StationEditDraft { Id = "t-f", Type = "tactile", X = 5, Y = 4, Z = 0 });
+            Assert.AreEqual(0.1f, lift.LiftOf(tactileRaised), 1e-6f);
+            Assert.AreEqual(0f, lift.LiftOf(tactileFlat), 1e-6f);
+
+            // 3. Repeating flat over flat is a no-op; painting flat over raised replaces it in one revision.
+            int rev = host.CurrentRevision;
+            Assert.IsTrue(StationSurfaceTool.Begin(host, flatCell, Pointer(120, 100, 200), 0, out reason), reason);
+            Assert.AreEqual(0, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsFalse(StationSurfaceTool.Finish(host, flatCell, Pointer(120, 100, 240), out _, out reason));
+            Assert.AreEqual("nothing-to-do", reason);
+            Assert.AreEqual(rev, host.CurrentRevision);
+
+            Assert.IsTrue(StationSurfaceTool.Begin(host, raisedCell, Pointer(100, 100, 300), 0, out reason), reason);
+            Assert.AreEqual(1, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, raisedCell, Pointer(100, 100, 340), out code, out reason), code ?? reason);
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            Assert.IsTrue(StationSurfaceRules.IsFlat(StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0)));
+            Assert.AreEqual(0f, Metro.View.StationOutdoorSurfaceLift.ForIndex(host.Index).LiftOf(tactileRaised), 1e-6f);
         }
     }
 }

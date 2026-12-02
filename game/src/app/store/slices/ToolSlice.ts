@@ -186,6 +186,10 @@ export interface ToolSlice {
   gateDoor: GateDoor
   /** Tactile paving colour variant, cycled with Tab (`default` | `yellow` | `grey`). */
   tactileColour: TactileColour
+  /** Sidewalk thickness mode: false = raised 10 cm curb (default), true = flush/material-like. */
+  sidewalkFlat: boolean
+  setSidewalkFlat: (flat: boolean) => void
+  toggleSidewalkFlat: () => void
   /** Active fare-zone brush, or a facility room (§5.7) built by rectangle. */
   zoneBrush: ZoneBrush
   /** Which side of a service room is its public front (the desktop/counter side). */
@@ -369,6 +373,9 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cyclePsdEndHeight: () => set((s) => ({ psdEndHeight: s.psdEndHeight === 'half' ? 'full' : 'half' })),
   gateDoor: 'lane',
   tactileColour: DEFAULT_TACTILE_COLOUR,
+  sidewalkFlat: false,
+  setSidewalkFlat: (flat) => set({ sidewalkFlat: flat }),
+  toggleSidewalkFlat: () => set((s) => ({ sidewalkFlat: !s.sidewalkFlat })),
   zoneBrush: DEFAULT_ZONE_BRUSH,
   facilityRot: 0,
   zoneOverlayOn: false,

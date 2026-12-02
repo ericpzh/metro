@@ -1885,7 +1885,7 @@ namespace Metro.App.Views {
                     ? FloorMarkPivot(module, entry)
                     : Pivot(module, entry);
                 pivot.y += StationOutdoorSurfaceLift.ForIndex(context.Index).LiftOf(module);
-                var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), Vector3.one);
+                var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
                 StationBox tileBox = default;
                 bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
                 bool isGrade = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
@@ -2347,7 +2347,7 @@ namespace Metro.App.Views {
                         ? FloorMarkPivot(module, entry)
                         : Pivot(module, entry);
                     pivot.y += StationOutdoorSurfaceLift.ForIndex(context.NextIndex).LiftOf(module);
-                    var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), Vector3.one);
+                    var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
                     StationBox tileBox = default;
                     bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
                     for (int p = 0; p < parts.Count; p++) {
@@ -2817,10 +2817,15 @@ namespace Metro.App.Views {
                 ? FloorMarkPivot(module, entry)
                 : Pivot(module, entry);
             pivot.y += StationOutdoorSurfaceLift.ForFacts(station).LiftOf(module);
-            placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), Vector3.one);
+            placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
             catalogueKey = visual.Key;
             return true;
         }
+
+        const float FlatSidewalkScaleY = (float)(StationFootprints.OutdoorSurfaceFlatHeight / StationFootprints.OutdoorSurfaceHeight);
+
+        static Vector3 SurfaceScale(ModuleFacts module) =>
+            StationSurfaceRules.IsFlat(module) ? new Vector3(1f, FlatSidewalkScaleY, 1f) : Vector3.one;
 
         /// <summary>
         /// Every visual part of a prefab: each submesh with the material that draws it,

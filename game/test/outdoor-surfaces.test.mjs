@@ -350,3 +350,52 @@ test('sidewalk variants: distinct geometries, coarse LODs, family membership, re
   const erased = editOutdoorSurfaces(replaced.state, [[0, 0, 0]], 'sidewalk-granite', 0, true)
   assert.equal(erased.state.modules.length, 0, 'erasing with any sidewalk brush lifts any sidewalk variant')
 })
+
+test('flat (flush) sidewalk option: 4 mm thickness, zero equipment lift, separate batching, replacement and persistence', () => {
+  const raised = createModule('sidewalk-stripe', 0, 0, 0, 'raised', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: false })
+  const flat = createModule('sidewalk-stripe', 1, 0, 0, 'flat', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: true })
+  assert.deepEqual(raised.cfg, { variant: 'stripe' }, 'raised sidewalk omits flat in cfg')
+  assert.deepEqual(flat.cfg, { variant: 'stripe', flat: true }, 'flat sidewalk stores flat: true')
+  assert.ok(Math.abs(moduleEnvelope(raised).z1 - 1.1) < 1e-9)
+  assert.ok(Math.abs(moduleEnvelope(flat).z1 - 1.004) < 1e-9)
+
+  // Tactile paving and furniture sit flush (0 lift) on flat sidewalks, while still lifting +0.10 m on raised sidewalks.
+  const tactileOnRaised = createModule('tactile-guide', 0, 0, 0, 't-raised')
+  const tactileOnFlat = createModule('tactile-guide', 1, 0, 0, 't-flat')
+  const benchOnFlat = createModule('bench', 1, 0, 0, 'b-flat')
+  assert.equal(outdoorSurfaceLift([raised, flat], tactileOnRaised), 0.1)
+  assert.equal(outdoorSurfaceLift([raised, flat], tactileOnFlat), 0)
+  assert.equal(outdoorSurfaceLift([raised, flat], benchOnFlat), 0)
+
+  // Geometry, coarse LOD, ghost key, and instanced surface batching all separate flat from raised.
+  const builtFlat = new OutdoorSurfaceModel({ data: { ...emptyStation(), modules: [flat] }, mats: {}, owned: [] }).build(flat)
+  const box = new THREE.Box3().setFromObject(builtFlat)
+  assert.ok(Math.abs(box.min.z - 1) < 1e-6 && Math.abs(box.max.z - 1.004) < 1e-6, 'flat sidewalk renders at exact 4 mm height')
+  const coarseFlat = outdoorSurfaceCoarseGeometry('sidewalk', 'stripe', true)
+  coarseFlat.computeBoundingBox()
+  assert.ok(Math.abs(coarseFlat.boundingBox.max.z - 0.004) < 1e-6, 'coarse LOD matches 4 mm height')
+  assert.notEqual(
+    moduleGhostKey({ ...raised, x: 0, y: 0, z: 0 }),
+    moduleGhostKey({ ...flat, x: 0, y: 0, z: 0 }),
+    'toggling flat invalidates the hover ghost key',
+  )
+  const buckets = surfaceBuckets([
+    { id: raised.id, type: 'sidewalk', variant: 'stripe', level: 0, matrix: new THREE.Matrix4().makeTranslation(0.5, 0.5, 1) },
+    { id: flat.id, type: 'sidewalk', variant: 'stripe', flat: true, level: 0, matrix: new THREE.Matrix4().makeTranslation(1.5, 0.5, 1) },
+  ], 64)
+  assert.equal(buckets.size, 2, 'raised and flat sidewalks never merge into the same instanced geometry bucket')
+
+  // Raised <-> flat replacement works both ways; repeating flat is a no-op; save/load preserves flat: true.
+  const laidRaised = editOutdoorSurfaces(emptyStation(), [[0, 0, 0]], 'sidewalk-stripe', 0, false, false)
+  const laidFlat = editOutdoorSurfaces(laidRaised.state, [[0, 0, 0]], 'sidewalk-stripe', 0, false, true)
+  assert.equal(laidFlat.state.modules.length, 1)
+  assert.deepEqual(laidFlat.state.modules[0].cfg, { variant: 'stripe', flat: true })
+  assert.equal(editOutdoorSurfaces(laidFlat.state, [[0, 0, 0]], 'sidewalk-stripe', 0, false, true).state, laidFlat.state)
+  const backRaised = editOutdoorSurfaces(laidFlat.state, [[0, 0, 0]], 'sidewalk-stripe', 0, false, false)
+  assert.deepEqual(backRaised.state.modules[0].cfg, { variant: 'stripe' })
+
+  const state = toState({ ...emptyStation(), modules: [raised, flat] })
+  const loaded = parse(serialize(state))
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.state.modules, state.modules)
+})

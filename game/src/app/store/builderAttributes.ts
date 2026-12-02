@@ -9,6 +9,7 @@ import { liftIntervalLabel, liftSizeLabel } from '../../sim/lifts.ts'
 import { stairWidthLabel } from '../../sim/stairs.ts'
 import { pillarLengthLabel, roofWidthLabel } from '../../sim/structures.ts'
 import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
+import { isSidewalkType } from '../../sim/outdoorSurfaces.ts'
 import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
@@ -27,7 +28,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -106,6 +107,8 @@ const BUILDER_STATE_KEYS = [
   'cycleGateDoor',
   'tactileColour',
   'cycleTactileColour',
+  'sidewalkFlat',
+  'toggleSidewalkFlat',
   'bridgeLength',
   'cycleBridgeLength',
 ] as const
@@ -185,6 +188,9 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (isGateType(type)) attrs.push(variant('style', msg(s.gateDoor === 'lane' ? 'doors' : 'fence'), s.cycleGateDoor))
   if (type === 'tactile' || type.startsWith('tactile-')) {
     attrs.push({ ...variant('style', tactileColourLabel(s.tactileColour), s.cycleTactileColour), tone: tactileColourCss(s.tactileColour) })
+  }
+  if (isSidewalkType(type)) {
+    attrs.push({ ...variant('height', msg(s.sidewalkFlat ? 'sidewalk_flat' : 'sidewalk_raised'), s.toggleSidewalkFlat), visual: 'slab-thickness' })
   }
   if (type === 'bridge') attrs.push(variant('length', trackRunLengthLabel(s.bridgeLength), s.cycleBridgeLength))
 

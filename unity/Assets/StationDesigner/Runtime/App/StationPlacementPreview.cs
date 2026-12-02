@@ -1450,20 +1450,21 @@ namespace Metro.App {
                 int rgb = StationSurfaceTool.ColourFor(preview.Type, preview.Variant, preview.Erase);
                 var colour = new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.5f);
                 var material = CellMaterial(!preview.Erase, colour);
-                foreach (var cell in preview.Cells) BuildBox(SurfaceTileBounds(cell), material, cellOwned);
+                foreach (var cell in preview.Cells) BuildBox(SurfaceTileBounds(cell, preview.Flat), material, cellOwned);
             }
             if (preview.Refused.Count > 0) {
                 var red = CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f));
-                foreach (var cell in preview.Refused) BuildBox(SurfaceTileBounds(cell), red, cellOwned);
+                foreach (var cell in preview.Refused) BuildBox(SurfaceTileBounds(cell, preview.Flat), red, cellOwned);
             }
             StationEditSession.Ghost = Summary("surface");
         }
 
-        /// <summary>An outdoor paving tile's authored 10 cm slab standing on top of the floor cell.</summary>
-        static Bounds SurfaceTileBounds(StationCellKey cell) {
+        /// <summary>An outdoor paving tile's authored slab (10 cm raised, or 4 mm flush) standing on top of the floor cell.</summary>
+        static Bounds SurfaceTileBounds(StationCellKey cell, bool flat = false) {
+            float height = (float)(flat ? StationFootprints.OutdoorSurfaceFlatHeight : StationFootprints.OutdoorSurfaceHeight);
             var a = StationCoordinates.Point(new Vector3(cell.X, cell.Y, cell.Z + 1f));
             var b = StationCoordinates.Point(new Vector3(cell.X + 1f, cell.Y + 1f,
-                cell.Z + 1f + (float)StationFootprints.OutdoorSurfaceHeight));
+                cell.Z + 1f + height));
             var min = Vector3.Min(a, b);
             var max = Vector3.Max(a, b);
             return new Bounds((min + max) * 0.5f, max - min);

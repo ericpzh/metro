@@ -5,6 +5,7 @@ import { STAIR_WIDTHS } from '../../../sim/stairs.ts'
 import { rampLengthsFor, rampLengthSpec } from '../../../sim/rampLengths.ts'
 import { TRACK_RUN_LENGTHS } from '../../../sim/track.ts'
 import { PILLAR_LENGTHS } from '../../../sim/structures.ts'
+import { isSidewalkType } from '../../../sim/outdoorSurfaces.ts'
 
 /** Read the selected size from builder state, never from translated labels. */
 export function dimensionSelection(kind: string, type: string, s: BuilderAttributeState): { selected: number; count: number } | undefined {
@@ -21,6 +22,7 @@ export function dimensionSelection(kind: string, type: string, s: BuilderAttribu
   if (kind === 'height') {
     if (type === 'curtain-wall') return choice(s.curtainHeight, [2, 3, 4])
     if (type === 'stair-block') return choice(s.stairBlockHeight, [0.5, 1])
+    if (isSidewalkType(type)) return choice(s.sidewalkFlat, [true, false])
     return choice(s.psdEndHeight, ['half', 'full'])
   }
   if (kind === 'length') {

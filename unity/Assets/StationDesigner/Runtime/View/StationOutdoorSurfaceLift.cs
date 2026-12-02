@@ -59,7 +59,7 @@ namespace Metro.View {
             var set = new HashSet<StationCellKey>();
             for (int i = 0; i < sidewalks.Count; i++) {
                 var m = sidewalks[i];
-                if (m != null) set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
             }
             for (int i = 0; i < lawns.Count; i++) {
                 var m = lawns[i];
@@ -77,7 +77,7 @@ namespace Metro.View {
             HashSet<StationCellKey> set = null;
             for (int i = 0; i < station.Count; i++) {
                 var m = station[i];
-                if (m == null || !StationSurfaceRules.IsSurface(m.Type)) continue;
+                if (m == null || !StationSurfaceRules.IsSurface(m.Type) || StationSurfaceRules.IsFlat(m)) continue;
                 set ??= new HashSet<StationCellKey>();
                 set.Add(new StationCellKey(m.X, m.Y, m.Z));
             }

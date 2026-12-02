@@ -25,20 +25,27 @@ Per-model generated triangle counts (not station totals, draw calls, or FPS). Eq
 
 ### Equipment and decor
 
-Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy the same budgets; open ballfield nets add 129 pickleball / 127 badminton line segments):
+Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy the same budgets; open ballfield nets add 129 pickleball / 127 badminton line segments; flush `flat: true` sidewalks share the same triangle counts as raised sidewalks at 4 mm height):
 
 | Equipment / decor model name | Low triangles | High triangles |
 |---|---:|---:|
 | tree | 396 | 18432 |
+| tree-ash-tall | 264 | 15140 |
+| tree-pine | 272 | 9980 |
 | shelf-cooler | 420 | 9852 |
 | shelf-cooler-dark | 420 | 9852 |
 | bridge | 720 | 9576 |
 | checkout-cafe-pastry/4m | 116 | 8620 |
 | shelf-cafe-backbar-4 | 136 | 8488 |
+| tree-maple | 256 | 7996 |
+| tree-oak | 252 | 7996 |
 | shelf-white-tall | 240 | 7556 |
 | shelf-dark-tall | 240 | 7244 |
 | shelf-fruit-island | 364 | 7100 |
+| tree-aspen | 280 | 7080 |
 | urinal | 648 | 6880 |
+| tree-blossom | 312 | 6716 |
+| tree-camphor | 308 | 6716 |
 | shelf-wire | 412 | 6524 |
 | checkout-cafe-pastry/3m | 108 | 6332 |
 | shelf-food-bakery | 80 | 5884 |
@@ -49,6 +56,7 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | walkway | 290 | 5162 |
 | cctv-post | 352 | 5096 |
 | shelf-bags | 116 | 5048 |
+| tree-bush | 248 | 5024 |
 | sink | 224 | 4972 |
 | cctv-ptz | 308 | 4924 |
 | shelf-white-short | 192 | 4420 |
@@ -119,6 +127,7 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | checkout-generic/2m | 28 | 256 |
 | light-circular | 18 | 256 |
 | court-badminton | 100 | 228 |
+| sidewalk-cobble | 12 | 228 |
 | monitor-wall | 8 | 213 |
 | checkout-generic | 28 | 208 |
 | lawn | 12 | 204 |
@@ -132,16 +141,24 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | door-wood-1 | 20 | 144 |
 | court-divider | 52 | 132 |
 | sidewalk | 12 | 132 |
+| sidewalk-red-brick | 12 | 132 |
+| sidewalk-stripe | 12 | 132 |
 | tv-double | 28 | 132 |
+| sidewalk-slate | 12 | 120 |
 | psd-end | 30 | 114 |
 | tv | 22 | 114 |
 | noise-barrier | 46 | 108 |
 | noise-barrier-half | 46 | 108 |
+| sidewalk-basketweave | 12 | 108 |
 | traffic-light | 28 | 108 |
+| sidewalk-rose-granite | 12 | 96 |
+| sidewalk-warm-stone | 12 | 96 |
 | bench-steel-1 | 16 | 84 |
 | sign-ceiling | 18 | 74 |
 | monitor-ceiling | 20 | 72 |
 | tactile-guide | 10 | 60 |
+| sidewalk-checker | 12 | 60 |
+| sidewalk-granite | 12 | 60 |
 | guidepost | 57 | 60 |
 | curtain-wall | 18 | 60 |
 | glass-1x1 | 18 | 60 |

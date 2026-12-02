@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { outdoorSurfaceHidden } from '../sim/placement.ts'
-import { sidewalkVariant } from '../sim/outdoorSurfaces.ts'
+import { isFlatSidewalk, sidewalkVariant } from '../sim/outdoorSurfaces.ts'
 import { OUTDOOR_TILE_DETAIL_PX } from '../sim/constants.ts'
 import type { Module, SidewalkVariant, StationData } from '../sim/types.ts'
 import { StaticInstances } from './staticInstances.ts'
@@ -24,6 +24,7 @@ export interface SurfaceSource {
   id: string
   type: SurfaceType
   variant?: SidewalkVariant
+  flat?: boolean
   /** The storey the tile stands on: 显示其他层 dresses a ghosted storey's paving. */
   level: number
   matrix: THREE.Matrix4
@@ -53,7 +54,7 @@ export function surfaceBuckets(sources: readonly SurfaceSource[], bucketSize: nu
     const x = source.matrix.elements[12], y = source.matrix.elements[13]
     // The storey and variant are part of the key: one bucket wears one geometry
     // and one material, and a ghosted storey's paving needs the 35% ghost.
-    const finishKey = source.type === 'sidewalk' ? `sidewalk:${sidewalkVariant(source.variant)}` : source.type
+    const finishKey = source.type === 'sidewalk' ? `sidewalk:${sidewalkVariant(source.variant)}${source.flat ? ':flat' : ''}` : source.type
     const key = `${finishKey}|${source.level}|${Math.floor(x / bucketSize)},${Math.floor(y / bucketSize)}`
     const bucket = buckets.get(key)
     if (bucket) bucket.push(source)
@@ -86,7 +87,8 @@ export function visibleSurfaceSources(
     // tile root never carries a parent transform of its own.
     root.updateMatrix()
     const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : undefined
-    sources.push({ id: mod.id, type: mod.type, ...(variant ? { variant } : {}), level: (root.userData.levelZs as number[] | undefined)?.[0] ?? mod.z, matrix: root.matrix })
+    const flat = isFlatSidewalk(mod)
+    sources.push({ id: mod.id, type: mod.type, ...(variant ? { variant } : {}), ...(flat ? { flat: true } : {}), level: (root.userData.levelZs as number[] | undefined)?.[0] ?? mod.z, matrix: root.matrix })
   }
   return sources
 }
@@ -142,10 +144,10 @@ export class SurfaceBatches {
         continue
       }
       const mesh = new StaticInstances(
-        outdoorSurfaceGeometry(sources[0].type, sources[0].variant),
+        outdoorSurfaceGeometry(sources[0].type, sources[0].variant, sources[0].flat),
         bucketMaterial,
         sources.map(source => source.matrix),
-        outdoorSurfaceCoarseGeometry(sources[0].type, sources[0].variant),
+        outdoorSurfaceCoarseGeometry(sources[0].type, sources[0].variant, sources[0].flat),
         1,
         OUTDOOR_TILE_DETAIL_PX,
       )

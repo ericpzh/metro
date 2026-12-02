@@ -88,7 +88,9 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
   `treeVariantLeaves` so `GhostSystem.sceneOwns` never disposes them on preview clear,
   preloading leaf textures via `preloadTreeLeafTextures` in `SceneRenderer.artworkReady`
   and `moduleThumbnails.ts`, and scaling `alphaTest` by `opacity` in `ghostMaterial`;
-  sidewalks support 10 paving variants via `sim/outdoorSurfaces.ts`;
+  sidewalks support 10 paving variants via `sim/outdoorSurfaces.ts` plus a `Tab`-toggled
+  raised (`凸起`, 0.10 m) vs flush/material-like (`平铺`, 4 mm, `cfg.flat: true`,
+  0 m `outdoorSurfaceLift`, `SlabThicknessArt` icon) option;
   tactile paving supports 3 colours — default grey-green `#505b4b`, yellow `#e5b822`,
   and matte concrete grey `#b6babd` — via `cfg.colour` and a `Tab`-cycled swatch tile;
   tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`;

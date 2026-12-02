@@ -24,6 +24,8 @@ namespace Metro.App {
         public string Type = "";
         /// <summary>Sidewalk variant (`""` for classic or lawn).</summary>
         public string Variant = "";
+        /// <summary>True when a sidewalk tile is flush/material-like (4 mm, no lift).</summary>
+        public bool Flat;
         public bool Erase;
         /// <summary>The first refusal's code (`floor`, `occupied`, `opening`, `track`, …).</summary>
         public string Notice = "";
@@ -39,6 +41,7 @@ namespace Metro.App {
                 ["notice"] = Notice ?? "",
             };
             if (!string.IsNullOrEmpty(Variant)) json["variant"] = Variant;
+            if (Flat) json["flat"] = true;
             json["cells"] = CellsJson(Cells);
             json["refused"] = CellsJson(Refused);
             return json;
@@ -71,6 +74,7 @@ namespace Metro.App {
             public StationCellKey Anchor;
             public int Button;
             public string Type = "";
+            public bool Flat;
             public bool Erase;
             public int Rotation;
             public float PressX, PressY;
@@ -83,6 +87,9 @@ namespace Metro.App {
             var type = StationToolSelection.Setting("moduleType");
             return StationSurfaceRules.IsSurfacePalette(type) ? type : "";
         }
+
+        /// <summary>True when a sidewalk brush is currently set to flush/material-like mode.</summary>
+        public static bool ArmedFlat() => StationToolSelection.SettingBool("sidewalkFlat", false);
 
         /// <summary>True while the committed tool is the 设备 palette with a tile finish armed.</summary>
         public static bool IsArmed() =>
@@ -120,6 +127,7 @@ namespace Metro.App {
             if (type.Length == 0) { reason = "no-tile"; return false; }
             var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
             var variant = StationSurfaceRules.SidewalkVariantOf(type);
+            bool flat = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal) && ArmedFlat();
             bool erase = button == 2;
             if (erase) {
                 // The tile brush's secondary press only takes **its own** finish up: a 人行道
@@ -127,7 +135,7 @@ namespace Metro.App {
                 // (`TileEquipmentTool`'s `picked?.type !== brush` refusal).
                 var held = StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z);
                 if (held == null || !string.Equals(held.Type, surfaceType, StringComparison.Ordinal)) {
-                    preview = new StationSurfacePreview { Anchor = cell, Type = surfaceType, Variant = variant, Erase = true, Notice = "no-surface" };
+                    preview = new StationSurfacePreview { Anchor = cell, Type = surfaceType, Variant = variant, Flat = flat, Erase = true, Notice = "no-surface" };
                     StationEditSession.Surface = preview;
                     reason = "no-surface";
                     return false;
@@ -137,6 +145,7 @@ namespace Metro.App {
                 Anchor = cell,
                 Button = button,
                 Type = type,
+                Flat = flat,
                 Erase = erase,
                 Rotation = StationToolSelection.SettingInt("rotation", 0),
                 PressX = pointer.X,
@@ -156,7 +165,7 @@ namespace Metro.App {
             if (gesture == null) {
                 var type = ArmedType();
                 if (type.Length == 0 || !TrySurfaceCell(hit, out var hoverCell)) { preview = new StationSurfacePreview(); return; }
-                var plan = StationSurfacePlanner.Plan(host.Index, world, new[] { hoverCell }, type, 0, false);
+                var plan = StationSurfacePlanner.Plan(host.Index, world, new[] { hoverCell }, type, 0, false, null, ArmedFlat());
                 preview = PreviewOf(plan, hoverCell);
                 StationEditSession.Surface = preview;
                 return;
@@ -165,7 +174,7 @@ namespace Metro.App {
             var cells = gesture.Anchor == aimCell
                 ? new List<StationCellKey> { gesture.Anchor }
                 : StationCellPlanner.RectCells(gesture.Anchor, aimCell, gesture.Anchor.Z, false);
-            var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase);
+            var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase, null, gesture.Flat);
             preview = PreviewOf(dragged, gesture.Anchor);
             StationEditSession.Surface = preview;
         }
@@ -193,7 +202,7 @@ namespace Metro.App {
             var cells = target == current.Anchor
                 ? new List<StationCellKey> { current.Anchor }
                 : StationCellPlanner.RectCells(current.Anchor, target, current.Anchor.Z, false);
-            var plan = StationSurfacePlanner.Plan(host.Index, world, cells, current.Type, current.Rotation, current.Erase);
+            var plan = StationSurfacePlanner.Plan(host.Index, world, cells, current.Type, current.Rotation, current.Erase, null, current.Flat);
             if (!plan.HasWork) {
                 reason = plan.Reason.Length > 0 ? plan.Reason : current.Erase ? "no-surface" : "nothing-to-do";
                 preview = new StationSurfacePreview();
@@ -252,6 +261,7 @@ namespace Metro.App {
                 Anchor = anchor,
                 Type = plan.Type,
                 Variant = plan.Variant ?? "",
+                Flat = plan.Flat,
                 Erase = plan.Erase,
                 Notice = plan.Reason ?? "",
             };

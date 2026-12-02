@@ -63,7 +63,8 @@ function isTrussRun(type: string): boolean {
 
 /** Roof models keep their corner anchor in saves; the pointer carries their centre (§9.5). */
 function centredModule(type: string, x: number, y: number, z: number, id: string, rot: number, width: number): Module | null {
-  const mod = createModule(type, x, y, z, id, rot, width, 'up', 'lane', [], undefined, { storeyHeight: useStore.getState().station.storeyHeight })
+  const st = useStore.getState()
+  const mod = createModule(type, x, y, z, id, rot, width, 'up', 'lane', [], undefined, { storeyHeight: st.station.storeyHeight, sidewalkFlat: st.sidewalkFlat })
   if (mod?.type !== 'roof') return mod
   const [dx, dy] = rotateLocal(rot, (mod.w - 1) / 2, (mod.d - 1) / 2)
   return { ...mod, x: Math.floor(x - dx), y: Math.floor(y - dy) }
@@ -142,7 +143,7 @@ export class TileEquipmentTool extends ToolController {
       const count = this.cellCount(info)
       const over = drag.mode === 'add' && this.multiPlace.check(count)
       const key = [...drag.anchor, ...target, drag.z, type, drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot),
-        drag.tileWidth ?? st.roofWidth, drag.tileSnap ?? st.roofPlateSnap, drag.mode, st.stationEpoch].join(':')
+        drag.tileWidth ?? st.roofWidth, drag.tileSnap ?? st.roofPlateSnap, st.sidewalkFlat, drag.mode, st.stationEpoch].join(':')
       const dragging = count > 1
       if (over) {
         scene.setCursor(target, false)
@@ -295,7 +296,7 @@ export class TileEquipmentTool extends ToolController {
     const width = drag.tileWidth ?? st.roofWidth
     const snap = drag.tileSnap ?? st.roofPlateSnap
     if (isOutdoorSurfacePalette(type)) {
-      const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove')
+      const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove', st.sidewalkFlat)
       if (result.state !== st.station) st.commit(result.state)
       const reason = result.check.refused.values().next().value
       if (reason) st.setNotice(equipmentRefusalNotice(reason as Parameters<typeof equipmentRefusalNotice>[0], st.station.modules.filter(m => result.check.colliderIds.includes(m.id))))
