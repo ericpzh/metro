@@ -58,6 +58,8 @@ namespace Metro.App.Views {
         static int requestSequence;
         static ITrainMarkProvider overrideProvider;
 
+        public static int InFlightCount => InFlightKeys.Count;
+
         public static event Action TextureUpdated {
             add { if (value != null && !Listeners.Contains(value)) Listeners.Add(value); }
             remove { if (value != null) Listeners.Remove(value); }

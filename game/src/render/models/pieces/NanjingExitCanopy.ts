@@ -29,6 +29,14 @@ function behindJamb(points:readonly Point[]):Point[]{
   return result
 }
 
+export function drawNanjingPortalLabel(g:CanvasRenderingContext2D,station:string,stationEn:string,exitName:string):void {
+  drawNanjingLogo(g,192,180,210);g.fillStyle='#14213f';g.textAlign='center';g.textBaseline='middle'
+  g.font='42px "Microsoft YaHei",sans-serif';g.fillText(station,192,440,356)
+  g.font='20px Arial,sans-serif';g.fillText((stationEn||'').toUpperCase(),192,492,356)
+  const exit=exitName||'1'
+  g.lineWidth=7;g.strokeStyle='#14213f';g.strokeRect(130,610,124,230);g.font='150px Arial,sans-serif';g.fillText(exit.replace(/(?:号口|出入口|出口|入口|口)$/u,''),192,735,115)
+}
+
 /** P5–7: silver sloping roof, broad white inclined portals and three sealed glass sides. */
 export function buildNanjingCanopy(house:THREE.Group,ctx:ModuleContext,cx:number,width:number,mod:Extract<Module,{type:'exit'}>):void {
   const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#b8bfc0',metalness:.55,roughness:.45}))
@@ -50,11 +58,8 @@ export function buildNanjingCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
     jamb.name='nanjing-inclined-front-jamb';house.add(jamb);setModelDetail(jamb,jamb.geometry.clone())
     if(typeof document!=='undefined'){
       const paint=(g:CanvasRenderingContext2D,data:StationData)=>{
-        drawNanjingLogo(g,192,180,210);g.fillStyle='#14213f';g.textAlign='center';g.textBaseline='middle'
-        g.font='42px "Microsoft YaHei",sans-serif';g.fillText(data.name,192,440,356)
-        g.font='20px Arial,sans-serif';g.fillText((data.nameEn||'').toUpperCase(),192,492,356)
         const next=data.modules.find(m=>m.id===mod.id),exit=(next?.type==='exit'?next.cfg.name:mod.cfg.name)||'1'
-        g.lineWidth=7;g.strokeStyle='#14213f';g.strokeRect(130,610,124,230);g.font='150px Arial,sans-serif';g.fillText(exit.replace(/(?:号口|出入口|出口|入口|口)$/u,''),192,735,115)
+        drawNanjingPortalLabel(g,data.name,data.nameEn||'',exit)
       }
       const map=canvasTexture(384,960,g=>paint(g,ctx.data)),ink=ownedMaterial(ctx,new THREE.MeshBasicMaterial({transparent:true,map}))
       const z0=.35,z1=2.65,back=(z:number)=>.55+.55*z/(EXIT_H-.04),front=(z:number)=>back(z)+1.2,xx=x+sign*.202

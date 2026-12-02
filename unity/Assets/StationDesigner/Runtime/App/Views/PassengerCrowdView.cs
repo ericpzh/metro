@@ -828,6 +828,11 @@ namespace Metro.App.Views {
             DrawContactShadows();
         }
 
+        /// <summary>Submit queued passenger contact shadows immediately (used before manual <c>Camera.Render</c>).</summary>
+        public void DrawContactShadowsNow() {
+            DrawContactShadows();
+        }
+
         void RebuildContactShadows() {
             contactShadowMatrices.Clear();
             var vis = world != null ? world.Visibility : null;

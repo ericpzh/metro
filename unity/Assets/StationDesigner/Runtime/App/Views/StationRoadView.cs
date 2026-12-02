@@ -255,13 +255,13 @@ namespace Metro.App.Views {
             Shader unlit = unlitShader != null ? unlitShader : Shader.Find("Universal Render Pipeline/Unlit");
             if (!unlit) unlit = lit;
             var result = new Material[Enum.GetValues(typeof(Paint)).Length];
-            result[(int)Paint.Deck] = Owned(lit, new Color(.231f, .247f, .271f), .96f);
-            result[(int)Paint.Curb] = Owned(lit, new Color(.60f, .62f, .64f), .85f);
-            result[(int)Paint.White] = Owned(lit, new Color(0xee / 255f, 0xf1 / 255f, 0xf4 / 255f), .8f);
-            result[(int)Paint.Yellow] = Owned(lit, new Color(0xf7 / 255f, 0xc8 / 255f, 0x3c / 255f), .8f);
-            result[(int)Paint.Steel] = Owned(lit, new Color(.718f, .741f, .769f), .55f);
-            result[(int)Paint.Dark] = Owned(lit, new Color(.235f, .263f, .298f), .55f);
-            result[(int)Paint.Black] = Owned(lit, new Color(.106f, .118f, .141f), .5f);
+            result[(int)Paint.Deck] = Owned(lit, new Color(.231f, .247f, .271f), .04f);
+            result[(int)Paint.Curb] = Owned(lit, new Color(.60f, .62f, .64f), .15f);
+            result[(int)Paint.White] = Owned(lit, new Color(0xee / 255f, 0xf1 / 255f, 0xf4 / 255f), .20f);
+            result[(int)Paint.Yellow] = Owned(lit, new Color(0xf7 / 255f, 0xc8 / 255f, 0x3c / 255f), .20f);
+            result[(int)Paint.Steel] = Owned(lit, new Color(.718f, .741f, .769f), .45f);
+            result[(int)Paint.Dark] = Owned(lit, new Color(.235f, .263f, .298f), .45f);
+            result[(int)Paint.Black] = Owned(lit, new Color(.106f, .118f, .141f), .50f);
             result[(int)Paint.SignalRed] = Owned(unlit, new Color(1f, .207f, .207f), 1f);
             result[(int)Paint.SignalAmber] = Owned(unlit, new Color(1f, .741f, .207f), 1f);
             result[(int)Paint.SignalGreen] = Owned(unlit, new Color(.251f, .898f, .541f), 1f);
@@ -276,6 +276,7 @@ namespace Metro.App.Views {
             material.SetInt("_Cull", 0);
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             ownedMaterials.Add(material);
             return material;
         }

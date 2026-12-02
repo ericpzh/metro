@@ -1158,6 +1158,9 @@ namespace Metro.App.Views {
             coalesceMap.Clear();
             activeBuckets.Clear();
             int poolCursor = 0;
+            var activeVisibility = StationViewFeature.Active?.Visibility;
+            bool sectionClipActive = activeVisibility != null && activeVisibility.SectionClipping;
+            StationSectionPlane sectionPlane = sectionClipActive ? activeVisibility.Section : default;
 
             for (int i = 0; i < batchCount; i++) {
                 var batch = batches[i];
@@ -1217,6 +1220,58 @@ namespace Metro.App.Views {
                 }
 
                 var slices = batch.FollowTransformOffset ? batch.ResolveDrawSlices() : rawSlices;
+
+                // If cutaway is active and this batch's shader lacks per-pixel `_SectionPlane`
+                // clipping (e.g. transparent glass / alpha-tested foliage), cull individual
+                // instances on the cut-away side of the section plane so straddling chunks never
+                // leave floating artifacts.
+                if (sectionClipActive && !mat.HasProperty("_SectionPlane")) {
+                    coalesceScratch ??= new Matrix4x4[StationInstancedSurfaceBatch.MaxInstancesPerDraw];
+                    int kept = 0;
+                    var rpClip = default(RenderParams);
+                    if (useMeshLods) {
+                        rpClip = new RenderParams(mat) {
+                            layer = layer,
+                            matProps = block,
+                            shadowCastingMode = shadowMode,
+                            receiveShadows = receiveShadows,
+                            worldBounds = bounds,
+                            forceMeshLod = tier,
+                        };
+                    }
+                    bool anyKept = false;
+                    for (int s = 0; s < slices.Length; s++) {
+                        var slice = slices[s];
+                        if (slice == null || slice.Length == 0) continue;
+                        for (int m = 0; m < slice.Length; m++) {
+                            var mtx = slice[m];
+                            var worldPos = new Vector3(mtx.m03, mtx.m13, mtx.m23);
+                            if (!sectionPlane.Keeps(StationCameraSpace.ToDocument(worldPos))) continue;
+                            coalesceScratch[kept++] = mtx;
+                            if (kept == StationInstancedSurfaceBatch.MaxInstancesPerDraw) {
+                                anyKept = true;
+                                LastSubmittedDrawCalls++;
+                                if (useMeshLods)
+                                    Graphics.RenderMeshInstanced(rpClip, mesh, batch.SubmeshIndex, coalesceScratch, kept);
+                                else
+                                    Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
+                                        shadowMode, receiveShadows, layer);
+                                kept = 0;
+                            }
+                        }
+                    }
+                    if (kept > 0) {
+                        anyKept = true;
+                        LastSubmittedDrawCalls++;
+                        if (useMeshLods)
+                            Graphics.RenderMeshInstanced(rpClip, mesh, batch.SubmeshIndex, coalesceScratch, kept);
+                        else
+                            Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
+                                shadowMode, receiveShadows, layer);
+                    }
+                    if (anyKept) LastSubmittedBatches++;
+                    continue;
+                }
 
                 // Coalesce spatial chunks that share identical GPU draw state (and carry no
                 // per-renderer MaterialPropertyBlock) into packed <=1023-instance draw calls.
@@ -3310,9 +3365,9 @@ namespace Metro.App.Views {
             }
 
             if (context.NameChanged || context.CityChanged || context.VisualChangedLineIds.Count > 0) {
-                bool newCityModels = StationCityStyles.HasReferenceWayfinding(context.NextDocument?.City);
-                bool cityShapeChanged = context.CityChanged &&
-                    (newCityModels || StationCityStyles.HasReferenceWayfinding(context.PrevDocument?.City));
+                bool cityShapeChanged = context.CityChanged;
+                bool lineSensitiveGuide = !string.IsNullOrEmpty(context.NextDocument?.City) &&
+                    !string.Equals(context.NextDocument.City, "guangzhou", StringComparison.OrdinalIgnoreCase);
                 var allExits = context.NextIndex.ModulesOfType("exit");
                 for (int i = 0; i < allExits.Count; i++) {
                     var ex = allExits[i];
@@ -3326,7 +3381,7 @@ namespace Metro.App.Views {
                         rebindArtworkIds.Add(ex.Id);
                     }
                 }
-                if (context.NameChanged || context.CityChanged || newCityModels) {
+                if (context.NameChanged || context.CityChanged || lineSensitiveGuide) {
                     var allGuideposts = context.NextIndex.ModulesOfType("guidepost");
                     for (int i = 0; i < allGuideposts.Count; i++) {
                         var gp = allGuideposts[i];
@@ -4023,21 +4078,23 @@ namespace Metro.App.Views {
                 trackNotes.Add(module.Id + " stock=" + stock + " scale=" + scale.ToString("0.###", CultureInfo.InvariantCulture) +
                     " power=" + (catenary ? "catenary" : "third-rail") + " " + string.Join(" ", run.Notes));
             }
-            var bedMaterial = TrackMaterial(shader, state, cache, "track bed", StationMaterials.Platform, .86f, .02f);
+            var concreteGrey = new Color32(141, 151, 153, 255);
+            var thirdRailYellow = new Color32(0xf0, 0xc0, 0x00, 255);
+            var bedMaterial = TrackMaterialColor(shader, state, cache, "track bed", concreteGrey, .14f, .02f);
             var steelMaterial = TrackMaterial(shader, state, cache, "track rail", StationMaterials.Steel, .7f, .55f);
-            var darkMaterial = TrackMaterial(shader, state, cache, "track hardware", StationMaterials.Dark, .5f, .4f);
-            var powerMaterial = TrackMaterial(shader, state, cache, "track power", StationMaterials.Warm, .7f, .1f);
-            var insulatorMaterial = TrackMaterial(shader, state, cache, "track insulator", StationMaterials.Light, .4f, .02f);
+            var darkMaterial = TrackMaterial(shader, state, cache, "track hardware", StationMaterials.Dark, .45f, .4f);
+            var powerMaterial = TrackMaterialColor(shader, state, cache, "track power", thirdRailYellow, .5f, .15f);
+            var insulatorMaterial = TrackMaterial(shader, state, cache, "track insulator", StationMaterials.Light, .6f, .02f);
             // The deck and barrier materials exist only on a bridge run, so a ground station does
             // not mint two unused materials per track.
             var deckMaterial = bridge != null
-                ? TrackMaterial(shader, state, cache, "track deck", StationMaterials.Platform, .86f, .02f) : null;
+                ? TrackMaterialColor(shader, state, cache, "track deck", concreteGrey, .14f, .02f) : null;
             var panelMaterial = bridge != null
-                ? TrackMaterial(shader, state, cache, "track barrier panel", StationMaterials.Light, .55f, .04f) : null;
+                ? TrackMaterial(shader, state, cache, "track barrier panel", StationMaterials.Light, .45f, .04f) : null;
             var copperMaterial = catenary
-                ? TrackMaterialColor(shader, state, cache, "track contact wire", new Color(.68f, .42f, .24f, 1f), .55f, .65f) : null;
+                ? TrackMaterialColor(shader, state, cache, "track contact wire", new Color(.68f, .42f, .24f, 1f), .45f, .65f) : null;
             var stopperMaterial = run.Stopper.TriangleCount > 0
-                ? TrackMaterialColor(shader, state, cache, "track stopper", new Color(.784f, .290f, .212f, 1f), .42f, .05f) : null;
+                ? TrackMaterialColor(shader, state, cache, "track stopper", new Color(.784f, .290f, .212f, 1f), .58f, .05f) : null;
             var trackMeshes = new List<Mesh>(9);
             AddTrackPart(root.transform, run.Bed, bedMaterial, trackMeshes, "track-bed");
             AddTrackPart(root.transform, run.Deck, deckMaterial, trackMeshes, "track-deck");
@@ -4191,10 +4248,11 @@ namespace Metro.App.Views {
             if (cache != null && cache.SharedTrackMaterials.TryGetValue(matKey, out var cached) && cached) return cached;
             var shader = worldShader != null ? worldShader : Shader.Find("Universal Render Pipeline/Lit");
             var material = new Material(shader) { name = name };
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", value.linear);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", value);
             else material.color = value;
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             state.Materials.Add(material);
             if (cache != null) cache.SharedTrackMaterials[matKey] = material;
             return material;

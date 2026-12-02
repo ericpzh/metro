@@ -248,5 +248,24 @@ if (buildMsix) {
   console.log(`[unity-win] Run game:      "${latestExe}"`)
   console.log(`[unity-win] Run benchmark: "${latestExe}" -benchmark`)
 } else {
+  const stagedWebViewBin = join(playerDir, 'MetroStation_Data/StreamingAssets/MetroUi/bin')
+  rmSync(stagedWebViewBin, { recursive: true, force: true })
+  run('dotnet', [
+    'publish',
+    join(repo, 'tools/unity-editor-ui/MetroEditorWebView.csproj'),
+    '-c', 'Release',
+    '-r', 'win-x64',
+    '--self-contained', 'true',
+    '-p:DebugType=none',
+    '-p:DebugSymbols=false',
+    '-o', stagedWebViewBin,
+  ], 'Publishing self-contained MetroEditorWebView.exe into raw Windows player')
+  if (process.platform === 'win32') {
+    for (const exe of [exePath, webViewExe]) {
+      if (existsSync(exe)) {
+        spawnSync('icacls', [exe, '/setintegritylevel', 'Medium'], { windowsHide: true })
+      }
+    }
+  }
   console.log(`\n[unity-win] Raw Windows player ready: ${playerDir}`)
 }

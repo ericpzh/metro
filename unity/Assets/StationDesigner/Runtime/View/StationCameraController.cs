@@ -290,6 +290,34 @@ namespace Metro.View {
         public void SetOrthographic(bool on) => SetProjection(on ? StationProjection.Orthographic : StationProjection.Perspective);
 
         /// <summary>
+        /// Set an exact document-space camera pose, lens, and projection (used by deterministic
+        /// offline video capture).
+        /// </summary>
+        public void SetPose(
+            Vector3 position,
+            Vector3 target,
+            float? fov = null,
+            StationProjection? projection = null,
+            float? orthoZoom = null) {
+            if (!IsFinite(position.x) || !IsFinite(position.y) || !IsFinite(position.z) ||
+                !IsFinite(target.x) || !IsFinite(target.y) || !IsFinite(target.z)) return;
+            ClearHeld();
+            State.Position = position;
+            State.Target = target;
+            if (fov.HasValue && StationCameraMath.TryClampFov(fov.Value, out float clampedFov)) {
+                State.Fov = clampedFov;
+            }
+            if (projection.HasValue) {
+                State.Projection = projection.Value;
+            }
+            if (orthoZoom.HasValue && IsFinite(orthoZoom.Value) && orthoZoom.Value > 0f) {
+                State.OrthoZoom = Mathf.Clamp(orthoZoom.Value, StationCameraMath.OrthoZoomMin, StationCameraMath.OrthoZoomMax);
+            }
+            Preset = StationCameraPreset.Custom;
+            Raise();
+        }
+
+        /// <summary>
         /// Camera-relative ground pan, in **metres of the camera's own screen axes**
         /// (<c>x</c> = screen-right, <c>y</c> = the camera's ground-projected forward).
         /// Eye and aim move together, so the orbit offset — the view angle and distance —

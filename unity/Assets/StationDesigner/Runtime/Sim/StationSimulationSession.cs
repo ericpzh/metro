@@ -1354,6 +1354,23 @@ namespace Metro.Sim {
             return scheduler.Advance(deltaSeconds, Speed, StepOnce);
         }
 
+        /// <summary>
+        /// Deterministic offline step in simulated seconds (speed = 1×), independent of integer
+        /// UI speeds and wall-clock frames. Used by offline video capture.
+        /// </summary>
+        public int AdvanceSimSeconds(double simSeconds, bool allowWhenPaused = false) {
+            if (!Playing && !allowWhenPaused) return 0;
+            if (double.IsNaN(simSeconds) || double.IsInfinity(simSeconds) || simSeconds <= 0) return 0;
+            int total = 0;
+            double remaining = simSeconds;
+            while (remaining > 1e-12) {
+                double chunk = remaining > 60.0 ? 60.0 : remaining;
+                remaining -= chunk;
+                total += scheduler.Advance(chunk, 1, StepOnce);
+            }
+            return total;
+        }
+
         bool StepOnce() {
             var sw = Stopwatch.StartNew();
             tick++;

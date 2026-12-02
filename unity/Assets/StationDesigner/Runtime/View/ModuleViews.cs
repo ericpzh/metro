@@ -52,7 +52,9 @@ namespace Metro.View {
             if (views == null) throw new ArgumentNullException(nameof(views));
             var type = module.Type ?? "";
             var cfg = module.Config ?? ModuleConfig.Empty;
-            string CityPart(string part) => StationCityStyles.HasReferenceWayfinding(city) ? "city:" + city + ":" + part : "";
+            string CityPart(string part) =>
+                !string.IsNullOrEmpty(city) && !string.Equals(city, "guangzhou", StringComparison.Ordinal)
+                    ? "city:" + city + ":" + part : "";
 
             ModuleVisual Key(string candidate, string detail = null) {
                 if (string.IsNullOrEmpty(candidate)) return new ModuleVisual("", ModuleViewKind.Unresolved, detail ?? "no-key");

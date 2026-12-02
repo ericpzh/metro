@@ -9,6 +9,16 @@ import type { Module, StationData } from '../../../sim/types.ts'
 type Guide = Extract<Module,{type:'guidepost'}>
 type Labels = (data: StationData, mod: Guide) => {station:string;exit:string}
 
+export function drawShenzhenGuideLabels(g: CanvasRenderingContext2D, station: string, exit: string, english: string): void {
+  g.fillStyle='#eee8d4';g.textAlign='center';g.textBaseline='middle';g.font='96px Arial,sans-serif'
+  g.fillText(exit,64,80,116)
+  const chars=Array.from(station), step=Math.min(74,320/Math.max(1,chars.length))
+  g.font=`${step*.85}px "Microsoft YaHei",sans-serif`
+  chars.forEach((ch,i)=>g.fillText(ch,85,230+i*step,58))
+  g.save();g.translate(29,350);g.rotate(Math.PI/2);g.font='22px Arial,sans-serif'
+  g.fillText(english.trim()||t('printed_metro_station'),0,0,205);g.restore()
+}
+
 /** Shenzhen's grey pylon and open circular green crown, shared by virtual exits. */
 export function buildShenzhenGuidepost(ctx: ModuleContext, mod: Guide, labelsFor: Labels): THREE.Group {
   const root=new THREE.Group()
@@ -47,13 +57,7 @@ export function buildShenzhenGuidepost(ctx: ModuleContext, mod: Guide, labelsFor
     const brandInk=ownedMaterial(ctx,new THREE.MeshBasicMaterial({transparent:true,map:canvasTexture(128,384,drawBrand)}))
     const drawNames=(g:CanvasRenderingContext2D,data:StationData)=>{
       const labels=labelsFor(data,mod)
-      g.fillStyle='#eee8d4';g.textAlign='center';g.textBaseline='middle';g.font='96px Arial,sans-serif'
-      g.fillText(labels.exit,64,80,116)
-      const chars=Array.from(labels.station), step=Math.min(74,320/Math.max(1,chars.length))
-      g.font=`${step*.85}px "Microsoft YaHei",sans-serif`
-      chars.forEach((ch,i)=>g.fillText(ch,85,230+i*step,58))
-      g.save();g.translate(29,350);g.rotate(Math.PI/2);g.font='22px Arial,sans-serif'
-      g.fillText(data.nameEn?.trim()||t('printed_metro_station'),0,0,205);g.restore()
+      drawShenzhenGuideLabels(g,labels.station,labels.exit,data.nameEn||'')
     }
     const nameMap=canvasTexture(128,640,g=>drawNames(g,ctx.data))
     const nameInk=ownedMaterial(ctx,new THREE.MeshBasicMaterial({transparent:true,map:nameMap}))

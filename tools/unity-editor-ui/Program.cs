@@ -1769,6 +1769,90 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
                     }
                     break;
                 }
+                case "evalJs": {
+                    string reqId = root.TryGetProperty("id", out var pid) ? pid.GetString() ?? "" : "";
+                    string code = root.TryGetProperty("code", out var pc) ? pc.GetString() ?? "" : "";
+                    PostOnUi(async () => {
+                        try {
+                            if (coreWebView == null) {
+                                await SendToUnityAsync(new { kind = "evalResult", id = reqId, ok = false, result = "", error = "no-webview" });
+                                return;
+                            }
+                            MarkDirty(600);
+                            string cdpArgs = JsonSerializer.Serialize(new {
+                                expression = code,
+                                awaitPromise = true,
+                                returnByValue = true,
+                            });
+                            string raw = await coreWebView.CallDevToolsProtocolMethodAsync("Runtime.evaluate", cdpArgs);
+                            using var resDoc = JsonDocument.Parse(raw);
+                            var resRoot = resDoc.RootElement;
+                            if (resRoot.TryGetProperty("exceptionDetails", out var exDet)) {
+                                string errText = exDet.TryGetProperty("text", out var et) ? et.GetString() ?? "js-exception" : "js-exception";
+                                if (exDet.TryGetProperty("exception", out var exObj) && exObj.TryGetProperty("description", out var desc)) {
+                                    errText = desc.GetString() ?? errText;
+                                }
+                                await SendToUnityAsync(new { kind = "evalResult", id = reqId, ok = false, result = "", error = errText });
+                                return;
+                            }
+                            string valueJson = "null";
+                            if (resRoot.TryGetProperty("result", out var rObj) && rObj.TryGetProperty("value", out var vObj)) {
+                                valueJson = vObj.GetRawText();
+                            }
+                            await SendToUnityAsync(new { kind = "evalResult", id = reqId, ok = true, result = valueJson, error = "" });
+                        } catch (Exception ex) {
+                            await SendToUnityAsync(new { kind = "evalResult", id = reqId, ok = false, result = "", error = ex.Message });
+                        }
+                    });
+                    break;
+                }
+                case "captureFrame": {
+                    string reqId = root.TryGetProperty("id", out var pid) ? pid.GetString() ?? "" : "";
+                    int waitRafs = root.TryGetProperty("rafs", out var pr) ? Math.Clamp(pr.GetInt32(), 0, 8) : 2;
+                    PostOnUi(async () => {
+                        try {
+                            if (shm == null || coreWebView == null) {
+                                await SendToUnityAsync(new { kind = "frameCaptured", id = reqId, ok = false, seq = 0L, width = pixelWidth, height = pixelHeight, error = "no-shm" });
+                                return;
+                            }
+                            MarkDirty(600);
+                            if (waitRafs > 0) {
+                                string rafExpr = $"new Promise(r=>{{let n={waitRafs};function s(){{if(--n<=0)r(true);else requestAnimationFrame(s)}}requestAnimationFrame(s)}})";
+                                string rafArgs = JsonSerializer.Serialize(new { expression = rafExpr, awaitPromise = true, returnByValue = true });
+                                await coreWebView.CallDevToolsProtocolMethodAsync("Runtime.evaluate", rafArgs);
+                            }
+                            long beforeSeq = shm.Sequence;
+                            bool captured = false;
+                            for (int attempt = 0; attempt < 24; attempt++) {
+                                if (!captureInProgress) {
+                                    captureInProgress = true;
+                                    try {
+                                        if (shm.CaptureWindowFrame(Handle, pixelWidth, pixelHeight, rasterScale) && shm.Sequence > beforeSeq) {
+                                            captured = true;
+                                            break;
+                                        }
+                                    } finally {
+                                        captureInProgress = false;
+                                    }
+                                }
+                                await Task.Delay(8);
+                            }
+                            await SendToUnityAsync(new {
+                                kind = "frameCaptured",
+                                id = reqId,
+                                ok = true,
+                                captured,
+                                seq = shm.Sequence,
+                                width = pixelWidth,
+                                height = pixelHeight,
+                                error = "",
+                            });
+                        } catch (Exception ex) {
+                            await SendToUnityAsync(new { kind = "frameCaptured", id = reqId, ok = false, seq = shm?.Sequence ?? 0L, width = pixelWidth, height = pixelHeight, error = ex.Message });
+                        }
+                    });
+                    break;
+                }
                 case "quit":
                     PostOnUi(() => Shutdown(0));
                     break;

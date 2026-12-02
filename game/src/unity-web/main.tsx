@@ -480,6 +480,9 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   else delete document.body.dataset.metroBenchmarkActive
   const desktopOverlay = Boolean((window as unknown as { __metroDesktopOverlay?: boolean }).__metroDesktopOverlay) ||
     document.documentElement.classList.contains('metro-overlay')
+  if (desktopOverlay) {
+    ;(window as unknown as { __metro?: typeof useStore }).__metro = useStore
+  }
   const detachDesktopTooltip = desktopOverlay
     ? attachDesktopTooltip({ getScale: getUiScale })
     : () => {}

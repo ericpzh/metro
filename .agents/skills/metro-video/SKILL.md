@@ -15,10 +15,11 @@ or brand asset changes to [metro-web](../metro-web/SKILL.md), and repo-wide conv
 
 ## Film Contract
 
-The default deliverable is **71.8 s**, **2560 × 1440**, **30 fps**, H.264 (`yuv420p`,
-BT.709) / AAC (`--lang zh` default; `--lang en` supported). Editorial overlays use the
-light Studio theme while recorded editor UI keeps the default Blueprint theme at High /
-native quality.
+The deliverable is **71.8 s**, **2560 × 1440**, H.264 (`yuv420p`, BT.709) / AAC (`--lang zh`
+default; `--lang en` supported) at **60 fps** with `--engine unity` (deterministic offline
+Windows Unity 6 URP capture, recommended for final MP4 delivery) or **30 fps** with
+`--engine web` (Chrome CDP screencast). Editorial overlays use the light Studio theme while
+recorded editor UI keeps the default Blueprint theme at High / native quality.
 
 - **Main tour (`plan.mjs`):** Follows the website's four sections across Tanwei, Zoo, and
   Tianhe Park — exterior reveal, Zoo & Tanwei exploded views (walls kept; hides −5/0 m at
@@ -37,10 +38,38 @@ native quality.
 
 ## Architecture & Source of Truth
 
-- **`tools/demo-video.mjs`:** CLI orchestrator — builds `game/dist`, serves locally,
-  records isolated Chrome CDP screencast takes (`record.mjs`), composites graphics and
-  audio, validates delivery, and writes `manifest.json`, `review.html`, `poster.jpg`, and
+- **`tools/demo-video.mjs`:** CLI orchestrator — runs either `--engine unity`
+  (`unity-capture.mjs` talking loopback JSON-RPC to `StationVideoCaptureHost.cs` in
+  `MetroStation.exe` launched with `-metroVideoPort <port> -metroSimSync`, piping exact
+  `AsyncGPUReadback` frames + WebView2 UI composite via `StationVideoUiComposite.shader` to
+  `ffmpeg`) or `--engine web` (builds `game/dist`, serves locally, records isolated Chrome
+  CDP screencast takes via `record.mjs`), then composites graphics and audio, validates
+  delivery, and writes `manifest.json`, `review.html`, `poster.jpg`, and
   `contact-sheet.jpg`.
+- **`tools/demo-video/unity-capture.mjs` & `StationVideoCaptureHost.cs`:** Deterministic
+  Unity capture driver for all 29 scenes, including native cell/module preview-ghost replay
+  for `montage-placement`, locked sub-second simulation stepping (`AdvanceSimSeconds`),
+  WebView2 `evalJs`/`captureFrame` overlay compositing (`StationVideoUiComposite.shader`)
+  for `08-cube` and `09-demand`, and artwork readiness barriers across all 5 Unity artwork
+  providers. Load-bearing capture invariants:
+  - `-metroVideoPort <port> -metroSimSync` activates `StationVideoCaptureHost.cs` (inert
+    otherwise) and calls `ForceCaptureRenderQuality()` (`renderScale = 1.0`,
+    `upscalingFilter = Auto`, `4× MSAA` URP + `VideoCaptureSceneRT`, `cam.allowHDR = false`,
+    `anisotropicFiltering = ForceEnable`, `globalTextureMipmapLimit = 0`, `lodBias = 4`,
+    `meshLodThreshold = 0.5`; reported via `query`).
+  - Because capture coroutines resume between `Update()` and `LateUpdate()`,
+    `SubmitInstancedDrawers(cam, inExploded)` explicitly submits
+    `StationInstancedSurfaceDrawer` (matching exploded state),
+    `EscalatorStepInstancedDrawer`, and `PassengerCrowdView.DrawContactShadowsNow()`
+    immediately before manual `Camera.Render()`.
+  - `HandleSetExploded` calls `UncapCrowdView()` after `exploded.Open(...)` +
+    `CompleteAllPropsNow()`, then ticks frame sinks and calls
+    `exploded.Builder.RefreshPausedPoses()` so exploded trays are never capped to 32 actors.
+  - Non-UI scenes pass `publishToUi: false` (default) to `openDemo`/`openDocument` so async
+    WebView2 `adopt()` cannot clobber `activeLevel`; UI scenes (`08-cube`, `09-demand`) pass
+    `publishToUi: true` and wait for WebView2 adoption before interacting.
+  - `08-section-tianhe` passes `azimuth: 180` + `offsetSign: -1` because Unity's
+    `StationSectionPlane` keeps `dot(n, p - point) <= 0` (opposite Web's `>= 0`).
 - **`tools/demo-video/plan.mjs` & `plan.test.mjs`:** Bilingual timeline (`VIDEO_SECONDS =
   71.8`, 30 fps aligned), sweep angles, and contract tests for schedule, replay, fixtures,
   copy, and closing credits.
@@ -89,7 +118,12 @@ npm run video:plan
 # Run schedule, authored-save replay, fixture, copy, and credit contract tests
 node --test tools/demo-video/plan.test.mjs
 
-# Full build, capture, graphics, audio mix, and delivery checks in a clean folder
+# Full Unity offline 2560×1440 60 fps build + capture (recommended for lag-free delivery)
+node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player
+node tools/demo-video.mjs --engine unity --lang zh --output .preview/demo-video/zh-unity-2k60
+node tools/demo-video.mjs --engine unity --lang en --output .preview/demo-video/en-unity-2k60
+
+# Full web Chrome capture, graphics, audio mix, and delivery checks in a clean folder
 npm run video:demo -- --output .preview/demo-video/<run>
 
 # After save/camera edits (with current game/dist): native load, P1/mid/P2 stills, gestures
@@ -102,17 +136,19 @@ node tools/demo-video/check-playback.mjs .preview/demo-video/<run>
 node tools/demo-video/export-save.mjs .preview/demo-video/<run>
 ```
 
-**CLI flags (`tools/demo-video.mjs`):** `--plan`, `--lang zh|en`, `--output <dir>`,
-`--width <even, ≥ 640>` (default `2560`), `--height <even, ≥ 360>` (default `1440`),
-`--gpu hardware|software`, `--scene <id[,id...]>`, `--stills`, `--capture-only`,
-`--skip-build`, `--resume`, `--edit-only`, `--design-only`. Always pass `--output`
-explicitly for new revisions rather than relying on the built-in default path.
+**CLI flags (`tools/demo-video.mjs`):** `--plan`, `--engine web|unity` (default `web`),
+`--fps <15..120>` (default `30` for `web`, `60` for `unity`), `--unity-exe <path>`,
+`--lang zh|en`, `--output <dir>`, `--width <even, ≥ 640>` (default `2560`),
+`--height <even, ≥ 360>` (default `1440`), `--gpu hardware|software`,
+`--scene <id[,id...]>`, `--stills`, `--capture-only`, `--skip-build`, `--resume`,
+`--edit-only`, `--design-only`. Always pass `--output` explicitly for new revisions rather
+than relying on the built-in default path.
 
 ## Verification & Delivery
 
 - **Automated checks:** `validateVideo` (`media.mjs`) checks `71.8 s` (±0.08 s),
-  configured dimensions and `30 fps`, H.264 `yuv420p` + AAC, integrated loudness
-  `−18 ± 2 LUFS`, and true peak `≤ −1 dBTP`. `verifyBridgeCuts` (`montage.mjs`) enforces
+  configured dimensions and target `fps` (`30` for web, `60` for unity), H.264 `yuv420p` +
+  AAC, integrated loudness `−18 ± 2 LUFS`, and true peak `≤ −1 dBTP`. `verifyBridgeCuts` (`montage.mjs`) enforces
   locked nose tracking and cut continuity across `stock-A`–`stock-L`. `renderGraphics`
   rejects any overflow or broken image in `graphics/layout-audit.json` during full/edit
   runs, and `captureOne` aborts on any `window.__videoErrors`.

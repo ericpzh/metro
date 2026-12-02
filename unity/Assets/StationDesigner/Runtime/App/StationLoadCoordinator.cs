@@ -1288,6 +1288,20 @@ namespace Metro.App {
             }
         }
 
+        /// <summary>
+        /// Deterministic offline step by an exact simulated-second increment (used by offline
+        /// video capture with <c>-metroSimSync</c>).
+        /// </summary>
+        public int AdvanceOffline(double simSeconds, bool allowWhenPaused = false) {
+            if (session == null || simSeconds <= 0) return 0;
+            lock (sessionLock) {
+                if (session == null) return 0;
+                int stepped = session.AdvanceSimSeconds(simSeconds, allowWhenPaused);
+                if (stepped > 0 || publishedFrame == null) PublishFrameLocked();
+                return stepped;
+            }
+        }
+
         public void Release() {
             StopWorker();
             lock (sessionLock) {

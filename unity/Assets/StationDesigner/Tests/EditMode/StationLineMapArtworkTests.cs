@@ -133,6 +133,40 @@ namespace Metro.EditModeTests {
             }
         }
 
+        [TestCase("shenzhen", 1, 4, 128, 640)]
+        [TestCase("shanghai", 1, 0, 0, 0)]
+        [TestCase("beijing", 3, 4, 128, 640)]
+        [TestCase("chengdu", 1, 3, 192, 640)]
+        [TestCase("chongqing", 1, 0, 0, 0)]
+        [TestCase("wuhan", 1, 4, 192, 640)]
+        [TestCase("nanjing", 3, 2, 384, 1800)]
+        public void OriginalCityWayfindingUsesItsOwnPrefabsAndLiveFaces(string city, int expectedExitFaces, int expectedGuideFaces, int guideW, int guideH) {
+            var guide = new ModuleFacts { Type = "guidepost" };
+            var virtualExit = new ModuleFacts { Type = "exit", Config = new ModuleConfig(new Dictionary<string, string> { ["style"] = "virtual" }) };
+            var guideView = ModuleViews.Resolve(guide, System.Array.Empty<ModuleFacts>(), catalogue, city);
+            Assert.AreEqual("city:" + city + ":guidepost", guideView.Key);
+            Assert.AreEqual(guideView.Key, ModuleViews.Resolve(virtualExit, System.Array.Empty<ModuleFacts>(), catalogue, city).Key);
+            var guidePrefab = catalogue.Prefab(guideView.Key);
+            Assert.IsNotNull(guidePrefab);
+            var guideFaces = StationExitArtwork.Discover(guidePrefab, guide);
+            Assert.AreEqual(expectedGuideFaces, guideFaces.Count);
+            Assert.AreEqual(expectedGuideFaces, StationExitArtwork.Discover(guidePrefab, virtualExit).Count);
+            if (expectedGuideFaces > 0) {
+                Assert.IsTrue(guideFaces.All(face => face.Painter == ExitFacePainter.GuideCityFace && face.Pixels == guideW && face.PixelsHigh == guideH));
+            }
+            var exit = new ModuleFacts { Type = "exit", Config = new ModuleConfig(new Dictionary<string, string> { ["bays"] = "2" }) };
+            var exitView = ModuleViews.Resolve(exit, System.Array.Empty<ModuleFacts>(), catalogue, city);
+            Assert.AreEqual("city:" + city + ":exit-canopy", exitView.Key);
+            var exitPrefab = catalogue.Prefab(exitView.Key);
+            Assert.IsNotNull(exitPrefab);
+            var exitFaces = StationExitArtwork.Discover(exitPrefab, exit);
+            Assert.AreEqual(expectedExitFaces, exitFaces.Count);
+            Assert.GreaterOrEqual(exitFaces.Count(face => face.Painter == ExitFacePainter.ExitHeader), 1);
+            if (city == "nanjing") {
+                Assert.AreEqual(2, exitFaces.Count(face => face.Painter == ExitFacePainter.ExitPortalLabel && face.Pixels == 384 && face.PixelsHigh == 960));
+            }
+        }
+
         /// <summary>
         /// Zoo resolves the Guangzhou map, the placeholder's own contribution is replaced, and the
         /// board is upright. A second city resolves its own poster, and a committed city change

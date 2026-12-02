@@ -12,6 +12,7 @@ import { renderGraphics } from './demo-video/design.mjs'
 import { ui } from '../web/src/i18n.js'
 import {exportDemoSave} from './demo-video/save.mjs'
 import {verifyBridgeCuts} from './demo-video/montage.mjs'
+import { connectUnityCapture, captureUnityShot, resolveUnityExe } from './demo-video/unity-capture.mjs'
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 process.chdir(repo)
@@ -19,9 +20,21 @@ const argv = process.argv.slice(2)
 const arg = (key, fallback) => { const i = argv.indexOf(`--${key}`); return i < 0 ? fallback : argv[i + 1] }
 const has = key => argv.includes(`--${key}`)
 const language = arg('lang', 'zh')
-const settings = { language, theme: 'blueprint', videoTheme:'studio', width: Number(arg('width', '2560')), height: Number(arg('height', '1440')), fps: 30, gpu: arg('gpu', 'hardware') }
-if (!['hardware', 'software'].includes(settings.gpu) || !Number.isInteger(settings.width) || !Number.isInteger(settings.height) || settings.width % 2 || settings.height % 2 || settings.width < 640 || settings.height < 360) throw new Error('Invalid capture settings')
-const output = resolve(arg('output', `.preview/demo-video/${language}-studio-2k-v6`))
+const engine = arg('engine', 'web')
+if (!['web', 'unity'].includes(engine)) throw new Error(`Unsupported --engine ${engine} (use web or unity)`)
+const defaultFps = engine === 'unity' ? '60' : '30'
+const settings = {
+  language,
+  engine,
+  theme: 'blueprint',
+  videoTheme: 'studio',
+  width: Number(arg('width', '2560')),
+  height: Number(arg('height', '1440')),
+  fps: Number(arg('fps', defaultFps)),
+  gpu: arg('gpu', 'hardware'),
+}
+if (!['hardware', 'software'].includes(settings.gpu) || !Number.isInteger(settings.width) || !Number.isInteger(settings.height) || settings.width % 2 || settings.height % 2 || settings.width < 640 || settings.height < 360 || !Number.isInteger(settings.fps) || settings.fps < 15 || settings.fps > 120) throw new Error('Invalid capture settings')
+const output = resolve(arg('output', `.preview/demo-video/${language}-${engine === 'unity' ? 'unity' : 'studio'}-2k`))
 mkdirSync(output, { recursive: true })
 const plan = timeline(language); validatePlan(plan)
 writeFileSync(resolve(output, 'storyboard.md'), storyboard(plan,language))
@@ -41,12 +54,13 @@ if(has('design-only')){
   console.log(`Design preview: ${previews}`)
   process.exit(0)
 }
-if (!has('skip-build') && !has('edit-only')) {
+const unityExe = engine === 'unity' && !has('edit-only') ? resolveUnityExe(arg('unity-exe', '')) : ''
+if (engine === 'web' && !has('skip-build') && !has('edit-only')) {
   const npm = process.env.npm_execpath ?? resolve(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
   console.log('Building the current game…')
   await command(process.execPath, [npm, '--prefix', 'game', 'run', 'build'])
 }
-if (!existsSync(resolve('game/dist/index.html'))) throw new Error('Build the game before recording')
+if (engine === 'web' && !existsSync(resolve('game/dist/index.html'))) throw new Error('Build the game before recording')
 
 function fileHashes(directory) {
   return readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(e => {
@@ -54,16 +68,35 @@ function fileHashes(directory) {
     return e.isDirectory() ? fileHashes(file) : [{ file: file.slice(repo.length + 1).replaceAll('\\', '/'), sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }]
   })
 }
-const sources = [...fileHashes(resolve('game/dist')), ...fileHashes(resolve('tools/demo-video')),
+const engineSources = engine === 'unity'
+  ? (unityExe && existsSync(unityExe) ? [{ file: unityExe.replaceAll('\\', '/'), sha256: createHash('sha256').update(readFileSync(unityExe)).digest('hex') }] : [])
+  : fileHashes(resolve('game/dist'))
+const sources = [...engineSources, ...fileHashes(resolve('tools/demo-video')),
   ...['tools/demo-video.mjs', 'video/demo-station.metro.json','video/demo-camera.json','web/src/artworks.js', 'web/src/i18n.js', 'game/src/data/demo-station.json', 'game/src/data/tanwei-station.json','game/src/data/tianhe-station.json','.agents/skills/metro-repo/references/performance.md'].map(file => ({ file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }))]
 const sourceHash = createHash('sha256').update(JSON.stringify(sources)).digest('hex')
 const gitRevision = (await command('git', ['rev-parse', 'HEAD'], { capture: true })).stdout.trim()
-const gameBuild=JSON.parse(readFileSync(resolve('game/dist/editor-benchmark-build.json'),'utf8'))
+const gameBuild = engine === 'unity'
+  ? { engine: 'unity', executable: unityExe }
+  : JSON.parse(readFileSync(resolve('game/dist/editor-benchmark-build.json'),'utf8'))
 mkdirSync(resolve(output,'sources'),{recursive:true})
 writeFileSync(resolve(output,'sources',`${sourceHash}.json`),JSON.stringify({sourceHash,gitRevision,gameBuild,sources,settings},null,2))
 const takes = []
-let page, recorder, server
+let page, recorder, server, unityClient
 async function captureOne(shot,directory,captureSettings,key,reuseStation=false,bridgeStartX){
+  if (engine === 'unity') {
+    const { fixture, recording, motion, events, errors } = await captureUnityShot(
+      unityClient, shot, directory, captureSettings, { output, bridgeStartX }
+    )
+    writeFileSync(resolve(directory, 'fixture.json'), JSON.stringify(fixture, null, 2))
+    console.log(`Captured ${shot.id} (Unity): ${recording.frames} frames in ${(recording.elapsedMs / 1000).toFixed(1)}s`)
+    const take = {
+      id: shot.id, key, sourceHash, gameBuild, seconds: shot.seconds, playbackRate: shot.playbackRate,
+      settings: captureSettings, fixture, recording, motion, events, errors,
+      catalogueId: shot.catalogueId, capturedAt: new Date().toISOString(),
+    }
+    writeFileSync(resolve(directory, 'take.json'), JSON.stringify(take, null, 2))
+    return take
+  }
   mkdirSync(directory,{recursive:true})
   const fixture=await prepareShot(page,shot,{...captureSettings,reuseStation,bridgeStartX})
   writeFileSync(resolve(directory,'fixture.json'),JSON.stringify(fixture,null,2))
@@ -112,16 +145,20 @@ async function capturePair(shot,directory,key){
 }
 try {
   if (!has('edit-only')) {
-    server = await serveDir(resolve('game/dist'), 0)
-    const port = 19600 + process.pid % 1000
-    page = await withPage({ url: `http://127.0.0.1:${server.address().port}/${language === 'en' ? 'en' : ''}`,
-      profile: resolve(output, `browser-${process.pid}`), debugPort: port, windowSize: `${settings.width},${settings.height}`, softwareGpu: settings.gpu === 'software' })
-    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('metro-game.tutorial.v1',JSON.stringify({step:0,hidden:true}));addEventListener('error',e=>(window.__videoErrors??=[]).push(e.message));addEventListener('unhandledrejection',e=>(window.__videoErrors??=[]).push(String(e.reason)));` })
-    await page.send('Emulation.setDeviceMetricsOverride', { width: settings.width, height: settings.height, deviceScaleFactor: 1, mobile: false })
-    await page.send('Page.reload')
-    await waitFor(page.evaluate, '!!window.__scene&&!!window.__metro', { what: 'production game shell' })
-    await page.evaluate(`document.body.dataset.videoLocale=${JSON.stringify(language)}`)
-    recorder = await connectRecorder(port)
+    if (engine === 'unity') {
+      unityClient = await connectUnityCapture({ exePath: unityExe, language, width: settings.width, height: settings.height, output })
+    } else {
+      server = await serveDir(resolve('game/dist'), 0)
+      const port = 19600 + process.pid % 1000
+      page = await withPage({ url: `http://127.0.0.1:${server.address().port}/${language === 'en' ? 'en' : ''}`,
+        profile: resolve(output, `browser-${process.pid}`), debugPort: port, windowSize: `${settings.width},${settings.height}`, softwareGpu: settings.gpu === 'software' })
+      await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('metro-game.tutorial.v1',JSON.stringify({step:0,hidden:true}));addEventListener('error',e=>(window.__videoErrors??=[]).push(e.message));addEventListener('unhandledrejection',e=>(window.__videoErrors??=[]).push(String(e.reason)));` })
+      await page.send('Emulation.setDeviceMetricsOverride', { width: settings.width, height: settings.height, deviceScaleFactor: 1, mobile: false })
+      await page.send('Page.reload')
+      await waitFor(page.evaluate, '!!window.__scene&&!!window.__metro', { what: 'production game shell' })
+      await page.evaluate(`document.body.dataset.videoLocale=${JSON.stringify(language)}`)
+      recorder = await connectRecorder(port)
+    }
   }
   const selected = arg('scene', '').split(',').filter(Boolean)
   let previousShot=null
@@ -159,6 +196,7 @@ try {
     takes.push(take)
   }
 } finally {
+  if (unityClient) await unityClient.close()
   recorder?.close()
   if (page) await page.close()
   if (server) await new Promise(r => server.close(r))

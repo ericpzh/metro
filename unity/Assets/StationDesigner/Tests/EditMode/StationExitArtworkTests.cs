@@ -714,13 +714,23 @@ public class StationExitArtworkTests {
             var tanweiWorld = worlds[worlds.Count - 1];
             Assert.IsTrue(tanweiWorld.TryGetModule("exit-doorway-2-888", out var doorwayD) && doorwayD.View != null, "doorway D view");
             Assert.AreEqual(4f, doorwayD.View.transform.position.y, 1e-3f, "mountZ=4 places doorway floor at world y=4m instead of z+1=1m");
+            // Tanwei (Guangzhou) virtual exits bind all 6 Guangzhou guidepost-style plates.
+            var tanweiVirtual = tanweiScope.Bindings.Where(b => b.ModuleId == "exit-virtual-875").ToList();
+            Assert.AreEqual(6, tanweiVirtual.Count, "Guangzhou virtual exit binds all 6 guide plates");
+            Assert.AreEqual(2, tanweiVirtual.Count(b => b.Facts.Painter == ExitFacePainter.GuideStationUpper));
+            Assert.AreEqual(1, tanweiVirtual.Count(b => b.Facts.Painter == ExitFacePainter.GuideStationRear));
+            Assert.AreEqual(3, tanweiVirtual.Count(b => b.Facts.Painter == ExitFacePainter.GuideExitLetter));
         }
 
         // Also verify covered, uncovered, doorway (1..4 bays, non-Guangzhou city tint), and virtual exits in one synthetic station.
         var save = JObject.Parse(zoo.NormalizedJson);
+        save["name"] = "坦尾";
+        save["nameEn"] = "Tanwei";
+        save["city"] = "beijing";
         var state = (JObject)save["static"];
         state["name"] = "坦尾";
         state["nameEn"] = "Tanwei";
+        state["city"] = "beijing";
         state["cityStyle"] = "beijing";
         state["grid"] = new JObject { ["cells"] = new JArray() };
         state["modules"] = new JArray {
@@ -730,7 +740,7 @@ public class StationExitArtworkTests {
             },
             new JObject {
                 ["id"] = "exit-unc-2", ["type"] = "exit", ["x"] = 6, ["y"] = 0, ["z"] = 0, ["rot"] = 0,
-                ["w"] = 4, ["d"] = 5, ["cfg"] = new JObject { ["name"] = "B", ["bays"] = 2, ["style"] = "uncovered" },
+                ["w"] = 4, ["d"] = 5, ["cfg"] = new JObject { ["name"] = "B", ["bays"] = 2, ["covered"] = false, ["style"] = "uncovered" },
             },
             new JObject {
                 ["id"] = "exit-door-1", ["type"] = "exit", ["x"] = 12, ["y"] = 0, ["z"] = 0, ["rot"] = 0,
@@ -771,12 +781,10 @@ public class StationExitArtworkTests {
         Assert.IsFalse(world.Unresolved.Any(u => u.Code == "exit-city-shape" && u.RecordId.StartsWith("exit-door-", StringComparison.Ordinal)),
             "doorway exits tint their panel and must not report exit-city-shape");
 
-        // Virtual exits bind all 6 guidepost-style plates (2 upper station, 1 rear English, 3 exit letters).
+        // Beijing virtual exits use CityGuidepostBeijing and bind its 4 live-label plates.
         var virtualPlates = scope.Bindings.Where(b => b.ModuleId == "exit-virt-1").ToList();
-        Assert.AreEqual(6, virtualPlates.Count, "virtual exit binds all 6 guide plates");
-        Assert.AreEqual(2, virtualPlates.Count(b => b.Facts.Painter == ExitFacePainter.GuideStationUpper));
-        Assert.AreEqual(1, virtualPlates.Count(b => b.Facts.Painter == ExitFacePainter.GuideStationRear));
-        Assert.AreEqual(3, virtualPlates.Count(b => b.Facts.Painter == ExitFacePainter.GuideExitLetter));
+        Assert.AreEqual(4, virtualPlates.Count, "Beijing virtual exit binds all 4 live-label plates");
+        Assert.IsTrue(virtualPlates.All(b => b.Facts.Painter == ExitFacePainter.GuideCityFace));
         Assert.IsTrue(virtualPlates.All(b => b.Facts.ExitName == "V" && b.Facts.ExitFound && !b.Baked.enabled));
     }
 

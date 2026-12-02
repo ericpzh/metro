@@ -257,6 +257,7 @@ namespace Metro.View {
         public bool HideGround;
         public bool HideRoof;
         public bool HideUi;
+        public bool HideGrid;
         public bool Cutaway;
         public bool Exploded;
         public bool Density;
@@ -440,12 +441,20 @@ namespace Metro.View {
 
         internal Material SectionMaterial(Material source, StationPartRole role) {
             if (!source || source.HasProperty("_SectionPlane")) return source;
-            // These exported paving materials are untextured glTF PBR. Sidewalk
-            // colour is baked into vertices, while tactile tiles and arms use a tint.
+            bool isGltf = source.shader.name == "Shader Graphs/glTF-pbrMetallicRoughness";
+            // Exported glTF PBR materials: convert opaque materials (paving, covers,
+            // fixtures, equipment) to `Metro/Station Finish` so straddling chunks and
+            // long runs clip cleanly per-pixel against `_SectionPlane`, while leaving
+            // transparent/alpha-tested glass and foliage on their authored shader.
             bool paving = role == StationPartRole.Surface &&
-                source.shader.name == "Shader Graphs/glTF-pbrMetallicRoughness" &&
+                isGltf &&
                 (source.name == "outdoorSurface" || source.name == "tactile");
-            if (source.shader.name == "Shader Graphs/glTF-pbrMetallicRoughness" && !paving) return source;
+            bool opaqueGltf = isGltf && !paving &&
+                source.renderQueue < 2450 &&
+                !source.IsKeywordEnabled("_ALPHATEST_ON") &&
+                !source.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") &&
+                !string.Equals(source.GetTag("RenderType", false), "Transparent", StringComparison.OrdinalIgnoreCase);
+            if (isGltf && !paving && !opaqueGltf) return source;
             if (sectionMaterials.TryGetValue(source, out var clone) && clone) return clone;
             Shader shader;
             switch (source.shader.name) {
@@ -463,11 +472,15 @@ namespace Metro.View {
             }
             if (!shader || !shader.isSupported) return source;
             clone = new Material(source) { name = source.name + " (section)", shader = shader, enableInstancing = source.enableInstancing };
-            if (paving) {
-                clone.SetFloat("_VertexColorWeight", source.name == "outdoorSurface" ? 1f : 0f);
-                clone.SetColor("_BaseColor", source.GetColor("baseColorFactor"));
-                clone.SetFloat("_Metallic", source.GetFloat("metallicFactor"));
-                clone.SetFloat("_Smoothness", 1f - source.GetFloat("roughnessFactor"));
+            if (paving || opaqueGltf) {
+                clone.SetFloat("_VertexColorWeight", (paving && source.name == "outdoorSurface") ? 1f : 0f);
+                if (source.HasProperty("baseColorFactor")) clone.SetColor("_BaseColor", source.GetColor("baseColorFactor"));
+                if (source.HasProperty("baseColorTexture")) {
+                    var tex = source.GetTexture("baseColorTexture");
+                    if (tex != null) clone.SetTexture("_BaseMap", tex);
+                }
+                if (source.HasProperty("metallicFactor")) clone.SetFloat("_Metallic", source.GetFloat("metallicFactor"));
+                if (source.HasProperty("roughnessFactor")) clone.SetFloat("_Smoothness", 1f - source.GetFloat("roughnessFactor"));
                 clone.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             }
             foreach (var keyword in source.enabledKeywords) {
@@ -1754,7 +1767,10 @@ namespace Metro.View {
             // Grid, cursor and the information overlays are editing furniture: Hide UI is
             // their only switch. The overlays clip themselves to the active storey (plan 13 §5),
             // so the storey slice must not also hide them.
-            if (role == StationPartRole.Grid || role == StationPartRole.Cursor || role == StationPartRole.Overlay) {
+            if (role == StationPartRole.Grid) {
+                return (State.HideUi || State.HideGrid) ? StationDrawMode.Hidden : StationDrawMode.Base;
+            }
+            if (role == StationPartRole.Cursor || role == StationPartRole.Overlay) {
                 return State.HideUi ? StationDrawMode.Hidden : StationDrawMode.Base;
             }
             if (target.Parked) return StationDrawMode.Hidden;

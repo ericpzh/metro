@@ -249,6 +249,20 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationDocumentStreamingReader` run `StationModuleEdits.NormalizeModuleConfigInPlace`
   (with `StationLineRepair` coercing numeric `lines[].id` to strings) so legacy saves
   normalize on load (`StationRailToolTests`, `StationStructureBuilderTests`).
+- **Cutaway clipping, track/road materials & offline video capture:**
+  `StationVisibilityPalette.SectionMaterial` converts opaque
+  `Shader Graphs/glTF-pbrMetallicRoughness` materials (`renderQueue < 2450`) to
+  `Metro/Station Finish` during cutaway so straddling instanced/glTF meshes clip
+  per-pixel, while `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away
+  instances on non-section shaders (`StationSectionPlane` keeps
+  `dot(n, p - point) <= 0`). Procedural track (`StationModuleGroups.TrackMaterialColor`)
+  and road (`StationRoadView`) materials pass authored sRGB directly to `_BaseColor`
+  (never `.linear`), map Three.js roughness to `_Smoothness = 1 - roughness`, and
+  enable `_ENVIRONMENTREFLECTIONS_OFF`. Launching `MetroStation.exe` with opt-in
+  `-metroVideoPort <port> -metroSimSync` activates `StationVideoCaptureHost.cs`
+  (inert otherwise), forcing native `renderScale = 1.0`, `4× MSAA`, and `lodBias = 4`
+  and explicitly submitting GPU-instanced drawers and
+  `PassengerCrowdView.DrawContactShadowsNow()` before manual `Camera.Render()`.
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of

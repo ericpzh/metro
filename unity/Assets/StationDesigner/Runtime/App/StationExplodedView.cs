@@ -354,6 +354,22 @@ namespace Metro.App {
             }
         }
 
+        public void SetVoidColor(Color color) {
+            if (viewerCamera != null) {
+                viewerCamera.clearFlags = CameraClearFlags.SolidColor;
+                viewerCamera.backgroundColor = color;
+            }
+            if (IsOpen) {
+                RenderSettings.fog = false;
+            }
+        }
+
+        public void SyncCameraNow() {
+            if (!IsOpen || viewerCamera == null) return;
+            ApplyViewerCamera();
+            builder?.UpdateGuides(viewerCamera);
+        }
+
         public void SetViewportSize(int width, int height) {
             if (width <= 0 || height <= 0) return;
             viewportWidth = width;

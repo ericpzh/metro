@@ -87,6 +87,9 @@ namespace Metro.App {
         /// <summary>Test seam: override whether <see cref="BrowserCommand"/> yields frames during station open.</summary>
         internal static bool? YieldedOpenOverride = null;
 
+        /// <summary>When true (offline video capture), <see cref="Update"/> skips wall-clock simulation ticking.</summary>
+        public static bool PauseAutoTick { get; set; }
+
         static bool ShouldUseYieldedOpen() {
             if (YieldedOpenOverride.HasValue) return YieldedOpenOverride.Value;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -209,7 +212,7 @@ namespace Metro.App {
             if (pendingRenderTrace != null && (tracedCamera == null || !tracedCamera.isActiveAndEnabled))
                 FinishRenderTrace("no-render-camera");
             long simT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            coordinator.Tick(Time.deltaTime);
+            if (!PauseAutoTick) coordinator.Tick(Time.deltaTime);
             if (simT0 != 0) StationBenchmarkRecorder.RecordSimTickTicks(System.Diagnostics.Stopwatch.GetTimestamp() - simT0);
             if (IsLoaded) TickFrameSinks();
             // A commit under a still pointer re-aims once, on this frame (plan 29 §3): the

@@ -1,6 +1,6 @@
 # 可重复生成的中文游戏演示视频
 
-默认输出 **71.8 秒、2560×1440、30 fps**。使用 Studio 浅色影片图形；游戏交互仍使用默认蓝图主题。
+默认输出 **71.8 秒、2560×1440**（`--engine web` 默认 **30 fps**，`--engine unity` 默认锁定 **60 fps**）。使用 Studio 浅色影片图形；游戏交互仍使用默认蓝图主题。
 主体依照网站四段顺序：站里的风景 → 沿轨道出发 → 一格格搭起 → 人潮的一天。
 片尾之前集中安排站内布置、城市风格和列车蒙太奇，再进入旋转拉远的配乐鸣谢画面。
 
@@ -24,10 +24,15 @@
 ```powershell
 npm run video:plan
 npm run video:demo
+
+# 原生 Windows Unity 6 离线 2560×1440 60 fps 录制（无卡顿、零掉帧）
+node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player
+node tools/demo-video.mjs --engine unity --lang zh --output .preview/demo-video/zh-unity-2k60
+node tools/demo-video.mjs --engine unity --lang en --output .preview/demo-video/en-unity-2k60
 ```
 
-默认目录：`.preview/demo-video/zh-studio-2k-v6/`。
-需要 Node、Chrome、FFmpeg、FFprobe 和已安装的 game/web 依赖。正常命令先构建当前游戏，再录制和合成。
+默认目录：`.preview/demo-video/<lang>-studio-2k/`（`--engine web`）或 `.preview/demo-video/<lang>-unity-2k/`（`--engine unity`）。
+`--engine web` 需要 Node、Chrome、FFmpeg、FFprobe 和已安装的 game/web 依赖；`--engine unity` 额外使用本地构建的 Windows Unity 播放器（`--unity-exe <路径>` 可显式指定），通过 `-metroVideoPort <端口> -metroSimSync` 离线步进驱动 `StationVideoCaptureHost`、`AsyncGPUReadback` 与 WebView2 UI 合成并直接管道写入 FFmpeg。
 
 - `station-designer-demo-zh.mp4`：H.264/AAC 成片。
 - `review.html`、`poster.jpg`、`contact-sheet.jpg`：播放与逐镜头审查。
@@ -53,7 +58,7 @@ node --test tools/demo-video/plan.test.mjs
 
 `--skip-build` 仅在构建已与源代码一致时使用。`--edit-only` 明确重用已有录屏，再生成当前图形、混音与成片。
 `--resume` 只重用源码、设置、镜头定义均匹配的缓存。重排且内容未变的片段可在审查原始素材和构建指纹后保留；每段仍记录自己的录制来源。
-其他参数：`--lang zh|en`、`--output <目录>`、`--width <偶数>`、`--height <偶数>`、`--gpu hardware|software`、`--capture-only`。
+其他参数：`--engine web|unity`、`--fps <整数>`（web 默认 30，unity 默认 60）、`--unity-exe <路径>`、`--lang zh|en`、`--output <目录>`、`--width <偶数>`、`--height <偶数>`、`--gpu hardware|software`、`--capture-only`。
 
 ## 维护与真实录制约束
 
@@ -74,7 +79,7 @@ node --test tools/demo-video/plan.test.mjs
 
 音乐为《Sunset Plains》，作者 Yoiyami，CC0，来源 OpenGameArt。片尾保留 3.6 秒的鸣谢卡。
 沿用游戏已有的人群、列车与交互音效，按实际编辑时间同步，在八倍速建造中保持正常音高。
-检查 71.8 秒总时长、2560×1440、30 fps、标准八位 4:2:0、H.264/AAC、约 −18 LUFS 与不高于 −1 dBTP。
+检查 71.8 秒总时长、2560×1440、目标帧率（web 30 fps / unity 60 fps）、标准八位 4:2:0、H.264/AAC、约 −18 LUFS 与不高于 −1 dBTP。
 图形检查覆盖全部镜头。还需检查实际模型可见性、连续镜头、两端参考角度和浏览器播放。
 此工具不部署网站。
 

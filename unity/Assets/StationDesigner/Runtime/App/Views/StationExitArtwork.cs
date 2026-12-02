@@ -29,6 +29,7 @@ namespace Metro.App {
         GuideStationRear = 2,
         GuideExitLetter = 3,
         GuideCityFace = 4,
+        ExitPortalLabel = 5,
     }
 
     public static class ExitFaceVocabulary {
@@ -38,6 +39,7 @@ namespace Metro.App {
                 case ExitFacePainter.GuideStationRear: return "guideStationRear";
                 case ExitFacePainter.GuideExitLetter: return "guideExitLetter";
                 case ExitFacePainter.GuideCityFace: return "guideCityFace";
+                case ExitFacePainter.ExitPortalLabel: return "exitPortalLabel";
                 default: return "exitHeader";
             }
         }
@@ -48,13 +50,14 @@ namespace Metro.App {
                 case "guideStationRear": return ExitFacePainter.GuideStationRear;
                 case "guideExitLetter": return ExitFacePainter.GuideExitLetter;
                 case "guideCityFace": return ExitFacePainter.GuideCityFace;
+                case "exitPortalLabel": return ExitFacePainter.ExitPortalLabel;
                 default: return ExitFacePainter.ExitHeader;
             }
         }
 
         /// <summary>The saved family the plate belongs to (`exit` or `guidepost`).</summary>
         public static string RecordType(ExitFacePainter painter) =>
-            painter == ExitFacePainter.ExitHeader ? "exit" : "guidepost";
+            painter == ExitFacePainter.ExitHeader || painter == ExitFacePainter.ExitPortalLabel ? "exit" : "guidepost";
     }
 
     /// <summary>One live line fact an exit fascia prints (`id`, `name`, `colour`).</summary>
@@ -1233,10 +1236,16 @@ namespace Metro.App {
                 var nodeName = renderer.transform != null ? renderer.transform.name : "";
                 ExitFacePainter painter;
                 if (!guidePlates) {
-                    if (materialName.IndexOf("exitHeaderPlate", StringComparison.OrdinalIgnoreCase) < 0 &&
-                        !materialName.StartsWith("cityExitHeader_", StringComparison.Ordinal) &&
-                        nodeName.IndexOf("exit-doorway-sign", StringComparison.Ordinal) < 0) continue;
-                    painter = ExitFacePainter.ExitHeader;
+                    if (nodeName.StartsWith("nanjing-portal-live-label", StringComparison.Ordinal) &&
+                        materialName.StartsWith("cityExitPlate_", StringComparison.Ordinal)) {
+                        painter = ExitFacePainter.ExitPortalLabel;
+                    } else if (materialName.IndexOf("exitHeaderPlate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                               materialName.StartsWith("cityExitHeader_", StringComparison.Ordinal) ||
+                               nodeName.IndexOf("exit-doorway-sign", StringComparison.Ordinal) >= 0) {
+                        painter = ExitFacePainter.ExitHeader;
+                    } else {
+                        continue;
+                    }
                 } else if (!TryGuidePainter(nodeName, materialName, out painter)) {
                     continue;
                 }
@@ -1300,7 +1309,15 @@ namespace Metro.App {
         static bool TryGuidePainter(string nodeName, string materialName, out ExitFacePainter painter) {
             painter = ExitFacePainter.GuideStationUpper;
             var material = MaterialBaseName(materialName);
-            if (material == "guidePlate_256x1500" && nodeName.Contains("-guide-live-face")) {
+            if ((material == "guidePlate_256x1500" && nodeName.Contains("-guide-live-face")) ||
+                (material.StartsWith("guidePlate_128x640", StringComparison.Ordinal) &&
+                 (nodeName.StartsWith("shenzhen-guide-exit-station", StringComparison.Ordinal) ||
+                  nodeName.StartsWith("beijing-guide-live-labels", StringComparison.Ordinal))) ||
+                (material.StartsWith("guidePlate_192x640", StringComparison.Ordinal) &&
+                 (nodeName.StartsWith("chengdu-guide-live-labels", StringComparison.Ordinal) ||
+                  nodeName.StartsWith("wuhan-guide-live-labels", StringComparison.Ordinal))) ||
+                (material.StartsWith("guidePlate_384x1800", StringComparison.Ordinal) &&
+                 nodeName.StartsWith("nanjing-guide-live-face", StringComparison.Ordinal))) {
                 painter = ExitFacePainter.GuideCityFace;
                 return true;
             }
@@ -1362,6 +1379,7 @@ namespace Metro.App {
                 case ExitFacePainter.GuideStationRear: width = 256; height = 993; return true;
                 case ExitFacePainter.GuideExitLetter: width = 256; height = 256; return true;
                 case ExitFacePainter.GuideCityFace: width = 256; height = 1500; return true;
+                case ExitFacePainter.ExitPortalLabel: width = 384; height = 960; return true;
                 default: return false;
             }
         }
@@ -1421,9 +1439,14 @@ namespace Metro.App {
             if (root == null || module == null) return;
             var nodes = Discover(root, module);
             if (nodes.Count == 0) {
-                report(new FaceDiagnostic("exit-face-not-found", module.Type, module.Id,
-                    "no replaceable plate renderer on " + (prefabPath ?? "the prefab") + ": " + DescribeRenderers(root) +
-                    "; the baked face is left as-is."));
+                bool staticCityGuide = (module.Type == "guidepost" ||
+                    string.Equals(module.Config != null ? module.Config.Text("style") : "", "virtual", StringComparison.Ordinal)) &&
+                    (prefabPath?.Contains("/CityGuidepostShanghai") == true || prefabPath?.Contains("/CityGuidepostChongqing") == true);
+                if (!staticCityGuide) {
+                    report(new FaceDiagnostic("exit-face-not-found", module.Type, module.Id,
+                        "no replaceable plate renderer on " + (prefabPath ?? "the prefab") + ": " + DescribeRenderers(root) +
+                        "; the baked face is left as-is."));
+                }
                 return;
             }
             var baseFacts = FactsFor(document, module, station);
@@ -1458,15 +1481,18 @@ namespace Metro.App {
                 bound++;
             }
             if (bound == 0) {
-                report(new FaceDiagnostic("exit-face-not-found", module.Type, module.Id,
-                    "the prefab names no printable plate for this family: " + DescribeRenderers(root)));
+                bool staticCityGuide = (module.Type == "guidepost" || string.Equals(baseFacts.Style, "virtual", StringComparison.Ordinal)) &&
+                    (prefabPath?.Contains("/CityGuidepostShanghai") == true || prefabPath?.Contains("/CityGuidepostChongqing") == true);
+                if (!staticCityGuide) {
+                    report(new FaceDiagnostic("exit-face-not-found", module.Type, module.Id,
+                        "the prefab names no printable plate for this family: " + DescribeRenderers(root)));
+                }
                 return;
             }
             scope.Cache.Pump();
             if (!string.IsNullOrEmpty(baseFacts.City) &&
                 !string.Equals(baseFacts.City, "guangzhou", StringComparison.OrdinalIgnoreCase) &&
-                !(StationCityStyles.HasReferenceWayfinding(baseFacts.City) &&
-                  (prefabPath?.Contains("/CityExit") == true || prefabPath?.Contains("/CityGuidepost") == true)) &&
+                !(prefabPath?.Contains("/CityExit") == true || prefabPath?.Contains("/CityGuidepost") == true) &&
                 !string.Equals(baseFacts.Style, "doorway", StringComparison.Ordinal)) {
                 // The promoted street prefabs are the Guangzhou exports; a per-city canopy or
                 // pillar shape is a separate asset gap, named rather than silently drawn.

@@ -389,6 +389,15 @@ and per-model triangle counts, see
   strictly along that frozen screen axis with `0.5 m` snap (`0.05 m` with Shift,
   half-up `TsRound`), and updates `StationViewRig.SetSectionOffset` without
   creating revisions or undo entries (`StationSectionDragTests`).
+  `StationSectionPlane` keeps `dot(n, p - point) <= 0` (opposite Web's `>= 0`).
+  During cutaway, `StationVisibilityPalette.SectionMaterial` converts opaque
+  `Shader Graphs/glTF-pbrMetallicRoughness` materials (`renderQueue < 2450`, non-alpha-test,
+  non-transparent) to `Metro/Station Finish` (copying `baseColorFactor`,
+  `baseColorTexture`, `metallicFactor`, `1 - roughnessFactor`, `_VertexColorWeight`,
+  and `_ENVIRONMENTREFLECTIONS_OFF`) so straddling glTF/instanced props (`psd-end`
+  covers, lights, CCTV, equipment) clip per-pixel, and
+  `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away instances on any
+  remaining non-section shaders.
 
 ## 4. Lighting rig, Hide UI skybox & standalone Exploded View
 
@@ -473,7 +482,10 @@ and per-model triangle counts, see
   Pass authored **sRGB** `Color` directly to `SetColor("_BaseColor", ...)` —
   Unity converts `Color` properties sRGB → linear automatically in Linear color
   space (`m_ActiveColorSpace: 1`), so calling `.linear` first double-darkens
-  pale sky-blue into deep teal. Never mutate shared imported glTFast asset
+  pale sky-blue into deep teal. The same rule applies to procedural track
+  (`StationModuleGroups.TrackMaterialColor`) and road (`StationRoadView`)
+  materials, which also convert Three.js roughness to `_Smoothness = 1 - roughness`
+  and enable `_ENVIRONMENTREFLECTIONS_OFF`. Never mutate shared imported glTFast asset
   materials directly.
 - **Glazed lift material parity (`VerticalModuleViews`):** Glazed lifts use
   `PaletteLiftSteel` (`#b7bdc4`, `_Metallic = 0.18`, `_Smoothness = 0.68`,
@@ -518,7 +530,11 @@ and per-model triangle counts, see
     `StationEquipmentModuleRenderer` uses `EquipBatchThreshold = 3` (preserving
     2-bin `StationHighlightRetentionTests` individual views), `EquipChunkSize = 64`
     (preserving `StationPassengerAndBatchParityTests`), and compacts remaining
-    singletons. `OpeningModuleViews` merges static opaque PSD boxes per
+    singletons. Any off-loop manual `Camera.Render()` path (such as
+    `StationVideoCaptureHost.cs` coroutines resuming before `LateUpdate()`) must
+    explicitly invoke `StationInstancedSurfaceDrawer.SubmitNow()`,
+    `EscalatorStepInstancedDrawer.SubmitNow()`, and
+    `PassengerCrowdView.DrawContactShadowsNow()` immediately before `Camera.Render()`. `OpeningModuleViews` merges static opaque PSD boxes per
     `(run, colour)`, compacts `Gate`/`Door`/`Cubicle` static subtrees, and
     GPU-instances canonical `psd-end:cover` runs (`>= 128`/band, leaving Zoo's
     101/103 covers 1:1 for `OpeningModuleViewTests`) (`StationPerfStaticBatchingTests`).

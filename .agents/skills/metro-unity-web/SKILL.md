@@ -87,6 +87,8 @@ npm run deploy:unity                             # build public StationGameLocal
 
 # 6. Portable single-file Windows standalone executable (.preview/unity/StationDesigner.exe)
 npm run build:unity:windows
+# Raw Windows player (no single-file bundle; stages MetroEditorWebView.exe into StreamingAssets/MetroUi/bin/ for video capture)
+node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player
 
 # 7. Microsoft Store MSIX package (.preview/unity/StationDesigner-<version>-x64.msix; public scene, unsigned for Store signing)
 npm run build:unity:msix -- [--version 1.0.0.0] [--dev-sign]
@@ -145,6 +147,10 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `trainMarkRequest`) must publish via `StationGameHost.PublishOutbound` — never WebGL-only
   `StationWebBridge.Publish` — so both WebGL and WebView2 receive them. `main.tsx` intercepts
   all five streams before `stationBridge.receive` so PNG chunks never enter the state reducer.
+  `exitFaceProvider.ts` (`exitHeader`, `exitPortalLabel`, `guideCityFace`, `guideStationUpper`,
+  `guideStationRear`, `guideExitLetter`) and `StationExitArtwork.cs` paint live canopy/portal
+  and guidepost artwork across all 12 city styles (including Shenzhen, Beijing, Chengdu, Wuhan,
+  Nanjing, and the reference-wayfinding cities).
 - **Authoritative history, unsaved-close prompt, line selection, carried moves, theme sync, WebGL autosave & WebView2 links/files:**
   `StationGameHost` publishes `canUndo`, `canRedo`, `unsaved` (state-token tracked across
   edits/undo/redo and cleared only on confirmed `station.save { markSaved: true, savedRevision }`,

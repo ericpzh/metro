@@ -27,7 +27,7 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 | `UnityBenchmarkRoute.tsx` | Interactive 30 s 16× benchmark route (`/game/unity/benchmark[/en]` and in-place desktop mode), LOD/FSR selection, `benchmark.{mode,start,stop}`, FPS and resource charts. |
 | `signFaceProvider.ts` / `signCommitAdapter.ts` | `signRequest` → `drawSignPanel` (`512 px/m`) → `sign.faceChunk` + `sign.faceReady`; `sign.commit` with `expectedRevision`. |
 | `psdHeaderProvider.ts` | `psdHeaderRequest` → `drawPsdHeader` (`1024`/`2048 × PSD_HEADER_PIXELS`) and 4 vinyl decal painters (`PsdDecals.ts`) → `psd.headerChunk` + `psd.headerReady`. |
-| `exitFaceProvider.ts` | `exitFaceRequest` → `paintExitHeaderPlate` / `guideFace` / `guideEnglishFace` / `guideExitLetterFace` / `paintReferenceCityGuide` (`guideCityFace`) → `exit.faceChunk` + `exit.faceReady`; pushes `exit.locale` on boot and language switches. |
+| `exitFaceProvider.ts` | `exitFaceRequest` → `paintExitHeaderPlate` / `drawNanjingPortalLabel` (`exitPortalLabel`) / `guideFace` / `guideEnglishFace` / `guideExitLetterFace` / per-city guidepost painters (`paintReferenceCityGuide`, `drawShenzhenGuideLabels`, `drawBeijingGuideLabels`, `drawChengduGuideLabels`, `drawWuhanGuideLabels`, `drawNanjingGuideFace` for `guideCityFace`) → `exit.faceChunk` + `exit.faceReady`; pushes `exit.locale` on boot and language switches. |
 | `calligraphyFaceProvider.ts` | `calligraphyRequest` → `drawCalligraphyPanel` (`sim/calligraphyFonts.ts` manifest + DOM font advance probe, UV orientation `mirrorU`/`flipV`) → `calligraphy.faceChunk` + `calligraphy.faceReady`. |
 | `trainMarkProvider.ts` | `trainMarkRequest` → city cab emblems, Chongqing line-numbered cab badge, and Nanjing side mark → `train.markChunk` + `train.markReady`. |
 | `webglAutosave.ts` | Lossless raw-JSON WebGL `localStorage` autosave (`metro-game.autosave.v1`): O(1) `noteCommit`, coalesced idle encoding, synchronous `pagehide`/`visibilitychange`/`beforeunload`/5-minute interval flush, raw root/record slicing preserving own `__proto__` and >53-bit integer tokens, final-sequence target-index validation after removals/insertions (`onSequenceBroken` → `station.resync` without overwriting coherent storage), correlated `stationEpoch` clear-before-write replacement, and demo/explicit-open startup precedence (disabled on desktop overlay & `/benchmark`). |
@@ -185,7 +185,8 @@ producing one stylesheet shared by the player and benchmark route.
   `window.__metroDesktopOverlay = true` + `window.metroUnityAudioBase = '/audio/'`.
 - **Loopback TCP IPC & input forwarding:** JSON lines over `127.0.0.1` ephemeral port
   (`connected`, `ready`, `cmd`, `bridge`, `resize`, `mouse`, `key`, `cursor`, `modalDialog`,
-  `navigate`, `capturePreview`, `previewCaptured`, `log`, `quit`). Offscreen CSS cursor and
+  `navigate`, `capturePreview`, `previewCaptured`, `evalJs`, `evalJsResult`, `captureFrame`,
+  `frameCaptured`, `log`, `quit`). Offscreen CSS cursor and
   `--ui-scale` changes stream as `{ kind: "cursor", cursor, scale }` notifications to
   `StationDesktopUiPresenter`, which hides the OS cursor (`Cursor.visible = false`) for
   `none` and applies quantized `24–64 px` (4 px steps from 32 px base) hardware textures and
@@ -209,7 +210,11 @@ producing one stylesheet shared by the player and benchmark route.
     `Keyboard.onTextInput` (`char`/`insertText`), and exposes
     `SendSyntheticMouse`/`SendSyntheticKey` for automated checks without OS cursor hijacking.
   - `SmokeSuppressed` hides the overlay canvas and pauses input forwarding for 3D-only smokes;
-    `SuppressPhysicalInput` freezes physical polling during automated benchmarks.
+    `SuppressPhysicalInput` freezes physical polling during automated benchmarks;
+    `SuppressOverlayDisplay`, `ViewportSizeOverride`, `ViewportScaleOverride`, and
+    `ForceUploadSharedFrameNow()` let `StationVideoCaptureHost` keep WebView2 alive for
+    artwork/overlay compositing at exact capture dimensions while hiding the on-screen
+    overlay canvas.
 - **Shutdown, unsaved-close prompt & standalone autosave:** `StationGameHost` tracks
   authoritative `HasUnsavedChanges` via monotonic `DocumentStateToken` (restored across
   `StationEditSession` undo/redo frames, reset clean on non-edit loads, cleared only on confirmed

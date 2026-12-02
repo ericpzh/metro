@@ -22,6 +22,12 @@
 import { paintExitHeaderPlate } from '../render/models/pieces/ExitModel.ts'
 import { exitPlateLayout } from '../render/exitHeaderResolution.ts'
 import { guideEnglishFace, guideExitLetterFace, guideFace, guideLabels } from '../render/models/pieces/StreetDecorModel.ts'
+import { drawShenzhenGuideLabels } from '../render/models/pieces/ShenzhenGuidepost.ts'
+import { drawBeijingGuideLabels } from '../render/models/pieces/BeijingGuidepost.ts'
+import { drawChengduGuideLabels } from '../render/models/pieces/ChengduGuidepost.ts'
+import { drawWuhanGuideLabels } from '../render/models/pieces/WuhanGuidepost.ts'
+import { drawNanjingGuideFace } from '../render/models/pieces/NanjingGuidepost.ts'
+import { drawNanjingPortalLabel } from '../render/models/pieces/NanjingExitCanopy.ts'
 import { isReferenceCityStyle, normalizeCityStyle } from '../sim/cityStyles.ts'
 import { paintReferenceCityGuide } from '../render/models/pieces/ReferenceCityWayfinding.ts'
 import { getLanguage, setLanguage, subscribeLanguage, t, type Language } from '../sim/i18n.ts'
@@ -31,7 +37,13 @@ import { stationBridge } from './stationBridge.ts'
 
 /* ------------------------------------------------------------------ shapes */
 
-export type ExitFacePainter = 'exitHeader' | 'guideStationUpper' | 'guideStationRear' | 'guideExitLetter' | 'guideCityFace'
+export type ExitFacePainter =
+  | 'exitHeader'
+  | 'guideStationUpper'
+  | 'guideStationRear'
+  | 'guideExitLetter'
+  | 'guideCityFace'
+  | 'exitPortalLabel'
 
 /** One line fact an exit fascia prints. Only what the per-city headers read. */
 export interface ExitFaceLineFacts {
@@ -239,7 +251,13 @@ function inkOf(context: CanvasRenderingContext2D, width: number, height: number)
 }
 
 function painterOf(value: unknown): ExitFacePainter {
-  return value === 'guideStationUpper' || value === 'guideStationRear' || value === 'guideExitLetter' || value === 'guideCityFace' ? value : 'exitHeader'
+  return value === 'guideStationUpper' ||
+    value === 'guideStationRear' ||
+    value === 'guideExitLetter' ||
+    value === 'guideCityFace' ||
+    value === 'exitPortalLabel'
+    ? value
+    : 'exitHeader'
 }
 
 /**
@@ -290,14 +308,53 @@ export function paintExitFace(
       const lines = Array.isArray(facts.lines) ? facts.lines : []
       paintExitHeaderPlate(context, layout, facts.station || '', facts.exitName || '', facts.stationEn || '',
         { cityStyle: city, lines } as Partial<Pick<StationData, 'cityStyle' | 'lines'>>)
+    } else if (painter === 'exitPortalLabel') {
+      context.save()
+      context.scale(surface.width / 384, surface.height / 960)
+      drawNanjingPortalLabel(context, facts.station || '', facts.stationEn || '', facts.exitName || '')
+      context.restore()
     } else {
       const label = guideExitLabel(facts)
       if (painter === 'guideCityFace') {
-        if (!isReferenceCityStyle(city)) return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'city' }
-        context.save()
-        context.scale(surface.width / 256, surface.height / 1500)
-        paintReferenceCityGuide(context, city, { nameEn: facts.stationEn, lines: facts.lines ?? [] }, facts.station || t('metro_station'), label)
-        context.restore()
+        const lines = Array.isArray(facts.lines) ? facts.lines : []
+        if (isReferenceCityStyle(city)) {
+          context.save()
+          context.scale(surface.width / 256, surface.height / 1500)
+          paintReferenceCityGuide(context, city, { nameEn: facts.stationEn, lines }, facts.station || t('metro_station'), label)
+          context.restore()
+        } else if (city === 'shenzhen') {
+          context.save()
+          context.scale(surface.width / 128, surface.height / 640)
+          drawShenzhenGuideLabels(context, facts.station || '', label, facts.stationEn || '')
+          context.restore()
+        } else if (city === 'beijing') {
+          context.save()
+          context.scale(surface.width / 128, surface.height / 640)
+          drawBeijingGuideLabels(context, facts.station || '', label, facts.stationEn || '', lines)
+          context.restore()
+        } else if (city === 'chengdu') {
+          context.save()
+          context.scale(surface.width / 192, surface.height / 640)
+          drawChengduGuideLabels(context, facts.station || '', label, facts.stationEn?.trim() || t('printed_metro_station'))
+          context.restore()
+        } else if (city === 'wuhan') {
+          context.save()
+          context.scale(surface.width / 192, surface.height / 640)
+          drawWuhanGuideLabels(context, facts.station || '', label, facts.stationEn || '', lines)
+          context.restore()
+        } else if (city === 'nanjing') {
+          context.save()
+          context.scale(surface.width / 384, surface.height / 1800)
+          drawNanjingGuideFace(
+            context,
+            { name: facts.station || '', nameEn: facts.stationEn || '', lines } as unknown as StationData,
+            facts.station || '',
+            label,
+          )
+          context.restore()
+        } else {
+          return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'city' }
+        }
       } else if (painter === 'guideStationUpper') {
         // The source crops the top 256 × 277 window of the tall station canvas and mounts
         // it on the upper plate; scale that same window to the plate's own pixels.

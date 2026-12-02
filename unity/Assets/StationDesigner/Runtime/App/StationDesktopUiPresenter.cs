@@ -121,7 +121,8 @@ namespace Metro.App {
         static bool HasBenchmarkOutputArg(string[] args) {
             if (args == null) return false;
             for (int i = 0; i < args.Length; i++) {
-                if (string.Equals(args[i], "-metroBenchOut", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(args[i], "-metroBenchOut", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(args[i], "-metroVideoPort", StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
         }
@@ -174,6 +175,14 @@ namespace Metro.App {
         readonly ConcurrentQueue<(bool isError, string text)> incomingLogs = new ConcurrentQueue<(bool isError, string text)>();
         readonly ConcurrentQueue<string> outgoingLines = new ConcurrentQueue<string>();
         readonly AutoResetEvent outgoingSignal = new AutoResetEvent(false);
+        readonly ConcurrentDictionary<string, (bool ok, string resultJson, string error)> evalResults =
+            new ConcurrentDictionary<string, (bool, string, string)>(StringComparer.Ordinal);
+        readonly ConcurrentDictionary<string, (bool ok, long seq, int width, int height, string error)> frameCaptureResults =
+            new ConcurrentDictionary<string, (bool, long, int, int, string)>(StringComparer.Ordinal);
+        bool suppressOverlayDisplay;
+        Vector2Int? viewportSizeOverride;
+        double viewportScaleOverride;
+        double lastSentScale;
 
         StationGameHost boundHost;
         Canvas overlayCanvas;
@@ -259,6 +268,34 @@ namespace Metro.App {
         /// the full WebView2 RawImage overlay visible and composited every frame.
         /// </summary>
         public bool SuppressPhysicalInput { get; set; }
+        /// <summary>
+        /// When true (offline video capture), hides the on-screen UI overlay canvas while keeping
+        /// MetroEditorWebView.exe alive so signage/artwork painters and UI surface capture still work.
+        /// </summary>
+        public bool SuppressOverlayDisplay {
+            get => suppressOverlayDisplay;
+            set {
+                if (suppressOverlayDisplay == value) return;
+                suppressOverlayDisplay = value;
+                RefreshCanvasVisibility();
+            }
+        }
+        public Vector2Int? ViewportSizeOverride {
+            get => viewportSizeOverride;
+            set {
+                viewportSizeOverride = value;
+                SyncViewportSize();
+            }
+        }
+        public double ViewportScaleOverride {
+            get => viewportScaleOverride;
+            set {
+                viewportScaleOverride = value;
+                SyncViewportSize();
+            }
+        }
+        public Texture2D SurfaceTexture => surfaceTexture;
+        public long LastUploadedSequence => lastUploadedSequence;
         public int PresentedFrameCount => presentedFrames;
         public int TextureWidth => surfaceTexture != null ? surfaceTexture.width : 0;
         public int TextureHeight => surfaceTexture != null ? surfaceTexture.height : 0;
@@ -676,7 +713,7 @@ namespace Metro.App {
         }
 
         void RefreshCanvasVisibility() {
-            bool canShowOverlay = userEnabled && !smokeSuppressed && boundHost != null;
+            bool canShowOverlay = userEnabled && !smokeSuppressed && !suppressOverlayDisplay && boundHost != null;
             bool showSurface = canShowOverlay && presentedFrames > 0;
             bool showBackdrop = canShowOverlay && !showSurface && IsWorkerRunning &&
                 !launchedInBenchmarkMode && !IsBenchmarkRoute(activeStartupRoute);
@@ -1122,11 +1159,15 @@ namespace Metro.App {
 
         // ------------------------------------------------------------------ shared-memory texture upload
 
-        void UploadLatestSharedFrame() {
+        void UploadLatestSharedFrame() => UploadLatestSharedFrameInternal(force: false);
+
+        public void ForceUploadSharedFrameNow() => UploadLatestSharedFrameInternal(force: true);
+
+        void UploadLatestSharedFrameInternal(bool force) {
             if (shmAccessor == null || surfaceImage == null) return;
-            // Never upload two full-screen BGRA textures in the same Unity frame.
+            // Never upload two full-screen BGRA textures in the same Unity frame unless forced.
             int frameNow = Time.frameCount;
-            if (presentedFrames > 0 && lastUploadFrame == frameNow) return;
+            if (!force && presentedFrames > 0 && lastUploadFrame == frameNow) return;
             int magic = shmAccessor.ReadInt32(0);
             if (magic != ShmMagic) return;
 
@@ -1178,16 +1219,22 @@ namespace Metro.App {
 
         void SyncViewportSize() {
             if (activeClient == null) return;
-            int w = Mathf.Clamp(Screen.width, 64, ShmMaxWidth);
-            int h = Mathf.Clamp(Screen.height, 64, ShmMaxHeight);
-            if (w == lastSentWidth && h == lastSentHeight) return;
+            int rawW = viewportSizeOverride.HasValue ? viewportSizeOverride.Value.x : Screen.width;
+            int rawH = viewportSizeOverride.HasValue ? viewportSizeOverride.Value.y : Screen.height;
+            int w = Mathf.Clamp(rawW, 64, ShmMaxWidth);
+            int h = Mathf.Clamp(rawH, 64, ShmMaxHeight);
+            double scale = viewportScaleOverride > 0.25 ? viewportScaleOverride : 0.0;
+            if (w == lastSentWidth && h == lastSentHeight && Math.Abs(scale - lastSentScale) < 1e-4) return;
             lastSentWidth = w;
             lastSentHeight = h;
-            EnqueueToWorker(new JObject {
+            lastSentScale = scale;
+            var msg = new JObject {
                 ["kind"] = "resize",
                 ["w"] = w,
                 ["h"] = h,
-            }.ToString(Formatting.None));
+            };
+            if (scale > 0.25) msg["scale"] = scale;
+            EnqueueToWorker(msg.ToString(Formatting.None));
         }
 
         public void RequestPreviewCapture(string fullPngPath) {
@@ -1196,6 +1243,56 @@ namespace Metro.App {
                 ["kind"] = "capturePreview",
                 ["path"] = fullPngPath,
             }.ToString(Formatting.None));
+        }
+
+        public void RequestEvalJs(string id, string code) {
+            if (string.IsNullOrEmpty(id)) return;
+            evalResults.TryRemove(id, out _);
+            EnqueueToWorker(new JObject {
+                ["kind"] = "evalJs",
+                ["id"] = id,
+                ["code"] = code ?? "",
+            }.ToString(Formatting.None));
+        }
+
+        public bool TryTakeEvalResult(string id, out bool ok, out string resultJson, out string error) {
+            if (!string.IsNullOrEmpty(id) && evalResults.TryRemove(id, out var entry)) {
+                ok = entry.ok;
+                resultJson = entry.resultJson;
+                error = entry.error;
+                return true;
+            }
+            ok = false;
+            resultJson = "";
+            error = "";
+            return false;
+        }
+
+        public void RequestCaptureFrame(string id, int rafs = 2) {
+            if (string.IsNullOrEmpty(id)) return;
+            frameCaptureResults.TryRemove(id, out _);
+            EnqueueToWorker(new JObject {
+                ["kind"] = "captureFrame",
+                ["id"] = id,
+                ["rafs"] = Mathf.Clamp(rafs, 0, 8),
+            }.ToString(Formatting.None));
+        }
+
+        public bool TryTakeFrameCaptured(string id, out bool ok, out long seq, out int width, out int height, out string error) {
+            if (!string.IsNullOrEmpty(id) && frameCaptureResults.TryRemove(id, out var entry)) {
+                ok = entry.ok;
+                seq = entry.seq;
+                width = entry.width;
+                height = entry.height;
+                error = entry.error;
+                return true;
+            }
+            ok = false;
+            seq = 0;
+            width = 0;
+            height = 0;
+            error = "";
+            return false;
         }
 
         // ------------------------------------------------------------------ InputSystem -> WebView2 forwarding
@@ -2007,6 +2104,28 @@ namespace Metro.App {
                         }
                         break;
                     }
+                    case "evalResult": {
+                        string id = (string)obj["id"] ?? "";
+                        if (!string.IsNullOrEmpty(id)) {
+                            evalResults[id] = (
+                                (bool?)obj["ok"] == true,
+                                (string)obj["result"] ?? "null",
+                                (string)obj["error"] ?? "");
+                        }
+                        break;
+                    }
+                    case "frameCaptured": {
+                        string id = (string)obj["id"] ?? "";
+                        if (!string.IsNullOrEmpty(id)) {
+                            frameCaptureResults[id] = (
+                                (bool?)obj["ok"] == true,
+                                (long?)obj["seq"] ?? 0L,
+                                (int?)obj["width"] ?? 0,
+                                (int?)obj["height"] ?? 0,
+                                (string)obj["error"] ?? "");
+                        }
+                        break;
+                    }
                 }
             } catch {
                 // Ignore malformed telemetry line.
@@ -2017,13 +2136,27 @@ namespace Metro.App {
         public bool IsWebReady => false;
         public bool ClosePromptPending => false;
         public bool SuppressPhysicalInput { get; set; }
+        public bool SuppressOverlayDisplay { get; set; }
+        public Vector2Int? ViewportSizeOverride { get; set; }
+        public double ViewportScaleOverride { get; set; }
+        public Texture2D SurfaceTexture => null;
+        public long LastUploadedSequence => 0;
         public int PresentedFrameCount => 0;
         public int TextureWidth => 0;
         public int TextureHeight => 0;
         public string LastCapturedPreviewPath => "";
         public void RestartWorker() { }
         public void StopWorker(bool clearHost = true) { }
+        public void ForceUploadSharedFrameNow() { }
         public void RequestPreviewCapture(string fullPngPath) { }
+        public void RequestEvalJs(string id, string code) { }
+        public bool TryTakeEvalResult(string id, out bool ok, out string resultJson, out string error) {
+            ok = false; resultJson = ""; error = "unsupported"; return false;
+        }
+        public void RequestCaptureFrame(string id, int rafs = 2) { }
+        public bool TryTakeFrameCaptured(string id, out bool ok, out long seq, out int width, out int height, out string error) {
+            ok = false; seq = 0; width = 0; height = 0; error = "unsupported"; return false;
+        }
         public void SendSyntheticMouse(string ev, double x, double y, string button = "none", int buttons = 0, int modifiers = 0, int clicks = 0, double dx = 0, double dy = 0) { }
         public void SendSyntheticKey(string ev, int vk, string domKey, string domCode, int modifiers = 0) { }
 #endif
