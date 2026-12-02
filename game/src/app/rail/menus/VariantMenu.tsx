@@ -37,8 +37,8 @@ export function VariantMenu({ family, open }: { family: ModuleFamily; open: bool
           key={m.id}
           label={translate(family.tileLabel ? family.tileLabel(m) : m.label)}
           tile={m.id}
-          thumb={family.folder === 'rail' ? undefined : moduleThumbnail(m.id, city)}
-          icon={family.folder === 'rail' ? m.id : undefined}
+          thumb={family.folder === 'structure' ? undefined : moduleThumbnail(m.id, city)}
+          icon={family.folder === 'structure' ? m.id : undefined}
           active={tool === 'module' && moduleType === m.id}
           onClick={() => {
             setModuleType(m.id)

@@ -22,8 +22,37 @@ import { finishBaseId } from '../../sim/finishes.ts'
 import { ZONE_PAINT_LIST } from '../../sim/zones.ts'
 import type { Module, TriangleKind } from '../../sim/types.ts'
 
+/** Non-clickable visual sections that group related folders in the build rail. */
+export type RailSectionKey = 'build' | 'station' | 'interiors' | 'exterior' | 'finishing'
+
+export const RAIL_SECTIONS: ReadonlyArray<{ key: RailSectionKey; title: string }> = [
+  { key: 'build', title: msg('rail_section_build') },
+  { key: 'station', title: msg('rail_section_station') },
+  { key: 'interiors', title: msg('rail_section_interiors') },
+  { key: 'exterior', title: msg('rail_section_exterior') },
+  { key: 'finishing', title: msg('rail_section_finishing') },
+]
+
 /** One build-rail folder per key; `RAIL_FOLDERS` is the order they are stacked in. */
-export type RailFolderKey = 'tools' | 'rail' | 'equipment' | 'decorCeiling' | 'decorWall' | 'decorFloor' | 'decorOutside' | 'surfaces' | 'rooms' | 'zones'
+export type RailFolderKey =
+  | 'tools'
+  | 'structure'
+  | 'rail'
+  | 'access'
+  | 'partitions'
+  | 'concourse'
+  | 'wayfinding'
+  | 'advertising'
+  | 'screens'
+  | 'utilities'
+  | 'security'
+  | 'shops'
+  | 'restroom'
+  | 'office'
+  | 'street'
+  | 'landscape'
+  | 'surfaces'
+  | 'zones'
 
 /** One 信息栏 (RHS) folder per key; `INSPECTOR_FOLDERS` is the inspector's own stack. */
 export type InspectorFolderKey = 'info' | 'view' | 'exits' | 'lines'
@@ -32,28 +61,36 @@ export type InspectorFolderKey = 'info' | 'view' | 'exits' | 'lines'
 export type FolderKey = RailFolderKey | InspectorFolderKey
 
 /**
- * The **build rail's** folders, top to bottom, each with the Shift+number that opens
- * and closes it — **Shift+1** the first folder, then 2 through 9 and 0 down the stack.
- * The ladder is data because two units read it: the shell renders the
- * folders in this order and prints each key on its header, and the app's one keydown
- * listener turns a Shift+number into the folder to fold
- * (`app/windows/AppShell.tsx` → the `metro:folder` event the rail listens for).
- * It lives here rather than in either of them so the order, the key on the header
- * and the key that fires can never drift apart.
+ * The **build rail's** folders, grouped under non-clickable section headers.
+ * Single-concept categories replace the old surface-only decor split so every
+ * model lives in one unambiguous home with zero duplicated families.
  *
- * The four decor categories each own a top-level folder. Shift+0 is the tenth slot.
+ * Shift ladder follows the top two keyboard rows: `1234567890-=QWERTYUIOP[]`.
  */
-export const RAIL_FOLDERS: ReadonlyArray<{ key: RailFolderKey; title: string; shift: string }> = [
-  { key: 'tools', title: msg('tools'), shift: '1' },
-  { key: 'rail', title: msg('structure'), shift: '2' },
-  { key: 'equipment', title: msg('equipment'), shift: '3' },
-  { key: 'decorCeiling', title: msg('ceiling_decor'), shift: '4' },
-  { key: 'decorWall', title: msg('wall_decor'), shift: '5' },
-  { key: 'decorFloor', title: msg('ground_decor'), shift: '6' },
-  { key: 'decorOutside', title: msg('outside_decor'), shift: '7' },
-  { key: 'surfaces', title: msg('materials'), shift: '8' },
-  { key: 'rooms', title: msg('rooms'), shift: '9' },
-  { key: 'zones', title: msg('zones'), shift: '0' },
+export const RAIL_SHIFT_LADDER: readonly string[] = [
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=',
+  'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']',
+]
+
+export const RAIL_FOLDERS: ReadonlyArray<{ key: RailFolderKey; section: RailSectionKey; title: string; shift: string }> = [
+  { key: 'tools', section: 'build', title: msg('tools'), shift: '1' },
+  { key: 'structure', section: 'build', title: msg('structure'), shift: '2' },
+  { key: 'rail', section: 'build', title: msg('track'), shift: '3' },
+  { key: 'access', section: 'build', title: msg('rail_access'), shift: '4' },
+  { key: 'partitions', section: 'build', title: msg('rail_partitions'), shift: '5' },
+  { key: 'concourse', section: 'station', title: msg('rail_concourse'), shift: '6' },
+  { key: 'wayfinding', section: 'station', title: msg('rail_wayfinding'), shift: '7' },
+  { key: 'advertising', section: 'station', title: msg('rail_advertising'), shift: '8' },
+  { key: 'screens', section: 'station', title: msg('rail_screens'), shift: '9' },
+  { key: 'utilities', section: 'station', title: msg('rail_utilities'), shift: '0' },
+  { key: 'security', section: 'station', title: msg('rail_security'), shift: '-' },
+  { key: 'shops', section: 'interiors', title: msg('rail_shops'), shift: '=' },
+  { key: 'restroom', section: 'interiors', title: msg('restroom'), shift: 'Q' },
+  { key: 'office', section: 'interiors', title: msg('office'), shift: 'W' },
+  { key: 'street', section: 'exterior', title: msg('rail_street'), shift: 'E' },
+  { key: 'landscape', section: 'exterior', title: msg('rail_landscape'), shift: 'R' },
+  { key: 'surfaces', section: 'finishing', title: msg('materials'), shift: 'T' },
+  { key: 'zones', section: 'finishing', title: msg('zones'), shift: 'Y' },
 ]
 
 /**
@@ -77,11 +114,33 @@ export const INSPECTOR_FOLDERS: ReadonlyArray<{ key: InspectorFolderKey; title: 
   { key: 'lines', title: msg('line'), alt: '4' },
 ]
 
+const SHIFT_CODE_KEYS: Readonly<Record<string, string>> = {
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+}
+
 /**
- * The build-rail folder a **Shift+number** folds, or null when no folder stands on that
- * letter. Case-blind, because the caller hands over `KeyboardEvent.key.toLowerCase()`.
+ * Normalise a KeyboardEvent into the unshifted key token used by the build-rail
+ * Shift ladder (`1234567890-=qwertyuiop[]`). Reading `code` ensures `Shift+-`,
+ * `Shift+=`, `Shift+[`, `Shift+]`, digits, and letters resolve reliably even
+ * though Shift alters `event.key` (e.g. `_`, `+`, `{`, `}`).
+ */
+export function shiftKeyFromEvent(e: { code?: string; key: string }): string {
+  const code = e.code ?? ''
+  if (code.startsWith('Digit')) return code.slice(5)
+  if (code.startsWith('Key')) return code.slice(3).toLowerCase()
+  if (Object.hasOwn(SHIFT_CODE_KEYS, code)) return SHIFT_CODE_KEYS[code]!
+  return e.key.toLowerCase()
+}
+
+/**
+ * The build-rail folder a **Shift+<key>** folds, or null when no folder stands on that
+ * key. Case-blind, because callers may pass either raw letters or `shiftKeyFromEvent`.
  */
 export function folderForShiftKey(letter: string): RailFolderKey | null {
+  if (!letter) return null
   const hit = RAIL_FOLDERS.find((f) => f.shift.toLowerCase() === letter.toLowerCase())
   return hit ? hit.key : null
 }

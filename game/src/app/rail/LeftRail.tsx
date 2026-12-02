@@ -2,59 +2,65 @@ import { translate, t } from '../../sim/i18n.ts'
 import { useLanguage } from '../i18n.ts'
 // The build rail (left column) shell.
 //
-// A blueprint-styled stack of folders. Each folder body lives in its own file
-// under folders/; the variant sub-menus under menus/; the equipment action row
-// under actions/; shared chrome under shared/. This shell owns only what the
-// folders share: which folders are open, the single nested variant sub-menu slot
-// (at most one of 楼梯 / 出入口 / 座椅 / 广告牌 / 搪瓷板 expanded), and the ladder that
-// opens and closes them from the keyboard — **Shift+1** the first folder, then
-// 2 through 7 down the stack (`RAIL_FOLDERS`). The order the folders are
-// stacked in *is* the ladder, so both come from that one list. The 信息栏 is the other
-// column and carries its own table with its own modifier — **Alt+1 … Alt+4** over
-// 信息 / 视图 / 出入口 / 线路 (`INSPECTOR_FOLDERS`), which is where 视图 went: it is a set
-// of look controls, so it lives beside the read-outs.
+// A blueprint-styled stack of single-concept folders grouped under non-clickable
+// section headers (`RAIL_SECTIONS` / `RAIL_FOLDERS` in `rail/helpers.ts`).
 // Folder chrome is shared with the Unity browser shell.
 
 import { useEffect, useRef, useState } from 'react'
-import { FACILITY_OPTIONS, decorCategoryForId, folderTiles, isDecorType, isFacilityBrush, useStore } from '../store.ts'
-import type { DecorCategory } from '../store.ts'
-import type { Tool } from '../store.ts'
+import { FACILITY_OPTIONS, folderForModule, folderTiles, isFacilityBrush, useStore } from '../store.ts'
+import type { ModuleFolder, Tool } from '../store.ts'
 import { FINISH_LIST } from '../../sim/finishes.ts'
-import { RAIL_FOLDERS, REVEAL_SETTLE_MS, armedRailTile, findSelectedTrack, revealScrollDelta, subMenuForModule, toolsFolderTiles, zoneFolderTiles } from './helpers.ts'
+import { RAIL_FOLDERS, RAIL_SECTIONS, REVEAL_SETTLE_MS, armedRailTile, findSelectedTrack, revealScrollDelta, subMenuForModule, toolsFolderTiles, zoneFolderTiles } from './helpers.ts'
 import type { FolderKey, RailFolderKey, SubMenuKey } from './helpers.ts'
 import { Folder } from './shared/Folder.tsx'
 export { Folder } from './shared/Folder.tsx'
+import { TileGrid } from './shared/TileGrid.tsx'
+import { TileHoverCard, type TileHoverAnchor } from './shared/TileHoverCard.tsx'
+import { placementInfoForTile } from './placementInfo.ts'
 import { ToolsFolder } from './folders/ToolsFolder.tsx'
+import { StructureFolder } from './folders/StructureFolder.tsx'
 import { RailFolder } from './folders/RailFolder.tsx'
-import { EquipmentFolder } from './folders/EquipmentFolder.tsx'
-import { DecorFolder } from './folders/DecorFolder.tsx'
-import { RoomFolder } from './folders/RoomFolder.tsx'
+import { ConcourseFolder } from './folders/ConcourseFolder.tsx'
 import { ZoneFolder } from './folders/ZoneFolder.tsx'
 import { PaintFolder } from './folders/PaintFolder.tsx'
 
 const FOLDER_FOR_TOOL: Record<Tool, RailFolderKey> = {
   select: 'tools',
   pick: 'tools',
-  block: 'rail',
-  wall: 'rail',
+  block: 'structure',
+  wall: 'structure',
   delete: 'tools',
   move: 'tools',
-  module: 'equipment',
+  module: 'concourse',
   paint: 'surfaces',
   zone: 'zones',
   rail: 'rail',
   tunnel: 'rail',
 }
 
-const DECOR_FOLDER: Record<DecorCategory, RailFolderKey> = {
-  ceiling: 'decorCeiling',
-  wall: 'decorWall',
-  floor: 'decorFloor',
-  outside: 'decorOutside',
-}
-
 /** The rail's own folder keys, so a 信息栏 folder's Alt+number is not folded here. */
 const RAIL_FOLDER_KEYS: ReadonlySet<string> = new Set(RAIL_FOLDERS.map((f) => f.key))
+
+const INITIAL_OPEN: Record<RailFolderKey, boolean> = {
+  tools: true,
+  structure: true,
+  rail: false,
+  access: false,
+  partitions: false,
+  concourse: false,
+  wayfinding: false,
+  advertising: false,
+  screens: false,
+  utilities: false,
+  security: false,
+  shops: false,
+  restroom: false,
+  office: false,
+  street: false,
+  landscape: false,
+  surfaces: false,
+  zones: false,
+}
 
 export function LeftRail(): React.ReactElement {
   useLanguage()
@@ -63,56 +69,51 @@ export function LeftRail(): React.ReactElement {
   const zoneBrush = useStore((s) => s.zoneBrush)
   const selected = useStore((s) => s.selected)
   const stationModules = useStore((s) => s.station.modules)
-  /** The rail itself: the scroll container every tile lives in (`styles.css` `.rail`). */
   const railRef = useRef<HTMLDivElement>(null)
 
-  const [open, setOpen] = useState<Record<RailFolderKey, boolean>>({
-    tools: true,
-    equipment: false,
-    rail: true,
-    rooms: false,
-    decorCeiling: false,
-    decorWall: false,
-    decorFloor: false,
-    decorOutside: false,
-    surfaces: false,
-    zones: false,
-  })
-  // The nested variant sub-menus (楼梯 / 出入口 / 座椅 / 广告牌) share one piece
-  // of state, so at most one is expanded at a time: opening one collapses the
-  // rest, and picking any module the sub-menu does not own collapses them all.
+  const [open, setOpen] = useState<Record<RailFolderKey, boolean>>(INITIAL_OPEN)
   const [subMenu, setSubMenu] = useState<SubMenuKey | null>(() => subMenuForModule(moduleType))
+  const [hoverAnchor, setHoverAnchor] = useState<TileHoverAnchor | null>(null)
+
+  const showHoverFor = (target: EventTarget | null): void => {
+    const rail = railRef.current
+    const el = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-tile]') : null
+    const tileId = el?.dataset.tile
+    if (!rail || !el || !tileId) {
+      setHoverAnchor((cur) => (cur ? null : cur))
+      return
+    }
+    const info = placementInfoForTile(tileId)
+    if (!info) {
+      setHoverAnchor((cur) => (cur ? null : cur))
+      return
+    }
+    const railRect = rail.getBoundingClientRect()
+    const tileRect = el.getBoundingClientRect()
+    const left = Math.round(railRect.right + 10)
+    const rawTop = tileRect.top + tileRect.height / 2
+    const top = Math.round(Math.min(Math.max(rawTop, 56), Math.max(56, window.innerHeight - 64)))
+    setHoverAnchor((cur) => (cur && cur.tileId === tileId && cur.left === left && cur.top === top ? cur : { tileId, info, left, top }))
+  }
+
+  const clearHover = (): void => setHoverAnchor((cur) => (cur ? null : cur))
 
   // Fold the folder that owns the active tool open, so the menu tracks the mode.
-  // A facility brush rides the zone tool but lives in its own 房间 folder, so it
-  // opens that folder instead of 分区.
   useEffect(() => {
     const key: RailFolderKey =
       tool === 'zone' && isFacilityBrush(zoneBrush)
-        ? 'rooms'
-        : tool === 'module' && (moduleType.startsWith('roof') || moduleType.startsWith('pillar'))
-          ? 'rail'
-          : tool === 'module' && moduleType === 'bridge'
-          ? 'rail'
-          : tool === 'module' && isDecorType(moduleType)
-          ? DECOR_FOLDER[decorCategoryForId(moduleType) ?? 'floor']
+        ? 'concourse'
+        : tool === 'module'
+          ? (folderForModule(moduleType) ?? 'concourse')
           : FOLDER_FOR_TOOL[tool]
     setOpen((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
   }, [tool, zoneBrush, moduleType])
 
-  // Keep the sub-menu that owns the active piece open, and collapse the rest —
-  // picking any tile (a variant, a plain module, or a different family) leaves
-  // at most one variant list expanded.
+  // Keep the sub-menu that owns the active piece open, and collapse the rest.
   useEffect(() => {
     setSubMenu(subMenuForModule(moduleType))
   }, [moduleType])
 
-  // The Shift+number ladder is the app's to read and this component's to fold:
-  // the one global keydown listener (`app/windows/AppShell.tsx`) does not know
-  // which folders are open, so it dispatches `metro:folder` with the FolderKey
-  // and the fold happens here — the same split as `metro:preset` / `metro:frame`
-  // between the app and the camera. The event carries the 信息栏's own keys too
-  // (its Alt ladder), so a key this table does not name is dropped rather than folded.
   useEffect(() => {
     const reveal = (e: Event): void => {
       const { open, close } = (e as CustomEvent<{ open: string[]; close: string[] }>).detail
@@ -135,30 +136,14 @@ export function LeftRail(): React.ReactElement {
   }, [])
 
   const toggle = (k: RailFolderKey): void => setOpen((o) => ({ ...o, [k]: !o[k] }))
-  // Opening one variant list collapses any other; clicking the open one closes it.
   const toggleSubMenu = (k: SubMenuKey): void => setSubMenu((cur) => (cur === k ? null : k))
 
-  // Selecting a rail makes it the 结构 folder's subject, so reveal the folder —
-  // the same way picking a tool opens the folder that owns it.
+  // Selecting a rail makes it the 轨道 folder's subject, so reveal that folder.
   const trackId = findSelectedTrack(selected, stationModules)?.id
   useEffect(() => {
     if (trackId) setOpen((prev) => (prev.rail ? prev : { ...prev, rail: true }))
   }, [trackId])
 
-  /**
-   * Bring the tile of whatever is armed into view.
-   *
-   * A 吸取 hands the rail a piece the player may never have opened the folder for —
-   * so the menu has to show them *where* it went, and a tile scrolled out of the
-   * rail does not. The tile is the armed thing's own (`armedRailTile`, the rail's one
-   * answer for pieces, cut pieces, rails, rooms and finishes); the folder and the
-   * variant list that hold it are opened by the two effects above; and this only ever
-   * moves the rail's own scroll, because a tile already on screen needs no movement at
-   * all (`revealScrollDelta` answers 0).
-   *
-   * A fold is a ~280 ms height transition, so the first pass lands the tile near
-   * where the fold ends and the second, once it has settled, lands on it.
-   */
   const armedTile = useStore(armedRailTile)
   const revealTile = armedTile
   useEffect(() => {
@@ -172,69 +157,77 @@ export function LeftRail(): React.ReactElement {
     }
     const timers = [window.setTimeout(reveal, 0), window.setTimeout(reveal, REVEAL_SETTLE_MS)]
     return () => {
-      for (const t of timers) window.clearTimeout(t)
+      for (const timer of timers) window.clearTimeout(timer)
     }
   }, [revealTile])
 
-  // Header counts cover the main tiles. The 结构 folder's variant lists and inline
-  // controls fold out beneath those tiles and do not change the count.
+  const moduleFolder = (key: ModuleFolder): { count: number; body: React.ReactNode } => ({
+    count: folderTiles(key).length,
+    body: <TileGrid folder={key} subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
+  })
+
   const folders: Record<RailFolderKey, { count: number; body: React.ReactNode }> = {
     tools: { count: toolsFolderTiles(), body: <ToolsFolder /> },
-    rail: { count: 10, body: <RailFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} /> },
-    equipment: {
-      // The count is the grid's own arithmetic — the plain tiles plus one parent tile
-      // per family, read from the very list `TileGrid` renders — so the header can
-      // never disagree with what the folder shows.
-      count: folderTiles('equipment').length,
-      body: <EquipmentFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
+    structure: { count: 7 + folderTiles('structure').length, body: <StructureFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} /> },
+    rail: { count: 3 + folderTiles('rail').length, body: <RailFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} /> },
+    access: moduleFolder('access'),
+    partitions: moduleFolder('partitions'),
+    concourse: {
+      count: FACILITY_OPTIONS.filter((f) => f.id === 'ticket' || f.id === 'info').length + folderTiles('concourse').length,
+      body: <ConcourseFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
     },
-    decorCeiling: {
-      count: folderTiles('decor', 'ceiling').length,
-      body: <DecorFolder category="ceiling" subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
-    },
-    decorWall: {
-      count: folderTiles('decor', 'wall').length,
-      body: <DecorFolder category="wall" subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
-    },
-    decorFloor: {
-      count: folderTiles('decor', 'floor').length,
-      body: <DecorFolder category="floor" subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
-    },
-    decorOutside: {
-      count: folderTiles('decor', 'outside').length,
-      body: <DecorFolder category="outside" subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
-    },
+    wayfinding: moduleFolder('wayfinding'),
+    advertising: moduleFolder('advertising'),
+    screens: moduleFolder('screens'),
+    utilities: moduleFolder('utilities'),
+    security: moduleFolder('security'),
+    shops: moduleFolder('shops'),
+    restroom: moduleFolder('restroom'),
+    office: moduleFolder('office'),
+    street: moduleFolder('street'),
+    landscape: moduleFolder('landscape'),
     surfaces: {
       count: FINISH_LIST.length + 2,
       body: <PaintFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} />,
     },
-    rooms: { count: FACILITY_OPTIONS.filter((f) => f.id === 'ticket' || f.id === 'info').length, body: <RoomFolder /> },
     zones: { count: zoneFolderTiles(), body: <ZoneFolder /> },
   }
 
   return (
-    <div className="rail" ref={railRef}>
+    <div
+      className="rail"
+      ref={railRef}
+      onMouseOver={(e) => showHoverFor(e.target)}
+      onMouseLeave={clearHover}
+      onFocus={(e) => showHoverFor(e.target)}
+      onBlur={clearHover}
+      onScroll={clearHover}
+      onPointerDown={clearHover}
+    >
       <div className="railStamp">
         <span className="railStampTitle">{t('build_palette')}</span>
         <span className="railStampSub">{t('build_caption')}</span>
       </div>
 
-      {/* Stacked in ladder order, so the Shift+number that folds a folder and the
-          row it sits in are the same list read two ways (`RAIL_FOLDERS`). */}
-      {RAIL_FOLDERS.map(({ key, title, shift }) => (
-        <Folder
-          key={key}
-          tutorialId={key}
-          title={translate(title)}
-          count={folders[key].count}
-          shortcut={`Shift+${shift}`}
-          open={open[key]}
-          onToggle={() => toggle(key)}
-        >
-          {translate(folders[key].body)}
-        </Folder>
+      {RAIL_SECTIONS.map((section) => (
+        <div className="railSection" key={section.key} data-rail-section={section.key}>
+          <div className="railSectionHead">{translate(section.title)}</div>
+          {RAIL_FOLDERS.filter((f) => f.section === section.key).map(({ key, title, shift }) => (
+            <Folder
+              key={key}
+              tutorialId={key}
+              title={translate(title)}
+              count={folders[key].count}
+              shortcut={shift ? `Shift+${shift}` : undefined}
+              open={open[key]}
+              onToggle={() => toggle(key)}
+            >
+              {translate(folders[key].body)}
+            </Folder>
+          ))}
+        </div>
       ))}
-
+      <TileHoverCard anchor={hoverAnchor} />
     </div>
   )
 }

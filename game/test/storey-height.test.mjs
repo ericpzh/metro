@@ -126,7 +126,7 @@ test('ceiling has its own tile and Shift+Tab controls block wall generation',()=
  const keys=readFileSync(new URL('../src/app/windows/AppShell.tsx',import.meta.url),'utf8')
  assert.match(keys,/if \(e\.shiftKey\) st\.setAutoWalls/)
  assert.doesNotMatch(keys,/st\.setSuspendedCeiling\(!st\.suspendedCeiling\)/)
- const ui=readFileSync(new URL('../src/app/rail/folders/RailFolder.tsx',import.meta.url),'utf8')
+ const ui=readFileSync(new URL('../src/app/rail/folders/StructureFolder.tsx',import.meta.url),'utf8')
  assert.match(ui,/shortcut="Shift\+Tab"/)
  assert.match(ui,/anchor: '__ceiling'/)
  assert.match(ui,/label=\{t\('suspended_ceiling'\)\} icon="ceiling"/)

@@ -16,7 +16,7 @@ test('vent is its own decor tile, movable, sweepable, and preserved in saves', (
   const vent = createModule('vent', 0, 0, 0, 'vent', 1)
   assert.equal(vent.type, 'vent')
   assert.equal(isDecorType('vent'), true)
-  assert.ok(folderTiles('decor').some((t) => t.kind !== 'family' && t.option.id === 'vent'))
+  assert.ok(folderTiles('utilities').some((t) => t.kind !== 'family' && t.option.id === 'vent'))
   assert.equal(isMovableModule(vent), true)
   assert.equal(sameSweepFamily(vent, { ...vent, id: 'next', rot: 0 }), true)
   assert.equal(sameSweepFamily(vent, createModule('light-circular', 0, 0, 0, 'light')), false)

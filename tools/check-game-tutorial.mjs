@@ -224,7 +224,7 @@ try {
         }
       }
       if (index === 12) {
-        for (const id of ['equipment', 'decorCeiling']) {
+        for (const id of ['access', 'concourse']) {
           await checkFolder(id)
           await click(`[data-tutorial-folder="${id}"] > .folderHead`)
           await sleep(350)

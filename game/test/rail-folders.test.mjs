@@ -18,40 +18,53 @@ import fs from 'node:fs'
 import { msg } from '../src/sim/i18n.ts'
 import { folderTiles, familyFor, familyOptions } from '../src/app/store/catalog.ts'
 
-test('隔音屏 closes ground decor with three variants and a sound-barrier parent preview', () => {
-  const tile = folderTiles('decor', 'floor').at(-1)
+test('隔音屏 lives in the rail folder with three variants and a sound-barrier parent preview', () => {
+  const tile = folderTiles('rail').find((t) => t.anchor === '__noise-barrier')
+  assert.ok(tile)
   assert.equal(tile.anchor, '__noise-barrier')
   assert.equal(tile.family.label, '隔音屏')
   const options = familyOptions(familyFor('noise-barrier'))
   assert.deepEqual(options.map(option => option.id), ['noise-barrier', 'noise-barrier-half', 'noise-barrier-railing'])
   assert.equal(options[0].id, 'noise-barrier', 'the parent tile uses the full sound barrier thumbnail')
 })
-import { INSPECTOR_FOLDERS, RAIL_FOLDERS, folderForAltKey, folderForShiftKey, lineTileLabel } from '../src/app/rail/helpers.ts'
+import { INSPECTOR_FOLDERS, RAIL_FOLDERS, RAIL_SECTIONS, RAIL_SHIFT_LADDER, folderForAltKey, folderForShiftKey, lineTileLabel, shiftKeyFromEvent } from '../src/app/rail/helpers.ts'
 
-test('the rail is Shift+1 through Shift+0, one number a row down the stack', () => {
+test('the rail groups single-concept folders under non-clickable section headers', () => {
+  assert.deepEqual(
+    RAIL_SECTIONS.map((s) => s.key),
+    ['build', 'station', 'interiors', 'exterior', 'finishing'],
+  )
+  assert.deepEqual(
+    RAIL_FOLDERS.map((f) => f.key),
+    [
+      'tools', 'structure', 'rail', 'access', 'partitions',
+      'concourse', 'wayfinding', 'advertising', 'screens', 'utilities', 'security',
+      'shops', 'restroom', 'office',
+      'street', 'landscape',
+      'surfaces', 'zones',
+    ],
+  )
   assert.deepEqual(
     RAIL_FOLDERS.map((f) => f.shift),
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+    RAIL_SHIFT_LADDER.slice(0, RAIL_FOLDERS.length),
+    'every rail folder follows the 1234567890-=QWERTYUIOP[] ladder in stack order',
   )
-  assert.deepEqual(RAIL_FOLDERS[0], { key: 'tools', title: '工具', shift: '1' }, 'Shift+1 is the 工具 folder, the one already open')
-  assert.deepEqual(RAIL_FOLDERS[1], { key: 'rail', title: '结构', shift: '2' })
+  assert.deepEqual(RAIL_FOLDERS[0], { key: 'tools', section: 'build', title: '工具', shift: '1' })
+  assert.deepEqual(RAIL_FOLDERS[1], { key: 'structure', section: 'build', title: '结构', shift: '2' })
+  assert.deepEqual(RAIL_FOLDERS[2], { key: 'rail', section: 'build', title: '轨道', shift: '3' })
   assert.equal(RAIL_FOLDERS.at(-1).key, 'zones', '分区 ends the column')
+  for (const folder of RAIL_FOLDERS) {
+    assert.ok(RAIL_SECTIONS.some((s) => s.key === folder.section), `${folder.key} belongs to a declared rail section`)
+  }
 })
 
-test('the four decor groups are top-level folders with their own shortcuts', () => {
-  const keys = RAIL_FOLDERS.map((f) => f.key)
-  assert.deepEqual(keys, ['tools', 'rail', 'equipment', 'decorCeiling', 'decorWall', 'decorFloor', 'decorOutside', 'surfaces', 'rooms', 'zones'])
-  assert.deepEqual(RAIL_FOLDERS.slice(3, 7).map((f) => f.title), ['天花板装饰', '墙面装饰', '地面装饰', '站外装饰'])
-})
-
-test('the folder tabs continue one diagonal through the last two rail rows', () => {
+test('every section fits within the blueprint diagonal folder-tab positions', () => {
   const css = read('../src/styles.css')
   const positions = [...css.matchAll(/\.folder:nth-of-type\((\d+)\)\s*\{\s*--tab-x:\s*(\d+)px;/g)]
     .map((match) => [Number(match[1]), Number(match[2])])
   assert.deepEqual(positions, Array.from({ length: 10 }, (_, i) => [i + 1, 8 + i * 10]))
-  // 房间 and 分区 are the last two rows and must keep stepping right along the same
-  // diagonal after the decor folders were inserted above them.
-  assert.deepEqual(positions.slice(-2), [[9, 88], [10, 98]])
+  const maxPerSection = Math.max(...RAIL_SECTIONS.map((s) => RAIL_FOLDERS.filter((f) => f.section === s.key).length))
+  assert.ok(maxPerSection <= positions.length, 'each section fits inside the defined folder tab diagonal')
 })
 
 test('the 信息栏 is Alt+1 through Alt+4 over its own four folders, in stack order', () => {
@@ -72,32 +85,40 @@ test('the 信息栏 is Alt+1 through Alt+4 over its own four folders, in stack o
 test('a folder stands on one key and a key on one folder, within its own column', () => {
   // A rail folder and an inspector folder may share a **number**: they carry different
   // modifiers (Shift vs Alt), which is the whole point of the split.
-  const railShifts = RAIL_FOLDERS.map((f) => f.shift)
+  const railShifts = RAIL_FOLDERS.map((f) => f.shift).filter(Boolean)
   const inspectorAlts = INSPECTOR_FOLDERS.map((f) => f.alt)
   assert.equal(new Set(railShifts).size, railShifts.length, 'two rail folders on one Shift+number would fight over it')
   assert.equal(new Set(inspectorAlts).size, inspectorAlts.length, 'and two inspector folders on one Alt+number')
   assert.ok(railShifts.some((s) => inspectorAlts.includes(s)), 'the two columns share numbers 1 through 4')
-  // Within a column a **folder** stands on one key, and nothing is listed twice: a key
-  // held by two rows would fold two headers in that column at once.
   for (const rows of [RAIL_FOLDERS, INSPECTOR_FOLDERS]) {
     const keys = rows.map((f) => f.key)
     assert.equal(new Set(keys).size, keys.length, 'a folder listed twice would fold two headers at once')
   }
-  // 视图 is the folder that moved between the columns, and it is in **one** table: a row
-  // left behind on the rail's would fold a header in the other column with Alt+W.
   assert.equal(RAIL_FOLDERS.some((f) => f.key === 'view'), false, '视图 is no longer a rail folder')
 })
 
-test('a modified number resolves to its own column and nothing else does', () => {
-  // AppShell resolves DigitN from KeyboardEvent.code because Shift+DigitN changes key.
-  assert.equal(folderForShiftKey('1'), 'tools')
-  assert.equal(folderForShiftKey('4'), 'decorCeiling')
-  assert.equal(folderForShiftKey('5'), 'decorWall')
-  assert.equal(folderForShiftKey('6'), 'decorFloor')
-  assert.equal(folderForShiftKey('7'), 'decorOutside')
-  assert.equal(folderForShiftKey('8'), 'surfaces')
-  assert.equal(folderForShiftKey('9'), 'rooms')
-  assert.equal(folderForShiftKey('0'), 'zones')
+test('a modified key resolves to its own column and nothing else does', () => {
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit1', key: '!' })), 'tools')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit2', key: '@' })), 'structure')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit3', key: '#' })), 'rail')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit4', key: '$' })), 'access')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit5', key: '%' })), 'partitions')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit6', key: '^' })), 'concourse')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit7', key: '&' })), 'wayfinding')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit8', key: '*' })), 'advertising')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit9', key: '(' })), 'screens')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Digit0', key: ')' })), 'utilities')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Minus', key: '_' })), 'security')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'Equal', key: '+' })), 'shops')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'KeyQ', key: 'Q' })), 'restroom')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'KeyW', key: 'W' })), 'office')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'KeyE', key: 'E' })), 'street')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'KeyR', key: 'R' })), 'landscape')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'KeyT', key: 'T' })), 'surfaces')
+  assert.equal(folderForShiftKey(shiftKeyFromEvent({ code: 'KeyY', key: 'Y' })), 'zones')
+  assert.equal(shiftKeyFromEvent({ code: 'BracketLeft', key: '{' }), '[')
+  assert.equal(shiftKeyFromEvent({ code: 'BracketRight', key: '}' }), ']')
+  assert.equal(folderForShiftKey('u'), null, 'unused tail keys in the ladder return null')
 
   assert.equal(folderForAltKey('1'), 'info', 'Alt+1 is the 信息栏’s first row')
   assert.equal(folderForAltKey('2'), 'view')

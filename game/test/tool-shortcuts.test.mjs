@@ -49,7 +49,7 @@ test('facility R cycles the service front and the room rail exposes its rotation
     assert.equal(state().facilityRot, expected, 'service front turns one quarter each press')
   }
   const shell = fs.readFileSync(new URL('../src/app/windows/AppShell.tsx', import.meta.url), 'utf8')
-  const folder = fs.readFileSync(new URL('../src/app/rail/folders/RoomFolder.tsx', import.meta.url), 'utf8')
+  const folder = fs.readFileSync(new URL('../src/app/rail/folders/ConcourseFolder.tsx', import.meta.url), 'utf8')
   assert.match(shell, /st\.tool === 'zone' && \(st\.zoneBrush === 'ticket' \|\| st\.zoneBrush === 'info'\)\) st\.rotateFacility\(\)/)
   assert.match(folder, /<RotateTile[^>]*label=\{msg\('rotate'\)\} onClick=\{\(\) => st\(\)\.rotateFacility\(\)\} \/>/)
 })

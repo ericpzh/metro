@@ -4,7 +4,7 @@ import { createModule, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { equipmentReason, moduleEnvelope, moduleFootprint } from '../src/sim/placement.ts'
 import { serialize, parse } from '../src/persistence/save.ts'
-import { MODULE_FAMILIES, familyOptions, folderTiles, decorCategoryForId } from '../src/app/store/catalog.ts'
+import { MODULE_FAMILIES, familyOptions, folderTiles, folderForModule } from '../src/app/store/catalog.ts'
 
 for (const variant of ['pickleball', 'badminton']) test(`${variant} is one supported, rotatable ground decoration with persistent net variant`, () => {
   for (const rot of [0, 1, 2, 3]) {
@@ -12,7 +12,7 @@ for (const variant of ['pickleball', 'badminton']) test(`${variant} is one suppo
     const court = createModule(id, 4, 8, -4, id, rot)
     assert.equal(court.type, 'court')
     assert.equal(court.cfg.variant, variant)
-    assert.equal(decorCategoryForId(id), 'outside')
+    assert.equal(folderForModule(id), 'landscape')
     const footprint = moduleFootprint(court)
     assert.equal(footprint.length, 98)
     const cells = footprint.map(([x, y]) => ({ x, y, z: -4, fill: 'solid' }))
@@ -54,7 +54,7 @@ test('ballfields group outside while courts and dividers accept supported surfac
     const module = createModule(id, 0, 0, z, id, rot)
     const footprint = moduleFootprint(module)
     const cells = footprint.map(([x, y]) => ({ x, y, z, fill: 'solid' }))
-    assert.equal(decorCategoryForId(id), 'outside')
+    assert.equal(folderForModule(id), 'landscape')
     assert.equal(equipmentReason(cells, [], module), '', `${id} at ${z}/${rot}`)
     const pavers = footprint.map(([x, y], i) => ({ id: `paver-${i}`, type: 'sidewalk', x, y, z, rot: 0, cfg: {} }))
     assert.equal(equipmentReason(cells, pavers, module), '', 'raised paving is supported too')
@@ -80,8 +80,8 @@ test('portable divider has a fabric panel and stable feet within its 2 × 1 m ba
 test('one outside ballfield tile owns both courts and the portable divider', () => {
   const family = MODULE_FAMILIES.find(f => f.key === 'court')
   assert.deepEqual(familyOptions(family).map(o => o.id), ['court-pickleball', 'court-badminton', 'court-divider'])
-  assert.equal(folderTiles('decor', 'outside').filter(t => t.anchor === '__court').length, 1)
-  assert.equal(folderTiles('decor', 'floor').filter(t => t.anchor === '__court').length, 0)
+  assert.equal(folderTiles('landscape').filter(t => t.anchor === '__court').length, 1)
+  assert.equal(folderTiles('street').filter(t => t.anchor === '__court').length, 0)
 })
 
 test('a portable divider may stand on court paint but cannot pass through its net', () => {

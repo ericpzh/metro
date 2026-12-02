@@ -273,8 +273,9 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `preview-lod.test.mjs` [P] | Single-model previews matching placed High/Low/Hide UI |
 | `preview-material-cache.test.mjs` [P] | Preview shader reuse, refusal tints, clipping, disposal |
 | `preview-pipeline.test.mjs` [P] | Single-model preview parity vs merged docs, cancel |
-| `rail-families.test.mjs` | Rail category membership, order, families, room icons |
-| `rail-folders.test.mjs` | Folder titles, Shift+1..0 shortcuts, diagonal tabs |
+| `rail-families.test.mjs` | Single-concept rail folders, store-grouped shops, families, room icons |
+| `rail-folders.test.mjs` | Rail sections, 18 folders, `Shift+1..0,-=,Q..Y` ladder, `shiftKeyFromEvent`, tabs |
+| `rail-placement-hover.test.mjs` | Variant/plain-tile hover surface badges (`ground`/`wall`/`ceiling`) & snap copy |
 | `ramp-targeting.test.mjs` [P] | Occlusion blocking coarse PSD/ramp envelopes behind wall |
 | `refused-ghost.test.mjs` | Red refused-box pool growth past 4,096 and disposal |
 | `roof-preview.test.mjs` [P] | Instanced roof previews (10k tiles/16 m) & block ghost |

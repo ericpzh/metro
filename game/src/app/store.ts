@@ -19,13 +19,13 @@ export type {
   ModuleFamily,
   ModuleFamilyKey,
   ModuleFolder,
-  DecorCategory,
   FolderTile,
   CutMode,
   CutModeSpec,
 } from './store/catalog.ts'
 export {
   MODULE_OPTIONS,
+  MODULE_FOLDERS,
   // The variant families: one table every part of that UI reads (the grid, its
   // sub-menus, the rail's open slot and the action row's anchor) — and the grid's own
   // tile order, which says where in the palette each family's parent tile sits.
@@ -36,10 +36,9 @@ export {
   familyAnchor,
   familyFor,
   familyOptions,
+  folderForModule,
   folderTiles,
   folderOptions,
-  decorCategoryHasId,
-  decorCategoryForId,
   hasModuleActions,
   isFamilyOption,
   // The 方块 tool's cut pieces: the same kind of list for the three shapes a click

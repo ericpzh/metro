@@ -93,8 +93,8 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     (`supportsLinePlacement` in `app/store/catalog.ts`, spacing `0–6` blocks in
     `sim/lineSpacing.ts`, pitch arithmetic in `app/tools/geometry/linePlacement.ts`).
   - `store`, `toilet`, and `office` are room-purpose zone paints (`Cell.room`) applied
-    via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Rooms folder
-    and stand on the pointed block's floor (`facilityStandZ`).
+    via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Concourse
+    folder (`ConcourseFolder.tsx`) and stand on the pointed block's floor (`facilityStandZ`).
 - **Immutable commits & undo:** Every document edit passes through
   `StationSlice.commit`, keeping up to `UNDO_MAX_FRAMES = 40` immutable snapshots
   sharing untouched records, clearing contact finishes (`clearContactFinishes`),
@@ -149,8 +149,13 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   ownership to Unity (`metro-unity-web`).
 - **Shortcuts & dialogs (`AppShell.tsx`, `rail/helpers.ts`, `topbar/`):**
   - `B` (delete), `P` (pick), and `M` (move) toggle back to `previousTool`.
-  - Build-rail folders use `Shift+1..0` (`RAIL_FOLDERS`); inspector folders use
-    `Alt+1..4` (`INSPECTOR_FOLDERS`).
+  - Build-rail folders are grouped into 5 non-clickable sections (`RAIL_SECTIONS`:
+    Build, Station, Interiors, Exterior, Finishing) covering 18 single-concept folders
+    bound to `Shift+1..0,-=,Q..Y` (`RAIL_FOLDERS` / `RAIL_SHIFT_LADDER` via
+    `shiftKeyFromEvent` in `app/rail/helpers.ts`, with store-grouped `Shops` families,
+    standard/giant `Advertising` billboards, collapsed `.inlineRow` expansion stacks,
+    and portal `TileHoverCard` ground/wall/ceiling + snap hints from
+    `app/rail/placementInfo.ts`); inspector folders use `Alt+1..4` (`INSPECTOR_FOLDERS`).
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared

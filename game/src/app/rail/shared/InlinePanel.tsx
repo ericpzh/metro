@@ -64,8 +64,16 @@ export function interleaveRows(
   for (let i = 0; i < main.length; i += 2) {
     const row = main.slice(i, i + 2)
     for (const t of row) out.push(t.node)
+    const expansions: React.ReactNode[] = []
     for (const t of row) {
-      for (const e of getExpansions(t.anchor)) out.push(e)
+      for (const e of getExpansions(t.anchor)) expansions.push(e)
+    }
+    if (expansions.length > 0) {
+      out.push(
+        <div className="inlineRow" key={`row-${row.map((t) => t.anchor).join('+')}`}>
+          {expansions}
+        </div>,
+      )
     }
   }
   return out

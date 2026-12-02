@@ -15,6 +15,7 @@ import {
   CUT_MODES,
   FACILITY_OPTIONS,
   MODULE_FAMILIES,
+  MODULE_FOLDERS,
   MODULE_OPTIONS,
   actionRowOpen,
   actionsAnchorFor,
@@ -24,6 +25,7 @@ import {
   familyAnchor,
   familyFor,
   familyOptions,
+  folderForModule,
   folderOptions,
   folderTiles,
   hasModuleActions,
@@ -57,18 +59,31 @@ test('thin wall tile labels follow the selected language', () => {
 })
 
 test('every family is one row: a key, a label, a folder and the ids it owns', () => {
-  assert.equal(MODULE_FAMILIES.length, 31)
+  assert.equal(MODULE_FAMILIES.length, 35)
   assert.deepEqual(
     MODULE_FAMILIES.map((f) => f.key),
-    ['court', 'tv', 'clock', 'monitor', 'gate', 'fence', 'hanger', 'cctv', 'tactile', 'floor-mark', 'roof', 'pillar', 'stair', 'exit', 'busstop', 'sidewalk', 'tree', 'light', 'bench', 'shelf', 'checkout', 'cubicle', 'extinguisher', 'billboard', 'glass', 'door', 'calligraphy', 'linemap', 'sign', 'psd-end', 'noise-barrier'],
-    'the rail order: 设备 first, then 装饰',
+    [
+      'roof', 'pillar',
+      'psd-end', 'noise-barrier',
+      'stair', 'exit',
+      'fence', 'door', 'glass',
+      'gate', 'bench',
+      'sign', 'calligraphy', 'linemap', 'tactile', 'floor-mark', 'hanger',
+      'billboard', 'billboard-giant',
+      'tv', 'monitor', 'clock',
+      'light',
+      'cctv', 'extinguisher',
+      'shop-convenience', 'shop-cafe', 'shop-clothing', 'shop-food', 'checkout',
+      'cubicle',
+      'sidewalk', 'busstop',
+      'tree', 'court',
+    ],
+    'single-concept families in build-rail order',
   )
   for (const family of MODULE_FAMILIES) {
     assert.ok(family.label.length > 0, `${family.key} wears a label on its parent tile`)
-    assert.equal(family.folder, ['rail', 'equipment', 'decor'].find((folder) => familiesIn(folder).includes(family)))
+    assert.equal(family.folder, MODULE_FOLDERS.find((folder) => familiesIn(folder).includes(family)))
   }
-  // The keys are unique, and the anchors they name are too: two families on one anchor
-  // would open each other's list.
   assert.equal(new Set(MODULE_FAMILIES.map((f) => f.key)).size, MODULE_FAMILIES.length)
   const anchors = MODULE_FAMILIES.map((f) => familyAnchor(f.key))
   assert.equal(new Set(anchors).size, anchors.length)
@@ -87,12 +102,8 @@ test('every family owns variants, and no variant belongs to two families', () =>
       assert.equal(owner, undefined, `${option.id} is claimed by ${owner} as well as ${family.key}`)
       claimed.set(option.id, family.key)
     }
-    // The parent tile's icon is its first variant's thumbnail, so a family with no
-    // options would render a tile with no art.
     assert.ok(options[0].id.length > 0)
   }
-  // The families cover exactly the palette ids that are not their own tile: every
-  // claimed id is in the palette, and every family-owned palette id is claimed.
   const paletteIds = new Set(MODULE_OPTIONS.map((m) => m.id))
   for (const id of claimed.keys()) assert.equal(paletteIds.has(id), true, `${id} is a palette option`)
   for (const option of MODULE_OPTIONS) {
@@ -106,103 +117,80 @@ test('every family owns variants, and no variant belongs to two families', () =>
   }
 })
 
-test('a family is filed in the folder its own pieces are filed in', () => {
-  for (const family of MODULE_FAMILIES) {
-    for (const option of familyOptions(family)) {
-      // The 装饰 folder draws what `isDecorType` files there; the 设备 folder draws the
-      // rest. A family whose folder said otherwise would put its parent tile in one grid
-      // and its variants in the other.
-      assert.equal(
-        isDecorType(option.id),
-        family.folder === 'decor',
-        `${family.key} / ${option.id} belongs in the ${family.folder} folder`,
-      )
-    }
-  }
-  assert.deepEqual(familiesIn('equipment').map((f) => f.key), ['gate', 'fence', 'stair', 'exit'])
-  assert.deepEqual(familiesIn('rail').map((f) => f.key), ['roof', 'pillar'])
-  assert.deepEqual(familiesIn('decor').map((f) => f.key), ['court', 'tv', 'clock', 'monitor', 'hanger', 'cctv', 'tactile', 'floor-mark', 'busstop', 'sidewalk', 'tree', 'light', 'bench', 'shelf', 'checkout', 'cubicle', 'extinguisher', 'billboard', 'glass', 'door', 'calligraphy', 'linemap', 'sign', 'psd-end', 'noise-barrier'])
-  // **The id has to answer as the type does.** The rail and the placement tool hold a
-  // palette **id**, not a module: `LeftRail` folds the folder open by `isDecorType(moduleType)`
-  // and `EquipmentTool` asks the same predicate before its 装饰 right-click guard. A family
-  // whose ids are prefixed (`sign-ceiling` / `sign-wall`) once answered only for its bare
-  // `type`, so arming a 指示牌 opened 设备 instead of 装饰 and a right press skipped the guard
-  // that stops a room being torn down by one click.
+test('every palette option resolves to a unique folder and isDecorType stays aligned with module types', () => {
   for (const option of MODULE_OPTIONS) {
+    const folder = folderForModule(option.id)
+    assert.ok(folder && MODULE_FOLDERS.includes(folder), `${option.id} resolves to a module folder`)
     assert.equal(
       isDecorType(option.id),
       option.id.startsWith('noise-barrier') || isDecorType(option.type),
       `${option.id}: the palette id is filed where its own type is`,
     )
   }
+  assert.equal(folderForModule('bench-office-1'), 'office')
+  assert.equal(familyFor('bench-office-1'), null, 'office chair is a plain tile in office')
+  assert.equal(folderForModule('bench-steel-1'), 'concourse')
+  assert.equal(familyFor('bench-steel-2')?.key, 'bench', 'wide station bench stays in the bench family')
+  assert.equal(folderForModule('billboard-16x9-3m'), 'advertising')
+  assert.equal(familyFor('billboard-16x9-3m')?.key, 'billboard-giant')
+  assert.equal(familyFor('billboard-wide')?.key, 'billboard')
 })
 
-test('a variant never appears twice: the grid holds only the plain tiles', () => {
-  for (const folder of ['rail', 'equipment', 'decor']) {
+test('a variant never appears twice across all folders, and every palette option is reachable', () => {
+  const seenAnchors = new Set()
+  const drawnIds = new Set()
+  for (const folder of MODULE_FOLDERS) {
     const tiles = folderOptions(folder)
     for (const option of tiles) {
       assert.equal(isFamilyOption(option.id), false, `${option.id} is a variant, so it belongs in its family's list`)
+      assert.equal(drawnIds.has(option.id), false, `${option.id} is drawn once across folders`)
+      drawnIds.add(option.id)
     }
     for (const family of familiesIn(folder)) {
+      const anchor = familyAnchor(family.key)
+      assert.equal(seenAnchors.has(anchor), false, `${anchor} is drawn once across folders`)
+      seenAnchors.add(anchor)
       for (const option of familyOptions(family)) {
-        assert.equal(tiles.some((t) => t.id === option.id), false, `${option.id} is drawn once`)
-      }
-    }
-    // Everything a folder can place is either a plain tile or a variant of one of its
-    // families — nothing the palette offers is left undrawable.
-    const drawn = new Set([...tiles.map((t) => t.id), ...familiesIn(folder).flatMap((f) => familyOptions(f).map((o) => o.id))])
-    const owned = MODULE_OPTIONS.filter((m) => (folder === 'rail' ? m.type === 'roof' || m.type === 'pillar' : folder === 'decor' ? isDecorType(m.id) : !isDecorType(m.id) && m.type !== 'roof' && m.type !== 'pillar'))
-    for (const option of owned) {
-      // The 设备 folder leaves the exits and the runs to their own tools; everything it
-      // sweeps up must be reachable from the grid.
-      if (!drawn.has(option.id)) {
-        assert.ok(
-          ['exit', 'stair', 'track', 'platform-edge'].some((t) => option.type === t || option.id.startsWith(t)),
-          `${option.id} is neither a tile nor a variant of the ${folder} folder`,
-        )
+        assert.equal(drawnIds.has(option.id), false, `${option.id} is drawn once across folders`)
+        drawnIds.add(option.id)
       }
     }
   }
+  for (const option of MODULE_OPTIONS) {
+    if (option.id === 'bridge') continue // rendered directly in RailFolder beside platform & tunnel
+    assert.equal(drawnIds.has(option.id), true, `${option.id} is reachable from its build-rail folder`)
+  }
 })
 
-test('one order list lays the grid out, and every tile a folder owns is drawn exactly once', () => {
-  // The rail is a **2-column** grid (`interleaveRows`), so `folderTiles`'s order *is* the
-  // row layout: two entries, one row. 装饰's is the palette order the pieces were laid out
-  // in — 指示牌 广告牌 / 座椅 站名 / 线网图 电视 / 垃圾桶 灭火器 / 时钟 监控 / 货架 办公桌 /
-  // 玻璃板 门 / 厕所隔间 洗手池 / 灯具 通风口 / 导向柱 公交站 — and a family's parent tile takes its place in that order like
-  // any other tile, which is why the order cannot be read out of `MODULE_OPTIONS`.
+test('one order list lays each folder grid out, and every tile a folder owns is drawn exactly once', () => {
   const anchors = (folder) => folderTiles(folder).map((t) => t.anchor)
-  assert.deepEqual(anchors('decor'), [
-    familyAnchor('sign'), familyAnchor('billboard'),
-    familyAnchor('bench'), familyAnchor('calligraphy'),
-    familyAnchor('tactile'), familyAnchor('floor-mark'),
-    familyAnchor('linemap'), familyAnchor('tv'),
-    familyAnchor('monitor'), 'rail-signal',
-    familyAnchor('psd-end'), 'curtain-wall',
-    'bin', familyAnchor('extinguisher'),
-    familyAnchor('clock'), familyAnchor('cctv'),
-    familyAnchor('shelf'), familyAnchor('checkout'),
-    familyAnchor('glass'),
-    familyAnchor('door'),
-    familyAnchor('cubicle'), 'sink', 'urinal',
-    familyAnchor('light'), 'vent',
-    familyAnchor('hanger'), 'desk',
-    familyAnchor('sidewalk'), 'lawn', familyAnchor('tree'), 'road', 'traffic-light', 'guidepost', familyAnchor('busstop'),
-    familyAnchor('court'), 'ac-unit', 'electrical-cabinet', 'tvm', 'vending', familyAnchor('noise-barrier'),
+  assert.deepEqual(anchors('structure'), [familyAnchor('roof'), familyAnchor('pillar')])
+  assert.deepEqual(anchors('rail'), [familyAnchor('psd-end'), familyAnchor('noise-barrier'), 'rail-signal'])
+  assert.deepEqual(anchors('access'), [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')])
+  assert.deepEqual(anchors('partitions'), [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'])
+  assert.deepEqual(anchors('concourse'), [familyAnchor('gate'), 'tvm', 'vending', familyAnchor('bench'), 'bin'])
+  assert.deepEqual(anchors('wayfinding'), [
+    familyAnchor('sign'), familyAnchor('calligraphy'), familyAnchor('linemap'), 'guidepost',
+    familyAnchor('tactile'), familyAnchor('floor-mark'), familyAnchor('hanger'),
   ])
-  assert.deepEqual(anchors('equipment'), [
-    familyAnchor('gate'), familyAnchor('fence'),
-    'escalator', 'walkway',
-    'lift', familyAnchor('stair'), familyAnchor('exit'),
+  assert.deepEqual(anchors('advertising'), [familyAnchor('billboard'), familyAnchor('billboard-giant')])
+  assert.deepEqual(anchors('screens'), [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')])
+  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet'])
+  assert.deepEqual(anchors('security'), [familyAnchor('cctv'), familyAnchor('extinguisher')])
+  assert.deepEqual(anchors('shops'), [
+    familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),
+    familyAnchor('shop-clothing'), familyAnchor('shop-food'),
+    familyAnchor('checkout'),
   ])
+  assert.deepEqual(anchors('restroom'), [familyAnchor('cubicle'), 'sink', 'urinal'])
+  assert.deepEqual(anchors('office'), ['desk', 'bench-office-1'])
+  assert.deepEqual(anchors('street'), ['road', familyAnchor('sidewalk'), 'traffic-light', familyAnchor('busstop')])
+  assert.deepEqual(anchors('landscape'), ['lawn', familyAnchor('tree'), familyAnchor('court')])
 
-  for (const folder of ['rail', 'equipment', 'decor']) {
+  for (const folder of MODULE_FOLDERS) {
     const tiles = folderTiles(folder)
     const drawn = tiles.map((t) => t.anchor)
     assert.equal(new Set(drawn).size, drawn.length, `${folder}: no tile is drawn twice`)
-    // The order lists **every** tile the folder draws — each plain tile and each of its
-    // families, and nothing else: an order that forgot a tile would leave a piece the
-    // palette offers unreachable, and one that named a stranger would draw a blank tile.
     const expected = new Set([
       ...folderOptions(folder).map((m) => m.id),
       ...familiesIn(folder).map((f) => familyAnchor(f.key)),
@@ -213,64 +201,48 @@ test('one order list lays the grid out, and every tile a folder owns is drawn ex
         assert.equal(tile.family.folder, folder, `${tile.anchor} is a family of the ${folder} folder`)
         assert.equal(tile.anchor, familyAnchor(tile.family.key))
       } else {
-        // A family's variant is its sub-menu's tile, never the grid's.
         assert.equal(isFamilyOption(tile.option.id), false, `${tile.option.id} is a tile of its own`)
         assert.equal(tile.anchor, tile.option.id)
       }
     }
-    // The folder header's count is this list's length, so it can never disagree with the
-    // tiles the grid really draws.
     assert.equal(tiles.length, folderOptions(folder).length + familiesIn(folder).length)
   }
 })
 
-test('the four top-level decor sections keep their contents and requested order', () => {
-  const anchors = (category) => folderTiles('decor', category).map((tile) => tile.anchor)
-  assert.deepEqual(anchors('ceiling'), [
-    familyAnchor('sign'), familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock'), familyAnchor('cctv'), familyAnchor('light'), 'vent', familyAnchor('hanger'),
+test('shops group shelves and counters cleanly by store variation', () => {
+  const ids = (key) => familyOptions(MODULE_FAMILIES.find((f) => f.key === key)).map((o) => o.id)
+  assert.deepEqual(ids('shop-convenience'), [
+    'shelf-dark-tall', 'shelf-white-tall', 'shelf-white-short', 'shelf-wire',
+    'shelf-cooler', 'shelf-cooler-dark', 'shelf-ice-cream',
   ])
-  assert.deepEqual(anchors('wall'), [
-    familyAnchor('sign'), familyAnchor('billboard'), familyAnchor('monitor'), familyAnchor('glass'),
-    familyAnchor('calligraphy'), familyAnchor('linemap'), 'urinal',
-  ], 'wall fixtures appear in the wall section')
-  assert.deepEqual(anchors('floor'), [
-    'tvm', 'vending', familyAnchor('bench'), familyAnchor('door'), 'curtain-wall', familyAnchor('psd-end'),
-    familyAnchor('extinguisher'), 'bin', familyAnchor('shelf'), familyAnchor('checkout'), familyAnchor('linemap'), 'desk',
-    familyAnchor('tactile'), familyAnchor('floor-mark'), 'electrical-cabinet', 'rail-signal', familyAnchor('cubicle'), 'sink', familyAnchor('hanger'), familyAnchor('noise-barrier'),
+  assert.deepEqual(ids('shop-cafe'), [
+    'shelf-cafe-backbar', 'shelf-cafe-backbar-2', 'shelf-cafe-backbar-4',
+    'shelf-books', 'checkout-cafe', 'checkout-cafe-pastry',
   ])
-  assert.deepEqual(anchors('outside'), [familyAnchor('cctv'), familyAnchor('sidewalk'), 'lawn', familyAnchor('tree'), 'road', 'traffic-light', 'guidepost', familyAnchor('busstop'), familyAnchor('court'), 'ac-unit'])
-  assert.ok(anchors('floor').includes('tvm') && anchors('floor').includes('vending'), 'ticket and vending machines are decor')
-})
-
-test('a decor family is included by any matching variant but keeps its full menu in every section', () => {
-  const anchors = (category) => folderTiles('decor', category).map((tile) => tile.anchor)
-  const ids = (family) => familyOptions(familyFor(family)).map((option) => option.id)
-
-  assert.ok(anchors('ceiling').includes(familyAnchor('sign')))
-  assert.ok(anchors('wall').includes(familyAnchor('sign')))
-  assert.deepEqual(ids('sign'), ['sign-ceiling', 'sign-wall'])
-  assert.ok(anchors('ceiling').includes(familyAnchor('hanger')))
-  assert.ok(anchors('floor').includes(familyAnchor('hanger')))
-  assert.deepEqual(ids('hanger'), ['hanger-roof', 'hanger-post'])
-  assert.ok(anchors('wall').includes(familyAnchor('linemap')))
-  assert.ok(anchors('floor').includes(familyAnchor('linemap')))
-  assert.deepEqual(ids('linemap'), ['linemap-wall', 'linemap-stand'])
-  assert.ok(anchors('wall').includes(familyAnchor('glass')))
-  assert.deepEqual(ids('glass'), ['glass-1x1', 'glass-2x1', 'glass-3x1', 'glass-1x2', 'glass-2x2', 'glass-3x2'])
+  assert.deepEqual(ids('shop-clothing'), [
+    'shelf-clothing-rail', 'shelf-clothing-wall', 'shelf-clothing-table', 'shelf-clothing-shoes', 'shelf-bags',
+  ])
+  assert.deepEqual(ids('shop-food'), [
+    'shelf-food-snacks', 'shelf-food-bakery', 'shelf-fruit-island', 'shelf-fruit-tiered',
+  ])
+  assert.deepEqual(ids('checkout'), ['checkout', 'checkout-generic'])
 })
 
 test('the open slot follows the family table, so a variant cannot fold its own list away', () => {
   for (const family of MODULE_FAMILIES) {
     for (const option of familyOptions(family)) {
-      // This is what the rail's open-slot effect asks when a variant is picked: it has to
-      // answer with the family whose list the player is looking at, or the list folds away
-      // underneath the tile they just clicked.
       assert.equal(subMenuForModule(option.id), family.key, `${option.id} keeps the ${family.key} list open`)
-      assert.equal(subMenuForModule(option.type), family.key === 'noise-barrier' ? 'fence' : family.key,
-        `${option.id}: a bare fence type uses the fence family; the palette id retains its decor variant`)
+      const bareExpected =
+        family.key === 'noise-barrier' ? 'fence'
+          : family.key === 'billboard-giant' ? 'billboard'
+            : option.type === 'shelf' ? 'shop-convenience'
+              : option.type === 'checkout' ? 'checkout'
+                : family.key
+      assert.equal(subMenuForModule(option.type), bareExpected, `${option.id}: bare type resolves cleanly`)
     }
   }
   assert.equal(subMenuForModule('bin'), null, 'a piece of its own closes every list')
+  assert.equal(subMenuForModule('bench-office-1'), null, 'office chair is a plain tile')
   assert.equal(subMenuForModule('gate'), 'gate')
 })
 
@@ -334,7 +306,7 @@ test('an action row is open only under the family the player is picking from', (
   }
   // A paint sub-menu is not a module family: while it is open no module family claims it,
   // so every action row is parked (the grid reads the open list as a family key or null).
-  assert.equal(familiesIn('decor').some((f) => f.key === 'enamel'), false)
+  assert.equal(MODULE_FAMILIES.some((f) => f.key === 'enamel'), false)
 })
 
 /* ------------------------------------------------- the 工具 folder's cut pieces */

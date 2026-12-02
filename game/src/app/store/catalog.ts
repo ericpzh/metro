@@ -20,42 +20,6 @@ export interface ModuleOption {
   h: number
 }
 
-/** The four sections inside 装饰. */
-export type DecorCategory = 'ceiling' | 'wall' | 'floor' | 'outside'
-
-/** Palette ids grouped by where the player mounts or places the decor. */
-const DECOR_CATEGORY_IDS: Record<DecorCategory, ReadonlySet<string>> = {
-  ceiling: new Set([
-    'hanger-roof', 'monitor-ceiling', 'tv', 'tv-double', 'clock', 'clock-digital', 'cctv', 'cctv-ptz', 'cctv-dome',
-    'light-circular', 'light-rectangular', 'vent', 'sign-ceiling',
-  ]),
-  wall: new Set([
-    'urinal', 'monitor-wall', 'billboard-wide', 'billboard-standard', 'billboard-large', 'billboard-panorama',
-    'billboard-portrait', 'billboard-square', 'billboard-16x9-3m', 'billboard-16x9-4m', 'billboard-4x3-3m', 'billboard-4x3-4m', 'glass-1x1', 'glass-2x1', 'glass-3x1',
-    'glass-1x2', 'glass-2x2', 'glass-3x2', 'calligraphy-kai-h', 'calligraphy-kai-v',
-    'calligraphy-xing-h', 'calligraphy-xing-v', 'calligraphy-li-h', 'calligraphy-li-v',
-    'calligraphy-wei-h', 'calligraphy-wei-v', 'calligraphy-hei-h', 'calligraphy-hei-v',
-    'calligraphy-song-h', 'calligraphy-song-v', 'linemap-wall', 'sign-wall',
-  ]),
-  floor: new Set([
-    'tvm', 'vending', 'hanger-post', 'electrical-cabinet', 'tactile-guide', 'tactile-warning', 'tactile-warning-strip',
-    'floor-mark-boarding', 'floor-mark-waiting', 'floor-mark-direction', 'bench-steel-1', 'bench-seat-1', 'bench-wood-1', 'bench-office-1',
-    'desk', 'checkout', 'cubicle', 'sink', 'bin', 'extinguisher', 'extinguisher-compact', 'extinguisher-glass', 'curtain-wall', 'psd-end', 'psd-end-cover', 'rail-signal',
-    'linemap-stand', 'door-steel-1', 'door-wood-1', 'door-glass-1', 'noise-barrier', 'noise-barrier-half', 'noise-barrier-railing',
-  ]),
-  outside: new Set(['court-pickleball', 'court-badminton', 'court-divider', 'cctv-post', 'sidewalk', 'lawn', 'tree', 'traffic-light', 'road', 'ac-unit', 'guidepost', 'busstop-short', 'busstop-long']),
-}
-
-export function decorCategoryHasId(category: DecorCategory, id: string): boolean {
-  if (category === 'floor' && (id.startsWith('shelf-') || id.startsWith('checkout-') || id.startsWith('extinguisher-'))) return true
-  if (category === 'outside' && (isSidewalkType(id) || id === 'tree' || id.startsWith('tree-'))) return true
-  return DECOR_CATEGORY_IDS[category].has(id)
-}
-
-export function decorCategoryForId(id: string): DecorCategory | null {
-  return (['ceiling', 'wall', 'floor', 'outside'] as const).find((category) => decorCategoryHasId(category, id)) ?? null
-}
-
 /**
  * Every placeable piece's palette row: the id the tool arms, the tile's label and the
  * footprint the smallest piece of its family covers.
@@ -486,11 +450,78 @@ export function isRotatableType(type: string): boolean {
  * Pure data and predicates — no React, no DOM — so `test/rail-families.test.mjs` can
  * prove the four halves agree for every family, in Node.
  */
-export type ModuleFamilyKey = 'court' | 'monitor' | 'gate' | 'fence' | 'noise-barrier' | 'hanger' | 'clock' | 'cctv' | 'tactile' | 'floor-mark' | 'busstop' | 'sidewalk' | 'tree' | 'light' | 'roof' | 'pillar' | 'stair' | 'exit' | 'bench' | 'shelf' | 'checkout' | 'cubicle' | 'extinguisher' | 'billboard' | 'glass' | 'door' | 'calligraphy' | 'linemap' | 'sign' | 'psd-end' | 'tv'
+export type ModuleFamilyKey =
+  | 'roof'
+  | 'pillar'
+  | 'psd-end'
+  | 'noise-barrier'
+  | 'stair'
+  | 'exit'
+  | 'fence'
+  | 'door'
+  | 'glass'
+  | 'gate'
+  | 'bench'
+  | 'sign'
+  | 'calligraphy'
+  | 'linemap'
+  | 'tactile'
+  | 'floor-mark'
+  | 'hanger'
+  | 'billboard'
+  | 'billboard-giant'
+  | 'tv'
+  | 'monitor'
+  | 'clock'
+  | 'light'
+  | 'cctv'
+  | 'extinguisher'
+  | 'shop-convenience'
+  | 'shop-cafe'
+  | 'shop-clothing'
+  | 'shop-food'
+  | 'checkout'
+  | 'cubicle'
+  | 'sidewalk'
+  | 'busstop'
+  | 'tree'
+  | 'court'
 
-/** Which folder a family's parent tile and its variants live in. */
-/** `rail` is the internal key of the player-facing 结构 folder. */
-export type ModuleFolder = 'rail' | 'equipment' | 'decor'
+/** Build-rail folders that own placeable module tiles. */
+export type ModuleFolder =
+  | 'structure'
+  | 'rail'
+  | 'access'
+  | 'partitions'
+  | 'concourse'
+  | 'wayfinding'
+  | 'advertising'
+  | 'screens'
+  | 'utilities'
+  | 'security'
+  | 'shops'
+  | 'restroom'
+  | 'office'
+  | 'street'
+  | 'landscape'
+
+export const MODULE_FOLDERS: readonly ModuleFolder[] = [
+  'structure',
+  'rail',
+  'access',
+  'partitions',
+  'concourse',
+  'wayfinding',
+  'advertising',
+  'screens',
+  'utilities',
+  'security',
+  'shops',
+  'restroom',
+  'office',
+  'street',
+  'landscape',
+]
 
 export interface ModuleFamily {
   key: ModuleFamilyKey
@@ -515,108 +546,129 @@ function isClockType(id: string): boolean {
   return id === 'clock' || id === 'clock-digital'
 }
 
+function isStationBenchType(id: string): boolean {
+  return isBenchType(id) && id !== 'bench-office-1'
+}
+
+const GIANT_BILLBOARD_IDS: ReadonlySet<string> = new Set([
+  'billboard-16x9-3m', 'billboard-16x9-4m', 'billboard-4x3-3m', 'billboard-4x3-4m',
+])
+
+function isGiantBillboardType(id: string): boolean {
+  return GIANT_BILLBOARD_IDS.has(id)
+}
+
+function isStandardBillboardType(id: string): boolean {
+  return isBillboardType(id) && !isGiantBillboardType(id)
+}
+
+const SHOP_CONVENIENCE_IDS: ReadonlySet<string> = new Set([
+  'shelf', 'shelf-dark-tall', 'shelf-white-tall', 'shelf-white-short', 'shelf-wire',
+  'shelf-cooler', 'shelf-cooler-dark', 'shelf-ice-cream',
+])
+
+const SHOP_CAFE_IDS: ReadonlySet<string> = new Set([
+  'shelf-cafe-backbar', 'shelf-cafe-backbar-2', 'shelf-cafe-backbar-4',
+  'checkout-cafe', 'checkout-cafe-pastry', 'shelf-books',
+])
+
+const SHOP_CLOTHING_IDS: ReadonlySet<string> = new Set([
+  'shelf-clothing-rail', 'shelf-clothing-wall', 'shelf-clothing-table', 'shelf-clothing-shoes', 'shelf-bags',
+])
+
+const SHOP_FOOD_IDS: ReadonlySet<string> = new Set([
+  'shelf-food-snacks', 'shelf-food-bakery', 'shelf-fruit-island', 'shelf-fruit-tiered',
+])
+
+const SHOP_COUNTER_IDS: ReadonlySet<string> = new Set([
+  'checkout', 'checkout-generic',
+])
+
 /** The family a palette id belongs to, or null for a piece that is its own tile. */
 const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) => boolean }> = [
-  { key: 'court', owns: id => id === 'court' || id.startsWith('court-') },
-  { key: 'tv', owns: (id) => id === 'tv' || id === 'tv-double' },
-  { key: 'clock', owns: isClockType },
-  { key: 'monitor', owns: (id) => id === 'monitor' || id.startsWith('monitor-') },
-  { key: 'extinguisher', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
-  { key: 'gate', owns: isGateType },
-  { key: 'fence', owns: isStandardFenceType },
-  { key: 'noise-barrier', owns: isNoiseBarrierType },
-  { key: 'hanger', owns: (id) => id === 'hanger' || id === 'hanger-roof' || id === 'hanger-post' },
-  { key: 'cctv', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
-  { key: 'tactile', owns: (id) => id === 'tactile' || id.startsWith('tactile-') },
-  { key: 'floor-mark', owns: (id) => id === 'floor-mark' || id.startsWith('floor-mark-') },
   { key: 'roof', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
   { key: 'pillar', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
+  { key: 'psd-end', owns: (id) => id === 'psd-end' || id === 'psd-end-cover' },
+  { key: 'noise-barrier', owns: isNoiseBarrierType },
   { key: 'stair', owns: isStairType },
   { key: 'exit', owns: isExitType },
-  { key: 'busstop', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
-  { key: 'sidewalk', owns: isSidewalkType },
-  { key: 'tree', owns: (id) => id === 'tree' || id.startsWith('tree-') },
-  { key: 'light', owns: (id) => id === 'light' || id.startsWith('light-') },
-  { key: 'bench', owns: isBenchType },
-  { key: 'shelf', owns: isShelfType },
-  { key: 'checkout', owns: isCounterType },
-  { key: 'cubicle', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
-  { key: 'billboard', owns: isBillboardType },
-  { key: 'glass', owns: isGlassType },
+  { key: 'fence', owns: isStandardFenceType },
   { key: 'door', owns: isDoorType },
+  { key: 'glass', owns: isGlassType },
+  { key: 'gate', owns: isGateType },
+  { key: 'bench', owns: isStationBenchType },
+  { key: 'sign', owns: isSignType },
   { key: 'calligraphy', owns: isCalligraphyType },
   { key: 'linemap', owns: isLineMapType },
-  { key: 'sign', owns: isSignType },
-  { key: 'psd-end', owns: (id) => id === 'psd-end' || id === 'psd-end-cover' },
+  { key: 'tactile', owns: (id) => id === 'tactile' || id.startsWith('tactile-') },
+  { key: 'floor-mark', owns: (id) => id === 'floor-mark' || id.startsWith('floor-mark-') },
+  { key: 'hanger', owns: (id) => id === 'hanger' || id === 'hanger-roof' || id === 'hanger-post' },
+  { key: 'billboard', owns: isStandardBillboardType },
+  { key: 'billboard-giant', owns: isGiantBillboardType },
+  { key: 'tv', owns: (id) => id === 'tv' || id === 'tv-double' },
+  { key: 'monitor', owns: (id) => id === 'monitor' || id.startsWith('monitor-') },
+  { key: 'clock', owns: isClockType },
+  { key: 'light', owns: (id) => id === 'light' || id.startsWith('light-') },
+  { key: 'cctv', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
+  { key: 'extinguisher', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
+  { key: 'shop-convenience', owns: (id) => SHOP_CONVENIENCE_IDS.has(id) },
+  { key: 'shop-cafe', owns: (id) => SHOP_CAFE_IDS.has(id) },
+  { key: 'shop-clothing', owns: (id) => SHOP_CLOTHING_IDS.has(id) },
+  { key: 'shop-food', owns: (id) => SHOP_FOOD_IDS.has(id) },
+  { key: 'checkout', owns: (id) => SHOP_COUNTER_IDS.has(id) },
+  { key: 'cubicle', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
+  { key: 'sidewalk', owns: isSidewalkType },
+  { key: 'busstop', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
+  { key: 'tree', owns: (id) => id === 'tree' || id.startsWith('tree-') },
+  { key: 'court', owns: (id) => id === 'court' || id.startsWith('court-') },
 ]
 
 /**
- * The families, grouped by folder: the 设备 folder's two first, then the 装饰 folder's
- * seven. This is the family **table**'s order (what `familiesIn` reports); where each
- * family's parent tile actually sits in a folder's grid is `RAIL_ORDER` below.
+ * The variant families, grouped by their single-concept build-rail folder.
+ * Where each family's parent tile sits inside its folder grid is `RAIL_ORDER` below.
  */
 export const MODULE_FAMILIES: readonly ModuleFamily[] = [
-  { key: 'court', label: msg('ballfield'), folder: 'decor', owns: id => id === 'court' || id.startsWith('court-') },
-  { key: 'tv', label: msg('tv'), folder: 'decor', owns: (id) => id === 'tv' || id === 'tv-double' },
-  { key: 'clock', label: msg('clock'), folder: 'decor', owns: isClockType, tileLabel: (option) => option.id === 'clock' ? msg('analogue_clock') : option.label },
-  { key: 'monitor', label: msg('monitor'), folder: 'decor', owns: (id) => id === 'monitor' || id.startsWith('monitor-') },
-  { key: 'gate', label: msg('fare_gate'), folder: 'equipment', owns: isGateType },
-  { key: 'fence', label: msg('fence'), folder: 'equipment', owns: isStandardFenceType },
-  { key: 'hanger', label: msg('hanger'), folder: 'decor', owns: (id) => id === 'hanger' || id === 'hanger-roof' || id === 'hanger-post' },
-  { key: 'cctv', label: msg('cctv'), folder: 'decor', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
-  { key: 'tactile', label: msg('tactile_paving'), folder: 'decor', owns: (id) => id === 'tactile' || id.startsWith('tactile-') },
-  { key: 'floor-mark', label: msg('floor_markings'), folder: 'decor', owns: (id) => id === 'floor-mark' || id.startsWith('floor-mark-') },
-  { key: 'roof', label: msg('roof'), folder: 'rail', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
-  { key: 'pillar', label: msg('pillar'), folder: 'rail', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
-  { key: 'stair', label: msg('stairs'), folder: 'equipment', owns: isStairType },
-  { key: 'exit', label: msg('entrances'), folder: 'equipment', owns: isExitType },
-  { key: 'busstop', label: msg('bus_stop'), folder: 'decor', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
-  { key: 'sidewalk', label: msg('sidewalk'), folder: 'decor', owns: isSidewalkType },
-  { key: 'tree', label: msg('tree'), folder: 'decor', owns: (id) => id === 'tree' || id.startsWith('tree-') },
-  { key: 'light', label: msg('light'), folder: 'decor', owns: (id) => id === 'light' || id.startsWith('light-') },
-  { key: 'bench', label: msg('bench'), folder: 'decor', owns: isBenchType },
-  { key: 'shelf', label: msg('shelf'), folder: 'decor', owns: isShelfType },
-  { key: 'checkout', label: msg('shop_counters'), folder: 'decor', owns: isCounterType },
-  { key: 'cubicle', label: msg('toilet_cubicle'), folder: 'decor', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
-  { key: 'extinguisher', label: msg('extinguisher'), folder: 'decor', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
-  { key: 'billboard', label: msg('billboard'), folder: 'decor', owns: isBillboardType },
+  { key: 'roof', label: msg('roof'), folder: 'structure', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
+  { key: 'pillar', label: msg('pillar'), folder: 'structure', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
+  { key: 'psd-end', label: msg('screen_end_door'), folder: 'rail', owns: (id) => id === 'psd-end' || id === 'psd-end-cover' },
+  { key: 'noise-barrier', label: msg('noise_barrier'), folder: 'rail', owns: isNoiseBarrierType },
+  { key: 'stair', label: msg('stairs'), folder: 'access', owns: isStairType },
+  { key: 'exit', label: msg('entrances'), folder: 'access', owns: isExitType },
+  { key: 'fence', label: msg('fence'), folder: 'partitions', owns: isStandardFenceType },
+  { key: 'door', label: msg('door'), folder: 'partitions', owns: isDoorType, tileLabel: (m) => m.label },
   {
     key: 'glass',
     label: msg('glass_panel'),
-    folder: 'decor',
+    folder: 'partitions',
     owns: isGlassType,
-    // The tiles sit inside the 玻璃板 list, so the family name is not repeated on every
-    // one of them — the way 座椅's own variants read 不锈钢 1 m, not 座椅 不锈钢 1 m.
     tileLabel: (m) => m.label.replace(msg('glass_panel_265'), ''),
   },
-  {
-    key: 'door',
-    label: msg('door'),
-    folder: 'decor',
-    owns: isDoorType,
-    // The two variants choose only the door's finish; its width has a separate Tab tile.
-    tileLabel: (m) => m.label,
-  },
-  {
-    key: 'calligraphy',
-    label: msg('station_name'),
-    folder: 'decor',
-    owns: isCalligraphyType,
-  },
-  {
-    key: 'linemap',
-    label: msg('network_map'),
-    folder: 'decor',
-    owns: isLineMapType,
-  },
-  {
-    key: 'sign',
-    label: msg('sign'),
-    folder: 'decor',
-    owns: isSignType,
-  },
-  { key: 'psd-end', label: msg('screen_end_door'), folder: 'decor', owns: (id) => id === 'psd-end' || id === 'psd-end-cover' },
-  { key: 'noise-barrier', label: msg('noise_barrier'), folder: 'decor', owns: isNoiseBarrierType },
+  { key: 'gate', label: msg('fare_gate'), folder: 'concourse', owns: isGateType },
+  { key: 'bench', label: msg('bench'), folder: 'concourse', owns: isStationBenchType },
+  { key: 'sign', label: msg('sign'), folder: 'wayfinding', owns: isSignType },
+  { key: 'calligraphy', label: msg('station_name'), folder: 'wayfinding', owns: isCalligraphyType },
+  { key: 'linemap', label: msg('network_map'), folder: 'wayfinding', owns: isLineMapType },
+  { key: 'tactile', label: msg('tactile_paving'), folder: 'wayfinding', owns: (id) => id === 'tactile' || id.startsWith('tactile-') },
+  { key: 'floor-mark', label: msg('floor_markings'), folder: 'wayfinding', owns: (id) => id === 'floor-mark' || id.startsWith('floor-mark-') },
+  { key: 'hanger', label: msg('hanger'), folder: 'wayfinding', owns: (id) => id === 'hanger' || id === 'hanger-roof' || id === 'hanger-post' },
+  { key: 'billboard', label: msg('billboard'), folder: 'advertising', owns: isStandardBillboardType },
+  { key: 'billboard-giant', label: msg('billboard_giant'), folder: 'advertising', owns: isGiantBillboardType },
+  { key: 'tv', label: msg('tv'), folder: 'screens', owns: (id) => id === 'tv' || id === 'tv-double' },
+  { key: 'monitor', label: msg('monitor'), folder: 'screens', owns: (id) => id === 'monitor' || id.startsWith('monitor-') },
+  { key: 'clock', label: msg('clock'), folder: 'screens', owns: isClockType, tileLabel: (option) => option.id === 'clock' ? msg('analogue_clock') : option.label },
+  { key: 'light', label: msg('light'), folder: 'utilities', owns: (id) => id === 'light' || id.startsWith('light-') },
+  { key: 'cctv', label: msg('cctv'), folder: 'security', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
+  { key: 'extinguisher', label: msg('extinguisher'), folder: 'security', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
+  { key: 'shop-convenience', label: msg('shop_convenience'), folder: 'shops', owns: (id) => SHOP_CONVENIENCE_IDS.has(id) },
+  { key: 'shop-cafe', label: msg('shop_cafe'), folder: 'shops', owns: (id) => SHOP_CAFE_IDS.has(id) },
+  { key: 'shop-clothing', label: msg('shop_clothing'), folder: 'shops', owns: (id) => SHOP_CLOTHING_IDS.has(id) },
+  { key: 'shop-food', label: msg('shop_food'), folder: 'shops', owns: (id) => SHOP_FOOD_IDS.has(id) },
+  { key: 'checkout', label: msg('shop_counters'), folder: 'shops', owns: (id) => SHOP_COUNTER_IDS.has(id) },
+  { key: 'cubicle', label: msg('toilet_cubicle'), folder: 'restroom', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
+  { key: 'sidewalk', label: msg('sidewalk'), folder: 'street', owns: isSidewalkType },
+  { key: 'busstop', label: msg('bus_stop'), folder: 'street', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
+  { key: 'tree', label: msg('tree'), folder: 'landscape', owns: (id) => id === 'tree' || id.startsWith('tree-') },
+  { key: 'court', label: msg('ballfield'), folder: 'landscape', owns: (id) => id === 'court' || id.startsWith('court-') },
 ]
 
 /** The anchor id of a family's parent tile in the grid. */
@@ -637,19 +689,12 @@ export function isFamilyOption(id: string): boolean {
 
 /** Every variant of a family, in palette order. */
 export function familyOptions(family: ModuleFamily): ModuleOption[] {
-  // A category decides whether a family appears there; once present, keep its full
-  // variant menu together so mount/size alternatives are not hidden by the section.
   return MODULE_OPTIONS.filter((m) => family.owns(m.id))
 }
 
 /** The families a folder shows, in the family table's own order (the grid's is `RAIL_ORDER`). */
-export function familiesIn(folder: ModuleFolder, category?: DecorCategory): ModuleFamily[] {
-  return MODULE_FAMILIES.filter((f) => f.folder === folder && (!category || MODULE_OPTIONS.some((m) => f.owns(m.id) && decorCategoryHasId(category, m.id))))
-}
-
-/** True for the gear tiles the 设备 folder owns (everything that is not decor, a run or an exit). */
-function isGearTile(option: ModuleOption): boolean {
-  return option.type !== 'roof' && option.type !== 'pillar' && option.type !== 'track' && !isDecorType(option.id) && !isStairType(option.type) && !isExitType(option.id)
+export function familiesIn(folder: ModuleFolder): ModuleFamily[] {
+  return MODULE_FAMILIES.filter((f) => f.folder === folder)
 }
 
 /* -------------------------------------------------- the grid's tile order */
@@ -658,119 +703,75 @@ function isGearTile(option: ModuleOption): boolean {
  * One tile of a folder's grid: a **plain tile** — a palette option that is not a variant
  * of a family, and so is a tile of its own — or a **family tile**, the parent whose
  * variant list folds out under it.
- *
- * The two kinds sit in **one** list (`folderTiles`) rather than "the plain tiles, then the
- * families", because where a family sits among the plain tiles is layout, not a property
- * of the family: the 装饰 grid opens on 指示牌 beside 广告牌, a row below 座椅 beside 站名.
  */
 export type FolderTile =
   | { kind: 'option'; anchor: string; option: ModuleOption }
   | { kind: 'family'; anchor: string; family: ModuleFamily }
 
 /**
- * The grid order of each folder's tiles — **read two at a time by the 2-column grid**
- * (`rail/shared/InlinePanel.tsx` `interleaveRows`), so a line here is a row of the palette:
- *
- * 设备：闸机 围栏 / 扶梯 自动步道 / 电梯 楼梯 / 出入口
- * 装饰：指示牌 广告牌 / 座椅 站名 / 线网图 电视 / 垃圾桶 灭火器 / 时钟 监控 /
- * 货架 收银台 / 玻璃板 门 / 厕所隔间 洗手池 / 灯具 通风口 / 挂架 办公桌 / 导向柱 公交站
- *
- * The anchors are palette ids and `familyAnchor` keys — the very names the grid hangs its
- * tiles, its sub-menus and its action rows on — so this one list says both what a row holds
- * and where a family's list folds out. It is deliberately explicit: a tile's place in the
- * rail is a decision about the palette, and it must not be inferred from `MODULE_OPTIONS`'s
- * grouping (which is what the sub-menus read) or from a family's own order in the table.
- *
- * `folderTiles` is the only reader, and `folderOptions` is derived from it, so the grid and
- * the folder header's count cannot drift from this list — and `test/rail-families.test.mjs`
- * pins the order itself, plus that each folder draws every plain tile and every family
- * exactly once.
+ * The grid order of each module folder's tiles — **read two at a time by the 2-column grid**
+ * (`rail/shared/InlinePanel.tsx` `interleaveRows`), so each folder renders its plain tiles
+ * and family tiles in one explicit, curated order with zero duplicates across folders.
  */
 const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
-  rail: [familyAnchor('roof'), familyAnchor('pillar')],
-  equipment: [familyAnchor('gate'), familyAnchor('fence'), 'escalator', 'walkway', 'lift', familyAnchor('stair'), familyAnchor('exit')],
-  decor: [
-    familyAnchor('sign'),
-    familyAnchor('billboard'),
-    familyAnchor('bench'),
-    familyAnchor('calligraphy'),
-    familyAnchor('tactile'), familyAnchor('floor-mark'),
-    familyAnchor('linemap'),
-    familyAnchor('tv'),
-    familyAnchor('monitor'),
-    'rail-signal',
-    familyAnchor('psd-end'),
-    'curtain-wall',
-    'bin',
-    familyAnchor('extinguisher'),
-    familyAnchor('clock'),
-    familyAnchor('cctv'),
-    familyAnchor('shelf'),
-    familyAnchor('checkout'),
-    // 玻璃板 and 门 share a palette row — the window and the doorway of the same vocabulary —
-    // though only the 玻璃板 is wall-mounted: the 门 is a free-standing doorway.
-    familyAnchor('glass'),
-    familyAnchor('door'),
-    // 厕所's own fit-out comes **before** the ceiling and street pairs — a cubicle and a
-    // basin are room furniture like the shelf and the desk, and they used to close the folder.
-    familyAnchor('cubicle'),
-    'sink', 'urinal',
-    // The ceiling pair sits just above the street pair: 灯具 and 通风口 hang overhead,
-    // while 导向柱 and 公交站 stand outside the station.
-    familyAnchor('light'),
-    'vent',
-    familyAnchor('hanger'),
-    'desk',
-    familyAnchor('sidewalk'), 'lawn', familyAnchor('tree'),
-    'road',
-    'traffic-light',
-    'guidepost',
-    familyAnchor('busstop'),
-    familyAnchor('court'), 'ac-unit', 'electrical-cabinet',
-    'tvm', 'vending', familyAnchor('noise-barrier'),
+  structure: [familyAnchor('roof'), familyAnchor('pillar')],
+  rail: [familyAnchor('psd-end'), familyAnchor('noise-barrier'), 'rail-signal'],
+  access: [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')],
+  partitions: [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'],
+  concourse: [familyAnchor('gate'), 'tvm', 'vending', familyAnchor('bench'), 'bin'],
+  wayfinding: [
+    familyAnchor('sign'), familyAnchor('calligraphy'), familyAnchor('linemap'), 'guidepost',
+    familyAnchor('tactile'), familyAnchor('floor-mark'), familyAnchor('hanger'),
   ],
+  advertising: [familyAnchor('billboard'), familyAnchor('billboard-giant')],
+  screens: [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')],
+  utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet'],
+  security: [familyAnchor('cctv'), familyAnchor('extinguisher')],
+  shops: [
+    familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),
+    familyAnchor('shop-clothing'), familyAnchor('shop-food'),
+    familyAnchor('checkout'),
+  ],
+  restroom: [familyAnchor('cubicle'), 'sink', 'urinal'],
+  office: ['desk', 'bench-office-1'],
+  street: ['road', familyAnchor('sidewalk'), 'traffic-light', familyAnchor('busstop')],
+  landscape: ['lawn', familyAnchor('tree'), familyAnchor('court')],
 }
 
-/** Category-specific reading order where the all-decor order cannot serve both lists. */
-const DECOR_CATEGORY_ORDER: Partial<Record<DecorCategory, readonly string[]>> = {
-  wall: [
-    familyAnchor('sign'), familyAnchor('billboard'), familyAnchor('monitor'), familyAnchor('glass'),
-    familyAnchor('calligraphy'), familyAnchor('linemap'), 'urinal',
-  ],
-  floor: [
-    'tvm', 'vending', familyAnchor('bench'), familyAnchor('door'), 'curtain-wall', familyAnchor('psd-end'),
-    familyAnchor('extinguisher'), 'bin', familyAnchor('shelf'), familyAnchor('checkout'), familyAnchor('linemap'), 'desk',
-    familyAnchor('tactile'), familyAnchor('floor-mark'), 'electrical-cabinet', 'rail-signal', familyAnchor('cubicle'), 'sink', familyAnchor('hanger'), familyAnchor('noise-barrier'),
-  ],
+const PLAIN_TILE_FOLDER: ReadonlyMap<string, ModuleFolder> = new Map(
+  MODULE_FOLDERS.flatMap((folder) =>
+    RAIL_ORDER[folder].filter((anchor) => !anchor.startsWith('__')).map((id) => [id, folder] as const),
+  ),
+)
+
+/** The build-rail folder that owns a palette id or module type. */
+export function folderForModule(idOrType: string): ModuleFolder | null {
+  if (idOrType === 'bridge' || idOrType === 'track') return 'rail'
+  const family = familyFor(idOrType)
+  if (family) return family.folder
+  return PLAIN_TILE_FOLDER.get(idOrType) ?? null
 }
 
 /**
  * Everything a folder's grid draws, in rail order: its plain tiles and one parent tile per
- * family, interleaved the way `RAIL_ORDER` lays them out. This is the grid's own list
- * (`TileGrid` renders it and the folder header counts it), so a tile cannot be drawn twice,
- * drawn in the wrong row, or missing from the count.
+ * family, interleaved the way `RAIL_ORDER` lays them out.
  */
-export function folderTiles(folder: ModuleFolder, category?: DecorCategory): FolderTile[] {
-  const families = familiesIn(folder, category)
-  const options = MODULE_OPTIONS.filter((m) => (folder === 'rail' ? m.type === 'roof' || m.type === 'pillar' : folder === 'decor' ? isDecorType(m.id) && (!category || decorCategoryHasId(category, m.id)) : isGearTile(m)))
-  const order = folder === 'decor' && category ? DECOR_CATEGORY_ORDER[category] ?? RAIL_ORDER.decor : RAIL_ORDER[folder]
-  return order.flatMap((anchor): FolderTile[] => {
+export function folderTiles(folder: ModuleFolder): FolderTile[] {
+  const families = familiesIn(folder)
+  return RAIL_ORDER[folder].flatMap((anchor): FolderTile[] => {
     const family = families.find((f) => familyAnchor(f.key) === anchor)
     if (family) return [{ kind: 'family', anchor, family }]
-    const option = options.find((m) => m.id === anchor)
-    // A family's variants are its sub-menu's tiles, never the grid's: an anchor that names
-    // one is skipped rather than drawn twice (the 座椅's "不锈钢 1 m" is under 座椅).
+    const option = MODULE_OPTIONS.find((m) => m.id === anchor)
     return option && !isFamilyOption(option.id) ? [{ kind: 'option', anchor, option }] : []
   })
 }
 
 /**
  * The **plain tiles** of a folder — every tile of the grid that is not a family's parent —
- * in rail order. This is what keeps a variant from appearing twice, once in the grid and
- * once in its family's list.
+ * in rail order.
  */
-export function folderOptions(folder: ModuleFolder, category?: DecorCategory): ModuleOption[] {
-  return folderTiles(folder, category).flatMap((t) => (t.kind === 'option' ? [t.option] : []))
+export function folderOptions(folder: ModuleFolder): ModuleOption[] {
+  return folderTiles(folder).flatMap((t) => (t.kind === 'option' ? [t.option] : []))
 }
 
 /**

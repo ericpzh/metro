@@ -190,7 +190,7 @@ test("**Shift+Tab** toggles generated walls, Tab chooses ceilings, and cut piece
   assert.match(shell, /if \(e\.shiftKey\) st\.setAutoWalls\(!st\.autoWalls\)/, 'Shift+Tab toggles the ring')
   assert.doesNotMatch(shell, /cycleCutMode/, 'and no cut-mode cycle is left on a key')
   assert.doesNotMatch(src('app/store/slices/ToolSlice.ts'), /cycleCutMode/, 'the cycle is gone from the store too')
-  const tools = src('app/rail/folders/RailFolder.tsx')
+  const tools = src('app/rail/folders/StructureFolder.tsx')
   assert.match(tools, /label=\{t\('generate_walls'\)\}[\s\S]{0,80}shortcut="Shift\+Tab"/, 'the tile wears the key it answers to')
   assert.doesNotMatch(tools, /自动生成墙壁/, 'and the old name is gone from the folder')
 })

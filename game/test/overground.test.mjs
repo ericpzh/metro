@@ -576,9 +576,9 @@ test('the paint pointer targets the roof model before the floor beneath it', () 
   assert.equal(useStore.getState().station.modules[0].cfg.finish, undefined)
 })
 
-test('the structure folder owns roof and pillar tiles while equipment leaves bridges to it', () => {
-  const ids = folderTiles('equipment').map((t) => t.anchor)
-  assert.ok(!ids.includes('roof'))
-  assert.deepEqual(folderTiles('rail').map((t) => t.anchor), ['__roof', '__pillar'])
-  assert.ok(!ids.includes('bridge'))
+test('the structure folder owns roof and pillar tiles while rail owns track-side equipment', () => {
+  const accessIds = folderTiles('access').map((t) => t.anchor)
+  assert.ok(!accessIds.includes('roof'))
+  assert.deepEqual(folderTiles('structure').map((t) => t.anchor), ['__roof', '__pillar'])
+  assert.ok(!accessIds.includes('bridge'))
 })

@@ -24,7 +24,7 @@ const panel = (rot = 0, psd = 'half') => ({ ...createModule('psd-end', 0, 0, 0, 
 const screen = (rot = 0, side = 'left', psd = 'half') => ({ id: 'screen', type: 'platform-edge', x: 0, y: 0, z: 0, rot, w: 6, storeyHeight: STOREY, cfg: { line: '1', name: '', dir: 'up', side, psd } })
 
 test('one decor tile switches height and refreshes a stationary ghost', () => {
-  assert.ok(folderTiles('decor').some((t) => t.anchor === '__psd-end'))
+  assert.ok(folderTiles('rail').some((t) => t.anchor === '__psd-end'))
   const before = useStore.getState().psdEndHeight
   try {
     useStore.setState({ psdEndHeight: 'half' })
@@ -44,7 +44,7 @@ test('屏蔽门盖板 snaps above full PSDs and stacks in one metre white course
   assert.equal(draft?.type, 'psd-end')
   assert.equal(draft?.cfg.variant, 'cover')
   assert.equal(paletteIdForModule(draft), 'psd-end-cover')
-  assert.ok(folderTiles('decor').some((tile) => tile.anchor === '__psd-end'))
+  assert.ok(folderTiles('rail').some((tile) => tile.anchor === '__psd-end'))
   const first = snapPsdEndCover(draft, [screenMod])
   assert.ok(first)
   assert.equal(first.z, 4)
@@ -554,11 +554,9 @@ test('the corner hover is accepted and the click commits the same snapped pose',
   } finally { useStore.setState(before) }
 })
 
-test('curtain wall has one tile beside the screen end, four Tab widths, and pick restores its width', () => {
-  const tiles = folderTiles('decor').map((t) => t.anchor)
-  const index = tiles.indexOf('__psd-end')
-  assert.equal(index % 2, 0)
-  assert.equal(tiles[index + 1], 'curtain-wall')
+test('curtain wall has one tile in partitions, four Tab widths, and pick restores its width', () => {
+  const tiles = folderTiles('partitions').map((t) => t.anchor)
+  assert.ok(tiles.includes('curtain-wall'))
   const before = useStore.getState()
   try {
     useStore.setState({ curtainWidth: 2 })

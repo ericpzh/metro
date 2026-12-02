@@ -10,7 +10,7 @@ import { useStore, activateModuleBuilderShortcut } from '../store.ts'
 import { LeftRail } from '../LeftRail.tsx'
 import { Viewport, isTypingTarget } from '../Viewport.tsx'
 import { SignEditor } from '../SignEditor.tsx'
-import { folderForAltKey, folderForShiftKey } from '../rail/helpers.ts'
+import { folderForAltKey, folderForShiftKey, shiftKeyFromEvent } from '../rail/helpers.ts'
 import { TopBar } from './topbar/TopBar.tsx'
 import { Inspector } from './inspector/Inspector.tsx'
 import { BottomBar } from './statusbar/BottomBar.tsx'
@@ -70,7 +70,7 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
       // something unmodified — Q/E step the storey, R turns, U hides the UI, P 吸取
       // — and a held key repeats, which would flicker the folder it names.
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
-        const folder = folderForShiftKey(e.code.startsWith('Digit') ? e.code.slice(5) : ck)
+        const folder = folderForShiftKey(shiftKeyFromEvent(e))
         if (folder) {
           e.preventDefault()
           window.dispatchEvent(new CustomEvent('metro:folder', { detail: folder }))

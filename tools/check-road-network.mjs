@@ -68,7 +68,7 @@ try {
       assert.ok(report.turns>0);assert.ok(report.waits>0);assert.equal(report.paused,true)
       assert.deepEqual(report.errors,[]);assert.equal(report.shaderFailures,0)
       report.palette=await page.evaluate(`(async()=>{
-        const head=document.querySelector('[data-tutorial-folder="decorOutside"] .folderHead');
+        const head=document.querySelector('[data-tutorial-folder="street"] .folderHead');
         if(head.getAttribute('aria-expanded')!=='true')head.click();
         const tile=document.querySelector('[data-tile="traffic-light"]');tile.scrollIntoView({block:'center'});tile.click();
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -80,7 +80,7 @@ try {
       assert.equal(report.palette.armed,'traffic-light')
       assert.deepEqual(report.palette.labels.map(l=>l.text),language==='en'?['Road','Traffic light']:['道路','交通灯'])
       assert.ok(report.palette.labels.every(l=>l.fits))
-      await waitFor(page.evaluate,`document.querySelector('[data-tutorial-folder="decorOutside"] .folderBody').getBoundingClientRect().height>250`,{tries:20,every:100,what:'expanded outside folder'})
+      await waitFor(page.evaluate,`document.querySelector('[data-tutorial-folder="street"] .folderBody').getBoundingClientRect().height>120`,{tries:20,every:100,what:'expanded street folder'})
       await waitFor(page.evaluate,`!!document.querySelector('[data-tile="traffic-light"] img')?.complete`,{what:'traffic light thumbnail'})
       await page.evaluate(`document.querySelector('[data-tile="traffic-light"]').scrollIntoView({block:'center'})`)
       const shot=await page.send('Page.captureScreenshot',{format:'png'})

@@ -537,6 +537,31 @@ a.ghost:hover {
   font-family: var(--mono);
 }
 
+/* Non-clickable section dividers grouping related folders in the build rail. */
+.railSection {
+  margin-bottom: 10px;
+}
+.railSectionHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px 9px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: var(--ui-74a7d6, #74a7d6);
+  user-select: none;
+  pointer-events: none;
+}
+.railSectionHead::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--bp-line);
+  opacity: 0.65;
+}
+
 /* Folder ("collapsible menu") — flat bars, a single-line tab, no depth. */
 .folder {
   margin-bottom: 6px;
@@ -1042,14 +1067,120 @@ html[lang="en"] .bpBlockLabel {
 .inlineExpand {
   grid-column: 1 / -1;
 }
-/* A collapsed inline row is height 0 but still sits between two 6px grid gaps;
-   without compensation it would leave a spare gap where the row used to be. */
+.inlineRow {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+}
+/* Grids with interleaved expansion rows manage row spacing on tiles so collapsed
+   expansions never accumulate extra grid row-gaps between tile rows. */
+.blockGrid:has(> .inlineRow) {
+  row-gap: 0;
+  margin-bottom: -6px;
+}
+.blockGrid:has(> .inlineRow) > .bpBlock {
+  margin-bottom: 6px;
+}
+/* A collapsed standalone inline row (e.g. ViewFolder) sits between two 6px grid gaps. */
 .subMenu.inlineExpand:not(.open) {
   margin-bottom: -6px;
+}
+.inlineRow > .subMenu.inlineExpand:not(.open) {
+  margin-bottom: 0;
 }
 .inlineExpand .subMenuPad {
   /* The grid gap already spaces the row from its parent tiles. */
   margin-top: 0;
+}
+.inlineRow > .inlineExpand .subMenuPad {
+  margin-bottom: 6px;
+}
+
+/* Floating placement hover card beside the left build rail. */
+.tileHoverAnchor {
+  position: fixed;
+  z-index: 95;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.tileHoverCard {
+  zoom: var(--ui-scale, 1);
+  min-width: 176px;
+  max-width: 248px;
+  padding: 9px 11px;
+  background: var(--ui-081a2c, #081a2c);
+  border: 1px solid var(--ui-356b9c, #356b9c);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  color: var(--ink, #d7ecff);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tileHoverGroup {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--ui-74a7d6, #74a7d6);
+  line-height: 1.1;
+}
+.tileHoverTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ui-heading, #eaf5ff);
+  line-height: 1.25;
+}
+.tileHoverRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.tileHoverSnap {
+  align-items: flex-start;
+  padding-top: 5px;
+  border-top: 1px solid rgba(var(--ui-accent-rgb, 85, 182, 255), 0.22);
+}
+.tileHoverKey {
+  flex: 0 0 auto;
+  color: var(--muted, #8eb2d4);
+  font-size: 10px;
+}
+.tileHoverValue {
+  color: var(--ink, #d7ecff);
+  font-size: 11px;
+}
+.tileHoverBadges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tileSurfaceBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1.2;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+.tileSurfaceBadge.surface-ground {
+  background: rgba(46, 178, 114, 0.24);
+  border-color: rgba(74, 214, 146, 0.55);
+  color: #8bf2be;
+}
+.tileSurfaceBadge.surface-wall {
+  background: rgba(235, 152, 46, 0.24);
+  border-color: rgba(246, 178, 86, 0.58);
+  color: #ffd38c;
+}
+.tileSurfaceBadge.surface-ceiling {
+  background: rgba(68, 162, 245, 0.24);
+  border-color: rgba(112, 194, 255, 0.58);
+  color: #9dd6ff;
 }
 
 .bpSub {
@@ -3766,6 +3897,13 @@ input.tileSlider {
   padding: 7px 10px; margin-bottom: 14px;
 }
 :root[data-ui-theme="site"] .railStampTitle { letter-spacing: .08em; }
+:root[data-ui-theme="site"] .railSection { margin-bottom: 12px; }
+:root[data-ui-theme="site"] .railSectionHead {
+  padding: 2px 8px 6px;
+  color: var(--muted);
+  letter-spacing: .12em;
+}
+:root[data-ui-theme="site"] .railSectionHead::after { background: var(--line); opacity: .7; }
 :root[data-ui-theme="site"] .folder { margin-bottom: 10px; }
 :root[data-ui-theme="site"] .folderHead,
 :root[data-ui-theme="site"] .folder.open > .folderHead {
@@ -3777,6 +3915,19 @@ input.tileSlider {
 :root[data-ui-theme="site"] .folderCount { border: 0; color: var(--muted); }
 :root[data-ui-theme="site"] .folderPad { background: transparent; border: 0; padding: 5px 0 4px; }
 :root[data-ui-theme="site"] .rail .blockGrid { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+:root[data-ui-theme="site"] .rail .blockGrid:has(> .inlineRow) { row-gap: 0; margin-bottom: -3px; }
+:root[data-ui-theme="site"] .rail .blockGrid:has(> .inlineRow) > .bpBlock { margin-bottom: 3px; }
+:root[data-ui-theme="site"] .rail .inlineRow > .inlineExpand .subMenuPad { margin-bottom: 4px; }
+:root[data-ui-theme="site"] .tileHoverCard {
+  background: var(--panel, #141a22);
+  border-color: var(--line, #2a3441);
+  border-radius: 5px;
+  color: var(--text);
+}
+:root[data-ui-theme="site"] .tileHoverGroup { color: var(--muted); }
+:root[data-ui-theme="site"] .tileHoverTitle { color: var(--text); }
+:root[data-ui-theme="site"] .tileHoverSnap { border-top-color: var(--line, #2a3441); }
+:root[data-ui-theme="site"] .tileHoverValue { color: var(--text); }
 :root[data-ui-theme="site"] .rail .bpBlock {
   flex-direction: row; align-items: center; aspect-ratio: auto; min-height: 42px;
   padding: 3px 7px; gap: 8px; text-align: left; border: 1px solid transparent;
@@ -3814,6 +3965,13 @@ input.tileSlider {
 }
 :root[data-ui-theme="studio"] .railStampTitle { font-size: 14px; letter-spacing: -.02em; font-weight: 700; }
 :root[data-ui-theme="studio"] .railStampSub { letter-spacing: .1em; }
+:root[data-ui-theme="studio"] .railSection { margin-bottom: 10px; }
+:root[data-ui-theme="studio"] .railSectionHead {
+  padding: 4px 6px 5px;
+  color: #6b7a64;
+  letter-spacing: .1em;
+}
+:root[data-ui-theme="studio"] .railSectionHead::after { background: #dfe4d7; opacity: 1; }
 :root[data-ui-theme="studio"] .folder { margin-bottom: 8px; }
 :root[data-ui-theme="studio"] .folderHead,
 :root[data-ui-theme="studio"] .folder.open > .folderHead {
@@ -3914,7 +4072,37 @@ input.tileSlider {
   line-height: 1.2; text-align: left; white-space: normal; overflow-wrap: anywhere;
 }
 :root[data-ui-theme="studio"] .rail .blockGrid > .inlineExpand,
+:root[data-ui-theme="studio"] .rail .blockGrid > .inlineRow,
 :root[data-ui-theme="studio"] .panel .viewGrid > .inlineExpand { flex: 0 0 100%; }
+:root[data-ui-theme="studio"] .rail .blockGrid:has(> .inlineRow) { row-gap: 0; margin-bottom: -5px; }
+:root[data-ui-theme="studio"] .rail .blockGrid:has(> .inlineRow) > .bpBlock { margin-bottom: 5px; }
+:root[data-ui-theme="studio"] .tileHoverCard {
+  background: #fdfef9;
+  border: 1px solid #d5dccd;
+  border-radius: 9px;
+  box-shadow: 0 12px 28px rgba(46, 55, 38, 0.16);
+  color: #2f3b2b;
+}
+:root[data-ui-theme="studio"] .tileHoverGroup { color: #6c7c66; }
+:root[data-ui-theme="studio"] .tileHoverTitle { color: #263122; }
+:root[data-ui-theme="studio"] .tileHoverKey { color: #6c7c66; }
+:root[data-ui-theme="studio"] .tileHoverValue { color: #2f3b2b; }
+:root[data-ui-theme="studio"] .tileHoverSnap { border-top-color: #e4e9dc; }
+:root[data-ui-theme="studio"] .tileSurfaceBadge.surface-ground {
+  background: #dff3e6;
+  border-color: #9ed4b1;
+  color: #1c6b3d;
+}
+:root[data-ui-theme="studio"] .tileSurfaceBadge.surface-wall {
+  background: #fcede0;
+  border-color: #e8bd92;
+  color: #994d12;
+}
+:root[data-ui-theme="studio"] .tileSurfaceBadge.surface-ceiling {
+  background: #e1effc;
+  border-color: #9fc7ee;
+  color: #18588f;
+}
 :root[data-ui-theme="studio"] .panel .viewGrid > .inlineExpand:not(.open) { display: none; }
 :root[data-ui-theme="studio"] .panel .exitGrid { grid-template-columns: minmax(0, 1fr); }
 :root[data-ui-theme="studio"] .panel .exitTile {

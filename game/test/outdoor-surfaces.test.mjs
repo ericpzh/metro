@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { createModule, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { equipmentReason, moduleEnvelope, outdoorSurfaceLift, isCeilingHung, isWallMounted, moduleFloorOk, placementOnTrack, placementColliders } from '../src/sim/placement.ts'
-import { MODULE_OPTIONS, decorCategoryHasId, familyFor, moduleLabel, supportsLinePlacement } from '../src/app/store/catalog.ts'
+import { MODULE_OPTIONS, folderForModule, familyFor, isDecorType, moduleLabel, supportsLinePlacement } from '../src/app/store/catalog.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
 import { OutdoorSurfaceModel, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
@@ -33,7 +33,7 @@ for (const type of ['sidewalk', 'lawn']) {
     assert.equal(equipmentReason([], [surface], createModule(type, 0, 0, 0, 'same-again'), true), 'occupied')
     assert.equal(equipmentReason([], [surface], createModule(type === 'lawn' ? 'sidewalk' : 'lawn', 0, 0, 0, 'other'), true), '', 'the other finish on this tile is replaced, not refused')
     assert.equal(equipmentReason([], [], { ...surface, z: -4 }, true), 'outdoor-below-ground')
-    for (const option of MODULE_OPTIONS.filter(o => decorCategoryHasId('floor', o.id) || decorCategoryHasId('outside', o.id))) {
+    for (const option of MODULE_OPTIONS.filter(o => isDecorType(o.id))) {
       const mod = createModule(option.id, 0, 0, 0, option.id)
       if (!mod || ['road', 'sidewalk', 'lawn'].includes(mod.type)) continue
       assert.equal(equipmentReason([], [surface], mod, true), equipmentReason([], [], mod, true), option.id + ' keeps its original placement verdict')
@@ -283,7 +283,7 @@ test('sidewalk variants: distinct geometries, coarse LODs, family membership, re
   for (let i = 0; i < SIDEWALK_VARIANTS.length; i++) {
     const variant = SIDEWALK_VARIANTS[i]
     const paletteId = sidewalkPaletteId(variant)
-    assert.equal(decorCategoryHasId('outside', paletteId), true, `${paletteId} lives in outside decor`)
+    assert.equal(folderForModule(paletteId), 'street', `${paletteId} lives in the street folder`)
     assert.equal(familyFor(paletteId)?.key, 'sidewalk', `${paletteId} belongs to the sidewalk family`)
     assert.equal(supportsLinePlacement(paletteId), false, `${paletteId} uses the rectangular tile brush, not line placement`)
     assert.ok(MODULE_OPTIONS.some(o => o.id === paletteId), `${paletteId} is in MODULE_OPTIONS`)
