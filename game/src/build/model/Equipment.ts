@@ -5,6 +5,8 @@ import { msg } from '../../sim/i18n.ts'
 import { extinguisherVariant } from '../../sim/extinguishers.ts';
 import { counterVariant, counterLength, counterCells } from '../../sim/counters.ts';
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
+import { treeVariant } from '../../sim/trees.ts';
+import { sidewalkVariant } from '../../sim/outdoorSurfaces.ts';
 import { benchSpec } from '../../sim/benches.ts';
 import { BILLBOARD_SPECS, billboardSpec, postersFor } from '../../sim/billboards.ts';
 import {
@@ -40,8 +42,8 @@ import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
 import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, stairTurnCells } from '../../sim/stairs.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
-import type { BenchVariant, BillboardVariant, CalligraphyAxis, CalligraphyStyle, DoorVariant, ExitBays, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, Vec3i } from '../../sim/types.ts';
-import type { TactileVariant } from '../../sim/floorDecor.ts';
+import type { BenchVariant, BillboardVariant, CalligraphyAxis, CalligraphyStyle, DoorVariant, ExitBays, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
+import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
 import { cellKey } from './Cells.ts';
 import type { StationState } from './State.ts';
@@ -123,6 +125,10 @@ export interface ModuleBuildSettings {
   liftSize?: LiftSize
   /** A 自动步道: which of the three level lengths (30 / 60 / 90 m) it is built at. */
   walkwayLength?: WalkwayLength
+  /** 盲道 only: tile colour variant (default dark grey-green, yellow, or concrete-like grey). */
+  tactileColour?: TactileColour
+  /** 人行道 only: flush/material-like paving with no raised curb thickness or lift. */
+  sidewalkFlat?: boolean
 }
 
 /** The tactile variant a palette id builds; placement and variant-safe removal share it. */
@@ -159,8 +165,18 @@ function createModuleRaw(
   const rampLength = settings.rampLength ?? defaultRampLength(storeyHeight, span)
   if (type.startsWith('shelf-')) return { id, type: 'shelf', x, y, z, rot, cfg: { variant: shelfVariant(type.slice(6)) } };
   if (type.startsWith('checkout-')) return { id, type: 'checkout', x, y, z, rot, w: counterLength(width), cfg: { variant: counterVariant(type.slice(9)) } };
+  if (type.startsWith('sidewalk-')) {
+    const variant = sidewalkVariant(type.slice('sidewalk-'.length));
+    const flat = settings.sidewalkFlat === true;
+    return { id, type: 'sidewalk', x, y, z, rot, cfg: { ...(variant === 'standard' ? {} : { variant }), ...(flat ? { flat: true } : {}) } };
+  }
+  if (type.startsWith('tree-')) {
+    const variant = treeVariant(type.slice(5));
+    return { id, type: 'tree', x, y, z, rot, cfg: variant === 'ash' ? {} : { variant } };
+  }
   switch (type) {
     case 'sidewalk':
+      return { id, type, x, y, z, rot, cfg: settings.sidewalkFlat ? { flat: true } : {} };
     case 'lawn':
     case 'tree':
       return { id, type, x, y, z, rot, cfg: {} };
@@ -260,8 +276,10 @@ function createModuleRaw(
       return { id, type: 'electrical-cabinet', x, y, z, rot, cfg: {} };
     case 'tactile-guide':
     case 'tactile-warning':
-    case 'tactile-warning-strip':
-      return { id, type: 'tactile', x, y, z, rot, cfg: { variant: tactileVariantForPalette(type) } };
+    case 'tactile-warning-strip': {
+      const colour = tactileColourOf(settings.tactileColour);
+      return { id, type: 'tactile', x, y, z, rot, cfg: { variant: tactileVariantForPalette(type), ...(colour === 'default' ? {} : { colour }) } };
+    }
     case 'floor-mark-boarding':
     case 'floor-mark-waiting':
     case 'floor-mark-direction':

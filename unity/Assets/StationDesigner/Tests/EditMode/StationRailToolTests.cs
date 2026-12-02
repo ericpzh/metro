@@ -813,6 +813,34 @@ namespace Metro.EditModeTests {
             Assert.Greater(loadedIndex.ModulesOfType("pillar").Count, 0, "normalized elevated bridge syncs its piers into the loaded document");
         }
 
+        [Test]
+        public void TrackBedPlanningAndHostEditToggleBetweenConcreteAndBallast() {
+            var line = StationRailPlanner.ResolveLine(host.Index, "");
+            var platPlan = StationRailPlanner.Plan(host.Index, line.Id, "up", 0, 12, 10, 0, "", "ballast");
+            Assert.IsTrue(platPlan.Ok, platPlan.Reason);
+            Assert.AreEqual("ballast", platPlan.Track.Text("trackBed"));
+            platPlan.Track.Id = StationModulePlacement.NextId(host.Index, "track");
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, platPlan.ToPatch(), "place ballast rail", null, out _, out var code), code);
+
+            var bridgePlan = StationRailPlanner.PlanBridge(host.Index, platPlan.Track.Id, 16, 12, 10, true, "railing", "gantry", false, "ballast");
+            Assert.IsTrue(bridgePlan.Ok, bridgePlan.Reason);
+            Assert.AreEqual("ballast", bridgePlan.Track.Text("trackBed"));
+
+            var toConcrete = StationHostEdits.PlanRailTrackBed(host.Index, platPlan.Track.Id, "concrete", out code);
+            Assert.IsNotNull(toConcrete, code);
+            Assert.IsTrue(toConcrete.HasWork);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, toConcrete, "track-bed", null, out _, out code), code);
+            Assert.IsTrue(host.Index.TryGetModule(platPlan.Track.Id, out var updated));
+            Assert.IsFalse(updated.Config.Has("trackBed"), "switching back to concrete removes cfg.trackBed");
+
+            var backToBallast = StationHostEdits.PlanRailTrackBed(host.Index, platPlan.Track.Id, "ballast", out code);
+            Assert.IsNotNull(backToBallast, code);
+            Assert.IsTrue(backToBallast.HasWork);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, backToBallast, "track-bed", null, out _, out code), code);
+            Assert.IsTrue(host.Index.TryGetModule(platPlan.Track.Id, out updated));
+            Assert.AreEqual("ballast", updated.Config.Text("trackBed"));
+        }
+
         static Transform FindChild(Transform root, string name) {
             if (root == null) return null;
             for (int i = 0; i < root.childCount; i++) {

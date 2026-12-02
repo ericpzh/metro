@@ -1913,6 +1913,7 @@ namespace Metro.App {
                 request.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0));
                 request.GateDoor = StationToolSelection.Setting("gateDoor");
                 request.LiftStyle = StationToolSelection.Setting("liftStyle");
+                request.TactileColour = StationToolSelection.Setting("tactileColour");
                 request.GuideExitId = StationToolSelection.Setting("guideExitId");
                 request.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 request.PsdEndHeight = StationToolSelection.Setting("psdEndHeight");
@@ -2087,6 +2088,14 @@ namespace Metro.App {
                         if (string.IsNullOrEmpty(candidate.Text("corner"))) {
                             StationPsdEndRules.TrySnap(index, candidate);
                         }
+                    }
+                    break;
+                }
+                case "tactile": {
+                    var tactileColour = StationToolSelection.Setting("tactileColour");
+                    if (string.Equals(tactileColour, "yellow", StringComparison.Ordinal) ||
+                        string.Equals(tactileColour, "grey", StringComparison.Ordinal)) {
+                        candidate.Set("colour", tactileColour);
                     }
                     break;
                 }
@@ -2678,6 +2687,18 @@ namespace Metro.App {
                     if (patch == null) { rejectReason = rejectCode; return false; }
                     if (!patch.HasWork) return true;
                     if (!StationEditSession.TryApplyCells(host, patch, "track-stopper", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    return true;
+                }
+                case "edit.rail.trackBed": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var patch = StationHostEdits.PlanRailTrackBed(host.Index, String(payload, "trackId"),
+                        String(payload, "trackBed"), out rejectCode);
+                    if (patch == null) { rejectReason = rejectCode; return false; }
+                    if (!patch.HasWork) return true;
+                    if (!StationEditSession.TryApplyCells(host, patch, "track-bed", command.Id, out _, out rejectCode)) {
                         rejectReason = rejectCode;
                         return false;
                     }
@@ -3548,9 +3569,12 @@ namespace Metro.App {
                 case "sink":
                 case "bin":
                 case "vent":
-                case "sidewalk":
-                case "lawn":
-                case "tree":
+                case "sidewalk": return StationSurfaceRules.SidewalkPaletteId(module.Config.Text("variant"));
+                case "lawn": return module.Type;
+                case "tree": {
+                    var variant = module.Config.Text("variant");
+                    return string.IsNullOrEmpty(variant) || variant == "ash" ? "tree" : "tree-" + variant;
+                }
                 case "traffic-light":
                 case "rail-signal":
                 case "tv":

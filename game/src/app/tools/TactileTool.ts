@@ -50,7 +50,7 @@ export class TactileTool extends ToolController {
       const scene = this.ctx.scene()
       if (!scene) return
       scene?.setCursor(dragging ? target : drag.anchor, !over)
-      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().stationEpoch].join(':')
+      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().tactileColour, useStore.getState().stationEpoch].join(':')
       if (over) {
         this.multiPlace.deferRefusal(scene, key, () => {
           if (this.ctx.drag.current !== drag) return
@@ -95,7 +95,7 @@ export class TactileTool extends ToolController {
         return old ? [old] : []
       }
       if (tactileAt(st.station.modules, x, y, z)) return []
-      const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot)
+      const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot, undefined, 'up', 'lane', [], undefined, { tactileColour: st.tactileColour })
       return m ? [m] : []
     })
   }

@@ -1,11 +1,37 @@
 import { msg } from './i18n.ts'
-import type { Module, LineDef } from './types.ts'
+import type { Module, LineDef, TactileColour } from './types.ts'
 import { rotateLocal } from './track.ts'
 import { doorRunOffsets, doorWidthAt, trainScaleForStorey } from './stock.ts'
 import { PSD_FULL_DOOR_WIDTH_SCALE } from './constants.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
 export type TactileVariant = 'guide' | 'warning' | 'warning-strip'
+export type { TactileColour }
+export const TACTILE_COLOURS: readonly TactileColour[] = ['default', 'yellow', 'grey']
+export const DEFAULT_TACTILE_COLOUR: TactileColour = 'default'
+export const TACTILE_COLOUR_HEX: Record<TactileColour, number> = {
+  default: 0x505b4b,
+  yellow: 0xe5b822,
+  grey: 0xb6babd,
+}
+
+export function tactileColourOf(colour?: string): TactileColour {
+  return colour === 'yellow' || colour === 'grey' ? colour : DEFAULT_TACTILE_COLOUR
+}
+
+export function nextTactileColour(colour: TactileColour): TactileColour {
+  const index = TACTILE_COLOURS.indexOf(tactileColourOf(colour))
+  return TACTILE_COLOURS[(index + 1) % TACTILE_COLOURS.length]
+}
+
+export function tactileColourLabel(colour: TactileColour): string {
+  const c = tactileColourOf(colour)
+  return c === 'yellow' ? msg('tactile_colour_yellow') : c === 'grey' ? msg('tactile_colour_grey') : msg('tactile_colour_default')
+}
+
+export function tactileColourCss(colour: TactileColour): string {
+  return `#${TACTILE_COLOUR_HEX[tactileColourOf(colour)].toString(16).padStart(6, '0')}`
+}
 export type FloorMarkVariant = 'boarding' | 'waiting' | 'direction'
 export type FloorDecorModule = Extract<Module, { type: 'court' | 'ac-unit' | 'electrical-cabinet' | 'tactile' | 'floor-mark' }>
 

@@ -77,7 +77,7 @@ export class TunnelTool extends ToolController {
       scene.setCollisionHighlight(null)
       return
     }
-    const mod = makeTunnel(src, freeTunnelEnd(st.station, src, h.cell), st.tunnelLength, 'preview')
+    const mod = makeTunnel(src, freeTunnelEnd(st.station, src, h.cell), st.tunnelLength, 'preview', st.trackBed)
     const blocked = trackBlockReason(st.station, mod) !== null
     const colliderIds = blocked ? trackColliders(st.station, mod).map((m) => m.id) : []
     scene.setCursor(h.cell, !blocked)

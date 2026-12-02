@@ -213,9 +213,12 @@ namespace Metro.View {
                     var style = cfg.Text("style");
                     return First(style.Length > 0 ? "stair-" + style : "", "stair-straight");
                 }
-                case "sidewalk":
+                case "sidewalk": return Key(StationSurfaceRules.SidewalkPaletteId(cfg.Text("variant")));
+                case "tree": {
+                    var variant = cfg.Text("variant");
+                    return First(variant.Length > 0 && variant != "ash" ? "tree-" + variant : "", "tree");
+                }
                 case "lawn":
-                case "tree":
                 case "road":
                 case "ac-unit":
                 case "vent":

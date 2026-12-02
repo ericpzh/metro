@@ -3,6 +3,10 @@
 
 import type { CounterVariant } from './counters.ts'
 import type { ShelfVariant } from './shelves.ts'
+import type { TreeVariant } from './trees.ts'
+export type { TreeVariant } from './trees.ts'
+import type { SidewalkVariant } from './outdoorSurfaces.ts'
+export type { SidewalkVariant } from './outdoorSurfaces.ts'
 import type { ExtinguisherVariant } from './extinguishers.ts'
 import type { StockClass } from './stock.ts'
 import type { SignLayout, SignMount } from './sign.ts'
@@ -612,6 +616,8 @@ export interface StairFlight {
 export type BridgeRailing = 'railing' | 'sound-barrier-half' | 'sound-barrier' | 'none'
 export type TrackCatenaryStyle = 'canopy' | 'gantry' | 'none'
 export type BridgeStopper = 'none' | 'start' | 'end'
+export type TrackBed = 'concrete' | 'ballast'
+export type TactileColour = 'default' | 'yellow' | 'grey'
 
 /**
  * Which cabin doors a lift shaft opens at one storey (§5.1): `front` is the
@@ -624,8 +630,9 @@ export type BridgeStopper = 'none' | 'start' | 'end'
 export type LiftDoorSide = 'front' | 'back' | 'both' | 'none'
 
 export type Module =
-  | (ModuleBase & { type: 'sidewalk' | 'lawn'; cfg: Record<string, never> })
-  | (ModuleBase & { type: 'tree'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean } })
+  | (ModuleBase & { type: 'lawn'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'tree'; cfg: { variant?: TreeVariant } })
     | (ModuleBase & { type: 'hanger'; w: 4 | 6 | 8; cfg: { mount: 'roof' | 'post' } })
   | (ModuleBase & { type: 'pillar'; cfg: { size: 'slim' | 'thick'; height: number; finish?: FinishId; bridgeId?: string } })
   | (ModuleBase & { type: 'roof'; w: number; d: number; cfg: { variant?: 'shell' | 'truss' | 'tapered-truss' | 'canopy'; finish?: FinishId; plateSnap?: 'lower' | 'upper' } })
@@ -758,7 +765,7 @@ export type Module =
   | (ModuleBase & { type: 'court'; cfg: { variant: 'pickleball' | 'badminton' | 'divider' } })
   | (ModuleBase & { type: 'ac-unit'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'electrical-cabinet'; cfg: Record<string, never> })
-  | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip' } })
+  | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip'; colour?: TactileColour } })
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })
   | (ModuleBase & { type: 'vent'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular'; position?: number } })
@@ -942,7 +949,7 @@ export type Module =
       /** Bed depth in cells across the run (+y). Defaults to 1. */
       d?: number
       /** A pure tunnel run: an extension of a line's track, never platform doors. */
-        cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; bridge?: boolean; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
+        cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
     })
 
 export type ModuleType = Module['type']

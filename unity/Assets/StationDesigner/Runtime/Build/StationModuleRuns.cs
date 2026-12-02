@@ -126,6 +126,7 @@ namespace Metro.Build {
             if (paletteId == "exit" || paletteId.StartsWith("exit-", StringComparison.Ordinal)) return false;
             if (paletteId == "roof" || paletteId.StartsWith("roof-", StringComparison.Ordinal)) return false;
             if (paletteId == "tactile" || paletteId.StartsWith("tactile-", StringComparison.Ordinal)) return false;
+            if (paletteId == "sidewalk" || paletteId.StartsWith("sidewalk-", StringComparison.Ordinal)) return false;
             return true;
         }
 
@@ -508,6 +509,7 @@ namespace Metro.Build {
                 SignBackJson = template.SignBackJson,
                 GateDoor = template.GateDoor,
                 LiftStyle = template.LiftStyle,
+                TactileColour = template.TactileColour,
                 GuideExitId = template.GuideExitId,
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,
@@ -554,6 +556,7 @@ namespace Metro.Build {
                 SignBackJson = template.SignBackJson,
                 GateDoor = template.GateDoor,
                 LiftStyle = template.LiftStyle,
+                TactileColour = template.TactileColour,
                 GuideExitId = template.GuideExitId,
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,

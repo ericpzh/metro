@@ -405,6 +405,28 @@ export function Icon({ name }: { name: string }): React.ReactElement {
           <path {...s} d="M13.6 7.9c-1.3 0-2.1.9-2.1 2.1v2.5c0 .4.3.7.7.7h.25v3.8h2.3v-3.8h.25c.4 0 .7-.3.7-.7V10c0-1.2-.8-2.1-2.1-2.1z" />
         </>,
       )
+    // 无砟道床: flat concrete slab base with twin running rails on top.
+    case 'track-concrete':
+      return svg(
+        <>
+          <rect {...s} x="3" y="11" width="14" height="4.6" rx="0.5" />
+          <path {...s} d="M6.4 6.2v4.8M5.2 6.2h2.4M13.6 6.2v4.8M12.4 6.2h2.4" />
+          <path {...s} strokeWidth="0.9" d="M4.6 13.3h10.8" />
+        </>,
+      )
+    // 有砟道床: trapezoidal gravel ballast mound with crushed stone dots and twin rails.
+    case 'track-ballast':
+      return svg(
+        <>
+          <path {...s} d="M2.6 15.6L5.2 10.6h9.6l2.6 5z" />
+          <path {...s} d="M7.2 6v4.6M6 6h2.4M12.8 6v4.6M11.6 6h2.4" />
+          <circle cx="6.4" cy="13.4" r="0.85" fill="currentColor" />
+          <circle cx="9.2" cy="12.6" r="0.85" fill="currentColor" />
+          <circle cx="11.8" cy="13.7" r="0.85" fill="currentColor" />
+          <circle cx="13.8" cy="12.8" r="0.75" fill="currentColor" />
+          <circle cx="8.2" cy="14.4" r="0.75" fill="currentColor" />
+        </>,
+      )
     case 'redo':
       return svg(
         <>

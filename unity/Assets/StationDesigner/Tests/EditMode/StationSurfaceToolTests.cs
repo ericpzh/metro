@@ -164,5 +164,46 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("stale-revision", reason);
             Assert.AreEqual("", TileAt(4, 4, 0), "the stale release paved nothing");
         }
+
+        [Test]
+        public void SidewalkVariantsReplaceEachOtherSkipSameVariantAndEraseAcrossStyles() {
+            var cell = StationCellFixture.Hit(4, 4, 0, true);
+            // 1. Place classic sidewalk: cfg has no variant field.
+            ArmTile("sidewalk");
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 0), 0, out var reason), reason);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 40), out var code, out reason), code ?? reason);
+            var placed = StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0);
+            Assert.IsNotNull(placed);
+            Assert.AreEqual("sidewalk", placed.Type);
+            Assert.AreEqual("", placed.Config.Text("variant"));
+            Assert.AreEqual("sidewalk", StationSurfaceRules.SidewalkPaletteId(placed.Config.Text("variant")));
+
+            // 2. Painting a different sidewalk variant replaces it in one revision.
+            ArmTile("sidewalk-red-brick");
+            int rev = host.CurrentRevision;
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 100), 0, out reason), reason);
+            Assert.AreEqual("red-brick", StationSurfaceTool.Preview.Variant);
+            Assert.AreEqual(1, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 140), out code, out reason), code ?? reason);
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            Assert.AreEqual(1, Tiles("sidewalk"), "replacement keeps exactly one tile");
+            placed = StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0);
+            Assert.AreEqual("red-brick", placed.Config.Text("variant"));
+            Assert.AreEqual("sidewalk-red-brick", StationSurfaceRules.SidewalkPaletteId(placed.Config.Text("variant")));
+
+            // 3. Painting the same variant again is a no-op.
+            rev = host.CurrentRevision;
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 200), 0, out reason), reason);
+            Assert.AreEqual(0, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsFalse(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 240), out _, out reason));
+            Assert.AreEqual("nothing-to-do", reason);
+            Assert.AreEqual(rev, host.CurrentRevision);
+
+            // 4. Secondary erase with another sidewalk style lifts the sidewalk tile.
+            ArmTile("sidewalk-granite");
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 300, 2), 2, out reason), reason);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 340, 2), out code, out reason), code ?? reason);
+            Assert.AreEqual("", TileAt(4, 4, 0));
+        }
     }
 }

@@ -432,14 +432,20 @@ const FINGERPRINTS = {
   road: (mod) => ({ direction: mod.cfg?.direction === 'one-way' ? 'one-way' : 'two-way' }),
   roof: (mod) => ({ variant: mod.cfg?.variant ?? 'flat' }),
   shelf: (mod) => ({ variant: shelfVariant(mod.cfg?.variant) }),
-  sidewalk: () => ({}),
+  sidewalk: (mod) => {
+    const v = mod.cfg?.variant
+    return v && v !== 'standard' ? { variant: v } : {}
+  },
   sign: (mod) => ({ mount: signMountOf(mod.cfg) }),
   sink: () => ({}),
   stair: (mod) => stairFingerprint(mod),
   tactile: (mod) => ({ variant: mod.cfg?.variant ?? 'guide' }),
   track: (mod) => ({ bridge: mod.cfg?.bridge === true }),
   'traffic-light': () => ({}),
-  tree: () => ({}),
+  tree: (mod) => {
+    const v = mod.cfg?.variant
+    return v && v !== 'ash' ? { variant: v } : {}
+  },
   tv: (_mod, context) => ({ pair: tvPairOf(context) }),
   tvm: () => ({}),
   urinal: () => ({}),
@@ -756,12 +762,16 @@ function resolveVisual(mod, context = {}) {
     case 'retail':
       // The promoted room shells (ShopRoom / RetailRoom) are the runtime view.
       return prefabResult(mod.type === 'shop' ? 'shop-room' : 'retail-room')
-    case 'sidewalk':
+    case 'sidewalk': {
+      const v = cfg.variant
+      return prefabResult(v && v !== 'standard' ? `sidewalk-${v}` : 'sidewalk')
+    }
     case 'lawn':
-    case 'tree':
-      // These three carry their own promoted prefabs in `runtime-views.json`
-      // (Sidewalk, Lawn, Tree); only pillar is assembled at runtime.
       return prefabResult(mod.type)
+    case 'tree': {
+      const v = cfg.variant
+      return prefabResult(v && v !== 'ash' ? `tree-${v}` : 'tree')
+    }
     case 'pillar':
       // Saved pillars run 3–11 m tall; the palette prefab is one 5 m section, so the
       // runtime assembles the column from the saved height.

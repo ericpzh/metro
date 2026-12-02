@@ -41,7 +41,7 @@ stay open.
 Each production model family under `tools/unity-assets/` (`advert`, `barrier`, `canopy`, `cctv`,
 `civic`, `concourse`, `crowd`, `display`, `exit`, `fitout`, `fixture`, `formations`, `glass`,
 `hanger`, `light`, `monitor`, `opening`, `passenger`, `printed`, `retail`, `rolling`, `script`,
-`shelf`, `stair`, `structure`, `transit`, `vehicle`, `wayfinding`, `wayside`) owns three files:
+`shelf`, `sidewalks`, `stair`, `structure`, `transit`, `trees`, `vehicle`, `wayfinding`, `wayside`) owns three files:
 
 - `export-<family>.mjs` — builds variants from `game/src/`, validates zero errors/warnings with
   `gltf-validator`, writes `<variant>.glb`, `manifest.json`, and `validation.json`.

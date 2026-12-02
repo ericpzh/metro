@@ -19,6 +19,7 @@ namespace Metro.App {
         public const string DirectionSetting = "railDir";
         public const string RotationSetting = "rotationRail";
         public const string CatenarySetting = "railCatenaryStyle";
+        public const string TrackBedSetting = "trackBed";
 
         static StationRailPlan preview;
 
@@ -42,6 +43,8 @@ namespace Metro.App {
         public static int ArmedRotation() => StationToolSelection.SettingInt(RotationSetting, 0);
 
         public static string ArmedCatenaryStyle() => StationToolSelection.Setting(CatenarySetting);
+
+        public static string ArmedTrackBed() => StationRailRules.EffectiveTrackBed(StationToolSelection.Setting(TrackBedSetting));
 
         /// <summary>
         /// One press: lay the piece on the primary button, lift the rail on the secondary. The
@@ -72,7 +75,7 @@ namespace Metro.App {
                 return true;
             }
             var plan = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
-                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle());
+                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed());
             if (!plan.Ok) {
                 preview = plan;
                 StationEditSession.Rail = plan;
@@ -97,7 +100,7 @@ namespace Metro.App {
             var cell = hit != null ? hit.EditCell : StationPlacementHit.None;
             if (!cell.HasCell) { preview = null; StationEditSession.Rail = null; return; }
             preview = StationRailPlanner.Plan(host.Index, ArmedLine(), ArmedDirection(), ArmedRotation(),
-                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle());
+                cell.X, cell.Y, cell.Z, ArmedCatenaryStyle(), ArmedTrackBed());
             StationEditSession.Rail = preview;
         }
 

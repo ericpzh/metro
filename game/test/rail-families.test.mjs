@@ -57,10 +57,10 @@ test('thin wall tile labels follow the selected language', () => {
 })
 
 test('every family is one row: a key, a label, a folder and the ids it owns', () => {
-  assert.equal(MODULE_FAMILIES.length, 29)
+  assert.equal(MODULE_FAMILIES.length, 31)
   assert.deepEqual(
     MODULE_FAMILIES.map((f) => f.key),
-    ['court', 'tv', 'clock', 'monitor', 'gate', 'fence', 'hanger', 'cctv', 'tactile', 'floor-mark', 'roof', 'pillar', 'stair', 'exit', 'busstop', 'light', 'bench', 'shelf', 'checkout', 'cubicle', 'extinguisher', 'billboard', 'glass', 'door', 'calligraphy', 'linemap', 'sign', 'psd-end', 'noise-barrier'],
+    ['court', 'tv', 'clock', 'monitor', 'gate', 'fence', 'hanger', 'cctv', 'tactile', 'floor-mark', 'roof', 'pillar', 'stair', 'exit', 'busstop', 'sidewalk', 'tree', 'light', 'bench', 'shelf', 'checkout', 'cubicle', 'extinguisher', 'billboard', 'glass', 'door', 'calligraphy', 'linemap', 'sign', 'psd-end', 'noise-barrier'],
     'the rail order: 设备 first, then 装饰',
   )
   for (const family of MODULE_FAMILIES) {
@@ -121,7 +121,7 @@ test('a family is filed in the folder its own pieces are filed in', () => {
   }
   assert.deepEqual(familiesIn('equipment').map((f) => f.key), ['gate', 'fence', 'stair', 'exit'])
   assert.deepEqual(familiesIn('rail').map((f) => f.key), ['roof', 'pillar'])
-  assert.deepEqual(familiesIn('decor').map((f) => f.key), ['court', 'tv', 'clock', 'monitor', 'hanger', 'cctv', 'tactile', 'floor-mark', 'busstop', 'light', 'bench', 'shelf', 'checkout', 'cubicle', 'extinguisher', 'billboard', 'glass', 'door', 'calligraphy', 'linemap', 'sign', 'psd-end', 'noise-barrier'])
+  assert.deepEqual(familiesIn('decor').map((f) => f.key), ['court', 'tv', 'clock', 'monitor', 'hanger', 'cctv', 'tactile', 'floor-mark', 'busstop', 'sidewalk', 'tree', 'light', 'bench', 'shelf', 'checkout', 'cubicle', 'extinguisher', 'billboard', 'glass', 'door', 'calligraphy', 'linemap', 'sign', 'psd-end', 'noise-barrier'])
   // **The id has to answer as the type does.** The rail and the placement tool hold a
   // palette **id**, not a module: `LeftRail` folds the folder open by `isDecorType(moduleType)`
   // and `EquipmentTool` asks the same predicate before its 装饰 right-click guard. A family
@@ -187,7 +187,7 @@ test('one order list lays the grid out, and every tile a folder owns is drawn ex
     familyAnchor('cubicle'), 'sink', 'urinal',
     familyAnchor('light'), 'vent',
     familyAnchor('hanger'), 'desk',
-    'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'guidepost', familyAnchor('busstop'),
+    familyAnchor('sidewalk'), 'lawn', familyAnchor('tree'), 'road', 'traffic-light', 'guidepost', familyAnchor('busstop'),
     familyAnchor('court'), 'ac-unit', 'electrical-cabinet', 'tvm', 'vending', familyAnchor('noise-barrier'),
   ])
   assert.deepEqual(anchors('equipment'), [
@@ -238,7 +238,7 @@ test('the four top-level decor sections keep their contents and requested order'
     familyAnchor('extinguisher'), 'bin', familyAnchor('shelf'), familyAnchor('checkout'), familyAnchor('linemap'), 'desk',
     familyAnchor('tactile'), familyAnchor('floor-mark'), 'electrical-cabinet', 'rail-signal', familyAnchor('cubicle'), 'sink', familyAnchor('hanger'), familyAnchor('noise-barrier'),
   ])
-  assert.deepEqual(anchors('outside'), [familyAnchor('cctv'), 'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'guidepost', familyAnchor('busstop'), familyAnchor('court'), 'ac-unit'])
+  assert.deepEqual(anchors('outside'), [familyAnchor('cctv'), familyAnchor('sidewalk'), 'lawn', familyAnchor('tree'), 'road', 'traffic-light', 'guidepost', familyAnchor('busstop'), familyAnchor('court'), 'ac-unit'])
   assert.ok(anchors('floor').includes('tvm') && anchors('floor').includes('vending'), 'ticket and vending machines are decor')
 })
 

@@ -17,7 +17,7 @@
 
 import { gateDoorOf } from '../sim/gates.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
-import { trackCatenaryStyle } from '../sim/track.ts'
+import { trackBedStyle, trackCatenaryStyle } from '../sim/track.ts'
 import type { Module } from '../sim/types.ts'
 
 /** The ghost identity of one module, ignoring its id (a ghost is a prototype). */
@@ -28,6 +28,8 @@ export function moduleGhostKey(mod: Module): string {
 
 function modelGhostKey(mod: Module): string {
   if (mod.type === 'road') return `road:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.d}:${mod.cfg.direction}:${mod.cfg.from?.join(',')??''}:${mod.cfg.to?.join(',')??''}`
+  if (mod.type === 'sidewalk') return `sidewalk:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
+  if (mod.type === 'tree') return `tree:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'ash'}`
   if (mod.type === 'extinguisher') return `extinguisher:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
   if (mod.type === 'fence') return `fence:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'glass'}`
   if (mod.type === 'hanger') return `hanger:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
@@ -47,7 +49,7 @@ function modelGhostKey(mod: Module): string {
         : mod.type === 'lift'
           ? `:${mod.from.z}>${mod.to.z}:${mod.rot ?? 0}:${mod.cfg.style ?? 'glass'}:${mod.cfg.size ?? 2}:${(mod.cfg.rises ?? []).join('.')}`
           : mod.type === 'track'
-            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
+            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
             : mod.type === 'billboard'
               ? `:${mod.w}:${mod.cfg.variant}`
               : mod.type === 'bench'

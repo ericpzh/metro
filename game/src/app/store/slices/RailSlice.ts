@@ -22,7 +22,7 @@ import {
 } from '../../../build/rail.ts'
 import { blockerLabels } from '../../../sim/placement.ts'
 import { nextRailDirection, nextTrackRunLength, supportedTrackRunLength, trackOriginForCentre } from '../../../sim/track.ts'
-import type { BridgeRailing, BridgeStopper, RailDirection, TrackCatenaryStyle } from '../../../sim/types.ts'
+import type { BridgeRailing, BridgeStopper, RailDirection, TrackBed, TrackCatenaryStyle } from '../../../sim/types.ts'
 import type { AppState } from '../Store.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
 
@@ -34,6 +34,8 @@ export interface RailSlice {
   /** Quarter-turn applied to the rail piece being placed (R): 0..3. */
   railRot: number
   railCatenaryStyle: 'canopy' | 'gantry'
+  /** Track bed construction: ballastless concrete slab (`concrete`, 无砟) or crushed gravel ballast (`ballast`, 有砟). */
+  trackBed: TrackBed
   /** Tunnel tool: how far the auto-extended run reaches, in metres. */
   tunnelLength: number
 
@@ -42,6 +44,7 @@ export interface RailSlice {
   /** Turn the rail piece being placed 90° (R). */
   rotateRail: () => void
   setRailCatenaryStyle: (style: 'canopy' | 'gantry') => void
+  setTrackBed: (bed: TrackBed) => void
   /** Cycle the platform direction (Tab): edits a selected platform, else the tool default. */
   cycleRailDir: () => void
   /** Place the fixed track piece for the bound line at a cell (dig + doors). */
@@ -56,7 +59,7 @@ export interface RailSlice {
   /** Remove a rail and the screen doors derived from it. */
   removeRail: (trackId: string) => void
   /** Edit a rail and re-derive its screen doors. */
-  updateRail: (trackId: string, patch: { line?: string; bridgeRailing?: BridgeRailing; catenaryStyle?: TrackCatenaryStyle; bridgeStopper?: BridgeStopper }) => void
+  updateRail: (trackId: string, patch: { line?: string; trackBed?: TrackBed; bridgeRailing?: BridgeRailing; catenaryStyle?: TrackCatenaryStyle; bridgeStopper?: BridgeStopper }) => void
 }
 
 export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, get) => ({
@@ -64,12 +67,14 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
   railDir: 'up',
   railRot: 0,
   railCatenaryStyle: 'canopy',
+  trackBed: 'concrete',
   tunnelLength: 32,
 
   setRailLine: (id) => set({ railLineId: id }),
   setRailDir: (dir) => set({ railDir: dir }),
   rotateRail: () => set((s) => ({ railRot: (s.railRot + 3) % 4 })),
   setRailCatenaryStyle: (style) => set({ railCatenaryStyle: style }),
+  setTrackBed: (bed) => set({ trackBed: bed }),
   cycleRailDir: () => {
     const st = get()
     const sel = st.selected
@@ -101,13 +106,13 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
     const [ox, oy] = trackOriginForCentre(st.railRot, at[0], at[1], w, d)
     // Eligibility: nothing may share the space, a platform must lie on solid
     // floor (the bed is a full three cells wide) and may not cross a wall.
-    const candidate = makeTrack({ id: 'probe', lineId, dir: st.railDir, power: line.power, rot: st.railRot, x: ox, y: oy, z: at[2], w, d, catenaryStyle: st.railCatenaryStyle, storeyHeight:st.station.storeyHeight })
+    const candidate = makeTrack({ id: 'probe', lineId, dir: st.railDir, power: line.power, rot: st.railRot, x: ox, y: oy, z: at[2], w, d, trackBed: st.trackBed, catenaryStyle: st.railCatenaryStyle, storeyHeight:st.station.storeyHeight })
     const block = trackBlockReason(station, candidate)
     if (block) {
       set({ notice: trackBlockNotice(station, candidate, block) })
       return
     }
-    const next = placeTrack(station, { lineId, dir: st.railDir, power: line.power, rot: st.railRot, x: ox, y: oy, z: at[2], w, d, catenaryStyle: st.railCatenaryStyle })
+    const next = placeTrack(station, { lineId, dir: st.railDir, power: line.power, rot: st.railRot, x: ox, y: oy, z: at[2], w, d, trackBed: st.trackBed, catenaryStyle: st.railCatenaryStyle })
     if (next === station) {
       set({ notice: msg('there_is_already_track_here') })
       return
@@ -124,9 +129,9 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
     const src = st.station.modules.find((m) => m.id === sourceId)
     const probe =
       src && src.type === 'track'
-        ? makeTunnel(src, freeTunnelEnd(st.station, src, at), st.tunnelLength, 'probe')
+        ? makeTunnel(src, freeTunnelEnd(st.station, src, at), st.tunnelLength, 'probe', st.trackBed)
         : null
-    const next = placeTunnel(st.station, sourceId, st.tunnelLength, at)
+    const next = placeTunnel(st.station, sourceId, st.tunnelLength, at, st.trackBed)
     if (next === st.station) {
       // Name the run the tunnel met, from the same probe the ghost drew.
       const names = probe ? trackColliders(st.station, probe) : []
@@ -157,6 +162,7 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
   },
   updateRail: (trackId, patch) => {
     const host = stationHostCommit()
+    if (patch.trackBed !== undefined && host?.ownsStation() && host.commitRailTrackBed?.(trackId, patch.trackBed)) return
     if (patch.bridgeRailing !== undefined && host?.ownsStation() && host.commitBridgeRailing?.(trackId, patch.bridgeRailing)) return
     if (patch.catenaryStyle !== undefined && host?.ownsStation() && host.commitRailCatenaryStyle?.(trackId, patch.catenaryStyle)) return
     if (patch.bridgeStopper !== undefined && host?.ownsStation() && host.commitBridgeStopper?.(trackId, patch.bridgeStopper)) return
@@ -164,6 +170,7 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
     const modules = st.station.modules.map((m) => {
       if (m.id !== trackId || m.type !== 'track') return m
       const cfg = { ...m.cfg, ...patch }
+      if (cfg.trackBed === 'concrete') delete cfg.trackBed
       if (cfg.bridgeStopper === 'none') delete cfg.bridgeStopper
       return { ...m, cfg }
     })

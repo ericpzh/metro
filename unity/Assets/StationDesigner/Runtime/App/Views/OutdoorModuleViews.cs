@@ -199,8 +199,30 @@ namespace Metro.App {
         /// The palette aliases `ModuleViews` writes (`noise-barrier*`) are accepted
         /// so a host that forwards a palette id does not report a false mismatch.
         /// </summary>
+        public static bool IsKnownTreeVariant(string variant) {
+            switch (variant ?? "") {
+                case "":
+                case "ash":
+                case "ash-tall":
+                case "oak":
+                case "camphor":
+                case "aspen":
+                case "pine":
+                case "blossom":
+                case "maple":
+                case "bush":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public static string ExpectedKey(string type, string variant) {
-            if (string.Equals(type, TreeKey, StringComparison.Ordinal)) return TreeKey;
+            if (string.Equals(type, TreeKey, StringComparison.Ordinal)) {
+                var v = variant ?? "";
+                if (v.Length == 0 || v == "ash" || !IsKnownTreeVariant(v)) return TreeKey;
+                return "tree-" + v;
+            }
             if (!string.Equals(type, "fence", StringComparison.Ordinal)) return null;
             switch (variant ?? "") {
                 case "gate": return "fence-gate";
@@ -431,8 +453,10 @@ namespace Metro.App {
             if (!string.IsNullOrEmpty(expected) && expected != request.ViewKey) {
                 caveats.Add("variant-key-mismatch:" + DescribeVariant(request.Variant) + "->" + expected + "!=" + request.ViewKey);
             }
-            if (string.Equals(request.Type, TreeKey, StringComparison.Ordinal) && !string.IsNullOrEmpty(request.Variant)) {
-                caveats.Add("tree-variant-ignored:" + request.Variant + " (one promoted species: street ash, full detail)");
+            if (string.Equals(request.Type, TreeKey, StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(request.Variant) &&
+                !IsKnownTreeVariant(request.Variant)) {
+                caveats.Add("tree-variant-ignored:" + request.Variant + " (unknown species; falling back to street ash)");
             }
             var mount = request.Mount ?? "";
             if (mount.Length > 0 && !string.Equals(mount, "floor", StringComparison.Ordinal)) {

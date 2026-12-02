@@ -22,6 +22,8 @@ namespace Metro.App {
         public StationCellKey Anchor;
         /// <summary>`sidewalk` or `lawn`.</summary>
         public string Type = "";
+        /// <summary>Sidewalk variant (`""` for classic or lawn).</summary>
+        public string Variant = "";
         public bool Erase;
         /// <summary>The first refusal's code (`floor`, `occupied`, `opening`, `track`, …).</summary>
         public string Notice = "";
@@ -36,6 +38,7 @@ namespace Metro.App {
                 ["anchor"] = new JArray(Anchor.X, Anchor.Y, Anchor.Z),
                 ["notice"] = Notice ?? "",
             };
+            if (!string.IsNullOrEmpty(Variant)) json["variant"] = Variant;
             json["cells"] = CellsJson(Cells);
             json["refused"] = CellsJson(Refused);
             return json;
@@ -75,10 +78,10 @@ namespace Metro.App {
             public int Revision;
         }
 
-        /// <summary>The armed finish from the 设备 palette, or "" when the palette holds a piece.</summary>
+        /// <summary>The armed finish palette id from the 设备 palette, or "" when the palette holds a piece.</summary>
         public static string ArmedType() {
             var type = StationToolSelection.Setting("moduleType");
-            return StationSurfaceRules.IsSurface(type) ? type : "";
+            return StationSurfaceRules.IsSurfacePalette(type) ? type : "";
         }
 
         /// <summary>True while the committed tool is the 设备 palette with a tile finish armed.</summary>
@@ -115,14 +118,16 @@ namespace Metro.App {
             if (!TrySurfaceCell(hit, out var cell)) { reason = "no-cell"; return false; }
             var type = ArmedType();
             if (type.Length == 0) { reason = "no-tile"; return false; }
+            var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
+            var variant = StationSurfaceRules.SidewalkVariantOf(type);
             bool erase = button == 2;
             if (erase) {
                 // The tile brush's secondary press only takes **its own** finish up: a 人行道
                 // brush does not lift the 草坪 beside it, and plain floor has nothing to lift
                 // (`TileEquipmentTool`'s `picked?.type !== brush` refusal).
                 var held = StationSurfacePlanner.ModuleAt(host.Index, cell.X, cell.Y, cell.Z);
-                if (held == null || !string.Equals(held.Type, type, StringComparison.Ordinal)) {
-                    preview = new StationSurfacePreview { Anchor = cell, Type = type, Erase = true, Notice = "no-surface" };
+                if (held == null || !string.Equals(held.Type, surfaceType, StringComparison.Ordinal)) {
+                    preview = new StationSurfacePreview { Anchor = cell, Type = surfaceType, Variant = variant, Erase = true, Notice = "no-surface" };
                     StationEditSession.Surface = preview;
                     reason = "no-surface";
                     return false;
@@ -221,16 +226,32 @@ namespace Metro.App {
         /// <summary>Publish the aimed patch into the session snapshot.</summary>
         public static void Publish() => StationEditSession.Surface = preview.HasPlan ? preview : null;
 
-        /// <summary>The tile's own tint: paving reads grey-blue, lawn green, a refusal red.</summary>
-        public static int ColourFor(string type, bool erase) {
+        /// <summary>The tile's own tint: paving reads by sidewalk style, lawn green, a refusal red.</summary>
+        public static int ColourFor(string type, bool erase) => ColourFor(type, "", erase);
+
+        /// <summary>The tile's own tint for a specific surface kind and sidewalk variant.</summary>
+        public static int ColourFor(string type, string variant, bool erase) {
             if (erase) return 0xff7a7a;
-            return string.Equals(type, "lawn", StringComparison.Ordinal) ? 0x5aa55a : 0x9fb0c0;
+            if (string.Equals(type, "lawn", StringComparison.Ordinal)) return 0x5aa55a;
+            return StationSurfaceRules.NormalizeSidewalkVariant(variant) switch {
+                "granite" => 0xc8d0d6,
+                "slate" => 0x6c7580,
+                "warm-stone" => 0xd4c29c,
+                "red-brick" => 0xc4725a,
+                "rose-granite" => 0xcfa8a2,
+                "basketweave" => 0xc0b8a8,
+                "cobble" => 0xa09990,
+                "checker" => 0xa8b0b8,
+                "stripe" => 0x9ea7b0,
+                _ => 0x9fb0c0,
+            };
         }
 
         static StationSurfacePreview PreviewOf(StationSurfacePlan plan, StationCellKey anchor) {
             var preview = new StationSurfacePreview {
                 Anchor = anchor,
                 Type = plan.Type,
+                Variant = plan.Variant ?? "",
                 Erase = plan.Erase,
                 Notice = plan.Reason ?? "",
             };

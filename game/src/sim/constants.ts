@@ -522,6 +522,8 @@ export const PASSENGER_CULL_RADIUS_SCALE = 1.25
 export const PASSENGER_INSTANCE_CAPACITY = 8000
 
 export const OUTDOOR_SURFACE_HEIGHT = 0.1
+/** Flush/material-like sidewalk thickness (4 mm): sits cleanly above ground and below 6 mm tactile/floor marks without lifting equipment. */
+export const OUTDOOR_SURFACE_FLAT_HEIGHT = 0.004
 /** Renderer detail falls away only after seams/leaves become small on screen. */
 export const OUTDOOR_TILE_DETAIL_PX = 10
 export const OUTDOOR_TREE_DETAIL_PX = 45

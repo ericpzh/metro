@@ -1560,3 +1560,5 @@ The shelf suite checks distinct short/medium/long prep-cabinet layouts, one full
 The shelf catalogue includes a two-column wooden bookcase and a white 5×5 bag display. Shelf regressions pin their stock, cubby arrangement, rotated two-cell bounds, saves and picking; model-detail checks authored Low geometry.
 
 `bench` checks the wooden seating and office chair across save/load and all rotations; `module-build` checks their models. `court` covers supported pickleball and badminton courts, portable-divider clearance, drag preview, deletion and undo. `fence` covers the blue steel fence's two-metre model/envelope, save, drag and distinct preview identity. Shared catalogue thumbnails and Low-detail budgets remain in `menu-thumbnails` and `model-detail`.
+
+`track-ballast.test.mjs` pins concrete vs gravel (`trackBed`: 无砟 / 有砟) track bed defaults, trapezoidal ballast prism geometry/UVs, tapered prestressed concrete sleepers with Low LOD boxes, deterministic LOD0 3D gravel stone scatter, platform/bridge/tunnel previews, store/eyedropper/save round-trips, and panel bindings.

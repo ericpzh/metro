@@ -58,13 +58,65 @@ namespace Metro.View {
         public bool AboveFloorOnly;
     }
 
-    /// <summary>One material bin of generated track geometry: vertices and triangles only.</summary>
+    /// <summary>One material bin of generated track geometry: vertices, optional UVs, and triangles.</summary>
     public sealed class RailMeshBin {
         public readonly List<Vector3> Vertices = new List<Vector3>();
+        public readonly List<Vector2> UVs = new List<Vector2>();
         public readonly List<int> Triangles = new List<int>();
         readonly List<(int Start, int Count, int LastTier)> hardware = new List<(int, int, int)>();
         public int VertexCount => Vertices.Count;
         public int TriangleCount => Triangles.Count / 3;
+
+        /// <summary>Flat-shaded outward-wound textured quad.</summary>
+        public void TexturedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outwardHint,
+            Vector2 uva, Vector2 uvb, Vector2 uvc, Vector2 uvd, int lastTier = 2) {
+            int triStart = Triangles.Count;
+            int start = Vertices.Count;
+            Vertices.Add(a); Vertices.Add(b); Vertices.Add(c); Vertices.Add(d);
+            UVs.Add(uva); UVs.Add(uvb); UVs.Add(uvc); UVs.Add(uvd);
+            bool flipped = Vector3.Dot(Vector3.Cross(b - a, c - a), outwardHint) < 0f;
+            if (flipped) {
+                Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 1);
+                Triangles.Add(start); Triangles.Add(start + 3); Triangles.Add(start + 2);
+            } else {
+                Triangles.Add(start); Triangles.Add(start + 1); Triangles.Add(start + 2);
+                Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 3);
+            }
+            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
+        }
+
+        /// <summary>Flat-shaded outward-wound textured triangle.</summary>
+        public void TexturedTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 outwardHint,
+            Vector2 uva, Vector2 uvb, Vector2 uvc, int lastTier = 2) {
+            int triStart = Triangles.Count;
+            int start = Vertices.Count;
+            Vertices.Add(a); Vertices.Add(b); Vertices.Add(c);
+            UVs.Add(uva); UVs.Add(uvb); UVs.Add(uvc);
+            bool flipped = Vector3.Dot(Vector3.Cross(b - a, c - a), outwardHint) < 0f;
+            if (flipped) {
+                Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 1);
+            } else {
+                Triangles.Add(start); Triangles.Add(start + 1); Triangles.Add(start + 2);
+            }
+            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
+        }
+
+        /// <summary>Low-poly 8-face angular crushed stone rock (flat shaded, LOD0 detail).</summary>
+        public void Octahedron(Vector3 centre, Quaternion rot, Vector3 scale, float uvSeed, int lastTier = 0) {
+            Vector3 P(float x, float y, float z) => centre + rot * new Vector3(x * scale.x, y * scale.y, z * scale.z);
+            Vector3 px = P(1f, 0f, 0f), nx = P(-1f, 0f, 0f);
+            Vector3 py = P(0f, 1f, 0f), ny = P(0f, -1f, 0f);
+            Vector3 pz = P(0f, 0f, 1f), nz = P(0f, 0f, -1f);
+            Vector2 u0 = new Vector2(uvSeed, uvSeed * .73f);
+            Vector2 u1 = u0 + new Vector2(.12f, .02f);
+            Vector2 u2 = u0 + new Vector2(.05f, .12f);
+            void Face(Vector3 a, Vector3 b, Vector3 c) {
+                Vector3 hint = ((a + b + c) / 3f) - centre;
+                TexturedTriangle(a, b, c, hint, u0, u1, u2, lastTier);
+            }
+            Face(py, pz, px); Face(py, px, nz); Face(py, nz, nx); Face(py, nx, pz);
+            Face(ny, px, pz); Face(ny, nz, px); Face(ny, nx, nz); Face(ny, pz, nx);
+        }
 
         public void Box(Vector3 centre, Vector3 size, int lastTier = 2) {
             int triStart = Triangles.Count;
@@ -291,6 +343,7 @@ namespace Metro.View {
         public Mesh ToMesh(string name) {
             var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(Vertices);
+            if (UVs.Count == Vertices.Count && UVs.Count > 0) mesh.SetUVs(0, UVs);
             mesh.SetTriangles(Triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -354,6 +407,8 @@ namespace Metro.View {
         public bool RigidCatenary;
         /// <summary>True when a catenary track suppressed its overhead wire via `catenaryStyle = "none"`.</summary>
         public bool CatenarySuppressed;
+        /// <summary>True when the track uses crushed-stone gravel ballast (有砟道床) instead of a concrete slab.</summary>
+        public bool Ballasted;
         /// <summary>End carrying a buffer stop (+1 local +x, −1 local −x, 0 none).</summary>
         public int StopperEnd;
         /// <summary>Open gantry cantilever mast count (0 for rigid or third rail).</summary>
@@ -376,6 +431,10 @@ namespace Metro.View {
         public readonly RailMeshBin Bed = new RailMeshBin();
         /// <summary>The raised deck and its edge shoulders; the source's `bridgeFinish` surface.</summary>
         public readonly RailMeshBin Deck = new RailMeshBin();
+        /// <summary>Trapezoidal crushed-stone gravel ballast bed and LOD0 3D stones (`BallastTrackModel.ts`).</summary>
+        public readonly RailMeshBin Ballast = new RailMeshBin();
+        /// <summary>Shaped prestressed concrete sleepers embedded in the gravel ballast (`BallastTrackModel.ts`).</summary>
+        public readonly RailMeshBin BallastSleeper = new RailMeshBin();
         public readonly RailMeshBin Steel = new RailMeshBin();
         public readonly RailMeshBin Dark = new RailMeshBin();
         public readonly RailMeshBin Power = new RailMeshBin();
@@ -412,7 +471,12 @@ namespace Metro.View {
 
         /// <summary>Build one run with explicit bridge and catenary options.</summary>
         public static RailRunGeometry Build(float width, float depth, float scale, int thirdRailSide, bool catenary,
-            RailBridgeOptions bridge, RailCatenaryOptions catenaryOptions) {
+            RailBridgeOptions bridge, RailCatenaryOptions catenaryOptions) =>
+            Build(width, depth, scale, thirdRailSide, catenary, bridge, catenaryOptions, ballasted: false);
+
+        /// <summary>Build one run with explicit bridge, catenary, and ballast options.</summary>
+        public static RailRunGeometry Build(float width, float depth, float scale, int thirdRailSide, bool catenary,
+            RailBridgeOptions bridge, RailCatenaryOptions catenaryOptions, bool ballasted) {
             var run = new RailRunGeometry {
                 Width = Math.Max(1f, width),
                 Depth = Math.Max(1f, depth),
@@ -421,6 +485,7 @@ namespace Metro.View {
                 Catenary = catenary,
                 Bridge = bridge,
                 CatenaryOptions = catenaryOptions,
+                Ballasted = ballasted,
             };
             run.BuildParts();
             return run;
@@ -451,14 +516,17 @@ namespace Metro.View {
             if (!IsBridge) {
                 Box(Bed, V(cx, cy, (BedTop - 1f) * .5f), S(w, d, BedTop + 1f));
             }
-            Box(Bed, V(cx, cy, BedTop + .02f), S(w, Mathf.Max(.8f, d - .52f), .04f));
+            if (!Ballasted) {
+                Box(Bed, V(cx, cy, BedTop + .02f), S(w, Mathf.Max(.8f, d - .52f), .04f));
+            }
             if (IsBridge) {
                 BuildBridgeDeck(w, d);
             } else {
                 for (int side = -1; side <= 1; side += 2)
                     Box(Bed, V(cx, cy + side * (d * .5f - .025f), BedTop * .5f), S(w, .05f, -BedTop));
             }
-            Notes.Add("track-bed top=" + BedTop.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            Notes.Add((Ballasted ? "track-bed:ballast top=" : "track-bed top=") +
+                BedTop.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
 
             // Hardware is scaled and lifted as one group (the source's `hardware` node), so a
             // promoted stock scale only changes the running gear, never the saved trench.
@@ -470,10 +538,14 @@ namespace Metro.View {
             int sleepers = Mathf.Max(2, Mathf.RoundToInt(w / .6f));
             SleeperCount = sleepers;
             SleeperSpacing = w / sleepers;
-            float sleeperY = Mathf.Min(2.42f, Mathf.Max(1.9f, d - .3f));
-            for (int i = 0; i < sleepers; i++) {
-                float x = ((i + .5f) / sleepers) * w - .5f;
-                Detail(Bed, V(x, cy, .53f), S(.23f, sleeperY, .08f));
+            if (Ballasted) {
+                BuildBallastBedAndSleepers(w, d, sleepers);
+            } else {
+                float sleeperY = Mathf.Min(2.42f, Mathf.Max(1.9f, d - .3f));
+                for (int i = 0; i < sleepers; i++) {
+                    float x = ((i + .5f) / sleepers) * w - .5f;
+                    Detail(Bed, V(x, cy, .53f), S(.23f, sleeperY, .08f));
+                }
             }
             for (int sign = -1; sign <= 1; sign += 2) {
                 float y = cy + sign * gauge;
@@ -494,16 +566,22 @@ namespace Metro.View {
                         hardwareLift + (profile[p].y - StationRailGeometry.BedDrop) * s));
                 }
                 Steel.Extrude(placed, -.5f, w - .5f);
+                float seatZ = Ballasted ? .568f : .567f;
+                float seatW = Ballasted ? .21f : .19f;
+                float seatD = Ballasted ? .36f : .34f;
+                float seatH = Ballasted ? .016f : .014f;
+                float clipOff = Ballasted ? .088f : .085f;
+                float boltOff = Ballasted ? .142f : .135f;
                 for (int i = 0; i < sleepers; i++) {
                     float x = ((i + .5f) / sleepers) * w - .5f;
-                    Detail(Dark, V(x, y, .567f), S(.19f, .34f, .014f));
+                    Detail(Dark, V(x, y, seatZ), S(seatW, seatD, seatH));
                     for (int clip = -1; clip <= 1; clip += 2) {
-                        Detail(Dark, V(x, y + clip * .085f, .591f), S(.13f, .02f, .018f), lastTier: 1);
-                        Detail(Dark, V(x, y + clip * .135f, .59f), S(.046f, .046f, .026f), lastTier: 0);
+                        Detail(Dark, V(x, y + clip * clipOff, .591f), S(.13f, .02f, .018f), lastTier: 1);
+                        Detail(Dark, V(x, y + clip * boltOff, .59f), S(.046f, .046f, .026f), lastTier: 0);
                     }
                 }
             }
-            if (d >= 3f) {
+            if (!Ballasted && d >= 3f) {
                 for (int sign = -1; sign <= 1; sign += 2) {
                     float y = cy + sign * (d * .5f - .15f);
                     Detail(Dark, V(cx, y, .466f), S(w, .16f, .025f));
@@ -520,6 +598,188 @@ namespace Metro.View {
                 BuildCatenary();
             } else {
                 BuildThirdRail();
+            }
+        }
+
+        /* ------------------------------------------------------- ballasted bed */
+
+        /// <summary>
+        /// Port of `BallastTrackModel.ts`: trapezoidal crushed-stone gravel ballast prism
+        /// with world-metric UVs, shaped prestressed concrete sleepers with waist taper and
+        /// chamfered ends, and deterministic LOD0 3D angular gravel stones along the shoulders
+        /// and sleeper cribs.
+        /// </summary>
+        void BuildBallastBedAndSleepers(float w, float d, int sleepers) {
+            float s = Scale;
+            float gauge = StationRailGeometry.RailCentreOffset;
+            float baseHalf = Mathf.Max(1.08f, d * .5f - .05f);
+            float sleeperSpan = Mathf.Min(2.38f, Mathf.Max(1.86f, d - .34f));
+            float shoulderOuterHalf = Mathf.Min(baseHalf - .19f, sleeperSpan * .5f + .08f);
+            float shoulderInnerHalf = Mathf.Min(shoulderOuterHalf - .07f, sleeperSpan * .5f - .03f);
+            float profileGauge = Mathf.Min(gauge, shoulderInnerHalf - .08f);
+            var profile = new[] {
+                new Vector2(-baseHalf, .448f),
+                new Vector2(-baseHalf + .025f, .466f),
+                new Vector2(-shoulderOuterHalf, .556f),
+                new Vector2(-shoulderInnerHalf, .541f),
+                new Vector2(-profileGauge, .537f),
+                new Vector2(0f, .546f),
+                new Vector2(profileGauge, .537f),
+                new Vector2(shoulderInnerHalf, .541f),
+                new Vector2(shoulderOuterHalf, .556f),
+                new Vector2(baseHalf - .025f, .466f),
+                new Vector2(baseHalf, .448f),
+            };
+            float x0 = -.5f;
+            float x1 = w - .5f;
+            float arc = 0f;
+            for (int i = 0; i + 1 < profile.Length; i++) {
+                float y0Off = profile[i].x, z0 = profile[i].y;
+                float y1Off = profile[i + 1].x, z1 = profile[i + 1].y;
+                float dy = y1Off - y0Off;
+                float dz = z1 - z0;
+                float len = Mathf.Sqrt(dy * dy + dz * dz);
+                if (len < 1e-6f) continue;
+                Vector3 hint = new Vector3(0f, dy / len, -dz / len);
+                Vector3 a = HardwarePoint(x0, cy + y0Off, z0);
+                Vector3 b = HardwarePoint(x1, cy + y0Off, z0);
+                Vector3 c = HardwarePoint(x1, cy + y1Off, z1);
+                Vector3 dd = HardwarePoint(x0, cy + y1Off, z1);
+                Ballast.TexturedQuad(a, b, c, dd, hint,
+                    new Vector2(0f, arc), new Vector2(w, arc),
+                    new Vector2(w, arc + len), new Vector2(0f, arc + len));
+                arc += len;
+            }
+            // Underside closing quad.
+            var leftPt = profile[0];
+            var rightPt = profile[profile.Length - 1];
+            Ballast.TexturedQuad(
+                HardwarePoint(x0, cy + rightPt.x, rightPt.y),
+                HardwarePoint(x1, cy + rightPt.x, rightPt.y),
+                HardwarePoint(x1, cy + leftPt.x, leftPt.y),
+                HardwarePoint(x0, cy + leftPt.x, leftPt.y),
+                Vector3.down,
+                new Vector2(0f, 0f), new Vector2(w, 0f),
+                new Vector2(w, rightPt.x - leftPt.x), new Vector2(0f, rightPt.x - leftPt.x));
+            // End caps at x0 (-x) and x1 (+x).
+            for (int endIdx = 0; endIdx < 2; endIdx++) {
+                float capX = endIdx == 0 ? x0 : x1;
+                Vector3 capHint = endIdx == 0 ? Vector3.left : Vector3.right;
+                Vector3 centre = HardwarePoint(capX, cy, leftPt.y);
+                Vector2 uvMid = new Vector2(-leftPt.x, 0f);
+                for (int i = 0; i + 1 < profile.Length; i++) {
+                    Vector3 p0 = HardwarePoint(capX, cy + profile[i].x, profile[i].y);
+                    Vector3 p1 = HardwarePoint(capX, cy + profile[i + 1].x, profile[i + 1].y);
+                    Ballast.TexturedTriangle(centre, p0, p1, capHint,
+                        uvMid,
+                        new Vector2(profile[i].x - leftPt.x, profile[i].y - leftPt.y),
+                        new Vector2(profile[i + 1].x - leftPt.x, profile[i + 1].y - leftPt.y));
+                }
+            }
+
+            // Shaped prestressed concrete sleepers (III型混凝土轨枕) embedded in the ballast.
+            float half = sleeperSpan * .5f;
+            float endInset = Mathf.Min(.11f, half * .14f);
+            float seatInner = Mathf.Min(.48f, half * .45f);
+            float waist = Mathf.Min(.33f, seatInner - .08f);
+            var stations = new (float y, float xb, float xt, float zb, float zt)[] {
+                (-half, .112f, .074f, .494f, .546f),
+                (-(half - endInset), .125f, .090f, .490f, .562f),
+                (-seatInner, .125f, .090f, .490f, .562f),
+                (-waist, .104f, .074f, .496f, .553f),
+                (waist, .104f, .074f, .496f, .553f),
+                (seatInner, .125f, .090f, .490f, .562f),
+                (half - endInset, .125f, .090f, .490f, .562f),
+                (half, .112f, .074f, .494f, .546f),
+            };
+            var uv00 = new Vector2(0f, 0f);
+            var uv10 = new Vector2(1f, 0f);
+            var uv11 = new Vector2(1f, 1f);
+            var uv01 = new Vector2(0f, 1f);
+            for (int si = 0; si < sleepers; si++) {
+                float sx = ((si + .5f) / sleepers) * w - .5f;
+                for (int st = 0; st + 1 < stations.Length; st++) {
+                    var a = stations[st];
+                    var b = stations[st + 1];
+                    Vector3 a0 = HardwarePoint(sx - a.xb, cy + a.y, a.zb);
+                    Vector3 a1 = HardwarePoint(sx + a.xb, cy + a.y, a.zb);
+                    Vector3 a2 = HardwarePoint(sx + a.xt, cy + a.y, a.zt);
+                    Vector3 a3 = HardwarePoint(sx - a.xt, cy + a.y, a.zt);
+                    Vector3 b0 = HardwarePoint(sx - b.xb, cy + b.y, b.zb);
+                    Vector3 b1 = HardwarePoint(sx + b.xb, cy + b.y, b.zb);
+                    Vector3 b2 = HardwarePoint(sx + b.xt, cy + b.y, b.zt);
+                    Vector3 b3 = HardwarePoint(sx - b.xt, cy + b.y, b.zt);
+                    BallastSleeper.TexturedQuad(a0, a1, b1, b0, Vector3.down, uv00, uv10, uv11, uv01);
+                    BallastSleeper.TexturedQuad(a1, a2, b2, b1, new Vector3(1f, .4f, 0f), uv00, uv10, uv11, uv01);
+                    BallastSleeper.TexturedQuad(a2, a3, b3, b2, Vector3.up, uv00, uv10, uv11, uv01);
+                    BallastSleeper.TexturedQuad(a3, a0, b0, b3, new Vector3(-1f, .4f, 0f), uv00, uv10, uv11, uv01);
+                }
+                var first = stations[0];
+                BallastSleeper.TexturedQuad(
+                    HardwarePoint(sx - first.xb, cy + first.y, first.zb),
+                    HardwarePoint(sx - first.xt, cy + first.y, first.zt),
+                    HardwarePoint(sx + first.xt, cy + first.y, first.zt),
+                    HardwarePoint(sx + first.xb, cy + first.y, first.zb),
+                    Vector3.back, uv00, uv01, uv11, uv10);
+                var last = stations[stations.Length - 1];
+                BallastSleeper.TexturedQuad(
+                    HardwarePoint(sx - last.xb, cy + last.y, last.zb),
+                    HardwarePoint(sx + last.xb, cy + last.y, last.zb),
+                    HardwarePoint(sx + last.xt, cy + last.y, last.zt),
+                    HardwarePoint(sx - last.xt, cy + last.y, last.zt),
+                    Vector3.forward, uv00, uv10, uv11, uv01);
+            }
+
+            // Deterministic LOD0 3D angular crushed gravel stones along shoulders and sleeper cribs.
+            int stoneCount = Mathf.Min(1200, Mathf.Max(24, Mathf.RoundToInt(w * 10f)));
+            uint seed = (uint)((Mathf.RoundToInt(w) * 73856093) ^ (Mathf.RoundToInt(d * 10f) * 19349663) ^ 0x31a9c5);
+            float NextRand() {
+                seed += 0x6d2b79f5u;
+                uint t = seed;
+                t = (t ^ (t >> 15)) * (t | 1u);
+                t ^= t + (t ^ (t >> 7)) * (t | 61u);
+                return ((t ^ (t >> 14)) & 0xffffffffu) / 4294967296f;
+            }
+            float SampleZ(float yOff) {
+                if (yOff <= profile[0].x) return profile[0].y;
+                for (int k = 0; k + 1 < profile.Length; k++) {
+                    if (yOff <= profile[k + 1].x) {
+                        float span = profile[k + 1].x - profile[k].x;
+                        float t = span > 1e-6f ? (yOff - profile[k].x) / span : 0f;
+                        return profile[k].y + (profile[k + 1].y - profile[k].y) * t;
+                    }
+                }
+                return profile[profile.Length - 1].y;
+            }
+            float pitch = w / sleepers;
+            for (int i = 0; i < stoneCount; i++) {
+                float band = (i + NextRand()) / stoneCount;
+                float sx = -.45f + band * Mathf.Max(.1f, w - .1f);
+                float x = sx;
+                float yOff;
+                if (i % 5 < 3) {
+                    float side = (i & 1) == 0 ? 1f : -1f;
+                    float alongSlope = NextRand();
+                    float minY = shoulderOuterHalf - .06f;
+                    float maxY = baseHalf - .04f;
+                    yOff = side * (minY + alongSlope * (maxY - minY));
+                } else {
+                    int cribIdx = Mathf.Clamp(Mathf.FloorToInt((sx + .5f) / pitch), 0, sleepers - 1);
+                    float cribCentre = cribIdx * pitch - .5f;
+                    x = Mathf.Clamp(cribCentre + (NextRand() - .5f) * Mathf.Min(.24f, pitch * .45f), -.46f, w - .54f);
+                    yOff = (NextRand() * 2f - 1f) * (shoulderOuterHalf - .12f);
+                    if (Mathf.Abs(Mathf.Abs(yOff) - gauge) < .18f) {
+                        yOff = (NextRand() * 2f - 1f) * Mathf.Max(.2f, gauge - .22f);
+                    }
+                }
+                float sz = SampleZ(yOff) + .004f + NextRand() * .008f;
+                Vector3 centre = HardwarePoint(x, cy + yOff, sz);
+                Quaternion rot = Quaternion.Euler(NextRand() * 180f, NextRand() * 180f, NextRand() * 180f);
+                Vector3 sc = new Vector3(
+                    .028f + NextRand() * .028f,
+                    (.014f + NextRand() * .015f) * s,
+                    (.024f + NextRand() * .024f) * s);
+                Ballast.Octahedron(centre, rot, sc, NextRand(), lastTier: 0);
             }
         }
 

@@ -34,6 +34,23 @@ namespace Metro.Editor {
             AuditRigidCoverage();
         }
 
+        [MenuItem("Metro/Station Game/Bake Outdated Rigid Model LODs")]
+        public static void BakeOutdatedRigid() {
+            int baked = 0;
+            foreach (var path in RuntimePrefabPaths()) {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null || !IsRuntimePrefab(prefab)) continue;
+                var library = AssetDatabase.LoadAssetAtPath<StationRigidModelLods>(
+                    ResourceRoot + StationRigidModelLods.ResourcesPath + prefab.name + ".asset");
+                string hash = AssetDatabase.GetAssetDependencyHash(path).ToString();
+                if (library != null && library.PrefabDependencyHash == hash) continue;
+                BakeRigidPrefab(prefab);
+                baked++;
+            }
+            AuditRigidCoverage();
+            Debug.Log($"Baked {baked} missing or outdated rigid model LOD sidecars.");
+        }
+
         [CliGroupCommand("metro", "Bake one generated rigid prefab's model LOD sidecar.",
             Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
         internal static ExitCode BakeRigidModelLod(
@@ -266,29 +283,40 @@ namespace Metro.Editor {
                     Object.DestroyImmediate(material);
                 }
             }
-            // 2. Track (24 m, 3-cell span, third-rail and catenary)
-            foreach (bool catenary in new[] { false, true }) {
-                var run = RailRunGeometry.Build(24, 3, 1f, 0, catenary: catenary);
-                var meshes = new[] {
-                    run.Bed.ToMesh("bed"),
-                    run.Deck.ToMesh("deck"),
-                    run.Steel.ToMesh("steel"),
-                    run.Dark.ToMesh("dark"),
-                    run.Power.ToMesh("power"),
-                    run.Insulator.ToMesh("insulator"),
-                    run.Panel.ToMesh("panel"),
-                };
-                try {
-                    int l0 = 0, l1 = 0, l2 = 0, nt = 0;
-                    foreach (var m in meshes) AccumulateMeshTriangles(m, ref l0, ref l1, ref l2, ref nt);
-                    generated.Add(new JObject {
-                        ["name"] = catenary ? "track-24m (catenary)" : "track-24m (third-rail)",
-                        ["type"] = "track",
-                        ["lod0"] = l0, ["lod1"] = l1, ["lod2"] = l2,
-                        ["note"] = "Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2",
-                    });
-                } finally {
-                    foreach (var m in meshes) if (m != null) Object.DestroyImmediate(m);
+            // 2. Track (24 m, 3-cell span, concrete & ballasted, third-rail and catenary)
+            foreach (bool ballasted in new[] { false, true }) {
+                foreach (bool catenary in new[] { false, true }) {
+                    var run = RailRunGeometry.Build(24, 3, 1f, 0, catenary: catenary, null, null, ballasted: ballasted);
+                    var meshes = new[] {
+                        run.Bed.ToMesh("bed"),
+                        run.Deck.ToMesh("deck"),
+                        run.Ballast.ToMesh("ballast"),
+                        run.BallastSleeper.ToMesh("ballast-sleeper"),
+                        run.Steel.ToMesh("steel"),
+                        run.Dark.ToMesh("dark"),
+                        run.Power.ToMesh("power"),
+                        run.Insulator.ToMesh("insulator"),
+                        run.Panel.ToMesh("panel"),
+                        run.Copper.ToMesh("copper"),
+                    };
+                    try {
+                        int l0 = 0, l1 = 0, l2 = 0, nt = 0;
+                        foreach (var m in meshes) AccumulateMeshTriangles(m, ref l0, ref l1, ref l2, ref nt);
+                        string label = ballasted
+                            ? (catenary ? "track-24m (ballast, catenary)" : "track-24m (ballast, third-rail)")
+                            : (catenary ? "track-24m (catenary)" : "track-24m (third-rail)");
+                        string note = ballasted
+                            ? "Trapezoidal gravel prism, shaped sleepers and rail heads retained; 3D stones and fasteners drop at LOD1/LOD2"
+                            : "Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2";
+                        generated.Add(new JObject {
+                            ["name"] = label,
+                            ["type"] = "track",
+                            ["lod0"] = l0, ["lod1"] = l1, ["lod2"] = l2,
+                            ["note"] = note,
+                        });
+                    } finally {
+                        foreach (var m in meshes) if (m != null) Object.DestroyImmediate(m);
+                    }
                 }
             }
             // 3. Booths (3x3 m ticket & info)

@@ -253,9 +253,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationVisibilityPalette.SectionMaterial` converts opaque
   `Shader Graphs/glTF-pbrMetallicRoughness` materials (`renderQueue < 2450`) to
   `Metro/Station Finish` during cutaway so straddling instanced/glTF meshes clip
-  per-pixel, while `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away
+  per-pixel (including cloned `tactile-yellow` / `tactile-grey` materials cached in
+  `StationSurfaceModuleRenderer` for tactile colour variants), while
+  `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away
   instances on non-section shaders (`StationSectionPlane` keeps
-  `dot(n, p - point) <= 0`). Procedural track (`StationModuleGroups.TrackMaterialColor`)
+  `dot(n, p - point) <= 0`). Procedural track (`StationModuleGroups.TrackMaterialColor`,
+  including `cfg.trackBed = "ballast"` gravel prisms/sleepers)
   and road (`StationRoadView`) materials pass authored sRGB directly to `_BaseColor`
   (never `.linear`), map Three.js roughness to `_Smoothness = 1 - roughness`, and
   enable `_ENVIRONMENTREFLECTIONS_OFF`. Launching `MetroStation.exe` with opt-in

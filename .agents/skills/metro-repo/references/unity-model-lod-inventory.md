@@ -2,7 +2,7 @@
 
 Measured triangle counts for Unity `6000.6.8f1` native 3-tier Mesh LODs (`LOD0` High / full, `LOD1` Balanced / reduced, `LOD2` Low / simplified). Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md#unity-native-mesh-lod-generation) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.
 
-Summary: **256 rigid prefabs** (78 with `LOD2 < LOD0`, 361 / 7076 distinct meshes carrying 3 baked tiers), **5 procedural LOD probes**, **50 runtime compacted train formations**, **2 public stand-in passenger assets**, and **440 local soft-human passenger variants**.
+Summary: **273 rigid prefabs** (87 with `LOD2 < LOD0`, 377 / 7101 distinct meshes carrying 3 baked tiers), **7 procedural LOD probes**, **50 runtime compacted train formations**, **2 public stand-in passenger assets**, and **440 local soft-human passenger variants**.
 
 ## Low triangle target
 
@@ -10,8 +10,8 @@ Low targets at least 50% fewer triangles than High for every model. A pass requi
 
 | Model family | Pass | Miss | Exception | Unmeasured |
 | --- | ---: | ---: | ---: | ---: |
-| Rigid prefabs | 61 | 179 | 16 | 0 |
-| Procedural probes | 5 | 0 | 0 | 0 |
+| Rigid prefabs | 69 | 188 | 16 | 0 |
+| Procedural probes | 7 | 0 | 0 | 0 |
 | Train formations | 50 | 0 | 0 | 0 |
 | Public stand-in passengers | 0 | 2 | 0 | 0 |
 | Review-only passengers | 440 | 0 | 0 | 0 |
@@ -34,21 +34,28 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `BridgeKit` | — | 15 / 123 | 8951 | 14780 | 25364 | 35.3% | Pass |
 | `TrackKit` | generated:track | 8 / 70 | 7464 | 13728 | 25216 | 29.6% | Pass |
-| `Tree` | tree | 2 / 2 | 5183 | 9661 | 18432 | 28.1% | Pass |
+| `Tree` | tree | 2 / 2 | 1343 | 9661 | 18432 | 7.3% | Pass |
 | `TrackGantry` | — | 11 / 72 | 6010 | 10040 | 16992 | 35.4% | Pass |
+| `TreeAshTall` | tree-ash-tall | 2 / 2 | 1023 | 7933 | 15140 | 6.8% | Pass |
 | `TrackTunnel` | — | 5 / 39 | 4295 | 7555 | 13556 | 31.7% | Pass |
 | `TrackDetails` | — | 4 / 35 | 3732 | 6864 | 12608 | 29.6% | Pass |
 | `ShopStock` | — | 14 / 39 | 4560 | 6992 | 11504 | 39.6% | Pass |
+| `TreePine` | tree-pine | 2 / 2 | 719 | 5246 | 9980 | 7.2% | Pass |
 | `ShelfCooler` | shelf-cooler | 15 / 51 | 3036 | 5468 | 9852 | 30.8% | Pass |
 | `ShelfCoolerDark` | shelf-cooler-dark | 15 / 51 | 3036 | 5468 | 9852 | 30.8% | Pass |
 | `Bridge` | bridge | 4 / 46 | 2904 | 5141 | 9576 | 30.3% | Pass |
 | `CityExitChengdu` | — | 16 / 45 | 1866 | 5706 | 8706 | 21.4% | Pass |
 | `CheckoutCafePastry4m` | — | 2 / 122 | 4300 | 5260 | 8620 | 49.9% | Pass |
 | `ShelfCafeBackbar4` | shelf-cafe-backbar-4 | 9 / 48 | 3188 | 5044 | 8488 | 37.6% | Pass |
+| `TreeMaple` | tree-maple | 2 / 2 | 575 | 4094 | 7996 | 7.2% | Pass |
+| `TreeOak` | tree-oak | 2 / 2 | 575 | 4096 | 7996 | 7.2% | Pass |
 | `ShelfWhiteTall` | shelf-white-tall | 13 / 49 | 3440 | 4912 | 7556 | 45.5% | Pass |
 | `ShelfDarkTall` | shelf-dark-tall | 12 / 48 | 3312 | 4720 | 7244 | 45.7% | Pass |
 | `ShelfFruitIsland` | shelf-fruit-island | 5 / 39 | 2300 | 3900 | 7100 | 32.4% | Pass |
+| `TreeAspen` | tree-aspen | 2 / 2 | 447 | 3583 | 7080 | 6.3% | Pass |
 | `Urinal` | urinal | 1 / 16 | 2848 | 4255 | 6880 | 41.4% | Pass |
+| `TreeBlossom` | tree-blossom | 2 / 2 | 511 | 3517 | 6716 | 7.6% | Pass |
+| `TreeCamphor` | tree-camphor | 1 / 2 | 3372 | 5036 | 6716 | 50.2% | Miss |
 | `ShelfWire` | shelf-wire | 9 / 51 | 2716 | 4508 | 6524 | 41.6% | Pass |
 | `CheckoutCafePastry3m` | checkout-cafe-pastry-3m | 2 / 98 | 2476 | 3756 | 6332 | 39.1% | Pass |
 | `ShelfFoodBakery` | shelf-food-bakery | 4 / 19 | 1676 | 3148 | 5884 | 28.5% | Pass |
@@ -60,6 +67,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `CctvDome` | cctv-dome | 3 / 11 | 2303 | 3263 | 5208 | 44.2% | Pass |
 | `CctvPost` | cctv-post | 3 / 14 | 2191 | 3151 | 5096 | 43.0% | Pass |
 | `ShelfBags` | shelf-bags | 6 / 43 | 2020 | 3108 | 5048 | 40.0% | Pass |
+| `TreeBush` | tree-bush | 2 / 2 | 383 | 2624 | 5024 | 7.6% | Pass |
 | `Sink` | sink | 8 / 15 | 1692 | 2778 | 4972 | 34.0% | Pass |
 | `CctvPtz` | cctv-ptz | 3 / 12 | 2019 | 2979 | 4924 | 41.0% | Pass |
 | `PlatformEdge` | generated:platform-edge | 8 / 123 | 2234 | 3266 | 4738 | 47.2% | Pass |
@@ -177,6 +185,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `Bench` | bench-seat-2 | 0 / 21 | 252 | 252 | 252 | 100.0% | Miss |
 | `DoorWood2` | — | 0 / 20 | 240 | 240 | 240 | 100.0% | Miss |
 | `CourtBadminton` | court-badminton | 0 / 20 | 228 | 228 | 228 (+1 line) | 100.0% | Miss |
+| `SidewalkCobble` | sidewalk-cobble | 1 / 1 | 64 | 128 | 228 | 28.1% | Pass |
 | `ShopRoom` | shop-room | 0 / 18 | 216 | 216 | 216 | 100.0% | Miss |
 | `StructureCeiling` | — | 0 / 2 | 216 | 216 | 216 | 100.0% | Miss |
 | `StructureFloor` | — | 0 / 2 | 216 | 216 | 216 | 100.0% | Miss |
@@ -199,12 +208,18 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `DoorWood1` | door-wood-1 | 0 / 12 | 144 | 144 | 144 | 100.0% | Miss |
 | `CourtDivider` | court-divider | 0 / 11 | 132 | 132 | 132 | 100.0% | Miss |
 | `Sidewalk` | sidewalk | 0 / 1 | 132 | 132 | 132 | 100.0% | Miss |
+| `SidewalkRedBrick` | sidewalk-red-brick | 0 / 1 | 132 | 132 | 132 | 100.0% | Miss |
+| `SidewalkStripe` | sidewalk-stripe | 0 / 1 | 132 | 132 | 132 | 100.0% | Miss |
 | `TvDouble` | tv-double | 0 / 16 | 132 | 132 | 132 | 100.0% | Miss |
+| `SidewalkSlate` | sidewalk-slate | 0 / 1 | 120 | 120 | 120 | 100.0% | Miss |
 | `PsdEnd` | generated:psd-end-full, psd-end | 0 / 8 | 114 | 114 | 114 | 100.0% | Miss |
 | `Tv` | tv | 0 / 12 | 114 | 114 | 114 | 100.0% | Miss |
 | `NoiseBarrier` | noise-barrier | 0 / 9 | 108 | 108 | 108 | 100.0% | Miss |
 | `NoiseBarrierHalf` | noise-barrier-half | 0 / 9 | 108 | 108 | 108 | 100.0% | Miss |
+| `SidewalkBasketweave` | sidewalk-basketweave | 0 / 1 | 108 | 108 | 108 | 100.0% | Miss |
 | `TrafficLight` | traffic-light | 0 / 7 | 108 | 108 | 108 | 100.0% | Miss |
+| `SidewalkRoseGranite` | sidewalk-rose-granite | 0 / 1 | 96 | 96 | 96 | 100.0% | Miss |
+| `SidewalkWarmStone` | sidewalk-warm-stone | 0 / 1 | 96 | 96 | 96 | 100.0% | Miss |
 | `StructureFinishes` | — | 0 / 3 | 88 | 88 | 88 | 100.0% | Miss |
 | `BenchSteel1` | bench-steel-1 | 0 / 7 | 84 | 84 | 84 | 100.0% | Miss |
 | `BenchSteel2` | bench-steel-2 | 0 / 7 | 84 | 84 | 84 | 100.0% | Miss |
@@ -226,6 +241,8 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `Glass4x4` | — | 0 / 5 | 60 | 60 | 60 | 100.0% | Miss |
 | `Guidepost` | guidepost | 0 / 17 | 60 | 60 | 60 | 100.0% | Miss |
 | `HangerRoof` | hanger-roof | 0 / 5 | 60 | 60 | 60 | 100.0% | Miss |
+| `SidewalkChecker` | sidewalk-checker | 0 / 1 | 60 | 60 | 60 | 100.0% | Miss |
+| `SidewalkGranite` | sidewalk-granite | 0 / 1 | 60 | 60 | 60 | 100.0% | Miss |
 | `TactileGuide` | tactile-guide | 0 / 5 | 60 | 60 | 60 | 100.0% | Miss |
 | `PlatformEdgeDecals` | — | 0 / 29 | 58 | 58 | 58 | 100.0% | Miss |
 | `StationPanels` | — | 0 / 8 | 56 | 56 | 56 | 100.0% | Miss |
@@ -297,7 +314,9 @@ Procedural C# builders that emit native 3-tier index ranges via `StationMeshLodI
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | pillar-round (1×3 m) | 32 | 64 | 128 | 25.0% | Pass | Closed 32 / 16 / 8 segment cylinder |
 | track-24m (third-rail) | 1916 | 3836 | 5756 | 33.3% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
-| track-24m (catenary) | 3392 | 5312 | 7304 | 46.4% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
+| track-24m (catenary) | 3420 | 5340 | 7332 | 46.6% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
+| track-24m (ballast, third-rail) | 3794 | 5714 | 9554 | 39.7% | Pass | Trapezoidal gravel prism, shaped sleepers and rail heads retained; 3D stones and fasteners drop at LOD1/LOD2 |
+| track-24m (ballast, catenary) | 5298 | 7218 | 11130 | 47.6% | Pass | Trapezoidal gravel prism, shaped sleepers and rail heads retained; 3D stones and fasteners drop at LOD1/LOD2 |
 | booth-ticket (3×3 m) | 192 | 396 | 396 | 48.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
 | booth-info (3×3 m) | 80 | 176 | 176 | 45.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
 

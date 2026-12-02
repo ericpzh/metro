@@ -416,5 +416,33 @@ namespace Metro.Tests {
                 }
             }
         }
+
+        [Test]
+        public void BallastedTrackBuildsGravelPrismSleepersAndLod0StonesAtSameRailDatum() {
+            var concrete = RailRunGeometry.Build(16f, 3f, .98f, -1, false, null, null, ballasted: false);
+            var ballasted = RailRunGeometry.Build(16f, 3f, .98f, -1, false, null, null, ballasted: true);
+            Assert.IsFalse(concrete.Ballasted);
+            Assert.AreEqual(0, concrete.Ballast.TriangleCount);
+            Assert.AreEqual(0, concrete.BallastSleeper.TriangleCount);
+
+            Assert.IsTrue(ballasted.Ballasted);
+            Assert.AreEqual(concrete.BedTop, ballasted.BedTop, 1e-5f);
+            Assert.AreEqual(concrete.RailTopAboveModule, ballasted.RailTopAboveModule, 1e-5f);
+            Assert.AreEqual(concrete.SleeperCount, ballasted.SleeperCount);
+            Assert.Greater(ballasted.Ballast.TriangleCount, 100);
+            Assert.AreEqual(ballasted.Ballast.VertexCount, ballasted.Ballast.UVs.Count, "ballast bin carries UVs");
+            Assert.Greater(ballasted.BallastSleeper.TriangleCount, ballasted.SleeperCount * 40);
+
+            var mesh = ballasted.Ballast.ToMesh("ballast-test");
+            try {
+                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length);
+                Assert.AreEqual(3, mesh.lodCount, "ballast mesh carries 3 native LOD tiers (LOD0 3D stones dropped on LOD1/LOD2)");
+                int lod0 = (int)mesh.GetIndexCount(0, 0) / 3;
+                int lod2 = (int)mesh.GetIndexCount(0, 2) / 3;
+                Assert.Less(lod2 * 3, lod0, $"ballast LOD2 drops 3D stones ({lod2}/{lod0})");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
     }
 }

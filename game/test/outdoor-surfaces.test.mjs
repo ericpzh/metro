@@ -4,10 +4,13 @@ import * as THREE from 'three'
 import { createModule, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { equipmentReason, moduleEnvelope, outdoorSurfaceLift, isCeilingHung, isWallMounted, moduleFloorOk, placementOnTrack, placementColliders } from '../src/sim/placement.ts'
-import { MODULE_OPTIONS, decorCategoryHasId } from '../src/app/store/catalog.ts'
+import { MODULE_OPTIONS, decorCategoryHasId, familyFor, moduleLabel, supportsLinePlacement } from '../src/app/store/catalog.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
-import { OutdoorSurfaceModel } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
+import { OutdoorSurfaceModel, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
+import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { surfaceBuckets } from '../src/render/surfaceBatches.ts'
 import { buildModule } from '../src/render/models.ts'
+import { TREE_VARIANTS, treePaletteId, treeSpec } from '../src/sim/trees.ts'
 import { TreeModel } from '../src/render/models/pieces/TreeModel.ts'
 import { serialize, parse } from '../src/persistence/save.ts'
 import { editOutdoorSurfaces } from '../src/build/model/OutdoorSurfaces.ts'
@@ -15,7 +18,7 @@ import { checkModulePlacements } from '../src/build/validation.ts'
 import { blockIndex } from '../src/sim/blockIndex.ts'
 import { readFileSync } from 'node:fs'
 import { exitFootprintCells } from '../src/sim/exits.ts'
-import { outdoorSurfaceIndex } from '../src/sim/outdoorSurfaces.ts'
+import { SIDEWALK_VARIANTS, outdoorSurfaceIndex, sidewalkPaletteId, sidewalkSpec } from '../src/sim/outdoorSurfaces.ts'
 import { isSimInertDecorEdit } from '../src/sim/decorInert.ts'
 import { buildGraph, PathFinder } from '../src/sim/station.ts'
 import { disposeObject } from '../src/render/models.ts'
@@ -68,6 +71,19 @@ test('trees place on lawns or bare ground, collide with equipment, and survive s
   const bounds = new THREE.Box3().setFromObject(model)
   assert.ok(Math.abs(bounds.max.z - 5.5) < .001, 'the baked ash retains its 4.5 m height')
   assert.ok(model.getObjectByName('tree-trunk').geometry.getAttribute('position').count > 1000, 'branches replace the old cylinder')
+  for (const variant of TREE_VARIANTS) {
+    const pid = treePaletteId(variant)
+    const mod = createModule(pid, 2, 2, 0, `tree-${variant}`)
+    assert.equal(mod.type, 'tree')
+    assert.equal(paletteIdForModule(mod), pid)
+    const built = new TreeModel(ctx).build(mod)
+    const box = new THREE.Box3().setFromObject(built)
+    assert.ok(Math.abs(box.min.z - 1) < .01, `${variant}: trunk rooted on floor`)
+    assert.ok(Math.abs(box.max.z - (1 + treeSpec(variant).height)) < .01, `${variant}: matches authored height`)
+    const rt = parse(serialize(toState({ ...emptyStation(), modules: [mod] })))
+    assert.equal(rt.ok, true)
+    assert.deepEqual(rt.state.modules, [mod])
+  }
 })
 
 test('a tree draws without walking: its tile stays a node and cuts no route', () => {
@@ -256,4 +272,81 @@ test('saved paving also leaves a standalone descending stair opening clear', () 
     assert.equal(buildModule(tile, { data, mats: {}, owned: [] }).children.length, 0)
   }
   assert.ok(holes > 0, 'the fixture must exercise a real derived stair opening')
+})
+
+test('sidewalk variants: distinct geometries, coarse LODs, family membership, replacement and save round-trip', () => {
+  assert.ok(SIDEWALK_VARIANTS.length >= 6 && SIDEWALK_VARIANTS.length <= 12, 'ships 5~10+ distinct sidewalk styles')
+  const signatures = new Set()
+  const coarseColours = new Set()
+  const ghostKeys = new Set()
+  const created = []
+  for (let i = 0; i < SIDEWALK_VARIANTS.length; i++) {
+    const variant = SIDEWALK_VARIANTS[i]
+    const paletteId = sidewalkPaletteId(variant)
+    assert.equal(decorCategoryHasId('outside', paletteId), true, `${paletteId} lives in outside decor`)
+    assert.equal(familyFor(paletteId)?.key, 'sidewalk', `${paletteId} belongs to the sidewalk family`)
+    assert.equal(supportsLinePlacement(paletteId), false, `${paletteId} uses the rectangular tile brush, not line placement`)
+    assert.ok(MODULE_OPTIONS.some(o => o.id === paletteId), `${paletteId} is in MODULE_OPTIONS`)
+
+    const mod = createModule(paletteId, i, 0, 0, `sw-${variant}`)
+    assert.equal(mod.type, 'sidewalk')
+    if (variant === 'standard') assert.deepEqual(mod.cfg, {}, 'standard sidewalk keeps cfg {} for save compatibility')
+    else assert.deepEqual(mod.cfg, { variant })
+    assert.equal(paletteIdForModule(mod), paletteId)
+    assert.equal(moduleLabel(mod), sidewalkSpec(variant).label)
+    ghostKeys.add(moduleGhostKey({ ...mod, x: 0, y: 0, z: 0 }))
+
+    const ctx = { data: { ...emptyStation(), modules: [mod] }, mats: {}, owned: [] }
+    const built = new OutdoorSurfaceModel(ctx).build(mod)
+    const box = new THREE.Box3().setFromObject(built)
+    assert.ok(Math.abs(box.min.x - i) < 1e-5 && Math.abs(box.max.x - (i + 1)) < 1e-5, `${variant} stays inside [x, x+1]`)
+    assert.ok(Math.abs(box.min.y - 0) < 1e-5 && Math.abs(box.max.y - 1) < 1e-5, `${variant} stays inside [y, y+1]`)
+    assert.ok(Math.abs(box.min.z - 1) < 1e-5 && Math.abs(box.max.z - 1.1) < 1e-5, `${variant} keeps exact 0.10 m height`)
+    assert.equal(built.children.length, 1)
+    const geo = built.children[0].geometry
+    assert.equal(geo, outdoorSurfaceGeometry('sidewalk', variant), `${variant} shares immutable cached geometry`)
+    const colorAttr = geo.getAttribute('color')
+    const sample = Array.from(colorAttr.array.slice(0, Math.min(colorAttr.array.length, 180)), v => Math.round(v * 255)).join(',')
+    const sig = `${geo.getAttribute('position').count}|${sample}`
+    assert.equal(signatures.has(sig), false, `${variant} has a unique tile arrangement / colour signature`)
+    signatures.add(sig)
+
+    const coarse = outdoorSurfaceCoarseGeometry('sidewalk', variant)
+    const coarseAttr = coarse.getAttribute('color')
+    const coarseSig = Array.from(coarseAttr.array, v => Math.round(v * 255)).join(',')
+    coarseColours.add(coarseSig)
+    created.push(mod)
+  }
+  assert.equal(coarseColours.size, SIDEWALK_VARIANTS.length, 'every sidewalk style has its own coarse LOD tone')
+  assert.equal(ghostKeys.size, SIDEWALK_VARIANTS.length, 'every sidewalk style has a distinct hover ghost key')
+
+  // Save/load round-trip preserves every variant cleanly.
+  const state = toState({ ...emptyStation(), modules: created })
+  const loaded = parse(serialize(state))
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.state.modules, state.modules)
+
+  // Surface batches partition distinct sidewalk variants into separate instanced buckets.
+  const buckets = surfaceBuckets(created.map(m => ({
+    id: m.id,
+    type: 'sidewalk',
+    variant: m.cfg.variant ?? 'standard',
+    level: m.z,
+    matrix: new THREE.Matrix4().makeTranslation(m.x + 0.5, m.y + 0.5, m.z + 1),
+  })), 64)
+  assert.equal(buckets.size, SIDEWALK_VARIANTS.length, 'each sidewalk variant gets its own instanced bucket')
+
+  // Variant-to-variant replacement, same-variant no-op, and cross-variant sidewalk erase.
+  const first = editOutdoorSurfaces(emptyStation(), [[0, 0, 0]], 'sidewalk', 0)
+  assert.equal(first.state.modules.length, 1)
+  assert.deepEqual(first.state.modules[0].cfg, {})
+  const candidate = createModule('sidewalk-red-brick', 0, 0, 0, 'cand')
+  assert.equal(equipmentReason([], first.state.modules, candidate, true), '', 'a different sidewalk variant replaces rather than refusing')
+  assert.equal(equipmentReason([], first.state.modules, createModule('sidewalk', 0, 0, 0, 'same'), true), 'occupied', 'the same sidewalk variant stays occupied')
+  const replaced = editOutdoorSurfaces(first.state, [[0, 0, 0]], 'sidewalk-red-brick', 0)
+  assert.equal(replaced.state.modules.length, 1)
+  assert.deepEqual(replaced.state.modules[0].cfg, { variant: 'red-brick' })
+  assert.equal(editOutdoorSurfaces(replaced.state, [[0, 0, 0]], 'sidewalk-red-brick', 0).state, replaced.state, 'same variant again is a no-op')
+  const erased = editOutdoorSurfaces(replaced.state, [[0, 0, 0]], 'sidewalk-granite', 0, true)
+  assert.equal(erased.state.modules.length, 0, 'erasing with any sidewalk brush lifts any sidewalk variant')
 })

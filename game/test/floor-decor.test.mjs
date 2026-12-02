@@ -481,3 +481,76 @@ test('rendered machinery and floor decor stay inside their rotated reserved volu
     for (const m of Object.values(mats)) m.dispose()
   }
 })
+
+test('tactile colour variants render distinct materials, persist through save/load, and round-trip through placement and pick', async () => {
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { TACTILE_COLOURS, tactileColourOf } = await import('../src/sim/floorDecor.ts')
+  const { C } = await import('../src/render/models/PieceBuilder.ts')
+  const before = useStore.getState()
+  const mats = {
+    tactile: new THREE.MeshStandardMaterial({ color: C.tactile, roughness: 0.7, metalness: 0.05 }),
+    tactileYellow: new THREE.MeshStandardMaterial({ color: C.tactileYellow, roughness: 0.72, metalness: 0.04 }),
+    tactileGrey: new THREE.MeshStandardMaterial({ color: C.tactileGrey, roughness: 0.92, metalness: 0.02 }),
+  }
+  try {
+    assert.deepEqual(TACTILE_COLOURS, ['default', 'yellow', 'grey'])
+    assert.equal(C.tactile, 0x505b4b)
+    assert.equal(C.tactileYellow, 0xe5b822)
+    assert.equal(C.tactileGrey, 0xb6babd)
+    // Default omits cfg.colour for backward compatibility; yellow and grey persist it.
+    const defMod = createModule('tactile-guide', 0, 0, 0, 't-def', 0)
+    const yelMod = createModule('tactile-guide', 1, 0, 0, 't-yel', 0, undefined, 'up', 'lane', [], undefined, { tactileColour: 'yellow' })
+    const greyMod = createModule('tactile-warning-strip', 2, 0, 0, 't-grey', 0, undefined, 'up', 'lane', [], undefined, { tactileColour: 'grey' })
+    assert.equal('colour' in defMod.cfg, false)
+    assert.equal(yelMod.cfg.colour, 'yellow')
+    assert.equal(greyMod.cfg.colour, 'grey')
+    assert.equal(tactileColourOf(defMod.cfg.colour), 'default')
+    assert.notEqual(moduleGhostKey(defMod), moduleGhostKey(yelMod))
+    assert.notEqual(moduleGhostKey(yelMod), moduleGhostKey(greyMod))
+
+    // Save / load round-trip preserves colour variants cleanly.
+    let state = toState(emptyStation())
+    for (const mod of [defMod, yelMod, greyMod]) state = addEquipment(state, mod)
+    const loaded = parse(serialize(state))
+    assert.equal(loaded.ok, true)
+    assert.deepEqual(loaded.state.modules, toState(state).modules)
+
+    // TactileModel applies the matching material to every tile mesh and dot field.
+    const expectedMats = { default: mats.tactile, yellow: mats.tactileYellow, grey: mats.tactileGrey }
+    for (const colour of TACTILE_COLOURS) {
+      for (const id of ['tactile-guide', 'tactile-warning', 'tactile-warning-strip']) {
+        const mod = createModule(id, 4, 4, 0, `${id}-${colour}`, 0, undefined, 'up', 'lane', [], undefined, { tactileColour: colour })
+        const group = new TactileModel({ mats, owned: [], data: { cells: [], modules: [mod], lines: [], name: '', seed: 1 } }).build(mod)
+        let meshes = 0
+        group.traverse((o) => {
+          if (!o.isMesh) return
+          meshes++
+          assert.equal(o.material, expectedMats[colour], `${id} (${colour}) uses expected material`)
+        })
+        assert.ok(meshes > 0)
+        group.traverse((o) => o.geometry?.dispose())
+      }
+    }
+
+    // Dragging a tactile run uses the store's selected tactileColour; picking adopts & Esc restores it.
+    const h = harness('tactile-guide')
+    useStore.getState().setTactileColour('yellow')
+    h.tool.onDown(h.event(0, 0))
+    h.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    h.tool.onMove(h.event(2, 0))
+    h.tool.multiPlace.flushPreview()
+    assert.ok(h.ghost().every((m) => m.cfg.colour === 'yellow'))
+    h.tool.onUp(h.event(2, 0))
+    assert.equal(useStore.getState().station.modules.length, 3)
+    assert.ok(useStore.getState().station.modules.every((m) => m.cfg.colour === 'yellow'))
+
+    useStore.getState().setTactileColour('grey')
+    assert.equal(adoptPickedModule(useStore.getState().station.modules[0], { notify: false }), true)
+    assert.equal(useStore.getState().tactileColour, 'yellow')
+    assert.equal(useStore.getState().cancelPick(), true)
+    assert.equal(useStore.getState().tactileColour, 'grey')
+  } finally {
+    for (const m of Object.values(mats)) m.dispose()
+    useStore.setState(before, true)
+  }
+})

@@ -9,6 +9,8 @@ import type { Module, RoomKind, TriangleKind, Zone } from '../../sim/types.ts'
 import { COUNTER_VARIANTS, counterSpec, counterPaletteId } from '../../sim/counters.ts'
 import { SHELF_VARIANTS, shelfSpec, shelfWidth } from '../../sim/shelves.ts'
 import { SIGN_MOUNTS, signMountSpec } from '../../sim/sign.ts'
+import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
+import { SIDEWALK_VARIANTS, isSidewalkType, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
 
 export interface ModuleOption {
   id: string
@@ -46,6 +48,7 @@ const DECOR_CATEGORY_IDS: Record<DecorCategory, ReadonlySet<string>> = {
 
 export function decorCategoryHasId(category: DecorCategory, id: string): boolean {
   if (category === 'floor' && (id.startsWith('shelf-') || id.startsWith('checkout-') || id.startsWith('extinguisher-'))) return true
+  if (category === 'outside' && (isSidewalkType(id) || id === 'tree' || id.startsWith('tree-'))) return true
   return DECOR_CATEGORY_IDS[category].has(id)
 }
 
@@ -67,7 +70,9 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'court-pickleball', label: msg('pickleball_court'), type: 'court', w: 14, h: 7 },
   { id: 'court-badminton', label: msg('badminton_court'), type: 'court', w: 14, h: 7 },
   { id: 'court-divider', label: msg('court_divider'), type: 'court', w: 2, h: 1 },
-  ...(['sidewalk', 'lawn', 'tree'] as const).map(id => ({ id, label: msg(id), type: id, w: 1, h: 1 })),
+  ...SIDEWALK_VARIANTS.map(variant => ({ id: sidewalkPaletteId(variant), label: sidewalkSpec(variant).label, type: 'sidewalk', w: 1, h: 1 })),
+  { id: 'lawn', label: msg('lawn'), type: 'lawn', w: 1, h: 1 },
+  ...TREE_VARIANTS.map(variant => ({ id: treePaletteId(variant), label: treeSpec(variant).label, type: 'tree', w: 1, h: 1 })),
   { id: 'road', label: msg('road'), type: 'road', w: 6, h: 12 },
   { id: 'hanger-roof', label: msg('roof_hanger'), type: 'hanger', w: 4, h: 1 },
   { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 4, h: 1 },
@@ -279,7 +284,7 @@ export function isDecorType(type: string): boolean {
     isCounterType(type) ||
     (type === 'cubicle' || type === 'cubicle-toilet') ||
     type === 'sink' || type === 'urinal' ||
-    type === 'sidewalk' || type === 'lawn' || type === 'tree' || type === 'traffic-light' || type === 'road' || type === 'guidepost' || type === 'busstop' || type.startsWith('busstop-') ||
+    isSidewalkType(type) || type === 'lawn' || type === 'tree' || type.startsWith('tree-') || type === 'traffic-light' || type === 'road' || type === 'guidepost' || type === 'busstop' || type.startsWith('busstop-') ||
     type === 'bin' ||
     type === 'extinguisher' || type.startsWith('extinguisher-') ||
     (type === 'light' || type.startsWith('light-')) ||
@@ -394,7 +399,7 @@ export function supportsLinePlacement(type: string): boolean {
   if (type === 'court-divider' || isFenceType(type)) return true
   if (LINE_PLACEMENT_EXCLUDED.has(type)) return false
   if (isStairType(type) || isEscalatorType(type) || isWalkwayType(type) || isExitType(type)) return false
-  if (type === 'roof' || type.startsWith('roof-') || type.startsWith('tactile-')) return false
+  if (type === 'roof' || type.startsWith('roof-') || type.startsWith('tactile-') || isSidewalkType(type)) return false
   return true
 }
 
@@ -481,7 +486,7 @@ export function isRotatableType(type: string): boolean {
  * Pure data and predicates — no React, no DOM — so `test/rail-families.test.mjs` can
  * prove the four halves agree for every family, in Node.
  */
-export type ModuleFamilyKey = 'court' | 'monitor' | 'gate' | 'fence' | 'noise-barrier' | 'hanger' | 'clock' | 'cctv' | 'tactile' | 'floor-mark' | 'busstop' | 'light' | 'roof' | 'pillar' | 'stair' | 'exit' | 'bench' | 'shelf' | 'checkout' | 'cubicle' | 'extinguisher' | 'billboard' | 'glass' | 'door' | 'calligraphy' | 'linemap' | 'sign' | 'psd-end' | 'tv'
+export type ModuleFamilyKey = 'court' | 'monitor' | 'gate' | 'fence' | 'noise-barrier' | 'hanger' | 'clock' | 'cctv' | 'tactile' | 'floor-mark' | 'busstop' | 'sidewalk' | 'tree' | 'light' | 'roof' | 'pillar' | 'stair' | 'exit' | 'bench' | 'shelf' | 'checkout' | 'cubicle' | 'extinguisher' | 'billboard' | 'glass' | 'door' | 'calligraphy' | 'linemap' | 'sign' | 'psd-end' | 'tv'
 
 /** Which folder a family's parent tile and its variants live in. */
 /** `rail` is the internal key of the player-facing 结构 folder. */
@@ -529,6 +534,8 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'stair', owns: isStairType },
   { key: 'exit', owns: isExitType },
   { key: 'busstop', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
+  { key: 'sidewalk', owns: isSidewalkType },
+  { key: 'tree', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'light', owns: (id) => id === 'light' || id.startsWith('light-') },
   { key: 'bench', owns: isBenchType },
   { key: 'shelf', owns: isShelfType },
@@ -564,6 +571,8 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'stair', label: msg('stairs'), folder: 'equipment', owns: isStairType },
   { key: 'exit', label: msg('entrances'), folder: 'equipment', owns: isExitType },
   { key: 'busstop', label: msg('bus_stop'), folder: 'decor', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
+  { key: 'sidewalk', label: msg('sidewalk'), folder: 'decor', owns: isSidewalkType },
+  { key: 'tree', label: msg('tree'), folder: 'decor', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'light', label: msg('light'), folder: 'decor', owns: (id) => id === 'light' || id.startsWith('light-') },
   { key: 'bench', label: msg('bench'), folder: 'decor', owns: isBenchType },
   { key: 'shelf', label: msg('shelf'), folder: 'decor', owns: isShelfType },
@@ -712,7 +721,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
     'vent',
     familyAnchor('hanger'),
     'desk',
-    'sidewalk', 'lawn', 'tree',
+    familyAnchor('sidewalk'), 'lawn', familyAnchor('tree'),
     'road',
     'traffic-light',
     'guidepost',
@@ -995,6 +1004,7 @@ const ROOM_KIND_LABELS: Record<string, string> = {
 
 export function moduleLabel(type: string | Module, roomKind?: string): string {
   if (typeof type !== 'string') {
+    if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'shelf') return shelfSpec(type.cfg.variant).label
     if (type.type === 'checkout') return counterSpec(type.cfg.variant).label
     if (type.type === 'fence') return type.cfg.variant === 'sound-barrier' ? msg('full_height_noise_barrier') : type.cfg.variant === 'sound-barrier-half' ? msg('half_height_noise_barrier') : type.cfg.variant === 'bridge-railing' ? msg('railing') : type.cfg.variant === 'gate' ? msg('door') : type.cfg.variant === 'steel-blue' ? msg('blue_steel_fence') : type.cfg.variant === 'iron' ? msg('iron_fence') : msg('glass_fence')
@@ -1023,8 +1033,8 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }

@@ -1487,6 +1487,11 @@ namespace Metro.App.Views {
             public SurfaceHidden CachedHidden;
             public readonly Dictionary<Material, Material> InstancedMaterials =
                 new Dictionary<Material, Material>();
+            public readonly Dictionary<(Material Source, string Colour), Material> TactileMaterials =
+                new Dictionary<(Material Source, string Colour), Material>();
+
+            static readonly Color TactileYellowColor = new Color(0xe5 / 255f, 0xb8 / 255f, 0x22 / 255f, 1f);
+            static readonly Color TactileGreyColor = new Color(0xb6 / 255f, 0xba / 255f, 0xbd / 255f, 1f);
 
             public Material InstancedMaterialFor(Material source) {
                 if (source == null) return null;
@@ -1496,11 +1501,54 @@ namespace Metro.App.Views {
                 return clone;
             }
 
+            public Material TactileMaterialFor(Material source, string colour) {
+                if (source == null) return null;
+                bool yellow = string.Equals(colour, "yellow", StringComparison.Ordinal);
+                bool grey = !yellow && string.Equals(colour, "grey", StringComparison.Ordinal);
+                if (!yellow && !grey) return source;
+                var key = (source, yellow ? "yellow" : "grey");
+                if (TactileMaterials.TryGetValue(key, out var existing) && existing != null) return existing;
+                var srgb = yellow ? TactileYellowColor : TactileGreyColor;
+                float roughness = yellow ? 0.72f : 0.92f;
+                float metallic = yellow ? 0.04f : 0.02f;
+                var clone = new Material(source) { name = yellow ? "tactile-yellow" : "tactile-grey" };
+                if (clone.HasProperty("baseColorFactor")) clone.SetColor("baseColorFactor", srgb);
+                if (clone.HasProperty("_BaseColor")) clone.SetColor("_BaseColor", srgb);
+                if (clone.HasProperty("_Color")) clone.SetColor("_Color", srgb);
+                if (clone.HasProperty("roughnessFactor")) clone.SetFloat("roughnessFactor", roughness);
+                if (clone.HasProperty("metallicFactor")) clone.SetFloat("metallicFactor", metallic);
+                if (clone.HasProperty("_Smoothness")) clone.SetFloat("_Smoothness", 1f - roughness);
+                if (clone.HasProperty("_Metallic")) clone.SetFloat("_Metallic", metallic);
+                TactileMaterials[key] = clone;
+                return clone;
+            }
+
+            public void ApplyTactileColour(GameObject view, ModuleFacts module) {
+                if (!view || module == null || !string.Equals(module.Type, "tactile", StringComparison.Ordinal)) return;
+                var colour = module.Config.Text("colour");
+                if (!string.Equals(colour, "yellow", StringComparison.Ordinal) &&
+                    !string.Equals(colour, "grey", StringComparison.Ordinal)) return;
+                foreach (var renderer in view.GetComponentsInChildren<Renderer>(true)) {
+                    if (!renderer) continue;
+                    var mats = renderer.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++) {
+                        var next = TactileMaterialFor(mats[i], colour);
+                        if (next != mats[i]) { mats[i] = next; changed = true; }
+                    }
+                    if (changed) renderer.sharedMaterials = mats;
+                }
+            }
+
             public void DisposeMaterials() {
                 foreach (var kv in InstancedMaterials) {
                     if (kv.Value != null) Destroy(kv.Value);
                 }
                 InstancedMaterials.Clear();
+                foreach (var kv in TactileMaterials) {
+                    if (kv.Value != null) Destroy(kv.Value);
+                }
+                TactileMaterials.Clear();
                 ChunkModuleIds.Clear();
                 ModuleToChunk.Clear();
                 CachedHidden = null;
@@ -1813,7 +1861,15 @@ namespace Metro.App.Views {
                     continue;
                 }
                 parts.Clear();
-                for (int p = 0; p < baseParts.Length; p++) parts.Add(baseParts[p]);
+                var tactileColour = string.Equals(module.Type, "tactile", StringComparison.Ordinal)
+                    ? module.Config.Text("colour") : "";
+                for (int p = 0; p < baseParts.Length; p++) {
+                    var part = baseParts[p];
+                    var mat = tactileColour.Length > 0
+                        ? surfaceCache.TactileMaterialFor(part.Material, tactileColour)
+                        : part.Material;
+                    parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
+                }
                 if (StationTactileArms.Applies(module)) {
                     var arms = StationTactileArms.Arms(module, tactileList);
                     bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
@@ -1939,6 +1995,7 @@ namespace Metro.App.Views {
                             for (int i = 0; i < bucket.Items.Count; i++) {
                                 var item = bucket.Items[i];
                                 var placed = Place(context, item.module, item.entry, item.key, state);
+                                surfaceCache.ApplyTactileColour(placed.View, item.module);
                                 cb.Views.Add(placed.View);
                                 cb.BuiltModules.Add(placed);
                                 if (!string.IsNullOrEmpty(item.module.Id)) cb.ModuleCount++;
@@ -1977,6 +2034,7 @@ namespace Metro.App.Views {
             state.Count += gradeBatchedCount + (multiPartBatchedIds != null ? multiPartBatchedIds.Count : 0);
             foreach (var item in fallback) {
                 var placed = Place(context, item.module, item.entry, item.key, state);
+                surfaceCache.ApplyTactileColour(placed.View, item.module);
                 var cb = EnsureChunkBucket(surfaceCache.Chunks, ChunkCoord(item.module.X), ChunkCoord(item.module.Y));
                 cb.Views.Add(placed.View);
                 cb.BuiltModules.Add(placed);
@@ -2264,7 +2322,15 @@ namespace Metro.App.Views {
                         continue;
                     }
                     parts.Clear();
-                    for (int p = 0; p < cachedPrefab.Parts.Length; p++) parts.Add(cachedPrefab.Parts[p]);
+                    var tactileColour = string.Equals(module.Type, "tactile", StringComparison.Ordinal)
+                        ? module.Config.Text("colour") : "";
+                    for (int p = 0; p < cachedPrefab.Parts.Length; p++) {
+                        var part = cachedPrefab.Parts[p];
+                        var mat = tactileColour.Length > 0
+                            ? cache.TactileMaterialFor(part.Material, tactileColour)
+                            : part.Material;
+                        parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
+                    }
 
                     if (StationTactileArms.Applies(module)) {
                         var arms = StationTactileArms.Arms(module, tactileNeighbors);
@@ -2420,6 +2486,7 @@ namespace Metro.App.Views {
                     if (modRec == null) continue;
                     var go = UnityEngine.Object.Instantiate(item.entry.prefab, context.StagingRoot, false);
                     go.name = (string.IsNullOrEmpty(item.module.Id) ? "module" : item.module.Id) + " " + item.module.Type;
+                    cache.ApplyTactileColour(go, item.module);
                     go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRec, item.entry, context.NextIndex),
                         ModulePlacement.Rotation(item.module.Rotation));
                     StationEditTrace.AddInstantiatedPrefab();
@@ -2830,12 +2897,17 @@ namespace Metro.App.Views {
                 new Dictionary<string, Material>(StringComparer.Ordinal);
             public readonly HashSet<string> CatenaryTrackIds =
                 new HashSet<string>(StringComparer.Ordinal);
+            public Texture2D BallastTexture;
 
             public void Clear() {
                 MeshesByModuleId.Clear();
                 MaterialsByModuleId.Clear();
                 SharedTrackMaterials.Clear();
                 CatenaryTrackIds.Clear();
+                if (BallastTexture != null) {
+                    Destroy(BallastTexture);
+                    BallastTexture = null;
+                }
             }
         }
 
@@ -4065,7 +4137,8 @@ namespace Metro.App.Views {
                         true, tunnel, bridge != null, catStyle),
                 };
             }
-            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions);
+            bool ballasted = StationRailGeometry.IsBallasted(module.Config.Text("trackBed"));
+            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions, ballasted);
             var root = new GameObject((string.IsNullOrEmpty(module.Id) ? "track" : module.Id) + " run");
             root.transform.SetParent(parent, false);
             // `TrackModel.build` positions its group at the track record's **floor elevation**
@@ -4079,8 +4152,12 @@ namespace Metro.App.Views {
                     " power=" + (catenary ? "catenary" : "third-rail") + " " + string.Join(" ", run.Notes));
             }
             var concreteGrey = new Color32(141, 151, 153, 255);
+            var sleeperConcrete = new Color32(197, 194, 186, 255);
             var thirdRailYellow = new Color32(0xf0, 0xc0, 0x00, 255);
             var bedMaterial = TrackMaterialColor(shader, state, cache, "track bed", concreteGrey, .14f, .02f);
+            var ballastMaterial = ballasted ? TrackBallastMaterial(shader, state, cache) : null;
+            var ballastSleeperMaterial = ballasted
+                ? TrackMaterialColor(shader, state, cache, "track ballast sleeper", sleeperConcrete, .12f, .02f) : null;
             var steelMaterial = TrackMaterial(shader, state, cache, "track rail", StationMaterials.Steel, .7f, .55f);
             var darkMaterial = TrackMaterial(shader, state, cache, "track hardware", StationMaterials.Dark, .45f, .4f);
             var powerMaterial = TrackMaterialColor(shader, state, cache, "track power", thirdRailYellow, .5f, .15f);
@@ -4095,9 +4172,11 @@ namespace Metro.App.Views {
                 ? TrackMaterialColor(shader, state, cache, "track contact wire", new Color(.68f, .42f, .24f, 1f), .45f, .65f) : null;
             var stopperMaterial = run.Stopper.TriangleCount > 0
                 ? TrackMaterialColor(shader, state, cache, "track stopper", new Color(.784f, .290f, .212f, 1f), .58f, .05f) : null;
-            var trackMeshes = new List<Mesh>(9);
+            var trackMeshes = new List<Mesh>(11);
             AddTrackPart(root.transform, run.Bed, bedMaterial, trackMeshes, "track-bed");
             AddTrackPart(root.transform, run.Deck, deckMaterial, trackMeshes, "track-deck");
+            AddTrackPart(root.transform, run.Ballast, ballastMaterial, trackMeshes, "track-ballast");
+            AddTrackPart(root.transform, run.BallastSleeper, ballastSleeperMaterial, trackMeshes, "track-ballast-sleeper");
             AddTrackPart(root.transform, run.Steel, steelMaterial, trackMeshes, "track-rail");
             AddTrackPart(root.transform, run.Dark, darkMaterial, trackMeshes, "track-hardware");
             AddTrackPart(root.transform, run.Power, powerMaterial, trackMeshes, "track-power");
@@ -4127,6 +4206,8 @@ namespace Metro.App.Views {
         public struct TrackPreviewPalette {
             public Material Bed;
             public Material Deck;
+            public Material Ballast;
+            public Material BallastSleeper;
             public Material Steel;
             public Material Dark;
             public Material Power;
@@ -4136,7 +4217,8 @@ namespace Metro.App.Views {
             public Material Stopper;
 
             public static TrackPreviewPalette Uniform(Material material) => new TrackPreviewPalette {
-                Bed = material, Deck = material, Steel = material, Dark = material,
+                Bed = material, Deck = material, Ballast = material, BallastSleeper = material,
+                Steel = material, Dark = material,
                 Power = material, Insulator = material, Panel = material, Copper = material, Stopper = material,
             };
         }
@@ -4203,16 +4285,19 @@ namespace Metro.App.Views {
                     AboveFloorOnly = aboveFloorOnly,
                 };
             }
-            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions);
+            bool ballasted = StationRailGeometry.IsBallasted(module.Config.Text("trackBed"));
+            var run = RailRunGeometry.Build(width, depth, scale, thirdRail, catenary, bridge, catenaryOptions, ballasted);
             bedTop = run.BedTop;
             root = new GameObject("ghost " + (string.IsNullOrEmpty(module.Id) ? "track" : module.Id) + " track");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(
                 StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
                 ModulePlacement.Rotation(module.Rotation));
-            meshes = new List<Mesh>(9);
+            meshes = new List<Mesh>(11);
             if (palette.Bed != null) AddTrackPart(root.transform, run.Bed, palette.Bed, meshes, "track-bed");
             if (palette.Deck != null) AddTrackPart(root.transform, run.Deck, palette.Deck, meshes, "track-deck");
+            if (palette.Ballast != null) AddTrackPart(root.transform, run.Ballast, palette.Ballast, meshes, "track-ballast");
+            if (palette.BallastSleeper != null) AddTrackPart(root.transform, run.BallastSleeper, palette.BallastSleeper, meshes, "track-ballast-sleeper");
             if (palette.Steel != null) AddTrackPart(root.transform, run.Steel, palette.Steel, meshes, "track-rail");
             if (palette.Dark != null) AddTrackPart(root.transform, run.Dark, palette.Dark, meshes, "track-hardware");
             if (palette.Power != null) AddTrackPart(root.transform, run.Power, palette.Power, meshes, "track-power");
@@ -4256,6 +4341,123 @@ namespace Metro.App.Views {
             state.Materials.Add(material);
             if (cache != null) cache.SharedTrackMaterials[matKey] = material;
             return material;
+        }
+
+        Material TrackBallastMaterial(Shader worldShader, WorldState state, StreetWorldCache cache) {
+            const string matKey = "track ballast|procedural-gravel";
+            if (cache != null && cache.SharedTrackMaterials.TryGetValue(matKey, out var cached) && cached) return cached;
+            var shader = worldShader != null ? worldShader : Shader.Find("Universal Render Pipeline/Lit");
+            var material = new Material(shader) { name = "track ballast" };
+            var tex = cache != null ? cache.BallastTexture : null;
+            if (tex == null) {
+                tex = BuildBallastTexture();
+                if (cache != null) cache.BallastTexture = tex;
+            }
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+            else material.color = Color.white;
+            if (material.HasProperty("_BaseMap")) {
+                material.SetTexture("_BaseMap", tex);
+                material.SetTextureScale("_BaseMap", new Vector2(1.35f, 1.35f));
+            } else {
+                material.mainTexture = tex;
+                material.mainTextureScale = new Vector2(1.35f, 1.35f);
+            }
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .04f);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", .02f);
+            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            state.Materials.Add(material);
+            if (cache != null) cache.SharedTrackMaterials[matKey] = material;
+            return material;
+        }
+
+        /// <summary>
+        /// Deterministic seamless 256×256 crushed-granite/basalt railway ballast texture
+        /// (Voronoi stone facets + dark crevices + crystal grit), matching `PieceBuilder.ts`.
+        /// </summary>
+        static Texture2D BuildBallastTexture() {
+            const int size = 256;
+            const int cells = 22;
+            var ptsX = new float[cells * cells];
+            var ptsY = new float[cells * cells];
+            var toneIdx = new int[cells * cells];
+            uint seed = 0x5b411a57u;
+            float Next() {
+                seed += 0x6d2b79f5u;
+                uint t = seed;
+                t = (t ^ (t >> 15)) * (t | 1u);
+                t ^= t + (t ^ (t >> 7)) * (t | 61u);
+                return ((t ^ (t >> 14)) & 0xffffffffu) / 4294967296f;
+            }
+            var tones = new Color32[] {
+                new Color32(74, 76, 80, 255),
+                new Color32(94, 96, 100, 255),
+                new Color32(114, 115, 118, 255),
+                new Color32(132, 130, 127, 255),
+                new Color32(148, 145, 139, 255),
+                new Color32(104, 100, 96, 255),
+                new Color32(64, 66, 71, 255),
+                new Color32(158, 157, 153, 255),
+            };
+            for (int cy = 0; cy < cells; cy++) {
+                for (int cx = 0; cx < cells; cx++) {
+                    int idx = cy * cells + cx;
+                    ptsX[idx] = cx + .15f + Next() * .7f;
+                    ptsY[idx] = cy + .15f + Next() * .7f;
+                    toneIdx[idx] = Mathf.Clamp((int)(Next() * tones.Length), 0, tones.Length - 1);
+                }
+            }
+            var pixels = new Color32[size * size];
+            float scale = cells / (float)size;
+            for (int py = 0; py < size; py++) {
+                float fy = py * scale;
+                int baseCy = (int)fy;
+                for (int px = 0; px < size; px++) {
+                    float fx = px * scale;
+                    int baseCx = (int)fx;
+                    float d1 = 99f, d2 = 99f;
+                    int bestIdx = 0;
+                    float bestDx = 0f, bestDy = 0f;
+                    for (int oy = -1; oy <= 1; oy++) {
+                        int ncy = (baseCy + oy + cells) % cells;
+                        float wrapY = baseCy + oy < 0 ? -cells : (baseCy + oy >= cells ? cells : 0f);
+                        for (int ox = -1; ox <= 1; ox++) {
+                            int ncx = (baseCx + ox + cells) % cells;
+                            float wrapX = baseCx + ox < 0 ? -cells : (baseCx + ox >= cells ? cells : 0f);
+                            int cIdx = ncy * cells + ncx;
+                            float dx = (ptsX[cIdx] + wrapX) - fx;
+                            float dy = (ptsY[cIdx] + wrapY) - fy;
+                            // Mild anisotropic angular metric for crushed rock silhouettes.
+                            float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                            if (dist < d1) {
+                                d2 = d1; d1 = dist; bestIdx = cIdx; bestDx = dx; bestDy = dy;
+                            } else if (dist < d2) {
+                                d2 = dist;
+                            }
+                        }
+                    }
+                    float edge = Mathf.Clamp01((d2 - d1) * 5.5f);
+                    // Directional facet highlight so crushed stone faces read in 3D.
+                    float facet = Mathf.Clamp((bestDx + bestDy) * 0.45f, -0.18f, 0.22f);
+                    uint h = (uint)((px * 374761393) ^ (py * 668265263));
+                    h = (h ^ (h >> 13)) * 1274126177u;
+                    float grit = (((h ^ (h >> 16)) & 255u) / 255f - .5f) * 18f;
+                    var t = tones[toneIdx[bestIdx]];
+                    float shade = (.46f + .54f * edge) * (1f + facet);
+                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(t.r * shade + grit), 24, 230);
+                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(t.g * shade + grit), 24, 230);
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(t.b * shade + grit), 24, 230);
+                    pixels[py * size + px] = new Color32(r, g, b, 255);
+                }
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: true, linear: false) {
+                name = "track-ballast-gravel",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 4,
+            };
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            return tex;
         }
 
         static void AddTrackPart(Transform root, RailMeshBin bin, Material material, List<Mesh> ownedMeshes, string name) {

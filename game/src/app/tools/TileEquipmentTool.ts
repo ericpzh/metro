@@ -1,5 +1,5 @@
 import { editOutdoorSurfaces } from '../../build/model/OutdoorSurfaces.ts'
-import { outdoorSurfaceIndex, surfaceKey } from '../../sim/outdoorSurfaces.ts'
+import { isOutdoorSurfacePalette, outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, surfaceKey } from '../../sim/outdoorSurfaces.ts'
 import { msg } from '../../sim/i18n.ts'
 // Roof bays and small stair blocks share the block tool's rectangular gesture
 // and equipment's placement verdict.
@@ -12,7 +12,7 @@ import { msg } from '../../sim/i18n.ts'
 // so a run stays one straight hall rather than a staggered grid.
 import { addEquipment, createModule, nextModuleId, removeModule } from '../../build/model.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
-import { equipmentRefusalNotice, isOutdoorSurface } from '../../sim/placement.ts'
+import { equipmentRefusalNotice } from '../../sim/placement.ts'
 import { rotateLocal, trackCells, trackFacing } from '../../sim/track.ts'
 import { TRUSS_ROOF_BAY } from '../../sim/structures.ts'
 import type { Module } from '../../sim/types.ts'
@@ -43,9 +43,9 @@ function tileIndex(modules: readonly Module[]): Map<string, Module> {
 }
 
 function pieceAt(modules: readonly Module[], x: number, y: number, z: number, type: string): Module | undefined {
-  if (type === 'sidewalk' || type === 'lawn') {
+  if (isOutdoorSurfacePalette(type)) {
     const held = outdoorSurfaceIndex(modules).tiles.get(surfaceKey(x, y, z))
-    return held?.type === type ? held : undefined
+    return held?.type === outdoorSurfaceTypeOf(type) ? held : undefined
   }
   return tileIndex(modules).get(`${type === 'stair-block' ? 'stair' : 'roof'}:${x},${y},${z}`)
 }
@@ -102,7 +102,7 @@ export class TileEquipmentTool extends ToolController {
     const pickedRoof = picked?.type === 'roof' ? picked : undefined
     // Truss bays stay on the active storey plane. Thin plates follow the normal
     // block hit, so they can snap to either side of a cell at any visible height.
-    const anchor: [number, number, number] = (st.moduleType === 'stair-block' || isOutdoorSurface({ type: st.moduleType }))
+    const anchor: [number, number, number] = (st.moduleType === 'stair-block' || isOutdoorSurfacePalette(st.moduleType))
       ? pickedStair ? [pickedStair.x, pickedStair.y, pickedStair.z] : hit.cell
       : info.button === 2 && pickedRoof ? [pickedRoof.x, pickedRoof.y, pickedRoof.z]
         : st.moduleType === 'roof' ? hit.roofSnap ? hit.cell : hit.place
@@ -176,7 +176,7 @@ export class TileEquipmentTool extends ToolController {
       return
     }
     const st = useStore.getState()
-    const cell: [number, number, number] = (st.moduleType === 'stair-block' || isOutdoorSurface({ type: st.moduleType }))
+    const cell: [number, number, number] = (st.moduleType === 'stair-block' || isOutdoorSurfacePalette(st.moduleType))
       ? hit.cell
       : st.moduleType === 'roof' ? hit.roofSnap ? hit.cell : hit.place : [hit.cell[0], hit.cell[1], st.activeZ]
     this.ctx.hover.current = { cell, place: hit.place, solid: hit.solid, ...(hit.roofSnap ? { roofSnap: hit.roofSnap } : {}) }
@@ -195,7 +195,7 @@ export class TileEquipmentTool extends ToolController {
     const type = drag.tileType ?? st.moduleType
     // The thin roof is a simple area tile: pointer travel immediately grows its
     // rectangle, while the other tile pieces keep the block tool's long-press guard.
-    const rect = isMoved(drag, info) && (type === 'roof' || type === 'sidewalk' || type === 'lawn' || performance.now() - drag.downTime >= LONG_PRESS_MS)
+    const rect = isMoved(drag, info) && (type === 'roof' || isOutdoorSurfacePalette(type) || performance.now() - drag.downTime >= LONG_PRESS_MS)
     if (!rect) return [drag.anchor]
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
     const width = drag.tileWidth ?? st.roofWidth
@@ -216,7 +216,7 @@ export class TileEquipmentTool extends ToolController {
     const drag = this.ctx.drag.current!
     const st = useStore.getState()
     const type = drag.tileType ?? st.moduleType
-    const rect = isMoved(drag, info) && (type === 'roof' || type === 'sidewalk' || type === 'lawn' || performance.now() - drag.downTime >= LONG_PRESS_MS)
+    const rect = isMoved(drag, info) && (type === 'roof' || isOutdoorSurfacePalette(type) || performance.now() - drag.downTime >= LONG_PRESS_MS)
     if (!rect) return 1
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
     const hit = info.hit
@@ -257,7 +257,7 @@ export class TileEquipmentTool extends ToolController {
         : made
       if (!mod) continue
       const roof = pieceAt(st.station.modules, mod.x, mod.y, z, type)
-      if (roof?.x === mod.x && roof.y === mod.y) continue
+      if (roof?.x === mod.x && roof.y === mod.y && (!isOutdoorSurfacePalette(type) || sameOutdoorSurface(roof, mod))) continue
       mods.push(mod)
     }
     const check = type === 'stair-block' ? null : checkModulePlacements(st.station, mods.map((module) => ({ id: module.id, module, layer: true })))
@@ -294,7 +294,7 @@ export class TileEquipmentTool extends ToolController {
     const rot = drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot)
     const width = drag.tileWidth ?? st.roofWidth
     const snap = drag.tileSnap ?? st.roofPlateSnap
-    if (type === 'sidewalk' || type === 'lawn') {
+    if (isOutdoorSurfacePalette(type)) {
       const result = editOutdoorSurfaces(st.station, cells, type, rot, drag.mode === 'remove')
       if (result.state !== st.station) st.commit(result.state)
       const reason = result.check.refused.values().next().value
@@ -356,7 +356,7 @@ export class TileEquipmentTool extends ToolController {
     }
     if (next !== st.station) st.commit(next)
     if (why) st.setNotice(why)
-    else if (next === st.station) st.setNotice(isOutdoorSurface({ type })
+    else if (next === st.station) st.setNotice(isOutdoorSurfacePalette(type)
       ? msg(drag.mode === 'remove' ? 'no_outdoor_surface_here' : 'outdoor_surface_already_here')
       : drag.mode === 'remove' && removed === 0 ? msg('no_roof_to_remove_here') : msg('cannot_place_a_roof_here_choose_another_location'))
   }

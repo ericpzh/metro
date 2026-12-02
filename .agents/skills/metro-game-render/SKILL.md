@@ -82,10 +82,15 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
 ## Procedural Models, Meshing & Signage
 
 * **Models** (`render/models.ts` → `models/PieceBuilder.ts` + `models/pieces/*`): Every
-  piece builder is a self-contained file producing procedural geometry (trees load
-  offline EZ-Tree ash JSONs from `assets/trees/`; passengers use baked pose/activity
-  atlases from `assets/`). `buildModule` runs `preparePrimitiveModelDetail`,
-  `compactEquipmentSheets`, `outdoorSurfaceLift`, and `hangerLiftFor`.
+  piece builder is a self-contained file producing procedural geometry (9 tree & shrub
+  variants load offline EZ-Tree JSONs and leaf atlases from `assets/trees/` via
+  `sim/trees.ts`; sidewalks support 10 paving variants via `sim/outdoorSurfaces.ts`;
+  tactile paving supports 3 colours — default grey-green `#505b4b`, yellow `#e5b822`,
+  and matte concrete grey `#b6babd` — via `cfg.colour` and a `Tab`-cycled swatch tile;
+  tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`;
+  passengers use baked pose/activity atlases from `assets/`). `buildModule` runs
+  `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`, and
+  `hangerLiftFor`.
 * **Chunk meshing**: `chunkMesher.ts` meshes sharp 1 m cubes, half-walls, corners,
   compound cuts, 45° wedges, platform PSD insets (`platformBlockInsets.ts`), and exact
   partitioned ramp undersides (`rampSurfaceMesh.ts`). `ceilingCells.ts` classifies

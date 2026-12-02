@@ -9,9 +9,10 @@ import { STOCK, TRAIN_ORIGIN_Z, trainOriginForScale, trainScaleForStorey } from 
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
-import { bridgeStopperEnd, rotateLocal, thirdRailSide, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
+import { bridgeStopperEnd, rotateLocal, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
 import type { Cell, Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
+import { buildBallastTrackDetails } from './BallastTrackModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
 import { buildTrackStopper } from './TrackStopper.ts'
 import { buildBridgeNoiseBarrier } from './BridgeNoiseBarrier.ts'
@@ -124,6 +125,12 @@ function buildPlatformPreview(
   // 3. Twin running-rail guide lines + sleeper ticks on z + 1.025.
   for (const sign of [-1, 1]) {
     addTagged(slab(g, mats.steel, cx, cy + sign * RAIL_CENTRE_OFFSET, 1.025, mod.w, 0.09, 0.006), 'platform-rail-guide', 0.82)
+  }
+  if (trackBedStyle(mod) === 'ballast') {
+    const shoulderY = Math.min(d / 2 - 0.16, 1.24)
+    for (const sign of [-1, 1]) {
+      addTagged(slab(g, mats.white, cx, cy + sign * shoulderY, 1.024, mod.w, 0.18, 0.005), 'platform-ballast-guide', 0.62, 0xc4beb2)
+    }
   }
   const sleepers = Math.max(2, Math.round(mod.w / 1.2))
   const sleeperSpan = Math.min(2.2, Math.max(1.4, d - 0.42))
@@ -436,11 +443,13 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   // The bed is a trench: placing the rail dug the cell, so the platform top
   // drops below the running gear to this recessed slab. The exposed block sides form the trench
   // walls; the module only supplies the bed and the power supply on top.
+  const ballasted = trackBedStyle(mod) === 'ballast'
   // Fill the dug lower block completely. The rail datum stays recessed, but
   // its concrete underside meets neighbouring blocks on the integer grid.
   if (!mod.cfg.bridge) finishSlab(g, surfaceMats, cx, cy, (bedTop - 1) / 2, mod.w, d, bedTop + 1).name = 'track-bed'
-  // Raised centre slab leaves the drainage troughs below the sleeper bearing surface.
-  finishSlab(g, mod.cfg.bridge ? concrete : surfaceMats, cx, cy, bedTop + .02, mod.w, Math.max(0.8, d - 0.52), 0.04)
+  // Concrete slab track uses a raised centre slab leaving side drainage troughs;
+  // ballasted track replaces it with the trapezoidal crushed-stone ballast prism.
+  if (!ballasted) finishSlab(g, mod.cfg.bridge ? concrete : surfaceMats, cx, cy, bedTop + .02, mod.w, Math.max(0.8, d - 0.52), 0.04)
   if (mod.cfg.bridge) {
     // A recessed concrete trough above the unchanged pier seats (§5.4). Edge girders previously shared its outer
     // face, making the underside flicker as the camera moved.
@@ -466,7 +475,8 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   if (!mod.cfg.bridge) for (const side of [-1, 1]) finishSlab(g, surfaceMats, cx, cy + side * (d / 2 - .025), bedTop / 2, mod.w, .05, -bedTop).name = 'track-trench-wall'
   const hardware = new THREE.Group()
   hardware.scale.set(1,scale,scale); hardware.position.set(0,cy*(1-scale),hardwareLift); g.add(hardware)
-  buildTrackDetails(hardware, mats, concrete, railWeb, mod.w, d)
+  if (ballasted) buildBallastTrackDetails(hardware, mats, railWeb, mod.w, d)
+  else buildTrackDetails(hardware, mats, concrete, railWeb, mod.w, d)
   const stopperEnd = bridgeStopperEnd(mod)
   if (stopperEnd !== 0) buildTrackStopper(hardware, mats, mod.w, d, stopperEnd)
   // The line's 供电 decides the model: a conductor rail beside the running

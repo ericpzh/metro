@@ -173,12 +173,20 @@ export async function buildAuthoredFrame(page,{at,caption,log}){
   state=await dragWall(page,step,state)
   log({action:step.kind,gesture:step.columns.length===1?'native-pointer-click':'native-pointer-drag',columns:step.columns})
  }
- // Restore the saved lintels, deck and finishes after carving the openings.
- await at(28);await caption('deck')
+ // Restore bare concrete lintels and deck first, then paint wall & deck finishes.
+ const stripFinish=c=>{if(!c.finish)return c;const{finish:_f,...rest}=c;return rest}
+ const bareDeck=deck.cells.map(stripFinish)
+ await at(24.8);await caption('deck')
  await page.evaluate("__metro.getState().setTool('select')")
- state={...state,cells:[...floor.cells,...wall.cells,...deck.cells]};await install(page,state)
+ state={...state,cells:[...floor.cells,...wall.cells.map(stripFinish),...bareDeck]};await install(page,state)
  log({action:'frame-built',cells:deck.cells.length})
- await caption('materials')
+ await at(27.2);await caption('materials')
+ state={...state,cells:[...floor.cells,...wall.cells.map(c=>c.x===0?c:stripFinish(c)),...bareDeck]};await install(page,state)
+ await at(28.3)
+ state={...state,cells:[...floor.cells,...wall.cells.map(c=>c.x===0||c.y===10?c:stripFinish(c)),...bareDeck]};await install(page,state)
+ await at(29.4)
+ state={...state,cells:[...floor.cells,...wall.cells,...deck.cells]};await install(page,state)
+ log({action:'materials-applied',cells:wall.cells.length+deck.cells.length})
  for(let i=0;i<other.length;i++){
   const step=other[i];await at(31+i*16/other.length)
   if(['rectangle','surface-override'].includes(step.kind)){const {state:after,...gesture}=await dragAuthored(page,step);state=after;log({action:step.kind==='rectangle'?'frame-dragged':'surface-overridden',moduleIds:step.modules.map(m=>m.id),...gesture})}

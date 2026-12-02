@@ -269,6 +269,8 @@ namespace Metro.Build {
         public string GateDoor = "";
         /// <summary>Lift cabin wall style (`steel` | `glass`, `liftStyle`).</summary>
         public string LiftStyle = "";
+        /// <summary>Tactile paving colour variant (`default` | `yellow` | `grey`, `tactileColour`).</summary>
+        public string TactileColour = "";
         /// <summary>Optional exit id carried by a fresh guidepost (`guideExitId`).</summary>
         public string GuideExitId = "";
         public bool CalligraphyEnglish;
@@ -570,9 +572,10 @@ namespace Metro.Build {
                 parsed.Variant = id == "linemap-stand" ? "stand" : "wall";
                 parsed.Width = 2;
                 parsed.Centred = true;
-            } else if (id == "tree") {
-                // A street tree: one plan cell, its canopy four and a half metres tall.
+            } else if (id == "tree" || id.StartsWith("tree-", StringComparison.Ordinal)) {
+                // Street tree / shrub variants (`sim/trees.ts`): one plan cell, variant selects species.
                 parsed.Type = "tree";
+                parsed.Variant = id == "tree" || id == "tree-ash" ? "" : id.Substring("tree-".Length);
             } else if (id == "busstop-short" || id == "busstop-long") {
                 // A bus shelter: four or eight cells along its run by two deep, centred on the
                 // aim like a track piece.
@@ -859,6 +862,11 @@ namespace Metro.Build {
                 case "tactile":
                 case "floor-mark":
                     candidate.Set("variant", family.Variant.Length == 0 ? "guide" : family.Variant);
+                    if (family.Type == "tactile" &&
+                        (string.Equals(request.TactileColour, "yellow", StringComparison.Ordinal) ||
+                         string.Equals(request.TactileColour, "grey", StringComparison.Ordinal))) {
+                        candidate.Set("colour", request.TactileColour);
+                    }
                     if (family.Type == "floor-mark") {
                         if (family.Variant == "direction") {
                             var line = StationRailPlanner.ResolveLine(index, request.LineId);
@@ -901,6 +909,7 @@ namespace Metro.Build {
                 }
                 case "extinguisher":
                 case "cubicle":
+                case "tree":
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
                     break;
                 case "court":

@@ -213,11 +213,15 @@ function buildAuthoredTimeline(captureSeconds, language) {
   // Each op either updates preview ghosts or commits a new state snapshot + emits events.
   const ops = []
   let state = emptyAuthoredState()
-  const wallCellMap = new Map(wall.cells.map(c => [`${c.x},${c.y},${c.z}`, c]))
+  const stripFinish = cell => {
+    if (!cell.finish) return cell
+    const { finish: _finish, ...rest } = cell
+    return rest
+  }
   const wallColumns = new Map()
   const colCells = ([x, y, z]) => Array.from({ length: height }, (_, i) => [x, y, z + i])
   const solidColumn = ([x, y, z]) =>
-    Array.from({ length: height }, (_, i) => wallCellMap.get(`${x},${y},${z + i}`) ?? { x, y, z: z + i, fill: 'solid' })
+    Array.from({ length: height }, (_, i) => ({ x, y, z: z + i, fill: 'solid' }))
 
   // 0.5 s: floor
   state = { ...state, cells: [...floor.cells] }
@@ -269,18 +273,44 @@ function buildAuthoredTimeline(captureSeconds, language) {
     })
   }
 
-  // 28 s: deck + full saved wall lintels/finishes
-  state = { ...state, cells: [...floor.cells, ...wall.cells, ...deck.cells] }
+  // 24.8 s: bare concrete lintels + upper landing deck (before painting wall & deck finishes)
+  const bareDeck = deck.cells.map(stripFinish)
+  state = { ...state, cells: [...floor.cells, ...wall.cells.map(stripFinish), ...bareDeck] }
   ops.push({
-    at: 28.0,
+    at: 24.8,
     kind: 'commit',
     state: structuredClone(state),
     card: phases.deck,
     event: { action: 'frame-built', cells: deck.cells.length },
   })
 
-  // 28.2 s: materials card
-  ops.push({ at: 28.2, kind: 'card', card: phases.materials })
+  // 27.2..29.4 s: color walls & deck with saved finishes (west wall -> north wall -> east wall + deck)
+  state = {
+    ...state,
+    cells: [...floor.cells, ...wall.cells.map(c => (c.x === 0 ? c : stripFinish(c))), ...bareDeck],
+  }
+  ops.push({
+    at: 27.2,
+    kind: 'commit',
+    state: structuredClone(state),
+    card: phases.materials,
+  })
+  state = {
+    ...state,
+    cells: [...floor.cells, ...wall.cells.map(c => (c.x === 0 || c.y === 10 ? c : stripFinish(c))), ...bareDeck],
+  }
+  ops.push({
+    at: 28.3,
+    kind: 'commit',
+    state: structuredClone(state),
+  })
+  state = { ...state, cells: [...floor.cells, ...wall.cells, ...deck.cells] }
+  ops.push({
+    at: 29.4,
+    kind: 'commit',
+    state: structuredClone(state),
+    event: { action: 'materials-applied', cells: wall.cells.length + deck.cells.length },
+  })
 
   // 31..47 s: frame modules (roads, exits, glass, paving rectangles, lawn overrides)
   for (let i = 0; i < other.length; i++) {

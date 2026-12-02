@@ -65,8 +65,8 @@ export function toState(data: StationData): StationState {
 const STRING_CFG_KEYS = new Set([
   'line', 'name', 'from', 'exitId', 'edgeId', 'bridgeId', 'boothId', 'pillarId',
   'support', 'corner', 'flight', 'poster', 'finish', 'bridgeFinish',
-  'style', 'variant', 'dir', 'direction', 'power', 'psd', 'side', 'mount',
-  'axis', 'kind', 'door', 'plateSnap', 'catenaryStyle', 'bridgeRailing', 'bridgeStopper',
+  'style', 'variant', 'colour', 'dir', 'direction', 'power', 'psd', 'side', 'mount',
+  'axis', 'kind', 'door', 'plateSnap', 'trackBed', 'catenaryStyle', 'bridgeRailing', 'bridgeStopper',
 ]);
 
 /** Coerce legacy numeric/string-typed cfg scalars back to the v1 schema types. */
@@ -82,6 +82,15 @@ function normalizeModuleCfg(m: Module): Module {
     if (!STRING_CFG_KEYS.has(key)) continue;
     const value = rawCfg[key];
     if (typeof value === 'number' || typeof value === 'boolean') set(key, String(value));
+  }
+  if (m.type === 'sidewalk') {
+    const value = rawCfg.flat;
+    if (typeof value === 'number') set('flat', value !== 0);
+    else if (typeof value === 'string') {
+      const text = value.trim().toLowerCase();
+      if (text === 'true' || text === '1') set('flat', true);
+      else if (text === 'false' || text === '0') set('flat', false);
+    }
   }
   if (m.type === 'track') {
     for (const flagKey of ['bridge', 'tunnel'] as const) {

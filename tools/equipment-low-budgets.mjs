@@ -37,6 +37,7 @@ minimum('noise-barrier-railing', 16, 'Open railing silhouette and supports.')
 minimum('light-rectangular', 6, 'Steel rim visible above/below and a two-sided luminous diffuser.')
 minimum('vent', 32, 'Frame, dark duct and three louver strips visible above and below.')
 minimum('roof psd-end-cover', 4, 'One sheet with both opposing faces.')
+minimum('sidewalk-granite sidewalk-slate sidewalk-warm-stone sidewalk-rose-granite sidewalk-basketweave sidewalk-checker', 12, 'Raised 10 cm paving slab requires a closed six-face box.')
 
 export function equipmentLowBudget(id, high) {
   const exception = exceptions.get(id)

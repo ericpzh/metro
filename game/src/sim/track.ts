@@ -14,7 +14,15 @@ import { PSD_WALL_OFFSET } from './constants.ts'
 // offsets are allowed, because a run centre is a half-cell. Pure data — no
 // three, no DOM.
 
-import type { BridgeStopper, Cell, LineDef, LineDirection, Module, RailDirection, TrackCatenaryStyle } from './types.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, RailDirection, TrackBed, TrackCatenaryStyle } from './types.ts'
+
+export function trackBedStyle(track: Pick<TrackModule, 'cfg'>): TrackBed {
+  return track.cfg.trackBed === 'ballast' ? 'ballast' : 'concrete'
+}
+
+export function nextTrackBedStyle(bed: TrackBed): TrackBed {
+  return bed === 'ballast' ? 'concrete' : 'ballast'
+}
 
 export function nextRailDirection(direction: RailDirection): RailDirection {
   switch (direction) {

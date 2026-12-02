@@ -9,10 +9,56 @@ namespace Metro.Build {
     /// `build/model/OutdoorSurfaces.ts`'s replacement rule.
     /// </summary>
     public static class StationSurfaceRules {
+        static readonly HashSet<string> SidewalkVariants = new HashSet<string>(StringComparer.Ordinal) {
+            "granite", "slate", "warm-stone", "red-brick", "rose-granite",
+            "basketweave", "cobble", "checker", "stripe",
+        };
+
         /// <summary>The two surface families a tile brush lays (`isOutdoorSurface`).</summary>
         public static bool IsSurface(string type) =>
             string.Equals(type, "sidewalk", StringComparison.Ordinal) ||
             string.Equals(type, "lawn", StringComparison.Ordinal);
+
+        /// <summary>True for the sidewalk bare id or any of its palette variant ids.</summary>
+        public static bool IsSidewalkPalette(string id) {
+            if (string.Equals(id, "sidewalk", StringComparison.Ordinal)) return true;
+            if (string.IsNullOrEmpty(id) || !id.StartsWith("sidewalk-", StringComparison.Ordinal)) return false;
+            return SidewalkVariants.Contains(id.Substring("sidewalk-".Length));
+        }
+
+        /// <summary>True for any outdoor surface palette id (`sidewalk`, `sidewalk-*`, `lawn`).</summary>
+        public static bool IsSurfacePalette(string id) =>
+            string.Equals(id, "lawn", StringComparison.Ordinal) || IsSidewalkPalette(id);
+
+        /// <summary>Base module type (`sidewalk` or `lawn`) for a surface palette id, or "".</summary>
+        public static string SurfaceTypeOf(string paletteId) {
+            if (string.Equals(paletteId, "lawn", StringComparison.Ordinal)) return "lawn";
+            return IsSidewalkPalette(paletteId) ? "sidewalk" : "";
+        }
+
+        /// <summary>Canonical non-default sidewalk variant string, or "" for classic standard.</summary>
+        public static string NormalizeSidewalkVariant(string variant) =>
+            !string.IsNullOrEmpty(variant) && SidewalkVariants.Contains(variant) ? variant : "";
+
+        /// <summary>Sidewalk variant for a palette id (`""` for classic `sidewalk`).</summary>
+        public static string SidewalkVariantOf(string paletteId) {
+            if (string.IsNullOrEmpty(paletteId) || !paletteId.StartsWith("sidewalk-", StringComparison.Ordinal)) return "";
+            return NormalizeSidewalkVariant(paletteId.Substring("sidewalk-".Length));
+        }
+
+        /// <summary>Palette id for a sidewalk variant (`"sidewalk"` for classic/empty).</summary>
+        public static string SidewalkPaletteId(string variant) {
+            var normalized = NormalizeSidewalkVariant(variant);
+            return normalized.Length > 0 ? "sidewalk-" + normalized : "sidewalk";
+        }
+
+        /// <summary>True when an existing surface record matches the target type + variant.</summary>
+        public static bool SameSurface(StationModuleRecord existing, string surfaceType, string sidewalkVariant) {
+            if (existing == null || !string.Equals(existing.Type, surfaceType, StringComparison.Ordinal)) return false;
+            if (!string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)) return true;
+            return string.Equals(NormalizeSidewalkVariant(existing.Config.Text("variant")),
+                NormalizeSidewalkVariant(sidewalkVariant), StringComparison.Ordinal);
+        }
 
         /// <summary>Stable refusal codes the tile brush publishes.</summary>
         public static string Code(StationSurfaceRefusal refusal) => refusal switch {
@@ -46,6 +92,7 @@ namespace Metro.Build {
     /// </summary>
     public sealed class StationSurfacePlan {
         public string Type = "";
+        public string Variant = "";
         public bool Erase;
         public readonly List<StationCellKey> Accepted = new List<StationCellKey>();
         public readonly List<StationCellKey> Refused = new List<StationCellKey>();
@@ -104,9 +151,13 @@ namespace Metro.Build {
         /// </summary>
         public static StationSurfacePlan Plan(StationIndex index, StationCellEditWorld world,
             IReadOnlyList<StationCellKey> cells, string type, int rotation, bool remove, string idPrefix = null) {
-            var plan = new StationSurfacePlan { Type = type ?? "", Erase = remove };
+            var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
+            var variant = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)
+                ? StationSurfaceRules.SidewalkVariantOf(type)
+                : "";
+            var plan = new StationSurfacePlan { Type = surfaceType.Length > 0 ? surfaceType : (type ?? ""), Variant = variant, Erase = remove };
             if (index == null || world == null) { plan.Reason = "no-document"; return plan; }
-            if (!StationSurfaceRules.IsSurface(type)) { plan.Reason = "unsupported-surface"; return plan; }
+            if (surfaceType.Length == 0) { plan.Reason = "unsupported-surface"; return plan; }
             if (cells == null) return plan;
             if (cells.Count > MaxCells) {
                 var unique = new HashSet<StationCellKey>();
@@ -140,7 +191,7 @@ namespace Metro.Build {
                     }
                     continue;
                 }
-                if (existing != null && string.Equals(existing.Type, plan.Type, StringComparison.Ordinal)) {
+                if (StationSurfaceRules.SameSurface(existing, plan.Type, plan.Variant)) {
                     plan.Skipped.Add(cell);
                     continue;
                 }
@@ -161,9 +212,10 @@ namespace Metro.Build {
                     Z = cell.Z,
                     Rotation = StationFootprints.NormRot(rotation),
                 };
+                if (plan.Variant.Length > 0) draft.Set("variant", plan.Variant);
                 plan.Adds.Add(draft);
                 plan.Accepted.Add(cell);
-                // One finish per tile: the other kind is replaced, and only now that this one is in.
+                // One finish per tile: another surface kind or sidewalk variant is replaced once accepted.
                 if (existing != null) plan.RemoveModuleIds.Add(existing.Id);
             }
             return plan;

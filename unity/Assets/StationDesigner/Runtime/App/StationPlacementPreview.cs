@@ -1024,7 +1024,8 @@ namespace Metro.App {
             cellOwned.Add(overlayRoot);
 
             BuildPlatformPerimeterLines(overlayRoot.transform, width, depth, CursorMaterial(ok));
-            BuildPlatformTrackGuides(overlayRoot.transform, width, depth, RailGuideMaterial(ok));
+            BuildPlatformTrackGuides(overlayRoot.transform, width, depth, RailGuideMaterial(ok),
+                ballasted: previewTrack != null && StationRailGeometry.IsBallasted(previewTrack.Text("trackBed")));
             BuildPlatformDirectionArrows(overlayRoot.transform, width, depth, plan.Direction, RailArrowMaterial(ok));
             if (plan.PreviewDerivedEdges.Count > 0) {
                 BuildPlatformDerivedEdges(overlayRoot.transform, plan, depth, RailEdgeMaterial(ok));
@@ -1311,18 +1312,25 @@ namespace Metro.App {
             AttachGuideMesh(parent, "platform perimeter outline", mesh, material);
         }
 
-        void BuildPlatformTrackGuides(Transform parent, int w, int d, Material material, int startI = 0, float up = 1.025f) {
+        void BuildPlatformTrackGuides(Transform parent, int w, int d, Material material, int startI = 0, float up = 1.025f, bool ballasted = false) {
             float cy = (d - 1f) * 0.5f;
             float gauge = StationRailGeometry.RailCentreOffset;
             float sleeperSpan = Mathf.Min(2.2f, Mathf.Max(1.4f, d - 0.42f));
             int sleepers = Mathf.Max(2, Mathf.RoundToInt(w / 1.2f));
             float x0 = startI - 0.5f, x1 = startI + w - 0.5f;
-            var vertices = new List<Vector3>((2 + sleepers) * 4);
-            var triangles = new List<int>((2 + sleepers) * 6);
+            var vertices = new List<Vector3>((2 + sleepers + (ballasted ? 2 : 0)) * 4);
+            var triangles = new List<int>((2 + sleepers + (ballasted ? 2 : 0)) * 6);
             // Twin running-rail guide lines flush with the floor top.
             for (int sign = -1; sign <= 1; sign += 2) {
                 float across = cy + sign * gauge;
                 AddFlatRect(vertices, triangles, x0, x1, across - 0.045f, across + 0.045f, up);
+            }
+            if (ballasted) {
+                float shoulderY = Mathf.Min(d * 0.5f - 0.16f, 1.24f);
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    float across = cy + sign * shoulderY;
+                    AddFlatRect(vertices, triangles, x0, x1, across - 0.09f, across + 0.09f, up - 0.001f);
+                }
             }
             // Periodic sleeper ticks across the bed for immediate rail legibility.
             for (int i = 0; i < sleepers; i++) {
@@ -1439,7 +1447,7 @@ namespace Metro.App {
                 }
             }
             if (preview.Cells.Count > 0) {
-                int rgb = StationSurfaceTool.ColourFor(preview.Type, preview.Erase);
+                int rgb = StationSurfaceTool.ColourFor(preview.Type, preview.Variant, preview.Erase);
                 var colour = new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.5f);
                 var material = CellMaterial(!preview.Erase, colour);
                 foreach (var cell in preview.Cells) BuildBox(SurfaceTileBounds(cell), material, cellOwned);
@@ -2575,6 +2583,8 @@ namespace Metro.App {
             var palette = new Views.StationStreetModuleRenderer.TrackPreviewPalette {
                 Bed = Make("track bed", StationMaterials.Colours[StationMaterials.Platform], .86f, .02f),
                 Deck = Make("track deck", StationMaterials.Colours[StationMaterials.Platform], .86f, .02f),
+                Ballast = Make("track ballast", new Color(.44f, .44f, .45f, 1f), .06f, .02f),
+                BallastSleeper = Make("track ballast sleeper", new Color(.77f, .76f, .73f, 1f), .14f, .02f),
                 Steel = Make("track rail", StationMaterials.Colours[StationMaterials.Steel], .7f, .55f),
                 Dark = Make("track hardware", StationMaterials.Colours[StationMaterials.Dark], .5f, .4f),
                 Power = Make("track power", StationMaterials.Colours[StationMaterials.Warm], .7f, .1f),

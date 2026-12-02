@@ -1250,6 +1250,7 @@ namespace Metro.App {
                 if (!live.HasWallLine) live.Rotation = StationToolSelection.SettingInt("rotation", live.Rotation);
                 live.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));
+                live.TactileColour = StationToolSelection.Setting("tactileColour");
                 return live;
             }
             return RunTemplate();
@@ -1268,6 +1269,7 @@ namespace Metro.App {
             LightPosition = StationToolSelection.SettingInt("lightPosition", 0),
             GateDoor = StationToolSelection.Setting("gateDoor"),
             LiftStyle = StationToolSelection.Setting("liftStyle"),
+            TactileColour = StationToolSelection.Setting("tactileColour"),
             GuideExitId = StationToolSelection.Setting("guideExitId"),
             CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
             PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),

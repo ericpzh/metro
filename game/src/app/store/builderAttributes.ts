@@ -8,6 +8,7 @@ import { walkwayLengthLabel } from '../../sim/walkways.ts'
 import { liftIntervalLabel, liftSizeLabel } from '../../sim/lifts.ts'
 import { stairWidthLabel } from '../../sim/stairs.ts'
 import { pillarLengthLabel, roofWidthLabel } from '../../sim/structures.ts'
+import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
 import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
@@ -27,6 +28,8 @@ export interface BuilderAttribute {
   activate: () => void
   transform?: boolean
   visual?: 'grid-position' | 'roof-snap'
+  /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
+  tone?: string
 }
 
 // Dimensions lead, followed by travel/orientation and material. This is the
@@ -101,6 +104,8 @@ const BUILDER_STATE_KEYS = [
   'cyclePsdEndHeight',
   'gateDoor',
   'cycleGateDoor',
+  'tactileColour',
+  'cycleTactileColour',
   'bridgeLength',
   'cycleBridgeLength',
 ] as const
@@ -178,6 +183,9 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   }
   if (type === 'psd-end') attrs.push(variant('height', msg(s.psdEndHeight === 'half' ? 'half_height' : 'full_height'), s.cyclePsdEndHeight))
   if (isGateType(type)) attrs.push(variant('style', msg(s.gateDoor === 'lane' ? 'doors' : 'fence'), s.cycleGateDoor))
+  if (type === 'tactile' || type.startsWith('tactile-')) {
+    attrs.push({ ...variant('style', tactileColourLabel(s.tactileColour), s.cycleTactileColour), tone: tactileColourCss(s.tactileColour) })
+  }
   if (type === 'bridge') attrs.push(variant('length', trackRunLengthLabel(s.bridgeLength), s.cycleBridgeLength))
 
   const variants = attrs.filter((a) => a.kind !== 'rotation' && !a.transform)

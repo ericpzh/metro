@@ -29,6 +29,7 @@ import type { MaterialSet } from '../materials.ts'
 import { localCellEdit } from '../localCellEdit.ts'
 import { changedModules } from '../moduleDependencies.ts'
 import { createModelMaterials, disposeModelMaterials, refreshSignFaceMaterial } from '../models.ts'
+import { preloadTreeLeafTextures } from '../models/pieces/TreeModel.ts'
 import type { ModelMaterials } from '../models.ts'
 import { createAdArt } from '../adArt.ts'
 import { createLineMapArt } from '../lineMapArt.ts'
@@ -389,6 +390,7 @@ export class SceneRenderer {
     this.artworkReady = Promise.all([
       this.ctx.ads.load(() => { artChanged = true }),
       loadPictograms(),
+      preloadTreeLeafTextures(modelMats),
       geometryDetailReady,
     ]).then(([, icons]) => {
       if (this.ctx.disposed) return

@@ -27,6 +27,7 @@ import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
 import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthSpec } from '../../sim/rampLengths.ts'
 import { exitFloorAt, exitRunSnap, snapExitToRamp } from '../../sim/exits.ts'
+import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
 import { liftExtendedDown, liftExtendedUp, type LiftModule } from '../../sim/lifts.ts'
 import {
@@ -102,7 +103,7 @@ export class EquipmentTool extends ToolController {
   onDown(info: PointerInfo): void {
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onDown(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-')) { new TactileTool(this.ctx).onDown(info); return }
-    if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || useStore.getState().moduleType === 'sidewalk' || useStore.getState().moduleType === 'lawn')) { new TileEquipmentTool(this.ctx).onDown(info); return }
+    if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType))) { new TileEquipmentTool(this.ctx).onDown(info); return }
     const scene = this.ctx.scene()
     if (!scene) return
     const signAim = useStore.getState().moduleType === 'sign-wall'
@@ -148,7 +149,7 @@ export class EquipmentTool extends ToolController {
       const src = railModuleAtPlatform(st.station, ...hit.cell) ?? railModuleAtPlatform(st.station, ...hit.place)
       if (!src) { st.setNotice(msg('select_existing_track_first_the_bridge_connects_to_its_end')); return }
       if (info.button === 2) { st.removeRail(src.id); return }
-      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, hit.cell), st.bridgeLength, nextModuleId(st.station.modules, 'track'), st.bridgeRailing, st.bridgeCatenaryStyle, st.bridgeStopper)
+      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, hit.cell), st.bridgeLength, nextModuleId(st.station.modules, 'track'), st.bridgeRailing, st.bridgeCatenaryStyle, st.bridgeStopper, st.trackBed)
       const next = commitTrack(st.station, bridge)
       if (next === st.station) {
         const block = trackBlockReason(st.station, bridge)
@@ -300,7 +301,7 @@ export class EquipmentTool extends ToolController {
   onMove(info: PointerInfo): void {
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onMove(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onMove(info); return }
-    if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || useStore.getState().moduleType === 'sidewalk' || useStore.getState().moduleType === 'lawn') || this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onMove(info); return }
+    if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType)) || this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onMove(info); return }
     const scene = this.ctx.scene()
     if (!scene) return
     const signAim = useStore.getState().moduleType === 'sign-wall'
@@ -1423,7 +1424,7 @@ export class EquipmentTool extends ToolController {
     }
     if (st.moduleType === 'road') { new RoadTool(this.ctx).refreshHover(); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).refreshHover(); return }
-    if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || useStore.getState().moduleType === 'sidewalk' || useStore.getState().moduleType === 'lawn')) { new TileEquipmentTool(this.ctx).refreshHover(); return }
+    if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType))) { new TileEquipmentTool(this.ctx).refreshHover(); return }
     const scene = this.ctx.scene()
     const h = this.ctx.hover.current
     if (!scene || !h) return
@@ -1441,7 +1442,7 @@ export class EquipmentTool extends ToolController {
     if (st.moduleType === 'bridge') {
       const src = railModuleAtPlatform(st.station, ...h.cell) ?? railModuleAtPlatform(st.station, ...h.place)
       if (!src) { scene.setModulePreview(null); scene.setCursor(null); scene.setCollisionHighlight(null); return }
-      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, h.cell), st.bridgeLength, 'preview', st.bridgeRailing, st.bridgeCatenaryStyle, st.bridgeStopper)
+      const bridge = makeBridge(src, freeTunnelEnd(st.station, src, h.cell), st.bridgeLength, 'preview', st.bridgeRailing, st.bridgeCatenaryStyle, st.bridgeStopper, st.trackBed)
       const blocked = trackBlockReason(st.station, bridge) !== null
       scene.setModulePreview([bridge, ...bridgePillarCandidates(st.station.cells, st.station.modules, bridge)], blocked)
       scene.setCollisionHighlight(blocked ? trackColliders(st.station, bridge).map((m) => m.id) : null)

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 135,
+    "prefab": 152,
     "live": 86,
     "generated": 15
   },
@@ -2954,6 +2954,123 @@
       ]
     },
     {
+      "key": "sidewalk-basketweave",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkBasketweave.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.basketweave",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-checker",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkChecker.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.checker",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-cobble",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkCobble.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.cobble",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-granite",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkGranite.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.granite",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-red-brick",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkRedBrick.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.red-brick",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-rose-granite",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkRoseGranite.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.rose-granite",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-slate",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkSlate.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.slate",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-stripe",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkStripe.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.stripe",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sidewalk-warm-stone",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkWarmStone.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.sidewalk.warm-stone",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "sign-ceiling",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/SignCeiling.prefab",
@@ -3193,6 +3310,110 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.tree.standard",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-ash-tall",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeAshTall.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.ash-tall",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-aspen",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeAspen.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.aspen",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-blossom",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeBlossom.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.blossom",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-bush",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeBush.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.bush",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-camphor",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeCamphor.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.camphor",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-maple",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeMaple.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.maple",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-oak",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeOak.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.oak",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-pine",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TreePine.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tree.pine",
       "offset": [
         0.5,
         0.5,

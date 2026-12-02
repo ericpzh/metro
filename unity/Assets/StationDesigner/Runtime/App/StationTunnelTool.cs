@@ -21,6 +21,7 @@ namespace Metro.App {
         public const string BridgeRailingSetting = "bridgeRailing";
         public const string BridgeCatenaryStyleSetting = "bridgeCatenaryStyle";
         public const string BridgeStopperSetting = "bridgeStopper";
+        public const string TrackBedSetting = "trackBed";
 
         static StationRailPlan preview;
         static bool previewBridge;
@@ -66,6 +67,9 @@ namespace Metro.App {
         /// <summary>Whether newly placed open tracks include an end-of-line buffer stop at the far end.</summary>
         public static bool ArmedStopper() => StationToolSelection.SettingBool(BridgeStopperSetting, false);
 
+        /// <summary>The armed track bed construction (`concrete` = 无砟 default, `ballast` = 有砟 gravel).</summary>
+        public static string ArmedTrackBed() => StationRailRules.EffectiveTrackBed(StationToolSelection.Setting(TrackBedSetting));
+
         /// <summary>
         /// The rail the pointer is over, read from the **nearest drawn surface**: its dug bed,
         /// the platform edge in front of it, or the track module itself when its bed is not a
@@ -107,8 +111,8 @@ namespace Metro.App {
             int atY = cell.HasCell ? cell.Y : source.Y;
             return bridge
                 ? StationRailPlanner.PlanBridge(host.Index, source.Id, ArmedBridgeLength(), atX, atY, true,
-                    ArmedRailing(), ArmedCatenaryStyle(), ArmedStopper())
-                : StationRailPlanner.PlanTunnel(host.Index, source.Id, ArmedLength(), atX, atY, true);
+                    ArmedRailing(), ArmedCatenaryStyle(), ArmedStopper(), ArmedTrackBed())
+                : StationRailPlanner.PlanTunnel(host.Index, source.Id, ArmedLength(), atX, atY, true, ArmedTrackBed());
         }
 
         /// <summary>

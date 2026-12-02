@@ -18,7 +18,7 @@ import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorS
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
 import { bridgeStopperForEnd, railLineDirection, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
-import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackCatenaryStyle } from '../sim/types.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle } from '../sim/types.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
 import { cellKey, nextModuleId, removeModule, type StationState } from './model.ts'
 
@@ -147,6 +147,7 @@ export function makeTrack(o: {
   d: number
   tunnel?: boolean
   bridge?: boolean
+  trackBed?: TrackBed
   storeyHeight?: number
   catenaryStyle?: TrackCatenaryStyle
   bridgeStopper?: BridgeStopper
@@ -161,7 +162,7 @@ export function makeTrack(o: {
     w: o.w,
     d: o.d,
     rot: o.rot,
-    cfg: { line: o.lineId, power: o.power, dir: o.dir, ...(o.tunnel ? { tunnel: true } : {}), ...(o.bridge ? { bridge: true } : {}), ...(o.catenaryStyle ? { catenaryStyle: o.catenaryStyle } : {}), ...(o.bridgeStopper && o.bridgeStopper !== 'none' ? { bridgeStopper: o.bridgeStopper } : {}) },
+    cfg: { line: o.lineId, power: o.power, dir: o.dir, ...(o.tunnel ? { tunnel: true } : {}), ...(o.bridge ? { bridge: true } : {}), ...(o.trackBed === 'ballast' ? { trackBed: 'ballast' } : {}), ...(o.catenaryStyle ? { catenaryStyle: o.catenaryStyle } : {}), ...(o.bridgeStopper && o.bridgeStopper !== 'none' ? { bridgeStopper: o.bridgeStopper } : {}) },
   }
 }
 
@@ -511,6 +512,7 @@ export interface PlaceTrackOptions {
   z: number
   w: number
   d: number
+  trackBed?: TrackBed
   catenaryStyle?: 'canopy' | 'gantry'
 }
 
@@ -619,7 +621,7 @@ export function freeTunnelEnd(state: StationState, src: TrackModule, at?: readon
  * the source's axis, rotation and bed depth, so it lines up cell-for-cell, and
  * the caller refuses it if it would overlap another track.
  */
-export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: string): TrackModule {
+export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: string, trackBed?: TrackBed): TrackModule {
   const w = Math.max(1, Math.round(length))
   const [dx, dy] = end > 0 ? rotateLocal(src.rot, src.w, 0) : rotateLocal(src.rot, -w, 0)
   return makeTrack({
@@ -634,6 +636,7 @@ export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: st
     w,
     d: src.d ?? 1,
     tunnel: true,
+    trackBed: trackBed ?? src.cfg.trackBed,
     storeyHeight:src.storeyHeight,
   })
 }
@@ -651,8 +654,9 @@ export function makeBridge(
   railing: NonNullable<TrackModule['cfg']['bridgeRailing']> = src.cfg.bridgeRailing ?? 'railing',
   catenaryStyle?: TrackCatenaryStyle,
   stopper = false,
+  trackBed?: TrackBed,
 ): TrackModule {
-  const tunnel = makeTunnel(src, end, length, id)
+  const tunnel = makeTunnel(src, end, length, id, trackBed)
   const { tunnel: _tunnel, ...cfg } = tunnel.cfg
   const resolvedStyle: TrackCatenaryStyle = catenaryStyle ?? (src.cfg.bridge ? trackCatenaryStyle(src) : 'gantry')
   return {
@@ -667,10 +671,10 @@ export function makeBridge(
   }
 }
 
-export function placeTunnel(state: StationState, sourceId: string, length: number, at?: readonly [number, number, number]): StationState {
+export function placeTunnel(state: StationState, sourceId: string, length: number, at?: readonly [number, number, number], trackBed?: TrackBed): StationState {
   const src = state.modules.find((m) => m.id === sourceId)
   if (!src || src.type !== 'track') return state
-  return commitTrack(state, makeTunnel(src, freeTunnelEnd(state, src, at), length, nextModuleId(state.modules, 'track')))
+  return commitTrack(state, makeTunnel(src, freeTunnelEnd(state, src, at), length, nextModuleId(state.modules, 'track'), trackBed))
 }
 
 /** Re-cut a track and rebuild its derived doors or supporting structure. */

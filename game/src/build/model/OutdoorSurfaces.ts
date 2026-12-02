@@ -1,10 +1,16 @@
 import type { Module, Vec3i } from '../../sim/types.ts'
-import { outdoorSurfaceIndex, surfaceKey } from '../../sim/outdoorSurfaces.ts'
+import { outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, sidewalkVariantFromPaletteId, surfaceKey } from '../../sim/outdoorSurfaces.ts'
 import { checkModulePlacements } from '../validation.ts'
 import type { StationState } from './State.ts'
 
 /** §4.3/§9.5: independent tiles validate against one snapshot, then publish one array. */
-export function editOutdoorSurfaces(state: StationState, cells: readonly (readonly [number, number, number])[], type: 'sidewalk' | 'lawn', rot: number, remove = false) {
+export function editOutdoorSurfaces(state: StationState, cells: readonly (readonly [number, number, number])[], paletteId: string, rot: number, remove = false, flat = false) {
+  const surfaceType = outdoorSurfaceTypeOf(paletteId)
+  const variant = surfaceType === 'sidewalk' ? sidewalkVariantFromPaletteId(paletteId) : undefined
+  const isFlat = surfaceType === 'sidewalk' && flat
+  const cfg = surfaceType === 'sidewalk'
+    ? { ...(variant && variant !== 'standard' ? { variant } : {}), ...(isFlat ? { flat: true } : {}) }
+    : {}
   const { tiles } = outdoorSurfaceIndex(state.modules)
   const seen = new Set<string>(), removals = new Set<string>(), replaces = new Map<string, string>(), candidates: Module[] = []
   const ids = new Set(state.modules.map(m => m.id))
@@ -14,16 +20,20 @@ export function editOutdoorSurfaces(state: StationState, cells: readonly (readon
     if (seen.has(key)) continue
     seen.add(key)
     const held = tiles.get(key)
-    if (remove) { if (held?.type === type) removals.add(held.id); continue }
-    if (held?.type === type) continue
+    if (remove) { if (held?.type === surfaceType) removals.add(held.id); continue }
+    const target = { type: surfaceType, cfg } as Pick<Module, 'type' | 'cfg'>
+    if (held && sameOutdoorSurface(held, target)) continue
     let id: string
-    do { id = `${type}-${serial++}` } while (ids.has(id))
+    do { id = `${surfaceType}-${serial++}` } while (ids.has(id))
     ids.add(id)
     const at: Vec3i = { x, y, z }
-    candidates.push({ ...at, id, type, rot, cfg: {} })
-    // §4.3: the other finish on this tile is **replaced** — one finish per tile — but
-    // only once this candidate is accepted: a cell the verdict refuses keeps the
-    // finish it had, so a replacement never deletes without placing.
+    candidates.push(surfaceType === 'sidewalk'
+      ? { ...at, id, type: 'sidewalk', rot, cfg: { ...(variant && variant !== 'standard' ? { variant } : {}), ...(isFlat ? { flat: true } : {}) } }
+      : { ...at, id, type: 'lawn', rot, cfg: {} })
+    // §4.3: a different finish on this tile (lawn ↔ sidewalk, or another sidewalk
+    // variant) is **replaced** — one finish per tile — but only once this candidate
+    // is accepted: a cell the verdict refuses keeps the finish it had, so a
+    // replacement never deletes without placing.
     if (held) replaces.set(id, held.id)
   }
   const check = checkModulePlacements(state, candidates.map(module => ({ id: module.id, module, layer: true })))

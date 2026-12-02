@@ -56,6 +56,10 @@ namespace Metro.View {
             return TrainOrigin(s) + PantographContactZ * s + ContactWireRadius;
         }
 
+        /// <summary>True when a track uses crushed-stone gravel ballast (`cfg.trackBed == "ballast"`, 有砟).</summary>
+        public static bool IsBallasted(string trackBed) =>
+            string.Equals(trackBed, "ballast", StringComparison.Ordinal);
+
         /// <summary>Effective overhead-wire style for a catenary track; bridges default to open gantries.</summary>
         public static string EffectiveCatenaryStyle(bool tunnel, bool bridge, string catenaryStyle) =>
             StationRailRules.EffectiveCatenaryStyle(tunnel, bridge, catenaryStyle);

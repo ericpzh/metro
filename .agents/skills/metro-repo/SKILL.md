@@ -135,6 +135,9 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 - The 轨道 (Track) tool extends an existing run. Keep the `bridge` palette ID
   and `cfg.bridge` save flag for compatibility. `cfg.bridgeRailing: 'none'`
   represents 无 (None). Saves with no railing field default to `railing`.
+  Platforms, open tracks, and tunnels also support ballasted (`有砟`,
+  `cfg.trackBed: 'ballast'`) vs ballastless concrete (`无砟`, default omitted)
+  track beds (`game/test/track-ballast.test.mjs`).
 - Keep placement, preview, ground openings, and save repair in sync across
   both runtimes. Open runs at 0–2 m stay pier-free, and **every non-tunnel
   track** (both platform and open/bridge runs) at 0 m and 1 m cuts the `z = 0`

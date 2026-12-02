@@ -573,6 +573,7 @@ export function ghostMaterial(base: THREE.Material, cache: Map<THREE.Material, T
     anyMat.transparent = true
     anyMat.opacity = 0.35
     anyMat.depthWrite = false
+    if (anyMat.alphaTest > 0) anyMat.alphaTest = (base as THREE.MeshStandardMaterial).alphaTest * anyMat.opacity
     if (anyMat.color) anyMat.color = anyMat.color.clone().lerp(new THREE.Color(0x6b7480), 0.7)
     if (anyMat.onBeforeCompile !== base.onBeforeCompile) anyMat.onBeforeCompile = base.onBeforeCompile
     cache.set(base, ghost)

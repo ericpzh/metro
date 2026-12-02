@@ -12025,11 +12025,13 @@
         "game/src/render/models/pieces/TreeModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/assets/trees/street-ash.json"
+        "game/src/assets/trees/street-ash.json",
+        "game/src/assets/trees/ash-leaves.png",
+        "game/src/sim/trees.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural street-surface geometry; street-ash canopy from the MIT-licensed EZ-Tree bake",
-      "licenseRecord": "Repository-authored procedural geometry and palette; street-ash geometry baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees). Headless export carries the authored foliage colour; the leaf alpha image is not embedded.",
+      "licenseRecord": "Repository-authored procedural geometry and palette; street-ash geometry and ash-leaves.png alpha-cutout texture baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees).",
       "classification": "procedural",
       "variants": [
         "street ash, full-detail source meshes (18,432 triangles)"
@@ -12075,7 +12077,7 @@
         "treeLeaves"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Transit.unity",
       "promoted": {
@@ -15828,6 +15830,1434 @@
         "texturePixels": "502 x 1331 (calligraphyPlate at 512 px/m; sha256 3aa7ceb0e4f4cba0)",
         "dynamicReprint": "runtime binding: the live game reprints every 站名 from StationData.name through ctx.calligraphyFace (render/scene/systems/PlateSystem.ts); the prefab carries a sample inscription, not the live station name",
         "placement": "createModule(paletteId, 0, 0, 0, \"proof-\" + paletteId, 0) then buildModule(mod, ctx); the root placement offset is recorded and the export is built at the local origin"
+      }
+    },
+    {
+      "id": "station.tree.ash-tall",
+      "catalogueId": "tree-ash-tall",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-ash-tall.json",
+        "game/src/assets/trees/ash-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "ash-tall (15140 triangles, 6 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -2.7875,
+          -3.1026,
+          0
+        ],
+        "max": [
+          2.9418,
+          2.4109,
+          6
+        ]
+      },
+      "triangles": 15140,
+      "materials": [
+        "treeBark_ash-tall",
+        "treeLeaves_ash-tall"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-ash-tall.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeAshTall.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-ash-tall",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 6,
+        "leafTexture": "ash-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.oak",
+      "catalogueId": "tree-oak",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-oak.json",
+        "game/src/assets/trees/oak-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "oak (7996 triangles, 5.2 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -2.5382,
+          -2.4321,
+          0
+        ],
+        "max": [
+          2.2478,
+          2.2852,
+          5.2
+        ]
+      },
+      "triangles": 7996,
+      "materials": [
+        "treeBark_oak",
+        "treeLeaves_oak"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-oak.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeOak.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-oak",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 5.2,
+        "leafTexture": "oak-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.camphor",
+      "catalogueId": "tree-camphor",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-camphor.json",
+        "game/src/assets/trees/oak-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "camphor (6716 triangles, 4.2 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.8194,
+          -1.7633,
+          0
+        ],
+        "max": [
+          2.0274,
+          2.0719,
+          4.2
+        ]
+      },
+      "triangles": 6716,
+      "materials": [
+        "treeBark_camphor",
+        "treeLeaves_camphor"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-camphor.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeCamphor.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-camphor",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 4.2,
+        "leafTexture": "oak-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.aspen",
+      "catalogueId": "tree-aspen",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-aspen.json",
+        "game/src/assets/trees/aspen-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "aspen (7080 triangles, 5.4 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.6933,
+          -1.5934,
+          0
+        ],
+        "max": [
+          1.4947,
+          1.3684,
+          5.4
+        ]
+      },
+      "triangles": 7080,
+      "materials": [
+        "treeBark_aspen",
+        "treeLeaves_aspen"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-aspen.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeAspen.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-aspen",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 5.4,
+        "leafTexture": "aspen-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.pine",
+      "catalogueId": "tree-pine",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-pine.json",
+        "game/src/assets/trees/pine-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "pine (9980 triangles, 5.5 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.9791,
+          -1.8471,
+          0
+        ],
+        "max": [
+          1.5792,
+          2.0955,
+          5.5
+        ]
+      },
+      "triangles": 9980,
+      "materials": [
+        "treeBark_pine",
+        "treeLeaves_pine"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-pine.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreePine.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-pine",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 5.5,
+        "leafTexture": "pine-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.blossom",
+      "catalogueId": "tree-blossom",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-blossom.json",
+        "game/src/assets/trees/blossom-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "blossom (6716 triangles, 4.3 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.6512,
+          -2.4393,
+          0
+        ],
+        "max": [
+          1.8056,
+          1.688,
+          4.3
+        ]
+      },
+      "triangles": 6716,
+      "materials": [
+        "treeBark_blossom",
+        "treeLeaves_blossom"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-blossom.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeBlossom.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-blossom",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 4.3,
+        "leafTexture": "blossom-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.maple",
+      "catalogueId": "tree-maple",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-maple.json",
+        "game/src/assets/trees/maple-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "maple (7996 triangles, 4.8 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.9113,
+          -1.8947,
+          0
+        ],
+        "max": [
+          1.9633,
+          1.8558,
+          4.8
+        ]
+      },
+      "triangles": 7996,
+      "materials": [
+        "treeBark_maple",
+        "treeLeaves_maple"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-maple.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeMaple.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-maple",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 4.8,
+        "leafTexture": "maple-leaves.png"
+      }
+    },
+    {
+      "id": "station.tree.bush",
+      "catalogueId": "tree-bush",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TreeModel.ts",
+        "game/src/sim/trees.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/assets/trees/street-bush.json",
+        "game/src/assets/trees/ash-leaves.png"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Offline @dgreenheck/ez-tree 1.1.0 (MIT) geometry and alpha-cutout leaf texture",
+      "licenseRecord": "Baked offline from @dgreenheck/ez-tree 1.1.0 (MIT, Daniel Greenheck, EZ-TREE-LICENSE.txt in game/src/assets/trees) with embedded 512x512 RGBA alpha-cutout leaf texture.",
+      "classification": "procedural",
+      "variants": [
+        "bush (5024 triangles, 1.8 m)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.0063,
+          -0.9458,
+          -0.0054
+        ],
+        "max": [
+          1.2636,
+          1.1987,
+          1.8
+        ]
+      },
+      "triangles": 5024,
+      "materials": [
+        "treeBark_bush",
+        "treeLeaves_bush"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; native Unity 3-tier Mesh LOD baked in Resources/ModelLods/Rigid",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Trees.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tree-bush.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TreeBush.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Trees.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-trees.mjs .preview/unity/trees-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family trees",
+      "parameters": {
+        "paletteId": "tree-bush",
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "heightMetres": 1.8,
+        "leafTexture": "ash-leaves.png"
+      }
+    },
+    {
+      "id": "station.sidewalk.granite",
+      "catalogueId": "sidewalk-granite",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (granite, 60 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 60,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-granite.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkGranite.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "granite"
+      }
+    },
+    {
+      "id": "station.sidewalk.slate",
+      "catalogueId": "sidewalk-slate",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (slate, 120 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 120,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-slate.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkSlate.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "slate"
+      }
+    },
+    {
+      "id": "station.sidewalk.warm-stone",
+      "catalogueId": "sidewalk-warm-stone",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (warm-stone, 96 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 96,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-warm-stone.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkWarmStone.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "warm-stone"
+      }
+    },
+    {
+      "id": "station.sidewalk.red-brick",
+      "catalogueId": "sidewalk-red-brick",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (red-brick, 132 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 132,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-red-brick.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkRedBrick.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "red-brick"
+      }
+    },
+    {
+      "id": "station.sidewalk.rose-granite",
+      "catalogueId": "sidewalk-rose-granite",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (rose-granite, 96 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 96,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-rose-granite.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkRoseGranite.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "rose-granite"
+      }
+    },
+    {
+      "id": "station.sidewalk.basketweave",
+      "catalogueId": "sidewalk-basketweave",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (basketweave, 108 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 108,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-basketweave.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkBasketweave.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "basketweave"
+      }
+    },
+    {
+      "id": "station.sidewalk.cobble",
+      "catalogueId": "sidewalk-cobble",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (cobble, 228 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 228,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-cobble.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkCobble.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "cobble"
+      }
+    },
+    {
+      "id": "station.sidewalk.checker",
+      "catalogueId": "sidewalk-checker",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (checker, 60 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 60,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-checker.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkChecker.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "checker"
+      }
+    },
+    {
+      "id": "station.sidewalk.stripe",
+      "catalogueId": "sidewalk-stripe",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m sidewalk tile (stripe, 132 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 132,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/sidewalk-stripe.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/SidewalkStripe.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Sidewalks.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-sidewalks.mjs .preview/unity/sidewalks-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family sidewalks",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "sidewalkVariant": "stripe"
       }
     }
   ]

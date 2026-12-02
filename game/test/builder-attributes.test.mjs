@@ -251,3 +251,28 @@ test('every counter shares the 1–4 m length control and refreshes its ghost wi
     }
   } finally { useStore.setState(before, true) }
 })
+
+test('every tactile variant exposes a Tab-cycled colour swatch and refreshes its ghost without a document edit', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { TACTILE_COLOURS, tactileColourCss } = await import('../src/sim/floorDecor.ts')
+  const before = useStore.getState()
+  try {
+    for (const id of ['tactile-guide', 'tactile-warning', 'tactile-warning-strip']) {
+      useStore.setState({ moduleType: id, tactileColour: 'default' })
+      const keys = []
+      for (const colour of TACTILE_COLOURS) {
+        const state = useStore.getState(), attrs = moduleBuilderAttributes(state.moduleType, state)
+        assert.deepEqual(attrs.map(a => a.kind), ['rotation', 'style'])
+        assert.equal(attrs[1].shortcut, 'Tab')
+        assert.equal(attrs[1].tone, tactileColourCss(colour))
+        assert.equal(state.tactileColour, colour)
+        keys.push(placementPreviewKey(state))
+        assert.equal(activateModuleBuilderShortcut(state.moduleType, state, 'Tab'), true)
+      }
+      assert.equal(useStore.getState().tactileColour, 'default')
+      assert.equal(new Set(keys).size, 3)
+      assert.equal(useStore.getState().station, before.station)
+      assert.equal(useStore.getState().past, before.past)
+    }
+  } finally { useStore.setState(before, true) }
+})

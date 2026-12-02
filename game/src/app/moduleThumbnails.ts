@@ -30,6 +30,7 @@ import { drawStationDisplay, STATION_PLATE, tvLineStatus } from '../render/stati
 import { tvPairSlot } from '../sim/tvs.ts'
 import { drawSignPanel } from '../render/signFace.ts'
 import { loadPictograms } from '../render/pictograms.ts'
+import { preloadTreeLeafTextures } from '../render/models/pieces/TreeModel.ts'
 import { DEFAULT_SIGN_MOUNT, makeSignBoards, signMountSpec, signPlate, type SignMount } from '../sim/sign.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS, DEFAULT_CALLIGRAPHY_STYLE, calligraphyGeometry, isCalligraphyAxis, isCalligraphyStyle } from '../sim/calligraphy.ts'
 import { DEFAULT_GLASS_VARIANT, glassSpec } from '../sim/glassPanels.ts'
@@ -905,6 +906,7 @@ export async function renderModulePieces(
   // them for the same reason, because a tile drawn without them shows a board with
   // its marks missing and the tiles are cached for the session.
   await loadPictograms()
+  await preloadTreeLeafTextures(mats)
   const station = syntheticStation()
   station.cityStyle = options.cityStyle
   if (options.cityStyle) station.lines = station.lines.map(line => ({ ...line, colour: lineColourFor(line.id, options.cityStyle) }))

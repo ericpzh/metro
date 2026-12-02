@@ -29,6 +29,7 @@ function toolState(overrides = {}) {
     moduleType: 'gate',
     moduleRot: 0,
     gateDoor: 'lane',
+    tactileColour: 'default',
     curtainWidth: 2,
     curtainHeight: 4,
     doorWide: false,
@@ -117,6 +118,9 @@ test('the whole tool state rides the command, not just the palette id', () => {
     const settings = sent[0].settings
     assert.equal(settings.moduleType, 'gate')
     assert.equal(settings.rotation, 0)
+    assert.equal(settings.tactileColour, 'default')
+    assert.equal(settingsFor(toolState({ tactileColour: 'yellow' })).tactileColour, 'yellow')
+    assert.equal(settingsFor(toolState({ tactileColour: 'grey' })).tactileColour, 'grey')
     // The block brush's modes: these are what F's ghost is drawn from.
     assert.equal(settings.halfWall, true)
     assert.equal(settings.wallSnapCycle, 2)
@@ -364,18 +368,21 @@ test('adoptPickedFace arms paint tool with stock/custom finish, keeps paintBaseM
   }
 })
 
-test('toolAdapter forwards bridgeCatenaryStyle and bridgeStopper settings to Unity', () => {
+test('toolAdapter forwards bridgeCatenaryStyle, bridgeStopper, and trackBed settings to Unity', () => {
   const before = useStore.getState()
   try {
-    useStore.setState({ tool: 'module', moduleType: 'bridge', bridgeCatenaryStyle: 'gantry', bridgeStopper: false })
+    useStore.setState({ tool: 'module', moduleType: 'bridge', bridgeCatenaryStyle: 'gantry', bridgeStopper: false, trackBed: 'concrete' })
     const initial = settingsFor(useStore.getState())
     assert.equal(initial.bridgeCatenaryStyle, 'gantry')
     assert.equal(initial.bridgeStopper, false)
+    assert.equal(initial.trackBed, 'concrete')
 
     useStore.getState().setStructureOptions({ bridgeCatenaryStyle: 'none', bridgeStopper: true })
+    useStore.getState().setTrackBed('ballast')
     const updated = settingsFor(useStore.getState())
     assert.equal(updated.bridgeCatenaryStyle, 'none')
     assert.equal(updated.bridgeStopper, true)
+    assert.equal(updated.trackBed, 'ballast')
     assert.notEqual(settingsKey('module', initial), settingsKey('module', updated))
   } finally {
     useStore.setState(before)

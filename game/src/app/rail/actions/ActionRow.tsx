@@ -156,6 +156,6 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
     : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : state.escalatorDir} />
     : attribute.visual === 'roof-snap' ? (state.roofPlateSnap === 'lower' ? <LuArrowDownToLine /> : <LuArrowUpToLine />)
     : undefined
-  const icon = attribute.kind === 'style' ? (moduleType === 'gate' || moduleType === 'gate-new' ? 'turnstile' : 'block') : undefined
-  return <Block label={translate(attribute.label)} art={art} icon={icon} shortcut={attribute.shortcut} onClick={attribute.activate} />
+  const icon = attribute.tone ? undefined : attribute.kind === 'style' ? (moduleType === 'gate' || moduleType === 'gate-new' ? 'turnstile' : 'block') : undefined
+  return <Block label={translate(attribute.label)} art={art} icon={icon} tone={attribute.tone} shortcut={attribute.shortcut} onClick={attribute.activate} />
 }

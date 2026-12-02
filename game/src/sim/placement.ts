@@ -4,7 +4,7 @@ import { msg } from './i18n.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
-import { isOutdoorSurface, outdoorSurfaceIndex, surfaceKey } from './outdoorSurfaces.ts'
+import { isFlatSidewalk, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 export { isOutdoorSurface } from './outdoorSurfaces.ts'
 // Equipment footprints and collision, GAME-SPEC §5.
@@ -26,6 +26,7 @@ export { isOutdoorSurface } from './outdoorSurfaces.ts'
 
 import { counterSpec, counterCells } from './counters.ts'
 import { shelfSpec, shelfCells } from './shelves.ts'
+import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
 import { DESK_HEIGHT } from './constants.ts'
 import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports } from './hangers.ts'
@@ -345,8 +346,8 @@ function flatEnvelope(m: Module): ModuleBox | null {
   }
   switch (m.type) {
     case 'sidewalk':
-    case 'lawn': return { x0: m.x, x1: m.x + 1, y0: m.y, y1: m.y + 1, z0, z1: z0 + OUTDOOR_SURFACE_HEIGHT }
-    case 'tree': return { x0: m.x + .3, x1: m.x + .7, y0: m.y + .3, y1: m.y + .7, z0, z1: z0 + 4.5 }
+    case 'lawn': return { x0: m.x, x1: m.x + 1, y0: m.y, y1: m.y + 1, z0, z1: z0 + outdoorSurfaceHeightOf(m) }
+    case 'tree': return { x0: m.x + .3, x1: m.x + .7, y0: m.y + .3, y1: m.y + .7, z0, z1: z0 + treeSpec(m.cfg?.variant).height }
     case 'hanger': {
       const boxes = hangerBoxes(m)
       return {
@@ -630,7 +631,8 @@ export function outdoorSurfaceLift(modules: readonly Module[], m: Module): numbe
   if (!box || Math.abs(box.z0 - m.z - 1) > .01) return 0
   const { tiles } = outdoorSurfaceIndex(modules)
   for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) {
-    if (tiles.has(surfaceKey(x, y, m.z)) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, m.z)) return OUTDOOR_SURFACE_HEIGHT
+    const tile = tiles.get(surfaceKey(x, y, m.z))
+    if (tile && !isFlatSidewalk(tile) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, m.z)) return OUTDOOR_SURFACE_HEIGHT
   }
   return 0
 }
@@ -2482,7 +2484,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     // release agree that the tile changes hands. Laying the *same* kind back is that
     // drag's "already here" no-op rather than a replacement, and stays a collision.
     const existing = index.tiles.get(surfaceKey(x, y, z))
-    if (existing && existing.id !== candidate.id && existing.type === candidate.type) return 'occupied'
+    if (existing && existing.id !== candidate.id && sameOutdoorSurface(existing, candidate)) return 'occupied'
     const box = moduleEnvelope(candidate)!
     if (index.roads.some(road => boxesOverlap(box, moduleEnvelope(road)!))) return 'occupied'
     return ''

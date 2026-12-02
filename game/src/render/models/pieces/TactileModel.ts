@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import type { Module } from '../../../sim/types.ts'
 import { PieceBuilder, slab } from '../PieceBuilder.ts'
-import { tactileArms } from '../../../sim/floorDecor.ts'
+import { tactileArms, tactileColourOf } from '../../../sim/floorDecor.ts'
 import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
 
 /** One instanced dot field, shared by the square junction and the full-width strip. */
@@ -20,12 +20,17 @@ function dotField(parent: THREE.Object3D, material: THREE.Material, positions: A
   omitModelDetail(dots)
 }
 
-/** Thin 盲道 tiles in dark grey-green, with lengthwise ribs or a warning dot field (§9.5). */
+/** Thin 盲道 tiles in dark grey-green, safety yellow, or concrete-like grey, with lengthwise ribs or a warning dot field (§9.5). */
 export class TactileModel extends PieceBuilder {
   readonly kind = 'tactile'
   build(mod: Extract<Module, { type: 'tactile' }>): THREE.Group {
     const g = new THREE.Group()
-    const tactile = this.ctx.mats.tactile ?? this.ctx.mats.psu
+    const colour = tactileColourOf(mod.cfg.colour)
+    const tactile = colour === 'yellow'
+      ? (this.ctx.mats.tactileYellow ?? this.ctx.mats.tactile ?? this.ctx.mats.psu)
+      : colour === 'grey'
+        ? (this.ctx.mats.tactileGrey ?? this.ctx.mats.tactile ?? this.ctx.mats.psu)
+        : (this.ctx.mats.tactile ?? this.ctx.mats.psu)
     if (mod.cfg.variant === 'guide') {
       surfaceModelDetail(slab(g, tactile, 0, 0, 0.003, 1, 0.45, 0.006), 'z', 1)
       for (const y of [-0.15, -0.05, 0.05, 0.15]) surfaceModelDetail(slab(g, tactile, 0, y, 0.009, 0.9, 0.028, 0.006), 'z', 1)

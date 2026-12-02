@@ -6,6 +6,8 @@ import {
   bridgeStopperEnd,
   bridgeStopperForEnd,
   nextBridgeCatenaryStyle,
+  nextTrackBedStyle,
+  trackBedStyle,
   trackCatenaryStyle,
   trackRunLengthLabel,
 } from '../../../sim/track.ts'
@@ -25,6 +27,7 @@ export function StructurePanel({ anchor }: { anchor: string }): React.ReactEleme
   const bridgeRailing = useStore((s) => s.bridgeRailing)
   const bridgeCatenaryStyle = useStore((s) => s.bridgeCatenaryStyle)
   const bridgeStopper = useStore((s) => s.bridgeStopper)
+  const trackBed = useStore((s) => s.trackBed)
   const selected = useStore((s) => s.selected)
   const modules = useStore((s) => s.station.modules)
   const lines = useStore((s) => s.station.lines)
@@ -36,6 +39,7 @@ export function StructurePanel({ anchor }: { anchor: string }): React.ReactEleme
   const showWireStyle = placing || bridgePower === 'catenary'
   const wireStyle = bridge ? trackCatenaryStyle(bridge) : bridgeCatenaryStyle
   const hasStopper = bridge ? bridgeStopperEnd(bridge) !== 0 : bridgeStopper
+  const bedStyle = bridge ? trackBedStyle(bridge) : trackBed
 
   const cycleRailing = (): void => {
     const value = nextBridgeRailing(railing)
@@ -58,10 +62,22 @@ export function StructurePanel({ anchor }: { anchor: string }): React.ReactEleme
       st.setStructureOptions({ bridgeStopper: !bridgeStopper })
     }
   }
+  const toggleTrackBed = (): void => {
+    const value = nextTrackBedStyle(bedStyle)
+    const st = useStore.getState()
+    if (bridge) st.updateRail(bridge.id, { trackBed: value })
+    else st.setTrackBed(value)
+  }
 
   return <InlinePanel open={placing || bridge !== undefined}>
     <div className="blockGrid">
       {placing && <Block label={translate(trackRunLengthLabel(bridgeLength))} art={<DimensionArt selected={TRACK_RUN_LENGTHS.indexOf(bridgeLength as typeof TRACK_RUN_LENGTHS[number])} count={TRACK_RUN_LENGTHS.length} />} shortcut="Tab" onClick={cycleBridgeLength} />}
+      <Block
+        label={t('track_bed_value', t(bedStyle === 'ballast' ? 'track_bed_ballast' : 'track_bed_concrete'))}
+        icon={bedStyle === 'ballast' ? 'track-ballast' : 'track-concrete'}
+        active={bedStyle === 'ballast'}
+        onClick={toggleTrackBed}
+      />
       <Block label={translate(bridgeRailingLabel(railing))} icon={railing === 'none' ? 'minus' : railing === 'railing' ? 'fence' : 'glass'} onClick={cycleRailing} />
       {showWireStyle && (
         <Block

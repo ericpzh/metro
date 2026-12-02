@@ -6,7 +6,7 @@ import { useLanguage } from '../../i18n.ts'
 import { StructurePanel } from '../menus/StructurePanel.tsx'
 import { CUT_MODES, cutAnchor, useStore } from '../../store.ts'
 import { railSummary } from '../../../build/rail.ts'
-import { TRACK_RUN_LENGTHS, trackRunLengthLabel } from '../../../sim/track.ts'
+import { TRACK_RUN_LENGTHS, nextTrackBedStyle, trackBedStyle, trackRunLengthLabel } from '../../../sim/track.ts'
 import { armedActionsAnchor, armedCut, findSelectedTrack, PLATFORM_TILE, TUNNEL_TILE } from '../helpers.ts'
 import type { SubMenuKey } from '../helpers.ts'
 import { ActionRow } from '../actions/ActionRow.tsx'
@@ -30,6 +30,7 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
   const railDir = useStore((s) => s.railDir)
   const railLineId = useStore((s) => s.railLineId)
   const railCatenaryDefault = useStore((s) => s.railCatenaryStyle)
+  const trackBedDefault = useStore((s) => s.trackBed)
   const railRot = useStore((s) => s.railRot)
   const tunnelLength = useStore((s) => s.tunnelLength)
   const autoWalls = useStore((s) => s.autoWalls)
@@ -52,9 +53,11 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
   const editingTunnel = track ? !!(track.cfg.tunnel || track.cfg.bridge) : tool === 'tunnel'
   // Inline derived rows, same style as 设备 / 装饰: the platform row folds out
   // below 站台 while placing or editing a platform, the tunnel row below 隧道
-  // while placing a tunnel. Clicking away closes both with the same shrink.
+  // while placing or editing a tunnel. Clicking away closes both with the same shrink.
   const platformOpen = !bridgeOpen && (tool === 'rail' || (track !== undefined && !track.cfg.tunnel && !track.cfg.bridge))
-  const tunnelOpen = tool === 'tunnel'
+  const tunnelOpen = !bridgeOpen && (tool === 'tunnel' || (track !== undefined && !!track.cfg.tunnel))
+  const platformBed = track && !track.cfg.tunnel && !track.cfg.bridge ? trackBedStyle(track) : trackBedDefault
+  const tunnelBed = track && track.cfg.tunnel ? trackBedStyle(track) : trackBedDefault
   const setRailLineNow = (id: string): void => {
     if (track) st().updateRail(track.id, { line: id })
     else st().setRailLine(id)
@@ -63,6 +66,16 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
     const next = catenaryStyle === 'canopy' ? 'gantry' : 'canopy'
     if (track) st().updateRail(track.id, { catenaryStyle: next })
     else st().setRailCatenaryStyle(next)
+  }
+  const togglePlatformBed = (): void => {
+    const next = nextTrackBedStyle(platformBed)
+    if (track && !track.cfg.tunnel && !track.cfg.bridge) st().updateRail(track.id, { trackBed: next })
+    else st().setTrackBed(next)
+  }
+  const toggleTunnelBed = (): void => {
+    const next = nextTrackBedStyle(tunnelBed)
+    if (track && track.cfg.tunnel) st().updateRail(track.id, { trackBed: next })
+    else st().setTrackBed(next)
   }
 
   return (
@@ -117,6 +130,14 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
                         <RotateTile rotation={railRot} label={t('rotate_value', ((4 - railRot) % 4) * 90)} onClick={() => st().rotateRail()} />
                       )}
                       {!editingTunnel && <Block label={t(railDirNow)} art={<DirectionArt direction={railDirNow} />} shortcut="Tab" onClick={() => st().cycleRailDir()} />}
+                      {!editingTunnel && (
+                        <Block
+                          label={t('track_bed_value', t(platformBed === 'ballast' ? 'track_bed_ballast' : 'track_bed_concrete'))}
+                          icon={platformBed === 'ballast' ? 'track-ballast' : 'track-concrete'}
+                          active={platformBed === 'ballast'}
+                          onClick={togglePlatformBed}
+                        />
+                      )}
                       {showCatenaryStyle && (
                         <Block
                           label={t('catenary_style_value', t(catenaryStyle === 'gantry' ? 'catenary_gantry' : 'catenary_canopy'))}
@@ -159,7 +180,15 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
           { anchor: 'bridge', node: <Block key="bridge" label={t('track')} icon="bridge" tile="bridge" active={bridgeOpen} submenu={bridgeOpen} onClick={() => { setModuleType('bridge'); setTool('module') }} /> },
         ], (anchor) => anchor === '__tunnel' ? [
           <InlinePanel key="tunnel-derived" open={tunnelOpen}>
-            <div className="blockGrid"><Block label={translate(trackRunLengthLabel(tunnelLength))} art={<DimensionArt selected={TRACK_RUN_LENGTHS.indexOf(tunnelLength as typeof TRACK_RUN_LENGTHS[number])} count={TRACK_RUN_LENGTHS.length} />} shortcut="Tab" onClick={() => st().cycleTunnelLength()} /></div>
+            <div className="blockGrid">
+              {tool === 'tunnel' && <Block label={translate(trackRunLengthLabel(tunnelLength))} art={<DimensionArt selected={TRACK_RUN_LENGTHS.indexOf(tunnelLength as typeof TRACK_RUN_LENGTHS[number])} count={TRACK_RUN_LENGTHS.length} />} shortcut="Tab" onClick={() => st().cycleTunnelLength()} />}
+              <Block
+                label={t('track_bed_value', t(tunnelBed === 'ballast' ? 'track_bed_ballast' : 'track_bed_concrete'))}
+                icon={tunnelBed === 'ballast' ? 'track-ballast' : 'track-concrete'}
+                active={tunnelBed === 'ballast'}
+                onClick={toggleTunnelBed}
+              />
+            </div>
           </InlinePanel>,
         ] : [<StructurePanel key="bridge-derived" anchor="bridge" />])}
       </div>

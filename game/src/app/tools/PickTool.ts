@@ -1,4 +1,6 @@
 import { counterPaletteId } from '../../sim/counters.ts'
+import { treePaletteId } from '../../sim/trees.ts'
+import { sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { msg } from '../../sim/i18n.ts'
 import { escalatorLength, escalatorSpanOf, escalatorWidthOf } from '../../sim/escalators.ts'
 import { walkwayLengthOf } from '../../sim/walkways.ts'
@@ -30,11 +32,12 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 
 import { cellKey, faceFinish, facePresent } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
-import { bridgeStopperEnd, trackCatenaryStyle } from '../../sim/track.ts'
+import { bridgeStopperEnd, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
 import { finishLabel } from '../../sim/finishes.ts'
 import { moduleTarget } from './moduleTarget.ts'
 import { pillarSectionOf } from '../../sim/structures.ts'
 import { signBoardsOf, signMountSpec } from '../../sim/sign.ts'
+import { tactileColourOf } from '../../sim/floorDecor.ts'
 import type { FinishId, Module } from '../../sim/types.ts'
 import { MODULE_OPTIONS, moduleLabel, useStore } from '../store.ts'
 import { dominantFace } from './geometry/faces.ts'
@@ -162,6 +165,12 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'clock':
       id = mod.cfg?.variant === 'digital' ? 'clock-digital' : 'clock'
       break
+    case 'tree':
+      id = treePaletteId(mod.cfg?.variant)
+      break
+    case 'sidewalk':
+      id = sidewalkPaletteId(mod.cfg?.variant)
+      break
     case 'guidepost':
     case 'tvm':
     case 'vending':
@@ -170,9 +179,7 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'sink':
     case 'bin':
     case 'vent':
-    case 'sidewalk':
     case 'lawn':
-    case 'tree':
     case 'traffic-light':
     case 'rail-signal':
     case 'tv':
@@ -223,6 +230,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'track' && mod.cfg.bridge) {
     st.beginPick()
     st.setModuleType('bridge')
+    st.setTrackBed(trackBedStyle(mod))
     st.setStructureOptions({
       bridgeLength: mod.w,
       bridgeRailing: mod.cfg.bridgeRailing ?? 'railing',
@@ -234,9 +242,10 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   }
   if (mod.type === 'track') {
     st.beginPick()
+    st.setTrackBed(trackBedStyle(mod))
     st.setRailCatenaryStyle(mod.cfg.catenaryStyle === 'gantry' ? 'gantry' : 'canopy')
     if (!mod.cfg.tunnel) st.setRailDir(mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction ?? 'up')
-    st.setTool('rail')
+    st.setTool(mod.cfg.tunnel ? 'tunnel' : 'rail')
     if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })
     if (shouldNotify) st.setNotice(msg('picked_value', label))
     return true
@@ -276,6 +285,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'glass' && optionId === 'curtain-wall') useStore.setState({ curtainWidth: Math.max(1, Math.min(4, mod.w)) as 1 | 2 | 3 | 4, curtainHeight: mod.cfg.curtainHeight ?? 4 })
   if (mod.type === 'psd-end' && mod.cfg.variant !== 'cover') useStore.setState({ psdEndHeight: mod.cfg.psd })
   if (mod.type === 'floor-mark' && mod.cfg.variant === 'direction' && mod.cfg.line) st.setRailLine(mod.cfg.line)
+  if (mod.type === 'tactile') st.setTactileColour(tactileColourOf(mod.cfg.colour))
   if (mod.type === 'guidepost') st.setGuideExitId(mod.cfg.exitId ?? null)
   if (mod.type === 'light') st.setLightPosition(mod.cfg.position ?? 0)
   if (mod.type === 'pillar') useStore.setState({ pillarLength: pillarSectionOf(mod.cfg.height) })

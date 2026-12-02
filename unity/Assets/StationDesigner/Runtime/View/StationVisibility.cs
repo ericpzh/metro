@@ -448,7 +448,7 @@ namespace Metro.View {
             // transparent/alpha-tested glass and foliage on their authored shader.
             bool paving = role == StationPartRole.Surface &&
                 isGltf &&
-                (source.name == "outdoorSurface" || source.name == "tactile");
+                (source.name == "outdoorSurface" || source.name == "tactile" || source.name.StartsWith("tactile-", StringComparison.Ordinal));
             bool opaqueGltf = isGltf && !paving &&
                 source.renderQueue < 2450 &&
                 !source.IsKeywordEnabled("_ALPHATEST_ON") &&
@@ -571,9 +571,16 @@ namespace Metro.View {
                 clone.SetShaderPassEnabled("ShadowCaster", false);
             }
             // Alpha-cutout (foliage) keeps its cutout: a ghost is see-through, not a solid
-            // billboard. The keyword was previously *disabled* here, which is why ghosted
-            // trees rendered as opaque cards.
-            if (!source.IsKeywordEnabled("_ALPHATEST_ON")) clone.DisableKeyword("_ALPHATEST_ON");
+            // billboard. Scale the alpha cutoff by `resolvedAlpha` because glTF PBR multiplies
+            // `baseColorFactor.a * baseColorTexture.a` before testing against `alphaCutoff`.
+            if (!source.IsKeywordEnabled("_ALPHATEST_ON")) {
+                clone.DisableKeyword("_ALPHATEST_ON");
+            } else {
+                if (clone.HasProperty("alphaCutoff") && source.HasProperty("alphaCutoff"))
+                    clone.SetFloat("alphaCutoff", source.GetFloat("alphaCutoff") * resolvedAlpha);
+                if (clone.HasProperty("_Cutoff") && source.HasProperty("_Cutoff"))
+                    clone.SetFloat("_Cutoff", source.GetFloat("_Cutoff") * resolvedAlpha);
+            }
             clone.SetOverrideTag("RenderType", "Transparent");
             clone.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         }

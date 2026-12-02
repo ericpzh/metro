@@ -350,6 +350,22 @@ namespace Metro.EditModeTests {
             var guidePlan = ResolveCurrent(floorHit);
             Assert.IsTrue(guidePlan.Ok, guidePlan.Reason);
             Assert.AreEqual("exit-A", guidePlan.Candidate.Text("exitId"));
+
+            // 8. tactileColour="yellow" / "grey" / "default" on tactile tiles.
+            SelectTool("module", new JObject { ["moduleType"] = "tactile-guide", ["tactileColour"] = "yellow" });
+            var yellowTactilePlan = ResolveCurrent(floorHit);
+            Assert.IsTrue(yellowTactilePlan.Ok, yellowTactilePlan.Reason);
+            Assert.AreEqual("yellow", yellowTactilePlan.Candidate.Text("colour"));
+
+            SelectTool("module", new JObject { ["moduleType"] = "tactile-warning-strip", ["tactileColour"] = "grey" });
+            var greyTactilePlan = ResolveCurrent(floorHit);
+            Assert.IsTrue(greyTactilePlan.Ok, greyTactilePlan.Reason);
+            Assert.AreEqual("grey", greyTactilePlan.Candidate.Text("colour"));
+
+            SelectTool("module", new JObject { ["moduleType"] = "tactile-warning", ["tactileColour"] = "default" });
+            var defaultTactilePlan = ResolveCurrent(floorHit);
+            Assert.IsTrue(defaultTactilePlan.Ok, defaultTactilePlan.Reason);
+            Assert.AreEqual("", defaultTactilePlan.Candidate.Text("colour"), "default tactile colour stays omitted for save compatibility");
         }
 
         [Test]

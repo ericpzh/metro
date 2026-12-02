@@ -20,7 +20,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
+import { Canvas, ImageData, createCanvas, loadImage } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
 // The station builders rasterise canvases even headless. `@napi-rs/canvas`
@@ -98,6 +98,22 @@ try {
   mats = createModelMaterials()
 } finally {
   Math.random = random
+}
+
+// Embed the real ash-leaves alpha-cutout texture into `mats.treeLeaves` so the
+// exported Unity `tree.glb` renders lacy cutout foliage matching Web instead of
+// solid pale-green leaf cards.
+{
+  const ashImage = await loadImage(resolve('game/src/assets/trees/ash-leaves.png'))
+  const leafCanvas = globalThis.document.createElement('canvas')
+  leafCanvas.width = 512
+  leafCanvas.height = 512
+  leafCanvas.getContext('2d').drawImage(ashImage, 0, 0, 512, 512)
+  const leafTexture = new THREE.CanvasTexture(leafCanvas)
+  leafTexture.colorSpace = THREE.SRGBColorSpace
+  leafTexture.needsUpdate = true
+  mats.treeLeaves.map = leafTexture
+  mats.treeLeaves.needsUpdate = true
 }
 
 // The track and pillar builders ask their context for a floor finish. With no
@@ -513,7 +529,7 @@ const summary = {
     finish: 'transitConcrete_b5b0a6: one solid concrete finish for the bridge deck/bed, trough and shoulders and the thick pillar shaft',
     finishMaterial: 'transitConcrete_b5b0a6',
     materials: 'createModelMaterials palette slots plus builder-owned roadAsphalt_3b3f45, roadMarkingYellow_f7c83c, liftSteel_b7bdc4 (steel clone) and liftGlass_a8d8e6 (glass clone)',
-    textures: 'lift: brushed-steel grain + call-panel screen (2); escalator/walkway/bridge/pillars: brushed-steel grain (1); road/surfaces/tree: none',
+    textures: 'lift: brushed-steel grain + call-panel screen (2); escalator/walkway/bridge/pillars: brushed-steel grain (1); tree: ash-leaves.png alpha cutout (1); road/surfaces: none',
     beltCanonicalOrientation: 'the escalator and walkway keep their builder run transform (it carries the incline and the step band) and are yawed −90° about source Z so the belt lies along +X; placement translation removed, rotation preserved',
     instanceExpansion: 'every THREE.InstancedMesh is expanded before export: instance matrices composed into the parent frame, zero-scale (hidden) instances dropped, geometries merged with BufferGeometryUtils.mergeGeometries',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction',

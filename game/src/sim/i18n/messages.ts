@@ -107,8 +107,29 @@ export const messages = {
   no_outdoor_surface_here: { zh: "这里没有可移除的人行道或草坪", en: "No matching sidewalk or lawn to remove here" },
   outdoor_surface_already_here: { zh: "这里已经铺设了人行道或草坪", en: "This surface is already covered" },
   sidewalk: { zh: "人行道", en: "Sidewalk" },
+  sidewalk_standard: { zh: "经典灰砖", en: "Classic grey" },
+  sidewalk_granite: { zh: "浅灰花岗岩", en: "Light granite" },
+  sidewalk_slate: { zh: "深灰方砖", en: "Dark slate" },
+  sidewalk_warm_stone: { zh: "暖黄条石", en: "Warm sandstone" },
+  sidewalk_red_brick: { zh: "红砖人字", en: "Red herringbone" },
+  sidewalk_rose_granite: { zh: "樱花红石", en: "Rose granite" },
+  sidewalk_basketweave: { zh: "席纹编织", en: "Basketweave" },
+  sidewalk_cobble: { zh: "复古小方石", en: "Cobblestone" },
+  sidewalk_checker: { zh: "灰白棋盘", en: "Checkerboard" },
+  sidewalk_stripe: { zh: "双色条纹", en: "Two-tone stripe" },
+  sidewalk_raised: { zh: "凸起", en: "Raised" },
+  sidewalk_flat: { zh: "平铺", en: "Flush" },
   lawn: { zh: "草坪", en: "Lawn" },
   tree: { zh: "树木", en: "Tree" },
+  tree_ash: { zh: "行道树", en: "Street ash" },
+  tree_ash_tall: { zh: "高大白蜡", en: "Tall ash" },
+  tree_oak: { zh: "橡树", en: "Broad oak" },
+  tree_camphor: { zh: "香樟", en: "Camphor" },
+  tree_aspen: { zh: "白杨", en: "Golden aspen" },
+  tree_pine: { zh: "松树", en: "Street pine" },
+  tree_blossom: { zh: "樱花树", en: "Cherry blossom" },
+  tree_maple: { zh: "红枫", en: "Red maple" },
+  tree_bush: { zh: "灌木", en: "Street shrub" },
   no_road_to_remove: { zh: '这里没有可移除的道路', en: 'No road to remove here' },
   traffic_light: { zh: '交通灯', en: 'Traffic light' },
   road_reverse: { zh: '反向', en: 'Reverse flow' },
@@ -501,6 +522,9 @@ export const messages = {
   "catenary_none": { "zh": "无", "en": "None" },
   "bridge_stopper_on": { "zh": "车挡：有", "en": "Stopper: On" },
   "bridge_stopper_off": { "zh": "车挡：无", "en": "Stopper: Off" },
+  "track_bed_value": { "zh": "道床：{0}", "en": "Bed: {0}" },
+  "track_bed_concrete": { "zh": "无砟", "en": "Concrete" },
+  "track_bed_ballast": { "zh": "有砟", "en": "Gravel" },
   "third_rail": {
     "zh": "第三轨",
     "en": "Third rail"
@@ -994,6 +1018,18 @@ export const messages = {
   "tactile_warning_strip": {
     "zh": "圆点提示条",
     "en": "Warning strip"
+  },
+  "tactile_colour_default": {
+    "zh": "灰绿",
+    "en": "Grey-green"
+  },
+  "tactile_colour_yellow": {
+    "zh": "黄色",
+    "en": "Yellow"
+  },
+  "tactile_colour_grey": {
+    "zh": "水泥灰",
+    "en": "Concrete grey"
   },
   "door_arrows": {
     "zh": "屏蔽门箭头",

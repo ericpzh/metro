@@ -32,6 +32,7 @@ export interface ToolAdapterState {
   moduleType: string
   moduleRot: number
   gateDoor: Setting
+  tactileColour?: Setting
   curtainWidth: Setting
   curtainHeight: Setting
   doorWide: Setting
@@ -76,6 +77,7 @@ export interface ToolAdapterState {
   railDir: Setting
   railRot: number
   railCatenaryStyle: Setting
+  trackBed?: Setting
   tunnelLength: Setting
   paintMode: Setting
   paintBaseMode: Setting
@@ -94,6 +96,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     rotationRail: state.railRot,
     lineId: state.railLineId,
     gateDoor: state.gateDoor,
+    tactileColour: state.tactileColour ?? 'default',
     curtainWidth: state.curtainWidth,
     curtainHeight: state.curtainHeight,
     doorWide: state.doorWide,
@@ -138,6 +141,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     suspendedCeiling: state.suspendedCeiling,
     railDir: state.railDir,
     railCatenaryStyle: state.railCatenaryStyle,
+    trackBed: state.trackBed ?? 'concrete',
     tunnelLength: state.tunnelLength,
     paintMode: state.paintMode,
     paintBaseMode: state.paintBaseMode,

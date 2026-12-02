@@ -7,7 +7,8 @@ import type { StateCreator } from 'zustand'
 import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
 import { nextGateDoor } from '../../../sim/gates.ts'
-import type { BridgeRailing, GateDoor, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
+import type { BridgeRailing, GateDoor, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
 import { WALKWAY_LENGTH_DEFAULT, nextWalkwayLength, type WalkwayLength } from '../../../sim/walkways.ts'
@@ -183,6 +184,8 @@ export interface ToolSlice {
   psdEndHeight: 'half' | 'full'
   cyclePsdEndHeight: () => void
   gateDoor: GateDoor
+  /** Tactile paving colour variant, cycled with Tab (`default` | `yellow` | `grey`). */
+  tactileColour: TactileColour
   /** Active fare-zone brush, or a facility room (§5.7) built by rectangle. */
   zoneBrush: ZoneBrush
   /** Which side of a service room is its public front (the desktop/counter side). */
@@ -277,6 +280,8 @@ export interface ToolSlice {
   cycleLiftStyle: () => void
   setLiftStyle: (style: 'glass' | 'steel') => void
   cycleGateDoor: () => void
+  cycleTactileColour: () => void
+  setTactileColour: (colour: TactileColour) => void
   setZoneBrush: (z: ZoneBrush) => void
   setZoneOverlay: (on: boolean) => void
   /**
@@ -363,6 +368,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   psdEndHeight: 'half',
   cyclePsdEndHeight: () => set((s) => ({ psdEndHeight: s.psdEndHeight === 'half' ? 'full' : 'half' })),
   gateDoor: 'lane',
+  tactileColour: DEFAULT_TACTILE_COLOUR,
   zoneBrush: DEFAULT_ZONE_BRUSH,
   facilityRot: 0,
   zoneOverlayOn: false,
@@ -437,6 +443,8 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cycleLiftStyle: () => set((s) => ({ liftStyle: s.liftStyle === 'glass' ? 'steel' : 'glass' })),
   setLiftStyle: (style) => set({ liftStyle: style }),
   cycleGateDoor: () => set((s) => ({ gateDoor: nextGateDoor(s.gateDoor) })),
+  cycleTactileColour: () => set((s) => ({ tactileColour: nextTactileColour(s.tactileColour) })),
+  setTactileColour: (colour) => set({ tactileColour: tactileColourOf(colour) }),
   setZoneBrush: (z) => set({ zoneBrush: z }),
   rotateFacility: () => set((s) => ({ facilityRot: (s.facilityRot + 1) % 4 })),
   setZoneOverlay: (on) => set({ zoneOverlayOn: on }),

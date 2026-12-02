@@ -65,7 +65,7 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 | `bake-passengers.mjs`, `measure-passenger-assets.mjs` | CC0 base passenger baker (`passenger-human.json`) and packed/GPU byte-budget inventory tool. | [metro-model](../../metro-model/SKILL.md) |
 | `passenger-{anime,bake-geometry,capture-plan,hair,low-topology}.mjs` | Shared geometry, hair, Low-LOD topology, and capture-batch helpers for passenger bakes. | [metro-model](../../metro-model/SKILL.md) |
 | `bake-demo-station.mjs` | Re-bakes `game/src/data/demo-station.json` from an authored `metro-save` envelope. | [metro-game](../../metro-game/SKILL.md) |
-| `bake-street-tree.mjs`, `bake-street-tree-lod.mjs` | Bakes street ash tree geometry and derived Low LOD under `game/src/assets/trees/`. | [metro-game](../../metro-game/SKILL.md) |
+| `bake-street-tree.mjs`, `bake-street-tree-lod.mjs`, `bake-tree-variants.mjs` | Bakes the 9 street tree & shrub variants, leaf atlases, and derived Low/Far LODs under `game/src/assets/trees/`. | [metro-game](../../metro-game/SKILL.md) |
 | `prepare-game-audio.mjs`, `collect-game-music.py` | Bakes interaction WAVs (`game/public/audio/`) and collects full background music MP3s + manifests (`game/public/audio/music/`). | [metro-model](../../metro-model/SKILL.md) / [metro-game](../../metro-game/SKILL.md) |
 | `prep-posters.py`, `prep-sign-icons.py`, `sign-icons-sheet.py` | Prepares deterministic WebP poster catalogues and sign-board pictograms + contact sheet. | [metro-game-render](../../metro-game-render/SKILL.md) |
 | `trace-{chengdu,chongqing,nanjing,wuhan}-branding.py` | Traces city transit emblem references into vector contours for city-style branding. | [metro-game-render](../../metro-game-render/SKILL.md) |

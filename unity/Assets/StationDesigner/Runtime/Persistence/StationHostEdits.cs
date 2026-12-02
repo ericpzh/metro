@@ -599,6 +599,26 @@ namespace Metro.Persistence {
             return patch;
         }
 
+        public static StationCellPatch PlanRailTrackBed(StationIndex index, string trackId, string trackBed, out string code) {
+            code = null;
+            if (trackBed != "concrete" && trackBed != "ballast") {
+                code = "bad-payload";
+                return null;
+            }
+            if (!index.TryGetModule(trackId, out var track) || track.Type != "track") {
+                code = "not-found";
+                return null;
+            }
+            var patch = new StationCellPatch();
+            var current = StationRailRules.EffectiveTrackBed(track.Config.Text("trackBed"));
+            if (current == trackBed) return patch;
+            var draft = StationModulePlacement.DraftOf(track);
+            if (trackBed == "concrete") draft.Config.Remove("trackBed");
+            else draft.Set("trackBed", "ballast");
+            patch.ReplaceModule(draft);
+            return patch;
+        }
+
         public static string TryPlanRegenRail(StationReadResult committed, string trackId, out string code) {
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-session"; return null; }

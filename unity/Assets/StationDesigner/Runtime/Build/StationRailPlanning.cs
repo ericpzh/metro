@@ -74,6 +74,10 @@ namespace Metro.Build {
             depth = Math.Max(BedDepth, (int)Math.Ceiling(stock.Width * TrainScale));
         }
 
+        /// <summary>Effective track bed style (`"concrete"` = 无砟 default, `"ballast"` = 有砟 gravel).</summary>
+        public static string EffectiveTrackBed(string trackBed) =>
+            string.Equals(trackBed, "ballast", StringComparison.Ordinal) ? "ballast" : "concrete";
+
         /// <summary>Effective overhead-wire style for a catenary track; bridges default to open gantries.</summary>
         public static string EffectiveCatenaryStyle(bool tunnel, bool bridge, string catenaryStyle) {
             if (tunnel) return "canopy";
@@ -280,12 +284,12 @@ namespace Metro.Build {
         /// </summary>
         public static StationRailPlan PlanBridge(StationIndex index, string sourceId, int length,
             int atX, int atY, bool hasAt, string railing) =>
-            PlanBridge(index, sourceId, length, atX, atY, hasAt, railing, null, false);
+            PlanBridge(index, sourceId, length, atX, atY, hasAt, railing, null, false, null);
 
         public static StationRailPlan PlanBridge(StationIndex index, string sourceId, int length,
-            int atX, int atY, bool hasAt, string railing, string catenaryStyle, bool stopper) {
+            int atX, int atY, bool hasAt, string railing, string catenaryStyle, bool stopper, string trackBed = null) {
             return PlanExtension(index, sourceId, length, atX, atY, hasAt,
-                string.IsNullOrEmpty(railing) ? "railing" : railing, catenaryStyle, stopper);
+                string.IsNullOrEmpty(railing) ? "railing" : railing, catenaryStyle, stopper, trackBed);
         }
 
         /// <summary>The requested saved line, or the first saved line as a fallback.</summary>
@@ -304,7 +308,7 @@ namespace Metro.Build {
         /// solid in the headroom is `wall`, a bed cell without floor is `floor`.
         /// </summary>
         public static StationRailPlan Plan(StationIndex index, string lineId, string direction, int rotation,
-            int x, int y, int z, string catenaryStyle = "") {
+            int x, int y, int z, string catenaryStyle = "", string trackBed = "") {
             var plan = new StationRailPlan {
                 LineId = lineId ?? "",
                 Direction = string.IsNullOrEmpty(direction) ? "up" : direction,
@@ -340,6 +344,7 @@ namespace Metro.Build {
             track.Set("line", plan.LineId);
             track.Set("power", string.IsNullOrEmpty(line.Power) ? "third-rail" : line.Power);
             track.Set("dir", plan.Direction);
+            if (string.Equals(trackBed, "ballast", StringComparison.Ordinal)) track.Set("trackBed", "ballast");
             if (!string.IsNullOrEmpty(catenaryStyle)) track.Set("catenaryStyle", catenaryStyle);
             plan.PreviewTrack = track;
             plan.PreviewDerivedEdges.AddRange(DerivePlatformEdges(index, plan, track));
@@ -755,7 +760,8 @@ namespace Metro.Build {
         /// `makeTunnel`: a run continuing `src` off one end, keeping its axis, rotation and bed
         /// depth so it lines up cell for cell. `length` is in whole metres.
         /// </summary>
-        public static StationEditDraft MakeTunnel(StationModuleRecord src, int end, int length, string id) {
+        public static StationEditDraft MakeTunnel(StationModuleRecord src, int end, int length, string id,
+            string trackBed = null) {
             int w = Math.Max(1, length);
             StationRailRules.RotateLocal(src.Rotation, end > 0 ? Math.Max(1, src.Width) : -w, 0, out var dx, out var dy);
             var draft = new StationEditDraft {
@@ -773,6 +779,8 @@ namespace Metro.Build {
             draft.Set("dir", StationTrainPose.DestinationDirection(dir));
             var power = src.Config.Text("power");
             draft.Set("power", string.IsNullOrEmpty(power) ? "third-rail" : power);
+            var resolvedBed = string.IsNullOrEmpty(trackBed) ? src.Config.Text("trackBed") : trackBed;
+            if (string.Equals(resolvedBed, "ballast", StringComparison.Ordinal)) draft.Set("trackBed", "ballast");
             draft.Set(true, "tunnel");
             return draft;
         }
@@ -783,11 +791,12 @@ namespace Metro.Build {
         /// over void, so only another rail's bed in the way refuses it. The shell
         /// (`boreTunnel`) is not ported yet; the run itself is the authored `track` record.
         /// </summary>
-        public static StationRailPlan PlanTunnel(StationIndex index, string sourceId, int length, int atX, int atY, bool hasAt) =>
-            PlanExtension(index, sourceId, length, atX, atY, hasAt, null, null, false);
+        public static StationRailPlan PlanTunnel(StationIndex index, string sourceId, int length, int atX, int atY,
+            bool hasAt, string trackBed = null) =>
+            PlanExtension(index, sourceId, length, atX, atY, hasAt, null, null, false, trackBed);
 
         static StationRailPlan PlanExtension(StationIndex index, string sourceId, int length, int atX, int atY,
-            bool hasAt, string railing, string catenaryStyle, bool stopper) {
+            bool hasAt, string railing, string catenaryStyle, bool stopper, string trackBed) {
             bool bridge = railing != null;
             var plan = new StationRailPlan { Direction = "up", Tunnel = !bridge };
             if (index == null) { plan.Reason = "no-document"; return plan; }
@@ -797,7 +806,7 @@ namespace Metro.Build {
                 return plan;
             }
             int end = FreeTunnelEnd(index, source, atX, atY, hasAt);
-            var draft = MakeTunnel(source, end, length, "");
+            var draft = MakeTunnel(source, end, length, "", trackBed);
             if (bridge) {
                 draft.Config.Remove("tunnel");
                 draft.Set(true, "bridge");

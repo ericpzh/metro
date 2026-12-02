@@ -859,7 +859,7 @@ namespace Metro.Build {
                     box = new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + OutdoorSurfaceHeight);
                     return true;
                 case "tree":
-                    box = new StationBox(m.X + 0.3, m.Y + 0.3, z0, m.X + 0.7, m.Y + 0.7, z0 + 4.5);
+                    box = new StationBox(m.X + 0.3, m.Y + 0.3, z0, m.X + 0.7, m.Y + 0.7, z0 + TreeHeight(m.Config.Text("variant")));
                     return true;
                 case "bench":
                     box = StationBox.FromCells(Run(m), z0, z0 + 1);
@@ -1333,6 +1333,21 @@ namespace Metro.Build {
 
         /// <summary>`GLASS_FRAME.depth`  every curtain member's stand-off from the wall.</summary>
         const double GlassFrameDepth = .1;
+
+        /// <summary>Port of <c>treeSpec(variant).height</c>.</summary>
+        public static double TreeHeight(string variant) {
+            switch (variant ?? "") {
+                case "ash-tall": return 6.0;
+                case "oak": return 5.2;
+                case "camphor": return 4.2;
+                case "aspen": return 5.4;
+                case "pine": return 5.5;
+                case "blossom": return 4.3;
+                case "maple": return 4.8;
+                case "bush": return 1.8;
+                default: return 4.5;
+            }
+        }
 
         /// <summary>Port of <c>doorSpec(...).h</c>: every door variant is 1.99 m tall.</summary>
         public static double DoorHeight(StationModuleRecord m) => 1.99;
