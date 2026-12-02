@@ -41,7 +41,7 @@ import { trackCells, trackOriginForCentre, edgeCells } from '../../sim/track.ts'
 import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
 import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, stairTurnCells } from '../../sim/stairs.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
-import { makeSignBoards, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
+import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
 import type { BenchVariant, BillboardVariant, CalligraphyAxis, CalligraphyStyle, DoorVariant, ExitBays, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
 import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
@@ -425,26 +425,24 @@ function createModuleRaw(
       // it again here moves marks the preview has already placed, so what hangs
       // would drift from what was arranged.
       const mount: SignMount = type === 'sign-wall' ? 'wall' : DEFAULT_SIGN_MOUNT
-      const source = sign ? { front: sign.front, back: signMountSpec(mount).doubleSided ? sign.back : [] } : null
+      const doubleSided = signMountSpec(mount).doubleSided
+      const source = sign ? { front: sign.front, back: doubleSided ? sign.back : [] } : null
       const boards = source
         ? {
             front: normalizeSignLayout(source.front, linesOf(lines)),
             back: source.back.length > 0 ? normalizeSignLayout(source.back, linesOf(lines)) : [],
           }
         : makeSignBoards(undefined, linesOf(lines))
-      return {
-        id,
-        type: 'sign',
-        x,
-        y,
-        z,
-        rot,
-        cfg: {
-          mount,
-          front: boards.front.map((c) => ({ ...c })),
-          back: signMountSpec(mount).doubleSided ? boards.back.map((c) => ({ ...c })) : [],
-        },
+      const frontBg = normalizeSignBg(sign?.frontBg)
+      const backBg = doubleSided ? normalizeSignBg(sign?.backBg) : undefined
+      const cfg: Extract<Module, { type: 'sign' }>['cfg'] = {
+        mount,
+        front: boards.front.map((c) => ({ ...c })),
+        back: doubleSided ? boards.back.map((c) => ({ ...c })) : [],
       }
+      if (frontBg !== undefined) cfg.frontBg = frontBg
+      if (backBg !== undefined) cfg.backBg = backBg
+      return { id, type: 'sign', x, y, z, rot, cfg }
     }
     case 'exit':
     case 'exit-covered-1':
@@ -716,6 +714,8 @@ export function ensureSignLayouts(modules: readonly Module[], lines: SignLineSou
       mod.cfg.components === undefined &&
       mod.cfg.front !== undefined &&
       mod.cfg.back !== undefined &&
+      mod.cfg.frontBg === boards.frontBg &&
+      mod.cfg.backBg === boards.backBg &&
       mod.cfg.front.length === boards.front.length &&
       mod.cfg.back.length === boards.back.length &&
       mod.cfg.front.every((c, i) => c === boards.front[i]) &&
@@ -728,6 +728,8 @@ export function ensureSignLayouts(modules: readonly Module[], lines: SignLineSou
     // exactly as written — including absent, which is the hanging board a sign saved
     // before the wall variant existed is, and a sign this repair never has to touch.
     const cfg: Extract<Module, { type: 'sign' }>['cfg'] = { front: boards.front, back: boards.back };
+    if (boards.frontBg !== undefined) cfg.frontBg = boards.frontBg;
+    if (boards.backBg !== undefined) cfg.backBg = boards.backBg;
     if (mod.cfg.mount !== undefined) cfg.mount = mod.cfg.mount;
     if (mod.cfg.boothId !== undefined) cfg.boothId = mod.cfg.boothId;
     if (mod.cfg.boothOffset !== undefined) cfg.boothOffset = { ...mod.cfg.boothOffset };

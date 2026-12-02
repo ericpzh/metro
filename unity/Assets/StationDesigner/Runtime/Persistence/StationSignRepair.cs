@@ -87,6 +87,11 @@ namespace Metro.Persistence {
             return (front, back);
         }
 
+        static string NormalizeBg(JToken raw) {
+            if (raw == null || raw.Type != JTokenType.String) return null;
+            return StationSignEdits.NormalizeBg((string)raw) is string bg && bg.Length > 0 ? bg : null;
+        }
+
         public static string NormalizeJson(string json) {
             var mod=JObject.Parse(json); var cfg=mod["cfg"] as JObject ?? throw new NotSupportedException("Sign config missing");
             JArray front, back;
@@ -105,6 +110,8 @@ namespace Metro.Persistence {
             }
             var next=new JObject {["front"]=front,["back"]=back};
             foreach(string name in new[]{"mount","boothId","boothOffset"}) if(cfg.Property(name)!=null) next[name]=cfg[name].DeepClone();
+            string frontBg=NormalizeBg(cfg["frontBg"]); if(frontBg!=null) next["frontBg"]=frontBg;
+            string backBg=NormalizeBg(cfg["backBg"]); if(backBg!=null) next["backBg"]=backBg;
             mod["cfg"]=next; return mod.ToString(Formatting.None);
         }
     }

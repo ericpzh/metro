@@ -435,14 +435,14 @@ namespace Metro.App {
 
         string BuildShowKey(StationPlacementPlan plan) {
             var sb = new System.Text.StringBuilder(160);
-            sb.Append("single|").Append(carriedId ?? "").Append('|');
+            sb.Append("single|").Append(carriedId ?? "").Append('|').Append(index?.Document?.City ?? "").Append('|');
             AppendPlanKey(sb, plan);
             return sb.ToString();
         }
 
         string BuildModulesKey(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused) {
             var sb = new System.Text.StringBuilder(256);
-            sb.Append("modules|").Append(carriedId ?? "").Append("|A:");
+            sb.Append("modules|").Append(carriedId ?? "").Append('|').Append(index?.Document?.City ?? "").Append("|A:");
             if (accepted != null) {
                 for (int i = 0; i < accepted.Count; i++) {
                     AppendPlanKey(sb, accepted[i]);
@@ -2124,7 +2124,7 @@ namespace Metro.App {
                 hangCeilingLocal = (float)ceilingMounts.Resolve(record.Facts, fallback).Local;
             }
             var lines = StationSignViews.Lines(index.Document);
-            var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal);
+            var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal, index.Document?.City);
             bool ok = colour.r < 0.5f;
             var body = Tinted(ok, colour);
             var faceTemplate = SignFaceTemplate(ok);

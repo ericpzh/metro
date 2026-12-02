@@ -120,10 +120,10 @@ function buildSignMeshes(boards = { front: [], back: [] }, type = 'sign', rot = 
     tvPlate: () => mats.screen.map,
     // The scene's own face builder, reproduced: a material over the plate's texture,
     // which is what the model mounts.
-    signFace: (id, layout, face, panel) => {
+    signFace: (id, layout, face, panel, bg) => {
       const before = canvases.length
-      const material = createModelMaterialsPlate(layout, face, panel)
-      plates.push({ id, face, canvas: canvases[before] })
+      const material = createModelMaterialsPlate(layout, face, panel, data.cityStyle, bg)
+      plates.push({ id, face, bg, canvas: canvases[before] })
       return material
     },
   }
@@ -132,20 +132,21 @@ function buildSignMeshes(boards = { front: [], back: [] }, type = 'sign', rot = 
   group.traverse((o) => {
     if (o.isMesh) meshes.push(o)
   })
-  return { mod, group, meshes, plates }
+  return { mod, group, meshes, plates, mats }
 }
 
 // The plate has to be minted the way the scene mints it, so the canvas the model gets
 // is the one the test can read back. The scene wraps it with `litPanelMaterial`, which
 // is the very thing under test, so the model test calls the same function.
 const { drawSignPanel } = await import('../src/render/signFace.ts')
-const { PANEL_MIN_H, SIGN_WALL_PANEL_Z, signPlate } = await import('../src/sim/sign.ts')
-function createModelMaterialsPlate(layout, face, panel) {
+const { CITY_STYLE_IDS } = await import('../src/sim/cityStyles.ts')
+const { PANEL_MIN_H, SIGN_WALL_PANEL_Z, signPlate, signStyleFor } = await import('../src/sim/sign.ts')
+function createModelMaterialsPlate(layout, face, panel, cityStyle, bg) {
   const plate = signPlate(panel)
   const c = makeCanvas()
   c.width = plate.width
   c.height = plate.height
-  drawSignPanel(c.getContext('2d'), layout, { lines: [LINE], panel }, face)
+  drawSignPanel(c.getContext('2d'), layout, { lines: [LINE], panel, cityStyle, bg }, face)
   return litPanelMaterial(new THREE.CanvasTexture(c))
 }
 
@@ -373,4 +374,37 @@ test('explicit front and back boards print despite stale per-component side flag
     const { plates } = buildSignMeshes({ front: [mark], back: [{ ...mark, id: 'back' }] })
     assert.equal(plates.length, 2, 'board ownership determines which faces exist')
   }
+})
+
+test('3D sign models forward per-face background colours and apply Chongqing dark-rod hardware', () => {
+  const cqStation = { ...STATION, cityStyle: 'chongqing' }
+  const hung = buildSignMeshes({ front: FRONT, back: BACK, frontBg: '#f5cf1b', backBg: '#f67599' }, 'sign-ceiling', 0, cqStation)
+  assert.equal(hung.plates.length, 2)
+  assert.equal(hung.plates[0].bg, '#f5cf1b', 'front face receives frontBg')
+  assert.equal(hung.plates[1].bg, '#f67599', 'back face receives backBg')
+  assert.ok(hung.plates[0].canvas.ops.fills.includes('#f5cf1b'), 'front plate paints yellow ground')
+  assert.ok(hung.plates[1].canvas.ops.fills.includes('#f67599'), 'back plate paints pink ground')
+
+  // Hanging sign rod finish matches every city's real-world hardware: bright steel for
+  // Guangzhou / Beijing / Nanjing, matte darkSteel for the other 9 cities.
+  const steelCities = new Set(['guangzhou', 'beijing', 'nanjing'])
+  for (const city of CITY_STYLE_IDS) {
+    const station = { ...STATION, cityStyle: city }
+    const built = buildSignMeshes({ front: FRONT, back: BACK }, 'sign-ceiling', 0, station)
+    const steelCount = built.meshes.filter((m) => m.material === built.mats.steel).length
+    const expectedSteel = steelCities.has(city) ? 2 : 0
+    assert.equal(signStyleFor(city).rodFinish, steelCities.has(city) ? 'steel' : 'darkSteel', `${city}: rodFinish matches registry`)
+    assert.equal(
+      steelCount,
+      expectedSteel,
+      `${city}: hanging sign rods should have ${expectedSteel} steel meshes (got ${steelCount})`,
+    )
+  }
+
+  // Wall signs carry frontBg and drop backBg.
+  const wall = buildSignMeshes({ front: FRONT, back: BACK, frontBg: '#f5cf1b', backBg: '#f67599' }, 'sign-wall', 0, cqStation)
+  assert.equal(wall.mod.cfg.frontBg, '#f5cf1b')
+  assert.equal(wall.mod.cfg.backBg, undefined, 'wall sign drops backBg')
+  assert.equal(wall.plates.length, 1)
+  assert.equal(wall.plates[0].bg, '#f5cf1b')
 })

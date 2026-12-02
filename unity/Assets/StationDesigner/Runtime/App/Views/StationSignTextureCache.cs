@@ -32,6 +32,8 @@ namespace Metro.App {
         public StationSignLine[] Lines = Array.Empty<StationSignLine>();
         public string DefaultLineId = "";
         public string Locale = "zh-CN";
+        public string CityStyle = "";
+        public string Background = "";
 
         string key;
 
@@ -82,6 +84,12 @@ namespace Metro.App {
                 text.Append("sign-face/1\nface=").Append(StationSignVocabulary.Face(Face));
                 text.Append("\npanel=").Append(Number(PanelWidth)).Append('x').Append(Number(PanelHeight));
                 text.Append("\nlocale=").Append(Locale ?? "");
+                var city = (CityStyle ?? "").Trim().ToLowerInvariant();
+                if (city.Length > 0 && !string.Equals(city, "guangzhou", StringComparison.Ordinal)) {
+                    text.Append("\ncity=").Append(city);
+                }
+                var bg = Metro.Build.StationSignEdits.NormalizeBg(Background) ?? "";
+                if (bg.Length > 0) text.Append("\nbg=").Append(bg);
                 text.Append("\ndefaultLine=").Append(DefaultLineId ?? "");
                 text.Append("\nlines=");
                 var lines = Lines ?? Array.Empty<StationSignLine>();
@@ -308,7 +316,7 @@ namespace Metro.App {
                     ["colour"] = line.Colour ?? "",
                 });
             }
-            return new JObject {
+            var faceJson = new JObject {
                 ["key"] = face.ContentKey,
                 ["moduleId"] = face.ModuleId ?? "",
                 ["face"] = StationSignVocabulary.Face(face.Face),
@@ -317,6 +325,10 @@ namespace Metro.App {
                 ["lines"] = lines,
                 ["defaultLineId"] = face.DefaultLineId ?? "",
             };
+            if (!string.IsNullOrEmpty(face.CityStyle)) faceJson["cityStyle"] = face.CityStyle;
+            var bg = Metro.Build.StationSignEdits.NormalizeBg(face.Background) ?? "";
+            if (bg.Length > 0) faceJson["bg"] = bg;
+            return faceJson;
         }
 
         static string KindName(StationSignComponentKind kind) {
@@ -1172,6 +1184,8 @@ namespace Metro.App {
                         return false;
                     }
                     if (!TryReadContent(property.Value, out var content, out message)) return false;
+                    var bgProp = payload.Property(face == Metro.Build.StationSignEditFace.Front ? "frontBg" : "backBg");
+                    if (bgProp != null && !TryReadBg(bgProp.Value, content, out message)) return false;
                     result.Writes.Add(new Metro.Build.StationSignEditFaceWrite { SignId = signId, Face = face, Content = content });
                 }
                 if (result.Writes.Count == 0) { message = "payload.faces needs at least one face."; return false; }
@@ -1181,6 +1195,8 @@ namespace Metro.App {
                     return false;
                 }
                 if (!TryReadContent(payload["content"], out var content, out message)) return false;
+                var bgProp = payload.Property("bg") ?? payload.Property(face == Metro.Build.StationSignEditFace.Front ? "frontBg" : "backBg");
+                if (bgProp != null && !TryReadBg(bgProp.Value, content, out message)) return false;
                 result.Writes.Add(new Metro.Build.StationSignEditFaceWrite { SignId = signId, Face = face, Content = content });
             }
             request = result;
@@ -1273,6 +1289,21 @@ namespace Metro.App {
                 components.Add(component);
             }
             content = new Metro.Build.StationSignEditFaceContent { Components = components };
+            return true;
+        }
+
+        static bool TryReadBg(JToken token, Metro.Build.StationSignEditFaceContent content, out string message) {
+            message = null;
+            content.HasBg = true;
+            if (token == null || token.Type == JTokenType.Null) {
+                content.Bg = "";
+                return true;
+            }
+            if (token.Type != JTokenType.String) {
+                message = "Sign background colour must be a hex colour string or null.";
+                return false;
+            }
+            content.Bg = (string)token ?? "";
             return true;
         }
 

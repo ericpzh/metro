@@ -265,6 +265,10 @@ namespace Metro.Build {
         public string SignFrontJson = "";
         /// <summary>Optional composed back board JSON array for a fresh 指示牌 (`currentBoards.back`).</summary>
         public string SignBackJson = "";
+        /// <summary>Optional custom front face ground colour (`#rrggbb`, `currentBoards.frontBg`).</summary>
+        public string SignFrontBg = "";
+        /// <summary>Optional custom back face ground colour (`#rrggbb`, `currentBoards.backBg`).</summary>
+        public string SignBackBg = "";
         /// <summary>Fare gate door mode (`lane` | `fence`, `gateDoor`).</summary>
         public string GateDoor = "";
         /// <summary>Lift cabin wall style (`steel` | `glass`, `liftStyle`).</summary>
@@ -979,6 +983,12 @@ namespace Metro.Build {
                     candidate.SetJson("back", string.Equals(mount, "wall", StringComparison.Ordinal) || !hasBack
                         ? "[]"
                         : request.SignBackJson);
+                    var frontBg = StationSignEdits.NormalizeBg(request.SignFrontBg);
+                    if (!string.IsNullOrEmpty(frontBg)) candidate.Set("frontBg", frontBg);
+                    if (!string.Equals(mount, "wall", StringComparison.Ordinal)) {
+                        var backBg = StationSignEdits.NormalizeBg(request.SignBackBg);
+                        if (!string.IsNullOrEmpty(backBg)) candidate.Set("backBg", backBg);
+                    }
                     break;
                 }
                 case "hanger":

@@ -106,6 +106,7 @@ export const messages = {
 
   "printed_metro": { "zh": "Metro", "en": "Metro" },
   "printed_line_suffix": { "zh": "号线", "en": "号线" },
+  "printed_line_word": { "zh": "Line", "en": "Line" },
   "city_style": { "zh": "城市风格", "en": "City style" },
   "city_guangzhou": { "zh": "广州", "en": "Guangzhou" },
   "city_shenzhen": { "zh": "深圳", "en": "Shenzhen" },
@@ -267,9 +268,22 @@ export const messages = {
   "train_door_alarm": { "zh": "紧急情况使用", "en": "Emergency use" },
   "printed_do_not_touch": { "zh": "CAUTION! Do not touch", "en": "CAUTION! Do not touch" },
   "printed_exit": { "zh": "EXIT", "en": "EXIT" },
+  "printed_exit_full_zh": { "zh": "出口", "en": "出口" },
   "printed_first_train": { "zh": "The First Train", "en": "The First Train" },
   "printed_psd_terminal_zh": { "zh": "终点站", "en": "终点站" },
   "printed_psd_terminal": { "zh": "Terminal", "en": "Terminal" },
+  "printed_psd_to_zh": { "zh": "开往", "en": "开往" },
+  "printed_psd_to_en": { "zh": "To", "en": "To" },
+  "printed_psd_next_zh": { "zh": "下一站", "en": "下一站" },
+  "printed_psd_next_en": { "zh": "Next Station", "en": "Next Station" },
+  "printed_psd_prev_zh": { "zh": "上一站", "en": "上一站" },
+  "printed_psd_prev_en": { "zh": "Previous", "en": "Previous" },
+  "printed_psd_this_zh": { "zh": "本站", "en": "本站" },
+  "printed_psd_direction_zh": { "zh": "往", "en": "往" },
+  "printed_psd_direction_suffix_zh": { "zh": "方向", "en": "方向" },
+  "printed_psd_car_suffix_zh": { "zh": "车", "en": "车" },
+  "printed_psd_badge": { "zh": "PSD", "en": "PSD" },
+  "printed_crt_badge": { "zh": "CRT", "en": "CRT" },
   "printed_next_train": { "zh": "The Next Train", "en": "The Next Train" },
   "printed_third_train": { "zh": "The Third Train", "en": "The Third Train" },
   "printed_metro_station": { "zh": "Metro Station", "en": "Metro Station" },
@@ -2236,6 +2250,54 @@ export const messages = {
     "zh": "线路牌",
     "en": "Line badge"
   },
+  "sign_bg_colour": {
+    "zh": "底色",
+    "en": "Background"
+  },
+  "sign_bg_pick_face": {
+    "zh": "{0}底色",
+    "en": "{0} background"
+  },
+  "sign_bg_city_default": {
+    "zh": "城市默认",
+    "en": "City default"
+  },
+  "sign_bg_black": {
+    "zh": "黑",
+    "en": "Black"
+  },
+  "sign_bg_white": {
+    "zh": "白",
+    "en": "White"
+  },
+  "sign_bg_yellow": {
+    "zh": "出口黄",
+    "en": "Exit yellow"
+  },
+  "sign_bg_slate": {
+    "zh": "深灰",
+    "en": "Dark slate"
+  },
+  "sign_bg_navy": {
+    "zh": "深蓝",
+    "en": "Navy"
+  },
+  "sign_bg_blue": {
+    "zh": "地铁蓝",
+    "en": "Transit blue"
+  },
+  "sign_bg_green": {
+    "zh": "出口绿",
+    "en": "Exit green"
+  },
+  "sign_bg_station_lines": {
+    "zh": "线路色",
+    "en": "Line colours"
+  },
+  "sign_bg_custom": {
+    "zh": "自定义颜色",
+    "en": "Custom colour"
+  },
   "passengers_inside": {
     "zh": "站内人数",
     "en": "Passengers inside"
@@ -2859,6 +2921,78 @@ export const messages = {
   "travel_courteously_watch_your_step": {
     "zh": "文明乘车  请注意脚下安全",
     "en": "Travel courteously; watch your step"
+  },
+  "tv_welcome_chongqing": {
+    "zh": "重庆轨道交通欢迎您！",
+    "en": "Welcome to Chongqing Rail Transit!"
+  },
+  "tv_welcome_shenzhen": {
+    "zh": "欢迎乘坐深圳地铁！",
+    "en": "Welcome to Shenzhen Metro!"
+  },
+  "tv_welcome_shanghai": {
+    "zh": "欢迎乘坐上海地铁！",
+    "en": "Welcome to Shanghai Metro!"
+  },
+  "tv_welcome_beijing": {
+    "zh": "欢迎乘坐北京地铁！",
+    "en": "Welcome to Beijing Subway!"
+  },
+  "tv_welcome_chengdu": {
+    "zh": "成都地铁欢迎您！",
+    "en": "Welcome to Chengdu Metro!"
+  },
+  "tv_welcome_wuhan": {
+    "zh": "武汉地铁欢迎您！",
+    "en": "Welcome to Wuhan Metro!"
+  },
+  "tv_welcome_nanjing": {
+    "zh": "欢迎乘坐南京地铁！",
+    "en": "Welcome to Nanjing Metro!"
+  },
+  "tv_welcome_tianjin": {
+    "zh": "天津地铁欢迎您！",
+    "en": "Welcome to Tianjin Metro!"
+  },
+  "tv_welcome_hangzhou": {
+    "zh": "杭州地铁欢迎您！",
+    "en": "Welcome to Hangzhou Metro!"
+  },
+  "tv_welcome_xian": {
+    "zh": "西安地铁欢迎您！",
+    "en": "Welcome to Xi'an Metro!"
+  },
+  "tv_welcome_zhengzhou": {
+    "zh": "郑州地铁欢迎您！",
+    "en": "Welcome to Zhengzhou Metro!"
+  },
+  "tv_this_station": {
+    "zh": "本站",
+    "en": "Station"
+  },
+  "tv_first_short": {
+    "zh": "本次列车",
+    "en": "First train"
+  },
+  "tv_next_short": {
+    "zh": "下次列车",
+    "en": "Next train"
+  },
+  "tv_third_short": {
+    "zh": "第三列车",
+    "en": "Third train"
+  },
+  "tv_terminus_label": {
+    "zh": "终点站",
+    "en": "Terminus"
+  },
+  "tv_toward": {
+    "zh": "开往",
+    "en": "To"
+  },
+  "tv_arrive_after": {
+    "zh": "到站时间",
+    "en": "Arrive after"
   },
   "stainless_steel_1_m": {
     "zh": "不锈钢 1 m",

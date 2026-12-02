@@ -1,8 +1,8 @@
 import type { Module, StationData } from '../sim/types.ts'
 import type { PopulationEdit } from '../sim/populationEdit.ts'
-import type { SignLayout } from '../sim/sign.ts'
+import { signStyleFor, type SignLayout } from '../sim/sign.ts'
 import { floorMarkLine } from '../sim/floorDecor.ts'
-import { cityStyleFor } from '../sim/cityStyles.ts'
+import { cityStyleFor, psdStyleFor, tvStyleFor } from '../sim/cityStyles.ts'
 
 // Authored metadata-independent geometry plus plates managed by PlateSystem.
 // A future piece must declare its inputs before its model can be retained.
@@ -35,7 +35,8 @@ export function presentationKeepIds(before: StationData, after: StationData, edi
     let replace = false
     if (m.type === 'platform-edge') {
       const line=before.lines.find(l=>l.id===m.cfg.line)??before.lines[0]
-      replace = (m.cfg.psd??line?.psd)!=='none' && (station || psdLines.has(line?.id ?? ''))
+      replace = (m.cfg.psd??line?.psd)!=='none' && (station || psdLines.has(line?.id ?? '')
+        || psdStyleFor(before.cityStyle) !== psdStyleFor(after.cityStyle))
     }
     else if (m.type === 'psd-end') replace = m.cfg.variant !== 'cover' && (m.cfg.psd??before.lines[0]?.psd??'full')==='full' &&
       !!edit.labels?.some(l=>l.id===first && l.colour!==undefined)
@@ -43,6 +44,8 @@ export function presentationKeepIds(before: StationData, after: StationData, edi
     else if (m.type === 'exit') replace = station || exitNames.has(m.id) || (m.cfg.style!=='virtual' &&
       cityStyleFor(after.cityStyle).entrance !== 'guangzhou' && shields.size > 0)
     else if (m.type === 'linemap') replace = before.cityStyle !== after.cityStyle
+    else if (m.type === 'sign') replace = signStyleFor(before.cityStyle).id !== signStyleFor(after.cityStyle).id
+    else if (m.type === 'tv') replace = tvStyleFor(before.cityStyle) !== tvStyleFor(after.cityStyle)
     else if (m.type === 'guidepost') replace = station || exitNames.has(m.cfg.exitId ?? '')
     else if (m.type === 'busstop') replace = before.name !== after.name
     else replace = !RETAINED.has(m.type)

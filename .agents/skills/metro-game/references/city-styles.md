@@ -41,9 +41,19 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
     (`render/exitHeaderResolution.ts`: `4×` native resolution capped at `4096 px`
     width for `chengdu`, `chongqing`, `wuhan`, `nanjing`, and
     `REFERENCE_CITY_STYLES`, and `1×` for others; `exitPlateLayout` scales width
-    and height uniformly to each plate's physical aspect).
-  - `ModuleSystem.repaintPresentation` rebuilds roots whenever any of those three
-    tags disagrees with the active city, while retaining all unaffected equipment.
+    and height uniformly to each plate's physical aspect); full/half PSD roots tag
+    `userData.psdCityStyle` (`psdStyleFor(cityStyle)`).
+  - `ModuleSystem.repaintPresentation` skips in-place `repaintArtwork` and rebuilds
+    the module root whenever any of those tags disagrees with the active city, while
+    retaining all unaffected equipment. This is mandatory for any module that
+    registers `bindArtworkTexture` **and** changes 3D child geometry across cities
+    (e.g. Chongqing's PSD door-number badges or covered entrance shells); otherwise
+    `repaintArtwork` would re-add the stale 3D root to `retained`.
+  - `presentationEdit.ts` (`presentationKeepIds`) replaces `sign` when
+    `signStyleFor(before) !== signStyleFor(after)`, `tv` when
+    `tvStyleFor(before) !== tvStyleFor(after)`, and `platform-edge` when
+    `psdStyleFor(before) !== psdStyleFor(after)` (retaining models for city switches
+    that share a style, e.g. `guangzhou ↔ shenzhen`).
   - Virtual exits participate in presentation invalidation alongside decor guideposts.
 - **Train branding & retained consists:**
   - `render/cityBranding.ts` owns `drawMetroMark`, `drawCityTrainAtlas`,
@@ -131,7 +141,9 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
 - **Chongqing:** Side and rear glass seal tightly to the sloped roof underside, column
   rear faces, and stone bases in both High and Low (only the street entrance opens).
   Guidepost housing ends, top, and bottom face outward; Low retains a closed box and
-  open silver ring.
+  open silver ring. Hanging signs and TVs use matte `darkSteel` suspension rods;
+  full-height PSDs use neutral metallic bottom fascia trim (`#c5cbd3` / Unity
+  `OpeningColour.Steel`) and square line-colour door-number badges (`psd-door-number`).
 - **Wuhan:** Keep two horizontal white separators and three separate lower bars on the
   M mark. All three glass sides seal to roof and base in High/Low; guidepost cube and
   shaft retain all exterior faces in Low.
@@ -147,12 +159,180 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
   with `node tools/unity-assets/export-city-train-marks.mjs` whenever their logos or
   colours change.
 
+## City-Specific Wayfinding Signs, TVs (PIDS), and PSD Panels
+
+All **12 cities** (`CITY_STYLE_IDS`) ship distinct photo-verified **wayfinding signs
+(`指示牌`)**, **platform TVs (PIDS)**, and **PSD panels (`站台门`)** (unknown or omitted
+save values default to `guangzhou`). **Every feature must stay in sync across Web
+(Three.js + React) and Unity 6 URP.**
+
+### 1. Wayfinding Signs (`指示牌`) & Per-Face Background Colours
+
+- **Pure registry & contrast rules (`sim/signStyles.ts`, re-exported by `sim/sign.ts`):**
+  - `CITY_SIGN_STYLES` maps all 12 `CityStyle` IDs (`signStyleFor(city)`) to distinct
+    `defaultBg`, `lineStyle` (`'shield' | 'bar' | 'pillar' | 'outlined-pill' | 'square-num' | 'tall-rect' | 'circle-num'`),
+    `arrowStyle` (`'filled' | 'chunky-filled' | 'chevron' | 'stout-chevron' | 'slender-chevron'`),
+    `iconStyle` (`'plain' | 'framed' | 'outlined-square' | 'sharp-outlined' | 'light-tile'`),
+    `exitStyle` (`'green-plate' | 'green-outlined' | 'green-deep' | 'green-full' | 'doorway' | 'yellow-text' | 'yellow-doorway-tile' | 'yellow-doorway-outline'`),
+    `exitAccent`, `rodFinish` (`'steel'` for `guangzhou`/`beijing`/`nanjing`; `'darkSteel'`
+    for the other 9 cities), frame colours (`innerFrame` for Hangzhou's double white
+    border; silver bezel `#929ca6` for Xi'an), and city-tailored quick `presets`.
+  - Per-face custom backgrounds live on optional `SignBoards.frontBg` / `backBg` and
+    `SignModule.cfg.{frontBg,backBg}` (`undefined` = follow active city default; wall
+    mounts always drop `backBg`). **Never emit `undefined` keys** onto settled
+    `SignBoards` or `toolAdapter` JSON so existing `assert.deepEqual` and legacy save
+    tests remain exact.
+  - Contrast helpers (`resolveSignBg`, `normalizeSignBg`, `isLightSignBg`,
+    `signInkForBg`, `signFrameForBg`, `signColourDistance`): luminance threshold `0.42`
+    places white (`#f4f6f8`), exit yellow (`#f5cf1b`), and gold (`#f2a900`) on dark
+    charcoal ink (`#1e2328`), while saturated mid-tone line grounds (e.g. Chongqing
+    Line 6 pink `#f67599` or Line 4 orange `#dc8633`) take light ink (`#f4f7fa`).
+- **2D Canvas & 3D Web rendering (`render/signFace.ts`, `SignModel.ts`, `PlateSystem.ts`):**
+  - `drawSignPanel` reads `ctx.cityStyle` and `ctx.bg`. When a custom ground clashes
+    with a line badge, exit plate, or red `stop` ring (`signColourDistance < 0.24`),
+    draw a contrast plaque/outline/disc backing. For named non-numbered Chinese lines
+    (e.g. `江跳线`), only stack an English sub-label when `signLineEnglish` yields
+    Latin characters (`/[A-Za-z]/`). Unframed or outlined bitmap pictograms on custom
+    grounds tint via cached offscreen `tintedIconArt`.
+  - Keep existing `SIGN_SIZE`, `PANEL_MIN_H = 0.4`, and RCA 15 §2 promoted holder
+    dimensions/clearances untouched so city switches never invalidate layouts.
+  - `PlateSystem.signPlates` tracks `cityStyle`, `bg`, and `previewStamp`;
+    `moduleDependencies.ts` (`signBoardsOnlyChange`) ignores `frontBg`/`backBg` so
+    live background edits use the fast sign-only path; `moduleThumbnails.ts` keys
+    sign thumbnails by `cityStyle` + `bg`.
+- **Sign Editor UI (`app/windows/sign/*`, `styles.css`):**
+  - `SignEditor`, `BinStrip`, `tileArt`, `palette`, `TextFields`, and `dragGhost` all
+    forward `cityStyle` and per-face `bg` so editor previews match 3D plates pixel for
+    pixel (`node tools/check-sign-preview.mjs`).
+  - `SignBgPicker.tsx` uses a pure-DOM `popover="auto"` panel (never native
+    `<input type="color">` or `<select>`, which WebView2 offscreen capture cannot see)
+    with City Default reset, ground presets, station line chips, and HSV/hex controls
+    reusing `lineColourUtils.ts` + `beginPointerDrag`. Pair `.signBgPopover` CSS rules
+    alongside `.panel .lineColourPopover` across `blueprint`, `site`, and `studio`
+    themes, and guard `SignEditor`'s `Escape` handler while `.signBgPopover:popover-open`.
+- **Unity parity (`unity-web/` + C#):**
+  - Bridge: `signFaceProvider.ts` (`cityStyle`, `bg`), `signCommitAdapter.ts` (sends
+    explicit `null` to reset a face to city default), `toolAdapter.ts` (`currentBoards`).
+  - C#: `StationSignRepair.cs` (preserve validated `#rrggbb` `frontBg`/`backBg`),
+    `StationSignEdits.cs` (`HasBg`/`Bg`/`NormalizeBg`), `StationEditPlanning.cs` &
+    `StationModuleRuns.cs`, `StationPointerRouter.cs`, `StationPlacementPreview.cs`
+    (include `index?.Document?.City` in ghost keys), `StationSignTextureCache.cs`
+    (hash `CityStyle` + `Background` into `ContentKey` and emit in `FaceJson`), and
+    `StationSignView.cs` (note C# uses `document.City`, not `document.CityStyle`;
+    `DefaultBgHexForCity` tints unpainted placeholders to each city's resolved ground
+    and `UsesDarkRods` applies `DarkSteel` vs `Steel` rods across all 12 cities).
+
+### 2. Platform TVs / PIDS (`stationDisplay.ts`, `TvModel.ts`, Unity `StationTv*`)
+
+- **Style selector & 4-bucket aperture geometry (`sim/cityStyles.ts` `tvStyleFor`, `render/stationDisplay.ts`):**
+  - `tvPosterRectFor(cityStyle)` keeps the exact **`0.75 × 0.82`** content-window size
+    for all 12 cities across 4 `(x, y)` buckets so Unity's promoted `tv` / `tv-double`
+    GLBs switch layouts at runtime **without re-exporting GLBs**:
+    - `TV_POSTER_RECT` (`x: 0.25, y: 0`): `guangzhou`, `shenzhen`, `beijing`, `nanjing`, `tianjin`, `xian`
+    - `TV_POSTER_RECT_TOP_RIGHT` (`x: 0.25, y: 0.09`): `chengdu`, `wuhan`, `zhengzhou`
+    - `TV_POSTER_RECT_CHONGQING` (`x: 0, y: 0`): `chongqing`
+    - `TV_POSTER_RECT_TOP_LEFT` (`x: 0, y: 0.09`): `shanghai`, `hangzhou`
+- **Web renderer (`stationDisplay.ts`, `TvModel.ts`, `PlateSystem.ts`, `moduleThumbnails.ts`):**
+  - `drawStationDisplay(..., cityStyle)` renders the `960 × 540` city plate (never
+    fabricate first/last train times or fake carriage percentages — crowding bars on
+    `shenzhen`, `shanghai`, `tianjin`, `xian`, and `zhengzhou` draw schematic `1`–`6`
+    car silhouettes; localize all copy in `sim/i18n/messages.ts`).
+  - `TvModel.ts` positions `adWindow` from `tvPosterRectFor(ctx.data.cityStyle)` and
+    uses `steel` rods for `guangzhou`/`nanjing` and `darkSteel` for the other 10 cities.
+  - `PlateSystem` includes `normalizeCityStyle(data.cityStyle)` in `tvPlateStamp`,
+    `setSimClock`'s `baseInk`, and `pendingTvPlates`; `makeTvPlate` repaints retained
+    textures immediately when `!tvInk.has(id)` so paused city switches never keep stale
+    plates.
+- **Unity parity (`StationTvSchedule.cs`, `StationTvPlatePainter.cs`, `StationDisplayTvArtwork.cs`):**
+  - `StationDisplayWords` (`StationTvSchedule.cs`) holds localized copy and per-city
+    `WelcomeFor` / `BrandFor` tables for all 12 cities.
+  - `StationTvPlatePainter` appends `|{city}|{accentHex}` to `PlateData.Key` for every
+    non-Guangzhou city and owns **5 isolated pooled offscreen rigs** (`PainterRig`,
+    `ChongqingPainterRig`, `RightVideoCityRig`, `TopBarRightVideoRig`,
+    `TopBarLeftVideoRig`, all disposed in `DisposePool()`). **Critical isolation rule:**
+    every pooled rig MUST sit at its own distinct world origin (`RigOrigin(slot) =
+    PainterOrigin + slot * 4000f`) and keep its WorldSpace `CanvasObject` inactive
+    except during its own `RenderCanvas(...)` call; otherwise active canvases on Layer
+    31 overlap and bleed across city switches.
+  - `StationDisplayTvArtwork` tracks `LastCity` in `RepaintPlate`/`StampFace` and
+    repositions `face.Window.transform.localPosition` from `BaseWindowLocalPos` via
+    `StationTvPlatePainter.WindowShiftFor(city)` (`Vector2` along `FrameRight *
+    plateWidth` and `FrameUp * plateHeight`, tracked in `AppliedWindowShift`; only when
+    `!ReferenceEquals(face.Window, face.Plate)`), handling lone `tv` and both sides of
+    `tv-double` at every 90° rotation.
+
+### 3. Platform Screen Door (PSD) Panels (`PsdHeader.ts`, `PsdModel.ts`, Unity `OpeningModuleViews.cs`)
+
+- **Style selector & factual header data (`sim/cityStyles.ts` `psdStyleFor`, `PsdHeader.ts`):**
+  - `psdStyleFor` resolves all 12 cities (`CityPsdStyle = CityStyle`). `psdHeaderInfo`
+    exposes `lineName`, `lineNumber` (`signLineNumber`), and factual `stationCode`
+    (only when `stationName` appears in `line.stations`; never invent station names or
+    numbers).
+  - `drawPsdHeader(..., cityStyle)` draws `1024 × 256` `route` and `station` panels
+    (and paired `2048 × 256` half-height `sticker` panels):
+    - Leave the lower-centre of `station` panels (`x ∈ [420..604], y ∈ [170..256]`)
+      clear for the 3D oval amber indicator lamp (`psd-station-light`).
+    - When drawing circular badges (e.g. Chongqing's station roundel, Hangzhou's
+      companion ring/arrow roundel, or Nanjing's circle badge) on the `4:1` canvas
+      mapped to a `~3.3:1` physical doorway header, compensate horizontal radius
+      (`ellipse` with fallback to `arc` for Node stubs) so it projects as a true circle.
+- **Web 3D model & invalidation (`PsdModel.ts`, `ModuleSystem.ts`, `presentationEdit.ts`):**
+  - Pass `ctx.data.cityStyle` into both initial `drawPsdHeader` calls and
+    `bindArtworkTexture` callbacks; keep `psd-line-colour-band`'s part name and bounds
+    stable (`#c5cbd3` metallic for `chongqing`/`shanghai`, `#c4c7cb` for `chengdu`,
+    `#273a4b` gunmetal for `xian`, and live `lineHex` for the other 8 cities).
+  - Tag `g.userData.psdCityStyle = psdStyleFor(cityStyle)` and guard
+    `ModuleSystem.repaintPresentation` so live city switches rebuild 3D PSD extras
+    (`psd-door-number` badges: `shenzhen` blue `N车` pill, `shanghai` ringed white
+    medallion, `beijing` navy white-ringed circle, `chengdu` charcoal/yellow square,
+    `chongqing` line-colour square, `nanjing` white/black `PSD` plaque, `xian` dark
+    white-ringed circle; none on `guangzhou`, `wuhan`, `tianjin`, `hangzhou`,
+    `zhengzhou`) cleanly in both directions.
+- **Unity parity (`OpeningModuleViews.cs`, `PsdHeaderArtwork.cs`, `psdHeaderProvider.ts`):**
+  - `OpeningRequest` and `PsdHeaderPlan` carry `CityStyle`, `LineName`, and
+    `StationCode` (included in `PsdHeaderPlan.ContentKey` so city switches invalidate
+    cached header textures); `OpeningModuleViews.PsdBottomTrimSlot` maps
+    `chongqing`/`shanghai`/`chengdu` to `OpeningColour.Steel`, `xian` to
+    `OpeningColour.Black`, and the remaining 8 cities to `paint.LineColourSlot`.
+  - `PsdHeaderArtwork.PanelJson` emits `cityStyle`, `lineName`, and `stationCode`;
+    `psdHeaderProvider.ts` parses and forwards them to the shared `drawPsdHeader`.
+
+### Adding Another City's Sign / TV / PSD Style (Checklist)
+
+1. **Declare style IDs in `sim/`:** Add a `SignStyleSpec` in `sim/signStyles.ts` and
+   register the new city in `sim/cityStyles.ts` (`tvStyleFor` / `psdStyleFor` return
+   `normalizeCityStyle`). Put all new printed/UI strings in `sim/i18n/messages.ts`.
+2. **Paint & build in `render/`:** Implement the new branch in `signFace.ts` /
+   `SignModel.ts`, `stationDisplay.ts` / `TvModel.ts`, and `PsdHeader.ts` /
+   `PsdModel.ts`. Verify `presentationEdit.ts`, `ModuleSystem.repaintPresentation`,
+   `PlateSystem.ts`, and `moduleThumbnails.ts` invalidate on city switch.
+3. **Sync Unity & Bridge v2:** Update `StationSignView.UsesDarkRods` /
+   `DefaultBgHexForCity`, `OpeningModuleViews.PsdBottomTrimSlot`, `StationTvSchedule`
+   copy, and `StationTvPlatePainter` (reusing one of the isolated layout-family rigs or
+   adding a new `RigOrigin(slot)` rig + `WindowShiftFor` entry).
+4. **Verify end-to-end:**
+   - `npm --prefix game run typecheck` · `npm run audit:i18n`
+   - `npm --prefix game run build` · `npm --prefix game run build:unity-ui`
+   - Node suites: `sign-render`, `sign-model`, `sign-editor`, `unity-sign-commit`,
+     `station-display`, `tv-screen`, `psd-header`, `city-style`, `layering`,
+     `nonstructural-updates`, `equipment-retention`, plus `npm run test:unity`
+   - Unity checks: `tools/unity-parity/check-unity-compile.ps1`,
+     `unity/scripts/metro-unity.ps1 test -Mode EditMode -TestFilter StationSign`,
+     `OpeningModuleViewTests`, and `-Graphics -TestFilter StationPerfLockFreeAndTvTests`
+     (`-Graphics` is required for `RenderTexture` TV plate GPU tests)
+   - Visual checks: `node tools/check-sign-preview.mjs` plus headless Chrome contact
+     sheets / 3D screenshots across all cities **and a live switch back to `guangzhou`**
+     to confirm zero stale meshes or textures.
+
 ## Deterministic Verification Ownership
 
 | Contract | Owning `game/test/` Suite(s) |
 | --- | --- |
 | Wire `city` / fallback, demo city, undo/redo, preserved custom colours, palettes & aliases, cab textures | `city-style`, `line-colour-picker` |
-| City presentation fast path, entrance badge recolouring, covered/pylon shell invalidation | `city-style`, `nonstructural-updates` |
+| City presentation fast path, entrance badge recolouring, covered/pylon/sign/TV/PSD shell invalidation | `city-style`, `nonstructural-updates`, `psd-header`, `sign-editor` |
+| Wayfinding sign city styles, per-face backgrounds, contrast plaques, dark rods & Unity bridge commit | `sign-render`, `sign-model`, `sign-editor`, `unity-sign-commit`, Unity `StationSignEditTests` |
+| City TV (PIDS) layout polarity, ticker/sidebar rendering, 3D window/rods & Unity `RenderTexture` painter | `station-display`, `tv-screen`, `tv-double`, `tv-pair`, Unity `StationPerfLockFreeAndTvTests` |
+| City PSD doorway/route headers, roundel/ribbon/terminal rules, door badges & Unity header plan keys | `psd-header`, `psd-decals`, Unity `StationPerfLockFreeAndTvTests` |
 | City High/Low triangle budgets, geometry restoration & batching | `model-detail` |
 | Canopy bay counts × 4 rotations, glazing/plinth/column fit, guidepost & virtual-exit geometry | `module-build` |
 | City poster routing, lazy decode/coalescing/disposal/retry, retained map cache, mounts | `line-map` |

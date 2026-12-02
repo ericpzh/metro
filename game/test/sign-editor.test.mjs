@@ -36,6 +36,10 @@ import { signBoardsPanel, signPlate } from '../src/sim/sign.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 import { DRAG_MARK_ID, withHover } from '../src/app/windows/sign/tokens.ts'
 import { readSignTextHistory, recentSignTexts, saveSignTextHistory } from '../src/app/windows/sign/textHistory.ts'
+import { signBoardsOnlyChange } from '../src/render/moduleDependencies.ts'
+import { presentationKeepIds } from '../src/render/presentationEdit.ts'
+import { populationEdit } from '../src/sim/populationEdit.ts'
+import { parse, serialize } from '../src/persistence/save.ts'
 
 test('recent sign text persists placed bilingual tiles, deduplicated and limited to eight', () => {
   const previous = globalThis.localStorage
@@ -431,4 +435,64 @@ test('the local editor settles every edit before drawing the shortened board', (
   const src = fs.readFileSync(new URL('../src/app/windows/sign/SignEditor.tsx', import.meta.url), 'utf8')
   const local = src.slice(src.indexOf('const applyLocal'), src.indexOf('const schedulePreview'))
   assert.ok(local.includes('settleSignBoards({'), 'local bins use the same settled layout as the scene')
+})
+
+test('per-face background colours preview, commit, cancel, round-trip through save and take fast sign-only updates', () => {
+  const { boards, board } = stationWithSign()
+  useStore.getState().openSignEditor('sign-1')
+
+  const coloured = settleSignBoards({ front: board, back: BACK, frontBg: '#F5CF1B', backBg: '#f67599' })
+  assert.equal(coloured.frontBg, '#f5cf1b', 'hex colours normalize to lowercase')
+  assert.equal(coloured.backBg, '#f67599')
+
+  // Live preview shows custom backgrounds without writing to the document.
+  useStore.getState().previewSignLayout(coloured)
+  const previewMod = signModuleWithPreview(
+    useStore.getState().station.modules.find((m) => m.id === 'sign-1'),
+    useStore.getState().signPreview,
+  )
+  assert.equal(previewMod.cfg.frontBg, '#f5cf1b')
+  assert.equal(previewMod.cfg.backBg, '#f67599')
+  assert.equal(useStore.getState().station.modules[0].cfg.frontBg, undefined, 'preview does not mutate document')
+
+  // `signBoardsOnlyChange` classifies background-only changes as sign-only fast updates.
+  const beforeStation = useStore.getState().station
+  const bgOnlyAfter = {
+    ...beforeStation,
+    modules: beforeStation.modules.map((m) => (m.id === 'sign-1' ? { ...m, cfg: { ...m.cfg, frontBg: '#f5cf1b' } } : m)),
+  }
+  assert.equal(signBoardsOnlyChange(beforeStation, bgOnlyAfter), 'sign-1')
+
+  // Commit persists both face backgrounds and survives save/parse round-trip.
+  useStore.getState().commitSignLayout(coloured)
+  useStore.getState().closeSignEditor()
+  const committed = useStore.getState().station.modules.find((m) => m.id === 'sign-1')
+  assert.equal(committed.cfg.frontBg, '#f5cf1b')
+  assert.equal(committed.cfg.backBg, '#f67599')
+
+  const saved = serialize(useStore.getState().station)
+  const parsed = parse(saved)
+  assert.equal(parsed.ok, true)
+  const reloaded = parsed.state.modules.find((m) => m.id === 'sign-1')
+  assert.equal(reloaded.cfg.frontBg, '#f5cf1b')
+  assert.equal(reloaded.cfg.backBg, '#f67599')
+
+  // Resetting a face background back to city default removes the override cleanly.
+  useStore.getState().openSignEditor('sign-1')
+  const reset = settleSignBoards({ front: board, back: BACK })
+  useStore.getState().commitSignLayout(reset)
+  useStore.getState().closeSignEditor()
+  const afterReset = useStore.getState().station.modules.find((m) => m.id === 'sign-1')
+  assert.equal(afterReset.cfg.frontBg, undefined)
+  assert.equal(afterReset.cfg.backBg, undefined)
+
+  // Switching city style replaces sign models when sign styles differ across cities
+  // and keeps them when staying on the same city style.
+  const gz = useStore.getState().station
+  const cq = { ...gz, cityStyle: 'chongqing' }
+  const sz = { ...gz, cityStyle: 'shenzhen' }
+  const sameGz = { ...gz, name: '新站名' }
+  assert.equal(presentationKeepIds(gz, cq, populationEdit(gz, cq)).has('sign-1'), false)
+  assert.equal(presentationKeepIds(gz, sz, populationEdit(gz, sz)).has('sign-1'), false)
+  assert.equal(presentationKeepIds(gz, sameGz, populationEdit(gz, sameGz)).has('sign-1'), true)
 })

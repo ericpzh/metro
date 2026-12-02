@@ -24,6 +24,8 @@
 import { PSD_HEADER_PIXELS, drawPsdHeader } from '../render/models/pieces/PsdHeader.ts'
 import type { PsdHeaderInfo } from '../render/models/pieces/PsdHeader.ts'
 import { drawPsdArrow, drawPsdBand, drawPsdDoorBand, drawPsdWarning } from '../render/models/pieces/PsdDecals.ts'
+import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
+import { signLineNumber } from '../sim/sign.ts'
 import { defaultEnsureFonts, SIGN_FACE_CHUNK_CHARS } from './signFaceProvider.ts'
 import { stationBridge } from './stationBridge.ts'
 
@@ -59,6 +61,9 @@ export interface PsdHeaderPanelFacts {
   slots?: number
   /** `psdHeaderInfo`'s resolved fields. */
   lineId?: string
+  lineName?: string
+  stationCode?: string
+  cityStyle?: CityStyle
   colour?: string
   direction?: 'up' | 'down'
   stationName?: string
@@ -202,6 +207,8 @@ export function psdHeaderColour(value: unknown): string {
 }
 
 function psdHeaderInfoOf(panel: PsdHeaderPanelFacts): PsdHeaderInfo {
+  const lineName = typeof panel.lineName === 'string' ? panel.lineName.trim() : ''
+  const lineNumber = lineName ? signLineNumber(lineName) : (typeof panel.lineId === 'string' ? panel.lineId.trim() : '')
   return {
     destination: typeof panel.destination === 'string' ? panel.destination : '',
     destinationEn: typeof panel.destinationEn === 'string' ? panel.destinationEn : '',
@@ -209,6 +216,9 @@ function psdHeaderInfoOf(panel: PsdHeaderPanelFacts): PsdHeaderInfo {
     adjacentEn: typeof panel.adjacentEn === 'string' ? panel.adjacentEn : '',
     terminal: panel.terminal === true,
     arrow: panel.arrow === -1 ? -1 : 1,
+    lineName,
+    lineNumber,
+    stationCode: typeof panel.stationCode === 'string' ? panel.stationCode.trim() : '',
   }
 }
 
@@ -305,14 +315,15 @@ export function paintPsdHeader(
     const info = psdHeaderInfoOf(panel)
     const name = typeof panel.stationName === 'string' ? panel.stationName : ''
     const nameEn = typeof panel.stationNameEn === 'string' ? panel.stationNameEn : ''
+    const cityStyle = panel.cityStyle ? normalizeCityStyle(panel.cityStyle) : undefined
     if (kind === 'sticker') {
-      drawPsdHeader(context, 'route', colour, info, name, nameEn)
+      drawPsdHeader(context, 'route', colour, info, name, nameEn, cityStyle)
       context.save()
       context.translate(1024, 0)
-      drawPsdHeader(context, 'station', colour, info, name, nameEn)
+      drawPsdHeader(context, 'station', colour, info, name, nameEn, cityStyle)
       context.restore()
     } else {
-      drawPsdHeader(context, kind, colour, info, name, nameEn)
+      drawPsdHeader(context, kind, colour, info, name, nameEn, cityStyle)
     }
   }
   const png = surface.pngBase64()
@@ -356,6 +367,9 @@ function panelOfFacts(value: unknown): PsdHeaderPanelFacts | null {
     height,
     slots: Number.isFinite(Number(panel.slots)) ? Number(panel.slots) : 1,
     lineId: typeof panel.lineId === 'string' ? panel.lineId : '',
+    lineName: typeof panel.lineName === 'string' ? panel.lineName : '',
+    stationCode: typeof panel.stationCode === 'string' ? panel.stationCode : '',
+    ...(typeof panel.cityStyle === 'string' && panel.cityStyle.trim() !== '' ? { cityStyle: normalizeCityStyle(panel.cityStyle) } : {}),
     colour: typeof panel.colour === 'string' ? panel.colour : '',
     direction: panel.direction === 'down' ? 'down' : 'up',
     stationName: typeof panel.stationName === 'string' ? panel.stationName : '',

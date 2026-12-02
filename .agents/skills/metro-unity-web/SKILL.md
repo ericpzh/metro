@@ -55,7 +55,7 @@ least one non-transparent pixel before publishing the first frame), which
 pointer/wheel/keyboard events to CDP. Because Chromium renders native `<select>` and `<input type="color">` popups in a
 separate top-level OS HWND invisible to offscreen visual capture, interactive selectors and
 pickers in overlay/benchmark UI must use pure-DOM controls (e.g., button toggle groups or
-`popover="auto"` panels such as `LineColourPicker` with `beginPointerDrag`) rather than
+`popover="auto"` panels such as `LineColourPicker` and `SignBgPicker` with `beginPointerDrag`) rather than
 native `<select>` or `<input type="color">`.
 
 ## Commands

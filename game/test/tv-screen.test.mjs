@@ -48,7 +48,8 @@ globalThis.document = { createElement: () => stubCanvas() }
 
 const THREE = await import('three')
 const { buildModule, createModelMaterials } = await import('../src/render/models.ts')
-const { STATION_PLATE, TV_POSTER_RECT, stationDisplayLayout } = await import('../src/render/stationDisplay.ts')
+const { STATION_PLATE, TV_POSTER_RECT, stationDisplayLayout, tvPosterRectFor } = await import('../src/render/stationDisplay.ts')
+const { CITY_STYLE_IDS } = await import('../src/sim/cityStyles.ts')
 
 /**
  * The `ctx.ads` surface `buildTv` uses, cut down to a lit pane: a fresh
@@ -201,4 +202,98 @@ test('the video overlays the full plate and leaves its bottom footer visible', (
   assert.ok(video.box.min.y < board.box.min.y, 'video stands in front, avoiding z-fighting')
   assert.equal(board.mesh.material.map.repeat.x, 1, 'whole-screen station texture keeps the footer full width')
   assert.equal(board.mesh.material.map.repeat.y, 1)
+})
+
+test('Chongqing TV places the video window on the left and uses matte dark steel rods', () => {
+  const data = { ...station(), cityStyle: 'chongqing' }
+  const mats = createModelMaterials()
+  const ctx = {
+    mats,
+    ads: adsStub,
+    data,
+    trackCells: new Set(),
+    finish: () => new THREE.MeshBasicMaterial(),
+    tvPlate: () => new THREE.CanvasTexture(stubCanvas()),
+  }
+  const mod = { id: 'tv-cq', type: 'tv', x: 0, y: 0, z: 0, rot: 0, cfg: { poster: 'metro-security' } }
+  const group = buildModule(mod, ctx)
+  const screen = group.userData.adScreen
+  assert.ok(screen, 'Chongqing TV registers an ad screen')
+  const win = screen.userData.adWindow
+  assert.ok(win.x < 0, `Chongqing video window sits on the left half (win.x=${win.x})`)
+  assert.ok(Math.abs(win.w - 1.42 * 0.75) < 1e-6)
+  assert.ok(Math.abs(win.h - 0.8 * 0.82) < 1e-6)
+
+  const gzGroup = buildTv().group
+  assert.ok(gzGroup.userData.adScreen.userData.adWindow.x > 0, 'Guangzhou video window stays on the right half')
+
+  // Rod material swaps to darkSteel for Chongqing (two 0.05×0.05 vertical BoxGeometry rods).
+  const rodMaterials = []
+  group.traverse((o) => {
+    if (o.isMesh && o.geometry instanceof THREE.BoxGeometry) {
+      const p = o.geometry.parameters
+      if (Math.abs(p.width - 0.05) < 1e-6 && Math.abs(p.height - 0.05) < 1e-6) rodMaterials.push(o.material)
+    }
+  })
+  assert.equal(rodMaterials.length, 2)
+  assert.ok(rodMaterials.every((m) => m === mats.darkSteel), 'Chongqing TV suspension rods use matte darkSteel')
+})
+
+test('all 12 cities keep exact 0.75 × 0.82 window dimensions, shift placement accurately and pick steel vs darkSteel rods', () => {
+  const gzWin = buildTv().group.userData.adScreen.userData.adWindow
+  const steelCities = new Set(['guangzhou', 'nanjing'])
+  const leftVideoCities = new Set(['chongqing', 'shanghai', 'hangzhou'])
+  const topBarCities = new Set(['chengdu', 'wuhan', 'zhengzhou', 'shanghai', 'hangzhou'])
+
+  for (const city of CITY_STYLE_IDS) {
+    const data = { ...station(), cityStyle: city }
+    const mats = createModelMaterials()
+    const ctx = {
+      mats,
+      ads: adsStub,
+      data,
+      trackCells: new Set(),
+      finish: () => new THREE.MeshBasicMaterial(),
+      tvPlate: () => new THREE.CanvasTexture(stubCanvas()),
+    }
+    const mod = { id: `tv-${city}`, type: 'tv', x: 0, y: 0, z: 0, rot: 0, cfg: { poster: 'metro-security' } }
+    const group = buildModule(mod, ctx)
+    const screen = group.userData.adScreen
+    assert.ok(screen, `${city} TV registers an ad screen`)
+    const win = screen.userData.adWindow
+    const rect = tvPosterRectFor(city)
+
+    assert.ok(Math.abs(win.w - 1.42 * 0.75) < 1e-6, `${city} window width must stay 0.75 × plate width`)
+    assert.ok(Math.abs(win.h - 0.8 * 0.82) < 1e-6, `${city} window height must stay 0.82 × plate height`)
+    if (leftVideoCities.has(city)) {
+      assert.ok(win.x < 0, `${city} video window sits on left half (win.x=${win.x})`)
+      assert.ok(Math.abs((gzWin.x - win.x) - 1.42 * 0.25) < 1e-6, `${city} x shift from Guangzhou must be -0.25 × width`)
+    } else {
+      assert.ok(win.x > 0, `${city} video window sits on right half (win.x=${win.x})`)
+      assert.ok(Math.abs(win.x - gzWin.x) < 1e-6, `${city} x matches Guangzhou`)
+    }
+    if (topBarCities.has(city)) {
+      assert.ok(Math.abs((gzWin.z - win.z) - 0.8 * 0.09) < 1e-6, `${city} z shift from Guangzhou must be -0.09 × height`)
+      const board = meshesOf(group).find(({ mesh }) => mesh.userData.adStationPlate !== undefined)
+      const video = meshesOf(group).find(({ mesh }) => mesh === screen)
+      assert.ok(video.box.max.z < board.box.max.z - 0.05, `${city} leaves top header room above video`)
+      assert.ok(video.box.min.z > board.box.min.z + 0.05, `${city} leaves bottom strip room below video`)
+    } else {
+      assert.ok(Math.abs(win.z - gzWin.z) < 1e-6, `${city} z matches Guangzhou (rect.y=${rect.y})`)
+    }
+
+    const rodMaterials = []
+    group.traverse((o) => {
+      if (o.isMesh && o.geometry instanceof THREE.BoxGeometry) {
+        const p = o.geometry.parameters
+        if (Math.abs(p.width - 0.05) < 1e-6 && Math.abs(p.height - 0.05) < 1e-6) rodMaterials.push(o.material)
+      }
+    })
+    assert.equal(rodMaterials.length, 2, `${city} has 2 suspension rods`)
+    const expectedMat = steelCities.has(city) ? mats.steel : mats.darkSteel
+    assert.ok(
+      rodMaterials.every((m) => m === expectedMat),
+      `${city} rods should use ${steelCities.has(city) ? 'steel' : 'darkSteel'}`,
+    )
+  }
 })

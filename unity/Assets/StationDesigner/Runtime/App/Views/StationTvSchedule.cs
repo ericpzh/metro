@@ -290,33 +290,102 @@ namespace Metro.App.Views {
     public sealed class StationDisplayWords {
         public string ThisTrain, PrintedFirst, NextTrain, PrintedNext, ThirdTrain, PrintedThird;
         public string NoLines, NoServices, AtPlatform, Arriving, Minutes, Courtesy, Up, Down;
+        public string WelcomeChongqing, Toward, ArriveAfter, CrtBadge;
+        public string ThisStation, FirstShort, NextShort, ThirdShort, TerminusLabel;
         public string Locale = "zh-CN";
+
+        static readonly StationDisplayWords ZhWords = Build(true);
+        static readonly StationDisplayWords EnWords = Build(false);
 
         public static bool IsChinese(string locale) =>
             locale != null && locale.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
-        public static StationDisplayWords For(string locale) {
-            bool zh = IsChinese(locale);
-            return new StationDisplayWords {
-                Locale = zh ? "zh-CN" : "en",
-                ThisTrain = zh ? "本趟列车开往" : "This train goes to",
-                PrintedFirst = "The First Train",
-                NextTrain = zh ? "下趟列车开往" : "Next train goes to",
-                PrintedNext = "The Next Train",
-                ThirdTrain = zh ? "第三趟列车开往" : "Third train goes to",
-                PrintedThird = "The Third Train",
-                NoLines = zh ? "暂无线路" : "No lines yet",
-                NoServices = zh ? "暂无班次" : "No services",
-                AtPlatform = zh ? "列车停站" : "Train at platform",
-                Arriving = zh ? "即将到站" : "Arriving soon",
-                Minutes = zh ? "{0} 分钟" : "{0} minutes",
-                Courtesy = zh ? "文明乘车 请注意脚下安全" : "Travel courteously; watch your step",
-                Up = zh ? "上行" : "Up",
-                Down = zh ? "下行" : "Down",
-            };
+        public static StationDisplayWords For(string locale) => IsChinese(locale) ? ZhWords : EnWords;
+
+        static StationDisplayWords Build(bool zh) => new StationDisplayWords {
+            Locale = zh ? "zh-CN" : "en",
+            ThisTrain = zh ? "本趟列车开往" : "This train goes to",
+            PrintedFirst = "The First Train",
+            NextTrain = zh ? "下趟列车开往" : "Next train goes to",
+            PrintedNext = "The Next Train",
+            ThirdTrain = zh ? "第三趟列车开往" : "Third train goes to",
+            PrintedThird = "The Third Train",
+            NoLines = zh ? "暂无线路" : "No lines yet",
+            NoServices = zh ? "暂无班次" : "No services",
+            AtPlatform = zh ? "列车停站" : "Train at platform",
+            Arriving = zh ? "即将到站" : "Arriving soon",
+            Minutes = zh ? "{0} 分钟" : "{0} minutes",
+            Courtesy = zh ? "文明乘车 请注意脚下安全" : "Travel courteously; watch your step",
+            Up = zh ? "上行" : "Up",
+            Down = zh ? "下行" : "Down",
+            WelcomeChongqing = zh ? "重庆轨道交通欢迎您！" : "Welcome to Chongqing Rail Transit!",
+            Toward = zh ? "开往" : "To",
+            ArriveAfter = zh ? "到站时间" : "Arrive after",
+            CrtBadge = "CRT",
+            ThisStation = zh ? "本站" : "Station",
+            FirstShort = zh ? "本次列车" : "First train",
+            NextShort = zh ? "下次列车" : "Next train",
+            ThirdShort = zh ? "第三列车" : "Third train",
+            TerminusLabel = zh ? "终点站" : "Terminus",
+        };
+
+        public string WelcomeFor(string city) {
+            bool zh = IsChinese(Locale);
+            if (string.IsNullOrEmpty(city)) return Courtesy;
+            if (string.Equals(city, "chongqing", StringComparison.OrdinalIgnoreCase))
+                return zh ? "重庆轨道交通欢迎您！" : "Welcome to Chongqing Rail Transit!";
+            if (string.Equals(city, "shenzhen", StringComparison.OrdinalIgnoreCase))
+                return zh ? "欢迎乘坐深圳地铁！" : "Welcome to Shenzhen Metro!";
+            if (string.Equals(city, "shanghai", StringComparison.OrdinalIgnoreCase))
+                return zh ? "欢迎乘坐上海地铁！" : "Welcome to Shanghai Metro!";
+            if (string.Equals(city, "beijing", StringComparison.OrdinalIgnoreCase))
+                return zh ? "欢迎乘坐北京地铁！" : "Welcome to Beijing Subway!";
+            if (string.Equals(city, "chengdu", StringComparison.OrdinalIgnoreCase))
+                return zh ? "成都地铁欢迎您！" : "Welcome to Chengdu Metro!";
+            if (string.Equals(city, "wuhan", StringComparison.OrdinalIgnoreCase))
+                return zh ? "武汉地铁欢迎您！" : "Welcome to Wuhan Metro!";
+            if (string.Equals(city, "nanjing", StringComparison.OrdinalIgnoreCase))
+                return zh ? "欢迎乘坐南京地铁！" : "Welcome to Nanjing Metro!";
+            if (string.Equals(city, "tianjin", StringComparison.OrdinalIgnoreCase))
+                return zh ? "天津地铁欢迎您！" : "Welcome to Tianjin Metro!";
+            if (string.Equals(city, "hangzhou", StringComparison.OrdinalIgnoreCase))
+                return zh ? "杭州地铁欢迎您！" : "Welcome to Hangzhou Metro!";
+            if (string.Equals(city, "xian", StringComparison.OrdinalIgnoreCase))
+                return zh ? "西安地铁欢迎您！" : "Welcome to Xi'an Metro!";
+            if (string.Equals(city, "zhengzhou", StringComparison.OrdinalIgnoreCase))
+                return zh ? "郑州地铁欢迎您！" : "Welcome to Zhengzhou Metro!";
+            return Courtesy;
+        }
+
+        public string BrandFor(string city) {
+            bool zh = IsChinese(Locale);
+            if (string.Equals(city, "shenzhen", StringComparison.OrdinalIgnoreCase))
+                return zh ? "深圳地铁" : "Shenzhen Metro";
+            if (string.Equals(city, "shanghai", StringComparison.OrdinalIgnoreCase))
+                return zh ? "上海地铁" : "Shanghai Metro";
+            if (string.Equals(city, "beijing", StringComparison.OrdinalIgnoreCase))
+                return zh ? "北京地铁" : "Beijing Subway";
+            if (string.Equals(city, "chengdu", StringComparison.OrdinalIgnoreCase))
+                return zh ? "成都地铁" : "Chengdu Metro";
+            if (string.Equals(city, "chongqing", StringComparison.OrdinalIgnoreCase))
+                return zh ? "重庆轨道交通" : "Chongqing Rail Transit";
+            if (string.Equals(city, "wuhan", StringComparison.OrdinalIgnoreCase))
+                return zh ? "武汉地铁" : "Wuhan Metro";
+            if (string.Equals(city, "nanjing", StringComparison.OrdinalIgnoreCase))
+                return zh ? "南京地铁" : "Nanjing Metro";
+            if (string.Equals(city, "tianjin", StringComparison.OrdinalIgnoreCase))
+                return zh ? "天津地铁" : "Tianjin Metro";
+            if (string.Equals(city, "hangzhou", StringComparison.OrdinalIgnoreCase))
+                return zh ? "杭州地铁" : "Hangzhou Metro";
+            if (string.Equals(city, "xian", StringComparison.OrdinalIgnoreCase))
+                return zh ? "西安地铁" : "Xi’an Metro";
+            if (string.Equals(city, "zhengzhou", StringComparison.OrdinalIgnoreCase))
+                return zh ? "郑州地铁" : "Zhengzhou Metro";
+            return zh ? "广州地铁" : "Guangzhou Metro";
         }
 
         public string CardLabel(int card) => card == 0 ? ThisTrain : card == 1 ? NextTrain : ThirdTrain;
+        public string ShortCardLabel(int card) => card == 0 ? FirstShort : card == 1 ? NextShort : ThirdShort;
         public string CardSubLabel(int card) => card == 0 ? PrintedFirst : card == 1 ? PrintedNext : PrintedThird;
         public string MinutesText(int minutes) => string.Format(CultureInfo.InvariantCulture, Minutes, minutes);
         public string StatusText(StationTvArrival arrival) =>

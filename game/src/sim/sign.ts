@@ -32,7 +32,10 @@ import { msg } from './i18n.ts'
 // `PX_PER_METRE` pixels per metre whatever the panel's own size is.
 
 import { wallCourses } from './courses.ts'
+import { normalizeSignBg } from './signStyles.ts'
 import type { LineDef, Module } from './types.ts'
+
+export * from './signStyles.ts'
 
 /* ------------------------------------------------------------------ panel */
 
@@ -1451,10 +1454,34 @@ export interface SignBoards {
   front: SignLayout
   /** 背面 — the board's right face. A fresh sign's is empty. */
   back: SignLayout
+  /** Optional custom front-face ground (`#rrggbb`). Omitted = follow station city default. */
+  frontBg?: string
+  /** Optional custom back-face ground (`#rrggbb`). Omitted = follow station city default. */
+  backBg?: string
 }
 
 /** Everything a sign's boards are, before they are settled. */
-export type SignBoardsDraft = { front: readonly SignComponent[]; back: readonly SignComponent[] }
+export type SignBoardsDraft = {
+  front: readonly SignComponent[]
+  back: readonly SignComponent[]
+  frontBg?: string
+  backBg?: string
+}
+
+/** Attach validated optional face ground overrides without emitting undefined keys. */
+function withSignBgs(boards: { front: SignLayout; back: SignLayout }, frontBg?: unknown, backBg?: unknown): SignBoards {
+  const out: SignBoards = { front: boards.front, back: boards.back }
+  const f = normalizeSignBg(frontBg)
+  const b = normalizeSignBg(backBg)
+  if (f !== undefined) out.frontBg = f
+  if (b !== undefined) out.backBg = b
+  return out
+}
+
+/** The optional custom ground hex for one face (`undefined` = follow city default). */
+export function signFaceBg(boards: Pick<SignBoards, 'frontBg' | 'backBg'> | null | undefined, face: SignFaceName): string | undefined {
+  return normalizeSignBg(face === 'front' ? boards?.frontBg : boards?.backBg)
+}
 
 /** A sign's boards with **both** faces empty: the blank a fresh pair starts from. */
 export function emptySignBoards(): SignBoards {
@@ -1526,7 +1553,10 @@ export function splitSignBoards(layout: readonly SignComponent[]): SignBoards {
  * `settleSignBoards`, which is what the editor and every write path go through, holds
  * the same line.
  */
-export function signBoardsOf(cfg: { components?: SignLayout; front?: SignLayout; back?: SignLayout }, station?: SignLineSource | null): SignBoards {
+export function signBoardsOf(
+  cfg: { components?: SignLayout; front?: SignLayout; back?: SignLayout; frontBg?: string; backBg?: string },
+  station?: SignLineSource | null,
+): SignBoards {
   // Repair each face it has, and leave a face it does not have **empty**. The default
   // board belongs to a sign with no front at all, which is the legacy branch below;
   // an explicitly empty face is a decision the document is entitled to make, and
@@ -1536,10 +1566,10 @@ export function signBoardsOf(cfg: { components?: SignLayout; front?: SignLayout;
     // Explicit board ownership supersedes the legacy per-component side flag.
     // A mark moved from front to back must print on its new board.
     const own = (layout: SignLayout): SignLayout => layout.map(c => ({ ...c, side: 'both' }))
-    return { front: own(fixed(cfg.front)), back: own(fixed(cfg.back)) }
+    return withSignBgs({ front: own(fixed(cfg.front)), back: own(fixed(cfg.back)) }, cfg.frontBg, cfg.backBg)
   }
   const legacy = splitSignBoards(cfg.components ?? [])
-  return { front: normalizeSignLayout(legacy.front, station), back: fixed(legacy.back) }
+  return withSignBgs({ front: normalizeSignLayout(legacy.front, station), back: fixed(legacy.back) }, cfg.frontBg, cfg.backBg)
 }
 
 /**
@@ -1561,7 +1591,7 @@ export function makeSignBoards(front: readonly SignComponent[] | undefined, stat
 export function settleSignBoards(boards: SignBoardsDraft, station?: SignLineSource | null): SignBoards {
   const front = compactSignLayout(boards.front, station)
   const back = compactSignLayout(boards.back, station)
-  return { front, back }
+  return withSignBgs({ front, back }, boards.frontBg, boards.backBg)
 }
 
 /** Compose in list order with each mark's own padded width, not equal-width bins.
@@ -1583,7 +1613,9 @@ export function compactSignLayout(layout: readonly SignComponent[], station?: Si
  * centred on steel wider than the board.
  */
 export function mountedSignBoards(mount: SignMount | undefined, boards: SignBoards): SignBoards {
-  return signMountSpec(mount).doubleSided ? boards : { front: boards.front, back: [] }
+  return signMountSpec(mount).doubleSided
+    ? withSignBgs({ front: boards.front, back: boards.back }, boards.frontBg, boards.backBg)
+    : withSignBgs({ front: boards.front, back: [] }, boards.frontBg)
 }
 
 /**

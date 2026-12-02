@@ -147,6 +147,8 @@ export const createSignSlice: StateCreator<AppState, [], [], SignSlice> = (set, 
       // boards are rearranged. Preserve the booth attachment as well; only the legacy
       // `components` list is replaced (`ensureSignLayouts`).
       const cfg: typeof m.cfg = { front: next.front, back: next.back }
+      if (next.frontBg !== undefined) cfg.frontBg = next.frontBg
+      if (next.backBg !== undefined) cfg.backBg = next.backBg
       if (m.cfg.mount !== undefined) cfg.mount = m.cfg.mount
       if (m.cfg.boothId !== undefined) cfg.boothId = m.cfg.boothId
       if (m.cfg.boothOffset !== undefined) cfg.boothOffset = { ...m.cfg.boothOffset }
@@ -254,6 +256,8 @@ export const createSignSlice: StateCreator<AppState, [], [], SignSlice> = (set, 
 export function signModuleWithPreview(mod: Module, preview: AppState['signPreview']): Module {
   if (!preview || mod.type !== 'sign' || mod.id !== preview.moduleId) return mod
   const cfg: typeof mod.cfg = { front: preview.boards.front, back: preview.boards.back }
+  if (preview.boards.frontBg !== undefined) cfg.frontBg = preview.boards.frontBg
+  if (preview.boards.backBg !== undefined) cfg.backBg = preview.boards.backBg
   if (mod.cfg.mount !== undefined) cfg.mount = mod.cfg.mount
   if (mod.cfg.boothId !== undefined) cfg.boothId = mod.cfg.boothId
   if (mod.cfg.boothOffset !== undefined) cfg.boothOffset = { ...mod.cfg.boothOffset }

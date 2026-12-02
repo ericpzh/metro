@@ -713,7 +713,7 @@ export class SceneRenderer {
     const mod = data.modules.find((m) => m.id === signId)
     if (!mod || mod.type !== 'sign') return
     const boards = mountedSignBoards(mod.cfg.mount, signBoardsOf(mod.cfg, data))
-    this.plates.repaintSignPreview(signId, boards, data.lines)
+    this.plates.repaintSignPreview(signId, boards, data.lines, data.cityStyle)
   }
 
   /**

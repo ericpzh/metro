@@ -83,7 +83,7 @@ export interface ToolAdapterState {
   paintMode: Setting
   paintBaseMode: Setting
   paintFinish: Setting
-  currentBoards?: { readonly front: readonly unknown[]; readonly back: readonly unknown[] } | null
+  currentBoards?: { readonly front: readonly unknown[]; readonly back: readonly unknown[]; readonly frontBg?: string; readonly backBg?: string } | null
 }
 
 /** The `settings` object a `tool.set` carries. Keys are the host's own vocabulary. */
@@ -153,6 +153,8 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
           signBoards: JSON.stringify({
             front: Array.isArray(state.currentBoards.front) ? state.currentBoards.front : [],
             back: Array.isArray(state.currentBoards.back) ? state.currentBoards.back : [],
+            ...(state.currentBoards.frontBg ? { frontBg: state.currentBoards.frontBg } : {}),
+            ...(state.currentBoards.backBg ? { backBg: state.currentBoards.backBg } : {}),
           }),
         }
       : {}),

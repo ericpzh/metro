@@ -301,6 +301,12 @@ namespace Metro.App {
         public bool HasData;
         /// <summary>The edge's line id (`cfg.line`), empty when it names none.</summary>
         public string LineId;
+        /// <summary>The line's display name (`line.name`), used by city PSD roundels (e.g. Chongqing).</summary>
+        public string LineName;
+        /// <summary>Optional two-digit station code when this station appears in `line.stations`.</summary>
+        public string StationCode;
+        /// <summary>Station city style (`document.City`), driving city-specific PSD fascia styling.</summary>
+        public string CityStyle;
         /// <summary>The line's ink (`line.colour`), the source's `#1b6fd6` default.</summary>
         public string Colour;
         /// <summary>`cfg.dir`: `up` or `down`.</summary>
@@ -331,6 +337,13 @@ namespace Metro.App {
                     .Append('\u001f').Append(Adjacent).Append('\u001f').Append(AdjacentEn)
                     .Append('\u001f').Append(Terminal ? '1' : '0').Append('\u001f').Append(Arrow)
                     .Append('\u001f').Append(DirectionFallback ? '1' : '0');
+                var city = string.IsNullOrEmpty(CityStyle) ? "guangzhou" : CityStyle;
+                if (!string.Equals(city, "guangzhou", StringComparison.Ordinal) ||
+                    !string.IsNullOrEmpty(LineName) || !string.IsNullOrEmpty(StationCode)) {
+                    text.Append('\u001f').Append(city)
+                        .Append('\u001f').Append(LineName ?? "")
+                        .Append('\u001f').Append(StationCode ?? "");
+                }
                 return text.ToString();
             }
         }
@@ -1095,6 +1108,9 @@ namespace Metro.App {
             // the station's committed names. All of it is resolved here so the geometry
             // builder never re-reads the document.
             public string LineColour;
+            public string LineName;
+            public string StationCode;
+            public string CityStyle;
             public string UpTerminus, DownTerminus, UpTerminusEn, DownTerminusEn;
             public string UpNextStation, DownNextStation, UpNextStationEn, DownNextStationEn;
             public string StationName, StationNameEn;
@@ -1156,6 +1172,7 @@ namespace Metro.App {
                 // RCA 15 §5: the printed header carries the line's ink, its terminus and the
                 // next station for the edge's own direction; `PsdHeader.ts:psdHeaderInfo`.
                 request.LineColour = line.Colour;
+                request.LineName = line.Name;
                 if (request.Dir == Metro.Sim.StationTrainPose.TerminalDirection) {
                     request.Dir = Metro.Sim.StationTrainPose.DestinationDirection(request.Dir, line.Direction);
                 }
@@ -1174,8 +1191,28 @@ namespace Metro.App {
             if (document != null) {
                 request.StationName = document.Name;
                 request.StationNameEn = document.NameEn;
+                request.CityStyle = string.IsNullOrEmpty(document.City) ? "guangzhou" : document.City;
+                if (line != null) request.StationCode = LineStationCode(line, document.Name);
             }
             return request;
+        }
+
+        static string LineStationCode(StationLineRecord line, string stationName) {
+            string trimmed = (stationName ?? "").Trim();
+            if (trimmed.Length == 0 || line == null || string.IsNullOrEmpty(line.RawJson)) return "";
+            try {
+                var record = JObject.Parse(line.RawJson);
+                if (record["stations"] is JArray stations) {
+                    for (int i = 0; i < stations.Count; i++) {
+                        if (string.Equals(((string)stations[i] ?? "").Trim(), trimmed, StringComparison.Ordinal)) {
+                            return (i + 1).ToString("D2", CultureInfo.InvariantCulture);
+                        }
+                    }
+                }
+            } catch (Exception) {
+                // Ignore malformed optional stations array.
+            }
+            return "";
         }
 
         /// <summary>
@@ -1209,6 +1246,9 @@ namespace Metro.App {
             var plan = new PsdHeaderPlan {
                 HasData = true,
                 LineId = request.LineId ?? "",
+                LineName = (request.LineName ?? "").Trim(),
+                StationCode = (request.StationCode ?? "").Trim(),
+                CityStyle = string.IsNullOrEmpty(request.CityStyle) ? "guangzhou" : request.CityStyle,
                 Colour = string.IsNullOrEmpty(request.LineColour) ? "#1b6fd6" : request.LineColour,
                 Direction = down ? "down" : "up",
                 StationName = rawStation,
@@ -1356,6 +1396,18 @@ namespace Metro.App {
 
         /* ------------------------------------------------------------- the PSD run */
 
+        public static int PsdBottomTrimSlot(string cityStyle, string lineColour, OpeningPalette paint) {
+            if (string.Equals(cityStyle, "chongqing", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(cityStyle, "shanghai", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(cityStyle, "chengdu", StringComparison.OrdinalIgnoreCase)) {
+                return OpeningColour.Steel;
+            }
+            if (string.Equals(cityStyle, "xian", StringComparison.OrdinalIgnoreCase)) {
+                return OpeningColour.Black;
+            }
+            return paint != null ? paint.LineColourSlot(lineColour) : OpeningColour.Line;
+        }
+
         static bool BuildRun(OpeningRequest request, ModuleFacts facts, RuntimeCatalogue catalogue, Transform parent,
             OpeningPalette paint, OpeningView view) {
             var run = new PsdRunRequest {
@@ -1428,7 +1480,7 @@ namespace Metro.App {
             cavity.Box(OpeningColour.Concrete, Local(cx, layout.SillY, z0 - .51f), LocalSize(len, layout.SillDepth, .98f));
             if (!half) {
                 float headerBottom = layout.GlassHeight;
-                int lineColourSlot = paint != null ? paint.LineColourSlot(request.LineColour) : OpeningColour.Line;
+                int lineColourSlot = PsdBottomTrimSlot(request.CityStyle, request.LineColour, paint);
                 cavity.Part("psd-info-housing", OpeningPartRole.Fascia);
                 cavity.Box(OpeningColour.White, Local(cx, wall, z0 + headerBottom + PsdHeaderHeight * .5f),
                     LocalSize(len, .24f, PsdHeaderHeight));

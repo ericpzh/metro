@@ -933,12 +933,13 @@ export async function renderModulePieces(
     trackCells: new Set(['0,-1,0']),
     finish: (id) => finishes.finish(id),
     tvPlate: (id) => {
-      let t = plateCache.get(id)
+      const cacheKey = `${id}|${station.cityStyle ?? 'guangzhou'}`
+      let t = plateCache.get(cacheKey)
       if (!t) {
         t = canvasTexture(STATION_PLATE.width, STATION_PLATE.height, (g) => {
-          drawStationDisplay(g, tvLineStatus(station.lines, [], [0.5, 0.5, 0]), station.name, '08:20')
+          drawStationDisplay(g, tvLineStatus(station.lines, [], [0.5, 0.5, 0]), station.name, '08:20', '', station.cityStyle)
         })
-        plateCache.set(id, t)
+        plateCache.set(cacheKey, t)
       }
       return t
     },
@@ -948,13 +949,13 @@ export async function renderModulePieces(
     // wider than a narrow one's and keeps the front and back plates the same size.
     // A face is a **material** over that texture, the same shape the scene hands the
     // model.
-    signFace: (id, layout, face, panel) => {
-      const key = `sign|${id}|${face}|${panel.w.toFixed(3)}x${panel.h.toFixed(3)}`
+    signFace: (id, layout, face, panel, bg) => {
+      const key = `sign|${id}|${face}|${panel.w.toFixed(3)}x${panel.h.toFixed(3)}|${station.cityStyle ?? ''}|${bg ?? ''}`
       let t = plateCache.get(key)
       if (!t) {
         const plate = signPlate(panel)
         t = canvasTexture(plate.width, plate.height, (g) => {
-          drawSignPanel(g, layout, { lines: station.lines, panel }, face)
+          drawSignPanel(g, layout, { lines: station.lines, panel, cityStyle: station.cityStyle, bg }, face)
         })
         plateCache.set(key, t)
       }

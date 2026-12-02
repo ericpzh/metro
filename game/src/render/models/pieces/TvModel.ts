@@ -6,8 +6,9 @@ import { PieceBuilder, ownedMaterial, slab, plate, plateOf, placeLocal } from '.
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { posterFor } from '../../../sim/billboards.ts'
 import { TV_BEZEL, TV_SCREEN_WIDTH, type TvPairSlot } from '../../../sim/tvs.ts'
+import { tvStyleFor } from '../../../sim/cityStyles.ts'
 import type { Module } from '../../../sim/types.ts'
-import { TV_POSTER_RECT } from '../../stationDisplay.ts'
+import { tvPosterRectFor } from '../../stationDisplay.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
 
 /**
@@ -113,11 +114,14 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
   // where the shared housing hides the seam, instead of occupying each other's space.
   const backingDepth = bodyHalf - TV_PAIR_MARGIN
   const backingCentre = bodyHalf - backingDepth / 2
+  const tvStyle = tvStyleFor(ctx.data.cityStyle)
+  const rodMat = tvStyle === 'guangzhou' || tvStyle === 'nanjing' ? mats.steel : mats.darkSteel
+  const posterRect = tvPosterRectFor(ctx.data.cityStyle)
   // Only the element that hangs the pair carries the suspension: one rod pair and
   // one set of ceiling plates for the object, not two overlapping sets.
   if (!paired || slot.hangs) {
     for (const x of [-0.42, 0.42]) {
-      tubeModelDetail(slab(g, mats.steel, x, 0, (zc + sh / 2 + ceiling) / 2, 0.05, 0.05, ceiling - (zc + sh / 2) - 0.04))
+      tubeModelDetail(slab(g, rodMat, x, 0, (zc + sh / 2 + ceiling) / 2, 0.05, 0.05, ceiling - (zc + sh / 2) - 0.04))
       omitModelDetail(slab(g, mats.darkSteel, x, 0, ceiling - 0.02, 0.16, 0.16, 0.04))
     }
   }
@@ -135,9 +139,9 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
     for (const mesh of g.children) if (mesh instanceof THREE.Mesh && mesh.material === mats.darkSteel) mesh.userData.coherentModelDetail = true
   }
 
-  // The video overlays the full station plate; shared fractions keep the footer clear.
-  const winW = sw * TV_POSTER_RECT.w
-  const winX = -sw / 2 + sw * (TV_POSTER_RECT.x + TV_POSTER_RECT.w / 2)
+  // The video overlays the full station plate; shared fractions keep the footer / sidebar clear.
+  const winW = sw * posterRect.w
+  const winX = -sw / 2 + sw * (posterRect.x + posterRect.w / 2)
   // The station plate covers the screen behind the video, leaving its footer visible.
   const backing = slab(g, mats.black, 0, -backingCentre, zc, sw, backingDepth, sh)
   backing.userData.coherentModelDetail = true; omitModelDetail(backing)
@@ -152,8 +156,8 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
   // Content window: the artwork, cropped to fill the window. The scene may
   // re-point this at another poster later, so the mesh is registered by role and
   // the module's frozen slug is only the opening frame.
-  const winH = sh * TV_POSTER_RECT.h
-  const winZ = zc + sh / 2 - sh * (TV_POSTER_RECT.y + TV_POSTER_RECT.h / 2)
+  const winH = sh * posterRect.h
+  const winZ = zc + sh / 2 - sh * (posterRect.y + posterRect.h / 2)
   const poster = posterFor(mod.cfg.poster)
   const face = ctx.ads.adFace(poster.slug, winW, winH)
   // **Proud of its own backing, and clear of it.** Both the board and the window

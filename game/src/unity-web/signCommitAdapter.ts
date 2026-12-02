@@ -25,7 +25,7 @@
 // the wire shape and decides whether a host owns the station. It never mutates
 // the store and never invents a component.
 
-import type { SignBoards, SignComponent } from '../sim/sign.ts'
+import { normalizeSignBg, type SignBoards, type SignComponent } from '../sim/sign.ts'
 import { stationBridge } from './stationBridge.ts'
 import type { StationSnapshot } from './stationBridge.ts'
 
@@ -50,6 +50,9 @@ export type SignCommitComponent =
 export interface SignCommitPayload {
   signId: string
   faces: { front: SignCommitComponent[]; back: SignCommitComponent[] }
+  /** Explicit per-face ground colour (`#rrggbb`) or `null` to reset to city default. */
+  frontBg?: string | null
+  backBg?: string | null
   locale?: string
 }
 
@@ -72,6 +75,8 @@ export function signCommitPayload(moduleId: string, boards: SignBoards, locale?:
       front: boards.front.map(signCommitComponent),
       back: boards.back.map(signCommitComponent),
     },
+    frontBg: normalizeSignBg(boards.frontBg) ?? null,
+    backBg: normalizeSignBg(boards.backBg) ?? null,
   }
   if (locale) payload.locale = locale
   return payload

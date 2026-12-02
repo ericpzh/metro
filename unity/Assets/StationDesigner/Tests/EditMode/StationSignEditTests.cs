@@ -64,7 +64,9 @@ namespace Metro.EditModeTests {
             return array;
         }
 
-        static string TinySave(string name, params JObject[] modules) {
+        static string TinySave(string name, params JObject[] modules) => TinySaveWithCity(name, "guangzhou", modules);
+
+        static string TinySaveWithCity(string name, string city, params JObject[] modules) {
             var envelope = new JObject {
                 ["format"] = "metro-save",
                 ["formatVersion"] = 1,
@@ -72,7 +74,7 @@ namespace Metro.EditModeTests {
                 ["savedAt"] = StationDocumentReader.FixedSavedAt,
                 ["name"] = name,
                 ["nameEn"] = "Sign edit test",
-                ["city"] = "guangzhou",
+                ["city"] = city,
                 ["seed"] = 7654321,
                 ["levelBase"] = 0,
                 ["storeyHeight"] = 5,
@@ -669,6 +671,62 @@ namespace Metro.EditModeTests {
             var directory = Path.Combine(Root(), ".preview/unity/signs");
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "f3-zoo-signs.csv"), report.ToString(), new UTF8Encoding(false));
+        }
+
+        [Test]
+        public void SignBackgroundColoursCommitResetValidateAndForwardCityStyle() {
+            var openResult = host.OpenDocument(TinySaveWithCity("chongqing signs", "chongqing", ZooSign("sign-309", 0, 0)), "test");
+            Assert.IsTrue(openResult.Accepted, openResult.ToString());
+            var initialView = StationSignSignage.Renderer?.View("sign-309");
+            Assert.IsNotNull(initialView);
+            Assert.AreEqual("chongqing", initialView.CityStyle);
+            var initialKey = initialView.FaceRequest(StationSignFaceName.Front).ContentKey;
+
+            // Commit custom per-face background colours without changing components.
+            var front = FrontOf(Reopen(host.SaveDocument()), "sign-309", "front");
+            var back = FrontOf(Reopen(host.SaveDocument()), "sign-309", "back");
+            var bgPayload = new JObject {
+                ["signId"] = "sign-309",
+                ["faces"] = Faces(front, back),
+                ["frontBg"] = "#F5CF1B",
+                ["backBg"] = "#f67599",
+            };
+            var bgReply = Reply(host.SendForTest(Envelope("sign.commit", host.CurrentRevision, bgPayload)));
+            Assert.AreEqual("commit", (string)bgReply["kind"], "background-only edit commits a new revision");
+
+            var saved = Reopen(host.SaveDocument());
+            Assert.AreEqual("#f5cf1b", (string)Module(saved, "sign-309")["cfg"]["frontBg"]);
+            Assert.AreEqual("#f67599", (string)Module(saved, "sign-309")["cfg"]["backBg"]);
+
+            var updatedView = StationSignSignage.Renderer?.View("sign-309");
+            var frontReq = updatedView.FaceRequest(StationSignFaceName.Front);
+            var backReq = updatedView.FaceRequest(StationSignFaceName.Back);
+            Assert.AreEqual("#f5cf1b", frontReq.Background);
+            Assert.AreEqual("#f67599", backReq.Background);
+            Assert.AreEqual("chongqing", frontReq.CityStyle);
+            Assert.AreNotEqual(initialKey, frontReq.ContentKey, "custom background changes the face content key");
+
+            // Invalid hex colour is rejected cleanly without bumping revision.
+            int revBeforeBad = host.CurrentRevision;
+            var badReply = Reply(host.SendForTest(Envelope("sign.commit", revBeforeBad, new JObject {
+                ["signId"] = "sign-309",
+                ["faces"] = Faces(front),
+                ["frontBg"] = "not-hex",
+            })));
+            Assert.AreEqual("reject", (string)badReply["kind"]);
+            Assert.AreEqual(revBeforeBad, host.CurrentRevision);
+
+            // Reset frontBg back to city default using null.
+            var resetReply = Reply(host.SendForTest(Envelope("sign.commit", host.CurrentRevision, new JObject {
+                ["signId"] = "sign-309",
+                ["faces"] = Faces(front, back),
+                ["frontBg"] = JValue.CreateNull(),
+                ["backBg"] = "#f67599",
+            })));
+            Assert.AreEqual("commit", (string)resetReply["kind"]);
+            var afterReset = Reopen(host.SaveDocument());
+            Assert.IsNull(Module(afterReset, "sign-309")["cfg"]["frontBg"], "reset clears frontBg");
+            Assert.AreEqual("#f67599", (string)Module(afterReset, "sign-309")["cfg"]["backBg"], "backBg remains set");
         }
 
         static string Root() {

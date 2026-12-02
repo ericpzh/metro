@@ -26,7 +26,8 @@ import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../../lineMapFa
 import { drawSignPanel } from '../../signFace.ts'
 import { calligraphyPanelSize } from '../../../sim/calligraphy.ts'
 import { lineMapSpec } from '../../../sim/linemaps.ts'
-import { mountedSignBoards, signBoardsOf, signBoardsPanel, signFaceLayout, signPlate } from '../../../sim/sign.ts'
+import { mountedSignBoards, resolveSignBg, signBoardsOf, signBoardsPanel, signFaceBg, signFaceLayout, signPlate } from '../../../sim/sign.ts'
+import { normalizeCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import { stampAt } from '../../../sim/clock.ts'
 import type { SignBoards, SignLayout, SignPanelSize } from '../../../sim/sign.ts'
 import type { CalligraphyAxis, CalligraphyStyle, LineDef, Module, StationData } from '../../../sim/types.ts'
@@ -80,6 +81,7 @@ export class PlateSystem extends SceneSystem {
     stationName: string
     clock: string
     dateLabel: string
+    cityStyle: CityStyle
     ink: string
   }>()
   /** Enabled by SceneRenderer to spread multi-TV repaints across frames. */
@@ -112,7 +114,14 @@ export class PlateSystem extends SceneSystem {
    * exists only to light the drawn model, which is why both live here and are
    * rebuilt with the modules they belong to.
    */
-  signPlates = new Map<string, { texture: THREE.CanvasTexture; material: THREE.Material; face: 'left' | 'right' }>()
+  signPlates = new Map<string, {
+    texture: THREE.CanvasTexture
+    material: THREE.Material
+    face: 'left' | 'right'
+    cityStyle: CityStyle
+    bg: string
+    previewStamp?: string
+  }>()
   /**
    * The printed faces of the two 装饰 pieces that carry the station's own words: a
    * 站名's ink (the station's name, in the piece's hand and axis) and a 线网图's board
@@ -172,7 +181,7 @@ export class PlateSystem extends SceneSystem {
    * which `setSimClock` refreshes from worker frames).
    */
   retainTvPlates(data: StationData): void {
-    const stamp = `${getLanguage()}|${data.name}|${data.lines
+    const stamp = `${getLanguage()}|${normalizeCityStyle(data.cityStyle)}|${data.name}|${data.lines
       .map((l) => `${l.id},${l.name},${l.colour},${l.direction},${l.upTerminus},${l.downTerminus},${l.upTerminusEn},${l.downTerminusEn},${l.headwayProfile.peak},${l.travelSign}`)
       .join('|')}`
     if (stamp !== this.tvPlateStamp) {
@@ -249,62 +258,77 @@ export class PlateSystem extends SceneSystem {
    * cannot draw a texture in place of a material, so the face vanished and the
    * model's own dark lightbox showed through.
    */
-  makeSignPlate(id: string, layout: SignLayout, face: 'left' | 'right', panel: SignPanelSize): THREE.Material {
+  makeSignPlate(id: string, layout: SignLayout, face: 'left' | 'right', panel: SignPanelSize, bg?: string): THREE.Material {
     const key = signPlateKey(id, face, panel)
+    const cityStyle = normalizeCityStyle(this.ctx.stationData?.cityStyle)
+    const resolvedBg = resolveSignBg(bg, cityStyle)
+    const isPlaced = this.ctx.stationData?.modules.some((m) => m.id === id) ?? false
+    const previewStamp = isPlaced ? undefined : `${cityStyle}|${resolvedBg}|${JSON.stringify(layout)}`
     const existing = this.signPlates.get(key)
-    if (existing) return existing.material
+    if (existing) {
+      const styleChanged = existing.cityStyle !== cityStyle || existing.bg !== resolvedBg
+      const previewChanged = previewStamp !== undefined && existing.previewStamp !== previewStamp
+      if (styleChanged || previewChanged) {
+        const canvas = existing.texture.image as HTMLCanvasElement | undefined
+        const g = canvas?.getContext('2d')
+        if (canvas && g) {
+          const lines = this.ctx.stationData?.lines ?? []
+          drawSignPanel(g, layout, { lines, panel, cityStyle, bg }, face)
+          existing.texture.needsUpdate = true
+          existing.cityStyle = cityStyle
+          existing.bg = resolvedBg
+          existing.previewStamp = previewStamp
+        }
+      }
+      return existing.material
+    }
     const lines = this.ctx.stationData?.lines ?? []
     const plate = signPlate(panel)
     const texture = canvasTexture(plate.width, plate.height, (g) => {
-      drawSignPanel(g, layout, { lines, panel }, face)
+      drawSignPanel(g, layout, { lines, panel, cityStyle, bg }, face)
     })
     const material = litPanelMaterial(texture)
     this.mintedTextures.add(texture)
-    this.signPlates.set(key, { texture, material, face })
+    this.signPlates.set(key, { texture, material, face, cityStyle, bg: resolvedBg, previewStamp })
     return material
   }
 
   /**
    * Redraw every 指示牌 face in place, from the live document.
-   *
-   * A board prints the station's lines (a shield's colour, its number, its gloss)
-   * and the player's own components. Its components come from the module
-   * document, so a layout edit rebuilds the plate with the modules — but a *line*
-   * edit is a different shape of change, and this is where it lands: every face
-   * already hanging reprints, keeping its geometry and material, exactly like the
-   * 电视's clock. `setStation` calls it before the rebuild, so a recoloured shield
-   * reaches the boards a 线路 edit never touched.
    */
   redrawSignPlates(previous?: StationData): void {
     if (this.signPlates.size === 0) return
     const data = this.ctx.stationData
     const lines = data?.lines ?? []
+    const cityStyle = normalizeCityStyle(data?.cityStyle)
+    const cityChanged = previous !== undefined && normalizeCityStyle(previous.cityStyle) !== cityStyle
     const sameLines = previous && (previous.lines === lines || JSON.stringify(previous.lines) === JSON.stringify(lines))
-    if (previous && data && sameLines && !changedModules(previous, data).some(m => m.type === 'sign')) return
+    if (previous && data && !cityChanged && sameLines && !changedModules(previous, data).some(m => m.type === 'sign')) return
     const old = new Map(previous?.modules.map(m => [m.id, m]))
     for (const [key, entry] of this.signPlates) {
       const id = key.slice(0, key.indexOf('|'))
       const mod = data?.modules.find((m) => m.id === id)
       if (!mod || mod.type !== 'sign') continue
-      if (sameLines && JSON.stringify(old.get(id)) === JSON.stringify(mod)) continue
+      if (!cityChanged && sameLines && JSON.stringify(old.get(id)) === JSON.stringify(mod)) continue
       const boards = mountedSignBoards(mod.cfg.mount, signBoardsOf(mod.cfg, this.ctx.stationData))
-      const layout = signFaceLayout(boards, entry.face === 'right' ? 'back' : 'front')
+      const faceName = entry.face === 'right' ? 'back' : 'front'
+      const layout = signFaceLayout(boards, faceName)
+      const bg = signFaceBg(boards, faceName)
       const previousMod = old.get(id)
-      if (previous && previousMod?.type === 'sign' && JSON.stringify(previousMod) === JSON.stringify(mod)) {
-        const oldLayout = signFaceLayout(signBoardsOf(previousMod.cfg,previous),entry.face === 'right' ? 'back' : 'front')
-        const ink = signLineInk(oldLayout,previous.lines)
-        if (ink !== null && ink === signLineInk(layout,lines) && JSON.stringify(oldLayout) === JSON.stringify(layout)) continue
+      if (!cityChanged && previous && previousMod?.type === 'sign' && JSON.stringify(previousMod) === JSON.stringify(mod)) {
+        const oldLayout = signFaceLayout(signBoardsOf(previousMod.cfg, previous), faceName)
+        const ink = signLineInk(oldLayout, previous.lines)
+        if (ink !== null && ink === signLineInk(layout, lines) && JSON.stringify(oldLayout) === JSON.stringify(layout)) continue
       }
       const canvas = entry.texture.image as HTMLCanvasElement | undefined
       const g = canvas?.getContext('2d')
       if (!canvas || !g) continue
-      // A board that grew or shrank since the plate was minted needs a new
-      // texture, not a redraw: the mesh's own size is rebuilt with the modules, so
-      // the plate only has to match the geometry it is drawn on.
       const panel = signBoardsPanel(boards)
       const plate = signPlate(panel)
       if (canvas.width !== plate.width || canvas.height !== plate.height) continue
-      drawSignPanel(g, layout, { lines, panel }, entry.face)
+      drawSignPanel(g, layout, { lines, panel, cityStyle, bg }, entry.face)
+      entry.cityStyle = cityStyle
+      entry.bg = resolveSignBg(bg, cityStyle)
       entry.texture.needsUpdate = true
     }
   }
@@ -312,29 +336,25 @@ export class PlateSystem extends SceneSystem {
   /**
    * Repaint one 指示牌's faces in place after a boards-only change, from the
    * boards handed in rather than the live document.
-   *
-   * The scene redraw a sign preview asks for (`setStation`'s fast path) cannot
-   * use `redrawSignPlates`: that repaints every face from `stationData`, which
-   * is every board on the station per preview step. This repaints only the one
-   * sign's two faces. A face whose panel changed size is skipped here — its old
-   * plate was disposed by `retainSignPlates` and `buildModules` mints it fresh,
-   * already carrying the new boards.
    */
-  repaintSignPreview(id: string, boards: SignBoards, lines: readonly LineDef[]): void {
+  repaintSignPreview(id: string, boards: SignBoards, lines: readonly LineDef[], city?: CityStyle): void {
     const panel = signBoardsPanel(boards)
     const plate = signPlate(panel)
+    const cityStyle = normalizeCityStyle(city ?? this.ctx.stationData?.cityStyle)
     const faces = [
-      { face: 'left', layout: signFaceLayout(boards, 'front') },
-      { face: 'right', layout: signFaceLayout(boards, 'back') },
+      { face: 'left', layout: signFaceLayout(boards, 'front'), bg: signFaceBg(boards, 'front') },
+      { face: 'right', layout: signFaceLayout(boards, 'back'), bg: signFaceBg(boards, 'back') },
     ] as const
-    for (const { face, layout } of faces) {
+    for (const { face, layout, bg } of faces) {
       const entry = this.signPlates.get(signPlateKey(id, face, panel))
       if (!entry) continue
       const canvas = entry.texture.image as HTMLCanvasElement | undefined
       const g = canvas?.getContext('2d')
       if (!canvas || !g) continue
       if (canvas.width !== plate.width || canvas.height !== plate.height) continue
-      drawSignPanel(g, layout, { lines: [...lines], panel }, face)
+      drawSignPanel(g, layout, { lines: [...lines], panel, cityStyle, bg }, face)
+      entry.cityStyle = cityStyle
+      entry.bg = resolveSignBg(bg, cityStyle)
       entry.texture.needsUpdate = true
     }
   }
@@ -525,13 +545,25 @@ export class PlateSystem extends SceneSystem {
   /** Station plate for one TV, with service selected from its nearest track (§6.5). */
   makeTvPlate(id: string, x: number, y: number): THREE.Texture {
     const existing = this.tvPlates.get(id)
-    if (existing) return existing
+    const cityStyle = normalizeCityStyle(this.ctx.stationData?.cityStyle)
+    if (existing) {
+      if (!this.tvInk.has(id)) {
+        const mod = modelNeighbours({ data: this.ctx.stationData ?? undefined }, 'tv').find(m => m.id === id)
+        const status = this.tvStatus(x, y, mod?.z ?? 0)
+        const g = (existing.image as HTMLCanvasElement)?.getContext('2d')
+        if (g) {
+          drawStationDisplay(g, status, this.ctx.stationData?.name ?? '', this.ctx.clockText, this.dateText, cityStyle)
+          existing.needsUpdate = true
+        }
+      }
+      return existing
+    }
     const mod = modelNeighbours({ data: this.ctx.stationData ?? undefined }, 'tv').find(m => m.id === id)
     const status = this.tvStatus(x, y, mod?.z ?? 0)
     // Live atlas patches read these pixels on the CPU; keep the source there too
     // so a clock change never waits for a GPU-backed canvas readback.
     const t = canvasTexture(STATION_PLATE.width, STATION_PLATE.height, (g) => {
-      drawStationDisplay(g, status, this.ctx.stationData?.name ?? '', this.ctx.clockText, this.dateText)
+      drawStationDisplay(g, status, this.ctx.stationData?.name ?? '', this.ctx.clockText, this.dateText, cityStyle)
     }, true, true)
     t.userData.livePanel = true
     this.mintedTextures.add(t)
@@ -556,12 +588,13 @@ export class PlateSystem extends SceneSystem {
     stationName: string,
     clock: string,
     dateLabel: string,
+    cityStyle: CityStyle,
     ink: string,
   ): void {
     this.tvInk.set(id, ink)
     const g = (tex.image as HTMLCanvasElement).getContext('2d')
     if (!g) return
-    drawStationDisplay(g, status, stationName, clock, dateLabel)
+    drawStationDisplay(g, status, stationName, clock, dateLabel, cityStyle)
     tex.needsUpdate = true
   }
 
@@ -574,14 +607,14 @@ export class PlateSystem extends SceneSystem {
         if (!isVisible(id)) continue
         this.pendingTvPlates.delete(id)
         if (this.tvInk.get(id) === item.ink) continue
-        this.paintTvPlate(id, item.tex, item.status, item.stationName, item.clock, item.dateLabel, item.ink)
+        this.paintTvPlate(id, item.tex, item.status, item.stationName, item.clock, item.dateLabel, item.cityStyle, item.ink)
         if (++painted >= budget) return painted
       }
     }
     for (const [id, item] of this.pendingTvPlates) {
       this.pendingTvPlates.delete(id)
       if (this.tvInk.get(id) === item.ink) continue
-      this.paintTvPlate(id, item.tex, item.status, item.stationName, item.clock, item.dateLabel, item.ink)
+      this.paintTvPlate(id, item.tex, item.status, item.stationName, item.clock, item.dateLabel, item.cityStyle, item.ink)
       if (++painted >= budget) break
     }
     return painted
@@ -613,7 +646,8 @@ export class PlateSystem extends SceneSystem {
     const fallbackStatus = serviceTvLineStatus(lines, undefined, lineById)
     const fallbackKey = PlateSystem.statusInkKey(fallbackStatus)
     const stationName = data?.name ?? ''
-    const baseInk = `\x01${getLanguage()}\x01${stationName}\x01${stamp.clock}\x01${stamp.dateLabel}`
+    const cityStyle = normalizeCityStyle(data?.cityStyle)
+    const baseInk = `\x01${getLanguage()}\x01${cityStyle}\x01${stationName}\x01${stamp.clock}\x01${stamp.dateLabel}`
     for (const [id, tex] of this.tvPlates) {
       const coord = this.tvCoordOf(id, data)
       let bestIndex = -1
@@ -637,9 +671,9 @@ export class PlateSystem extends SceneSystem {
         continue
       }
       if (this.budgetedTvRepaint) {
-        this.pendingTvPlates.set(id, { tex, status, stationName, clock: stamp.clock, dateLabel: stamp.dateLabel, ink })
+        this.pendingTvPlates.set(id, { tex, status, stationName, clock: stamp.clock, dateLabel: stamp.dateLabel, cityStyle, ink })
       } else {
-        this.paintTvPlate(id, tex, status, stationName, stamp.clock, stamp.dateLabel, ink)
+        this.paintTvPlate(id, tex, status, stationName, stamp.clock, stamp.dateLabel, cityStyle, ink)
       }
     }
   }

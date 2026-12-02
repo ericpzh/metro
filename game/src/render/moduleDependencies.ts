@@ -382,8 +382,8 @@ export function signBoardsOnlyChange(before: StationData, after: StationData): s
   const { cfg: nextCfg, ...nextRest } = mod
   const { cfg: oldCfg, ...oldRest } = old
   if (!equal(nextRest, oldRest)) return null
-  const { front: _nf, back: _nb, ...nextMount } = nextCfg
-  const { front: _of, back: _ob, ...oldMount } = oldCfg
+  const { front: _nf, back: _nb, frontBg: _nfb, backBg: _nbb, ...nextMount } = nextCfg
+  const { front: _of, back: _ob, frontBg: _ofb, backBg: _obb, ...oldMount } = oldCfg
   if (!equal(nextMount, oldMount)) return null
   return before.cells === after.cells || before.cells.every((cell, i) => equal(cell, after.cells[i])) ? mod.id : null
 }

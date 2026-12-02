@@ -67,6 +67,10 @@ namespace Metro.App.Views {
             internal object LastLines;
             internal string LastDocName = "";
             internal string LastLocale = "";
+            internal string LastCity = "";
+            internal bool HasBaseWindowLocalPos;
+            internal Vector3 BaseWindowLocalPos;
+            internal Vector2 AppliedWindowShift;
             // Diagnostics the verifier reads through `state.displays`.
             public string TrackId = "", LineId = "", Direction = "", Date = "";
             public int Minute;
@@ -377,6 +381,8 @@ namespace Metro.App.Views {
                     Plate = plates[slot],
                     Poster = InitialPoster(facts),
                     Deadline = wallSeconds + SwapInterval(facts),
+                    HasBaseWindowLocalPos = true,
+                    BaseWindowLocalPos = windows[slot].transform.localPosition,
                 };
                 face.Surface = StationDisplayArtwork.BindUprightArtwork(scope, face.Window);
                 if (face.Surface == null) {
@@ -571,13 +577,15 @@ namespace Metro.App.Views {
                 ReferenceEquals(face.LastEdgeBucket, edgeToken) &&
                 ReferenceEquals(face.LastLines, document?.Lines) &&
                 string.Equals(face.LastDocName, document?.Name ?? "", StringComparison.Ordinal) &&
-                string.Equals(face.LastLocale, scope.Locale ?? "", StringComparison.Ordinal)) {
+                string.Equals(face.LastLocale, scope.Locale ?? "", StringComparison.Ordinal) &&
+                string.Equals(face.LastCity, document?.City ?? "", StringComparison.Ordinal)) {
                 return true;
             }
             LastEvaluatedFaces++;
             if (face.PlateSurface == null) {
                 face.PlateSurface = StationDisplayArtwork.BindUprightArtwork(scope, face.Plate);
             }
+            ApplyWindowCityLayout(face, document?.City);
             var status = StationTvSchedule.Select(document, frame, haveFrame, face.Sample);
             var data = StationTvPlatePainter.Describe(document, status, clock, scope.Locale);
             if (string.Equals(face.PlateKey, data.Key, StringComparison.Ordinal)) {
@@ -615,6 +623,46 @@ namespace Metro.App.Views {
             return true;
         }
 
+        /// <summary>
+        /// Reposition the promoted content window for all 12 city PIDS styles without re-exporting
+        /// TV GLBs: every city keeps the exact 0.75 × 0.82 aperture size and only shifts along
+        /// <see cref="StationDisplayArtwork.UprightSurface.FrameRight"/> and
+        /// <see cref="StationDisplayArtwork.UprightSurface.FrameUp"/> by
+        /// <see cref="StationTvPlatePainter.WindowShiftFor"/>.
+        /// </summary>
+        static void ApplyWindowCityLayout(TvFace face, string city) {
+            if (face == null || face.Window == null || face.Plate == null || ReferenceEquals(face.Window, face.Plate)) return;
+            if (!face.HasBaseWindowLocalPos) {
+                face.BaseWindowLocalPos = face.Window.transform.localPosition;
+                face.HasBaseWindowLocalPos = true;
+            }
+            Vector2 want = StationTvPlatePainter.WindowShiftFor(city);
+            if ((face.AppliedWindowShift - want).sqrMagnitude < 1e-6f) return;
+            if (want.sqrMagnitude < 1e-6f) {
+                face.Window.transform.localPosition = face.BaseWindowLocalPos;
+                face.AppliedWindowShift = Vector2.zero;
+                return;
+            }
+            float plateWidth = face.PlateSurface != null && face.PlateSurface.Panel.x > .1f
+                ? face.PlateSurface.Panel.x
+                : 1.42f;
+            float plateHeight = face.PlateSurface != null && face.PlateSurface.Panel.y > .1f
+                ? face.PlateSurface.Panel.y
+                : 0.8f;
+            var rightAxis = face.Surface != null && face.Surface.FrameRight.sqrMagnitude > 1e-6f
+                ? face.Surface.FrameRight.normalized
+                : Vector3.right;
+            var upAxis = face.Surface != null && face.Surface.FrameUp.sqrMagnitude > 1e-6f
+                ? face.Surface.FrameUp.normalized
+                : Vector3.up;
+            var meshShift = rightAxis * (want.x * plateWidth) + upAxis * (want.y * plateHeight);
+            var worldShift = face.Window.transform.TransformVector(meshShift);
+            var parent = face.Window.transform.parent;
+            var localShift = parent != null ? parent.InverseTransformVector(worldShift) : worldShift;
+            face.Window.transform.localPosition = face.BaseWindowLocalPos + localShift;
+            face.AppliedWindowShift = want;
+        }
+
         static void StampFace(TvFace face, long simTick, bool haveFrame, StationTrainFrame[] trains,
             object railToken, object edgeToken,
             StationDocument document, StationDisplayArtwork.Scope scope, StationTvLineStatus status,
@@ -628,6 +676,7 @@ namespace Metro.App.Views {
             face.LastLines = document?.Lines;
             face.LastDocName = document?.Name ?? "";
             face.LastLocale = scope.Locale ?? "";
+            face.LastCity = document?.City ?? "";
             int minute = (int)(clock.TimeOfDaySeconds / 60);
             string s0 = status.Arrivals.Length > 0 ? status.Arrivals[0].ToString() : "none";
             string s1 = status.Arrivals.Length > 1 ? status.Arrivals[1].ToString() : "none";

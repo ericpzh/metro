@@ -120,11 +120,12 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `billboards.ts` | Wall lightbox formats (`BILLBOARD_SPECS`) and poster selection (`AD_POSTERS`, `postersFor`, `posterFor`, `panelPosters`). |
 | `posterCatalogue.ts` | Generated poster metadata table (`POSTER_CATALOGUE`) mapping campaign slugs to aspect/format metadata. |
 | `linemaps.ts` | Wall-mounted and standing totem network-map specs (`LINE_MAP_SPECS`, `isStandingLineMap`, `lineMapWallCourses`). |
-| `sign.ts` | Pure wayfinding sign document model: `SignMount` (`ceiling`/`wall`), `SIGN_ICONS`, board sizing/packing (`settleSignLayout`, `packSignRow`, `signMarkFits`), block stamps, normalization, `signWallCourses`. |
+| `sign.ts` | Pure wayfinding sign document model: `SignMount` (`ceiling`/`wall`), `SIGN_ICONS`, optional per-face `frontBg`/`backBg` grounds, board sizing/packing (`settleSignLayout`, `packSignRow`, `signMarkFits`), block stamps, normalization, `signWallCourses`, plus re-exports from `signStyles.ts`. |
+| `signStyles.ts` | Pure per-city wayfinding sign style registry (`CITY_SIGN_STYLES`, `signStyleFor`) covering default grounds, arrow/line/icon/exit/rod variants, hex normalization (`normalizeSignBg`, `resolveSignBg`), and luminance/contrast helpers (`isLightSignBg`, `signInkForBg`, `signFrameForBg`, `signColourDistance`). |
 | `boothSigns.ts` | Booth-header wall-sign snapping and fit validation (`snapSignToBooth`, `boothHoldsSign`, `boothSignFits`, `boothSupportsSign`). |
 | `calligraphy.ts` | Station-name calligraphy styles, horizontal/vertical sizing (`calligraphyGeometry`, `calligraphyPanelCells`, `calligraphyPanelSize`), and wall/pillar mount math. |
 | `calligraphyFonts.ts` | Approved font-face manifest (`CALLIGRAPHY_FONT_MANIFEST`) and CSS shorthand helpers shared by canvas painters. |
-| `cityStyles.ts` | Twelve city identities (`guangzhou`, `shenzhen`, `shanghai`, `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, plus `REFERENCE_CITY_STYLES`: `tianjin`, `hangzhou`, `xian`, `zhengzhou`), normalization, brand keys, and default line-colour palettes. |
+| `cityStyles.ts` | Twelve city identities (`guangzhou`, `shenzhen`, `shanghai`, `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, plus `REFERENCE_CITY_STYLES`: `tianjin`, `hangzhou`, `xian`, `zhengzhou`), normalization, brand keys, default line-colour palettes (`cityLineColourPresets`), and `tvStyleFor` / `psdStyleFor` display selectors. |
 
 ## Clock, Demand, History, Global Stats, and i18n
 

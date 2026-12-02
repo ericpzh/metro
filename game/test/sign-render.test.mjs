@@ -16,7 +16,8 @@ import { stubCanvas } from './support/stub-canvas.mjs'
 import { trackingCanvas } from './support/tracking-canvas.mjs'
 import { pictogramArt, pictogramNames, readPictogram } from './support/pictograms.mjs'
 import { createModule, toState } from '../src/build/model.ts'
-import { settleSignBins, settleSignBoards, defaultSignLayout, isUturnArrow, signIconIsDrawn, signInkSize, SIGN_BACK_MARK, signBoardsPanel, signPanelSize, signPieces, signPlate, PX_PER_METRE, SIGN_ICONS, SIGN_SIZE, SIGN_TEXT_EN_SCALE } from '../src/sim/sign.ts'
+import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
+import { settleSignBins, settleSignBoards, defaultSignLayout, isLightSignBg, isUturnArrow, resolveSignBg, signIconIsDrawn, signInkForBg, signInkSize, signStyleFor, SIGN_BACK_MARK, signBoardsPanel, signPanelSize, signPieces, signPlate, PX_PER_METRE, SIGN_ICONS, SIGN_SIZE, SIGN_TEXT_EN_SCALE } from '../src/sim/sign.ts'
 
 // The marks a board prints are the shipped PNG assets, decoded off disk. A board
 // drawn without them prints no pictogram at all — which is exactly what this file
@@ -684,4 +685,294 @@ test('a capital without a descender keeps its ink vertically centred', () => {
     { lines: [LINE], panel: { w: 1, h: 1 }, ppm: 1000 }, 'both')
   const word = ops.words[0]
   assert.ok(Math.abs(word.y - word.size * .75 / 2 - 500) < .01)
+})
+
+test('Chongqing wayfinding defaults to illuminated white ground, chevron arrows, vertical-bar line badges and framed icons', () => {
+  const cqLine6 = { ...LINE, id: '6', name: '6号线', colour: '#f67599' }
+  const layout = settleSignBins([
+    { id: 'a1', kind: 'arrow', arrow: 'left', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'l1', kind: 'line', lineId: '6', english: true, x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'i1', kind: 'icon', icon: 'train', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 't1', kind: 'text', text: '乘车\nTrain', x: 0, y: 0.2, scale: 1, side: 'both' },
+  ]).layout
+  const panel = signPanelSize(layout)
+  const plate = signPlate(panel)
+  const { g, ops } = stubCanvas(plate.width, plate.height)
+  drawSignPanel(g, layout, { lines: [cqLine6], panel, cityStyle: 'chongqing' }, 'left')
+
+  // Default Chongqing ground is white with dark charcoal ink and anthracite bezel.
+  assert.ok(ops.filled.includes('#f4f6f8'), 'Chongqing defaults to illuminated white ground')
+  assert.ok(ops.filled.includes('#1e2328'), 'Chongqing prints dark ink and dark icon tiles on white ground')
+  assert.ok(ops.stroked.includes('#252a30'), 'light ground wears slim anthracite bezel')
+  // Vertical bar in line colour + separated numeral + 号线 / Line stack.
+  assert.ok(ops.filled.includes('#f67599'), 'vertical colour bar prints in line colour')
+  assert.ok(ops.texts.includes('6'), `Chongqing prints big line numeral: ${JSON.stringify(ops.texts)}`)
+  assert.ok(ops.texts.includes('号线'), 'Chongqing prints 号线 beside the numeral')
+  assert.ok(ops.texts.includes('Line'), 'Chongqing prints Line under 号线')
+  // Chongqing exit icon is a doorway badge, not Guangzhou's green 出/EXIT plate.
+  assert.ok(!ops.filled.includes('#1f9c5e'), 'Chongqing exit icon does not use Guangzhou exit green')
+  assert.ok(!ops.texts.includes('EXIT'), 'Chongqing exit icon prints doorway art, not EXIT text')
+  // Bitmap train pictogram is drawn inside its dark rounded-square badge.
+  assert.deepEqual(ops.drawn.map((d) => d.icon), ['train'])
+
+  // Chongqing chevron arrow uses a 9-vertex open-chevron polygon (vs Guangzhou's 7-vertex solid head).
+  const arrowOnly = settleSignBins([{ id: 'a', kind: 'arrow', arrow: 'right', x: 0, y: 0.2, scale: 1, side: 'both' }]).layout
+  const arrowPanel = signPanelSize(arrowOnly)
+  const arrowPlate = signPlate(arrowPanel)
+  const cqTracked = trackingCanvas(arrowPlate.width, arrowPlate.height)
+  drawSignPanel(cqTracked.g, arrowOnly, { lines: [cqLine6], panel: arrowPanel, cityStyle: 'chongqing' }, 'left')
+  const cqArrow = cqTracked.painted.find((p) => p.kind === 'fill' && p.colour === '#1e2328')
+  assert.ok(cqArrow, 'Chongqing arrow is filled in dark ink')
+  assert.equal(cqArrow.points.length, 9, `Chongqing open chevron is a 9-vertex polygon (got ${cqArrow.points.length})`)
+
+  // Named non-numbered Chongqing line (e.g. 江跳线) prints its full name beside the colour bar.
+  const namedLine = { ...LINE, id: 'jt', name: '江跳线', colour: '#0057a8' }
+  const namedLayout = settleSignBins([{ id: 'l', kind: 'line', lineId: 'jt', english: true, x: 0, y: 0.2, scale: 1, side: 'both' }]).layout
+  const namedPanel = signPanelSize(namedLayout)
+  const namedPlate = signPlate(namedPanel)
+  const namedStub = stubCanvas(namedPlate.width, namedPlate.height)
+  drawSignPanel(namedStub.g, namedLayout, { lines: [namedLine], panel: namedPanel, cityStyle: 'chongqing' }, 'left')
+  assert.ok(namedStub.ops.filled.includes('#0057a8'), 'named line prints vertical colour bar')
+  assert.ok(namedStub.ops.texts.includes('江跳线'), 'named line prints full Chinese name')
+  assert.ok(!namedStub.ops.texts.includes('江跳'), 'named Chinese line does not duplicate truncated Chinese as English sublabel')
+})
+
+test('custom sign backgrounds adapt ink contrast and protect same-colour line badges', () => {
+  // Luminance threshold keeps Line 6 pink & Line 4 orange on white ink, yellow & white on dark ink.
+  assert.equal(isLightSignBg('#f4f6f8'), true)
+  assert.equal(isLightSignBg('#f5cf1b'), true)
+  assert.equal(isLightSignBg('#f2a900'), true)
+  assert.equal(isLightSignBg('#f67599'), false)
+  assert.equal(isLightSignBg('#dc8633'), false)
+  assert.equal(isLightSignBg('#0d1116'), false)
+  assert.equal(signInkForBg('#f5cf1b'), '#1e2328')
+  assert.equal(signInkForBg('#f67599'), '#f4f7fa')
+
+  // Chongqing Line 6 badge on a Line 6 pink custom board gets a white contrast plaque.
+  const cqLine6 = { ...LINE, id: '6', name: '6号线', colour: '#f67599' }
+  const layout = settleSignBins([
+    { id: 'a1', kind: 'arrow', arrow: 'left', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'l1', kind: 'line', lineId: '6', english: true, x: 0, y: 0.2, scale: 1, side: 'both' },
+  ]).layout
+  const panel = signPanelSize(layout)
+  const plate = signPlate(panel)
+  const { g, ops } = stubCanvas(plate.width, plate.height)
+  drawSignPanel(g, layout, { lines: [cqLine6], panel, cityStyle: 'chongqing', bg: '#f67599' }, 'left')
+  assert.ok(ops.filled.includes('#f67599'), 'board fills with custom Line 6 pink ground')
+  assert.ok(ops.filled.includes('#f4f7fa'), 'arrow uses white ink on pink ground')
+  assert.ok(ops.filled.includes('#f4f6f8'), 'same-colour line badge adds white contrast plaque')
+  assert.ok(ops.words.some((w) => w.text === '6' && w.colour === '#1e2328'), 'numeral inside white plaque uses dark ink')
+
+  // Guangzhou custom yellow board keeps Guangzhou shield/exit while switching ink to dark charcoal.
+  const gzLayout = settleSignBins([
+    { id: 'a1', kind: 'arrow', arrow: 'right', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' },
+  ]).layout
+  const gzPanel = signPanelSize(gzLayout)
+  const gzPlate = signPlate(gzPanel)
+  const gzStub = stubCanvas(gzPlate.width, gzPlate.height)
+  drawSignPanel(gzStub.g, gzLayout, { lines: [LINE], panel: gzPanel, cityStyle: 'guangzhou', bg: '#f5cf1b' }, 'left')
+  assert.ok(gzStub.ops.filled.includes('#f5cf1b'), 'Guangzhou honours custom background colour')
+  assert.ok(gzStub.ops.filled.includes('#1e2328'), 'Guangzhou switches arrow ink to dark on yellow ground')
+  assert.ok(gzStub.ops.filled.includes('#1f9c5e'), 'Guangzhou keeps green exit plate')
+
+  // Each city resolves its own wayfinding style; unknown/omitted falls back to Guangzhou.
+  assert.equal(signStyleFor('beijing').id, 'beijing')
+  assert.equal(signStyleFor('shanghai').id, 'shanghai')
+  assert.equal(signStyleFor('unknown-city').id, 'guangzhou')
+  assert.equal(resolveSignBg(undefined, 'chongqing'), '#f4f6f8')
+  assert.equal(resolveSignBg(undefined, 'guangzhou'), '#0d1116')
+  assert.equal(resolveSignBg(undefined, 'nanjing'), '#0054b4')
+  assert.equal(resolveSignBg('#F5CF1B', 'guangzhou'), '#f5cf1b')
+})
+
+test('all 12 city wayfinding sign styles have distinct grounds and render every component family', () => {
+  assert.equal(CITY_STYLE_IDS.length, 12)
+  assert.equal(
+    new Set(CITY_STYLE_IDS.map((city) => signStyleFor(city).defaultBg)).size,
+    12,
+    'all 12 cities have distinct default sign ground colours',
+  )
+
+  const fullLayout = settleSignBins([
+    { id: 'a1', kind: 'arrow', arrow: 'left', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'u1', kind: 'arrow', arrow: 'uturn-right', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'l1', kind: 'line', lineId: '5', english: true, x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'i1', kind: 'icon', icon: 'train', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 's1', kind: 'icon', icon: 'customer-service', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 't1', kind: 'text', text: '乘车\nTrain', x: 0, y: 0.2, scale: 1, side: 'both' },
+  ]).layout
+  const fullPanel = signPanelSize(fullLayout)
+  const fullPlate = signPlate(fullPanel)
+
+  const namedLine = { ...LINE, id: 'jt', name: '江跳线', colour: '#0057a8' }
+  const namedLayout = settleSignBins([{ id: 'l', kind: 'line', lineId: 'jt', english: true, x: 0, y: 0.2, scale: 1, side: 'both' }]).layout
+  const namedPanel = signPanelSize(namedLayout)
+  const namedPlate = signPlate(namedPanel)
+
+  for (const city of CITY_STYLE_IDS) {
+    const spec = signStyleFor(city)
+    assert.equal(spec.id, city, `${city}: resolves its own style spec`)
+    assert.equal(resolveSignBg(undefined, city), spec.defaultBg, `${city}: resolves its own default ground`)
+
+    const { g, ops } = stubCanvas(fullPlate.width, fullPlate.height)
+    drawSignPanel(g, fullLayout, { lines: [LINE], panel: fullPanel, cityStyle: city }, 'left')
+    assert.ok(ops.filled.includes(spec.defaultBg), `${city}: fills default ground ${spec.defaultBg}`)
+    const expectedFrame = isLightSignBg(spec.defaultBg) ? spec.frameColourLightBg : spec.frameColourDarkBg
+    assert.ok(ops.stroked.includes(expectedFrame), `${city}: strokes city frame ${expectedFrame}`)
+    assert.ok(ops.filled.includes(LINE.colour), `${city}: fills line badge in line colour`)
+    assert.deepEqual(ops.drawn.map((d) => d.icon), ['train'], `${city}: draws bitmap pictogram`)
+    assert.ok(ops.texts.length > 0, `${city}: prints text labels`)
+
+    const namedStub = stubCanvas(namedPlate.width, namedPlate.height)
+    drawSignPanel(namedStub.g, namedLayout, { lines: [namedLine], panel: namedPanel, cityStyle: city }, 'left')
+    assert.ok(namedStub.ops.filled.includes(namedLine.colour), `${city}: named line fills colour`)
+    assert.ok(namedStub.ops.texts.includes('江跳线'), `${city}: named line prints full Chinese name`)
+    if (spec.lineStyle === 'bar' || spec.lineStyle === 'pillar') {
+      assert.deepEqual(
+        namedStub.ops.texts,
+        ['江跳线'],
+        `${city} (${spec.lineStyle}): does not duplicate truncated Chinese as English sublabel`,
+      )
+    } else if (spec.lineStyle === 'square-num' || spec.lineStyle === 'tall-rect' || spec.lineStyle === 'circle-num') {
+      assert.deepEqual(
+        namedStub.ops.texts,
+        ['江跳', '江跳线'],
+        `${city} (${spec.lineStyle}): prints short chip + single-row name without duplicate English sublabel`,
+      )
+    }
+  }
+})
+
+test('each city sign style renders its signature line, icon, exit, frame and arrow fingerprints', () => {
+  const renderCity = (city, components, lines = [LINE], bg = undefined) => {
+    const layout = settleSignBins(components).layout
+    const panel = signPanelSize(layout)
+    const plate = signPlate(panel)
+    const stub = stubCanvas(plate.width, plate.height)
+    drawSignPanel(stub.g, layout, { lines, panel, cityStyle: city, bg }, 'left')
+    return { ops: stub.ops, panel, plate }
+  }
+
+  const baseBoard = [
+    { id: 'l1', kind: 'line', lineId: '5', english: true, x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'i1', kind: 'icon', icon: 'train', x: 0, y: 0.2, scale: 1, side: 'both' },
+    { id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' },
+  ]
+
+  // Nanjing: blue ground, silver frame, circular disc line badge (full arc), green exit tile.
+  const nj = renderCity('nanjing', baseBoard)
+  assert.ok(nj.ops.filled.includes('#0054b4'), 'Nanjing fills blue ground')
+  assert.ok(nj.ops.stroked.includes('#b8c0c8'), 'Nanjing wears silver frame')
+  assert.ok(
+    nj.ops.arcs.some((a) => a.a0 === 0 && Math.abs(a.a1 - Math.PI * 2) < 1e-6 && a.r > 10),
+    'Nanjing draws a circular arc disc for its line badge',
+  )
+  assert.ok(nj.ops.texts.includes('5') && nj.ops.texts.includes('号线') && nj.ops.texts.includes('Line 5'))
+  assert.ok(nj.ops.filled.includes('#009e47') && nj.ops.texts.includes('出') && nj.ops.texts.includes('EXIT'))
+
+  // Chengdu: dark charcoal ground, pillar line badge, light icon tile, yellow doorway exit tile.
+  const cd = renderCity('chengdu', baseBoard)
+  assert.ok(cd.ops.filled.includes('#2b2e31'), 'Chengdu fills dark charcoal ground')
+  assert.ok(cd.ops.filled.includes('#f4f6f7'), 'Chengdu puts pictograms on light #f4f6f7 tiles on dark ground')
+  assert.ok(cd.ops.filled.includes('#f7d000'), 'Chengdu exit uses solid bright yellow tile')
+  assert.ok(!cd.ops.texts.includes('EXIT'), 'Chengdu doorway exit prints doorway art, not EXIT text')
+  assert.ok(cd.ops.texts.includes('5') && cd.ops.texts.includes('号线') && cd.ops.texts.includes('Line 5'))
+  const cdLight = renderCity('chengdu', [{ id: 'i1', kind: 'icon', icon: 'train', x: 0, y: 0.2, scale: 1, side: 'both' }], [LINE], '#f2f4f5')
+  assert.ok(cdLight.ops.filled.includes('#232629'), 'Chengdu inverts icon tile to #232629 on light ground')
+
+  // Shanghai: near-black ground, white-bordered sharp square line badge, unboxed yellow 出口/EXIT.
+  const sh = renderCity('shanghai', baseBoard)
+  assert.ok(sh.ops.filled.includes('#16191d'), 'Shanghai fills near-black ground')
+  assert.ok(sh.ops.stroked.includes('#ffffff'), 'Shanghai strokes white border around square line badge')
+  assert.ok(sh.ops.texts.includes('5') && sh.ops.texts.includes('号线') && sh.ops.texts.includes('Line 5'))
+  assert.ok(
+    sh.ops.words.some((w) => w.text === '出口' && w.colour === '#fae018'),
+    'Shanghai prints unboxed yellow 出口 text',
+  )
+  assert.ok(
+    sh.ops.words.some((w) => w.text === 'EXIT' && w.colour === '#fae018'),
+    'Shanghai prints unboxed yellow EXIT text',
+  )
+
+  // Beijing: deep navy ground, wide outlined-pill line badge, deep green exit tile.
+  const bj = renderCity('beijing', baseBoard)
+  assert.equal(signStyleFor('beijing').lineBadgeAspect, 'wide')
+  assert.ok(bj.ops.filled.includes('#132642'), 'Beijing fills deep navy ground')
+  assert.ok(bj.ops.stroked.includes('#ffffff'), 'Beijing strokes crisp white outline on line pill')
+  assert.ok(bj.ops.filled.includes('#00613b'), 'Beijing fills deep green exit tile')
+  assert.ok(bj.ops.texts.includes('5') && bj.ops.texts.includes('号线') && bj.ops.texts.includes('Line 5'))
+
+  // Shenzhen: slate ground, white-bordered square-ish pill & white-bordered green exit tile.
+  const sz = renderCity('shenzhen', baseBoard)
+  assert.ok(sz.ops.filled.includes('#363c42'), 'Shenzhen fills slate ground')
+  assert.ok(sz.ops.filled.includes('#00a34a'), 'Shenzhen fills green exit tile')
+  assert.ok(sz.ops.stroked.filter((c) => c === '#ffffff').length >= 2, 'Shenzhen borders both line pill and exit tile in white')
+
+  // Wuhan: navy ground, white-bordered pill, doorway exit (no EXIT text).
+  const wh = renderCity('wuhan', baseBoard)
+  assert.ok(wh.ops.filled.includes('#172f5c'), 'Wuhan fills deep navy ground')
+  assert.ok(wh.ops.stroked.includes('#ffffff'), 'Wuhan strokes white outline on line pill')
+  assert.ok(!wh.ops.texts.includes('EXIT'), 'Wuhan uses doorway exit icon, not EXIT text')
+
+  // Hangzhou: slate ground, bright silver-white outer + inner hairline frame, green outlined exit.
+  const hz = renderCity('hangzhou', [{ id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' }])
+  assert.ok(hz.ops.filled.includes('#22262b'), 'Hangzhou fills slate ground')
+  assert.equal(
+    hz.ops.stroked.filter((c) => c === '#dce2e8').length,
+    2,
+    'Hangzhou draws both outer bezel and inner perimeter hairline frame in #dce2e8',
+  )
+  assert.ok(hz.ops.filled.includes('#1ea838'), 'Hangzhou fills green exit tile')
+
+  // Xi'an: slate ground, silver frame, borderless square line badge, unboxed yellow 出/EXIT.
+  const xaLine = renderCity('xian', [{ id: 'l1', kind: 'line', lineId: '5', english: true, x: 0, y: 0.2, scale: 1, side: 'both' }])
+  assert.ok(xaLine.ops.filled.includes('#212c34'), "Xi'an fills cool slate ground")
+  assert.ok(xaLine.ops.stroked.includes('#929ca6'), "Xi'an wears silver frame")
+  assert.ok(!xaLine.ops.stroked.includes('#ffffff'), "Xi'an non-clashing square line badge has no white border")
+  const xaExit = renderCity('xian', [{ id: 'e1', kind: 'icon', icon: 'exit', x: 0, y: 0.2, scale: 1, side: 'both' }])
+  assert.ok(xaExit.ops.words.some((w) => w.text === '出' && w.colour === '#f5c418'), "Xi'an prints unboxed yellow 出")
+  assert.ok(xaExit.ops.words.some((w) => w.text === 'EXIT' && w.colour === '#f5c418'), "Xi'an prints unboxed yellow EXIT")
+
+  // Zhengzhou: dark ground, tall-rect line badge, hollow yellow doorway outline exit.
+  const zz = renderCity('zhengzhou', baseBoard)
+  assert.ok(zz.ops.filled.includes('#181c20'), 'Zhengzhou fills dark ground')
+  assert.ok(zz.ops.stroked.includes('#ffe000'), 'Zhengzhou strokes hollow yellow doorway exit outline')
+  assert.ok(zz.ops.filled.includes('#ffe000'), 'Zhengzhou fills yellow exiting chevron inside doorway')
+  assert.ok(!zz.ops.texts.includes('EXIT'), 'Zhengzhou uses yellow doorway outline, not EXIT text')
+  assert.ok(zz.ops.texts.includes('5') && zz.ops.texts.includes('号线') && zz.ops.texts.includes('Line 5'))
+
+  // Tianjin: dark ground, outlined pill, sharp green exit tile printing full 出口 over EXIT.
+  const tj = renderCity('tianjin', baseBoard)
+  assert.ok(tj.ops.filled.includes('#181b1e'), 'Tianjin fills dark ground')
+  assert.ok(tj.ops.filled.includes('#008c45'), 'Tianjin fills green exit tile')
+  assert.ok(tj.ops.texts.includes('出口') && tj.ops.texts.includes('EXIT'), 'Tianjin exit tile prints full 出口 over EXIT')
+
+  // Arrow geometry variants: filled & chunky-filled use 7-vertex polygons; all 3 chevrons use 9-vertex polygons.
+  const arrowOnly = settleSignBins([{ id: 'a', kind: 'arrow', arrow: 'right', x: 0, y: 0.2, scale: 1, side: 'both' }]).layout
+  const arrowPanel = signPanelSize(arrowOnly)
+  const arrowPlate = signPlate(arrowPanel)
+  for (const [city, expectedVertices] of [
+    ['guangzhou', 7],
+    ['tianjin', 7],
+    ['zhengzhou', 7],
+    ['chongqing', 9],
+    ['beijing', 9],
+    ['shanghai', 9],
+    ['shenzhen', 9],
+    ['chengdu', 9],
+    ['wuhan', 9],
+    ['nanjing', 9],
+    ['hangzhou', 9],
+    ['xian', 9],
+  ]) {
+    const tracked = trackingCanvas(arrowPlate.width, arrowPlate.height)
+    drawSignPanel(tracked.g, arrowOnly, { lines: [LINE], panel: arrowPanel, cityStyle: city }, 'left')
+    const ink = signInkForBg(signStyleFor(city).defaultBg)
+    const poly = tracked.painted.find((p) => p.kind === 'fill' && p.colour === ink)
+    assert.ok(poly, `${city}: draws arrow polygon in ${ink}`)
+    assert.equal(poly.points.length, expectedVertices, `${city}: expected ${expectedVertices}-vertex arrow, got ${poly.points.length}`)
+  }
 })

@@ -606,10 +606,14 @@ namespace Metro.App {
         public StationSignLine[] Lines;
         public string DefaultLineId;
         public string Locale;
+        public string CityStyle;
+        public string FrontBg;
+        public string BackBg;
 
         public static StationSignRequest Create(
             string moduleId, StationSignMount mount, string frontJson, string backJson,
-            string boothId = "", float boothOffsetX = 0f, float boothOffsetY = 0f, float hangCeilingLocal = 0f) {
+            string boothId = "", float boothOffsetX = 0f, float boothOffsetY = 0f, float hangCeilingLocal = 0f,
+            string cityStyle = "", string frontBg = "", string backBg = "") {
             return new StationSignRequest {
                 ModuleId = moduleId ?? "",
                 Mount = mount,
@@ -622,6 +626,9 @@ namespace Metro.App {
                 Lines = Array.Empty<StationSignLine>(),
                 DefaultLineId = "",
                 Locale = "zh-CN",
+                CityStyle = cityStyle ?? "",
+                FrontBg = frontBg ?? "",
+                BackBg = backBg ?? "",
             };
         }
     }
@@ -998,6 +1005,9 @@ namespace Metro.App {
         public StationSignLine[] Lines { get; private set; } = Array.Empty<StationSignLine>();
         public string DefaultLineId { get; private set; } = "";
         public string Locale { get; private set; } = "zh-CN";
+        public string CityStyle { get; private set; } = "";
+        public string FrontBg { get; private set; } = "";
+        public string BackBg { get; private set; } = "";
 
         public StationSignFaceSlot Front => front;
         public StationSignFaceSlot Back => back;
@@ -1045,6 +1055,9 @@ namespace Metro.App {
             view.Lines = request.Lines ?? Array.Empty<StationSignLine>();
             view.DefaultLineId = request.DefaultLineId ?? "";
             view.Locale = string.IsNullOrEmpty(request.Locale) ? "zh-CN" : request.Locale;
+            view.CityStyle = request.CityStyle ?? "";
+            view.FrontBg = StationSignEdits.NormalizeBg(request.FrontBg) ?? "";
+            view.BackBg = StationSignMounts.DoubleSided(request.Mount) ? (StationSignEdits.NormalizeBg(request.BackBg) ?? "") : "";
             if (parent != null) gameObject.transform.SetParent(parent, false);
             view.BuildGeometry(materials, holders);
             gameObject.SetActive(true);
@@ -1109,6 +1122,45 @@ namespace Metro.App {
             LocalBounds = Measure();
         }
 
+        /// <summary>True when a city's hanging sign uses matte dark steel rods instead of bright silver steel.</summary>
+        public static bool UsesDarkRods(string city) {
+            if (string.IsNullOrEmpty(city)) return false;
+            switch (city.Trim().ToLowerInvariant()) {
+                case "shenzhen":
+                case "shanghai":
+                case "chengdu":
+                case "chongqing":
+                case "wuhan":
+                case "tianjin":
+                case "hangzhou":
+                case "xian":
+                case "zhengzhou":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Default sign ground hex colour for each city style (matches `sim/signStyles.ts`).</summary>
+        public static string DefaultBgHexForCity(string city) {
+            if (string.IsNullOrEmpty(city)) return "#0d1116";
+            switch (city.Trim().ToLowerInvariant()) {
+                case "guangzhou": return "#0d1116";
+                case "shenzhen": return "#363c42";
+                case "shanghai": return "#16191d";
+                case "beijing": return "#132642";
+                case "chengdu": return "#2b2e31";
+                case "chongqing": return "#f4f6f8";
+                case "wuhan": return "#172f5c";
+                case "nanjing": return "#0054b4";
+                case "tianjin": return "#181b1e";
+                case "hangzhou": return "#22262b";
+                case "xian": return "#212c34";
+                case "zhengzhou": return "#181c20";
+                default: return "#0d1116";
+            }
+        }
+
         /* ---------------------------------------------------------- holder parts */
 
         /// <summary>
@@ -1126,8 +1178,9 @@ namespace Metro.App {
             if (rodLength > 0.001f) {
                 float rodX = Mathf.Max(0.22f, width / 2f - 0.35f);
                 float centre = (zc + height / 2f + ceiling) / 2f;
+                var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
                 for (int side = -1; side <= 1; side += 2) {
-                    Box("rod", materials.Steel, new Vector3(side * rodX, centre, 0f),
+                    Box("rod", rodMat, new Vector3(side * rodX, centre, 0f),
                         new Vector3(0.05f, rodLength, 0.05f));
                     Box("ceiling plate", materials.DarkSteel, new Vector3(side * rodX, ceiling - 0.02f, 0f),
                         new Vector3(0.16f, 0.04f, 0.16f));
@@ -1246,11 +1299,20 @@ namespace Metro.App {
                 return;
             }
             if (texture != null || slot.Material == null) return;
-            // Not painted yet: the plate shows the piece's own dark lightbox rather than
-            // flashing a white sheet while the browser paints it.
-            var dark = new Color(0.07f, 0.08f, 0.09f, 1f);
-            if (slot.Material.HasProperty("_BaseColor")) slot.Material.SetColor("_BaseColor", dark);
-            if (slot.Material.HasProperty("_Color")) slot.Material.color = dark;
+            // Not painted yet: show the face's resolved background ground rather than
+            // flashing an unrelated sheet while the browser paints the pixels.
+            var placeholder = PlaceholderColour(face);
+            if (slot.Material.HasProperty("_BaseColor")) slot.Material.SetColor("_BaseColor", placeholder);
+            if (slot.Material.HasProperty("_Color")) slot.Material.color = placeholder;
+        }
+
+        Color PlaceholderColour(StationSignFaceName face) {
+            string hex = face == StationSignFaceName.Front ? FrontBg : BackBg;
+            if (string.IsNullOrEmpty(hex)) {
+                hex = DefaultBgHexForCity(CityStyle);
+            }
+            if (ColorUtility.TryParseHtmlString(hex, out var parsed)) return parsed;
+            return new Color(0.07f, 0.08f, 0.09f, 1f);
         }
 
         void ApplyFaceTintToSlot(StationSignFaceSlot slot) {
@@ -1260,8 +1322,8 @@ namespace Metro.App {
             if (slot.AppliedTexture != null) {
                 applied = tint;
             } else {
-                var dark = new Color(0.07f, 0.08f, 0.09f, 1f);
-                applied = Color.Lerp(dark, new Color(tint.r, tint.g, tint.b, 1f), 0.35f);
+                var placeholder = PlaceholderColour(slot.Face);
+                applied = Color.Lerp(placeholder, new Color(tint.r, tint.g, tint.b, 1f), 0.35f);
                 applied.a = tint.a;
             }
             if (slot.Material.HasProperty("_BaseColor")) slot.Material.SetColor("_BaseColor", applied);
@@ -1286,6 +1348,8 @@ namespace Metro.App {
                 Lines = Lines,
                 DefaultLineId = DefaultLineId,
                 Locale = Locale,
+                CityStyle = CityStyle,
+                Background = face == StationSignFaceName.Front ? FrontBg : BackBg,
             };
         }
 
@@ -1884,13 +1948,15 @@ namespace Metro.App {
         /// </summary>
         public static StationSignRequest RequestFor(
             Metro.Build.StationModuleRecord record, StationSignLine[] lines, string locale = "zh-CN",
-            float? hangCeilingLocal = null) {
+            float? hangCeilingLocal = null, string cityStyle = "") {
             if (record == null) return default;
             var config = record.Config;
             var boothOffset = BoothOffset(record);
             var mount = StationSignMounts.Of(config.Text("mount"));
             float resolvedHang = hangCeilingLocal ??
                 (record.CeilingAnchored ? 0f : (float)(Metro.Build.StationFootprints.StoreyHeight - 1));
+            var frontBg = StationSignEdits.NormalizeBg(config.Text("frontBg")) ?? "";
+            var backBg = StationSignMounts.DoubleSided(mount) ? (StationSignEdits.NormalizeBg(config.Text("backBg")) ?? "") : "";
             return new StationSignRequest {
                 ModuleId = record.Id,
                 Mount = mount,
@@ -1904,6 +1970,9 @@ namespace Metro.App {
                 Lines = lines ?? Array.Empty<StationSignLine>(),
                 DefaultLineId = lines != null && lines.Length > 0 ? lines[0].Id : "",
                 Locale = string.IsNullOrEmpty(locale) ? "zh-CN" : locale,
+                CityStyle = cityStyle ?? "",
+                FrontBg = frontBg,
+                BackBg = backBg,
             };
         }
 
@@ -1956,9 +2025,9 @@ namespace Metro.App {
         /// <summary>The painter request for one saved sign's face, or null when the record is unsupported.</summary>
         public static StationSignFaceRequest FromRecord(
             Metro.Build.StationModuleRecord record, StationSignFaceName face, StationSignLine[] lines,
-            string defaultLineId = null, string locale = "zh-CN") {
+            string defaultLineId = null, string locale = "zh-CN", string cityStyle = "") {
             if (record == null) return null;
-            var request = StationSignViews.RequestFor(record, lines, locale);
+            var request = StationSignViews.RequestFor(record, lines, locale, null, cityStyle);
             var boards = StationSignBoards.FromConfig(request.FrontJson, request.BackJson, request.ComponentsJson);
             if (!boards.Supported) return null;
             var mounted = boards.Mounted(request.Mount);
@@ -1972,13 +2041,16 @@ namespace Metro.App {
                 Lines = lines ?? Array.Empty<StationSignLine>(),
                 DefaultLineId = string.IsNullOrEmpty(defaultLineId) && lines != null && lines.Length > 0 ? lines[0].Id : defaultLineId ?? "",
                 Locale = string.IsNullOrEmpty(locale) ? "zh-CN" : locale,
+                CityStyle = request.CityStyle,
+                Background = face == StationSignFaceName.Front ? request.FrontBg : request.BackBg,
             };
         }
 
         /// <summary>The key one face's own components print on a panel of `panel` metres.</summary>
         public static string Key(
             StationSignComponent[] components, StationSignFaceName face, Vector2 panel,
-            StationSignLine[] lines, string defaultLineId, string locale) {
+            StationSignLine[] lines, string defaultLineId, string locale,
+            string cityStyle = "", string background = "") {
             return new StationSignFaceRequest {
                 Face = face,
                 PanelWidth = panel.x,
@@ -1987,6 +2059,8 @@ namespace Metro.App {
                 Lines = lines ?? Array.Empty<StationSignLine>(),
                 DefaultLineId = defaultLineId ?? "",
                 Locale = string.IsNullOrEmpty(locale) ? "zh-CN" : locale,
+                CityStyle = cityStyle ?? "",
+                Background = background ?? "",
             }.ContentKey;
         }
 
@@ -2105,7 +2179,11 @@ namespace Metro.App {
 
             var lines = StationSignFaceKeys.Lines(host.Document);
             var defaultLine = StationSignFaceKeys.DefaultLine(lines);
+            var cityStyle = host.Document.City ?? "";
             var mount = StationSignMounts.Of(cfg["mount"] != null ? (string)cfg["mount"] : "");
+            bool doubleSided = StationSignMounts.DoubleSided(mount);
+            var currentFrontBg = cfg["frontBg"] != null ? (StationSignEdits.NormalizeBg((string)cfg["frontBg"]) ?? "") : "";
+            var currentBackBg = doubleSided && cfg["backBg"] != null ? (StationSignEdits.NormalizeBg((string)cfg["backBg"]) ?? "") : "";
             var current = StationSignBoards.FromConfig(
                 cfg["front"] != null ? cfg["front"].ToString(Newtonsoft.Json.Formatting.None) : "",
                 cfg["back"] != null ? cfg["back"].ToString(Newtonsoft.Json.Formatting.None) : "",
@@ -2121,24 +2199,33 @@ namespace Metro.App {
             // the back on a wider piece of steel.
             var nextFront = current.Front;
             var nextBack = current.Back;
-            var writes = new List<(StationSignFaceName Face, StationSignComponent[] Components)>(validation.Applied.Count);
+            var nextFrontBg = currentFrontBg;
+            var nextBackBg = currentBackBg;
+            var writes = new List<(StationSignFaceName Face, StationSignComponent[] Components, bool HasBg, string Bg)>(validation.Applied.Count);
             foreach (var applied in validation.Applied) {
                 var components = Normalize(applied.Content);
                 var face = applied.Face == StationSignEditFace.Front ? StationSignFaceName.Front : StationSignFaceName.Back;
-                if (face == StationSignFaceName.Front) nextFront = components; else nextBack = components;
-                writes.Add((face, components));
+                bool hasBg = applied.Content != null && applied.Content.HasBg;
+                string bg = hasBg
+                    ? (StationSignEdits.NormalizeBg(applied.Content.Bg) ?? "")
+                    : (face == StationSignFaceName.Front ? currentFrontBg : currentBackBg);
+                if (face == StationSignFaceName.Back && !doubleSided) bg = "";
+                if (face == StationSignFaceName.Front) { nextFront = components; nextFrontBg = bg; }
+                else { nextBack = components; nextBackBg = bg; }
+                writes.Add((face, components, hasBg, bg));
             }
             var nextMounted = Mounted(nextFront, nextBack, mount);
             var nextPanel = StationSignBoards.Panel(nextMounted);
             var currentMounted = Mounted(current.Front, current.Back, mount);
 
-            var changed = new List<(StationSignFaceName Face, StationSignComponent[] Components, string Key)>(writes.Count);
+            var changed = new List<(StationSignFaceName Face, StationSignComponent[] Components, bool HasBg, string Bg, string Key)>(writes.Count);
             foreach (var write in writes) {
                 var oldComponents = StationSignBoards.Face(currentMounted, write.Face);
-                string oldKey = StationSignFaceKeys.Key(oldComponents, write.Face, nextPanel, lines, defaultLine, StationSignSignage.Locale);
-                string newKey = StationSignFaceKeys.Key(write.Components, write.Face, nextPanel, lines, defaultLine, StationSignSignage.Locale);
+                string oldBg = write.Face == StationSignFaceName.Front ? currentFrontBg : currentBackBg;
+                string oldKey = StationSignFaceKeys.Key(oldComponents, write.Face, nextPanel, lines, defaultLine, StationSignSignage.Locale, cityStyle, oldBg);
+                string newKey = StationSignFaceKeys.Key(write.Components, write.Face, nextPanel, lines, defaultLine, StationSignSignage.Locale, cityStyle, write.Bg);
                 if (string.Equals(oldKey, newKey, StringComparison.Ordinal)) continue;
-                changed.Add((write.Face, write.Components, newKey));
+                changed.Add((write.Face, write.Components, write.HasBg, write.Bg, newKey));
             }
             if (changed.Count == 0) {
                 ack.RemoveAll();
@@ -2148,8 +2235,9 @@ namespace Metro.App {
                 var shownBack = StationSignBoards.Face(nextMounted, StationSignFaceName.Back);
                 ack["contentKey"] = StationSignFaceKeys.Key(
                     writes[0].Face == StationSignFaceName.Front ? shownFront : shownBack, writes[0].Face,
-                    nextPanel, lines, defaultLine, StationSignSignage.Locale);
-                ack["faces"] = FacesJson(shownFront, shownBack, nextPanel, lines, defaultLine);
+                    nextPanel, lines, defaultLine, StationSignSignage.Locale, cityStyle,
+                    writes[0].Face == StationSignFaceName.Front ? nextFrontBg : nextBackBg);
+                ack["faces"] = FacesJson(shownFront, shownBack, nextPanel, lines, defaultLine, cityStyle, nextFrontBg, nextBackBg);
                 ack["changed"] = false;
                 ack["revision"] = host.CurrentRevision;
                 ack["code"] = "no-change";
@@ -2159,6 +2247,17 @@ namespace Metro.App {
 
             // Apply the changed faces via bounded local in-place patch when running under a
             // live StationGameHost, falling back to full-envelope install otherwise.
+            void ApplyChangesToCfg(Newtonsoft.Json.Linq.JObject targetCfg) {
+                foreach (var write in changed) {
+                    targetCfg[StationSignVocabulary.Face(write.Face)] = FaceJson(write.Components);
+                    if (write.HasBg) {
+                        string bgKey = write.Face == StationSignFaceName.Front ? "frontBg" : "backBg";
+                        if (!string.IsNullOrEmpty(write.Bg)) targetCfg[bgKey] = write.Bg;
+                        else targetCfg.Remove(bgKey);
+                    }
+                }
+            }
+
             Metro.App.StationLoadResult result = null;
             if (gameHost != null && committedRead != null) {
                 var localRead = Metro.Persistence.StationLocalEdit.TryApplyModuleInPlace(
@@ -2167,7 +2266,7 @@ namespace Metro.App {
                     modJson => {
                         var modCfg = modJson["cfg"] as Newtonsoft.Json.Linq.JObject;
                         if (modCfg == null) return "parse-failed";
-                        foreach (var write in changed) modCfg[StationSignVocabulary.Face(write.Face)] = FaceJson(write.Components);
+                        ApplyChangesToCfg(modCfg);
                         return null;
                     },
                     host.CurrentSourceId,
@@ -2193,7 +2292,7 @@ namespace Metro.App {
                     cfg = module?["cfg"] as Newtonsoft.Json.Linq.JObject;
                     if (cfg == null) { code = "parse-failed"; reason = "Sign '" + request.SignId + "' has no cfg object."; return false; }
                 }
-                foreach (var write in changed) cfg[StationSignVocabulary.Face(write.Face)] = FaceJson(write.Components);
+                ApplyChangesToCfg(cfg);
                 result = host.ApplyDocumentEdit(envelope.ToString(Newtonsoft.Json.Formatting.None), host.CurrentSourceId);
             }
             if (result == null) { code = "no-session"; reason = "The host returned no result."; return false; }
@@ -2208,7 +2307,7 @@ namespace Metro.App {
             record = FindRecord(host.Document, request.SignId);
             var committed = new List<(StationSignFaceName Face, string Key)>(changed.Count);
             foreach (var write in changed) {
-                var request0 = record != null ? StationSignFaceKeys.FromRecord(record, write.Face, lines, defaultLine, StationSignSignage.Locale) : null;
+                var request0 = record != null ? StationSignFaceKeys.FromRecord(record, write.Face, lines, defaultLine, StationSignSignage.Locale, cityStyle) : null;
                 committed.Add((write.Face, request0 != null ? request0.ContentKey : write.Key));
             }
             ack.RemoveAll();
@@ -2323,10 +2422,10 @@ namespace Metro.App {
         static double Round(float value) => Math.Round(value, 4, MidpointRounding.AwayFromZero);
 
         static Newtonsoft.Json.Linq.JArray FacesJson(StationSignComponent[] front, StationSignComponent[] back, Vector2 panel,
-            StationSignLine[] lines, string defaultLine) {
+            StationSignLine[] lines, string defaultLine, string cityStyle, string frontBg, string backBg) {
             var faces = new Newtonsoft.Json.Linq.JArray();
-            faces.Add(FaceEntry(StationSignFaceName.Front, front, panel, lines, defaultLine));
-            faces.Add(FaceEntry(StationSignFaceName.Back, back, panel, lines, defaultLine));
+            faces.Add(FaceEntry(StationSignFaceName.Front, front, panel, lines, defaultLine, cityStyle, frontBg));
+            faces.Add(FaceEntry(StationSignFaceName.Back, back, panel, lines, defaultLine, cityStyle, backBg));
             return faces;
         }
 
@@ -2342,10 +2441,10 @@ namespace Metro.App {
         }
 
         static Newtonsoft.Json.Linq.JObject FaceEntry(StationSignFaceName face, StationSignComponent[] components, Vector2 panel,
-            StationSignLine[] lines, string defaultLine) {
+            StationSignLine[] lines, string defaultLine, string cityStyle, string bg) {
             return new Newtonsoft.Json.Linq.JObject {
                 ["face"] = StationSignVocabulary.Face(face),
-                ["contentKey"] = StationSignFaceKeys.Key(components, face, panel, lines, defaultLine, StationSignSignage.Locale),
+                ["contentKey"] = StationSignFaceKeys.Key(components, face, panel, lines, defaultLine, StationSignSignage.Locale, cityStyle, bg),
             };
         }
     }
@@ -2681,7 +2780,7 @@ namespace Metro.App {
                             resolved.Local.ToString("0.###", CultureInfo.InvariantCulture) + " m");
                     }
                 }
-                var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal);
+                var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal, context.Document?.City);
                 var view = StationSignView.Build(request, materials, holders, root);
                 // The root carries the booth step in document axes (see `StationSignViews.Placement`).
                 view.transform.SetPositionAndRotation(StationSignViews.Placement(record), ModulePlacement.Rotation(record.Rotation));
@@ -2806,7 +2905,7 @@ namespace Metro.App {
                                 resolved.Local.ToString("0.###", CultureInfo.InvariantCulture) + " m");
                         }
                     }
-                    var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal);
+                    var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal, context.NextDocument?.City);
                     var view = StationSignView.Build(request, worldScope.SignMaterials, worldScope.Holders, context.StagingRoot);
                     if (view.HolderClearance != null && view.HolderClearance.ContractRejected) {
                         context.ReportUnresolved("sign-holder", "sign", record.Id, view.HolderDiagnostic);

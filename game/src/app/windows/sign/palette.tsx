@@ -5,6 +5,7 @@ import { useLanguage } from '../../i18n.ts'
 // `SignEditor.tsx`.
 
 import { Fragment } from 'react'
+import type { CityStyle } from '../../../sim/cityStyles.ts'
 import type { SignComponent } from '../../../sim/sign.ts'
 import type { LineDef } from '../../../sim/types.ts'
 import { MarkArt } from './tileArt.tsx'
@@ -29,6 +30,8 @@ export function GroupTile({
   ready,
   active,
   label,
+  cityStyle,
+  bg,
   onToggle,
 }: {
   id: SignGroupId
@@ -36,6 +39,8 @@ export function GroupTile({
   ready: boolean
   active: boolean
   label: string
+  cityStyle?: CityStyle
+  bg?: string
   onToggle: () => void
 }): React.ReactElement {
   useLanguage()
@@ -43,62 +48,44 @@ export function GroupTile({
   return (
     <button
       type="button"
-      // `active` is not decoration: it is the **only** thing on screen that says which group's
-      // shelf is open below it, and it was passed in here and never put on the element — so the
-      // tab of the open group looked exactly like the three shut ones. It wears the same `on`
-      // as a picked mark, which is what the rest of the modal uses for "this is the live one".
       className={['tile', 'group', active ? 'on' : '', split ? 'split' : ''].filter(Boolean).join(' ')}
       aria-label={translate(label)}
-      // A group's tile is a toggle, and `aria-pressed` says which way it stands. It also
-      // carries `aria-expanded`, because what it opens is the shelf beneath it.
       aria-pressed={active}
       aria-expanded={active}
       onPointerDown={onToggle}
-      // The press has already opened it, so the click that follows must not shut it again.
-      // A **pointer** click carries a `detail` (its click count) and the one a keyboard fires
-      // on Enter or Space carries none, so this drops the first and keeps the second —
-      // without it, opening on the press would mean giving up the keyboard.
       onClick={(e: React.MouseEvent) => {
         if (e.detail > 0) return
         onToggle()
       }}
     >
       {marks.map((mark, i) => (
-        // The diagonal goes *between* the two marks, and is a child of the row rather than a
-        // background on it, so it sits in the gap the two plates leave rather than under them.
         <Fragment key={i}>
           {i > 0 && split ? <span className="tileSplit" aria-hidden="true" /> : null}
-          <MarkArt mark={mark} lines={lines} ready={ready} />
+          <MarkArt mark={mark} lines={lines} ready={ready} cityStyle={cityStyle} bg={bg} />
         </Fragment>
       ))}
     </button>
   )
 }
 
-/**
- * One option, as the square blueprint tile that offers it. The tile is furniture —
- * flat navy with the rail's own dashed technical frame — and everything inside it is
- * the mark, drawn by the sign's own code. No tile carries lettering **or a hover
- * tooltip**: the name is its accessible label and nothing else, because a picture of
- * the thing beats a word for it, and over a library of them the word is in the way.
- */
 export function MarkTile({
   mark,
   lines,
   ready = false,
   active,
   label,
+  cityStyle,
+  bg,
   onPointerDown,
   onClick,
 }: {
   mark: SignComponent
   lines: readonly LineDef[]
-  /** Whether the pictograms are decoded. A text or shield tile has no use for it. */
   ready?: boolean
   active: boolean
-  /** The tile's accessible name. Not a `title`: see `GroupTile`. */
   label: string
-  /** The press that arms a drag. Absent for a tile that is only ever clicked. */
+  cityStyle?: CityStyle
+  bg?: string
   onPointerDown?: (e: React.PointerEvent) => void
   onClick?: () => void
 }): React.ReactElement {
@@ -106,14 +93,12 @@ export function MarkTile({
   return (
     <button
       type="button"
-      // `grab` only where the gesture is a drag: a 线路 tile is clicked, and the cursor is
-      // the one thing that says which of the two a tile is.
       className={['tile', active ? 'on' : '', onPointerDown ? 'grab' : ''].filter(Boolean).join(' ')}
       aria-label={translate(label)}
       onPointerDown={onPointerDown}
       onClick={onClick}
     >
-      <MarkArt mark={mark} lines={lines} ready={ready} />
+      <MarkArt mark={mark} lines={lines} ready={ready} cityStyle={cityStyle} bg={bg} />
     </button>
   )
 }

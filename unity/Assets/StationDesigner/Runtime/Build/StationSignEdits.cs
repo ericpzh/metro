@@ -68,12 +68,20 @@ namespace Metro.Build {
         public bool English;
     }
 
-    /// <summary>The content one face is set to: the whole ordered component list.</summary>
+    /// <summary>The content one face is set to: the whole ordered component list and optional background colour.</summary>
     public sealed class StationSignEditFaceContent {
         public List<StationSignEditComponent> Components = new List<StationSignEditComponent>();
+        /// <summary>True when the commit explicitly sets or clears this face's background colour.</summary>
+        public bool HasBg;
+        /// <summary>Canonical `#rrggbb` custom background, or empty string to clear back to city default.</summary>
+        public string Bg = "";
 
         public StationSignEditFaceContent Clone() {
-            var copy = new StationSignEditFaceContent { Components = new List<StationSignEditComponent>(Components.Count) };
+            var copy = new StationSignEditFaceContent {
+                Components = new List<StationSignEditComponent>(Components.Count),
+                HasBg = HasBg,
+                Bg = Bg,
+            };
             foreach (var component in Components) copy.Components.Add(Clone(component));
             return copy;
         }
@@ -175,6 +183,22 @@ namespace Metro.Build {
 
         public static string FaceName(StationSignEditFace face) => face == StationSignEditFace.Back ? "back" : "front";
 
+        /// <summary>
+        /// Validate an optional face ground hex colour. Returns empty string for null/whitespace
+        /// (city default), canonical lowercase `#rrggbb` when valid, or null when malformed.
+        /// </summary>
+        public static string NormalizeBg(string value) {
+            if (string.IsNullOrWhiteSpace(value)) return "";
+            var trimmed = value.Trim();
+            if (trimmed.Length != 7 || trimmed[0] != '#') return null;
+            for (int i = 1; i < 7; i++) {
+                char c = trimmed[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return null;
+            }
+            return trimmed.ToLowerInvariant();
+        }
+
         public static bool TryParseFace(string value, out StationSignEditFace face) {
             if (string.Equals(value, "front", StringComparison.Ordinal)) { face = StationSignEditFace.Front; return true; }
             if (string.Equals(value, "back", StringComparison.Ordinal)) { face = StationSignEditFace.Back; return true; }
@@ -256,6 +280,10 @@ namespace Metro.Build {
             message = "";
             if (content == null || content.Components == null) {
                 message = "The face needs a components array.";
+                return false;
+            }
+            if (content.HasBg && !string.IsNullOrEmpty(content.Bg) && NormalizeBg(content.Bg) == null) {
+                message = "Sign background colour '" + content.Bg + "' must be #rrggbb.";
                 return false;
             }
             if (content.Components.Count > MaxComponents) {

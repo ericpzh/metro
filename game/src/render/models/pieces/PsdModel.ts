@@ -11,11 +11,144 @@ import { drawPsdBand, drawPsdDoorBand, drawPsdWarning, drawPsdArrow } from './Ps
 import { doorWidthAt, doorRunOffsets, trainScaleForStorey } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
 import { rotateLocal } from '../../../sim/track.ts'
+import { psdStyleFor, type CityPsdStyle, type CityStyle } from '../../../sim/cityStyles.ts'
+import { signInkForBg } from '../../../sim/sign.ts'
 import type { Module } from '../../../sim/types.ts'
 import { finishPsdHousing } from './PsdHousing.ts'
 import { drawPsdHeader, psdHeaderInfo, PSD_HEADER_HEIGHT, PSD_HEADER_PIXELS } from './PsdHeader.ts'
 
 /* ------------------------------------------------------------ platform door */
+
+interface PsdDoorBadgeSpec {
+  w: number
+  h: number
+  pxW: number
+  pxH: number
+  transparent: boolean
+}
+
+function psdFasciaBandInk(city: CityStyle | undefined, lineHex: string): string {
+  switch (psdStyleFor(city)) {
+    case 'chongqing':
+    case 'shanghai':
+      return '#c5cbd3'
+    case 'chengdu':
+      return '#c4c7cb'
+    case 'xian':
+      return '#273a4b'
+    default:
+      return lineHex
+  }
+}
+
+function psdDoorBadgeSpec(style: CityPsdStyle): PsdDoorBadgeSpec | null {
+  switch (style) {
+    case 'chongqing': return { w: 0.17, h: 0.17, pxW: 128, pxH: 128, transparent: false }
+    case 'shenzhen': return { w: 0.22, h: 0.135, pxW: 160, pxH: 96, transparent: true }
+    case 'shanghai': return { w: 0.16, h: 0.16, pxW: 128, pxH: 128, transparent: true }
+    case 'beijing': return { w: 0.17, h: 0.17, pxW: 128, pxH: 128, transparent: true }
+    case 'chengdu': return { w: 0.16, h: 0.16, pxW: 128, pxH: 128, transparent: false }
+    case 'nanjing': return { w: 0.145, h: 0.215, pxW: 128, pxH: 192, transparent: false }
+    case 'xian': return { w: 0.16, h: 0.16, pxW: 128, pxH: 128, transparent: true }
+    default: return null
+  }
+}
+
+function drawPsdDoorBadge(c: CanvasRenderingContext2D, style: CityPsdStyle, bgHex: string, num: number): void {
+  const numText = String(num)
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  switch (style) {
+    case 'chongqing':
+      c.fillStyle = bgHex
+      c.fillRect(0, 0, 128, 128)
+      c.fillStyle = signInkForBg(bgHex)
+      c.font = 'bold 74px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(numText, 64, 67)
+      return
+    case 'shenzhen':
+      c.clearRect(0, 0, 160, 96)
+      c.fillStyle = '#1668c4'
+      c.beginPath()
+      if (typeof c.roundRect === 'function') c.roundRect(6, 6, 148, 84, 24)
+      else c.rect(6, 6, 148, 84)
+      c.fill()
+      c.strokeStyle = '#ffffff'
+      c.lineWidth = 3
+      c.stroke()
+      c.fillStyle = '#ffffff'
+      c.font = 'bold 50px "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif'
+      c.fillText(`${numText}${t('printed_psd_car_suffix_zh')}`, 80, 50)
+      return
+    case 'shanghai':
+      c.clearRect(0, 0, 128, 128)
+      c.fillStyle = '#ffffff'
+      c.beginPath()
+      c.arc(64, 64, 56, 0, Math.PI * 2)
+      c.fill()
+      c.strokeStyle = bgHex
+      c.lineWidth = 9
+      c.stroke()
+      c.fillStyle = bgHex
+      c.font = 'bold 64px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(numText, 64, 67)
+      return
+    case 'beijing':
+      c.clearRect(0, 0, 128, 128)
+      c.fillStyle = '#152744'
+      c.beginPath()
+      c.arc(64, 64, 58, 0, Math.PI * 2)
+      c.fill()
+      c.strokeStyle = '#ffffff'
+      c.lineWidth = 6
+      c.beginPath()
+      c.arc(64, 64, 50, 0, Math.PI * 2)
+      c.stroke()
+      c.fillStyle = '#ffffff'
+      c.font = 'bold 56px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(numText.padStart(2, '0'), 64, 67)
+      return
+    case 'chengdu':
+      c.fillStyle = '#232629'
+      c.fillRect(0, 0, 128, 128)
+      c.fillStyle = '#f7d000'
+      c.font = 'bold 74px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(numText, 64, 67)
+      return
+    case 'nanjing':
+      c.fillStyle = '#f4f6f8'
+      c.fillRect(0, 0, 128, 192)
+      c.fillStyle = '#1e2328'
+      c.fillRect(0, 0, 128, 4)
+      c.fillRect(0, 0, 4, 192)
+      c.fillRect(124, 0, 4, 192)
+      c.fillRect(0, 136, 128, 56)
+      c.fillStyle = '#181c20'
+      c.font = 'bold 76px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(numText, 64, 72)
+      c.fillStyle = '#f4f6f8'
+      c.font = 'bold 32px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(t('printed_psd_badge'), 64, 166)
+      return
+    case 'xian':
+      c.clearRect(0, 0, 128, 128)
+      c.fillStyle = '#1c2329'
+      c.beginPath()
+      c.arc(64, 64, 56, 0, Math.PI * 2)
+      c.fill()
+      c.strokeStyle = '#ffffff'
+      c.lineWidth = 4
+      c.beginPath()
+      c.arc(64, 64, 50, 0, Math.PI * 2)
+      c.stroke()
+      c.fillStyle = '#ffffff'
+      c.font = 'bold 64px "Helvetica Neue", Arial, sans-serif'
+      c.fillText(numText, 64, 67)
+      return
+    default:
+      return
+  }
+}
 
 /** Platform screen doors (站台门) along a `platform-edge` run. */
 export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platform-edge' }>, fixedSpan?: readonly [number, number], housingOnly = false): THREE.Group {
@@ -99,6 +232,9 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   slab(g, mats.black, cx, sillY, z0 - 0.01, len, sillDepth, 0.02).name = 'psd-threshold'
   const foundationBottom = z0 - 1, foundationTop = z0 - .02
   finishSlab(g, ctx.finish('floor.concrete'), cx, sillY, (foundationTop + foundationBottom) / 2, len, sillDepth, foundationTop - foundationBottom).name = 'psd-concrete-foundation'
+  const cityStyle = ctx.data.cityStyle
+  const psdStyle = psdStyleFor(cityStyle)
+  const badgeSpec = psdDoorBadgeSpec(psdStyle)
   if (!half) {
     // A deeper equipment/signage fascia, fitted to the existing full-height envelope.
     const headerBottom = glassH
@@ -109,10 +245,10 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
     // the fixed spans between them. Both face the platform only (§5.9).
     if (!fixedSpan) {
       const headerMaterial = (kind: 'route' | 'station') => {
-        const map = canvasTexture(1024, PSD_HEADER_PIXELS, c => drawPsdHeader(c, kind, colour, headerInfo, name, nameEn))
+        const map = canvasTexture(1024, PSD_HEADER_PIXELS, c => drawPsdHeader(c, kind, colour, headerInfo, name, nameEn, cityStyle))
         bindArtworkTexture(g, map, (c, data) => {
           const next = data.lines.find(l => l.id === mod.cfg.line) ?? data.lines[0]
-          drawPsdHeader(c, kind, next?.colour ?? '#1b6fd6', psdHeaderInfo(next, mod, data.name), data.name || t('metro_station'), data.nameEn || '')
+          drawPsdHeader(c, kind, next?.colour ?? '#1b6fd6', psdHeaderInfo(next, mod, data.name), data.name || t('metro_station'), data.nameEn || '', data.cityStyle)
         })
         return ownedMaterial(ctx, new THREE.MeshBasicMaterial({map, side:THREE.FrontSide}))
       }
@@ -133,10 +269,12 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       }
       headerPanel(start, x0 + len, false)
     }
-    // The fascia's bottom edge follows the bound line colour.
-    const bandMap = housingOnly ? null : canvasTexture(2,2,c=>{c.fillStyle=colour;c.fillRect(0,0,2,2)})
+    // The fascia's bottom edge follows the bound line colour (neutral metallic trim in
+    // Chongqing/Shanghai/Chengdu and dark gunmetal in Xi'an).
+    const bandMap = housingOnly ? null : canvasTexture(2,2,c=>{c.fillStyle=psdFasciaBandInk(cityStyle, colour);c.fillRect(0,0,2,2)})
     if (bandMap) bindArtworkTexture(g,bandMap,(c,data)=>{
-      c.fillStyle=(data.lines.find(l=>l.id===mod.cfg.line)??data.lines[0])?.colour??'#1b6fd6'
+      const lineHex = (data.lines.find(l=>l.id===mod.cfg.line)??data.lines[0])?.colour??'#1b6fd6'
+      c.fillStyle=psdFasciaBandInk(data.cityStyle, lineHex)
       c.fillRect(0,0,2,2)
     })
     // A tiny live ink texture keeps the atlas/material key stable on recolour;
@@ -154,17 +292,17 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   // the line header as a sticker on each fixed panel — the top band it loses is
   // moved down onto the glass, which is where the reference art puts it.
   const stickerMap = half && !fixedSpan ? canvasTexture(2048, PSD_HEADER_PIXELS, (c) => {
-    drawPsdHeader(c, 'route', colour, headerInfo, name, nameEn)
+    drawPsdHeader(c, 'route', colour, headerInfo, name, nameEn, cityStyle)
     c.save(); c.translate(1024, 0)
-    drawPsdHeader(c, 'station', colour, headerInfo, name, nameEn)
+    drawPsdHeader(c, 'station', colour, headerInfo, name, nameEn, cityStyle)
     c.restore()
   }) : null
   if (stickerMap) bindArtworkTexture(g, stickerMap, (c, data) => {
     const next = data.lines.find(l => l.id === mod.cfg.line) ?? data.lines[0]
     const info = psdHeaderInfo(next, mod, data.name), ink = next?.colour ?? '#1b6fd6'
-    drawPsdHeader(c, 'route', ink, info, data.name || t('metro_station'), data.nameEn || '')
+    drawPsdHeader(c, 'route', ink, info, data.name || t('metro_station'), data.nameEn || '', data.cityStyle)
     c.save(); c.translate(1024,0)
-    drawPsdHeader(c, 'station', ink, info, data.name || t('metro_station'), data.nameEn || '')
+    drawPsdHeader(c, 'station', ink, info, data.name || t('metro_station'), data.nameEn || '', data.cityStyle)
     c.restore()
   })
   const stickerMat = stickerMap ? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: stickerMap, side: THREE.FrontSide })) : null
@@ -241,7 +379,8 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   const leafY = yWall + toward * slideOffset
   const leaves: THREE.Mesh[] = []
   g.userData.line = mod.cfg.line
-  for (const dx of openings) {
+  g.userData.psdCityStyle = psdStyle
+  for (const [openingIdx, dx] of openings.entries()) {
     const doorW = widthAt(dx)
     for (const s of [-1, 1]) {
       const overlap = 0.20
@@ -297,6 +436,27 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       }
       oval(mats.steel, 0.19, 0.036, 0.09, 0.137, lampZ).name = 'psd-station-light-bezel'
       oval(fullHeightIndicator, 0.15, 0.05, 0.064, 0.155, lampZ).name = 'psd-station-light'
+      // City-specific full-height PSD door number / car badge at the upper fixed-glass corner.
+      if (badgeSpec && !fixedSpan && !housingOnly) {
+        const sideDir = toward > 0 ? -1 : 1
+        const badgeX = dx + sideDir * (doorW / 2 + 0.04 + badgeSpec.w / 2)
+        if (badgeX - badgeSpec.w / 2 > x0 + 0.06 && badgeX + badgeSpec.w / 2 < x0 + len - 0.06) {
+          const doorNumber = openingIdx + 1
+          const numMap = canvasTexture(badgeSpec.pxW, badgeSpec.pxH, (c) => drawPsdDoorBadge(c, psdStyle, colour, doorNumber))
+          bindArtworkTexture(g, numMap, (c, data) => {
+            const lineHex = (data.lines.find(l => l.id === mod.cfg.line) ?? data.lines[0])?.colour ?? '#1b6fd6'
+            drawPsdDoorBadge(c, psdStyleFor(data.cityStyle), lineHex, doorNumber)
+          })
+          const numMat = ownedMaterial(ctx, new THREE.MeshBasicMaterial({
+            map: numMap,
+            ...(badgeSpec.transparent ? { transparent: true, depthWrite: false } : {}),
+            side: THREE.FrontSide,
+          }))
+          const badge = plate(g, numMat, badgeSpec.w, badgeSpec.h, badgeX, yWall - toward * 0.078, z0 + glassH - 0.06 - badgeSpec.h / 2, platYaw)
+          badge.name = 'psd-door-number'
+          badge.renderOrder = 2
+        }
+      }
     }
   }
   // All moving opaque fittings sit track-side of their glass plane. The fixed

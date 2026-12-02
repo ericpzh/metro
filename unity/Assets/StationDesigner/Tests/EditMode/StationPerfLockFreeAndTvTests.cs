@@ -359,5 +359,240 @@ namespace Metro.EditModeTests {
                 if (cameraGo != null) Object.DestroyImmediate(cameraGo);
             }
         }
+
+        [Test]
+        public void ChongqingTvPlateAndPsdHeaderPlanCarryDistinctCityStyleKeysAndArtwork() {
+            var font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+            string SaveJson(string city) => new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "红土地",
+                ["nameEn"] = "Hongtudi",
+                ["city"] = city,
+                ["seed"] = 1,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["shape"] = "solid", ["fill"] = "solid", ["zone"] = "paid" },
+                    },
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "10", ["name"] = "10号线", ["nameEn"] = "Line 10",
+                            ["colour"] = "#5f259f", ["stock"] = "B", ["cars"] = 6,
+                            ["power"] = "overhead", ["psd"] = "full", ["direction"] = "up",
+                            ["headwayProfile"] = new JObject { ["peak"] = 150, ["offpeak"] = 240, ["late"] = 480 },
+                            ["alightPerTrain"] = 420, ["modelScale"] = 0.98,
+                            ["upTerminus"] = "王家庄", ["downTerminus"] = "鲤鱼池",
+                            ["stations"] = new JArray("鲤鱼池", "红土地"),
+                        },
+                    },
+                },
+            }.ToString(Formatting.None);
+            var cqRead = StationDocumentReader.Read(SaveJson("chongqing"), new StationSource("test-cq", ""));
+            var gzRead = StationDocumentReader.Read(SaveJson("guangzhou"), new StationSource("test-gz", ""));
+            Assert.IsNotNull(cqRead?.Document);
+            Assert.IsNotNull(gzRead?.Document);
+            var cqDoc = cqRead.Document;
+            var gzDoc = gzRead.Document;
+
+            var status = new StationTvLineStatus {
+                HasLine = true, LineId = "10", Name = "10号线", Colour = "#5f259f", Direction = "down", Terminus = "鲤鱼池",
+                Arrivals = new[] {
+                    new StationTvArrival { Present = true, Minutes = 6 },
+                    new StationTvArrival { Present = true, Minutes = 15 },
+                    default,
+                },
+            };
+            var clock = new StationClockFrame { Clock = "11:26", DateKey = "2026-03-25", TimeOfDaySeconds = 11 * 3600 + 26 * 60 };
+            var cqData = StationTvPlatePainter.Describe(cqDoc, status, clock, "zh-CN");
+            var gzData = StationTvPlatePainter.Describe(gzDoc, status, clock, "zh-CN");
+
+            Assert.AreEqual("chongqing", cqData.City);
+            Assert.AreNotEqual(gzData.Key, cqData.Key, "Chongqing TV plate key must differ from Guangzhou");
+            Assert.IsTrue(cqData.Key.Contains("|chongqing|"), cqData.Key);
+
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) {
+                Texture2D cqTex = null;
+                try {
+                    cqTex = StationTvPlatePainter.Paint(cqData, font);
+                    Assert.IsNotNull(cqTex);
+                    Assert.AreEqual(StationTvPlatePainter.Width, cqTex.width);
+                    Assert.AreEqual(StationTvPlatePainter.Height, cqTex.height);
+                    // Sample bottom-left navy ticker (Unity ReadPixels has y=0 at bottom).
+                    Color tickerSample = cqTex.GetPixel(360, 24);
+                    Assert.Greater(tickerSample.b, tickerSample.r, "bottom-left Chongqing ticker must be navy blue");
+                    // Sample left video aperture (dark black #080a0c).
+                    Color apertureSample = cqTex.GetPixel(120, 320);
+                    Assert.Less(apertureSample.r, .15f, "left video aperture must stay dark");
+                    // Sample right dark charcoal sidebar margin (avoiding centered white text).
+                    Color sideSample = cqTex.GetPixel(726, 280);
+                    Assert.Less(sideSample.r, .35f, "right Chongqing sidebar must be dark charcoal, not cyan/white");
+                    Assert.Greater(sideSample.b, .10f, "right Chongqing sidebar is dark slate-blue, not pure black");
+                } finally {
+                    if (cqTex != null) Object.DestroyImmediate(cqTex);
+                }
+            }
+
+            // PSD header plan carries CityStyle, LineName and StationCode into ContentKey.
+            var cqReq = new OpeningModuleViews.OpeningRequest {
+                Type = "platform-edge", Dir = "down", Side = "right",
+                LineId = "10", LineName = "10号线", LineColour = "#5f259f",
+                StationName = "红土地", StationNameEn = "Hongtudi", StationCode = "02",
+                CityStyle = "chongqing", DownTerminus = "鲤鱼池",
+            };
+            var gzReq = cqReq;
+            gzReq.CityStyle = "guangzhou";
+            var cqPlan = OpeningModuleViews.PsdHeaderFor(cqReq);
+            var gzPlan = OpeningModuleViews.PsdHeaderFor(gzReq);
+            Assert.AreEqual("chongqing", cqPlan.CityStyle);
+            Assert.AreEqual("10号线", cqPlan.LineName);
+            Assert.AreEqual("02", cqPlan.StationCode);
+            Assert.AreNotEqual(gzPlan.ContentKey, cqPlan.ContentKey, "Chongqing PSD header key must differ from Guangzhou");
+        }
+
+        [Test]
+        public void AllTwelveCitiesCarryDistinctTvPlatesWindowShiftsSignDefaultsAndPsdTrims() {
+            var font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+            var cities = new[] {
+                "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing",
+                "wuhan", "nanjing", "tianjin", "hangzhou", "xian", "zhengzhou",
+            };
+            string SaveJson(string city) => new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "人民广场",
+                ["nameEn"] = "People's Square",
+                ["city"] = city,
+                ["seed"] = 1,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["shape"] = "solid", ["fill"] = "solid", ["zone"] = "paid" },
+                    },
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "1", ["name"] = "1号线", ["nameEn"] = "Line 1",
+                            ["colour"] = "#e3002b", ["stock"] = "B", ["cars"] = 6,
+                            ["power"] = "overhead", ["psd"] = "full", ["direction"] = "up",
+                            ["headwayProfile"] = new JObject { ["peak"] = 150, ["offpeak"] = 240, ["late"] = 480 },
+                            ["alightPerTrain"] = 420, ["modelScale"] = 0.98,
+                            ["upTerminus"] = "东站", ["downTerminus"] = "西站",
+                            ["stations"] = new JArray("西站", "人民广场", "东站"),
+                        },
+                    },
+                },
+            }.ToString(Formatting.None);
+
+            var status = new StationTvLineStatus {
+                HasLine = true, LineId = "1", Name = "1号线", Colour = "#e3002b", Direction = "up", Terminus = "东站",
+                Arrivals = new[] {
+                    new StationTvArrival { Present = true, Minutes = 2 },
+                    new StationTvArrival { Present = true, Minutes = 7 },
+                    new StationTvArrival { Present = true, Minutes = 12 },
+                },
+            };
+            var clock = new StationClockFrame { Clock = "09:15", DateKey = "2026-05-01", TimeOfDaySeconds = 9 * 3600 + 15 * 60 };
+
+            // Verify all 4 window shift buckets.
+            Assert.AreEqual(Vector2.zero, StationTvPlatePainter.WindowShiftFor("guangzhou"));
+            Assert.AreEqual(Vector2.zero, StationTvPlatePainter.WindowShiftFor("shenzhen"));
+            Assert.AreEqual(Vector2.zero, StationTvPlatePainter.WindowShiftFor("beijing"));
+            Assert.AreEqual(Vector2.zero, StationTvPlatePainter.WindowShiftFor("nanjing"));
+            Assert.AreEqual(Vector2.zero, StationTvPlatePainter.WindowShiftFor("tianjin"));
+            Assert.AreEqual(Vector2.zero, StationTvPlatePainter.WindowShiftFor("xian"));
+            Assert.AreEqual(new Vector2(0f, -0.09f), StationTvPlatePainter.WindowShiftFor("chengdu"));
+            Assert.AreEqual(new Vector2(0f, -0.09f), StationTvPlatePainter.WindowShiftFor("wuhan"));
+            Assert.AreEqual(new Vector2(0f, -0.09f), StationTvPlatePainter.WindowShiftFor("zhengzhou"));
+            Assert.AreEqual(new Vector2(-0.25f, 0f), StationTvPlatePainter.WindowShiftFor("chongqing"));
+            Assert.AreEqual(new Vector2(-0.25f, -0.09f), StationTvPlatePainter.WindowShiftFor("shanghai"));
+            Assert.AreEqual(new Vector2(-0.25f, -0.09f), StationTvPlatePainter.WindowShiftFor("hangzhou"));
+
+            // Verify Sign defaults & rods across all 12 cities.
+            Assert.IsFalse(StationSignView.UsesDarkRods("guangzhou"));
+            Assert.IsFalse(StationSignView.UsesDarkRods("beijing"));
+            Assert.IsFalse(StationSignView.UsesDarkRods("nanjing"));
+            foreach (var darkCity in new[] { "shenzhen", "shanghai", "chengdu", "chongqing", "wuhan", "tianjin", "hangzhou", "xian", "zhengzhou" }) {
+                Assert.IsTrue(StationSignView.UsesDarkRods(darkCity), "Expected dark rods for " + darkCity);
+            }
+            Assert.AreEqual("#0054b4", StationSignView.DefaultBgHexForCity("nanjing"));
+            Assert.AreEqual("#132642", StationSignView.DefaultBgHexForCity("beijing"));
+            Assert.AreEqual("#2b2e31", StationSignView.DefaultBgHexForCity("chengdu"));
+
+            // Verify PSD bottom trim slots & distinct header plan keys across all 12 cities.
+            var psdKeys = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            var tvKeys = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            Assert.AreEqual(OpeningColour.Steel, OpeningModuleViews.PsdBottomTrimSlot("chongqing", "#e3002b", null));
+            Assert.AreEqual(OpeningColour.Steel, OpeningModuleViews.PsdBottomTrimSlot("shanghai", "#e3002b", null));
+            Assert.AreEqual(OpeningColour.Steel, OpeningModuleViews.PsdBottomTrimSlot("chengdu", "#e3002b", null));
+            Assert.AreEqual(OpeningColour.Black, OpeningModuleViews.PsdBottomTrimSlot("xian", "#e3002b", null));
+            Assert.AreEqual(OpeningColour.Line, OpeningModuleViews.PsdBottomTrimSlot("shenzhen", "#e3002b", null));
+
+            try {
+                foreach (var city in cities) {
+                    var read = StationDocumentReader.Read(SaveJson(city), new StationSource("test-" + city, ""));
+                    Assert.IsNotNull(read?.Document, city);
+                    var data = StationTvPlatePainter.Describe(read.Document, status, clock, "zh-CN");
+                    Assert.IsTrue(tvKeys.Add(data.Key), "Duplicate TV plate key for " + city + ": " + data.Key);
+
+                    var req = new OpeningModuleViews.OpeningRequest {
+                        Type = "platform-edge", Dir = "up", Side = "right",
+                        LineId = "1", LineName = "1号线", LineColour = "#e3002b",
+                        StationName = "人民广场", StationNameEn = "People's Square", StationCode = "02",
+                        CityStyle = city, UpTerminus = "东站",
+                    };
+                    var plan = OpeningModuleViews.PsdHeaderFor(req);
+                    Assert.IsTrue(psdKeys.Add(plan.ContentKey), "Duplicate PSD header key for " + city);
+
+                    if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) {
+                        Texture2D tex = null;
+                        try {
+                            tex = StationTvPlatePainter.Paint(data, font);
+                            Assert.IsNotNull(tex, city);
+                            Assert.AreEqual(StationTvPlatePainter.Width, tex.width, city);
+                            Assert.AreEqual(StationTvPlatePainter.Height, tex.height, city);
+                            if (city == "nanjing") {
+                                // Left sidebar crimson card margin (ReadPixels y=0 is bottom).
+                                Color nj = tex.GetPixel(24, 300);
+                                Assert.Greater(nj.r, nj.b + .25f, "Nanjing sidebar should be crimson red");
+                            } else if (city == "shenzhen") {
+                                // Left sidebar pale ice-blue fill.
+                                Color sz = tex.GetPixel(30, 300);
+                                Assert.Greater(sz.b, .75f, "Shenzhen sidebar should be pale ice-blue");
+                            } else if (city == "shanghai") {
+                                // Top bar cobalt blue (top of canvas is y ~ 515).
+                                Color sh = tex.GetPixel(480, 515);
+                                Assert.Greater(sh.b, sh.r + .3f, "Shanghai top bar should be cobalt blue");
+                            } else if (city == "hangzhou") {
+                                // Bottom ticker off-white strip (y ~ 12).
+                                Color hz = tex.GetPixel(80, 12);
+                                Assert.Greater(hz.r, .75f, "Hangzhou bottom ticker should be crisp off-white");
+                            } else if (city == "chengdu") {
+                                // Bottom-right golden-amber ticker (x=500, y=10).
+                                Color cd = tex.GetPixel(500, 10);
+                                Assert.Greater(cd.r, cd.b + .35f, "Chengdu bottom ticker should be golden amber");
+                            } else if (city == "zhengzhou") {
+                                // Top-left white brand margin (left of the gold #c99a45 emblem) vs top-right royal-blue bar.
+                                Color zzLeft = tex.GetPixel(4, 515);
+                                Color zzRight = tex.GetPixel(500, 515);
+                                Assert.Greater(zzLeft.r, .85f, "Zhengzhou top-left brand block should be white");
+                                Assert.Greater(zzRight.b, zzRight.r + .3f, "Zhengzhou top-right bar should be royal blue");
+                            }
+                        } finally {
+                            if (tex != null) Object.DestroyImmediate(tex);
+                        }
+                    }
+                }
+            } finally {
+                StationTvPlatePainter.DisposePool();
+            }
+        }
     }
 }

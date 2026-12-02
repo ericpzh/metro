@@ -4,24 +4,17 @@ import { useLanguage } from '../../i18n.ts'
 // second, and to their left the label they add up to, drawn like every other tile's mark.
 
 import { useEffect, useRef, useState } from 'react'
+import type { CityStyle } from '../../../sim/cityStyles.ts'
 import { SIGN_TEXT_EN_MAX, SIGN_TEXT_MAX, signTextLines, type SignComponent } from '../../../sim/sign.ts'
 import type { LineDef } from '../../../sim/types.ts'
 import { MarkTile } from './palette.tsx'
 import { paletteMark } from './tokens.ts'
 
-/**
- * The one text box: 中文 on the first line, English on the second — and, to the left of
- * them, the **label they add up to**, drawn by the sign like every other tile's mark.
- *
- * That tile is the group's drag handle, and it is the only one: the boxes are text
- * fields, so a press inside one has to mean "put the caret here" (or "select this
- * word"), never "lift this mark" — dragging a selection out of an input used to start a
- * drag and lay down a label nobody asked for. The tile is rebuilt from the two rows as
- * they are typed, so what the pointer picks up is what the board would print.
- */
 export function TextFields({
   comp,
   lines: stationLines,
+  cityStyle,
+  bg,
   onCommit,
   onArmDrag,
   onPick,
@@ -29,6 +22,8 @@ export function TextFields({
   comp: Extract<SignComponent, { kind: 'text' }> | undefined
   /** The station's lines, so the tile is drawn by the same call as every other tile. */
   lines: readonly LineDef[]
+  cityStyle?: CityStyle
+  bg?: string
   onCommit: (text: string) => void
   /** The tile was pressed: the rows it shows are what the drag carries. */
   onArmDrag: (text: string, e: React.PointerEvent) => void
@@ -69,6 +64,8 @@ export function TextFields({
         lines={stationLines}
         active={comp !== undefined}
         label={text === '' ? msg('text') : text.replace('\n', ' / ')}
+        cityStyle={cityStyle}
+        bg={bg}
         onPointerDown={(e) => onArmDrag(text, e)}
         onClick={onPick}
       />

@@ -62,7 +62,9 @@ import {
   SIGN_COMPONENT_MAX,
   compactSignLayout,
   settleSignBoards,
+  signBoardsOf,
   signBoardsPanel,
+  signFaceBg,
   signLayoutCarried,
   signLayoutInserted,
   signLayoutMoved,
@@ -74,6 +76,7 @@ import {
 } from '../../../sim/sign.ts'
 import { BinStrip } from './BinStrip.tsx'
 import { GroupTile, MarkTile, PaletteRow } from './palette.tsx'
+import { SignBgPicker } from './SignBgPicker.tsx'
 import { TextFields } from './TextFields.tsx'
 import { readSignTextHistory, saveSignTextHistory } from './textHistory.ts'
 import { makeDragGhost, moveDragGhost } from './dragGhost.ts'
@@ -126,7 +129,7 @@ export function SignEditor(): React.ReactElement | null {
   // The boards being edited: the module's own when the editor was opened from a placed
   // sign, else the store's **current boards** — a session always opens on one of them,
   // and `openSignEditor` has already put the module's there.
-  const stored: SignBoards = module?.type === 'sign' ? { front: module.cfg.front ?? currentBoards.front, back: module.cfg.back ?? [] } : currentBoards
+  const stored: SignBoards = module?.type === 'sign' ? signBoardsOf(module.cfg, station) : currentBoards
   /**
    * The faces the editor shows. A **wall** 指示牌 has one: the wall is behind it, so
    * 背面 has no plate to print on and the row is left out entirely rather than shown
@@ -236,6 +239,8 @@ export function SignEditor(): React.ReactElement | null {
       const trimmed = settleSignBoards({
         front: next.front.slice(0, SIGN_COMPONENT_MAX),
         back: next.back.slice(0, SIGN_COMPONENT_MAX),
+        frontBg: next.frontBg,
+        backBg: next.backBg,
       })
       // Readable to the window listeners before the next render commits: two
       // pointer moves can land in one frame, and the second must read the first
@@ -323,7 +328,10 @@ export function SignEditor(): React.ReactElement | null {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') cancel()
+      if (e.key === 'Escape') {
+        if (document.querySelector('.signBgPopover:popover-open')) return
+        cancel()
+      }
       if (e.key === 'Enter' && (e.target as HTMLElement | null)?.tagName !== 'INPUT') confirm()
     }
     window.addEventListener('keydown', onKey)
@@ -399,6 +407,10 @@ export function SignEditor(): React.ReactElement | null {
   const noticeRef = useRef<(text: string) => void>(() => {})
   const linesRef = useRef(station.lines)
   linesRef.current = station.lines
+  const cityStyleRef = useRef(station.cityStyle)
+  cityStyleRef.current = station.cityStyle
+  const focusedFaceRef = useRef(focusedFace)
+  focusedFaceRef.current = focusedFace
   // The mark being carried, as the listeners see it: the same value as `dragMark`, but
   // readable inside a window listener that was bound once and must not go stale.
   const dragMarkRef = useRef<SignComponent | null>(null)
@@ -522,7 +534,10 @@ export function SignEditor(): React.ReactElement | null {
     if (!d) return
     // The mark in the air, made once and then moved by transform for the rest of the
     // drag: re-drawing it per pointer move would be a canvas fill per frame.
-    if (!d.ghost) d.ghost = makeDragGhost(mark, linesRef.current)
+    if (!d.ghost) {
+      const ghostFace = d.remove.face ?? focusedFaceRef.current
+      d.ghost = makeDragGhost(mark, linesRef.current, cityStyleRef.current, signFaceBg(boardsRef.current, ghostFace))
+    }
     moveDragGhost(d.ghost, x, y)
     // Over the bin: the pointer is over no *place*, so the row is left exactly as it was
     // — nothing is inserted, nothing is reordered, and a mark dragged out of a bin is
@@ -848,7 +863,34 @@ export function SignEditor(): React.ReactElement | null {
     if (!populated) return
     setSelection(null)
     setGroup(null)
-    apply({ front: [], back: [] })
+    apply({ front: [], back: [], frontBg: boards.frontBg, backBg: boards.backBg })
+  }
+
+  /** Update one face's optional background colour (live HSV drag or committed pick). */
+  const setFaceBg = (face: SignFaceName, bg: string | undefined, live = false): void => {
+    const cur = boardsRef.current
+    const next: SignBoards = {
+      front: cur.front,
+      back: cur.back,
+      ...(face === 'front'
+        ? (bg !== undefined ? { frontBg: bg } : {})
+        : (cur.frontBg !== undefined ? { frontBg: cur.frontBg } : {})),
+      ...(face === 'back'
+        ? (bg !== undefined ? { backBg: bg } : {})
+        : (cur.backBg !== undefined ? { backBg: cur.backBg } : {})),
+    }
+    if (live) {
+      applyLocal(next)
+      if (previewTimer.current === null) {
+        previewTimer.current = window.setTimeout(() => {
+          previewTimer.current = null
+          useStore.getState().previewSignLayout(boardsRef.current)
+        }, 80)
+      }
+      return
+    }
+    cancelScheduledPreview()
+    apply(next)
   }
 
   /**
@@ -949,50 +991,24 @@ export function SignEditor(): React.ReactElement | null {
   if (!open) return null
 
   const lines = station.lines
-  // Whether what is in the air came **off a board**, which is the only thing the library's
-  // throw-away cue is for: a palette tile let go over the shelves has left nothing behind,
-  // so lighting the well for it would promise a delete that does not happen. A board mark
-  // keeps its own id, and a palette tile is `DRAG_MARK_ID` (`markFor`), so the two are told
-  // apart by the id the drag already carries.
+  const cityStyle = station.cityStyle
+  const activeBg = signFaceBg(boards, focusedFace)
   const carryingBoardMark = dragMark !== null && dragMark.id !== DRAG_MARK_ID
-  // The session draft and its scene preview share the compact write policy.
-  // An empty back keeps a drop target; the document changes only on confirmation.
   const rows = faces.map((face) => {
     const board = faceRowLayout(boards[face])
-    // What is drawn **while a mark is in the air**: it takes the place the pointer is
-    // over and the row shifts along, so the row shows the drop that is about to happen
-    // rather than the one that already did. Only the row under the pointer is drawn with
-    // the mark in it: the other row is a different board and never takes a mark the
-    // pointer is not over.
     const shown = withHover(board, hoverFace === face ? dragMark : null, hoverFace === face ? insertAt : null)
     return { face, layout: shown === board ? board : compactSignLayout(shown, station) }
   })
   return (
     <div className="signModal" role="dialog" aria-modal="true" aria-label={t('sign_editor')}>
       <div className={dragMark === null ? 'signPanel' : 'signPanel dragging'}>
-        {/* 0. the header: the way out, on the **right**. It is a bar of its own rather than a
-            corner of the action cluster so that ✕ is not one more button inside the gesture's
-            own strip — 应用 is the act that ends an edit, and a modal's close belongs at the top
-            of the frame it closes. It is deliberately **small and unnamed**: the modal is the
-            指示牌 editor by virtue of being open, and a title bar with a name in it only takes
-            room from the board. */}
         <div className="signHead">
           <button type="button" className="signClose" aria-label={t('discard_changes')} onClick={cancel}>
             ✕
           </button>
         </div>
 
-        {/* 1. the two columns. **The library on the left, the boards on the right**: the tiles
-            that make a mark are a store the player takes from, and the 正面 / 背面 rows are the
-            thing being built — so the panel reads the way it is used, and the gesture runs left
-            to right. It also leaves the boards' own right-hand end, where a carried mark comes
-            to rest, beside the bin. */}
         <div className="signBody">
-          {/* 1a. the library: the four groups as a row of **tabs**, and the open group's
-              options in the well under them. It is also a **drop target** — the way back
-              out of a board — so it carries a ref for the drag's own hit test
-              (`pointerOverLibrary`) and wears the danger tint while a mark lifted off a board is
-              held over it. */}
           <div
             ref={libraryRef}
             className={['signLibrary', overLibrary && carryingBoardMark ? 'over' : ''].filter(Boolean).join(' ')}
@@ -1006,16 +1022,13 @@ export function SignEditor(): React.ReactElement | null {
                   ready={ready}
                   active={group === g.id}
                   label={translate(g.label)}
+                  cityStyle={cityStyle}
+                  bg={activeBg}
                   onToggle={() => toggleGroup(g.id)}
                 />
               ))}
             </div>
 
-            {/* 1b. the open group's palette. One group is open at a time, and the well folds
-                its contents in and out: the row is a `0fr → 1fr` grid row whose child clips
-                what it holds, so switching group is the old palette folding away while the
-                new one folds out, in one movement — the same fold the build rail's folders
-                use, turned to the library's width instead of its depth. */}
             <div className={group === 'text' ? 'signPalette signPaletteText' : 'signPalette'}>
               <PaletteRow open={group === 'arrow'}>
                 {SIGN_ARROWS.map((a) => (
@@ -1025,6 +1038,8 @@ export function SignEditor(): React.ReactElement | null {
                     lines={lines}
                     active={selected?.kind === 'arrow' && selected.arrow === a}
                     label={t('arrow_value', ARROW_ANGLE[a])}
+                    cityStyle={cityStyle}
+                    bg={activeBg}
                     onPointerDown={(e) => armPaletteDrag(`arrow:${a}`, e)}
                   />
                 ))}
@@ -1039,14 +1054,13 @@ export function SignEditor(): React.ReactElement | null {
                     ready={ready}
                     active={selected?.kind === 'icon' && selected.icon === m.icon}
                     label={translate(m.label)}
+                    cityStyle={cityStyle}
+                    bg={activeBg}
                     onPointerDown={(e) => armPaletteDrag(`icon:${m.icon}`, e)}
                   />
                 ))}
               </PaletteRow>
 
-              {/* 线路 is a mark, not a setting: a shield is dropped wherever the pointer lets
-                  it go and may be laid down as many times as the board has places, so the same
-                  line can stand five times on one sign. A click adds one after the selection. */}
               <PaletteRow open={group === 'line'}>
                 {lines.map((l) => {
                   const active = selected?.kind === 'line' && (selected.lineId === l.id || (selected.lineId === '' && lines[0]?.id === l.id))
@@ -1057,6 +1071,8 @@ export function SignEditor(): React.ReactElement | null {
                       lines={lines}
                       active={active}
                       label={translate(l.name)}
+                      cityStyle={cityStyle}
+                      bg={activeBg}
                       onPointerDown={(e) => armPaletteDrag(`line:${l.id}`, e)}
                       onClick={() => setLine(l.id)}
                     />
@@ -1068,6 +1084,8 @@ export function SignEditor(): React.ReactElement | null {
                 <TextFields
                   comp={selected?.kind === 'text' ? selected : undefined}
                   lines={lines}
+                  cityStyle={cityStyle}
+                  bg={activeBg}
                   onCommit={setText}
                   onArmDrag={(text, e) => armPaletteDrag(`text:${text}`, e)}
                   onPick={pickExisting}
@@ -1080,6 +1098,8 @@ export function SignEditor(): React.ReactElement | null {
                     lines={lines}
                     active={false}
                     label={text.replace('\n', ' / ')}
+                    cityStyle={cityStyle}
+                    bg={activeBg}
                     onPointerDown={(e) => armPaletteDrag(`text:${text}`, e)}
                     onClick={() => {
                       const comp: SignComponent = { id: nextId(layout), kind: 'text', text, x: 0, y: 0, scale: 1, side: 'both' }
@@ -1094,10 +1114,6 @@ export function SignEditor(): React.ReactElement | null {
             </div>
           </div>
 
-          {/* 1c. the boards — 正面 and 背面, each a labelled row of places drawn the way the
-              sign prints it. They are two independent boards, so each has its own row, its own
-              order and its own (possibly empty) content. Each label sits above its board,
-              leaving the full workspace width for larger preview marks. */}
           <div className="signWorkspace">
             <div
               className="signBoards"
@@ -1105,14 +1121,25 @@ export function SignEditor(): React.ReactElement | null {
             >
               {rows.map((row) => (
                 <div key={row.face} className={focusedFace === row.face ? 'signFaceRow on' : 'signFaceRow'}>
-                  <button
-                    type="button"
-                    className="signFaceLabel"
-                    aria-pressed={focusedFace === row.face}
-                    onClick={() => focusFace(row.face)}
-                  >
-                    {translate(FACE_LABEL[row.face])}
-                  </button>
+                  <div className="signFaceHead">
+                    <button
+                      type="button"
+                      className="signFaceLabel"
+                      aria-pressed={focusedFace === row.face}
+                      onClick={() => focusFace(row.face)}
+                    >
+                      {translate(FACE_LABEL[row.face])}
+                    </button>
+                    <SignBgPicker
+                      face={row.face}
+                      faceLabel={translate(FACE_LABEL[row.face])}
+                      value={signFaceBg(boards, row.face)}
+                      city={cityStyle}
+                      lines={lines}
+                      onFocus={() => focusFace(row.face)}
+                      onChange={(bg, live) => setFaceBg(row.face, bg, live)}
+                    />
+                  </div>
                   <BinStrip
                     panel={signBoardsPanel({ front: rows[0].layout, back: rows[1]?.layout ?? [] })}
                     face={row.face}
@@ -1120,18 +1147,15 @@ export function SignEditor(): React.ReactElement | null {
                     selectedId={selectedId(row.face)}
                     dropping={hoverFace === row.face && insertAt !== null}
                     onPickStart={(id, e) => {
-                      // Pressing a bin is also how the palette is pointed at that face. The
-                      // selection survives a press on a **different** face, because the press
-                      // itself is about to select there: `focusFace` runs first and would
-                      // otherwise drop the pick the player is in the middle of making.
                       if (focusedFace !== row.face) setFocusedFace(row.face)
                       setSelection({ face: row.face, id })
-                      // Armed, not started: a press that never moves is a selection.
                       armed.current = { id, payload: '', face: row.face, x: e.clientX, y: e.clientY }
                     }}
                     lineDefs={lines}
                     ready={ready}
                     label={translate(`${FACE_LABEL[row.face]} · ${FACE_ROW_LABEL[row.face]}`)}
+                    cityStyle={cityStyle}
+                    bg={signFaceBg(boards, row.face)}
                   />
                 </div>
               ))}

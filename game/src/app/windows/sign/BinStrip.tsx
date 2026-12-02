@@ -5,7 +5,17 @@ import { useLanguage } from '../../i18n.ts'
 
 import { useLayoutEffect, useRef } from 'react'
 import { drawSignPanel } from '../../../render/signFace.ts'
-import { PANEL_MAX_W, SIGN_BACK_MARK, signPlate, signPieces, type SignPanelSize, type SignComponent, type SignFaceName } from '../../../sim/sign.ts'
+import type { CityStyle } from '../../../sim/cityStyles.ts'
+import {
+  PANEL_MAX_W,
+  SIGN_BACK_MARK,
+  resolveSignBg,
+  signPlate,
+  signPieces,
+  type SignPanelSize,
+  type SignComponent,
+  type SignFaceName,
+} from '../../../sim/sign.ts'
 import type { LineDef } from '../../../sim/types.ts'
 import { componentName } from './tokens.ts'
 
@@ -23,29 +33,24 @@ export function BinStrip({
   ready,
   label,
   panel,
+  cityStyle,
+  bg,
 }: {
-  /**
-   * **Which board this row is.** It is written onto the row as `data-face`, because the
-   * row is what a drag hovers: `placeAt` reads the face off the element under the
-   * pointer (`elementFromPoint`) and this attribute is the only thing that tells the two
-   * rows apart once they are in the DOM. Without it every drop resolves to 正面 — which
-   * is exactly what it did.
-   */
   face: SignFaceName
   layout: readonly SignComponent[]
   selectedId: string | null
-  /** A mark is in the air over the row, so the well shows it would take it. */
   dropping: boolean
-  /** The pointer went down on a bin: how a move between places starts. */
   onPickStart: (id: string, e: React.PointerEvent) => void
   lineDefs: readonly LineDef[]
   ready: boolean
-  /** Which face's row this is, for the row's own label. */
   label: string
   panel: SignPanelSize
+  cityStyle?: CityStyle
+  bg?: string
 }): React.ReactElement {
   useLanguage()
   const art = useRef<HTMLCanvasElement>(null)
+  const effectiveBg = resolveSignBg(bg, cityStyle)
   useLayoutEffect(() => {
     const canvas = art.current
     if (!canvas) return
@@ -54,20 +59,21 @@ export function BinStrip({
     canvas.height = size.height
     const g = canvas.getContext('2d')
     if (!g) return
-    drawSignPanel(g, layout, { lines: [...lineDefs], panel }, 'both')
-  }, [layout, lineDefs, panel.w, panel.h, ready])
+    drawSignPanel(g, layout, { lines: [...lineDefs], panel, cityStyle, bg }, 'both')
+  }, [layout, lineDefs, panel.w, panel.h, ready, cityStyle, bg])
   const pieces = signPieces(layout, panel, 'both')
   const left = Math.min(...pieces.map(p => p.x - p.inkW / 2))
   const right = Math.max(...pieces.map(p => p.x + p.inkW / 2))
   const centres = pieces.map(p => .5 + (p.x - (left + right) / 2) / panel.w)
-  // Drag targets meet halfway between the printed marks, including the wider
-  // text boxes. Scaling target widths by ink size can put a pictogram under a
-  // neighbouring label's target even when the artwork itself is correct.
   const edges = [0, ...centres.slice(1).map((x, i) => (x + centres[i]) / 2), 1]
-  // Fit the widest legal board to the workspace. Every shorter board shares
-  // that scale, so deletion cannot magnify the remaining artwork.
   return (
-    <div className={dropping ? 'bins signBoardPreview drop' : 'bins signBoardPreview'} style={{ aspectRatio: `${panel.w} / ${panel.h}`, width: `${100 * panel.w / PANEL_MAX_W}%`, minHeight: 0 }} data-face={face} role="list" aria-label={translate(label)}>
+    <div
+      className={dropping ? 'bins signBoardPreview drop' : 'bins signBoardPreview'}
+      style={{ aspectRatio: `${panel.w} / ${panel.h}`, width: `${100 * panel.w / PANEL_MAX_W}%`, minHeight: 0, background: effectiveBg }}
+      data-face={face}
+      role="list"
+      aria-label={translate(label)}
+    >
       <canvas ref={art} aria-hidden="true" />
       {layout.map((comp) => {
         // An empty face's one place: a well, drawn and measured as nothing, so the row

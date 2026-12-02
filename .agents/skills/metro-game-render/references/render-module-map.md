@@ -94,8 +94,8 @@ Complete file-by-file ownership map of the Three.js rendering layer under `game/
 | `modelLabels.ts` | Shared `drawModelText` shrink-to-fit canvas text helper. |
 | `adArt.ts` | Decodes `assets/posters/*.webp` up front into shared lit `AdFace` materials and aspect-cropped quads. |
 | `pictograms.ts` | Decodes inline PNG sign pictograms from `assets/pictograms/*.png` into `signFace.ts`'s registry. |
-| `signFace.ts` | Pure canvas renderer (`drawSignPanel`, `drawArrow`, `drawLineBadge`, `drawText`, `drawIcon`, pictogram registry) for hanging and wall wayfinding signs. |
-| `stationDisplay.ts` | Pure TV board layout (`STATION_PLATE = 960×540`, `drawStationDisplay`) and 3D service selector (`nearestTrainService`, `tvLineStatus`). |
+| `signFace.ts` | Pure canvas renderer (`drawSignPanel`, `drawArrow`, `drawLineBadge`, `drawText`, `drawIcon`, pictogram registry) for hanging and wall wayfinding signs, driven by `sim/signStyles.ts` per-city layouts and per-face `bg` colour overrides. |
+| `stationDisplay.ts` | Pure city-styled TV board layout (`STATION_PLATE = 960×540`, `tvPosterRectFor`, `drawStationDisplay`) and 3D service selector (`nearestTrainService`, `tvLineStatus`). |
 | `calligraphyFace.ts` | Pure transparent station-name inscription renderer (`drawCalligraphyPanel`, `calligraphyLayout`, `calligraphyPlate`). |
 | `floorMarkArt.ts` | Pure canvas vinyl renderer (`drawFloorMark`) for `boarding`, `waiting`, and `direction` floor marks. |
 | `lineMapArt.ts`, `lineMapCity.ts`, `cityLineMapCache.ts` | Lazy per-city poster loader (`assets/linemaps/*.{jpg,png}`), city slug/cache-key helpers, and shared request deduplication. |

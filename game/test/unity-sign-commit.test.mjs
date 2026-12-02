@@ -13,6 +13,8 @@ import {
   signCommitPayload,
   unityHostOwnsStation,
 } from '../src/unity-web/signCommitAdapter.ts'
+import { paintSignFace } from '../src/unity-web/signFaceProvider.ts'
+import { stubCanvas } from './support/stub-canvas.mjs'
 import { stationBridge } from '../src/unity-web/stationBridge.ts'
 import { useStore } from '../src/app/store.ts'
 import { createModule, toState } from '../src/build/model.ts'
@@ -124,4 +126,41 @@ test('without a Unity host the store keeps its own commit path', () => {
   assert.deepEqual(module.cfg.front, longer.front, 'the TypeScript app still writes the module')
   assert.equal(module.cfg.mount, 'wall', 'and keeps the piece’s own mount')
   assert.equal(stationBridge.getSnapshot().ready, false, 'no player was registered by importing the adapter')
+})
+
+test('signCommitPayload carries per-face backgrounds and paintSignFace forwards cityStyle and bg', () => {
+  const coloured = settleSignBoards({ front: [ARROW, BADGE], back: [ICON], frontBg: '#F5CF1B', backBg: '#f67599' })
+  const payload = signCommitPayload('sign-309', coloured)
+  assert.equal(payload.frontBg, '#f5cf1b')
+  assert.equal(payload.backBg, '#f67599')
+
+  const cleared = signCommitPayload('sign-309', settleSignBoards({ front: [ARROW], back: [] }))
+  assert.equal(cleared.frontBg, null, 'unset background sends explicit null to clear city default override')
+  assert.equal(cleared.backBg, null)
+
+  let ops = null
+  const result = paintSignFace(
+    {
+      key: 'k-cq',
+      moduleId: 'sign-309',
+      face: 'front',
+      panel: { w: 1.5, h: 0.4 },
+      components: [ARROW, BADGE],
+      lines: [{ id: '5', name: '5号线', colour: '#c70541' }],
+      defaultLineId: '5',
+      cityStyle: 'chongqing',
+      bg: '#f5cf1b',
+    },
+    {
+      createSurface: (width, height) => {
+        const stub = stubCanvas(width, height)
+        ops = stub.ops
+        return { width, height, context: stub.g, pngBase64: () => 'AAAA' }
+      },
+    },
+  )
+  assert.ok('pngBase64' in result)
+  assert.ok(ops.filled.includes('#f5cf1b'), 'Unity signFaceProvider paints custom yellow background')
+  assert.ok(ops.filled.includes('#1e2328'), 'Unity signFaceProvider applies dark ink contrast')
+  assert.ok(ops.texts.includes('5') && ops.texts.includes('号线'), 'Unity signFaceProvider paints Chongqing line badge')
 })

@@ -29,12 +29,14 @@
 //            `sign.faceReady` (per-request completion: painted metadata and the
 //            faces still pending).
 
+import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { getLanguage, setLanguage, type Language } from '../sim/i18n.ts'
 import {
   PX_PER_METRE,
   SIGN_ARROWS,
   SIGN_ICONS,
   isSignIcon,
+  normalizeSignBg,
   signIconIsDrawn,
   signPlate,
 } from '../sim/sign.ts'
@@ -88,6 +90,10 @@ export interface SignFaceBoardFacts {
   defaultLineId?: string
   /** Requested locale; the shell's own when omitted. */
   locale?: string
+  /** Station city style (`guangzhou` | `chongqing` | ...); defaults to Guangzhou. */
+  cityStyle?: string
+  /** Optional custom face ground colour (`#rrggbb`); omitted uses the city default. */
+  bg?: string
 }
 
 /** The whole C# request: how many faces one station commit needs. */
@@ -96,6 +102,7 @@ export interface SignFaceRequestFacts {
   revision: number
   sessionId: string
   locale?: string
+  cityStyle?: string
   faces: SignFaceBoardFacts[]
 }
 
@@ -353,6 +360,8 @@ export function paintSignFace(
         defaultLineId: board.defaultLineId,
         panel: size,
         ppm: PX_PER_METRE,
+        ...(board.cityStyle ? { cityStyle: normalizeCityStyle(board.cityStyle) as CityStyle } : {}),
+        ...(normalizeSignBg(board.bg) ? { bg: normalizeSignBg(board.bg) } : {}),
       },
       signFaceGeometry(board.face),
     )
@@ -441,6 +450,8 @@ function faceOfFacts(value: unknown): SignFaceBoardFacts | null {
     lines: Array.isArray(board.lines) ? board.lines as SignFaceLineFacts[] : [],
     defaultLineId: typeof board.defaultLineId === 'string' ? board.defaultLineId : undefined,
     locale: typeof board.locale === 'string' ? board.locale : undefined,
+    cityStyle: typeof board.cityStyle === 'string' ? board.cityStyle : undefined,
+    bg: typeof board.bg === 'string' ? board.bg : undefined,
   }
 }
 
@@ -562,7 +573,8 @@ export function createSignFacePort(options: SignFacePortOptions = {}): SignFaceP
         pending.push(pendingOf(board, 'empty'))
         continue
       }
-      const result = paintBoard(board, signFaceLocale(board.locale, locale))
+      const effectiveBoard = !board.cityStyle && request.cityStyle ? { ...board, cityStyle: request.cityStyle } : board
+      const result = paintBoard(effectiveBoard, signFaceLocale(board.locale, locale))
       if ('reason' in result) pending.push(result)
       else painted.push(result)
     }
@@ -587,6 +599,7 @@ export function createSignFacePort(options: SignFacePortOptions = {}): SignFaceP
       revision: typeof envelope.revision === 'number' ? envelope.revision : (typeof payload.revision === 'number' ? payload.revision : -1),
       sessionId: typeof envelope.sessionId === 'string' ? envelope.sessionId : (typeof payload.sessionId === 'string' ? payload.sessionId : ''),
       locale: typeof payload.locale === 'string' ? payload.locale : undefined,
+      cityStyle: typeof payload.cityStyle === 'string' ? payload.cityStyle : undefined,
       faces: boards,
     }
     if (disposed) return true

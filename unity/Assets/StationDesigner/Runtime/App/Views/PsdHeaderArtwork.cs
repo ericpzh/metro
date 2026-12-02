@@ -254,6 +254,9 @@ namespace Metro.App {
                 ["slots"] = panel.SlotCount,
                 // Only what `drawPsdHeader` prints: the resolved line/station facts.
                 ["lineId"] = plan.LineId ?? "",
+                ["lineName"] = plan.LineName ?? "",
+                ["stationCode"] = plan.StationCode ?? "",
+                ["cityStyle"] = string.IsNullOrEmpty(plan.CityStyle) ? "guangzhou" : plan.CityStyle,
                 ["colour"] = plan.Colour ?? "",
                 ["direction"] = plan.Direction ?? "up",
                 ["stationName"] = plan.StationName ?? "",

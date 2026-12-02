@@ -196,6 +196,19 @@ export const CITY_STYLE_IDS = Object.keys(CITY_STYLES) as CityStyle[]
 export function cityStyleFor(value?: CityStyle): CityStyleDefinition {
   return CITY_STYLES[normalizeCityStyle(value)]
 }
+
+/** Platform TV (PIDS) visual layout family for a city. */
+export type CityTvStyle = CityStyle
+/** Platform screen door (PSD) fascia & signage family for a city. */
+export type CityPsdStyle = CityStyle
+
+export function tvStyleFor(value?: CityStyle): CityTvStyle {
+  return normalizeCityStyle(value)
+}
+
+export function psdStyleFor(value?: CityStyle): CityPsdStyle {
+  return normalizeCityStyle(value)
+}
 export function lineColourFor(id: string, city?: CityStyle): string {
   return cityStyleFor(city).lineColours[id] ?? DEFAULT_LINE_COLOUR
 }

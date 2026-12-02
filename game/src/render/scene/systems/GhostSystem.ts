@@ -685,7 +685,7 @@ export class GhostSystem extends SceneSystem {
       previewCandidates: candidates,
       tvPlate: (id, x, y) => this.plates.makeTvPlate(id, x, y),
       tvPairSlot: (id) => tvPairSlot(id, modelNeighbours({ data, previewCandidates: candidates }, 'tv')),
-      signFace: (id, layout, face, panel) => this.plates.makeSignPlate(id, layout, face, panel),
+      signFace: (id, layout, face, panel, bg) => this.plates.makeSignPlate(id, layout, face, panel, bg),
       calligraphyFace: (id, spec) => this.plates.makeCalligraphyPlate(id, spec),
       lineMapFace: (id, panel) => this.plates.makeLineMapPlate(id, panel),
       owned,

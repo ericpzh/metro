@@ -113,10 +113,15 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     leaf rail/cap, keeping track-side frames at `-0.05 m` from the track boundary
     so Type A open plug doors clear single and dual platforms).
   * `PsdHeader.ts` prints bilingual platform-facing (`FrontSide`) route/station panels
-    (`1024×256`): terminal status matches station name against the platform's own
-    direction (`upTerminus` for `up`, `downTerminus` for `down`), hiding the
-    next-destination arrow at terminals and drawing a schematic line with no invented
-    stops at mid-line stations.
+    (`1024×256`) styled across all 12 cities via `psdStyleFor(cityStyle)` (including
+    aspect-compensated circular badges, city-specific route strips, and dark backlit
+    navy fascia for Xi'an; `PsdModel.ts` tags `userData.psdCityStyle` so
+    `ModuleSystem.repaintPresentation` rebuilds 3D city fittings such as metallic/gunmetal
+    bottom trim and city-specific `psd-door-number` badges on city switch): terminal
+    status matches station name against the platform's own direction (`upTerminus` for
+    `up`, `downTerminus` for `down`), hiding the next-destination arrow at terminals
+    and drawing schematic stops with no invented names or codes (`stationCode` only
+    appears when the station is in `line.stations`).
   * `finishPsdHousing` strips buried coplanar faces on intersecting opaque PSD boxes.
   * `BallastTrackModel.ts` builds ballasted (`有砟`, `cfg.trackBed === 'ballast'`)
     track beds using the shared deterministic 256×256 procedural crushed-gravel
@@ -238,7 +243,12 @@ identical.
   `lineMapArt.ts` + `cityLineMapCache.ts` lazily decode `assets/linemaps/*.{jpg,png}`
   per requested city while drawing `lineMapFace.ts` placeholders until ready.
 * **Signs, calligraphy & TVs**: `pictograms.ts` decodes inline PNGs into `signFace.ts`
-  (5 marks are vector-drawn); `calligraphyFace.ts` uses deterministic FNV-1a glyph
-  offsets over a transparent background; `stationDisplay.ts` renders the 960×540 TV
-  plate (`tvLineStatus`, `nearestTrainService`) while `TvModel` supports single-sided
-  and 180° back-to-back pairs (`TV_HALF_DEPTH`, `FrontSide` poster materials).
+  (5 marks are vector-drawn; `signFace.ts` follows `sim/signStyles.ts` per-city
+  wayfinding rules across all 12 cities plus optional per-face `bg` grounds with
+  luminance-aware contrast plaques and tinted icons, while `SignModel` switches
+  `steel` vs `darkSteel` rods per city); `calligraphyFace.ts` uses deterministic
+  FNV-1a glyph offsets over a transparent background; `stationDisplay.ts` renders
+  city-styled 960×540 TV plates across all 12 cities (`tvStyleFor`, `tvPosterRectFor`
+  sharing an exact `0.75 × 0.82` aperture across 4 `(x, y)` buckets, `tvLineStatus`,
+  `nearestTrainService`) while `TvModel` supports single-sided and 180° back-to-back
+  pairs (`TV_HALF_DEPTH`, `FrontSide` poster materials, city-aware rod material).

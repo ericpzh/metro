@@ -1927,6 +1927,10 @@ namespace Metro.App {
                 var obj = JObject.Parse(boardsJson);
                 var front = obj["front"] as JArray;
                 var back = obj["back"] as JArray;
+                var frontBg = obj["frontBg"]?.Type == JTokenType.String ? StationSignEdits.NormalizeBg((string)obj["frontBg"]) : null;
+                var backBg = obj["backBg"]?.Type == JTokenType.String ? StationSignEdits.NormalizeBg((string)obj["backBg"]) : null;
+                if (!string.IsNullOrEmpty(frontBg)) request.SignFrontBg = frontBg;
+                if (!string.IsNullOrEmpty(backBg)) request.SignBackBg = backBg;
                 bool hasFront = front != null && front.Count > 0;
                 bool hasBack = back != null && back.Count > 0;
                 if (!hasFront && !hasBack) return;

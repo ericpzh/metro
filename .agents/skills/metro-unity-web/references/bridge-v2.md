@@ -18,15 +18,15 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 | `viewportCursor.ts` | Web-parity viewport cursor resolver (`customToolCursorFor`, `readSectionHot`, `toolPointerPosition`, `syncViewportCanvasClasses`) toggling `#unity-canvas` `.selectCursor` (normal OS arrow for Select), `.grab` (from immediate `state.edit.sectionHot` or `view.sectionHandle`), and `.toolPointer` classes plus `--ui-scale`-scaled floating SVG `move`/`delete`/`pick` icons while yielding to Exploded View, eye view, benchmark mode, and section-cut handles (`unity/tests/viewport-cursor.test.mjs`). |
 | `pointerMeasure.ts` | Formats and positions the drag-size badge (`.metro-measure-chip`) from `state.edit.cells.measure` (`wantsMeasure`, `measureText`, `measurePosition`). |
 | `keyboardNavigation.ts` | Held `WASD` (`camera.panPlanarHeld`) and `Ctrl+Q/E` (`camera.panHeld`) with `Shift` boost; clears held state on blur, tab hide, dialog block, or unmount. |
-| `toolAdapter.ts` | Bidirectional sync between shared store tool/rail/paint/`currentBoards` (`signBoards`) settings and C# `tool.set` / `state.tool` (`applyingHostTool` echo guard, `rightClaimedByTool`). |
+| `toolAdapter.ts` | Bidirectional sync between shared store tool/rail/paint/`currentBoards` (`signBoards`, including optional `frontBg`/`backBg`) settings and C# `tool.set` / `state.tool` (`applyingHostTool` echo guard, `rightClaimedByTool`). |
 | `pickAdoption.ts` | Parses Unity `state.edit.pick` (`parseHostPick`) into typed `module`, `face`, or `none` targets with monotonic `seq` deduplication so `main.tsx` delegates both placed-module and block/wall/cut/wedge/ground finish picks to shared `PickTool.ts` (`adoptPickedModule`, `adoptPickedFace`) and re-adopts repeated picks cleanly. |
 | `editNotices.ts` | Localizes `state.edit.notice` (`blocked` / `no-op` / `stale` + refusal codes, including room refusals `min-size` with live `width`/`height`, `clash`, `no-floor`, `too-large`, `track`, and `not-floor`) with tool-scoped overrides (`noticeText`, `noticeKey`). |
 | `simulationAdapter.ts` / `playbackControls.ts` | Mirrors `state.clock` and 14 `state.simulationCapabilities` flags atomically (`receiveHostState`, reset on `sessionId` change); routes `sim.{play,speed,seek,restart}`; gates TopBar buttons via `useSimulationAvailability`. |
 | `statisticsAdapter.ts` | Syncs `state.statistics` (`18`-field `Metrics` deduplicated without `tickMs`) and paginates `stats.history` (`MAX_HISTORY_PAGE_ROWS = 128`, 13-stride `Float32Array`) with `sessionId` + `runId` fencing. |
 | `UnityExplodedView.tsx` / `explodedInput.ts` | Reparents `#unity-canvas` into `ExplodedViewShell` over Layer 8 `ExplodedViewerCamera`, handles `exploded.*` commands, generation-fenced open/close sync, tray drag, camera gestures, and floating floor panel clamping. |
 | `UnityBenchmarkRoute.tsx` | Interactive 30 s 16× benchmark route (`/game/unity/benchmark[/en]` and in-place desktop mode), LOD/FSR selection, `benchmark.{mode,start,stop}`, FPS and resource charts. |
-| `signFaceProvider.ts` / `signCommitAdapter.ts` | `signRequest` → `drawSignPanel` (`512 px/m`) → `sign.faceChunk` + `sign.faceReady`; `sign.commit` with `expectedRevision`. |
-| `psdHeaderProvider.ts` | `psdHeaderRequest` → `drawPsdHeader` (`1024`/`2048 × PSD_HEADER_PIXELS`) and 4 vinyl decal painters (`PsdDecals.ts`) → `psd.headerChunk` + `psd.headerReady`. |
+| `signFaceProvider.ts` / `signCommitAdapter.ts` | `signRequest` → `drawSignPanel` (`512 px/m`, forwarding `cityStyle` and per-face `bg`) → `sign.faceChunk` + `sign.faceReady`; `sign.commit` with `expectedRevision` and `frontBg`/`backBg` (`null` resets to city default). |
+| `psdHeaderProvider.ts` | `psdHeaderRequest` → `drawPsdHeader` (`1024`/`2048 × PSD_HEADER_PIXELS`, forwarding `cityStyle`, `lineName`, `stationCode`) and 4 vinyl decal painters (`PsdDecals.ts`) → `psd.headerChunk` + `psd.headerReady`. |
 | `exitFaceProvider.ts` | `exitFaceRequest` → `paintExitHeaderPlate` / `drawNanjingPortalLabel` (`exitPortalLabel`) / `guideFace` / `guideEnglishFace` / `guideExitLetterFace` / per-city guidepost painters (`paintReferenceCityGuide`, `drawShenzhenGuideLabels`, `drawBeijingGuideLabels`, `drawChengduGuideLabels`, `drawWuhanGuideLabels`, `drawNanjingGuideFace` for `guideCityFace`) → `exit.faceChunk` + `exit.faceReady`; pushes `exit.locale` on boot and language switches. |
 | `calligraphyFaceProvider.ts` | `calligraphyRequest` → `drawCalligraphyPanel` (`sim/calligraphyFonts.ts` manifest + DOM font advance probe, UV orientation `mirrorU`/`flipV`) → `calligraphy.faceChunk` + `calligraphy.faceReady`. |
 | `trainMarkProvider.ts` | `trainMarkRequest` → city cab emblems, Chongqing line-numbered cab badge, and Nanjing side mark → `train.markChunk` + `train.markReady`. |
@@ -176,7 +176,7 @@ producing one stylesheet shared by the player and benchmark route.
   Avoid native `<select>` and `<input type="color">` popups in overlay UI — Chromium renders
   them in a separate OS HWND outside `CoreWebView2CompositionController` capture (use pure-DOM
   controls such as button toggle groups or `popover="auto"` panels like `LineColourPicker`
-  with `beginPointerDrag` instead).
+  and `SignBgPicker` with `beginPointerDrag` instead).
 - **Virtual origin, feedback links & overlay CSS:** Intercepts `https://app.metro.local/*`
   (`WebResourceRequested`) serving `dist-unity-ui` at `/game/_unity/UI/`,
   `public/module-thumbnails/` at `/game/_unity/UI/module-thumbnails/`, and `public/audio/` at

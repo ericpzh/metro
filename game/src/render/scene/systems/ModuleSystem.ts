@@ -1,4 +1,4 @@
-import { normalizeCityStyle } from '../../../sim/cityStyles.ts'
+import { normalizeCityStyle, psdStyleFor } from '../../../sim/cityStyles.ts'
 import { exitHeaderScale } from '../../exitHeaderResolution.ts'
 // ModuleSystem — the placed equipment: building every module through the
 // model factory, the contact blobs, plus the selection and
@@ -111,6 +111,7 @@ export class ModuleSystem extends SceneSystem {
       // Covered exits change their shell as well as their printed city identity.
       if (root?.userData.guideCityStyle && root.userData.guideCityStyle !== normalizeCityStyle(data.cityStyle)) continue
       if (root?.userData.exitCityStyle && root.userData.exitCityStyle !== normalizeCityStyle(data.cityStyle)) continue
+      if (root?.userData.psdCityStyle && root.userData.psdCityStyle !== psdStyleFor(data.cityStyle)) continue
       if (root?.userData.exitHeaderScale!==undefined && root.userData.exitHeaderScale !== exitHeaderScale(data.cityStyle)) continue
       if (root && repaintArtwork(root,data)) retained.add(mod.id)
     }
@@ -714,7 +715,7 @@ export class ModuleSystem extends SceneSystem {
       finish: (id) => this.ctx.mats.finish(id),
       tvPlate: (id, x, y) => this.plates.makeTvPlate(id, x, y),
       tvPairSlot: (id) => tvPairSlot(id, data.modules),
-      signFace: (id, layout, face, panel) => this.plates.makeSignPlate(id, layout, face, panel),
+      signFace: (id, layout, face, panel, bg) => this.plates.makeSignPlate(id, layout, face, panel, bg),
       calligraphyFace: (id, spec) => this.plates.makeCalligraphyPlate(id, spec),
       lineMapFace: (id, panel) => this.plates.makeLineMapPlate(id, panel),
       owned: this.ctx.ownedMats,
@@ -1231,7 +1232,7 @@ export class ModuleSystem extends SceneSystem {
       finish: (id) => this.ctx.mats.finish(id),
       tvPlate: (id, x, y) => this.plates.makeTvPlate(id, x, y),
       tvPairSlot: (id) => tvPairSlot(id, data.modules),
-      signFace: (id, layout, face, panel) => this.plates.makeSignPlate(id, layout, face, panel),
+      signFace: (id, layout, face, panel, bg) => this.plates.makeSignPlate(id, layout, face, panel, bg),
       calligraphyFace: (id, spec) => this.plates.makeCalligraphyPlate(id, spec),
       lineMapFace: (id, panel) => this.plates.makeLineMapPlate(id, panel),
       owned: this.ctx.ownedMats,

@@ -100,10 +100,16 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   exits, calligraphy, train cab marks) must publish via
   `StationGameHost.PublishOutbound` — never WebGL-only
   `StationWebBridge.Publish` — so both WebGL and desktop/Editor WebView2 receive
-  them (`StationSignTransportTests`). Billboards, TV departure boards, city line
-  maps, reference-city train nose marks, digital/analogue clocks, and zone labels
-  render natively in C# via `Resources/{Posters,LineMaps,CityTrainMarks}` and
-  `NotoSansSC.ttf`.
+  them (`StationSignTransportTests`). Sign and PSD artwork requests carry
+  `document.City` (`cityStyle`) across all 12 cities, signs also round-trip per-face
+  `frontBg`/`backBg` grounds (explicit `null` resets to the city default on
+  `sign.commit`; `StationSignView.DefaultBgHexForCity` / `UsesDarkRods` mirror all
+  12 defaults/rods), and `OpeningModuleViews.PsdBottomTrimSlot` mirrors city-specific
+  PSD bottom trims (`Steel` for Chongqing/Shanghai/Chengdu, `Black` for Xi'an, line
+  colour for the remaining 8).
+  Billboards, TV departure boards, city line maps, reference-city train nose
+  marks, digital/analogue clocks, and zone labels render natively in C# via
+  `Resources/{Posters,LineMaps,CityTrainMarks}` and `NotoSansSC.ttf`.
 - **Lock-free state publishing & TV repaint ownership (`StationLoadCoordinator`,
   `StationGameHost`, `SessionPassengerFeed`, `StationStatisticsFeature`,
   `StationDisplayTvArtwork`, `StationTvPlatePainter`):**
@@ -113,9 +119,15 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   the background worker's `sessionLock`. In PlayMode,
   `StationDisplayTvArtwork.StateContributor.BuildPayload` defers TV painting to
   `Advance()` (`4/frame`, `skipHidden: true`), raw `"displays"` caching keys on
-  `PublishVersion`, and evicted `RenderTexture`s recycle through
+  `PublishVersion`, city changes repaint via `LastCity` across all 12 cities
+  (shifting `face.Window` along both `FrameRight` and `FrameUp` via
+  `StationTvPlatePainter.WindowShiftFor` for all 4 `0.75 × 0.82` aperture buckets
+  without re-exporting promoted TV GLBs, and selecting one of 5 isolated pooled
+  offscreen rigs on distinct `RigOrigin(slot)` world offsets with per-render canvas
+  activation in `StationTvPlatePainter`), and evicted `RenderTexture`s recycle through
   `StationTvPlatePainter`'s bounded `(width, height)` pool (`MaxPooledPlateTextures = 16`)
-  (`StationPerfLockFreeAndTvTests`).
+  (`StationPerfLockFreeAndTvTests`, run with `-Graphics` because TV painting uses
+  offscreen `RenderTexture`s).
 
 ## Simulation parity contracts
 

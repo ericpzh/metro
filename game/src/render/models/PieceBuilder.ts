@@ -1215,7 +1215,7 @@ export interface ModuleContext {
    * Omitted by a caller with no station behind it (a unit test), which falls back
    * to the shared default face.
    */
-  signFace?: (id: string, layout: SignLayout, face: 'left' | 'right', panel: SignPanelSize) => THREE.Material
+  signFace?: (id: string, layout: SignLayout, face: 'left' | 'right', panel: SignPanelSize, bg?: string) => THREE.Material
   /**
    * The ink of one 站名, keyed by module id: the station's own name
    * (`StationData.name`, read by the plate system from the live document) written
