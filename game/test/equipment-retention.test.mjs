@@ -10,7 +10,8 @@ import { ModulePreviewDocument } from '../src/render/modulePreviewDocument.ts'
 import { modelNeighbours } from '../src/render/modelNeighbours.ts'
 import { ModuleSystem } from '../src/render/scene/systems/ModuleSystem.ts'
 import { GhostSystem } from '../src/render/scene/systems/GhostSystem.ts'
-import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
+import { SceneContextData, blobRadius } from '../src/render/scene/systems/SceneSystem.ts'
+import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
 import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
@@ -508,6 +509,50 @@ test('thin fixtures use their feet for contact shadows rather than their upper g
     assert.ok(Math.abs(matrix.elements[0] * 1.24 - (bounds.max.x - bounds.min.x + .35)) < 1e-5, type)
     assert.ok(Math.abs(matrix.elements[5] * 1.24 - (bounds.max.y - bounds.min.y + .35)) < 1e-5, type)
   }
+}))
+
+test('virtual exits and guideposts fit their contact shadows to their pylon foot across every city style and rotation', () => withDrawing(({ modules }) => {
+  const virtual = createModule('exit-virtual', 3, 4, 0, 'vexit', 0)
+  assert.equal(blobRadius(virtual), blobRadius('guidepost'), 'virtual exit shares the guidepost fallback radius, not the 1.5 head-house radius')
+  assert.ok(blobRadius(virtual) < blobRadius('exit'), 'virtual exit fallback radius is smaller than a full head-house')
+  for (const cityStyle of CITY_STYLE_IDS) for (let rot = 0; rot < 4; rot++) {
+    const vmod = createModule('exit-virtual', 3, 4, 0, 'vexit', rot)
+    const gmod = createModule('guidepost', 3, 4, 0, 'guide', rot)
+    modules.buildModules({ ...station([vmod]), cityStyle }, new Set(), false)
+    const vroot = modules.moduleMeshes.children.find(g => g.userData.moduleId === 'vexit')
+    const vshadow = modules.moduleMeshes.children.find(g => g.userData.contactBlobKey)
+    assert.ok(vroot.userData.contactShadowBase, `${cityStyle} rot ${rot}: virtual exit captures its foot base`)
+    const vbounds = vroot.userData.contactShadowBounds
+    const vmatrix = new THREE.Matrix4(); vshadow.getMatrixAt(0, vmatrix)
+    assert.ok(Math.abs(vmatrix.elements[12] - (vbounds.min.x + vbounds.max.x) / 2) < 1e-5, `${cityStyle} rot ${rot}: cx`)
+    assert.ok(Math.abs(vmatrix.elements[13] - (vbounds.min.y + vbounds.max.y) / 2) < 1e-5, `${cityStyle} rot ${rot}: cy`)
+    assert.ok(Math.abs(vmatrix.elements[0] * 1.24 - (vbounds.max.x - vbounds.min.x + .35)) < 1e-5, `${cityStyle} rot ${rot}: width`)
+    assert.ok(Math.abs(vmatrix.elements[5] * 1.24 - (vbounds.max.y - vbounds.min.y + .35)) < 1e-5, `${cityStyle} rot ${rot}: depth`)
+    // Even Chongqing's 1.58 m overhead banner keeps a compact shaft shadow, never a 1.86 m head-house blob.
+    assert.ok(vmatrix.elements[0] * 1.24 < 1.2 && vmatrix.elements[5] * 1.24 < 1.2, `${cityStyle} rot ${rot}: compact shadow`)
+
+    modules.buildModules({ ...station([gmod]), cityStyle }, new Set(), false)
+    const gshadow = modules.moduleMeshes.children.find(g => g.userData.contactBlobKey)
+    const gmatrix = new THREE.Matrix4(); gshadow.getMatrixAt(0, gmatrix)
+    for (let i = 0; i < 16; i++) {
+      assert.ok(Math.abs(vmatrix.elements[i] - gmatrix.elements[i]) < 1e-5, `${cityStyle} rot ${rot}: virtual exit matches guidepost shadow[${i}]`)
+    }
+  }
+  // Moving and rotating a retained guidepost updates its foot-fitted shadow in place.
+  const start = createModule('guidepost', 2, 2, 0, 'guide', 0)
+  const doc = { ...station([start]), cityStyle: 'guangzhou' }
+  modules.buildModules(doc, new Set(), false)
+  const root = modules.moduleMeshes.children.find(g => g.userData.moduleId === 'guide')
+  const moved = { ...start, x: 6, y: 5, rot: 1 }
+  modules.buildModules({ ...doc, modules: [moved] }, new Set(), true)
+  assert.equal(modules.moduleMeshes.children.find(g => g.userData.moduleId === 'guide'), root, 'guidepost root stays retained')
+  const movedShadow = modules.moduleMeshes.children.find(g => g.userData.contactBlobKey)
+  const movedMatrix = new THREE.Matrix4(); movedShadow.getMatrixAt(0, movedMatrix)
+  const movedBounds = root.userData.contactShadowBounds
+  assert.ok(Math.abs(movedMatrix.elements[12] - (movedBounds.min.x + movedBounds.max.x) / 2) < 1e-5, 'moved cx follows rotated foot')
+  assert.ok(Math.abs(movedMatrix.elements[13] - (movedBounds.min.y + movedBounds.max.y) / 2) < 1e-5, 'moved cy follows rotated foot')
+  assert.ok(Math.abs(movedMatrix.elements[0] * 1.24 - (movedBounds.max.x - movedBounds.min.x + .35)) < 1e-5, 'moved width swaps on 90° turn')
+  assert.ok(Math.abs(movedMatrix.elements[5] * 1.24 - (movedBounds.max.y - movedBounds.min.y + .35)) < 1e-5, 'moved depth swaps on 90° turn')
 }))
 
 test('fare gate shadows follow the offset plinth through every rotation', () => withDrawing(({ modules }) => {

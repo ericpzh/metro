@@ -233,6 +233,131 @@ namespace Metro.Tests {
             renderer.Release();
         }
 
+        [Test]
+        public void VirtualExitAndGuidepostContactShadowsFitPylonFootAcrossCitiesAndLocalEdits() {
+            var catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue, "RuntimeCatalogue asset must load in EditMode");
+            var shader = StationFinishLibrary.FindShader();
+
+            StationBox FindShadowBox(StationWorldView world, string moduleId) {
+                foreach (var rec in world.Records) {
+                    if (rec == null || rec.Role != StationContactShadowRenderer.RoleName ||
+                        rec.SourceIds == null || rec.SourceBounds == null) continue;
+                    int idx = Array.IndexOf(rec.SourceIds, moduleId);
+                    if (idx >= 0 && idx < rec.SourceBounds.Length) return rec.SourceBounds[idx];
+                }
+                Assert.Fail("missing contact shadow for " + moduleId);
+                return default;
+            }
+
+            string MakeSave(string city, JArray modules) {
+                var cells = new JArray();
+                for (int x = 0; x < 10; x++) {
+                    for (int y = 0; y < 10; y++) {
+                        cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid" });
+                    }
+                }
+                return new JObject {
+                    ["format"] = "metro-save",
+                    ["formatVersion"] = 1,
+                    ["name"] = "Virtual Exit Shadow Test",
+                    ["cityStyle"] = city,
+                    ["levelBase"] = 0,
+                    ["storeyHeight"] = 5,
+                    ["static"] = new JObject { ["cells"] = cells, ["modules"] = modules, ["lines"] = new JArray() },
+                }.ToString(Newtonsoft.Json.Formatting.None);
+            }
+
+            // Initial staged inactive Build across Guangzhou, Chongqing (1.58 m overhead banner), and Nanjing (asymmetric plinth).
+            var expectations = new (string city, int rot, float w, float d)[] {
+                ("guangzhou", 0, .509f, .646f),
+                ("guangzhou", 1, .646f, .509f),
+                ("chongqing", 0, .560f, .560f),
+                ("nanjing", 0, 1.110f, .630f),
+                ("nanjing", 1, .630f, 1.110f),
+            };
+            foreach (var (city, rot, expectedW, expectedD) in expectations) {
+                var modules = new JArray {
+                    new JObject {
+                        ["id"] = "vexit-1", ["type"] = "exit", ["x"] = 3, ["y"] = 4, ["z"] = 0, ["rot"] = rot,
+                        ["cfg"] = new JObject { ["name"] = "A", ["style"] = "virtual", ["open"] = true, ["inRate"] = 900 },
+                    },
+                    new JObject {
+                        ["id"] = "guide-1", ["type"] = "guidepost", ["x"] = 6, ["y"] = 4, ["z"] = 0, ["rot"] = rot,
+                        ["cfg"] = new JObject { ["exitId"] = "vexit-1" },
+                    },
+                };
+                var read = StationDocumentReader.Read(MakeSave(city, modules), StationSource.None);
+                var vMod = read.Index.GetModule("vexit-1");
+                Assert.AreEqual(StationContactShadowRules.BlobRadius("guidepost"), StationContactShadowRules.BlobRadius(vMod),
+                    "virtual exit uses guidepost fallback radius, not 1.5 head-house radius");
+
+                var worldRoot = new GameObject("vexit-shadow-" + city + "-" + rot);
+                cleanup.Add(worldRoot);
+                var street = new StationStreetModuleRenderer();
+                var shadows = new StationContactShadowRenderer();
+                var world = new StationWorldView(worldRoot.transform, "vexit-shadow",
+                    new IStationViewRenderer[] { street, shadows },
+                    new StationViewAssets { Catalogue = catalogue, Shader = shader });
+                world.Build(read.Document, read.Index);
+
+                var vBox = FindShadowBox(world, "vexit-1");
+                var gBox = FindShadowBox(world, "guide-1");
+                float vw = (float)(vBox.X1 - vBox.X0);
+                float vd = (float)(vBox.Y1 - vBox.Y0);
+                float gw = (float)(gBox.X1 - gBox.X0);
+                float gd = (float)(gBox.Y1 - gBox.Y0);
+                Assert.AreEqual(expectedW, vw, .04f, $"{city} rot {rot}: virtual exit shadow width");
+                Assert.AreEqual(expectedD, vd, .04f, $"{city} rot {rot}: virtual exit shadow depth");
+                Assert.AreEqual(gw, vw, 1e-3f, $"{city} rot {rot}: virtual exit matches guidepost width");
+                Assert.AreEqual(gd, vd, 1e-3f, $"{city} rot {rot}: virtual exit matches guidepost depth");
+
+                world.Dispose();
+                street.Release();
+                shadows.Release();
+            }
+
+            // Local delta placement + city switch must also compute foot-fitted shadows from newly committed views.
+            var initialRead = StationDocumentReader.Read(MakeSave("guangzhou", new JArray()), StationSource.None);
+            var liveRoot = new GameObject("vexit-shadow-local");
+            cleanup.Add(liveRoot);
+            var liveStreet = new StationStreetModuleRenderer();
+            var liveShadows = new StationContactShadowRenderer();
+            var liveWorld = new StationWorldView(liveRoot.transform, "vexit-local",
+                new IStationViewRenderer[] { liveStreet, liveShadows },
+                new StationViewAssets { Catalogue = catalogue, Shader = shader });
+            liveWorld.Build(initialRead.Document, initialRead.Index);
+            liveWorld.Activate();
+
+            var placedModules = new JArray {
+                new JObject {
+                    ["id"] = "vexit-new", ["type"] = "exit", ["x"] = 4, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["name"] = "B", ["style"] = "virtual", ["open"] = true, ["inRate"] = 900 },
+                },
+            };
+            var placedRead = StationDocumentReader.Read(MakeSave("guangzhou", placedModules), StationSource.None);
+            var addDelta = new StationIndexDelta();
+            addDelta.ChangedModules.Add(placedRead.Index.GetModule("vexit-new"));
+            var addStage = liveWorld.StageLocalWorld(placedRead.Document, placedRead.Index, addDelta);
+            Assert.IsNotNull(addStage, "virtual exit placement stays local");
+            liveWorld.CommitLocalWorld(addStage);
+            var placedBox = FindShadowBox(liveWorld, "vexit-new");
+            Assert.AreEqual(.509f, (float)(placedBox.X1 - placedBox.X0), .04f, "locally placed Guangzhou virtual exit width");
+            Assert.AreEqual(.646f, (float)(placedBox.Y1 - placedBox.Y0), .04f, "locally placed Guangzhou virtual exit depth");
+
+            var nanjingRead = StationDocumentReader.Read(MakeSave("nanjing", placedModules), StationSource.None);
+            var cityStage = liveWorld.StageLocalWorld(nanjingRead.Document, nanjingRead.Index, new StationIndexDelta());
+            Assert.IsNotNull(cityStage, "city switch stays local");
+            liveWorld.CommitLocalWorld(cityStage);
+            var nanjingBox = FindShadowBox(liveWorld, "vexit-new");
+            Assert.AreEqual(1.110f, (float)(nanjingBox.X1 - nanjingBox.X0), .04f, "city switch updates shadow width to Nanjing plinth");
+            Assert.AreEqual(.630f, (float)(nanjingBox.Y1 - nanjingBox.Y0), .04f, "city switch updates shadow depth to Nanjing plinth");
+
+            liveWorld.Dispose();
+            liveStreet.Release();
+            liveShadows.Release();
+        }
+
         /* ---------------------------------------- 5D: equipment lineSpacing */
 
         [Test]

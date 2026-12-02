@@ -124,6 +124,32 @@ namespace Metro.App.Views {
     /// and `ModuleSystem.ts:addBlob`).
     /// </summary>
     public static class StationContactShadowRules {
+        static readonly string[] GuidepostFootSubmeshNames = {
+            "guide-triangular-base",
+            "beijing-guide-burgundy-base",
+            "shanghai-guide-mast",
+            "shenzhen-guide-grey-column",
+            "chengdu-guide-triangular-base",
+            "chongqing-guide-round-shaft",
+            "wuhan-guide-square-shaft",
+            "nanjing-guide-white-pylon",
+            "hangzhou-guide-plinth",
+            "tianjin-guide-plinth",
+            "xian-guide-plinth",
+            "zhengzhou-guide-plinth",
+        };
+
+        public static bool IsVirtualExit(StationModuleRecord module) =>
+            module != null &&
+            string.Equals(module.Type, "exit", StringComparison.Ordinal) &&
+            string.Equals(module.Config?.Text("style"), "virtual", StringComparison.Ordinal);
+
+        public static float BlobRadius(StationModuleRecord module) {
+            if (module == null) return 0f;
+            if (IsVirtualExit(module)) return BlobRadius("guidepost");
+            return BlobRadius(module.Type);
+        }
+
         public static float BlobRadius(string type) {
             switch (type ?? "") {
                 case "roof":
@@ -153,6 +179,8 @@ namespace Metro.App.Views {
                     return 0f;
                 case "tree":
                     return .4f;
+                case "guidepost":
+                    return .5f;
                 case "exit":
                 case "lift":
                     return 1.5f;
@@ -163,7 +191,7 @@ namespace Metro.App.Views {
 
         public static bool IsEligible(StationModuleRecord module) {
             if (module == null) return false;
-            if (BlobRadius(module.Type) <= 0f) return false;
+            if (BlobRadius(module) <= 0f) return false;
             if (StationFootprints.IsCeilingHung(module) || StationFootprints.IsWallMounted(module)) return false;
             return true;
         }
@@ -177,6 +205,19 @@ namespace Metro.App.Views {
                 case "rail-signal": return "signal-concrete-base";
                 default: return null;
             }
+        }
+
+        static Transform FindFootDescendant(StationModuleRecord module, Transform root) {
+            if (module == null || root == null) return null;
+            if (string.Equals(module.Type, "guidepost", StringComparison.Ordinal) || IsVirtualExit(module)) {
+                for (int i = 0; i < GuidepostFootSubmeshNames.Length; i++) {
+                    var found = FindDescendant(root, GuidepostFootSubmeshNames[i]);
+                    if (found != null) return found;
+                }
+                return null;
+            }
+            var footName = FootSubmeshName(module.Type);
+            return string.IsNullOrEmpty(footName) ? null : FindDescendant(root, footName);
         }
 
         public static bool IsTightFootprint(string type) =>
@@ -193,7 +234,7 @@ namespace Metro.App.Views {
             Dictionary<string, StationViewRecord> singleById,
             Dictionary<string, StationBox> batchedBoundsById,
             out StationBox documentBox) {
-            float r = BlobRadius(module.Type);
+            float r = BlobRadius(module);
             float cx = module.X + .5f;
             float cy = module.Y + .5f;
             float z = module.Z + StationContactShadowAssets.EquipmentLiftZ;
@@ -240,9 +281,8 @@ namespace Metro.App.Views {
                 world.TryGetModule(module.Id, out rec);
             }
             if (rec != null) {
-                var footName = FootSubmeshName(module.Type);
-                if (!string.IsNullOrEmpty(footName) && rec.View != null) {
-                    var foot = FindDescendant(rec.View.transform, footName);
+                if (rec.View != null) {
+                    var foot = FindFootDescendant(module, rec.View.transform);
                     if (foot != null && TryMeasureDocumentBounds(foot, out bounds)) {
                         usedFootBase = true;
                         return true;
@@ -300,21 +340,25 @@ namespace Metro.App.Views {
 
         static bool TryMeasureDocumentBounds(Transform root, out StationBox box) {
             box = default;
-            var renderers = root.GetComponentsInChildren<Renderer>(false);
-            if (renderers == null || renderers.Length == 0) return false;
+            if (root == null) return false;
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
             var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
             var max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
             bool any = false;
-            for (int i = 0; i < renderers.Length; i++) {
-                var r = renderers[i];
-                if (r == null) continue;
-                var b = r.bounds;
+            for (int i = 0; i < filters.Length; i++) {
+                var filter = filters[i];
+                if (filter == null) continue;
+                var mesh = filter.sharedMesh;
+                if (mesh == null) continue;
+                var renderer = filter.GetComponent<Renderer>();
+                if (renderer != null && !renderer.enabled) continue;
+                var b = mesh.bounds;
                 for (int c = 0; c < 8; c++) {
-                    var p = new Vector3(
+                    var local = new Vector3(
                         (c & 1) == 0 ? b.min.x : b.max.x,
                         (c & 2) == 0 ? b.min.y : b.max.y,
                         (c & 4) == 0 ? b.min.z : b.max.z);
-                    var doc = StationCoordinates.WorldToDocument(p);
+                    var doc = StationCoordinates.WorldToDocument(filter.transform.TransformPoint(local));
                     min = Vector3.Min(min, doc);
                     max = Vector3.Max(max, doc);
                     any = true;
@@ -393,20 +437,46 @@ namespace Metro.App.Views {
         sealed class StagedShadowDelta : IStationLocalRendererStage {
             readonly WorldState state;
             readonly HashSet<BucketKey> dirtyKeys;
-            readonly Dictionary<BucketKey, BuiltBucket> replacements;
-            bool committed;
+            readonly HashSet<string> removedOrReplacedIds;
+            readonly Dictionary<BucketKey, List<StationModuleRecord>> addedOrUpdatedByBucket;
 
-            public StagedShadowDelta(WorldState state,
-                HashSet<BucketKey> dirtyKeys, Dictionary<BucketKey, BuiltBucket> replacements) {
+            public StagedShadowDelta(
+                WorldState state,
+                HashSet<BucketKey> dirtyKeys,
+                HashSet<string> removedOrReplacedIds,
+                Dictionary<BucketKey, List<StationModuleRecord>> addedOrUpdatedByBucket) {
                 this.state = state;
                 this.dirtyKeys = dirtyKeys;
-                this.replacements = replacements;
+                this.removedOrReplacedIds = removedOrReplacedIds;
+                this.addedOrUpdatedByBucket = addedOrUpdatedByBucket;
             }
 
             public void Commit(StationWorldView world, StationLocalViewCommit commit) {
-                committed = true;
+                Dictionary<string, StationViewRecord> singleById = null;
+                Dictionary<string, StationBox> batchedBoundsById = null;
+                if (addedOrUpdatedByBucket.Count > 0) {
+                    var neededIds = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var list in addedOrUpdatedByBucket.Values) {
+                        for (int i = 0; i < list.Count; i++) neededIds.Add(list[i].Id);
+                    }
+                    BuildRecordLookupsForDelta(world, commit, neededIds, out singleById, out batchedBoundsById);
+                }
+
                 foreach (var key in dirtyKeys) {
-                    if (state.Buckets.TryGetValue(key, out var oldBucket)) {
+                    var nextEntries = state.Buckets.TryGetValue(key, out var oldBucket) && oldBucket.Entries != null
+                        ? new Dictionary<string, ShadowEntry>(oldBucket.Entries, StringComparer.Ordinal)
+                        : new Dictionary<string, ShadowEntry>(StringComparer.Ordinal);
+                    foreach (var id in removedOrReplacedIds) nextEntries.Remove(id);
+                    if (addedOrUpdatedByBucket.TryGetValue(key, out var updates)) {
+                        for (int i = 0; i < updates.Count; i++) {
+                            var mod = updates[i];
+                            var matrix = StationContactShadowRules.ComputeBlobMatrix(
+                                mod, world, singleById, batchedBoundsById, out var docBox);
+                            nextEntries[mod.Id] = new ShadowEntry(matrix, docBox);
+                        }
+                    }
+
+                    if (oldBucket != null) {
                         if (state.Drawer != null && oldBucket.Batch != null) state.Drawer.Remove(oldBucket.Batch);
                         if (oldBucket.View != null) {
                             var oldView = oldBucket.View;
@@ -416,29 +486,23 @@ namespace Metro.App.Views {
                         foreach (var id in oldBucket.ModuleIds) state.ModuleBuckets.Remove(id);
                         state.Buckets.Remove(key);
                     }
-                    if (replacements.TryGetValue(key, out var nextBucket)) {
-                        nextBucket.View.transform.SetParent(state.RoleRoot, false);
-                        nextBucket.View.SetActive(true);
-                        state.Drawer?.Add(nextBucket.Batch);
-                        var r = nextBucket.Record;
-                        world.RegisterModule(r.Role, r.ModuleId, r.View, r.Part,
-                            r.HasBounds ? r.Bounds : (StationBox?)null,
-                            r.LevelMin, r.LevelMax, r.LevelBands, r.SourceIds, r.SourceBounds, r.GradeOwned);
-                        commit.AddedRecords.Add(world.Records[world.Records.Count - 1]);
-                        state.Buckets[key] = nextBucket;
-                        foreach (var id in nextBucket.ModuleIds) state.ModuleBuckets[id] = key;
+                    if (nextEntries.Count > 0) {
+                        var nextBucket = BuildBucketFromEntries(key, nextEntries, state.Material, state.RoleRoot, active: true);
+                        if (nextBucket != null) {
+                            state.Drawer?.Add(nextBucket.Batch);
+                            var r = nextBucket.Record;
+                            world.RegisterModule(r.Role, r.ModuleId, r.View, r.Part,
+                                r.HasBounds ? r.Bounds : (StationBox?)null,
+                                r.LevelMin, r.LevelMax, r.LevelBands, r.SourceIds, r.SourceBounds, r.GradeOwned);
+                            commit.AddedRecords.Add(world.Records[world.Records.Count - 1]);
+                            state.Buckets[key] = nextBucket;
+                            foreach (var id in nextBucket.ModuleIds) state.ModuleBuckets[id] = key;
+                        }
                     }
                 }
             }
 
-            public void Dispose() {
-                if (committed) return;
-                foreach (var bucket in replacements.Values) {
-                    if (bucket.ProxyMesh != null) DestroyAsset(bucket.ProxyMesh);
-                    if (bucket.View != null) StationWorldView.DestroyView(bucket.View);
-                }
-                replacements.Clear();
-            }
+            public void Dispose() { }
         }
 
         readonly Dictionary<StationWorldView, WorldState> states = new Dictionary<StationWorldView, WorldState>();
@@ -479,19 +543,17 @@ namespace Metro.App.Views {
             }
         }
 
-        static void BuildRecordLookups(
-            StationWorldView world,
-            out Dictionary<string, StationViewRecord> singleById,
-            out Dictionary<string, StationBox> batchedBoundsById) {
-            var records = world?.Records;
-            int count = records?.Count ?? 0;
-            singleById = new Dictionary<string, StationViewRecord>(count, StringComparer.Ordinal);
-            batchedBoundsById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
+        static void IndexRecords(
+            IReadOnlyList<StationViewRecord> records,
+            HashSet<string> filterIds,
+            Dictionary<string, StationViewRecord> singleById,
+            Dictionary<string, StationBox> batchedBoundsById) {
             if (records == null) return;
-            for (int i = 0; i < count; i++) {
+            for (int i = 0; i < records.Count; i++) {
                 var rec = records[i];
-                if (rec == null) continue;
-                if (!string.IsNullOrEmpty(rec.ModuleId) && rec.View != null) {
+                if (rec == null || string.Equals(rec.Role, RoleName, StringComparison.Ordinal)) continue;
+                if (!string.IsNullOrEmpty(rec.ModuleId) && rec.View != null &&
+                    (filterIds == null || filterIds.Contains(rec.ModuleId))) {
                     if (rec.Part.Length == 0) {
                         if (!singleById.TryGetValue(rec.ModuleId, out var existing) || existing.Part.Length > 0) {
                             singleById[rec.ModuleId] = rec;
@@ -500,16 +562,53 @@ namespace Metro.App.Views {
                         singleById[rec.ModuleId] = rec;
                     }
                 }
-                if (rec.SourceIds != null && rec.SourceBounds != null &&
-                    !string.Equals(rec.Role, RoleName, StringComparison.Ordinal)) {
+                if (rec.SourceIds != null && rec.SourceBounds != null) {
                     int n = Math.Min(rec.SourceIds.Length, rec.SourceBounds.Length);
                     for (int j = 0; j < n; j++) {
                         var id = rec.SourceIds[j];
-                        if (!string.IsNullOrEmpty(id) && !rec.SourceBounds[j].IsEmpty && !batchedBoundsById.ContainsKey(id)) {
+                        if (!string.IsNullOrEmpty(id) &&
+                            (filterIds == null || filterIds.Contains(id)) &&
+                            !rec.SourceBounds[j].IsEmpty &&
+                            !batchedBoundsById.ContainsKey(id)) {
                             batchedBoundsById[id] = rec.SourceBounds[j];
                         }
                     }
                 }
+            }
+        }
+
+        static void BuildRecordLookups(
+            StationWorldView world,
+            out Dictionary<string, StationViewRecord> singleById,
+            out Dictionary<string, StationBox> batchedBoundsById) {
+            var records = world?.Records;
+            int count = records?.Count ?? 0;
+            singleById = new Dictionary<string, StationViewRecord>(count, StringComparer.Ordinal);
+            batchedBoundsById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
+            IndexRecords(records, null, singleById, batchedBoundsById);
+        }
+
+        static void BuildRecordLookupsForDelta(
+            StationWorldView world,
+            StationLocalViewCommit commit,
+            HashSet<string> neededIds,
+            out Dictionary<string, StationViewRecord> singleById,
+            out Dictionary<string, StationBox> batchedBoundsById) {
+            singleById = new Dictionary<string, StationViewRecord>(neededIds.Count, StringComparer.Ordinal);
+            batchedBoundsById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
+            if (commit != null) {
+                IndexRecords(commit.AddedRecords, neededIds, singleById, batchedBoundsById);
+                IndexRecords(commit.UpdatedRecords, neededIds, singleById, batchedBoundsById);
+            }
+            if (singleById.Count + batchedBoundsById.Count < neededIds.Count) {
+                bool anyMissing = false;
+                foreach (var id in neededIds) {
+                    if (!singleById.ContainsKey(id) && !batchedBoundsById.ContainsKey(id)) {
+                        anyMissing = true;
+                        break;
+                    }
+                }
+                if (anyMissing) IndexRecords(world?.Records, neededIds, singleById, batchedBoundsById);
             }
         }
 
@@ -526,17 +625,10 @@ namespace Metro.App.Views {
             var dirtyKeys = new HashSet<BucketKey>();
             var removedOrReplacedIds = new HashSet<string>(StringComparer.Ordinal);
             var addedOrUpdatedByBucket = new Dictionary<BucketKey, List<StationModuleRecord>>();
+            var addedOrUpdatedIds = new HashSet<string>(StringComparer.Ordinal);
 
-            for (int i = 0; i < delta.RemovedModules.Count; i++) {
-                var id = delta.RemovedModules[i];
-                if (state.ModuleBuckets.TryGetValue(id, out var oldKey)) {
-                    dirtyKeys.Add(oldKey);
-                    removedOrReplacedIds.Add(id);
-                }
-            }
-            for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                var mod = delta.ChangedModules[i];
-                if (mod == null) continue;
+            void MarkUpdated(StationModuleRecord mod) {
+                if (mod == null || !addedOrUpdatedIds.Add(mod.Id)) return;
                 if (state.ModuleBuckets.TryGetValue(mod.Id, out var oldKey)) {
                     dirtyKeys.Add(oldKey);
                     removedOrReplacedIds.Add(mod.Id);
@@ -550,36 +642,31 @@ namespace Metro.App.Views {
                     list.Add(mod);
                 }
             }
+
+            for (int i = 0; i < delta.RemovedModules.Count; i++) {
+                var id = delta.RemovedModules[i];
+                if (state.ModuleBuckets.TryGetValue(id, out var oldKey)) {
+                    dirtyKeys.Add(oldKey);
+                    removedOrReplacedIds.Add(id);
+                }
+            }
+            for (int i = 0; i < delta.ChangedModules.Count; i++) {
+                MarkUpdated(delta.ChangedModules[i]);
+            }
+            if (context.CityChanged && context.NextIndex != null) {
+                var guideposts = context.NextIndex.ModulesOfType("guidepost");
+                for (int i = 0; i < guideposts.Count; i++) MarkUpdated(guideposts[i]);
+                var exits = context.NextIndex.ModulesOfType("exit");
+                for (int i = 0; i < exits.Count; i++) {
+                    if (StationContactShadowRules.IsVirtualExit(exits[i])) MarkUpdated(exits[i]);
+                }
+            }
             if (dirtyKeys.Count == 0) {
                 stage = new NoOpStage();
                 return true;
             }
 
-            Dictionary<string, StationViewRecord> singleById = null;
-            Dictionary<string, StationBox> batchedBoundsById = null;
-            if (addedOrUpdatedByBucket.Count > 0) {
-                BuildRecordLookups(context.World, out singleById, out batchedBoundsById);
-            }
-
-            var replacements = new Dictionary<BucketKey, BuiltBucket>(dirtyKeys.Count);
-            foreach (var key in dirtyKeys) {
-                var nextEntries = state.Buckets.TryGetValue(key, out var oldBucket) && oldBucket.Entries != null
-                    ? new Dictionary<string, ShadowEntry>(oldBucket.Entries, StringComparer.Ordinal)
-                    : new Dictionary<string, ShadowEntry>(StringComparer.Ordinal);
-                foreach (var id in removedOrReplacedIds) nextEntries.Remove(id);
-                if (addedOrUpdatedByBucket.TryGetValue(key, out var updates)) {
-                    for (int i = 0; i < updates.Count; i++) {
-                        var mod = updates[i];
-                        var matrix = StationContactShadowRules.ComputeBlobMatrix(
-                            mod, context.World, singleById, batchedBoundsById, out var docBox);
-                        nextEntries[mod.Id] = new ShadowEntry(matrix, docBox);
-                    }
-                }
-                if (nextEntries.Count == 0) continue;
-                var bucket = BuildBucketFromEntries(key, nextEntries, state.Material, context.StagingRoot, active: false);
-                if (bucket != null) replacements[key] = bucket;
-            }
-            stage = new StagedShadowDelta(state, dirtyKeys, replacements);
+            stage = new StagedShadowDelta(state, dirtyKeys, removedOrReplacedIds, addedOrUpdatedByBucket);
             return true;
         }
 

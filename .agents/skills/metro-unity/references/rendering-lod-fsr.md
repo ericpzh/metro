@@ -354,7 +354,13 @@ and per-model triangle counts, see
   restoring platform floor insets, and supporting undo/redo
   (`StationCellToolTests`, `OpeningModuleViewTests`).
   `StationContactShadowRenderer` / `PassengerCrowdView` draw unpickable
-  GPU-instanced contact shadows (`StationTrainAndPlatformVisualsTests`).
+  GPU-instanced contact shadows: `StationContactShadowRules` routes virtual exits
+  (`IsVirtualExit`) to the `guidepost` fallback radius (`0.5f`) rather than `1.5f`,
+  measures thin-fixture and all 12 city guidepost/virtual-exit foot submeshes via
+  `MeshFilter.sharedMesh.bounds` (valid on inactive staged builds), and resolves
+  local-delta shadow matrices inside `StagedShadowDelta.Commit` after module views
+  commit (including `context.CityChanged` pylon refreshes)
+  (`StationTrainAndPlatformVisualsTests`).
 - **Unified ground plane & editing grid window (`StationIndex.GetPaddedGroundWindow`, `StationCellView`, `StationCellMeshWorkspace`, `StationPaintSnapshot`, `StationWalkGraphBuilder`, `StationGridRenderer`):**
   Matches web `sim/ground.ts` (`groundWindow(..., GROUND_MARGIN = 16)`) across every
   consumer: `StationIndex` maintains O(1) incremental `SortedAxisCounter`s (with

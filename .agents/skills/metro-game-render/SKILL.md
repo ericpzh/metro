@@ -105,6 +105,11 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
 * **Contact shadows**: Floor-standing equipment only (`blobRadius` in `SceneSystem.ts`,
   excluding ceiling-hung, wall-mounted, flush decals, doorway exits, paving, roads, and
   `psd-end`), shown on the active storey only unless `hideUI` or `cutaway` is on.
+  Virtual exits (`cfg.style === 'virtual'`) use the `guidepost` fallback radius (`0.5`,
+  never the `1.5` head-house radius), and `ModuleSystem.captureContactShadowFoot`
+  captures local-space foot bounds (`contactShadowLocalBounds`) for thin fixtures and
+  all 12 city guidepost/virtual-exit pylons so shadows fit each pylon's base across
+  rotations and retained guidepost moves (`equipment-retention.test.mjs`).
 * **Signage, displays & artwork**:
   * `adArt.ts` decodes `assets/posters/*.webp` before material creation and crops via
     `panelUv.ts`.

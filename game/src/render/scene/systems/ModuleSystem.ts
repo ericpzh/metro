@@ -60,6 +60,21 @@ import type { ClockSystem } from './ClockSystem.ts'
 import { TV_FIRST_SWAP_MS, TV_SWAP_JITTER_MS } from './PlateSystem.ts'
 import type { GhostSystem } from './GhostSystem.ts'
 
+const GUIDEPOST_FOOT_NAMES = [
+  'guide-triangular-base',
+  'beijing-guide-burgundy-base',
+  'shanghai-guide-mast',
+  'shenzhen-guide-grey-column',
+  'chengdu-guide-triangular-base',
+  'chongqing-guide-round-shaft',
+  'wuhan-guide-square-shaft',
+  'nanjing-guide-white-pylon',
+  'hangzhou-guide-plinth',
+  'tianjin-guide-plinth',
+  'xian-guide-plinth',
+  'zhengzhou-guide-plinth',
+] as const
+
 class ModuleRenderGroup extends THREE.Group {
   withVisibleRoots(draw: () => void): void {
     // Prune both the renderer's matrix walk and its render-list walk. Keep
@@ -576,6 +591,28 @@ export class ModuleSystem extends SceneSystem {
     this.buildModuleStages(data, reuse, keepIds).next()
   }
 
+  private captureContactShadowFoot(mod: Module, group: THREE.Object3D): void {
+    const footNames = mod.type === 'gate' ? ['gate-plinth']
+      : mod.type === 'hanger' ? ['hanger-base']
+      : mod.type === 'cctv' ? ['cctv-post-base']
+      : mod.type === 'traffic-light' ? ['traffic-light-base']
+      : mod.type === 'rail-signal' ? ['signal-concrete-base']
+      : mod.type === 'guidepost' || (mod.type === 'exit' && mod.cfg.style === 'virtual') ? GUIDEPOST_FOOT_NAMES
+      : undefined
+    if (!footNames) return
+    let foot: THREE.Object3D | undefined
+    for (const name of footNames) {
+      const found = group.getObjectByName(name)
+      if (found) { foot = found; break }
+    }
+    if (!foot) return
+    group.updateWorldMatrix(true, true)
+    const worldBox = new THREE.Box3().setFromObject(foot)
+    group.userData.contactShadowBounds = worldBox
+    group.userData.contactShadowLocalBounds = worldBox.clone().applyMatrix4(group.matrixWorld.clone().invert())
+    group.userData.contactShadowBase = true
+  }
+
   private computeContactBlob(mod: Module, group: THREE.Object3D): {
     key: string
     levelZ: number
@@ -583,7 +620,7 @@ export class ModuleSystem extends SceneSystem {
     blob: [number, number, number, number, number?]
   } | null {
     if (group.userData.surfaceTile === true) return null
-    const r = isCeilingHung(mod) || isWallMounted(mod) ? 0 : blobRadius(mod.type)
+    const r = isCeilingHung(mod) || isWallMounted(mod) ? 0 : blobRadius(mod)
     if (r <= 0) return null
     const ground = this.ctx.groundOf.get(`${mod.x},${mod.y}`)
     // Match the model's foot plane. A blob sunk into the block becomes visible
@@ -591,8 +628,12 @@ export class ModuleSystem extends SceneSystem {
     // Follow the rendered footprint, including edge offsets and rotation.
     let blob: [number, number, number, number, number?] = [mod.x + 0.5, mod.y + 0.5, mod.z + 1 + 0.012, r]
     if (mod.type !== 'tree') {
+      const localBounds = group.userData.contactShadowLocalBounds as THREE.Box3 | undefined
       let bounds = group.userData.contactShadowBounds as THREE.Box3 | undefined
-      if (!bounds) {
+      if (localBounds) {
+        group.updateWorldMatrix(true, false)
+        bounds = group.userData.contactShadowBounds = localBounds.clone().applyMatrix4(group.matrixWorld)
+      } else if (!bounds) {
         group.updateWorldMatrix(true, true)
         bounds = group.userData.contactShadowBounds = new THREE.Box3().setFromObject(group)
       }
@@ -686,15 +727,7 @@ export class ModuleSystem extends SceneSystem {
       const group = surface ? this.buildSurfaceRoot(mod) : this.buildModel(mod, ctx)
       if (!group) continue
       if (surface) surfaceChanged = true
-      const footName = mod.type === 'gate' ? 'gate-plinth'
-        : mod.type === 'hanger' ? 'hanger-base' : mod.type === 'cctv' ? 'cctv-post-base'
-        : mod.type === 'traffic-light' ? 'traffic-light-base' : mod.type === 'rail-signal' ? 'signal-concrete-base' : undefined
-      const foot = footName && group.getObjectByName(footName)
-      if (foot) {
-        group.updateWorldMatrix(true, true)
-        group.userData.contactShadowBounds = new THREE.Box3().setFromObject(foot)
-        group.userData.contactShadowBase = true
-      }
+      this.captureContactShadowFoot(mod, group)
       prepareArtwork(group)
       batchStaticModule(group, mod.type)
       if (mod.type === 'platform-edge' && batchDoors) batchPlatformDoors(group)
@@ -1243,15 +1276,7 @@ export class ModuleSystem extends SceneSystem {
       if (!kept.has(mod.id)) {
         if (surface) surfaceChanged = true
         // Capture the actual foot before static batching merges it into the upper geometry.
-        const footName = mod.type === 'gate' ? 'gate-plinth'
-          : mod.type === 'hanger' ? 'hanger-base' : mod.type === 'cctv' ? 'cctv-post-base'
-          : mod.type === 'traffic-light' ? 'traffic-light-base' : mod.type === 'rail-signal' ? 'signal-concrete-base' : undefined
-        const foot = footName && group.getObjectByName(footName)
-        if (foot) {
-          group.updateWorldMatrix(true, true)
-          group.userData.contactShadowBounds = new THREE.Box3().setFromObject(foot)
-          group.userData.contactShadowBase = true
-        }
+        this.captureContactShadowFoot(mod, group)
         prepareArtwork(group)
         batchStaticModule(group, mod.type)
         if (mod.type === 'platform-edge' && batchDoors) batchPlatformDoors(group)
@@ -1410,20 +1435,23 @@ export class ModuleSystem extends SceneSystem {
     this.builtLanguage = getLanguage()
   }
 
-  private moveGuidepostBlobs(before:StationData,after:StationData,ids:ReadonlySet<string>):boolean {
-    const previous=new Map(before.modules.map(m=>[m.id,m]))
-    const updates:Array<{mesh:THREE.InstancedMesh;values:Array<[number,number,number,number]>;index:number;value:[number,number,number,number]}>=[]
+  private moveGuidepostBlobs(_before:StationData,after:StationData,ids:ReadonlySet<string>):boolean {
+    const updates:Array<{mesh:THREE.InstancedMesh;values:Array<[number,number,number,number,number?]>;index:number;value:[number,number,number,number,number?]}>=[]
     for(const mod of after.modules)if(ids.has(mod.id)){
-      const old=previous.get(mod.id)!,r=blobRadius(mod.type),ground=this.ctx.groundOf.get(`${mod.x},${mod.y}`)
-      const mesh=this.contactBlobsByKey.get(`${mod.z}|${ground??'x'}`)
-      const values=mesh?.userData.contactBlobValues as Array<[number,number,number,number]>|undefined
-      const index=values?.findIndex(v=>v[0]===old.x+.5&&v[1]===old.y+.5&&v[2]===old.z+1+.012&&v[3]===r)??-1
+      const root=this.moduleRootsById.get(mod.id)
+      const spec=root?this.computeContactBlob(mod,root):null
+      const oldKey=this.blobKeyByModuleId.get(mod.id)
+      if(!spec||oldKey!==spec.key)return false
+      const mesh=this.contactBlobsByKey.get(spec.key)
+      const blobIds=mesh?.userData.contactBlobIds as string[]|undefined
+      const values=mesh?.userData.contactBlobValues as Array<[number,number,number,number,number?]>|undefined
+      const index=blobIds?.indexOf(mod.id)??-1
       if(!mesh||!values||index<0)return false
-      updates.push({mesh,values,index,value:[mod.x+.5,mod.y+.5,mod.z+1+.012,r]})
+      updates.push({mesh,values,index,value:spec.blob})
     }
     for(const {mesh,values,index,value} of updates){
-      const [x,y,z,r]=value
-      mesh.setMatrixAt(index,new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion(),new THREE.Vector3(r,r,r)))
+      const [x,y,z,rx,ry=rx]=value
+      mesh.setMatrixAt(index,new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion(),new THREE.Vector3(rx,ry,1)))
       mesh.instanceMatrix.addUpdateRange(index*16,16);mesh.instanceMatrix.needsUpdate=true
       values[index]=value
     }

@@ -336,8 +336,12 @@ export function moduleLevels(mod: Module, base = 0, height = STOREY_HEIGHT): num
 }
 
 /** Contact-blob radius per module; long runs and ramps sit their own way. */
-export function blobRadius(type: Module['type']): number {
-  switch (type) {
+export function blobRadius(target: Module['type'] | Module): number {
+  if (typeof target !== 'string') {
+    if (target.type === 'exit' && target.cfg.style === 'virtual') return blobRadius('guidepost')
+    return blobRadius(target.type)
+  }
+  switch (target) {
     case 'roof': return 0
     // Fence panels are thin or open; a filled footprint darkens the whole aisle.
     case 'fence':
@@ -357,6 +361,7 @@ export function blobRadius(type: Module['type']): number {
     case 'road':
       return 0
     case 'tree': return 0.4
+    case 'guidepost': return 0.5
     case 'exit':
     case 'lift':
       return 1.5
