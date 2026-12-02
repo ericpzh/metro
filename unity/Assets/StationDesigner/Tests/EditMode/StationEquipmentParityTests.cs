@@ -12,6 +12,7 @@ using Metro.View;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace Metro.EditModeTests {
@@ -22,6 +23,32 @@ namespace Metro.EditModeTests {
     /// </summary>
     public sealed class StationEquipmentParityTests {
         /* ------------------------------------------------------------- fixtures */
+
+        [TestCase("xray-scanner", 3, false)]
+        [TestCase("desk-screening", 3, false)]
+        [TestCase("metal-detector", 1, true)]
+        [TestCase("desk", 1, true)]
+        public void ScreeningFixturesPlaceAndReloadWithTheirOwnFootprint(string tool, int length, bool walkable) {
+            var cells = FloorPad(3, 3, 2, 2 + length - 1, -5).ToArray();
+            var plan = StationModulePlacement.Resolve(ReadStation(cells).Index, FloorHit(tool, 3, 2, -5, rot: 1));
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            var saved = StationModuleEdits.ToSaveRecord(plan.Candidate);
+            var read = ReadStation(cells, new[] { saved });
+            var module = read.Index.GetModule(plan.Candidate.Id);
+            Assert.IsNotNull(module);
+            CollectionAssert.AreEqual(Enumerable.Range(2, length).Select(y => new StationPoint(3, y, -5)),
+                StationFootprints.Footprint(module));
+            var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue.Prefab(tool));
+            var graph = StationWalkGraphBuilder.Build(StationSessionProjection.Document(read.Document, read.Index));
+            for (int y = 2; y < 2 + length; y++)
+                Assert.AreEqual(walkable, graph.NodeIndex.ContainsKey(StationWalkGraph.CellKey(3, y, -5)));
+            if (length > 1) {
+                var shorter = ReadStation(cells.Take(length - 1));
+                var unsupported = StationModulePlacement.Resolve(shorter.Index, FloorHit(tool, 3, 2, -5, rot: 1));
+                Assert.AreEqual("floor", unsupported.Reason);
+            }
+        }
 
         [Test]
         public void ExitElevatorFollowsThePointedRowAndReservesOneBay() {

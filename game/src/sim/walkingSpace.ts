@@ -53,7 +53,7 @@ export function walkingLaneNode(g: StationGraph, route: Int32Array, index: numbe
   // Service approaches must converge on the actual entrance/landing. In particular
   // don't drift sideways across a ramp's body or change an upcoming gate approach.
   for (let i = Math.max(0, index - 1); i <= Math.min(route.length - 1, index + 2); i++) {
-    if (g.serverForNode.has(route[i]) || g.nodeZ[route[i]] !== g.nodeZ[node]) return node
+    if (g.serverForNode.has(route[i]) || g.screeningAxes.has(route[i]) || g.nodeZ[route[i]] !== g.nodeZ[node]) return node
     if (i > 0 && !floorEdge(g, route[i - 1], route[i])) return node
   }
   if (index === route.length - 1) return node

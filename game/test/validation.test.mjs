@@ -23,6 +23,8 @@ import { blockReason, blockRefusalNotice, checkBlockCells, checkModulePlacements
 import { addCells, addEquipment, addFloor, createModule, removeFloor, sameCells, toState, wallRun, addWalls } from '../src/build/model.ts'
 import { moduleEnvelope, moduleFootprint, moveDropReason, placementColliders } from '../src/sim/placement.ts'
 import { wallCourses } from '../src/sim/courses.ts'
+import { buildGraph, cellKey } from '../src/sim/station.ts'
+import { folderTiles } from '../src/app/store/catalog.ts'
 
 /** Open floor: a 6 × 6 slab at z = 0, plus a ceiling slab one storey up. */
 function flatStation(extra = [], modules = []) {
@@ -34,6 +36,28 @@ function flatStation(extra = [], modules = []) {
 
 const gate = (x, y, z = 0, id = 'gate-1') => ({ id, type: 'gate', x, y, z, rot: 0, cfg: { dir: 'both' } })
 const clock = (x, y, z = 0, id = 'clock-1') => ({ id, type: 'clock', x, y, z, rot: 0, cfg: {} })
+
+test('screening fixtures use their rotated footprint for placement and walking', () => {
+  const ids = ['xray-scanner', 'metal-detector', 'desk-screening']
+  assert.deepEqual(folderTiles('security').filter(tile => ids.includes(tile.anchor)).map(tile => tile.anchor), ids)
+  for (const id of ['xray-scanner', 'desk-screening']) {
+    const fixture = createModule(id, 3, 2, -5, id, 1)
+    const footprint = [[3, 2], [3, 3], [3, 4]]
+    const cells = footprint.map(([x, y]) => ({ x, y, z: -5, fill: 'solid' }))
+    assert.deepEqual(moduleFootprint(fixture), footprint)
+    assert.equal(equipmentReason(cells.slice(0, 2), [], fixture), 'floor')
+    assert.equal(equipmentReason(cells, [], fixture), '')
+    assert.equal(equipmentReason([...cells, { x: 3, y: 4, z: -4, fill: 'solid' }], [], fixture), 'occupied')
+    assert.equal(equipmentReason(cells, [createModule('desk', 3, 4, -5, 'old-desk')], fixture), 'occupied')
+    const data = { name: 'Screening', seed: 1, cells, modules: [fixture], lines: [] }
+    const graph = buildGraph(data)
+    assert.ok(footprint.every(([x, y]) => !graph.nodeIndex.has(cellKey(x, y, -5))))
+  }
+  const gate = createModule('metal-detector', 3, 2, -5, 'detector')
+  const cells = [{ x: 3, y: 2, z: -5, fill: 'solid' }]
+  const graph = buildGraph({ name: 'Screening', seed: 1, cells, modules: [gate], lines: [] })
+  assert.ok(graph.nodeIndex.has(cellKey(3, 2, -5)), 'the detector opening stays walkable')
+})
 
 /* ------------------------------------------------------------- the block verdict */
 

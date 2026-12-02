@@ -75,6 +75,9 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'bench-seat-1', label: msg('backed_seats'), type: 'bench', w: 1, h: 1 },
   ...SHELF_VARIANTS.map((variant) => ({ id: `shelf-${variant}`, label: shelfSpec(variant).label, type: 'shelf', w: shelfWidth(variant), h: 1 })),
   { id: 'desk', label: msg('desk'), type: 'desk', w: 1, h: 1 },
+  { id: 'desk-screening', label: msg('desk_screening'), type: 'desk', w: 3, h: 1 },
+  { id: 'xray-scanner', label: msg('xray_scanner'), type: 'xray-scanner', w: 3, h: 1 },
+  { id: 'metal-detector', label: msg('metal_detector'), type: 'metal-detector', w: 1, h: 1 },
   ...COUNTER_VARIANTS.map(variant => ({ id: counterPaletteId(variant), label: counterSpec(variant).label, type: 'checkout', w: 1, h: 1 })),
   { id: 'cubicle', label: msg('toilet_cubicle'), type: 'cubicle', w: 1, h: 1 },
   { id: 'cubicle-toilet', label: msg('standalone_toilet'), type: 'cubicle', w: 1, h: 1 },
@@ -244,7 +247,7 @@ export function isDecorType(type: string): boolean {
     isBenchType(type) ||
     type === 'curtain-wall' || type === 'psd-end' || type === 'psd-end-cover' ||
     isShelfType(type) ||
-    type === 'desk' ||
+    type === 'desk' || type === 'desk-screening' || type === 'xray-scanner' || type === 'metal-detector' ||
     isCounterType(type) ||
     (type === 'cubicle' || type === 'cubicle-toilet') ||
     type === 'sink' || type === 'urinal' ||
@@ -726,7 +729,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   advertising: [familyAnchor('billboard'), familyAnchor('billboard-giant')],
   screens: [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')],
   utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet'],
-  security: [familyAnchor('cctv'), familyAnchor('extinguisher')],
+  security: [familyAnchor('cctv'), familyAnchor('extinguisher'), 'xray-scanner', 'metal-detector', 'desk-screening'],
   shops: [
     familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),
     familyAnchor('shop-clothing'), familyAnchor('shop-food'),
@@ -1008,6 +1011,7 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'shelf') return shelfSpec(type.cfg.variant).label
     if (type.type === 'checkout') return counterSpec(type.cfg.variant).label
+    if (type.type === 'desk' && type.cfg.variant === 'screening') return msg('desk_screening')
     if (type.type === 'fence') return type.cfg.variant === 'sound-barrier' ? msg('full_height_noise_barrier') : type.cfg.variant === 'sound-barrier-half' ? msg('half_height_noise_barrier') : type.cfg.variant === 'bridge-railing' ? msg('railing') : type.cfg.variant === 'gate' ? msg('door') : type.cfg.variant === 'steel-blue' ? msg('blue_steel_fence') : type.cfg.variant === 'iron' ? msg('iron_fence') : msg('glass_fence')
     return moduleLabel(type.type, type.type === 'shop' || type.type === 'booth' ? type.cfg.kind : undefined)
   }

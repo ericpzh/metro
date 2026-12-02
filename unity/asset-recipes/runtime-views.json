@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 152,
+    "prefab": 155,
     "live": 86,
     "generated": 15
   },
@@ -1725,6 +1725,20 @@
       "cells": 1
     },
     {
+      "key": "desk-screening",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DeskScreening.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.desk.screening",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 3
+    },
+    {
       "key": "door-glass-1",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorGlass1.prefab",
@@ -2395,6 +2409,20 @@
         0.5,
         1
       ]
+    },
+    {
+      "key": "metal-detector",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/MetalDetector.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.metal-detector.standard",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
     },
     {
       "key": "monitor-ceiling",
@@ -3515,6 +3543,20 @@
         0.5,
         1
       ]
+    },
+    {
+      "key": "xray-scanner",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/XrayScanner.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.xray-scanner.standard",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 3
     }
   ],
   "city": {

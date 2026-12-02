@@ -107,6 +107,130 @@ public class StationRoutePlannerTests {
 
     // ------------------------------------------------------------------- tests
 
+    [Test]
+    public void MetalDetectorPassageRotatesAndRestoresDuringLiveEdits() {
+        var options = new StationWalkGraphOptions { IncludeGround = false, ZoneBarriers = true };
+        var room = new StationSessionDocument();
+        for (int x = 0; x < 3; x++)
+            for (int y = 0; y < 3; y++)
+                room.Cells.Add(new StationCellFact { X = x, Y = y, Z = -5, Solid = true, Speed = 1, Zone = x == 2 ? 3 : 2 });
+
+        StationModuleFact Detector(int rot) => new StationModuleFact {
+            Id = "detector", Type = "metal-detector", X = 1, Y = 1, Z = -5, Rot = rot,
+        };
+        StationSessionDocument With(StationModuleFact fact) => new StationSessionDocument {
+            Cells = room.Cells, Modules = new List<StationModuleFact> { fact },
+        };
+        void Check(StationWalkGraph graph, int? rotation) {
+            int centre = graph.NodeIndex["1,1,-5"];
+            foreach (var (x, y) in new[] { (0, 1), (2, 1), (1, 0), (1, 2), (0, 0), (2, 2) }) {
+                int node = graph.NodeIndex[$"{x},{y},-5"];
+                bool enabled = x != 2 && (!rotation.HasValue || (rotation == 0 ? x == 1 : y == 1));
+                int entry = Array.IndexOf(graph.AdjTo[node], centre);
+                int exit = Array.IndexOf(graph.AdjTo[centre], node);
+                Assert.AreEqual(enabled, entry >= 0, $"entry from {x},{y}");
+                Assert.AreEqual(enabled, exit >= 0, $"exit toward {x},{y}");
+                if (enabled && rotation.HasValue)
+                    Assert.AreEqual(1 / (StationWalkGraphBuilder.WalkSpeed * 0.55),
+                        graph.AdjCost[node][entry], 1e-9);
+            }
+            Assert.IsFalse(graph.ServerForNode.ContainsKey(centre));
+        }
+
+        var workspace = StationWalkGraphWorkspace.Build(room, options);
+        foreach (int rot in new[] { 0, 1 }) {
+            var detector = Detector(rot);
+            var placed = With(detector);
+            var delta = new StationSessionDelta();
+            delta.ChangedModules.Add(detector);
+            var staged = workspace.StageCellDelta(placed, delta);
+            workspace = staged.Workspace;
+            Check(staged.Graph, rot);
+            Check(StationWalkGraphBuilder.Build(placed, options), rot);
+        }
+        var deletion = new StationSessionDelta();
+        deletion.RemovedModules.Add("detector");
+        Check(workspace.StageCellDelta(room, deletion).Graph, null);
+    }
+
+    [TestCase(StationRoutingMode.Legacy)]
+    [TestCase(StationRoutingMode.Sparse)]
+    public void MetalDetectorPassagePublishesCentredWalkingFrames(StationRoutingMode routingMode) {
+        var hall = new StationSessionDocument { StationId = "detector-hall" };
+        for (int y = 0; y < 5; y++)
+            hall.Cells.Add(new StationCellFact { X = 0, Y = y, Z = -5, Solid = true, Speed = 1.0 });
+        hall.Modules.Add(new StationModuleFact { Id = "detector", Type = "metal-detector", X = 0, Y = 2, Z = -5 });
+        hall.Modules.Add(new StationModuleFact { Id = "exit", Type = "exit", X = 0, Y = 4, Z = -5 });
+        var session = new StationSimulationSession(new StationSessionSetup {
+            Document = hall, Day = StationDayData.Default, Seed = 42, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = routingMode },
+        });
+        int id = session.Services.SeedStopVisitor(Array.Empty<string>(), "exit", .5, 1.5, -4);
+        Assert.Greater(id, 0);
+        bool crossed = false;
+        double previous = 1.5;
+        for (int tick = 0; tick < 24 && session.Services.Exited == 0; tick++) {
+            session.Advance(1.0);
+            foreach (var frame in session.Services.PassengerFrames()) {
+                if (frame.SimId != id) continue;
+                Assert.AreEqual(.5, frame.X, 1e-9);
+                Assert.GreaterOrEqual(frame.Y, previous);
+                if (frame.Y > 2 && frame.Y < 3) {
+                    Assert.AreEqual(StationPassengerActivity.Walk, frame.Activity);
+                    Assert.Greater(frame.WalkDistance, 0);
+                    Assert.Less(frame.Y - previous, StationPassengerWalking.WalkSpeed(id));
+                    crossed = true;
+                }
+                previous = frame.Y;
+            }
+        }
+        Assert.IsTrue(crossed, "the animation feed must include a walking frame in the arch");
+        Assert.AreEqual(1, session.Services.Exited);
+    }
+
+    [Test]
+    public void InboundScreeningQueuesBalanceBeforeFareGate() {
+        const int z = -5;
+        var hall = new StationSessionDocument { StationId = "two-detectors" };
+        for (int x = 0; x < 5; x++)
+            for (int y = 0; y < 8; y++)
+                hall.Cells.Add(new StationCellFact { X = x, Y = y, Z = z, Solid = true, Speed = 1, Zone = y < 5 ? 2 : 3 });
+        foreach (int x in new[] { 0, 1, 3, 4 })
+            hall.Modules.Add(new StationModuleFact { Id = "fence-" + x, Type = "fence", X = x, Y = 4, Z = z });
+        foreach (int x in new[] { 1, 3 })
+            hall.Modules.Add(new StationModuleFact { Id = "detector-" + x, Type = "metal-detector", X = x, Y = 2, Z = z });
+        hall.Modules.Add(new StationModuleFact { Id = "fare", Type = "gate", X = 2, Y = 4, Z = z, GateHasLane = true });
+        hall.Modules.Add(new StationModuleFact { Id = "inside", Type = "exit", X = 2, Y = 7, Z = z, HeadHouse = false });
+        var session = new StationSimulationSession(new StationSessionSetup {
+            Document = hall, Day = StationDayData.Default, Seed = 42, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false, ZoneBarriers = true },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Sparse },
+        });
+        for (int i = 0; i < 8; i++)
+            Assert.Greater(session.Services.SeedStopVisitor(Array.Empty<string>(), "inside", 2.5, .5, z + 1, enteringStation: true), 0);
+        var screened = new Dictionary<int, int>();
+        var usedLanes = new HashSet<int>();
+        bool queued = false;
+        for (int tick = 0; tick < 150 && session.Services.Exited < 8; tick++) {
+            session.Advance(1.0);
+            foreach (var frame in session.Services.PassengerFrames()) {
+                if (frame.Y < 2 && frame.State == StationPassengerState.Queuing) queued = true;
+                if (frame.Y >= 2 && frame.Y < 3 && (Math.Abs(frame.X - 1.5) < .001 || Math.Abs(frame.X - 3.5) < .001)) {
+                    int lane = (int)frame.X;
+                    if (screened.TryGetValue(frame.SimId, out int previous)) Assert.AreEqual(previous, lane);
+                    screened[frame.SimId] = lane;
+                    usedLanes.Add(lane);
+                }
+                if (frame.Y >= 4) Assert.IsTrue(screened.ContainsKey(frame.SimId), "fare gate reached before screening");
+            }
+        }
+        Assert.IsTrue(queued);
+        Assert.AreEqual(2, usedLanes.Count);
+        Assert.AreEqual(8, screened.Count);
+        Assert.AreEqual(8, session.Services.Exited);
+    }
+
     [TestCase("checkout", "cafe", 4, 4)]
     [TestCase("checkout", "", 1, 1)]
     [TestCase("shelf", "cafe-backbar-4", 1, 4)]

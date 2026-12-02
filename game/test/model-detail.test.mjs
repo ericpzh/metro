@@ -154,6 +154,21 @@ function fixture(id, run, configure) {
   }
 }
 
+test('the metal detector has a clear passage between both uprights at High and Low', () => fixture('metal-detector', root => {
+  root.updateMatrixWorld(true)
+  const ray = (x, z) => new THREE.Raycaster(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, 1, 0))
+  const detail = new SourceGeometryDetail()
+  try {
+    for (const low of [false, true]) {
+      detail.apply(root, low)
+      assert.equal(ray(4.5, 2.8).intersectObject(root, true).length, 0)
+      assert.ok(ray(4.075, 2.8).intersectObject(root, true).length)
+      assert.ok(ray(4.925, 2.8).intersectObject(root, true).length)
+      assert.ok(ray(4.5, 3.23).intersectObject(root, true).length)
+    }
+  } finally { detail.restore() }
+}))
+
 const budgets = [
   ...['dark-tall', 'white-tall', 'white-short', 'wire', 'cooler', 'cooler-dark'].map(v => [`shelf-${v}`, .1]),
   ['cubicle', .05], ['sink', .1], ['cctv', .1], ['cctv-post', .1], ['cctv-ptz', .1], ['cctv-dome', .1],

@@ -168,6 +168,8 @@ export interface StationGraph {
   adjServer: Int32Array
   servers: ServerDef[]
   serverForNode: Map<number, number>
+  /** Walk-through detector nodes and their longitudinal axis. */
+  screeningAxes: ReadonlyMap<number, 'x' | 'y'>
   platforms: PlatformEdge[]
   /** The same ramp barriers used by routing and continuous crowd movement. */
   rampWalls: RampWall[]
@@ -181,6 +183,9 @@ export interface StationGraph {
   /** Walkable nodes bucketed by floor height z (for metrics). */
   levelsZ: number[]
 }
+
+/** Passengers take shorter steps as they cross the detector threshold. */
+export const SCREENING_WALK_FACTOR = 0.55
 
 const KIND_WALK = 0
 const KIND_ESCALATOR = 1
@@ -328,7 +333,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     // crowd walks through its tile like every other street prop (§9.5, and the
     // `sim/decorInert.ts` classification that decides whether a placement may
     // skip this rebuild). Its trunk still collides for *equipment* placement.
-    if (m.type === 'ac-unit' || m.type === 'electrical-cabinet') {
+    if (m.type === 'ac-unit' || m.type === 'electrical-cabinet' || m.type === 'xray-scanner' ||
+      (m.type === 'desk' && m.cfg.variant === 'screening')) {
       for (const [x, y] of floorDecorCells(m)) fenceCells.add(cellKey(x, y, m.z))
     }
     if (m.type !== 'fence' && m.type !== 'psd-end') continue
@@ -600,6 +606,13 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     }
   }
 
+  const screeningAxes = new Map<number, 'x' | 'y'>()
+  for (const module of data.modules) {
+    if (module.type !== 'metal-detector') continue
+    const node = nodeIndex.get(cellKey(module.x, module.y, module.z))
+    if (node !== undefined) screeningAxes.set(node, (module.rot ?? 0) % 2 ? 'x' : 'y')
+  }
+
   // Walk edges: 4-neighbour, same surface height.
   for (let i = 0; i < nodeCount; i++) {
     const x = nodeX[i] - 0.5
@@ -614,6 +627,9 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     for (const [nx, ny] of nb) {
       const j = nodeIndex.get(cellKey(nx, ny, z))
       if (j === undefined) continue
+      const axis = x === nx ? 'y' : 'x'
+      const fromScreen = screeningAxes.get(i), toScreen = screeningAxes.get(j)
+      if ((fromScreen && fromScreen !== axis) || (toScreen && toScreen !== axis)) continue
       const here=cellKey(x,y,z),there=cellKey(nx,ny,z)
       if ((fixtureAccess.has(here)&&fixtureAccess.get(here)!==there)||(fixtureAccess.has(there)&&fixtureAccess.get(there)!==here)) continue
       // §4.5: a zone boundary is a movement barrier — when the station enforces
@@ -643,7 +659,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       // Cost carries the finish speed of both ends, so a concrete floor is a
       // real detour and routing prefers the faster surface.
       const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
-      edges.push({ from: i, to: j, cost: 1 / (WALK_SPEED * speed), kind: KIND_WALK, server: -1 })
+      const screeningFactor = fromScreen || toScreen ? SCREENING_WALK_FACTOR : 1
+      edges.push({ from: i, to: j, cost: 1 / (WALK_SPEED * speed * screeningFactor), kind: KIND_WALK, server: -1 })
     }
   }
 
@@ -655,13 +672,14 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   const cardinalAllows = (from: number, to: number): boolean => cardinalWalk.has(from * nodeCount + to)
   for (let i = 0; i < nodeCount; i++) {
     const x = nodeX[i] - 0.5, y = nodeY[i] - 0.5, z = nodeZ[i] - 1
-    if (gateModes.has(cellKey(x, y, z))) continue
+    if (gateModes.has(cellKey(x, y, z)) || screeningAxes.has(i)) continue
     for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const nx = x + dx, ny = y + dy
       const j = nodeIndex.get(cellKey(nx, ny, z))
       const a = nodeIndex.get(cellKey(nx, y, z))
       const b = nodeIndex.get(cellKey(x, ny, z))
       if (j === undefined || a === undefined || b === undefined) continue
+      if (screeningAxes.has(j) || screeningAxes.has(a) || screeningAxes.has(b)) continue
       if (gateModes.has(cellKey(nx, ny, z)) || gateModes.has(cellKey(nx, y, z)) || gateModes.has(cellKey(x, ny, z))) continue
       if (!cardinalAllows(i, a) || !cardinalAllows(a, j) || !cardinalAllows(i, b) || !cardinalAllows(b, j)) continue
       if (crossesExitWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
@@ -1019,6 +1037,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     adjServer,
     servers,
     serverForNode,
+    screeningAxes,
     platforms,
     rampWalls: crowdRampWalls,
     exits,
@@ -1281,9 +1300,9 @@ export class PathFinder {
   }
 
   /** Plain A* over the CSR graph. Returns node ids from start to goal. */
-  astar(start: number, goal: number, needs: Needs, count = true): Int32Array | null {
+  astar(start: number, goal: number, needs: Needs, count = true, canEnter?: (node: number) => boolean): Int32Array | null {
     if (count) this.searches++
-    if (this.routeSearch && Number.isInteger(start) && Number.isInteger(goal) &&
+    if (!canEnter && this.routeSearch && Number.isInteger(start) && Number.isInteger(goal) &&
       start >= 0 && goal >= 0 && start < this.graph.nodeCount && goal < this.graph.nodeCount) {
       try {
         return this.routeSearch(this, start, goal, needs)
@@ -1328,6 +1347,7 @@ export class PathFinder {
         const kind = adjKind[e]
         if (needs.stepFree && (kind === KIND_STAIR || kind === KIND_ESCALATOR)) continue
         const nb = adjTo[e]
+        if (canEnter && !canEnter(nb)) continue
         // The edge's own cost, then everything arriving at its far end costs:
         // §7.2's `levelPenalty` and `waitQ`, and §7.3's crowd — the bodies
         // already standing where the route has to go.

@@ -220,10 +220,10 @@ namespace Metro.Sim {
             public string Id;
             public StationModuleFact Fact;
             public long[] ObstacleCoords;
-            public bool HasGateLane;
-            public long GateCoord;
-            public int GateRotation;
-            public int GateMode;
+            public bool HasPassageLane;
+            public long PassageCoord;
+            public int PassageRotation;
+            public int? PassageFareMode;
             public (long CellCoord, long FrontCoord)[] FixtureAccess;
             public long[] ExitFloorCoords;
             public long[] VirtualLandingCoords;
@@ -265,8 +265,8 @@ namespace Metro.Sim {
         // Module-derived state (shared by reference when delta has zero module changes, sharded when modules change):
         Dictionary<string, ModuleContribution>[] moduleShards;
         Dictionary<long, int>[] obstacleShards;
-        Dictionary<long, List<(string Id, int Rotation, int Mode)>> gateEntriesByCoord;
-        Dictionary<long, (int Rotation, int Mode)> gateLanes;
+        Dictionary<long, List<(string Id, int Rotation, int? FareMode)>> passageEntriesByCoord;
+        Dictionary<long, (int Rotation, int? FareMode)> passageLanes;
         Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntriesByCoord;
         Dictionary<long, long> fixtureAccess;
         Dictionary<long, int> exitFloorCounts;
@@ -436,8 +436,8 @@ namespace Metro.Sim {
                 ws.moduleShards[s] = new Dictionary<string, ModuleContribution>(StringComparer.Ordinal);
                 ws.obstacleShards[s] = new Dictionary<long, int>();
             }
-            ws.gateEntriesByCoord = new Dictionary<long, List<(string Id, int Rotation, int Mode)>>();
-            ws.gateLanes = new Dictionary<long, (int Rotation, int Mode)>();
+            ws.passageEntriesByCoord = new Dictionary<long, List<(string Id, int Rotation, int? FareMode)>>();
+            ws.passageLanes = new Dictionary<long, (int Rotation, int? FareMode)>();
             ws.fixtureEntriesByCoord = new Dictionary<long, List<(string Id, long FrontCoord)>>();
             ws.fixtureAccess = new Dictionary<long, long>();
             ws.exitFloorCounts = new Dictionary<long, int>();
@@ -456,7 +456,7 @@ namespace Metro.Sim {
                 for (int k = 0; k < contrib.ContentXs.Length; k++) {
                     AddContentXY(contrib.ContentXs[k], contrib.ContentYs[k]);
                 }
-                ApplyModuleContributionToShards(contrib, ws.obstacleShards, null, ws.gateEntriesByCoord, ws.gateLanes, ws.fixtureEntriesByCoord, ws.fixtureAccess, ws.exitFloorCounts, ws.virtualLandingCounts, ws.rampWallGrid);
+                ApplyModuleContributionToShards(contrib, ws.obstacleShards, null, ws.passageEntriesByCoord, ws.passageLanes, ws.fixtureEntriesByCoord, ws.fixtureAccess, ws.exitFloorCounts, ws.virtualLandingCounts, ws.rampWallGrid);
                 if (contrib.RampWalls != null && contrib.RampWalls.Length > 0) {
                     ws.hasAnyRampWalls = true;
                     ws.rampWallContribs.Add(contrib);
@@ -682,8 +682,8 @@ namespace Metro.Sim {
             if (!delta.HasModuleChanges) {
                 next.moduleShards = moduleShards;
                 next.obstacleShards = obstacleShards;
-                next.gateEntriesByCoord = gateEntriesByCoord;
-                next.gateLanes = gateLanes;
+                next.passageEntriesByCoord = passageEntriesByCoord;
+                next.passageLanes = passageLanes;
                 next.fixtureEntriesByCoord = fixtureEntriesByCoord;
                 next.fixtureAccess = fixtureAccess;
                 next.exitFloorCounts = exitFloorCounts;
@@ -715,15 +715,15 @@ namespace Metro.Sim {
                     return next.obstacleShards[sh];
                 };
 
-                bool gatesCloned = false;
-                next.gateEntriesByCoord = gateEntriesByCoord;
-                next.gateLanes = gateLanes;
-                void EnsureGatesWritable() {
-                    if (gatesCloned) return;
-                    gatesCloned = true;
-                    next.gateEntriesByCoord = new Dictionary<long, List<(string Id, int Rotation, int Mode)>>(gateEntriesByCoord.Count);
-                    foreach (var kv in gateEntriesByCoord) next.gateEntriesByCoord[kv.Key] = new List<(string Id, int Rotation, int Mode)>(kv.Value);
-                    next.gateLanes = new Dictionary<long, (int Rotation, int Mode)>(gateLanes);
+                bool passagesCloned = false;
+                next.passageEntriesByCoord = passageEntriesByCoord;
+                next.passageLanes = passageLanes;
+                void EnsurePassagesWritable() {
+                    if (passagesCloned) return;
+                    passagesCloned = true;
+                    next.passageEntriesByCoord = new Dictionary<long, List<(string Id, int Rotation, int? FareMode)>>(passageEntriesByCoord.Count);
+                    foreach (var kv in passageEntriesByCoord) next.passageEntriesByCoord[kv.Key] = new List<(string Id, int Rotation, int? FareMode)>(kv.Value);
+                    next.passageLanes = new Dictionary<long, (int Rotation, int? FareMode)>(passageLanes);
                 }
 
                 bool fixturesCloned = false;
@@ -759,7 +759,7 @@ namespace Metro.Sim {
                         WritableModShard(ModuleShardOf(rmId)).Remove(rmId);
                         if (oldC.IsServerOrPlatformOrExit) serverModulesChanged = true;
                         if (oldC.ObstacleCoords != null && oldC.ObstacleCoords.Length > 0) obstacleRemoved = true;
-                        if (oldC.HasGateLane) EnsureGatesWritable();
+                        if (oldC.HasPassageLane) EnsurePassagesWritable();
                         if (oldC.FixtureAccess != null && oldC.FixtureAccess.Length > 0) { EnsureFixturesWritable(); obstacleRemoved = true; }
                         if (oldC.ExitFloorCoords != null && oldC.ExitFloorCoords.Length > 0) { EnsureExitFloorsWritable(); obstacleRemoved = true; }
                         if (oldC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; obstacleRemoved = true; }
@@ -768,7 +768,7 @@ namespace Metro.Sim {
                             removedUnportedStrings ??= new HashSet<string>(StringComparer.Ordinal);
                             for (int u = 0; u < oldC.Unported.Length; u++) removedUnportedStrings.Add(oldC.Unported[u]);
                         }
-                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
+                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
                         for (int k = 0; k < oldC.ContentXs.Length; k++) NoteContentDelta(oldC.ContentXs[k], oldC.ContentYs[k], -1);
                         if (oldC.RampWalls != null && oldC.RampWalls.Length > 0) {
                             rampWallsChanged = true;
@@ -784,12 +784,12 @@ namespace Metro.Sim {
                     if (next.TryGetModuleContrib(modId, out var oldC)) {
                         if (oldC.IsServerOrPlatformOrExit) serverModulesChanged = true;
                         if (oldC.ObstacleCoords != null && oldC.ObstacleCoords.Length > 0) obstacleRemoved = true;
-                        if (oldC.HasGateLane) EnsureGatesWritable();
+                        if (oldC.HasPassageLane) EnsurePassagesWritable();
                         if (oldC.FixtureAccess != null && oldC.FixtureAccess.Length > 0) { EnsureFixturesWritable(); obstacleRemoved = true; }
                         if (oldC.ExitFloorCoords != null && oldC.ExitFloorCoords.Length > 0) { EnsureExitFloorsWritable(); obstacleRemoved = true; }
                         if (oldC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; obstacleRemoved = true; }
                         if (oldC.Unported != null && oldC.Unported.Length > 0) unportedChanged = true;
-                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
+                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
                         for (int k = 0; k < oldC.ContentXs.Length; k++) NoteContentDelta(oldC.ContentXs[k], oldC.ContentYs[k], -1);
                         if (oldC.RampWalls != null && oldC.RampWalls.Length > 0) {
                             rampWallsChanged = true;
@@ -799,13 +799,13 @@ namespace Metro.Sim {
                     }
                     var newC = BuildModuleContribution(mod, i);
                     if (newC.IsServerOrPlatformOrExit) serverModulesChanged = true;
-                    if (newC.HasGateLane) EnsureGatesWritable();
+                    if (newC.HasPassageLane) EnsurePassagesWritable();
                     if (newC.FixtureAccess != null && newC.FixtureAccess.Length > 0) EnsureFixturesWritable();
                     if (newC.ExitFloorCoords != null && newC.ExitFloorCoords.Length > 0) EnsureExitFloorsWritable();
                     if (newC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; }
                     if (newC.Unported != null && newC.Unported.Length > 0) unportedChanged = true;
                     WritableModShard(ModuleShardOf(modId))[modId] = newC;
-                    ApplyModuleContributionToShards(newC, next.obstacleShards, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, null, dirtyCellCoords);
+                    ApplyModuleContributionToShards(newC, next.obstacleShards, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, null, dirtyCellCoords);
                     for (int k = 0; k < newC.ContentXs.Length; k++) NoteContentDelta(newC.ContentXs[k], newC.ContentYs[k], 1);
                     if (newC.RampWalls != null && newC.RampWalls.Length > 0) {
                         rampWallsChanged = true;
@@ -1542,6 +1542,12 @@ namespace Metro.Sim {
                 Unported = cachedUnported ?? Array.Empty<string>(),
             };
 
+            foreach (var (coord, lane) in passageLanes) {
+                if (lane.FareMode.HasValue) continue;
+                Unpack3(coord, out int x, out int y, out int z);
+                if (TryGetNode(x, y, z, out int node)) graph.ScreeningNodes.Add(node);
+            }
+
             // Populate Adj slices directly without allocating duplicate 150k-element List wrappers:
             graph.AdjTo = new ArraySegment<int[]>(adjTo, 0, nodeCount);
             graph.AdjCost = new ArraySegment<double[]>(adjCost, 0, nodeCount);
@@ -1775,15 +1781,18 @@ namespace Metro.Sim {
                 long pkJ = nodeCoord[j];
                 if (hasFixI && fixFrontI != pkJ) continue;
                 if (fixtureAccess != null && fixtureAccess.TryGetValue(pkJ, out long fixFrontJ) && fixFrontJ != pkI) continue;
-                bool fromGate = gateLanes.TryGetValue(pkI, out var fromLane);
-                bool toGate = gateLanes.TryGetValue(pkJ, out var toLane);
-                if (!StationWalkGraphBuilder.GateStepAllowed(fromGate, fromLane.Mode,
-                        toGate, toLane.Mode, zoneI, nodeZone[j], options.ZoneBarriers)) continue;
+                bool fromScreening = passageLanes.TryGetValue(pkI, out var fromLane) && !fromLane.FareMode.HasValue;
+                bool toScreening = passageLanes.TryGetValue(pkJ, out var toLane) && !toLane.FareMode.HasValue;
+                if ((fromScreening && !StationWalkGraphBuilder.AlongDetectorAxis(fromLane.Rotation, Cardinal[c].dx, Cardinal[c].dy)) ||
+                    (toScreening && !StationWalkGraphBuilder.AlongDetectorAxis(toLane.Rotation, Cardinal[c].dx, Cardinal[c].dy))) continue;
+                if (!StationWalkGraphBuilder.GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
+                        toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(), zoneI, nodeZone[j], options.ZoneBarriers)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkI, pkJ))) continue;
                 double spd = (speedI + nodeSpeed[j]) * 0.5;
                 to.Add(j);
-                cost.Add(1.0 / (StationWalkGraphBuilder.WalkSpeed * spd));
+                double screeningFactor = fromScreening || toScreening ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
+                cost.Add(1.0 / (StationWalkGraphBuilder.WalkSpeed * spd * screeningFactor));
                 kind.Add((int)WalkEdgeKind.Walk);
                 server.Add(-1);
                 cardMask |= 1 << c;
@@ -1791,7 +1800,7 @@ namespace Metro.Sim {
             }
 
             // 2. Diagonal in exact order: (1,1), (1,-1), (-1,1), (-1,-1)
-            if (gateLanes.ContainsKey(pkI) || hasFixI) return;
+            if (passageLanes.ContainsKey(pkI) || hasFixI) return;
             for (int d = 0; d < 4; d++) {
                 int dx = Diagonal[d].dx, dy = Diagonal[d].dy;
                 int nx = x + dx, ny = y + dy;
@@ -1802,9 +1811,9 @@ namespace Metro.Sim {
                 int b = cardNeighbor[cardBIdx];
                 long pkJ = Pack3Half(nx, ny, z2);
                 if (!nodeShards[ShardOf(pkJ)].TryGetValue(pkJ, out int j)) continue;
-                if (gateLanes.ContainsKey(pkJ) ||
-                    gateLanes.ContainsKey(nodeCoord[a]) ||
-                    gateLanes.ContainsKey(nodeCoord[b])) continue;
+                if (passageLanes.ContainsKey(pkJ) ||
+                    passageLanes.ContainsKey(nodeCoord[a]) ||
+                    passageLanes.ContainsKey(nodeCoord[b])) continue;
                 if (fixtureAccess != null && fixtureAccess.Count > 0 &&
                     (fixtureAccess.ContainsKey(pkJ) ||
                      fixtureAccess.ContainsKey(nodeCoord[a]) ||
@@ -2113,9 +2122,10 @@ namespace Metro.Sim {
 
             // One-way gates under ZoneBarriers create directed planar walk edges across
             // bidirectional walk components; fold them into both standard and step-free condensation.
-            if (options.ZoneBarriers && gateLanes.Count > 0) {
+            if (options.ZoneBarriers && passageLanes.Count > 0) {
                 var directedNodes = new HashSet<int>();
-                foreach (var kv in gateLanes) {
+                foreach (var kv in passageLanes) {
+                    if (!kv.Value.FareMode.HasValue) continue;
                     Unpack3(kv.Key, out int gx, out int gy, out int gz);
                     if (TryGetNode(gx, gy, gz, out int gn)) directedNodes.Add(gn);
                     for (int c = 0; c < 4; c++) {
@@ -2339,14 +2349,19 @@ namespace Metro.Sim {
             switch (module.Type) {
                 case "gate":
                     if (module.GateHasLane) {
-                        contrib.HasGateLane = true;
-                        contrib.GateCoord = Pack3(module.X, module.Y, module.Z);
-                        contrib.GateRotation = module.Rot;
-                        contrib.GateMode = module.GateDir;
+                        contrib.HasPassageLane = true;
+                        contrib.PassageCoord = Pack3(module.X, module.Y, module.Z);
+                        contrib.PassageRotation = module.Rot;
+                        contrib.PassageFareMode = module.GateDir;
                         contrib.IsServerOrPlatformOrExit = true;
                     } else {
                         obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };
                     }
+                    break;
+                case "metal-detector":
+                    contrib.HasPassageLane = true;
+                    contrib.PassageCoord = Pack3(module.X, module.Y, module.Z);
+                    contrib.PassageRotation = module.Rot;
                     break;
                 case "fence":
                 case "psd-end":
@@ -2358,12 +2373,14 @@ namespace Metro.Sim {
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
                 case "checkout":
+                case "xray-scanner":
+                case "desk" when module.Variant == "screening":
                     obstacles = new List<long>();
-                    StationWalkGraphBuilder.ShopFixtureBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
+                    StationWalkGraphBuilder.FixtureRunBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
                     break;
                 case "shelf":
                     obstacles = new List<long>();
-                    StationWalkGraphBuilder.ShopFixtureBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
+                    StationWalkGraphBuilder.FixtureRunBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
                 case "road": {
@@ -2527,8 +2544,8 @@ namespace Metro.Sim {
             ModuleContribution contrib,
             Dictionary<long, int>[] obstacleShards,
             Func<int, Dictionary<long, int>> writableObsShard,
-            Dictionary<long, List<(string Id, int Rotation, int Mode)>> gateEntries,
-            Dictionary<long, (int Rotation, int Mode)> gateLanes,
+            Dictionary<long, List<(string Id, int Rotation, int? FareMode)>> passageEntries,
+            Dictionary<long, (int Rotation, int? FareMode)> passageLanes,
             Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntries,
             Dictionary<long, long> fixtureAccess,
             Dictionary<long, int> exitFloorCounts,
@@ -2543,13 +2560,13 @@ namespace Metro.Sim {
                 dict[pk] = prev + 1;
                 if (prev == 0) dirty?.Add(pk);
             }
-            if (contrib.HasGateLane) {
-                long gk = contrib.GateCoord;
-                if (!gateEntries.TryGetValue(gk, out var list)) {
-                    gateEntries[gk] = list = new List<(string Id, int Rotation, int Mode)>(1);
+            if (contrib.HasPassageLane) {
+                long gk = contrib.PassageCoord;
+                if (!passageEntries.TryGetValue(gk, out var list)) {
+                    passageEntries[gk] = list = new List<(string Id, int Rotation, int? FareMode)>(1);
                 }
-                list.Add((contrib.Id, contrib.GateRotation, contrib.GateMode));
-                gateLanes[gk] = (contrib.GateRotation, contrib.GateMode);
+                list.Add((contrib.Id, contrib.PassageRotation, contrib.PassageFareMode));
+                passageLanes[gk] = (contrib.PassageRotation, contrib.PassageFareMode);
                 dirty?.Add(gk);
             }
             if (contrib.FixtureAccess != null && fixtureEntries != null && fixtureAccess != null) {
@@ -2595,8 +2612,8 @@ namespace Metro.Sim {
         static void RemoveModuleContributionFromShards(
             ModuleContribution contrib,
             Func<int, Dictionary<long, int>> writableObsShard,
-            Dictionary<long, List<(string Id, int Rotation, int Mode)>> gateEntries,
-            Dictionary<long, (int Rotation, int Mode)> gateLanes,
+            Dictionary<long, List<(string Id, int Rotation, int? FareMode)>> passageEntries,
+            Dictionary<long, (int Rotation, int? FareMode)> passageLanes,
             Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntries,
             Dictionary<long, long> fixtureAccess,
             Dictionary<long, int> exitFloorCounts,
@@ -2615,9 +2632,9 @@ namespace Metro.Sim {
                     }
                 }
             }
-            if (contrib.HasGateLane) {
-                long gk = contrib.GateCoord;
-                if (gateEntries.TryGetValue(gk, out var list)) {
+            if (contrib.HasPassageLane) {
+                long gk = contrib.PassageCoord;
+                if (passageEntries.TryGetValue(gk, out var list)) {
                     for (int i = list.Count - 1; i >= 0; i--) {
                         if (string.Equals(list[i].Id, contrib.Id, StringComparison.Ordinal)) {
                             list.RemoveAt(i);
@@ -2625,11 +2642,11 @@ namespace Metro.Sim {
                         }
                     }
                     if (list.Count == 0) {
-                        gateEntries.Remove(gk);
-                        gateLanes.Remove(gk);
+                        passageEntries.Remove(gk);
+                        passageLanes.Remove(gk);
                     } else {
                         var last = list[list.Count - 1];
-                        gateLanes[gk] = (last.Rotation, last.Mode);
+                        passageLanes[gk] = (last.Rotation, last.FareMode);
                     }
                     dirty?.Add(gk);
                 }

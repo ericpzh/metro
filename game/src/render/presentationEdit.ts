@@ -8,7 +8,7 @@ import { cityStyleFor, psdStyleFor, tvStyleFor } from '../sim/cityStyles.ts'
 // A future piece must declare its inputs before its model can be retained.
 const RETAINED = new Set<Module['type']>([
   'sidewalk','lawn','tree','hanger','pillar','roof','gate','fence','escalator',
-  'walkway','stair','lift','tvm','vending','bench','shelf','desk','checkout',
+  'walkway','stair','lift','tvm','vending','bench','shelf','desk','xray-scanner','metal-detector','checkout',
   'cubicle','sink', 'urinal','road','bin','extinguisher','light','clock','cctv','billboard',
   'glass','door','calligraphy','linemap','monitor','traffic-light','rail-signal',
   'tv','sign','retail','shop','booth','track','vent','court', 'ac-unit','electrical-cabinet','tactile',

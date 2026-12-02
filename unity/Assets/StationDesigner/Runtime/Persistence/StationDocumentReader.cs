@@ -93,6 +93,7 @@ namespace Metro.Persistence {
         static readonly HashSet<string> KnownModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
             "ac-unit", "bench", "billboard", "bin", "booth", "busstop", "calligraphy", "cctv", "checkout", "clock",
             "court", "cubicle", "desk", "door", "electrical-cabinet", "escalator", "exit", "extinguisher", "fence",
+            "metal-detector", "xray-scanner",
             "floor-mark", "gate", "glass", "guidepost", "hanger", "lawn", "lift", "light", "linemap", "monitor",
             "pillar", "platform-edge", "psd-end", "rail-signal", "retail", "road", "roof", "shelf", "shop",
             "sidewalk", "sign", "sink", "stair", "tactile", "track", "traffic-light", "tree", "tv", "tvm", "urinal",

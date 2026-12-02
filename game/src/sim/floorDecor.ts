@@ -2,7 +2,7 @@ import { msg } from './i18n.ts'
 import type { Module, LineDef, TactileColour } from './types.ts'
 import { rotateLocal } from './track.ts'
 import { doorRunOffsets, doorWidthAt, trainScaleForStorey } from './stock.ts'
-import { PSD_FULL_DOOR_WIDTH_SCALE } from './constants.ts'
+import { DESK_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE } from './constants.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
 export type TactileVariant = 'guide' | 'warning' | 'warning-strip'
@@ -33,7 +33,7 @@ export function tactileColourCss(colour: TactileColour): string {
   return `#${TACTILE_COLOUR_HEX[tactileColourOf(colour)].toString(16).padStart(6, '0')}`
 }
 export type FloorMarkVariant = 'boarding' | 'waiting' | 'direction'
-export type FloorDecorModule = Extract<Module, { type: 'court' | 'ac-unit' | 'electrical-cabinet' | 'tactile' | 'floor-mark' }>
+export type FloorDecorModule = Extract<Module, { type: 'court' | 'ac-unit' | 'electrical-cabinet' | 'desk' | 'xray-scanner' | 'metal-detector' | 'tactile' | 'floor-mark' }>
 
 /** Metre dimensions shared by the floor models and placement verdict (§9.5). */
 export function floorDecorSpec(m: FloorDecorModule): { w: number; d: number; h: number } {
@@ -41,6 +41,9 @@ export function floorDecorSpec(m: FloorDecorModule): { w: number; d: number; h: 
     case 'court': return m.cfg.variant === 'divider' ? { w: 2, d: 1, h: 1 } : { w: 14, d: 7, h: m.cfg.variant === 'badminton' ? 1.6 : 0.97 }
     case 'ac-unit': return { w: 3, d: 2, h: 2.7 }
     case 'electrical-cabinet': return { w: 3, d: 1, h: 2.2 }
+    case 'desk': return m.cfg.variant === 'screening' ? { w: 3, d: 1, h: 1.2 } : { w: 1, d: 1, h: DESK_HEIGHT }
+    case 'xray-scanner': return { w: 3, d: 1, h: 1.62 }
+    case 'metal-detector': return { w: 1, d: 1, h: 2.32 }
     case 'tactile': return { w: 1, d: 1, h: 0.012 }
     case 'floor-mark': return m.cfg.variant === 'direction'
       ? { w: 1, d: 2, h: 0.006 }

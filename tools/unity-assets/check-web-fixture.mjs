@@ -3,15 +3,14 @@ import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { serveDir, waitFor, withPage } from '../browser-harness.mjs'
 
-// Headless Web review for the 固定设施 (fixture) family. The scene shows all ten
-// pieces — six benches, the office chair, the desk, the chiller and the ceiling
-// grille — in one row on the slate clear colour. The predicate requires that
+// Headless Web review for the 固定设施 (fixture) family. The scene shows seating,
+// desks, security screening and plant-room fixtures in one row on slate. The predicate requires that
 // slate, the light steel/white frames, the dark plant-room details (grille slats,
 // fan barrels, meter faces), a real mid-tone band for the brushed steel and the
 // timber, and a varied quantised frame; a blank or splash-only capture has none of
 // those and fails.
 //
-// The row is 3.4 m spacing over 33.6 m, so the camera stands 30 m back: the two
+// The row is spaced 3.4 m apart, so the camera stands 37 m back: the two
 // halves of the canvas each hold several pieces, which is what proves the row
 // rendered rather than one stray object.
 const proof = resolve(process.argv[2])
@@ -94,7 +93,7 @@ try {
   assert.ok(pixels.leftHalf > 200 && pixels.rightHalf > 200,
     `The row does not span the frame: ${pixels.leftHalf} left / ${pixels.rightHalf} right`)
   assert.ok(pixels.uniqueColors > 40, `Frame looks uniform or splash-only (${pixels.uniqueColors} colours)`)
-  console.log(`Unity Web rendered the ten-fixture row (${pixels.background} slate, ${pixels.model} model, ` +
+  console.log(`Unity Web rendered the fixture row (${pixels.background} slate, ${pixels.model} model, ` +
     `${pixels.light} light, ${pixels.mid} mid, ${pixels.dark} dark, ${pixels.warm} warm, ` +
     `${pixels.leftHalf}/${pixels.rightHalf} halves, ${pixels.uniqueColors} colours). ` +
     'See fixture-web.png and web-pixels.json.')

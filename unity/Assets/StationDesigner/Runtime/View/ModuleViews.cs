@@ -222,7 +222,8 @@ namespace Metro.View {
                 case "road":
                 case "ac-unit":
                 case "vent":
-                case "desk":
+                case "xray-scanner":
+                case "metal-detector":
                 case "urinal":
                 case "sink":
                 case "rail-signal":
@@ -230,6 +231,7 @@ namespace Metro.View {
                 case "booth":
                 case "shop":
                 case "retail": return Key(type);
+                case "desk": return Key(cfg.Text("variant") == "screening" ? "desk-screening" : "desk");
                 case "escalator": return new ModuleVisual("escalator", ModuleViewKind.Generated, "");
                 case "walkway": return new ModuleVisual("walkway", ModuleViewKind.Generated, "");
                 case "lift": return new ModuleVisual("lift", ModuleViewKind.Generated, "");

@@ -25,6 +25,8 @@ export interface Agent {
   state: number
   /** Free-flow speed, m/s. */
   speed: number
+  screened: boolean
+  screening?: { node: number; entry: number; exit: number; phase: 'approach' | 'queue' | 'cross' }
   /** Dwell/service countdown, seconds. */
   timer: number
   /** Presentation follows a real service/ride; randomness is identity based. */
@@ -146,6 +148,8 @@ export class AgentPool {
 
   spawn(trip: Trip, x: number, y: number, z: number, tick: number): Agent | null {
     const a = this.free.pop() ?? ({} as Agent)
+    a.screened = false
+    a.screening = undefined
     const seed = this.rng.int(0x7fffffff)
     a.id = this.nextId++
     a.seed = seed

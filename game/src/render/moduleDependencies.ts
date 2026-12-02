@@ -21,7 +21,7 @@ const EQUIPMENT_ONLY = new Set<Module['type']>([
   'door', 'shelf', 'cubicle', 'sink', 'urinal', 'checkout',
 ])
 const STANDALONE = new Set<Module['type']>([
-  'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'checkout', 'sink', 'urinal',
+  'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal',
   'court', 'ac-unit', 'electrical-cabinet', 'roof', 'door', 'calligraphy', 'linemap',
   'billboard', 'busstop', 'floor-mark', 'traffic-light', 'rail-signal', 'shop', 'tree',
 ])
@@ -142,7 +142,7 @@ export function translatedWalkwayIds(before:StationData,after:StationData):Set<s
 
 // These builders read module/metadata only. Changes to either fail closed below.
 const CELL_INDEPENDENT = new Set<Module['type']>([
-  'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'bench', 'fence', 'light', 'vent', 'bin', 'extinguisher', 'shelf', 'desk',
+  'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'bench', 'fence', 'light', 'vent', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector',
   'cubicle', 'sink', 'urinal', 'checkout', 'gate', 'platform-edge', 'billboard', 'tvm', 'vending',
   'door', 'glass', 'calligraphy', 'linemap', 'tactile', 'floor-mark',
   'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'busstop', 'psd-end', 'rail-signal',

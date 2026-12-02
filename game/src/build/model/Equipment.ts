@@ -235,6 +235,11 @@ function createModuleRaw(
       return { id, type: 'shelf', x, y, z, rot, cfg: { variant: shelfVariant(type.slice(6)) } };
     case 'desk':
       return { id, type: 'desk', x, y, z, rot, cfg: {} };
+    case 'desk-screening':
+      return { id, type: 'desk', x, y, z, rot, cfg: { variant: 'screening' } };
+    case 'xray-scanner':
+    case 'metal-detector':
+      return { id, type, x, y, z, rot, cfg: {} };
     case 'checkout':
       return { id, type: 'checkout', x, y, z, rot, w: counterLength(width), cfg: {} };
     case 'cubicle':

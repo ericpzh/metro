@@ -171,10 +171,14 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'sidewalk':
       id = sidewalkPaletteId(mod.cfg?.variant)
       break
+    case 'desk':
+      id = mod.cfg.variant === 'screening' ? 'desk-screening' : 'desk'
+      break
     case 'guidepost':
     case 'tvm':
     case 'vending':
-    case 'desk':
+    case 'xray-scanner':
+    case 'metal-detector':
     case 'urinal':
     case 'sink':
     case 'bin':

@@ -727,7 +727,9 @@ export type Module =
    * shelf it turns with the placement rotation, may stand inside a walled room,
    * and `cfg.auto` marks a unit the room builder laid out itself.
    */
-  | (ModuleBase & { type: 'desk'; cfg: { auto?: boolean } })
+  | (ModuleBase & { type: 'desk'; cfg: { auto?: boolean; variant?: 'screening' } })
+  | (ModuleBase & { type: 'xray-scanner'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'metal-detector'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'checkout'; w?: number; cfg: { variant?: CounterVariant } })
   /**
    * One cubicle of a restroom (隔间, 装饰): the partition + WC + tank unit the

@@ -67,7 +67,7 @@ import { GateTraffic } from '../gateTraffic.ts'
 import { roadMoveClear, roadContainsPoint, type Road } from '../roads.ts'
 import { passengerIsChild } from '../walking.ts'
 import { rampMoveClear } from '../rampCollision.ts'
-import { buildGraph, cellKey, EDGE_KIND, PathFinder, type ServerDef, type StationGraph } from '../station.ts'
+import { buildGraph, cellKey, EDGE_KIND, PathFinder, SCREENING_WALK_FACTOR, type ServerDef, type StationGraph } from '../station.ts'
 import { liftDoorDir, liftDoorSideMask, liftLandingSide } from '../lifts.ts'
 import { crossingDir, isUnpaidZone } from '../zones.ts'
 import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
@@ -457,9 +457,15 @@ export class World {
   private roads: Road[] = []
   /** Platform-side half of edge cells; prepared once with the routing graph. */
   private platformFloor = new Map<number, readonly [number, number]>()
+  private screeningLanes = new Map<number, { committed: Set<number>; queue: number[]; crossing?: number }>()
+  private screeningRequired = false
+  private screeningRoutes = new Map<string, Array<{ node: number; entry: number; exit: number; path: Int32Array; cost: number }>>()
 
   rebuild(reuseGraph = false, isNewSession = false): void {
     this.doorWaiting.clear()
+    this.screeningLanes.clear()
+    this.screeningRoutes.clear()
+    this.screeningRequired = this.data.modules.some(module => module.type === 'metal-detector')
     this.doorGestures.clear()
     this.roads = this.data.modules.filter((m): m is Road => m.type === 'road')
     // The authored day is document data: re-read and re-normalize it on every rebuild,
@@ -592,6 +598,7 @@ export class World {
     }
     const newSparseTopo = this.sparseRouter ? this.sparseRouter.topology : null
     this.pool.forEach((a) => {
+      a.screening = undefined
       // An edit may pave the tile beneath a standing passenger (§7.2). Move it
       // to the nearest remaining floor on that level before replanning.
       let relocated = false
@@ -2238,6 +2245,13 @@ export class World {
     const g = this.graph
     const floorZ = floorZOf(a.z)
     const node = g.nodeIndex.get(cellKey(Math.floor(nx), Math.floor(ny), floorZ))
+    if (preserveApproach && g.screeningAxes.size) {
+      const screening = a.screening
+      if (screening && (screening.phase !== 'approach' ||
+        Math.hypot(a.x - g.nodeX[screening.entry], a.y - g.nodeY[screening.entry]) < 1.25)) return
+      const from = g.nodeIndex.get(cellKey(Math.floor(a.x), Math.floor(a.y), floorZ))
+      if ((from !== undefined && g.screeningAxes.has(from)) || (node !== undefined && g.screeningAxes.has(node))) return
+    }
     const inward = node === undefined ? undefined : this.platformFloor.get(node)
     if (inward && node !== undefined) {
       // A walkable edge tile includes floor beyond the rendered screen (0.34 m
@@ -2336,6 +2350,10 @@ export class World {
           break
         case STATE_QUEUING:
         case STATE_WAITING:
+          if (a.screening?.phase === 'queue') {
+            this.stepScreeningQueue(a)
+            break
+          }
           this.stepQueue(a)
           this.queueTime(a)
           break
@@ -2532,7 +2550,7 @@ export class World {
       this.adoptSparseServiceSwitch(a, a.walker, cand, from)
       return true
     }
-    const path = this.path.search(from, a.destNode, a.needs)
+    const path = this.findPassengerPath(a, from, a.destNode)
     if (!path || path.length === 0) return false
     if (this.firstQueueServer(path) === s.id) return false
     const idx = s.queue.indexOf(a.id)
@@ -2598,13 +2616,13 @@ export class World {
       }
       return
     }
-    if (this.chooseGate(a)) return
-    if (!a.walker) this.avoidCrowdedWalk(a)
+    if (!a.screening && this.chooseGate(a)) return
+    if (!a.walker && !a.screening && !a.screened) this.avoidCrowdedWalk(a)
     const g = this.graph
     const target = a.path[a.pathIdx]
     // Sparse rolling walker already spreads across legal floor tiles via live density + claims;
     // avoid conflicting pull from legacy lateral lane offsets (§2.4).
-    let steering = a.walker ? target : walkingLaneNode(g, a.path, a.pathIdx, a.id)
+    let steering = a.walker || a.screening || a.screened ? target : walkingLaneNode(g, a.path, a.pathIdx, a.id)
     const walkFloorZ = floorZOf(a.z)
     if (steering !== target && (!clearWalkSegment(g, a.x, a.y, g.nodeX[steering], g.nodeY[steering], a.z) ||
       !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ) ||
@@ -2647,7 +2665,8 @@ export class World {
     // counts within 2 m, so the area a single agent commands is pi*r^2.
     const n = this.localDensity(a)
     const m2PerPax = n > 0 ? 12.57 / (n + 1) : 12.57
-    const speed = a.speed * densityDerate(m2PerPax)
+    const screeningFactor = g.screeningAxes.has(previous) || g.screeningAxes.has(target) ? SCREENING_WALK_FACTOR : 1
+    const speed = a.speed * densityDerate(m2PerPax) * screeningFactor
     const budget = speed * SIM_DT
 
     if (dist <= budget || dist < ARRIVE) {
@@ -2711,7 +2730,7 @@ export class World {
     }
     if (from < 0) return null
     this.rerouteReplans++
-    return this.path.search(from, destination, a.needs)
+    return this.findPassengerPath(a, from, destination)
   }
 
   /**
@@ -2797,7 +2816,7 @@ export class World {
       }
       return false
     }
-    const path = this.path.search(from, a.destNode, a.needs)
+    const path = this.findPassengerPath(a, from, a.destNode)
     if (path && path.length > 0) {
       a.path = path
       a.pathIdx = 0
@@ -3017,7 +3036,116 @@ export class World {
 
   /* --------------------------------------------------------- path & legs */
 
+  private screeningApproachAllowed = (node: number): boolean => {
+    const server = this.graph.serverForNode.get(node)
+    return !this.graph.screeningAxes.has(node) && (server === undefined || this.graph.servers[server].kind !== 'gate')
+  }
+
+  private screeningExitAllowed = (node: number): boolean => !this.graph.screeningAxes.has(node)
+
+  private findPassengerPath(a: Agent, from: number, to: number): Int32Array | null {
+    if (from < 0 || to < 0) return null
+    const screening = a.screening
+    if (screening?.phase === 'approach')
+      return this.path.astar(from, to, a.needs, false, this.screeningApproachAllowed)
+    if (screening?.phase === 'cross')
+      return this.path.astar(from, to, a.needs, false, node => node === screening.entry || node === screening.node || node === screening.exit)
+    if (a.screened && this.graph.screeningAxes.size)
+      return this.path.astar(from, to, a.needs, false, this.screeningExitAllowed)
+    return this.path.search(from, to, a.needs)
+  }
+
+  private startScreening(a: Agent): void {
+    const g = this.graph
+    const from = this.nearestNode(a.x, a.y, a.z)
+    const key = `${from}:${a.needs.stepFree}:${a.needs.luggage}:${a.trip.dest}`
+    let choices = this.screeningRoutes.get(key)
+    if (!choices) {
+      choices = []
+      const doors = a.trip.dest.startsWith('line:') ? this.doorsByLine.get(a.trip.dest.slice(5)) ?? [] : []
+      const exitGoal = g.exits.find(exit => 'exit:' + exit.id === a.trip.dest)
+      const goals = doors.length ? doors.map(id => g.servers[id].node) : exitGoal ? [exitGoal.node] : g.exits.map(exit => exit.node)
+      if (from >= 0) for (const [node, axis] of g.screeningAxes) {
+        const z = floorZOf(g.nodeZ[node])
+        const x = Math.floor(g.nodeX[node]), y = Math.floor(g.nodeY[node])
+        const dx = axis === 'x' ? 1 : 0, dy = 1 - dx
+        const ends = [-1, 1].map(side => g.nodeIndex.get(cellKey(x + side * dx, y + side * dy, z)))
+        for (const direction of [0, 1]) {
+          const entry = ends[direction], exit = ends[1 - direction]
+          if (entry === undefined || exit === undefined || !this.screeningApproachAllowed(entry) || !this.screeningExitAllowed(exit) ||
+            this.findEdge(entry, node) < 0 || this.findEdge(node, exit) < 0) continue
+          const path = this.path.astar(from, entry, a.needs, false, this.screeningApproachAllowed)
+          if (!path || (goals.length && !goals.some(goal => this.path.astar(exit, goal, a.needs, false, this.screeningExitAllowed)))) continue
+          let cost = 0
+          for (let i = 1; i < path.length; i++) cost += g.adjCost[this.findEdge(path[i - 1], path[i])]
+          choices.push({ node, entry, exit, path, cost })
+        }
+      }
+      if (this.screeningRoutes.size >= 128) this.screeningRoutes.clear()
+      this.screeningRoutes.set(key, choices)
+    }
+    let best: typeof choices[number] | undefined
+    let bestCost = Infinity
+    for (const choice of choices) {
+      const workload = this.screeningLanes.get(choice.node)?.committed.size ?? 0
+      const cost = choice.cost + workload * 4
+      if (cost < bestCost) { best = choice; bestCost = cost }
+    }
+    if (!best) {
+      a.dead = true
+      this.metrics.stuck++
+      return
+    }
+    let lane = this.screeningLanes.get(best.node)
+    if (!lane) {
+      lane = { committed: new Set(), queue: [] }
+      this.screeningLanes.set(best.node, lane)
+    }
+    lane.committed.add(a.id)
+    this.sparseRouter?.claims.release(a.id)
+    a.walker = null
+    a.screening = { node: best.node, entry: best.entry, exit: best.exit, phase: 'approach' }
+    a.fromNode = from
+    a.destNode = best.entry
+    a.path = best.path
+    a.pathIdx = 0
+    a.awaitingPath = false
+    a.state = STATE_WALKING
+  }
+
+  private stepScreeningQueue(a: Agent): void {
+    const screening = a.screening!
+    const lane = this.screeningLanes.get(screening.node)!
+    const rank = lane.queue.indexOf(a.id)
+    if (rank === 0 && lane.crossing === undefined) {
+      lane.queue.shift()
+      lane.crossing = a.id
+      screening.phase = 'cross'
+      a.path = Int32Array.of(screening.entry, screening.node, screening.exit)
+      a.pathIdx = 0
+      a.destNode = screening.exit
+      a.state = STATE_WALKING
+      return
+    }
+    const g = this.graph
+    const entry = screening.entry, node = screening.node
+    const distance = Math.max(0, rank) * 0.65
+    const tx = g.nodeX[entry] + (g.nodeX[entry] - g.nodeX[node]) * distance
+    const ty = g.nodeY[entry] + (g.nodeY[entry] - g.nodeY[node]) * distance
+    const dx = tx - a.x, dy = ty - a.y
+    const length = Math.hypot(dx, dy)
+    const progress = length > 0 ? Math.min(1, a.speed * SIM_DT / length) : 0
+    a.vx = 0
+    a.vy = 0
+    const nx = a.x + dx * progress, ny = a.y + dy * progress
+    if (progress > 0 && clearWalkSegment(g, a.x, a.y, nx, ny, a.z)) this.tryMove(a, nx, ny)
+  }
+
   private startLeg(a: Agent): void {
+    if (!a.screened && a.trip.origin.startsWith('exit:') && this.screeningRequired) {
+      this.startScreening(a)
+      return
+    }
     if (a.legs.length === 0) {
       // Build the leg list: stops, then the destination.
       a.legs = []
@@ -3048,6 +3176,19 @@ export class World {
       a.awaitingPath = false
       a.walker = null
       this.onLegEnd(a)
+      return
+    }
+    if (a.screened && this.graph.screeningAxes.size) {
+      const path = this.findPassengerPath(a, a.fromNode, leg.node)
+      if (!path) {
+        if (leg.kind === 'stop') this.advanceLeg(a)
+        else { a.dead = true; this.metrics.stuck++ }
+        return
+      }
+      a.path = path
+      a.pathIdx = 0
+      a.awaitingPath = false
+      a.state = STATE_WALKING
       return
     }
     a.state = STATE_ARRIVING
@@ -3118,14 +3259,17 @@ export class World {
       let bestReachable = -1
       let bestReachableScore = Infinity
       const from = this.nearestNode(a.x, a.y, a.z)
-      const sparseTopo = this.useSparseRouting() ? this.sparseRouter!.topology : null
+      const sparseTopo = this.useSparseRouting() && !a.screened ? this.sparseRouter!.topology : null
       for (const d of doors) {
         const s = g.servers[d]
         const dist = from >= 0 ? Math.hypot(g.nodeX[from] - g.nodeX[s.node], g.nodeY[from] - g.nodeY[s.node]) : 0
         // Include walkers already committed to a door: otherwise a whole wave
         // chooses the nearest door while every queue still looks empty (§5.9).
         const score = PLATFORM_DOOR_WALK_WEIGHT * dist + PLATFORM_DOOR_COMMIT_WEIGHT * this.doorLoads[d]
-        if (sparseTopo && from >= 0 && sparseTopo.canReach(from, s.node, a.needs.stepFree)) {
+        const canReach = from >= 0 && (a.screened
+          ? this.findPassengerPath(a, from, s.node) !== null
+          : sparseTopo?.canReach(from, s.node, a.needs.stepFree))
+        if (canReach) {
           if (score < bestReachableScore || (score === bestReachableScore && d < bestReachable)) {
             bestReachableScore = score
             bestReachable = d
@@ -3181,6 +3325,22 @@ export class World {
     const g = this.graph
     const cur = a.path[a.pathIdx]
     if (cur === undefined) return true
+    const screening = a.screening
+    if (screening?.phase === 'approach' && cur === screening.entry) {
+      screening.phase = 'queue'
+      this.screeningLanes.get(screening.node)!.queue.push(a.id)
+      a.state = STATE_QUEUING
+      return true
+    }
+    if (screening?.phase === 'cross' && cur === screening.exit) {
+      const lane = this.screeningLanes.get(screening.node)!
+      lane.crossing = undefined
+      lane.committed.delete(a.id)
+      a.screening = undefined
+      a.screened = true
+      this.startLeg(a)
+      return true
+    }
     const doorYaw = this.doorGestures.get(cur)
     if (doorYaw !== undefined && this.tick-a.activityStart > 2) {
       const next = a.path[Math.min(a.pathIdx+1,a.path.length-1)]
@@ -3369,7 +3529,7 @@ export class World {
       // so the line does not blink off at the start of every leg; a read-only search,
       // neither cached nor queued nor counted against the budget.
       const from = this.nearestNode(a.x, a.y, a.z)
-      const path = from >= 0 && from !== a.destNode ? this.path.search(from, a.destNode, a.needs) : null
+      const path = from >= 0 && from !== a.destNode ? this.findPassengerPath(a, from, a.destNode) : null
       if (path) {
         for (let i = path[0] === from ? 1 : 0; i < path.length; i++) {
           const n = path[i]
@@ -3412,7 +3572,7 @@ export class World {
       const node = this.legEndNode(leg)
       if (node < 0) break
       if (node !== from) {
-        const path = this.path.search(from, node, a.needs)
+        const path = this.findPassengerPath(a, from, node)
         if (!path || path.length === 0) break
         // A* answers start → goal, and the start is where the previous leg ended —
         // already the line's last waypoint, so it is not written twice.

@@ -149,6 +149,19 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.
 
+### Station Security Screening
+
+- Keep the Web and Unity placement footprints in sync for `xray-scanner`, `metal-detector`, and
+  the existing `desk` type with `cfg.variant: 'screening'`. Use
+  `tools/unity-assets/export-fixture.mjs` to promote the Three.js fixtures to Unity GLBs,
+  prefabs, and rigid LODs. Keep the Unity asset recipes and Web menu thumbnails in sync.
+- Route inbound passengers through one reachable detector before the fare gates when
+  detectors are installed. Include assigned passengers when balancing lanes, queue at
+  the approach, and follow the rotated opening through the centre of the arch.
+  Keep Web `sim/world/World.ts` and Unity `StationServiceRuntime.cs` in sync. Use the
+  Web `gates`, `validation`, and `model-detail` tests and Unity
+  `StationRoutePlannerTests` and `StationEquipmentParityTests` for regression checks.
+
 ### Performance Reference Workflow
 
 The `references/performance.md` family is the **single measured-state record**

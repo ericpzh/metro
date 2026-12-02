@@ -422,6 +422,12 @@ Rules **as shipped**:
   outcome rather than a measured chart.
 
 Zones still give the overlay and the room-purpose tint something to colour, and the fare
+* **Inbound screening.** A station with a 金属探测门 requires passengers arriving from
+  an entrance to pass through one detector before continuing to fare gates or other
+  destinations. Passengers choose a reachable lane using walking cost and the load
+  already assigned to that detector. Each lane queues arrivals and admits one person
+  at a time. The arch opens along its local Y axis, where passengers slow down and
+  walk through the centre.
 line remains the single most consequential decision in a station — it is just built with
 fences and gates, not painted into existence.
 
@@ -606,6 +612,7 @@ a CCTV camera or a tactile strip changes the look, not the flow.
 | 座椅 bench | 1–2 m | comfort | lets an agent wait out a headway; no seat count, and the trip sampler does not choose it as a stop yet |
 | 导向柱 guidepost | 1 × 1 | signage | exit-linked street prop |
 | 公交站 busstop | 4 or 8 m | street prop | outside decor |
+| 金属探测门 metal detector | 1 × 1 | one passenger in the arch | required once for inbound trips when installed |
 
 **Not in the build** (they remain design intent, not shipped modules): accessible/wheelchair
 gate, add-value machine, ticket-office service rate, info totem with an 8 m wayfinding bonus,

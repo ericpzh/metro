@@ -1453,7 +1453,8 @@ namespace Metro.App {
                 ShopKind = module.Type == "shop" ? cfg.Text("kind") : "",
                 GlassFloorStanding = module.Type == "glass" && StationFootprints.GlassStandsOnFloor(cfg),
             };
-            if ((fact.Type == "checkout" || fact.Type == "shelf" || fact.Type == "glass") &&
+            if ((fact.Type == "checkout" || fact.Type == "shelf" || fact.Type == "glass" ||
+                 fact.Type == "xray-scanner" || (fact.Type == "desk" && fact.Variant == "screening")) &&
                 StationFootprints.TryFootprint(module, out var footprint, out _)) {
                 fact.Width = footprint.Length;
             }
@@ -1968,7 +1969,7 @@ namespace Metro.App {
         static readonly HashSet<string> InertModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
             "urinal", "tactile", "floor-mark", "billboard", "glass", "calligraphy", "linemap",
             "sign", "tv", "monitor", "clock", "cctv", "light", "vent", "traffic-light", "rail-signal",
-            "guidepost", "busstop", "desk", "bin",
+            "guidepost", "busstop", "bin",
             "extinguisher", "sidewalk", "lawn", "tree",
         };
 
@@ -1996,6 +1997,7 @@ namespace Metro.App {
             if (string.Equals(module.Type, "hanger", StringComparison.Ordinal)) {
                 return string.Equals(module.Config.Text("mount"), "roof", StringComparison.Ordinal);
             }
+            if (module.Type == "desk") return module.Config.Text("variant") != "screening";
             return InertModuleTypes.Contains(module.Type ?? "");
         }
 

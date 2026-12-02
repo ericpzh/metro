@@ -1189,6 +1189,9 @@ export const messages = {
     "zh": "厕所隔间",
     "en": "Toilet cubicle"
   },
+  "desk_screening": { "zh": "安检长桌", "en": "Bag screening desk" },
+  "xray_scanner": { "zh": "X光安检机", "en": "X-ray baggage scanner" },
+  "metal_detector": { "zh": "金属探测门", "en": "Walk-through metal detector" },
   "urinal": {
     "zh": "小便池",
     "en": "Urinal"

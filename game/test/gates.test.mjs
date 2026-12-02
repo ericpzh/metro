@@ -7,6 +7,8 @@ import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { buildGraph } from '../src/sim/station.ts'
 import { gateAllows, nextGateIndex } from '../src/sim/gates.ts'
+import { isSimInertDecorModule } from '../src/sim/decorInert.ts'
+import { AgentState } from '../src/sim/types.ts'
 
 /** A 2 m corridor x=0..12, unpaid up to x=4 and paid from x=5, a gate at x=5
  *  and a line at the far end. */
@@ -37,6 +39,90 @@ function hasEdge(g, fromKey, toKey) {
   for (let e = g.adjStart[a]; e < g.adjStart[a + 1]; e++) if (g.adjTo[e] === b) return true
   return false
 }
+
+test('a metal detector permits two-way travel only along its opening and preserves the fare boundary', () => {
+  const z = -5
+  const cells = [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => ({ x, y, z, fill: 'solid', zone: 'unpaid' })))
+  const detector = { id: 'screening', type: 'metal-detector', x: 0, y: 0, z, rot: 0, cfg: {} }
+  const data = { name: 'Screening', seed: 1, cells, modules: [detector], lines: [] }
+  assert.equal(isSimInertDecorModule(detector), false)
+  for (let rot = 0; rot < 4; rot++) {
+    detector.rot = rot
+    const graph = buildGraph(data, true)
+    const centre = `0,0,${z}`
+    for (const { x, y } of cells.filter(cell => cell.x || cell.y)) {
+      const key = `${x},${y},${z}`
+      const throughOpening = rot % 2 ? y === 0 : x === 0
+      assert.equal(hasEdge(graph, key, centre), throughOpening)
+      assert.equal(hasEdge(graph, centre, key), throughOpening)
+    }
+  }
+  detector.rot = 0
+  cells.find(cell => cell.x === 0 && cell.y === 1).zone = 'paid'
+  assert.equal(hasEdge(buildGraph(data, true), `0,0,${z}`, `0,1,${z}`), false)
+  assert.equal(hasEdge(buildGraph(data, false), `0,0,${z}`, `0,1,${z}`), true)
+})
+
+test('a passenger slows for the detector, crosses its centre, and continues walking', () => {
+  const z = -5
+  const cells = [-1, 0, 1].map(y => ({ x: 0, y, z, fill: 'solid', zone: 'unpaid' }))
+  const modules = [{ id: 'screening', type: 'metal-detector', x: 0, y: 0, z, rot: 0, cfg: {} }]
+  const world = new World({ name: 'Screening', seed: 1, cells, modules, lines: [] }, 1)
+  const nodes = cells.map(({ x, y }) => world.graph.nodeIndex.get(`${x},${y},${z}`))
+  for (const path of [nodes, [...nodes].reverse()]) {
+    const direction = path[0] === nodes[0] ? 1 : -1
+    const passenger = world.pool.spawn({ origin: '', stops: [], dest: '' }, .5, .5 - direction, z + 1, 0)
+    passenger.speed = 1
+    passenger.state = AgentState.Walking
+    passenger.path = Int32Array.from(path)
+    passenger.pathIdx = 1
+    passenger.fromNode = path[0]
+    passenger.destNode = path[2]
+    passenger.legs = [{ kind: 'exit', node: path[2] }]
+    const positions = []
+    for (let frame = 0; frame < 4; frame++) {
+      world.stepWalk(passenger)
+      positions.push(passenger.y)
+      assert.equal(passenger.x, .5)
+    }
+    for (const [index, progress] of [.55, 1, 1.55, 2].entries()) {
+      assert.ok(Math.abs(positions[index] - (.5 - direction + direction * progress)) < 1e-6)
+    }
+  }
+})
+
+test('inbound passengers queue across two detectors and screen once before a fare gate', () => {
+  const z = -5, cells = [], modules = []
+  for (let x = 0; x < 5; x++) for (let y = 0; y < 8; y++) {
+    cells.push({ x, y, z, fill: 'solid', zone: y < 5 ? 'unpaid' : 'paid' })
+  }
+  for (const x of [0, 1, 3, 4]) modules.push({ id: 'fence-' + x, type: 'fence', x, y: 4, z, rot: 0, cfg: {} })
+  for (const x of [1, 3]) modules.push({ id: 'detector-' + x, type: 'metal-detector', x, y: 2, z, rot: 0, cfg: {} })
+  modules.push({ id: 'fare', type: 'gate', x: 2, y: 4, z, rot: 0, cfg: { dir: 'both' } })
+  modules.push({ id: 'inside', type: 'exit', x: 2, y: 7, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Inside' } })
+  const world = new World({ name: 'Screening', seed: 2, cells, modules, lines: [] }, 2, { zoneBarriers: true })
+  const incoming = Array.from({ length: 8 }, () => {
+    const a = world.pool.spawn({ origin: 'exit:street', stops: [], dest: 'exit:inside' }, 2.5, .5, z + 1, 0)
+    world.startLeg(a)
+    return a
+  })
+  const outbound = world.pool.spawn({ origin: 'train:line', stops: [], dest: 'exit:inside' }, 2.5, 6.5, z + 1, 0)
+  world.startLeg(outbound)
+  assert.equal(outbound.screening, undefined)
+  assert.equal(new Set(incoming.map(a => a.screening.node)).size, 2, 'already committed walkers count toward load')
+  let queued = false
+  for (let i = 0; i < 150; i++) {
+    world.tickOnce()
+    for (const a of incoming) {
+      if (a.screening?.phase === 'queue') queued = true
+      if (a.y >= 4) assert.equal(a.screened, true, 'screening precedes arrival at the fare gate')
+      if (a.screened) assert.equal(a.screening, undefined, 'the first crossing ends the screening leg')
+    }
+  }
+  assert.equal(queued, true)
+  assert.ok(incoming.every(a => a.screened && a.dead))
+  assert.equal(world.metrics.stuck, 0)
+})
 
 /**
  * This suite is about the fare line, so it runs the fixture with §4.5's barrier

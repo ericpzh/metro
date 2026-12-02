@@ -28,7 +28,6 @@ import { counterSpec, counterCells } from './counters.ts'
 import { shelfSpec, shelfCells } from './shelves.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
-import { DESK_HEIGHT } from './constants.ts'
 import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports } from './hangers.ts'
 import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.ts'
 import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
@@ -81,13 +80,12 @@ const PANEL_DEPTH = 0.25
 const FRAME_PAD = 0.14
 
 /** How tall a body of each flat module stands above its cell top, metres. */
-const FLAT_HEIGHT: Record<'gate' | 'fence' | 'tvm' | 'vending' | 'bench' | 'desk' | 'cubicle' | 'sink' | 'bin' | 'clock' | 'cctv' | 'tv' | 'sign' | 'retail' | 'shop' | 'booth' | 'platform-edge' | 'track', number> = {
+const FLAT_HEIGHT: Record<'gate' | 'fence' | 'tvm' | 'vending' | 'bench' | 'cubicle' | 'sink' | 'bin' | 'clock' | 'cctv' | 'tv' | 'sign' | 'retail' | 'shop' | 'booth' | 'platform-edge' | 'track', number> = {
   gate: 1.3,
   fence: 1.0,
   tvm: 1.9,
   vending: 1.9,
   bench: 1.0,
-  desk: DESK_HEIGHT,
   cubicle: 1.8,
   sink: 0.9,
   bin: 0.95,
@@ -378,7 +376,6 @@ function flatEnvelope(m: Module): ModuleBox | null {
     case 'gate':
     case 'tvm':
     case 'vending':
-    case 'desk':
     case 'cubicle':
     case 'sink':
     case 'bin':
@@ -394,6 +391,9 @@ function flatEnvelope(m: Module): ModuleBox | null {
     case 'court':
     case 'ac-unit':
     case 'electrical-cabinet':
+    case 'desk':
+    case 'xray-scanner':
+    case 'metal-detector':
     case 'tactile':
       return cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + floorDecorSpec(m).h)
     case 'floor-mark':
@@ -734,6 +734,9 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
     case 'court':
     case 'ac-unit':
     case 'electrical-cabinet':
+    case 'desk':
+    case 'xray-scanner':
+    case 'metal-detector':
     case 'tactile':
     case 'floor-mark':
       return floorDecorCells(m)
@@ -804,6 +807,8 @@ function baseCells(m: Module): Array<[number, number]> {
     case 'monitor':
     case 'busstop':
     case 'shelf':
+    case 'desk':
+    case 'xray-scanner':
     case 'checkout':
     case 'bench':
     case 'extinguisher':
@@ -2147,7 +2152,8 @@ function isFurnitureRoomPair(a: Module, b: Module): boolean {
     m.type === 'sink' ||
     m.type === 'bench' ||
     m.type === 'bin' ||
-    m.type === 'extinguisher' || m.type === 'ac-unit' || m.type === 'electrical-cabinet' || isFloorSticker(m)
+    m.type === 'extinguisher' || m.type === 'ac-unit' || m.type === 'electrical-cabinet' ||
+    m.type === 'xray-scanner' || m.type === 'metal-detector' || isFloorSticker(m)
   const isRoom = (m: Module): boolean => m.type === 'shop' || m.type === 'booth' || m.type === 'retail'
   return (isFurniture(a) && isRoom(b)) || (isRoom(a) && isFurniture(b))
 }
@@ -2274,7 +2280,7 @@ const MOVABLE_TYPES: ReadonlySet<string> = new Set([
   'tree',
   'monitor', 'traffic-light', 'rail-signal',
   'hanger',
-  'court', 'ac-unit', 'electrical-cabinet', 'tactile', 'floor-mark',
+  'court', 'ac-unit', 'electrical-cabinet', 'xray-scanner', 'metal-detector', 'tactile', 'floor-mark',
   'gate',
   'psd-end',
   'fence',
@@ -2521,7 +2527,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate).length > 0 ? 'occupied' : ''
   }
-  if (candidate.type === 'traffic-light' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'ac-unit' || candidate.type === 'electrical-cabinet' || isFloorSticker(candidate)) {
+  if (candidate.type === 'traffic-light' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'ac-unit' || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
     const box = moduleEnvelope(candidate, modules)!
     if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
   }
@@ -2668,6 +2674,7 @@ export function moduleTypeLabel(m: Module): string {
     return msg('store')
   }
   if (m.type === 'booth' && (m.cfg as { kind?: string } | undefined)?.kind === 'info') return msg('information_desk')
+  if (m.type === 'desk' && m.cfg.variant === 'screening') return msg('desk_screening')
   if (m.type === 'cctv') {
     if (m.cfg.variant === 'post') return msg('post_camera')
     const variant = (m.cfg as { variant?: string } | undefined)?.variant
@@ -2692,6 +2699,8 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   bench: msg('bench'),
   shelf: msg('shelf'),
   desk: msg('desk'),
+  'xray-scanner': msg('xray_scanner'),
+  'metal-detector': msg('metal_detector'),
   checkout: msg('checkout'),
   cubicle: msg('toilet_cubicle'),
   sink: msg('sink'),

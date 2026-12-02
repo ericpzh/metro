@@ -3568,7 +3568,6 @@ namespace Metro.App {
                 case "guidepost":
                 case "tvm":
                 case "vending":
-                case "desk":
                 case "urinal":
                 case "sink":
                 case "bin":
@@ -3587,7 +3586,10 @@ namespace Metro.App {
                 case "lift":
                 case "ac-unit":
                 case "electrical-cabinet":
+                case "xray-scanner":
+                case "metal-detector":
                     return module.Type;
+                case "desk": return module.Config.Text("variant") == "screening" ? "desk-screening" : "desk";
                 default:
                     return "";
             }

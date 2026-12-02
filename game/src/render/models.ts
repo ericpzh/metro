@@ -21,6 +21,7 @@ import { VendingModel } from './models/pieces/VendingModel.ts'
 import { BenchModel } from './models/pieces/BenchModel.ts'
 import { ShelfModel } from './models/pieces/ShelfModel.ts'
 import { DeskModel } from './models/pieces/DeskModel.ts'
+import { MetalDetectorModel, XrayScannerModel } from './models/pieces/SecurityScreeningModel.ts'
 import { CheckoutModel } from './models/pieces/CheckoutModel.ts'
 import { CubicleModel } from './models/pieces/CubicleModel.ts'
 import { UrinalModel } from './models/pieces/UrinalModel.ts'
@@ -78,6 +79,7 @@ const primitiveDetailTypes = new Set<Module['type']>([
   'bench', 'psd-end', 'tv', 'traffic-light', 'sign', 'tactile', 'guidepost',
   'glass', 'road', 'billboard', 'linemap', 'hanger',
   'stair', 'escalator', 'walkway', 'lift', 'exit', 'desk', 'checkout', 'vending', 'gate', 'extinguisher',
+  'xray-scanner', 'metal-detector',
 ])
 
 function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null {
@@ -104,6 +106,10 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
       return new ShelfModel(ctx).build(mod)
     case 'desk':
       return new DeskModel(ctx).build(mod)
+    case 'xray-scanner':
+      return new XrayScannerModel(ctx).build(mod)
+    case 'metal-detector':
+      return new MetalDetectorModel(ctx).build(mod)
     case 'checkout':
       return new CheckoutModel(ctx).build(mod)
     case 'cubicle':

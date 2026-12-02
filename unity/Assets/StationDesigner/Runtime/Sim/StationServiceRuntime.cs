@@ -65,6 +65,17 @@ namespace Metro.Sim {
             public double Cost;
         }
 
+        sealed class ScreeningLane {
+            public readonly HashSet<int> Committed = new HashSet<int>();
+            public readonly List<int> Queue = new List<int>();
+            public int Crossing;
+        }
+
+        readonly Dictionary<int, ScreeningLane> screeningLanes = new Dictionary<int, ScreeningLane>();
+        bool screeningRequired;
+        readonly Dictionary<(int From, bool StepFree, bool Luggage, string Line, string Exit),
+            List<(int Node, int Entry, int Exit, ServiceRoute Route)>> screeningRoutes = new();
+
         sealed class Passenger {
             public int Id;
             public double X, Y, Z, Heading;
@@ -93,6 +104,10 @@ namespace Metro.Sim {
             public int ReservedGateDir;
             public double GatePatienceAt;
             public bool Boards;
+            public bool RequiresScreening;
+            public bool Screened;
+            public ScreeningLane Screening;
+            public int ScreeningNode, ScreeningEntry, ScreeningExit;
             public double RideT, RideTotal, RideColumn;
             public StationRidePath RidePath;
             public bool RideReverse;
@@ -1303,6 +1318,9 @@ namespace Metro.Sim {
         void InstallFacts(StagedServiceFacts staged) {
             document = staged?.Document ?? new StationSessionDocument();
             graph = staged?.Graph;
+            screeningRequired = document.Modules.Exists(module => module.Type == "metal-detector");
+            screeningLanes.Clear();
+            screeningRoutes.Clear();
             planner = staged?.Planner;
             nearbyCrowd.Clear();
             if (planner != null) {
@@ -1668,7 +1686,7 @@ namespace Metro.Sim {
             Dictionary<string, DoorFact> newDoorsById,
             Dictionary<(WalkEdgeKind Kind, int Node, int ExitNode), RideFact> newRidesByKey,
             HashSet<string> intactLifts) {
-            if (graph == null || planner == null) return false;
+            if (graph == null || planner == null || p.Screening != null) return false;
             int oldLimit = Math.Min(delta.OldNodeCount, delta.OldToNewNode.Length);
             int touchedLimit = Math.Min(delta.OldNodeCount, delta.OldNodeTouched.Length);
             int MapOld(int oldN) =>
@@ -1999,6 +2017,7 @@ namespace Metro.Sim {
         }
 
         void ReplanSinglePassenger(Passenger passenger, bool checkRoads) {
+            passenger.Screening = null;
             Phase prevPhase = passenger.Phase;
             string prevServerId = passenger.ServerId ?? "";
             int prevGateServer = passenger.GateServer;
@@ -2091,6 +2110,16 @@ namespace Metro.Sim {
                 return;
             }
 
+            if (passenger.RequiresScreening && screeningRequired) {
+                passenger.DestExit = ResolveExitNode(passenger.DestExitId);
+                StartScreening(passenger, fromNode);
+                return;
+            }
+            if (passenger.Screened && graph.ScreeningNodes.Count > 0) {
+                passenger.DestExit = ResolveExitNode(passenger.DestExitId);
+                StartCurrentLeg(passenger, fromNode, allowSkipOnly: false);
+                return;
+            }
             if (passenger.OnStopLeg) {
                 if (StartCurrentLeg(passenger, fromNode, allowSkipOnly: true)) return;
             }
@@ -2662,7 +2691,7 @@ namespace Metro.Sim {
             }
             var segments = passenger.Route.Segments;
             int legacyGoal = segments[segments.Length - 1][^1];
-            var route = PlanRoute(from, legacyGoal, passenger.Needs);
+            var route = PlanRoute(from, legacyGoal, passenger.Needs, screened: passenger.Screened);
             if (route == null) return true;
             SetWalkingRoute(passenger, route);
             ReserveGate(passenger);
@@ -2720,7 +2749,7 @@ namespace Metro.Sim {
             var segments = passenger.Route.Segments;
             int goal = segments[segments.Length - 1][^1];
             if (from == goal) return false;
-            var route = PlanRoute(from, goal, passenger.Needs);
+            var route = PlanRoute(from, goal, passenger.Needs, screened: passenger.Screened);
             if (route == null || FirstQueueServer(route.Segments[0]) == gate.Server) return false;
 
             gate.Queue.Remove(passenger.Id);
@@ -2837,6 +2866,13 @@ namespace Metro.Sim {
             };
             passenger.Id = ++nextPassengerId;
             ApplyWalkingIdentity(passenger);
+            if (screeningRequired) {
+                passenger.RequiresScreening = true;
+                passengers.Add(passenger);
+                Spawned++;
+                StartScreening(passenger, entrance);
+                return;
+            }
             if (passenger.OnStopLeg) {
                 passengers.Add(passenger);
                 Spawned++;
@@ -2987,9 +3023,12 @@ namespace Metro.Sim {
             planner?.ResetMetrics();
         }
 
-        ServiceRoute PlanRoute(int from, int to, StationRouteNeeds needs, int avoidServer = -1, bool allowReusableCache = false) {
+        ServiceRoute PlanRoute(int from, int to, StationRouteNeeds needs, int avoidServer = -1,
+            bool allowReusableCache = false, bool screened = false) {
             if (planner == null) return null;
             RouteCalls++;
+            if (screened && graph.ScreeningNodes.Count > 0)
+                return ComputeRoute(from, to, needs, avoidServer, ScreeningExitAllowed);
             if (avoidServer >= 0) {
                 RouteAvoidCalls++;
                 return ComputeRoute(from, to, needs, avoidServer);
@@ -3036,8 +3075,8 @@ namespace Metro.Sim {
             return computed;
         }
 
-        ServiceRoute ComputeRoute(int from, int to, StationRouteNeeds needs, int avoidServer) {
-            var path = planner.Astar(from, to, needs, avoidServer: avoidServer, useLifts: true);
+        ServiceRoute ComputeRoute(int from, int to, StationRouteNeeds needs, int avoidServer, Func<int, bool> canEnter = null) {
+            var path = planner.Astar(from, to, needs, avoidServer: avoidServer, useLifts: true, canEnter: canEnter);
             if (path == null) return null;
             double cost = planner.LastSearchCost(to);
             List<int[]> segments = null;
@@ -3065,7 +3104,7 @@ namespace Metro.Sim {
         /// (queued + approaching <c>doorLoads</c>), falling back to the next-best when a
         /// doorway cannot be reached.
         /// </summary>
-        ServiceRoute PlanDoorRoute(int from, string lineId, StationRouteNeeds needs, out DoorFact chosenDoor) {
+        ServiceRoute PlanDoorRoute(int from, string lineId, StationRouteNeeds needs, out DoorFact chosenDoor, bool screened = false) {
             chosenDoor = null;
             if (planner == null) return null;
             var candidates = new List<DoorFact>();
@@ -3090,7 +3129,7 @@ namespace Metro.Sim {
             HashSet<string> triedPlatforms = null;
             for (int i = 0; i < candidates.Count && tried < 4; i++, tried++) {
                 if (doors.Count == 0) break;
-                var route = PlanRoute(from, candidates[i].Node, needs, allowReusableCache: true);
+                var route = PlanRoute(from, candidates[i].Node, needs, allowReusableCache: true, screened: screened);
                 if (route != null) { chosenDoor = candidates[i]; return route; }
                 triedPlatforms ??= new HashSet<string>(StringComparer.Ordinal);
                 triedPlatforms.Add(candidates[i].PlatformId ?? "");
@@ -3099,7 +3138,7 @@ namespace Metro.Sim {
                 for (int i = tried; i < candidates.Count; i++) {
                     string pid = candidates[i].PlatformId ?? "";
                     if (!triedPlatforms.Add(pid)) continue;
-                    var route = PlanRoute(from, candidates[i].Node, needs, allowReusableCache: true);
+                    var route = PlanRoute(from, candidates[i].Node, needs, allowReusableCache: true, screened: screened);
                     if (route != null) { chosenDoor = candidates[i]; return route; }
                 }
             }
@@ -3112,6 +3151,109 @@ namespace Metro.Sim {
             passenger.AwaitingRoute = false;
             passenger.Segment = 0;
             BeginSegment(passenger);
+        }
+
+        bool ScreeningApproachAllowed(int node) =>
+            !graph.ScreeningNodes.Contains(node) && !gateByNode.ContainsKey(node);
+
+        bool ScreeningExitAllowed(int node) => !graph.ScreeningNodes.Contains(node);
+
+        void StartScreening(Passenger passenger, int from) {
+            var key = (from, passenger.Needs.StepFree, passenger.Needs.Luggage, passenger.TargetLineId, passenger.DestExitId);
+            if (!screeningRoutes.TryGetValue(key, out var choices)) {
+                choices = new List<(int Node, int Entry, int Exit, ServiceRoute Route)>();
+                var goals = new List<int>();
+                if (passenger.Boards) {
+                    foreach (var door in doors)
+                        if (door.LineId == passenger.TargetLineId) goals.Add(door.Node);
+                }
+                if (goals.Count == 0) {
+                    if (passenger.DestExit >= 0) goals.Add(passenger.DestExit);
+                    else foreach (var exit in exits) goals.Add(exit.Node);
+                }
+                foreach (int node in graph.ScreeningNodes) {
+                    foreach (int exit in graph.AdjTo[node]) {
+                        if (graph.NodeZ[exit] != graph.NodeZ[node] || !ScreeningExitAllowed(exit)) continue;
+                        int x = (int)Math.Floor(2 * graph.NodeX[node] - graph.NodeX[exit]);
+                        int y = (int)Math.Floor(2 * graph.NodeY[node] - graph.NodeY[exit]);
+                        int z = (int)graph.NodeZ[node] - 1;
+                        if (!graph.TryNode(x, y, z, out int entry) || !ScreeningApproachAllowed(entry) ||
+                            Array.IndexOf(graph.AdjTo[entry], node) < 0) continue;
+                        var route = ComputeRoute(from, entry, passenger.Needs, -1, ScreeningApproachAllowed);
+                        if (route != null && (goals.Count == 0 || goals.Exists(goal =>
+                            planner.Astar(exit, goal, passenger.Needs, useLifts: true, canEnter: ScreeningExitAllowed) != null)))
+                            choices.Add((node, entry, exit, route));
+                    }
+                }
+                if (screeningRoutes.Count >= 128) screeningRoutes.Clear();
+                screeningRoutes[key] = choices;
+            }
+            (int Node, int Entry, int Exit, ServiceRoute Route) best = default;
+            double bestCost = double.PositiveInfinity;
+            foreach (var choice in choices) {
+                int load = screeningLanes.TryGetValue(choice.Node, out var existing) ? existing.Committed.Count : 0;
+                double cost = choice.Route.Cost + load * 4;
+                if (cost < bestCost) { best = choice; bestCost = cost; }
+            }
+            if (best.Route == null) { Stuck++; Kill(passenger); return; }
+            if (!screeningLanes.TryGetValue(best.Node, out var lane))
+                screeningLanes[best.Node] = lane = new ScreeningLane();
+            lane.Committed.Add(passenger.Id);
+            passenger.Screening = lane;
+            passenger.ScreeningNode = best.Node;
+            passenger.ScreeningEntry = best.Entry;
+            passenger.ScreeningExit = best.Exit;
+            passenger.Walker = null;
+            BeginRoute(passenger, best.Route);
+            if (passenger.Phase == Phase.Walking) passenger.AlignRouteStart = true;
+        }
+
+        void EndScreeningSegment(Passenger passenger) {
+            var lane = passenger.Screening;
+            if (lane.Crossing != passenger.Id) {
+                lane.Queue.Add(passenger.Id);
+                passenger.Phase = Phase.Queuing;
+                passenger.Activity = StationPassengerActivity.Queue;
+                passenger.WalkWeight = 0;
+                return;
+            }
+            FinishScreening(passenger, passenger.ScreeningExit);
+        }
+
+        void FinishScreening(Passenger passenger, int node) {
+            ReleaseScreening(passenger);
+            passenger.RequiresScreening = false;
+            passenger.Screened = true;
+            StartCurrentLeg(passenger, node, allowSkipOnly: false);
+        }
+
+        void ReleaseScreening(Passenger passenger) {
+            var lane = passenger.Screening;
+            if (lane == null) return;
+            if (lane.Crossing == passenger.Id) lane.Crossing = 0;
+            lane.Committed.Remove(passenger.Id);
+            lane.Queue.Remove(passenger.Id);
+            passenger.Screening = null;
+        }
+
+        void StepScreeningQueue(Passenger passenger) {
+            var lane = passenger.Screening;
+            int entry = passenger.ScreeningEntry, node = passenger.ScreeningNode, exit = passenger.ScreeningExit;
+            int rank = lane.Queue.IndexOf(passenger.Id);
+            if (rank == 0 && lane.Crossing == 0) {
+                lane.Queue.RemoveAt(0);
+                lane.Crossing = passenger.Id;
+                BeginRoute(passenger, new ServiceRoute { Segments = new[] { new[] { entry, node, exit } } });
+                passenger.AlignRouteStart = true;
+                return;
+            }
+            double distance = Math.Max(0, rank) * .65;
+            double tx = graph.NodeX[entry] + (graph.NodeX[entry] - graph.NodeX[node]) * distance;
+            double ty = graph.NodeY[entry] + (graph.NodeY[entry] - graph.NodeY[node]) * distance;
+            if (ClearWalkSegment(passenger.X, passenger.Y, tx, ty, passenger.Z)) {
+                double timeLeft = Dt;
+                WalkTowardPoint(passenger, tx, ty, passenger.Speed, ref timeLeft);
+            }
         }
 
         void BeginSegment(Passenger passenger) {
@@ -3133,6 +3275,10 @@ namespace Metro.Sim {
 
         void EndSegment(Passenger passenger) {
             ReleaseGateReservation(passenger);
+            if (passenger.Screening != null && passenger.Segment + 1 == passenger.Route?.Segments.Length) {
+                EndScreeningSegment(passenger);
+                return;
+            }
             if (passenger.Walker != null && UseSparse) {
                 var w = passenger.Walker;
                 if (!string.IsNullOrEmpty(w.PendingLiftId)) {
@@ -3556,7 +3702,10 @@ namespace Metro.Sim {
                 if (passenger.Phase != Phase.Riding) passenger.RidePath = null;
                 switch (passenger.Phase) {
                     case Phase.Walking: StepWalk(passenger); break;
-                    case Phase.Queuing: StepQueue(passenger); break;
+                    case Phase.Queuing:
+                        if (passenger.Screening != null) StepScreeningQueue(passenger);
+                        else StepQueue(passenger);
+                        break;
                     case Phase.Riding: StepRide(passenger); break;
                     case Phase.LiftQueuing: StepQueue(passenger); break;
                     case Phase.LiftRiding: StepLiftRide(passenger); break;
@@ -3578,7 +3727,7 @@ namespace Metro.Sim {
             int guard = 0;
             while (guard++ < 64 && timeLeft > 1e-9) {
                 if (passenger.Path.Length == 0) { EndSegment(passenger); return; }
-                if (ChooseApproachingGate(passenger)) return;
+                if (passenger.Screening == null && ChooseApproachingGate(passenger)) return;
                 if (passenger.AlignRouteStart) {
                     int start = passenger.Path[0];
                     if (!WalkToward(passenger, start, start, start, ref timeLeft, out bool atStart) || !atStart) return;
@@ -3602,18 +3751,23 @@ namespace Metro.Sim {
                     return;
                 }
                 int from = passenger.Path[passenger.PathIndex];
-                if (passenger.Walker == null && checkCrowd && Math.Abs(passenger.X - graph.NodeX[from]) + Math.Abs(passenger.Y - graph.NodeY[from]) < .05) {
+                if (passenger.Screening == null && !passenger.Screened && passenger.Walker == null && checkCrowd &&
+                    Math.Abs(passenger.X - graph.NodeX[from]) + Math.Abs(passenger.Y - graph.NodeY[from]) < .05) {
                     checkCrowd = false;
                     SpreadWalkingRoute(passenger, from);
                 }
                 int to = passenger.Path[passenger.PathIndex + 1];
-                if (gateByNode.TryGetValue(to, out GateFact gate) && gate.Server != passenger.GateServer) {
+                if (passenger.Screening?.Crossing == passenger.Id && gateByNode.ContainsKey(to)) {
+                    FinishScreening(passenger, from);
+                    return;
+                }
+                if (passenger.Screening == null && gateByNode.TryGetValue(to, out GateFact gate) && gate.Server != passenger.GateServer) {
                     JoinGate(passenger, gate, from);
                     return;
                 }
                 int server = EdgeServer(from, to, out WalkEdgeKind kind);
                 if (server >= 0 && kind != WalkEdgeKind.Walk && rideByServer.TryGetValue(server, out RideFact ride)) {
-                    if (ride.Queue.Count >= 3 && TryAvoidQueue(passenger, from, ride.Server)) continue;
+                    if (passenger.Screening == null && ride.Queue.Count >= 3 && TryAvoidQueue(passenger, from, ride.Server)) continue;
                     JoinRide(passenger, ride);
                     return;
                 }
@@ -3654,7 +3808,7 @@ namespace Metro.Sim {
             int goal = segments[segments.Length - 1][^1];
             if (from == goal) return false;
             queueReplans++;
-            var alternative = PlanRoute(from, goal, passenger.Needs, avoidServer: server);
+            var alternative = PlanRoute(from, goal, passenger.Needs, avoidServer: server, screened: passenger.Screened);
             if (alternative == null || alternative.Cost + 2 >= RemainingRouteCost(passenger)) return false;
             SetWalkingRoute(passenger, alternative);
             passenger.AlignRouteStart = false;
@@ -3703,7 +3857,7 @@ namespace Metro.Sim {
                 ? (graph.NodeSpeed[fromNode] + graph.NodeSpeed[toNode]) * 0.5
                 : 1.0;
             if (floorSpeed <= 0) floorSpeed = 1;
-            double speed = passenger.Speed * floorSpeed;
+            double speed = passenger.Speed * floorSpeed * graph.ScreeningWalkFactor(fromNode, toNode);
             double budget = speed * timeLeft;
             if (dist <= budget || dist < 0.02) {
                 if (dist > 0) {
@@ -5034,6 +5188,7 @@ namespace Metro.Sim {
         }
 
         void Kill(Passenger passenger) {
+            ReleaseScreening(passenger);
             ReleaseGateReservation(passenger);
             ReleaseDoorCommitment(passenger);
             passenger.PlatformWaitNode = -1;
@@ -5782,7 +5937,8 @@ namespace Metro.Sim {
         /// tasked with visiting <paramref name="stopIds"/> in order before leaving via <paramref name="destExitId"/>
         /// (or boarding <paramref name="targetLineId"/> when non-empty).
         /// </summary>
-        public int SeedStopVisitor(string[] stopIds, string destExitId, double x, double y, double z, string targetLineId = "") {
+        public int SeedStopVisitor(string[] stopIds, string destExitId, double x, double y, double z,
+            string targetLineId = "", bool enteringStation = false) {
             if (graph == null || planner == null || passengers.Count >= options.MaxPassengers) return -1;
             int startNode = NearestNode(graph, x, y, z);
             if (startNode < 0) return -1;
@@ -5803,7 +5959,10 @@ namespace Metro.Sim {
             ApplyWalkingIdentity(passenger);
             passengers.Add(passenger);
             Spawned++;
-            StartCurrentLeg(passenger, startNode, allowSkipOnly: false);
+            if (enteringStation && screeningRequired) {
+                passenger.RequiresScreening = true;
+                StartScreening(passenger, startNode);
+            } else StartCurrentLeg(passenger, startNode, allowSkipOnly: false);
             Invalidate();
             return passenger.Id;
         }
@@ -5901,6 +6060,7 @@ namespace Metro.Sim {
                 if (!allowSkipOnly) { Stuck++; Kill(passenger); }
                 return false;
             }
+            bool useSparse = UseSparse && (!passenger.Screened || graph.ScreeningNodes.Count == 0);
             while (passenger.OnStopLeg) {
                 string stopId = passenger.CurrentStopId;
                 if (string.IsNullOrEmpty(stopId) || !stopById.TryGetValue(stopId, out var stop) ||
@@ -5912,7 +6072,7 @@ namespace Metro.Sim {
                     EnterStop(passenger, stop);
                     return true;
                 }
-                if (UseSparse) {
+                if (useSparse) {
                     if (!sparseRouter.Topology.CanReach(fromNode, stop.Node, passenger.Needs.StepFree)) {
                         passenger.PendingStopIndex++;
                         continue;
@@ -5924,7 +6084,7 @@ namespace Metro.Sim {
                     passenger.PendingStopIndex++;
                     continue;
                 }
-                var stopRoute = PlanRoute(fromNode, stop.Node, passenger.Needs, allowReusableCache: true);
+                var stopRoute = PlanRoute(fromNode, stop.Node, passenger.Needs, allowReusableCache: true, screened: passenger.Screened);
                 if (stopRoute == null) {
                     passenger.PendingStopIndex++;
                     continue;
@@ -5937,14 +6097,14 @@ namespace Metro.Sim {
             // Final leg: board target line or leave via destination exit.
             if (passenger.Boards) {
                 if (HasDoorsForLine(passenger.TargetLineId)) {
-                    if (UseSparse) {
+                    if (useSparse) {
                         var cands = RankDoorCandidates(fromNode, passenger.TargetLineId, passenger.Needs.StepFree, out var candIds);
                         if (cands.Length > 0) {
                             StartSparseLeg(passenger, fromNode, cands[0], cands, candIds);
                             return true;
                         }
                     } else {
-                        var doorRoute = PlanDoorRoute(fromNode, passenger.TargetLineId, passenger.Needs, out var chosenDoor);
+                        var doorRoute = PlanDoorRoute(fromNode, passenger.TargetLineId, passenger.Needs, out var chosenDoor, screened: passenger.Screened);
                         if (doorRoute != null) {
                             if (chosenDoor != null) CommitDoor(passenger, chosenDoor.Id);
                             BeginRoute(passenger, doorRoute);
@@ -5965,11 +6125,11 @@ namespace Metro.Sim {
             passenger.DestExit = exitNode;
             if (exitNode < 0) { Stuck++; Kill(passenger); return false; }
             if (fromNode == exitNode) { Exited++; Kill(passenger); return true; }
-            if (UseSparse) {
+            if (useSparse) {
                 StartSparseLeg(passenger, fromNode, exitNode);
                 return true;
             }
-            var exitRoute = PlanRoute(fromNode, exitNode, passenger.Needs, allowReusableCache: true);
+            var exitRoute = PlanRoute(fromNode, exitNode, passenger.Needs, allowReusableCache: true, screened: passenger.Screened);
             if (exitRoute == null) { Stuck++; Kill(passenger); return false; }
             BeginRoute(passenger, exitRoute);
             return true;

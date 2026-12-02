@@ -103,6 +103,9 @@ namespace Metro.Sim {
         internal int[][] AdjServerRaw;
         public readonly List<StationServerFact> Servers = new List<StationServerFact>();
         public readonly Dictionary<int, int> ServerForNode = new Dictionary<int, int>();
+        internal readonly HashSet<int> ScreeningNodes = new HashSet<int>();
+        internal double ScreeningWalkFactor(int from, int to) =>
+            ScreeningNodes.Contains(from) || ScreeningNodes.Contains(to) ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
         public readonly List<StationPlatformFact> Platforms = new List<StationPlatformFact>();
         public readonly List<StationExitFact> Exits = new List<StationExitFact>();
         public readonly List<StationActivityStopFact> Stops = new List<StationActivityStopFact>();
@@ -250,6 +253,7 @@ namespace Metro.Sim {
     public static class StationWalkGraphBuilder {
         // Mirrors game/src/sim/constants.ts.
         public const double WalkSpeed = 1.34;
+        internal const double ScreeningWalkFactor = 0.55;
         public const double EscalatorSpeed = 0.5;
         public const double StairSpeed = 1.0;
         public const double WalkwaySpeed = WalkSpeed + 0.5;
@@ -320,6 +324,10 @@ namespace Metro.Sim {
         internal static bool CrossesFareLine(int fromZone, int toZone) =>
             CrossingDir(fromZone, toZone) != 0;
 
+        // The arch opens along its local Y axis. The two entrances share the same rule.
+        internal static bool AlongDetectorAxis(int rotation, int dx, int dy) =>
+            (rotation & 1) == 0 ? dx == 0 : dy == 0;
+
         public static StationWalkGraphWorkspace BuildWorkspace(StationSessionDocument document, StationWalkGraphOptions options = null) =>
             StationWalkGraphWorkspace.Build(document, options);
 
@@ -357,7 +365,7 @@ namespace Metro.Sim {
             foreach (var cell in cells) if (cell.Solid) solid.Add(StationWalkGraph.CellKeyHalf(cell.X, cell.Y, cell.Z2));
 
             // ---- exclusions: a whole cell that is not walkable even though it is solid.
-            var gateLanes = new Dictionary<string, (int Rotation, int Mode)>(StringComparer.Ordinal);
+            var passageLanes = new Dictionary<string, (int Rotation, int? FareMode)>(StringComparer.Ordinal);
             var fixtureAccess = new Dictionary<string, string>(StringComparer.Ordinal);
             var fixturePairs = new List<(int X, int Y, int Z, int FrontX, int FrontY, int FrontZ)>(4);
             var gateWallCells = new HashSet<string>(StringComparer.Ordinal);
@@ -368,8 +376,11 @@ namespace Metro.Sim {
                 string key = StationWalkGraph.CellKey(module.X, module.Y, module.Z);
                 switch (module.Type) {
                     case "gate":
-                        if (module.GateHasLane) gateLanes[key] = (module.Rot, module.GateDir);
+                        if (module.GateHasLane) passageLanes[key] = (module.Rot, module.GateDir);
                         else gateWallCells.Add(key);
+                        break;
+                    case "metal-detector":
+                        passageLanes[key] = (module.Rot, null);
                         break;
                     case "fence":
                     case "psd-end":
@@ -381,7 +392,9 @@ namespace Metro.Sim {
                         break;
                     case "checkout":
                     case "shelf":
-                        ShopFixtureBlockedCells(module, (x, y, z) =>
+                    case "xray-scanner":
+                    case "desk" when module.Variant == "screening":
+                        FixtureRunBlockedCells(module, (x, y, z) =>
                             fenceCells.Add(StationWalkGraph.CellKey(x, y, z)));
                         break;
                     case "road":
@@ -472,6 +485,8 @@ namespace Metro.Sim {
                     liftCells.Contains(key)) continue;
                 int id = keys.Count;
                 graph.NodeIndex[key] = id;
+                if (passageLanes.TryGetValue(key, out var lane) && !lane.FareMode.HasValue)
+                    graph.ScreeningNodes.Add(id);
                 keys.Add(key);
                 xs.Add(cell.X + 0.5);
                 ys.Add(cell.Y + 0.5);
@@ -538,16 +553,19 @@ namespace Metro.Sim {
                     if (!graph.NodeIndex.TryGetValue(thereKey, out int j)) continue;
                     if ((fixtureAccess.TryGetValue(hereKey, out var hereFront) && !string.Equals(hereFront, thereKey, StringComparison.Ordinal)) ||
                         (fixtureAccess.TryGetValue(thereKey, out var thereFront) && !string.Equals(thereFront, hereKey, StringComparison.Ordinal))) continue;
-                    bool fromGate = gateLanes.TryGetValue(hereKey, out var fromLane);
-                    bool toGate = gateLanes.TryGetValue(thereKey, out var toLane);
-                    if (!GateStepAllowed(fromGate, fromLane.Mode, toGate, toLane.Mode,
+                    passageLanes.TryGetValue(hereKey, out var fromLane);
+                    passageLanes.TryGetValue(thereKey, out var toLane);
+                    if ((graph.ScreeningNodes.Contains(i) && !AlongDetectorAxis(fromLane.Rotation, step.dx, step.dy)) ||
+                        (graph.ScreeningNodes.Contains(j) && !AlongDetectorAxis(toLane.Rotation, step.dx, step.dy))) continue;
+                    if (!GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
+                            toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
                             graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) continue;
                     if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                     if (CrossesRampWall(rampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                     if (blockedLandingSeams != null &&
                         blockedLandingSeams.Contains((pkHere, StationWalkGraphWorkspace.Pack3Half(nx, ny, z2)))) continue;
                     double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
-                    edges.Add(i, j, 1.0 / (WalkSpeed * speed), WalkEdgeKind.Walk, -1);
+                    edges.Add(i, j, 1.0 / (WalkSpeed * speed * graph.ScreeningWalkFactor(i, j)), WalkEdgeKind.Walk, -1);
                     cardinalWalk.Add((long)i * graph.NodeCount + j);
                 }
             }
@@ -559,7 +577,7 @@ namespace Metro.Sim {
                 int z2 = (int)Math.Floor((graph.NodeZ[i] - 1.0) * 2.0 + 0.5);
                 double z = z2 * 0.5;
                 string hereKey = StationWalkGraph.CellKeyHalf(x, y, z2);
-                if (gateLanes.ContainsKey(hereKey) || fixtureAccess.ContainsKey(hereKey)) continue;
+                if (passageLanes.ContainsKey(hereKey) || fixtureAccess.ContainsKey(hereKey)) continue;
                 foreach (var step in Diagonal) {
                     int nx = x + step.dx, ny = y + step.dy;
                     string thereKey = StationWalkGraph.CellKeyHalf(nx, ny, z2);
@@ -568,7 +586,7 @@ namespace Metro.Sim {
                     if (!graph.NodeIndex.TryGetValue(thereKey, out int j)) continue;
                     if (!graph.NodeIndex.TryGetValue(aKey, out int a)) continue;
                     if (!graph.NodeIndex.TryGetValue(bKey, out int b)) continue;
-                    if (gateLanes.ContainsKey(thereKey) || gateLanes.ContainsKey(aKey) || gateLanes.ContainsKey(bKey)) continue;
+                    if (passageLanes.ContainsKey(thereKey) || passageLanes.ContainsKey(aKey) || passageLanes.ContainsKey(bKey)) continue;
                     if (fixtureAccess.ContainsKey(thereKey) || fixtureAccess.ContainsKey(aKey) || fixtureAccess.ContainsKey(bKey)) continue;
                     if (!CardinalAllows(i, a) || !CardinalAllows(a, j) || !CardinalAllows(i, b) || !CardinalAllows(b, j)) continue;
                     if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
@@ -986,7 +1004,7 @@ namespace Metro.Sim {
             shiftY = -(highX - lowX) * half;
         }
 
-        internal static void ShopFixtureBlockedCells(StationModuleFact module, Action<int, int, int> addCell) {
+        internal static void FixtureRunBlockedCells(StationModuleFact module, Action<int, int, int> addCell) {
             // The document projection supplies the placement footprint's run length.
             int length = module.Width >= 1 && module.Width <= 4 ? module.Width : 1;
             StationServiceCadence.RotateLocal(module.Rot, 1, 0, out double dx, out double dy);

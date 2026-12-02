@@ -483,7 +483,11 @@ namespace Metro.Build {
             } else if (id == "floor-mark-boarding" || id == "floor-mark-waiting" || id == "floor-mark-direction" || id == "floor-mark") {
                 parsed.Type = "floor-mark";
                 parsed.Variant = id == "floor-mark-waiting" ? "waiting" : id == "floor-mark-direction" ? "direction" : "boarding";
-            } else if (id == "tvm" || id == "vending" || id == "bin" || id == "desk" || id == "guidepost" ||
+            } else if (id == "desk" || id == "desk-screening") {
+                parsed.Type = "desk";
+                parsed.Variant = id == "desk-screening" ? "screening" : "";
+            } else if (id == "tvm" || id == "vending" || id == "bin" || id == "guidepost" ||
+                       id == "xray-scanner" || id == "metal-detector" ||
                        id == "urinal" || id == "sink" || id == "tv" || id == "vent") {
                 parsed.Type = id;
             } else if (id == "clock" || id == "clock-digital") {
@@ -914,6 +918,7 @@ namespace Metro.Build {
                 case "extinguisher":
                 case "cubicle":
                 case "tree":
+                case "desk":
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
                     break;
                 case "court":
@@ -1164,7 +1169,7 @@ namespace Metro.Build {
             "bin", "extinguisher", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
             "tree", "desk", "busstop",
             "tactile", "floor-mark", "court", "stair", "roof",
-            "ac-unit", "electrical-cabinet", "rail-signal", "traffic-light",
+            "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light",
             "shelf", "checkout",
             // A 支柱 is a free-standing shaft: its envelope must not share a block (plan 28 §3).
             "pillar",
@@ -1338,7 +1343,7 @@ namespace Metro.Build {
         // Mirrors Web's MOVABLE_TYPES. Bridge piers are laid out by their owning bridge.
         static readonly HashSet<string> MovableTypes = new HashSet<string>(StringComparer.Ordinal) {
             "tree", "monitor", "traffic-light", "rail-signal", "hanger", "court", "ac-unit",
-            "electrical-cabinet", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
+            "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
             "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal",
             "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv",
             "billboard", "glass", "door", "calligraphy", "linemap", "tv", "sign", "exit",
@@ -1656,6 +1661,8 @@ namespace Metro.Build {
                 case "monitor":
                 case "busstop":
                 case "shelf":
+                case "desk":
+                case "xray-scanner":
                 case "checkout":
                 case "bench":
                 case "extinguisher":

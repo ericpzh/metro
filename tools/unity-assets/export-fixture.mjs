@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
-// The 固定设施 (fixture) family: the ten bench, desk and plant-room pieces the
+// The 固定设施 (fixture) family: seating, desks, screening and plant-room pieces the
 // station palette offers. Each asset is the game's own module builder output for
 // one module placed at a stable local origin:
 //
@@ -16,6 +16,9 @@ import validator from 'gltf-validator'
 //   bench-steel-1/2  stainless platform bench, 1 m / 2 m
 //   bench-wood-1/2   timber slat bench, 1 m / 2 m
 //   desk             control-room desk with its chair
+//   desk-screening   long baggage inspection desk with an operator chair
+//   xray-scanner     baggage conveyor and tunnel
+//   metal-detector   walk-through detector arch
 //   ac-unit          floor-standing chiller
 //   vent             flush ceiling grille
 //   electrical-cabinet  three-bay switchboard
@@ -75,9 +78,10 @@ const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
 const { benchSpec } = await import('../../game/src/sim/benches.ts')
 const { VENT_DEPTH, VENT_WIDTH } = await import('../../game/src/sim/vents.ts')
+const { moduleFootprint } = await import('../../game/src/sim/placement.ts')
 
 /**
- * The ten family models, in review-row order. `source` is the builder that draws
+ * The family models, in review-row order. `source` is the builder that draws
  * the piece, `cells` the floor cells the module reserves along its local +x,
  * `facade` the side the piece is used from (source axes), and `size` the
  * documented source-space bounds the recipe must reproduce (metres, 2 cm gate).
@@ -126,6 +130,24 @@ const MODELS = [
     provenance: 'Repository procedural control-room desk geometry, palette and desktop-screen canvas',
   },
   {
+    paletteId: 'desk-screening', prefab: 'DeskScreening', id: 'station.desk.screening', variant: 'screening',
+    style: 'desk', cells: 3, facade: 'local -y (operator and chair on -y)',
+    size: [2.94, 0.972, 1.20], source: 'game/src/render/models/pieces/DeskModel.ts',
+    provenance: 'Repository procedural baggage inspection workstation based on the visual references',
+  },
+  {
+    paletteId: 'xray-scanner', prefab: 'XrayScanner', id: 'station.xray-scanner.standard', variant: null,
+    style: 'xray-scanner', cells: 3, facade: 'local +/-x (conveyor travel along x)',
+    size: [2.94, 0.90, 1.62], source: 'game/src/render/models/pieces/SecurityScreeningModel.ts',
+    provenance: 'Repository procedural baggage scanner based on the visual references',
+  },
+  {
+    paletteId: 'metal-detector', prefab: 'MetalDetector', id: 'station.metal-detector.standard', variant: null,
+    style: 'metal-detector', cells: 1, facade: 'local +/-y (walk-through along y)',
+    size: [0.98, 0.494, 2.32], source: 'game/src/render/models/pieces/SecurityScreeningModel.ts',
+    provenance: 'Repository procedural detector arch based on the visual references',
+  },
+  {
     paletteId: 'ac-unit', prefab: 'AcUnit', id: 'station.ac-unit.standard', variant: null,
     style: 'ac-unit', cells: 3, facade: 'symmetric (coil grilles front and back)',
     size: [2.88, 1.975, 2.70], source: 'game/src/render/models/pieces/AcUnitModel.ts',
@@ -160,7 +182,8 @@ const ctx = {
 const MODULE_TYPE = {
   'bench-office-1': 'bench', 'bench-seat-1': 'bench', 'bench-steel-1': 'bench', 'bench-steel-2': 'bench',
   'bench-wood-1': 'bench', 'bench-wood-2': 'bench',
-  desk: 'desk', 'ac-unit': 'ac-unit', vent: 'vent', 'electrical-cabinet': 'electrical-cabinet',
+  desk: 'desk', 'desk-screening': 'desk', 'xray-scanner': 'xray-scanner', 'metal-detector': 'metal-detector',
+  'ac-unit': 'ac-unit', vent: 'vent', 'electrical-cabinet': 'electrical-cabinet',
 }
 
 const out = resolve(process.argv[2] ?? '.preview/unity/fixture-proof/export')
@@ -172,7 +195,10 @@ for (const spec of MODELS) {
   assert.ok(mod, `${spec.paletteId}: createModule returned null`)
   assert.equal(mod.type, MODULE_TYPE[spec.paletteId], `${spec.paletteId}: expected ${MODULE_TYPE[spec.paletteId]}, got ${mod.type}`)
   if (spec.variant) assert.equal(mod.cfg.variant, spec.variant, `${spec.paletteId}: builder variant ${mod.cfg.variant}`)
-  if (spec.variant !== null) assert.equal(mod.w, spec.cells, `${spec.paletteId}: module reserves ${mod.w} cells`)
+  const bench = mod.type === 'bench' ? benchSpec(spec.variant) : null
+  if (bench || spec.paletteId === 'desk-screening' || spec.paletteId === 'xray-scanner' || spec.paletteId === 'metal-detector') {
+    assert.equal(moduleFootprint(mod).length, spec.cells, `${spec.paletteId}: footprint size`)
+  }
   const root = buildModule(mod, ctx)
   assert.ok(root, `${spec.paletteId}: buildModule returned null`)
 
@@ -235,8 +261,8 @@ for (const spec of MODELS) {
   // The bench run grows along +x from its centred origin; the plant-room pieces
   // are built from their cell corner.
   const [ox, oy] = placementOffset
-  assert.ok(Math.abs(ox - (spec.variant !== null ? 0.5 + (spec.cells - 1) / 2 : 0.5)) < 1e-6, `${spec.paletteId}: placement x ${ox}`)
-  assert.ok(Math.abs(oy - (spec.variant !== null ? 0.575 : 0.5)) < 1e-6, `${spec.paletteId}: placement y ${oy}`)
+  assert.ok(Math.abs(ox - (bench ? 0.5 + (spec.cells - 1) / 2 : 0.5)) < 1e-6, `${spec.paletteId}: placement x ${ox}`)
+  assert.ok(Math.abs(oy - (bench ? 0.575 : 0.5)) < 1e-6, `${spec.paletteId}: placement y ${oy}`)
   assert.equal(placementOffset[2], 1, `${spec.paletteId}: placement z ${placementOffset[2]}`)
 
   // Basis anchors, shared with bench/bin/cctv/shelf/glass. The piece's own front
@@ -271,14 +297,13 @@ for (const spec of MODELS) {
     `${spec.file}: ${report.issues.numErrors} errors, ${report.issues.numWarnings} warnings. See ${reportName}`,
   )
 
-  const bench = spec.variant !== null ? benchSpec(spec.variant) : null
   const parameters = {
     rot: 0,
     cells: spec.cells,
     facade: spec.facade,
     style: spec.style,
     variant: spec.variant,
-    placement: spec.variant !== null
+    placement: bench
       ? 'bench run centred on its cells: x + 0.5 + (cells - 1) / 2, edge inset 0.5 - 0.85 / 2 on local -y, floor at z + 1'
       : 'placeLocal: cell corner + 0.5 in x and y, floor at z + 1',
     ...(bench ? { benchStyle: bench.style, runMetres: bench.w === 1 ? 0.9 : 1.9 } : {}),
@@ -333,6 +358,7 @@ const summary = {
     'game/src/render/models/pieces/BenchModel.ts',
     'game/src/render/models/pieces/OfficeChair.ts',
     'game/src/render/models/pieces/DeskModel.ts',
+    'game/src/render/models/pieces/SecurityScreeningModel.ts',
     'game/src/render/models/pieces/AcUnitModel.ts',
     'game/src/render/models/pieces/VentModel.ts',
     'game/src/render/models/pieces/ElectricalCabinetModel.ts',
@@ -353,7 +379,7 @@ const summary = {
     anchors: 'AxisX +X, Front +Y, Up +Z, Approach -Y in source space; each asset records its own usable facade',
     benchFamilies: 'bench variants carry their own cfg from sim/benches.ts: steel (1 or 2 cells), seat (1 or 2 cells), wood (1 or 2 cells) and office (one chair); bench-seat-2 stays with the batch-1 Bench.prefab row',
     // Arrays, not a map: Unity's JsonUtility cannot deserialize dictionaries.
-    benchSpecs: MODELS.filter(spec => spec.variant !== null).map(spec => {
+    benchSpecs: MODELS.filter(spec => MODULE_TYPE[spec.paletteId] === 'bench').map(spec => {
       const values = benchSpec(spec.variant)
       return {
         paletteId: spec.paletteId,

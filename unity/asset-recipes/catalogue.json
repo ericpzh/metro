@@ -17259,6 +17259,268 @@
         "tileMetres": 1,
         "sidewalkVariant": "stripe"
       }
+    },
+    {
+      "id": "station.desk.screening",
+      "catalogueId": "desk-screening",
+      "family": "security screening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DeskModel.ts",
+        "game/src/render/models/pieces/OfficeChair.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural baggage inspection workstation based on the visual references",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "local -y (operator and chair on -y)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.4700000286102295,
+          -0.48700000037252905,
+          -1.490116086078075e-10
+        ],
+        "max": [
+          2.4700000286102295,
+          0.4850000083446503,
+          1.2000000059604645
+        ]
+      },
+      "triangles": 626,
+      "materials": [
+        "darkSteel",
+        "desktopScreen",
+        "rubber",
+        "steel",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 2,
+      "lod": "full-detail source meshes with a Unity rigid mesh LOD sidecar",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/desk-screening.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DeskScreening.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture -SkipPromote",
+      "parameters": {
+        "rot": 0,
+        "cells": 3,
+        "facade": "local -y (operator and chair on -y)",
+        "style": "desk",
+        "variant": "screening",
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "station.metal-detector.standard",
+      "catalogueId": "metal-detector",
+      "family": "security screening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/SecurityScreeningModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural detector arch based on the visual references",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "local +/-y (walk-through along y)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.49,
+          -0.2470000000949949,
+          1.788139358804841e-10
+        ],
+        "max": [
+          0.49,
+          0.2470000000949949,
+          2.3200000008940695
+        ]
+      },
+      "triangles": 540,
+      "materials": [
+        "blue",
+        "darkSteel",
+        "gateNavy",
+        "green",
+        "orange",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes with a Unity rigid mesh LOD sidecar",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/metal-detector.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/MetalDetector.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture -SkipPromote",
+      "parameters": {
+        "rot": 0,
+        "cells": 1,
+        "facade": "local +/-y (walk-through along y)",
+        "style": "metal-detector",
+        "variant": null,
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ]
+      }
+    },
+    {
+      "id": "station.xray-scanner.standard",
+      "catalogueId": "xray-scanner",
+      "family": "security screening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/SecurityScreeningModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural baggage scanner based on the visual references",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "local +/-x (conveyor travel along x)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.4700000286102295,
+          -0.44999999937415125,
+          1.1920928827402477e-10
+        ],
+        "max": [
+          2.4700000286102295,
+          0.44999999937415125,
+          1.620000001192093
+        ]
+      },
+      "triangles": 840,
+      "materials": [
+        "black",
+        "darkSteel",
+        "green",
+        "orange",
+        "rubber",
+        "steel",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes with a Unity rigid mesh LOD sidecar",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/xray-scanner.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/XrayScanner.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture -SkipPromote",
+      "parameters": {
+        "rot": 0,
+        "cells": 3,
+        "facade": "local +/-x (conveyor travel along x)",
+        "style": "xray-scanner",
+        "variant": null,
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ]
+      }
     }
   ]
 }

@@ -226,8 +226,8 @@ test('every catalogue record has a builder reachable from the dispatch', () => {
 })
 
 test('the dispatch table covers every models.ts case exactly once', () => {
-  assert.equal(dispatchCases.length, 52, 'models.ts dispatch changed; update the audit and this guard')
-  assert.equal(uniqueBuilders.size, 50, 'the unique dispatch-builder count changed')
+  assert.equal(dispatchCases.length, 54, 'models.ts dispatch changed; update the audit and this guard')
+  assert.equal(uniqueBuilders.size, 52, 'the unique dispatch-builder count changed')
   if (!hasPlanDocs) return
 
   const dispatchRows = tableRows(getSection(audit, '## Dispatch table')).filter((cells) =>
@@ -278,11 +278,11 @@ test('reported counts match the plan files and the inventory', { skip: planSkip 
   assert.equal(reportedCount(audit, 'Inventory rows (`X` exclusion)'), inventoryCounts.exclusion)
   assert.equal(reportedCount(audit, 'Proposed checklist rows'), proposedRows.length)
 
-  assert.equal(checklistRows.length, 285, 'checklist row count changed; reconcile the audit counts')
+  assert.equal(checklistRows.length, 288, 'checklist row count changed; reconcile the audit counts')
   assert.equal(checklistIds.size, checklistRows.length, 'checklist row ids must be unique')
-  assert.equal(prefabLinks.size, 250, 'checklist prefab-link count changed; reconcile the audit counts')
-  assert.equal(assetLinks.size, 259, 'checklist asset-link count changed; reconcile the audit counts')
-  assert.equal(inventoryRows.length, 96, 'inventory row count changed; reconcile the summary')
+  assert.equal(prefabLinks.size, 253, 'checklist prefab-link count changed; reconcile the audit counts')
+  assert.equal(assetLinks.size, 262, 'checklist asset-link count changed; reconcile the audit counts')
+  assert.equal(inventoryRows.length, 98, 'inventory row count changed; reconcile the summary')
   assert.equal(proposedRows.length, 5, 'proposed checklist row count changed; reconcile the summary')
 })
 

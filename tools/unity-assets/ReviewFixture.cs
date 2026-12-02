@@ -11,27 +11,27 @@ using UnityEngine.Rendering;
 namespace Metro.AssetExample
 {
     /// <summary>
-    /// Import the ten 固定设施 (fixture) GLBs exported by export-fixture.mjs, wrap each
+    /// Import the 固定设施 (fixture) GLBs exported by export-fixture.mjs, wrap each
     /// in a prefab under the Unity gameplay basis, verify the family parameters, the
     /// palette material slots, the transparent queue of the switchboard fascia, the
     /// vent's near-zero-thickness ceiling plate and the basis anchors, then save one
-    /// review scene with all ten pieces in a row.
+    /// review scene with the pieces in a row.
     ///
     /// The family is the bench/seat/office-chair group plus the three plant-room
-    /// pieces (desk, chiller, ceiling grille, switchboard). `bench-seat-2` is already
+    /// fixtures (desk, baggage screening, chiller, ceiling grille, switchboard). `bench-seat-2` is already
     /// delivered as Bench.prefab by the batch-1 bench row and is deliberately absent.
     /// </summary>
     public static class ReviewFixture
     {
         private const string Folder = "Assets/FixtureProof";
         private const string Scene = Folder + "/Fixture.unity";
-        private const int Count = 10;
+        private const int Count = 13;
         // The chiller and the switchboard are ~3 m wide, so the row needs 3.4 m
         // centres to keep every piece clear of its neighbour.
         private const float Spacing = 3.4f;
 
         /// <summary>The camera looks along +z at the row from the Approach (-z) side.</summary>
-        private static readonly Vector3 CameraPosition = new Vector3(0f, 4.6f, -30f);
+        private static readonly Vector3 CameraPosition = new Vector3(0f, 5.8f, -37f);
         private static readonly Vector3 CameraTarget = new Vector3(0f, 1.4f, 0f);
         private const float CameraFieldOfView = 42f;
         private const float CameraFarPlane = 120f;
@@ -85,7 +85,7 @@ namespace Metro.AssetExample
             public int cells, textures;
             public float width, depth, height;
             public string[] materials;
-            public bool Bench => variant != "standard";
+            public bool Bench => paletteId.StartsWith("bench-", StringComparison.Ordinal);
         }
 
         private static readonly Expected[] ExpectedFixtures =
@@ -138,6 +138,27 @@ namespace Metro.AssetExample
                 style = "desk", facade = "local -y (operator and chair on -y)", cells = 1,
                 width = 0.98f, depth = 0.965f, height = 1.22f, textures = 1,
                 materials = new[] { "darkSteel", "desktopScreen", "rubber", "white" },
+            },
+            new Expected
+            {
+                paletteId = "desk-screening", variant = "screening", prefab = "DeskScreening", id = "station.desk.screening",
+                style = "desk", facade = "local -y (operator and chair on -y)", cells = 3,
+                width = 2.94f, depth = 0.972f, height = 1.20f, textures = 2,
+                materials = new[] { "darkSteel", "desktopScreen", "rubber", "steel", "white" },
+            },
+            new Expected
+            {
+                paletteId = "xray-scanner", variant = "standard", prefab = "XrayScanner", id = "station.xray-scanner.standard",
+                style = "xray-scanner", facade = "local +/-x (conveyor travel along x)", cells = 3,
+                width = 2.94f, depth = 0.90f, height = 1.62f, textures = 1,
+                materials = new[] { "black", "darkSteel", "green", "orange", "rubber", "steel", "white" },
+            },
+            new Expected
+            {
+                paletteId = "metal-detector", variant = "standard", prefab = "MetalDetector", id = "station.metal-detector.standard",
+                style = "metal-detector", facade = "local +/-y (walk-through along y)", cells = 1,
+                width = 0.98f, depth = 0.494f, height = 2.32f, textures = 0,
+                materials = new[] { "blue", "darkSteel", "gateNavy", "green", "orange", "white" },
             },
             new Expected
             {

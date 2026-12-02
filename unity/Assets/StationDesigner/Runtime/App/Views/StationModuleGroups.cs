@@ -43,7 +43,7 @@ namespace Metro.App.Views {
 
         /// <summary>Types drawn by `StationEquipmentModuleRenderer` (one prefab instance each).</summary>
         static readonly HashSet<string> equipment = new HashSet<string>(StringComparer.Ordinal) {
-            "light", "cctv", "desk", "extinguisher", "bin", "bench", "shelf",
+            "light", "cctv", "desk", "xray-scanner", "metal-detector", "extinguisher", "bin", "bench", "shelf",
             "electrical-cabinet", "tvm", "sink", "urinal", "vending", "checkout", "booth", "glass", "ac-unit", "court",
         };
 

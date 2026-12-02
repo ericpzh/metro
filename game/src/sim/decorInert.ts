@@ -17,13 +17,14 @@ import type { Module, StationData } from './types.ts'
 const INERT_TYPES: ReadonlySet<Module['type']> = new Set([
   'urinal', 'tactile', 'floor-mark', 'billboard', 'glass', 'calligraphy', 'linemap',
   'sign', 'tv', 'monitor', 'clock', 'cctv', 'light', 'vent', 'traffic-light', 'rail-signal',
-  'guidepost', 'busstop', 'desk', 'bin',
+  'guidepost', 'busstop', 'bin',
   'extinguisher', 'sidewalk', 'lawn', 'tree',
 ])
 
 /** True when this placed module never reaches the walk graph or street holes. */
 export function isSimInertDecorModule(mod: Module): boolean {
   if (mod.type === 'hanger') return mod.cfg.mount === 'roof'
+  if (mod.type === 'desk') return mod.cfg.variant !== 'screening'
   return INERT_TYPES.has(mod.type)
 }
 

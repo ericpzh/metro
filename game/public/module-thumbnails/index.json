@@ -244,6 +244,11 @@
       "bytes": 6305
     },
     {
+      "id": "desk-screening",
+      "file": "desk-screening.png",
+      "bytes": 5742
+    },
+    {
       "id": "door-glass-1",
       "file": "door-glass-1.png",
       "bytes": 2609
@@ -457,6 +462,11 @@
       "id": "linemap-wall",
       "file": "linemap-wall.png",
       "bytes": 9862
+    },
+    {
+      "id": "metal-detector",
+      "file": "metal-detector.png",
+      "bytes": 2348
     },
     {
       "id": "monitor-ceiling",
@@ -847,6 +857,11 @@
       "id": "walkway",
       "file": "walkway.png",
       "bytes": 4751
+    },
+    {
+      "id": "xray-scanner",
+      "file": "xray-scanner.png",
+      "bytes": 4130
     }
   ]
 }

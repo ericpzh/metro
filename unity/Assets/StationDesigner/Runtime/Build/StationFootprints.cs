@@ -170,6 +170,9 @@ namespace Metro.Build {
                 case "court":
                 case "ac-unit":
                 case "electrical-cabinet":
+                case "desk":
+                case "xray-scanner":
+                case "metal-detector":
                 case "tactile":
                 case "floor-mark": cells = FloorDecorCells(m); return true;
                 case "retail":
@@ -529,6 +532,9 @@ namespace Metro.Build {
                 case "court": return variant == "divider" ? (2, 1, 1) : (14, 7, variant == "badminton" ? 1.6 : 0.97);
                 case "ac-unit": return (3, 2, 2.7);
                 case "electrical-cabinet": return (3, 1, 2.2);
+                case "desk": return variant == "screening" ? (3, 1, 1.2) : (1, 1, DeskHeight);
+                case "xray-scanner": return (3, 1, 1.62);
+                case "metal-detector": return (1, 1, 2.32);
                 case "tactile": return (1, 1, 0.012);
                 case "floor-mark": return variant == "direction" ? (1, 2, 0.006) : (3, variant == "waiting" ? 2 : 0.25, 0.006);
                 default: return (1, 1, 0.012);
@@ -901,7 +907,6 @@ namespace Metro.Build {
                 case "gate": box = Single(m, z0, 1.3); return true;
                 case "tvm":
                 case "vending": box = Single(m, z0, 1.9); return true;
-                case "desk": box = Single(m, z0, DeskHeight); return true;
                 case "cubicle": box = Single(m, z0, 1.8); return true;
                 case "sink": box = Single(m, z0, 0.9); return true;
                 case "bin": box = Single(m, z0, 0.95); return true;
@@ -938,6 +943,9 @@ namespace Metro.Build {
                 case "court":
                 case "ac-unit":
                 case "electrical-cabinet":
+                case "desk":
+                case "xray-scanner":
+                case "metal-detector":
                 case "tactile": {
                     var spec = FloorDecorSpec(m);
                     box = StationBox.FromCells(FloorDecorCells(m), z0, z0 + spec.H);

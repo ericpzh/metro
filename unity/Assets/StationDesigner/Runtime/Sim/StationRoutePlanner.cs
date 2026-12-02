@@ -219,7 +219,8 @@ namespace Metro.Sim {
         }
 
         /// <summary>Returns node ids from start to goal, or null.</summary>
-        internal int[] Astar(int start, int goal, StationRouteNeeds needs, bool walkOnly = false, int avoidServer = -1, bool useLifts = false) {
+        internal int[] Astar(int start, int goal, StationRouteNeeds needs, bool walkOnly = false, int avoidServer = -1,
+            bool useLifts = false, Func<int, bool> canEnter = null) {
             int count = graph.NodeCount;
             if ((uint)start >= (uint)count || (uint)goal >= (uint)count) return null;
             TotalQueries++;
@@ -287,6 +288,7 @@ namespace Metro.Sim {
                     var kind = (WalkEdgeKind)edgeKinds[e];
                     if (needs.StepFree && (kind == WalkEdgeKind.Stair || kind == WalkEdgeKind.Escalator)) continue;
                     int next = to[e];
+                    if (canEnter != null && !canEnter(next)) continue;
                     int atNode = (uint)next < (uint)srvAtNode.Length ? srvAtNode[next] : -1;
                     if (walkOnly && (kind != WalkEdgeKind.Walk || curZ != nodeZ[next] || atNode >= 0)) continue;
                     int direction = 0;
@@ -327,6 +329,7 @@ namespace Metro.Sim {
                     for (int li = 0; li < liftOptions.Count; li++) {
                         var edge = liftOptions[li];
                         int toNode = edge.To;
+                        if (canEnter != null && !canEnter(toNode)) continue;
                         double lCong = 0;
                         if (congestionFn != null) {
                             if (congStamp[toNode] == cEp) lCong = congVal[toNode];

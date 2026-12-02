@@ -336,7 +336,10 @@ function sampleModule(id: string, station: StationData): Module | null {
       return { id, type: 'bench', x: 0, y: 0, z: 0, rot: 0, w: spec.w, cfg: { variant: spec.variant } }
     }
     case 'desk':
-      return { id, type: 'desk', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
+    case 'desk-screening':
+    case 'xray-scanner':
+    case 'metal-detector':
+      return createModule(id, 0, 0, 0, id)
     case 'cubicle':
     case 'cubicle-toilet':
       return { id, type: 'cubicle', x: 0, y: 0, z: 0, rot: 0, cfg: id === 'cubicle-toilet' ? { variant: 'toilet' } : {} }

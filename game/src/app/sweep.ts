@@ -42,6 +42,8 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   // 设备
   'ac-unit',
   'electrical-cabinet',
+  'xray-scanner',
+  'metal-detector',
   'floor-mark',
   'gate',
   'tvm',
@@ -100,6 +102,7 @@ export function sweepFamily(mod: Module): string | null {
   // described, so the family key is read from them rather than from the module.
   if (mod.type === 'checkout') return `checkout:${counterVariant(mod.cfg.variant)}:${counterLength(mod.w)}`
   if (mod.type === 'shelf') return `shelf:${shelfVariant(mod.cfg.variant)}`
+  if (mod.type === 'desk' && mod.cfg.variant === 'screening') return 'desk-screening'
   if (mod.type === 'bench') return `bench:${benchSpec(mod.cfg.variant).variant}`
   if (mod.type === 'billboard') return `billboard:${billboardSpec(mod.cfg.variant).variant}`
   // A 玻璃板 sweeps by size: a 2 × 2 window does not collect the 1 m bands beside

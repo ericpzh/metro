@@ -41,7 +41,7 @@ namespace Metro.View {
         /// </summary>
         static readonly HashSet<string> KnownTypes = new HashSet<string>(StringComparer.Ordinal) {
             "sidewalk", "lawn", "tree", "road", "traffic-light", "bench", "fence", "light", "vent", "bin",
-            "extinguisher", "shelf", "desk", "cubicle", "sink", "urinal", "checkout", "booth", "gate",
+            "extinguisher", "shelf", "desk", "xray-scanner", "metal-detector", "cubicle", "sink", "urinal", "checkout", "booth", "gate",
             "platform-edge", "billboard", "tvm", "vending", "door", "glass", "calligraphy", "linemap",
             "tactile", "floor-mark", "court", "ac-unit", "electrical-cabinet", "pillar", "roof", "exit",
             "guidepost", "busstop", "psd-end", "rail-signal", "shop",

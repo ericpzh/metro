@@ -1207,7 +1207,7 @@ namespace Metro.Build {
         public const int MaxSamples = 24;
 
         static readonly HashSet<string> Sweepable = new HashSet<string>(StringComparer.Ordinal) {
-            "ac-unit", "electrical-cabinet", "floor-mark", "gate", "tvm", "vending", "escalator", "walkway", "lift",
+            "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "floor-mark", "gate", "tvm", "vending", "escalator", "walkway", "lift",
             "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "guidepost", "busstop", "bin",
             "extinguisher", "vent", "light", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
             "linemap", "tv", "sign",
@@ -1276,6 +1276,7 @@ namespace Metro.Build {
                 // A catalogue shelf's own table is long and not restated here, so only the
                 // absent/legacy value is normalized; a named variant stays exactly as it is.
                 case "shelf": return "shelf:" + Default(cfg.Text("variant"), "dark-tall");
+                case "desk": return cfg.Text("variant") == "screening" ? "desk-screening" : "desk";
                 case "bench": return "bench:" + Spec(cfg.Text("variant"), BenchVariants, "steel-1");
                 case "billboard": return "billboard:" + Spec(cfg.Text("variant"), BillboardVariants, "wide");
                 case "glass":

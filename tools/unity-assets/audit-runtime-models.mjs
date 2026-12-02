@@ -130,6 +130,8 @@ const TYPE_BUILDERS = {
   court: 'CourtModel.ts',
   cubicle: 'CubicleModel.ts',
   desk: 'DeskModel.ts',
+  'xray-scanner': 'SecurityScreeningModel.ts',
+  'metal-detector': 'SecurityScreeningModel.ts',
   door: 'DoorModel.ts',
   'electrical-cabinet': 'ElectricalCabinetModel.ts',
   escalator: 'EscalatorModel.ts',
@@ -390,7 +392,7 @@ const FINGERPRINTS = {
   clock: (mod) => ({ variant: mod.cfg?.variant === 'digital' ? 'digital' : 'analogue' }),
   court: (mod) => ({ variant: mod.cfg?.variant ?? 'pickleball' }),
   cubicle: (mod) => ({ variant: mod.cfg?.variant === 'toilet' ? 'toilet' : 'standard' }),
-  desk: () => ({}),
+  desk: (mod) => mod.cfg?.variant === 'screening' ? { variant: 'screening' } : {},
   door: (mod) => ({ variant: doorSpec(mod.cfg?.variant).variant }),
   'electrical-cabinet': () => ({}),
   escalator: (mod) => ({
@@ -743,6 +745,8 @@ function resolveVisual(mod, context = {}) {
     case 'guidepost':
     case 'vent':
     case 'ac-unit':
+    case 'xray-scanner':
+    case 'metal-detector':
     case 'rail-signal': {
       const key = palette()
       return key ? prefabResult(key) : unresolvedResult(`${mod.type} has no palette row`)
