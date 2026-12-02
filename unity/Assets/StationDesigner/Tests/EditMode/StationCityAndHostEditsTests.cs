@@ -174,6 +174,73 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void EditLineHeadwayUpdatesRunningUnityTrainScheduleAndUndo() {
+            var go = new GameObject("HostHeadwayScheduleTest");
+            owned.Add(go);
+            var host = go.AddComponent<StationGameHost>();
+            host.frameCameraOnCommit = false;
+            typeof(StationGameHost).GetMethod("Awake",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(host, null);
+            var handler = new StationEditCommandHandler();
+            host.RegisterCommandHandler(handler);
+            StationEditHost.Ensure().Bind(host);
+
+            var baseRead = MakeMinimalRead("guangzhou", "#ff00aa", "third-rail", 6, 150, 120);
+            var opened = host.OpenDocument(baseRead.Document.NormalizedJson, "test");
+            Assert.IsTrue(opened.Accepted);
+
+            var sim = host.Simulation as StationSimulationHost;
+            Assert.IsNotNull(sim?.Session);
+            sim.Session.SetPlaying(true);
+            sim.Tick(1.0);
+            double simTimeBefore = sim.Session.Clock.SimTime;
+            var period = sim.Session.Clock.Period;
+            double oldHeadway = sim.Session.CommittedDocument.Lines[0].HeadwayFor(period);
+            double beforeNextDispatch = sim.Session.Snapshot().Trains[0].NextDispatchSimTime;
+            Assert.AreEqual(simTimeBefore + oldHeadway, beforeNextDispatch, 1e-12);
+
+            // Edit all three headway legs to 90 s (1m30s) through the live Bridge command.
+            string updReply = host.Router.Handle(Envelope("c-headway", "edit.line.update",
+                new JObject {
+                    ["lineId"] = "1",
+                    ["patch"] = new JObject {
+                        ["headwayProfile"] = new JObject { ["peak"] = 90, ["offpeak"] = 90, ["late"] = 90 },
+                    },
+                },
+                host.CurrentRevision));
+            Assert.AreEqual("commit", (string)JObject.Parse(updReply)["kind"], "updReply=" + updReply);
+
+            var lineAfter = sim.Session.CommittedDocument.Lines[0];
+            Assert.AreEqual(90.0, lineAfter.HeadwayPeak, 1e-12);
+            Assert.AreEqual(90.0, lineAfter.HeadwayOffpeak, 1e-12);
+            Assert.AreEqual(90.0, lineAfter.HeadwayLate, 1e-12);
+
+            double expectedNext = Math.Max(simTimeBefore, beforeNextDispatch + (90.0 - oldHeadway));
+            double actualNext = sim.Session.Snapshot().Trains[0].NextDispatchSimTime;
+            Assert.AreEqual(expectedNext, actualNext, 1e-12,
+                "edit.line.update headway change must immediately shift pending dispatch");
+
+            // Advance to the next dispatch and confirm the following consist is also scheduled 90 s later.
+            double waitSeconds = Math.Max(1.0, expectedNext - sim.Session.Clock.SimTime);
+            for (int s = 0; s < (int)Math.Ceiling(waitSeconds); s++) sim.Tick(1.0);
+            var afterDispatch = sim.Session.Snapshot().Trains[0];
+            Assert.AreEqual(sim.Session.Clock.SimTime + 90.0, afterDispatch.NextDispatchSimTime, 1e-12,
+                "trains must dispatch at the edited 90 s headway");
+
+            // Undo must restore the original headway in the running simulation and shift pending dispatch back.
+            double nextBeforeUndo = afterDispatch.NextDispatchSimTime;
+            string undoReply = host.Router.Handle(Envelope("c-headway-undo", "edit.undo", new JObject(), null));
+            Assert.AreEqual("commit", (string)JObject.Parse(undoReply)["kind"], "undoReply=" + undoReply);
+            Assert.AreEqual(150.0, sim.Session.CommittedDocument.Lines[0].HeadwayPeak, 1e-12);
+            Assert.AreEqual(240.0, sim.Session.CommittedDocument.Lines[0].HeadwayOffpeak, 1e-12);
+            Assert.AreEqual(480.0, sim.Session.CommittedDocument.Lines[0].HeadwayLate, 1e-12);
+            double restoredHeadway = sim.Session.CommittedDocument.Lines[0].HeadwayFor(sim.Session.Clock.Period);
+            Assert.AreEqual(Math.Max(sim.Session.Clock.SimTime, nextBeforeUndo + (restoredHeadway - 90.0)),
+                sim.Session.Snapshot().Trains[0].NextDispatchSimTime, 1e-12,
+                "undoing headway edit must shift pending dispatch back");
+        }
+
+        [Test]
         public void LevelBaseEditRebuildsStoreyBandsVisibilityActiveLevelUndoAndSave() {
             var baseRead = MakeRaisedStationRead(levelBase: 0);
 

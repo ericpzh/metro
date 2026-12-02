@@ -231,7 +231,15 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`cfg.psd = "none"` + `cfg.removedPsdSides`, preserving yellow safety lines and
   undo/redo). Lifts model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
   mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2);
-  stairs charge `32 s × StairFlights` (`StationServiceFrameTests`).
+  stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Local line
+  edits (`edit.line.update`/`add`/`remove`, undo/redo) project changed `Lines`
+  through `StationSessionProjection.Delta` → `StationSessionDelta.Lines` →
+  `StationSessionDocument.ApplyDelta` (O(1) reference-equal skip otherwise);
+  `StationSimulationSession.CommitDocumentEdit` syncs `dispatchTracks` on line
+  ID add/remove (`RebuildLineTracks`) and passes `previousDocument` into
+  `ApplyDayCore` so headway edits immediately shift pending `nextDispatch`
+  entries by `newHeadway - oldHeadway` (`StationSimulationSessionTests`,
+  `StationCityAndHostEditsTests`).
 - **Save `cfg` JSON typing & load normalization:** `StationModuleEdits.ToSaveRecord` /
   `Scalar(key, text)` enforces v1 JSON scalar types using `StringConfigKeys` (so numeric
   line IDs like `"1"`, exit names, and module-reference IDs never serialize as JSON

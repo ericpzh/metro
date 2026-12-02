@@ -1676,24 +1676,30 @@ namespace Metro.App {
                     }
                 }
             }
+            if (nextDocument != null && (prevIndex?.Document == null || !SameLineRecords(prevIndex.Document.Lines, nextDocument.Lines))) {
+                result.Lines = Lines(nextDocument);
+            }
             StationEditTrace.AddScanned(
                 delta.RemovedCells.Count + delta.ChangedCells.Count +
                 delta.RemovedModules.Count + delta.ChangedModules.Count);
             return result;
         }
 
-        public static StationSessionDocument Document(StationDocument document, StationIndex index) {
-            var projected = new StationSessionDocument {
-                StationId = document.Source.Hash ?? "",
-                LevelBase = document.LevelBase,
-            };
-            foreach (var cell in document.Cells) {
-                projected.Cells.Add(CellFact(cell));
+        static bool SameLineRecords(IReadOnlyList<StationLineRecord> a, IReadOnlyList<StationLineRecord> b) {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) {
+                if (!ReferenceEquals(a[i], b[i]) &&
+                    !string.Equals(a[i]?.RawJson, b[i]?.RawJson, StringComparison.Ordinal)) {
+                    return false;
+                }
             }
-            var exits = ExitFacts(document, index);
-            foreach (var module in document.Modules) {
-                projected.Modules.Add(ModuleFact(module, exits));
-            }
+            return true;
+        }
+
+        public static List<StationLineFact> Lines(StationDocument document) {
+            var projected = new List<StationLineFact>(document?.Lines.Count ?? 0);
+            if (document == null) return projected;
             foreach (var line in document.Lines) {
                 var fact = new StationLineFact {
                     Id = line.Id, Direction = line.Direction,
@@ -1718,8 +1724,24 @@ namespace Metro.App {
                 }
                 fact.ModelScale = Number(raw?["modelScale"], StationTrainPose.DefaultScale);
                 if (fact.Cars <= 0) fact.Cars = 6;
-                projected.Lines.Add(fact);
+                projected.Add(fact);
             }
+            return projected;
+        }
+
+        public static StationSessionDocument Document(StationDocument document, StationIndex index) {
+            var projected = new StationSessionDocument {
+                StationId = document.Source.Hash ?? "",
+                LevelBase = document.LevelBase,
+            };
+            foreach (var cell in document.Cells) {
+                projected.Cells.Add(CellFact(cell));
+            }
+            var exits = ExitFacts(document, index);
+            foreach (var module in document.Modules) {
+                projected.Modules.Add(ModuleFact(module, exits));
+            }
+            projected.Lines.AddRange(Lines(document));
             return projected;
         }
 

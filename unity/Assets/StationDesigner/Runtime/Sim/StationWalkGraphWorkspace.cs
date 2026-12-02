@@ -20,6 +20,8 @@ namespace Metro.Sim {
         public bool AppendOnlyModules;
         /// <summary>True when <see cref="RemovedModules"/> is empty and every entry in <see cref="ChangedModules"/> replaces an existing module in place without changing module order.</summary>
         public bool InPlaceUpdateOnly;
+        /// <summary>Optional projected line list when <c>static.lines</c> changed (headwayProfile, alightPerTrain, direction, add/remove).</summary>
+        public List<StationLineFact> Lines;
 
         public bool HasModuleChanges => RemovedModules.Count > 0 || ChangedModules.Count > 0;
     }

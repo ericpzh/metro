@@ -390,6 +390,113 @@ public class StationSimulationSessionTests {
         Assert.AreEqual(23401.0, session.Clock.SimTime, 1e-12, "and the clock did not move");
     }
 
+    [Test]
+    public void HeadwayProfileDeltaUpdatesSessionLinesAndShiftsPendingDispatch() {
+        var session = Session();
+        session.SetPlaying(true);
+        session.Advance(1.0);
+        // Boot instant (2026-01-01 06:30:01) is an offday -> offpeak headway 240 s.
+        Assert.AreEqual(SimPeriod.Offpeak, session.Clock.Period);
+        double before = Train(session.Snapshot()).NextDispatchSimTime;
+        Assert.AreEqual(23401.0 + 240.0, before, 1e-12);
+
+        // Edit the line's headwayProfile via the local StageCellDelta / DayOnly path (all legs -> 90 s).
+        var delta = new StationSessionDelta {
+            Lines = new System.Collections.Generic.List<StationLineFact> {
+                new StationLineFact {
+                    Id = "line-1", Direction = "up",
+                    HeadwayPeak = 90, HeadwayOffpeak = 90, HeadwayLate = 90,
+                    AlightPerTrain = -1, ModelScale = 1,
+                },
+            },
+        };
+        var staged = session.StageCellDelta(
+            session.CommittedDocument.StationId,
+            session.CommittedDocument.LevelBase,
+            session.Clock.Day,
+            delta,
+            StationDocumentEditKind.DayOnly);
+        session.CommitDocumentEdit(staged);
+
+        Assert.AreEqual(90.0, session.CommittedDocument.Lines[0].HeadwayOffpeak, 1e-12,
+            "StageCellDelta must propagate updated Lines into the committed session document");
+        double afterShorten = Train(session.Snapshot()).NextDispatchSimTime;
+        Assert.AreEqual(before + (90.0 - 240.0), afterShorten, 1e-12,
+            "lowering headway must pull the pending dispatch forward by the headway delta");
+
+        // Advance past the shifted dispatch instant (23401 + 90 = 23491) and verify the following
+        // dispatch is scheduled another 90 s later (not the old 240 s).
+        for (int i = 0; i < 90; i++) session.Advance(1.0);
+        var afterSecondDispatch = Train(session.Snapshot());
+        Assert.AreEqual(TrainPhase.Approach, afterSecondDispatch.Phase);
+        Assert.AreEqual(23491.0 + 90.0, afterSecondDispatch.NextDispatchSimTime, 1e-12,
+            "subsequent dispatches must run on the edited 90 s headway");
+
+        // Lengthening headway (90 -> 300) shifts pending dispatch back by +210 s.
+        var deltaLonger = new StationSessionDelta {
+            Lines = new System.Collections.Generic.List<StationLineFact> {
+                new StationLineFact {
+                    Id = "line-1", Direction = "up",
+                    HeadwayPeak = 300, HeadwayOffpeak = 300, HeadwayLate = 300,
+                    AlightPerTrain = -1, ModelScale = 1,
+                },
+            },
+        };
+        var stagedLonger = session.StageCellDelta(
+            session.CommittedDocument.StationId,
+            session.CommittedDocument.LevelBase,
+            session.Clock.Day,
+            deltaLonger,
+            StationDocumentEditKind.DayOnly);
+        session.CommitDocumentEdit(stagedLonger);
+        Assert.AreEqual(23491.0 + 300.0, Train(session.Snapshot()).NextDispatchSimTime, 1e-12,
+            "increasing headway must push the pending dispatch out by the positive delta");
+    }
+
+    [Test]
+    public void CosmeticAddAndRemoveUnusedLineKeepsDispatchTracksInSync() {
+        var session = Session();
+        session.SetPlaying(true);
+        session.Advance(1.0);
+
+        var addDelta = new StationSessionDelta {
+            Lines = new System.Collections.Generic.List<StationLineFact> {
+                session.CommittedDocument.Lines[0],
+                new StationLineFact {
+                    Id = "line-2", Direction = "down",
+                    HeadwayPeak = 120, HeadwayOffpeak = 180, HeadwayLate = 360,
+                    AlightPerTrain = -1, ModelScale = 1,
+                },
+            },
+        };
+        var stagedAdd = session.StageCellDelta(
+            session.CommittedDocument.StationId,
+            session.CommittedDocument.LevelBase,
+            session.Clock.Day,
+            addDelta,
+            StationDocumentEditKind.Cosmetic);
+        session.CommitDocumentEdit(stagedAdd);
+        Assert.AreEqual(2, session.CommittedDocument.Lines.Count);
+        Assert.DoesNotThrow(() => session.Advance(2.0),
+            "adding an unused line on a Cosmetic edit must keep dispatchTracks in sync");
+
+        var removeDelta = new StationSessionDelta {
+            Lines = new System.Collections.Generic.List<StationLineFact> {
+                session.CommittedDocument.Lines[0],
+            },
+        };
+        var stagedRemove = session.StageCellDelta(
+            session.CommittedDocument.StationId,
+            session.CommittedDocument.LevelBase,
+            session.Clock.Day,
+            removeDelta,
+            StationDocumentEditKind.Cosmetic);
+        session.CommitDocumentEdit(stagedRemove);
+        Assert.AreEqual(1, session.CommittedDocument.Lines.Count);
+        Assert.DoesNotThrow(() => session.Advance(2.0),
+            "removing an unused line on a Cosmetic edit must keep dispatchTracks in sync");
+    }
+
     // -------------------------------------------------------------- the JSON
 
     [Serializable] public sealed class SnapshotDto {

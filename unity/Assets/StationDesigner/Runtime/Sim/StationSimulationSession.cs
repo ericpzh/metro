@@ -249,7 +249,7 @@ namespace Metro.Sim {
             var next = new StationSessionDocument {
                 StationId = stationId ?? StationId ?? "",
                 LevelBase = levelBase,
-                Lines = Lines,
+                Lines = delta?.Lines ?? Lines,
                 LazyCells = lazyCellExport ?? (() => EnsureCells()),
             };
             if (delta == null || !delta.HasModuleChanges) {
@@ -1041,18 +1041,30 @@ namespace Metro.Sim {
             stagedEdit = null;
             if (committed == null) return;
             switch (committed.Kind) {
-                case StationDocumentEditKind.DayOnly:
+                case StationDocumentEditKind.DayOnly: {
+                    var previousDocument = document;
                     document = committed.Document;
+                    if (!SameLineIds(previousDocument, document)) {
+                        RebuildLineTracks(preserveDispatch: true);
+                        PruneOrphanedTrains();
+                    }
                     services.ApplyCosmeticDocument(committed.Document);
-                    ApplyDay(committed.Day);
+                    ApplyDay(committed.Day, previousDocument);
                     break;
-                case StationDocumentEditKind.Cosmetic:
+                }
+                case StationDocumentEditKind.Cosmetic: {
+                    var previousDocument = document;
                     document = committed.Document;
+                    if (!SameLineIds(previousDocument, document)) {
+                        RebuildLineTracks(preserveDispatch: true);
+                        PruneOrphanedTrains();
+                    }
                     services.ApplyCosmeticDocument(committed.Document);
-                    ApplyDayCore(committed.Day);
+                    ApplyDayCore(committed.Day, previousDocument);
                     sessionRevision++;
                     RefreshStatistics(0);
                     break;
+                }
                 default:
                     document = committed.Document;
                     Clock.SetDay(committed.Day);
@@ -1097,20 +1109,23 @@ namespace Metro.Sim {
         /// the source <c>updatePopulation</c> settings path. A headway change shifts the
         /// pending dispatches by the same delta instead of restarting them.
         /// </summary>
-        public void ApplyDay(StationDayData day) {
-            ApplyDayCore(day);
+        public void ApplyDay(StationDayData day) => ApplyDay(day, null);
+
+        void ApplyDay(StationDayData day, StationSessionDocument previousDocument) {
+            ApplyDayCore(day, previousDocument);
             sessionRevision++;
             RefreshStatistics(0);
         }
 
-        void ApplyDayCore(StationDayData day) {
+        void ApplyDayCore(StationDayData day, StationSessionDocument previousDocument = null) {
             var oldService = Clock.Service;
             var oldPeaks = Clock.Peaks;
             var oldPeriod = StationClock.PeriodOf((long)Math.Floor(Clock.SimTime), oldService, oldPeaks, Clock.DayType == SimDayType.Workday);
             var oldHeadways = new Dictionary<string, double>();
-            if (document != null) {
-                for (int i = 0; i < document.Lines.Count; i++) {
-                    var line = document.Lines[i];
+            var beforeDoc = previousDocument ?? document;
+            if (beforeDoc != null) {
+                for (int i = 0; i < beforeDoc.Lines.Count; i++) {
+                    var line = beforeDoc.Lines[i];
                     oldHeadways[line.Id] = line.HeadwayFor(oldPeriod);
                 }
             }
@@ -1209,9 +1224,6 @@ namespace Metro.Sim {
             }
             escalators.Clear();
             lifts.Clear();
-            serviceTracks.Clear();
-            dispatchTracks.Clear();
-            terminalTracks.Clear();
             if (document != null) {
                 var bands = document.MovingBandsInOrder();
                 for (int i = 0; i < bands.Count; i++) {
@@ -1242,6 +1254,26 @@ namespace Metro.Sim {
                         T = known ? held.T : 0, Call = known ? held.Call : -1,
                     });
                 }
+            }
+            RebuildLineTracks(preserveDispatch);
+        }
+
+        static bool SameLineIds(StationSessionDocument a, StationSessionDocument b) {
+            var la = a?.Lines;
+            var lb = b?.Lines;
+            if (ReferenceEquals(la, lb)) return true;
+            if (la == null || lb == null || la.Count != lb.Count) return false;
+            for (int i = 0; i < la.Count; i++) {
+                if (!string.Equals(la[i].Id, lb[i].Id, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
+        void RebuildLineTracks(bool preserveDispatch) {
+            serviceTracks.Clear();
+            dispatchTracks.Clear();
+            terminalTracks.Clear();
+            if (document != null) {
                 for (int i = 0; i < document.Lines.Count; i++) {
                     var line = document.Lines[i];
                     var tracks = document.ServiceTracks(line.Id);
@@ -1402,7 +1434,7 @@ namespace Metro.Sim {
             if (document == null) return;
             for (int i = 0; i < document.Lines.Count; i++) {
                 var line = document.Lines[i];
-                var slots = dispatchTracks[line.Id];
+                if (!dispatchTracks.TryGetValue(line.Id, out var slots)) continue;
                 for (int t = 0; t < slots.Count; t++) {
                     string slot = slots[t];
                     if (slot.Length == 0 && terminalTracks.TryGetValue(line.Id, out var terminals)) {
