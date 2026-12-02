@@ -81,6 +81,21 @@ namespace Metro.Sim {
         public bool PaintedGround;
     }
 
+    /// <summary>One flight segment of a multi-run stair (ports web <c>stairFlights</c>).</summary>
+    public struct StationStairFlightFact {
+        public int FromX, FromY, FromZ2;
+        public int ToX, ToY, ToZ2;
+        public double SlideX, SlideY;
+        public StationRidePath RidePath;
+    }
+
+    /// <summary>One interior landing platform of a multi-run stair (ports web <c>stairLandingShape</c>/<c>stairLandingJoins</c>).</summary>
+    public struct StationStairLandingFact {
+        public int Cx0, Cx1, Cy0, Cy1, Z2;
+        public double X0, Y0, X1, Y1;
+        public (int Lo, int Hi)[] ExposedN, ExposedS, ExposedW, ExposedE;
+    }
+
     /// <summary>
     /// One document module, reduced to the facts the session's service layer reads.
     /// Packet A's document carries these; the integration adapter fills them.
@@ -136,6 +151,10 @@ namespace Metro.Sim {
         public double RideWidth;
         /// <summary>Flight count for turning/switchback stairs (0/1 = single straight flight; matches web `stairFlights(m).length`).</summary>
         public int StairFlights;
+        /// <summary>Per-flight segments for multi-run stairs (null/empty for single-flight stairs or hand-built fixtures).</summary>
+        public StationStairFlightFact[] StairFlightFacts;
+        /// <summary>Interior landing platforms for multi-run stairs (evaluated independently for landing joins).</summary>
+        public StationStairLandingFact[] StairLandingFacts;
         /// <summary>A walled room's kind (<c>cfg.kind</c>: <c>store</c>, <c>toilet</c>, <c>office</c>).</summary>
         public string ShopKind;
         /// <summary>True when a <c>glass</c> module stands on the floor (for edge-decor curtain shift).</summary>

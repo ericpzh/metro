@@ -611,22 +611,50 @@ namespace Metro.Sim {
         /// <summary>JavaScript <c>Math.round</c> for finite coordinates (<c>Math.Floor(value + 0.5)</c>).</summary>
         public static int JsRound(double value) => (int)Math.Floor(value + 0.5);
 
+        /// <summary>Half-metre supporting floor height <c>z2 = round((z - 1) * 2)</c> (supports both whole floors and 2.5 m stair landings).</summary>
+        public static int FloorZ2Of(double z) => JsRound((z - 1.0) * 2.0);
+
+        /// <summary>
+        /// Resolve the graph node at <c>(x, y)</c> for surface height <paramref name="z"/>: tries
+        /// the exact half-metre floor first (for 2.5 m stair landings) and falls back to the nearest
+        /// integer floor so slight offsets like exit plinths or train cabin floors never miss.
+        /// </summary>
+        static bool TryNodeAtFloor(StationWalkGraph walkGraph, int x, int y, double z, out int node, out int floorZ2) {
+            int halfZ2 = FloorZ2Of(z);
+            if (walkGraph.TryNodeHalf(x, y, halfZ2, out node)) {
+                floorZ2 = halfZ2;
+                return true;
+            }
+            int intZ2 = (JsRound(z) - 1) * 2;
+            if (intZ2 != halfZ2 && walkGraph.TryNodeHalf(x, y, intZ2, out node)) {
+                floorZ2 = intZ2;
+                return true;
+            }
+            floorZ2 = intZ2;
+            return false;
+        }
+
         /// <summary>
         /// Port of <c>World.nearestNode(x, y, z)</c>: Chebyshev ring search of radius 0..2
-        /// around <c>(Math.round(x - 0.5), Math.round(y - 0.5), Math.round(z - 1))</c>,
-        /// scanning <c>dy</c> from <c>-r..r</c> then <c>dx</c> from <c>-r..r</c> on that floor.
+        /// around <c>(Math.round(x - 0.5), Math.round(y - 0.5))</c> on the matching half-metre
+        /// floor level (falling back to the nearest whole floor if fractional).
         /// </summary>
         public static int NearestNode(StationWalkGraph walkGraph, double x, double y, double z) {
             if (walkGraph == null || walkGraph.NodeCount <= 0) return -1;
             int cx = JsRound(x - 0.5);
             int cy = JsRound(y - 0.5);
-            int cz = JsRound(z - 1.0);
-            for (int r = 0; r <= 2; r++) {
-                for (int dy = -r; dy <= r; dy++) {
-                    for (int dx = -r; dx <= r; dx++) {
-                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
-                        if (walkGraph.TryNode(cx + dx, cy + dy, cz, out int node)) {
-                            return node;
+            int halfZ2 = FloorZ2Of(z);
+            int intZ2 = JsRound(z - 1.0) * 2;
+            int passes = halfZ2 != intZ2 ? 2 : 1;
+            for (int pass = 0; pass < passes; pass++) {
+                int cz2 = pass == 0 ? halfZ2 : intZ2;
+                for (int r = 0; r <= 2; r++) {
+                    for (int dy = -r; dy <= r; dy++) {
+                        for (int dx = -r; dx <= r; dx++) {
+                            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                            if (walkGraph.TryNodeHalf(cx + dx, cy + dy, cz2, out int node)) {
+                                return node;
+                            }
                         }
                     }
                 }
@@ -2333,7 +2361,7 @@ namespace Metro.Sim {
                 var p = passengers[i];
                 if (!CanSeparate(p)) continue;
                 int x = (int)Math.Floor(p.X), y = (int)Math.Floor(p.Y), z = JsRound(p.Z) - 1;
-                if (!graph.TryNode(x, y, z, out int from) || graph.ServerForNode.ContainsKey(from)) continue;
+                if (!TryNodeAtFloor(graph, x, y, p.Z, out int from, out int z2) || graph.ServerForNode.ContainsKey(from)) continue;
                 double px = 0, py = 0;
                 int neighbors = 0;
                 for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
@@ -2365,18 +2393,20 @@ namespace Metro.Sim {
                 double tx = p.X + px * scale, ty = p.Y + py * scale;
                 // Keep ordinary bodies at or inland of a platform-edge tile centre, leaving
                 // 0.34 m shoulder clearance before the screen wall (`World.ts:tryMove`).
-                ClampPlatformFloor(ref tx, ref ty, z);
+                ClampPlatformFloorHalf(ref tx, ref ty, z2);
                 // Limit each push to a walk connection. A rotated gate, balustrade or missing
                 // support stays solid even when an agent is pushed toward it.
-                if (CanPush(from, tx, ty, z)) { p.X = tx; p.Y = ty; }
-                else if (CanPush(from, tx, p.Y, z)) { double cx = tx, cy = p.Y; ClampPlatformFloor(ref cx, ref cy, z); if (CanPush(from, cx, cy, z)) { p.X = cx; p.Y = cy; } }
-                else if (CanPush(from, p.X, ty, z)) { double cx = p.X, cy = ty; ClampPlatformFloor(ref cx, ref cy, z); if (CanPush(from, cx, cy, z)) { p.X = cx; p.Y = cy; } }
+                if (CanPushHalf(from, tx, ty, z2)) { p.X = tx; p.Y = ty; }
+                else if (CanPushHalf(from, tx, p.Y, z2)) { double cx = tx, cy = p.Y; ClampPlatformFloorHalf(ref cx, ref cy, z2); if (CanPushHalf(from, cx, cy, z2)) { p.X = cx; p.Y = cy; } }
+                else if (CanPushHalf(from, p.X, ty, z2)) { double cx = p.X, cy = ty; ClampPlatformFloorHalf(ref cx, ref cy, z2); if (CanPushHalf(from, cx, cy, z2)) { p.X = cx; p.Y = cy; } }
             }
         }
 
-        void ClampPlatformFloor(ref double x, ref double y, int z) {
+        void ClampPlatformFloor(ref double x, ref double y, int z) => ClampPlatformFloorHalf(ref x, ref y, z * 2);
+
+        void ClampPlatformFloorHalf(ref double x, ref double y, int z2) {
             if (platformFloor.Count == 0) return;
-            if (!graph.TryNode((int)Math.Floor(x), (int)Math.Floor(y), z, out int node)) return;
+            if (!graph.TryNodeHalf((int)Math.Floor(x), (int)Math.Floor(y), z2, out int node)) return;
             if (!platformFloor.TryGetValue(node, out var inward)) return;
             double depth = (x - graph.NodeX[node]) * inward.X + (y - graph.NodeY[node]) * inward.Y;
             if (depth < 0) {
@@ -2385,10 +2415,15 @@ namespace Metro.Sim {
             }
         }
 
-        bool CanPush(int from, double x, double y, int z) => CanStepTo(from, x, y, z, -1, -1);
+        bool CanPush(int from, double x, double y, int z) => CanStepToHalf(from, x, y, z * 2, -1, -1);
 
-        bool CanStepTo(int from, double x, double y, int z, int allowedNode1, int allowedNode2 = -1) {
-            if (!graph.TryNode((int)Math.Floor(x), (int)Math.Floor(y), z, out int to)) return false;
+        bool CanPushHalf(int from, double x, double y, int z2) => CanStepToHalf(from, x, y, z2, -1, -1);
+
+        bool CanStepTo(int from, double x, double y, int z, int allowedNode1, int allowedNode2 = -1) =>
+            CanStepToHalf(from, x, y, z * 2, allowedNode1, allowedNode2);
+
+        bool CanStepToHalf(int from, double x, double y, int z2, int allowedNode1, int allowedNode2 = -1) {
+            if (!graph.TryNodeHalf((int)Math.Floor(x), (int)Math.Floor(y), z2, out int to)) return false;
             if (to == from) return true;
             if (to != allowedNode1 && to != allowedNode2 && graph.ServerForNode.ContainsKey(to)) return false;
             int edge = Array.IndexOf(graph.AdjTo[from], to);
@@ -3327,11 +3362,11 @@ namespace Metro.Sim {
             ex = graph.NodeX[ride.Node];
             ey = graph.NodeY[ride.Node];
             entryNode = ride.Node;
-            if (ride.Columns > 1 && ride.Path != null) {
-                double col = passenger != null && Math.Abs(passenger.RideColumn) > 1e-6 ? passenger.RideColumn : 0;
+            if (ride.Path != null && (ride.Columns > 1 || ride.Kind == WalkEdgeKind.Stair)) {
+                double col = ride.Columns > 1 && passenger != null && Math.Abs(passenger.RideColumn) > 1e-6 ? passenger.RideColumn : 0;
                 ride.Path.Sample(0, ride.Reverse, col, out double sx, out double sy, out _, out _);
-                int z = JsRound(graph.NodeZ[ride.Node]) - 1;
-                if (graph.TryNode((int)Math.Floor(sx), (int)Math.Floor(sy), z, out int found)) {
+                int z2 = FloorZ2Of(graph.NodeZ[ride.Node]);
+                if (graph.TryNodeHalf((int)Math.Floor(sx), (int)Math.Floor(sy), z2, out int found)) {
                     ex = sx;
                     ey = sy;
                     entryNode = found;
@@ -4254,8 +4289,7 @@ namespace Metro.Sim {
             }
             int frontSlots = Math.Max(1, ride.Columns);
             double standoff = rank < frontSlots ? 0.08 : 0.24 + 0.44 * Math.Sqrt(rank - frontSlots + 1);
-            int z = JsRound(passenger.Z) - 1;
-            bool hasFrom = graph.TryNode((int)Math.Floor(passenger.X), (int)Math.Floor(passenger.Y), z, out int from);
+            bool hasFrom = TryNodeAtFloor(graph, (int)Math.Floor(passenger.X), (int)Math.Floor(passenger.Y), passenger.Z, out int from, out int z2);
             bool directReach = !hasFrom || from == ride.Node || from == entryNode ||
                 Array.IndexOf(graph.AdjTo[from], ride.Node) >= 0 ||
                 (entryNode != ride.Node && Array.IndexOf(graph.AdjTo[from], entryNode) >= 0);
@@ -4275,9 +4309,9 @@ namespace Metro.Sim {
                 double nx = passenger.X + dx / dist * step;
                 double ny = passenger.Y + dy / dist * step;
                 if (hasFrom) {
-                    if (CanStepTo(from, nx, ny, z, ride.Node, entryNode)) { passenger.X = nx; passenger.Y = ny; }
-                    else if (CanStepTo(from, nx, oldY, z, ride.Node, entryNode)) passenger.X = nx;
-                    else if (CanStepTo(from, oldX, ny, z, ride.Node, entryNode)) passenger.Y = ny;
+                    if (CanStepToHalf(from, nx, ny, z2, ride.Node, entryNode)) { passenger.X = nx; passenger.Y = ny; }
+                    else if (CanStepToHalf(from, nx, oldY, z2, ride.Node, entryNode)) passenger.X = nx;
+                    else if (CanStepToHalf(from, oldX, ny, z2, ride.Node, entryNode)) passenger.Y = ny;
                 } else {
                     passenger.X = nx;
                     passenger.Y = ny;
@@ -4797,15 +4831,14 @@ namespace Metro.Sim {
 
         internal bool ClearWalkSegment(double x, double y, double tx, double ty, double z) {
             if (graph == null) return false;
-            int floorZ = JsRound(z) - 1;
-            if (!graph.TryNode((int)Math.Floor(x), (int)Math.Floor(y), floorZ, out int from)) return false;
+            if (!TryNodeAtFloor(graph, (int)Math.Floor(x), (int)Math.Floor(y), z, out int from, out int floorZ2)) return false;
             double dist = Math.Sqrt((tx - x) * (tx - x) + (ty - y) * (ty - y));
             int steps = Math.Max(1, (int)Math.Ceiling(dist / WalkSegmentSample));
             for (int i = 1; i <= steps; i++) {
                 double t = (double)i / steps;
                 double sx = x + (tx - x) * t;
                 double sy = y + (ty - y) * t;
-                if (!graph.TryNode((int)Math.Floor(sx), (int)Math.Floor(sy), floorZ, out int to)) return false;
+                if (!graph.TryNodeHalf((int)Math.Floor(sx), (int)Math.Floor(sy), floorZ2, out int to)) return false;
                 if (to != from) {
                     if (!FloorEdge(from, to) || graph.ServerForNode.ContainsKey(to)) return false;
                     from = to;

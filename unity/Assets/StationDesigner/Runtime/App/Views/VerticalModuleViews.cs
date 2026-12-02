@@ -34,6 +34,7 @@ namespace Metro.App.Views {
         public int Width, Depth;
         public int LevelBase;
         public bool HasEndpoints;
+        public bool HasExitLiftBay;
         public int FromX, FromY, FromZ, ToX, ToY, ToZ;
         public GameObject Prefab;
         public string PrefabKey;
@@ -713,7 +714,7 @@ namespace Metro.App.Views {
             var type = record.Type;
             if (type != "stair" && type != "escalator" && type != "walkway" && type != "lift") return false;
             Func<int, int, int, bool> solid = (x, y, z) =>
-                index != null && index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid;
+                index != null && StationFootprints.IsSolidAt(index, x, y, z);
             Func<int, int, int, string> cellFinish = (x, y, z) => {
                 var cell = index?.GetCell(x, y, z);
                 return cell != null && cell.FinishTop.Length > 0 ? cell.FinishTop : null;
@@ -743,6 +744,9 @@ namespace Metro.App.Views {
             var request = VerticalModuleRequest.FromFacts(
                 record.Facts, prefab, prefabKey, solid,
                 _ => ghostMaterial, _ => ghostMaterial, cellFinish, neighbours);
+            var attachedExit = StationExitSnapping.ExitForLift(index, record, preview: true);
+            int bayHeight = attachedExit == null ? 0 : StationExitSnapping.LiftBayHeight(record);
+            request.HasExitLiftBay = bayHeight > 0;
             if (!TryBuild(request, parent, out var view, null) || view?.Root == null) return false;
             MaterializeBandStepsForPreview(view, ghostMaterial);
             root = view.Root.gameObject;
@@ -769,6 +773,16 @@ namespace Metro.App.Views {
             if ((type == "escalator" || type == "walkway") && view.Band != null) {
                 var arrowMesh = BuildBandPreviewArrow(view.Band, root.transform, arrowMaterial ?? ghostMaterial);
                 if (arrowMesh != null) meshes.Add(arrowMesh);
+            }
+            if (bayHeight > 0 && StationExitSnapping.TryLiftBay(attachedExit, record, out var bay)) {
+                var hall = new GameObject("exit-elevator-preview").transform;
+                hall.SetParent(root.transform, false);
+                hall.SetPositionAndRotation(
+                    parent.TransformPoint(StationCoordinates.FloorTop(attachedExit.X, attachedExit.Y, attachedExit.Z)),
+                    parent.rotation * ModulePlacement.Rotation(attachedExit.Rotation));
+                StationStreetModuleRenderer.BuildExitLiftShell(bay, bayHeight,
+                    StationExitSnapping.LiftDoorFaces(attachedExit, record, bay), hall,
+                    ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, null, meshes);
             }
             return true;
         }
@@ -1744,19 +1758,116 @@ namespace Metro.App.Views {
             }
         }
 
+        struct LandingRailSegment {
+            public float Lo;
+            public float Hi;
+            public bool FlushLo;
+            public bool FlushHi;
+        }
+
+        static bool HasFullLandingJoin(StationStairLandingJoins joins, string edge, int cx0, int cx1, int cy0, int cy1) {
+            if (joins == null) return false;
+            var spans = joins.Of(edge);
+            if (spans.Count == 0) return false;
+            int lo = (edge == "s" || edge == "n") ? cx0 : cy0;
+            int hi = (edge == "s" || edge == "n") ? cx1 : cy1;
+            for (int i = 0; i < spans.Count; i++) {
+                if (spans[i].Lo <= lo && spans[i].Hi >= hi) return true;
+            }
+            return false;
+        }
+
+        static bool HasLandingJoinAt(StationStairLandingJoins joins, string edge, int coord) {
+            if (joins == null) return false;
+            var spans = joins.Of(edge);
+            for (int i = 0; i < spans.Count; i++) {
+                if (spans[i].Lo <= coord && coord <= spans[i].Hi) return true;
+            }
+            return false;
+        }
+
         static void BuildStairLandings(BuildContext context, VerticalModuleView view, List<StairFlight> flights,
             List<Vector2> slides, string style, float savedWidth, float treadWidth, Material surfaceMaterial,
             VerticalModuleRequest request, Vector3 pivot) {
+            List<StationStairFlight> runFlights = null;
+            List<StationRunPoint> runSlides = null;
+            if (request.Neighbours != null && request.Neighbours.Count > 0 && flights.Count >= 2) {
+                runFlights = new List<StationStairFlight>(flights.Count);
+                for (int k = 0; k < flights.Count; k++) {
+                    runFlights.Add(new StationStairFlight(
+                        new StationRunPoint(flights[k].From.x, flights[k].From.y, flights[k].From.z),
+                        new StationRunPoint(flights[k].To.x, flights[k].To.y, flights[k].To.z)));
+                }
+                runSlides = new List<StationRunPoint>(slides.Count);
+                for (int k = 0; k < slides.Count; k++) {
+                    runSlides.Add(new StationRunPoint(slides[k].x, slides[k].y, 0.0));
+                }
+            }
             for (int i = 0; i + 1 < flights.Count; i++) {
                 var a = flights[i].To;
                 var shape = LandingShape(flights, slides, style, savedWidth, treadWidth, i);
-                var center = new Vector3((float)((shape.x0 + shape.x1) * .5), (float)((shape.y0 + shape.y1) * .5), a.z + 1f);
+                var joins = runFlights != null
+                    ? StationRunGeometry.StairLandingJoins(request.Neighbours, request.ModuleId, request.Facts,
+                        runFlights, runSlides, style, savedWidth, treadWidth, i)
+                    : StationStairLandingJoins.Empty;
+                int cx0 = Mathf.FloorToInt((float)(shape.x0 + 1e-6));
+                int cx1 = Mathf.CeilToInt((float)(shape.x1 - 1e-6));
+                int cy0 = Mathf.FloorToInt((float)(shape.y0 + 1e-6));
+                int cy1 = Mathf.CeilToInt((float)(shape.y1 - 1e-6));
+                float x0 = (float)shape.x0, x1 = (float)shape.x1;
+                float y0 = (float)shape.y0, y1 = (float)shape.y1;
+                bool fullW = HasFullLandingJoin(joins, "w", cx0, cx1, cy0, cy1);
+                bool fullE = HasFullLandingJoin(joins, "e", cx0, cx1, cy0, cy1);
+                bool fullS = HasFullLandingJoin(joins, "s", cx0, cx1, cy0, cy1);
+                bool fullN = HasFullLandingJoin(joins, "n", cx0, cx1, cy0, cy1);
+                float sx0 = fullW && x0 > cx0 ? cx0 : x0;
+                float sx1 = fullE && x1 < cx1 ? cx1 : x1;
+                float sy0 = fullS && y0 > cy0 ? cy0 : y0;
+                float sy1 = fullN && y1 < cy1 ? cy1 : y1;
+
+                float top = a.z + 1f;
+                var center = new Vector3((x0 + x1) * .5f, (y0 + y1) * .5f, top);
                 var mesh = new PartMesh(center);
                 var surface = new PartMesh(center);
-                float sizeX = (float)(shape.x1 - shape.x0), sizeY = (float)(shape.y1 - shape.y0);
-                surface.Box(center + new Vector3(0f, 0f, -StairTreadThickness * .5f), new Vector3(sizeX, sizeY, StairTreadThickness), Quaternion.identity);
-                mesh.Box(center + new Vector3(0f, 0f, -StairTreadThickness - (StairLandingThickness - StairTreadThickness) * .5f),
-                    new Vector3(sizeX, sizeY, StairLandingThickness - StairTreadThickness), Quaternion.identity);
+
+                void AddSlab(float ax0, float ay0, float ax1, float ay1) {
+                    float w = ax1 - ax0, d = ay1 - ay0;
+                    if (w <= 1e-4f || d <= 1e-4f) return;
+                    float mx = (ax0 + ax1) * .5f, my = (ay0 + ay1) * .5f;
+                    surface.Box(new Vector3(mx, my, top - StairTreadThickness * .5f),
+                        new Vector3(w, d, StairTreadThickness), Quaternion.identity);
+                    mesh.Box(new Vector3(mx, my, top - StairTreadThickness - (StairLandingThickness - StairTreadThickness) * .5f),
+                        new Vector3(w, d, StairLandingThickness - StairTreadThickness), Quaternion.identity);
+                }
+
+                AddSlab(sx0, sy0, sx1, sy1);
+                if (!fullW && sx0 > cx0 + 1e-4f) {
+                    var spans = joins.West;
+                    for (int s = 0; s < spans.Count; s++)
+                        AddSlab(cx0, Mathf.Max(sy0, spans[s].Lo), sx0, Mathf.Min(sy1, spans[s].Hi));
+                }
+                if (!fullE && sx1 < cx1 - 1e-4f) {
+                    var spans = joins.East;
+                    for (int s = 0; s < spans.Count; s++)
+                        AddSlab(sx1, Mathf.Max(sy0, spans[s].Lo), cx1, Mathf.Min(sy1, spans[s].Hi));
+                }
+                if (!fullS && sy0 > cy0 + 1e-4f) {
+                    var spans = joins.South;
+                    for (int s = 0; s < spans.Count; s++) {
+                        float px0 = spans[s].Lo <= cx0 && HasLandingJoinAt(joins, "w", cy0) ? cx0 : Mathf.Max(sx0, spans[s].Lo);
+                        float px1 = spans[s].Hi >= cx1 && HasLandingJoinAt(joins, "e", cy0) ? cx1 : Mathf.Min(sx1, spans[s].Hi);
+                        AddSlab(px0, cy0, px1, sy0);
+                    }
+                }
+                if (!fullN && sy1 < cy1 - 1e-4f) {
+                    var spans = joins.North;
+                    for (int s = 0; s < spans.Count; s++) {
+                        float px0 = spans[s].Lo <= cx0 && HasLandingJoinAt(joins, "w", cy1) ? cx0 : Mathf.Max(sx0, spans[s].Lo);
+                        float px1 = spans[s].Hi >= cx1 && HasLandingJoinAt(joins, "e", cy1) ? cx1 : Mathf.Min(sx1, spans[s].Hi);
+                        AddSlab(px0, sy1, px1, cy1);
+                    }
+                }
+
                 var landing = new GameObject("landing-" + i).transform;
                 landing.SetParent(context.Root, false);
                 landing.localPosition = StationCoordinates.Point(center) - StationCoordinates.Point(pivot);
@@ -1767,13 +1878,37 @@ namespace Metro.App.Views {
                 var landingWalls = request.Solid != null ? LandingWalls(flights, i, shape, request.Solid) : default(StairLandingWalls);
                 var slideIn = i < slides.Count ? slides[i] : Vector2.zero;
                 var slideOut = i + 1 < slides.Count ? slides[i + 1] : Vector2.zero;
-                BuildLandingRails(context, view, landing, center, sizeX, sizeY, flights, i, landingWalls, treadWidth, slideIn, slideOut);
+                BuildLandingRails(context, view, landing, center, x0, x1, y0, y1, cx0, cx1, cy0, cy1,
+                    flights, i, landingWalls, joins, treadWidth, slideIn, slideOut);
                 view.Register("turn-landing", NewAnchor(context.Root, "turn-landing", center, Quaternion.identity), false);
             }
         }
 
+        static List<LandingRailSegment> SubtractLandingJoins(List<LandingRailSegment> segments, IReadOnlyList<StationStairLandingSpan> cuts) {
+            if (cuts == null || cuts.Count == 0 || segments.Count == 0) return segments;
+            var cur = segments;
+            for (int c = 0; c < cuts.Count; c++) {
+                float cutLo = cuts[c].Lo, cutHi = cuts[c].Hi;
+                var next = new List<LandingRailSegment>(cur.Count + 1);
+                for (int s = 0; s < cur.Count; s++) {
+                    var seg = cur[s];
+                    if (cutHi <= seg.Lo + 1e-4f || cutLo >= seg.Hi - 1e-4f) {
+                        next.Add(seg);
+                        continue;
+                    }
+                    if (cutLo - seg.Lo > .1f)
+                        next.Add(new LandingRailSegment { Lo = seg.Lo, Hi = cutLo, FlushLo = seg.FlushLo, FlushHi = true });
+                    if (seg.Hi - cutHi > .1f)
+                        next.Add(new LandingRailSegment { Lo = cutHi, Hi = seg.Hi, FlushLo = true, FlushHi = seg.FlushHi });
+                }
+                cur = next;
+            }
+            return cur;
+        }
+
         static void BuildLandingRails(BuildContext context, VerticalModuleView view, Transform landing, Vector3 center,
-            float sizeX, float sizeY, List<StairFlight> flights, int index, StairLandingWalls walls,
+            float x0, float x1, float y0, float y1, int cx0, int cx1, int cy0, int cy1,
+            List<StairFlight> flights, int index, StairLandingWalls walls, StationStairLandingJoins joins,
             float treadWidth, Vector2 slideIn, Vector2 slideOut) {
             var fin = flights[index];
             var fout = flights[index + 1];
@@ -1783,8 +1918,6 @@ namespace Metro.App.Views {
             var rail = new PartMesh(center);
             var glass = new PartMesh(center);
             var steel = new PartMesh(center);
-            float x0 = center.x - sizeX * .5f, x1 = center.x + sizeX * .5f;
-            float y0 = center.y - sizeY * .5f, y1 = center.y + sizeY * .5f;
             float top = center.z;
 
             float RailLine(char axis, float edge) {
@@ -1809,51 +1942,71 @@ namespace Metro.App.Views {
             float rx0 = RailLine('x', x0), rx1 = RailLine('x', x1);
             float ry0 = RailLine('y', y0), ry1 = RailLine('y', y1);
 
-            void Rail(string edge, float? loOpt = null, float? hiOpt = null) {
+            void Rail(string edge, float start, float end, bool flushLo, bool flushHi) {
                 bool horizontal = edge == "s" || edge == "n";
-                float start = loOpt ?? (horizontal ? rx0 : ry0);
-                float end = hiOpt ?? (horizontal ? rx1 : ry1);
                 float length = end - start;
                 if (length <= .01f) return;
                 float mid = (start + end) * .5f;
+                float postLo = start + (flushLo ? .025f : .07f);
+                float postHi = end - (flushHi ? .025f : .07f);
+                float glassLo = start + (flushLo ? .05f : .1f);
+                float glassHi = end - (flushHi ? .05f : .1f);
+                float glassLen = Mathf.Max(.01f, glassHi - glassLo);
+                float glassMid = (glassLo + glassHi) * .5f;
                 if (horizontal) {
                     float y = edge == "s" ? ry0 : ry1;
                     rail.Box(new Vector3(mid, y, top + StairRailHeight), new Vector3(length, .06f, .06f), Quaternion.identity);
-                    glass.Box(new Vector3(mid, y, top + StairRailHeight * .5f), new Vector3(Mathf.Max(.01f, length - .2f), .025f, StairRailHeight - .16f), Quaternion.identity);
-                    foreach (float px in new[] { start + .07f, end - .07f })
-                        steel.Box(new Vector3(px, y, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
+                    glass.Box(new Vector3(glassMid, y, top + StairRailHeight * .5f), new Vector3(glassLen, .025f, StairRailHeight - .16f), Quaternion.identity);
+                    steel.Box(new Vector3(postLo, y, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
+                    steel.Box(new Vector3(postHi, y, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
                 } else {
                     float x = edge == "w" ? rx0 : rx1;
                     rail.Box(new Vector3(x, mid, top + StairRailHeight), new Vector3(.06f, length, .06f), Quaternion.identity);
-                    glass.Box(new Vector3(x, mid, top + StairRailHeight * .5f), new Vector3(.025f, Mathf.Max(.01f, length - .2f), StairRailHeight - .16f), Quaternion.identity);
-                    foreach (float py in new[] { start + .07f, end - .07f })
-                        steel.Box(new Vector3(x, py, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
+                    glass.Box(new Vector3(x, glassMid, top + StairRailHeight * .5f), new Vector3(.025f, glassLen, StairRailHeight - .16f), Quaternion.identity);
+                    steel.Box(new Vector3(x, postLo, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
+                    steel.Box(new Vector3(x, postHi, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
                 }
             }
 
             string[] edges = { "s", "n", "w", "e" };
+            var incoming = fin.To - fin.From;
+            var outgoing = fout.To - fout.From;
+            bool forwardOffset = incoming.x * outgoing.x + incoming.y * outgoing.y > 0f;
             for (int i = 0; i < edges.Length; i++) {
                 var edge = edges[i];
                 if (WallOf(walls, edge)) continue;
-                if (!attached.Contains(edge)) { Rail(edge); continue; }
-                var incoming = fin.To - fin.From;
-                var outgoing = fout.To - fout.From;
-                if (incoming.x * outgoing.x + incoming.y * outgoing.y <= 0f) continue;
-                // Forward offset flights attach to opposite halves; rail the exposed remainder.
                 bool horizontal = edge == "s" || edge == "n";
-                var a = fin.To;
-                string incomingEdge = Mathf.Abs(fin.From.x - a.x) >= Mathf.Abs(fin.From.y - a.y)
-                    ? (fin.From.x > a.x ? "e" : "w")
-                    : (fin.From.y > a.y ? "n" : "s");
-                var endPt = edge == incomingEdge ? fin.To : fout.From;
-                var slide = edge == incomingEdge ? slideIn : slideOut;
-                float centre = horizontal ? endPt.x + .5f + slide.x : endPt.y + .5f + slide.y;
-                float lo = horizontal ? x0 : y0;
-                float hi = horizontal ? x1 : y1;
-                float openLo = centre - treadWidth * .5f;
-                float openHi = centre + treadWidth * .5f;
-                if (openLo - lo > .1f) Rail(edge, horizontal ? rx0 : ry0, openLo - .07f);
-                if (hi - openHi > .1f) Rail(edge, openHi + .07f, horizontal ? rx1 : ry1);
+                int seamCoord = edge == "s" ? cy0 : edge == "n" ? cy1 : edge == "w" ? cx0 : cx1;
+                bool flushLo = horizontal ? HasLandingJoinAt(joins, "w", seamCoord) : HasLandingJoinAt(joins, "s", seamCoord);
+                bool flushHi = horizontal ? HasLandingJoinAt(joins, "e", seamCoord) : HasLandingJoinAt(joins, "n", seamCoord);
+                float extStart = horizontal ? (flushLo ? cx0 : rx0) : (flushLo ? cy0 : ry0);
+                float extEnd = horizontal ? (flushHi ? cx1 : rx1) : (flushHi ? cy1 : ry1);
+                var baseSegments = new List<LandingRailSegment>(2);
+                if (!attached.Contains(edge)) {
+                    baseSegments.Add(new LandingRailSegment { Lo = extStart, Hi = extEnd, FlushLo = flushLo, FlushHi = flushHi });
+                } else if (forwardOffset) {
+                    // Forward offset flights attach to opposite halves; rail the exposed remainder.
+                    var a = fin.To;
+                    string incomingEdge = Mathf.Abs(fin.From.x - a.x) >= Mathf.Abs(fin.From.y - a.y)
+                        ? (fin.From.x > a.x ? "e" : "w")
+                        : (fin.From.y > a.y ? "n" : "s");
+                    var endPt = edge == incomingEdge ? fin.To : fout.From;
+                    var slide = edge == incomingEdge ? slideIn : slideOut;
+                    float centre = horizontal ? endPt.x + .5f + slide.x : endPt.y + .5f + slide.y;
+                    float lo = horizontal ? x0 : y0;
+                    float hi = horizontal ? x1 : y1;
+                    float openLo = centre - treadWidth * .5f;
+                    float openHi = centre + treadWidth * .5f;
+                    if (openLo - lo > .1f)
+                        baseSegments.Add(new LandingRailSegment { Lo = extStart, Hi = openLo - .07f, FlushLo = flushLo, FlushHi = false });
+                    if (hi - openHi > .1f)
+                        baseSegments.Add(new LandingRailSegment { Lo = openHi + .07f, Hi = extEnd, FlushLo = false, FlushHi = flushHi });
+                }
+                var finalSegments = SubtractLandingJoins(baseSegments, joins?.Of(edge));
+                for (int s = 0; s < finalSegments.Count; s++) {
+                    var seg = finalSegments[s];
+                    Rail(edge, seg.Lo, seg.Hi, seg.FlushLo, seg.FlushHi);
+                }
             }
             if (rail.VertexCount > 0) view.Meshes.Add(rail.Build(landing, context.Material(PaletteDark), "landing-rails"));
             if (glass.VertexCount > 0) view.Meshes.Add(glass.Build(landing, context.Material(PaletteGlass), "landing-glass"));
@@ -2922,7 +3075,7 @@ namespace Metro.App.Views {
             int size = Math.Abs(config.Number("size", 2) - 3) < 1e-6 ||
                 string.Equals(config.Text("size"), "large", StringComparison.Ordinal) ? 3 : 2;
             float k = size * .5f;
-            bool steel = string.Equals(config.Text("style"), "steel", StringComparison.Ordinal);
+            bool steel = request.HasExitLiftBay || string.Equals(config.Text("style"), "steel", StringComparison.Ordinal);
             view.OpaqueShaftSidePanels = steel ? 2 : 0;
             var stops = LiftStops(fromZ, toZ, rises);
             var levels = LiftLevels(fromZ, rises);
@@ -3042,8 +3195,10 @@ namespace Metro.App.Views {
                 int level = levels[i];
                 float local = level - fromZ;
                 var rig = new LiftLevelRig { LevelZ = level };
-                if (frontServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, -1, k, steel, height);
-                if (backServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, 1, k, steel, height);
+                if (frontServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, -1, k, steel, height,
+                    callPanel: level != 0 || !request.HasExitLiftBay);
+                if (backServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, 1, k, steel, height,
+                    callPanel: level != 0 || !request.HasExitLiftBay);
                 if (frontServed[i]) {
                     var group = new GameObject("landing-doors-" + level + "-front").transform;
                     group.SetParent(frame, false);
@@ -3131,7 +3286,7 @@ namespace Metro.App.Views {
         }
 
         static void BuildLandingPortal(BuildContext context, VerticalModuleView view, Transform frame, PartMesh steelMesh,
-            PartMesh glassMesh, float local, int side, float k, bool steel, float shaftHeight) {
+            PartMesh glassMesh, float local, int side, float k, bool steel, float shaftHeight, bool callPanel = true) {
             float y = side * LiftOuter * k;
             steelMesh.Box(new Vector3(0f, y - side * .04f * k, local + .035f), new Vector3(1.88f * k, .22f * k, .07f), Quaternion.identity);
             for (int s = -1; s <= 1; s += 2)
@@ -3141,7 +3296,8 @@ namespace Metro.App.Views {
             if (!steel && top > local + LiftDoorwayHeight)
                 glassMesh.Box(new Vector3(0f, y, (local + LiftDoorwayHeight + top) * .5f),
                     new Vector3(1.72f * k, .025f * k, top - local - LiftDoorwayHeight), Quaternion.identity);
-            steelMesh.Box(new Vector3(.79f * k, y + side * .06f * k, local + 1.12f), new Vector3(.11f * k, .025f * k, .28f), Quaternion.identity);
+            if (callPanel) steelMesh.Box(new Vector3(.79f * k, y + side * .06f * k, local + 1.12f),
+                new Vector3(.11f * k, .025f * k, .28f), Quaternion.identity);
         }
 
         static void BuildLiftLeaves(VerticalModuleView view, Transform parent, List<LiftLeaf> leaves, bool back, float k,
@@ -4585,6 +4741,8 @@ namespace Metro.App.Views {
                 }
                 var request = VerticalModuleRequest.FromFacts(module.Facts, prefab, prefabKey, solid, state.MaterialFor,
                     state.FinishFor, cellFinish, verticalNeighbours);
+                request.HasExitLiftBay = module.Type == "lift" && StationExitSnapping.LiftBayHeight(module) > 0 &&
+                    StationExitSnapping.ExitForLift(context.Index, module) != null;
                 if (!VerticalModuleViews.TryBuild(request, roleRoot, out var view, state.StepMeshPool)) {
                     context.ReportUnresolved("vertical-build", module.Type, module.Id, "the authored record could not be built");
                     continue;
@@ -4614,6 +4772,16 @@ namespace Metro.App.Views {
                 x0 = Math.Min(x0, t.X); x1 = Math.Max(x1, t.X + 1);
                 y0 = Math.Min(y0, t.Y); y1 = Math.Max(y1, t.Y + 1);
                 z0 = Math.Min(z0, t.Z); z1 = Math.Max(z1, t.Z + 1);
+            }
+            if (string.Equals(module.Type, "stair", StringComparison.Ordinal) && !module.Config.Bool("block") && module.Facts != null) {
+                var flights = StationRunGeometry.StairFlights(module.Facts);
+                for (int i = 0; i < flights.Count; i++) {
+                    var ff = flights[i].From;
+                    var ft = flights[i].To;
+                    x0 = Math.Min(x0, Math.Min(ff.X, ft.X)); x1 = Math.Max(x1, Math.Max(ff.X, ft.X) + 1);
+                    y0 = Math.Min(y0, Math.Min(ff.Y, ft.Y)); y1 = Math.Max(y1, Math.Max(ff.Y, ft.Y) + 1);
+                    z0 = Math.Min(z0, Math.Min(ff.Z, ft.Z)); z1 = Math.Max(z1, Math.Max(ff.Z, ft.Z) + 1);
+                }
             }
             return new StationBox(x0 - 4, y0 - 4, z0 - 6, x1 + 4, y1 + 4, z1 + 6);
         }
@@ -4794,6 +4962,8 @@ namespace Metro.App.Views {
                     }
                     var request = VerticalModuleRequest.FromFacts(module.Facts, prefab, prefabKey, solid, state.MaterialFor,
                         state.FinishFor, cellFinish, rampAndExitFacts);
+                    request.HasExitLiftBay = module.Type == "lift" && StationExitSnapping.LiftBayHeight(module) > 0 &&
+                        StationExitSnapping.ExitForLift(nextIndex, module) != null;
                     if (!VerticalModuleViews.TryBuild(request, context.StagingRoot, out var view, state.StepMeshPool)) {
                         context.ReportUnresolved("vertical-build", module.Type, module.Id, "the authored record could not be built");
                         continue;

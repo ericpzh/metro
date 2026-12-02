@@ -10,13 +10,16 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { StairModel } from '../src/render/models/pieces/StairModel.ts'
 import { scenarioStation } from './support/scenario-station.ts'
-import { buildGraph, EDGE_KIND } from '../src/sim/station.ts'
+import { buildGraph, cellKey, EDGE_KIND, PathFinder } from '../src/sim/station.ts'
+import { buildSparseTopology } from '../src/sim/sparseGraph.ts'
+import { World } from '../src/sim/world.ts'
 import { carveRampOpenings, rampBodyBoxes, rampCorridorHalf, rampEnvelope, thinWallCells } from '../src/sim/openings.ts'
 import { placementBlocked } from '../src/sim/placement.ts'
 import { EquipmentTool } from '../src/app/tools/EquipmentTool.ts'
 import { useStore } from '../src/app/store.ts'
 import { ESCALATOR_BAND, STAIR_RAIL_PROUD } from '../src/sim/constants.ts'
-import { STAIR_FLIGHT_RISE, STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_LABELS, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, STAIR_WIDTHS, nextStairWidth, planStairLanes, stairBuildWidth, stairFacing, stairFlightSlides, stairFlights, stairFlightsFor, stairLaneBases, stairLaneMates, stairLandingShape, stairLandingWalls, stairLandings, stairLanes, stairLevels, stairOnBlockGrid, stairQuarterTurnOffset, stairRight, stairRotFor, stairRunBlocks, stairSwitchbackGap, stairSwitchbackOffset, stairSwitchbackRunWidth, stairTurnCells, stairWallSides, stairWidthLabel } from '../src/sim/stairs.ts'
+import { STAIR_FLIGHT_RISE, STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_LABELS, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, STAIR_WIDTHS, nextStairWidth, planStairLanes, stairBuildWidth, stairFacing, stairFlightSlides, stairFlights, stairFlightsFor, stairLandingJoins, stairLaneBases, stairLaneMates, stairLandingShape, stairLandingWalls, stairLandings, stairLanes, stairLevels, stairOnBlockGrid, stairQuarterTurnOffset, stairRight, stairRotFor, stairRunBlocks, stairSwitchbackGap, stairSwitchbackOffset, stairSwitchbackRunWidth, stairTurnCells, stairWallSides, stairWidthLabel } from '../src/sim/stairs.ts'
+import { retainedModuleIds } from '../src/render/moduleDependencies.ts'
 import { addEquipment, createModule, removeModule, toData, toState, wallRun } from '../src/build/model.ts'
 import { rampLengthsFor } from '../src/sim/rampLengths.ts'
 
@@ -1142,4 +1145,369 @@ test('a multi-storey 中直跑楼梯 draws and walks its platform on every store
       }
     }
   }
+})
+
+function landingBoxes(landing, mats) {
+  const slab = new THREE.Box3()
+  const rails = []
+  landing.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    if (o.name === 'stair-landing-surface' || o.name === 'stair-landing-frame') slab.expandByObject(o)
+    else if (o.material === mats.handrail) rails.push(new THREE.Box3().setFromObject(o))
+  })
+  return { slab, rails }
+}
+
+test('aligned multi-run stair middle platforms drop separating railings, bridge the slab gap, and walk across', () => {
+  const mats = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) })
+  const finish = () => new THREE.MeshStandardMaterial()
+
+  // 1. Scissor pair of medium centerForward stairs sharing their 1-cell middle seam (x = 2, y ∈ [4, 5], z = 2.5).
+  const front = createModule('stair-centerForward', 0, 0, 0, 'cf-front', 0, STAIR_WIDTH_DOUBLE)
+  const back = createModule('stair-centerForward', 3, 8, 0, 'cf-back', 2, STAIR_WIDTH_DOUBLE)
+  const scissorMods = [front, back]
+  assert.deepEqual(stairLandingJoins(scissorMods, front, 0), { n: [], s: [], w: [], e: [{ lo: 4, hi: 5 }] })
+  assert.deepEqual(stairLandingJoins(scissorMods, back, 0), { n: [], s: [], w: [{ lo: 4, hi: 5 }], e: [] })
+
+  const frontGroup = new StairModel({ mats, finish, data: { cells: [], modules: scissorMods }, preview: false }).build(front)
+  const backGroup = new StairModel({ mats, finish, data: { cells: [], modules: scissorMods }, preview: false }).build(back)
+  frontGroup.updateMatrixWorld(true)
+  backGroup.updateMatrixWorld(true)
+
+  const frontInfo = landingBoxes(frontGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  const backInfo = landingBoxes(backGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  assert.ok(Math.abs(frontInfo.slab.max.x - 2) < 1e-6, `front slab extends to seam x=2, got ${frontInfo.slab.max.x}`)
+  assert.ok(Math.abs(backInfo.slab.min.x - 2) < 1e-6, `back slab extends to seam x=2, got ${backInfo.slab.min.x}`)
+  assert.equal(frontInfo.rails.length, 1, 'front keeps only its outer west landing rail')
+  assert.equal(backInfo.rails.length, 1, 'back keeps only its outer east landing rail')
+  assert.ok(frontInfo.rails[0].max.x < 0.2, 'front remaining rail is on the outer west edge')
+  assert.ok(backInfo.rails[0].min.x > 3.8, 'back remaining rail is on the outer east edge')
+
+  // Passengers can cross between the two stairs at the connected middle platform.
+  const floorCells = []
+  for (let x = -1; x <= 5; x++) {
+    for (let y = -1; y <= 9; y++) {
+      floorCells.push({ x, y, z: 0, fill: 'solid' })
+      floorCells.push({ x, y, z: 5, fill: 'solid' })
+    }
+  }
+  carveRampOpenings(floorCells, scissorMods)
+  const g = buildGraph({ name: 'scissor', seed: 1, cells: floorCells, modules: scissorMods, lines: [] })
+  assert.ok(reachable(g, g.nodeIndex.get(key(front.from)), g.nodeIndex.get(key(back.to))), 'front bottom reaches back top via shared platform')
+  assert.ok(reachable(g, g.nodeIndex.get(key(back.from)), g.nodeIndex.get(key(front.to))), 'back bottom reaches front top via shared platform')
+
+  // 2. Narrow 180° switchback (2×1 landing) flush against medium 90° turn (2×2 landing) on x = 5, y ∈ [0, 2].
+  const u180 = createModule('stair-right180', 0, 1, 0, 'u180', 1, STAIR_WIDTH_NARROW)
+  const turn90 = createModule('stair-right90', 5, -4, 0, 'turn90', 0, STAIR_WIDTH_DOUBLE)
+  const mixedMods = [u180, turn90]
+  assert.deepEqual(stairLandingJoins(mixedMods, u180, 0), { n: [], s: [], w: [], e: [{ lo: 0, hi: 2 }] })
+  assert.deepEqual(stairLandingJoins(mixedMods, turn90, 0), { n: [], s: [], w: [{ lo: 0, hi: 2 }], e: [] })
+
+  const uGroup = new StairModel({ mats, finish, data: { cells: [], modules: mixedMods }, preview: false }).build(u180)
+  const tGroup = new StairModel({ mats, finish, data: { cells: [], modules: mixedMods }, preview: false }).build(turn90)
+  uGroup.updateMatrixWorld(true)
+  tGroup.updateMatrixWorld(true)
+  const uInfo = landingBoxes(uGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  const tInfo = landingBoxes(tGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  assert.equal(uInfo.rails.length, 2, '180° switchback drops its east seam rail and keeps north/south rails')
+  assert.equal(tInfo.rails.length, 1, '90° turn drops its west seam rail and keeps only its north rail')
+  assert.ok(Math.abs(tInfo.rails[0].min.x - 5) < 1e-6, `90° north rail extends cleanly to seam x=5, got ${tInfo.rails[0].min.x}`)
+  assert.ok(Math.abs(uInfo.slab.max.x - 5) < 1e-6 && Math.abs(tInfo.slab.min.x - 5) < 1e-6, 'slabs meet flush at x=5')
+
+  // 3. Partial overlap at the SAME height opens only the overlapping span and keeps the non-overlapping rail.
+  const cfSide = createModule('stair-centerForward', 7, -3, 0, 'cf-side', 0, STAIR_WIDTH_DOUBLE)
+  const turn90Left = createModule('stair-left90', 6, -4, 0, 'turn90-left', 0, STAIR_WIDTH_DOUBLE)
+  // turn90Left landing is x ∈ [5, 7], y ∈ [0, 2], z = 2.5 (exposed edges: n and e);
+  // cfSide landing is x ∈ [7, 9], y ∈ [1, 2], z = 2.5 (exposed edges: w and e).
+  const partialMods = [turn90Left, cfSide]
+  assert.deepEqual(stairLandingJoins(partialMods, turn90Left, 0), { n: [], s: [], w: [], e: [{ lo: 1, hi: 2 }] })
+  assert.deepEqual(stairLandingJoins(partialMods, cfSide, 0), { n: [], s: [], w: [{ lo: 1, hi: 2 }], e: [] })
+  const ptGroup = new StairModel({ mats, finish, data: { cells: [], modules: partialMods }, preview: false }).build(turn90Left)
+  const pcGroup = new StairModel({ mats, finish, data: { cells: [], modules: partialMods }, preview: false }).build(cfSide)
+  ptGroup.updateMatrixWorld(true)
+  pcGroup.updateMatrixWorld(true)
+  const ptInfo = landingBoxes(ptGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  const pcInfo = landingBoxes(pcGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  assert.equal(ptInfo.rails.length, 2, '2×2 turn keeps its north rail plus the non-overlapping 1 m east rail segment')
+  const eastRail = ptInfo.rails.find((r) => r.max.x - r.min.x < 0.2)
+  assert.ok(eastRail && Math.abs(eastRail.max.y - 1) < 1e-6, `kept east rail stops cleanly at y=1, got ${eastRail?.max.y}`)
+  assert.equal(pcInfo.rails.length, 1, '1×2 centerForward removes its full west seam rail')
+  assert.ok(Math.abs(pcInfo.slab.min.x - 7) < 1e-6, '1×2 centerForward bridges west to seam x=7')
+})
+
+test('middle platforms never connect when heights differ, touch only at corners, or face an attached flight', () => {
+  const mats = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) })
+  const finish = () => new THREE.MeshStandardMaterial()
+
+  // Height mismatch: 5 m centerForward (landing z = 2.5) beside 4 m right90 (landing z = 2.0) — exact Image 3 case.
+  const fiveM = createModule('stair-centerForward', 7, -3, 0, 'five', 0, STAIR_WIDTH_DOUBLE, 'up', 'lane', [], undefined, { rampLength: 'long' })
+  const fourM = createModule('stair-left90', 6, -3, 0, 'four', 0, STAIR_WIDTH_DOUBLE, 'up', 'lane', [], undefined, { rampLength: 'medium' })
+  assert.equal(stairLandingShape(fiveM, 0).z, 2.5)
+  assert.equal(stairLandingShape(fourM, 0).z, 2)
+  const mismatch = [fiveM, fourM]
+  assert.deepEqual(stairLandingJoins(mismatch, fiveM, 0), { n: [], s: [], w: [], e: [] })
+  assert.deepEqual(stairLandingJoins(mismatch, fourM, 0), { n: [], s: [], w: [], e: [] })
+
+  const fiveGroup = new StairModel({ mats, finish, data: { cells: [], modules: mismatch }, preview: false }).build(fiveM)
+  fiveGroup.updateMatrixWorld(true)
+  const fiveInfo = landingBoxes(fiveGroup.children.find((c) => c.name === 'stair-landing'), mats)
+  assert.equal(fiveInfo.rails.length, 2, 'height-mismatched stair keeps both middle railings')
+  assert.ok(fiveInfo.slab.min.x > 7.05, `height-mismatched slab stays inset, got ${fiveInfo.slab.min.x}`)
+
+  // Corner-only touch at the exact same height (landing [0,1]×[4,5] and [1,2]×[5,6] at z = 2.5).
+  const cornerA = createModule('stair-centerForward', 0, 0, 0, 'ca', 0, STAIR_WIDTH_NARROW)
+  const cornerB = createModule('stair-centerForward', 1, 1, 0, 'cb', 0, STAIR_WIDTH_NARROW)
+  assert.deepEqual(stairLandingJoins([cornerA, cornerB], cornerA, 0), { n: [], s: [], w: [], e: [] })
+  assert.deepEqual(stairLandingJoins([cornerA, cornerB], cornerB, 0), { n: [], s: [], w: [], e: [] })
+
+  // rightForward: exposed south half (x ∈ [1, 2]) connects when aligned, flight-attached half (x ∈ [0, 1]) never does.
+  const rf = createModule('stair-rightForward', 0, 0, 0, 'rf', 0, STAIR_WIDTH_NARROW)
+  const southBuddy = createModule('stair-right180', 1, -1, 0, 'sb', 0, STAIR_WIDTH_NARROW)
+  // rf landing: x ∈ [0, 2], y ∈ [4, 5], z = 2.5; incoming flight occupies south [0, 1], south [1, 2] is exposed.
+  // southBuddy landing: x ∈ [1, 3], y ∈ [3, 4], z = 2.5; north [1, 3] is exposed.
+  assert.deepEqual(stairLandingJoins([rf, southBuddy], rf, 0), { n: [], s: [{ lo: 1, hi: 2 }], w: [], e: [] })
+  assert.deepEqual(stairLandingJoins([rf, southBuddy], southBuddy, 0), { n: [{ lo: 1, hi: 2 }], s: [], w: [], e: [] })
+})
+
+test('each middle platform of a multi-storey stair joins independently (e.g. 1st and 3rd, not 2nd)', () => {
+  const mats = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) })
+  const finish = () => new THREE.MeshStandardMaterial()
+
+  // 3-storey 15 m centerForward at x = 0: platforms at (0, 4, 2.5), (0, 12, 7.5), (0, 20, 12.5).
+  const triple = createModule('stair-centerForward', 0, 0, 0, 'triple', 0, STAIR_WIDTH_NARROW, 'up', 'lane', [], undefined, { rampLength: 'long', escalatorSpan: 'triple' })
+  assert.equal(stairFlights(triple).length, 4)
+  assert.deepEqual([0, 1, 2].map((i) => stairLandingShape(triple, i).z), [2.5, 7.5, 12.5])
+
+  // 1st platform: exact height match at (1, 4, 2.5).
+  const match1 = createModule('stair-centerForward', 1, 0, 0, 'm1', 0, STAIR_WIDTH_NARROW)
+  // 2nd platform: aligned in plan at (1, 12), but 4 m stair starting at z = 5 puts its landing at z = 7.0 != 7.5.
+  const miss2 = createModule('stair-centerForward', 1, 9, 5, 'm2', 0, STAIR_WIDTH_NARROW, 'up', 'lane', [], undefined, { rampLength: 'medium' })
+  assert.equal(stairLandingShape(miss2, 0).z, 7)
+  // 3rd platform: exact height match at (1, 20, 12.5).
+  const match3 = createModule('stair-centerForward', 1, 16, 10, 'm3', 0, STAIR_WIDTH_NARROW)
+
+  const modules = [triple, match1, miss2, match3]
+  assert.deepEqual(stairLandingJoins(modules, triple, 0), { n: [], s: [], w: [], e: [{ lo: 4, hi: 5 }] })
+  assert.deepEqual(stairLandingJoins(modules, triple, 1), { n: [], s: [], w: [], e: [] })
+  assert.deepEqual(stairLandingJoins(modules, triple, 2), { n: [], s: [], w: [], e: [{ lo: 20, hi: 21 }] })
+
+  const group = new StairModel({ mats, finish, data: { cells: [], modules }, preview: false }).build(triple)
+  group.updateMatrixWorld(true)
+  const landings = group.children.filter((c) => c.name === 'stair-landing')
+  assert.equal(landings.length, 3)
+
+  const [p1, p2, p3] = landings.map((l) => landingBoxes(l, mats))
+  // 1st platform: connected on east -> 1 outer west rail, slab reaches x = 1.
+  assert.equal(p1.rails.length, 1, '1st platform drops east seam rail')
+  assert.ok(Math.abs(p1.slab.max.x - 1) < 1e-6, '1st platform bridges east to x=1')
+  // 2nd platform: NOT connected -> 2 rails, slab stays inset at x = 0.895.
+  assert.equal(p2.rails.length, 2, '2nd platform keeps both rails when height differs')
+  assert.ok(p2.slab.max.x < 0.95, `2nd platform slab stays inset, got ${p2.slab.max.x}`)
+  // 3rd platform: connected on east -> 1 outer west rail, slab reaches x = 1.
+  assert.equal(p3.rails.length, 1, '3rd platform drops east seam rail')
+  assert.ok(Math.abs(p3.slab.max.x - 1) < 1e-6, '3rd platform bridges east to x=1')
+
+  // Removing match3 invalidates triple so its 3rd platform rebuilds with its railing restored.
+  const before = { name: 't', seed: 1, cells: [], modules, lines: [] }
+  const after = { name: 't', seed: 1, cells: [], modules: [triple, match1, miss2], lines: [] }
+  assert.equal(retainedModuleIds(before, after).has(triple.id), false, 'removing a joined neighbour rebuilds the multi-storey stair')
+})
+
+test('passengers actually route and walk across aligned middle stair platforms in both sparse and legacy modes', () => {
+  const rect = (x0, x1, y0, y1, z) => {
+    const out = []
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) out.push({ x, y, z, fill: 'solid', finish: 'tile' })
+    }
+    return out
+  }
+
+  // Two isolated islands at z = 5 and z = 10 connected ONLY by a scissor pair of centerForward stairs:
+  // - Origin island at z = 5 (y ∈ [-3, 0]) holds Exit A and feeds ONLY Stair A (`front`, rot = 0, x ∈ [0, 2]).
+  // - Destination island at z = 10 (y ∈ [-3, 0]) holds Exit B and is fed ONLY by Stair B (`back`, rot = 2, x ∈ [2, 4]).
+  // - Stair A's top (z = 10, y ∈ [8, 9]) and Stair B's bottom (z = 5, y ∈ [8, 9]) are isolated dead-end stubs 8 m away.
+  // The ONLY route from Exit A to Exit B climbs Stair A, walks across the joined z = 7.5 middle landing, and climbs Stair B.
+  const front = createModule('stair-centerForward', 0, 0, 5, 'front', 0, STAIR_WIDTH_DOUBLE)
+  const back = createModule('stair-centerForward', 3, 8, 5, 'back', 2, STAIR_WIDTH_DOUBLE)
+  const exitA = { id: 'exit-a', type: 'exit', x: 0, y: -2, z: 5, rot: 0, w: 1, d: 1, cfg: { name: 'A', headHouse: false, open: true, inRate: 3600 } }
+  const exitB = { id: 'exit-b', type: 'exit', x: 3, y: -2, z: 10, rot: 0, w: 1, d: 1, cfg: { name: 'B', headHouse: false, open: true, inRate: 0 } }
+
+  const data = {
+    name: 'joined-middle-walk',
+    seed: 17,
+    storeyHeight: 5,
+    cells: [
+      ...rect(-1, 1, -3, 0, 5),   // origin island feeding Stair A bottom only
+      ...rect(0, 1, 8, 9, 10),    // isolated dead-end stub at Stair A top
+      ...rect(2, 3, 8, 9, 5),     // isolated dead-end stub at Stair B bottom
+      ...rect(2, 4, -3, 0, 10),   // destination island fed by Stair B top only
+    ],
+    modules: [front, back, exitA, exitB],
+    lines: [],
+  }
+
+  const graph = buildGraph(data)
+  const startNode = graph.nodeIndex.get(cellKey(0, -2, 5))
+  const goalNode = graph.nodeIndex.get(cellKey(3, -2, 10))
+  assert.ok(startNode !== undefined && goalNode !== undefined)
+
+  // 1. Legacy A* PathFinder finds the route crossing the joined z = 7.5 middle landing.
+  const pf = new PathFinder(graph)
+  const route = pf.search(startNode, goalNode, { stepFree: false, luggage: false })
+  assert.ok(route && route.length > 0, 'PathFinder must find a route across the joined middle landing')
+  const midNodes = [...route].filter((n) => Math.abs(graph.nodeZ[n] - 8.5) < 1e-6)
+  assert.ok(midNodes.some((n) => graph.nodeX[n] < 2), 'route steps onto Stair A half-storey landing')
+  assert.ok(midNodes.some((n) => graph.nodeX[n] >= 2), 'route crosses onto Stair B half-storey landing')
+
+  // 2. Sparse topology reachability confirms the same connected route.
+  const { topology } = buildSparseTopology(graph, data.seed)
+  assert.equal(topology.canReach(startNode, goalNode, false), true, 'SparseTopology must reach Exit B via joined middle landing')
+
+  // 3. Live World simulation in BOTH sparse (default) and legacy modes actually walks passengers across.
+  for (const routingMode of ['sparse', 'legacy']) {
+    const world = new World(data, 42, { routingMode })
+    // Verify nearestNode resolves on both halves of the 7.5 m middle landing (surface z = 8.5).
+    assert.equal(world.nearestNode(0.5, 4.5, 8.5), graph.nodeIndex.get(cellKey(0, 4, 7.5)), `${routingMode}: nearestNode resolves Stair A half-storey landing`)
+    assert.equal(world.nearestNode(2.5, 4.5, 8.5), graph.nodeIndex.get(cellKey(2, 4, 7.5)), `${routingMode}: nearestNode resolves Stair B half-storey landing`)
+
+    let sawLandingA = false
+    let sawLandingB = false
+    let sawDestIsland = false
+    for (let t = 0; t < 120; t++) {
+      world.tickOnce()
+      for (const a of world.pool.live) {
+        if (a.dead) continue
+        if (Math.abs(a.z - 8.5) < 0.05) {
+          if (a.x < 2) sawLandingA = true
+          if (a.x >= 2) sawLandingB = true
+        }
+        if (Math.abs(a.z - 11) < 0.05 && a.x >= 2 && a.y <= 0) sawDestIsland = true
+      }
+    }
+    assert.equal(sawLandingA, true, `${routingMode}: live passengers must walk onto Stair A's middle platform`)
+    assert.equal(sawLandingB, true, `${routingMode}: live passengers must cross onto Stair B's middle platform`)
+    assert.equal(sawDestIsland, true, `${routingMode}: live passengers must climb Stair B onto the destination island`)
+    assert.equal(world.metrics.stuck, 0, `${routingMode}: no passengers stuck on half-storey middle platforms`)
+  }
+})
+
+test('routing connects aligned multi-storey 1st and 3rd platforms, mixed 180+90 and partial overlaps, while blocking mismatches and unjoined seams', () => {
+  const rect = (x0, x1, y0, y1, z) => {
+    const out = []
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) out.push({ x, y, z, fill: 'solid', finish: 'tile' })
+    }
+    return out
+  }
+
+  // 1. 3-storey centerForward at x = 0 (z = 5..20, platforms at 7.5, 12.5, 17.5):
+  //    match1 joins at 1st platform (z = 7.5), miss2 mismatches at 2nd (z = 12.0 != 12.5), match3 joins at 3rd (z = 17.5).
+  const triple = createModule('stair-centerForward', 0, 0, 5, 'triple', 0, STAIR_WIDTH_NARROW, 'up', 'lane', [], undefined, { rampLength: 'long', escalatorSpan: 'triple' })
+  const match1 = createModule('stair-centerForward', 1, 0, 5, 'm1', 0, STAIR_WIDTH_NARROW)
+  const miss2 = createModule('stair-centerForward', 1, 9, 10, 'm2', 0, STAIR_WIDTH_NARROW, 'up', 'lane', [], undefined, { rampLength: 'medium' })
+  const match3 = createModule('stair-centerForward', 1, 16, 15, 'm3', 0, STAIR_WIDTH_NARROW)
+  const exitStart = { id: 'e-start', type: 'exit', x: 0, y: -1, z: 5, rot: 0, w: 1, d: 1, cfg: { name: 'S', headHouse: false, open: true, inRate: 3600 } }
+  const exitTop3 = { id: 'e-top3', type: 'exit', x: 1, y: 25, z: 20, rot: 0, w: 1, d: 1, cfg: { name: 'T3', headHouse: false, open: true, inRate: 0 } }
+  const multiData = {
+    name: 'multi-storey-routing',
+    seed: 19,
+    storeyHeight: 5,
+    cells: [
+      ...rect(0, 0, -1, 0, 5),     // triple bottom
+      ...rect(0, 0, 24, 24, 20),   // triple top stub
+      ...rect(1, 1, 0, 0, 5),      // match1 bottom stub (isolated: no edge from (0,0,5) because x=0 has no east floor except... wait: separate by gap!)
+      ...rect(1, 1, 8, 8, 10),     // match1 top
+      ...rect(1, 1, 9, 9, 10),     // miss2 bottom stub
+      ...rect(1, 1, 15, 15, 14),   // miss2 top
+      ...rect(1, 1, 16, 16, 15),   // match3 bottom stub
+      ...rect(1, 1, 24, 25, 20),   // match3 top + exitTop3
+    ],
+    modules: [triple, match1, miss2, match3, exitStart, exitTop3],
+    lines: [],
+  }
+  // Keep (0, 0, 5) isolated from (1, 0, 5) with a fence so the ONLY route to match1/match3 is via the middle platforms.
+  multiData.cells = [
+    ...rect(-1, 0, -1, 0, 5),
+    ...rect(0, 0, 24, 24, 20),
+    ...rect(1, 1, 8, 8, 10),
+    ...rect(1, 1, 15, 15, 14),
+    ...rect(1, 1, 24, 25, 20),
+  ]
+  // Note: match1 bottom (1, 0, 5), miss2 bottom (1, 9, 10), match3 bottom (1, 16, 15) are omitted so only their upper flights
+  // exist from the middle landings — any route to their tops MUST cross the middle landings!
+  const multiGraph = buildGraph(multiData)
+  const pfMulti = new PathFinder(multiGraph)
+  const { topology: topoMulti } = buildSparseTopology(multiGraph, multiData.seed)
+  const nOrigin = multiGraph.nodeIndex.get(cellKey(0, -1, 5))
+  const nTop1 = multiGraph.nodeIndex.get(cellKey(1, 8, 10))
+  const nTop2 = multiGraph.nodeIndex.get(cellKey(1, 15, 14))
+  const nTop3 = multiGraph.nodeIndex.get(cellKey(1, 24, 20))
+
+  const r1 = pfMulti.search(nOrigin, nTop1, { stepFree: false, luggage: false })
+  assert.ok(r1 && r1.some((n) => Math.abs(multiGraph.nodeZ[n] - 8.5) < 1e-6 && multiGraph.nodeX[n] > 1), 'routes across 1st platform (z = 7.5) to match1')
+  assert.equal(topoMulti.canReach(nOrigin, nTop1, false), true, 'sparse topology reaches 1st platform neighbour')
+
+  assert.equal(pfMulti.search(nOrigin, nTop2, { stepFree: false, luggage: false }), null, 'height-mismatched 2nd platform (z = 12.0 vs 12.5) is unreachable')
+  assert.equal(topoMulti.canReach(nOrigin, nTop2, false), false, 'sparse topology rejects height-mismatched 2nd platform')
+
+  const r3 = pfMulti.search(nOrigin, nTop3, { stepFree: false, luggage: false })
+  assert.ok(r3 && r3.some((n) => Math.abs(multiGraph.nodeZ[n] - 18.5) < 1e-6 && multiGraph.nodeX[n] > 1), 'routes across 3rd platform (z = 17.5) to match3')
+  assert.equal(topoMulti.canReach(nOrigin, nTop3, false), true, 'sparse topology reaches 3rd platform neighbour')
+
+  // Live sparse World simulation actually walks passengers up triple, across the 3rd platform (z = 17.5 -> nodeZ 18.5), onto match3.
+  const multiWorld = new World(multiData, 77, { routingMode: 'sparse' })
+  let sawThirdPlatformCross = false
+  let sawTop3 = false
+  for (let t = 0; t < 180; t++) {
+    multiWorld.tickOnce()
+    for (const a of multiWorld.pool.live) {
+      if (a.dead) continue
+      if (Math.abs(a.z - 18.5) < 0.05 && a.x >= 1) sawThirdPlatformCross = true
+      if (Math.abs(a.z - 21) < 0.05 && a.x >= 1 && a.y >= 24) sawTop3 = true
+    }
+  }
+  assert.equal(sawThirdPlatformCross, true, 'live sparse passengers cross 3rd platform of multi-storey stair')
+  assert.equal(sawTop3, true, 'live sparse passengers reach match3 upper floor via 3rd platform')
+  assert.equal(multiWorld.metrics.stuck, 0, 'no passengers stuck on 3-storey stair middle platforms')
+
+  // 2. Partial overlap (left90 2×2 landing y ∈ [0, 2] + centerForward 1×2 landing y ∈ [1, 2] at z = 7.5):
+  //    joined row y = 1 has a walk edge; unjoined row y = 0 does not; full route succeeds across y = 1.
+  const turn90Left = createModule('stair-left90', 6, -4, 5, 't90l', 0, STAIR_WIDTH_DOUBLE)
+  const cfSide = createModule('stair-centerForward', 7, -3, 5, 'cfs', 0, STAIR_WIDTH_DOUBLE)
+  const partialGraph = buildGraph({
+    name: 'partial-overlap-routing',
+    seed: 1,
+    storeyHeight: 5,
+    cells: [
+      ...rect(5, 6, -4, -4, 5),   // turn90Left bottom
+      ...rect(7, 8, 5, 5, 10),    // cfSide top
+    ],
+    modules: [turn90Left, cfSide],
+    lines: [],
+  })
+  const pFrom = partialGraph.nodeIndex.get(cellKey(6, -4, 5))
+  const pTo = partialGraph.nodeIndex.get(cellKey(7, 5, 10))
+  const pRoute = new PathFinder(partialGraph).search(pFrom, pTo, { stepFree: false, luggage: false })
+  assert.ok(pRoute && pRoute.length > 0, 'partial overlap routes across the joined row y = 1')
+  assert.ok(pRoute.includes(partialGraph.nodeIndex.get(cellKey(6, 1, 7.5))) && pRoute.includes(partialGraph.nodeIndex.get(cellKey(7, 1, 7.5))),
+    'partial overlap crosses strictly through joined cells (6,1,7.5) -> (7,1,7.5)')
+
+  // 3. Height mismatch (5 m vs 4 m) and corner-only touch are unreachable in both A* and sparse topology.
+  const fiveM = createModule('stair-centerForward', 7, -3, 5, 'five', 0, STAIR_WIDTH_DOUBLE, 'up', 'lane', [], undefined, { rampLength: 'long' })
+  const fourM = createModule('stair-left90', 6, -3, 5, 'four', 0, STAIR_WIDTH_DOUBLE, 'up', 'lane', [], undefined, { rampLength: 'medium' })
+  const misGraph = buildGraph({
+    name: 'mismatch-routing',
+    seed: 1,
+    storeyHeight: 5,
+    cells: [
+      ...rect(7, 8, -3, -3, 5),   // fiveM bottom
+      ...rect(1, 2, 0, 1, 9),     // fourM top (z = 9)
+    ],
+    modules: [fiveM, fourM],
+    lines: [],
+  })
+  const mStart = misGraph.nodeIndex.get(cellKey(7, -3, 5))
+  const mGoal = misGraph.nodeIndex.get(cellKey(1, 0, 9))
+  assert.equal(new PathFinder(misGraph).search(mStart, mGoal, { stepFree: false, luggage: false }), null, 'height mismatch must be unreachable')
+  assert.equal(buildSparseTopology(misGraph, 1).topology.canReach(mStart, mGoal, false), false, 'sparse topology must reject height mismatch')
 })

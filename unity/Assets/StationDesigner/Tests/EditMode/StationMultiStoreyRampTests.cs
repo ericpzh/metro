@@ -528,10 +528,17 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(2, StationRampCarve.RunsFor(rec).Count, id + " yields one carve run per flight");
 
                 var projected = StationSessionProjection.Document(doc, index);
+                Assert.AreEqual(2, projected.Modules[0].StairFlights, id + " reports 2 stair flights");
                 var graph = StationWalkGraphBuilder.Build(projected, new StationWalkGraphOptions { IncludeGround = false });
                 var servers = graph.Servers.Where(s => s.Kind == "stair").ToList();
-                Assert.AreEqual(2, servers.Count, id + " bidirectional walk-graph edges");
-                Assert.IsTrue(servers.All(s => s.StairFlights == 2), id + " reports 2 stair flights");
+                Assert.AreEqual(4, servers.Count, id + " emits bidirectional per-flight walk-graph servers");
+                Assert.IsTrue(servers.All(s => s.StairFlights == 1), id + " prices each flight edge once");
+                Assert.IsTrue(graph.TryNode(tc.From.X, tc.From.Y, tc.From.Z, out int startNode));
+                Assert.IsTrue(graph.TryNode(tc.To.X, tc.To.Y, tc.To.Z, out int endNode));
+                var route = new StationRoutePlanner(graph).Search(startNode, endNode, StationRouteNeeds.Walking);
+                Assert.IsTrue(route.Found, id + " routes bottom-to-top through its middle landing");
+                Assert.IsTrue(route.Nodes.Any(n => Math.Abs(graph.NodeZ[n] - 3.5) < 1e-6), id + " route walks the 2.5 m middle landing");
+                Assert.AreEqual(2, route.Kinds.Count(k => k == WalkEdgeKind.Stair), id + " traverses both stair flights");
             }
         }
 

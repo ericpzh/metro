@@ -114,6 +114,15 @@ encoding (`World.trainRenderState`) and renderer decoding.
   - Interior turn landings are virtual walk nodes (`stairTurnCells`), not document blocks;
     `stairTurnConnectors` stops balustrade walls at interior landing boundaries so flights stay
     connected.
+  - **Aligned multi-run middle-landing joins (`stairLandingJoins`)** — When two multi-run stairs
+    (`flights.length >= 2`) share an exposed interior landing edge at the **exact same height**
+    (`|zA − zB| <= 1e-6`, never flight-attached sides or corner-only contacts), `stairLandingJoins`
+    returns the overlapping edge spans (`n`/`s`/`w`/`e`) evaluated independently per middle
+    platform on multi-storey stairs (e.g. a 3-storey `centerForward` can join on its 1st & 3rd
+    platforms while keeping its 2nd railed). `buildGraph` (`sim/station.ts`) gates flat walk edges
+    leaving any interior stair landing via `blockedLandingSeam`, opening only joined landing spans
+    and integer-height wall-suppressed sides (`stairLandingWalls`) so graph connectivity matches
+    drawn railings.
   - Throughput: `STAIR_SPEED = 1.0 m/s`, `STAIR_RATE_UP = 25/60 pax/s/m`,
     `STAIR_RATE_DOWN = 33/60 pax/s/m`, `STAIR_AVOID_S = 32 s` route preference penalty.
 - **Escalators (`sim/escalators.ts`)** — Plan widths `EscalatorWidth = 1 | 2 | 3` blocks

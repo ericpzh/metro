@@ -1,4 +1,4 @@
-import { stairTurnCells } from './stairs.ts'
+import { stairLandingJoins, stairLandingShape, stairLandingWalls, stairTurnCells, type StairLandingSpan } from './stairs.ts'
 import { canopyPostCells } from './structures.ts'
 import { msg } from './i18n.ts'
 // The station graph — GAME-SPEC.md §7.2.
@@ -567,6 +567,39 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     return false
   }
 
+  // Interior stair landings only open horizontally onto joined neighbour stair
+  // landings (`stairLandingJoins`) or solid floor/wall edges (`stairLandingWalls`);
+  // every other perimeter cell carries a balustrade and cannot be stepped across.
+  const blockedLandingSeam = new Set<string>()
+  const spanHasCell = (spans: readonly StairLandingSpan[], c: number): boolean =>
+    spans.some((s) => c >= s.lo && c < s.hi)
+  const blockLandingSeam = (ax: number, ay: number, bx: number, by: number, z: number): void => {
+    blockedLandingSeam.add(`${ax},${ay}|${bx},${by}|${z}`)
+    blockedLandingSeam.add(`${bx},${by}|${ax},${ay}|${z}`)
+  }
+  for (const m of data.modules) {
+    if (m.type !== 'stair' || m.cfg.block) continue
+    const flights = stairFlights(m)
+    if (flights.length < 2) continue
+    for (let i = 0; i + 1 < flights.length; i++) {
+      const shape = stairLandingShape(m, i)
+      const cx0 = Math.floor(shape.x0 + 1e-6)
+      const cx1 = Math.ceil(shape.x1 - 1e-6)
+      const cy0 = Math.floor(shape.y0 + 1e-6)
+      const cy1 = Math.ceil(shape.y1 - 1e-6)
+      const joins = stairLandingJoins(data.modules, m, i)
+      const walls = Number.isInteger(shape.z) ? stairLandingWalls(data.cells, m, i) : { n: false, s: false, w: false, e: false }
+      for (let x = cx0; x < cx1; x++) {
+        if (!walls.n && !spanHasCell(joins.n, x)) blockLandingSeam(x, cy1 - 1, x, cy1, shape.z)
+        if (!walls.s && !spanHasCell(joins.s, x)) blockLandingSeam(x, cy0, x, cy0 - 1, shape.z)
+      }
+      for (let y = cy0; y < cy1; y++) {
+        if (!walls.e && !spanHasCell(joins.e, y)) blockLandingSeam(cx1 - 1, y, cx1, y, shape.z)
+        if (!walls.w && !spanHasCell(joins.w, y)) blockLandingSeam(cx0, y, cx0 - 1, y, shape.z)
+      }
+    }
+  }
+
   // Walk edges: 4-neighbour, same surface height.
   for (let i = 0; i < nodeCount; i++) {
     const x = nodeX[i] - 0.5
@@ -605,6 +638,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       if (crossesExitWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
       // §5.4: a ramp's balustrade is a barrier — board at the landing, along the run.
       if (crossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
+      if (blockedLandingSeam.size > 0 && blockedLandingSeam.has(`${x},${y}|${nx},${ny}|${z}`)) continue
       if (!rampMoveClear(crowdRampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
       // Cost carries the finish speed of both ends, so a concrete floor is a
       // real detour and routing prefers the faster surface.

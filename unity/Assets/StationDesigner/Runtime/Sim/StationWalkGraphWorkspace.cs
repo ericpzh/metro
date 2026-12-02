@@ -226,6 +226,8 @@ namespace Metro.Sim {
             public int GateMode;
             public (long CellCoord, long FrontCoord)[] FixtureAccess;
             public long[] ExitFloorCoords;
+            public long[] VirtualLandingCoords;
+            public bool HasStairLandings;
             public RampWall[] RampWalls;
             public string[] Unported;
             public bool IsServerOrPlatformOrExit;
@@ -268,6 +270,8 @@ namespace Metro.Sim {
         Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntriesByCoord;
         Dictionary<long, long> fixtureAccess;
         Dictionary<long, int> exitFloorCounts;
+        Dictionary<long, int> virtualLandingCounts;
+        HashSet<(long A, long B)> blockedLandingSeams;
         Dictionary<long, List<RampWall>> rampWallGrid;
         bool hasAnyRampWalls;
         List<ModuleContribution> rampWallContribs;
@@ -319,17 +323,24 @@ namespace Metro.Sim {
 
         StationWalkGraphWorkspace() { }
 
-        public static long Pack3(int x, int y, int z) {
+        public static long Pack3Half(int x, int y, int z2) {
             long ux = (long)(x + 1048576) & 0x1FFFFFL;
             long uy = (long)(y + 1048576) & 0x1FFFFFL;
-            long uz = (long)(z + 1048576) & 0x1FFFFFL;
+            long uz = (long)(z2 + 1048576) & 0x1FFFFFL;
             return (ux << 42) | (uy << 21) | uz;
         }
 
-        public static void Unpack3(long packed, out int x, out int y, out int z) {
+        public static void Unpack3Half(long packed, out int x, out int y, out int z2) {
             x = (int)((packed >> 42) & 0x1FFFFFL) - 1048576;
             y = (int)((packed >> 21) & 0x1FFFFFL) - 1048576;
-            z = (int)(packed & 0x1FFFFFL) - 1048576;
+            z2 = (int)(packed & 0x1FFFFFL) - 1048576;
+        }
+
+        public static long Pack3(int x, int y, int z) => Pack3Half(x, y, z * 2);
+
+        public static void Unpack3(long packed, out int x, out int y, out int z) {
+            Unpack3Half(packed, out x, out y, out int z2);
+            z = z2 >> 1;
         }
 
         public static int ShardOf(long packed) {
@@ -430,6 +441,7 @@ namespace Metro.Sim {
             ws.fixtureEntriesByCoord = new Dictionary<long, List<(string Id, long FrontCoord)>>();
             ws.fixtureAccess = new Dictionary<long, long>();
             ws.exitFloorCounts = new Dictionary<long, int>();
+            ws.virtualLandingCounts = new Dictionary<long, int>();
             ws.rampWallGrid = new Dictionary<long, List<RampWall>>();
             ws.rampWallContribs = new List<ModuleContribution>();
             ws.serverModules = new List<StationModuleFact>();
@@ -444,7 +456,7 @@ namespace Metro.Sim {
                 for (int k = 0; k < contrib.ContentXs.Length; k++) {
                     AddContentXY(contrib.ContentXs[k], contrib.ContentYs[k]);
                 }
-                ApplyModuleContributionToShards(contrib, ws.obstacleShards, null, ws.gateEntriesByCoord, ws.gateLanes, ws.fixtureEntriesByCoord, ws.fixtureAccess, ws.exitFloorCounts, ws.rampWallGrid);
+                ApplyModuleContributionToShards(contrib, ws.obstacleShards, null, ws.gateEntriesByCoord, ws.gateLanes, ws.fixtureEntriesByCoord, ws.fixtureAccess, ws.exitFloorCounts, ws.virtualLandingCounts, ws.rampWallGrid);
                 if (contrib.RampWalls != null && contrib.RampWalls.Length > 0) {
                     ws.hasAnyRampWalls = true;
                     ws.rampWallContribs.Add(contrib);
@@ -481,48 +493,61 @@ namespace Metro.Sim {
             var lzAcc = new Dictionary<int, int>();
             double area = 0;
 
-            void TryEmitNode(int x, int y, int z, int zone, double speed) {
+            void TryEmitNodeHalf(int x, int y, int z2, int zone, double speed) {
                 if (speed <= 0) return;
-                if (ws.IsEffectiveSolid(x, y, z + 1)) return;
-                long pk = Pack3(x, y, z);
+                if (ws.IsEffectiveSolidHalf(x, y, z2 + 2)) return;
+                long pk = Pack3Half(x, y, z2);
                 int sh = ShardOf(pk);
                 if (ws.nodeShards[sh].ContainsKey(pk)) return;
                 if (ws.HasObstacleAt(pk)) return;
                 int id = coords.Count;
                 ws.nodeShards[sh][pk] = id;
                 coords.Add(pk);
-                keys.Add(StationWalkGraph.CellKey(x, y, z));
+                keys.Add(StationWalkGraph.CellKeyHalf(x, y, z2));
                 xs.Add(x + 0.5);
                 ys.Add(y + 0.5);
-                zs.Add(z + 1);
+                zs.Add(z2 * 0.5 + 1.0);
                 speeds.Add(speed);
                 zones.Add(zone);
                 if (zone != StationWalkGraphBuilder.ZoneOutside) area++;
                 nxAcc[x] = nxAcc.TryGetValue(x, out int cnx) ? cnx + 1 : 1;
                 nyAcc[y] = nyAcc.TryGetValue(y, out int cny) ? cny + 1 : 1;
-                lzAcc[z] = lzAcc.TryGetValue(z, out int clz) ? clz + 1 : 1;
+                if ((z2 & 1) == 0) {
+                    int wholeZ = z2 / 2;
+                    lzAcc[wholeZ] = lzAcc.TryGetValue(wholeZ, out int clz) ? clz + 1 : 1;
+                }
             }
 
             for (int i = 0; i < authoredOrder.Count; i++) {
                 var c = authoredOrder[i];
                 if (!c.Solid) continue;
-                TryEmitNode(c.X, c.Y, c.Z, c.Zone, c.Speed);
+                TryEmitNodeHalf(c.X, c.Y, c.Z * 2, c.Zone, c.Speed);
             }
             if (ws.hasGroundWindow) {
                 for (int x = ws.gx0; x <= ws.gx1; x++) {
                     for (int y = ws.gy0; y <= ws.gy1; y++) {
                         if (authoredGrade2D.Contains(PackBucket2(x, y))) continue;
-                        TryEmitNode(x, y, StationWalkGraphBuilder.GroundZ, StationWalkGraphBuilder.ZoneOutside, opts.UnknownFloorSpeed);
+                        TryEmitNodeHalf(x, y, StationWalkGraphBuilder.GroundZ * 2, StationWalkGraphBuilder.ZoneOutside, opts.UnknownFloorSpeed);
                     }
+                }
+            }
+            if (ws.virtualLandingCounts.Count > 0) {
+                foreach (var pk in ws.virtualLandingCounts.Keys) {
+                    Unpack3Half(pk, out int lx, out int ly, out int lz2);
+                    TryEmitNodeHalf(lx, ly, lz2, 0, opts.UnknownFloorSpeed);
                 }
             }
             if (ws.exitFloorCounts.Count > 0) {
                 foreach (var pk in ws.exitFloorCounts.Keys) {
                     if (ws.authoredShards[ShardOf(pk)].ContainsKey(pk)) continue;
-                    Unpack3(pk, out int ex, out int ey, out int ez);
-                    TryEmitNode(ex, ey, ez, StationWalkGraphBuilder.ZoneOutside, opts.UnknownFloorSpeed);
+                    Unpack3Half(pk, out int ex, out int ey, out int ez2);
+                    TryEmitNodeHalf(ex, ey, ez2, StationWalkGraphBuilder.ZoneOutside, opts.UnknownFloorSpeed);
                 }
             }
+
+            ws.blockedLandingSeams = StationWalkGraphBuilder.ComputeBlockedLandingSeams(
+                ws.serverModules,
+                (ax, ay, az) => ws.IsAuthoredSolid(ax, ay, az));
 
             ws.nodeCount = coords.Count;
             ws.nodeCoord = coords.ToArray();
@@ -649,6 +674,7 @@ namespace Metro.Sim {
             bool anyRoadAdded = false;
             bool rampWallsChanged = false;
             bool serverModulesChanged = false;
+            bool stairLandingsChanged = false;
             bool obstacleRemoved = false;
             bool unportedChanged = false;
             HashSet<string> removedUnportedStrings = null;
@@ -661,6 +687,7 @@ namespace Metro.Sim {
                 next.fixtureEntriesByCoord = fixtureEntriesByCoord;
                 next.fixtureAccess = fixtureAccess;
                 next.exitFloorCounts = exitFloorCounts;
+                next.virtualLandingCounts = virtualLandingCounts;
                 next.rampWallGrid = rampWallGrid;
                 next.hasAnyRampWalls = hasAnyRampWalls;
                 next.rampWallContribs = rampWallContribs;
@@ -718,6 +745,14 @@ namespace Metro.Sim {
                     next.exitFloorCounts = new Dictionary<long, int>(exitFloorCounts);
                 }
 
+                bool virtualLandingsCloned = false;
+                next.virtualLandingCounts = virtualLandingCounts;
+                void EnsureVirtualLandingsWritable() {
+                    if (virtualLandingsCloned) return;
+                    virtualLandingsCloned = true;
+                    next.virtualLandingCounts = new Dictionary<long, int>(virtualLandingCounts);
+                }
+
                 for (int i = 0; i < delta.RemovedModules.Count; i++) {
                     string rmId = delta.RemovedModules[i];
                     if (!string.IsNullOrEmpty(rmId) && next.TryGetModuleContrib(rmId, out var oldC)) {
@@ -727,12 +762,13 @@ namespace Metro.Sim {
                         if (oldC.HasGateLane) EnsureGatesWritable();
                         if (oldC.FixtureAccess != null && oldC.FixtureAccess.Length > 0) { EnsureFixturesWritable(); obstacleRemoved = true; }
                         if (oldC.ExitFloorCoords != null && oldC.ExitFloorCoords.Length > 0) { EnsureExitFloorsWritable(); obstacleRemoved = true; }
+                        if (oldC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; obstacleRemoved = true; }
                         if (oldC.Unported != null && oldC.Unported.Length > 0) {
                             unportedChanged = true;
                             removedUnportedStrings ??= new HashSet<string>(StringComparer.Ordinal);
                             for (int u = 0; u < oldC.Unported.Length; u++) removedUnportedStrings.Add(oldC.Unported[u]);
                         }
-                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, dirtyCellCoords);
+                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
                         for (int k = 0; k < oldC.ContentXs.Length; k++) NoteContentDelta(oldC.ContentXs[k], oldC.ContentYs[k], -1);
                         if (oldC.RampWalls != null && oldC.RampWalls.Length > 0) {
                             rampWallsChanged = true;
@@ -751,8 +787,9 @@ namespace Metro.Sim {
                         if (oldC.HasGateLane) EnsureGatesWritable();
                         if (oldC.FixtureAccess != null && oldC.FixtureAccess.Length > 0) { EnsureFixturesWritable(); obstacleRemoved = true; }
                         if (oldC.ExitFloorCoords != null && oldC.ExitFloorCoords.Length > 0) { EnsureExitFloorsWritable(); obstacleRemoved = true; }
+                        if (oldC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; obstacleRemoved = true; }
                         if (oldC.Unported != null && oldC.Unported.Length > 0) unportedChanged = true;
-                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, dirtyCellCoords);
+                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
                         for (int k = 0; k < oldC.ContentXs.Length; k++) NoteContentDelta(oldC.ContentXs[k], oldC.ContentYs[k], -1);
                         if (oldC.RampWalls != null && oldC.RampWalls.Length > 0) {
                             rampWallsChanged = true;
@@ -765,9 +802,10 @@ namespace Metro.Sim {
                     if (newC.HasGateLane) EnsureGatesWritable();
                     if (newC.FixtureAccess != null && newC.FixtureAccess.Length > 0) EnsureFixturesWritable();
                     if (newC.ExitFloorCoords != null && newC.ExitFloorCoords.Length > 0) EnsureExitFloorsWritable();
+                    if (newC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; }
                     if (newC.Unported != null && newC.Unported.Length > 0) unportedChanged = true;
                     WritableModShard(ModuleShardOf(modId))[modId] = newC;
-                    ApplyModuleContributionToShards(newC, next.obstacleShards, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, null, dirtyCellCoords);
+                    ApplyModuleContributionToShards(newC, next.obstacleShards, writableObsShard, next.gateEntriesByCoord, next.gateLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, null, dirtyCellCoords);
                     for (int k = 0; k < newC.ContentXs.Length; k++) NoteContentDelta(newC.ContentXs[k], newC.ContentYs[k], 1);
                     if (newC.RampWalls != null && newC.RampWalls.Length > 0) {
                         rampWallsChanged = true;
@@ -958,13 +996,22 @@ namespace Metro.Sim {
                     dirtyCellCoords);
             }
 
-            // 3. Expand candidate node coordinates: every dirty cell (x,y,z) and (x,y,z-1) underneath it:
+            // Recompute blocked stair landing seams when any multi-run stair changed or authored cells edited near one:
+            bool recomputeLandingSeams = stairLandingsChanged ||
+                (blockedLandingSeams != null && (delta.ChangedCells.Count > 0 || delta.RemovedCells.Count > 0));
+            next.blockedLandingSeams = recomputeLandingSeams
+                ? StationWalkGraphBuilder.ComputeBlockedLandingSeams(
+                    next.serverModules,
+                    (ax, ay, az) => next.IsAuthoredSolid(ax, ay, az))
+                : blockedLandingSeams;
+
+            // 3. Expand candidate node coordinates: every dirty cell (x,y,z2) and (x,y,z2-2) underneath it:
             var candidateCoords = new List<long>(dirtyCellCoords.Count * 2);
             var candidateSet = new HashSet<long>();
             foreach (long pk in dirtyCellCoords) {
                 if (candidateSet.Add(pk)) candidateCoords.Add(pk);
-                Unpack3(pk, out int x, out int y, out int z);
-                long below = Pack3(x, y, z - 1);
+                Unpack3Half(pk, out int x, out int y, out int z2);
+                long below = Pack3Half(x, y, z2 - 2);
                 if (candidateSet.Add(below)) candidateCoords.Add(below);
             }
             candidateCoords.Sort();
@@ -983,18 +1030,18 @@ namespace Metro.Sim {
             }
 
             var toRemoveCoords = new List<long>();
-            var toAddNodes = new List<(long Coord, int X, int Y, int Z, int Zone, double Speed)>();
+            var toAddNodes = new List<(long Coord, int X, int Y, int Z2, int Zone, double Speed)>();
             var toUpdateAttrs = new List<(int CurrentSlot, long Coord, int Zone, double Speed)>();
 
             for (int i = 0; i < candidateCoords.Count; i++) {
                 long pk = candidateCoords[i];
-                Unpack3(pk, out int x, out int y, out int z);
+                Unpack3Half(pk, out int x, out int y, out int z2);
                 bool wasNode = nodeShards[ShardOf(pk)].TryGetValue(pk, out int existingSlot);
-                bool willBeNode = next.EvaluateWalkable(x, y, z, out int newZone, out double newSpeed);
+                bool willBeNode = next.EvaluateWalkableHalf(x, y, z2, out int newZone, out double newSpeed);
                 if (wasNode && !willBeNode) {
                     toRemoveCoords.Add(pk);
                 } else if (!wasNode && willBeNode) {
-                    toAddNodes.Add((pk, x, y, z, newZone, newSpeed));
+                    toAddNodes.Add((pk, x, y, z2, newZone, newSpeed));
                 } else if (wasNode && willBeNode) {
                     if (nodeZone[existingSlot] != newZone || Math.Abs(nodeSpeed[existingSlot] - newSpeed) > 1e-12) {
                         toUpdateAttrs.Add((existingSlot, pk, newZone, newSpeed));
@@ -1074,10 +1121,13 @@ namespace Metro.Sim {
             var nxDelta = new Dictionary<int, int>();
             var nyDelta = new Dictionary<int, int>();
             var lzDelta = new Dictionary<int, int>();
-            void NoteNodeAxisDelta(int x, int y, int z, int d) {
+            void NoteNodeAxisDeltaHalf(int x, int y, int z2, int d) {
                 nxDelta[x] = (nxDelta.TryGetValue(x, out int vx) ? vx : 0) + d;
                 nyDelta[y] = (nyDelta.TryGetValue(y, out int vy) ? vy : 0) + d;
-                lzDelta[z] = (lzDelta.TryGetValue(z, out int vz) ? vz : 0) + d;
+                if ((z2 & 1) == 0) {
+                    int wholeZ = z2 / 2;
+                    lzDelta[wholeZ] = (lzDelta.TryGetValue(wholeZ, out int vz) ? vz : 0) + d;
+                }
             }
 
             // Track planar edge rebuild roots (coords whose 3x3 planar neighborhood needs edge rebuild)
@@ -1086,14 +1136,14 @@ namespace Metro.Sim {
             var splitSeedsByComp = new Dictionary<int, HashSet<long>>();
 
             void AddSplitNeighborsOfCoord(long centerCoord, int compId) {
-                Unpack3(centerCoord, out int cx, out int cy, out int cz);
+                Unpack3Half(centerCoord, out int cx, out int cy, out int cz2);
                 if (!splitSeedsByComp.TryGetValue(compId, out var set)) {
                     splitSeedsByComp[compId] = set = new HashSet<long>();
                 }
                 for (int dx = -1; dx <= 1; dx++) {
                     for (int dy = -1; dy <= 1; dy++) {
                         if (dx == 0 && dy == 0) continue;
-                        set.Add(Pack3(cx + dx, cy + dy, cz));
+                        set.Add(Pack3Half(cx + dx, cy + dy, cz2));
                     }
                 }
             }
@@ -1123,8 +1173,8 @@ namespace Metro.Sim {
                 int rmShard = ShardOf(rmCoord);
                 if (!next.nodeShards[rmShard].TryGetValue(rmCoord, out int slot)) continue;
 
-                Unpack3(rmCoord, out int rx, out int ry, out int rz);
-                NoteNodeAxisDelta(rx, ry, rz, -1);
+                Unpack3Half(rmCoord, out int rx, out int ry, out int rz2);
+                NoteNodeAxisDeltaHalf(rx, ry, rz2, -1);
                 if (next.nodeZone[slot] != StationWalkGraphBuilder.ZoneOutside) next.stationArea -= 1;
 
                 int comp = next.walkComponent[slot];
@@ -1194,10 +1244,10 @@ namespace Metro.Sim {
                 int slot = currentCount++;
                 WritableNodeShard(ShardOf(add.Coord))[add.Coord] = slot;
                 next.nodeCoord[slot] = add.Coord;
-                next.nodeKey[slot] = StationWalkGraph.CellKey(add.X, add.Y, add.Z);
+                next.nodeKey[slot] = StationWalkGraph.CellKeyHalf(add.X, add.Y, add.Z2);
                 next.nodeX[slot] = add.X + 0.5;
                 next.nodeY[slot] = add.Y + 0.5;
-                next.nodeZ[slot] = add.Z + 1;
+                next.nodeZ[slot] = add.Z2 * 0.5 + 1.0;
                 next.nodeSpeed[slot] = add.Speed;
                 next.nodeZone[slot] = add.Zone;
                 next.planarDegree[slot] = 0;
@@ -1211,7 +1261,7 @@ namespace Metro.Sim {
                 next.walkCompSizes[freshComp] = 1;
 
                 if (add.Zone != StationWalkGraphBuilder.ZoneOutside) next.stationArea += 1;
-                NoteNodeAxisDelta(add.X, add.Y, add.Z, 1);
+                NoteNodeAxisDeltaHalf(add.X, add.Y, add.Z2, 1);
                 newToOld[slot] = -1;
                 planarDirtySeeds.Add(add.Coord);
                 connectivityIncreased = true;
@@ -1247,9 +1297,36 @@ namespace Metro.Sim {
             next.nodeYCounter = nodeYCounter.Apply(nyDelta);
             next.levelZCounter = levelZCounter.Apply(lzDelta);
 
-            // Also add any dirty gateMode coords (affecting 2x2 diagonal rule) and changed RampWall bucket nodes:
+            // Also add any dirty gateMode coords (affecting 2x2 diagonal rule), changed stair landing seams, and changed RampWall bucket nodes:
             foreach (long dc in dirtyCellCoords) {
                 planarDirtySeeds.Add(dc);
+            }
+            if (recomputeLandingSeams) {
+                void TouchSeamCoord(long coord, bool closed) {
+                    planarDirtySeeds.Add(coord);
+                    if (next.nodeShards[ShardOf(coord)].TryGetValue(coord, out int u)) {
+                        int orig = newToOld[u];
+                        if (orig >= 0 && orig < oldCount) oldNodeTouched[orig] = true;
+                        if (closed) AddSplitNeighborsOfCoord(coord, next.walkComponent[u]);
+                    }
+                }
+                if (blockedLandingSeams != null) {
+                    foreach (var seam in blockedLandingSeams) {
+                        if (next.blockedLandingSeams == null || !next.blockedLandingSeams.Contains(seam)) {
+                            TouchSeamCoord(seam.A, closed: false);
+                            TouchSeamCoord(seam.B, closed: false);
+                            connectivityIncreased = true;
+                        }
+                    }
+                }
+                if (next.blockedLandingSeams != null) {
+                    foreach (var seam in next.blockedLandingSeams) {
+                        if (blockedLandingSeams == null || !blockedLandingSeams.Contains(seam)) {
+                            TouchSeamCoord(seam.A, closed: true);
+                            TouchSeamCoord(seam.B, closed: true);
+                        }
+                    }
+                }
             }
             if (rampWallsChanged && changedRampBuckets.Count > 0) {
                 for (int u = 0; u < currentCount; u++) {
@@ -1266,14 +1343,14 @@ namespace Metro.Sim {
                 }
             }
 
-            // 5. Expand planarDirtySeeds by 1 Chebyshev ring on the same Z to get exact nodes whose planar edges may change:
+            // 5. Expand planarDirtySeeds by 1 Chebyshev ring on the same Z2 to get exact nodes whose planar edges may change:
             var rebuildNodes = new List<int>(planarDirtySeeds.Count * 9);
             var rebuildNodeSet = new HashSet<int>();
             foreach (long seed in planarDirtySeeds) {
-                Unpack3(seed, out int sx, out int sy, out int sz);
+                Unpack3Half(seed, out int sx, out int sy, out int sz2);
                 for (int dx = -1; dx <= 1; dx++) {
                     for (int dy = -1; dy <= 1; dy++) {
-                        long nk = Pack3(sx + dx, sy + dy, sz);
+                        long nk = Pack3Half(sx + dx, sy + dy, sz2);
                         if (next.nodeShards[ShardOf(nk)].TryGetValue(nk, out int u)) {
                             if (rebuildNodeSet.Add(u)) rebuildNodes.Add(u);
                         }
@@ -1299,10 +1376,10 @@ namespace Metro.Sim {
                         splitSeedsByComp[next.walkComponent[u]] = sset = new HashSet<long>();
                     }
                     sset.Add(next.nodeCoord[u]);
-                    Unpack3(next.nodeCoord[u], out int ux, out int uy, out int uz);
+                    Unpack3Half(next.nodeCoord[u], out int ux, out int uy, out int uz2);
                     for (int dx = -1; dx <= 1; dx++) {
                         for (int dy = -1; dy <= 1; dy++) {
-                            if (dx != 0 || dy != 0) sset.Add(Pack3(ux + dx, uy + dy, uz));
+                            if (dx != 0 || dy != 0) sset.Add(Pack3Half(ux + dx, uy + dy, uz2));
                         }
                     }
                 }
@@ -1315,10 +1392,10 @@ namespace Metro.Sim {
 
             // Mark oldNodeTouched for nodes whose actual walk/planar neighborhood changed (excluding pure movedCoord relabeling):
             foreach (long dc in candidateSet) {
-                Unpack3(dc, out int cx, out int cy, out int cz);
+                Unpack3Half(dc, out int cx, out int cy, out int cz2);
                 for (int dx = -1; dx <= 1; dx++) {
                     for (int dy = -1; dy <= 1; dy++) {
-                        long nk = Pack3(cx + dx, cy + dy, cz);
+                        long nk = Pack3Half(cx + dx, cy + dy, cz2);
                         if (next.nodeShards[ShardOf(nk)].TryGetValue(nk, out int u)) {
                             int orig = newToOld[u];
                             if (orig >= 0 && orig < oldCount) oldNodeTouched[orig] = true;
@@ -1551,12 +1628,39 @@ namespace Metro.Sim {
                     }
                     case "stair": {
                         if (!module.HasEndpoints) break;
+                        double width = StationWalkGraphBuilder.EffectiveRideWidth(module);
+                        if (!module.Block && module.StairFlightFacts != null && module.StairFlightFacts.Length >= 2) {
+                            int cols = width >= 2 * 0.79 ? 2 : 1;
+                            for (int fi = 0; fi < module.StairFlightFacts.Length; fi++) {
+                                var f = module.StairFlightFacts[fi];
+                                if (!TryGetNodeHalf(f.FromX, f.FromY, f.FromZ2, out int fa)) continue;
+                                if (!TryGetNodeHalf(f.ToX, f.ToY, f.ToZ2, out int fb)) continue;
+                                double fh = Math.Sqrt(Pow2(nodeX[fa] - nodeX[fb]) + Pow2(nodeY[fa] - nodeY[fb]));
+                                double fv = Math.Abs(nodeZ[fa] - nodeZ[fb]);
+                                double fride = (f.RidePath?.Length ?? Math.Sqrt(fh * fh + fv * fv)) / StationWalkGraphBuilder.StairSpeed;
+                                bool fdown = nodeZ[fa] > nodeZ[fb];
+                                int fDownId = AddServer(graph, new StationServerFact {
+                                    Kind = "stair", Label = "stairs",
+                                    Rate = (fdown ? StationWalkGraphBuilder.StairRateDown : StationWalkGraphBuilder.StairRateUp) * width,
+                                    Node = fa, ExitNode = fb, Ride = fride, RidePath = f.RidePath, RideColumns = cols,
+                                    StairFlights = 1,
+                                });
+                                AddVertEdge(fa, fb, fride, WalkEdgeKind.Stair, fDownId);
+                                int fUpId = AddServer(graph, new StationServerFact {
+                                    Kind = "stair", Label = "stairs",
+                                    Rate = (fdown ? StationWalkGraphBuilder.StairRateUp : StationWalkGraphBuilder.StairRateDown) * width,
+                                    Node = fb, ExitNode = fa, Ride = fride, RidePath = f.RidePath, RideReverse = true, RideColumns = cols,
+                                    StairFlights = 1,
+                                });
+                                AddVertEdge(fb, fa, fride, WalkEdgeKind.Stair, fUpId);
+                            }
+                            break;
+                        }
                         if (!TryGetNode(module.FromX, module.FromY, module.FromZ, out int a)) break;
                         if (!TryGetNode(module.ToX, module.ToY, module.ToZ, out int b)) break;
                         double horizontal = Math.Sqrt(Pow2(nodeX[a] - nodeX[b]) + Pow2(nodeY[a] - nodeY[b]));
                         double vertical = Math.Abs(nodeZ[a] - nodeZ[b]);
                         double ride = (module.RidePath?.Length ?? Math.Sqrt(horizontal * horizontal + vertical * vertical)) / StationWalkGraphBuilder.StairSpeed;
-                        double width = StationWalkGraphBuilder.EffectiveRideWidth(module);
                         bool down = nodeZ[a] > nodeZ[b];
                         int stairFlights = Math.Max(1, module.StairFlights);
                         int downId = AddServer(graph, new StationServerFact {
@@ -1654,7 +1758,8 @@ namespace Metro.Sim {
 
         void BuildPlanarEdgesForNode(int i, List<int> to, List<double> cost, List<int> kind, List<int> server) {
             to.Clear(); cost.Clear(); kind.Clear(); server.Clear();
-            Unpack3(nodeCoord[i], out int x, out int y, out int z);
+            Unpack3Half(nodeCoord[i], out int x, out int y, out int z2);
+            double z = z2 * 0.5;
             double speedI = nodeSpeed[i];
             int zoneI = nodeZone[i];
 
@@ -1666,7 +1771,7 @@ namespace Metro.Sim {
             bool hasFixI = fixtureAccess != null && fixtureAccess.TryGetValue(pkI, out fixFrontI);
             for (int c = 0; c < 4; c++) {
                 int nx = x + Cardinal[c].dx, ny = y + Cardinal[c].dy;
-                if (!TryGetNode(nx, ny, z, out int j)) continue;
+                if (!TryGetNodeHalf(nx, ny, z2, out int j)) continue;
                 long pkJ = nodeCoord[j];
                 if (hasFixI && fixFrontI != pkJ) continue;
                 if (fixtureAccess != null && fixtureAccess.TryGetValue(pkJ, out long fixFrontJ) && fixFrontJ != pkI) continue;
@@ -1675,6 +1780,7 @@ namespace Metro.Sim {
                 if (!StationWalkGraphBuilder.GateStepAllowed(fromGate, fromLane.Mode,
                         toGate, toLane.Mode, zoneI, nodeZone[j], options.ZoneBarriers)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
+                if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkI, pkJ))) continue;
                 double spd = (speedI + nodeSpeed[j]) * 0.5;
                 to.Add(j);
                 cost.Add(1.0 / (StationWalkGraphBuilder.WalkSpeed * spd));
@@ -1694,7 +1800,7 @@ namespace Metro.Sim {
                 if ((cardMask & (1 << cardAIdx)) == 0 || (cardMask & (1 << cardBIdx)) == 0) continue;
                 int a = cardNeighbor[cardAIdx];
                 int b = cardNeighbor[cardBIdx];
-                long pkJ = Pack3(nx, ny, z);
+                long pkJ = Pack3Half(nx, ny, z2);
                 if (!nodeShards[ShardOf(pkJ)].TryGetValue(pkJ, out int j)) continue;
                 if (gateLanes.ContainsKey(pkJ) ||
                     gateLanes.ContainsKey(nodeCoord[a]) ||
@@ -1707,6 +1813,9 @@ namespace Metro.Sim {
                 int zoneJ = nodeZone[j];
                 if (options.ZoneBarriers && (StationWalkGraphBuilder.CrossesFareLine(nodeZone[a], zoneJ) ||
                         StationWalkGraphBuilder.CrossesFareLine(nodeZone[b], zoneJ))) continue;
+                if (blockedLandingSeams != null &&
+                    (blockedLandingSeams.Contains((nodeCoord[a], pkJ)) ||
+                     blockedLandingSeams.Contains((nodeCoord[b], pkJ)))) continue;
                 if (CrossesRampWall(nx + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (CrossesRampWall(x + 0.5, ny + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
@@ -2067,41 +2176,56 @@ namespace Metro.Sim {
 
         // ----------------------------------------------------- occupancy & geometry
 
-        bool TryGetNode(int x, int y, int z, out int node) {
-            long pk = Pack3(x, y, z);
+        bool TryGetNodeHalf(int x, int y, int z2, out int node) {
+            long pk = Pack3Half(x, y, z2);
             return nodeShards[ShardOf(pk)].TryGetValue(pk, out node);
         }
 
-        bool IsEffectiveSolid(int x, int y, int z) {
+        bool TryGetNode(int x, int y, int z, out int node) => TryGetNodeHalf(x, y, z * 2, out node);
+
+        bool IsAuthoredSolid(int x, int y, int z) {
             long pk = Pack3(x, y, z);
-            if (authoredShards[ShardOf(pk)].TryGetValue(pk, out var cell)) {
+            return authoredShards[ShardOf(pk)].TryGetValue(pk, out var cell) && cell.Solid;
+        }
+
+        bool IsEffectiveSolidHalf(int x, int y, int z2) {
+            long pk = Pack3Half(x, y, z2);
+            if ((z2 & 1) == 0 && authoredShards[ShardOf(pk)].TryGetValue(pk, out var cell)) {
                 return cell.Solid;
             }
-            if (z == StationWalkGraphBuilder.GroundZ && hasGroundWindow &&
+            if (z2 == StationWalkGraphBuilder.GroundZ * 2 && hasGroundWindow &&
                 x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) {
                 return true;
             }
-            return exitFloorCounts != null && exitFloorCounts.ContainsKey(pk);
+            if (virtualLandingCounts != null && virtualLandingCounts.ContainsKey(pk)) return true;
+            return (z2 & 1) == 0 && exitFloorCounts != null && exitFloorCounts.ContainsKey(pk);
         }
 
-        bool EvaluateWalkable(int x, int y, int z, out int zone, out double speed) {
+        bool EvaluateWalkableHalf(int x, int y, int z2, out int zone, out double speed) {
             zone = 0;
             speed = 0;
-            long pk = Pack3(x, y, z);
-            if (authoredShards[ShardOf(pk)].TryGetValue(pk, out var cell)) {
+            long pk = Pack3Half(x, y, z2);
+            if ((z2 & 1) == 0 && authoredShards[ShardOf(pk)].TryGetValue(pk, out var cell)) {
                 if (!cell.Solid || cell.Speed <= 0) return false;
                 zone = cell.Zone;
                 speed = cell.Speed;
-            } else if ((z == StationWalkGraphBuilder.GroundZ && hasGroundWindow &&
-                        x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) ||
-                       (exitFloorCounts != null && exitFloorCounts.ContainsKey(pk))) {
+            } else if (z2 == StationWalkGraphBuilder.GroundZ * 2 && hasGroundWindow &&
+                       x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) {
+                zone = StationWalkGraphBuilder.ZoneOutside;
+                speed = options.UnknownFloorSpeed;
+                if (speed <= 0) return false;
+            } else if (virtualLandingCounts != null && virtualLandingCounts.ContainsKey(pk)) {
+                zone = 0;
+                speed = options.UnknownFloorSpeed;
+                if (speed <= 0) return false;
+            } else if ((z2 & 1) == 0 && exitFloorCounts != null && exitFloorCounts.ContainsKey(pk)) {
                 zone = StationWalkGraphBuilder.ZoneOutside;
                 speed = options.UnknownFloorSpeed;
                 if (speed <= 0) return false;
             } else {
                 return false;
             }
-            if (IsEffectiveSolid(x, y, z + 1)) return false;
+            if (IsEffectiveSolidHalf(x, y, z2 + 2)) return false;
             if (HasObstacleAt(pk)) return false;
             return true;
         }
@@ -2154,7 +2278,7 @@ namespace Metro.Sim {
             }
         }
 
-        bool CrossesRampWall(double x, double y, double nx, double ny, int z) {
+        bool CrossesRampWall(double x, double y, double nx, double ny, double z) {
             if (!hasAnyRampWalls) return false;
             int bx0 = ((int)Math.Floor(Math.Min(x, nx))) >> RampBucketShift;
             int bx1 = ((int)Math.Floor(Math.Max(x, nx))) >> RampBucketShift;
@@ -2261,6 +2385,21 @@ namespace Metro.Sim {
                     if (module.Block) obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };
                     if (module.HasEndpoints) {
                         contrib.IsServerOrPlatformOrExit = true;
+                        if (!module.Block && module.StairLandingFacts != null && module.StairLandingFacts.Length > 0) {
+                            contrib.HasStairLandings = true;
+                            var vSet = new HashSet<long>();
+                            var vList = new List<long>(8);
+                            for (int li = 0; li < module.StairLandingFacts.Length; li++) {
+                                var landing = module.StairLandingFacts[li];
+                                for (int lx = landing.Cx0; lx < landing.Cx1; lx++) {
+                                    for (int ly = landing.Cy0; ly < landing.Cy1; ly++) {
+                                        long vk = Pack3Half(lx, ly, landing.Z2);
+                                        if (vSet.Add(vk)) vList.Add(vk);
+                                    }
+                                }
+                            }
+                            if (vList.Count > 0) contrib.VirtualLandingCoords = vList.ToArray();
+                        }
                         if (module.RidePath == null && Math.Abs(module.ToZ - module.FromZ) > 0) {
                             unported = new List<string>(1) { "stair-flights:" + module.Id };
                         }
@@ -2393,6 +2532,7 @@ namespace Metro.Sim {
             Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntries,
             Dictionary<long, long> fixtureAccess,
             Dictionary<long, int> exitFloorCounts,
+            Dictionary<long, int> virtualLandingCounts,
             Dictionary<long, List<RampWall>> rampGrid,
             HashSet<long> dirty = null) {
             for (int i = 0; i < contrib.ObstacleCoords.Length; i++) {
@@ -2430,8 +2570,20 @@ namespace Metro.Sim {
                     exitFloorCounts[ek] = prev + 1;
                     if (prev == 0 && dirty != null) {
                         dirty.Add(ek);
-                        Unpack3(ek, out int ex, out int ey, out int ez);
-                        dirty.Add(Pack3(ex, ey, ez - 1));
+                        Unpack3Half(ek, out int ex, out int ey, out int ez2);
+                        dirty.Add(Pack3Half(ex, ey, ez2 - 2));
+                    }
+                }
+            }
+            if (contrib.VirtualLandingCoords != null && virtualLandingCounts != null) {
+                for (int i = 0; i < contrib.VirtualLandingCoords.Length; i++) {
+                    long vk = contrib.VirtualLandingCoords[i];
+                    int prev = virtualLandingCounts.TryGetValue(vk, out int c) ? c : 0;
+                    virtualLandingCounts[vk] = prev + 1;
+                    if (prev == 0 && dirty != null) {
+                        dirty.Add(vk);
+                        Unpack3Half(vk, out int vx, out int vy, out int vz2);
+                        dirty.Add(Pack3Half(vx, vy, vz2 - 2));
                     }
                 }
             }
@@ -2448,6 +2600,7 @@ namespace Metro.Sim {
             Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntries,
             Dictionary<long, long> fixtureAccess,
             Dictionary<long, int> exitFloorCounts,
+            Dictionary<long, int> virtualLandingCounts,
             HashSet<long> dirty) {
             for (int i = 0; i < contrib.ObstacleCoords.Length; i++) {
                 long pk = contrib.ObstacleCoords[i];
@@ -2509,11 +2662,28 @@ namespace Metro.Sim {
                             exitFloorCounts.Remove(ek);
                             if (dirty != null) {
                                 dirty.Add(ek);
-                                Unpack3(ek, out int ex, out int ey, out int ez);
-                                dirty.Add(Pack3(ex, ey, ez - 1));
+                                Unpack3Half(ek, out int ex, out int ey, out int ez2);
+                                dirty.Add(Pack3Half(ex, ey, ez2 - 2));
                             }
                         } else {
                             exitFloorCounts[ek] = c - 1;
+                        }
+                    }
+                }
+            }
+            if (contrib.VirtualLandingCoords != null && virtualLandingCounts != null) {
+                for (int i = 0; i < contrib.VirtualLandingCoords.Length; i++) {
+                    long vk = contrib.VirtualLandingCoords[i];
+                    if (virtualLandingCounts.TryGetValue(vk, out int c)) {
+                        if (c <= 1) {
+                            virtualLandingCounts.Remove(vk);
+                            if (dirty != null) {
+                                dirty.Add(vk);
+                                Unpack3Half(vk, out int vx, out int vy, out int vz2);
+                                dirty.Add(Pack3Half(vx, vy, vz2 - 2));
+                            }
+                        } else {
+                            virtualLandingCounts[vk] = c - 1;
                         }
                     }
                 }

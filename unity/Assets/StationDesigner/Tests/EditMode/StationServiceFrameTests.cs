@@ -706,7 +706,15 @@ public class StationServiceFrameTests {
         Assert.That(rz, Is.EqualTo(z).Within(1e-6));
 
         var graph = StationWalkGraphBuilder.BuildWorkspace(projected).Graph;
-        Assert.That(graph.Servers.Any(server => server.RidePath == stair.RidePath));
+        Assert.IsNotNull(stair.StairFlightFacts);
+        Assert.AreEqual(2, stair.StairFlightFacts.Length);
+        Assert.That(stair.StairFlightFacts.All(f => graph.Servers.Any(server => server.RidePath == f.RidePath)),
+            "each switchback flight is served with its own per-flight RidePath");
+        Assert.IsNotNull(stair.StairLandingFacts);
+        Assert.AreEqual(1, stair.StairLandingFacts.Length);
+        var midLanding = stair.StairLandingFacts[0];
+        Assert.IsTrue(graph.TryNodeHalf(midLanding.Cx0, midLanding.Cy0, midLanding.Z2, out _),
+            "switchback fractional middle landing is a walkable virtual graph node");
         foreach (var fence in source.Document.Modules.Where(m => m.Type == "gate" && m.Config.Text("door") == "fence"))
             Assert.IsFalse(graph.TryNode(fence.X, fence.Y, fence.Z, out _), "fence gate " + fence.Id);
     }

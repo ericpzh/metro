@@ -11,13 +11,31 @@ function floorEdge(g: StationGraph, from: number, to: number): boolean {
   return false
 }
 
+function floorZOf(z: number): number {
+  return Math.round((z - 1) * 2) / 2
+}
+
+function resolveFloorNode(g: StationGraph, x: number, y: number, z: number): { node: number; fz: number } | undefined {
+  const halfZ = floorZOf(z)
+  const nHalf = g.nodeIndex.get(cellKey(x, y, halfZ))
+  if (nHalf !== undefined) return { node: nHalf, fz: halfZ }
+  const intZ = Math.round(z) - 1
+  if (intZ !== halfZ) {
+    const nInt = g.nodeIndex.get(cellKey(x, y, intZ))
+    if (nInt !== undefined) return { node: nInt, fz: intZ }
+  }
+  return undefined
+}
+
 /** Check the whole segment, including diagonal corner/fare/rail restrictions. */
 export function clearWalkSegment(g: StationGraph, x: number, y: number, tx: number, ty: number, z: number): boolean {
-  let from = g.nodeIndex.get(cellKey(Math.floor(x), Math.floor(y), Math.round(z) - 1))
-  if (from === undefined) return false
+  const start = resolveFloorNode(g, Math.floor(x), Math.floor(y), z)
+  if (start === undefined) return false
+  let from = start.node
+  const fz = start.fz
   const steps = Math.max(1, Math.ceil(Math.hypot(tx - x, ty - y) / WALK_SEGMENT_SAMPLE))
   for (let i = 1; i <= steps; i++) {
-    const to = g.nodeIndex.get(cellKey(Math.floor(x + (tx - x) * i / steps), Math.floor(y + (ty - y) * i / steps), Math.round(z) - 1))
+    const to = g.nodeIndex.get(cellKey(Math.floor(x + (tx - x) * i / steps), Math.floor(y + (ty - y) * i / steps), fz))
     if (to === undefined) return false
     if (from !== to && (!floorEdge(g, from, to) || g.serverForNode.has(to))) return false
     from = to
@@ -47,7 +65,7 @@ export function walkingLaneNode(g: StationGraph, route: Int32Array, index: numbe
   }
   // Use world axes for the cross-section so opposite traffic keeps its lane.
   const sx = Math.abs(dy) > Math.abs(dx) ? 1 : 0, sy = sx === 0 ? 1 : 0
-  const x = Math.floor(g.nodeX[node]), y = Math.floor(g.nodeY[node]), z = Math.round(g.nodeZ[node]) - 1
+  const x = Math.floor(g.nodeX[node]), y = Math.floor(g.nodeY[node]), z = floorZOf(g.nodeZ[node])
   let lo = 0, hi = 0
   for (const sign of [-1, 1]) {
     let prev = node

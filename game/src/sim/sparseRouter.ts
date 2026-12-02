@@ -2288,6 +2288,7 @@ export class SparseRouter {
     let stepIdx = walker.stepIdx
     let reachedGoal = false
     let reachedService = false
+    let firstStepIsRideOrLift = false
     let pendingField = false
     const scoreOpts = { useDensity: this.useDensity, useBias: this.useBias, useClaims: this.useClaims }
 
@@ -2362,6 +2363,7 @@ export class SparseRouter {
           stepIdx++
 
           if (isRideOrLift) {
+            if (suffix.length === 1) firstStepIsRideOrLift = true
             reachedService = true
             break
           }
@@ -2486,7 +2488,10 @@ export class SparseRouter {
       }
       for (let i = 0; i < suffix.length; i++) nextPath[keepLen + prependStart + i] = suffix[i]
       agent.path = nextPath
-      agent.pathIdx = prependStart > 0 && nextPath.length > 1 ? 1 : 0
+      // When the first step out of `startNode` is itself a ride/lift arc (e.g. a consecutive
+      // multi-run stair flight departing from the current landing), start at `pathIdx = 0` so
+      // `World.onArrive` inspects `nextPath[0] -> nextPath[1]` and boards the server.
+      agent.pathIdx = prependStart > 0 && nextPath.length > 1 && !firstStepIsRideOrLift ? 1 : 0
       agent.fromNode = nextPath[0]
       walker.stepIdx = stepIdx
       walker.heading = heading
@@ -2718,7 +2723,7 @@ export class SparseRouter {
           // Extract legal prefix up to `horizon` steps (stopping at any service edge/gate).
           const full = fJob.resultPath
           const prefix = this.extractFineRecoveryPrefix(full)
-          agentAdoptPath(a, prefix.path)
+          agentAdoptPath(a, prefix.path, prefix.startsWithService)
           w.segmentEndsAtGoal = prefix.reachesGoal
           w.segmentEndsAtService = prefix.reachesService
           w.itinerary = null
@@ -3006,10 +3011,11 @@ export class SparseRouter {
     }
   }
 
-  private extractFineRecoveryPrefix(full: Int32Array): { path: Int32Array; reachesGoal: boolean; reachesService: boolean } {
+  private extractFineRecoveryPrefix(full: Int32Array): { path: Int32Array; reachesGoal: boolean; reachesService: boolean; startsWithService: boolean } {
     const g = this.topology.graph
     let end = Math.min(full.length, this.horizon + 1)
     let reachesService = false
+    let startsWithService = false
     for (let i = 1; i < end; i++) {
       const u = full[i - 1], v = full[i]
       if (g.serverForNode.has(v)) {
@@ -3022,13 +3028,14 @@ export class SparseRouter {
         if (g.adjTo[e] === v && g.adjKind[e] !== EDGE_KIND.walk) {
           end = i + 1
           reachesService = true
+          if (i === 1) startsWithService = true
           break
         }
       }
       if (reachesService) break
     }
     const reachesGoal = end === full.length && !reachesService
-    return { path: full.slice(0, end), reachesGoal, reachesService }
+    return { path: full.slice(0, end), reachesGoal, reachesService, startsWithService }
   }
 
   /* -------------------------------------------- Sample Refresh Schedule §4.5 */
@@ -3164,9 +3171,9 @@ export class SparseRouter {
   }
 }
 
-function agentAdoptPath(a: Agent, path: Int32Array): void {
+function agentAdoptPath(a: Agent, path: Int32Array, startsWithService = false): void {
   a.path = path
-  a.pathIdx = path.length > 1 ? 1 : 0
+  a.pathIdx = path.length > 1 && !startsWithService ? 1 : 0
   a.fromNode = path.length > 0 ? path[0] : -1
   a.awaitingPath = false
   a.state = 1

@@ -8,8 +8,8 @@ import { StairBlockModel } from './StairBlockModel.ts'
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
-import { stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairLandingShape, stairLandingWalls, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
-import type { StairFlightSlide, StairLaneMate, StairLandingShape, StairLandingWalls, StairWallSides } from '../../../sim/stairs.ts'
+import { stairTreadWidth, stairFlightSlides, stairFlights, stairLandingJoins, stairLaneMates, stairLandingShape, stairLandingWalls, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
+import type { StairFlightSlide, StairLandingEdge, StairLandingJoins, StairLandingSpan, StairLaneMate, StairLandingShape, StairLandingWalls, StairWallSides } from '../../../sim/stairs.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
 import { omitModelDetail, setModelDetail, surfaceModelDetail, tubeModelDetail } from '../../modelDetail.ts'
 
@@ -67,7 +67,8 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
   // turn landing carries the rail around the corner, so a return there would drop
   // a newel in the middle of the platform.
   const outer = new Set([mod.from, mod.to].map((p) => `${p.x},${p.y},${p.z}`))
-  const mates = stairLaneMates(modelNeighbours(ctx, 'stair'), mod)
+  const stairs = modelNeighbours(ctx, 'stair')
+  const mates = stairLaneMates(stairs, mod)
   // A switchback's return run is slid flush against the first (`stairFlightSlides`):
   // the treads, the rails and the landing platform follow the band, while the
   // flight's own landings stay on the cells the graph walks.
@@ -84,7 +85,16 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
     g.add(buildStairFlight(ctx.mats, surface, from, to, width, renderOuter, mates, walls, slide))
   }
   for (let i = 0; i + 1 < flights.length; i++) {
-    g.add(buildStairLanding(ctx.mats, surface, flights[i], flights[i + 1], stairLandingShape(mod, i), stairLandingWalls(ctx.data.cells, mod, i), { width, incoming: slides[i], outgoing: slides[i + 1] }))
+    g.add(buildStairLanding(
+      ctx.mats,
+      surface,
+      flights[i],
+      flights[i + 1],
+      stairLandingShape(mod, i),
+      stairLandingWalls(ctx.data.cells, mod, i),
+      { width, incoming: slides[i], outgoing: slides[i + 1] },
+      stairLandingJoins(stairs, mod, i),
+    ))
   }
   return g
 }
@@ -409,22 +419,70 @@ function buildStairLanding(
   shape: StairLandingShape,
   walls: StairLandingWalls,
   forward?: { width: number; incoming: StairFlightSlide; outgoing: StairFlightSlide },
+  joins?: StairLandingJoins,
 ): THREE.Group {
   const g = new THREE.Group()
   g.name = 'stair-landing'
   const a = fin.to
   const { x0, y0, x1, y1 } = shape
-  const cx = (x0 + x1) / 2
-  const cy = (y0 + y1) / 2
-  const sx = x1 - x0
-  const sy = y1 - y0
+  const cx0 = Math.floor(x0 + 1e-6)
+  const cx1 = Math.ceil(x1 - 1e-6)
+  const cy0 = Math.floor(y0 + 1e-6)
+  const cy1 = Math.ceil(y1 - 1e-6)
   const top = a.z + 1
-  // The platform's own 0.5 m depth: a tread-thick walking surface over a shallow
-  // frame, so the landing is part of the piece rather than a placed block.
-  const surfaceTop = finishSlab(g, surface, cx, cy, top - STAIR_TREAD_T / 2, sx, sy, STAIR_TREAD_T)
-  surfaceTop.name = 'stair-landing-surface'
-  const frame = slab(g, mats.darkSteel, cx, cy, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, sx, sy, STAIR_LANDING_T - STAIR_TREAD_T)
-  frame.name = 'stair-landing-frame'
+
+  const joinSpans = (edge: StairLandingEdge): readonly StairLandingSpan[] => joins?.[edge] ?? []
+  const hasFullJoin = (edge: StairLandingEdge): boolean => {
+    const lo = edge === 's' || edge === 'n' ? cx0 : cy0
+    const hi = edge === 's' || edge === 'n' ? cx1 : cy1
+    return joinSpans(edge).some((s) => s.lo <= lo + 1e-6 && s.hi >= hi - 1e-6)
+  }
+  const hasJoinAt = (edge: StairLandingEdge, u: number): boolean =>
+    joinSpans(edge).some((s) => s.lo - 1e-6 <= u && u <= s.hi + 1e-6)
+
+  // Expand the slab out to the grid seam on fully joined edges so adjacent
+  // multi-run stair landings meet without a gap, and bridge partial overlaps
+  // only along their shared spans.
+  const sx0 = hasFullJoin('w') && x0 > cx0 ? cx0 : x0
+  const sx1 = hasFullJoin('e') && x1 < cx1 ? cx1 : x1
+  const sy0 = hasFullJoin('s') && y0 > cy0 ? cy0 : y0
+  const sy1 = hasFullJoin('n') && y1 < cy1 ? cy1 : y1
+  const addSlab = (ax0: number, ay0: number, ax1: number, ay1: number): void => {
+    const w = ax1 - ax0
+    const d = ay1 - ay0
+    if (w <= 1e-4 || d <= 1e-4) return
+    const mx = (ax0 + ax1) / 2
+    const my = (ay0 + ay1) / 2
+    // The platform's own 0.5 m depth: a tread-thick walking surface over a shallow
+    // frame, so the landing is part of the piece rather than a placed block.
+    const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T)
+    surfaceTop.name = 'stair-landing-surface'
+    const frame = slab(g, mats.darkSteel, mx, my, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, w, d, STAIR_LANDING_T - STAIR_TREAD_T)
+    frame.name = 'stair-landing-frame'
+  }
+  addSlab(sx0, sy0, sx1, sy1)
+  if (joins) {
+    if (!hasFullJoin('w') && sx0 > cx0 + 1e-4) {
+      for (const s of joins.w) addSlab(cx0, Math.max(sy0, s.lo), sx0, Math.min(sy1, s.hi))
+    }
+    if (!hasFullJoin('e') && sx1 < cx1 - 1e-4) {
+      for (const s of joins.e) addSlab(sx1, Math.max(sy0, s.lo), cx1, Math.min(sy1, s.hi))
+    }
+    if (!hasFullJoin('s') && sy0 > cy0 + 1e-4) {
+      for (const s of joins.s) {
+        const px0 = s.lo <= cx0 + 1e-6 && hasJoinAt('w', cy0) ? cx0 : Math.max(sx0, s.lo)
+        const px1 = s.hi >= cx1 - 1e-6 && hasJoinAt('e', cy0) ? cx1 : Math.min(sx1, s.hi)
+        addSlab(px0, cy0, px1, sy0)
+      }
+    }
+    if (!hasFullJoin('n') && sy1 < cy1 - 1e-4) {
+      for (const s of joins.n) {
+        const px0 = s.lo <= cx0 + 1e-6 && hasJoinAt('w', cy1) ? cx0 : Math.max(sx0, s.lo)
+        const px1 = s.hi >= cx1 - 1e-6 && hasJoinAt('e', cy1) ? cx1 : Math.min(sx1, s.hi)
+        addSlab(px0, sy1, px1, cy1)
+      }
+    }
+  }
 
   // Which perimeter edges a flight attaches to: the side the flight body sits
   // on, snapped to the dominant axis. The others get a balustrade — unless a wall
@@ -453,43 +511,76 @@ function buildStairLanding(
   }
   const rx0 = railLine('x', x0), rx1 = railLine('x', x1)
   const ry0 = railLine('y', y0), ry1 = railLine('y', y1)
-  const rail = (edge: string, lo?: number, hi?: number): void => {
-    const horizontal = edge === 's' || edge === 'n'
-    const start = lo ?? (horizontal ? rx0 : ry0)
-    const end = hi ?? (horizontal ? rx1 : ry1)
+  const rail = (edge: StairLandingEdge, start: number, end: number, flushLo = false, flushHi = false): void => {
     const length = end - start
+    if (length <= 0.01) return
     const mid = (start + end) / 2
+    const postLo = start + (flushLo ? 0.025 : 0.07)
+    const postHi = end - (flushHi ? 0.025 : 0.07)
+    const glassLo = start + (flushLo ? 0.05 : 0.1)
+    const glassHi = end - (flushHi ? 0.05 : 0.1)
+    const glassLen = Math.max(0.01, glassHi - glassLo)
+    const glassMid = (glassLo + glassHi) / 2
     if (edge === 's' || edge === 'n') {
       const y = edge === 's' ? ry0 : ry1
       slab(g, mats.handrail, mid, y, top + RAIL, length, 0.06, 0.06)
-      slab(g, mats.glass, mid, y, top + RAIL / 2, Math.max(0.01, length - 0.2), 0.025, RAIL - 0.16)
-      for (const px of [start + 0.07, end - 0.07]) omitModelDetail(slab(g, mats.steel, px, y, top + RAIL / 2, 0.05, 0.05, RAIL))
+      slab(g, mats.glass, glassMid, y, top + RAIL / 2, glassLen, 0.025, RAIL - 0.16)
+      for (const px of [postLo, postHi]) omitModelDetail(slab(g, mats.steel, px, y, top + RAIL / 2, 0.05, 0.05, RAIL))
     } else {
       const x = edge === 'w' ? rx0 : rx1
       slab(g, mats.handrail, x, mid, top + RAIL, 0.06, length, 0.06)
-      slab(g, mats.glass, x, mid, top + RAIL / 2, 0.025, Math.max(0.01, length - 0.2), RAIL - 0.16)
-      for (const py of [start + 0.07, end - 0.07]) omitModelDetail(slab(g, mats.steel, x, py, top + RAIL / 2, 0.05, 0.05, RAIL))
+      slab(g, mats.glass, x, glassMid, top + RAIL / 2, 0.025, glassLen, RAIL - 0.16)
+      for (const py of [postLo, postHi]) omitModelDetail(slab(g, mats.steel, x, py, top + RAIL / 2, 0.05, 0.05, RAIL))
     }
   }
+  interface RailSegment { lo: number; hi: number; flushLo: boolean; flushHi: boolean }
+  const subtractJoins = (segments: RailSegment[], cuts: readonly StairLandingSpan[]): RailSegment[] => {
+    let cur = segments
+    for (const cut of cuts) {
+      const next: RailSegment[] = []
+      for (const seg of cur) {
+        if (cut.hi <= seg.lo + 1e-4 || cut.lo >= seg.hi - 1e-4) {
+          next.push(seg)
+          continue
+        }
+        if (cut.lo - seg.lo > 0.1) next.push({ lo: seg.lo, hi: cut.lo, flushLo: seg.flushLo, flushHi: true })
+        if (seg.hi - cut.hi > 0.1) next.push({ lo: cut.hi, hi: seg.hi, flushLo: true, flushHi: seg.flushHi })
+      }
+      cur = next
+    }
+    return cur
+  }
   const edges: Array<keyof StairLandingWalls> = ['s', 'n', 'w', 'e']
+  const forwardOffset = (fin.to.x - fin.from.x) * (fout.to.x - fout.from.x)
+    + (fin.to.y - fin.from.y) * (fout.to.y - fout.from.y) > 0
   for (const edge of edges) {
     if (walls[edge]) continue
-    if (!attached.has(edge)) { rail(edge); continue }
-    if (!forward || (fin.to.x - fin.from.x) * (fout.to.x - fout.from.x)
-      + (fin.to.y - fin.from.y) * (fout.to.y - fout.from.y) <= 0) continue
-    // Forward offset flights attach to opposite halves; rail the exposed remainder.
     const horizontal = edge === 's' || edge === 'n'
-    const incomingEdge = Math.abs(fin.from.x - a.x) >= Math.abs(fin.from.y - a.y)
-      ? (fin.from.x > a.x ? 'e' : 'w') : (fin.from.y > a.y ? 'n' : 's')
-    const end = edge === incomingEdge ? fin.to : fout.from
-    const slide = edge === incomingEdge ? forward.incoming : forward.outgoing
-    const centre = horizontal ? end.x + 0.5 + slide.dx : end.y + 0.5 + slide.dy
-    const lo = horizontal ? x0 : y0
-    const hi = horizontal ? x1 : y1
-    const openLo = centre - forward.width / 2
-    const openHi = centre + forward.width / 2
-    if (openLo - lo > 0.1) rail(edge, horizontal ? rx0 : ry0, openLo - 0.07)
-    if (hi - openHi > 0.1) rail(edge, openHi + 0.07, horizontal ? rx1 : ry1)
+    const seamCoord = edge === 's' ? cy0 : edge === 'n' ? cy1 : edge === 'w' ? cx0 : cx1
+    const flushLo = horizontal ? hasJoinAt('w', seamCoord) : hasJoinAt('s', seamCoord)
+    const flushHi = horizontal ? hasJoinAt('e', seamCoord) : hasJoinAt('n', seamCoord)
+    const extStart = horizontal ? (flushLo ? cx0 : rx0) : (flushLo ? cy0 : ry0)
+    const extEnd = horizontal ? (flushHi ? cx1 : rx1) : (flushHi ? cy1 : ry1)
+    const baseSegments: RailSegment[] = []
+    if (!attached.has(edge)) {
+      baseSegments.push({ lo: extStart, hi: extEnd, flushLo, flushHi })
+    } else if (forward && forwardOffset) {
+      // Forward offset flights attach to opposite halves; rail the exposed remainder.
+      const incomingEdge = Math.abs(fin.from.x - a.x) >= Math.abs(fin.from.y - a.y)
+        ? (fin.from.x > a.x ? 'e' : 'w') : (fin.from.y > a.y ? 'n' : 's')
+      const end = edge === incomingEdge ? fin.to : fout.from
+      const slide = edge === incomingEdge ? forward.incoming : forward.outgoing
+      const centre = horizontal ? end.x + 0.5 + slide.dx : end.y + 0.5 + slide.dy
+      const lo = horizontal ? x0 : y0
+      const hi = horizontal ? x1 : y1
+      const openLo = centre - forward.width / 2
+      const openHi = centre + forward.width / 2
+      if (openLo - lo > 0.1) baseSegments.push({ lo: extStart, hi: openLo - 0.07, flushLo, flushHi: false })
+      if (hi - openHi > 0.1) baseSegments.push({ lo: openHi + 0.07, hi: extEnd, flushLo: false, flushHi })
+    }
+    for (const seg of subtractJoins(baseSegments, joinSpans(edge))) {
+      rail(edge, seg.lo, seg.hi, seg.flushLo, seg.flushHi)
+    }
   }
   return g
 }

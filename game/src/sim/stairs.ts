@@ -1064,3 +1064,178 @@ export function stairLandingWalls(cells: readonly Cell[], m: StairModule, i: num
     n: xs.length > 0 && xs.every((x) => solid(x, north)),
   }
 }
+
+export type StairLandingEdge = keyof StairLandingWalls
+
+/** A whole-cell span `[lo, hi]` along one edge of an interior stair landing. */
+export interface StairLandingSpan {
+  lo: number
+  hi: number
+}
+
+/**
+ * The aligned spans along each edge of an interior stair landing where another
+ * multi-run stair's interior landing meets it at the exact same elevation.
+ */
+export interface StairLandingJoins {
+  n: StairLandingSpan[]
+  s: StairLandingSpan[]
+  w: StairLandingSpan[]
+  e: StairLandingSpan[]
+}
+
+const LANDING_JOIN_Z_EPS = 1e-6
+const LANDING_JOIN_CELL_EPS = 1e-6
+const LANDING_JOIN_INSET_MIN = -0.05
+const LANDING_JOIN_INSET_MAX = 0.35
+
+function landingAttachEdge(from: Vec3i, to: Vec3i): StairLandingEdge {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : dy > 0 ? 'n' : 's'
+}
+
+function mergeLandingSpans(spans: readonly StairLandingSpan[]): StairLandingSpan[] {
+  if (spans.length <= 1) return spans.map((s) => ({ lo: s.lo, hi: s.hi }))
+  const sorted = [...spans].sort((a, b) => a.lo - b.lo || a.hi - b.hi)
+  const merged: StairLandingSpan[] = [{ lo: sorted[0].lo, hi: sorted[0].hi }]
+  for (let k = 1; k < sorted.length; k++) {
+    const cur = merged[merged.length - 1]
+    const next = sorted[k]
+    if (next.lo <= cur.hi + LANDING_JOIN_CELL_EPS) cur.hi = Math.max(cur.hi, next.hi)
+    else merged.push({ lo: next.lo, hi: next.hi })
+  }
+  return merged
+}
+
+interface LandingJoinInfo {
+  shape: StairLandingShape
+  cx0: number
+  cx1: number
+  cy0: number
+  cy1: number
+  exposed: Record<StairLandingEdge, StairLandingSpan[]>
+}
+
+function stairLandingJoinInfo(m: StairModule, i: number): LandingJoinInfo {
+  const flights = stairFlights(m)
+  const slides = stairFlightSlides(m)
+  const shape = stairLandingShape(m, i)
+  const cx0 = Math.floor(shape.x0 + LANDING_JOIN_CELL_EPS)
+  const cx1 = Math.ceil(shape.x1 - LANDING_JOIN_CELL_EPS)
+  const cy0 = Math.floor(shape.y0 + LANDING_JOIN_CELL_EPS)
+  const cy1 = Math.ceil(shape.y1 - LANDING_JOIN_CELL_EPS)
+  const fin = flights[i]
+  const fout = flights[i + 1]
+  const slideIn = slides[i] ?? NO_SLIDE
+  const slideOut = slides[i + 1] ?? NO_SLIDE
+  const width = stairTreadWidth(m)
+  const inEdge = landingAttachEdge(fin.to, fin.from)
+  const outEdge = landingAttachEdge(fout.from, fout.to)
+  const forwardOffset =
+    (fin.to.x - fin.from.x) * (fout.to.x - fout.from.x) +
+    (fin.to.y - fin.from.y) * (fout.to.y - fout.from.y) > 0
+
+  const edgeInset = (edge: StairLandingEdge): number => {
+    switch (edge) {
+      case 'w': return shape.x0 - cx0
+      case 'e': return cx1 - shape.x1
+      case 's': return shape.y0 - cy0
+      case 'n': return cy1 - shape.y1
+    }
+  }
+
+  const exposedFor = (edge: StairLandingEdge): StairLandingSpan[] => {
+    const inset = edgeInset(edge)
+    if (inset < LANDING_JOIN_INSET_MIN || inset > LANDING_JOIN_INSET_MAX) return []
+    const horizontal = edge === 's' || edge === 'n'
+    const lo = horizontal ? cx0 : cy0
+    const hi = horizontal ? cx1 : cy1
+    if (hi <= lo) return []
+    if (edge !== inEdge && edge !== outEdge) return [{ lo, hi }]
+    if (!forwardOffset) return []
+    const end = edge === inEdge ? fin.to : fout.from
+    const slide = edge === inEdge ? slideIn : slideOut
+    const centre = horizontal ? end.x + 0.5 + slide.dx : end.y + 0.5 + slide.dy
+    const occLo = Math.floor(centre - width / 2 + LANDING_JOIN_CELL_EPS)
+    const occHi = Math.ceil(centre + width / 2 - LANDING_JOIN_CELL_EPS)
+    const out: StairLandingSpan[] = []
+    if (occLo > lo) out.push({ lo, hi: Math.min(hi, occLo) })
+    if (occHi < hi) out.push({ lo: Math.max(lo, occHi), hi })
+    return out
+  }
+
+  return {
+    shape,
+    cx0,
+    cx1,
+    cy0,
+    cy1,
+    exposed: {
+      n: exposedFor('n'),
+      s: exposedFor('s'),
+      w: exposedFor('w'),
+      e: exposedFor('e'),
+    },
+  }
+}
+
+/**
+ * Find every aligned interior-landing seam between landing `i` of multi-run stair `m`
+ * and any other multi-run stair in `modules`. Each middle platform of a multi-storey
+ * stair is evaluated independently and joins only when both landings sit at the exact
+ * same height and meet along exposed (non-flight-attached) grid edges.
+ */
+export function stairLandingJoins(modules: readonly Module[], m: StairModule, i: number): StairLandingJoins {
+  const empty: StairLandingJoins = { n: [], s: [], w: [], e: [] }
+  if (m.cfg.block) return empty
+  const flights = stairFlights(m)
+  if (i < 0 || i + 1 >= flights.length) return empty
+  const mine = stairLandingJoinInfo(m, i)
+  const raw: StairLandingJoins = { n: [], s: [], w: [], e: [] }
+
+  const collect = (myEdge: StairLandingEdge, otherSpans: readonly StairLandingSpan[]): void => {
+    const mySpans = mine.exposed[myEdge]
+    if (!mySpans.length || !otherSpans.length) return
+    for (const a of mySpans) {
+      for (const b of otherSpans) {
+        const lo = Math.max(a.lo, b.lo)
+        const hi = Math.min(a.hi, b.hi)
+        if (hi > lo) raw[myEdge].push({ lo, hi })
+      }
+    }
+  }
+
+  for (const other of modules) {
+    if (other === m || (m.id && other.id === m.id)) continue
+    if (other.type !== 'stair' || other.cfg.block) continue
+    const otherFlights = stairFlights(other)
+    if (otherFlights.length < 2) continue
+    for (let j = 0; j + 1 < otherFlights.length; j++) {
+      if (Math.abs(otherFlights[j].to.z - mine.shape.z) > LANDING_JOIN_Z_EPS) continue
+      const otherShape = stairLandingShape(other, j)
+      if (Math.abs(otherShape.z - mine.shape.z) > LANDING_JOIN_Z_EPS) continue
+      const ocx0 = Math.floor(otherShape.x0 + LANDING_JOIN_CELL_EPS)
+      const ocx1 = Math.ceil(otherShape.x1 - LANDING_JOIN_CELL_EPS)
+      const ocy0 = Math.floor(otherShape.y0 + LANDING_JOIN_CELL_EPS)
+      const ocy1 = Math.ceil(otherShape.y1 - LANDING_JOIN_CELL_EPS)
+      const touchE = mine.cx1 === ocx0 && mine.cy0 < ocy1 && ocy0 < mine.cy1
+      const touchW = mine.cx0 === ocx1 && mine.cy0 < ocy1 && ocy0 < mine.cy1
+      const touchN = mine.cy1 === ocy0 && mine.cx0 < ocx1 && ocx0 < mine.cx1
+      const touchS = mine.cy0 === ocy1 && mine.cx0 < ocx1 && ocx0 < mine.cx1
+      if (!touchE && !touchW && !touchN && !touchS) continue
+      const theirs = stairLandingJoinInfo(other, j)
+      if (touchE) collect('e', theirs.exposed.w)
+      if (touchW) collect('w', theirs.exposed.e)
+      if (touchN) collect('n', theirs.exposed.s)
+      if (touchS) collect('s', theirs.exposed.n)
+    }
+  }
+
+  return {
+    n: mergeLandingSpans(raw.n),
+    s: mergeLandingSpans(raw.s),
+    w: mergeLandingSpans(raw.w),
+    e: mergeLandingSpans(raw.e),
+  }
+}

@@ -231,7 +231,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`cfg.psd = "none"` + `cfg.removedPsdSides`, preserving yellow safety lines and
   undo/redo). Lifts model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
   mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2);
-  stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Local line
+  stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Multi-run stairs
+  (`flights.Count >= 2`) evaluate middle-landing joins independently per platform via
+  `StationRunGeometry.StairLandingJoins` / `StairLandingExposedEdges` (exact height match within
+  `1e-6`, opposite exposed edge overlap): `VerticalModuleViews` drops separating railings, bridges
+  landing slabs flush to the grid seam (full & partial spans), extends perpendicular outer rails to
+  the seam corner, and expands `VerticalSearchEnvelope` across all `StairFlights` endpoints, while
+  `StationLoadCoordinator` projects `StairFlightFacts` / `StairLandingFacts` into
+  `StationWalkGraphBuilder` and `StationWalkGraphWorkspace` (`Pack3Half`/`TryNodeHalf` half-metre
+  virtual landings, per-flight bidirectional `WalkEdgeKind.Stair` servers, and
+  `ComputeBlockedLandingSeams` with incremental `StageCellDelta` seam diffing) and
+  `StationServiceRuntime` resolves half-metre landings via `FloorZ2Of` / `TryNodeAtFloor`
+  (`StationRampJoinTests`, `StationMultiStoreyRampTests`). Local line
   edits (`edit.line.update`/`add`/`remove`, undo/redo) project changed `Lines`
   through `StationSessionProjection.Delta` → `StationSessionDelta.Lines` →
   `StationSessionDocument.ApplyDelta` (O(1) reference-equal skip otherwise);

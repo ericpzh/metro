@@ -166,6 +166,11 @@ function freshMetrics(simTime: number): Metrics {
   }
 }
 
+/** Supporting cell z for a walk surface z (supports both whole-metre floors and half-storey stair landings). */
+function floorZOf(z: number): number {
+  return Math.round((z - 1) * 2) / 2
+}
+
 /** Dispatch/anchor key for one service: a (line, track) pair (§6.3). */
 function trainKey(lineId: string, trackId: string): string {
   return `${lineId}|${trackId}`
@@ -2132,8 +2137,9 @@ export class World {
       }
     }
     let detouring = false
-    if (s.ramp && !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, Math.round(a.z) - 1)) {
-      if (!a.rampApproach || !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[a.rampApproach[0]], g.nodeY[a.rampApproach[0]], Math.round(a.z) - 1)) {
+    const queueFloorZ = floorZOf(a.z)
+    if (s.ramp && !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, queueFloorZ)) {
+      if (!a.rampApproach || !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[a.rampApproach[0]], g.nodeY[a.rampApproach[0]], queueFloorZ)) {
         a.rampApproach = this.recoverRampRoute(a, node) ?? undefined
       }
       if (!a.rampApproach) return
@@ -2230,7 +2236,7 @@ export class World {
   /** Crowd shoves stay on floor and cannot push a body through a ramp rail (§10.3). */
   private tryMove(a: Agent, nx: number, ny: number, preserveApproach = false): void {
     const g = this.graph
-    const floorZ = Math.round(a.z) - 1
+    const floorZ = floorZOf(a.z)
     const node = g.nodeIndex.get(cellKey(Math.floor(nx), Math.floor(ny), floorZ))
     const inward = node === undefined ? undefined : this.platformFloor.get(node)
     if (inward && node !== undefined) {
@@ -2262,12 +2268,13 @@ export class World {
   /** True when the cell containing a point is walkable floor on its level. */
   private onFloor(x: number, y: number, z: number): boolean {
     const ix = Math.floor(x), iy = Math.floor(y)
-    if (this.graph.nodeIndex.has(cellKey(ix, iy, Math.round(z) - 1))) return true
     // Turning stairs in a five-metre storey have a walkable half-storey landing
     // (2.5 m). Its graph node is keyed by the supporting floor at a half-integer
-    // height, so integer-only rounding falsely treated that platform as a void.
-    const halfStoreyFloor = Math.round((z - 1) * 2) / 2
-    return !Number.isInteger(halfStoreyFloor) && this.graph.nodeIndex.has(cellKey(ix, iy, halfStoreyFloor))
+    // height, so match the agent's exact half-metre floor first.
+    const floorZ = floorZOf(z)
+    if (this.graph.nodeIndex.has(cellKey(ix, iy, floorZ))) return true
+    const intZ = Math.round(z) - 1
+    return floorZ !== intZ && this.graph.nodeIndex.has(cellKey(ix, iy, intZ))
   }
 
   /* --------------------------------------------------------------- agents */
@@ -2598,9 +2605,10 @@ export class World {
     // Sparse rolling walker already spreads across legal floor tiles via live density + claims;
     // avoid conflicting pull from legacy lateral lane offsets (§2.4).
     let steering = a.walker ? target : walkingLaneNode(g, a.path, a.pathIdx, a.id)
+    const walkFloorZ = floorZOf(a.z)
     if (steering !== target && (!clearWalkSegment(g, a.x, a.y, g.nodeX[steering], g.nodeY[steering], a.z) ||
-      !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[steering], g.nodeY[steering], Math.round(a.z) - 1) ||
-      !roadMoveClear(this.roads, a.x, a.y, g.nodeX[steering], g.nodeY[steering], Math.round(a.z) - 1))) steering = target
+      !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ) ||
+      !roadMoveClear(this.roads, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ))) steering = target
     const tx = g.nodeX[steering]
     const ty = g.nodeY[steering]
     const tz = g.nodeZ[target]
@@ -2610,7 +2618,7 @@ export class World {
     // Crowd displacement (or a station edit) can put a rail between a body and
     // its next waypoint. Rejoin the graph on the reachable side (§7.2 / §10.3).
     if ((floorCorridor && !clearWalkSegment(g, a.x, a.y, tx, ty, a.z)) ||
-      !roadMoveClear(this.roads, a.x, a.y, tx, ty, Math.round(a.z) - 1) || !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, Math.round(a.z) - 1)) {
+      !roadMoveClear(this.roads, a.x, a.y, tx, ty, walkFloorZ) || !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, walkFloorZ)) {
       if (a.walker && this.useSparseRouting()) {
         this.sparseRouter?.claims.release(a.id)
         a.path = EMPTY_PATH
@@ -2691,7 +2699,7 @@ export class World {
   private recoverRampRoute(a: Agent, destination: number): Int32Array | null {
     if (destination < 0 || this.rerouteReplans >= REROUTE_REPLAN_PER_TICK) return null
     const g = this.graph
-    const cx = Math.floor(a.x), cy = Math.floor(a.y), cz = Math.round(a.z) - 1
+    const cx = Math.floor(a.x), cy = Math.floor(a.y), cz = floorZOf(a.z)
     let from = -1, best = Infinity
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const node = g.nodeIndex.get(cellKey(cx + dx, cy + dy, cz))
@@ -3444,13 +3452,17 @@ export class World {
     const g = this.graph
     const cx = Math.round(x - 0.5)
     const cy = Math.round(y - 0.5)
-    const cz = Math.round(z - 1)
-    for (let r = 0; r <= 2; r++) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
-          const n = g.nodeIndex.get(cellKey(cx + dx, cy + dy, cz))
-          if (n !== undefined) return n
+    const halfZ = floorZOf(z)
+    const intZ = Math.round(z - 1)
+    const zs = halfZ !== intZ ? [halfZ, intZ] : [intZ]
+    for (const cz of zs) {
+      for (let r = 0; r <= 2; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
+            const n = g.nodeIndex.get(cellKey(cx + dx, cy + dy, cz))
+            if (n !== undefined) return n
+          }
         }
       }
     }

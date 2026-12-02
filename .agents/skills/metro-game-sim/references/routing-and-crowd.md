@@ -12,8 +12,14 @@
   (`liftFootprintCells`), or moving-walkway interiors (`walkwayCoveredCells`). Node coordinates
   sit at `(x + 0.5, y + 0.5, z + 1)`.
 - **Virtual walk floor** — `exitFloorCells` adds concrete pad nodes for head-house exits
-  (respecting authored cells, dug voids, and `rampOpeningsInWindow`); turning stairs add
-  virtual interior landing nodes at half-rise (`stairTurnCells`).
+  (respecting authored cells, dug voids, and `rampOpeningsInWindow`); turning and multi-run stairs
+  add virtual interior landing nodes at half-rise (`stairTurnCells`), with horizontal walk edges
+  out of each landing gated by `blockedLandingSeam` to match `stairLandingJoins` and
+  `stairLandingWalls`. Runtime floor lookup (`floorZOf(z) = Math.round((z - 1) * 2) / 2` with
+  nearest-integer fallback for plinth/cabin offsets) in `World.ts` (`nearestNode`, `onFloor`,
+  `tryMove`, `stepQueue`, `stepWalk`, `recoverRampRoute`) and `walkingSpace.ts`
+  (`clearWalkSegment`, `walkingLaneNode`) lets live walkers step and board cleanly on half-metre
+  landings.
 - **Open-floor diagonals** — Any 2×2 square of four walk nodes with legal cardinal edges in
   both directions receives both diagonal `EDGE_KIND.walk` edges at `√2 / speed` cost. Gates
   keep cardinal approaches; exit, ramp, and fare checks apply to diagonal segments too.
@@ -82,6 +88,10 @@ deterministic integer milliseconds (`toMs`, `INF_MS = 0x3fffffff`) mirrored in U
   `SPARSE_FIELD_CACHE_MAX_BYTES` (`16 MiB`) LRU eviction.
 - **Rolling 16-step local walker (`refillWalker`, `scoreTileMs`)** — Maintains up to
   `SPARSE_WALK_HORIZON = 16` steps, refilling when `<= SPARSE_REFILL_THRESHOLD = 4` remain.
+  When a freshly refilled or fine-recovered segment starts immediately with a ride/lift arc
+  (`firstStepIsRideOrLift` / `startsWithService`, e.g. consecutive multi-run stair flights from a
+  middle landing), `agent.pathIdx` stays at `0` so `World.onArrive` inspects
+  `path[0] -> path[1]` and boards the next flight server instead of skipping it.
   Each candidate plain neighbour is scored in integer ms:
   - `walkCostMs + fieldMs + density + reserved + turn + jitter`
   - `density = min(2500, 500 * directOtherBodies + roundHalfUp(250 * meanAdjacentPlainOtherBodies))`

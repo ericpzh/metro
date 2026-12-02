@@ -94,6 +94,10 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
   tactile paving supports 3 colours — default grey-green `#505b4b`, yellow `#e5b822`,
   and matte concrete grey `#b6babd` — via `cfg.colour` and a `Tab`-cycled swatch tile;
   tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`;
+  multi-run `StairModel` landings query `stairLandingJoins` per platform independently to drop
+  separating railings across exact-height aligned spans, bridge the `STAIR_RAIL_PROUD` slab gap
+  flush to the grid seam (full and partial overlaps), and extend perpendicular outer rails to the
+  seam corner;
   passengers use baked pose/activity atlases from `assets/`). `buildModule` runs
   `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`, and
   `hangerLiftFor`.

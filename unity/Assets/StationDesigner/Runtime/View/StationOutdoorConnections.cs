@@ -344,7 +344,346 @@ namespace Metro.View {
             return size == 3 ? 3 : 2;
         }
 
+        const double LandingJoinZEps = 1e-6;
+        const double LandingJoinCellEps = 1e-6;
+        const double LandingJoinInsetMin = -0.05;
+        const double LandingJoinInsetMax = 0.35;
+
+        /// <summary>Port of `stairQuarterTurn`: two perpendicular flights meeting at a corner square.</summary>
+        public static bool IsStairQuarterTurn(IReadOnlyList<StationStairFlight> flights) {
+            if (flights == null || flights.Count != 2) return false;
+            double d0x = flights[0].To.X - flights[0].From.X;
+            double d0y = flights[0].To.Y - flights[0].From.Y;
+            double d1x = flights[1].To.X - flights[1].From.X;
+            double d1y = flights[1].To.Y - flights[1].From.Y;
+            return Math.Abs(d0x * d1x + d0y * d1y) < 1e-6;
+        }
+
+        /// <summary>Port of `stairLandingShape`: world-metre footprint of interior landing <paramref name="index"/>.</summary>
+        public static StationStairLandingShape StairLandingShape(
+            IReadOnlyList<StationStairFlight> flights,
+            IReadOnlyList<StationRunPoint> slides,
+            string style,
+            double savedWidth,
+            double treadWidth,
+            int index) {
+            if (IsStairQuarterTurn(flights)) {
+                var corner = flights[0].To;
+                var slide = slides != null && slides.Count > 1 ? slides[1] : default;
+                bool alongX = Math.Abs(flights[1].To.X - flights[1].From.X) > 1e-6;
+                int ux = Math.Sign(flights[1].To.X - flights[1].From.X);
+                int uy = Math.Sign(flights[1].To.Y - flights[1].From.Y);
+                int depth = (int)Math.Round(alongX
+                    ? Math.Abs(flights[1].From.X - corner.X)
+                    : Math.Abs(flights[1].From.Y - corner.Y)) + 1;
+                double centre = (alongX ? corner.Y : corner.X) + 0.5 + (alongX ? slide.Y : slide.X);
+                double lo = centre - treadWidth * 0.5;
+                double hi = centre + treadWidth * 0.5;
+                int minRun = int.MaxValue, maxRun = int.MinValue;
+                for (int along = 0; along < depth; along++) {
+                    int c = (int)Math.Round(alongX ? corner.X + ux * along : corner.Y + uy * along);
+                    if (c < minRun) minRun = c;
+                    if (c > maxRun) maxRun = c;
+                }
+                double a0 = minRun, a1 = maxRun + 1;
+                return alongX
+                    ? new StationStairLandingShape(a0, lo, a1, hi, corner.Z)
+                    : new StationStairLandingShape(lo, a0, hi, a1, corner.Z);
+            }
+            var a = flights[index].To;
+            var b = flights[index + 1].From;
+            var s0 = slides != null && index < slides.Count ? slides[index] : default;
+            var s1 = slides != null && index + 1 < slides.Count ? slides[index + 1] : default;
+            double ax = a.X + 0.5 + s0.X;
+            double ay = a.Y + 0.5 + s0.Y;
+            double bx = b.X + 0.5 + s1.X;
+            double by = b.Y + 0.5 + s1.Y;
+            double cx = (ax + bx) * 0.5;
+            double cy = (ay + by) * 0.5;
+            bool alignedForward = string.Equals(style, "centerForward", StringComparison.Ordinal);
+            bool acrossX = Math.Abs(a.X - b.X) > 1e-6 || (alignedForward && Math.Abs(flights[index].From.X - a.X) < 1e-6);
+            bool acrossY = Math.Abs(a.Y - b.Y) > 1e-6 || (alignedForward && Math.Abs(flights[index].From.Y - a.Y) < 1e-6);
+            bool corner2 = !acrossX && !acrossY;
+            double sx = acrossX ? Math.Abs(bx - ax) + savedWidth : corner2 ? savedWidth : 1.0;
+            double sy = acrossY ? Math.Abs(by - ay) + savedWidth : corner2 ? savedWidth : 1.0;
+            return new StationStairLandingShape(cx - sx * 0.5, cy - sy * 0.5, cx + sx * 0.5, cy + sy * 0.5, a.Z);
+        }
+
+        public static StationStairLandingShape StairLandingShape(ModuleFacts m, int index) {
+            var flights = StairFlights(m);
+            var slides = StairFlightSlides(m, flights);
+            string style = m.Config.Text("style");
+            double savedWidth = m.Config.Number("width", EscalatorBand);
+            double treadWidth = StairTreadWidth(m);
+            return StairLandingShape(flights, slides, style, savedWidth, treadWidth, index);
+        }
+
+        struct LandingJoinInfo {
+            public StationStairLandingShape Shape;
+            public int Cx0, Cx1, Cy0, Cy1;
+            public List<StationStairLandingSpan> North, South, West, East;
+        }
+
+        static string LandingAttachEdge(StationRunPoint from, StationRunPoint to) {
+            double dx = to.X - from.X;
+            double dy = to.Y - from.Y;
+            return Math.Abs(dx) >= Math.Abs(dy) ? (dx > 0 ? "e" : "w") : (dy > 0 ? "n" : "s");
+        }
+
+        static List<StationStairLandingSpan> MergeLandingSpans(List<StationStairLandingSpan> spans) {
+            if (spans == null || spans.Count <= 1) return spans ?? new List<StationStairLandingSpan>();
+            spans.Sort((a, b) => a.Lo != b.Lo ? a.Lo.CompareTo(b.Lo) : a.Hi.CompareTo(b.Hi));
+            var merged = new List<StationStairLandingSpan>(spans.Count) { spans[0] };
+            for (int i = 1; i < spans.Count; i++) {
+                var cur = merged[merged.Count - 1];
+                var next = spans[i];
+                if (next.Lo <= cur.Hi) merged[merged.Count - 1] = new StationStairLandingSpan(cur.Lo, Math.Max(cur.Hi, next.Hi));
+                else merged.Add(next);
+            }
+            return merged;
+        }
+
+        static LandingJoinInfo BuildLandingJoinInfo(
+            IReadOnlyList<StationStairFlight> flights,
+            IReadOnlyList<StationRunPoint> slides,
+            string style,
+            double savedWidth,
+            double treadWidth,
+            int index) {
+            var shape = StairLandingShape(flights, slides, style, savedWidth, treadWidth, index);
+            int cx0 = (int)Math.Floor(shape.X0 + LandingJoinCellEps);
+            int cx1 = (int)Math.Ceiling(shape.X1 - LandingJoinCellEps);
+            int cy0 = (int)Math.Floor(shape.Y0 + LandingJoinCellEps);
+            int cy1 = (int)Math.Ceiling(shape.Y1 - LandingJoinCellEps);
+            var fin = flights[index];
+            var fout = flights[index + 1];
+            var slideIn = slides != null && index < slides.Count ? slides[index] : default;
+            var slideOut = slides != null && index + 1 < slides.Count ? slides[index + 1] : default;
+            string inEdge = LandingAttachEdge(fin.To, fin.From);
+            string outEdge = LandingAttachEdge(fout.From, fout.To);
+            bool forwardOffset =
+                (fin.To.X - fin.From.X) * (fout.To.X - fout.From.X) +
+                (fin.To.Y - fin.From.Y) * (fout.To.Y - fout.From.Y) > 0;
+
+            List<StationStairLandingSpan> ExposedFor(string edge) {
+                double inset;
+                switch (edge) {
+                    case "w": inset = shape.X0 - cx0; break;
+                    case "e": inset = cx1 - shape.X1; break;
+                    case "s": inset = shape.Y0 - cy0; break;
+                    default: inset = cy1 - shape.Y1; break;
+                }
+                var outSpans = new List<StationStairLandingSpan>(2);
+                if (inset < LandingJoinInsetMin || inset > LandingJoinInsetMax) return outSpans;
+                bool horizontal = edge == "s" || edge == "n";
+                int lo = horizontal ? cx0 : cy0;
+                int hi = horizontal ? cx1 : cy1;
+                if (hi <= lo) return outSpans;
+                if (edge != inEdge && edge != outEdge) {
+                    outSpans.Add(new StationStairLandingSpan(lo, hi));
+                    return outSpans;
+                }
+                if (!forwardOffset) return outSpans;
+                var end = edge == inEdge ? fin.To : fout.From;
+                var slide = edge == inEdge ? slideIn : slideOut;
+                double centre = horizontal ? end.X + 0.5 + slide.X : end.Y + 0.5 + slide.Y;
+                int occLo = (int)Math.Floor(centre - treadWidth * 0.5 + LandingJoinCellEps);
+                int occHi = (int)Math.Ceiling(centre + treadWidth * 0.5 - LandingJoinCellEps);
+                if (occLo > lo) outSpans.Add(new StationStairLandingSpan(lo, Math.Min(hi, occLo)));
+                if (occHi < hi) outSpans.Add(new StationStairLandingSpan(Math.Max(lo, occHi), hi));
+                return outSpans;
+            }
+
+            return new LandingJoinInfo {
+                Shape = shape,
+                Cx0 = cx0, Cx1 = cx1, Cy0 = cy0, Cy1 = cy1,
+                North = ExposedFor("n"),
+                South = ExposedFor("s"),
+                West = ExposedFor("w"),
+                East = ExposedFor("e"),
+            };
+        }
+
+        /// <summary>Exposed whole-cell edge spans and footprint bounds of one interior stair landing.</summary>
+        public readonly struct StationStairLandingExposed {
+            public readonly StationStairLandingShape Shape;
+            public readonly int Cx0, Cx1, Cy0, Cy1;
+            public readonly StationStairLandingSpan[] North, South, West, East;
+
+            public StationStairLandingExposed(
+                StationStairLandingShape shape,
+                int cx0, int cx1, int cy0, int cy1,
+                StationStairLandingSpan[] north,
+                StationStairLandingSpan[] south,
+                StationStairLandingSpan[] west,
+                StationStairLandingSpan[] east) {
+                Shape = shape;
+                Cx0 = cx0; Cx1 = cx1; Cy0 = cy0; Cy1 = cy1;
+                North = north ?? Array.Empty<StationStairLandingSpan>();
+                South = south ?? Array.Empty<StationStairLandingSpan>();
+                West = west ?? Array.Empty<StationStairLandingSpan>();
+                East = east ?? Array.Empty<StationStairLandingSpan>();
+            }
+        }
+
+        /// <summary>Exposed perimeter intervals of interior landing <paramref name="index"/> for walk-graph projection.</summary>
+        public static StationStairLandingExposed StairLandingExposedEdges(
+            IReadOnlyList<StationStairFlight> flights,
+            IReadOnlyList<StationRunPoint> slides,
+            string style,
+            double savedWidth,
+            double treadWidth,
+            int index) {
+            var info = BuildLandingJoinInfo(flights, slides, style, savedWidth, treadWidth, index);
+            return new StationStairLandingExposed(
+                info.Shape,
+                info.Cx0, info.Cx1, info.Cy0, info.Cy1,
+                info.North.Count > 0 ? info.North.ToArray() : Array.Empty<StationStairLandingSpan>(),
+                info.South.Count > 0 ? info.South.ToArray() : Array.Empty<StationStairLandingSpan>(),
+                info.West.Count > 0 ? info.West.ToArray() : Array.Empty<StationStairLandingSpan>(),
+                info.East.Count > 0 ? info.East.ToArray() : Array.Empty<StationStairLandingSpan>());
+        }
+
+        /// <summary>Port of `sim/stairs.ts:stairLandingJoins` for a <see cref="ModuleFacts"/> stair.</summary>
+        public static StationStairLandingJoins StairLandingJoins(IReadOnlyList<ModuleFacts> modules, ModuleFacts m, int index) {
+            if (m == null || !string.Equals(m.Type, "stair", StringComparison.Ordinal) || m.Config.Bool("block"))
+                return StationStairLandingJoins.Empty;
+            var flights = StairFlights(m);
+            if (index < 0 || index + 1 >= flights.Count) return StationStairLandingJoins.Empty;
+            var slides = StairFlightSlides(m, flights);
+            return StairLandingJoins(modules, m.Id, m, flights, slides, m.Config.Text("style"),
+                m.Config.Number("width", EscalatorBand), StairTreadWidth(m), index);
+        }
+
+        /// <summary>
+        /// Port of `sim/stairs.ts:stairLandingJoins`: find aligned interior-landing seams for
+        /// landing <paramref name="index"/> of a multi-run stair independently of its other platforms.
+        /// </summary>
+        public static StationStairLandingJoins StairLandingJoins(
+            IReadOnlyList<ModuleFacts> modules,
+            string selfId,
+            ModuleFacts selfFacts,
+            IReadOnlyList<StationStairFlight> flights,
+            IReadOnlyList<StationRunPoint> slides,
+            string style,
+            double savedWidth,
+            double treadWidth,
+            int index) {
+            if (modules == null || modules.Count == 0 || flights == null || index < 0 || index + 1 >= flights.Count)
+                return StationStairLandingJoins.Empty;
+            var mine = BuildLandingJoinInfo(flights, slides, style, savedWidth, treadWidth, index);
+            List<StationStairLandingSpan> rawN = null, rawS = null, rawW = null, rawE = null;
+
+            void Collect(List<StationStairLandingSpan> mySpans, List<StationStairLandingSpan> otherSpans, ref List<StationStairLandingSpan> target) {
+                if (mySpans == null || mySpans.Count == 0 || otherSpans == null || otherSpans.Count == 0) return;
+                for (int a = 0; a < mySpans.Count; a++) {
+                    for (int b = 0; b < otherSpans.Count; b++) {
+                        int lo = Math.Max(mySpans[a].Lo, otherSpans[b].Lo);
+                        int hi = Math.Min(mySpans[a].Hi, otherSpans[b].Hi);
+                        if (hi > lo) (target ??= new List<StationStairLandingSpan>(2)).Add(new StationStairLandingSpan(lo, hi));
+                    }
+                }
+            }
+
+            for (int mIdx = 0; mIdx < modules.Count; mIdx++) {
+                var other = modules[mIdx];
+                if (other == null) continue;
+                if (ReferenceEquals(other, selfFacts) || (!string.IsNullOrEmpty(selfId) && string.Equals(other.Id, selfId, StringComparison.Ordinal)))
+                    continue;
+                if (!string.Equals(other.Type, "stair", StringComparison.Ordinal) || other.Config.Bool("block"))
+                    continue;
+                var otherFlights = StairFlights(other);
+                if (otherFlights.Count < 2) continue;
+                List<StationRunPoint> otherSlides = null;
+                string otherStyle = null;
+                double otherSavedW = 0, otherTreadW = 0;
+                for (int j = 0; j + 1 < otherFlights.Count; j++) {
+                    if (Math.Abs(otherFlights[j].To.Z - mine.Shape.Z) > LandingJoinZEps) continue;
+                    if (otherSlides == null) {
+                        otherSlides = StairFlightSlides(other, otherFlights);
+                        otherStyle = other.Config.Text("style");
+                        otherSavedW = other.Config.Number("width", EscalatorBand);
+                        otherTreadW = StairTreadWidth(other);
+                    }
+                    var otherShape = StairLandingShape(otherFlights, otherSlides, otherStyle, otherSavedW, otherTreadW, j);
+                    if (Math.Abs(otherShape.Z - mine.Shape.Z) > LandingJoinZEps) continue;
+                    int ocx0 = (int)Math.Floor(otherShape.X0 + LandingJoinCellEps);
+                    int ocx1 = (int)Math.Ceiling(otherShape.X1 - LandingJoinCellEps);
+                    int ocy0 = (int)Math.Floor(otherShape.Y0 + LandingJoinCellEps);
+                    int ocy1 = (int)Math.Ceiling(otherShape.Y1 - LandingJoinCellEps);
+                    bool touchE = mine.Cx1 == ocx0 && mine.Cy0 < ocy1 && ocy0 < mine.Cy1;
+                    bool touchW = mine.Cx0 == ocx1 && mine.Cy0 < ocy1 && ocy0 < mine.Cy1;
+                    bool touchN = mine.Cy1 == ocy0 && mine.Cx0 < ocx1 && ocx0 < mine.Cx1;
+                    bool touchS = mine.Cy0 == ocy1 && mine.Cx0 < ocx1 && ocx0 < mine.Cx1;
+                    if (!touchE && !touchW && !touchN && !touchS) continue;
+                    var theirs = BuildLandingJoinInfo(otherFlights, otherSlides, otherStyle, otherSavedW, otherTreadW, j);
+                    if (touchE) Collect(mine.East, theirs.West, ref rawE);
+                    if (touchW) Collect(mine.West, theirs.East, ref rawW);
+                    if (touchN) Collect(mine.North, theirs.South, ref rawN);
+                    if (touchS) Collect(mine.South, theirs.North, ref rawS);
+                }
+            }
+
+            if (rawN == null && rawS == null && rawW == null && rawE == null) return StationStairLandingJoins.Empty;
+            return new StationStairLandingJoins(
+                MergeLandingSpans(rawN),
+                MergeLandingSpans(rawS),
+                MergeLandingSpans(rawW),
+                MergeLandingSpans(rawE));
+        }
+
         static double Sq(double v) => v * v;
+    }
+
+    /// <summary>One landing slab footprint (`sim/stairs.ts:StairLandingShape`).</summary>
+    public readonly struct StationStairLandingShape {
+        public readonly double X0, Y0, X1, Y1, Z;
+        public StationStairLandingShape(double x0, double y0, double x1, double y1, double z) {
+            X0 = x0; Y0 = y0; X1 = x1; Y1 = y1; Z = z;
+        }
+    }
+
+    /// <summary>Whole-cell aligned span `[Lo, Hi]` along one edge of an interior stair landing.</summary>
+    public readonly struct StationStairLandingSpan {
+        public readonly int Lo;
+        public readonly int Hi;
+        public StationStairLandingSpan(int lo, int hi) { Lo = lo; Hi = hi; }
+    }
+
+    /// <summary>
+    /// Connected interior-landing spans along each edge of one multi-run stair landing
+    /// (`sim/stairs.ts:StairLandingJoins`).
+    /// </summary>
+    public sealed class StationStairLandingJoins {
+        public static readonly StationStairLandingJoins Empty = new StationStairLandingJoins(
+            Array.Empty<StationStairLandingSpan>(), Array.Empty<StationStairLandingSpan>(),
+            Array.Empty<StationStairLandingSpan>(), Array.Empty<StationStairLandingSpan>());
+
+        public readonly IReadOnlyList<StationStairLandingSpan> North;
+        public readonly IReadOnlyList<StationStairLandingSpan> South;
+        public readonly IReadOnlyList<StationStairLandingSpan> West;
+        public readonly IReadOnlyList<StationStairLandingSpan> East;
+
+        public StationStairLandingJoins(
+            IReadOnlyList<StationStairLandingSpan> north,
+            IReadOnlyList<StationStairLandingSpan> south,
+            IReadOnlyList<StationStairLandingSpan> west,
+            IReadOnlyList<StationStairLandingSpan> east) {
+            North = north ?? Array.Empty<StationStairLandingSpan>();
+            South = south ?? Array.Empty<StationStairLandingSpan>();
+            West = west ?? Array.Empty<StationStairLandingSpan>();
+            East = east ?? Array.Empty<StationStairLandingSpan>();
+        }
+
+        public IReadOnlyList<StationStairLandingSpan> Of(string edge) {
+            switch (edge) {
+                case "n": return North;
+                case "s": return South;
+                case "w": return West;
+                case "e": return East;
+                default: return Array.Empty<StationStairLandingSpan>();
+            }
+        }
     }
 
     /// <summary>

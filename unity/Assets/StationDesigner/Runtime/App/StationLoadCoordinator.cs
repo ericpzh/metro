@@ -1492,11 +1492,81 @@ namespace Metro.App {
                 } else {
                     double stairWidth = cfg.Number("width", StationRunGeometry.EscalatorBand);
                     fact.RideWidth = stairWidth > 0 ? stairWidth : Math.Max(1, module.Width);
-                    fact.Width = StationRunGeometry.StairRunBlocks(StationRunGeometry.StairTreadWidth(module.Facts));
-                    fact.StairFlights = Math.Max(1, StationRunGeometry.StairFlights(module.Facts).Count);
+                    double treadWidth = StationRunGeometry.StairTreadWidth(module.Facts);
+                    fact.Width = StationRunGeometry.StairRunBlocks(treadWidth);
+                    var flights = StationRunGeometry.StairFlights(module.Facts);
+                    fact.StairFlights = Math.Max(1, flights.Count);
+                    if (!fact.Block && flights.Count >= 2) {
+                        var slides = StationRunGeometry.StairFlightSlides(module.Facts, flights);
+                        string style = cfg.Text("style");
+                        var flightFacts = new StationStairFlightFact[flights.Count];
+                        for (int fi = 0; fi < flights.Count; fi++) {
+                            var f = flights[fi];
+                            var slide = fi < slides.Count ? slides[fi] : default;
+                            flightFacts[fi] = new StationStairFlightFact {
+                                FromX = (int)Math.Floor(f.From.X + 0.5),
+                                FromY = (int)Math.Floor(f.From.Y + 0.5),
+                                FromZ2 = (int)Math.Floor(f.From.Z * 2.0 + 0.5),
+                                ToX = (int)Math.Floor(f.To.X + 0.5),
+                                ToY = (int)Math.Floor(f.To.Y + 0.5),
+                                ToZ2 = (int)Math.Floor(f.To.Z * 2.0 + 0.5),
+                                SlideX = slide.X,
+                                SlideY = slide.Y,
+                                RidePath = StairFlightWalkingLine(f, slide, exits),
+                            };
+                        }
+                        fact.StairFlightFacts = flightFacts;
+                        var landingFacts = new StationStairLandingFact[flights.Count - 1];
+                        for (int li = 0; li + 1 < flights.Count; li++) {
+                            var exp = StationRunGeometry.StairLandingExposedEdges(flights, slides, style, stairWidth, treadWidth, li);
+                            landingFacts[li] = new StationStairLandingFact {
+                                Cx0 = exp.Cx0,
+                                Cx1 = exp.Cx1,
+                                Cy0 = exp.Cy0,
+                                Cy1 = exp.Cy1,
+                                Z2 = (int)Math.Floor(exp.Shape.Z * 2.0 + 0.5),
+                                X0 = exp.Shape.X0,
+                                Y0 = exp.Shape.Y0,
+                                X1 = exp.Shape.X1,
+                                Y1 = exp.Shape.Y1,
+                                ExposedN = ConvertLandingSpans(exp.North),
+                                ExposedS = ConvertLandingSpans(exp.South),
+                                ExposedW = ConvertLandingSpans(exp.West),
+                                ExposedE = ConvertLandingSpans(exp.East),
+                            };
+                        }
+                        fact.StairLandingFacts = landingFacts;
+                    }
                 }
             }
             return fact;
+        }
+
+        static (int Lo, int Hi)[] ConvertLandingSpans(StationStairLandingSpan[] spans) {
+            if (spans == null || spans.Length == 0) return Array.Empty<(int Lo, int Hi)>();
+            var arr = new (int Lo, int Hi)[spans.Length];
+            for (int i = 0; i < spans.Length; i++) arr[i] = (spans[i].Lo, spans[i].Hi);
+            return arr;
+        }
+
+        static StationRidePath StairFlightWalkingLine(StationStairFlight flight, StationRunPoint slide, IReadOnlyList<ModuleFacts> exits) {
+            var points = new List<(double X, double Y, double Z)>(4);
+            void Add(double px, double py, double pz) {
+                var point = (px + .5, py + .5, pz + 1);
+                if (points.Count == 0 || points[points.Count - 1] != point) points.Add(point);
+            }
+            var a = flight.From;
+            var b = flight.To;
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double run = Math.Sqrt(dx * dx + dy * dy);
+            double trim = run > 0 ? StationRunGeometry.StairTreadTrim(run) / run : 0;
+            double liftA = StationRampOpenings.ExitLandingHeight(exits, a);
+            double liftB = StationRampOpenings.ExitLandingHeight(exits, b);
+            Add(a.X + slide.X, a.Y + slide.Y, a.Z + liftA);
+            Add(a.X + slide.X + dx * trim, a.Y + slide.Y + dy * trim, a.Z + liftA);
+            Add(b.X + slide.X - dx * trim, b.Y + slide.Y - dy * trim, b.Z + liftB);
+            Add(b.X + slide.X, b.Y + slide.Y, b.Z + liftB);
+            return points.Count > 1 ? new StationRidePath(points.ToArray()) : null;
         }
 
         static StationRidePath RampWalkingLine(StationModuleRecord module, IReadOnlyList<ModuleFacts> exits) {
