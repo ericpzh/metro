@@ -231,6 +231,8 @@ export const messages = {
   "tutorial_save_body": { "zh": "点击顶部站名修改名称。点击保存将车站保存为文件，点击加载打开存档。请经常保存。", "en": "Click the station name to rename it. Use Save to save your station to a file, or Open to load a save. Save often." },
   "tutorial_simulate": { "zh": "看看车站如何运转", "en": "Bring the station to life" },
   "tutorial_simulate_body": { "zh": "准备好后选择顶部模拟速度，观察列车与客流。空格键可随时暂停或继续；若乘客无法到达站台，检查通道与楼梯是否连通。", "en": "Choose a simulation speed at the top to watch trains and passengers. Press Space to pause or resume. If passengers cannot reach a platform, check that walkways and stairs connect." },
+  "tutorial_city_style": { "zh": "选择城市风格", "en": "Choose a city style" },
+  "tutorial_city_style_body": { "zh": "点击顶部的「城市风格」切换不同城市的地铁风格，出入口、导向标识、闸机、售票机、屏蔽门、列车标志与线网图都会随之变化，随时可自由切换。", "en": "Click City style at the top to switch between metro city styles. Entrances, signs, gates, ticket machines, screen doors, train marks and network maps update to match, and you can switch anytime." },
   "tutorial_examples": { "zh": "寻找更多灵感", "en": "Find more inspiration" },
   "tutorial_examples_body": { "zh": "点击「示例车站」探索已有设计。打开示例会替换当前车站，记得先保存自己的作品。现在开始建造吧！", "en": "Explore Example stations for ideas. Opening an example replaces your current station, so save your work first. You’re ready to build!" },
   "tutorial_gpu": { "zh": "让浏览器使用独立显卡", "en": "Optional: prefer your dedicated GPU" },

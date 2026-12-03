@@ -36,7 +36,7 @@ export function CityStyleSelect(): React.ReactElement {
     menu.current.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
   }
   return <>
-    <button ref={button} className="ghost iconBtn cityStyleButton" title={t('city_style')} aria-label={t('city_style')}
+    <button ref={button} data-tutorial="city-style" className="ghost iconBtn cityStyleButton" title={t('city_style')} aria-label={t('city_style')}
       aria-haspopup="dialog" aria-expanded={open} aria-controls="cityStylesMenu"
       onClick={() => open ? menu.current?.hidePopover() : show()}><CityIcon city={city} size={20} /></button>
     <div ref={menu} id="cityStylesMenu" className="exampleStationsMenu cityStylesMenu" popover="auto" role="dialog"

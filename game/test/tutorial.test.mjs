@@ -29,8 +29,8 @@ test('tutorial progress and opt-out survive storage without touching the station
   assert.deepEqual(readTutorialPreference(storage), { step: 0, hidden: false })
   writeTutorialPreference(storage, { step: 8, hidden: true })
   assert.deepEqual(readTutorialPreference(storage), { step: 8, hidden: true })
-  writeTutorialPreference(storage, { step: 17, hidden: false })
-  assert.deepEqual(readTutorialPreference(storage), { step: 17, hidden: false })
+  writeTutorialPreference(storage, { step: TUTORIAL_STEPS.length - 1, hidden: false })
+  assert.deepEqual(readTutorialPreference(storage), { step: TUTORIAL_STEPS.length - 1, hidden: false })
   assert.equal(useStore.getState().station, document)
 })
 
@@ -70,6 +70,14 @@ test('desktop Unity executable omits the browser-only GPU step and clamps stale 
   assert.equal(desktopSteps.length, browserSteps.length - 1)
   assert.equal(desktopSteps.at(-1)?.title, 'tutorial_examples')
   assert.equal(desktopSteps.some((step) => step.title === 'tutorial_gpu'), false)
+
+  for (const steps of [browserSteps, desktopSteps]) {
+    const cityIndex = steps.findIndex((step) => step.title === 'tutorial_city_style')
+    const examplesIndex = steps.findIndex((step) => step.title === 'tutorial_examples')
+    assert.ok(cityIndex >= 0, 'city style step is present')
+    assert.equal(cityIndex, examplesIndex - 1, 'city style step immediately precedes example stations step')
+    assert.deepEqual(steps[cityIndex].targets, ['[data-tutorial="city-style"]'])
+  }
 
   const storage = { getItem: () => JSON.stringify({ step: browserSteps.length - 1, hidden: false }) }
   assert.deepEqual(readTutorialPreference(storage, browserSteps.length), { step: browserSteps.length - 1, hidden: false })

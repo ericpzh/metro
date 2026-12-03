@@ -200,19 +200,27 @@ try {
       if (practice) {
         const base = TUTORIAL_STEPS[index].targets.length
         assert.equal(await countSpots(), base, 'inherited tool selection does not reveal the construction area')
-        // B toggles; if inherited Delete is active, the first B leaves it.
-        if (practice.tool === 'delete') await key('b')
-        await key(practice.key)
-        await sleep(380)
-        assert.equal(await evaluate(`__metro.getState().tool`), practice.tool)
-        assert.equal(await countSpots(), base + 1)
-        await goTo(index + 1)
-        await goTo(index)
-        assert.equal(await countSpots(), base, 'revisiting the step resets its activation')
+        if (practice.key) {
+          // B toggles; if inherited Delete is active, the first B leaves it.
+          if (practice.tool === 'delete') await key('b')
+          await key(practice.key)
+          await sleep(380)
+          assert.equal(await evaluate(`__metro.getState().tool`), practice.tool)
+          assert.equal(await countSpots(), base + 1)
+          await goTo(index + 1)
+          await goTo(index)
+          assert.equal(await countSpots(), base, 'revisiting the step resets its activation')
+        }
         await evaluate(`__metro.getState().setTool('select')`)
         await click(TUTORIAL_STEPS[index].targets[0])
         await sleep(380)
+        assert.equal(await evaluate(`__metro.getState().tool`), practice.tool)
         assert.equal(await countSpots(), base + 1, 'a real tile click reveals the construction area')
+        if (!practice.key) {
+          await goTo(index + 1)
+          await goTo(index)
+          assert.equal(await countSpots(), base, 'revisiting the step resets its activation')
+        }
         if (practice.tool === 'block') {
           const point = await scenePoint()
           await clickPoint(point)
@@ -239,7 +247,17 @@ try {
         assert.notEqual(await evaluate(`__metro.getState().paintMode`), mode)
       }
       if (index === 14) assert.deepEqual(await evaluate(`[...document.querySelectorAll('.tutorialKeyChord')].map(e=>[...e.querySelectorAll('kbd')].map(k=>k.textContent))`), [['Ctrl', 'S'], ['Ctrl', 'L']])
-      if ([0, 9, 13, 14, 16].includes(index)) await screenshot(`${language}-step-${index + 1}`)
+      if (TUTORIAL_STEPS[index].title === 'tutorial_city_style') {
+        await click('[data-tutorial="city-style"]')
+        await until(`document.querySelector('#cityStylesMenu').matches(':popover-open')`)
+        await click('.cityStyleTile[data-city="shanghai"]')
+        await until(`__metro.getState().station.cityStyle === 'shanghai'`)
+        await click('[data-tutorial="city-style"]')
+        await until(`document.querySelector('#cityStylesMenu').matches(':popover-open')`)
+        await click('.cityStyleTile[data-city="guangzhou"]')
+        await until(`__metro.getState().station.cityStyle === 'guangzhou'`)
+      }
+      if ([0, 9, 13, 14, 16, 17].includes(index)) await screenshot(`${language}-step-${index + 1}`)
     }
     await click('.tutorialActions .primary')
     await until(`!document.querySelector('.tutorialCard')`)
