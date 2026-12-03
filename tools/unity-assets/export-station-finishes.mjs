@@ -11,6 +11,7 @@
 //   <id>.png           the albedo the TypeScript renderer builds for that finish
 //   detail/<id>.png    a neutral (white-base) copy for finishes a player may tint,
 //                      so `wall.enamel#ff4242` is a red enamel panel, not a cube
+//   surface/<id>.png   linear normal slopes in RG and perceptual roughness in B
 //   station-<name>.json  (with --station) the exact per-face finish counts of a save
 //
 // Determinism: `render/materials.ts` scatters with `Math.random`, so the RNG is
@@ -136,6 +137,126 @@ function neutralCanvas(id) {
  * base's baked albedo and a documented colour ratio (`StationFinishLibrary`).
  */
 const TINTABLE_LOOKS = new Set(['plaster', 'enamel'])
+const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel'])
+const AGGREGATE_LOOKS = new Set(['concrete', 'granite'])
+const CONTINUOUS_LOOKS = new Set([...AGGREGATE_LOOKS, 'obsidian'])
+const CONTINUOUS_METRES = 4
+
+const clamp01 = (value) => Math.max(0, Math.min(1, value))
+const byte = (value) => Math.round(clamp01(value) * 255)
+const eased = (value) => {
+  const t = clamp01(value)
+  return t * t * (3 - 2 * t)
+}
+
+// Blend offset patches of the authored grain into a larger period, at the same
+// physical grain scale. Periodic patch indices also join the far edges of the map.
+function continuousAggregate(canvas, look) {
+  const pixelsPerMetre = 128
+  const metres = CONTINUOUS_METRES
+  const size = pixelsPerMetre * metres
+  const sample = createCanvas(pixelsPerMetre, pixelsPerMetre)
+  const sampleContext = sample.getContext('2d')
+  sampleContext.drawImage(canvas, 0, 0, pixelsPerMetre, pixelsPerMetre)
+  const source = sampleContext.getImageData(0, 0, pixelsPerMetre, pixelsPerMetre).data
+  const output = createCanvas(size, size)
+  const context = output.getContext('2d')
+  const pixels = context.createImageData(size, size)
+  const isConcrete = look === 'concrete'
+  const random = seeded(isConcrete ? 0x2f341f7b : 0x6b04a531)
+  const toneRange = isConcrete ? 0.018 : 0.025
+  const patches = Array.from({ length: metres * metres }, () => ({
+    x: Math.floor(random() * pixelsPerMetre),
+    y: Math.floor(random() * pixelsPerMetre),
+    tone: 1 + (random() * 2 - 1) * toneRange,
+  }))
+  const patchAt = (x, y) => patches[(y % metres) * metres + x % metres]
+  const sampleAt = (patch, x, y) =>
+    ((y + patch.y) % pixelsPerMetre * pixelsPerMetre + (x + patch.x) % pixelsPerMetre) * 4
+  const mix = (a, b, t) => a + (b - a) * t
+  for (let y = 0; y < size; y++) {
+    const row = Math.floor(y / pixelsPerMetre)
+    const v = eased(y / pixelsPerMetre - row)
+    for (let x = 0; x < size; x++) {
+      const column = Math.floor(x / pixelsPerMetre)
+      const u = eased(x / pixelsPerMetre - column)
+      const topLeft = patchAt(column, row)
+      const topRight = patchAt(column + 1, row)
+      const bottomLeft = patchAt(column, row + 1)
+      const bottomRight = patchAt(column + 1, row + 1)
+      const a = sampleAt(topLeft, x, y)
+      const b = sampleAt(topRight, x, y)
+      const c = sampleAt(bottomLeft, x, y)
+      const d = sampleAt(bottomRight, x, y)
+      const destination = (y * size + x) * 4
+      for (let channel = 0; channel < 3; channel++) {
+        const top = mix(source[a + channel] * topLeft.tone, source[b + channel] * topRight.tone, u)
+        const bottom = mix(source[c + channel] * bottomLeft.tone, source[d + channel] * bottomRight.tone, u)
+        pixels.data[destination + channel] = Math.round(mix(top, bottom, v))
+      }
+      pixels.data[destination + 3] = 255
+    }
+  }
+  context.putImageData(pixels, 0, 0)
+  return output
+}
+
+function jointDistance(pixel, spacing, offset) {
+  const phase = (pixel + 0.5 - offset + spacing) % spacing
+  return Math.min(phase, spacing - phase)
+}
+
+async function surfaceFor(def, canvas, baseRoughness) {
+  const brushed = BRUSHED_LOOKS.has(def.look)
+  const stone = def.look === 'granite' || def.look === 'concrete'
+  const tile = def.look === 'tile'
+  const enamel = def.look === 'enamel'
+  if (!brushed && !stone && !tile && !enamel) return null
+
+  const { width, height } = canvas
+  const source = canvas.getContext('2d').getImageData(0, 0, width, height).data
+  const output = createCanvas(width, height)
+  const context = output.getContext('2d')
+  const pixels = context.createImageData(width, height)
+  const index = (x, y) => ((y + height) % height * width + (x + width) % width) * 4
+  const luminance = (i) => (source[i] * 0.2126 + source[i + 1] * 0.7152 + source[i + 2] * 0.0722) / 255
+  const joint = (x, y) => {
+    const offset = tile ? 0 : 1
+    const dx = jointDistance(x, tile ? width / 2 : width, offset)
+    const dy = jointDistance(y, tile ? height / 2 : height, offset)
+    return eased((Math.min(dx, dy) - 0.6) / 2)
+  }
+  const relief = (x, y) => {
+    if (tile || enamel) return joint(x, y) * (tile ? 0.38 : 0.2)
+    return luminance(index(x, y)) * (brushed ? 0.7 : def.look === 'concrete' ? 0.36 : 0.16)
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = index(x, y)
+      const tone = luminance(i) - 0.5
+      let roughness = baseRoughness
+      if (tile || enamel) {
+        const faceRoughness = tile ? 0.34 : baseRoughness
+        roughness = 0.82 + (faceRoughness - 0.82) * joint(x, y)
+      } else if (def.look === 'granite') {
+        roughness = 0.44 - tone * 0.16
+      } else if (def.look === 'concrete') {
+        roughness = 0.84 - tone * 0.18
+      } else if (brushed) {
+        roughness -= tone * 0.32
+      }
+      // PNG rows increase downwards while UV V increases upwards.
+      const slopeU = (relief(x - 1, y) - relief(x + 1, y)) * 0.5
+      const slopeV = (relief(x, y + 1) - relief(x, y - 1)) * 0.5
+      pixels.data[i] = 128 + Math.round(slopeU * 127)
+      pixels.data[i + 1] = 128 + Math.round(slopeV * 127)
+      pixels.data[i + 2] = byte(roughness)
+      pixels.data[i + 3] = 255
+    }
+  }
+  context.putImageData(pixels, 0, 0)
+  return output.toBuffer('image/png')
+}
 
 /** Every finish the library carries for this run, tinted station ids appended. */
 const libraryIds = [...registryIds]
@@ -166,11 +287,18 @@ for (const id of libraryIds) {
   const def = finishDef(id)
   const baseId = finishBaseId(id)
   const tint = finishTint(id)
-  const canvas = canvasFor(id)
+  const original = canvasFor(id)
+  const canvas = AGGREGATE_LOOKS.has(def.look) ? continuousAggregate(original, def.look) : original
+  const metresPerTile = CONTINUOUS_LOOKS.has(def.look) ? CONTINUOUS_METRES : 1
   const png = await canvas.toBuffer('image/png')
   const albedo = `${fileStem(id)}.png`
   files.set(albedo, png)
   const props = finishMaterialProperties(def)
+  const surfacePath = `surface/${fileStem(baseId)}.png`
+  if (id === baseId) {
+    const surfacePng = await surfaceFor(def, canvas, props.roughness)
+    if (surfacePng) files.set(surfacePath, surfacePng)
+  }
   const tintable = TINTABLE_LOOKS.has(def.look)
   let detail = null
   let detailPng = null
@@ -200,14 +328,15 @@ for (const id of libraryIds) {
     albedoSha256: sha256(png),
     detail,
     detailSha256: detailPng ? sha256(detailPng) : null,
+    ...(files.has(surfacePath) && { surface: surfacePath, surfaceSha256: sha256(files.get(surfacePath)) }),
     // The PNG above already wears this id's own tint. `baseTint` is the stock colour
     // the look was drawn with, which is what a *runtime* custom tint divides by.
     tintMode: 'baked',
     baseTint: def.id === baseId ? null : finishDef(baseId).tint.toString(16).padStart(6, '0'),
     neutral: detail !== null,
-    repeatU: 1,
-    repeatV: 1,
-    metresPerTile: 1,
+    repeatU: 1 / metresPerTile,
+    repeatV: 1 / metresPerTile,
+    metresPerTile,
     roughness: props.roughness,
     metalness: props.metalness,
     width: canvas.width,
@@ -251,6 +380,7 @@ const manifest = {
     tintedFinishes: entries.length - registryIds.length,
     textures: entries.filter((entry) => entry.albedo).length,
     detailTextures: new Set(entries.map((entry) => entry.detail).filter(Boolean)).size,
+    surfaceTextures: new Set(entries.map((entry) => entry.surface).filter(Boolean)).size,
     bytes: [...files.values()].reduce((sum, bytes) => sum + bytes.length, 0),
   },
 }

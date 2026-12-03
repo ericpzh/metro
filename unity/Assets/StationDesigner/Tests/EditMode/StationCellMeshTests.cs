@@ -406,7 +406,7 @@ public class StationCellMeshTests {
         Assert.IsTrue(File.Exists(Path.Combine(FinishDirectory, "finishes.json")),
             "The finish export is missing; run node tools/unity-assets/export-station-finishes.mjs");
         using var library = StationFinishLibrary.LoadFromDirectory(FinishDirectory, StationShader());
-        Assert.AreEqual(21, library.FinishCount, "exported finishes (20 stock + Zoo's tinted enamel)");
+        Assert.AreEqual(22, library.FinishCount, "exported finishes (21 stock + Zoo's tinted enamel)");
         Assert.AreEqual(0, library.UnknownFinishIds.Count, "no unknown finish in the export: " + string.Join(",", library.UnknownFinishIds));
         Assert.IsTrue(library.IsKnown("floor.concrete"));
         Assert.IsTrue(library.IsKnown("wall.enamel#ff4242"), "the save's tinted enamel is an exported finish of its own");
@@ -415,8 +415,9 @@ public class StationCellMeshTests {
         Assert.AreEqual("floor", granite.Family);
         Assert.AreEqual(0.78f, granite.Roughness, 1e-4f, "roughness comes from finishMaterialProperties");
         Assert.AreEqual(0.02f, granite.Metalness, 1e-4f);
-        Assert.AreEqual(1f, granite.RepeatU, 1e-4f, "one texture tile per metre");
-        Assert.AreEqual(1f, granite.RepeatV, 1e-4f);
+        Assert.AreEqual(4f, granite.MetresPerTile);
+        Assert.AreEqual(0.25f, granite.RepeatU);
+        Assert.AreEqual(0.25f, granite.RepeatV);
         Assert.IsTrue(library.IsWall("wall.enamel#ff4242"));
         var enamel = library.Facts("wall.enamel#ff4242");
         Assert.AreEqual("ff4242", StationFinishIds.Hex((int)(enamel.Tint.r * 255) << 16 | (int)(enamel.Tint.g * 255) << 8 | (int)(enamel.Tint.b * 255)));
@@ -426,6 +427,52 @@ public class StationCellMeshTests {
         Assert.IsNotNull(baseMap, "URP/Lit gets the exported albedo in _BaseMap");
         Assert.AreEqual(TextureWrapMode.Repeat, baseMap.wrapMode, "finish textures repeat");
         Assert.AreEqual(0, library.UnknownFinishIds.Count);
+    }
+
+    [Test]
+    public void ContinuousStoneSharesUvsAcrossChunkEdgesAndKeepsTileCellUv() {
+        using var library = StationFinishLibrary.LoadFromResources("StationFinishes", StationShader());
+        var input = new StationCellMeshInput {
+            VirtualGround = false,
+            UsesContinuousUv = library.UsesContinuousUv,
+            Cells = new List<StationMeshCell> {
+                new StationMeshCell { X = 15, Y = -1, Solid = true, Finish = new StationFinishSet(top: "floor.granite") },
+                new StationMeshCell { X = 16, Y = -1, Solid = true, Finish = new StationFinishSet(top: "floor.granite") },
+                new StationMeshCell { X = 17, Y = -1, Solid = true, Finish = new StationFinishSet(top: "floor.tile") },
+            },
+        };
+        int stoneSeamVertices = 0;
+        int tileVertices = 0;
+        void CheckVertex(string finish, Vector3 position, float up, Vector2 uv) {
+            if (up < 0.99f) return;
+            if (finish == "floor.granite" && position.x == 16f) {
+                Assert.AreEqual(new Vector2(position.x, position.y), uv);
+                stoneSeamVertices++;
+            }
+            if (finish == "floor.tile") {
+                Assert.AreEqual(new Vector2(position.x - 17f, position.y + 1f), uv);
+                tileVertices++;
+            }
+        }
+
+        foreach (var group in StationCellMesher.Mesh(input).Groups) {
+            for (int i = 0; i < group.Positions.Length; i++)
+                CheckVertex(group.FinishId, group.Positions[i], group.Normals[i].z, group.Uvs[i]);
+        }
+        Assert.GreaterOrEqual(stoneSeamVertices, 4);
+        Assert.Greater(tileVertices, 0);
+        stoneSeamVertices = tileVertices = 0;
+
+        StationCellMeshWorkspace.Create(input).ForEachChunkMeshDirect((_, group, buffers) => {
+            for (int i = 0; i < buffers.Positions.Count / 3; i++) {
+                int p = i * 3;
+                int t = i * 2;
+                CheckVertex(group.FinishId, new Vector3(buffers.Positions[p], buffers.Positions[p + 1], buffers.Positions[p + 2]),
+                    buffers.Normals[p + 2], new Vector2(buffers.Uvs[t], buffers.Uvs[t + 1]));
+            }
+        });
+        Assert.GreaterOrEqual(stoneSeamVertices, 4);
+        Assert.Greater(tileVertices, 0);
     }
 
     [Test]

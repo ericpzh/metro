@@ -151,6 +151,9 @@ const textureImporter = `TextureImporter:
 
 const isTexture = path => /\.(png|jpe?g|tga|exr)$/i.test(path)
 const guidOf = text => /^guid: ([0-9a-f]{32})$/m.exec(text)?.[1] ?? null
+const importerFor = path => path.includes('/StationFinishes/surface/')
+  ? textureImporter.replace('sRGBTexture: 1', 'sRGBTexture: 0').replaceAll('textureCompression: 1', 'textureCompression: 0')
+  : textureImporter
 
 let created = 0
 let repaired = 0
@@ -167,7 +170,7 @@ function walk(directory) {
     const guid = (existing && guidOf(existing)) || createHash('md5').update(relativePath).digest('hex')
     const header = `fileFormatVersion: 2\nguid: ${guid}\n`
     if (existing === null) {
-      writeFileSync(meta, header + (isTexture(path) ? textureImporter : ''))
+      writeFileSync(meta, header + (isTexture(path) ? importerFor(relativePath) : ''))
       created++
       console.log('meta', relativePath)
       continue
@@ -175,7 +178,7 @@ function walk(directory) {
     // A texture meta without an importer block imports as a Cubemap. Repair it in
     // place, keeping the GUID so any existing reference still resolves.
     if (isTexture(path) && !existing.includes('TextureImporter:')) {
-      writeFileSync(meta, header + textureImporter)
+      writeFileSync(meta, header + importerFor(relativePath))
       repaired++
       console.log('repaired texture meta', relativePath)
     }

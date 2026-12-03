@@ -37,7 +37,7 @@ test('the material brush paints the street underside over the −5 m floor benea
   const modules = [createModule('lawn', 0, 0, 0, 'lawn'), createModule('sidewalk', 1, 0, 0, 'paving')]
   const station = toState({ name: 'Tianhe ceiling fixture', seed: 1, cells, modules, lines: [] })
   const geometry = new StationGeometry().resolve(toData(station))
-  const finish = 'ceil.steel'
+  const finish = 'ceil.baffle-cross'
   const targets = []
   const commits = []
   const tool = new PaintTool({
@@ -122,7 +122,7 @@ test('the material palette lists each finish once in stone, metal, wood and othe
     ['混凝土', '花岗岩', '大理石', '石灰石', '砂岩', '板石', '覆土', '黑曜石'],
     ['不锈钢', '钢板', '铝板', '金属吊顶'],
     ['软木', '硬木'],
-    ['搪瓷板', '涂料', '格栅天花', '轨道床', '地砖'],
+    ['搪瓷板', '涂料', '格栅天花', '横向格栅天花', '轨道床', '地砖'],
   ])
   const ids = groups.flatMap((g) => g.items.map((f) => f.id))
   assert.equal(new Set(ids).size, FINISH_LIST.length)

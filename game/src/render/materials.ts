@@ -4,7 +4,7 @@
 // so a finish cannot look like one thing and behave like another.
 
 import * as THREE from 'three'
-import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishDef, type FinishDef } from '../sim/finishes.ts'
+import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, type FinishDef } from '../sim/finishes.ts'
 import type { Cell, FinishId, Module, StationData } from '../sim/types.ts'
 
 const STOCK_FINISHES: ReadonlySet<FinishId> = new Set<FinishId>([
@@ -206,13 +206,14 @@ function enamelCanvas(colour: number): HTMLCanvasElement {
 }
 
 /** White linear baffle ceiling. */
-function baffleCanvas(): HTMLCanvasElement {
+function baffleCanvas(crosswise: boolean): HTMLCanvasElement {
   const { c, g } = canvas(128)
   g.fillStyle = '#e8ebef'
   g.fillRect(0, 0, 128, 128)
   for (let y = 0; y < 128; y += 8) {
     g.fillStyle = y % 16 === 0 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.35)'
-    g.fillRect(0, y, 128, 1)
+    if (crosswise) g.fillRect(0, y, 128, 1)
+    else g.fillRect(y, 0, 1, 128)
   }
   g.fillStyle = 'rgba(0,0,0,0.05)'
   g.fillRect(0, 0, 128, 128)
@@ -365,7 +366,7 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
     case 'track':
       return trackCanvas()
     case 'baffle':
-      return baffleCanvas()
+      return baffleCanvas(finishBaseId(def.id) === 'ceil.baffle-cross')
     case 'metal':
       return steelCanvas(def.tint)
     case 'stainless':

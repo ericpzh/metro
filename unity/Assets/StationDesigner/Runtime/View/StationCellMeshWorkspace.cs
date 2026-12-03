@@ -157,6 +157,7 @@ namespace Metro.View {
         bool isolateBandOcclusion;
         string defaultFinish;
         string rampSoffitFinish;
+        Func<string, bool> usesContinuousUv;
 
         // Per-batch scratch caches (reset before each MeshDirtyChunks / MeshAll pass).
         readonly List<MeshSession.Profile> sections = new List<MeshSession.Profile>(2);
@@ -208,6 +209,7 @@ namespace Metro.View {
                 isolateBandOcclusion = input.IsolateBandOcclusion,
                 defaultFinish = string.IsNullOrEmpty(input.DefaultFinish) ? StationFinishIds.DefaultMaterial : input.DefaultFinish,
                 rampSoffitFinish = string.IsNullOrEmpty(input.RampSoffitFinish) ? "ceil.steel" : input.RampSoffitFinish,
+                usesContinuousUv = input.UsesContinuousUv,
             };
             ws.FinishIndex(ws.defaultFinish);
 
@@ -1295,6 +1297,7 @@ namespace Metro.View {
         }
 
         public string FinishId(int index) => index >= 0 && index < finishIds.Count ? finishIds[index] : defaultFinish;
+        bool IMeshCellSource.UsesContinuousUv(string finishId) => usesContinuousUv?.Invoke(finishId) == true;
 
         public int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope) {
             var key = new MeshSession.FaceRecordKey(x, y, z, face, finishIdx, role, slope);

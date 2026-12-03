@@ -13,7 +13,7 @@
 //
 // Properties are the ones `StationFinishLibrary.CreateMaterial` writes, so a material
 // built by the library is valid here without a second code path:
-//   _BaseMap (sRGB, Repeat, 1 tile per metre), _BaseColor (white, or a painted tint),
+//   _BaseMap (sRGB, Repeat, scale from the finish recipe), _BaseColor (white, or a painted tint),
 //   _Smoothness (1 - roughness), _Metallic, _Cull (0 for the double-sided ceiling family).
 //
 // The source has no environment map and no tone mapping; `_ENVIRONMENTREFLECTIONS_OFF` is
@@ -26,6 +26,8 @@ Shader "Metro/Station Finish"
     {
         [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
         [MainColor] _BaseColor("Base Color", Color) = (1,1,1,1)
+        [NoScaleOffset] _FinishSurface("Finish Surface (RG slopes, B roughness)", 2D) = "gray" {}
+        [HideInInspector] _FinishRelief("Finish Relief", Vector) = (0,0,0,0)
         _Smoothness("Smoothness", Range(0,1)) = 0.22
         _Metallic("Metallic", Range(0,1)) = 0
         [HideInInspector] _VertexColorWeight("Vertex Color Weight", Float) = 1
@@ -71,6 +73,7 @@ Shader "Metro/Station Finish"
             // `shader_feature` would strip them out of the player.
             #pragma multi_compile_fragment _ _ALPHATEST_ON
             #pragma multi_compile_fragment _ _ENVIRONMENTREFLECTIONS_OFF
+            #pragma multi_compile_local_fragment _ _STATION_SURFACE_MAP
 
             // Universal Pipeline keywords. The station's rig is one key + one fill
             // directional and no shadow maps (the source sets `shadowMap.enabled = false`),
@@ -86,6 +89,7 @@ Shader "Metro/Station Finish"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "StationSectionClip.hlsl"
+            #include "StationFinishRelief.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -95,10 +99,29 @@ Shader "Metro/Station Finish"
                 half _VertexColorWeight;
                 half _Cutoff;
                 half _Surface;
+                float4 _FinishRelief;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_FinishSurface);
+            SAMPLER(sampler_FinishSurface);
+
+            #if defined(_STATION_SURFACE_MAP)
+            float3 FinishSurfaceNormal(float3 positionWS, float2 uv, float3 normalWS, half2 slopes)
+            {
+                // Cell chunks and converted section materials need no mesh tangents.
+                // The signed UV Jacobian keeps mirrored and slope-mapped faces oriented.
+                float3 dx = ddx(positionWS);
+                float3 dy = ddy(positionWS);
+                float2 uvX = ddx(uv);
+                float2 uvY = ddy(uv);
+                float orientation = sign(uvX.x * uvY.y - uvX.y * uvY.x);
+                float3 tangent = SafeNormalize(dx * uvY.y - dy * uvX.y) * orientation;
+                float3 bitangent = SafeNormalize(dy * uvX.x - dx * uvY.x) * orientation;
+                return normalize(normalWS + slopes.x * tangent + slopes.y * bitangent);
+            }
+            #endif
 
             // Ambient is passed explicitly by `StationRenderRig` instead of read from the
             // SH probe: the source's rig is exactly "ambient + hemisphere", so the shader
@@ -159,7 +182,17 @@ Shader "Metro/Station Finish"
                 UNITY_SETUP_INSTANCE_ID(input);
 
                 ClipStationSection(input.positionWS);
-                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                half3 geometricNormal = NormalizeNormalPerPixel(input.normalWS);
+                bool recessedJoints = HasRecessedFinishJoints(geometricNormal, _FinishRelief);
+                half4 albedo;
+                UNITY_BRANCH
+                if (recessedJoints) {
+                    albedo = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap,
+                        FinishFaceUV(input.uv, _FinishRelief.y), ddx(input.uv), ddy(input.uv));
+                } else {
+                    albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                }
+                albedo *= _BaseColor;
                 // The mesher's AO, exactly as the source's `vertexColors: true` applies it.
                 albedo.rgb *= lerp(1.0h, input.color.rgb, _VertexColorWeight);
 
@@ -180,8 +213,19 @@ Shader "Metro/Station Finish"
 
                 InputData lighting = (InputData)0;
                 lighting.positionWS = input.positionWS;
-                lighting.normalWS = NormalizeNormalPerPixel(input.normalWS);
+                lighting.normalWS = geometricNormal;
+                #if defined(_STATION_SURFACE_MAP)
+                    if (!recessedJoints) {
+                        half3 finish = SAMPLE_TEXTURE2D(_FinishSurface, sampler_FinishSurface, input.uv).rgb;
+                        half2 slopes = (finish.rg * 255.0h - 128.0h) / 127.0h;
+                        lighting.normalWS = FinishSurfaceNormal(input.positionWS, input.uv, lighting.normalWS, slopes);
+                        surface.smoothness = 1.0h - finish.b;
+                    }
+                #endif
+                if (recessedJoints && _FinishRelief.x == 5.0) surface.smoothness = 0.66h;
                 lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                ApplyFinishRelief(input.positionWS, lighting.viewDirectionWS, _FinishRelief,
+                    _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), recessedJoints, surface, lighting.normalWS);
                 lighting.shadowCoord = 0.0;
                 lighting.fogCoord = input.fogFactor;
                 lighting.vertexLighting = half3(0.0h, 0.0h, 0.0h);
@@ -228,6 +272,7 @@ Shader "Metro/Station Finish"
                 half _VertexColorWeight;
                 half _Cutoff;
                 half _Surface;
+                float4 _FinishRelief;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
@@ -298,6 +343,7 @@ Shader "Metro/Station Finish"
                 half _VertexColorWeight;
                 half _Cutoff;
                 half _Surface;
+                float4 _FinishRelief;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);

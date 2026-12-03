@@ -431,6 +431,31 @@ and per-model triangle counts, see
   `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away instances on any
   remaining non-section shaders.
 
+### Station finish projection and relief
+
+- `StationFinishLibrary.UsesContinuousUv` opts finishes with `metresPerTile > 1`
+  into metre-space UVs. Concrete, granite, and obsidian floors use a 4 m repeat.
+  `StationCellMesher.ProjectFinishUvs` projects by dominant normal using the
+  original document positions before mesh upload. Keep full and retained builds
+  on this shared path so the pattern lines up across cells and chunks and follows
+  the tray in Exploded View. The other finishes use face-local UVs for their
+  base texture.
+- `StationFinish.shader` reads the optional linear surface map for tangent-space
+  slopes and roughness. `StationFinishRelief.hlsl` uses a separate repeating
+  relief profile in original mesh coordinates. `ceil.baffle` and `ceil.baffle-cross`
+  give perpendicular rows of fins with a dark recess. `ceil.metal` has shallow
+  cassette seams, `wall.enamel` and its tints have panel gaps, and `floor.tile`
+  has recessed grout. Keep profile selection in `StationFinishLibrary` and
+  shared paint IDs in `game/src/sim/finishes.ts`. These effects shade the existing
+  faces and preserve mesh, picking, and save behavior.
+- For Tianhe Park finish comparisons, capture the same platform or concourse
+  viewpoint to judge baffle direction, the dark ceiling recess, and continuity
+  across the floor. A close, oblique view of a small painted area helps inspect
+  wall and floor joints. `StationFinishLibraryTests`, `StationCellMeshTests`,
+  and `StationGroundAndZoneParityTests` cover finish bindings, UVs, and paint
+  behavior. When changing HLSL, verify the affected finishes in the Windows player
+  and check the build log for shader errors even when packaging succeeds.
+
 ## 4. Lighting rig, Hide UI skybox & standalone Exploded View
 
 - **Light rig (`StationRenderRig`):** Ports `game/src/render/scene/lightRig.ts`

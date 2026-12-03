@@ -1543,6 +1543,7 @@ namespace Metro.App.Views {
                 GroundMargin = StationIndex.DefaultGroundMargin,
                 DefaultFinish = library != null ? library.DefaultFinishFor(StationFace.Top) : StationFinishIds.DefaultMaterial,
                 RampSoffitFinish = library != null ? library.RampSoffitId : "ceil.steel",
+                UsesContinuousUv = library != null ? library.UsesContinuousUv : null,
                 BuildCeilings = true,
                 BuildPlates = false,
                 BuildGround = !isViewer,

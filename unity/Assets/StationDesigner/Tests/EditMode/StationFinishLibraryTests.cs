@@ -51,7 +51,7 @@ public class StationFinishLibraryTests {
     public void TheStagedExportLoadsEveryAlbedoFromResources() {
         var library = Load(out _);
         try {
-            Assert.AreEqual(20, library.FinishCount, "the export carries the 20 authored finishes");
+            Assert.AreEqual(21, library.FinishCount, "the export carries the 21 stock finishes");
             var missing = new List<string>();
             foreach (var id in library.Ids) {
                 var material = library.For(id);
@@ -100,6 +100,44 @@ public class StationFinishLibraryTests {
         } finally {
             library.Dispose();
         }
+    }
+
+    [Test]
+    public void PhysicalSurfaceMapsAreLinearSharedAndBoundOnlyToSupportedFinishes() {
+        using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
+        foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete",
+                     "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal" }) {
+            var material = library.For(id);
+            var surface = material.GetTexture("_FinishSurface") as Texture2D;
+            Assert.IsNotNull(surface, id);
+            Assert.IsTrue(material.IsKeywordEnabled("_STATION_SURFACE_MAP"), id);
+            Assert.IsFalse(UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(surface.graphicsFormat), id);
+            Assert.AreEqual(TextureWrapMode.Repeat, surface.wrapMode, id);
+            Assert.Greater(surface.mipmapCount, 1, id);
+        }
+        Assert.AreSame(library.For("wall.enamel").GetTexture("_FinishSurface"),
+            library.For("wall.enamel#ff4242").GetTexture("_FinishSurface"));
+        Assert.IsFalse(library.For("floor.track").IsKeywordEnabled("_STATION_SURFACE_MAP"));
+        Assert.IsEmpty(TextureProblems(library));
+    }
+
+    [Test]
+    public void FinishReliefBindsSeparateBaffleAndRecessedJointProfiles() {
+        using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
+        var baffle = library.For("ceil.baffle").GetVector("_FinishRelief");
+        var crosswise = library.For("ceil.baffle-cross").GetVector("_FinishRelief");
+        var panel = library.For("ceil.metal").GetVector("_FinishRelief");
+        var enamel = library.For("wall.enamel").GetVector("_FinishRelief");
+        var tile = library.For("floor.tile").GetVector("_FinishRelief");
+        Assert.AreEqual(new Vector4(1, .28f, .28f, .115f), baffle);
+        Assert.AreEqual(new Vector4(2, baffle.y, baffle.z, baffle.w), crosswise);
+        Assert.AreEqual(new Vector4(3, .6f, 1.2f, .012f), panel);
+        Assert.AreEqual(new Vector4(4, 1, 1, .008f), enamel);
+        Assert.AreEqual(new Vector4(5, .5f, .5f, .004f), tile);
+        Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
+        Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
+        Assert.AreEqual(Vector4.zero, library.For("ceil.steel").GetVector("_FinishRelief"));
+        Assert.AreEqual(Vector4.zero, library.For("floor.concrete").GetVector("_FinishRelief"));
     }
 
     [Test]

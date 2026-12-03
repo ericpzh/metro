@@ -223,6 +223,8 @@ namespace Metro.View {
         public string DefaultFinish = StationFinishIds.DefaultMaterial;
         /// <summary>The finish the derived filling under a truss wears (`RAMP_SOFFIT_FINISH`).</summary>
         public string RampSoffitFinish = "ceil.steel";
+        /// <summary>Finishes whose texture follows the document plane across cell and chunk boundaries.</summary>
+        public Func<string, bool> UsesContinuousUv;
     }
 
     /// <summary>Viewer meshing policy for standalone tray presentations (<c>StationExplodedTrayBuilder</c>).</summary>
@@ -435,6 +437,7 @@ namespace Metro.View {
         int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope);
         StationCellFaceRecord GetFaceRecord(int index);
         string FinishId(int index);
+        bool UsesContinuousUv(string finishId);
         void FinishIndexes(StationCellKey key, StationSlopeCut cut, out int top, out int bottom,
             out int e, out int w, out int n, out int s, out bool filled);
         bool IsMasonryRoof(StationCellKey key);
@@ -751,6 +754,7 @@ namespace Metro.View {
         }
 
         public string FinishId(int index) => index >= 0 && index < finishIds.Count ? finishIds[index] : input.DefaultFinish;
+        bool IMeshCellSource.UsesContinuousUv(string finishId) => input.UsesContinuousUv?.Invoke(finishId) == true;
 
         public int FaceRecord(int x, int y, int z, StationFace face, int finishIdx, StationSurfaceRole role, bool slope) {
             var key = new FaceRecordKey(x, y, z, face, finishIdx, role, slope);
@@ -1245,14 +1249,16 @@ namespace Metro.View {
                     try {
                         if (builder.Triangles == 0) continue;
                         var finishIndex = (int)(entry & 0xffffffffL);
+                        var finishId = session.FinishId(finishIndex);
                         var role = (StationSurfaceRole)(int)(entry >> 32);
                         var hasAnchor = anchors.TryGetValue(finishIndex, out var anchor);
+                        if (session.UsesContinuousUv(finishId)) builder.ProjectFinishUvs();
                         if (session.StreamDirect) {
-                            var group = builder.BuildMetadataOnly(cx, cy, band, role, session.FinishId(finishIndex), anchor, hasAnchor, session);
+                            var group = builder.BuildMetadataOnly(cx, cy, band, role, finishId, anchor, hasAnchor, session);
                             session.EmitStreamedGroup(group, new StationCellMeshBuffers(
                                 builder.Positions, builder.Normals, builder.Colors, builder.Uvs, builder.Indices));
                         } else {
-                            var group = builder.Build(cx, cy, band, role, session.FinishId(finishIndex), anchor, hasAnchor, session);
+                            var group = builder.Build(cx, cy, band, role, finishId, anchor, hasAnchor, session);
                             session.EmitGroup(group);
                         }
                     } finally {
@@ -1398,6 +1404,20 @@ namespace Metro.View {
             public readonly List<float> Normals = new List<float>();
             public readonly List<float> Colors = new List<float>();
             public readonly List<float> Uvs = new List<float>();
+
+            public void ProjectFinishUvs() {
+                // Positions are still in document axes, including for streamed meshes
+                // and exploded trays. Coplanar vertices therefore share the same UV.
+                for (int i = 0; i < Uvs.Count / 2; i++) {
+                    int o = i * 3;
+                    float nx = Math.Abs(Normals[o]);
+                    float ny = Math.Abs(Normals[o + 1]);
+                    float nz = Math.Abs(Normals[o + 2]);
+                    bool horizontal = nz >= Math.Max(nx, ny);
+                    Uvs[i * 2] = Positions[o + (horizontal || ny > nx ? 0 : 1)];
+                    Uvs[i * 2 + 1] = Positions[o + (horizontal ? 1 : 2)];
+                }
+            }
             public readonly List<int> Indices = new List<int>();
             public readonly List<int> TriangleFace = new List<int>();
 

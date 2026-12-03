@@ -15,7 +15,7 @@ Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
 | --- | --- |
 | Assemblies, C# file map, coordinates, sim parity, audio & `tools/unity-parity/` | [references/architecture.md](references/architecture.md) |
 | Compile gate, `metro-editor.ps1`, `metro-unity.ps1`, Windows `.exe`, tests & `.gitignore` | [references/workflows.md](references/workflows.md) |
-| Retained edits, picking, visibility, cutaway, skybox, exploded view, LODs, FSR 1.0 & glass | [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md) |
+| Retained edits, picking, visibility, cutaway, station finish shading, skybox, exploded view, LODs, FSR 1.0 & glass | [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md) |
 | Shared React UI (`game/src/unity-web/`), Bridge v2, WebView2, WebGL pack/deploy & `unity/tests/` | [metro-unity-web](../metro-unity-web/SKILL.md) |
 | Three.js/GLB conversion (`tools/unity-assets/`), finishes, passenger profiles & Mesh LOD baking | [metro-unity-assets](../metro-unity-assets/SKILL.md) |
 | Unity performance invariants, Tianhe edit latency matrix & LOD inventory | [perf-unity.md](../metro-repo/references/perf-unity.md), [perf-tianhe-object-latency.md](../metro-repo/references/perf-tianhe-object-latency.md), [unity-model-lod-inventory.md](../metro-repo/references/unity-model-lod-inventory.md) |

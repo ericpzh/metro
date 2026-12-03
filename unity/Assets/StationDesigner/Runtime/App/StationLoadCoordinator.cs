@@ -1862,6 +1862,7 @@ namespace Metro.App {
                     cover = false;
                     return;
                 case "ceil.baffle":
+                case "ceil.baffle-cross":
                 case "ceil.metal":
                 case "ceil.steel":
                     speed = 1.0;
@@ -1911,6 +1912,7 @@ namespace Metro.App {
                 case "floor.track":
                 case "floor.soil":
                 case "ceil.baffle":
+                case "ceil.baffle-cross":
                 case "ceil.metal":
                 case "ceil.steel":
                 case "wall.plaster":

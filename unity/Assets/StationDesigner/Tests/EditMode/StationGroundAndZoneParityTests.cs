@@ -25,11 +25,11 @@ namespace Metro.EditModeTests {
     /// <c>check-ceiling-floor</c>, and <c>check-tanwei-raised-floors</c>.
     /// </summary>
     public sealed class StationGroundAndZoneParityTests {
-        static readonly string[] StockFinishes20 = {
+        static readonly string[] StockFinishes = {
             "floor.granite", "floor.concrete", "floor.marble", "floor.limestone",
             "floor.sandstone", "floor.slate", "floor.softwood", "floor.hardwood",
             "floor.tile", "floor.track", "floor.soil", "floor.obsidian",
-            "ceil.baffle", "ceil.metal", "ceil.steel",
+            "ceil.baffle", "ceil.baffle-cross", "ceil.metal", "ceil.steel",
             "wall.plaster", "wall.enamel", "wall.stainless", "wall.aluminum", "wall.soil",
         };
 
@@ -947,13 +947,13 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(graph.TryNode(2, 0, -5, out _), "floor.soil must be non-walkable");
             Assert.IsTrue(graph.TryNode(3, 0, -5, out _), "floor.concrete must be walkable");
 
-            // 4. All 20 stock finishes paint and mesh cleanly on all 6 faces.
-            Assert.AreEqual(20, StockFinishes20.Length);
+            // 4. All stock finishes paint and mesh cleanly on all 6 faces.
+            Assert.AreEqual(21, StockFinishes.Length);
             var singleSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
             singleSnap.Add(0, 0, -5, true);
             singleSnap.Index();
 
-            foreach (var finishId in StockFinishes20) {
+            foreach (var finishId in StockFinishes) {
                 var faceFinish = new StationFinishSet(finishId, finishId, finishId, finishId, finishId, finishId);
                 foreach (var face in StationFaces.All) {
                     var res = StationFinishEdits.Paint(singleSnap, new StationPaintRequest {

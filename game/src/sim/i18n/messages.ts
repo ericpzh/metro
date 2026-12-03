@@ -3306,6 +3306,10 @@ export const messages = {
     "zh": "格栅天花",
     "en": "Grille ceiling"
   },
+  "crosswise_baffle_ceiling": {
+    "zh": "横向格栅天花",
+    "en": "Crosswise baffle ceiling"
+  },
   "metal_ceiling": {
     "zh": "金属吊顶",
     "en": "Metal ceiling"

@@ -100,14 +100,17 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
 
 ## Finishes, posters, city line maps & train marks
 
-- **Station finishes (`export-station-finishes.mjs`):** Renders `game/src/render/materials.ts` with
-  seeded RNG (`0x9e3779b9`) into `unity/asset-recipes/finishes/` (stock finishes, neutral white-base
-  `detail/wall.{enamel,plaster}.png`, and optional `--station` custom tints) and stages runtime
-  files for `StationFinishLibrary`:
+- **Station finishes (`export-station-finishes.mjs`).** The seeded exporter uses
+  `game/src/render/materials.ts` to generate albedo textures and place neutral
+  tint variants in `detail/`. Optional `surface/<base-id>.png` maps contain signed normal slopes
+  in RG (neutral byte 128) and perceptual roughness in B. Tint variants share the
+  base finish's surface map. The manifest pairs these maps with the UV repeat and
+  `metresPerTile`. Regenerate both the stock player files and the recipe with the
+  Zoo finish inventory using these commands in order.
   ```powershell
+  node tools/unity-assets/export-station-finishes.mjs --stage unity/Assets/StationDesigner/Resources/StationFinishes
   node tools/unity-assets/export-station-finishes.mjs --station unity/Assets/StationDesigner/Zoo/ZooSave.json
   node tools/unity-assets/export-station-finishes.mjs --check --station unity/Assets/StationDesigner/Zoo/ZooSave.json
-  node tools/unity-assets/export-station-finishes.mjs --stage unity/Assets/StationDesigner/Resources/StationFinishes
   ```
 - **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` into PNGs
   capped at `512 px` plus `posters.json` under `unity/Assets/StationDesigner/Resources/Posters/`.
@@ -122,8 +125,9 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
   `city-exit-<city>-<1..4>.glb` and `city-guidepost-<city>.glb` exports into `Generated/{Models,Prefabs}/`
   and bakes their rigid Mesh LOD sidecars via `StationMeshLodImporter.BakeRigidPrefab`.
 
-Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity so every image
-carries a 2D sRGB `TextureImporter` `.meta` (`unity/tests/asset-meta.test.mjs`).
+Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity to pair each
+image with a `TextureImporter` `.meta`. Color artwork uses sRGB. Packed finish surface maps use
+linear data and uncompressed texture import (`unity/tests/asset-meta.test.mjs`).
 
 ## Passenger library & three passenger profiles
 

@@ -63,6 +63,7 @@ namespace Metro.App.Views {
         public string baseTint;
         public string albedo;
         public string detail;
+        public string surface;
         public string tintMode;
         public string albedoSha256;
         public string detailSha256;
@@ -166,9 +167,9 @@ namespace Metro.App.Views {
         /* ------------------------------------------------------------ construction */
 
         /// <summary>
-        /// Build from an export document. `textureLoader` receives the entry's albedo or
-        /// detail path (`floor.granite.png`, `detail/wall.enamel.png`) and returns the
-        /// texture; the caller owns those textures. Pass null for facts-only use.
+        /// Build from an export document. `textureLoader` receives paths for the albedo,
+        /// neutral tint detail, or linear surface data. The caller owns those textures.
+        /// Pass null for facts-only use.
         /// </summary>
         public static StationFinishLibrary FromJson(string json, Func<string, Texture2D> textureLoader, Shader shader = null) =>
             new StationFinishLibrary(json, textureLoader, shader ?? FindShader(), false);
@@ -189,7 +190,7 @@ namespace Metro.App.Views {
                     library?.Note($"finish-texture-missing: {path}");
                     return null;
                 }
-                return DecodePng(File.ReadAllBytes(full), path);
+                return DecodePng(File.ReadAllBytes(full), path, IsSurfaceMap(path));
             }, shader ?? FindShader(), true);
             return library;
         }
@@ -206,9 +207,7 @@ namespace Metro.App.Views {
             var asset = Resources.Load<TextAsset>($"{folder}/finishes");
             if (asset == null) throw new FileNotFoundException($"finish export missing: Resources/{folder}/finishes.json");
             return new StationFinishLibrary(asset.text, path => {
-                var name = Path.GetFileNameWithoutExtension(path);
-                var sub = path.StartsWith("detail/", StringComparison.Ordinal) ? "detail/" : string.Empty;
-                return Resources.Load<Texture2D>($"{folder}/{sub}{name}");
+                return Resources.Load<Texture2D>($"{folder}/{Path.ChangeExtension(path, null)}");
             }, shader ?? FindShader(), false);
         }
 
@@ -238,10 +237,10 @@ namespace Metro.App.Views {
             return resolvedShader;
         }
 
-        static Texture2D DecodePng(byte[] bytes, string name) {
-            // linear:false = sRGB. The PNGs are authored in sRGB exactly as the browser
-            // canvas textures are (`colorSpace = SRGBColorSpace`).
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, false) { name = "finish " + name };
+        static bool IsSurfaceMap(string path) => path.StartsWith("surface/", StringComparison.Ordinal);
+
+        static Texture2D DecodePng(byte[] bytes, string name, bool linear) {
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear) { name = "finish " + name };
             if (!texture.LoadImage(bytes)) {
                 UnityEngine.Object.Destroy(texture);
                 throw new InvalidDataException($"finish texture is not a readable PNG: {name}");
@@ -300,6 +299,16 @@ namespace Metro.App.Views {
         }
 
         public bool IsWall(string id) => Facts(id).IsWall;
+
+        /// <summary>Whether the finish is mapped across cells in document metres.</summary>
+        public bool UsesContinuousUv(string id) {
+            if (string.IsNullOrEmpty(id)) id = FallbackId;
+            if (!byId.TryGetValue(id, out var entry)
+                && (StationFinishIds.Tint(id) < 0 || !byId.TryGetValue(StationFinishIds.BaseId(id), out entry))) {
+                byId.TryGetValue(FallbackId, out entry);
+            }
+            return entry != null && entry.metresPerTile > 1f;
+        }
 
         /* -------------------------------------------------------------- resolution */
 
@@ -393,9 +402,7 @@ namespace Metro.App.Views {
                 diagnostics.Add($"finish-texture-missing: {path} ({entry?.id})");
                 return null;
             }
-            // Validate the two import properties the source's `tex()` sets for every
-            // finish: repeat wrap and sRGB. Both are fixed up here rather than trusted,
-            // so a mis-imported PNG cannot change how a finish tiles or reads.
+            // Colour maps use sRGB. Packed slopes and roughness are linear data.
             if (texture.wrapMode != TextureWrapMode.Repeat) {
                 diagnostics.Add($"finish-wrap-fixed: {path} was {texture.wrapMode}, expected Repeat");
                 texture.wrapMode = TextureWrapMode.Repeat;
@@ -406,7 +413,10 @@ namespace Metro.App.Views {
                 diagnostics.Add($"finish-size-mismatch: {path} is {texture.width}x{texture.height}, export says {entry.width}x{entry.height}");
             }
             var format = texture.graphicsFormat.ToString();
-            if (!format.Contains("SRGB")) diagnostics.Add($"finish-colorspace: {path} is {format}, expected an sRGB format");
+            bool linear = IsSurfaceMap(path);
+            if (format.Contains("SRGB") == linear) {
+                diagnostics.Add($"finish-colorspace: {path} is {format}, expected {(linear ? "a linear" : "an sRGB")} format");
+            }
             textures[path] = texture;
             if (ownsLoadedTextures) ownedTextures.Add(texture);
             return texture;
@@ -429,6 +439,25 @@ namespace Metro.App.Views {
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", resolved.Facts.Metalness);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", Mathf.Clamp01(1f - resolved.Facts.Roughness));
             if (material.HasProperty("_SmoothnessTextureChannel")) material.SetFloat("_SmoothnessTextureChannel", 0f);
+            if (material.HasProperty("_FinishRelief")) {
+                var relief = resolved.Facts.BaseId switch {
+                    "ceil.baffle" => new Vector4(1f, .28f, .28f, .115f),
+                    "ceil.baffle-cross" => new Vector4(2f, .28f, .28f, .115f),
+                    "ceil.metal" => new Vector4(3f, .6f, 1.2f, .012f),
+                    "wall.enamel" => new Vector4(4f, 1f, 1f, .008f),
+                    "floor.tile" => new Vector4(5f, .5f, .5f, .004f),
+                    _ => Vector4.zero,
+                };
+                material.SetVector("_FinishRelief", relief);
+            }
+            const string surfaceMap = "_FinishSurface";
+            if (material.HasProperty(surfaceMap)) {
+                var surface = Texture(resolved.Entry?.surface, resolved.Entry);
+                if (surface != null) {
+                    material.SetTexture(surfaceMap, surface);
+                    material.EnableKeyword("_STATION_SURFACE_MAP");
+                }
+            }
             // The source supplies no environment map (`lightRig.ts` adds lights only), so a
             // metallic finish must not pick up the Unity skybox as a reflection.
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
