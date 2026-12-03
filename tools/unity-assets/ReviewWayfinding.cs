@@ -140,7 +140,7 @@ namespace Metro.AssetExample
                 width = 3f, height = 0.780f, depth = 0.072f, materials = 3, plates = 1, alpha = 0, tolerance = 0.002f, exitName = "C口",
                 headerStyle = "default", band = "#c22f28", panelMaterial = "doorwayPanel_c22f28", headerCanvas = "512x96", badges = 0, drawsExitName = true, identifier = "C" },
             new Expected { id = "city-shenzhen-guidepost", kind = "guidepost", city = "shenzhen", prefab = "CityGuidepostShenzhen", file = "city-guidepost-shenzhen.glb", column = 1,
-                width = 0.610f, height = 3.995f, depth = 0.328f, materials = 7, plates = 3, alpha = 3, tolerance = 0.003f, exitName = "C口" },
+                width = 0.610f, height = 3.995f, depth = 0.252f, materials = 5, plates = 3, alpha = 3, tolerance = 0.003f, exitName = "C口" },
             new Expected { id = "city-shenzhen-doorway-entrance", kind = "doorway", city = "shenzhen", prefab = "CityDoorwayShenzhen", file = "city-doorway-shenzhen.glb", column = 1,
                 width = 3f, height = 0.780f, depth = 0.072f, materials = 3, plates = 1, alpha = 0, tolerance = 0.002f, exitName = "C口",
                 headerStyle = "shenzhen", band = "#101b2b", panelMaterial = "doorwayPanel_101b2b", headerCanvas = "512x96", badges = 1, drawsExitName = true, identifier = "C" },
@@ -150,7 +150,7 @@ namespace Metro.AssetExample
                 width = 3f, height = 0.780f, depth = 0.072f, materials = 3, plates = 1, alpha = 0, tolerance = 0.002f, exitName = "13号口",
                 headerStyle = "shanghai", band = "#353b35", panelMaterial = "doorwayPanel_353b35", headerCanvas = "512x96", badges = 1, drawsExitName = true, identifier = "13" },
             new Expected { id = "city-beijing-guidepost", kind = "guidepost", city = "beijing", prefab = "CityGuidepostBeijing", file = "city-guidepost-beijing.glb", column = 3,
-                width = 0.550f, height = 3.965f, depth = 0.345f, materials = 4, plates = 2, alpha = 2, tolerance = 0.003f, exitName = "C口" },
+                width = 0.410f, height = 3.820f, depth = 0.410f, materials = 4, plates = 2, alpha = 2, tolerance = 0.003f, exitName = "C口" },
             new Expected { id = "city-beijing-doorway-entrance", kind = "doorway", city = "beijing", prefab = "CityDoorwayBeijing", file = "city-doorway-beijing.glb", column = 3,
                 width = 3f, height = 0.780f, depth = 0.072f, materials = 3, plates = 1, alpha = 0, tolerance = 0.002f, exitName = "C口",
                 headerStyle = "beijing", band = "#073563", panelMaterial = "doorwayPanel_073563", headerCanvas = "512x96", badges = 1, drawsExitName = false, identifier = "C" },
@@ -502,14 +502,16 @@ namespace Metro.AssetExample
                     break;
                 case "shenzhen" when expected.kind == "guidepost":
                     Require(FindNode(root, "shenzhen-guide-grey-column") != null, "shenzhen: column missing");
-                    Require(FindNode(root, "shenzhen-guide-green-ring") != null, "shenzhen: crown ring missing");
+                    Require(FindNode(root, "shenzhen-guide-green-disc") != null, "shenzhen: crown disc missing");
                     break;
                 case "shanghai" when expected.kind == "guidepost":
                     Require(FindNode(root, "shanghai-guide-mast") != null, "shanghai: mast missing");
+                    Require(FindNode(root, "shanghai-guide-tapered-collar") != null, "shanghai: collar missing");
                     Require(FindNode(root, "shanghai-guide-lantern") != null, "shanghai: lantern missing");
                     break;
                 case "beijing" when expected.kind == "guidepost":
                     Require(FindNode(root, "beijing-guide-blue-column") != null, "beijing: column missing");
+                    Require(FindNode(root, "beijing-guide-square-crown") != null, "beijing: rectangular crown missing");
                     Require(FindNode(root, "beijing-guide-live-labels") != null, "beijing: live labels missing");
                     break;
                 case "chengdu" when expected.kind == "guidepost":

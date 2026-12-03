@@ -102,7 +102,7 @@ const referenceOnly = process.argv.includes('--reference-cities')
 const reviewCities = [
   { city: 'guangzhou', prefab: 'CityExitGuangzhou', canopy: 'exit-canopy-segment', headerNode: null },
   { city: 'shenzhen', prefab: 'CityExitShenzhen', canopy: 'shenzhen-curved-canopy', headerNode: null },
-  { city: 'shanghai', prefab: 'CityExitShanghai', canopy: 'shanghai-flat-canopy', headerNode: null },
+  { city: 'shanghai', prefab: 'CityExitShanghai', canopy: 'shanghai-vaulted-canopy', headerNode: null },
   { city: 'beijing', prefab: 'CityExitBeijing', canopy: 'beijing-stainless-canopy', headerNode: 'beijing-entrance-sign' },
   { city: 'chengdu', prefab: 'CityExitChengdu', canopy: 'chengdu-silver-curved-roof', headerNode: 'chengdu-entrance-sign' },
   { city: 'chongqing', prefab: 'CityExitChongqing', canopy: 'chongqing-silver-roof', headerNode: 'chongqing-entrance-sign' },

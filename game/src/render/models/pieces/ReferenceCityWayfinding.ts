@@ -8,13 +8,12 @@ import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
 import { drawMetroMark } from '../../cityBranding.ts'
 import { omitModelDetail } from '../../modelDetail.ts'
 import { canvasTexture, ownedMaterial, placeLocal, plate, slab, type ModuleContext } from '../PieceBuilder.ts'
-import { threeFaces, triangleColumn } from './GuidepostGeometry.ts'
 
 const hangzhouSteel = CITY_STYLES.hangzhou.entranceColour
 const styles = {
   tianjin: {
-    frame: '#a99e89', roof: '#41464a', base: '#a99e89', column: .46, plinth: .38,
-    fall: .31, roofDepth: .20, glassRoof: false, reveal: '#a99e89', overhang: .24,
+    frame: '#40484b', roof: '#363b40', base: '#a99e89', column: .46, plinth: .38,
+    fall: .12, roofDepth: .20, glassRoof: false, reveal: '#706055', overhang: .24,
     pylon: '#192632', edge: '#26313b', pylonWidth: .45, pylonDepth: .45,
   },
   hangzhou: {
@@ -24,13 +23,13 @@ const styles = {
   },
   xian: {
     frame: '#333e47', roof: '#263441', base: '#999c98', column: .23, plinth: .53,
-    fall: .74, roofDepth: .32, glassRoof: false, reveal: '#326594', overhang: .38,
+    fall: .74, roofDepth: .32, glassRoof: false, reveal: '#a42c38', overhang: .38,
     pylon: '#244358', crown: '#b31c28', edge: '#264860', pylonWidth: .42, pylonDepth: .42,
   },
   zhengzhou: {
-    frame: '#aeb0a8', roof: '#292b2b', base: '#999b95', column: .39, plinth: .29,
-    fall: 1.18, roofDepth: .17, glassRoof: false, reveal: '#41484a', overhang: .12,
-    pylon: '#252322', edge: '#963627',
+    frame: '#777d7b', roof: '#b39a6c', base: '#999b95', column: .27, plinth: .29,
+    fall: .12, roofDepth: .25, glassRoof: false, reveal: '#77664b', overhang: .34,
+    pylon: '#252322', edge: '#963627', pylonWidth: .30, pylonDepth: .30,
   },
 } as const
 
@@ -48,13 +47,6 @@ const tianjinCrownHeight = .65
 const tianjinNeckHeight = .11
 const tianjinShaftHeight = guideHeight - tianjinCrownHeight - tianjinNeckHeight
 const tianjinShaftFaceHeight = tianjinShaftHeight - .26
-const zhengzhouFaceWidth = .35
-const zhengzhouPlanDepth = zhengzhouFaceWidth * Math.sqrt(3) / 2
-const zhengzhouPlan = [
-  [-zhengzhouFaceWidth / 2, zhengzhouPlanDepth / 3],
-  [0, -zhengzhouPlanDepth * 2 / 3],
-  [zhengzhouFaceWidth / 2, zhengzhouPlanDepth / 3],
-] as const
 
 export function referenceFascia(city: ReferenceCityStyle, width: number) {
   const column = styles[city].column
@@ -372,7 +364,7 @@ function buildXianSide(
   ribbon.lineTo(bend, lower)
   ribbon.bezierCurveTo(rear + 1.3, lower - .12, glassTip, base + .78, glassTip, base)
   ribbon.closePath()
-  sideProfile(g, ribbon, band, x, .057, 'xian-blue-glass-band')
+  sideProfile(g, ribbon, band, x, .057, 'xian-crimson-side-band')
 
   const infill = new THREE.Shape()
   infill.moveTo(rear, base)
@@ -385,51 +377,19 @@ function buildXianSide(
   sideProfile(g, infill, steel, x, .10, 'xian-steel-end')
 }
 
-function buildZhengzhouCanopy(
-  g: THREE.Group, glass: THREE.Material, frame: THREE.Material, roof: THREE.Material, skirt: THREE.Material,
-  cx: number, width: number,
-): void {
-  const style = styles.zhengzhou
-  const rear = EXIT_BACK_Y
-  const front = portalY
-  const roofFront = EXIT_BACK + style.overhang
-  const base = .75
-  const steps = 6
-  const run = (front - rear) / steps
-  const rise = style.fall / (steps - 1)
-  const side = (width - style.column) / 2
-  for (let i = 0; i < steps; i++) {
-    const y0 = rear + i * run
-    const y1 = i === steps - 1 ? roofFront : y0 + run
-    const mid = (y0 + y1) / 2
-    const z = EXIT_H - style.fall + i * rise
-    slab(g, i === steps - 1 ? roof : glass, cx, mid, z + .055, width - .13, y1 - y0, .11)
-      .name = i === steps - 1 ? 'zhengzhou-canopy-roof' : 'zhengzhou-step-roof-glass'
-    if (i > 0) {
-      slab(g, roof, cx, y0, z - rise / 2 + .05, width, .11, rise + .11).name = 'zhengzhou-roof-riser'
+function tianjinBrick(ctx: ModuleContext): THREE.Material {
+  const map = typeof document === 'undefined' ? null : canvasTexture(96, 384, g => {
+    g.fillStyle = '#aa8e77'
+    g.fillRect(0, 0, 96, 384)
+    const tones = ['#995f49', '#a77558', '#88523e', '#ad795d']
+    for (let row = 0; row < 36; row++) {
+      for (let col = -1; col < 3; col++) {
+        g.fillStyle = tones[(row * 13 + col * 7 + 8) % tones.length]
+        g.fillRect(col * 48 + (row % 2) * 24 + 1, row * (384 / 36) + 1, 46, 384 / 36 - 1)
+      }
     }
-    for (const sign of [-1, 1]) {
-      const x = cx + sign * side
-      slab(g, roof, x, mid, z + .04, style.column, y1 - y0, .13).name = 'zhengzhou-roof-step'
-      const glassEnd = Math.min(y1, front - style.column / 2)
-      slab(g, glass, x, (y0 + glassEnd) / 2, (base + z) / 2, .023, glassEnd - y0, z - base)
-        .name = 'zhengzhou-side-glass'
-      slab(g, frame, x, y0, (z + base) / 2, .095, .075, z - base).name = 'zhengzhou-step-mullion'
-    }
-  }
-  for (const sign of [-1, 1]) {
-    const x = cx + sign * side
-    slab(g, skirt, x, (front + rear) / 2, base / 2, style.column, front - rear, base)
-      .name = 'zhengzhou-steel-side-skirt'
-    slab(g, frame, x, (front + rear) / 2, base, style.column + .028, front - rear, .06)
-    slab(g, frame, x, front, EXIT_H / 2, style.column, style.column, EXIT_H).name = 'zhengzhou-portal-column'
-    slab(g, frame, x, front + .19, EXIT_H + .22, .14, .18, .39)
-  }
-  const lowRoof = EXIT_H - style.fall
-  slab(g, skirt, cx, rear, base / 2, width - style.column, .16, base)
-  slab(g, glass, cx, rear, (lowRoof + base) / 2, width - style.column, .025, lowRoof - base)
-    .name = 'zhengzhou-rear-glass'
-  slab(g, roof, cx, front + .34, EXIT_H + .41, width + .05, 1.04, .12).name = 'zhengzhou-raised-eave'
+  })
+  return ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : '#995f49', roughness: .96, map }))
 }
 
 /** The street-facing end is open. Roof and glazing share one sloped section. */
@@ -440,10 +400,7 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
   const frame = material(style.frame, .32)
   const roof = material(style.roof, .45)
   const reveal = material(style.reveal, .29)
-  if (city === 'zhengzhou') {
-    buildZhengzhouCanopy(g, ctx.mats.glass, frame, roof, reveal, cx, width)
-    return
-  }
+  const brick = city === 'tianjin' ? tianjinBrick(ctx) : frame
   const stone = material(style.base, .05)
   const rear = EXIT_BACK_Y
   const front = EXIT_L / 2 - .1
@@ -457,6 +414,15 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     height(roofCentre) + style.roofDepth / 2, width, roofLength, style.roofDepth)
   roofSheet.rotation.x = angle
   roofSheet.name = `${city}-canopy-roof`
+  if (city === 'zhengzhou') {
+    const lining = slab(g, material('#c9b48a', .26), cx, roofCentre, height(roofCentre) - .026,
+      width - .092, roofLength - .08, .052)
+    lining.rotation.x = angle
+    lining.name = 'zhengzhou-champagne-soffit'
+    for (const y of [front - .5, front - 1.8]) {
+      omitModelDetail(slab(g, ctx.mats.glow, cx, y, height(y) - .064, width * .62, .085, .025))
+    }
+  }
   if (city === 'tianjin') {
     const rim = material('#929698', .5)
     for (const x of [cx - width / 2, cx + width / 2]) {
@@ -509,7 +475,7 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     }
     for (const y of hangzhou ? [front] : [rear, front]) {
       const h = height(y) - Math.abs(rise) * style.column / 2
-      slab(g, frame, x, y, h / 2, style.column, style.column, h).name = `${city}-portal-column`
+      slab(g, brick, x, y, h / 2, style.column, style.column, h).name = `${city}-portal-column`
     }
     for (let i = 1; i < 5; i++) {
       const mullionStart = xian ? rear + 1.9 : begin
@@ -785,7 +751,7 @@ function paintZhengzhouGuide(g: CanvasRenderingContext2D, station: string, engli
   g.save()
   g.translate(guideCanvasWidth / 2, 0)
   // Keep the symbols and lettering in proportion on the narrow physical face.
-  g.scale(guideCanvasWidth / guidePrintWidth(zhengzhouFaceWidth), 1)
+  g.scale(guideCanvasWidth / guidePrintWidth(styles.zhengzhou.pylonWidth - guideFaceInset), 1)
   drawPortalTrain(g, 0, 105, 106, '#fff', style.pylon)
   g.textAlign = 'center'
   g.textBaseline = 'middle'
@@ -860,25 +826,14 @@ export function buildReferenceCityGuide(ctx: ModuleContext, mod: Guide, city: Re
   const metal = (color: string) => ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color, metalness: .33, roughness: .63 }))
   const faceTop = city === 'tianjin' ? tianjinShaftHeight - .035 : guideHeight - .04
   const faceHeight = city === 'tianjin' ? tianjinShaftFaceHeight : guideFaceHeight
-  if (city === 'zhengzhou') {
-    const shaft = triangleColumn(metal(style.pylon), guideHeight - .025, 1, zhengzhouPlan)
-    shaft.name = 'zhengzhou-guide-pylon'
-    const cap = triangleColumn(metal('#a3a6a4'), .025, 1, zhengzhouPlan)
-    cap.position.z = guideHeight - .025
-    cap.name = 'zhengzhou-guide-cap'
-    const plinth = triangleColumn(metal(style.pylon), .10, 1.04, zhengzhouPlan)
-    plinth.name = 'zhengzhou-guide-plinth'
-    root.add(shaft, cap, plinth)
-  } else {
-    const style = styles[city]
-    const height = city === 'tianjin' ? tianjinShaftHeight : guideHeight
-    const shell = metal(style.pylon)
-    slab(root, shell, 0, 0, height / 2, style.pylonWidth, style.pylonDepth, height)
-      .name = `${city}-guide-pylon`
-    slab(root, metal(style.edge), 0, 0, .11, style.pylonWidth + .05, style.pylonDepth + (city === 'hangzhou' ? .04 : .05), .22)
-      .name = `${city}-guide-plinth`
-    if (city === 'tianjin') buildTianjinGuideCrown(root, ctx, shell)
-  }
+  const height = city === 'tianjin' ? tianjinShaftHeight : guideHeight
+  const shell = metal(style.pylon)
+  slab(root, shell, 0, 0, height / 2, style.pylonWidth, style.pylonDepth, height)
+    .name = `${city}-guide-pylon`
+  slab(root, city === 'zhengzhou' ? shell : metal(style.edge), 0, 0, .11,
+    style.pylonWidth + .05, style.pylonDepth + (city === 'hangzhou' ? .04 : .05), .22)
+    .name = `${city}-guide-plinth`
+  if (city === 'tianjin') buildTianjinGuideCrown(root, ctx, shell)
   const updateLabels = (data: StationData) => { root.userData.guideLabels = labels(data, mod) }
   updateLabels(ctx.data)
   bindArtwork(root, updateLabels)
@@ -891,18 +846,13 @@ export function buildReferenceCityGuide(ctx: ModuleContext, mod: Guide, city: Re
     const ink = ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map }))
     bindArtworkTexture(root, map, paint)
     const name = `${city}-guide-live-face`
-    if (city === 'zhengzhou') {
-      threeFaces(root, 1, ink, faceTop - faceHeight, faceTop, name, zhengzhouPlan)
-    } else {
-      const style = styles[city]
-      const centre = faceTop - faceHeight / 2
-      for (const side of [-1, 1]) {
-        plate(root, ink, style.pylonWidth - guideFaceInset, faceHeight, 0, side * (style.pylonDepth / 2 + .002), centre,
-          side < 0 ? 0 : Math.PI).name = name
-        if (city !== 'hangzhou') {
-          plate(root, ink, style.pylonDepth - guideFaceInset, faceHeight, side * (style.pylonWidth / 2 + .002), 0,
-            centre, side * Math.PI / 2).name = name
-        }
+    const centre = faceTop - faceHeight / 2
+    for (const side of [-1, 1]) {
+      plate(root, ink, style.pylonWidth - guideFaceInset, faceHeight, 0, side * (style.pylonDepth / 2 + .002), centre,
+        side < 0 ? 0 : Math.PI).name = name
+      if (city !== 'hangzhou') {
+        plate(root, ink, style.pylonDepth - guideFaceInset, faceHeight, side * (style.pylonWidth / 2 + .002), 0,
+          centre, side * Math.PI / 2).name = name
       }
     }
   }

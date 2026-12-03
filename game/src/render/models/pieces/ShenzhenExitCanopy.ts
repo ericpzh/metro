@@ -40,6 +40,12 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
   const soffit = new THREE.Mesh(curvedPanel(centre,width-.12,y0+.06,y1-.06,null,-.025,32,.025),lining)
   soffit.name = 'shenzhen-canopy-soffit';house.add(soffit)
   setModelDetail(soffit,curvedPanel(centre,width-.12,y0+.06,y1-.06,null,-.025,4,.025))
+  for (let i = 1; i <= 16; i++) {
+    const y = THREE.MathUtils.lerp(y0, y1, i / 17)
+    const rib = slab(house, frame, centre, y, shenzhenRoofHeight(y) - .053, width - .16, .046, .045)
+    rib.name = 'shenzhen-soffit-rib'
+    omitModelDetail(rib)
+  }
   const frontY = 1.85, count = 4, span = (frontY-EXIT_BACK_Y)/count
   const baseStart=EXIT_BACK_Y+.05, baseEnd=frontY-.11
   for (const sign of [-1,1]) {

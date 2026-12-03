@@ -1,6 +1,7 @@
 // Strict <10% geometry targets, with explicit minimum-shape exceptions agreed
 // for small equipment. These limits never depend on the current Low count.
 const exceptions = new Map()
+const coveredExitIds = new Set(['exit-covered-1', 'exit', 'exit-covered-3'])
 const minimum = (ids, triangles, reason) => {
   for (const id of ids.split(' ')) exceptions.set(id, { triangles, reason })
 }
@@ -43,5 +44,9 @@ export function equipmentLowBudget(id, high) {
   const exception = exceptions.get(id)
   if (exception) return { limit: exception.triangles, reason: exception.reason }
   if (high <= 2) return { limit: 2, reason: 'A single printed quad is already the minimum usable rectangular surface.' }
-  return { limit: Math.ceil(high / 10) - 1, reason: null }
+  const relative = Math.ceil(high / 10) - 1
+  if (coveredExitIds.has(id) && relative < 80) {
+    return { limit: 80, reason: 'Covered head-house envelope, red portal frames and sills, three glazed sides, plinth and sign.' }
+  }
+  return { limit: relative, reason: null }
 }

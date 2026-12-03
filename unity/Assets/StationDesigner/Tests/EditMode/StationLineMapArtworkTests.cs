@@ -117,7 +117,7 @@ namespace Metro.EditModeTests {
             var guidePrefab = catalogue.Prefab(guideView.Key);
             Assert.IsNotNull(guidePrefab);
             var guideFaces = StationExitArtwork.Discover(guidePrefab, guide);
-            int expectedFaces = city == "zhengzhou" ? 3 : city == "xian" || city == "tianjin" ? 4 : 2;
+            int expectedFaces = city == "hangzhou" ? 2 : 4;
             Assert.AreEqual(expectedFaces, guideFaces.Count);
             Assert.AreEqual(expectedFaces, StationExitArtwork.Discover(guidePrefab, virtualExit).Count);
             Assert.IsTrue(guideFaces.All(face => face.Painter == ExitFacePainter.GuideCityFace && face.Pixels == 256 && face.PixelsHigh == 1500));

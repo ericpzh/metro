@@ -463,7 +463,6 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
 
   // The canopy profile, shared by the roof, the glazing and the sign: it rises
   // toward the street doorway (+y), so the sign side stands tallest.
-  const FLOOR_TOP = 0.3
   const ry0 = -REACH
   const ry1 = BACK
   const waveAmp = 0.16
@@ -501,76 +500,100 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     // stands tallest, and the side glass follows the wave with no gap.
     const frameX = side + 0.03 // posts just outside the glass
     const frameTop = H + 0.55 // top beam, just clear of the wave crest
+    const frameSection = .22
     const frameYs = [BACKY + 0.3, (BACKY + EXIT_GLASS_Y1) / 2, EXIT_GLASS_Y1 - 0.15]
     for (const fy of frameYs) {
       for (const sx of [-1, 1]) {
-        const upright = slab(house, mats.exitRed, xc + sx * frameX, fy, frameTop / 2, 0.16, 0.16, frameTop)
+        const upright = slab(house, mats.exitRed, xc + sx * frameX, fy, frameTop / 2, .16, frameSection, frameTop)
         if (fy === frameYs[1]) omitModelDetail(upright)
         else tubeModelDetail(upright)
       }
-      const beam = slab(house, mats.exitRed, xc, fy, frameTop - 0.08, frameX * 2 + 0.16, 0.16, 0.16)
+      const beam = slab(house, mats.exitRed, xc, fy, frameTop - frameSection / 2, frameX * 2 + .16, frameSection, frameSection)
       if (fy === frameYs[1]) omitModelDetail(beam)
       else tubeModelDetail(beam)
     }
-    // Base frame: side members along the run plus the far cross tie only — the
-    // street doorway stays clear, so no red beam runs across the entrance floor.
-    const baseY0 = frameYs[0]
-    const baseY1 = frameYs[frameYs.length - 1]
-    for (const sx of [-1, 1]) omitModelDetail(slab(house, mats.exitRed, xc + sx * frameX, (baseY0 + baseY1) / 2, 0.2, 0.14, baseY1 - baseY0 + 0.3, 0.2))
-    omitModelDetail(slab(house, mats.exitRed, xc, baseY0, 0.2, frameX * 2, 0.14, 0.2))
-
     // Blue waved canopy, rising toward the street doorway (+y). `heightAt` is
     // the profile the roof, the glazing and the sign share, so the glass meets
     // the roof edge with no gap and the sign hangs off the roof itself.
     // The canopy overhangs the frame, but never past the plan the exit claims
     // (a 单向 is only three blocks, so its roof is trimmed to the floor edge).
     const roofW = Math.min(frameX * 2 + 0.6, W)
-    buildWavyRoof(house, mats.blue, xc, ry0, ry1, roofW, 22, heightAt)
+    const roofSpans = 22
+    const lowRoofSpans = 2
+    buildWavyRoof(house, mats.blue, xc, ry0, ry1, roofW, roofSpans, heightAt)
 
-    // Glass sides, each panel tilted to follow the roof, top edge tucked into it.
-    const sideGlass = (x: number, start: number, end: number): void => {
+    const sillTop = .30
+    const sillDepth = .14
+    const sillInset = sillDepth / 2 - (frameX - side)
+    const roofY = (fraction: number): number => THREE.MathUtils.lerp(ry0, ry1, fraction)
+    const profiledHeight = (y: number, spans: number): number => {
+      const t = THREE.MathUtils.clamp((y - ry0) / (ry1 - ry0), 0, 1) * spans
+      const i = Math.min(spans - 1, Math.floor(t))
+      return THREE.MathUtils.lerp(heightAt(i / spans), heightAt((i + 1) / spans), t - i)
+    }
+    const sideGlass = (sign: number, start: number, end: number): void => {
       if (end <= start) return
-      const n = Math.max(1, Math.ceil(16 * (end - start) / (EXIT_GLASS_Y1 - EXIT_GLASS_Y0)))
-      const step = (end - start) / n
-      for (let i = 0; i < n; i++) {
-        const ya = start + i * step
-        const yb = ya + step
-        const za = topAt(ya)
-        const zb = topAt(yb)
-        const theta = Math.atan2(zb - za, step)
-        const zmid = (za + zb) / 2
-        const h = (zmid - FLOOR_TOP) / Math.cos(theta)
-        const panel = slab(house, mats.glass, x, (ya + yb) / 2, (zmid + FLOOR_TOP) / 2, 0.04, Math.hypot(step, zb - za), h)
-        panel.name = 'exit-side-glass'
-        panel.userData.coherentModelDetail = true
-        panel.rotation.x = theta
-        if (i === 0) {
-          const lowAt = (y: number) => {
-            const t = THREE.MathUtils.clamp((y - ry0) / (ry1 - ry0), 0, 1)
-            const start = t < .5 ? 0 : .5
-            return THREE.MathUtils.lerp(heightAt(start), heightAt(start + .5), (t - start) * 2)
+      const mid = (start + end) / 2
+      const sill = slab(house, mats.exitRed, xc + sign * frameX, mid, sillTop / 2, sillDepth, end - start, sillTop)
+      sill.name = 'exit-side-sill'
+      panelModelDetail(sill, 'x')
+
+      // Shared vertices at each roof knot leave the sheet vertical and the sill edge level.
+      const sheet = (spans: number): THREE.BufferGeometry => {
+        const knots = Array.from({ length: spans - 1 }, (_, i) => roofY((i + 1) / spans))
+        const cuts = [start, ...knots.filter(y => y > start && y < end), end]
+        const vertices: number[] = [], uv: number[] = [], indices: number[] = []
+        cuts.forEach((y, i) => {
+          vertices.push(0, y - mid, sillTop, 0, y - mid, profiledHeight(y, spans))
+          const u = (y - start) / (end - start)
+          uv.push(u, 0, u, 1)
+          if (i > 0) {
+            const a = 2 * i - 2
+            indices.push(a, a + 2, a + 3, a, a + 3, a + 1)
           }
-          const cuts = [start, (ry0 + ry1) / 2, end].filter((y, j) => j !== 1 || y > start && y < end)
-          const quads = cuts.slice(1).map((b, j) => {
-            const a = cuts[j]
-            return [new THREE.Vector3(x, a, FLOOR_TOP), new THREE.Vector3(x, b, FLOOR_TOP), new THREE.Vector3(x, b, lowAt(b)), new THREE.Vector3(x, a, lowAt(a))]
-          })
-          panelStripModelDetail(panel, quads)
-        } else omitModelDetail(panel)
+        })
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+        geometry.setIndex(indices)
+        geometry.computeVertexNormals()
+        return geometry
       }
+      const panel = new THREE.Mesh(sheet(roofSpans), mats.glass)
+      panel.position.set(xc + sign * side, mid, 0)
+      panel.name = 'exit-side-glass'
+      panel.userData.coherentModelDetail = true
+      house.add(panel)
+      setModelDetail(panel, sheet(lowRoofSpans))
     }
     for (const sx of [-1, 1]) {
-      const x = xc + sx * side
       if (bayHeight && bay?.side === sx) {
-        sideGlass(x, EXIT_GLASS_Y0, Math.min(EXIT_GLASS_Y1, bay.back))
-        sideGlass(x, Math.max(EXIT_GLASS_Y0, bay.front), EXIT_GLASS_Y1)
-      } else sideGlass(x, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
+        sideGlass(sx, EXIT_GLASS_Y0, Math.min(EXIT_GLASS_Y1, bay.back))
+        sideGlass(sx, Math.max(EXIT_GLASS_Y0, bay.front), EXIT_GLASS_Y1)
+      } else sideGlass(sx, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
     }
-    // Glass back wall (glazed like the sides); its head follows the roof there.
-    const zBack = topAt(BACKY)
+    // The rear wall shares the side glass corners. Its sill butts against the side sills.
     const backGlass = (lo: number, hi: number): void => {
       if (hi <= lo) return
-      panelModelDetail(slab(house, mats.glass, (lo + hi) / 2, BACKY, (zBack + FLOOR_TOP) / 2, hi - lo, 0.05, zBack - FLOOR_TOP))
+      const sillLo = lo === xc - side ? Math.min(hi, lo + sillInset) : lo
+      const sillHi = hi === xc + side ? Math.max(sillLo, hi - sillInset) : hi
+      if (sillHi > sillLo) {
+        const sill = slab(house, mats.exitRed, (sillLo + sillHi) / 2, BACKY, sillTop / 2, sillHi - sillLo, sillDepth, sillTop)
+        sill.name = 'exit-rear-sill'
+        panelModelDetail(sill)
+      }
+      const sheet = (spans: number): THREE.PlaneGeometry => {
+        const top = profiledHeight(BACKY, spans)
+        return new THREE.PlaneGeometry(hi - lo, top - sillTop)
+          .rotateX(Math.PI / 2)
+          .translate(0, 0, (top + sillTop) / 2)
+      }
+      const panel = new THREE.Mesh(sheet(roofSpans), mats.glass)
+      panel.position.set((lo + hi) / 2, BACKY, 0)
+      panel.name = 'exit-rear-glass'
+      panel.userData.coherentModelDetail = true
+      house.add(panel)
+      setModelDetail(panel, sheet(lowRoofSpans))
     }
     if (bayHeight && bay?.side === 0) {
       backGlass(xc - side, bay.x - bay.size / 2)

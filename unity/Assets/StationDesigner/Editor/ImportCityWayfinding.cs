@@ -27,6 +27,7 @@ namespace Metro.Editor {
             foreach (var asset in civic) Import(Path.Combine(directory, "civic"), asset);
             foreach (var asset in wayfinding.Where(asset => asset.kind == "guidepost"))
                 Import(Path.Combine(directory, "wayfinding"), asset);
+            RefreshPromotedGuideposts(Path.Combine(directory, "base-wayfinding"));
             RefreshPromotedExits(Path.Combine(directory, "base-civic"), true);
             RefreshPromotedExits(Path.Combine(directory, "exit"), false);
             AssetDatabase.SaveAssets();
@@ -34,6 +35,18 @@ namespace Metro.Editor {
 
         static Asset[] Read(string directory) =>
             JsonUtility.FromJson<Manifest>(File.ReadAllText(Path.Combine(directory, "manifest.json"))).assets;
+
+        static void RefreshPromotedGuideposts(string directory) {
+            if (!Directory.Exists(directory)) return;
+            foreach (var asset in Read(directory).Where(asset => asset.kind == "guidepost")) {
+                var city = asset.cityStyle;
+                if (!StationCityStyles.CityIds.Contains(city) || StationCityStyles.HasReferenceWayfinding(city) ||
+                    asset.file != $"city-guidepost-{city}.glb" ||
+                    asset.prefab != "CityGuidepost" + char.ToUpperInvariant(city[0]) + city.Substring(1))
+                    throw new InvalidDataException("Invalid promoted guidepost export name: " + asset.file);
+                RefreshPromotedModel(directory, asset);
+            }
+        }
 
         static void RefreshPromotedExits(string directory, bool cityCanopies) {
             if (!Directory.Exists(directory)) return;
@@ -53,17 +66,21 @@ namespace Metro.Editor {
                             (asset.file == $"exit-uncovered-{bays}.glb" && asset.prefab == $"ExitUncovered{bays}"));
                 }
                 if (!matches) throw new InvalidDataException("Invalid promoted exit export name: " + asset.file);
-                string modelPath = Generated + "/Models/" + asset.file;
-                string prefabPath = Generated + "/Prefabs/" + asset.prefab + ".prefab";
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-                if (!prefab || !File.Exists(modelPath))
-                    throw new InvalidDataException("No promoted exit to refresh: " + asset.file);
-                ImportModel(directory, asset.file, modelPath);
-                if (prefab.GetComponentsInChildren<MeshRenderer>(true).Length == 0)
-                    throw new InvalidDataException("No mesh renderers: " + prefabPath);
-                StationMeshLodImporter.BakeRigidPrefab(prefab);
-                Debug.Log("CITY_WAYFINDING_IMPORTED " + prefabPath);
+                RefreshPromotedModel(directory, asset);
             }
+        }
+
+        static void RefreshPromotedModel(string directory, Asset asset) {
+            string modelPath = Generated + "/Models/" + asset.file;
+            string prefabPath = Generated + "/Prefabs/" + asset.prefab + ".prefab";
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (!prefab || !File.Exists(modelPath))
+                throw new InvalidDataException("No promoted model to refresh: " + asset.file);
+            ImportModel(directory, asset.file, modelPath);
+            if (prefab.GetComponentsInChildren<MeshRenderer>(true).Length == 0)
+                throw new InvalidDataException("No mesh renderers: " + prefabPath);
+            StationMeshLodImporter.BakeRigidPrefab(prefab);
+            Debug.Log("CITY_WAYFINDING_IMPORTED " + prefabPath);
         }
 
         static GameObject ImportModel(string directory, string file, string modelPath) {

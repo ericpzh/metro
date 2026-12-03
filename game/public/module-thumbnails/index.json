@@ -276,17 +276,17 @@
     {
       "id": "exit",
       "file": "exit.png",
-      "bytes": 9301
+      "bytes": 8179
     },
     {
       "id": "exit-covered-1",
       "file": "exit-covered-1.png",
-      "bytes": 9178
+      "bytes": 7940
     },
     {
       "id": "exit-covered-3",
       "file": "exit-covered-3.png",
-      "bytes": 9693
+      "bytes": 8606
     },
     {
       "id": "exit-doorway-1",

@@ -235,25 +235,49 @@ for (const id of ['stair-straight', 'stair-leftForward', 'stair-left90', 'stair-
   assert.ok(source.max.distanceTo(reduced.max) < 1e-5)
 }))
 
-for (const rot of [0, 1, 2, 3]) test(`Low covered-exit glazing meets its folded canopy without gaps at rotation ${rot}`, () => fixture('exit', root => {
+for (const rot of [0, 1, 2, 3]) test(`Covered exit glazing seals to the roof and sill at both detail levels, rotation ${rot}`, () => fixture('exit', root => {
   root.updateMatrixWorld(true)
-  const knots = new Map(), glass = []
-  root.traverse(mesh => {
-    if (!mesh.isMesh || !['exit-canopy-segment', 'exit-side-glass'].includes(mesh.name)) return
-    const low = modelDetailGeometry(mesh), position = low.attributes.position
-    for (let i = 0; i < position.count; i++) {
-      const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrix)
-      if (mesh.name === 'exit-canopy-segment') knots.set(point.y.toFixed(5), [point.y, point.z])
-      else if (point.z > .31) glass.push(point)
-    }
-  })
+  const canopy = root.getObjectsByProperty('name', 'exit-canopy-segment')
+  const sides = root.getObjectsByProperty('name', 'exit-side-glass')
+  const rear = root.getObjectByName('exit-rear-glass')
+  assert.equal(sides.length, 2, 'one continuous pane per side')
+  assert.equal(root.getObjectByName('exit-rear-sill').position.y, rear.position.y)
+  const knots = new Map()
+  const lowRoof = modelDetailGeometry(canopy[0]).attributes.position
+  for (let i = 0; i < lowRoof.count; i++) {
+    const point = new THREE.Vector3().fromBufferAttribute(lowRoof, i).applyMatrix4(canopy[0].matrix)
+    knots.set(point.y.toFixed(5), [point.y, point.z])
+  }
   const roof = [...knots.values()].sort((a, b) => a[0] - b[0])
   assert.equal(roof.length, 3, 'the Low canopy has two coherent folded spans')
-  assert.ok(glass.length > 0)
-  for (const point of glass) {
-    const j = point.y <= roof[1][0] ? 0 : 1, [y0, z0] = roof[j], [y1, z1] = roof[j + 1]
-    const height = z0 + (z1 - z0) * (point.y - y0) / (y1 - y0)
-    assert.ok(Math.abs(point.z - height) < 1e-5, `${point.z} vs canopy ${height}`)
+  const lowHeight = y => {
+    const j = y <= roof[1][0] ? 0 : 1
+    const [y0, z0] = roof[j], [y1, z1] = roof[j + 1]
+    return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
+  }
+  const highHeight = y => {
+    const closest = canopy.reduce((a, b) => Math.abs(a.position.y - y) < Math.abs(b.position.y - y) ? a : b)
+    return closest.position.z + (y - closest.position.y) * Math.tan(closest.rotation.x)
+  }
+  for (const low of [false, true]) for (const mesh of [...sides, rear]) {
+    const glazing = low ? modelDetailGeometry(mesh) : mesh.geometry
+    const position = glazing.attributes.position
+    const height = low ? lowHeight : highHeight
+    const sill = mesh === rear
+      ? root.getObjectByName('exit-rear-sill')
+      : root.getObjectsByProperty('name', 'exit-side-sill').find(sill => Math.abs(sill.position.x - mesh.position.x) < .05)
+    const sillTop = sill.position.z + sill.geometry.parameters.depth / 2
+    for (let i = 0; i < position.count; i++) {
+      const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrix)
+      const expected = point.z < .31 ? sillTop : height(point.y)
+      assert.ok(Math.abs(point.z - expected) < 1e-5, `${mesh.name}, low=${low}: ${point.z} vs ${expected}`)
+    }
+    if (mesh !== rear) {
+      assert.equal(glazing.index.count, 3 * (position.count - 2), 'adjacent vertical spans share edges')
+      assert.ok(Math.abs(mesh.position.y + position.getY(0) - rear.position.y) < 1e-5, 'side meets the rear wall')
+      assert.ok(Math.abs(mesh.position.y + position.getY(0) - (sill.position.y - sill.geometry.parameters.height / 2)) < 1e-5)
+      assert.ok(Math.abs(mesh.position.y + position.getY(position.count - 1) - (sill.position.y + sill.geometry.parameters.height / 2)) < 1e-5)
+    }
   }
 }, mod => { mod.rot = rot }))
 

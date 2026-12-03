@@ -160,8 +160,8 @@ test('Tianjin’s side pictogram clears the portal column for every width and ro
 test('reference city entrance side profiles survive model construction', () => {
   for (const [cityStyle, profile] of [
     ['hangzhou', ['hangzhou-rising-stone-end', 'hangzhou-diagonal-glass-sill']],
-    ['xian', ['xian-blue-glass-band', 'xian-steel-end']],
-    ['zhengzhou', ['zhengzhou-steel-side-skirt']],
+    ['xian', ['xian-crimson-side-band', 'xian-steel-end']],
+    ['zhengzhou', ['zhengzhou-side-glass']],
   ]) {
     const mod = createModule('exit', 0, 0, 0, cityStyle)
     const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle, modules: [mod] } })
@@ -170,9 +170,11 @@ test('reference city entrance side profiles survive model construction', () => {
         assert.equal(root.getObjectsByProperty('name', name).length, 2)
       }
       if (cityStyle === 'zhengzhou') {
-        const steps = root.getObjectsByProperty('name', 'zhengzhou-roof-step')
-        assert.equal(new Set(steps.map(step => step.position.z)).size, 6)
-        assert.equal(root.getObjectByName('zhengzhou-steel-side-skirt').geometry.parameters.depth, .75)
+        const roof = root.getObjectByName('zhengzhou-canopy-roof')
+        const lining = root.getObjectByName('zhengzhou-champagne-soffit')
+        assert.equal(lining.rotation.x, roof.rotation.x, 'the warm soffit tracks the cantilever')
+        assert.ok(box(roof).max.y > box(root.getObjectByName('zhengzhou-portal-column')).max.y + .6)
+        assert.equal(lining.material.color.getHexString(), 'c9b48a')
       }
     } finally {
       disposeObject(root)
@@ -181,7 +183,7 @@ test('reference city entrance side profiles survive model construction', () => {
 })
 
 test('city guideposts and virtual exits mount live artwork on every specified face', () => {
-  for (const [cityStyle, count] of [['hangzhou', 2], ['tianjin', 4], ['xian', 4], ['zhengzhou', 3]]) {
+  for (const [cityStyle, count] of [['hangzhou', 2], ['tianjin', 4], ['xian', 4], ['zhengzhou', 4]]) {
     for (const kind of ['guidepost', 'exit-virtual']) {
       const mod = createModule(kind, 0, 0, 0, kind)
       const root = buildModule(mod, { ...ctx, data: { ...data, cityStyle, modules: [mod] } })
@@ -191,7 +193,7 @@ test('city guideposts and virtual exits mount live artwork on every specified fa
         assert.equal(faces.length, count)
         assert.equal(new Set(faces.map(face => face.rotation.z)).size, count)
         assert.equal(new Set(faces.map(face => face.material.map)).size, 1)
-        if (cityStyle === 'xian' || cityStyle === 'tianjin') {
+        if (cityStyle !== 'hangzhou') {
           const size = box(base).getSize(new THREE.Vector3())
           assert.equal(size.x, size.y)
         }
@@ -202,10 +204,6 @@ test('city guideposts and virtual exits mount live artwork on every specified fa
           assert.ok(crown.position.z > neck.position.z && neck.position.z > shaft.position.z)
           assert.ok(neck.geometry.parameters.width < shaft.geometry.parameters.width)
           assert.equal(root.getObjectsByProperty('name', 'tianjin-guide-crown-face').length, 4)
-        }
-        if (cityStyle === 'zhengzhou') {
-          const points = base.geometry.parameters.shapes.getPoints()
-          assert.equal(new Set(points.map(point => point.toArray().join(','))).size, 3)
         }
       } finally {
         disposeObject(root)
@@ -330,7 +328,8 @@ test('a Guangzhou exit replaces its shared glazing with a stone elevator bay', (
     let end = -Infinity
     model.traverse(mesh => {
       if (mesh.name === 'exit-side-glass' && Math.sign(mesh.position.x - 0.5) === side) {
-        end = Math.max(end, mesh.position.y + Math.cos(mesh.rotation.x) * mesh.geometry.parameters.height / 2)
+        mesh.geometry.computeBoundingBox()
+        end = Math.max(end, mesh.position.y + mesh.geometry.boundingBox.max.y)
       }
     })
     return round(end)
@@ -763,9 +762,9 @@ const PIECES = [
   ['站名 楷书 竖排', calligraphy('calligraphy-kai-v'), 1, '0.98×0×2.6'],
   ['线网图 墙面', palette('linemap-wall'), 3, '1.92×0.185×1.94'],
   ['线网图 立式', palette('linemap-stand'), 5, '1.86×0.62×2.28'],
-  ['出入口 有盖 单向', palette('exit-covered-1'), 76, '3.1×8.118×4'],
-  ['出入口 有盖 双向', palette('exit'), 76, '4.1×8.118×4'],
-  ['出入口 有盖 三向', palette('exit-covered-3'), 76, '5.1×8.118×4'],
+  ['出入口 有盖 单向', palette('exit-covered-1'), 46, '3.1×8.118×4'],
+  ['出入口 有盖 双向', palette('exit'), 46, '4.1×8.118×4'],
+  ['出入口 有盖 三向', palette('exit-covered-3'), 46, '5.1×8.118×4'],
   ['出入口 无盖 单向', palette('exit-uncovered-1'), 45, '3.04×8.08×1.25'],
   ['出入口 无盖 双向', palette('exit-uncovered-2'), 47, '4.04×8.08×1.25'],
   ['出入口 无盖 三向', palette('exit-uncovered-3'), 47, '5.04×8.08×1.25'],
@@ -2594,7 +2593,7 @@ for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Sh
   const root=buildModule(mod,local),names=[];root.traverse(o=>names.push(o.name))
   assert.equal(root.userData.guideCityStyle,'shenzhen')
   assert.equal(root.userData.guideLabels.exit,'C')
-  for(const [name,count] of [['shenzhen-guide-grey-column',1],['shenzhen-guide-green-ring',2],['shenzhen-guide-crown-emblem',2],['shenzhen-guide-vertical-metro',4],['shenzhen-guide-exit-station',4]])assert.equal(names.filter(n=>n===name).length,count,name)
+  for(const [name,count] of [['shenzhen-guide-grey-column',1],['shenzhen-guide-green-disc',1],['shenzhen-guide-crown-emblem',2],['shenzhen-guide-metro-panel',2],['shenzhen-guide-exit-station',4]])assert.equal(names.filter(n=>n===name).length,count,name)
   assert.ok(!names.includes('guide-yellow-logo-collar'))
   const bounds=box(root),size=bounds.getSize(new THREE.Vector3())
   assert.ok(size.x<=1&&size.y<=1&&size.z<=4.001,'both appearances fit the existing one-cell pylon footprint')
@@ -2767,10 +2766,10 @@ for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Be
   const local={...ctx,data:{...data,cityStyle:'beijing',nameEn:'BEITUCHENG Station',modules:[mod,exit]}}
   const root=buildModule(mod,local),names=[];root.traverse(o=>names.push(o.name))
   assert.equal(root.userData.guideCityStyle,'beijing');assert.equal(root.userData.guideLabels.exit,'C')
-  for(const [name,count] of [['beijing-guide-blue-column',1],['beijing-guide-drum',1],['beijing-guide-station-emblem',2],['beijing-guide-live-labels',4]])assert.equal(names.filter(n=>n===name).length,count,name)
+  for(const [name,count] of [['beijing-guide-blue-column',1],['beijing-guide-square-crown',1],['beijing-guide-station-emblem',4],['beijing-guide-live-labels',4]])assert.equal(names.filter(n=>n===name).length,count,name)
   const size=box(root).getSize(new THREE.Vector3());assert.ok(size.x<=1&&size.y<=1&&size.z<=4.001)
   await assertLowSolidSides(root.getObjectByName('beijing-guide-blue-column'))
-  await assertLowSolidSides(root.getObjectByName('beijing-guide-burgundy-base'))
+  await assertLowSolidSides(root.getObjectByName('beijing-guide-base'))
   artworkTest.prepareArtwork(root)
   assert.ok(artworkTest.repaintArtwork(root,{...local.data,name:'双井',modules:[{...mod,cfg:{...mod.cfg,name:'D口'}},{...exit,cfg:{...exit.cfg,name:'D口'}}]}))
   assert.equal(root.userData.guideLabels.station,'双井');assert.equal(root.userData.guideLabels.exit,'D')
@@ -2786,9 +2785,12 @@ for(const rot of [0,1,2,3])test(`Shanghai city models rotation ${rot}: covered s
       assert.equal(root.userData.guideCityStyle,'shanghai')
       assert.equal(names.filter(n=>n==='shanghai-guide-red-emblem').length,4)
       assert.ok(names.includes('shanghai-guide-mast'))
+      assert.ok(names.includes('shanghai-guide-tapered-collar'))
     }else{
       assert.equal(root.userData.exitCityStyle,'shanghai')
-      assert.ok(names.includes('shanghai-flat-canopy'))
+      const roof = root.getObjectByName('shanghai-vaulted-canopy')
+      assert.ok(roof.geometry.parameters.shapes.getPoints().length > 30)
+      assert.equal(names.filter(n=>n==='shanghai-red-v-strut').length,4)
       assert.equal(names.filter(n=>n==='shanghai-side-glass').length,8)
       assert.equal(names.filter(n=>n==='shanghai-downlight').length,6)
       const panes=[],piers=[];root.traverse(o=>{if(o.name==='shanghai-side-glass')panes.push(o);if(o.name==='shanghai-logo-pier')piers.push(o)})

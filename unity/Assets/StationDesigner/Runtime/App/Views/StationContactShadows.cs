@@ -126,7 +126,7 @@ namespace Metro.App.Views {
     public static class StationContactShadowRules {
         static readonly string[] GuidepostFootSubmeshNames = {
             "guide-triangular-base",
-            "beijing-guide-burgundy-base",
+            "beijing-guide-base",
             "shanghai-guide-mast",
             "shenzhen-guide-grey-column",
             "chengdu-guide-triangular-base",

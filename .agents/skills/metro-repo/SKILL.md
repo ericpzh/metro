@@ -166,6 +166,17 @@ the renderer skill and the [city styles reference](../metro-game/references/city
   Web `gates`, `validation`, and `model-detail` tests and Unity
   `StationRoutePlannerTests` and `StationEquipmentParityTests` for regression checks.
 
+### Per-City Ground Exits and Guideposts
+
+- Use the [city styles reference](../metro-game/references/city-styles.md#ground-exit-and-guidepost-photo-references)
+  for the selected canopy and guidepost for each of the 12 cities. Update the
+  Three.js builders first, then refresh the affected palette thumbnails and
+  promote the Unity GLBs and rigid LODs with the city wayfinding importer.
+- For Guangzhou glazing, keep each side span continuous between the sill and
+  the roof profile at both detail tiers. Keep the rear wall on its sill and
+  split the glazing and sill around attached lift bays. Verify with
+  `module-build`, `model-detail`, and `check:equipment-lod`.
+
 ### Per-City TVMs and Turnstiles
 
 - All 12 city styles (`CITY_STYLE_IDS`) customize TVMs (`tvm`) and classic/modern turnstiles
