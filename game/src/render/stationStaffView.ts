@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
 import { storeyBand } from '../sim/constants.ts'
+import { hashString } from '../sim/rng.ts'
 import { trainScaleForStorey } from '../sim/stock.ts'
-import type { StaffPoint, StaffPost, StaffRole } from '../sim/stationStaff.ts'
+import { MECHANIC_INSPECTION_SECONDS, OFFICE_SHIFT_SECONDS, type StaffPoint, type StaffPost, type StaffRole } from '../sim/stationStaff.ts'
 import { crowdVisible } from './levelSlicing.ts'
 import { PASSENGER_ACTIVITY_GARMENTS } from './passengerActivities.ts'
 import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT, passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
@@ -12,15 +13,18 @@ import type { SceneContext } from './scene/systems/SceneSystem.ts'
 
 type StaffMesh = THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
 interface PatrolLeg { from: StaffPoint; to: StaffPoint; starts: number; leaves: number; walks: number; ends: number; distance: number }
-interface Worker { post: StaffPost; legs: PatrolLeg[]; duration: number; action: number; phase: number }
+interface Worker { post: StaffPost; legs: PatrolLeg[]; duration: number; stagger: number; action: number; phase: number }
 interface StaffDraw { mesh: StaffMesh; slots: number }
+export interface StaffTarget { id: string; role: StaffRole; moving: boolean }
+export type VisitStaffTarget = (target: StaffTarget, x: number, y: number, z: number, height: number) => void
+type DrawnWorker = { target: StaffTarget; point: StaffPoint; height: number }
 
 const BIN_SERVICE_SECONDS = staffWorkDuration('bin')
 const BIN_ACTION = staffWorkAction('bin')
 const DOOR_ACTION = staffWorkAction('door')
 const DOOR_SECONDS = staffWorkDuration('door')
 const BIN_APPROACH_SECONDS = .85
-const CLEANER_SPEED = 1.05
+const STAFF_SPEED = 1.05
 const DEFAULT_CLIP: Record<StaffRole, StaffWorkClip> = {
   security: 'detector', ticketing: 'ticketBooth', driver: 'driver', store: 'checkout',
   office: 'office', mechanic: 'inspection', cleaner: 'bin',
@@ -29,23 +33,32 @@ const DEFAULT_CLIP: Record<StaffRole, StaffWorkClip> = {
 function makeWorker(post: StaffPost): Worker {
   let duration = 0, distance = 0
   const route = post.patrol ?? []
+  const dwell = post.role === 'office' ? OFFICE_SHIFT_SECONDS : post.role === 'mechanic' ? MECHANIC_INSPECTION_SECONDS : BIN_SERVICE_SECONDS
   const legs = route.map((from, i) => {
     const to = route[(i + 1) % route.length]
     const starts = duration
-    const leaves = starts + (Number.isFinite(from.yaw) ? BIN_SERVICE_SECONDS : 0)
+    const leaves = starts + (Number.isFinite(from.yaw) ? dwell : 0)
     const walks = leaves + (from.doorKey === undefined ? 0 : DOOR_SECONDS)
     const metres = Math.hypot(to.x - from.x, to.y - from.y)
-    duration = walks + metres / CLEANER_SPEED
+    duration = walks + metres / STAFF_SPEED
     const leg = { from, to, starts, leaves, walks, ends: duration, distance }
     distance += metres
     return leg
   })
   const clip = post.task ?? (post.role === 'security' && post.seated ? 'screeningDesk' : DEFAULT_CLIP[post.role])
-  return { post, legs, duration, action: staffWorkAction(clip), phase: staffWorkPhase(post.id, clip) }
+  const stagger = post.staggerPatrol ? hashString(`${post.id}:shift`) / 0x100000000 *
+    (post.role === 'office' ? 60 : dwell * .75) : 0
+  return { post, legs, duration, stagger, action: staffWorkAction(clip), phase: staffWorkPhase(post.id, clip) }
 }
 
-function patrolLegAt(legs: PatrolLeg[], phase: number): PatrolLeg {
-  return legs.find(leg => phase < leg.ends) ?? legs[0]
+function patrolLegAt(legs: PatrolLeg[], phase: number): number {
+  let low = 0, high = legs.length - 1
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (phase < legs[mid].ends) high = mid
+    else low = mid + 1
+  }
+  return low
 }
 
 function uniformedStaffMesh(capacity: number, detail: PassengerDetail, role: StaffRole): StaffMesh {
@@ -111,6 +124,8 @@ export class StationStaffView {
   private lastView = ''
   private city?: CityStyle
   private point: StaffPoint = { x: 0, y: 0, z: 0, yaw: 0 }
+  private drawn = new Map<string, DrawnWorker>()
+  private workersById = new Map<string, Worker>()
 
   constructor(ctx: SceneContext) { this.ctx = ctx }
 
@@ -120,6 +135,8 @@ export class StationStaffView {
     this.lastView = ''
     this.doorPatrols = []
     this.openDoors.clear()
+    this.drawn.clear()
+    this.workersById.clear()
     if (!roster.length) this.lastTime = 0
     for (const value of this.roles.values()) value.workers.length = 0
     for (const post of roster) {
@@ -130,6 +147,7 @@ export class StationStaffView {
       }
       const worker = makeWorker(post)
       role.workers.push(worker)
+      this.workersById.set(post.id, worker)
       if (worker.legs.some(leg => leg.from.doorKey !== undefined)) this.doorPatrols.push(worker)
     }
     for (const [id, role] of this.roles) if (!role.workers.length) {
@@ -149,14 +167,43 @@ export class StationStaffView {
     return [...this.roles.values()].flatMap(role => Object.values(role.draws).map(draw => draw.mesh.material))
   }
 
+  visitTargets(visit: VisitStaffTarget): void {
+    if (!this.shown) return
+    for (const { target, point, height } of this.drawn.values()) visit(target, point.x, point.y, point.z, height)
+  }
+
+  /** Current footprint and the planned walk to the next work stop, including any staff doors. */
+  inspect(id: string, route: Float32Array): { point: StaffPoint; count: number } | undefined {
+    const drawn = this.shown ? this.drawn.get(id) : undefined
+    const worker = this.workersById.get(id)
+    if (!drawn || !worker) return
+    const { point } = drawn
+    const { legs, duration, stagger } = worker
+    let count = 0
+    const append = ({ x, y, z }: StaffPoint) => { route[count++] = x; route[count++] = y; route[count++] = z }
+    if (legs.length > 1 && route.length >= 6) {
+      append(point)
+      const index = patrolLegAt(legs, (this.lastTime + stagger) % duration)
+      const leg = legs[index]
+      if (worker.post.role === 'cleaner' && Number.isFinite(leg.from.yaw) &&
+          (this.lastTime + stagger) % duration < leg.leaves) append(leg.from)
+      for (let i = 0; i < legs.length && count + 3 <= route.length; i++) {
+        const next = legs[(index + i) % legs.length].to
+        append(next)
+        if (Number.isFinite(next.yaw)) break
+      }
+    }
+    return { point, count }
+  }
+
   render(seconds: number, playing: boolean, plane: THREE.Plane | null): void {
     const timeChanged = playing && this.lastTime !== seconds
     if (timeChanged) this.lastTime = seconds
     if (timeChanged || !this.lastView) {
       this.openDoors.clear()
-      for (const { legs, duration } of this.doorPatrols) {
-        const phase = this.lastTime % duration
-        const leg = patrolLegAt(legs, phase)
+      for (const { legs, duration, stagger } of this.doorPatrols) {
+        const phase = (this.lastTime + stagger) % duration
+        const leg = legs[patrolLegAt(legs, phase)]
         if (phase >= leg.leaves && leg.from.doorKey !== undefined) this.openDoors.add(leg.from.doorKey)
       }
     }
@@ -175,10 +222,13 @@ export class StationStaffView {
     const scale = trainScaleForStorey(storeyHeight)
     for (const [id, { workers, draws }] of this.roles) {
       if (timeChanged || changed) for (const draw of Object.values(draws)) setStaffWorkTime(draw.mesh.material, this.lastTime)
-      if (!changed && !(id === 'cleaner' && timeChanged)) continue
+      if (!changed && !(timeChanged && workers.some(worker => worker.duration > 0))) continue
       for (const draw of Object.values(draws)) draw.slots = 0
-      for (const { post, legs, duration, action, phase: offset } of workers) {
-        if (!crowdVisible(post.z - 1, activeZ, ghost, hideUI || cutaway, levelBase, storeyHeight)) continue
+      for (const { post, legs, duration, stagger, action, phase: offset } of workers) {
+        if (!crowdVisible(post.z - 1, activeZ, ghost, hideUI || cutaway, levelBase, storeyHeight)) {
+          this.drawn.delete(post.id)
+          continue
+        }
         const detail = detailEnabled && (graphicsQuality === 'low' || (!hideUI &&
           storeyBand(post.z - 1, levelBase, storeyHeight) !== activeZ)) ? 'low' : 'full'
         let draw = draws[detail]
@@ -194,24 +244,32 @@ export class StationStaffView {
         }
         let activity = action, time = offset, distance = 0, gait = 0, localTime = false
         let point: StaffPoint = post
+        let seated = post.seated
         if (duration > 0) {
-          const phase = this.lastTime % duration
-          const leg = patrolLegAt(legs, phase)
+          const phase = (this.lastTime + stagger) % duration
+          const leg = legs[patrolLegAt(legs, phase)]
           const { from, to, starts, leaves, walks, ends } = leg
+          seated = post.role === 'office' && phase < leaves
           if (phase < leaves) {
-            const service = phase - starts
-            const walk = from.serviceWalk ?? .48
-            const reach = walk * Math.min(1, service / BIN_APPROACH_SECONDS, (BIN_SERVICE_SECONDS - service) / BIN_APPROACH_SECONDS)
-            point = this.point
-            point.x = from.x + Math.cos(from.yaw) * reach
-            point.y = from.y + Math.sin(from.yaw) * reach
-            point.z = from.z
-            point.yaw = from.yaw
-            gait = THREE.MathUtils.smoothstep(reach, 0, .1) * THREE.MathUtils.smoothstep(walk - reach, 0, .1)
-            distance = reach
-            activity = reach < walk ? 0 : BIN_ACTION
-            time = service
-            localTime = true
+            point = from
+            if (post.role === 'cleaner') {
+              const service = phase - starts
+              const walk = from.serviceWalk ?? .48
+              const reach = walk * Math.min(1, service / BIN_APPROACH_SECONDS, (BIN_SERVICE_SECONDS - service) / BIN_APPROACH_SECONDS)
+              point = this.point
+              point.x = from.x + Math.cos(from.yaw) * reach
+              point.y = from.y + Math.sin(from.yaw) * reach
+              point.z = from.z
+              point.yaw = from.yaw
+              gait = THREE.MathUtils.smoothstep(reach, 0, .1) * THREE.MathUtils.smoothstep(walk - reach, 0, .1)
+              distance = reach
+              activity = reach < walk ? 0 : BIN_ACTION
+              time = service
+              localTime = true
+            } else if (from.task) {
+              activity = staffWorkAction(from.task)
+              time = staffWorkPhase(post.id, from.task)
+            }
           } else if (phase < walks) {
             point = this.point
             point.x = from.x
@@ -228,13 +286,19 @@ export class StationStaffView {
             point.y = THREE.MathUtils.lerp(from.y, to.y, t)
             point.z = from.z
             point.yaw = Math.atan2(to.y - from.y, to.x - from.x)
-            distance = leg.distance + (phase - walks) * CLEANER_SPEED
+            distance = leg.distance + (phase - walks) * STAFF_SPEED + stagger
             const depart = walks > starts ? THREE.MathUtils.smoothstep(phase - walks, 0, .16) : 1
             const arrive = Number.isFinite(to.yaw) ? THREE.MathUtils.smoothstep(ends - phase, 0, .16) : 1
             gait = depart * arrive
             activity = 0
           }
         }
+        const height = (seated ? 1.38 : 1.72) * scale
+        const drawn = this.drawn.get(post.id)
+        if (drawn) {
+          Object.assign(drawn.point, point)
+          drawn.height = height
+        } else this.drawn.set(post.id, { target: { id: post.id, role: id, moving: legs.length > 1 }, point: { ...point }, height })
         writeStaff(draw.mesh, draw.slots++, point, scale, activity, time, distance, gait, localTime)
       }
       for (const draw of Object.values(draws)) upload(draw)

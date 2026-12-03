@@ -56,6 +56,25 @@ function trainSystem(mats, stock, cars, doorSides = 3, power = 'third-rail') {
   return { ctx, trains, group, details: trains.details.get(group) }
 }
 
+test('a live driver exposes the interpolated cab and the train’s rail route', () => withDocument(mats => {
+  const { trains, group } = trainSystem(mats, 'B', 2)
+  try {
+    const poses = new Float32Array([0, 0, 0, 2, STOCK_CLASSES.indexOf('B'), 1, 0x336699, 1, 0, 3])
+    trains.setTrains(poses, [{ id: 21, berth: [10, 0], end: [40, 0], z: .8 }])
+    group.position.x = 3
+    const picked = []
+    trains.visitDrivers((person, x, y, z) => picked.push({ person, x, y, z }))
+    assert.deepEqual(picked.map(({ person }) => person), [{ id: 'driver:21', role: 'driver', moving: true }])
+    const route = new Float32Array(9)
+    const inspected = trains.inspectDriver('driver:21', route)
+    assert.equal(inspected.count, 9)
+    assert.deepEqual(inspected.point.toArray(), [picked[0].x, picked[0].y, picked[0].z])
+    assert.deepEqual([route[0], route[3], route[6]], [3, 10, 40])
+    trains.setTrains(new Float32Array(), [])
+    assert.equal(trains.inspectDriver('driver:21', route), undefined, 'a parked train has no selectable driver')
+  } finally { trains.dispose() }
+}))
+
 test('a live line recolour retains consist geometry, door banks, poses and detail allocations', () => withDocument(mats=>{
   const {trains,group,details}=trainSystem(mats,'B',2)
   try {

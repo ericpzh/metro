@@ -47,6 +47,9 @@ function getHostCarriedSnapshot(): HostCarriedMove | null {
 export function InfoCard(): React.ReactElement {
   useLanguage()
   const selected = useStore((s) => s.selected)
+  const staffRoute = selected?.kind === 'staff' && selected.moving &&
+    (selected.role === 'office' || selected.role === 'mechanic' || selected.role === 'cleaner' || selected.role === 'driver')
+    ? `staff_route_${selected.role}` as const : 'staff_route_fixed'
   const followAgentId = useStore((s) => s.followAgentId)
   const moveDraft = useStore((s) => s.moveDraft)
   const hostCarried = useSyncExternalStore(subscribeHostCarried, getHostCarriedSnapshot, () => null)
@@ -135,8 +138,13 @@ export function InfoCard(): React.ReactElement {
               </div>
               <div className="kv">
                 <span>{t('type')}</span>
-                <b>{translate(selected.kind === 'module' ? msg('equipment') : selected.kind === 'agent' ? msg('passenger') : msg('block'))}</b>
+                <b>{t(selected.kind === 'staff' ? 'station_staff' : selected.kind === 'module' ? 'equipment' :
+                  selected.kind === 'agent' ? 'passenger' : 'block')}</b>
               </div>
+              {selected.kind === 'staff' && <div className="kv">
+                <span>{t('staff_route')}</span>
+                <b>{t(staffRoute)}</b>
+              </div>}
               </div>
               <div className="infoCardActions">
                 {selected.kind === 'agent' && (

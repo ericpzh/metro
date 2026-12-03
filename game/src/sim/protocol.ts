@@ -4,7 +4,7 @@
 
 import type { Metrics } from './world.ts'
 import type { StationData } from './types.ts'
-import type { TrainService } from './trainSchedule.ts'
+import type { TrainDriverRun, TrainService } from './trainSchedule.ts'
 import type { PopulationEdit } from './populationEdit.ts'
 import type { StationEdit } from './stationEdit.ts'
 import type { StaffPost } from './stationStaff.ts'
@@ -82,6 +82,7 @@ export type FromWorker =
       density: Float32Array
       /** One rolling-stock pose per live train; see `World.trainRenderState`. */
       trains: Float32Array
+      driverRuns?: TrainDriverRun[]
       trainServices: TrainService[]
       /** One pose per elevator car; see `World.liftRenderState`. */
       lifts: Float32Array

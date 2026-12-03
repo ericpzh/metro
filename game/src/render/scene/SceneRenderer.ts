@@ -23,7 +23,8 @@ import { isDenseStation } from '../detailPolicy.ts'
 import type { GraphicsQuality } from '../detailPolicy.ts'
 import type { UpscalingMode } from '../upscaling.ts'
 import { FsrUpscaler } from './FsrUpscaler.ts'
-import type { TrainService } from '../../sim/trainSchedule.ts'
+import type { TrainDriverRun, TrainService } from '../../sim/trainSchedule.ts'
+import type { StaffTarget, VisitStaffTarget } from '../stationStaffView.ts'
 import { cellHasCustomFinish, createMaterials, finishesInUse, moduleHasCustomFinish } from '../materials.ts'
 import type { MaterialSet } from '../materials.ts'
 import { localCellEdit } from '../localCellEdit.ts'
@@ -205,7 +206,7 @@ export class SceneRenderer {
   private sky: SkySystem
   private standalonePresentation = false
   private suspended = false
-  private deferredTrains: Float32Array | null = null
+  private deferredTrains: { buffer: Float32Array; driverRuns?: readonly TrainDriverRun[] } | null = null
 
   captureEditorView(): ReturnType<CameraSystem['captureView']> { return this.cameraSys.captureView() }
   restoreEditorView(view: ReturnType<CameraSystem['captureView']>): void {
@@ -222,7 +223,7 @@ export class SceneRenderer {
     if (!on && this.deferredTrains) {
       const latest = this.deferredTrains
       this.deferredTrains = null
-      this.setTrains(latest)
+      this.setTrains(latest.buffer, latest.driverRuns)
     }
   }
   private lastFrame = 0
@@ -771,13 +772,13 @@ export class SceneRenderer {
     this.roads.setSimTime(simTime)
   }
 
-  setTrains(buffer: Float32Array): void {
+  setTrains(buffer: Float32Array, driverRuns?: readonly TrainDriverRun[]): void {
     this.requestRender()
     // The exploded viewer receives this same worker frame. Keep the editor's
     // latest poses, but do not build a second invisible consist during playback.
-    if (this.suspended) { this.deferredTrains = buffer; return }
+    if (this.suspended) { this.deferredTrains = { buffer, driverRuns }; return }
     if(this.explodedLayout)this.layoutTrains=buffer
-    this.trains.setTrains(this.explodedLayout?.offsetPoses(buffer,10,trainOriginForScale(trainScaleForStorey()))??buffer)
+    this.trains.setTrains(this.explodedLayout?.offsetPoses(buffer,10,trainOriginForScale(trainScaleForStorey()))??buffer, driverRuns)
   }
 
   setLifts(buffer: Float32Array): void {
@@ -1036,19 +1037,25 @@ export class SceneRenderer {
     this.crowd.setRoute(points, agentId)
   }
 
-  /**
-   * The passenger under the pointer, or null. The solid face the same ray finds is
-   * what the pick has to see past — a person behind a wall is not on screen — so
-   * the blocker's distance is measured here, where the camera is.
-   */
-  pickAgent(clientX: number, clientY: number): number | null {
-    const hit = this.pick(clientX, clientY, this.ctx.activeZ)
+  setStaffSelection(id: string | null): void {
+    this.requestRender()
+    this.crowd.setStaffSelection(id)
+  }
+
+  /** Reuse the pointer event's geometry intersections for person occlusion. */
+  pickPerson(clientX: number, clientY: number): number | StaffTarget | null {
+    const hit = this.cameraSys.pick(clientX, clientY, this.ctx.activeZ, true)
     const cam = this.cameraSys.activeCamera()
     const blocker = hit && hit.solid
-      ? Math.hypot(hit.point[0] - cam.position.x, hit.point[1] - cam.position.y, hit.point[2] - cam.position.z)
+      ? -new THREE.Vector3(...hit.point).applyMatrix4(cam.matrixWorldInverse).z
       : Infinity
-    const id = this.crowd.pickAgent(clientX, clientY, cam, this.renderer.domElement.getBoundingClientRect(), blocker)
-    return id >= 0 ? id : null
+    const visitPeople = (visit: VisitStaffTarget) => {
+      this.crowd.staff.visitTargets(visit)
+      this.trains.visitDrivers(visit)
+    }
+    const person = this.crowd.pickPerson(clientX, clientY, cam, this.renderer.domElement.getBoundingClientRect(), blocker,
+      visitPeople, this.sectionSys.on ? this.sectionSys.plane : undefined)
+    return person === -1 ? null : person
   }
 
   /* ------------------------------------------------------------- camera */
@@ -1298,6 +1305,7 @@ export class SceneRenderer {
         this.sectionSys.on ? this.sectionSys.plane : null)
       if (this.playing) this.trains.setDriverWorkTime(staffSeconds)
       this.trains.updateTrains(now, dt)
+      this.crowd.renderStaffSelection((id, route) => this.trains.inspectDriver(id, route))
       this.trains.updateGeometryDetail()
       this.lifts.updateLifts(now)
       this.crowd.updateGates(dt * (1000 / this.ctx.stateIntervalMs))

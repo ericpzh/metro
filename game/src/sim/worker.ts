@@ -13,6 +13,7 @@ import { applyStationEdit } from './stationEdit.ts'
 import type { WasmRouting } from './wasmRouting.ts'
 import type { PathFinder } from './station.ts'
 import { stationStaff, staffChangedOnCosmeticEdit, type StaffPost } from './stationStaff.ts'
+import type { TrainDriverRun } from './trainSchedule.ts'
 
 const ctx = self as unknown as {
   postMessage(message: unknown, transfer?: Transferable[]): void
@@ -227,7 +228,8 @@ function run(advance = true): void {
   const agentsOut = count * 6 === agents.length ? agents : agents.subarray(0, count * 6)
   // Density for the LOS overlay: only allocated and transferred when demanded.
   const densityOut: Float32Array = densityDemanded ? buildDensity(w) : NO_DENSITY
-  const trains = w.trainRenderState()
+  const driverRuns: TrainDriverRun[] = []
+  const trains = w.trainRenderState(driverRuns)
   const lifts = w.liftRenderState()
   // The 选择 tool's route preview, rebuilt for the one passenger it belongs to and
   // null when that passenger is no longer in the world. Its buffer is transferred
@@ -263,6 +265,7 @@ function run(advance = true): void {
     metrics: metricsOf(w),
     density: densityOut,
     trains,
+    driverRuns,
     trainServices: w.trainServices(),
     lifts,
     // The renderer interpolates between snapshots over exactly this window, so

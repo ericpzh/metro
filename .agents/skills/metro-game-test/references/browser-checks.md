@@ -18,7 +18,7 @@ Verified against root `package.json` (each builds its required bundle unless not
 | `npm run check:demos` | Builds `web/` + `game/`, runs `tools/check-demos.mjs` | Unified preview server (`tools/preview.mjs`): demo picker triggers, deep links (`/game/{zoo,tanwei,tianhe}`, `/game/en/…`), redirects, 390 px nav |
 | `npm run check:equipment-lod` | `tools/check-equipment-lod.mjs` (embedded Vite dev server) | Full palette High/Low GPU renders, submissions, blank-pixel checks, contact sheets |
 | `npm run check:geometry-detail` | Builds `game/`, runs `tools/check-geometry-detail.mjs` | Wheel zoom detail swaps, batch identity, settings quality controls, Hide UI (`--no-multi-draw` supported) |
-| `npm run check:info-panel` | Builds `game/`, runs `tools/check-info-panel.mjs` | Selected-module info panel layout, actions drawer, lift door dialog & undo |
+| `npm run check:info-panel` | Builds `game/`, runs `tools/check-info-panel.mjs` | Selected-module & live station-staff info panel layout, work-route overlay, actions drawer, lift door dialog & undo |
 | `npm run check:passenger-lod` | Builds `game/`, runs `tools/check-passenger-lod.mjs` | High vs Low passenger GPU silhouette comparison across appearances, ages, gaits |
 | `npm run check:perf-tools` | `tools/check-perf-tools.mjs` (`data:` page smoke check) | Chrome CDP V8 `Profiler` CPU profile export and `Tracing` stream capture |
 | `npm run check:render-batching` | Builds `game/`, runs `tools/check-render-batching.mjs` | Production GLSL/WebGL compilation, draw reduction, open/closed train triangles (`--no-multi-draw`, `--software-gpu`) |
@@ -80,7 +80,7 @@ Scripts serving `game/dist` require `npm --prefix game run build` first unless r
 | `check-demos.mjs` | `web/dist` + `game/dist` | Site demo picker, deep links, trailing-slash redirects, mobile nav |
 | `check-game-tutorial.mjs` | `game/dist` | Bilingual tutorial, spotlights, music control, live tools, reload/opt-out |
 | `check-game-themes.mjs` | `game/dist` | Early loading shell (blocked bundle), theme switching, scene void, reload |
-| `check-info-panel.mjs` | `game/dist` | Inspector details/actions layout, 32 px controls, lift doors & undo |
+| `check-info-panel.mjs` | `game/dist` | Inspector details/actions layout, 32 px controls, lift doors, undo & live station-staff inspection |
 | `check-game-audio.mjs` | `game/dist` | Pointer cue routing, 1 pick/action, bilingual sliders, mute, ambient sources |
 | `check-game-music.mjs` | Vite dev (`game/`) | Isolated React `MusicSetting.tsx` + `gameMusic` audit without station GPU |
 | `check-sign-preview.mjs` | `game/dist` | Sign editor drag-to-trash, hit targets, plate parity, narrow-width scaling |

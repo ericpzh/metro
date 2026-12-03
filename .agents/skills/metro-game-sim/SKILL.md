@@ -112,10 +112,18 @@ mixed-interval lifts (`sim/lifts.ts`), gate policies and forecasts (`sim/gates.t
 cuts (`sim/openings.ts`, `sim/rampSurface.ts`), and single-verdict placement rules
 (`sim/placement.ts`). See [rails-and-vertical.md](references/rails-and-vertical.md).
 
-### 4. Passenger Activities, Demand, Clock, and Metrics
+### 4. Passenger Activities, Station Staff, Demand, Clock, and Metrics
 - **Activity stream** — Six-float agent buffer (`[x, y, z, renderState, packedActivity, id]`)
   packs 4-bit kind, 8-bit heading, and 12-bit timeline (`sim/activities.ts`,
   `sim/activityStops.ts`).
+- **Automatic station staff** — `sim/stationStaff.ts` derives deterministic staff posts and
+  walk loops across all 7 roles (`security`, `ticketing`, `driver`, `store`, `office`,
+  `mechanic`, `cleaner`) independently of passenger `Rng`, enforcing floor support and
+  swept body clearance (`equipmentIntersectsStaff` in `sim/placement.ts`), desk rotation
+  every `OFFICE_SHIFT_SECONDS` (`1800 s`), restricted-zone cabinet/inspection patrols
+  (`MECHANIC_INSPECTION_SECONDS = 12 s`), cleaner bin loops, staggered patrols, and
+  staff-only door crossings (`sim/staffDoorways.ts`, `graph.staffDoorLinks`). Cosmetic
+  module edits refresh staff when `staffChangedOnCosmeticEdit` detects module changes.
 - **Clock and demand** — `sim/demand.ts` uses separate `workday` and `offday` curves scaled by
   `PERIOD_FACTOR`, driven by `sim/clock.ts` (`periodOf` checks shut hours first; offdays never
   enter `peak`).
@@ -135,7 +143,9 @@ and sweep-block pedestrian moves (`roadMoveClear`) on their floor only.
   `sim/stationEdit.ts`), `population` (`sim/populationEdit.ts`), `control`, `restart`, `seek`,
   `selectAgent`, `densityDemand`, and `enableWasm`.
 - Message-owned typed arrays (`agents`, `trains`, `lifts`, `history`, `route`, and demanded
-  `density`) transfer zero-copy. `init` and topology rebuilds publish fresh `ready` graph
+  `density`) transfer zero-copy; `state` frames also carry live `driverRuns`
+  (`TrainDriverRun[]` in `sim/trainSchedule.ts`) and updated `staff` rosters when changed.
+  `init` and topology rebuilds publish fresh `ready` graph
   coordinates carrying monotonic `stationGen` and `graphRev` before their first density sample;
   `densityDemand` returns a `density`-only message while paused and attaches density to the next
   scheduled `state` frame during playback. `state` messages carry worker-source

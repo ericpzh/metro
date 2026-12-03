@@ -1,20 +1,24 @@
 import { counterVariant } from './counters.ts'
-import { edgeDecorCurtainOffset } from './placement.ts'
+import { floorSpeed } from './finishes.ts'
+import { virtualSolidAt } from './ground.ts'
+import { edgeDecorCurtainOffset, equipmentIntersectsStaff, type ModuleBox } from './placement.ts'
 import { EDGE_KIND, cellKey, type StationGraph } from './station.ts'
 import { rotateLocal } from './track.ts'
-import type { Module, StationData } from './types.ts'
+import { shapeOf, shapeRectangles, type Module, type StationData } from './types.ts'
 import { ZONE_INDEX } from './zones.ts'
 
 export type StaffRole = 'security' | 'ticketing' | 'driver' | 'store' | 'office' | 'mechanic' | 'cleaner'
 export type StaffTask = 'screeningDesk' | 'scanner' | 'detector' | 'ticketBooth' | 'helpDesk' |
   'checkout' | 'counter' | 'office' | 'cabinet' | 'inspection'
-export interface StaffPoint { x: number; y: number; z: number; yaw: number; serviceWalk?: number; doorKey?: string }
+export const OFFICE_SHIFT_SECONDS = 30 * 60
+export const MECHANIC_INSPECTION_SECONDS = 12
+export interface StaffPoint { x: number; y: number; z: number; yaw: number; serviceWalk?: number; doorKey?: string; task?: StaffTask }
 export interface StaffPost extends StaffPoint {
   id: string
   role: StaffRole
-  task?: StaffTask
   seated?: boolean
   patrol?: StaffPoint[]
+  staggerPatrol?: boolean
 }
 
 const DESKS_PER_EMPLOYEE = 4
@@ -38,15 +42,37 @@ function byLocation(a: Module, b: Module): number {
   return a.z - b.z || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : Number(a.id !== b.id))
 }
 
-/** Bins and office desks can change while the passenger walk graph stays valid. */
+/** Cosmetic equipment can still occupy a work post or aisle. */
 export function staffChangedOnCosmeticEdit(before: StationData, after: StationData): boolean {
-  const equipment = (data: StationData) => data.modules.filter(m => m.type === 'bin' || m.type === 'desk')
-  return JSON.stringify(equipment(before)) !== JSON.stringify(equipment(after))
+  return JSON.stringify(before.modules) !== JSON.stringify(after.modules)
 }
 
 /** Build fixed jobs from committed equipment. Passenger trips and RNG are independent. */
 export function stationStaff(data: StationData, graph: StationGraph): StaffPost[] {
   const posts: StaffPost[] = []
+  const cells = new Map(data.cells.map(cell => [cellKey(cell.x, cell.y, cell.z), cell]))
+  const hasClearance = (point: StaffPoint, own?: string, seated = false, end = point): boolean => {
+    const radius = .21, height = seated ? 1.38 : 1.75
+    const box: ModuleBox = { x0: Math.min(point.x, end.x) - radius, x1: Math.max(point.x, end.x) + radius,
+      y0: Math.min(point.y, end.y) - radius, y1: Math.max(point.y, end.y) + radius,
+      z0: point.z + .04, z1: point.z + height }
+    for (let y = Math.floor(box.y0); y < box.y1; y++) for (let x = Math.floor(box.x0); x < box.x1; x++) {
+      for (let z = Math.floor(box.z0); z < box.z1; z++) {
+        const cell = cells.get(cellKey(x, y, z))
+        if (cell?.fill === 'solid') {
+          const shape = shapeOf(cell)
+          if (!shape || shape.kind === 'triangle' || shapeRectangles(shape).some(part =>
+            x + part.x0 < box.x1 && x + part.x1 > box.x0 && y + part.y0 < box.y1 && y + part.y1 > box.y0)) return false
+        } else if (!cell && z === 0 && virtualSolidAt(data.cells, data.modules, x, y, z)) return false
+      }
+    }
+    return !equipmentIntersectsStaff(data.modules, box, own)
+  }
+  const standsOnFloor = (point: StaffPoint): boolean => {
+    const floor = cells.get(pointKey(point))
+    return floor ? floor.fill === 'solid' && floorSpeed(floor) > 0 :
+      virtualSolidAt(data.cells, data.modules, Math.floor(point.x), Math.floor(point.y), point.z - 1)
+  }
   const modules = data.modules.filter(m => m.type === 'desk' || m.type === 'booth' || m.type === 'checkout' ||
     m.type === 'bin' || m.type === 'xray-scanner' || m.type === 'metal-detector' || m.type === 'electrical-cabinet')
     .sort(byLocation)
@@ -76,13 +102,14 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
   const occupied = new Set<string>()
   const bins: Extract<Module, { type: 'bin' }>[] = []
   const cabinets = new Map<number, StaffPost>()
-  const add = (m: Module, role: StaffRole, task: StaffTask, point: StaffPoint, seated = false): void => {
+  const add = (m: Module, role: StaffRole, task: StaffTask, point: StaffPoint, seated = false): StaffPost | undefined => {
+    if (!standsOnFloor(point) || !hasClearance(point, m.id, seated)) return
     posts.push({ id: m.id, role, task, ...point, seated })
+    return posts.at(-1)
   }
   for (const m of modules) {
     if (m.type === 'desk' && m.cfg.variant === 'screening') {
-      add(m, 'security', 'screeningDesk', localPoint(m, 1.34, -.267, Math.PI / 2), true)
-      screening.push({ base: m })
+      if (add(m, 'security', 'screeningDesk', localPoint(m, 1.34, -.267, Math.PI / 2), true)) screening.push({ base: m })
     } else if (m.type === 'desk') {
       occupied.add(cellKey(m.x, m.y, m.z))
       const room = rooms.get(cellKey(m.x, m.y, m.z)) ?? `open:${m.z}`
@@ -108,16 +135,9 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     } else if (m.type === 'electrical-cabinet') {
       const point = localPoint(m, 1, -.88, Math.PI / 2)
       const node = graph.nodeIndex.get(pointKey(point))
-      if (node !== undefined && graph.nodeZone[node] === ZONE_INDEX.restricted) {
+      if (node !== undefined && graph.nodeZone[node] === ZONE_INDEX.restricted && hasClearance(point, m.id)) {
         cabinets.set(node, { id: m.id, role: 'mechanic', task: 'cabinet', ...point })
       }
-    }
-  }
-  for (const group of desks.values()) {
-    // The middle desk of each group of four spreads staff along the room.
-    for (let start = 0; start < group.length; start += DESKS_PER_EMPLOYEE) {
-      const desk = group[start + Math.floor((Math.min(DESKS_PER_EMPLOYEE, group.length - start) - 1) / 2)]
-      add(desk, 'office', 'office', localPoint(desk, 0, -.265, Math.PI / 2), true)
     }
   }
   for (const post of posts) occupied.add(pointKey(post))
@@ -150,17 +170,56 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       })))
       const post = candidates.find(({ point }) => {
         const key = pointKey(point)
-        return graph.nodeIndex.has(key) && !occupied.has(key)
+        return graph.nodeIndex.has(key) && !occupied.has(key) && hasClearance(point, m.id)
       })
       if (!post) continue
-      add(m, 'security', post.task, post.point)
+      if (!add(m, 'security', post.task, post.point)) continue
       occupied.add(pointKey(post.point))
       screening.push(isScanner ? { base: m, scanner: m } : { base: m, detector: true })
     }
   }
-  if (data.cells.some(c => c.zone === 'restricted')) addMechanics(graph, posts, occupied, cabinets)
+  const aisleVerdicts = new Map<number, boolean>()
+  const aisleClear = (node: number): boolean => {
+    if (occupied.has(graph.nodeKey[node]) || graph.serverForNode.has(node) || graph.screeningDirections.has(node)) return false
+    let clear = aisleVerdicts.get(node)
+    if (clear === undefined) {
+      const links = graph.staffDoorLinks.get(node)
+      const door = links?.map(link => link.key).find(key => placedDoors.has(key))
+      clear = hasClearance(pointAt(graph, node), door)
+      aisleVerdicts.set(node, clear)
+    }
+    return clear
+  }
+  const placedDoors = new Set(data.modules.filter(mod => mod.type === 'door').map(mod => mod.id))
+  for (const [room, group] of desks) {
+    for (let start = 0; start < group.length; start += DESKS_PER_EMPLOYEE) {
+      const assigned = group.slice(start, start + DESKS_PER_EMPLOYEE)
+      const middle = Math.floor((assigned.length - 1) / 2)
+      const available = [...assigned.slice(middle), ...assigned.slice(0, middle)].flatMap(desk => {
+        const point = localPoint(desk, 0, -.265, Math.PI / 2)
+        if (!standsOnFloor(point) || !hasClearance(point, desk.id, true)) return []
+        const aisle = localPoint(desk, 0, -1, 0)
+        const node = graph.nodeIndex.get(pointKey(aisle))
+        const seat = graph.nodeIndex.get(pointKey(point))
+        let reachable = false
+        if (seat !== undefined) walkNeighbours(graph, seat, next => { if (next === node) reachable = true })
+        return [{ desk, point: { ...point, task: 'office' as const }, node: node !== undefined && reachable && aisleClear(node) &&
+          hasClearance(point, desk.id, false, aisle) ? node : undefined }]
+      })
+      const first = available[0]
+      if (!first) continue
+      const post = add(first.desk, 'office', 'office', first.point, true)!
+      if (first.node === undefined || available.length < 2) continue
+      const stops = available.flatMap(({ point, node }) => node === undefined ? [] : [{ point, node }])
+      const access = new Set(stops.map(stop => stop.node))
+      const patrol = workLoop(graph, stops, node => aisleClear(node) && (access.has(node) ||
+        (room.startsWith('open:') ? graph.nodeZone[node] !== ZONE_INDEX.restricted : rooms.get(graph.nodeKey[node]) === room)), true)
+      if (patrol) Object.assign(post, { patrol, staggerPatrol: true })
+    }
+  }
+  if (data.cells.some(c => c.zone === 'restricted')) addMechanics(graph, posts, cabinets, aisleClear)
   for (const post of posts) occupied.add(pointKey(post))
-  if (bins.length) addCleaners(data, graph, bins, posts, occupied)
+  if (bins.length) addCleaners(data, graph, bins, posts, aisleClear, hasClearance)
   return posts
 }
 
@@ -171,35 +230,99 @@ function walkNeighbours(graph: StationGraph, node: number, accept: (next: number
   }
 }
 
-function staffPatrolNeighbours(graph: StationGraph, node: number, accept: (next: number) => void): void {
-  walkNeighbours(graph, node, accept)
-  for (const { to } of graph.staffDoorLinks.get(node) ?? []) accept(to)
+function staffPatrolNeighbours(graph: StationGraph, node: number, allow: (next: number) => boolean, accept: (next: number) => void): void {
+  walkNeighbours(graph, node, next => {
+    if (!allow(next)) return
+    const x = Math.floor(graph.nodeX[node]), y = Math.floor(graph.nodeY[node]), z = graph.nodeZ[node] - 1
+    const nx = Math.floor(graph.nodeX[next]), ny = Math.floor(graph.nodeY[next])
+    if (x !== nx && y !== ny) {
+      const sideX = graph.nodeIndex.get(cellKey(nx, y, z)), sideY = graph.nodeIndex.get(cellKey(x, ny, z))
+      if (sideX === undefined || sideY === undefined || !allow(sideX) || !allow(sideY)) return
+    }
+    accept(next)
+  })
+  for (const { to } of graph.staffDoorLinks.get(node) ?? []) if (allow(to)) accept(to)
 }
 
-function addMechanics(graph: StationGraph, posts: StaffPost[], occupied: Set<string>, cabinets: Map<number, StaffPost>): void {
+type WorkStop = { node: number; point: StaffPoint }
+
+/** A shortest staff-only walk between each pair of reachable work stops, including the return leg. */
+function workLoop(graph: StationGraph, stops: WorkStop[], allow: (node: number) => boolean,
+  approach: boolean): StaffPoint[] | undefined {
+  if (stops.length < 2) return
+  const pathBetween = (from: number, to: number): number[] | undefined => {
+    const parents = new Map([[from, from]]), queue = [from]
+    for (const node of queue) {
+      if (parents.has(to)) break
+      staffPatrolNeighbours(graph, node, allow, next => {
+        if (parents.has(next)) return
+        parents.set(next, node)
+        queue.push(next)
+      })
+    }
+    if (!parents.has(to)) return
+    const path = [to]
+    while (path.at(-1) !== from) path.push(parents.get(path.at(-1)!)!)
+    return path.reverse()
+  }
+  const patrol: StaffPoint[] = []
+  const append = (from: WorkStop, path: number[]) => {
+    const doorAt = (i: number) => graph.staffDoorLinks.get(path[i])?.find(link => link.to === path[i + 1])?.key
+    patrol.push(approach ? from.point : { ...from.point, doorKey: doorAt(0) })
+    for (let i = approach ? 0 : 1; i < path.length - (approach ? 0 : 1); i++) {
+      const node = path[i]
+      patrol.push({ ...pointAt(graph, node, NaN), doorKey: doorAt(i) })
+    }
+  }
+  const first = stops[0]
+  let current = first
+  for (const stop of stops.slice(1)) {
+    const path = pathBetween(current.node, stop.node)
+    if (!path) continue
+    append(current, path)
+    current = stop
+  }
+  if (current === first) return
+  append(current, pathBetween(current.node, first.node)!)
+  return patrol
+}
+
+function addMechanics(graph: StationGraph, posts: StaffPost[], cabinets: Map<number, StaffPost>, clear: (node: number) => boolean): void {
   const visited = new Uint8Array(graph.nodeCount)
+  const restrictedAisle = (node: number) => graph.nodeZone[node] === ZONE_INDEX.restricted && clear(node)
   for (let node = 0; node < graph.nodeCount; node++) {
-    if (visited[node] || graph.nodeZone[node] !== ZONE_INDEX.restricted) continue
+    if (visited[node] || !restrictedAisle(node)) continue
     const queue = [node]
     visited[node] = 1
-    for (const next of queue) walkNeighbours(graph, next, neighbour => {
-      if (!visited[neighbour] && graph.nodeZone[neighbour] === ZONE_INDEX.restricted) {
+    for (const next of queue) staffPatrolNeighbours(graph, next, restrictedAisle, neighbour => {
+      if (!visited[neighbour]) {
         visited[neighbour] = 1
         queue.push(neighbour)
       }
     })
-    const available = queue.filter(node => !occupied.has(graph.nodeKey[node]))
-    if (!available.length) continue
-    const cabinetNode = available.find(node => cabinets.has(node))
-    const position = pointAt(graph, available[Math.floor(available.length / 2)])
-    posts.push(cabinetNode === undefined
-      ? { id: `mechanic:${graph.nodeKey[node]}`, role: 'mechanic', task: 'inspection', ...position }
-      : cabinets.get(cabinetNode)!)
+    const stops: WorkStop[] = queue.flatMap(node => {
+      const cabinet = cabinets.get(node)
+      return cabinet ? [{ node, point: cabinet }] : []
+    })
+    if (!stops.length) stops.push({ node, point: { ...pointAt(graph, node), task: 'inspection' } })
+    let farthest = -1, inspection: number | undefined
+    const home = stops[0].node
+    for (const candidate of queue) {
+      if (cabinets.has(candidate) || candidate === home) continue
+      const distance = Math.hypot(graph.nodeX[candidate] - graph.nodeX[home], graph.nodeY[candidate] - graph.nodeY[home])
+      if (distance > farthest) { farthest = distance; inspection = candidate }
+    }
+    if (inspection !== undefined) stops.push({ node: inspection, point: { ...pointAt(graph, inspection), task: 'inspection' } })
+    const patrol = workLoop(graph, stops, restrictedAisle, false)
+    const { point } = stops[0]
+    posts.push({ ...point, id: cabinets.get(stops[0].node)?.id ?? `mechanic:${graph.nodeKey[node]}`,
+      role: 'mechanic', patrol, staggerPatrol: true })
   }
 }
 
 function addCleaners(
-  data: StationData, graph: StationGraph, bins: Extract<Module, { type: 'bin' }>[], posts: StaffPost[], occupied: Set<string>,
+  data: StationData, graph: StationGraph, bins: Extract<Module, { type: 'bin' }>[], posts: StaffPost[], aisleClear: (node: number) => boolean,
+  hasClearance: (point: StaffPoint, own?: string, seated?: boolean, end?: StaffPoint) => boolean,
 ): void {
   const stops = new Map<number, StaffPoint>()
   for (const bin of bins) {
@@ -210,10 +333,9 @@ function addCleaners(
     centre.x += sx
     centre.y += sy
     for (const [dx, dy] of CARDINAL) {
-      const point = localPoint(bin, dx, dy, 0, rot), key = pointKey(point)
-      const node = graph.nodeIndex.get(key)
-      if (node === undefined || occupied.has(key) || stops.has(node) || graph.serverForNode.has(node) ||
-          graph.screeningDirections.has(node) || graph.nodeZone[node] === ZONE_INDEX.restricted) continue
+      const point = localPoint(bin, dx, dy, 0, rot)
+      const node = graph.nodeIndex.get(pointKey(point))
+      if (node === undefined || !aisleClear(node) || stops.has(node) || graph.nodeZone[node] === ZONE_INDEX.restricted) continue
       if (graph.staffDoorLinks.get(node)?.some(link => link.to === binNode)) continue
       point.yaw = Math.atan2(centre.y - point.y, centre.x - point.x)
       // Measure to the rim along the approach line, including the inset from the tile edge.
@@ -221,6 +343,8 @@ function addCleaners(
       const [u, v] = rotateLocal(-rot, centre.x - point.x, centre.y - point.y)
       const rim = distance * Math.min(.44 / Math.abs(u), .21 / Math.abs(v))
       point.serviceWalk = Math.max(0, distance - rim - .51)
+      const end = { ...point, x: point.x + Math.cos(point.yaw) * point.serviceWalk, y: point.y + Math.sin(point.yaw) * point.serviceWalk }
+      if (!hasClearance(point, bin.id, false, end)) continue
       stops.set(node, point)
       break
     }
@@ -230,16 +354,15 @@ function addCleaners(
   const parents = new Int32Array(graph.nodeCount).fill(-1)
   const depths = new Int32Array(graph.nodeCount)
   const components: number[][] = []
+  const canPatrol = (node: number) => aisleClear(node) && graph.nodeZone[node] !== ZONE_INDEX.restricted
   for (const node of stops.keys()) {
     if (parents[node] !== -1) continue
     const queue = [node], targets: number[] = []
     parents[node] = node
     for (const next of queue) {
       if (stops.has(next)) targets.push(next)
-      staffPatrolNeighbours(graph, next, neighbour => {
-        if (parents[neighbour] !== -1 || occupied.has(graph.nodeKey[neighbour]) ||
-            graph.serverForNode.has(neighbour) || graph.screeningDirections.has(neighbour) ||
-            graph.nodeZone[neighbour] === ZONE_INDEX.restricted) return
+      staffPatrolNeighbours(graph, next, canPatrol, neighbour => {
+        if (parents[neighbour] !== -1) return
         parents[neighbour] = next
         depths[neighbour] = depths[next] + 1
         queue.push(neighbour)
@@ -277,7 +400,7 @@ function addCleaners(
         const doorKey = graph.staffDoorLinks.get(from)?.find(link => link.to === to)?.key
         return doorKey === undefined ? point : { ...point, doorKey }
       })
-      posts.push({ id: `cleaner:${graph.nodeKey[first]}`, role: 'cleaner', ...stops.get(first)!, patrol: route })
+      posts.push({ id: `cleaner:${graph.nodeKey[first]}`, role: 'cleaner', ...stops.get(first)!, patrol: route, staggerPatrol: remaining > 1 || posts.some(post => post.role === 'cleaner') })
     }
   }
 }

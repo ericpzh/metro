@@ -41,13 +41,13 @@ function arrange() {
 
 const st = () => useStore.getState()
 
-/** The select tool with its scene stubbed; `pickAgent` answers `agentId`. */
-function toolFor(agentId, moduleVisible = true) {
+/** The select tool with its person picker stubbed. */
+function toolFor(person, moduleVisible = true) {
   const calls = { cursor: 0, ghost: 0, preview: 0, selection: 0, bulldozed: [] }
   const ref = (v = null) => ({ current: v })
   const tool = new SelectTool({
     scene: () => ({
-      pickAgent: () => agentId,
+      pickPerson: () => person,
       isModuleVisible: () => moduleVisible,
       setCursor: () => calls.cursor++,
       setGhost: () => calls.ghost++,
@@ -97,6 +97,17 @@ test('a click on open floor still selects the cell', () => {
   tool.onDown(press([2, 2, 0]))
   assert.equal(st().selected.kind, 'cell')
   assert.equal(st().selected.key, '2,2,0')
+})
+
+test('the select tool carries role and route metadata for each occupation', () => {
+  arrange()
+  for (const role of ['security', 'ticketing', 'driver', 'store', 'office', 'mechanic', 'cleaner']) {
+    const moving = ['driver', 'office', 'mechanic', 'cleaner'].includes(role)
+    toolFor({ id: `staff-${role}`, role, moving }).tool.onDown(press([2, 2, 0]))
+    const selection = st().selected
+    assert.deepEqual([selection.kind, selection.key, selection.role, selection.moving], ['staff', `staff-${role}`, role, moving])
+    assert.ok(selection.label)
+  }
 })
 
 test('select does not resolve a hidden module from the hit cell when its mesh was not picked', () => {

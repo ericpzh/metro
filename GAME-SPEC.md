@@ -422,13 +422,6 @@ Rules **as shipped**:
 * **What does block is geometry.** A 围栏 run, a wall course or a fence is a barrier cell;
   a 闸机 is a queue server the crowd walks through. A player builds the fare line
   physically, not by painting alone.
-* **No placement legality and no inference.** A TVM may stand in `paid` or `restricted`;
-  an enclosed room is not proposed as `paid`; there is no dashed proposal. Zone paint is a
-  bucket tool and the 分区图 overlay.
-* **No transfer-time report** exists, so the paid→paid vs re-gate trade is a routing
-  outcome rather than a measured chart.
-
-Zones still give the overlay and the room-purpose tint something to colour, and the fare
 * **Inbound screening.** A station with a 金属探测门 requires passengers arriving from
   an entrance to pass through one detector before continuing to fare gates or other
   destinations. Each detector is one-way along its rotated walk-through direction
@@ -437,6 +430,13 @@ Zones still give the overlay and the room-purpose tint something to colour, and 
   lane using total approach + onward walking cost and the load already assigned to
   that detector, queue on the entry side, and cross one at a time slowly through the
   centre of the arch.
+* **No placement legality and no inference.** A TVM may stand in `paid` or `restricted`;
+  an enclosed room is not proposed as `paid`; there is no dashed proposal. Zone paint is a
+  bucket tool and the 分区图 overlay.
+* **No transfer-time report** exists, so the paid→paid vs re-gate trade is a routing
+  outcome rather than a measured chart.
+
+Zones still give the overlay and the room-purpose tint something to colour, and the fare
 line remains the single most consequential decision in a station — it is just built with
 fences and gates, not painted into existence.
 
@@ -614,6 +614,7 @@ a CCTV camera or a tactile strip changes the look, not the flow.
 | Module | Footprint | Capacity / rate | Notes |
 |---|---|---|---|
 | 闸机 turnstile | 1 × 1 | 25 pax/min per direction | one cell holding the body plus the lane; `Tab` cycles **lane** (working) and **fence** (closes a run), `R` turns which hand the lane is on; two variants (old/new) |
+| 金属探测门 metal detector | 1 × 1 | one passenger in the arch | required once for inbound trips when installed |
 | 售票机 TVM | 1 × 1 | **1.5 tickets/min** | the queue that catches new players out; a stop in trip sampling |
 | 自动售货机 vending | 1 × 1 | dwell + comfort | browse stop, no throughput |
 | 商店 / 卫生间 / 办公室 | rectangle ≥ 3 × 3 | **no area-scaled flow yet** | a walled room with a purpose (`store` / `toilet` / `office`); see §5.7 |
@@ -621,7 +622,6 @@ a CCTV camera or a tactile strip changes the look, not the flow.
 | 座椅 bench | 1–2 m | comfort | lets an agent wait out a headway; no seat count, and the trip sampler does not choose it as a stop yet |
 | 导向柱 guidepost | 1 × 1 | signage | exit-linked street prop |
 | 公交站 busstop | 4 or 8 m | street prop | outside decor |
-| 金属探测门 metal detector | 1 × 1 | one passenger in the arch | required once for inbound trips when installed |
 
 **Not in the build** (they remain design intent, not shipped modules): accessible/wheelchair
 gate, add-value machine, ticket-office service rate, info totem with an 8 m wayfinding bonus,

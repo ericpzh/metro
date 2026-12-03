@@ -13,7 +13,7 @@ import { approachesPublicDoor } from '../src/render/swingDoorMotion.ts'
 import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
 import { buildGraph, cellKey, EDGE_KIND, PathFinder } from '../src/sim/station.ts'
 import { SparseTopology } from '../src/sim/sparseGraph.ts'
-import { stationStaff } from '../src/sim/stationStaff.ts'
+import { OFFICE_SHIFT_SECONDS, staffChangedOnCosmeticEdit, stationStaff } from '../src/sim/stationStaff.ts'
 import { rotateLocal } from '../src/sim/track.ts'
 import { clearWalkSegment } from '../src/sim/walkingSpace.ts'
 import { World } from '../src/sim/world.ts'
@@ -154,6 +154,76 @@ test('a standalone scanner places its guard at an exposed conveyor end when poss
     assert.equal(guard.x, x)
     assert.equal(guard.task, task)
   }
+})
+
+test('workers need clear body space and support at the exact work position', () => {
+  const cells = rectangle(-2, 8, -2, 4)
+  const checkout = equipment('checkout', 'checkout', 0, 0, {}, { w: 1 })
+  const booth = equipment('ticket', 'booth', 4, 0, { kind: 'ticket' }, { w: 1, h: 1 })
+  const base = station(cells, [checkout, booth])
+  const roster = data => stationStaff(data, buildGraph(data)).filter(post => post.role !== 'cleaner').map(post => post.id)
+  assert.deepEqual(roster(base), ['checkout', 'ticket'])
+  const wall = { ...tile(0, 1), z: -4 }
+  assert.deepEqual(roster(station([...cells, wall], base.modules)), ['ticket'], 'a wall behind the register blocks its worker')
+  const furniture = station(cells, [...base.modules, equipment('overlap', 'bin', 0, 1), equipment('bench', 'bench', 4, 0)])
+  assert.deepEqual(roster(furniture), [], 'a bin blocks a register and an imported bench blocks the booth interior')
+  assert.ok(staffChangedOnCosmeticEdit(base, station(cells, [...base.modules, equipment('overlap', 'bin', 0, 1)])))
+  assert.deepEqual(roster(station(cells.filter(cell => cell.x !== 0 || cell.y !== 1), base.modules)), ['ticket'], 'a worker cannot float over a missing tile')
+  const otherFloor = { ...wall, z: -9 }
+  assert.deepEqual(roster(station([...cells, otherFloor], base.modules)), ['checkout', 'ticket'])
+})
+
+test('office rotations use reachable unblocked desks and leave the first desk after about 30 minutes', () => {
+  const desks = [equipment('desk-a', 'desk', 1, 2), equipment('desk-b', 'desk', 4, 2), equipment('desk-c', 'desk', 6, 2)]
+  const cells = rectangle(0, 6, 0, 3, { room: 'office' })
+  const data = station([...cells, { ...tile(2, 1), z: -4 }], desks)
+  const graph = buildGraph(data)
+  const [employee] = stationStaff(data, graph)
+  assert.equal(employee.id, 'desk-b')
+  const deskStops = employee.patrol.filter(point => point.task === 'office')
+  assert.deepEqual(deskStops.map(point => point.x), [4.5, 6.5, 1.5])
+  assert.ok(employee.patrol.filter(point => !Number.isFinite(point.yaw)).every(point => graph.nodeIndex.has(cellKey(point.x - .5, point.y - .5, point.z - 1))))
+  const view = new StationStaffView(staffContext()), route = new Float32Array(60)
+  try {
+    view.setRoster([employee])
+    view.render(OFFICE_SHIFT_SECONDS - 61, true, null)
+    const first = view.inspect(employee.id, route)
+    assert.equal(first.point.x, 4.5)
+    assert.equal(route[first.count - 3], 6.5, 'the preview ends at the next desk while the clerk works')
+    view.render(OFFICE_SHIFT_SECONDS + 10, true, null)
+    assert.equal(view.inspect(employee.id, route).point.x, 6.5)
+    assert.equal(view.inspect(employee.id, route).point.x, route[0], 'the preview starts at the current employee')
+  } finally { view.dispose() }
+  const blocked = station([...data.cells, { ...tile(4, 2), z: -4 }], desks)
+  const replacement = stationStaff(blocked, buildGraph(blocked)).find(post => post.role === 'office')
+  assert.notEqual(replacement.id, 'desk-b')
+  assert.ok(!replacement.patrol?.some(point => point.task === 'office' && point.x === 4.5))
+})
+
+test('a mechanic patrols the equipment zone, works at cabinets and follows the staff door crossing', () => {
+  const data = station(rectangle(0, 1, -3, 2, { zone: 'restricted' }), [
+    equipment('cabinet', 'electrical-cabinet', 0, 2),
+    equipment('door', 'door', 0, 0, { variant: 'steel-2' }, { w: 2 }),
+  ])
+  const graph = buildGraph(data)
+  const [mechanic, ...others] = stationStaff(data, graph)
+  assert.equal(others.length, 0, 'the door connects the two halves for mechanics')
+  assert.equal(mechanic.role, 'mechanic')
+  assert.deepEqual(mechanic.patrol.flatMap(p => p.task ? [p.task] : []), ['cabinet', 'inspection'])
+  assert.equal(mechanic.patrol.filter(point => point.doorKey === 'door').length, 2)
+  const view = new StationStaffView(staffContext()), route = new Float32Array(60)
+  try {
+    view.setRoster([mechanic])
+    const visited = new Set(), crossings = []
+    for (let second = 0; second < 55; second += .25) {
+      view.render(second, true, null)
+      const { point } = view.inspect(mechanic.id, route)
+      visited.add(Math.floor(point.y))
+      if (view.openDoors.has('door')) crossings.push(second)
+    }
+    assert.ok(visited.has(-3) && visited.has(1), 'both ends of the zone are visited')
+    assert.ok(crossings.length > 0 && crossings.length < 50, 'doors open only during an occasional crossing')
+  } finally { view.dispose() }
 })
 
 test('work follows the simulation clock, freezes on pause and keeps the phase across detail changes', () => {

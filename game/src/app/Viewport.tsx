@@ -10,7 +10,7 @@ import { placementSurface } from './tools/placementSurface.ts'
 import { clearToolPreview } from './tools/clearPreview.ts'
 import { populationEdit } from '../sim/populationEdit.ts'
 import { FrameTask } from './frameTask.ts'
-import { translate } from '../sim/i18n.ts'
+import { msg, translate } from '../sim/i18n.ts'
 import { useLanguage } from './i18n.ts'
 // The viewport: owns the SceneRenderer lifecycle and dispatches pointer input
 // to the active tool controller. Panels stay in React; only this file (and the
@@ -581,10 +581,26 @@ export function Viewport(): React.ReactElement {
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(canvas)
-    setFrameHandler((count, agents, _density, trains, lifts, intervalMs, simTime, trainServices, tick, staff) => {
+    setFrameHandler((count, agents, _density, trains, lifts, intervalMs, simTime, trainServices, tick, staff, driverRuns) => {
       scene.setAgents(agents, count, intervalMs, tick)
       if (staff) scene.setStaff(staff)
-      scene.setTrains(trains)
+      scene.setTrains(trains, driverRuns)
+      const state = useStore.getState()
+      const { selected } = state
+      if (selected?.kind === 'staff') {
+        if (selected.role === 'driver') {
+          if (driverRuns && !driverRuns.some(run => `driver:${run.id}` === selected.key)) state.select(null)
+        } else if (staff) {
+          const post = staff.find(worker => worker.id === selected.key)
+          if (!post) state.select(null)
+          else {
+            const moving = (post.patrol?.length ?? 0) > 1
+            if (selected.role !== post.role || selected.moving !== moving) {
+              state.select({ ...selected, role: post.role, moving, label: msg(`staff_role_${post.role}`) })
+            }
+          }
+        }
+      }
       scene.setLifts(lifts)
       // The 电视 station plate prints the station clock, so it follows the sim.
       scene.setSimClock(simTime, trainServices)
@@ -844,7 +860,8 @@ export function Viewport(): React.ReactElement {
   // back re-arms the same passenger, because the selection is still theirs.
   useEffect(() => {
     selectSimAgent(tool === 'select' && selected?.kind === 'agent' ? Number(selected.key) : null)
-  }, [selected, tool])
+    sceneRef.current?.setStaffSelection(tool === 'select' && selected?.kind === 'staff' ? selected.key : null)
+  }, [selected, tool, exploded])
 
   const pickAt = (clientX: number, clientY: number, button = 0): PickResult | null => {
     const scene = sceneRef.current

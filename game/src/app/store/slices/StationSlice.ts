@@ -28,6 +28,7 @@ import type { AppState } from '../Store.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
 import { loadSim, rebuildSim } from './SimSlice.ts'
 import { openingLevel } from '../../openingLevel.ts'
+import type { StaffRole } from '../../../sim/stationStaff.ts'
 
 /** Most undo frames. */
 const UNDO_MAX_FRAMES = 40
@@ -85,7 +86,8 @@ export interface StationSlice {
    * tool's click on a person (§9.5) — one agent of the crowd, whose remaining walk
    * the 3D view draws as a light-blue line on the floor.
    */
-  selected: { kind: 'cell' | 'module' | 'agent'; key: string; label: string } | null
+  selected: ({ kind: 'cell' | 'module' | 'agent' } | { kind: 'staff'; role: StaffRole; moving: boolean }) &
+    { key: string; label: string } | null
   /** Undo/redo frames for edits to the current station. A station switch clears both. */
   past: StationState[]
   future: StationState[]
@@ -167,7 +169,8 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
   },
   select: (sel) => {
     const current = get().selected
-    if (current?.kind === sel?.kind && current?.key === sel?.key && current?.label === sel?.label) return
+    if (current?.kind === sel?.kind && current?.key === sel?.key && current?.label === sel?.label &&
+        (current?.kind !== 'staff' || (sel?.kind === 'staff' && current.role === sel.role && current.moving === sel.moving))) return
     set({ selected: sel })
   },
 

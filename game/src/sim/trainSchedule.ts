@@ -19,6 +19,14 @@ export interface TrainService {
   arrivals: Array<{ seconds: number; atPlatform: boolean }>
 }
 
+/** Same order as the live train poses. The berth is a waypoint only on approach. */
+export interface TrainDriverRun {
+  id: number
+  berth?: [number, number]
+  end: [number, number]
+  z: number
+}
+
 const PHASES: Array<[TrainState, number]> = [
   ['approach', TRAIN_APPROACH_S], ['berth', TRAIN_BERTH_HOLD],
   ['opening', TRAIN_DOOR_TRAVEL], ['dwell', TRAIN_DWELL],

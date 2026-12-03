@@ -36,6 +36,8 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `gateTraffic.ts` | `GateTraffic` per-direction queue + `GATE_FORECAST_SECONDS` approaching-wave reservation and opposing-lane drain forecasting (capped at 600 s). |
 | `activities.ts` | 15 activity kinds (`ACTIVITY_NAMES`), durations, rail-reach targets, timelines, and exact Float32 `packActivity`/`unpackActivity` (4-bit kind + 8-bit heading + 12-bit timeline). |
 | `activityStops.ts` | `ActivityStop` and `activityStopPlaces` mapping TVMs, vending, shelves, benches, cubicles, and sinks to approach coordinates, yaws, and dwell durations. |
+| `stationStaff.ts` | Automatic deterministic station staffing (`stationStaff`, `staffChangedOnCosmeticEdit`, `OFFICE_SHIFT_SECONDS`, `MECHANIC_INSPECTION_SECONDS`): body-clearance & floor-support post checks, office desk rotations, restricted-zone mechanic patrols, cleaner bin loops, staggered patrols, and staff-only door crossings. |
+| `staffDoorways.ts` | Staff-only swing/office door blocking for public walk graphs and `staffDoorLinks` generation for cleaner, office, and mechanic patrols. |
 
 ## Rolling Stock, Tracks, Headways, and PSDs
 
@@ -44,7 +46,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `stock.ts` | `STOCK_CLASSES` (`A/B/C/D/L`), `STOCK` specs, capacities, authoritative `doorCentres`/`doorWidthAt`/`doorRunOffsets`, cabin queues (`cabinSlot`), `trainScaleForStorey`/`trainOriginForScale`/`trainContactWireZ`. |
 | `track.ts` | Track orientation & footprint (`normRot`, `rotateLocal`, `trackFacing`/`trackSide`/`trackDepth`/`trackCells`/`trackCentre`/`edgeCells`), `trackHeadroom`, `TRACK_RUN_LENGTHS`, `trackSideFixtureOffset`, `trackTrainCentreV`, `thirdRailSide`, `trackCeilingUnderside`. |
 | `headway.ts` | `FORMATION_OPTIONS` (`2/3/4/6/8`), headway clamping (`60..1200 s`) & split/join, `trainsPerHour`/`servedPerHour`, `serviceTrackCount`, `trainAlightPerHourAt`/`trainAlightSeries`, `repairLineRunning`. |
-| `trainSchedule.ts` | Pure arrival forecast (`TrainService`, `serviceArrivals`) deriving next three countdowns and live `trainState` from active phases and headways. |
+| `trainSchedule.ts` | Pure arrival forecast (`TrainService`, `serviceArrivals`) deriving next three countdowns and live `trainState` from active phases and headways, plus `TrainDriverRun` live train route waypoints for driver inspection. |
 | `trainFlags.ts` | `trainFlags` packing door-side mask (bits 0–1), catenary flag (bit 2), and 1-based line index (bits 3+) into the 10th train pose float. |
 | `psdEnds.ts` | Fixed PSD infill/corner panels and stacked cover courses (`psdEndOffset`, `psdEndSpan`, `snapPsdEnd`, `isPsdEndJoin`, `isPsdCornerPair`, `snapPsdEndCover`, `isPsdEndCoverSupport`). |
 
@@ -85,7 +87,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `openings.ts` | Ramp slab carving (`carveRampOpenings`), per-tile `rampBodyBoxes`, `rampSlopeCuts`, `rampThinCells`/`thinWallCells`, `rampOpeningAt`/`rampOpeningsInWindow`, `rampFillKeys`, `escalatorBasesSolid`. |
 | `rampSurface.ts` | Exact vertical underside drops (`RAMP_FOOT = 0.5`, `STAIR_BODY_DROP = 0.36`, `ESCALATOR_TRUSS_DEPTH = 0.34`), `escalatorTrussOffset`, polygon-clipped `rampSurfaceRetainsVolume`. |
 | `openingCeilings.ts` | `OPENING_CEILING` tag and `clearSupportedOpeningCeilings` clearing ceiling classification when solid support returns below. |
-| `placement.ts` | Single-verdict placement & move rules: `blockReason`, `equipmentReason`, `trackBlockReason`, `moduleEnvelope`/`collisionBoxes`/`placementColliders`, wall/ceiling/track-deck aiming & validation, `moduleAt`/`pillarAt`, `isMovableModule`/`movedModule`/`moveCandidate`/`moveDropReason`. |
+| `placement.ts` | Single-verdict placement & move rules: `blockReason`, `equipmentReason`, `trackBlockReason`, `equipmentIntersectsStaff`, `moduleEnvelope`/`collisionBoxes`/`placementColliders`, wall/ceiling/track-deck aiming & validation, `moduleAt`/`pillarAt`, `isMovableModule`/`movedModule`/`moveCandidate`/`moveDropReason`. |
 | `blockIndex.ts` | Document-cached `BlockIndex` (per-level occupancy, track keys, per-level openings, virtual ground, memoized `BlockCheck`s). |
 | `solidCellIndex.ts` | Document-cached 16×16×1 spatial bucket index (`firstAuthoredCell`, `hasAuthoredSolid`, `solidCellsInBounds`). |
 | `documentCaches.ts` | Registry (`registerDocumentCache`, `forgetDocumentCaches`) releasing station-sized `WeakMap` indexes when undo history retires a document. |

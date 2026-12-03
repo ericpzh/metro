@@ -60,7 +60,7 @@ for (const [type, width] of cases) {
       let preview
       const scene = {
         pickModuleHit: (x, y) => cam.pickModuleHit(x, y), isModuleVisible: () => true,
-        pickAgent: () => null,
+        pickPerson: () => null,
         setGhost() {}, setModulePreview: m => { preview = m }, setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
       }
       const drag = { current: null }

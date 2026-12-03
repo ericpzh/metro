@@ -42,9 +42,11 @@ export class SelectTool extends ToolController {
     // the crowd is what the player is looking at when they aim at one. The pick
     // lands on the drawn bodies alone, so a click on open floor still selects the
     // cell it hit.
-    const agentId = scene.pickAgent(info.clientX, info.clientY)
-    if (agentId !== null) {
-      st.select({ kind: 'agent', key: String(agentId), label: agentLabel(agentId) })
+    const person = scene.pickPerson(info.clientX, info.clientY)
+    if (person !== null) {
+      st.select(typeof person === 'number'
+        ? { kind: 'agent', key: String(person), label: agentLabel(person) }
+        : { kind: 'staff', key: person.id, label: msg(`staff_role_${person.role}`), role: person.role, moving: person.moving })
       scene.setGhost([], 'add')
       scene.setCursor(null)
       // A hover ghost on a wall/ceiling piece must not outlive the click: the blue

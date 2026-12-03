@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import asset from '../assets/staff-work.json' with { type: 'json' }
 import type { StaffTask } from '../sim/stationStaff.ts'
+import { hashString } from '../sim/rng.ts'
 import { decodePassengerBytes } from './passengerAtlas.ts'
 
 export type StaffWorkClip = StaffTask | 'driver' | 'expressDriver' | 'bin' | 'door'
@@ -19,9 +20,7 @@ export function staffWorkDuration(clip: StaffWorkClip): number {
 }
 
 export function staffWorkPhase(id: string, clip: StaffWorkClip): number {
-  let hash = 2166136261
-  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619)
-  return (hash >>> 0) / 0x100000000 * staffWorkDuration(clip)
+  return hashString(`${id}:${clip}`) / 0x100000000 * staffWorkDuration(clip)
 }
 
 export function bindStaffWorkClock(material: THREE.Material): { value: number } {

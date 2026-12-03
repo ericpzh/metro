@@ -454,3 +454,31 @@ test('the pick answers with the passenger under the pointer', () => {
   crowd.setAgents(new Float32Array(0), 0, 200)
   assert.equal(crowd.pickAgent(p11.x, p11.y, camera, rect, Infinity), -1, 'an empty station picks nobody')
 })
+
+test('staff remain selectable without passengers and use the same route overlay', () => {
+  const crowd = crowdSystem(B2)
+  const post = { id: 'mechanic', role: 'mechanic', task: 'inspection', x: 2, y: 3, z: B2 + 1, yaw: 0 }
+  crowd.staff.setRoster([{ ...post, patrol: [post, { ...post, x: 6 }] }])
+  crowd.staff.render(0, false, null)
+  const camera = new THREE.PerspectiveCamera(60, 800 / 600, .1, 500)
+  camera.position.set(14, 16, 6)
+  camera.lookAt(2, 3, B2 + 1)
+  camera.updateMatrixWorld(true)
+  const p = new THREE.Vector3(post.x, post.y, post.z + 1.1).project(camera)
+  const rect = { left: 0, top: 0, width: 800, height: 600 }
+  const pick = (blocker = Infinity, clip) => crowd.pickPerson((p.x + 1) * 400, (1 - p.y) * 300,
+    camera, rect, blocker, visit => crowd.staff.visitTargets(visit), clip)
+  assert.deepEqual(pick(), { id: 'mechanic', role: 'mechanic', moving: true })
+  assert.equal(pick(4), -1, 'a wall occludes the mechanic')
+  assert.equal(pick(Infinity, new THREE.Plane(new THREE.Vector3(1, 0, 0), -3)), -1, 'the cutaway clips the pick as well')
+  crowd.setStaffSelection(post.id)
+  crowd.setRoute(new Float32Array(), -1)
+  crowd.renderStaffSelection(() => undefined)
+  assert.equal(crowd.route.visible, true)
+  assert.equal(crowd.destRing.position.x, 6)
+  crowd.setAgentsVisible(false)
+  crowd.renderStaffSelection(() => undefined)
+  assert.equal(crowd.route.visible, false)
+  assert.equal(pick(), -1)
+  crowd.dispose()
+})

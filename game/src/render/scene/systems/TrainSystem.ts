@@ -24,6 +24,8 @@ import type { TrainDetail } from '../../trainDetail.ts'
 import { levelSide } from '../../levelSlicing.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import { trainDriver } from '../../stationStaffView.ts'
+import type { VisitStaffTarget } from '../../stationStaffView.ts'
+import type { TrainDriverRun } from '../../../sim/trainSchedule.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
 import { setStaffWorkTime } from '../../staffWork.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
@@ -45,6 +47,8 @@ interface TrainEntry {
   /** Snapshots this consist has been absent for, so an old one can be evicted. */
   missed: number
   driver?: THREE.InstancedMesh
+  driverSeat?: THREE.Vector3
+  driverRun?: TrainDriverRun
 }
 
 /** Sim seconds a door leaf takes to travel fully open or shut (matches the sim's
@@ -89,11 +93,45 @@ export class TrainSystem extends SceneSystem {
   private trainSlots = new Map<string, TrainEntry>()
   private drawBatching = true
   private lastBuffer = new Float32Array()
+  private lastDriverRuns?: readonly TrainDriverRun[]
   private preparationKey = ''
   private presentationData?:StationData
   private driversVisible = true
   private driverMaterial?: THREE.MeshBasicMaterial
   private driverWorkTime = 0
+  private driverPosition = new THREE.Vector3()
+
+  private driverId(entry: TrainEntry): string { return `driver:${entry.driverRun?.id ?? entry.sig}` }
+
+  private visibleDriver(entry: TrainEntry): THREE.Vector3 | undefined {
+    if (!entry.active || !entry.driver?.visible || !entry.driverSeat) return
+    for (let parent = entry.driver.parent; parent; parent = parent.parent) if (!parent.visible) return
+    return entry.driver.parent?.localToWorld(this.driverPosition.copy(entry.driverSeat))
+  }
+
+  visitDrivers(visit: VisitStaffTarget): void {
+    const height = 1.38 * trainScaleForStorey(this.ctx.storeyHeight)
+    for (const entry of this.trainSlots.values()) {
+      const point = this.visibleDriver(entry)
+      if (point) visit({ id: this.driverId(entry), role: 'driver', moving: true }, point.x, point.y, point.z, height)
+    }
+  }
+
+  inspectDriver(id: string, route: Float32Array): { point: THREE.Vector3; count: number } | undefined {
+    for (const entry of this.trainSlots.values()) {
+      if (this.driverId(entry) !== id) continue
+      const point = this.visibleDriver(entry)
+      if (!point) return
+      const run = entry.driverRun
+      if (!run) return { point, count: 0 }
+      const { x, y } = entry.group.position
+      route.set([x, y, run.z])
+      if (run.berth) route.set([...run.berth, run.z], 3)
+      const count = run.berth ? 9 : 6
+      route.set([...run.end, run.z], count - 3)
+      return { point, count }
+    }
+  }
 
   setDriverWorkTime(seconds: number): void {
     this.driverWorkTime = seconds
@@ -129,6 +167,7 @@ export class TrainSystem extends SceneSystem {
     driver.visible = this.driversVisible
     cab.add(driver)
     entry.driver = driver
+    entry.driverSeat = seat.position
   }
 
   /** Repaint retained badges, including parked trains, without replacing geometry. */
@@ -220,7 +259,7 @@ export class TrainSystem extends SceneSystem {
     this.preparationKey = ''
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
     this.trainSlots.clear()
-    this.setTrains(this.lastBuffer)
+    this.setTrains(this.lastBuffer, this.lastDriverRuns)
   }
   /** Platform-screen-door runs with their berth position, for per-rail opening. */
   psdGroups: Array<{ group: THREE.Object3D; x: number; y: number; z: number; half: number; fx: number; fy: number }> = []
@@ -248,8 +287,9 @@ export class TrainSystem extends SceneSystem {
    * +y, bit 1 its local −y. Only a side with platform screen doors is set, so
    * the leaves on the tunnel-wall side stay shut however long the train stands.
    */
-  setTrains(buffer: Float32Array): void {
+  setTrains(buffer: Float32Array, driverRuns?: readonly TrainDriverRun[]): void {
     this.lastBuffer = buffer.slice()
+    this.lastDriverRuns = driverRuns
     const STRIDE = 10
     const n = Math.min(Math.floor(buffer.length / STRIDE), 64)
     for (const entry of this.trainSlots.values()) {
@@ -336,6 +376,7 @@ export class TrainSystem extends SceneSystem {
       // Doors ease open and shut per bank in `updateTrains`, never snapping.
       entry.group.userData.doorOpen = doorsOpen ? 1 : 0
       entry.group.userData.doorSides = doorSides
+      entry.driverRun = driverRuns?.[i]
       this.staffLeadingCab(entry)
       this.level.applyGroupLevel(entry.group, 'train')
     }

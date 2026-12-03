@@ -38,7 +38,8 @@ test('terminal trains back out through their approach end without turning the co
       rot: 1, x: 0, y, z: 0, w, d: 3, tunnel: true }))
     const world = new World({ ...station([]), lines: [line], modules: [track, ...tunnels] })
     world.tickOnce()
-    const entry = world.trainRenderState()
+    const driverRuns = []
+    const entry = world.trainRenderState(driverRuns)
     const [train] = world.trains
     while (train.state !== 'dwell') world.tickOnce()
     const berth = world.trainRenderState()
@@ -49,6 +50,9 @@ test('terminal trains back out through their approach end without turning the co
     assert.equal(departure[0], entry[0])
     assert.equal(departure[1], entry[1])
     assert.equal(departure[7], entry[7], 'the same cars back out without turning')
+    assert.equal(driverRuns[0].id, train.id, 'the driver belongs to the simulated train')
+    assert.ok(Math.hypot(berth[0] - driverRuns[0].berth[0], berth[1] - driverRuns[0].berth[1]) < 1e-5)
+    assert.ok(Math.hypot(departure[0] - driverRuns[0].end[0], departure[1] - driverRuns[0].end[1]) < 1e-5)
     assert.equal(world.trainServices()[0].direction, 'down', 'the line still supplies the passenger destination')
   }
 })

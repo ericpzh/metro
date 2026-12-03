@@ -10,7 +10,7 @@ import type { GraphInfo, FromWorker, RoutingDiagnostic } from '../../../sim/prot
 import type { StationData } from '../../../sim/types.ts'
 import type { StaffPost } from '../../../sim/stationStaff.ts'
 import type { Metrics } from '../../../sim/world.ts'
-import type { TrainService } from '../../../sim/trainSchedule.ts'
+import type { TrainDriverRun, TrainService } from '../../../sim/trainSchedule.ts'
 import type { SceneStats } from '../../../render/scene.ts'
 import { DEFAULT_SIM_TIME } from '../../../sim/constants.ts'
 import { HISTORY_STRIDE, SAMPLE_SECONDS } from '../../../sim/history.ts'
@@ -127,6 +127,7 @@ let frameCb:
       /** Authoritative worker tick ID for this snapshot. */
       tick?: number,
       staff?: readonly StaffPost[],
+      driverRuns?: readonly TrainDriverRun[],
     ) => void)
   | null = null
 
@@ -171,6 +172,7 @@ export function setFrameHandler(
         /** Authoritative worker tick ID for this snapshot. */
         tick?: number,
         staff?: readonly StaffPost[],
+        driverRuns?: readonly TrainDriverRun[],
       ) => void)
     | null,
 ): void {
@@ -329,11 +331,12 @@ function ensureClient(): Worker {
         // This frame is the worker's own answer to the newest selection, and the
         // passenger is not in the world: the selection goes with them, so the 信息
         // card never keeps pointing at somebody who has already left the station.
+        const st = useStore.getState()
+        if (st.selected?.kind === 'agent' && st.selected.key === String(agentSelected)) st.select(null)
         agentSelected = -1
-        useStore.getState().select(null)
       }
       const staff = msg.staff ?? latestFrame?.[9] ?? EMPTY_STAFF
-      latestFrame = [msg.count, msg.agents, msg.density, msg.trains, msg.lifts, msg.intervalMs, msg.metrics.simTime, msg.trainServices, msg.metrics.tick, staff]
+      latestFrame = [msg.count, msg.agents, msg.density, msg.trains, msg.lifts, msg.intervalMs, msg.metrics.simTime, msg.trainServices, msg.metrics.tick, staff, msg.driverRuns]
       frameCb?.(...latestFrame)
       for (const listener of frameListeners) listener(...latestFrame)
       // After the frame: the route is drawn against the positions just posted. A

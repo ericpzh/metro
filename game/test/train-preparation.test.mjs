@@ -125,10 +125,10 @@ test('suspended editor retains only the latest train snapshot and applies it whe
   const source = readFileSync(new URL('../src/render/scene/SceneRenderer.ts',import.meta.url),'utf8')
   const suspended = source.slice(source.indexOf('setSuspended('),source.indexOf('private lastFrame'))
   assert.match(suspended,/if \(!on && this\.deferredTrains\)/)
-  assert.match(suspended,/this\.deferredTrains = null\s*this\.setTrains\(latest\)/)
+  assert.match(suspended,/this\.deferredTrains = null\s*this\.setTrains\(latest\.buffer, latest\.driverRuns\)/)
   const setTrains = source.slice(source.indexOf('  setTrains('),source.indexOf('  setLifts('))
   assert.ok(setTrains.indexOf('if (this.suspended)') < setTrains.indexOf('this.trains.setTrains'))
-  assert.match(setTrains,/if \(this\.suspended\) \{ this\.deferredTrains = buffer; return \}/)
+  assert.match(setTrains,/if \(this\.suspended\) \{ this\.deferredTrains = \{ buffer, driverRuns \}; return \}/)
 })
 
 test('Chongqing same-colour lines retain distinct numbered badges through preparation, arrival and city changes',()=>{

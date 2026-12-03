@@ -20,7 +20,7 @@ import type { PassengerAppearance } from '../../passengerModel.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset, PASSENGER_ACTIVITY_GARMENTS } from '../../passengerActivities.ts'
-import { StationStaffView } from '../../stationStaffView.ts'
+import { StationStaffView, type StaffTarget, type VisitStaffTarget } from '../../stationStaffView.ts'
 import { approachesPublicDoor } from '../../swingDoorMotion.ts'
 import { setGateWing } from '../../models.ts'
 import { AgentState } from '../../../sim/types.ts'
@@ -150,6 +150,8 @@ export class CrowdSystem extends SceneSystem {
   private destRing: THREE.Mesh
   /** The passenger the route belongs to, or -1: set by `setRoute`, read per frame. */
   private routeAgentId = -1
+  private routeStaffId: string | null = null
+  private staffRoute = new Float32Array(ROUTE_MAX_POINTS * 3)
   /** Whether the last route had a drawable line and a destination to ring. */
   private routeDrawn = false
   private destDrawn = false
@@ -304,13 +306,41 @@ export class CrowdSystem extends SceneSystem {
   setRoute(points: Float32Array, agentId: number): void {
     this.snapshotVersion++
     this.routeAgentId = agentId
+    if (this.routeStaffId !== null) return
+    this.writeRoute(points)
+  }
+
+  setStaffSelection(id: string | null): void {
+    if (this.routeStaffId === id) return
+    this.routeStaffId = id
+    this.snapshotVersion++
+    this.clearRoute()
+  }
+
+  renderStaffSelection(inspectDriver: (id: string, route: Float32Array) => { point: THREE.Vector3; count: number } | undefined): void {
+    if (this.routeStaffId === null) return
+    const inspected = this.staff.inspect(this.routeStaffId, this.staffRoute) ?? inspectDriver(this.routeStaffId, this.staffRoute)
+    if (!inspected || !this.agentsShown || this.followAgentId !== null) {
+      this.clearRoute()
+      return
+    }
+    const { point, count } = inspected
+    this.agentRing.position.set(point.x, point.y, point.z + .02)
+    this.agentRing.visible = true
+    if (count) this.writeRoute(this.staffRoute.subarray(0, count))
+    else this.clearRoute(false)
+  }
+
+  private clearRoute(clearPerson = true): void {
+    this.routeDrawn = this.destDrawn = this.route.visible = this.destRing.visible = false
+    if (clearPerson) this.agentRing.visible = false
+  }
+
+  private writeRoute(points: Float32Array): void {
     const total = Math.floor(points.length / 3)
     const n = Math.min(total, ROUTE_MAX_POINTS)
     if (n < 2) {
-      this.routeDrawn = false
-      this.destDrawn = false
-      this.route.visible = false
-      this.destRing.visible = false
+      this.clearRoute(false)
       return
     }
     const quads = writeRouteRibbon(n === total ? points : points.subarray(0, n * 3), this.routePos)
@@ -367,37 +397,34 @@ export class CrowdSystem extends SceneSystem {
    * own feet*, which is a little nearer than the body when the click is low.
    */
   pickAgent(clientX: number, clientY: number, camera: THREE.Camera, rect: DOMRect, blocker: number): number {
+    return this.pickPerson(clientX, clientY, camera, rect, blocker) as number
+  }
+
+  pickPerson(clientX: number, clientY: number, camera: THREE.Camera, rect: DOMRect, blocker: number,
+    staff?: (visit: VisitStaffTarget) => void, clip?: THREE.Plane): number | StaffTarget {
     const n = this.agentCount
-    if (n === 0 || !this.agentsShown) return -1
+    if (!this.agentsShown) return -1
     const alpha = Math.max(0, Math.min(1, ((this.lastRenderTime >= this.ctx.lastStateTime ? this.lastRenderTime : performance.now()) - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
     const left = clientX - rect.left
     const top = clientY - rect.top
     this.pickView.copy(camera.matrixWorldInverse)
-    let best = -1
+    let best: number | StaffTarget = -1
     let bestDist2 = AGENT_PICK_RADIUS * AGENT_PICK_RADIUS
     let bestDepth = Infinity
     const tie2 = AGENT_PICK_TIE_PX * AGENT_PICK_TIE_PX
-    for (let i = 0; i < n; i++) {
-      const o = i * 6
-      const id = this.cur[o + 5]
-      if (id === this.followAgentId) continue
-      const frozen = this.frozen.get(id)
-      const p = i * 3
-      const x = frozen?.position.x ?? this.prev[p] + (this.cur[o] - this.prev[p]) * alpha
-      const y = frozen?.position.y ?? this.prev[p + 1] + (this.cur[o + 1] - this.prev[p + 1]) * alpha
-      const z = frozen?.position.z ?? this.prev[p + 2] + (this.cur[o + 2] - this.prev[p + 2]) * alpha
-      if (!this.agentLevelVisible(z)) continue
-      const appearance = passengerAppearance(id, this.appearanceScratch), height=appearance[1]
-      const offset=passengerActivityOffset(this.renderedActivities[i*4],this.renderedActivities[i*4+1],height,this.activityOffsetScratch)
-      const yaw=frozen?.yaw ?? this.yaws[i]
-      const ox=offset[2]*appearance[2]*Math.cos(yaw)-offset[0]*appearance[3]*Math.sin(yaw)
-      const oy=offset[2]*appearance[2]*Math.sin(yaw)+offset[0]*appearance[3]*Math.cos(yaw)
-      this.pickVec.set(x, y, z + 0.12 * height).applyMatrix4(this.pickView)
-      this.pickTop.set(x+ox, y+oy, z + (1.7+offset[1]) * height).applyMatrix4(this.pickView)
+    const consider = (target: number | StaffTarget) => {
+      if (clip) {
+        const bottom = clip.distanceToPoint(this.pickVec), top = clip.distanceToPoint(this.pickTop)
+        if (bottom < 0 && top < 0) return
+        if (bottom < 0) this.pickVec.lerp(this.pickTop, bottom / (bottom - top))
+        else if (top < 0) this.pickTop.lerp(this.pickVec, top / (top - bottom))
+      }
+      this.pickVec.applyMatrix4(this.pickView)
+      this.pickTop.applyMatrix4(this.pickView)
       // View space looks down -z, so anything at or behind the lens has no screen
       // position at all — projecting it would mirror it back into the picture.
       const bottomDepth = -this.pickVec.z, topDepth = -this.pickTop.z
-      if (bottomDepth < 0.2 || topDepth < 0.2) continue
+      if (bottomDepth < 0.2 || topDepth < 0.2) return
       // A screen-space capsule spans feet to head, rather than making only one
       // point on a now much taller body selectable. It follows the drawn pose.
       this.pickVec.applyMatrix4(camera.projectionMatrix)
@@ -416,14 +443,37 @@ export class CrowdSystem extends SceneSystem {
       const dx = bx + sx * along - left
       const dy = by + sy * along - top
       const dist2 = dx * dx + dy * dy
-      if (dist2 > AGENT_PICK_RADIUS * AGENT_PICK_RADIUS) continue
-      if (depth > blocker + AGENT_PICK_CLEARANCE) continue
+      if (dist2 > AGENT_PICK_RADIUS * AGENT_PICK_RADIUS || depth > blocker + AGENT_PICK_CLEARANCE) return
       if (dist2 < bestDist2 - tie2 || (dist2 <= bestDist2 + tie2 && depth < bestDepth)) {
-        best = this.cur[o + 5]
+        best = target
         bestDist2 = dist2
         bestDepth = depth
       }
     }
+    for (let i = 0; i < n; i++) {
+      const o = i * 6
+      const id = this.cur[o + 5]
+      if (id === this.followAgentId) continue
+      const frozen = this.frozen.get(id)
+      const p = i * 3
+      const x = frozen?.position.x ?? this.prev[p] + (this.cur[o] - this.prev[p]) * alpha
+      const y = frozen?.position.y ?? this.prev[p + 1] + (this.cur[o + 1] - this.prev[p + 1]) * alpha
+      const z = frozen?.position.z ?? this.prev[p + 2] + (this.cur[o + 2] - this.prev[p + 2]) * alpha
+      if (!this.agentLevelVisible(z)) continue
+      const appearance = passengerAppearance(id, this.appearanceScratch), height=appearance[1]
+      const offset=passengerActivityOffset(this.renderedActivities[i*4],this.renderedActivities[i*4+1],height,this.activityOffsetScratch)
+      const yaw=frozen?.yaw ?? this.yaws[i]
+      const ox=offset[2]*appearance[2]*Math.cos(yaw)-offset[0]*appearance[3]*Math.sin(yaw)
+      const oy=offset[2]*appearance[2]*Math.sin(yaw)+offset[0]*appearance[3]*Math.cos(yaw)
+      this.pickVec.set(x, y, z + 0.12 * height)
+      this.pickTop.set(x+ox, y+oy, z + (1.7+offset[1]) * height)
+      consider(id)
+    }
+    staff?.((target, x, y, z, height) => {
+      this.pickVec.set(x, y, z + .12)
+      this.pickTop.set(x, y, z + height)
+      consider(target)
+    })
     return best
   }
 

@@ -9,7 +9,7 @@ import { AgentPool, type Agent } from '../agents.ts'
 import { trainFlags } from '../trainFlags.ts'
 import { activityChoice, dwellTimeline, packActivity, railTimeline } from '../activities.ts'
 import { applyPopulationEdit, type PopulationEdit } from '../populationEdit.ts'
-import { serviceArrivals, terminalServiceArrivals, type TrainService } from '../trainSchedule.ts'
+import { serviceArrivals, terminalServiceArrivals, type TrainDriverRun, type TrainService } from '../trainSchedule.ts'
 import {
   CONGESTION_CAP,
   CONGESTION_S,
@@ -101,6 +101,10 @@ const SIM_DT = SIM_SECONDS_PER_TICK
 function drawnRunScale(phaseSeconds: number): number {
   const s = phaseSeconds / SIM_DT
   return s > 1 ? (s / (s - 1)) ** 2 : 1
+}
+
+function trainDepartureRun(anchor: LineAnchor, half: number): number {
+  return (half + anchor.departRun) * (anchor.terminal ? -anchor.dirSign : anchor.dirSign)
 }
 
 /**
@@ -1543,8 +1547,7 @@ export class World {
       // Ease in: pull away gently, then run up to speed, only leaving the world
       // once the whole consist has cleared the connected rail.
       const p = Math.min(1, train.t / TRAIN_DEPART_S)
-      const departSign = a.terminal ? -a.dirSign : a.dirSign
-      offset = p * p * (half + a.departRun) * drawnRunScale(TRAIN_DEPART_S) * departSign
+      offset = p * p * trainDepartureRun(a, half) * drawnRunScale(TRAIN_DEPART_S)
     }
     out.x = a.x + offset * a.fx
     out.y = a.y + offset * a.fy
@@ -1568,7 +1571,7 @@ export class World {
    * phase ends, so the riders cleared at the hold leave a sealed car rather than
    * one whose doors are still wide.
    */
-  trainRenderState(): Float32Array {
+  trainRenderState(driverRuns?: TrainDriverRun[]): Float32Array {
     const STRIDE = 10
     const out = new Float32Array(this.trains.length * STRIDE)
     let k = 0
@@ -1588,6 +1591,13 @@ export class World {
       out[k++] = a.yaw
       // Upper bits carry the line index independently of custom/shared colours.
       out[k++] = trainFlags(a.doorSides,this.lineById.get(train.line)!,this.data.lines)
+      if (driverRuns) {
+        const scale = trainScaleForStorey(this.data.storeyHeight)
+        const half = STOCK[a.stock].length * a.cars * scale / 2
+        const run = trainDepartureRun(a, half)
+        driverRuns.push({ id: train.id, berth: train.state === 'approach' ? [a.x, a.y] : undefined,
+          end: [a.x + run * a.fx, a.y + run * a.fy], z: a.z - trainOriginForScale(scale) + 1 })
+      }
     }
     return out.subarray(0, k)
   }

@@ -1805,6 +1805,19 @@ export function equipmentBlockingCell(modules: readonly Module[], x: number, y: 
   return out
 }
 
+/** Test a person's occupied volume against nearby equipment bodies. Rooms own their perimeter in the walk graph. */
+export function equipmentIntersectsStaff(modules: readonly Module[], box: ModuleBox, own?: string): boolean {
+  for (let z = Math.floor(box.z0); z < box.z1; z++) {
+    for (let y = Math.floor(box.y0); y < box.y1; y++) for (let x = Math.floor(box.x0); x < box.x1; x++) {
+      if (blockBodiesAt(modules, x, y, z).some(({ module, boxes }) =>
+        module.id !== own && module.type !== 'shop' && module.type !== 'retail' &&
+        module.type !== 'sidewalk' && module.type !== 'lawn' && !isFloorSticker(module) &&
+        !isCeilingHung(module) && boxes.some(part => boxesOverlap(part, box)))) return true
+    }
+  }
+  return false
+}
+
 /**
  * True when a candidate module would share space with one already placed — the
  * rule the builder enforces before it commits a placement. A module never

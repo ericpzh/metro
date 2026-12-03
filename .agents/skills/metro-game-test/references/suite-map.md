@@ -49,7 +49,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `diagonal-walk.test.mjs` | Diagonal `sqrt(2)` cost, 2×2 clearance, barrier checks |
 | `walking-profiles.test.mjs` | Slow/medium/fast passenger speed profile distribution |
 | `walking-space.test.mjs` | Corridor lanes, detours, PSD queue/alighting aisles, edges |
-| `agent-route.test.mjs` | Selected passenger route preview polyline and 1.5 m scale |
+| `agent-route.test.mjs` | Selected passenger & station staff route preview polyline, `pickPerson` occlusion/cutaway, and 1.5 m scale |
 | `gates.test.mjs` | Entry-only, exit-only, and two-way turnstile graph policies |
 | `gate-door.test.mjs` | Working lane vs closed fence turnstile state, Tab, ghost key |
 | `gate-traffic.test.mjs` | Approaching lane reservations, opposing drain, wait totals |
@@ -128,14 +128,14 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `psd-end.test.mjs` | Fixed PSD end doors, snapped corners, 1 m covers, picking |
 | `psd-header.test.mjs` | Directional terminal matching, bilingual/EN headers, bands |
 | `stock.test.mjs` | A/B/C/D/L pose-index order, dimensions, capacities, D doors |
-| `trains.test.mjs` | Deterministic train poses, PSD alignment, tunnel runs |
+| `trains.test.mjs` | Deterministic train poses, PSD alignment, tunnel runs, and `TrainDriverRun` route waypoints |
 | `train-cabin.test.mjs` | Rider boarding/alighting lifecycle without raising LOS |
 | `train-cab.test.mjs` [P] | A/B/C/D/L cab shells, crew/curved doors, city marks, wipers |
 | `cab-front-surface.test.mjs` [P] | Indexed cab-skin rays vs full raycaster at seams/shoulders |
 | `train-bogie.test.mjs` [P] | Wheelsets, rail-crown contact, flanges, clearance, Low |
 | `train-gangway.test.mjs` | Corrugated inter-car bellows (A/B/C/L) and D gangways |
 | `train-interior.test.mjs` [P] | Raised cabin ceiling, route boards, sightlines (High/Low) |
-| `train-lod.test.mjs` [P] | Authored Low stock (<10%), door/glass swaps, pose reuse |
+| `train-lod.test.mjs` [P] | Authored Low stock (<10%), door/glass swaps, pose reuse, and live cab driver picking/rail route |
 | `train-pantograph.test.mjs` [P] | 25 overhead formations, elbows, roof wells, HVAC, wire |
 | `train-preparation.test.mjs` [P] | Prepared fleet vs worker anchors, 8-consist bound, power |
 
@@ -203,6 +203,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `passenger-lod.test.mjs` [P] | Hard 10% Low budget, zero arm/body webbing, silhouette/ground checks, dispose |
 | `passenger-size.test.mjs` | 20% child pool, 98% scale, height/width ranges, shadows |
 | `passenger-view.test.mjs` | Instanced crowd, stair stride, handedness, bags, picking |
+| `station-staff.test.mjs` | 12-city staff uniforms, work clips, body clearance & floor support, office desk rotations, mechanic/cleaner patrols, and staff-only door crossings |
 
 ## Scene, camera, batching, LOD & exploded view
 
@@ -281,7 +282,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `refused-ghost.test.mjs` | Red refused-box pool growth past 4,096 and disposal |
 | `roof-preview.test.mjs` [P] | Instanced roof previews (10k tiles/16 m) & block ghost |
 | `roof-tool.test.mjs` [P] | Thin/shell/truss roof & stair-block drags, snaps, release |
-| `select-agent.test.mjs` | Selection tool passenger pick & hidden-storey rejection |
+| `select-agent.test.mjs` | Selection tool passenger & station-staff role/route pick & hidden-storey rejection |
 | `solid-cell-index.test.mjs` [P] | Indexed floor collision candidates for roofs across grid |
 | `sweep.test.mjs` | Same-type drag deletion sweep family (`app/sweep.ts`) |
 | `tool-hover-preview.test.mjs` | Blue move/pick/select hover tints, red bulldoze, clean |

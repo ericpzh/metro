@@ -34,11 +34,16 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
-For web station staffing, use the simulation skill for work posts, cleaner patrols,
-and door access. Placed swing doors and office doors block public routes and
-passenger movement even during a staff crossing. Public restroom doors
-and cubicles respond to walkers approaching the opening. For staff work clips,
-use the renderer skill and the [passenger bake guide](../../../game/src/assets/PASSENGERS.md).
+For web station staffing, use the simulation skill for work posts (with body-clearance
+and floor-support checks via `equipmentIntersectsStaff`), office desk rotations
+(`OFFICE_SHIFT_SECONDS`), mechanic restricted-zone patrols (`MECHANIC_INSPECTION_SECONDS`),
+cleaner bin loops, staggered patrols, and door access. Placed swing doors and office doors
+block public routes and passenger movement even during a staff crossing. Public restroom
+doors and cubicles respond to walkers approaching the opening. For staff work clips,
+`SelectTool` person picking (`pickPerson`) across passengers, station staff, and live
+train drivers (`driverRuns`), and the shared work/rail route overlay (`InfoCard` +
+`CrowdSystem.renderStaffSelection`), use the renderer skill and the
+[passenger bake guide](../../../game/src/assets/PASSENGERS.md).
 For uniforms and live city switching, use the [city styles reference](../metro-game/references/city-styles.md).
 
 | Path | Role |
