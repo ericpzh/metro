@@ -257,6 +257,15 @@ export const messages = {
   "printed_guangzhou_metro": { "zh": "Guangzhou Metro", "en": "Guangzhou Metro" },
   "printed_entrance": { "zh": "Entrance", "en": "Entrance" },
   "printed_ticket": { "zh": "Ticket", "en": "Ticket" },
+  "printed_tvm_in_service": { "zh": "IN SERVICE", "en": "IN SERVICE" },
+  "printed_tvm_tickets": { "zh": "TICKETS", "en": "TICKETS" },
+  "printed_tvm_wuhan": { "zh": "WUHAN METRO", "en": "WUHAN METRO" },
+  "printed_tvm_tianjin": { "zh": "TIANJIN METRO", "en": "TIANJIN METRO" },
+  "tvm_marquee_in_service": { "zh": "正常服务", "en": "IN SERVICE" },
+  "tvm_marquee_shanghai": { "zh": "自动售票机", "en": "TICKET MACHINE" },
+  "tvm_marquee_chongqing": { "zh": "正常模式", "en": "IN SERVICE" },
+  "tvm_marquee_xian": { "zh": "正常服务中", "en": "IN SERVICE" },
+  "tvm_marquee_zhengzhou": { "zh": "正常售票", "en": "TICKETS" },
   "printed_mind_gap_full": { "zh": "Mind the gap between train and platform", "en": "Mind the gap between train and platform" },
   "printed_mind_gap": { "zh": "Mind the gap", "en": "Mind the gap" },
   "printed_closing_doors": { "zh": "Stand clear of closing doors", "en": "Stand clear of closing doors" },
@@ -1180,6 +1189,9 @@ export const messages = {
     "zh": "办公桌",
     "en": "Desk"
   },
+  "desk_screening": { "zh": "安检长桌", "en": "Bag screening desk" },
+  "xray_scanner": { "zh": "X光安检机", "en": "X-ray baggage scanner" },
+  "metal_detector": { "zh": "金属探测门", "en": "Walk-through metal detector" },
   "checkout": {
     "zh": "收银台",
     "en": "Checkout"
@@ -1189,9 +1201,6 @@ export const messages = {
     "zh": "厕所隔间",
     "en": "Toilet cubicle"
   },
-  "desk_screening": { "zh": "安检长桌", "en": "Bag screening desk" },
-  "xray_scanner": { "zh": "X光安检机", "en": "X-ray baggage scanner" },
-  "metal_detector": { "zh": "金属探测门", "en": "Walk-through metal detector" },
   "urinal": {
     "zh": "小便池",
     "en": "Urinal"

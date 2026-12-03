@@ -175,6 +175,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `tv-double.test.mjs` | Single/double-sided TV palette option committing as 1 |
 | `tv-pair.test.mjs` | Back-to-back opposite-facing TVs sharing tile & housing |
 | `tv-screen.test.mjs` | Lit TV screen panes proud of dark backing slab |
+| `tvm-gate-city-styles.test.mjs` | 12-city TVM & classic/modern turnstile palettes, primary-line coupling, marquees, translucent wings, bounded accents & presentation invalidation |
 | `vending.test.mjs` | Vending machine footprint, unpaid stop rate, cabinet |
 | `vent.test.mjs` | Ceiling vent grille snapping, sweep/move, save round-trip |
 | `outdoor-surfaces.test.mjs` [P] | Sidewalk/lawn tiles, trees (walkable, collision), bulk |

@@ -39,8 +39,8 @@ test('palette thumbnails use static lazy-loaded assets instead of runtime WebGL 
   assert.match(vite, /\/en\/module-thumbnails\//, 'Vite development and preview rewrite the English asset path')
 })
 
-test('city-branded exits, guideposts and maps have distinct cached Shenzhen PNGs', () => {
-  const ids = MODULE_OPTIONS.filter(o => o.type === 'exit' || o.id === 'guidepost' || o.type === 'linemap').map(o => o.id)
+test('city-branded exits, guideposts, maps, TVMs and turnstiles have distinct cached Shenzhen PNGs', () => {
+  const ids = MODULE_OPTIONS.filter(o => o.type === 'exit' || o.id === 'guidepost' || o.type === 'linemap' || o.type === 'tvm' || o.type === 'gate').map(o => o.id)
   for (const id of ids) {
     const png = readFileSync(new URL(`shenzhen/${id}.png`, assetDir))
     const original = readFileSync(new URL(`${id}.png`, assetDir))
@@ -55,14 +55,14 @@ test('city-branded exits, guideposts and maps have distinct cached Shenzhen PNGs
 })
 
 test('Shanghai city models have cached 132px PNG previews',()=>{
-  for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap'].includes(o.type))) {
+  for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap','tvm','gate'].includes(o.type))) {
     const png=readFileSync(new URL(`shanghai/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
   }
 })
 
-for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFERENCE_CITY_STYLES])test(`${city} exits, guideposts and maps have distinct cached 132px PNG previews`,()=>{
-  for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap'].includes(o.type))) {
+for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFERENCE_CITY_STYLES])test(`${city} exits, guideposts, maps, TVMs and turnstiles have distinct cached 132px PNG previews`,()=>{
+  for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap','tvm','gate'].includes(o.type))) {
     const png=readFileSync(new URL(`${city}/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
     assert.ok(!png.equals(readFileSync(new URL(`${opt.id}.png`,assetDir))),opt.id)

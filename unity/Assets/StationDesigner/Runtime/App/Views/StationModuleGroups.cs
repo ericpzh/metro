@@ -117,6 +117,9 @@ namespace Metro.App.Views {
             public readonly Dictionary<long, List<BuiltModule>> CeilingByColumn = new Dictionary<long, List<BuiltModule>>();
             public readonly List<Mesh> Meshes = new List<Mesh>();
             public readonly List<Material> Materials = new List<Material>();
+            public readonly List<Texture> Textures = new List<Texture>();
+            public readonly Dictionary<string, Material> TvmMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
+            public readonly Dictionary<string, Texture2D> TvmMarquees = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
             public int Count;
             /// <summary>
             /// This world's street-artwork connection (plan 16 §5.3): the painted exit
@@ -705,12 +708,16 @@ namespace Metro.App.Views {
                 if (state.World != null && !state.World.IsDisposed) continue;
                 foreach (var mesh in state.Meshes) if (mesh) Destroy(mesh);
                 foreach (var material in state.Materials) if (material) Destroy(material);
+                foreach (var texture in state.Textures) if (texture) Destroy(texture);
                 if (state.Finishes != null) {
                     state.Finishes.Dispose();
                     state.Finishes = null;
                 }
                 state.Meshes.Clear();
                 state.Materials.Clear();
+                state.Textures.Clear();
+                state.TvmMaterials.Clear();
+                state.TvmMarquees.Clear();
                 state.Modules.Clear();
                 state.ById.Clear();
                 state.CeilingByColumn.Clear();
@@ -4957,7 +4964,8 @@ namespace Metro.App.Views {
 
         static bool IsBatchableEquipment(string type) =>
             !string.Equals(type, "glass", StringComparison.Ordinal) &&
-            !string.Equals(type, "booth", StringComparison.Ordinal);
+            !string.Equals(type, "booth", StringComparison.Ordinal) &&
+            !string.Equals(type, "tvm", StringComparison.Ordinal);
 
         protected override bool IsLocalPrefabSupported(string type) => true;
 
@@ -5044,6 +5052,9 @@ namespace Metro.App.Views {
                 }
                 if (module.Type == "booth") {
                     if (BuildBooth(context, module, station, state, batchCache)) continue;
+                }
+                if (module.Type == "tvm") {
+                    if (BuildTvm(context, module, state, batchCache)) continue;
                 }
                 if (canInstance && IsBatchableEquipment(module.Type)) {
                     if ((module.CeilingAnchored || StationFootprints.IsCeilingHung(module)) && ceilingMounts == null) {
@@ -5411,6 +5422,17 @@ namespace Metro.App.Views {
                 }
             }
 
+            if (context.CityChanged ||
+                (context.VisualChangedLineIds.Count > 0 && StationTvmStyle.UsesPrimaryLineColour(context.NextDocument?.City))) {
+                var allTvms = context.NextIndex.ModulesOfType("tvm");
+                for (int i = 0; i < allTvms.Count; i++) {
+                    var t = allTvms[i];
+                    if (t == null || proceduralRemovedIds.Contains(t.Id) || proceduralDirtyIds.Contains(t.Id)) continue;
+                    proceduralDirtyIds.Add(t.Id);
+                    batchedAffectedIds.Add(t.Id);
+                }
+            }
+
             if (dirtyChunkSet.Count == 0 && proceduralRemovedIds.Count == 0 && proceduralDirtyIds.Count == 0) {
                 return TryStagePrefabGroupDelta(context, state, out stage, out fallbackReason);
             }
@@ -5452,6 +5474,10 @@ namespace Metro.App.Views {
                         } else if (string.Equals(modRec.Type, "booth", StringComparison.Ordinal)) {
                             builtItem = BuildBoothCore(context.NextDocument, context.NextIndex, context.World.Shader,
                                 catalogue, context.StagingRoot, context.World.Root, modRec.Facts, state,
+                                context.ReportUnresolved);
+                        } else if (string.Equals(modRec.Type, "tvm", StringComparison.Ordinal)) {
+                            builtItem = BuildTvmCore(context.NextDocument, context.NextIndex, catalogue,
+                                context.StagingRoot, context.World.Root, modRec.Facts, state,
                                 context.ReportUnresolved);
                         }
                         if (builtItem != null) (stagedProcedural ??= new List<StagedProceduralItem>()).Add(builtItem);
@@ -5548,6 +5574,63 @@ namespace Metro.App.Views {
         /// the measured bounds and the storey band, and a builder approximation rides a
         /// named caveat.
         /// </summary>
+        bool BuildTvm(StationViewBuildContext context, ModuleFacts module, WorldState state,
+            EquipmentBatchCache batchCache) {
+            var item = BuildTvmCore(context.Document, context.Index, context.Catalogue,
+                context.RoleRoot(Role), context.Root, module, state, context.ReportUnresolved);
+            if (item == null) return false;
+            state.Modules.Add(item.Built);
+            if (!string.IsNullOrEmpty(module.Id)) state.ById[module.Id] = item.Built;
+            state.Count++;
+            context.World.RegisterModule(Role, item.Record.ModuleId, item.Record.View, item.Record.Part,
+                item.Record.HasBounds ? item.Record.Bounds : (StationBox?)null,
+                item.Record.LevelMin, item.Record.LevelMax, item.Record.LevelBands);
+            return true;
+        }
+
+        StagedProceduralItem BuildTvmCore(
+            StationDocument document, StationIndex index, RuntimeCatalogue catalogue,
+            Transform parent, Transform worldRoot, ModuleFacts module, WorldState state,
+            Action<string, string, string, string> reportUnresolved) {
+            if (catalogue == null) return null;
+            var visual = ModuleViews.Resolve(module, Array.Empty<ModuleFacts>(), catalogue);
+            if (!visual.HasModel || !catalogue.TryGet(visual.Key, out var entry) || entry.prefab == null) {
+                reportUnresolved("module-group", module.Type, module.Id,
+                    !visual.HasModel ? "unresolved:" + (visual.Detail.Length > 0 ? visual.Detail : "no-view")
+                                     : "unresolved:no-prefab:" + visual.Key);
+                return null;
+            }
+            var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
+            StationTvmStyle.Apply(go, document?.City, StationTvmStyle.PrimaryLineHex(document),
+                state.TvmMaterials, state.TvmMarquees, state.Materials, state.Textures);
+            StationRigidModelLods.Apply(go, entry.prefab.name);
+            go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
+            var record = index != null ? index.GetModule(module.Id) : null;
+            go.transform.SetPositionAndRotation(
+                record != null
+                    ? ModulePlacement.Resolve(record, entry, index)
+                    : ModulePlacement.Position(module, entry) + StationCoordinates.Point(ModulePlacement.RunCentre(module)) +
+                      new Vector3(0f, StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module), 0f),
+                ModulePlacement.Rotation(module.Rotation));
+            var grid = StationLevelGrid.FromDocument(document?.LevelBase ?? 0, Math.Max(1, document?.StoreyHeight ?? 5));
+            int band = StationModuleLevels.Band(grid, module.Z);
+            bool hasBounds = TryDocumentBounds(go.transform, worldRoot, out var bounds);
+            return new StagedProceduralItem {
+                Built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = go, Key = visual.Key },
+                Record = new StationViewRecord {
+                    Role = Role,
+                    ModuleId = module.Id,
+                    Part = visual.Key,
+                    View = go,
+                    Bounds = hasBounds ? bounds : BoxOf(module),
+                    HasBounds = true,
+                    LevelMin = band,
+                    LevelMax = band,
+                    LevelBands = new[] { band },
+                },
+            };
+        }
+
         bool BuildBooth(StationViewBuildContext context, ModuleFacts module, ModuleFacts[] station, WorldState state,
             EquipmentBatchCache batchCache) {
             var item = BuildBoothCore(context.Document, context.Index, context.Shader, context.Catalogue,

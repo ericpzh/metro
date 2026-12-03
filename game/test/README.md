@@ -59,6 +59,10 @@ under `.preview/game-ramp-animation/`.
 
 `station-staff` covers the twelve-city uniform catalogue, live uniform updates, automatic
 workplace assignment, office spacing, equipment-area crew, and walkable cleaner patrols.
+`tvm-gate-city-styles` covers the twelve-city TVM and classic/modern turnstile registries,
+primary-line colour coupling (`chengdu`, `chongqing`, `wuhan` TVMs; `chengdu`, `chongqing`,
+`zhengzhou` gates), marquee painting, translucent wings, cabinet-bounded accents, and
+presentation-edit invalidation.
 `worker-preview` verifies that staffing edits publish
 a new roster while the simulation is paused.
 `passenger-view` pins stable action handedness and bag precedence;

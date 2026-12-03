@@ -322,6 +322,7 @@ The production build splits the complete passenger atlas into 8 MiB data chunks
 and rejects emitted files at or above Cloudflare Workers' 25 MiB asset limit.
 `test/passenger-assets.test.mjs` verifies exact reassembly and the size guard.
 `test/station-staff.test.mjs` verifies staffing by equipment and room, and validates cleaner patrols against the walk graph.
+`test/tvm-gate-city-styles.test.mjs` verifies all twelve city TVM and classic/modern turnstile styles, primary-line colour coupling, translucent wings, cabinet-bounded accents, and presentation-edit invalidation.
 
 ## Where things live
 

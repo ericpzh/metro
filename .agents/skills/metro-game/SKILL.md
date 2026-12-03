@@ -14,7 +14,7 @@ It imports nothing from `web/`, `art/`, `model/`, or `stats/` at runtime.
 | Area | Owner |
 | --- | --- |
 | `build/`, `persistence/`, `data/`, `assets/`, `app/`, `worker/` map | [references/app-and-build-map.md](references/app-and-build-map.md) |
-| City styles (12 cities, branding, canopies, signs, TVs, PSDs, maps, thumbnails) | [references/city-styles.md](references/city-styles.md) |
+| City styles (12 cities, branding, canopies, signs, TVs, PSDs, TVMs, turnstiles, maps, thumbnails) | [references/city-styles.md](references/city-styles.md) |
 | Game SFX, spatial ambience, speed scaling & music | [references/audio.md](references/audio.md) |
 | Pure simulation (`game/src/sim/`, 5 m profile, routing, trains) | [`metro-game-sim`](../metro-game-sim/SKILL.md) |
 | Three.js renderer (`game/src/render/`, models, batching, LOD) | [`metro-game-render`](../metro-game-render/SKILL.md) |
@@ -199,8 +199,9 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   cities `tianjin`, `hangzhou`, `xian`, `zhengzhou`) control new-line palettes,
   new-exit naming, train marks, entrance canopies/headers, guideposts, wayfinding
   signs (plus per-face background colours via `SignBgPicker`), platform TVs (PIDS),
-  PSD panels, lazy-decoded network maps, and 14 cached city menu PNGs per non-Guangzhou
-  city. See [references/city-styles.md](references/city-styles.md).
+  PSD panels, TVMs, classic/modern turnstiles (with primary-line colour coupling on
+  designated cities), lazy-decoded network maps, and 17 cached city menu PNGs per
+  non-Guangzhou city. See [references/city-styles.md](references/city-styles.md).
 - **Audio:** `app/gameAudio.ts` (Web Audio SFX + speed-scaled spatial ambient beds),
   `app/ambientPlayback.ts`, `app/gameMusic.ts` (single-element streaming music), and
   `app/audioSettings.ts` manage four local volume channels outside station state and

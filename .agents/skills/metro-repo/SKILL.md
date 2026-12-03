@@ -166,6 +166,22 @@ the renderer skill and the [city styles reference](../metro-game/references/city
   Web `gates`, `validation`, and `model-detail` tests and Unity
   `StationRoutePlannerTests` and `StationEquipmentParityTests` for regression checks.
 
+### Per-City TVMs and Turnstiles
+
+- All 12 city styles (`CITY_STYLE_IDS`) customize TVMs (`tvm`) and classic/modern turnstiles
+  (`gate`, `gate-new`) from the pure Three-free registry `game/src/sim/concourseEquipmentStyles.ts`,
+  keeping `guangzhou` unchanged so promoted Unity prefabs (`Tvm`, `Gate`, `GateNew`) re-skin
+  at runtime via `StationTvmStyle.cs` and `StationGateStyle.cs` with zero GLB re-exports.
+- Keep Web (`TvmModel.ts`, `GateModel.ts`, `presentationEdit.ts`, `ModuleSystem.ts`) and Unity
+  (`StationModuleGroups.cs`, `OpeningModuleViews.cs` with `StationGateStyle.StyleTag` cache
+  isolation) in sync for primary-line coupling (`chengdu`/`chongqing`/`wuhan` TVMs;
+  `chengdu`/`chongqing`/`zhengzhou` gates), translucent wings, cabinet-bounded accents
+  (`z ≤ 1.298 m`), and the 17 per-city build-rail thumbnails (`MENU_IDS` in
+  `tools/render-menu-thumbnails.mjs`). See
+  [city-styles.md](../metro-game/references/city-styles.md) and verify with Web
+  `tvm-gate-city-styles`, `menu-thumbnails`, `tools/check-city-styles.mjs`, and Unity
+  `OpeningModuleViewTests` / `StationEquipmentParityTests`.
+
 ### Performance Reference Workflow
 
 The `references/performance.md` family is the **single measured-state record**

@@ -1,4 +1,5 @@
-import { normalizeCityStyle, psdStyleFor } from '../../../sim/cityStyles.ts'
+import { gateStyleFor, normalizeCityStyle, psdStyleFor, tvmStyleFor } from '../../../sim/cityStyles.ts'
+import { primaryStationLineHex } from '../../../sim/concourseEquipmentStyles.ts'
 import { exitHeaderScale } from '../../exitHeaderResolution.ts'
 // ModuleSystem — the placed equipment: building every module through the
 // model factory, the contact blobs, plus the selection and
@@ -112,6 +113,10 @@ export class ModuleSystem extends SceneSystem {
       if (root?.userData.guideCityStyle && root.userData.guideCityStyle !== normalizeCityStyle(data.cityStyle)) continue
       if (root?.userData.exitCityStyle && root.userData.exitCityStyle !== normalizeCityStyle(data.cityStyle)) continue
       if (root?.userData.psdCityStyle && root.userData.psdCityStyle !== psdStyleFor(data.cityStyle)) continue
+      if (root?.userData.tvmCityStyle && root.userData.tvmCityStyle !== tvmStyleFor(data.cityStyle)) continue
+      if (root?.userData.tvmLineHex && root.userData.tvmLineHex !== primaryStationLineHex(data)) continue
+      if (root?.userData.gateCityStyle && root.userData.gateCityStyle !== gateStyleFor(data.cityStyle)) continue
+      if (root?.userData.gateLineHex && root.userData.gateLineHex !== primaryStationLineHex(data)) continue
       if (root?.userData.exitHeaderScale!==undefined && root.userData.exitHeaderScale !== exitHeaderScale(data.cityStyle)) continue
       if (root && repaintArtwork(root,data)) retained.add(mod.id)
     }

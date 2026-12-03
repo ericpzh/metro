@@ -169,6 +169,17 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     `floor.concrete` plinth/post with mutable Y/G/R aspects (top-to-bottom `+z` to `-z`,
     red/green driven by nearest service in `PlateSystem`); `MonitorModel` builds 1 m
     ceiling-hung and 3 m 12-screen wall cabinets.
+  * **TVMs & Turnstiles (`TvmModel`, `GateModel`):** Driven across all 12 cities by
+    `sim/concourseEquipmentStyles.ts` while keeping `guangzhou` byte-identical.
+    `TvmModel` tints cabinets/plinths/consoles/instructions/hoppers via `ownedMaterial`,
+    paints localized `256 × 64` marquees (with `drawMetroMark` emblems on Shanghai,
+    Hangzhou, Xi'an, and Zhengzhou), and tags `userData.tvmCityStyle` + `tvmLineHex`.
+    `GateModel` skins classic (`old`) and modern (`new`) fare gates, supports
+    translucent smoked/clear acrylic wings (`chengdu` `new`, `nanjing` `old`/`new`,
+    `zhengzhou` `new`), attaches cabinet-bounded accents (`x ∈ [-0.50, -0.20]`,
+    `z ≤ 1.298`, omitted in Low via `omitModelDetail`), and tags
+    `userData.gateCityStyle` + `gateLineHex` for presentation invalidation on city
+    switches and primary line colour edits.
 * **Exits & city variants** (`ExitModel`, `DoorwayExitModel`, `StreetDecorModel`, city
   canopies/headers/guideposts): Covered/uncovered 1–3 bay head-houses on 0.25 m plinths,
   wall-mounted 1–4 bay doorways (fixed font size with bay-width spacing), and 1×1 × 4 m

@@ -201,12 +201,24 @@ export function cityStyleFor(value?: CityStyle): CityStyleDefinition {
 export type CityTvStyle = CityStyle
 /** Platform screen door (PSD) fascia & signage family for a city. */
 export type CityPsdStyle = CityStyle
+/** Ticket vending machine (TVM / 售票机) visual style family for a city. */
+export type CityTvmStyle = CityStyle
+/** Fare gate / turnstile (闸机) visual style family for a city. */
+export type CityGateStyle = CityStyle
 
 export function tvStyleFor(value?: CityStyle): CityTvStyle {
   return normalizeCityStyle(value)
 }
 
 export function psdStyleFor(value?: CityStyle): CityPsdStyle {
+  return normalizeCityStyle(value)
+}
+
+export function tvmStyleFor(value?: CityStyle): CityTvmStyle {
+  return normalizeCityStyle(value)
+}
+
+export function gateStyleFor(value?: CityStyle): CityGateStyle {
   return normalizeCityStyle(value)
 }
 export function lineColourFor(id: string, city?: CityStyle): string {

@@ -1194,6 +1194,10 @@ namespace Metro.App {
                 request.CityStyle = string.IsNullOrEmpty(document.City) ? "guangzhou" : document.City;
                 if (line != null) request.StationCode = LineStationCode(line, document.Name);
             }
+            if (request.Type == "gate" && string.IsNullOrEmpty(request.LineColour) &&
+                index?.Lines != null && index.Lines.Count > 0 && !string.IsNullOrEmpty(index.Lines[0]?.Colour)) {
+                request.LineColour = index.Lines[0].Colour;
+            }
             return request;
         }
 
@@ -2101,12 +2105,15 @@ namespace Metro.App {
 
             var wing = FindNode(instance.transform, "wing");
             bool lane = GateHasLane(request.Door);
+            bool modern = string.Equals(request.Variant, "new", StringComparison.Ordinal);
+            string compactTag = StationGateStyle.StyleTag(request.CityStyle, modern, request.LineColour);
             ApplyGateIndicators(instance.transform, lane, request.Dir, paint);
             if (wing == null) {
                 if (lane) return FailAndDiscard(view, "gate-has-no-wing");
                 view.Movable = false;
                 BuildGateFencePanel(request, facts, station, catalogue, instance.transform, view, paint);
-                CompactGateInstance(entry.prefab, instance.transform, null, paint);
+                StationGateStyle.Apply(instance.transform, modern, request.CityStyle, request.LineColour, paint);
+                CompactGateInstance(entry.prefab, instance.transform, null, paint, compactTag);
                 return true;
             }
             if (!lane) {
@@ -2116,7 +2123,8 @@ namespace Metro.App {
                 wing.gameObject.SetActive(false);
                 view.Movable = false;
                 BuildGateFencePanel(request, facts, station, catalogue, instance.transform, view, paint);
-                CompactGateInstance(entry.prefab, instance.transform, wing, paint);
+                StationGateStyle.Apply(instance.transform, modern, request.CityStyle, request.LineColour, paint);
+                CompactGateInstance(entry.prefab, instance.transform, wing, paint, compactTag);
                 return true;
             }
             var left = FindNode(wing, "left-leaf");
@@ -2145,7 +2153,8 @@ namespace Metro.App {
                 : "gate-lane-differs:GATE_W " + nearJamb.ToString("0.###", CultureInfo.InvariantCulture) + ".." +
                   farJamb.ToString("0.###", CultureInfo.InvariantCulture) + " wing=" +
                   full.ToString("0.###", CultureInfo.InvariantCulture) + " lane=" + laneOk + " pose=" + poseOk;
-            CompactGateInstance(entry.prefab, instance.transform, wing, paint);
+            StationGateStyle.Apply(instance.transform, modern, request.CityStyle, request.LineColour, paint);
+            CompactGateInstance(entry.prefab, instance.transform, wing, paint, compactTag);
             return true;
         }
 
@@ -2643,13 +2652,13 @@ namespace Metro.App {
             "wing", "fence panel", "passenger-swing-door", "entry-arrow", "no-entry-cross",
         };
 
-        static void CompactGateInstance(GameObject prefab, Transform instance, Transform wing, OpeningPalette paint) {
+        static void CompactGateInstance(GameObject prefab, Transform instance, Transform wing, OpeningPalette paint, string styleTag = "gate:static") {
             if (prefab == null || instance == null || paint == null) return;
             HashSet<Transform> excluded = null;
             if (wing != null) (excluded ??= new HashSet<Transform>()).Add(wing);
             var fencePanel = instance.Find("fence panel");
             if (fencePanel != null) (excluded ??= new HashSet<Transform>()).Add(fencePanel);
-            CompactSubtree(prefab, "gate:static", instance, paint, excluded, GateExcludedNames, OpeningProtectedNames);
+            CompactSubtree(prefab, string.IsNullOrEmpty(styleTag) ? "gate:static" : styleTag, instance, paint, excluded, GateExcludedNames, OpeningProtectedNames);
         }
 
         static void CompactSwingOpeningInstance(GameObject prefab, Transform instance, List<Transform> pivots, OpeningPalette paint) {
@@ -3153,6 +3162,7 @@ namespace Metro.App {
         readonly List<Material> dynamicMaterials = new List<Material>();
         readonly List<Mesh> meshes = new List<Mesh>();
         readonly Dictionary<Shader, Material> gateCrossByShader = new Dictionary<Shader, Material>();
+        readonly Dictionary<string, Material> cityMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
         readonly Dictionary<CompactedKey, CompactedPart[]> compactedSubtrees = new Dictionary<CompactedKey, CompactedPart[]>();
         Material gateCrossDefault;
         Texture2D gateCrossTexture;
@@ -3258,6 +3268,20 @@ namespace Metro.App {
         /// <summary>Hand one combined mesh to the palette, so it dies with the world.</summary>
         public void Own(Mesh mesh) { if (mesh) meshes.Add(mesh); }
 
+        /// <summary>Cache and own one city-styled equipment material on this world's palette.</summary>
+        public Material GetOrCreateCityMaterial(string key, Func<Material> factory) {
+            if (released || !ownsMaterials || string.IsNullOrEmpty(key) || factory == null) return null;
+            if (cityMaterials.TryGetValue(key, out var cached) && cached != null) return cached;
+            var created = factory();
+            if (created == null) return null;
+            cityMaterials[key] = created;
+            dynamicMaterials.Add(created);
+            return created;
+        }
+
+        /// <summary>Shared readable 1×1×1 unit cube mesh for city gate accents.</summary>
+        public Mesh GetOrCreateUnitBoxMesh() => released ? null : OpeningBuilder.SharedUnitCube;
+
         internal bool TryGetCompactedSubtree(GameObject prefab, string tag, out CompactedPart[] parts) {
             if (released || prefab == null) {
                 parts = null;
@@ -3313,6 +3337,7 @@ namespace Metro.App {
             gateCrossTexture = null;
             foreach (var mat in dynamicMaterials) OpeningModuleViews.SafeDestroy(mat);
             dynamicMaterials.Clear();
+            cityMaterials.Clear();
             lineColourSlots.Clear();
             if (!ownsMaterials) return;
             foreach (var material in materials) {
@@ -3461,6 +3486,8 @@ namespace Metro.App {
                 return unitCube;
             }
         }
+
+        internal static Mesh SharedUnitCube => UnitCube;
 
         static IEnumerable<(Vector3 normal, Vector3 right, Vector3 up)> CubeFaces() {
             yield return (Vector3.right, Vector3.back, Vector3.up);
@@ -4088,6 +4115,25 @@ namespace Metro.App {
                             (changedOrRemovedEdgeIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(edge.Id);
                         }
                         rebuildHeaders = true;
+                    }
+                }
+                if (context.CityChanged || context.VisualChangedLineIds.Count > 0) {
+                    string nextCity = context.NextDocument?.City;
+                    string primaryLineId = context.NextDocument?.Lines != null && context.NextDocument.Lines.Count > 0
+                        ? context.NextDocument.Lines[0]?.Id
+                        : null;
+                    bool primaryLineChanged = !string.IsNullOrEmpty(primaryLineId) &&
+                        context.VisualChangedLineIds.Contains(primaryLineId);
+                    var cityGates = context.NextIndex.ModulesOfType("gate");
+                    for (int i = 0; i < cityGates.Count; i++) {
+                        var g = cityGates[i];
+                        if (g == null || dirtyIds.Contains(g.Id)) continue;
+                        bool modern = string.Equals(g.Config.Text("variant"), "new", StringComparison.Ordinal);
+                        if (context.CityChanged ||
+                            (primaryLineChanged && StationGateStyle.UsesPrimaryLineColour(nextCity, modern))) {
+                            retiredIds.Add(g.Id);
+                            dirtyIds.Add(g.Id);
+                        }
                     }
                 }
             }

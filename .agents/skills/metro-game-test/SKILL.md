@@ -101,10 +101,11 @@ prove WebGL/GPU execution or React `.tsx` behavior.
    restoration (`model-detail`, `geometry-detail`, `preview-lod`, `train-lod`,
    `passenger-lod`).
 9. **Keep city-style ownership complete.** Changes to city saves, palettes,
-   entrance/pylon/cab marks, supplied line maps, or menu PNGs must align
-   `city-style`, `module-build`, `train-cab`, `train-lod`, `line-map`,
-   `model-detail`, `menu-thumbnails`, and `nonstructural-updates`, paired with
-   the matching `tools/check-*-style.mjs` production browser check.
+   entrance/pylon/cab marks, TVM/turnstile skins, supplied line maps, or menu PNGs
+   must align `city-style`, `tvm-gate-city-styles`, `module-build`, `train-cab`,
+   `train-lod`, `line-map`, `model-detail`, `menu-thumbnails`, and
+   `nonstructural-updates`, paired with the matching `tools/check-*-style.mjs`
+   production browser check.
 10. **Keep palette, zone, and 5 m profile contracts aligned.** Preserve the single
     5 m storey profile (`storey`, `storey-height`, `covered-clearance`,
     `catenary-model`, `three-storey-ramps`) and update `rail-families`,

@@ -45,18 +45,24 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
     width for `chengdu`, `chongqing`, `wuhan`, `nanjing`, and
     `REFERENCE_CITY_STYLES`, and `1×` for others; `exitPlateLayout` scales width
     and height uniformly to each plate's physical aspect); full/half PSD roots tag
-    `userData.psdCityStyle` (`psdStyleFor(cityStyle)`).
+    `userData.psdCityStyle` (`psdStyleFor(cityStyle)`); TVM roots tag
+    `userData.tvmCityStyle` + `userData.tvmLineHex`; gate roots tag
+    `userData.gateCityStyle` + `userData.gateLineHex`.
   - `ModuleSystem.repaintPresentation` skips in-place `repaintArtwork` and rebuilds
-    the module root whenever any of those tags disagrees with the active city, while
-    retaining all unaffected equipment. This is mandatory for any module that
-    registers `bindArtworkTexture` **and** changes 3D child geometry across cities
-    (e.g. Chongqing's PSD door-number badges or covered entrance shells); otherwise
+    the module root whenever any of those tags disagrees with the active city (or
+    active primary line hex for line-coupled TVMs/gates), while retaining all
+    unaffected equipment. This is mandatory for any module that registers
+    `bindArtworkTexture` **and** changes 3D child geometry across cities (e.g.
+    Chongqing's PSD door-number badges or covered entrance shells); otherwise
     `repaintArtwork` would re-add the stale 3D root to `retained`.
   - `presentationEdit.ts` (`presentationKeepIds`) replaces `sign` when
     `signStyleFor(before) !== signStyleFor(after)`, `tv` when
-    `tvStyleFor(before) !== tvStyleFor(after)`, and `platform-edge` when
-    `psdStyleFor(before) !== psdStyleFor(after)` (retaining models for city switches
-    that share a style, e.g. `guangzhou ↔ shenzhen`).
+    `tvStyleFor(before) !== tvStyleFor(after)`, `platform-edge` when
+    `psdStyleFor(before) !== psdStyleFor(after)`, `tvm` when
+    `tvmStyleFor(before) !== tvmStyleFor(after)` (or when the station's primary line
+    colour `lines[0]` changes on a line-coupled TVM city), and `gate` when
+    `gateStyleFor(before) !== gateStyleFor(after)` (or when `lines[0]` changes on a
+    line-coupled gate city/variant).
   - Virtual exits participate in presentation invalidation alongside decor guideposts.
 - **Train branding & retained consists:**
   - `render/cityBranding.ts` owns `drawMetroMark`, `drawCityTrainAtlas`,
@@ -100,13 +106,15 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
   `blueprint`, `site`, and `studio` selectors.
 - **Pre-rendered LHS PNGs (`game/public/module-thumbnails/`):** Menu thumbnails are
   checked-in `132 × 132` PNGs, never startup WebGL renders. `moduleThumbnailAssets.ts`
-  routes `exit`, `exit-*`, `guidepost`, and `linemap-*` (14 assets per non-Guangzhou
-  city) to `module-thumbnails/<city>/<id>.png`. `TileGrid` and `VariantMenu`
-  subscribe to `station.cityStyle`.
+  routes `exit`, `exit-*`, `guidepost`, `linemap-*`, `tvm`, `gate`, and `gate-new`
+  (17 assets per non-Guangzhou city) to `module-thumbnails/<city>/<id>.png`.
+  `TileGrid` and `VariantMenu` subscribe to `station.cityStyle`.
 - **Regeneration workflow (`tools/render-menu-thumbnails.mjs`):**
   1. `npm --prefix game run build`
-  2. `node tools/render-menu-thumbnails.mjs` (or set `MENU_CITY=<id>` to regenerate
-     only that city's 14 PNGs without touching `index.json` or other cities)
+  2. `node tools/render-menu-thumbnails.mjs` (set `MENU_CITY=<id>` to regenerate one
+     city without touching `index.json` or other cities, or set
+     `MENU_IDS=tvm,gate,gate-new` to refresh only specific city-scoped PNGs across
+     non-Guangzhou cities while preserving `index.json` and Guangzhou base PNGs)
   3. `npm --prefix game run build`
   `app/moduleThumbnails.ts` builds city fixtures on a synthetic station completely
   isolated from committed documents.
@@ -162,12 +170,14 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
   with `node tools/unity-assets/export-city-train-marks.mjs` whenever their logos or
   colours change.
 
-## City-Specific Wayfinding Signs, TVs (PIDS), and PSD Panels
+## City-Specific Wayfinding Signs, TVs (PIDS), PSD Panels, TVMs, and Turnstiles
 
 All **12 cities** (`CITY_STYLE_IDS`) ship distinct photo-verified **wayfinding signs
-(`指示牌`)**, **platform TVs (PIDS)**, and **PSD panels (`站台门`)** (unknown or omitted
-save values default to `guangzhou`). **Every feature must stay in sync across Web
-(Three.js + React) and Unity 6 URP.**
+(`指示牌`)**, **platform TVs (PIDS)**, **PSD panels (`站台门`)**, **TVMs (`售票机`)**,
+and **turnstiles / fare gates (`闸机` — classic `gate` + modern `gate-new`)** (unknown
+or omitted save values default to `guangzhou`). **Every feature must stay in sync
+across Web (Three.js + React) and Unity 6 URP, and `guangzhou` must stay byte-identical
+so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
 
 ### 1. Wayfinding Signs (`指示牌`) & Per-Face Background Colours
 
@@ -300,42 +310,101 @@ save values default to `guangzhou`). **Every feature must stay in sync across We
   - `PsdHeaderArtwork.PanelJson` emits `cityStyle`, `lineName`, and `stationCode`;
     `psdHeaderProvider.ts` parses and forwards them to the shared `drawPsdHeader`.
 
-### Adding Another City's Sign / TV / PSD Style (Checklist)
+### 4. TVMs (`售票机`) & Turnstiles / Fare Gates (`闸机`)
 
-1. **Declare style IDs in `sim/`:** Add a `SignStyleSpec` in `sim/signStyles.ts` and
-   register the new city in `sim/cityStyles.ts` (`tvStyleFor` / `psdStyleFor` return
+- **Pure registry & primary-line coupling (`sim/cityStyles.ts`, `sim/concourseEquipmentStyles.ts`):**
+  - `tvmStyleFor(city)` and `gateStyleFor(city)` resolve all 12 cities (`CityTvmStyle`,
+    `CityGateStyle`). `concourseEquipmentStyles.ts` (Three-free) defines
+    `CITY_TVM_STYLES`, `CITY_GATE_STYLES` (`old` classic + `new` modern variants),
+    `primaryStationLineHex(data)` (`lines[0].colour` fallback to city default),
+    `tvmUsesPrimaryLine`, `resolveTvmPalette`, `gateUsesPrimaryLine`, and
+    `resolveGatePalette`.
+  - **Primary-line-coupled cities:** TVMs couple to `lines[0]` on `chengdu`,
+    `chongqing`, and `wuhan`; turnstiles couple on `chengdu` (`old`/`new`), `chongqing`
+    (`old`/`new`), and `zhengzhou` (`new` only). Both Web (`presentationEdit.ts` +
+    `ModuleSystem.repaintPresentation`) and Unity (`StationEquipmentModuleRenderer` +
+    `OpeningModuleRenderer` `TryStageLocalDelta`) mark affected modules dirty on both
+    city switches and primary line colour edits.
+  - **Translucent vs opaque wing flaps (`wingOpacity`):** `chengdu` `new` (`0.62`
+    smoked bronze), `nanjing` `old` (`0.78`) & `new` (`0.74` smoked olive-bronze), and
+    `zhengzhou` `new` (`0.34` clear acrylic) render translucent wings; all other city
+    variants use opaque wings (`1.0`).
+- **Web 3D models (`TvmModel.ts`, `GateModel.ts`):**
+  - `TvmModel.ts` leaves `guangzhou` untouched and tints non-Guangzhou TVM cabinets,
+    plinths, trims, consoles, bezels, instruction panels, upper bands, step dots, and
+    hoppers via `ownedMaterial`, renders a localized `256 × 64` top marquee canvas
+    (drawing city emblems via `drawMetroMark` for `shanghai`, `hangzhou`, `xian`, and
+    `zhengzhou`), and tags `userData.tvmCityStyle` + `userData.tvmLineHex`.
+  - `GateModel.ts` leaves `guangzhou` untouched, styles both classic (`old`) and modern
+    (`new`) housings/belts/heads/caps/readers/stickers/LCDs/wings across all 12 cities,
+    adds 20 photo-verified cabinet-bounded accents (strictly within `x ∈ [-0.50, -0.20]`
+    and `z ≤ 1.298 ≤ FLAT_HEIGHT.gate = 1.3`, tagged with `omitModelDetail(mesh, true)`
+    so Low-detail triangles and lane clearance stay unchanged), and tags
+    `userData.gateCityStyle` + `userData.gateLineHex`.
+- **Unity 6 URP parity (`StationTvmStyle.cs`, `StationGateStyle.cs`, `StationModuleGroups.cs`, `OpeningModuleViews.cs`):**
+  - **Zero GLB re-exports:** `Tvm.prefab`, `Gate.prefab`, and `GateNew.prefab` are
+    re-skinned at runtime. When tinting glTFast-imported materials in Unity, set
+    `baseColorFactor`, `_BaseColor`, and `_Color` and clear `baseColorTexture`,
+    `_BaseMap`, and `_MainTex` (`StationTvmStyle.ApplySolidColour`) so glTFast PBR
+    shaders pick up the override.
+  - **TVMs (`StationTvmStyle.cs` + `StationModuleGroups.cs`):** `"tvm"` is excluded
+    from `IsBatchableEquipment` and built via `BuildTvm` (`Tvm.prefab` +
+    `StationTvmStyle.Apply` + `StationRigidModelLods.Apply`). CPU-painted `256 × 64`
+    marquee `Texture2D`s write row `0` = physical top (matching glTFast's flipped V on
+    `tvm.glb` mesh 31), bind via `StationSignMaterials.ApplyTexture`, and cache on
+    `WorldState` (`TvmMaterials`, `TvmMarquees`, `Textures`) with full disposal in
+    `Purge()`.
+  - **Gates (`StationGateStyle.cs` + `OpeningModuleViews.cs`):** `RequestFor` populates
+    `request.LineColour` from `index.Lines[0].Colour` for `gate`; `StationGateStyle.Apply`
+    re-skins cabinet meshes, sets translucent wings via `StationGlass.MakeTransparent`,
+    and attaches matching cabinet-bounded accents via `OpeningBuilder.SharedUnitCube` +
+    `OpeningModuleViews.Local`/`LocalSize` **before** `CompactGateInstance`. Pass
+    `StationGateStyle.StyleTag(city, modern, lineHex)` as the compaction cache tag so
+    compacted meshes never collide across cities or primary line colours.
+
+### Adding Another City's Sign / TV / PSD / TVM / Gate Style (Checklist)
+
+1. **Declare style IDs in `sim/`:** Add specs in `sim/signStyles.ts` and
+   `sim/concourseEquipmentStyles.ts`, and register the new city in `sim/cityStyles.ts`
+   (`tvStyleFor` / `psdStyleFor` / `tvmStyleFor` / `gateStyleFor` return
    `normalizeCityStyle`). Put all new printed/UI strings in `sim/i18n/messages.ts`.
 2. **Paint & build in `render/`:** Implement the new branch in `signFace.ts` /
-   `SignModel.ts`, `stationDisplay.ts` / `TvModel.ts`, and `PsdHeader.ts` /
-   `PsdModel.ts`. Verify `presentationEdit.ts`, `ModuleSystem.repaintPresentation`,
-   `PlateSystem.ts`, and `moduleThumbnails.ts` invalidate on city switch.
+   `SignModel.ts`, `stationDisplay.ts` / `TvModel.ts`, `PsdHeader.ts` / `PsdModel.ts`,
+   and `TvmModel.ts` / `GateModel.ts`. Verify `presentationEdit.ts`,
+   `ModuleSystem.repaintPresentation`, `PlateSystem.ts`, and `moduleThumbnails.ts`
+   invalidate on city switch (and primary line edits if line-coupled). Regenerate
+   per-city menu thumbnails with `MENU_CITY=<id>` or `MENU_IDS=...`.
 3. **Sync Unity & Bridge v2:** Update `StationSignView.UsesDarkRods` /
    `DefaultBgHexForCity`, `OpeningModuleViews.PsdBottomTrimSlot`, `StationTvSchedule`
-   copy, and `StationTvPlatePainter` (reusing one of the isolated layout-family rigs or
-   adding a new `RigOrigin(slot)` rig + `WindowShiftFor` entry).
+   copy, `StationTvPlatePainter` (reusing one of the isolated layout-family rigs or
+   adding a new `RigOrigin(slot)` rig + `WindowShiftFor` entry), `StationTvmStyle.cs`,
+   and `StationGateStyle.cs`.
 4. **Verify end-to-end:**
    - `npm --prefix game run typecheck` · `npm run audit:i18n`
    - `npm --prefix game run build` · `npm --prefix game run build:unity-ui`
    - Node suites: `sign-render`, `sign-model`, `sign-editor`, `unity-sign-commit`,
-     `station-display`, `tv-screen`, `psd-header`, `city-style`, `layering`,
-     `nonstructural-updates`, `equipment-retention`, plus `npm run test:unity`
+     `station-display`, `tv-screen`, `psd-header`, `tvm-gate-city-styles`, `gate-door`,
+     `city-style`, `menu-thumbnails`, `layering`, `nonstructural-updates`,
+     `equipment-retention`, `model-detail`, plus `npm run test:unity`
    - Unity checks: `tools/unity-parity/check-unity-compile.ps1`,
-     `unity/scripts/metro-unity.ps1 test -Mode EditMode -TestFilter StationSign`,
-     `OpeningModuleViewTests`, and `-Graphics -TestFilter StationPerfLockFreeAndTvTests`
+     `unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter OpeningModuleViewTests`
+     (and `StationEquipmentParityTests`, `StationSign`), plus
+     `unity/scripts/metro-unity.ps1 test -Mode EditMode -Graphics -TestFilter StationPerfLockFreeAndTvTests`
      (`-Graphics` is required for `RenderTexture` TV plate GPU tests)
-   - Visual checks: `node tools/check-sign-preview.mjs` plus headless Chrome contact
-     sheets / 3D screenshots across all cities **and a live switch back to `guangzhou`**
-     to confirm zero stale meshes or textures.
+   - Visual checks: `node tools/check-sign-preview.mjs`, `node tools/check-city-styles.mjs`,
+     plus headless Chrome contact sheets / 3D screenshots across all cities **and a live
+     switch back to `guangzhou`** to confirm zero stale meshes or textures.
 
 ## Deterministic Verification Ownership
 
 | Contract | Owning `game/test/` Suite(s) |
 | --- | --- |
 | Wire `city` / fallback, demo city, undo/redo, preserved custom colours, palettes & aliases, cab textures | `city-style`, `line-colour-picker` |
-| City presentation fast path, entrance badge recolouring, covered/pylon/sign/TV/PSD shell invalidation | `city-style`, `nonstructural-updates`, `psd-header`, `sign-editor` |
+| City presentation fast path, entrance badge recolouring, covered/pylon/sign/TV/PSD/TVM/gate shell invalidation | `city-style`, `nonstructural-updates`, `psd-header`, `sign-editor`, `tvm-gate-city-styles` |
 | Wayfinding sign city styles, per-face backgrounds, contrast plaques, dark rods & Unity bridge commit | `sign-render`, `sign-model`, `sign-editor`, `unity-sign-commit`, Unity `StationSignEditTests` |
 | City TV (PIDS) layout polarity, ticker/sidebar rendering, 3D window/rods & Unity `RenderTexture` painter | `station-display`, `tv-screen`, `tv-double`, `tv-pair`, Unity `StationPerfLockFreeAndTvTests` |
 | City PSD doorway/route headers, roundel/ribbon/terminal rules, door badges & Unity header plan keys | `psd-header`, `psd-decals`, Unity `StationPerfLockFreeAndTvTests` |
+| City TVM & classic/modern turnstile palettes, primary-line coupling, marquees, translucent wings, bounded accents & Unity parity | `tvm-gate-city-styles`, `gate-door`, Unity `OpeningModuleViewTests`, Unity `StationEquipmentParityTests` |
 | City High/Low triangle budgets, geometry restoration & batching | `model-detail` |
 | Canopy bay counts × 4 rotations, glazing/plinth/column fit, guidepost & virtual-exit geometry | `module-build` |
 | City poster routing, lazy decode/coalescing/disposal/retry, retained map cache, mounts | `line-map` |

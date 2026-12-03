@@ -2812,6 +2812,130 @@ public class OpeningModuleViewTests {
         }
     }
 
+    [Test]
+    public void AllTwelveCityTvmStylesTintConsoleInstructionsAndMarquee() {
+        var cities = new[] {
+            "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing",
+            "wuhan", "nanjing", "tianjin", "hangzhou", "xian", "zhengzhou",
+        };
+        Assert.IsTrue(catalogue.TryGet("tvm", out var entry) && entry.prefab != null, "Tvm.prefab missing");
+        var matCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+        var marqueeCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        var ownedMats = new List<Material>();
+        var ownedTex = new List<Texture>();
+        var paletteSigs = new HashSet<string>(StringComparer.Ordinal);
+        try {
+            foreach (var city in cities) {
+                var pal = StationTvmStyle.Resolve(city, "#df007a");
+                paletteSigs.Add(pal.BodyHex + "|" + pal.ConsoleHex + "|" + pal.InstructionsHex + "|" + pal.UpperBandHex + "|" + pal.HopperHex + "|" + pal.MarqueeTextHex);
+                var go = UnityEngine.Object.Instantiate(entry.prefab, Root("tvm-" + city), false);
+                StationTvmStyle.Apply(go, city, "#df007a", matCache, marqueeCache, ownedMats, ownedTex);
+
+                var consoleMr = go.GetComponentsInChildren<MeshRenderer>(true)
+                    .FirstOrDefault(r => r.gameObject.name == "tvm-console");
+                var instrMr = go.GetComponentsInChildren<MeshRenderer>(true)
+                    .FirstOrDefault(r => r.gameObject.name == "tvm-instructions");
+                var marqueeMr = go.GetComponentsInChildren<MeshRenderer>(true)
+                    .FirstOrDefault(r => r.gameObject.name == "tvmMarquee");
+                Assert.IsNotNull(consoleMr, city + " tvm-console");
+                Assert.IsNotNull(instrMr, city + " tvm-instructions");
+                Assert.IsNotNull(marqueeMr, city + " tvmMarquee");
+
+                if (city == "guangzhou") {
+                    Assert.IsFalse(consoleMr.sharedMaterial.name.StartsWith("tvm-city-", StringComparison.Ordinal),
+                        "Guangzhou TVM must preserve baked prefab materials");
+                } else {
+                    Assert.AreEqual("tvm-city-" + pal.ConsoleHex, consoleMr.sharedMaterial.name, city + " console mat");
+                    Assert.AreEqual("tvm-city-" + pal.InstructionsHex, instrMr.sharedMaterial.name, city + " instructions mat");
+                    Assert.AreEqual("tvm-marquee-" + city, marqueeMr.sharedMaterial.name, city + " marquee mat");
+                    Assert.IsNotNull(marqueeMr.sharedMaterial.mainTexture, city + " marquee texture");
+                }
+            }
+            Assert.AreEqual(12, paletteSigs.Count, "all 12 cities must have distinct TVM palettes");
+            Assert.IsTrue(StationTvmStyle.UsesPrimaryLineColour("chengdu"));
+            Assert.IsTrue(StationTvmStyle.UsesPrimaryLineColour("chongqing"));
+            Assert.IsTrue(StationTvmStyle.UsesPrimaryLineColour("wuhan"));
+            Assert.IsFalse(StationTvmStyle.UsesPrimaryLineColour("beijing"));
+            Assert.AreEqual("#10a860", StationTvmStyle.Resolve("chengdu", "#10a860").ConsoleHex);
+            Assert.AreEqual("#10a860", StationTvmStyle.Resolve("chongqing", "#10a860").InstructionsHex);
+            Assert.AreEqual("#10a860", StationTvmStyle.Resolve("wuhan", "#10a860").ConsoleHex);
+        } finally {
+            foreach (var m in ownedMats) if (m) UnityEngine.Object.DestroyImmediate(m);
+            foreach (var t in ownedTex) if (t) UnityEngine.Object.DestroyImmediate(t);
+        }
+    }
+
+    [Test]
+    public void AllTwelveCityGateStylesPreserveWingLawAndIsolateCompactCache() {
+        var cities = new[] {
+            "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing",
+            "wuhan", "nanjing", "tianjin", "hangzhou", "xian", "zhengzhou",
+        };
+        var paint = new OpeningPalette(shader);
+        palettes.Add(paint);
+        var set = new OpeningModuleSet();
+        var oldTags = new HashSet<string>(StringComparer.Ordinal);
+        var newTags = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var city in cities) {
+            foreach (bool modern in new[] { false, true }) {
+                string tag = StationGateStyle.StyleTag(city, modern, "#f67599");
+                if (modern) newTags.Add(tag); else oldTags.Add(tag);
+
+                var facts = new ModuleFacts {
+                    Id = "gate-" + city + "-" + (modern ? "new" : "old"),
+                    Type = "gate",
+                    X = 2, Y = 2, Z = 0, Rotation = 0, Width = 1, Depth = 1,
+                    Config = new ModuleConfig(new Dictionary<string, string> {
+                        ["dir"] = "both",
+                        ["door"] = "lane",
+                        ["variant"] = modern ? "new" : "old",
+                    }),
+                };
+                var req = new OpeningModuleViews.OpeningRequest {
+                    ModuleId = facts.Id,
+                    Type = "gate",
+                    X = 2, Y = 2, Z = 0, Rotation = 0, Width = 1, Depth = 1,
+                    Dir = "both",
+                    Door = "lane",
+                    Variant = modern ? "new" : "old",
+                    CityStyle = city,
+                    LineColour = "#f67599",
+                };
+                Assert.IsTrue(OpeningModuleViews.TryBuild(req, facts, Array.Empty<ModuleFacts>(), catalogue, Root("gate-root-" + facts.Id), paint, out var view),
+                    city + "/" + req.Variant + ": " + view.Diagnostic);
+                Assert.IsTrue(view.Movable, city + "/" + req.Variant + " gate must remain movable");
+                Assert.AreEqual(2, view.Leaves.Count, city + "/" + req.Variant + " gate must expose both leaves");
+                set.Add(view);
+                Assert.IsTrue(set.Apply(facts.Id, OpeningState.Uniform(1f)));
+                foreach (var leaf in view.Leaves) {
+                    Assert.Less(leaf.Node.localScale.x, 0.25f, city + "/" + req.Variant + " leaf must retract");
+                }
+                var wingMr = view.Leaves[0].Node.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(wingMr?.sharedMaterial);
+                var pal = StationGateStyle.Resolve(city, modern, "#f67599");
+                if (city == "guangzhou") {
+                    Assert.IsFalse(wingMr.sharedMaterial.name.StartsWith("gate-", StringComparison.Ordinal),
+                        "Guangzhou gate must keep baked gateWing material");
+                } else if (pal.WingOpacity < 0.999f) {
+                    Assert.AreEqual("gate-wing-glass-" + pal.WingHex, wingMr.sharedMaterial.name, city + "/" + req.Variant);
+                } else {
+                    Assert.AreEqual("gate-city-" + pal.WingHex, wingMr.sharedMaterial.name, city + "/" + req.Variant);
+                }
+            }
+        }
+        Assert.AreEqual(12, oldTags.Count, "every city gets an isolated classic gate compact cache tag");
+        Assert.AreEqual(12, newTags.Count, "every city gets an isolated modern gate compact cache tag");
+        Assert.AreNotEqual(
+            StationGateStyle.StyleTag("chengdu", false, "#df007a"),
+            StationGateStyle.StyleTag("chengdu", false, "#70d1df"),
+            "line-coupled Chengdu gate compact tag must include line colour");
+        Assert.IsTrue(StationGateStyle.UsesPrimaryLineColour("chengdu", false));
+        Assert.IsTrue(StationGateStyle.UsesPrimaryLineColour("chongqing", true));
+        Assert.IsTrue(StationGateStyle.UsesPrimaryLineColour("zhengzhou", true));
+        Assert.IsFalse(StationGateStyle.UsesPrimaryLineColour("zhengzhou", false));
+        Assert.IsFalse(StationGateStyle.UsesPrimaryLineColour("beijing", true));
+    }
+
     /* --------------------------------------------------------------- helpers */
 
     /// <summary>
