@@ -77,9 +77,18 @@ Placement helpers and GPU flags:
   reproducibility. Set `$env:METRO_BROWSER_GPU='hardware'` to opt browser tools
   into a local GPU, and keep the same GPU mode across captures and playback
   validation.
-* `tools/render-ui-shots.mjs` still defaults to software rendering even when
-  `METRO_BROWSER_GPU=hardware` to avoid Windows GPU timeouts on large station
-  screenshots; set `$env:METRO_UI_BROWSER_GPU='hardware'` to opt UI shots in.
+* `tools/render-ui-shots.mjs` tracks the reorganized 18-folder LeftRail
+  (`tools` and `structure` open by default; `concourse` for the open module
+  folder shot), captures the full `1600×1000` viewport without CDP `clip`
+  (clipped `Page.captureScreenshot` calls can stall in headless Chrome over
+  crowded WebGL scenes), and slices region crops in Node via `sharp`. It still
+  defaults to software rendering unless `$env:METRO_UI_BROWSER_GPU='hardware'`
+  is set.
+* `tools/render-view-shots.mjs` must pass `.stage canvas` (never bare
+  `'canvas'`, which matches `CityStyleSelect`'s topbar `<canvas>` and hides the
+  3D stage) to `setChrome`, and must close `explodedView` and wait for
+  `window.__scene` to remount before running non-exploded views after
+  `exploded`.
 
 ## Bilingual Sidecars (`tools/sheet-i18n.mjs`)
 

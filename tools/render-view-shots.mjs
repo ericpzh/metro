@@ -597,6 +597,10 @@ try {
 
   /** Put the page in the state a view names. */
   const mount = async (view) => {
+    if (!view.exploded) {
+      await session.evaluate('(() => { const s = window.__metro.getState(); if (s.explodedView) s.setExplodedView(false); return true })()')
+      await waitFor(session.evaluate, '!document.querySelector(\'.explodedViewer\') && !!window.__scene', { what: 'the editor scene after closing exploded view' })
+    }
     const st = await session.evaluate(
       MOUNT_JS
         .replace(/__BARE__/g, String(Boolean(view.bare)))
@@ -657,7 +661,8 @@ try {
     if (moved) await session.evaluate('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 900))))')
     // The chrome is off for a view and **on** for the widget's own tile, which is the one
     // card that is supposed to be a picture of the interface.
-    await setChrome(!view.ui, view.exploded ? '.explodedViewer canvas' : 'canvas')
+    await setChrome(!view.ui, view.exploded ? '.explodedViewer canvas' : '.stage canvas')
+    if (!view.exploded) await session.evaluate('(() => { window.__scene?.requestRender?.(); return true })()')
     await session.evaluate('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 250))))')
     return { ...st, activeZ: await session.evaluate('window.__metro.getState().activeZ') }
   }

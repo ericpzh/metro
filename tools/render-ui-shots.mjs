@@ -20,6 +20,7 @@
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve, relative, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
 import { tForLanguage } from '../game/src/sim/i18n.ts'
 import { serveDir, withPage, waitFor, loadExampleStation } from './browser-harness.mjs'
 
@@ -97,11 +98,22 @@ const pickDate = (month, day, dayType) => {
  */
 const DEFAULT_FOLDERS = {
   tools: true,
+  structure: true,
   rail: false,
-  equipment: false,
-  decor: false,
+  access: false,
+  partitions: false,
+  concourse: false,
+  wayfinding: false,
+  advertising: false,
+  screens: false,
+  utilities: false,
+  security: false,
+  shops: false,
+  restroom: false,
+  office: false,
+  street: false,
+  landscape: false,
   surfaces: false,
-  rooms: false,
   zones: false,
   info: true,
   view: true,
@@ -113,7 +125,7 @@ const SHOTS = [
   {
     id: 'played',
     note: '游戏在跑：左边建造栏，中间工地，右边信息栏，顶上一排控制，底下一排读数。',
-    folders: { tools: true },
+    folders: { tools: true, structure: true },
     setup: `(() => {
       const st = window.__metro.getState()
       const cs = window.__scene.cameraSys
@@ -156,19 +168,19 @@ const SHOTS = [
   },
   {
     id: 'equipment',
-    note: '设备 文件夹（Shift+E）：一件件可放置的东西，各自占几格、带不带变体。',
-    folders: { tools: false, equipment: true },
+    note: '站厅 文件夹（Shift+6）：一件件可放置的东西，各自占几格、带不带变体。',
+    folders: { tools: false, structure: false, concourse: true },
     crops: [['rail', 2, 620]],
   },
   {
     id: 'surfaces',
     note: '材质 文件夹（Shift+T）：一格六个面，各刷各的。',
-    folders: { equipment: false, surfaces: true },
+    folders: { concourse: false, surfaces: true },
     crops: [['rail', 2, 620]],
   },
   {
     id: 'view',
-    note: '信息栏的 视图 文件夹（Alt+W）：图纸怎么画，和车站长什么样分开管。',
+    note: '信息栏的 视图 文件夹（Alt+2）：图纸怎么画，和车站长什么样分开管。',
     folders: { surfaces: false, info: false, exits: false, lines: false, view: true },
     crops: [['inspector', 2, 620]],
   },
@@ -213,7 +225,7 @@ const SHOTS = [
   {
     id: 'exits',
     note: '出入口：每一条口子自己一条进站速度，和一个开关。',
-    folders: { tools: true, info: false, view: false, exits: true, lines: false },
+    folders: { tools: true, structure: true, info: false, view: false, exits: true, lines: false },
     setup: `(() => { window.__metro.getState().setTimePanel(false); return true })()`,
     crops: [['inspector', 2]],
   },
@@ -240,17 +252,26 @@ const rectOf = (selector) =>
     return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
   })()`)
 
-const shoot = async (clip) => {
+const shootFull = async () => {
+  // Capture the full viewport without CDP `clip` (Chrome headless deadlocks on clipped
+  // screenshots over heavy WebGL canvases) and slice exact region crops in Node via sharp.
   const r = await session.send('Page.captureScreenshot', {
     format: 'png',
     fromSurface: true,
-    captureBeyondViewport: false,
-    // CDP multiplies clip scale by device scale. Keep the requested output scale
-    // independent of DPR.
-    clip: { ...clip, scale: (clip.scale ?? 1) / DEVICE_SCALE },
   })
   if (!r?.data) throw new Error('no pixels came back')
   return Buffer.from(r.data, 'base64')
+}
+
+const cropShot = async (fullPng, fullMeta, rect) => {
+  const sx = fullMeta.width / width
+  const sy = fullMeta.height / height
+  const left = Math.max(0, Math.min(fullMeta.width - 1, Math.round(rect.x * sx)))
+  const top = Math.max(0, Math.min(fullMeta.height - 1, Math.round(rect.y * sy)))
+  const w = Math.max(1, Math.min(fullMeta.width - left, Math.round(rect.width * sx)))
+  const h = Math.max(1, Math.min(fullMeta.height - top, Math.round(rect.height * sy)))
+  const buf = await sharp(fullPng).extract({ left, top, width: w, height: h }).png().toBuffer()
+  return { buf, width: w, height: h }
 }
 
 try {
@@ -364,6 +385,8 @@ try {
     })()`)
     await session.evaluate('new Promise((ok) => setTimeout(ok, 300))')
 
+    const fullPng = await shootFull()
+    const fullMeta = await sharp(fullPng).metadata()
     const crops = []
     for (const [name, scale, maxH] of shot.crops) {
       const selector = REGIONS[name]
@@ -382,12 +405,12 @@ try {
         const bottom = await session.evaluate(`document.querySelector('.panel .lineNameInput').closest('.card').getBoundingClientRect().bottom`)
         rect = { ...box, height: Math.min(box.height, Math.ceil(bottom - box.y) + 8) }
       }
-      const png = await shoot({ ...rect, scale })
+      const { buf: png, width: pxW, height: pxH } = await cropShot(fullPng, fullMeta, rect)
       const file = `${shot.id}-${name}.png`
       writeFileSync(join(outDir, file), png)
-      const px = { width: Math.round(rect.width * scale), height: Math.round(rect.height * scale) }
-      crops.push({ name, file, selector, box, rect, scale, px, kb: Math.round(png.length / 1024) })
-      console.log(`  ${shot.id.padEnd(10)} ${name.padEnd(11)} ${rect.width}x${rect.height} @${scale}x -> ${px.width}x${px.height}  ${Math.round(png.length / 1024)} kB`)
+      const px = { width: pxW, height: pxH }
+      crops.push({ name, file, selector, box, rect, scale: pxW / rect.width, px, kb: Math.round(png.length / 1024) })
+      console.log(`  ${shot.id.padEnd(10)} ${name.padEnd(11)} ${rect.width}x${rect.height} -> ${px.width}x${px.height}  ${Math.round(png.length / 1024)} kB`)
     }
     if (shot.id === 'time') demand = await session.evaluate(`(() => {
       const s = window.__metro.getState().station

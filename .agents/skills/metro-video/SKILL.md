@@ -70,6 +70,16 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
     `publishToUi: true` and wait for WebView2 adoption before interacting.
   - `08-section-tianhe` passes `azimuth: 180` + `offsetSign: -1` because Unity's
     `StationSectionPlane` keeps `dot(n, p - point) <= 0` (opposite Web's `>= 0`).
+  - `montage-placement` builds bare concrete walls and carves openings first
+    (`7.0–23.6 s`), adds bare concrete doorway lintels and the upper landing deck
+    (`24.8 s`, `deck` card), and then paints saved wall & deck finishes in
+    sequence (`27.2 / 28.3 / 29.4 s`, `materials` card: west → north → east +
+    deck) before placing exterior frame modules (`31–47 s`); keep both
+    `unity-capture.mjs` and `authored-shot.mjs` aligned on this order.
+  - Raw Windows players used by `--engine unity` must carry a self-contained
+    `MetroEditorWebView.exe` in `StreamingAssets/MetroUi/bin/` (published by
+    `build-windows.mjs --no-bundle`, whereas bundled `win-workspace` builds keep
+    a framework-dependent binary there).
 - **`tools/demo-video/plan.mjs` & `plan.test.mjs`:** Bilingual timeline (`VIDEO_SECONDS =
   71.8`, 30 fps aligned), sweep angles, and contract tests for schedule, replay, fixtures,
   copy, and closing credits.
