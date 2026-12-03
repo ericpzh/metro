@@ -227,7 +227,7 @@ namespace Metro.Persistence {
 
             StationCellRecord[] cells;
             try {
-                cells = NormalizeAndBuildCells(rawCells, interner, scratchFinish, scratchSb);
+                cells = NormalizeAndBuildCells(rawCells, modules, interner, scratchFinish, scratchSb);
                 rawCells.Clear();
                 rawCells = null;
 
@@ -590,9 +590,34 @@ namespace Metro.Persistence {
 
         static StationCellRecord[] NormalizeAndBuildCells(
             List<StreamedCell> rawCells,
+            List<StationModuleRecord> modules,
             StringInterner interner,
             List<KeyValuePair<string, string>> scratchFinish,
             StringBuilder sb) {
+            if (modules != null && modules.Count > 0 && rawCells.Count > 0) {
+                HashSet<StationCellKey> dugTrackBed = null;
+                for (int i = 0; i < modules.Count; i++) {
+                    var m = modules[i];
+                    if (m == null || !string.Equals(m.Type, "track", StringComparison.Ordinal)) continue;
+                    if (dugTrackBed == null) dugTrackBed = new HashSet<StationCellKey>();
+                    foreach (var tc in StationFootprints.TrackCells(m)) {
+                        int tx = (int)Math.Round(tc.X), ty = (int)Math.Round(tc.Y), tz = (int)Math.Round(tc.Z);
+                        dugTrackBed.Add(new StationCellKey(tx, ty, tz));
+                        dugTrackBed.Add(new StationCellKey(tx, ty, tz - 1));
+                    }
+                }
+                if (dugTrackBed != null && dugTrackBed.Count > 0) {
+                    int write = 0;
+                    for (int i = 0; i < rawCells.Count; i++) {
+                        var c = rawCells[i];
+                        if (string.Equals(c.Fill, "solid", StringComparison.Ordinal) &&
+                            dugTrackBed.Contains(new StationCellKey(c.X, c.Y, c.Z))) continue;
+                        if (write != i) rawCells[write] = c;
+                        write++;
+                    }
+                    if (write < rawCells.Count) rawCells.RemoveRange(write, rawCells.Count - write);
+                }
+            }
             int count = rawCells.Count;
             var solids = new Dictionary<StationCellKey, StationCellNormalization.Shape>(count);
             for (int i = 0; i < count; i++) {

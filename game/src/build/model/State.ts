@@ -9,13 +9,14 @@ import { normalizeLevelBase, STOREY_HEIGHT, type PeakWindows, type TimeSpan } fr
 import { normalizeCalendar, normalizePeaks, normalizeService, type SimCalendar } from '../../sim/clock.ts';
 import { normalizeDayDemand, type DayDemand } from '../../sim/demand.ts';
 import { repairLineRunning } from '../../sim/headway.ts';
-import { cloneCell } from './Cells.ts';
+import { cellKey, cloneCell } from './Cells.ts';
 import { assignAdPosters, ensureSignLayouts } from './Equipment.ts';
 import { ensureRoomFurniture } from './Facilities.ts';
 import { repairGrid } from './Grid.ts';
 import { syncBridgePillars } from './BridgePillars.ts';
 import { clearCeilingZoneLabels } from './Zones.ts';
 import { clearContactFinishes } from '../../sim/contactFinishes.ts';
+import { trackCells } from '../../sim/track.ts';
 
 export interface StationState {
   cityStyle: CityStyle;
@@ -106,6 +107,25 @@ function normalizeModuleCfg(m: Module): Module {
   return cfg ? ({ ...m, cfg } as Module) : m;
 }
 
+/**
+ * Strip solid blocks buried inside any placed track's dug trench (`z` and `z - 1`).
+ * Tracks placed before `z - 1` digging was introduced, or saves edited beneath an
+ * existing track, can carry solid cells overlapping the recessed bed and rails.
+ */
+function clearTrackBedCells(cells: Cell[], modules: readonly Module[]): Cell[] {
+  const dug = new Set<string>();
+  for (const m of modules) {
+    if (m.type !== 'track') continue;
+    for (const [x, y, z] of trackCells(m)) {
+      dug.add(cellKey(x, y, z));
+      dug.add(cellKey(x, y, z - 1));
+    }
+  }
+  if (dug.size === 0) return cells;
+  const kept = cells.filter((c) => c.fill !== 'solid' || !dug.has(cellKey(c.x, c.y, c.z)));
+  return kept.length === cells.length ? cells : kept;
+}
+
 /** The one load path: a document already through `repairGrid` becomes a `StationState`. */
 function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>): StationState {
   const storeyHeight = STOREY_HEIGHT;
@@ -130,7 +150,7 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
     // be cleaned from inside the game (`repairGrid`). A zone label sitting on a
     // ceiling plate — dead paint no overlay draws, which the 分区 brush could not
     // even reach to erase — goes the same way (§4.5, `clearCeilingZoneLabels`).
-    cells: clearContactFinishes(clearCeilingZoneLabels(repaired.cells.map(cloneCell))),
+    cells: clearContactFinishes(clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules))),
     // A save written before ad screens carried a poster (or the demo) gets one
     // printed now, so a loaded station shows the same campaign on every frame
     // instead of re-rolling it at draw time.

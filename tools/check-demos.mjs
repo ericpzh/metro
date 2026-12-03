@@ -190,7 +190,7 @@ try {
   const tianhe = await page.evaluate(READ_GAME)
   assert.equal(tianhe.name, '天河公园')
   assert.equal(tianhe.path, '/game/', 'the demo segment is replaced by the plain game path')
-  assert.equal(tianhe.cells, 151852, 'the third demo is the author’s 151,852-cell document')
+  assert.equal(tianhe.cells, 149635, 'the third demo is the author’s 149,635-cell document')
   console.log(`demos: /game/tianhe opened ${tianhe.name} (${tianhe.cells} cells) at ${tianhe.path}`)
 
   // --- the nav still fits a phone -----------------------------------------

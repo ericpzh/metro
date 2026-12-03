@@ -157,6 +157,16 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   (since `z = 1` tracks recess their bed into `z = 0`). At 3 m and above,
   derive supports per complete eight-metre bay where there is clearance under
   the deck.
+- Every track (platform, tunnel, and bridge) excavates and reserves **both `z`
+  and `z - 1`** (`trackBedCells` / `isTrackCell` in `game/src/sim/placement.ts`
+  and `IsTrackCell` / `IsCourseAllowed` in `StationCellEditPlanning.cs`, while
+  keeping auto-floor merge footprints on `z` only) so blocks, cuts, ceilings,
+  and auto-walls from below cannot bury the recessed trench. Both load paths
+  (`clearTrackBedCells` in `game/src/build/model/State.ts`;
+  `StationCellNormalization.StripTrackBedCellsInPlace` and
+  `StationDocumentStreamingReader` in Unity) strip legacy buried solid cells in
+  `z`/`z - 1` before contact-finish clearing (guarded by `rail.test.mjs`,
+  `demo.test.mjs`, and `StationRailToolTests`).
 - Check `game/test/overground.test.mjs` and Unity's `StationRailToolTests` and
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.

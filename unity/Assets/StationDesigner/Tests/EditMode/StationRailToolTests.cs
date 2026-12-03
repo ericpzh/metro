@@ -841,6 +841,92 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("ballast", updated.Config.Text("trackBed"));
         }
 
+        [Test]
+        public void RecessedTrackTrenchBlocksUnderBedPlacementAutoWallsAndCleansBuriedCellsOnLoad() {
+            // Build an underground slab at z = -10 wide enough for the bound line's consist, then lay a platform track on it.
+            int anchorX = PieceWidth / 2 + 2;
+            var slab = new StationCellPatch();
+            for (int x = 0; x <= PieceWidth + 4; x++) {
+                for (int y = 0; y < 7; y++) {
+                    slab.Add(StationCellWrite.Set(new StationCellKey(x, y, -10), false));
+                }
+            }
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, slab, "b2 slab", null, out _, out var code), code);
+            var line = StationRailPlanner.ResolveLine(host.Index, "");
+            var plan = StationRailPlanner.Plan(host.Index, line.Id, "up", 0, anchorX, 3, -10);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            plan.Track.Id = "track-b2";
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, plan.ToPatch(), "place b2 rail", null, out _, out code), code);
+
+            var editWorld = StationCellEditWorld.Build(host.Index);
+            Assert.IsTrue(editWorld.IsTrackCell(anchorX, 3, -10), "bed course z = -10 is reserved");
+            Assert.IsTrue(editWorld.IsTrackCell(anchorX, 3, -11), "recessed trench course z = -11 is reserved");
+            Assert.IsFalse(editWorld.IsTrackCell(anchorX, 3, -12), "z - 2 below the trench stays buildable");
+            Assert.AreEqual("track", StationCellPlanner.BlockReason(editWorld, anchorX, 3, -11).Reason);
+            Assert.IsTrue(StationCellPlanner.BlockReason(editWorld, anchorX, 3, -12).Ok);
+
+            // Suspended ceilings on z = -11 and auto-walls rising from z = -15 must skip the recessed trench.
+            var ceilingPatch = StationCellPlanner.PlanSuspendedCeiling(editWorld, new[] {
+                new StationCellKey(anchorX, 3, -11),
+                new StationCellKey(anchorX, 0, -11),
+            });
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, ceilingPatch, "b3 ceiling", null, out _, out code), code);
+            Assert.IsNull(host.Index.GetCell(anchorX, 3, -11), "suspended ceiling does not fill track trench z = -11");
+            Assert.IsNotNull(host.Index.GetCell(anchorX, 0, -11), "adjacent ceiling cell beside trench still builds");
+
+            var belowPatch = StationCellPlanner.PlanAutoFloor(StationCellEditWorld.Build(host.Index), new[] {
+                new StationCellKey(anchorX, 3, -15),
+                new StationCellKey(anchorX + 1, 3, -15),
+            });
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, belowPatch, "b3 floor", null, out _, out code), code);
+            Assert.IsNull(host.Index.GetCell(anchorX, 3, -11), "auto-wall rising from z = -15 does not fill track trench z = -11");
+            Assert.IsNull(host.Index.GetCell(anchorX, 3, -10), "auto-wall rising from z = -15 does not fill track bed z = -10");
+            Assert.IsNotNull(host.Index.GetCell(anchorX, 3, -12), "lower auto-wall course z = -12 below trench still builds");
+
+            // Loading a legacy save with solid blocks buried in z = -11 strips them on both inspection and streaming load,
+            // while keeping the exposed finish on the neighbouring trench apron wall.
+            const string staleSave = @"{
+                ""format"": ""metro-save"",
+                ""formatVersion"": 1,
+                ""gameVersion"": ""0.2.0"",
+                ""savedAt"": ""2026-01-01T00:00:00.000Z"",
+                ""name"": ""track-trench-cleanup"",
+                ""seed"": 1,
+                ""city"": ""guangzhou"",
+                ""static"": {
+                    ""cells"": [
+                        { ""x"": 2, ""y"": 0, ""z"": -11, ""fill"": ""solid"", ""finish"": { ""n"": ""wall.concrete"" } },
+                        { ""x"": 2, ""y"": 1, ""z"": -11, ""fill"": ""solid"" },
+                        { ""x"": 2, ""y"": 2, ""z"": -11, ""fill"": ""solid"" },
+                        { ""x"": 2, ""y"": 2, ""z"": -10, ""fill"": ""solid"" },
+                        { ""x"": 2, ""y"": 2, ""z"": -12, ""fill"": ""solid"" }
+                    ],
+                    ""modules"": [
+                        { ""id"": ""track-1"", ""type"": ""track"", ""x"": 0, ""y"": 1, ""z"": -10, ""w"": 6, ""d"": 3, ""rot"": 0, ""cfg"": { ""line"": ""1"", ""power"": ""third-rail"", ""dir"": ""up"" } }
+                    ],
+                    ""lines"": [
+                        { ""id"": ""1"", ""name"": ""1号线"", ""colour"": ""#f0b429"", ""stock"": ""B"", ""cars"": 6, ""power"": ""third-rail"", ""psd"": ""full"", ""direction"": ""up"" }
+                    ]
+                }
+            }";
+
+            var candidate = StationSaveCandidate.InspectV1(staleSave);
+            var candidateJson = JObject.Parse(candidate.InspectJson());
+            var candidateCells = (JArray)candidateJson["cells"];
+            Assert.AreEqual(2, candidateCells.Count, "InspectV1 strips all 3 buried track-trench cells");
+            Assert.AreEqual("wall.concrete", (string)candidateCells[0]["finish"]["n"], "exposed trench apron wall keeps its finish");
+
+            var read = StationDocumentReader.Read(staleSave, new StationSource("stale-trench", ""));
+            var loadedIndex = new StationIndex(read.Document);
+            Assert.IsNull(loadedIndex.GetCell(2, 1, -11));
+            Assert.IsNull(loadedIndex.GetCell(2, 2, -11));
+            Assert.IsNull(loadedIndex.GetCell(2, 2, -10));
+            Assert.IsNotNull(loadedIndex.GetCell(2, 2, -12), "cell below trench survives");
+            var apron = loadedIndex.GetCell(2, 0, -11);
+            Assert.IsNotNull(apron);
+            Assert.AreEqual("wall.concrete", apron.FinishOf(StationFinishFace.North), "streaming loader keeps exposed apron wall finish");
+        }
+
         static Transform FindChild(Transform root, string name) {
             if (root == null) return null;
             for (int i = 0; i < root.childCount; i++) {

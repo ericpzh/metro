@@ -11,6 +11,7 @@ import { buildGraph } from '../src/sim/station.ts'
 import { referenceStation, emptyStation, EXAMPLE_STATION_IDS, REFERENCE_BOOT } from '../src/data/reference-station.ts'
 import { toData, toStateRepairing } from '../src/build/model.ts'
 import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
+import { trackCells } from '../src/sim/track.ts'
 
 function reachable(g, starts) {
   const seen = new Uint8Array(g.nodeCount)
@@ -27,7 +28,7 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules] of [['zoo', 14066, 4299], ['tanwei', 16725, 9678], ['tianhe', 151852, 76438]]) {
+  for (const [id, cells, modules] of [['zoo', 14066, 4299], ['tanwei', 16723, 9678], ['tianhe', 149635, 76438]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
@@ -52,6 +53,22 @@ test('no demo carries a zone label on a ceiling plate', () => {
     assert.deepEqual(labelled, [], `${id}: ${labelled.length} ceiling plates still carry a zone label`)
     const loaded = toStateRepairing(data)
     assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells), `${id}: the load path had to clean ceiling labels`)
+  }
+})
+
+test('no demo carries solid blocks buried inside any track trench (z or z - 1)', () => {
+  for (const id of EXAMPLE_STATION_IDS) {
+    const data = referenceStation(id)
+    const dug = new Set()
+    for (const m of data.modules) {
+      if (m.type !== 'track') continue
+      for (const [x, y, z] of trackCells(m)) {
+        dug.add(`${x},${y},${z}`)
+        dug.add(`${x},${y},${z - 1}`)
+      }
+    }
+    const buried = data.cells.filter((c) => c.fill === 'solid' && dug.has(`${c.x},${c.y},${c.z}`))
+    assert.deepEqual(buried, [], `${id}: ${buried.length} solid blocks overlap track beds or z - 1 trenches`)
   }
 })
 

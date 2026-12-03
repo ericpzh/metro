@@ -7,8 +7,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultLine, derivePlatformEdges, dropDerivedEdges, isPlatformCell, makeBridge, placeRail, placeTrack, placeTunnel, railModuleAt, railModuleAtPlatform, regenerateRailEdges, removeLineAndTracks, resizeTrack, setLinePower, setPlatformDirection, stripTunnelShell, TUNNEL_SHELL, trackBlockReason, trackClearanceBlocked, trackFloorMissing, trackPieceForLine } from '../src/build/rail.ts'
 import { nextRailDirection, trackCellAt, trackCells, trackOriginForCentre } from '../src/sim/track.ts'
-import { moduleEnvelope, placementOnTrack, trackBedKeys, trackAt } from '../src/sim/placement.ts'
-import { removeModule, toState, toData } from '../src/build/model.ts'
+import { blockReason, cutCourseReason, isTrackCell, moduleEnvelope, placementOnTrack, trackBedKeys, trackAt } from '../src/sim/placement.ts'
+import { blockIndex } from '../src/sim/blockIndex.ts'
+import { addFloor, addSuspendedCeiling, removeModule, toState, toData } from '../src/build/model.ts'
 import { World } from '../src/sim/world.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 
@@ -549,4 +550,75 @@ test('a deep rail bed excavates both courses while retaining the platform suppor
   assert.equal(next.cells.some(c=>c.x===x&&c.y===1),false,'both bed courses are excavated')
   assert.equal(next.cells.filter(c=>c.x===x&&c.y===0).length,2,'platform support remains intact')
  }
+})
+
+test('recessed z - 1 track trenches refuse blocks, cuts, ceilings and auto-walls from below', () => {
+  const cells = []
+  for (let x = 0; x < 6; x++) for (let y = 0; y < 5; y++) cells.push({ x, y, z: -10, fill: 'solid' })
+  const withPlatform = placeRail(station(cells), { x0: 0, y0: 1, x1: 5, y1: 3, z: -10 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  const track = withPlatform.modules.find((m) => m.type === 'track')
+  assert.ok(track)
+  const withTunnel = placeTunnel(withPlatform, track.id, 4, [5, 2, -10])
+  const index = blockIndex(withTunnel.cells, withTunnel.modules)
+  const keys = trackBedKeys(withTunnel.cells, withTunnel.modules)
+
+  // Both platform (x=2) and tunnel (x=7) reserve z=-10 and z=-11, leaving z=-12 and y=0 free.
+  for (const x of [2, 7]) {
+    for (const z of [-10, -11]) {
+      assert.equal(isTrackCell(withTunnel.cells, withTunnel.modules, x, 2, z), true, `(${x},2,${z}) is track trench`)
+      assert.equal(keys.has(`${x},2,${z}`), true)
+      assert.equal(blockReason(withTunnel.cells, withTunnel.modules, x, 2, z).reason, 'track')
+      assert.equal(blockReason(withTunnel.cells, withTunnel.modules, x, 2, z, index).reason, 'track')
+      assert.equal(cutCourseReason(withTunnel.cells, withTunnel.modules, x, 2, z, { kind: 'half', side: 'n' }, index).reason, 'track')
+    }
+    assert.equal(blockReason(withTunnel.cells, withTunnel.modules, x, 2, -12, index).ok, true, 'z - 2 below the trench stays buildable')
+  }
+  assert.equal(blockReason(withTunnel.cells, withTunnel.modules, 2, 0, -11, index).ok, true, 'platform support beside the trench stays buildable')
+
+  // A suspended ceiling or auto-wall ring rising from the storey below (z = -15) never fills z = -11 or z = -10.
+  const withCeiling = addSuspendedCeiling(withTunnel, [[2, 2, -11], [2, 0, -11]])
+  assert.equal(withCeiling.state.cells.some((c) => c.x === 2 && c.y === 2 && c.z === -11), false, 'suspended ceiling cannot bury the track trench')
+  assert.equal(withCeiling.state.cells.some((c) => c.x === 2 && c.y === 0 && c.z === -11), true, 'adjacent ceiling cell still places')
+
+  const belowFloor = []
+  for (let x = 0; x <= 4; x++) for (let y = 0; y <= 2; y++) belowFloor.push([x, y, -15])
+  const withBelowRoom = addFloor(toState(withTunnel), belowFloor, true)
+  for (let x = 0; x <= 4; x++) {
+    for (const y of [1, 2]) {
+      assert.equal(withBelowRoom.cells.some((c) => c.x === x && c.y === y && (c.z === -11 || c.z === -10)), false,
+        `auto-wall rising from z=-15 skips track trench at (${x},${y})`)
+    }
+  }
+})
+
+test('loading a save strips legacy solid blocks buried in track trenches while preserving exposed wall finishes', () => {
+  const cells = []
+  for (let x = 0; x < 4; x++) for (let y = 0; y < 5; y++) cells.push({ x, y, z: -10, fill: 'solid' })
+  const built = placeRail(station(cells), { x0: 0, y0: 1, x1: 3, y1: 3, z: -10 }, { lineId: '1', dir: 'up', power: 'third-rail' })
+  // Simulate a pre-deepening save: solid blocks at z = -11 inside the trench plus a painted apron wall beside it.
+  const stale = {
+    ...built,
+    cells: [
+      ...built.cells,
+      { x: 1, y: 0, z: -11, fill: 'solid', finish: { n: 'wall.concrete' } },
+      { x: 1, y: 1, z: -11, fill: 'solid' },
+      { x: 1, y: 2, z: -11, fill: 'solid' },
+      { x: 1, y: 2, z: -10, fill: 'solid' },
+      { x: 1, y: 2, z: -12, fill: 'solid' },
+    ],
+  }
+  const loaded = toState(stale)
+  assert.equal(loaded.cells.some((c) => c.x === 1 && c.y === 1 && c.z === -11), false)
+  assert.equal(loaded.cells.some((c) => c.x === 1 && c.y === 2 && c.z === -11), false)
+  assert.equal(loaded.cells.some((c) => c.x === 1 && c.y === 2 && c.z === -10), false)
+  assert.equal(loaded.cells.some((c) => c.x === 1 && c.y === 2 && c.z === -12), true, 'solid block below the trench stays')
+  const apron = loaded.cells.find((c) => c.x === 1 && c.y === 0 && c.z === -11)
+  assert.equal(apron?.finish?.n, 'wall.concrete', 'exposed trench wall keeps its finish after buried cell removal')
+
+  // Same through the v1 JSON save round-trip.
+  const env = JSON.parse(serialize(built))
+  env.static.cells.push({ x: 2, y: 2, z: -11, fill: 'solid' })
+  const parsed = parse(JSON.stringify(env))
+  assert.equal(parsed.ok, true)
+  assert.equal(parsed.state.cells.some((c) => c.x === 2 && c.y === 2 && c.z === -11), false)
 })

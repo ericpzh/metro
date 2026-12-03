@@ -50,6 +50,7 @@ namespace Metro.Persistence {
                 if (mod.Property("storeyHeight") != null) mod["storeyHeight"]=5;
                 StationModuleEdits.NormalizeModuleConfigInPlace(mod);
             }
+            StationCellNormalization.StripTrackBedCellsInPlace(keptCells, keptModules);
             StationCellNormalization.NormalizeArrayInPlace(keptCells);
             // The day repair reads four authored keys only: repair a small object instead of
             // serializing and re-parsing the whole station for it (plan 29 §3).

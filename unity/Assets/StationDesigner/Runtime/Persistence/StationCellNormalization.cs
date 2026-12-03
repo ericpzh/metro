@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Metro.Build;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -102,6 +103,38 @@ namespace Metro.Persistence {
             var cells=JArray.Parse(json);
             NormalizeArrayInPlace(cells);
             return cells.ToString(Formatting.None);
+        }
+
+        /// <summary>
+        /// Strip solid blocks buried inside any placed track's dug trench (`z` and `z - 1`).
+        /// Mirrors `clearTrackBedCells` in `game/src/build/model/State.ts` and runs before
+        /// contact-finish clearing so exposed trench walls retain their finishes.
+        /// </summary>
+        internal static void StripTrackBedCellsInPlace(JArray cells, JArray modules) {
+            if (cells == null || cells.Count == 0 || modules == null || modules.Count == 0) return;
+            HashSet<StationCellKey> dug = null;
+            foreach (var item in modules) {
+                if (!(item is JObject mod) || !string.Equals((string)mod["type"], "track", StringComparison.Ordinal)) continue;
+                int x = (int)Math.Round((double)(mod["x"] ?? 0));
+                int y = (int)Math.Round((double)(mod["y"] ?? 0));
+                int z = (int)Math.Round((double)(mod["z"] ?? 0));
+                int w = Math.Max(1, (int)Math.Round((double)(mod["w"] ?? 1)));
+                int d = Math.Max(1, (int)Math.Round((double)(mod["d"] ?? 1)));
+                int rot = (int)Math.Round((double)(mod["rot"] ?? 0));
+                if (dug == null) dug = new HashSet<StationCellKey>();
+                foreach (var cell in StationRailRules.Cells(x, y, z, w, d, rot)) {
+                    dug.Add(cell);
+                    dug.Add(new StationCellKey(cell.X, cell.Y, cell.Z - 1));
+                }
+            }
+            if (dug == null || dug.Count == 0) return;
+            for (int i = cells.Count - 1; i >= 0; i--) {
+                if (!(cells[i] is JObject c) || !string.Equals((string)c["fill"], "solid", StringComparison.Ordinal)) continue;
+                var (cx, cy, cz) = Coordinates(c);
+                if (dug.Contains(new StationCellKey((int)Math.Round(cx), (int)Math.Round(cy), (int)Math.Round(cz)))) {
+                    cells.RemoveAt(i);
+                }
+            }
         }
 
         internal static void NormalizeArrayInPlace(JArray cells) {

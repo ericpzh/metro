@@ -53,7 +53,7 @@ try {
     store.setPlaying(true)
   })
   await wait('window.__metroRouting?.searches > 0 && window.__routingFrame.count > 10')
-  assert.equal(await evaluate('window.__metro.getState().station.cells.length'), 16725)
+  assert.equal(await evaluate('window.__metro.getState().station.cells.length'), 16723)
   await run(() => window.__metro.getState().setPlaying(false))
   await wait('window.__routingFrame.metrics.tick === window.__metro.getState().metrics.tick')
   await run(() => {

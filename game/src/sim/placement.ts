@@ -39,7 +39,7 @@ import { EXIT_L, attachedExitLift, exitSpan, exitBays, exitFloorAt, exitLiftBay,
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
 import { GLASS_FRAME, glassModuleSpec, glassSpec, glassStandsOnFloor, glassWallCourses } from './glassPanels.ts'
 import { doorSpec } from './doors.ts'
-import { GROUND_Z, groundHoleAt, groundHoleReader, trackCutsGround, virtualSolidAt } from './ground.ts'
+import { GROUND_Z, groundHoleAt, groundHoleReader, virtualSolidAt } from './ground.ts'
 import { lineMapSpec, LINE_MAP_FRAME_PAD, lineMapWallCourses } from './linemaps.ts'
 import { liftFootprintCells, liftSizeOf } from './lifts.ts'
 import { billboardSpec } from './billboards.ts'
@@ -673,13 +673,14 @@ export function isTrackBed(cells: readonly Cell[], x: number, y: number, z: numb
   return c?.fill === 'solid' && c.finish?.top === 'floor.track'
 }
 
-/** Every cell a track bed reserves, including street cells cut by an open run at 1 m. */
+/**
+ * Every cell a track bed reserves: the bed course `z` and the recessed under-bed
+ * course `z - 1` dug by `commitTrackRaw` for the sunken slab/rails or bridge deck.
+ */
 export function trackBedCells(m: Module): Array<[number, number, number]> {
   if (m.type !== 'track') return []
   const bed = trackCells(m)
-  return m.z === GROUND_Z + 1 && trackCutsGround(m)
-    ? [...bed, ...bed.map(([x, y]): [number, number, number] => [x, y, GROUND_Z])]
-    : bed
+  return [...bed, ...bed.map(([x, y, z]): [number, number, number] => [x, y, z - 1])]
 }
 
 /** The track module whose bed covers `(x, y, z)`, if any. */
@@ -705,12 +706,9 @@ export function trackBedKeys(cells: readonly Cell[], modules: readonly Module[])
   return out
 }
 
-/** True when a cell is a track bed by either rule. */
+/** True when a cell is a track bed (or its recessed `z - 1` trench) by either rule. */
 export function isTrackCell(cells: readonly Cell[], modules: readonly Module[], x: number, y: number, z: number): boolean {
-  if (isTrackBed(cells, x, y, z) || trackAt(modules, x, y, z)) return true
-  if (z !== GROUND_Z) return false
-  const raisedTrack = trackAt(modules, x, y, GROUND_Z + 1)
-  return raisedTrack?.type === 'track' && trackCutsGround(raisedTrack)
+  return isTrackBed(cells, x, y, z) || Boolean(trackAt(modules, x, y, z) || trackAt(modules, x, y, z + 1))
 }
 
 /**

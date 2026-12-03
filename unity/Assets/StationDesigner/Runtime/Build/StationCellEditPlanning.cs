@@ -749,7 +749,7 @@ namespace Metro.Build {
 
         public bool IsTrackCell(int x, int y, int z) {
             var key = new StationCellKey(x, y, z);
-            if (IsTrackFootprint(key)) return true;
+            if (IsTrackFootprint(key) || IsTrackFootprint(new StationCellKey(x, y, z + 1))) return true;
             if (z == StationFootprints.GroundZ && trackGroundAtGrade.Contains((x, y))) return true;
             var c = Index?.GetCell(key);
             return c != null && c.IsSolid && string.Equals(c.FinishTop, "floor.track", StringComparison.Ordinal);
@@ -2055,7 +2055,8 @@ namespace Metro.Build {
                 if (!editsWallZs.Contains(course.Z)) return false;
                 if (world.IsOpening(course.X, course.Y, course.Z)) return false;
                 if (world.IsEquipmentBlocked(course)) return false;
-                if (world.IsTrackFootprint(course)) return false;
+                if (world.IsTrackFootprint(course) ||
+                    world.IsTrackFootprint(new StationCellKey(course.X, course.Y, course.Z + 1))) return false;
                 if ((removedSolid == null || !removedSolid.Contains(course)) &&
                     world.IsTrackCell(course.X, course.Y, course.Z)) return false;
                 return true;
