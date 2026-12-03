@@ -6,6 +6,7 @@ import type { ModuleContext } from '../PieceBuilder.ts'
 import { facilityWallCells, SHOP_WALL_H } from '../../../build/model.ts'
 import { HALF_WALL_T } from '../../../sim/constants.ts'
 import { DOOR_SPECS } from '../../../sim/doors.ts'
+import { roomDoorways } from '../../../sim/staffDoorways.ts'
 import { finishOf } from '../../../sim/finishes.ts'
 import { buildDoor, doorMaterials } from './DoorModel.ts'
 import type { Cell, Face, Module } from '../../../sim/types.ts'
@@ -121,79 +122,20 @@ function buildRoom(ctx: ModuleContext, mod: Extract<Module, { type: 'shop' }>): 
     }
   }
 
-  const door = mod.cfg.door ?? []
-  const wallSide = (x: number, y: number): 's' | 'n' | 'w' | 'e' | null =>
-    x === x0 ? 'w' : x === x1 ? 'e' : y === y0 ? 's' : y === y1 ? 'n' : null
-
-  // 厕所 / 办公室 close their openings with a real door — the same free-standing doorway
-  // the 装饰 门 piece builds, set into the hole they cut. A 商店 keeps its open shop
-  // front, so this is skipped for `store`.
-  //
-  // The door is **the 门 piece's own builder** (`DoorModel.ts` `buildDoor`), not a second
-  // drawing of one: the same threshold, posts, head, leaves and fittings, at the
-  // opening's own width. What the doorway adds is where the piece stands — centred on the
-  // opening, on the floor, facing into the room — so every measurement below is the
-  // doorway's own and every member is the piece's.
-  if (kind !== 'store' && door.length > 0) {
-    /** A doorway's own height: the 装饰 door's, so the two pieces read as one. */
-    const DOOR_H = DOOR_SPECS['steel-1'].h
-    /** The door's leaf finish here — the room's own door is the stainless piece. */
+  // Offices and restrooms share the freestanding leaf geometry.
+  if (kind !== 'store') {
     const doorMats = doorMaterials(mats, 'steel')
-    const addDoor = (s: 's' | 'n' | 'w' | 'e', dLo: number, dHi: number): void => {
-      const alongX = s === 's' || s === 'n'
-      const start = dLo
-      const end = dHi + 1
-      const width = end - start
-      // The opening's centre in the caller's own x/y terms, its floor, and the way **into
-      // the room**. The piece faces that way — `buildDoor` moulds it with its local +y
-      // across the doorway and its run along local x — so the rotation is the quarter-turn
-      // whose own outward step is that direction, and the piece is set on the wall's own
-      // plane at the middle of the opening.
-      const into: [number, number] = s === 's' ? [0, 1] : s === 'n' ? [0, -1] : s === 'w' ? [1, 0] : [-1, 0]
-      // The quarter-turn whose own outward step **is** `into` (`rotateLocal(rot, 0, 1)`):
-      // the piece's local +y is the way it faces, so this is what makes it look into the
-      // room rather than out of it. A quarter turn anticlockwise takes +y to −x, so the
-      // two x-sides are the *opposite* way round from the two y-sides.
-      const rot = into[0] === 1 ? 3 : into[0] === -1 ? 1 : into[1] === 1 ? 0 : 2
-      const face = s === 'w' ? x0 : s === 'e' ? x1 + 1 : s === 's' ? y0 : y1 + 1
-      const at: [number, number, number] = alongX ? [(start + end) / 2, face, z0] : [face, (start + end) / 2, z0]
-      // One leaf for a one-cell opening, a pair once two would read better than one —
-      // the same threshold the shared builder's own leaf widths assume.
-      //
-      // The doorway is built into a **group of its own**, placed and turned like the
-      // standing 门's (`buildStandingDoor`): `buildDoor` sizes every member in the piece's
-      // own frame, so a doorway measured in world axes would swap its run and its depth on
-      // the two x-sides and draw the leaves and head straight through the wall.
+    for (const opening of roomDoorways(mod)) {
       const doorway = new THREE.Group()
       doorway.name = 'doorway'
-      doorway.position.set(at[0], at[1], at[2])
-      doorway.rotation.z = (rot * Math.PI) / 2
+      doorway.position.set(opening.x, opening.y, z0)
+      doorway.rotation.z = opening.rot * Math.PI / 2
+      if (kind === 'office') doorway.userData.staffDoorKey = opening.key
+      else doorway.userData.publicDoorWidth = opening.width
       g.add(doorway)
-      buildDoor(doorway, (x, z, y) => [x, y, z], doorMats, { span: width, panelH: DOOR_H, leaves: width > 1.9 ? 2 : 1 })
-    }
-    // Group the opening cells by wall and door each contiguous run separately.
-    const bySide = new Map<'s' | 'n' | 'w' | 'e', Set<number>>()
-    for (const [x, y] of door) {
-      const s = wallSide(x, y)
-      if (!s) continue
-      const set = bySide.get(s) ?? new Set<number>()
-      set.add(s === 's' || s === 'n' ? x : y)
-      bySide.set(s, set)
-    }
-    for (const [s, set] of bySide) {
-      const coords = [...set].sort((a, b) => a - b)
-      let runLo = coords[0]
-      let prev = coords[0]
-      for (let i = 1; i < coords.length; i++) {
-        if (coords[i] === prev + 1) {
-          prev = coords[i]
-          continue
-        }
-        addDoor(s, runLo, prev)
-        runLo = coords[i]
-        prev = coords[i]
-      }
-      addDoor(s, runLo, prev)
+      buildDoor(doorway, (x, z, y) => [x, y, z], doorMats, {
+        span: opening.width, panelH: DOOR_SPECS['steel-1'].h, leaves: opening.width > 1.9 ? 2 : 1,
+      })
     }
   }
 

@@ -1293,8 +1293,10 @@ export class SceneRenderer {
     if (this.demand.needsFrame(cam.matrixWorld.elements, cam.projectionMatrix.elements, animating)) {
       this.crowd.renderAgents(now, this.cameraSys.activeCamera())
       const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
-      this.crowd.staff.render(Math.max(0, this.lastSnapshotTick - 1 + alpha), this.playing,
+      const staffSeconds = Math.max(0, this.lastSnapshotTick - 1 + alpha)
+      this.crowd.staff.render(staffSeconds, this.playing,
         this.sectionSys.on ? this.sectionSys.plane : null)
+      if (this.playing) this.trains.setDriverWorkTime(staffSeconds)
       this.trains.updateTrains(now, dt)
       this.trains.updateGeometryDetail()
       this.lifts.updateLifts(now)

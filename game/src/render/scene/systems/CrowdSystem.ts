@@ -21,6 +21,7 @@ import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset, PASSENGER_ACTIVITY_GARMENTS } from '../../passengerActivities.ts'
 import { StationStaffView } from '../../stationStaffView.ts'
+import { approachesPublicDoor } from '../../swingDoorMotion.ts'
 import { setGateWing } from '../../models.ts'
 import { AgentState } from '../../../sim/types.ts'
 import { PASSENGER_CULL_HEIGHT_FRACTION, PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY, storeyBand } from '../../../sim/constants.ts'
@@ -133,7 +134,8 @@ export class CrowdSystem extends SceneSystem {
   agentCount = 0
   /** Turnstile leaves, slid open as the crowd passes through their lanes. */
   gateWings: GateWing[] = []
-  swingDoors: Array<{ pivot: THREE.Group; sign: number; x: number; y: number; z: number; open: number; target: number; occupied: boolean; cubicleX?: number; cubicleY?: number }> = []
+  swingDoors: Array<{ pivot: THREE.Group; sign: number; x: number; y: number; z: number; open: number; target: number;
+    occupied: boolean; nx: number; ny: number; width: number; staffKey?: string; cubicleX?: number; cubicleY?: number }> = []
   activitySinks: Array<{stream: THREE.Object3D; x: number; y: number; z: number}> = []
   private gateGrid = new Map<number, GateWing[]>()
   private gateGridSig: readonly [number, GateWing | undefined, GateWing | undefined] = [-1, undefined, undefined]
@@ -939,10 +941,16 @@ export class CrowdSystem extends SceneSystem {
       this.doorGrid.clear()
       for (let i = 0; i < dLen; i++) {
         const d = this.swingDoors[i]
-        const key = CrowdSystem.deviceCellKey(Math.floor(d.x * 0.5), Math.floor(d.y * 0.5))
-        let bucket = this.doorGrid.get(key)
-        if (!bucket) { bucket = []; this.doorGrid.set(key, bucket) }
-        bucket.push(d)
+        if (d.staffKey !== undefined || d.width === 0) continue
+        const dx = Math.abs(d.ny) * d.width / 2, dy = Math.abs(d.nx) * d.width / 2
+        for (let x = Math.floor((d.x - dx) * .5); x <= Math.floor((d.x + dx) * .5); x++) {
+          for (let y = Math.floor((d.y - dy) * .5); y <= Math.floor((d.y + dy) * .5); y++) {
+            const key = CrowdSystem.deviceCellKey(x, y)
+            let bucket = this.doorGrid.get(key)
+            if (!bucket) { bucket = []; this.doorGrid.set(key, bucket) }
+            bucket.push(d)
+          }
+        }
       }
       this.doorGridSig = [dLen, this.swingDoors[0], this.swingDoors[dLen - 1]]
     }
@@ -970,16 +978,19 @@ export class CrowdSystem extends SceneSystem {
   private detectGateCrossings(): void {
     const n = this.agentCount
     const hasSinks = this.activitySinks.length > 0
-    const hasDoors = this.swingDoors.length > 0
     const hasGates = this.gateWings.length > 0
     for (let i = 0; i < this.activitySinks.length; i++) this.activitySinks[i].stream.visible = false
     for (let i = 0; i < this.swingDoors.length; i++) {
       const door = this.swingDoors[i]
-      door.target = 0
-      door.occupied = false
+      if (door.staffKey === undefined) {
+        door.target = 0
+        door.occupied = false
+      }
     }
-    if (n === 0 || (!hasSinks && !hasDoors && !hasGates)) return
+    if (n === 0 || (!hasSinks && !this.swingDoors.length && !hasGates)) return
     this.ensureDeviceGrids()
+    const hasDoors = this.doorGrid.size > 0
+    if (!hasDoors && !hasSinks && !hasGates) return
     const cur = this.cur
     const prev = this.prev
     for (let i = 0; i < n; i++) {
@@ -1021,10 +1032,11 @@ export class CrowdSystem extends SceneSystem {
               if (!bucket) continue
               for (let k = 0; k < bucket.length; k++) {
                 const door = bucket[k]
-                if (Math.abs(az - door.z) > 0.5 || Math.hypot(ax - door.x, ay - door.y) > 1.25) continue
+                if (Math.abs(az - door.z) > 0.5) continue
                 if (kind === 9 && door.cubicleX !== undefined && Math.hypot(ax - door.cubicleX, ay - door.cubicleY!) < 0.35) {
                   door.occupied = true
-                } else if (walkingOrArriving) {
+                } else if (walkingOrArriving && Math.abs(prev[i * 3 + 2] - door.z) <= .5 &&
+                    approachesPublicDoor(door, prev[i * 3], prev[i * 3 + 1], ax, ay)) {
                   door.target = 1
                 }
               }
@@ -1084,6 +1096,7 @@ export class CrowdSystem extends SceneSystem {
     if (!this.playing) return
     for (const g of this.gateWings) this.stepGateWing(g, simDt)
     for (const door of this.swingDoors) {
+      if (door.staffKey !== undefined) door.target = this.staff.openDoors.has(door.staffKey) ? 1 : 0
       door.open += Math.sign(door.target-door.open)*Math.min(Math.abs(door.target-door.open),simDt*1.5)
       door.pivot.rotation.z=door.sign*door.open*Math.PI*.45
     }

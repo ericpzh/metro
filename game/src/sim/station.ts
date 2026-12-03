@@ -51,6 +51,8 @@ import { ZONES, type Cell, type GateDir, type GateMode, type Module, type Statio
 import { crossingDir, zoneIndexOf } from './zones.ts'
 import { activityStopPlaces, type ActivityStop } from './activityStops.ts'
 import { benchSpec } from './benches.ts'
+import { roomDoorways, standingDoorway } from './staffDoorways.ts'
+import { DOOR_FRAME } from './doors.ts'
 
 export type ServerKind = 'gate' | 'escalator' | 'walkway' | 'stair' | 'lift' | 'door' | 'stop'
 
@@ -170,6 +172,10 @@ export interface StationGraph {
   serverForNode: Map<number, number>
   /** Walk-through detector nodes and their longitudinal axis. */
   screeningAxes: ReadonlyMap<number, 'x' | 'y'>
+  /** Legal same-floor steps reserved for employees, outside public routing. */
+  staffDoorLinks: ReadonlyMap<number, ReadonlyArray<{ to: number; key: string }>>
+  /** Passenger collision planes stay in place during a staff crossing. */
+  staffDoorWalls: ReadonlyMap<number, readonly RampWall[]>
   platforms: PlatformEdge[]
   /** The same ramp barriers used by routing and continuous crowd movement. */
   rampWalls: RampWall[]
@@ -613,6 +619,35 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     if (node !== undefined) screeningAxes.set(node, (module.rot ?? 0) % 2 ? 'x' : 'y')
   }
 
+  const doorThresholds = new Map<number, Map<number, string>>()
+  const staffDoorLinks = new Map<number, Array<{ to: number; key: string }>>()
+  const staffDoorWalls = new Map<number, RampWall[]>()
+  const addDoorThreshold = (key: string, x: number, y: number, z: number, rot: number | undefined, inset: number): void => {
+    const [dx, dy] = rotateLocal(rot, 0, -1)
+    const middleX = x + .5 + dx * (.5 - inset), middleY = y + .5 + dy * (.5 - inset)
+    let walls = staffDoorWalls.get(z)
+    if (!walls) staffDoorWalls.set(z, walls = [])
+    walls.push({ ax: middleX - dy * .5, ay: middleY + dx * .5, bx: middleX + dy * .5, by: middleY - dx * .5,
+      z0: z, z1: z, inwardX: 0, inwardY: 0 })
+    const inside = nodeIndex.get(cellKey(x, y, z)), outside = nodeIndex.get(cellKey(x + dx, y + dy, z))
+    if (inside === undefined || outside === undefined) return
+    for (const [from, to] of [[inside, outside], [outside, inside]]) {
+      let links = doorThresholds.get(from)
+      if (!links) doorThresholds.set(from, links = new Map())
+      links.set(to, key)
+    }
+  }
+  for (const mod of data.modules) {
+    if (mod.type === 'door') {
+      const door = standingDoorway(mod)
+      for (const [x, y] of door.cells) addDoorThreshold(door.key, x, y, mod.z, mod.rot, DOOR_FRAME.postDepth / 2)
+    } else if (mod.type === 'shop' && mod.cfg.kind === 'office') {
+      for (const door of roomDoorways(mod)) {
+        for (const [x, y] of door.cells) addDoorThreshold(door.key, x, y, mod.z, door.rot, 0)
+      }
+    }
+  }
+
   // Walk edges: 4-neighbour, same surface height.
   for (let i = 0; i < nodeCount; i++) {
     const x = nodeX[i] - 0.5
@@ -656,6 +691,13 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       if (crossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
       if (blockedLandingSeam.size > 0 && blockedLandingSeam.has(`${x},${y}|${nx},${ny}|${z}`)) continue
       if (!rampMoveClear(crowdRampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
+      const staffDoor = doorThresholds.get(i)?.get(j)
+      if (staffDoor !== undefined) {
+        let links = staffDoorLinks.get(i)
+        if (!links) staffDoorLinks.set(i, links = [])
+        links.push({ to: j, key: staffDoor })
+        continue
+      }
       // Cost carries the finish speed of both ends, so a concrete floor is a
       // real detour and routing prefers the faster surface.
       const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
@@ -1038,6 +1080,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     servers,
     serverForNode,
     screeningAxes,
+    staffDoorLinks,
+    staffDoorWalls,
     platforms,
     rampWalls: crowdRampWalls,
     exits,

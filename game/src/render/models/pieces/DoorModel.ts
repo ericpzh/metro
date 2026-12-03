@@ -215,6 +215,7 @@ export function buildDoor(
 function buildStandingDoor(ctx: ModuleContext, mod: Extract<Module, { type: 'door' }>): THREE.Group {
   const spec = doorSpec(mod.cfg?.variant)
   const g = new THREE.Group()
+  g.userData.staffDoorKey = mod.id
   const run = mod.w > 0 ? mod.w : spec.w
   /**
    * Where the piece's own middle must sit, measured from the anchor cell's centre: one

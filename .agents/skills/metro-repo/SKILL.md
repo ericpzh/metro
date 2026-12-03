@@ -34,9 +34,12 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
-For automatic station staffing, use the simulation skill for work posts and cleaner
-patrols. For the seven staff uniforms in each city and live city switching, use
-the renderer skill and the [city styles reference](../metro-game/references/city-styles.md).
+For web station staffing, use the simulation skill for work posts, cleaner patrols,
+and door access. Placed swing doors and office doors block public routes and
+passenger movement even during a staff crossing. Public restroom doors
+and cubicles respond to walkers approaching the opening. For staff work clips,
+use the renderer skill and the [passenger bake guide](../../../game/src/assets/PASSENGERS.md).
+For uniforms and live city switching, use the [city styles reference](../metro-game/references/city-styles.md).
 
 | Path | Role |
 | --- | --- |

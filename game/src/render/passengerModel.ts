@@ -9,6 +9,7 @@ import { decodePassengerBytes, restorePassengerFrames } from './passengerAtlas.t
 import { activityShader, disposePassengerActivities } from './passengerActivities.ts'
 import type { StaffRole } from '../sim/stationStaff.ts'
 import { bindStaffUniform, staffUniformShader } from './staffUniforms.ts'
+import { bindStaffWorkClock, disposeStaffWork, staffWorkShader } from './staffWork.ts'
 
 /** Selected soft-human wardrobe and baked motion; see assets/PASSENGERS.md. */
 export const PASSENGER_EYE_HEIGHT = 1.48
@@ -180,6 +181,7 @@ function passengerAtlases(): PassengerAtlases {
       this.regions.dispose()
       for (const entry of this.indices.values()) entry.texture.dispose()
       disposePassengerActivities()
+      disposeStaffWork()
       this.indices.clear()
       if (shared === this) shared = null
     },
@@ -215,10 +217,16 @@ export function passengerMaterial(detail: PassengerDetail = 'full', staffRole?: 
   const atlases = passengerAtlases()
   const staffBase = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT]
   const uniform = staffRole && bindStaffUniform(material, staffRole)
+  const workClock = staffRole && bindStaffWorkClock(material)
   material.onBeforeCompile = (shader) => {
-    const activity = activityShader(detail)
+    const work = workClock ? staffWorkShader() : undefined
+    const activity = activityShader(detail, work?.source)
     Object.assign(shader.uniforms, activity.uniforms)
     if (uniform) Object.assign(shader.uniforms, uniform)
+    if (work && workClock) {
+      shader.uniforms.staffWorkPalette = { value: work.palette }
+      shader.uniforms.staffWorkTime = workClock
+    }
     shader.uniforms.passengerPositions = { value: atlases.positions }
     shader.uniforms.passengerNormals = { value: atlases.normals }
     shader.uniforms.passengerIndices = { value: indices.texture }

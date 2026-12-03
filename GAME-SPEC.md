@@ -640,10 +640,15 @@ bathroom 隔间 / 洗手盆, and the outside 人行道 / 草坪 / 树木 / 道�
 | 站台门 end pieces (`psd-end`, `psd-end-cover`) | 1 × 1 | infill at the ends of a screen run | two decor variants; not a selectable height |
 | 地面出入口 exit | 1–4 bays (+2 blocks across) | street demand control | §5.6; covered, uncovered, doorway-panel and virtual variants |
 | 盲道 tactile strip | 1 × 1 decal | none | not required for boarding; it is a floor prop |
-| 门 freestanding door | 1 × 1 | none | a decor doorway in a room, not a fare or evacuation device |
+| 门 freestanding door | 1 or 2 bays | staff access | blocks public routes at the threshold |
 
-There is **no PSD throughput rate**, no “+2 s boarding” penalty and no **wide barrier**,
-**emergency exit** or **swing door module**. Boarding is governed by the train's own door
+Placed swing doors and office doors stay out of public routes, including while a worker
+has one open. Cleaners open a staff door when their patrol crosses its threshold and
+the door closes after they pass. Public restrooms and cubicles still open for passengers
+entering or leaving them. An unobstructed doorway provides public access between spaces.
+
+There is **no PSD throughput rate**, no “+2 s boarding” penalty and no **wide barrier**
+or **emergency exit** module. Boarding is governed by the train's own door
 servers (§6.4), and the screen's job is to decide which door banks may open.
 
 ### 5.6 Exits — names and throughput (出入口)

@@ -32,7 +32,7 @@ export function passengerActivityOffset(kind: number, time: number, height: numb
   return out
 }
 
-export function activityShader(detail: 'full' | 'low'): { uniforms: Record<string, { value: THREE.DataTexture }>; source: string } {
+export function activityShader(detail: 'full' | 'low', staffWork = ''): { uniforms: Record<string, { value: THREE.DataTexture }>; source: string } {
   if (!textures) textures = [texture(new Float32Array(read(asset.data).buffer)), texture(matrices)]
   const stride = detail === 'full' ? asset.corners : asset.lowCorners
   const index = detail === 'full' ? 2 : 3
@@ -46,7 +46,11 @@ export function activityShader(detail: 'full' | 'low'): { uniforms: Record<strin
       uniform sampler2D activityData;
       uniform sampler2D activityMatrices;
       uniform sampler2D activityIndices;
-      bool passengerUsesActivityRig() { return passengerActivity.x>.5 && passengerActivity.x!=12.0 && passengerActivity.x!=13.0; }
+      bool passengerUsesActivityRig() {
+        ${staffWork ? 'if (passengerActivity.x < 0.0) return true;' : ''}
+        return passengerActivity.x>.5 && passengerActivity.x!=12.0 && passengerActivity.x!=13.0;
+      }
+      ${staffWork}
       ${texel('activityData', textures[0].image.height)}
       ${texel('activityMatrices', textures[1].image.height)}
       ${texel('activityIndices', indexTex.image.height)}
@@ -66,6 +70,7 @@ export function activityShader(detail: 'full' | 'low'): { uniforms: Record<strin
           mix(activityMatricesAt(px+3.0),activityMatricesAt(py+3.0),blend));
       }
       mat4 activityBone(float rig, float bone) {
+        ${staffWork ? 'if (passengerActivity.x < 0.0) return staffWorkBone(bone);' : ''}
         float action = passengerActivity.x;
         float phase = passengerActivity.y / ${Math.max(...asset.durations).toFixed(1)};
         ${asset.durations.map((d, i) => `if (abs(action-${i.toFixed(1)})<.1) phase=passengerActivity.y/${d.toFixed(1)};`).join('\n')}

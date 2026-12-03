@@ -1,14 +1,18 @@
-import { counterLength } from './counters.ts'
+import { counterVariant } from './counters.ts'
+import { edgeDecorCurtainOffset } from './placement.ts'
 import { EDGE_KIND, cellKey, type StationGraph } from './station.ts'
 import { rotateLocal } from './track.ts'
 import type { Module, StationData } from './types.ts'
 import { ZONE_INDEX } from './zones.ts'
 
 export type StaffRole = 'security' | 'ticketing' | 'driver' | 'store' | 'office' | 'mechanic' | 'cleaner'
-export interface StaffPoint { x: number; y: number; z: number; yaw: number }
+export type StaffTask = 'screeningDesk' | 'scanner' | 'detector' | 'ticketBooth' | 'helpDesk' |
+  'checkout' | 'counter' | 'office' | 'cabinet' | 'inspection'
+export interface StaffPoint { x: number; y: number; z: number; yaw: number; serviceWalk?: number; doorKey?: string }
 export interface StaffPost extends StaffPoint {
   id: string
   role: StaffRole
+  task?: StaffTask
   seated?: boolean
   patrol?: StaffPoint[]
 }
@@ -72,12 +76,12 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
   const occupied = new Set<string>()
   const bins: Extract<Module, { type: 'bin' }>[] = []
   const cabinets = new Map<number, StaffPost>()
-  const add = (m: Module, role: StaffRole, point: StaffPoint, seated = false): void => {
-    posts.push({ id: m.id, role, ...point, seated })
+  const add = (m: Module, role: StaffRole, task: StaffTask, point: StaffPoint, seated = false): void => {
+    posts.push({ id: m.id, role, task, ...point, seated })
   }
   for (const m of modules) {
     if (m.type === 'desk' && m.cfg.variant === 'screening') {
-      add(m, 'security', localPoint(m, 1.34, -.267, Math.PI / 2), true)
+      add(m, 'security', 'screeningDesk', localPoint(m, 1.34, -.267, Math.PI / 2), true)
       screening.push({ base: m })
     } else if (m.type === 'desk') {
       occupied.add(cellKey(m.x, m.y, m.z))
@@ -87,13 +91,17 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       desks.set(room, group)
     } else if (m.type === 'booth') {
       const rot = m.cfg.front ?? 0
-      const depth = rot % 2 ? m.w : m.h
-      const [dx, dy] = rotateLocal(rot, 0, depth > 1 ? -.22 : .08)
-      add(m, 'ticketing', {
+      const depth = rot % 2 ? m.w : m.h, width = rot % 2 ? m.h : m.w
+      const counterDepth = Math.min(.55, width / 3, depth / 3)
+      const [dx, dy] = rotateLocal(rot, 0, Math.min(depth - counterDepth - .18, counterDepth + .33) - depth / 2)
+      add(m, 'ticketing', m.cfg.kind === 'info' ? 'helpDesk' : 'ticketBooth', {
         x: m.x + m.w / 2 + dx, y: m.y + m.h / 2 + dy, z: m.z + 1, yaw: (rot - 1) * Math.PI / 2,
       })
     } else if (m.type === 'checkout') {
-      add(m, 'store', localPoint(m, (counterLength(m.w) - 1) / 2, .70, -Math.PI / 2))
+      const variant = counterVariant(m.cfg.variant)
+      // The register stays in the first bay as the counter is extended.
+      add(m, 'store', variant === 'checkout' ? 'checkout' : 'counter',
+        localPoint(m, variant.startsWith('cafe') ? -.12 : 0, .70, -Math.PI / 2))
     } else if (m.type === 'bin') {
       bins.push(m)
       occupied.add(cellKey(m.x, m.y, m.z))
@@ -101,7 +109,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       const point = localPoint(m, 1, -.88, Math.PI / 2)
       const node = graph.nodeIndex.get(pointKey(point))
       if (node !== undefined && graph.nodeZone[node] === ZONE_INDEX.restricted) {
-        cabinets.set(node, { id: m.id, role: 'mechanic', ...point })
+        cabinets.set(node, { id: m.id, role: 'mechanic', task: 'cabinet', ...point })
       }
     }
   }
@@ -109,7 +117,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     // The middle desk of each group of four spreads staff along the room.
     for (let start = 0; start < group.length; start += DESKS_PER_EMPLOYEE) {
       const desk = group[start + Math.floor((Math.min(DESKS_PER_EMPLOYEE, group.length - start) - 1) / 2)]
-      add(desk, 'office', localPoint(desk, 0, -.265, Math.PI / 2), true)
+      add(desk, 'office', 'office', localPoint(desk, 0, -.265, Math.PI / 2), true)
     }
   }
   for (const post of posts) occupied.add(pointKey(post))
@@ -134,21 +142,25 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
         else nearest.detector = true
         continue
       }
-      for (const side of [1, -1]) {
-        const point = localPoint(m, isScanner ? 1 : side, isScanner ? side : 0,
-          isScanner ? -side * Math.PI / 2 : (side > 0 ? Math.PI : 0))
+      // Prefer exposed conveyor ends. A worker beside the hood can still guide passengers.
+      const candidates = (isScanner ? [2, 0, 1] : [0]).flatMap(bay => [1, -1].map(side => ({
+        point: localPoint(m, isScanner ? bay : side, isScanner ? side * .84 : 0,
+          isScanner ? -side * Math.PI / 2 : (side > 0 ? Math.PI : 0)),
+        task: isScanner && bay !== 1 ? 'scanner' as const : 'detector' as const,
+      })))
+      const post = candidates.find(({ point }) => {
         const key = pointKey(point)
-        if (!graph.nodeIndex.has(key) || occupied.has(key)) continue
-        add(m, 'security', point)
-        occupied.add(key)
-        screening.push(isScanner ? { base: m, scanner: m } : { base: m, detector: true })
-        break
-      }
+        return graph.nodeIndex.has(key) && !occupied.has(key)
+      })
+      if (!post) continue
+      add(m, 'security', post.task, post.point)
+      occupied.add(pointKey(post.point))
+      screening.push(isScanner ? { base: m, scanner: m } : { base: m, detector: true })
     }
   }
   if (data.cells.some(c => c.zone === 'restricted')) addMechanics(graph, posts, occupied, cabinets)
   for (const post of posts) occupied.add(pointKey(post))
-  if (bins.length) addCleaners(graph, bins, posts, occupied)
+  if (bins.length) addCleaners(data, graph, bins, posts, occupied)
   return posts
 }
 
@@ -157,6 +169,11 @@ function walkNeighbours(graph: StationGraph, node: number, accept: (next: number
     const next = graph.adjTo[edge]
     if (graph.adjKind[edge] === EDGE_KIND.walk && graph.nodeZ[next] === graph.nodeZ[node]) accept(next)
   }
+}
+
+function staffPatrolNeighbours(graph: StationGraph, node: number, accept: (next: number) => void): void {
+  walkNeighbours(graph, node, accept)
+  for (const { to } of graph.staffDoorLinks.get(node) ?? []) accept(to)
 }
 
 function addMechanics(graph: StationGraph, posts: StaffPost[], occupied: Set<string>, cabinets: Map<number, StaffPost>): void {
@@ -176,23 +193,34 @@ function addMechanics(graph: StationGraph, posts: StaffPost[], occupied: Set<str
     const cabinetNode = available.find(node => cabinets.has(node))
     const position = pointAt(graph, available[Math.floor(available.length / 2)])
     posts.push(cabinetNode === undefined
-      ? { id: `mechanic:${graph.nodeKey[node]}`, role: 'mechanic', ...position }
+      ? { id: `mechanic:${graph.nodeKey[node]}`, role: 'mechanic', task: 'inspection', ...position }
       : cabinets.get(cabinetNode)!)
   }
 }
 
 function addCleaners(
-  graph: StationGraph, bins: Extract<Module, { type: 'bin' }>[], posts: StaffPost[], occupied: Set<string>,
+  data: StationData, graph: StationGraph, bins: Extract<Module, { type: 'bin' }>[], posts: StaffPost[], occupied: Set<string>,
 ): void {
   const stops = new Map<number, StaffPoint>()
   for (const bin of bins) {
-    const centre = localPoint(bin, 0, 0, 0)
+    const rot = bin.rot ?? 0
+    const binNode = graph.nodeIndex.get(cellKey(bin.x, bin.y, bin.z))
+    const centre = localPoint(bin, 0, .5 - .436 / 2, 0)
+    const [sx, sy] = edgeDecorCurtainOffset(data.modules, bin)
+    centre.x += sx
+    centre.y += sy
     for (const [dx, dy] of CARDINAL) {
-      const point = localPoint(bin, dx, dy, 0), key = pointKey(point)
+      const point = localPoint(bin, dx, dy, 0, rot), key = pointKey(point)
       const node = graph.nodeIndex.get(key)
       if (node === undefined || occupied.has(key) || stops.has(node) || graph.serverForNode.has(node) ||
           graph.screeningAxes.has(node) || graph.nodeZone[node] === ZONE_INDEX.restricted) continue
+      if (graph.staffDoorLinks.get(node)?.some(link => link.to === binNode)) continue
       point.yaw = Math.atan2(centre.y - point.y, centre.x - point.x)
+      // Measure to the rim along the approach line, including the inset from the tile edge.
+      const distance = Math.hypot(centre.x - point.x, centre.y - point.y)
+      const [u, v] = rotateLocal(-rot, centre.x - point.x, centre.y - point.y)
+      const rim = distance * Math.min(.44 / Math.abs(u), .21 / Math.abs(v))
+      point.serviceWalk = Math.max(0, distance - rim - .51)
       stops.set(node, point)
       break
     }
@@ -208,7 +236,7 @@ function addCleaners(
     parents[node] = node
     for (const next of queue) {
       if (stops.has(next)) targets.push(next)
-      walkNeighbours(graph, next, neighbour => {
+      staffPatrolNeighbours(graph, next, neighbour => {
         if (parents[neighbour] !== -1 || occupied.has(graph.nodeKey[neighbour]) ||
             graph.serverForNode.has(neighbour) || graph.screeningAxes.has(neighbour) ||
             graph.nodeZone[neighbour] === ZONE_INDEX.restricted) return
@@ -243,7 +271,13 @@ function addCleaners(
         if (tail.at(-1) === a) tail.pop()
         for (let k = tail.length - 1; k >= 0; k--) patrol.push(pointAt(graph, tail[k], NaN))
       }
-      posts.push({ id: `cleaner:${graph.nodeKey[first]}`, role: 'cleaner', ...stops.get(first)!, patrol })
+      const route = patrol.map((point, i) => {
+        const from = graph.nodeIndex.get(pointKey(point))!
+        const to = graph.nodeIndex.get(pointKey(patrol[(i + 1) % patrol.length]))!
+        const doorKey = graph.staffDoorLinks.get(from)?.find(link => link.to === to)?.key
+        return doorKey === undefined ? point : { ...point, doorKey }
+      })
+      posts.push({ id: `cleaner:${graph.nodeKey[first]}`, role: 'cleaner', ...stops.get(first)!, patrol: route })
     }
   }
 }

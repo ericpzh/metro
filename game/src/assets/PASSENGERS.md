@@ -68,6 +68,13 @@ motion; picking and first-person view follow identity and displayed size. The
 selected short-legged pelvis can rise to meet an adult seat. The camera follows
 its actual Hips offset and restores on standing.
 
+Station staff share the activity bind mesh and have their own work palettes in
+`staff-work.json`. The adult clips are authored against the equipment in
+`model/src/soft-human/staff-work.js` and regenerated with `node tools/bake-staff-work.mjs`.
+Both staff detail levels sample the same clips. Fixed posts use the simulation
+clock and a stable phase per post. Cleaners use the passenger gait between bins
+and sample their service clip while stopped at the bin.
+
 Stair traversal uses 3D slope distance for walking at both LODs. The simulation
 keeps its capacity-controlled Riding state and emits StairWalking in the render
 stream. Escalator riders of both ages use the lane/direction handrail pose through

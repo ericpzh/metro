@@ -97,6 +97,31 @@ export class ModuleSystem extends SceneSystem {
   private activityByRoot = new WeakMap<THREE.Object3D, {
     sinks: CrowdSystem['activitySinks']; doors: CrowdSystem['swingDoors']
   }>()
+  private activityRigs(mod: Module, group: THREE.Object3D) {
+    const cached = this.activityByRoot.get(group)
+    if (cached) return cached
+    const activity: { sinks: CrowdSystem['activitySinks']; doors: CrowdSystem['swingDoors'] } = { sinks: [], doors: [] }
+    group.updateWorldMatrix(true, true)
+    group.traverse(object => {
+      if (object.userData.activityWater) {
+        const at = object.getWorldPosition(new THREE.Vector3())
+        activity.sinks.push({ stream: object.userData.activityWater, x: at.x, y: at.y, z: at.z })
+      }
+      const rigs = object.userData.swingDoors as Array<{ pivot: THREE.Group; sign: number }> | undefined
+      if (!rigs?.length) return
+      const staffKey = object.userData.staffDoorKey as string | undefined
+      const cubicle = mod.type === 'cubicle'
+      const front = object.localToWorld(new THREE.Vector3(0, cubicle ? -.48 : 0, 0))
+      const normal = new THREE.Vector3(0, 1, 0).transformDirection(object.matrixWorld)
+      for (const { pivot, sign } of rigs) activity.doors.push({
+        pivot, sign, x: front.x, y: front.y, z: front.z, open: 0, target: 0, occupied: false,
+        nx: normal.x, ny: normal.y, width: cubicle ? .9 : (object.userData.publicDoorWidth ?? 0), staffKey,
+        ...(cubicle ? { cubicleX: mod.x + .5, cubicleY: mod.y + .5 } : {}),
+      })
+    })
+    this.activityByRoot.set(group, activity)
+    return activity
+  }
   presentationKeepIds(data: StationData): Set<string> | null {
     if (!this.builtData || this.builtLanguage !== getLanguage()) return null
     const edit = populationEdit(this.builtData, data)
@@ -796,25 +821,7 @@ export class ModuleSystem extends SceneSystem {
         const axisY = (mod.rot ?? 0) % 2 === 0
         this.crowd.gateWings.push(gateWings?.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY, pending: 0, hold: 0, open: 0, target: 0 })
       }
-      let activity = this.activityByRoot.get(group)
-      if (!activity) {
-        activity = { sinks: [], doors: [] }
-        group.updateWorldMatrix(true, true)
-        group.traverse(object => {
-          if (object.userData.activityWater) {
-            const at = object.getWorldPosition(new THREE.Vector3())
-            activity!.sinks.push({ stream: object.userData.activityWater, x: at.x, y: at.y, z: at.z })
-          }
-          for (const rig of object.userData.swingDoors ?? []) {
-            const at = rig.pivot.getWorldPosition(new THREE.Vector3())
-            activity!.doors.push({
-              pivot: rig.pivot, sign: rig.sign, x: at.x, y: at.y, z: at.z, open: 0, target: 0, occupied: false,
-              ...(mod.type === 'cubicle' ? { cubicleX: mod.x + 0.5, cubicleY: mod.y + 0.5 } : {}),
-            })
-          }
-        })
-        this.activityByRoot.set(group, activity)
-      }
+      const activity = this.activityRigs(mod, group)
       this.crowd.activitySinks.push(...activity.sinks)
       this.crowd.swingDoors.push(...activity.doors)
       builtPairs.push({ mod, group })
@@ -1365,23 +1372,7 @@ export class ModuleSystem extends SceneSystem {
       // Retained roots have the same model inputs and world anchor. Discover
       // activity rigs once, including the common empty result, instead of
       // traversing the entire station's models again for one structural edit.
-      let activity = this.activityByRoot.get(group)
-      if (!activity) {
-        activity = { sinks: [], doors: [] }
-        group.updateWorldMatrix(true,true)
-        group.traverse(object => {
-          if (object.userData.activityWater) {
-            const at=object.getWorldPosition(new THREE.Vector3())
-            activity!.sinks.push({stream:object.userData.activityWater,x:at.x,y:at.y,z:at.z})
-          }
-          for (const rig of object.userData.swingDoors ?? []) {
-            const at = rig.pivot.getWorldPosition(new THREE.Vector3())
-            activity!.doors.push({pivot:rig.pivot,sign:rig.sign,x:at.x,y:at.y,z:at.z,open:0,target:0,occupied:false,
-              ...(mod.type==='cubicle'?{cubicleX:mod.x+.5,cubicleY:mod.y+.5}:{})})
-          }
-        })
-        this.activityByRoot.set(group, activity)
-      }
+      const activity = this.activityRigs(mod, group)
       this.crowd.activitySinks.push(...activity.sinks)
       this.crowd.swingDoors.push(...activity.doors)
       addBlob(mod, group)

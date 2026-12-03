@@ -67,7 +67,9 @@ try {
   const before=values();c.renderAgents(performance.now()+5000,undefined,true);
   const after=values();
   const water=c.activitySinks.filter(s=>s.stream.visible).length;
-  c.setPlaying(true);const walking=buffer.slice();walking[4*6+3]=1;walking[4*6+4]=0;c.setAgents(walking,6,1000);c.updateGates(1);
+  c.setPlaying(true);const walking=buffer.slice();const visitor=4*6;
+  walking[visitor+3]=1;walking[visitor+4]=0;walking[visitor+1]=-.6;c.setAgents(walking,6,1000);
+  walking[visitor+1]=-.1;c.setAgents(walking,6,1000);c.updateGates(1);
   const doorOpened=c.swingDoors.some(d=>Math.abs(d.pivot.rotation.z)>.5);
   c.setAgents(buffer,6,1000);c.updateGates(1);const occupiedDoorClosed=c.swingDoors.every(d=>Math.abs(d.pivot.rotation.z)<.001);c.setPlaying(false);
   return {count:c.agents.count+c.agentsLow.count,source:c.agentCount,activities:before.filter((_,i)=>i%4===0),pauseStable:JSON.stringify(before)===JSON.stringify(after),water,doorOpened,occupiedDoorClosed,shaderErrors:s.renderer.info.programs.filter(p=>p.diagnostics&&!p.diagnostics.runnable).length};

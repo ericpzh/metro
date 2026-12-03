@@ -25,6 +25,7 @@ import { levelSide } from '../../levelSlicing.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import { trainDriver } from '../../stationStaffView.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
+import { setStaffWorkTime } from '../../staffWork.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
 
 /**
@@ -92,6 +93,12 @@ export class TrainSystem extends SceneSystem {
   private presentationData?:StationData
   private driversVisible = true
   private driverMaterial?: THREE.MeshBasicMaterial
+  private driverWorkTime = 0
+
+  setDriverWorkTime(seconds: number): void {
+    this.driverWorkTime = seconds
+    if (this.driverMaterial) setStaffWorkTime(this.driverMaterial, seconds)
+  }
 
   setDriversVisible(visible: boolean): void {
     this.driversVisible = visible
@@ -107,14 +114,15 @@ export class TrainSystem extends SceneSystem {
     // The train builder adds the leading cab first, including its seat anchor
     // inside the streamlined cab on the express stock.
     const cab = entry.group.getObjectByName('driver-cab-interior')
-    const seat = cab?.userData.driverSeat as { position: THREE.Vector3; height: number } | undefined
+    const seat = cab?.userData.driverSeat as { position: THREE.Vector3; express: boolean } | undefined
     if (!cab || !seat) return
-    const driver = trainDriver(seat.position, seat.height)
+    const driver = trainDriver(seat.position, seat.express, entry.sig)
     if (this.driverMaterial) {
       driver.material.dispose()
       driver.material = this.driverMaterial
     } else {
       this.driverMaterial = driver.material
+      setStaffWorkTime(driver.material, this.driverWorkTime)
       const data = this.ctx.stationData ?? this.presentationData
       this.setDriverCity(data?.cityStyle ?? data?.city)
     }

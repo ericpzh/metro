@@ -277,7 +277,6 @@ export class World {
   private rerouteReplans = 0
   private crowdReplans = 0
   private doorWaiting = new Map<number, Int32Array>()
-  private doorGestures = new Map<number, number>()
   private doorLoads = new Int32Array(0)
   private nextTrainId = 1
   /** Scratch pose for `trainAt`, so pinning a cabin needs no allocation. */
@@ -466,7 +465,6 @@ export class World {
     this.screeningLanes.clear()
     this.screeningRoutes.clear()
     this.screeningRequired = this.data.modules.some(module => module.type === 'metal-detector')
-    this.doorGestures.clear()
     this.roads = this.data.modules.filter((m): m is Road => m.type === 'road')
     // The authored day is document data: re-read and re-normalize it on every rebuild,
     // which is the same path a live edit takes (`build` → `rebuild`).
@@ -534,14 +532,6 @@ export class World {
         this.sparseRouter.resetForRestart(this.graph)
       } else {
         sparseDiff = this.sparseRouter.onCommit(this.graph, this.seed)
-      }
-    }
-    for (const mod of this.data.modules) if (mod.type === 'door') {
-      const [fx,fy] = rotateLocal(mod.rot,0,1)
-      for (const offset of [0,-1]) for (let i=0;i<mod.w;i++) {
-        const [rx,ry] = rotateLocal(mod.rot,i,offset)
-        const node = this.graph.nodeIndex.get(cellKey(mod.x+rx,mod.y+ry,mod.z))
-        if (node !== undefined) this.doorGestures.set(node,Math.atan2(fy,fx))
       }
     }
     // Search queues, congestion and forecasts are dynamic even when topology is
@@ -2265,9 +2255,11 @@ export class World {
       ? g.servers[a.server].node : a.state === STATE_WALKING ? a.path[a.pathIdx] : undefined
     const holdApproach = preserveApproach && target !== undefined &&
       rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[target], g.nodeY[target], floorZ)
+    const staffDoorWalls = g.staffDoorWalls.get(floorZ)
     const clear = (x: number, y: number): boolean => this.onFloor(x, y, a.z) &&
       roadMoveClear(this.roads, a.x, a.y, x, y, floorZ) &&
       rampMoveClear(g.rampWalls, a.x, a.y, x, y, floorZ) &&
+      (!staffDoorWalls || rampMoveClear(staffDoorWalls, a.x, a.y, x, y, floorZ)) &&
       (!holdApproach || rampMoveClear(g.rampWalls, x, y, g.nodeX[target!], g.nodeY[target!], floorZ))
     if (clear(nx, ny)) {
       a.x = nx
@@ -3340,16 +3332,6 @@ export class World {
       a.screened = true
       this.startLeg(a)
       return true
-    }
-    const doorYaw = this.doorGestures.get(cur)
-    if (doorYaw !== undefined && this.tick-a.activityStart > 2) {
-      const next = a.path[Math.min(a.pathIdx+1,a.path.length-1)]
-      if (next !== undefined) {
-        const dx = g.nodeX[next]-a.x,dy=g.nodeY[next]-a.y
-        if (Math.abs(Math.cos(doorYaw)*dx+Math.sin(doorYaw)*dy) > .2) {
-          a.activity=11;a.activityStart=this.tick;a.activityTotal=2;a.activityYaw=Math.atan2(dy,dx)
-        }
-      }
     }
     const gate = g.serverForNode.get(cur)
     if (gate !== undefined && a.servedFor !== gate && g.servers[gate].kind === 'gate') {
