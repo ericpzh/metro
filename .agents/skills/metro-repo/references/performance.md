@@ -89,11 +89,9 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | electrical-cabinet | 36 | 1224 |
 | checkout-cafe | 60 | 928 |
 | extinguisher-glass | 86 | 918 |
-| exit-covered-1 | 68 | 902 |
-| exit | 68 | 902 |
-| exit-covered-3 | 68 | 902 |
 | shelf-ice-cream | 68 | 900 |
 | roof-canopy | 56 | 840 |
+| xray-scanner | 52 | 840 |
 | tactile-warning | 4 | 812 |
 | fence-iron | 72 | 768 |
 | checkout/2m | 68 | 762 |
@@ -107,9 +105,14 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | vending | 40 | 676 |
 | gate | 64 | 668 |
 | desk | 60 | 652 |
+| desk-screening | 54 | 626 |
+| exit-covered-1 | 80 | 592 |
+| exit | 80 | 592 |
+| exit-covered-3 | 80 | 592 |
 | pillar-thick | 48 | 576 |
 | exit-uncovered-2 | 52 | 554 |
 | exit-uncovered-3 | 52 | 554 |
+| metal-detector | 48 | 540 |
 | exit-uncovered-1 | 52 | 530 |
 | fence-gate | 38 | 432 |
 | roof-tapered | 38 | 396 |

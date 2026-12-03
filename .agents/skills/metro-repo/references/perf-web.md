@@ -11,12 +11,13 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   separately. Run `npm run bench:editor-actions` (see
   [perf-benchmarks.md](perf-benchmarks.md)) for per-action captures under
   `.preview/perf/editor-actions/`. For real-click full-catalog placement and
-  pick latencies on Tianhe Park (`e527757c`, `high` / `native` FSR, `0×` & `1×`:
-  `102/102` objects OK, all local, passing `P50 ≤ 100 ms` / `P90 ≤ 500 ms` /
-  `Max ≤ 1,000 ms` SLA with click→render P50 **`59.2–61.5 ms`** vs `155–169 ms`
-  before, P90 **`180.8–184.6 ms`** vs `331–336 ms`, P95 **`215.1–216.6 ms`** vs
-  `374–386 ms`, and Max **`331.2–336.1 ms`** on `tunnel` vs `1,348–1,369 ms`
-  before; pick P50 `30.2–32.1 ms` eyedropper/select, `63.5–64.9 ms` move), see
+  pick latencies on Tianhe Park (`83ec9909`, `high` / `native` FSR, `0×` & `1×`:
+  `102/102` objects OK, `97` local / `5` slow `> 250 ms` vertical/rail rebuilds,
+  passing `P50 ≤ 100 ms` / `P90 ≤ 500 ms` / `Max ≤ 1,000 ms` SLA with
+  click→render P50 **`62.4–69.1 ms`**, Mean **`126.8–132.5 ms`**, P90
+  **`228.9–233.2 ms`**, P95 **`330.7–346.7 ms`**, and Max **`874.9 / 848.2 ms`**
+  on `stair-left90` / `escalator`; pick P50 `32.2–36.5 ms` eyedropper/select,
+  `68.4–71.9 ms` move), see
   [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
 - **Single scene pick**: Resolve at most one scene raycast per pointer event and
   share it across tools, surface aims, selection, and audio
@@ -196,66 +197,59 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 
 ## Measured Tianhe Park playback (`bench-sim-stalls.mjs`, hardware ANGLE D3D11)
 
-Captured serially with the same upgraded `tools/bench-sim-stalls.mjs` runner on
-`NVIDIA GeForce RTX 4080 SUPER` / `Intel Core i7-14700KF`, `HeadlessChrome/157.0.0.0`,
-`1600×900`, DPR 1, 60 Hz display, 16× speed (`base`: clean `HEAD` `b8e8773b` vs
-`cand`: current tree; raw captures under `.preview/perf/threejs-tianhe/{base,cand}-*.json`).
-Tianhe rows report the **3-run median**; steady state is the pre-chosen `16–30 s`
-window after dense opening/staging completes (`structureReadyMs` and
-`equipmentReadyMs` captured separately).
+Captured serially with `tools/bench-sim-stalls.mjs` on
+`NVIDIA GeForce RTX 4080 SUPER` / `Intel Core i7-14700KF`, `HeadlessChrome/158.0.0.0`,
+`1600×900`, DPR 1, 60 Hz display, 16× speed (`83ec9909` + surface finishes; raw
+captures under `.preview/perf/threejs-tianhe-refresh/`). Tianhe rows report the
+**3-run median**; post-staging steady state is measured after deferred opening
+staging completes (`at ≥ max(16 s, equipmentReadyMs + 0.5 s)`, i.e. `20.3–30 s`
+Regular Low, `22.8–30 s` Regular High, `23.0–30 s` Exploded Low, `24.7–30 s`
+Exploded High; `structureReadyMs` and `equipmentReadyMs` are reported separately).
 
-- **Fixed-tick visible workload match (`tick = 460`, identical camera):**
-  - Regular Low & High (`base` = `cand`): `population = 2,212`, `trainArrivals = 12`,
-    `agentCount = 2,219`, `trainGroups = 8`, camera `[185.47, -159.96, 75.47]` → `[85.5, -40.0, -9.5]`.
-  - Exploded Low & High (`base` = `cand`): `population = 2,212`, `trainArrivals = 12`,
-    `agentCount = 1,989`, `trainGroups = 6`, camera `[447.68, -296.01, 244.30]` → `[148.5, 63.0, -10.0]`.
+- **Fixed-tick visible workload (`tick = 460`, identical camera):**
+  - Regular Low & High: `population = 2,218`, `trainArrivals = 12`,
+    `agentCount = 2,222`, `trainGroups = 8`, camera `[185.47, -159.96, 75.47]` → `[85.5, -40.0, -9.5]`.
+  - Exploded Low & High: `population = 2,218`, `trainArrivals = 12`,
+    `agentCount = 2,024`, `trainGroups = 6`, camera `[447.68, -296.01, 244.30]` → `[148.5, 63.0, -10.0]`.
 - **Source-to-frame publication check (Tianhe 30 s at 16×, expected `480 ± 1` ticks):**
-  `base` completed `483` ticks (`484` delivered snapshots, `19–36` consumer gap
-  misses); `cand` completed `484` worker ticks at the source with **`0` worker timer
-  misses** across all 12 Tianhe runs (`485` delivered snapshots, `maxTickLag = 0`,
-  median delivery lag `8.1–31.4 ms`, median render lag `38.5–54.3 ms`).
-- **Fixed-seed exact replay (`HEAD` `b8e8773b` vs current across live edit, undo,
-  redo & both Tianhe departure waves, 480 ticks, 3,570 agents, 24 arrivals):**
-  `46.22 → 28.65 ms/tick` (-38.0%), 100% bit-for-bit exact match on all 4
-  checkpoints (`agentsHash`, `trainsHash`, `liftsHash`, `historyHash`,
-  `nodePopHash`, and all metrics).
-- **Peak-crowd paused camera orbit (Tianhe Regular Low, 1,473 agents):**
-  `57.0 FPS` avg (`p50 16.9 ms`, `p95 20.0 ms`, worst `32.7 ms`); paused density
-  overlay toggle delivered without advancing `tick` (`162 → 162`).
-- **Tianhe Exploded repeated open/close recovery (2 cycles, Low, `0` errors):**
-  Editor renderer released on open (`editorReleased: true`), ready `12.8 / 12.1 s`,
-  equipped `21.9 / 21.4 s`, close `13.3 / 12.0 s`, steady CDP JS heap `398.1 → 417.4 MiB`
-  open and `757.4 → 776.8 MiB` after return.
-- **Tianhe 1× presentation check (15 s, Regular Low):** `p50 16.9 ms` (`rAF p50
-  17.2 ms`), `p95 29.3 ms`, `15` completed worker ticks / `0` worker timer misses /
-  `16` delivered snapshots, worker `8.2 ms/tick`, `1,757` draws, `6.90 GiB` peak WS.
-- **Editor feedback vs worker graph install (Tianhe, High, `bench-editor-actions.mjs`):**
-  `preview` (`23.1 ms` gate, `56.3 ms` fence), `pickup` (`46.8 / 46.0 ms`), and
-  `move-preview` (`84.3 / 77.6 ms`) pass `< 100 ms`; full 76k-module `place`
-  (`325.3 / 245.4 ms`), `drop` (`311.3 / 372.1 ms`), and `delete` (`227.7 /
-  192.6 ms`) remain bounded by `modules.buildModules` + `syncBatches`, separate
-  from async worker graph installation (`2,365 ms` off-main-thread).
+  Completed `483–484` worker ticks at the source with **`0` worker timer misses**
+  across all 12 Tianhe runs (`maxTickLag = 0`, median worker `tickMs` `21.2–22.0 ms`,
+  median render lag `38.0–54.5 ms`; median delivery lag `9.4–11.3 ms` Exploded,
+  `67.3 ms` Regular Low, `499 ms` Regular High while 22.3 s deferred staging drains).
+- **Headless simulation (`npm run bench:sim`, Node 24, Tianhe Park):**
+  `sim.coldWorld.ms` median `4,321.8 ms`, `sim.opening.tick.ms` `26.66 ms`
+  (`p95 31.56 ms`), `sim.settled.tick.ms` `31.25 ms` (`p95 35.98 ms`),
+  `sim.morningPeak.tick.ms` `32.44 ms` (`p95 36.11 ms`), `sim.liveRebuild.ms`
+  `2,050.1 ms` (raw reports under `.preview/perf/sim-{zoo,tanwei,tianhe-park}.json`).
+- **Tianhe 1× presentation check (30 s, Regular Low, `struct 4.8 s / equip 16.1 s`):**
+  `p50 16.7 ms` (`rAF p50 16.7 ms`), `p95 19.3 ms` (`rAF p95 29.7 ms`), `p99 32.8 ms`,
+  `30` completed worker ticks / `0` worker timer misses / `31` delivered snapshots,
+  worker `9.3 ms/tick` median, `1,903` draws, `6.41 GiB` peak WS.
 
-### Tianhe Park 3-run median (`base` `b8e8773b` → `cand`, 30 s at 16×)
+### Tianhe Park 3-run median (`83ec9909`, 30 s at 16×)
 
-| Case | Full 30 s sub / rAF FPS (1% low) | Steady (`16–30 s`) sub=rAF FPS / 1% low | Steady `p50 / p95 / p99 / worst` (ms) | Draws | Struct / Equip ready (s) | Steady CDP JS / Peak JS / Peak WS / Peak Priv | Worker ticks / misses / `tickMs` / lag (del/ren p50) |
+| Case | Full 30 s sub / rAF FPS (1% low) | Post-staging steady FPS / 1% low | Steady `p50 / p95 / p99 / worst` (ms) | Draws | Struct / Equip ready (s) | Steady CDP JS / Peak JS / Peak WS / Peak Priv | Worker ticks / misses / `tickMs` / lag (del/ren p50) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Regular Low** | 20.0→**27.9** / 21.7→**29.6** (0.5→0.7) | 38.4→**50.6** / 17.3→**20.2** | 24.5→**17.0** / 38.7→**35.0** / 53.5→**47.3** / 65.5→**55.5** | 2,827→**1,714** | 4.7→4.7 / 16.8→**16.2** | 616→736 MiB / 4.23→4.39 / 7.85→**7.67** / 10.16→**10.10** GiB | 483→484 / **0** (17 cMiss) / 54.3→**23.8** ms / 14.5 / 40.9 ms |
-| **Regular High** | 10.0→**11.7** / 11.7→**13.4** (0.3→0.3) | 19.0→**21.5** / 10.8→**12.1** | 53.7→**39.8** / 72.3→**63.6** / 78.0→**72.0** / 102.2→**101.3** | 6,315→**5,456** | 4.7→4.8 / 17.4→**17.1** | 644→832 MiB / 3.99→4.04 / 8.47→**8.06** / 11.11→**10.78** GiB | 483→484 / **0** (30 cMiss) / 54.0→**23.8** ms / 31.4 / 54.3 ms |
-| **Exploded Low** | 25.3→**44.5** / 25.3→**44.5** (2.0→**2.5**) | 25.8→**53.5** / 5.0→**26.8** | 33.8→**16.2** / 78.8→**33.6** / 108.7→**35.4** / 208.4→**41.6** | 5,680→**1,767** | 6.5→6.5 / 25.4→**21.0** | 582→**452** MiB / 2.22→3.70 / 6.09→7.48 / 8.36→10.34 GiB | 483→484 / **0** (10 cMiss) / 54.1→**24.2** ms / 8.1 / 38.6 ms |
-| **Exploded High** | 23.4→**39.7** / 23.4→**39.7** (1.9→**2.3**) | 23.4→**41.8** / 5.0→**20.4** | 36.5→**18.3** / 81.8→**42.5** / 121.9→**47.3** / 217.8→**51.3** | 6,321→**1,940** | 7.4→7.5 / 28.8→**22.6** | 597→**403** MiB / 2.68→4.33 / 7.07→8.53 / 9.84→11.90 GiB | 483→484 / **0** (9 cMiss) / 54.4→**23.9** ms / 10.2 / 38.5 ms |
+| **Regular Low** | **20.0** / **21.7** (0.4) | **48.2** / **19.8** | **17.7** / **34.5** / **44.5** / **53.0** | **1,825** | 4.7 / **19.8** | 821 MiB / 4.15 / **7.03** / **9.38** GiB | 484 / **0** (15 cMiss) / **21.4** ms / 67.3 / 40.6 ms |
+| **Regular High** | **7.2** / **8.9** (0.2) | **21.6** / **14.1** | **40.3** / **65.5** / **70.4** / **71.0** | **5,568** | 4.7 / **22.3** | 813 MiB / 3.68 / **7.29** / **9.95** GiB | 483 / **0** (19 cMiss) / **21.2** ms / 499.0 / 54.3 ms |
+| **Exploded Low** | **41.4** / **41.4** (1.8) | **56.0** / **26.7** | **16.0** / **32.3** / **36.2** / **38.5** | **1,761** | 6.8 / **22.5** | **416** MiB / 4.02 / **7.16** / **9.73** GiB | 484 / **0** (10 cMiss) / **21.9** ms / 9.5 / 39.6 ms |
+| **Exploded High** | **36.7** / **36.7** (1.7) | **45.9** / **22.4** | **17.0** / **39.3** / **44.0** / **45.3** | **1,947** | 7.7 / **24.2** | **424** MiB / 3.80 / **7.56** / **10.73** GiB | 484 / **0** (10 cMiss) / **22.0** ms / 11.3 / 40.2 ms |
 
 > [!NOTE]
-> Exploded steady-state CDP JS heap dropped **-22% to -32%** (`582→452` / `597→403 MiB`),
-> while transient staging peak Working Set rose `+1.39–1.46 GiB` (`6.09→7.48` / `7.07→8.53 GiB`)
-> while deferred cross-stage merge buckets stay resident before final flush; Regular Low and High
-> peak Working Set both improved (`7.85→7.67` / `8.47→8.06 GiB`).
+> Compared to `b8e8773b`, post-staging steady-state throughput improved across
+> Exploded Low (`53.5 → 56.0 FPS`), Exploded High (`41.8 → 45.9 FPS`, 1% low
+> `20.4 → 22.4`), and Regular High tail (`12.1 → 14.1` 1% low, worst `101.3 → 71.0 ms`),
+> and Peak Working Set dropped across all four modes (`7.03–7.56 GiB` vs
+> `7.48–8.53 GiB`). However, deferred opening `equipmentReadyMs` lengthened by
+> `+3.6–5.2 s` (`16.2 → 19.8 s` Regular Low, `17.1 → 22.3 s` Regular High,
+> `21.0 → 22.5 s` Exploded Low, `22.6 → 24.2 s` Exploded High), which now overlaps
+> the legacy fixed `16–30 s` window and lowers full-30 s averages accordingly.
 
-### Smaller-station matched guards (`base` `b8e8773b` → `cand`, 20 s at 16×, steady = `10–20 s`)
+### Smaller-station matched guards (`83ec9909`, 20 s at 16×, steady = `10–20 s`)
 
 | Case | Full 20 s FPS | Steady FPS / 1% low | Steady `p50 / p95 / p99 / worst` (ms) | Draws | Struct / Equip (s) | Steady CDP JS / Peak WS | Worker ticks / misses / `tickMs` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Zoo Regular Low** | 59.9→**59.9** | 59.9→**59.9** / 43.9→**46.4** | 16.7→16.7 / 17.4→17.5 / 20.9→**18.4** / 25.1→31.8 | 873→**832** | 5.4→5.5 / 5.4→5.5 | 172→**170** MiB / 3.68→3.81 GiB | 323→323 / **0** / 6.8→**4.2** ms |
-| **Zoo Exploded Low** | 56.4→56.2 | 59.2→**59.9** / 18.8→**53.7** | 16.7→16.7 / 17.2→17.4 / 49.5→**18.1** / 56.8→**19.4** | 1,159→**503** | 3.2→**3.1** / 4.6→4.6 | 167→**151** MiB / 2.93→3.55 GiB | 323→323 / **0** / 6.8→**4.5** ms |
-| **Tanwei Regular Low** | 59.8→**59.9** | 59.9→**59.9** / 34.2→**49.3** | 16.7→16.7 / 18.0→18.2 / 24.7→**19.6** / 32.6→**21.3** | 1,460→**1,416** | 8.3→8.3 / 8.3→8.3 | 260→343 MiB / 4.50→4.55 GiB | 322→323 / **0** / 17.9→**8.3** ms |
-| **Tanwei Exploded Low** | 54.6→**54.8** | 59.5→**60.0** / 22.3→**53.8** | 16.7→16.7 / 17.3→17.4 / 38.8→**18.4** / 49.0→**19.2** | 1,532→**589** | 3.3→3.4 / 6.1→6.3 | 321→**208** MiB / 4.36→**3.73** GiB | 323→323 / **0** / 15.0→**8.2** ms |
+| **Zoo Regular Low** | **57.6** | **59.9** / **49.2** | 16.7 / 17.3 / **18.4** / **24.7** | **835** | 6.1 / 6.1 | 200 MiB / 3.82 GiB | 323 / **0** / **4.2** ms |
+| **Zoo Exploded Low** | **53.9** | **59.9** / **52.3** | 16.7 / 17.1 / **18.4** / **21.1** | **503** | 3.3 / 5.5 | **155** MiB / **3.34** GiB | 323 / **0** / **4.4** ms |
+| **Tanwei Regular Low** | **59.9** | **59.9** / **48.6** | 16.7 / 18.1 / **19.6** / **22.5** | **1,433** | 9.1 / 9.1 | 272 MiB / **4.36** GiB | 323 / **0** / **8.4** ms |
+| **Tanwei Exploded Low** | **52.4** | **60.0** / **52.7** | 16.7 / 17.1 / **18.6** / **19.8** | **594** | 3.4 / 7.0 | **187** MiB / **3.72** GiB | 323 / **0** / **8.4** ms |
