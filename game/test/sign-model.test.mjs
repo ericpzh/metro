@@ -326,9 +326,24 @@ test('a hung sign rod reaches a nonstandard ceiling above a shifted storey', () 
       { x: 2, y: 3, z: 6, fill: 'solid' },
     ],
   }
-  const { group } = buildSignMeshes(undefined, 'sign-ceiling', 0, station, 1)
+  const { group, meshes } = buildSignMeshes(undefined, 'sign-ceiling', 0, station, 1)
   const bounds = new THREE.Box3().setFromObject(group)
   assert.ok(Math.abs(bounds.max.z - 6) < 0.06, 'the suspension terminates at the actual z=6 ceiling slab')
+
+  // Both rods must seat flush on top of the sign frame and against the underside of the ceiling plates.
+  const boxes = meshes
+    .filter((m) => m.geometry.type === 'BoxGeometry')
+    .map((m) => new THREE.Box3().setFromObject(m))
+  const frame = boxes.find((b) => Math.abs((b.max.z - b.min.z) - 0.4) < 0.001 && (b.max.x - b.min.x) >= 1)
+  const rods = boxes.filter((b) => Math.abs((b.max.x - b.min.x) - 0.05) < 0.001 && Math.abs((b.max.y - b.min.y) - 0.05) < 0.001)
+  const plates = boxes.filter((b) => Math.abs((b.max.x - b.min.x) - 0.16) < 0.001 && Math.abs((b.max.z - b.min.z) - 0.04) < 0.001)
+  assert.ok(frame, 'sign frame box is present')
+  assert.equal(rods.length, 2, 'two suspension rods')
+  assert.equal(plates.length, 2, 'two ceiling plates')
+  for (const rod of rods) {
+    assert.ok(Math.abs(rod.min.z - frame.max.z) < 0.0005, `rod bottom ${rod.min.z} must meet frame top ${frame.max.z}`)
+    assert.ok(Math.abs(rod.max.z - plates[0].min.z) < 0.0005, `rod top ${rod.max.z} must meet ceiling plate underside ${plates[0].min.z}`)
+  }
 })
 
 test('a wall sign is cut to the face it mounts, never to a back it never prints', () => {

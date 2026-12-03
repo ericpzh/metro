@@ -98,8 +98,10 @@ function mountHangingSign(
   const ceiling = hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules)
   const rodX = Math.max(0.22, W / 2 - 0.35)
   const rodMat = signStyleFor(ctx.data.cityStyle).rodFinish === 'darkSteel' ? ctx.mats.darkSteel : ctx.mats.steel
+  const rodBottom = zc + H / 2
+  const rodTop = ceiling - 0.04
   for (const x of [-rodX, rodX]) {
-    tubeModelDetail(slab(g, rodMat, x, 0, (zc + H / 2 + ceiling) / 2, 0.05, 0.05, ceiling - (zc + H / 2) - 0.04))
+    tubeModelDetail(slab(g, rodMat, x, 0, (rodBottom + rodTop) / 2, 0.05, 0.05, rodTop - rodBottom))
     omitModelDetail(slab(g, ctx.mats.darkSteel, x, 0, ceiling - 0.02, 0.16, 0.16, 0.04))
   }
   // Panel body: a dark steel frame around a black lightbox.

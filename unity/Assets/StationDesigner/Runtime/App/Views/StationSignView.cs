@@ -1174,10 +1174,12 @@ namespace Metro.App {
             float height = panel.y;
             float zc = PanelCentreZ;
             float ceiling = Request.HangCeilingLocal;
-            float rodLength = ceiling - (zc + height / 2f) - 0.04f;
+            float rodBottom = zc + height / 2f;
+            float rodTop = ceiling - 0.04f;
+            float rodLength = rodTop - rodBottom;
             if (rodLength > 0.001f) {
                 float rodX = Mathf.Max(0.22f, width / 2f - 0.35f);
-                float centre = (zc + height / 2f + ceiling) / 2f;
+                float centre = (rodBottom + rodTop) / 2f;
                 var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
                 for (int side = -1; side <= 1; side += 2) {
                     Box("rod", rodMat, new Vector3(side * rodX, centre, 0f),
@@ -1594,15 +1596,24 @@ namespace Metro.App {
                         ".." + bounds.max.y.ToString("0.###", CultureInfo.InvariantCulture));
                     return false;
                 }
-                // 2. The suspension really reaches the surface the request hangs from.
+                // 2. The suspension really reaches the surface the request hangs from
+                //    and seats flush on top of the sign frame without a floating gap.
+                float panelTop = panelCentreZ + panel.y / 2f;
                 float rodTop = float.NegativeInfinity;
+                float rodBottom = float.PositiveInfinity;
                 foreach (var part in clearance.Parts) {
                     if (part.Kind != StationSignHolderPartKind.Rod || !part.Enabled) continue;
                     if (part.Bounds.max.y > rodTop) rodTop = part.Bounds.max.y;
+                    if (part.Bounds.min.y < rodBottom) rodBottom = part.Bounds.min.y;
                 }
                 if (!float.IsNegativeInfinity(rodTop) && rodTop < hangCeilingLocal - 0.12f) {
                     clearance.Refuse("suspension rods stop " + (hangCeilingLocal - rodTop)
                         .ToString("0.###", CultureInfo.InvariantCulture) + " m short of the hang surface");
+                    return false;
+                }
+                if (!float.IsPositiveInfinity(rodBottom) && rodBottom > panelTop + 0.005f) {
+                    clearance.Refuse("suspension rods stop " + (rodBottom - panelTop)
+                        .ToString("0.###", CultureInfo.InvariantCulture) + " m above the panel frame");
                     return false;
                 }
             }

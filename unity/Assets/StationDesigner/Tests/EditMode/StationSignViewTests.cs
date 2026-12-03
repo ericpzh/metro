@@ -192,6 +192,11 @@ public class StationSignViewTests {
         var rod = Parts(hung, "rod")[0].transform;
         // hang 0 is the module's own z+1 plane; the rod spans (zc + H/2) .. (ceiling − 0.04).
         Assert.AreEqual(0.41f, rod.localScale.y, 0.0001f, "rod length to a 0 m hang surface");
+        Assert.AreEqual(-0.245f, rod.localPosition.y, 0.0001f, "rod midpoint spans frame top to ceiling plate underside");
+        Assert.AreEqual(hung.PanelCentreZ + hung.Panel.y / 2f, rod.localPosition.y - rod.localScale.y / 2f, 0.0001f,
+            "rod bottom meets the top of the sign frame without a gap");
+        Assert.AreEqual(-0.04f, rod.localPosition.y + rod.localScale.y / 2f, 0.0001f,
+            "rod top meets the underside of the ceiling plate");
         Assert.AreEqual(0.375f, Mathf.Abs(rod.localPosition.x), 0.0001f, "rods are spaced to the board's width");
         var frame = Parts(hung, "frame")[0].transform;
         // RCA 15 §2: the body's board is width × height × **thickness** — `SignModel`'s
@@ -886,8 +891,10 @@ public class StationSignViewTests {
         var root = HolderRoot(name);
         HolderPart(root, "frame", new Vector3(0f, centreZ, 0f), new Vector3(panelWidth, panelHeight, 0.08f));
         HolderPart(root, "lightbox", new Vector3(0f, centreZ, 0f), new Vector3(1.87f, 0.37f, 0.092f));
-        float rodLength = hang - (centreZ + panelHeight / 2f) - 0.04f;
-        float rodCentre = (centreZ + panelHeight / 2f + hang) / 2f;
+        float rodBottom = centreZ + panelHeight / 2f;
+        float rodTop = hang - 0.04f;
+        float rodLength = rodTop - rodBottom;
+        float rodCentre = (rodBottom + rodTop) / 2f;
         for (int side = -1; side <= 1; side += 2) {
             HolderPart(root, "rod", new Vector3(side * 0.6f, rodCentre, 0f), new Vector3(0.05f, rodLength, 0.05f));
             HolderPart(root, "ceiling plate", new Vector3(side * 0.6f, hang - 0.02f, 0f), new Vector3(0.16f, 0.04f, 0.16f));
@@ -924,6 +931,10 @@ public class StationSignViewTests {
         Assert.AreEqual(2, Count(clearance, StationSignHolderPartKind.Rod), "two suspension rods");
         Assert.AreEqual(2, Count(clearance, StationSignHolderPartKind.CeilingPlate), "two ceiling plates");
         Assert.AreEqual(1, Count(clearance, StationSignHolderPartKind.Plate), "one replaceable baked sheet");
+        foreach (var rod in clearance.Parts.Where(part => part.Kind == StationSignHolderPartKind.Rod)) {
+            Assert.AreEqual(3.55f, rod.Bounds.min.y, 0.001f, "promoted SignCeiling rod bottom seats flush on frame top");
+            Assert.AreEqual(3.96f, rod.Bounds.max.y, 0.001f, "promoted SignCeiling rod top meets ceiling plate underside");
+        }
         Assert.AreEqual(0.046f, clearance.ExteriorZ, 0.001f, "the lightbox is the outermost body part");
         Assert.AreEqual(0.058f, clearance.FaceZ, 0.001f, "the sheet prints 12 mm clear of it");
 
@@ -958,10 +969,22 @@ public class StationSignViewTests {
             Assert.LessOrEqual(part.Bounds.max.z, clearance.FaceZ, part.Name + " must stay behind the printed plane");
             Assert.GreaterOrEqual(part.Bounds.min.z, -clearance.FaceZ, part.Name + " must stay behind the back plane");
         }
-        // The rods really reach the hang surface the request hangs from.
+        // The rods span cleanly from the top of the sign frame to the underside of the ceiling plate.
         var rods = clearance.Parts.Where(part => part.Kind == StationSignHolderPartKind.Rod).ToArray();
         Assert.AreEqual(2, rods.Length);
-        foreach (var rod in rods) Assert.AreEqual(hang, rod.Bounds.max.y, 0.03f, "the rod reaches the ceiling plate");
+        foreach (var rod in rods) {
+            Assert.AreEqual(centreZ + panel.y / 2f, rod.Bounds.min.y, 0.001f, "the rod seats flush on the panel frame");
+            Assert.AreEqual(hang - 0.04f, rod.Bounds.max.y, 0.001f, "the rod reaches the ceiling plate underside");
+        }
+
+        // A stale holder whose rods stop 2 cm above the sign frame must be refused.
+        var gapped = CleanHolder("gapped rod holder", centreZ, hang);
+        foreach (var child in gapped.GetComponentsInChildren<Transform>(true)) {
+            if (child.name == "rod") child.localPosition += new Vector3(0f, 0.02f, 0f);
+        }
+        Assert.IsFalse(StationSignView.TryVerifyHolder(gapped, StationSignMount.Ceiling, panel, centreZ, hang,
+            out var gappedClearance), "floating suspension rods above the sign frame must be refused");
+        StringAssert.Contains("above the panel frame", gappedClearance.Reason);
 
         // And the view uses it: the promoted holder, the measured plane and both faces.
         var save = Save();
