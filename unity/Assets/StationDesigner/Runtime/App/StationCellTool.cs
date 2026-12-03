@@ -261,7 +261,8 @@ namespace Metro.App {
             if (string.Equals(tool, "delete", StringComparison.Ordinal)) {
                 // 删除 is button-agnostic: a drawn piece under the pointer is the pending
                 // delete; otherwise the block under it is dug like the brush's erase.
-                bool deleteModule = hit.HasModule && hit.ModuleWins && !StationRailPlanner.IsBarePlatformEdge(hit.Module);
+                var targetModule = hit.EquipmentModule(worldRef.Index);
+                bool deleteModule = targetModule != null && !StationRailPlanner.IsBarePlatformEdge(targetModule);
                 if (!hit.HasCell && !deleteModule) { reason = "no-cell"; return false; }
                 var deleteGesture = new StationCellGesture {
                     Kind = StationCellGestureKind.Delete,
@@ -269,7 +270,7 @@ namespace Metro.App {
                     Button = button,
                     Remove = true,
                     Anchor = deleteModule
-                        ? new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z)
+                        ? new StationCellKey(targetModule.X, targetModule.Y, targetModule.Z)
                         : new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z),
                     PressX = pointer.X,
                     PressY = pointer.Y,
@@ -286,12 +287,12 @@ namespace Metro.App {
                     // drag itself can never switch into a module delete or out of the sweep
                     // because it crosses something else (plan 30 §2).
                     deleteGesture.Sweep = true;
-                    deleteGesture.SweepZ = hit.Module.Z;
-                    deleteGesture.ModuleId = hit.Module.Id;
-                    deleteGesture.SweepFamily = StationSweep.FamilyOf(hit.Module) ?? "";
-                    deleteGesture.ModuleIds.Add(hit.Module.Id);
-                    if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
-                        deleteGesture.LiftTrimEnd = StationLiftRules.ExtensionAtPoint(hit.Module, hit.ModulePoint.Z);
+                    deleteGesture.SweepZ = targetModule.Z;
+                    deleteGesture.ModuleId = targetModule.Id;
+                    deleteGesture.SweepFamily = StationSweep.FamilyOf(targetModule) ?? "";
+                    deleteGesture.ModuleIds.Add(targetModule.Id);
+                    if (string.Equals(targetModule.Type, "lift", StringComparison.Ordinal)) {
+                        deleteGesture.LiftTrimEnd = StationLiftRules.ExtensionAtPoint(targetModule, hit.ModulePoint.Z);
                     }
                 } else {
                     // A press on a block is a **rectangle dig** for the whole gesture: it never
@@ -341,10 +342,11 @@ namespace Metro.App {
                 // from the active palette settings without requiring a prebuilt template.
                 var paletteId = StationToolSelection.Setting("moduleType");
                 bool genericRemove = remove && !StationModuleRuns.IsVariantMatchedRun(paletteId);
-                string lineRemoveId = genericRemove && hit != null && hit.HasModule && hit.ModuleWins &&
-                    StationModuleRuns.IsLineDeletable(hit.Module) ? hit.Module.Id : "";
-                var anchor = remove && hit != null && hit.HasModule && hit.ModuleWins
-                    ? new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z)
+                var runModule = hit?.EquipmentModule(worldRef.Index);
+                string lineRemoveId = genericRemove && runModule != null &&
+                    StationModuleRuns.IsLineDeletable(runModule) ? runModule.Id : "";
+                var anchor = remove && runModule != null
+                    ? new StationCellKey(runModule.X, runModule.Y, runModule.Z)
                     : cellAnchor.Value;
                 gesture = new StationCellGesture {
                     Kind = StationCellGestureKind.ModuleRun,
@@ -408,7 +410,7 @@ namespace Metro.App {
             if (remove) {
                 bool variantMatched = StationModuleRuns.IsVariantMatchedRun(paletteId);
                 var rawHit = CellOf(hit, false);
-                var pointed = hit != null && hit.HasModule && hit.ModuleWins ? hit.Module : null;
+                var pointed = hit?.EquipmentModule(worldRef.Index);
                 if (variantMatched) {
                     var eraseAnchor = pointed != null
                         ? new StationCellKey(pointed.X, pointed.Y, pointed.Z)
@@ -675,9 +677,10 @@ namespace Metro.App {
                 var settings = StationCellToolSettings.Read();
                 bool isDelete = string.Equals(StationToolSelection.Active, "delete", StringComparison.Ordinal);
                 var cell = AnchorFor(hit, isDelete, WantsWorkPlane(StationToolSelection.Active));
-                if (!cell.HasValue && isDelete && hit != null && hit.HasModule && hit.ModuleWins &&
-                    !StationRailPlanner.IsBarePlatformEdge(hit.Module)) {
-                    cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                var hoverModule = isDelete ? hit?.EquipmentModule(worldRef.Index) : null;
+                if (!cell.HasValue && hoverModule != null &&
+                    !StationRailPlanner.IsBarePlatformEdge(hoverModule)) {
+                    cell = new StationCellKey(hoverModule.X, hoverModule.Y, hoverModule.Z);
                 }
                 if (cell.HasValue) {
                     hasHover = true;
@@ -720,8 +723,9 @@ namespace Metro.App {
                     // The latest visible matching piece joins straight from the hit this event
                     // already resolved; an unrelated or missing hit leaves the mode, the family
                     // and the ids the drag has collected completely intact (plan 30 §2).
-                    if (hit.HasModule && hit.ModuleWins && MatchesSweep(gesture, hit.Module)) {
-                        CollectModule(gesture, hit.Module.Id);
+                    var sweepModule = hit.EquipmentModule(worldRef.Index);
+                    if (sweepModule != null && MatchesSweep(gesture, sweepModule)) {
+                        CollectModule(gesture, sweepModule.Id);
                     }
                     // A fast drag jumps several cells between events: sample the pointer's own
                     // screen path since the previous aim and take the same-family pieces it
@@ -882,22 +886,23 @@ namespace Metro.App {
                 };
             }
             if (string.Equals(tool, "delete", StringComparison.Ordinal)) {
-                if (hit != null && hit.HasModule && hit.ModuleWins && !StationRailPlanner.IsBarePlatformEdge(hit.Module)) {
+                var targetModule = hit?.EquipmentModule(worldRef.Index);
+                if (targetModule != null && !StationRailPlanner.IsBarePlatformEdge(targetModule)) {
                     var previewOut = new StationCellPreview { Kind = "delete", Cursor = hoverCell };
-                    if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
-                        var trimEnd = StationLiftRules.ExtensionAtPoint(hit.Module, hit.ModulePoint.Z);
+                    if (string.Equals(targetModule.Type, "lift", StringComparison.Ordinal)) {
+                        var trimEnd = StationLiftRules.ExtensionAtPoint(targetModule, hit.ModulePoint.Z);
                         if (trimEnd != StationLiftTrimEnd.None) {
-                            previewOut.LiftTrimModuleId = hit.Module.Id;
+                            previewOut.LiftTrimModuleId = targetModule.Id;
                             previewOut.LiftTrimEnd = trimEnd;
-                            previewOut.LiftTrimDraft = StationLiftRules.ExtensionPreviewDraft(hit.Module, trimEnd);
-                            previewOut.ModuleIds.Add(hit.Module.Id);
+                            previewOut.LiftTrimDraft = StationLiftRules.ExtensionPreviewDraft(targetModule, trimEnd);
+                            previewOut.ModuleIds.Add(targetModule.Id);
                             return previewOut;
                         }
                     }
-                    foreach (var id in StationModuleTeardown.Expand(worldRef.Index, new[] { hit.Module.Id })) {
+                    foreach (var id in StationModuleTeardown.Expand(worldRef.Index, new[] { targetModule.Id })) {
                         if (worldRef.Index.TryGetModule(id, out _)) previewOut.ModuleIds.Add(id);
                     }
-                    if (previewOut.ModuleIds.Count == 0) previewOut.ModuleIds.Add(hit.Module.Id);
+                    if (previewOut.ModuleIds.Count == 0) previewOut.ModuleIds.Add(targetModule.Id);
                     return previewOut;
                 }
                 var erase = new StationCellPreview { Kind = "erase", Cursor = hoverCell };
@@ -1436,8 +1441,9 @@ namespace Metro.App {
                 // The release is one final segment past the last delivered move: a fast drag
                 // must take the pieces it crossed on the way to the release, not only the ones
                 // an intermediate `pointer.move` happened to pass over.
-                if (hit != null && hit.HasModule && hit.ModuleWins && MatchesSweep(current, hit.Module)) {
-                    CollectModule(current, hit.Module.Id);
+                var finishModule = hit?.EquipmentModule(worldRef.Index);
+                if (finishModule != null && MatchesSweep(current, finishModule)) {
+                    CollectModule(current, finishModule.Id);
                 }
                 SweepScreenPath(host, worldRef, current, pointer);
                 current.LastAimX = pointer.X;

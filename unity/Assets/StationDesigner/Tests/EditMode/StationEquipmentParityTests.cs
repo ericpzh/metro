@@ -264,6 +264,153 @@ namespace Metro.EditModeTests {
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ExitElevatorDeleteAndSelectTargetOnlyTheElevatorComponent(bool covered) {
+            var exit = Module("exit-a", "exit", 1, 1, 0,
+                cfg: new JObject { ["bays"] = 2, ["name"] = "C", ["covered"] = covered });
+            var cells = FloorPad(-5, 10, -8, 8, 0);
+            cells.AddRange(FloorPad(-5, 10, -8, 8, -5));
+            var read = ReadStation(cells, new[] { exit });
+            var go = new GameObject("exit elevator delete test");
+            var host = go.AddComponent<StationGameHost>();
+            host.catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            host.stationShader = StationFinishLibrary.FindShader();
+            host.frameCameraOnCommit = false;
+            typeof(StationGameHost).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(host, null);
+            host.RegisterRenderer(new StationStreetModuleRenderer());
+            host.RegisterRenderer(new VerticalModuleRenderer());
+            try {
+                Assert.IsTrue(host.OpenDocument(StationDocumentReader.Write(read.Document), "exit-elevator-delete-test").Accepted);
+                GameObject Hall() {
+                    Assert.IsTrue(host.Coordinator.World.TryGetModule("exit-a", out var hall));
+                    return hall.View;
+                }
+                int Panes() {
+                    var hall = Hall();
+                    var bay = hall.transform.Find("exit-elevator-bay");
+                    return hall.GetComponentsInChildren<MeshRenderer>(false)
+                        .Count(renderer => renderer.sharedMaterial && renderer.sharedMaterial.name.StartsWith("glass", StringComparison.Ordinal)
+                            && (bay == null || !renderer.transform.IsChildOf(bay)));
+                }
+                int before = Panes();
+                var request = covered ? FloorHit("lift", 4, -1, 0) : FloorHit("lift", 1, -5, 0);
+                request.Id = "lift-a";
+                request.LiftInterval = 3;
+                request.LiftStyle = "glass";
+                var plan = StationModulePlacement.Resolve(host.Index, request);
+                Assert.IsTrue(plan.Ok, plan.Reason);
+                var patch = new StationCellPatch();
+                patch.ModuleAdds.Add(plan.Candidate);
+                Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "place lift", null, out _, out var code), code);
+                var placed = host.Index.GetModule("lift-a");
+                Assert.IsNotNull(placed);
+                var world = host.Coordinator.World;
+                var editHost = StationEditHost.Ensure();
+                editHost.Bind(host);
+
+                // Bounds isolate the exit head-house from the elevator bay and include the bay on the lift.
+                Assert.IsTrue(StationPlacementPreview.TrySelectionBounds(world, host.Index.GetModule("exit-a"), out var exitBounds));
+                Assert.IsTrue(StationPlacementPreview.TrySelectionBounds(world, placed, out var liftBounds));
+                if (covered) {
+                    Assert.Less(exitBounds.max.x, placed.X + 0.35f, "exit selection box excludes the side elevator bay");
+                    Assert.Greater(liftBounds.min.x, placed.X - 0.35f, "lift selection box excludes the exit head-house");
+                    Assert.Greater(liftBounds.max.x, placed.X + 1.8f, "lift selection box wraps the attached elevator bay");
+                } else {
+                    Assert.Greater(exitBounds.min.z, placed.Y + 1.5f, "exit selection box excludes the rear elevator bay");
+                    Assert.Less(liftBounds.min.z, placed.Y + 0.35f, "lift selection box wraps the rear elevator bay");
+                    Assert.Less(liftBounds.max.z, placed.Y + 2.4f, "lift selection box excludes the exit head-house");
+                }
+
+                StationSceneHit PickRay(Vector3 origin, Vector3 direction) =>
+                    StationScenePicker.PickRay(host.Coordinator.World,
+                        new Ray(StationCoordinates.Point(origin), StationCoordinates.Point(direction)), 0);
+                Vector3 sideAim = covered
+                    ? new Vector3(placed.X + 6, placed.Y + 1, 2.0f)
+                    : new Vector3(placed.X + .2f, placed.Y - 4, 2.0f);
+                var sideDir = covered ? Vector3.left : Vector3.up;
+                StationSceneHit SideHit() => PickRay(sideAim, sideDir);
+                StationSceneHit RoofHit() => PickRay(new Vector3(placed.X + 1, placed.Y + 1, 12), Vector3.back);
+                StationSceneHit HallHit() => PickRay(new Vector3(1.5f, 0.5f, 12), Vector3.back);
+
+                var pointer = StationPointerEvent.Synthetic(100, 100, 1280, 720, button: 0, timeMs: 100);
+                Assert.IsTrue(StationToolSelection.TrySelect("delete", out _, out _));
+
+                // Hovering Delete on the elevator casing highlights ONLY the elevator (including its stone bay).
+                var sideHit = SideHit();
+                Assert.IsTrue(sideHit.ModuleWins && sideHit.ExitLiftShell);
+                StationCellTool.Aim(host, sideHit, pointer);
+                Assert.AreEqual("delete", StationCellTool.Preview.Kind);
+                CollectionAssert.AreEqual(new[] { "lift-a" }, StationCellTool.Preview.ModuleIds);
+                editHost.Preview.ShowCells(StationCellTool.Preview);
+                var bayStone = Hall().transform.Find("exit-elevator-bay/exit-elevator-stone")?.GetComponent<MeshFilter>()?.sharedMesh;
+                Assert.IsNotNull(bayStone);
+                var overlayFilters = editHost.Preview.GetComponentsInChildren<MeshFilter>(true);
+                Assert.IsTrue(overlayFilters.Any(f => f.gameObject.name == "surface highlight lift-a" && f.sharedMesh == bayStone),
+                    "delete hover on elevator casing highlights the exit elevator bay stone mesh");
+                Assert.IsFalse(overlayFilters.Any(f => f.gameObject.name == "surface highlight exit-a"),
+                    "delete hover on elevator casing must not highlight the exit head-house");
+
+                // Hovering Delete on the exit head-house highlights ONLY the exit (excluding the elevator bay).
+                var hallHit = HallHit();
+                Assert.IsTrue(hallHit.ModuleWins && !hallHit.ExitLiftShell);
+                StationCellTool.Aim(host, hallHit, pointer);
+                CollectionAssert.AreEqual(new[] { "exit-a" }, StationCellTool.Preview.ModuleIds);
+                editHost.Preview.ShowCells(StationCellTool.Preview);
+                overlayFilters = editHost.Preview.GetComponentsInChildren<MeshFilter>(true);
+                Assert.IsTrue(overlayFilters.Any(f => f.gameObject.name == "surface highlight exit-a"));
+                Assert.IsFalse(overlayFilters.Any(f => f.sharedMesh == bayStone),
+                    "delete hover on exit head-house must exclude the attached elevator bay");
+
+                // Select and Move on the elevator casing target the elevator, never the exit.
+                var selectMethod = typeof(StationPointerRouter).GetMethod("Select", BindingFlags.Static | BindingFlags.NonPublic);
+                selectMethod.Invoke(null, new object[] { host, editHost, RoofHit() });
+                Assert.AreEqual("lift-a", StationEditSession.SelectionKey);
+
+                var moveMethod = typeof(StationPointerRouter).GetMethod("BeginMove", BindingFlags.Static | BindingFlags.NonPublic);
+                var moveArgs = new object[] { host, editHost, SideHit(), new JObject(), null, null };
+                moveMethod.Invoke(null, moveArgs);
+                Assert.IsFalse(StationEditSession.HasCarried, "move on elevator casing must not pick up the exit");
+                Assert.AreEqual("unsupported-family", (string)moveArgs[5]);
+
+                // Right-click Delete on the elevator casing deletes ONLY the elevator and restores exit glazing.
+                var deleteMethod = typeof(StationPointerRouter).GetMethod("Delete", BindingFlags.Static | BindingFlags.NonPublic);
+                var deleteArgs = new object[] { host, editHost, SideHit(), new JObject(), null, null };
+                deleteMethod.Invoke(null, deleteArgs);
+                Assert.IsNull(host.Index.GetModule("lift-a"), "right-click delete on elevator casing removes the elevator");
+                Assert.IsNotNull(host.Index.GetModule("exit-a"), "right-click delete on elevator casing keeps the exit");
+                Assert.IsNull(Hall().transform.Find("exit-elevator-bay"));
+                Assert.AreEqual(before, Panes());
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.IsNotNull(host.Index.GetModule("lift-a"));
+                Assert.IsNotNull(Hall().transform.Find("exit-elevator-bay"));
+
+                // Extend downward, then delete via Delete tool from the street casing: deletes the whole elevator, keeps exit.
+                StationToolSelection.ApplySettings(new JObject { ["liftInterval"] = 5 });
+                Assert.IsTrue(StationLiftTool.Begin(host, SideHit(), default, 0, out code, out var reason), reason);
+                Assert.AreEqual(-5, host.Index.GetModule("lift-a").From?.Z);
+                Assert.IsTrue(StationToolSelection.TrySelect("delete", out _, out _));
+                var deleteHit = SideHit();
+                Assert.IsTrue(StationCellTool.Begin(host, deleteHit, "delete", 0, pointer, out reason), reason);
+                Assert.IsTrue(StationCellTool.Finish(host, deleteHit, pointer, out code, out reason), reason ?? code);
+                Assert.IsNull(host.Index.GetModule("lift-a"), "Delete tool on street elevator casing removes the elevator");
+                Assert.IsNotNull(host.Index.GetModule("exit-a"), "Delete tool on street elevator casing keeps the exit");
+                Assert.IsNull(Hall().transform.Find("exit-elevator-bay"));
+                Assert.AreEqual(before, Panes());
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.IsNotNull(host.Index.GetModule("lift-a"));
+                Assert.IsNotNull(Hall().transform.Find("exit-elevator-bay"));
+            } finally {
+                StationToolSelection.Reset();
+                StationCellTool.Reset();
+                StationLiftTool.Reset();
+                StationEditSession.Reset();
+                StationScenePicker.Reset();
+                StationEditHost.ResetForTests();
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void DoubleTvPlansTwoScreensAboveFloorEquipment() {
             var cells = FloorPad(0, 7, 0, 7, 0);

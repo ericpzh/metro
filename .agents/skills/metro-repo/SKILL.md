@@ -179,6 +179,19 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   the roof profile at both detail tiers. Keep the rear wall on its sill and
   split the glazing and sill around attached lift bays. Verify with
   `module-build`, `model-detail`, and `check:equipment-lod`.
+- Attached street elevators mount their street stone casing (`exit-elevator-bay`)
+  under the owning `exit` view, while every pointer tool (Delete, right-click
+  bulldoze, Select, Move, Picker `P`, and Lift extension) resolves hits on that
+  casing back to the attached `lift` (`CameraSystem.pickModuleSurfaceHit` +
+  `moduleTarget` in Web; `StationScenePicker` `IsInExitLiftShell` +
+  `hit.EquipmentModule(index)` in `StationCellTool` / `StationPointerRouter` in
+  Unity). Keep previews, surface highlights, and selection/delete bounds
+  isolated so targeting the elevator wraps the lift shaft + `exit-elevator-bay`
+  and targeting the exit wraps only the exit head-house (`ExitModel` skips
+  `buildExitLiftBay` on `ctx.preview`, `ModuleSystem.moduleBox`, and Unity
+  `StationPlacementPreview.BuildSurfaceOverlay` / `TryRenderedBounds`). Verify
+  with Web `equipment-deletion` / `module-build` and Unity
+  `StationEquipmentParityTests.ExitElevatorDeleteAndSelectTargetOnlyTheElevatorComponent`.
 
 ### Per-City TVMs and Turnstiles
 

@@ -63,6 +63,10 @@ const { createModule, toState } = await import('../src/build/model.ts')
 const { cameraRig } = await import('./support/camera-rig.mjs')
 const { EquipmentTool } = await import('../src/app/tools/EquipmentTool.ts')
 const { PickTool } = await import('../src/app/tools/PickTool.ts')
+const { DeleteTool } = await import('../src/app/tools/DeleteTool.ts')
+const { SelectTool } = await import('../src/app/tools/SelectTool.ts')
+const { MoveController } = await import('../src/app/tools/MoveController.ts')
+const { ModuleSystem } = await import('../src/render/scene/systems/ModuleSystem.ts')
 const { useStore } = await import('../src/app/store.ts')
 const { STOCK, doorCentres, doorWidthAt } = await import('../src/sim/stock.ts')
 const { trainOriginForScale, trainScaleForStorey } = await import('../src/sim/stock.ts')
@@ -423,6 +427,153 @@ test('the exit casing picks the glass lift and grows it twice from the same stre
     cam.dispose()
     disposeObject(root)
     if (grownRoot) disposeObject(grownRoot)
+  }
+})
+
+test('deleting, selecting, and hovering an attached exit elevator target only the elevator and isolate bounds', () => {
+  const exit = createModule('exit', 0, 0, 0, 'exit', 0)
+  const shaft = createModule('lift', 3, 1, 0, 'lift', 2)
+  shaft.cfg = { style: 'glass', exitId: exit.id, rises: [3] }
+  shaft.to = { ...shaft.to, z: 3 }
+  const plan = []
+  for (const z of [-5, 0]) {
+    for (let x = -2; x <= 8; x++) for (let y = -8; y <= 8; y++) plan.push({ x, y, z, fill: 'solid' })
+  }
+  const fixture = { ...data, cells: plan, modules: [exit, shaft] }
+  const assembled = { ...ctx, data: fixture }
+  const exitRoot = buildModule(exit, assembled)
+  exitRoot.userData.moduleId = exit.id
+  exitRoot.userData.moduleType = exit.type
+  const liftRoot = buildModule(shaft, assembled)
+  liftRoot.userData.moduleId = shaft.id
+  liftRoot.userData.moduleType = shaft.type
+  const exitPreview = buildModule(exit, { ...assembled, preview: true })
+  const liftPreview = buildModule(shaft, { ...assembled, preview: true })
+  const { cam, ctx: cameraContext } = cameraRig()
+  cameraContext.scene = new THREE.Scene()
+  cameraContext.stationData = fixture
+  const moduleSys = new ModuleSystem(cameraContext)
+  moduleSys.moduleMeshes.add(exitRoot, liftRoot)
+  moduleSys.moduleMeshes.updateMatrixWorld(true)
+  moduleSys.moduleRootsById.set(exit.id, exitRoot)
+  moduleSys.moduleRootsById.set(shaft.id, liftRoot)
+  cam.modules = moduleSys
+  const previous = useStore.getState()
+  try {
+    // Exit preview excludes the attached elevator bay; lift preview includes it.
+    assert.equal(exitPreview.getObjectByName('exit-elevator-bay'), undefined, 'exit preview excludes attached elevator bay')
+    assert.ok(liftPreview.getObjectByName('exit-elevator-bay'), 'lift preview includes attached elevator bay')
+
+    // Selection bounds isolate exit head-house from elevator bay and include the bay on the lift.
+    moduleSys.setSelection(exit.id)
+    const exitBox = moduleSys.selectionHelper.box.clone()
+    moduleSys.setSelection(shaft.id)
+    const liftBox = moduleSys.selectionHelper.box.clone()
+    assert.ok(exitBox.max.x < 3.2, `exit selection box stops before elevator bay (max.x=${exitBox.max.x})`)
+    assert.ok(liftBox.min.x > 2.5 && liftBox.max.x > 5.0, `lift selection box wraps elevator bay (${liftBox.min.x}..${liftBox.max.x})`)
+    assert.ok(liftBox.max.z > 4.0, `lift selection box reaches street bay cap (max.z=${liftBox.max.z})`)
+
+    let previewed = null
+    const scene = {
+      setModulePreview(mod) { previewed = mod },
+      setHoverHighlight() {},
+      setCollisionHighlight() {},
+      setFencePreview() {},
+      setGhost() {},
+      setCursor() {},
+      pickAgent: () => null,
+      pickPerson: () => null,
+      pickModule: (x, y) => cam.pickModule(x, y),
+      pickModuleHit: (x, y) => cam.pickModuleHit(x, y),
+    }
+    const toolContext = {
+      scene: () => scene,
+      drag: { current: null },
+      hover: { current: null },
+      facing: () => undefined,
+      solids: () => new Set(),
+      pickModule: (x, y) => cam.pickModule(x, y),
+    }
+    const del = new DeleteTool(toolContext)
+    const select = new SelectTool(toolContext)
+    const move = new MoveController(toolContext)
+    const equipment = new EquipmentTool(toolContext)
+    const aim = (eye, at) => {
+      cam.camera.position.set(...eye)
+      cam.camera.lookAt(...at)
+      cam.camera.updateMatrixWorld(true)
+    }
+
+    // Oblique view across the elevator casing toward the exit head-house behind it.
+    aim([9, 2, 2.5], [1, 1, 1.5])
+    assert.equal(cam.pickModule(640, 410), shaft.id, 'pickModule on elevator casing returns attached lift')
+    assert.equal(cam.pickModuleHit(640, 410)?.moduleId, shaft.id, 'pickModuleHit on elevator casing returns attached lift')
+
+    useStore.setState({ station: toState(fixture), tool: 'delete', selected: null, moveDraft: null, past: [], future: [] })
+    // Hovering Delete over elevator casing previews ONLY the elevator, even when hit.cell lies in the exit.
+    cam.withPointerPick(() => {
+      const hit = { cell: [1, 0, 0], place: [1, 0, 1], solid: true, normal: [0, 0, 1], point: [1.5, 0.5, 1] }
+      del.onMove({ clientX: 640, clientY: 410, button: 0, buttons: 0, shiftKey: false, hit, preventDefault() {} })
+    })
+    assert.equal(previewed?.id, shaft.id, 'Delete hover on elevator casing previews only the elevator')
+
+    // Select hover & left-click on elevator casing select only the elevator.
+    useStore.setState({ tool: 'select', selected: null })
+    cam.withPointerPick(() => {
+      const hit = { cell: [1, 0, 0], place: [1, 0, 1], solid: true, normal: [0, 0, 1], point: [1.5, 0.5, 1] }
+      select.onMove({ clientX: 640, clientY: 410, button: 0, buttons: 0, shiftKey: false, hit, preventDefault() {} })
+      assert.equal(previewed?.id, shaft.id, 'Select hover on elevator casing highlights only the elevator')
+      select.onDown({ clientX: 640, clientY: 410, button: 0, buttons: 1, shiftKey: false, hit, preventDefault() {} })
+    })
+    assert.equal(useStore.getState().selected?.key, shaft.id, 'Select click on elevator casing selects only the elevator')
+
+    // Move tool on elevator casing does not lift the exit.
+    useStore.setState({ tool: 'move', moveDraft: null })
+    cam.withPointerPick(() => {
+      const hit = { cell: [1, 0, 0], place: [1, 0, 1], solid: true, normal: [0, 0, 1], point: [1.5, 0.5, 1] }
+      move.onMove({ clientX: 640, clientY: 410, button: 0, buttons: 0, shiftKey: false, hit, preventDefault() {} })
+      assert.equal(previewed?.id, shaft.id, 'Move hover on elevator casing highlights only the elevator')
+      move.onDown({ clientX: 640, clientY: 410, button: 0, buttons: 1, shiftKey: false, hit, preventDefault() {} })
+    })
+    assert.equal(useStore.getState().moveDraft, null, 'Move click on elevator casing does not lift the exit')
+
+    // Delete click on elevator casing removes ONLY the elevator and leaves the exit intact.
+    useStore.setState({ tool: 'delete', selected: null })
+    cam.withPointerPick(() => {
+      const hit = { cell: [1, 0, 0], place: [1, 0, 1], solid: true, normal: [0, 0, 1], point: [1.5, 0.5, 1] }
+      del.onDown({ clientX: 640, clientY: 410, button: 0, buttons: 1, shiftKey: false, hit, preventDefault() {} })
+      del.onUp({ clientX: 640, clientY: 410, button: 0, buttons: 0, shiftKey: false, hit, preventDefault() {} })
+    })
+    assert.deepEqual(useStore.getState().station.modules.map(m => m.id), [exit.id], 'Delete click on elevator removes only the elevator')
+
+    // Restore and verify EquipmentTool lift right-click on elevator casing removes only the elevator.
+    useStore.setState({ station: toState(fixture), tool: 'module', moduleType: 'lift', selected: null })
+    cam.withPointerPick(() => {
+      const hit = { cell: [1, 0, 0], place: [1, 0, 1], solid: true, normal: [0, 0, 1], point: [1.5, 0.5, 1] }
+      equipment.onDown({ clientX: 640, clientY: 410, button: 2, buttons: 2, shiftKey: false, hit, preventDefault() {} })
+    })
+    assert.deepEqual(useStore.getState().station.modules.map(m => m.id), [exit.id], 'Lift right-click on elevator casing removes only the elevator')
+
+    // Restore and verify Delete on the exit head-house removes ONLY the exit (leaving the elevator).
+    useStore.setState({ station: toState(fixture), tool: 'delete', selected: null })
+    aim([0, -1, 12], [0, -0.999, 4])
+    assert.equal(cam.pickModule(640, 410), exit.id, 'pickModule on exit head-house returns the exit')
+    cam.withPointerPick(() => {
+      const hit = { cell: [3, 1, 0], place: [3, 1, 1], solid: true, normal: [0, 0, 1], point: [3.5, 1.5, 1] }
+      del.onMove({ clientX: 640, clientY: 410, button: 0, buttons: 0, shiftKey: false, hit, preventDefault() {} })
+      assert.equal(previewed?.id, exit.id, 'Delete hover on exit head-house previews only the exit')
+      del.onDown({ clientX: 640, clientY: 410, button: 0, buttons: 1, shiftKey: false, hit, preventDefault() {} })
+      del.onUp({ clientX: 640, clientY: 410, button: 0, buttons: 0, shiftKey: false, hit, preventDefault() {} })
+    })
+    assert.deepEqual(useStore.getState().station.modules.map(m => m.id), [shaft.id], 'Delete click on exit head-house removes only the exit')
+  } finally {
+    useStore.setState(previous)
+    moduleSys.disposeSelection()
+    cam.dispose()
+    disposeObject(exitRoot)
+    disposeObject(liftRoot)
+    disposeObject(exitPreview)
+    disposeObject(liftPreview)
   }
 })
 

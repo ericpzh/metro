@@ -1066,9 +1066,17 @@ namespace Metro.App {
                         null, ref sample);
                 }
                 if (body.Module.Type == "exit" && sample.Distance < previousDistance)
-                    sample.ExitLiftShell = part.Filter.transform.parent?.name == StationStreetModuleRenderer.ExitLiftShellName;
+                    sample.ExitLiftShell = IsInExitLiftShell(part.Filter.transform, record.View.transform);
             }
             return sample;
+        }
+
+        static bool IsInExitLiftShell(Transform node, Transform root) {
+            for (var current = node; current != null && current != root; current = current.parent) {
+                if (string.Equals(current.name, StationStreetModuleRenderer.ExitLiftShellName, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
         }
 
         static void TestTriangles(Ray ray, Vector3[] vertices, int[] indices, int startIdx, int endIdx,

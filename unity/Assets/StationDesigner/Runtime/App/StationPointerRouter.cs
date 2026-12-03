@@ -934,8 +934,9 @@ namespace Metro.App {
             reason = null;
             if (!string.Equals(tool, "delete", StringComparison.Ordinal)) return false;
             if (pointer.Button != 0 && pointer.Button != 2) return false;
-            if (hit == null || !hit.HasModule || !hit.ModuleWins || hit.Module == null) return false;
-            var module = hit.Module;
+            if (hit == null) return false;
+            var module = hit.EquipmentModule(host?.Index);
+            if (module == null) return false;
             switch (module.Type) {
                 case "road": {
                     if (!StationRoadTool.Begin(host, hit, pointer, 2, out reason)) {
@@ -1046,8 +1047,9 @@ namespace Metro.App {
                 (pointer.Button == 0 || pointer.Button == 2)) {
                 var moduleType = StationToolSelection.Setting("moduleType");
                 if (pointer.Button == 2) {
+                    var targetMod = hit.EquipmentModule(host.Index);
                     if (!StationModuleRuns.IsVariantMatchedRun(moduleType) &&
-                        hit.HasModule && hit.ModuleWins && !StationModuleRuns.IsLineDeletable(hit.Module)) {
+                        targetMod != null && !StationModuleRuns.IsLineDeletable(targetMod)) {
                         Delete(host, editHost, hit, reply, out code, out reason);
                         return;
                     }
@@ -1350,8 +1352,9 @@ namespace Metro.App {
             }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && ModuleRunArmed()) {
                 var moduleType = StationToolSelection.Setting("moduleType");
+                var targetMod = hit.EquipmentModule(host.Index);
                 if (!StationModuleRuns.IsVariantMatchedRun(moduleType) &&
-                    hit.HasModule && hit.ModuleWins && !StationModuleRuns.IsLineDeletable(hit.Module)) {
+                    targetMod != null && !StationModuleRuns.IsLineDeletable(targetMod)) {
                     Delete(host, editHost, hit, reply, out code, out reason);
                     return;
                 }
@@ -1497,9 +1500,10 @@ namespace Metro.App {
                 // that a correctly positioned ghost appears before any click.
                 StationCellTool.Aim(host, hit, pointer);
                 StationCellTool.Publish();
+                var deleteTarget = hit.EquipmentModule(host.Index);
                 if (string.Equals(tool, "delete", StringComparison.Ordinal) &&
-                    hit.HasModule && hit.ModuleWins &&
-                    string.Equals(hit.Module.Type, "road", StringComparison.Ordinal) &&
+                    deleteTarget != null &&
+                    string.Equals(deleteTarget.Type, "road", StringComparison.Ordinal) &&
                     TryPreviewRoadDelete(host, hit, out var roadHover)) {
                     DrawRoadDeletePreview(host, editHost, roadHover);
                 } else {
@@ -1572,16 +1576,17 @@ namespace Metro.App {
                 return;
             }
             ClearPlan(host, editHost, keepHover: true);
-            editHost.Preview?.Hover((tool == "select" || tool == "move") && hit.ModuleWins ? hit.Module : null);
+            editHost.Preview?.Hover((tool == "select" || tool == "move") ? hit.EquipmentModule(host.Index) : null);
         }
 
         // --------------------------------------------------------------- selection
 
         static void Select(StationGameHost host, StationEditHost editHost, StationSceneHit hit) {
             ClearPlan(host, editHost);
-            if (hit.TargetKind == StationSceneTargetKind.Module) {
-                StationEditSession.SelectModule(hit.Module);
-                editHost.Preview?.Select(hit.Module);
+            var selectedMod = hit.EquipmentModule(host?.Index);
+            if (selectedMod != null) {
+                StationEditSession.SelectModule(selectedMod);
+                editHost.Preview?.Select(selectedMod);
                 return;
             }
             if (hit.TargetKind == StationSceneTargetKind.Cell) {
@@ -2111,16 +2116,17 @@ namespace Metro.App {
         static void BeginMove(StationGameHost host, StationEditHost editHost, StationSceneHit hit, JObject reply,
             out string code, out string reason) {
             code = null; reason = null;
-            if (hit.TargetKind != StationSceneTargetKind.Module) { reason = "no-module"; return; }
-            if (!StationModulePlacement.IsMovableModule(hit.Module)) { reason = "unsupported-family"; return; }
-            StationEditSession.SetCarried(hit.Module);
-            StationEditSession.SelectModule(hit.Module);
+            var module = hit.EquipmentModule(host?.Index);
+            if (module == null) { reason = "no-module"; return; }
+            if (!StationModulePlacement.IsMovableModule(module)) { reason = "unsupported-family"; return; }
+            StationEditSession.SetCarried(module);
+            StationEditSession.SelectModule(module);
             StationEditSession.Plan = null;
             StationEditSession.MoveReason = "";
             editHost.Bind(host);
             // The source's own cell shows the ghost straight away: a lifted piece that vanishes
             // until the next pointer move reads as a deletion (`MoveController`).
-            LiftAtSource(host, editHost, hit.Module);
+            LiftAtSource(host, editHost, module);
         }
 
         /// <summary>
@@ -2322,16 +2328,17 @@ namespace Metro.App {
         static void Delete(StationGameHost host, StationEditHost editHost, StationSceneHit hit, JObject reply,
             out string code, out string reason) {
             code = null; reason = null;
-            if (hit.TargetKind != StationSceneTargetKind.Module) {
+            var target = hit.EquipmentModule(host?.Index);
+            if (target == null) {
                 reason = "no-module";
                 reply["edit"] = StationEditSession.ToJson();
                 return;
             }
-            if (string.Equals(hit.Module.Type, "stair", StringComparison.Ordinal) && !hit.Module.Config.Bool("block")) {
-                var drops = StationRampCarve.PlanLegacyLandingCleanup(host.Index, hit.Module);
+            if (string.Equals(target.Type, "stair", StringComparison.Ordinal) && !target.Config.Bool("block")) {
+                var drops = StationRampCarve.PlanLegacyLandingCleanup(host.Index, target);
                 if (drops.Count > 0) {
                     var patch = new StationCellPatch();
-                    patch.RemoveModuleIds.Add(hit.Module.Id);
+                    patch.RemoveModuleIds.Add(target.Id);
                     for (int i = 0; i < drops.Count; i++) patch.Writes.Add(StationCellWrite.Drop(drops[i]));
                     if (!StationEditSession.TryApplyCells(host, patch, "delete", null, out _, out code)) {
                         reason = code;
@@ -2342,9 +2349,9 @@ namespace Metro.App {
                     return;
                 }
             }
-            if (string.Equals(hit.Module.Type, "platform-edge", StringComparison.Ordinal)) {
+            if (string.Equals(target.Type, "platform-edge", StringComparison.Ordinal)) {
                 var psdPatch = new StationCellPatch();
-                if (!StationRailPlanner.PlanRemovePsd(host.Index, hit.Module, psdPatch)) {
+                if (!StationRailPlanner.PlanRemovePsd(host.Index, target, psdPatch)) {
                     reason = "nothing-to-delete";
                     return;
                 }
@@ -2356,10 +2363,10 @@ namespace Metro.App {
                 ClearSelectionHighlight(editHost);
                 return;
             }
-            if (string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
-                var trimEnd = StationLiftRules.ExtensionAtPoint(hit.Module, hit.ModulePoint.Z);
+            if (string.Equals(target.Type, "lift", StringComparison.Ordinal)) {
+                var trimEnd = StationLiftRules.ExtensionAtPoint(target, hit.ModulePoint.Z);
                 if (trimEnd != StationLiftTrimEnd.None) {
-                    if (!StationLiftTool.TryCommitTrim(host, hit.Module,
+                    if (!StationLiftTool.TryCommitTrim(host, target,
                             bottom: trimEnd == StationLiftTrimEnd.Bottom, null, out code, out reason)) {
                         reason ??= code;
                         return;
@@ -2369,7 +2376,7 @@ namespace Metro.App {
                     return;
                 }
             }
-            if (!StationEditSession.TryApply(host, StationModuleEditMode.Remove, null, hit.Module.Id, "delete", null, out _, out code)) {
+            if (!StationEditSession.TryApply(host, StationModuleEditMode.Remove, null, target.Id, "delete", null, out _, out code)) {
                 reason = code;
                 return;
             }
@@ -2387,11 +2394,13 @@ namespace Metro.App {
         static void RefineDeleteLiftHit(StationGameHost host, StationWorldView world, Ray ray,
             in StationPickContext pickContext, int activeLevel, string tool, bool allowDirectEmpty, ref StationSceneHit hit) {
             if (host?.Index == null) return;
-            if (hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
-                string.Equals(hit.Module.Type, "lift", StringComparison.Ordinal)) {
-                var prism = StationScenePicker.PickLiftShaftInBounds(world, host.Index, ray, pickContext, hit, out var entryDoc);
-                if (prism != null && string.Equals(prism.Id, hit.Module.Id, StringComparison.Ordinal)) {
-                    hit.ModulePoint = entryDoc;
+            var target = hit?.EquipmentModule(host.Index);
+            if (target != null && string.Equals(target.Type, "lift", StringComparison.Ordinal)) {
+                if (!hit.ExitLiftShell) {
+                    var prism = StationScenePicker.PickLiftShaftInBounds(world, host.Index, ray, pickContext, hit, out var entryDoc);
+                    if (prism != null && string.Equals(prism.Id, target.Id, StringComparison.Ordinal)) {
+                        hit.ModulePoint = entryDoc;
+                    }
                 }
                 return;
             }

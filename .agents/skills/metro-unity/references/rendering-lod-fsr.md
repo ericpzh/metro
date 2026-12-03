@@ -211,8 +211,14 @@ and per-model triangle counts, see
   downward extensions directly below a shaft even when storey slicing hides the
   upper shaft or a distant upper slab sits behind the empty lower grid
   (`StationLiftToolTests`, `editNotices.ts` `lift-footprint`).
-  For a covered or uncovered exit, the winning casing triangle identifies the
-  attached elevator to Picker (P) and `StationLiftTool` through the same scene hit.
+  For a covered or uncovered exit, `StationScenePicker` (`IsInExitLiftShell`)
+  tags hits on any descendant of `exit-elevator-bay` with `ExitLiftShell`, and
+  `hit.EquipmentModule(index)` resolves the attached elevator across Delete
+  (`StationCellTool`), right-click delete, Select, Move, Picker (P), and
+  `StationLiftTool` (`StationPointerRouter`). `StationPlacementPreview`
+  (`BuildSurfaceOverlay` and `TryRenderedBounds` / `TrySelectionBounds`) excludes
+  `exit-elevator-bay` meshes from `exit` highlights and bounds while including
+  them on the attached `lift` (`StationEquipmentParityTests.ExitElevatorDeleteAndSelectTargetOnlyTheElevatorComponent`).
   `StationLiftRules.PointsUp` uses the fixed street casing midpoint so a low street
   hit can extend the shaft repeatedly. The street casing is assembled at runtime
   and the street landing doors use steel. Underground shaft sections and landings

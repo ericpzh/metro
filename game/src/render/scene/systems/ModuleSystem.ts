@@ -1597,7 +1597,33 @@ export class ModuleSystem extends SceneSystem {
 
   /** A bare paving tile has no mesh to box; its document footprint stands in. */
   private moduleBox(group: THREE.Object3D): THREE.Box3 {
-    const box = new THREE.Box3().setFromObject(group)
+    const box = new THREE.Box3()
+    if (group.userData.moduleType === 'exit') {
+      group.updateWorldMatrix(true, true)
+      const partBox = new THREE.Box3()
+      const expand = (node: THREE.Object3D): void => {
+        if (typeof node.userData.exitLiftId === 'string') return
+        if (node instanceof THREE.Mesh && node.geometry) {
+          if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
+          if (node.geometry.boundingBox) box.union(partBox.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld))
+        }
+        for (const child of node.children) expand(child)
+      }
+      expand(group)
+    } else {
+      box.setFromObject(group)
+      if (group.userData.moduleType === 'lift' && typeof group.userData.moduleId === 'string') {
+        const liftId = group.userData.moduleId
+        for (const root of this.moduleMeshes.children) {
+          if (root.userData.moduleType !== 'exit') continue
+          const bay = root.getObjectByName('exit-elevator-bay')
+          if (bay && bay.userData.exitLiftId === liftId) {
+            box.expandByObject(bay)
+            break
+          }
+        }
+      }
+    }
     if (!box.isEmpty()) return box
     return group.userData.surfaceTile === true ? this.bareSurfaceBox(group) : box
   }

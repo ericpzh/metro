@@ -783,7 +783,7 @@ export class CameraSystem extends SceneSystem {
     const { ray, blockHits, moduleHits, groups: shown } = this.pointerPick(clientX, clientY)
     const first = moduleHits[0]
     const modHit = first?.hit ?? null
-    const moduleId = first?.moduleId ?? null
+    const moduleId = (first?.moduleType === 'exit' && modHit ? this.exitLiftId(modHit.object) : undefined) ?? first?.moduleId ?? null
     // Cover placement targets the end panel even through a glazing/frame seam.
     // Reuse this event's ray and keep the actual trimmed model bounds (§5.7).
     let supportHit: { moduleId: string; point: THREE.Vector3; distance: number } | null = null

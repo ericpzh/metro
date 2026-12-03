@@ -1638,16 +1638,51 @@ namespace Metro.App {
             layer.Clear();
         }
 
+        static bool IsInExitLiftShell(Transform node, Transform root) {
+            for (var current = node; current != null && current != root; current = current.parent) {
+                if (string.Equals(current.name, Views.StationStreetModuleRenderer.ExitLiftShellName, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        static Transform FindAttachedExitLiftShell(StationWorldView world, StationIndex resolvedIndex, StationModuleRecord module) {
+            if (world == null || resolvedIndex == null || module == null ||
+                !string.Equals(module.Type, "lift", StringComparison.Ordinal)) return null;
+            var attachedExit = StationExitSnapping.ExitForLift(resolvedIndex, module);
+            if (attachedExit == null || !world.TryGetModule(attachedExit.Id, out var exitRecord) || exitRecord?.View == null)
+                return null;
+            return exitRecord.View.transform.Find(Views.StationStreetModuleRenderer.ExitLiftShellName);
+        }
+
+        void AddSurfaceOverlayMesh(string id, MeshRenderer source, Mesh mesh, List<GameObject> into, Material material) {
+            var go = new GameObject("surface highlight " + id);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            var materials = new Material[mesh.subMeshCount];
+            for (int i = 0; i < materials.Length; i++) materials[i] = material;
+            renderer.sharedMaterials = materials;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            into.Add(go);
+            surfaceLinks.Add(new SurfaceLink { Id = id, Source = source, Overlay = go });
+        }
+
         // Copy only the draw binding. Source meshes and base materials remain untouched; no
         // overlay is registered with the scene picker. Batched paving uses its authored spans.
         void BuildSurfaceOverlay(string id, List<GameObject> into, Material material) {
             var world = CurrentWorld();
             if (world == null) return;
+            var resolvedIndex = world.Index ?? index;
+            var module = FindModule(id) ?? resolvedIndex?.GetModule(id);
+            bool isExit = module != null && string.Equals(module.Type, "exit", StringComparison.Ordinal);
             foreach (var record in world.Records) {
                 if (record.View == null) continue;
                 int sourceIndex = record.SourceIds == null ? -1 : Array.IndexOf(record.SourceIds, id);
                 if (record.ModuleId != id && sourceIndex < 0) continue;
                 foreach (var filter in record.View.GetComponentsInChildren<MeshFilter>(true)) {
+                    if (isExit && record.ModuleId == id && IsInExitLiftShell(filter.transform, record.View.transform)) continue;
                     var source = filter.GetComponent<MeshRenderer>();
                     var mesh = filter.sharedMesh;
                     if (!source || !mesh) continue;
@@ -1686,17 +1721,16 @@ namespace Metro.App {
                             mesh = part;
                         }
                     }
-                    var go = new GameObject("surface highlight " + id);
-                    go.transform.SetParent(transform, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    var renderer = go.AddComponent<MeshRenderer>();
-                    var materials = new Material[mesh.subMeshCount];
-                    for (int i = 0; i < materials.Length; i++) materials[i] = material;
-                    renderer.sharedMaterials = materials;
-                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    renderer.receiveShadows = false;
-                    into.Add(go);
-                    surfaceLinks.Add(new SurfaceLink { Id = id, Source = source, Overlay = go });
+                    AddSurfaceOverlayMesh(id, source, mesh, into, material);
+                }
+            }
+            var attachedBay = FindAttachedExitLiftShell(world, resolvedIndex, module);
+            if (attachedBay != null) {
+                foreach (var filter in attachedBay.GetComponentsInChildren<MeshFilter>(true)) {
+                    var source = filter.GetComponent<MeshRenderer>();
+                    var mesh = filter.sharedMesh;
+                    if (!source || !mesh) continue;
+                    AddSurfaceOverlayMesh(id, source, mesh, into, material);
                 }
             }
             RefreshSurfaceLinks();
@@ -1777,7 +1811,7 @@ namespace Metro.App {
         public static bool TrySelectionBounds(StationWorldView world, StationModuleRecord module, out Bounds bounds) {
             bounds = default;
             if (module == null) return false;
-            if (TryRenderedBounds(world, module.Id, out var rendered)) {
+            if (TryRenderedBounds(world, module, out var rendered)) {
                 bounds = rendered;
             } else if (StationFootprints.TryClearance(module, out var box, out _)) {
                 bounds = WorldFromDocument(box);
@@ -1788,31 +1822,38 @@ namespace Metro.App {
             return true;
         }
 
+        static void EncapsulateMeshFilter(MeshFilter filter, ref bool any, ref Bounds bounds) {
+            var mesh = filter ? filter.sharedMesh : null;
+            if (!mesh) return;
+            var local = mesh.bounds;
+            var matrix = filter.transform.localToWorldMatrix;
+            for (int corner = 0; corner < 8; corner++) {
+                var point = matrix.MultiplyPoint3x4(new Vector3(
+                    (corner & 1) == 0 ? local.min.x : local.max.x,
+                    (corner & 2) == 0 ? local.min.y : local.max.y,
+                    (corner & 4) == 0 ? local.min.z : local.max.z));
+                if (!any) { bounds = new Bounds(point, Vector3.zero); any = true; }
+                else bounds.Encapsulate(point);
+            }
+        }
+
         /// <summary>
         /// World bounds of every mesh under one module's own registered view. Measured from
         /// `MeshFilter.sharedMesh` rather than `Renderer.bounds`, so it is also valid while a
         /// staged world root is still inactive.
         /// </summary>
-        static bool TryRenderedBounds(StationWorldView world, string moduleId, out Bounds bounds) {
+        static bool TryRenderedBounds(StationWorldView world, StationModuleRecord module, out Bounds bounds) {
             bounds = default;
+            string moduleId = module?.Id;
             if (world == null || string.IsNullOrEmpty(moduleId)) return false;
+            bool isExit = string.Equals(module.Type, "exit", StringComparison.Ordinal);
             bool any = false;
             foreach (var record in world.Records) {
                 if (record?.View == null) continue;
                 if (string.Equals(record.ModuleId, moduleId, StringComparison.Ordinal)) {
                     foreach (var filter in record.View.GetComponentsInChildren<MeshFilter>(true)) {
-                        var mesh = filter ? filter.sharedMesh : null;
-                        if (!mesh) continue;
-                        var local = mesh.bounds;
-                        var matrix = filter.transform.localToWorldMatrix;
-                        for (int corner = 0; corner < 8; corner++) {
-                            var point = matrix.MultiplyPoint3x4(new Vector3(
-                                (corner & 1) == 0 ? local.min.x : local.max.x,
-                                (corner & 2) == 0 ? local.min.y : local.max.y,
-                                (corner & 4) == 0 ? local.min.z : local.max.z));
-                            if (!any) { bounds = new Bounds(point, Vector3.zero); any = true; }
-                            else bounds.Encapsulate(point);
-                        }
+                        if (isExit && IsInExitLiftShell(filter.transform, record.View.transform)) continue;
+                        EncapsulateMeshFilter(filter, ref any, ref bounds);
                     }
                     continue;
                 }
@@ -1840,6 +1881,12 @@ namespace Metro.App {
                         if (!any) { bounds = wb; any = true; }
                         else bounds.Encapsulate(wb);
                     }
+                }
+            }
+            var attachedBay = FindAttachedExitLiftShell(world, world.Index, module);
+            if (attachedBay != null) {
+                foreach (var filter in attachedBay.GetComponentsInChildren<MeshFilter>(true)) {
+                    EncapsulateMeshFilter(filter, ref any, ref bounds);
                 }
             }
             return any;

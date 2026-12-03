@@ -234,7 +234,9 @@ export class EquipmentTool extends ToolController {
     // `placeLift` checks. Right-click removes the shaft.
     if (st.moduleType === 'lift') {
       if (info.button === 2) {
-        this.bulldoze(hit.cell, hit.place, this.facing())
+        const pointed = this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight))
+        if (pointed) this.removePlacedModule(pointed)
+        else this.bulldoze(hit.cell, hit.place, this.facing())
         return
       }
       this.placeLift(hit)

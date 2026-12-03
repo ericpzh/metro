@@ -344,7 +344,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const lift = attachedExitLift(mod, modelNeighbours(ctx, 'lift'))
   const bay = lift && exitLiftBay(mod, lift)
   const bayHeight = lift ? exitLiftBayHeight(lift) : 0
-  if (lift && bay && bayHeight) buildExitLiftBay(ctx, mod, g, bay, bayHeight, exitLiftDoorTurns(mod, lift, bay), lift.id)
+  if (!ctx.preview && lift && bay && bayHeight) buildExitLiftBay(ctx, mod, g, bay, bayHeight, exitLiftDoorTurns(mod, lift, bay), lift.id)
   const referenceCity = isReferenceCityStyle(entrance) ? entrance : undefined
   const shenzhen = cityStyleFor(ctx.data.cityStyle).entrance === 'shenzhen'
   const shanghai = cityStyleFor(ctx.data.cityStyle).entrance === 'shanghai'

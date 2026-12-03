@@ -32,3 +32,16 @@ test('a drawn piece that stands in the pointed cell keeps the delete', () => {
   const bay = { id: 'bay', type: 'roof', x: 0, y: 0, z: 0, rot: 0, w: 4, d: 4, cfg: {} }
   assert.equal(deletionTarget([bay], 'bay', [3, 3, 0]), bay)
 })
+
+test('a ray-picked exit elevator or exit canopy wins over the adjacent piece behind it', () => {
+  const exit = { id: 'exit-a', type: 'exit', x: 0, y: 0, z: 0, rot: 0, cfg: { bays: 2, name: 'A口' } }
+  const lift = {
+    id: 'lift-a', type: 'lift', x: 3, y: 1, z: 0, rot: 2,
+    from: { x: 3, y: 1, z: 0 }, to: { x: 3, y: 1, z: 5 },
+    cfg: { exitId: 'exit-a', rises: [5] },
+  }
+  // Ray hits the attached elevator casing, then lands on the exit floor behind it.
+  assert.equal(deletionTarget([exit, lift], 'lift-a', [1, 0, 0]), lift)
+  // Ray hits the exit canopy, then lands on the elevator footprint behind it.
+  assert.equal(deletionTarget([exit, lift], 'exit-a', [3, 1, 0]), exit)
+})

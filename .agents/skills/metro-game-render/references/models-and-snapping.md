@@ -99,10 +99,18 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   `userData.liftCabin` and served-floor `userData.liftLandings` (no doors at floorless
   stops). Shaft meshes register in `liftPickMeshes`.
   Covered and uncovered head-houses accept one lift along either side or at the
-  rear. `ExitModel` trims its barrier and owns the street stone casing and canopy.
-  The casing tags the lift ID so Picker (P) can adopt it from the event's exact
-  surface hit. `LiftModel` keeps the configured shaft and cabin material, with steel
-  doors at the street bay.
+  rear. `ExitModel` trims its barrier and owns the committed street stone casing
+  and canopy (`exit-elevator-bay`, omitted when `ctx.preview` is true so exit
+  hover/delete/move previews never cover the elevator). The casing tags
+  `userData.exitLiftId` so `CameraSystem.pick` and `pickModuleSurfaceHit`
+  (`pickModule`, `pickModuleHit`, `pickModuleSurface`) resolve hits on the casing
+  to the attached `lift` across Delete, right-click bulldoze, Select, Move,
+  Picker (P), and Lift extension (`moduleTarget` keeps ray-picked `lift`/`exit`
+  surfaces ahead of cells behind them). `ModuleSystem.moduleBox` excludes
+  `exitLiftId` subtrees from `exit` bounds and includes matching `exit-elevator-bay`
+  subtrees on the attached `lift`. `LiftModel` keeps the configured shaft and
+  cabin material, with steel doors at the street bay and `buildExitLiftBay` on
+  `ctx.preview`.
 * **PSDs & bridges** (`PsdModel`, `PsdHeader`, `PsdHousing`, `PsdDecals`, `PsdEndModel`,
   `TrackModel`, `BallastTrackModel`, `TrackGantry`, `Bridge*`, `NoiseBarrierModel`):
   * Full-height PSDs stand `PSD_FULL_HEIGHT = 3 m`: 2.35 m glazing, 0.6 m top
