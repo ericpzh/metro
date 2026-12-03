@@ -302,9 +302,12 @@ and per-model triangle counts, see
     single-sided 3D direction arrow (`preview-direction-arrow`,
     `EscalatorArrowMaterial`: `#48e08a` green when valid, `#ff4b42` bright red when
     blocked, `renderQueue = Transparent + 2`, synced with storey visibility in
-    `RefreshSurfaceLinks` and clipped by the active section plane) — a compact
-    gap-free `1.40 m` arrow (`0.86 m` shaft + `0.54 m` head) centred `0.5 m` above
-    escalator/walkway handrails along `from → to`, outward landing arrows (`k + 0.22 m`
+    `RefreshSurfaceLinks` and clipped by the active section plane) — compact
+    gap-free `1.40 m` arrows (`0.86 m` shaft + `0.54 m` head) evenly spaced along
+    escalator/walkway `from → to` (`~7.5 m` target spacing via
+    `BandDirectionArrowCount`, `0.5 m` above handrails — 1 centred on standard
+    single-storey runs, multiple along multi-storey escalators and moving
+    walkways), outward landing arrows (`k + 0.22 m`
     to `k + 1.16 m`, `0.32 m` above floor, excluding attached exit shared walls) on
     each open `lift` door face, and a `local −y → +y` arrow through `metal-detector`
     arches; every delete path shares one translucent red surface overlay (`edit remove fill`)

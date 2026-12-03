@@ -217,9 +217,12 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   lifts place outward arrows outside each open door face (`k + 0.22 m` to `k + 1.16 m`,
   `0.32 m` above floor to clear thresholds/sidewalks, excluding shared walls on
   attached exit bays and omitting arrows on trim-remove highlights); escalators and
-  walkways use one compact gap-free `1.40 m` arrow (`0.86 m` shaft + `0.54 m` head)
-  centred `0.5 m` above the handrails along `from → to`. Guard with Web
-  `module-build` / `model-detail` and Unity `StationPreviewShapeParityTests`.
+  walkways use compact gap-free `1.40 m` arrows (`0.86 m` shaft + `0.54 m` head)
+  evenly spaced along `from → to` (`~7.5 m` target spacing via
+  `rampBandDirectionArrowCount` / `BandDirectionArrowCount` — 1 centred on standard
+  single-storey runs, multiple along multi-storey escalators and moving walkways)
+  floating `0.5 m` above the handrails. Guard with Web `module-build` /
+  `model-detail` and Unity `StationPreviewShapeParityTests`.
 
 ### Per-City TVMs and Turnstiles
 

@@ -902,11 +902,28 @@ namespace Metro.App.Views {
             return mesh;
         }
 
+        /// <summary>
+        /// Target spacing along an escalator or moving walkway run between direction arrows (metres),
+        /// matching <c>RAMP_DIRECTION_ARROW_SPACING</c> in <c>EscalatorModel.ts</c>.
+        /// </summary>
+        public const float RampDirectionArrowSpacing = 7.5f;
+
+        /// <summary>
+        /// Number of evenly spaced travel-direction arrows along a band of length <paramref name="len"/>
+        /// metres (1 for standard single-storey runs ≤ 11.25 m; multiple spaced ~7.5 m apart on
+        /// multi-storey escalators and moving walkways).
+        /// </summary>
+        public static int BandDirectionArrowCount(float len) {
+            if (len <= 1e-4f) return 0;
+            return Mathf.Max(1, Mathf.FloorToInt(len / RampDirectionArrowSpacing + 0.5f));
+        }
+
         static Mesh BuildBandPreviewArrowMesh(BandRig band) {
             if (band == null || band.Length < 1e-4f) return null;
             var delta = band.B - band.A;
             float len = delta.magnitude;
-            if (len < 1e-4f) return null;
+            int count = BandDirectionArrowCount(len);
+            if (count <= 0) return null;
             var t = delta / len;
             var docUp = new Vector3(0f, 0f, 1f);
             var side = Vector3.Cross(docUp, t);
@@ -916,38 +933,43 @@ namespace Metro.App.Views {
             var arrowRot = RotationFromBasis(t, side, normal);
 
             // Unified with the elevator & metal-detector preview arrow style (`EscalatorModel.ts`
-            // `buildRampBandDirectionArrow`): a compact, gap-free shaft + 4-sided pyramid head
-            // centred over the run at 0.5 m above the 1.0 m handrail (`arrowZ = 1.5 m`).
+            // `buildRampBandDirectionArrow`): compact, gap-free shaft + 4-sided pyramid head(s)
+            // evenly spaced along the run at 0.5 m above the 1.0 m handrail (`arrowZ = 1.5 m`).
             const float arrowZ = 1.5f;
             const float headRadius = 0.28f;
             const float headLength = 0.54f;
             float shaftLen = Mathf.Min(0.86f, Mathf.Max(0.25f, len * 0.45f));
             float totalLen = shaftLen + headLength;
-            float shaftStart = len * 0.5f - totalLen * 0.5f;
-            float shaftEnd = shaftStart + shaftLen;
-            float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
-            float headBase = shaftEnd;
-            float headTip = headBase + headLength;
+            float step = len / count;
 
             var part = new PartMesh(band.Lower);
             var origin = band.A + normal * arrowZ;
-            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.22f, 0.10f), arrowRot);
+            for (int ai = 0; ai < count; ai++) {
+                float center = (ai + 0.5f) * step;
+                float shaftStart = center - totalLen * 0.5f;
+                float shaftEnd = shaftStart + shaftLen;
+                float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+                float headBase = shaftEnd;
+                float headTip = headBase + headLength;
 
-            var baseCenter = origin + t * headBase;
-            var tip = origin + t * headTip;
-            var c0 = baseCenter + normal * headRadius;
-            var c1 = baseCenter - side * headRadius;
-            var c2 = baseCenter - normal * headRadius;
-            var c3 = baseCenter + side * headRadius;
-            Vector3[] ring = { c0, c1, c2, c3 };
-            for (int i = 0; i < 4; i++) {
-                var a = ring[i];
-                var b = ring[(i + 1) & 3];
-                var mid = (a + b) * 0.5f;
-                var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
-                part.TriDoc(a, b, tip, outward);
+                part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.22f, 0.10f), arrowRot);
+
+                var baseCenter = origin + t * headBase;
+                var tip = origin + t * headTip;
+                var c0 = baseCenter + normal * headRadius;
+                var c1 = baseCenter - side * headRadius;
+                var c2 = baseCenter - normal * headRadius;
+                var c3 = baseCenter + side * headRadius;
+                Vector3[] ring = { c0, c1, c2, c3 };
+                for (int i = 0; i < 4; i++) {
+                    var a = ring[i];
+                    var b = ring[(i + 1) & 3];
+                    var mid = (a + b) * 0.5f;
+                    var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                    part.TriDoc(a, b, tip, outward);
+                }
+                part.QuadDoc(c0, c3, c2, c1, -t);
             }
-            part.QuadDoc(c0, c3, c2, c1, -t);
 
             return part.BuildMesh("preview-direction-arrow");
         }

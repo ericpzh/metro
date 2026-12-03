@@ -664,7 +664,7 @@ namespace Metro.EditModeTests {
             LoadStation(FloorStationJson(minX: -6, maxX: 40, minY: -6, maxY: 16, floorZ: 0), activeLevel: 0);
             var preview = StationEditHost.Ensure().Preview;
 
-            (GameObject Arrow, MeshRenderer Renderer, Vector3[] WorldVerts, Bounds WorldBounds) FindArrow() {
+            (GameObject Arrow, MeshRenderer Renderer, Vector3[] WorldVerts, Bounds WorldBounds) FindArrow(int expectedCount = 1) {
                 var arrows = preview.GetComponentsInChildren<MeshFilter>(false)
                     .Where(f => f != null && f.gameObject.name == "preview-direction-arrow")
                     .ToList();
@@ -675,8 +675,8 @@ namespace Metro.EditModeTests {
                 Assert.IsTrue(renderer.enabled, "preview-direction-arrow must be enabled");
                 var mesh = filter.sharedMesh;
                 Assert.IsNotNull(mesh);
-                Assert.AreEqual(18, mesh.triangles.Length / 3,
-                    "Preview arrow must contain 12-tri shaft + 6-tri 4-sided pyramid head");
+                Assert.AreEqual(18 * expectedCount, mesh.triangles.Length / 3,
+                    $"Preview arrow must contain {expectedCount} x (12-tri shaft + 6-tri 4-sided pyramid head)");
                 var mtx = filter.transform.localToWorldMatrix;
                 var verts = mesh.vertices.Select(v => mtx.MultiplyPoint3x4(v)).ToArray();
                 var bounds = new Bounds(verts[0], Vector3.zero);
@@ -684,37 +684,51 @@ namespace Metro.EditModeTests {
                 return (filter.gameObject, renderer, verts, bounds);
             }
 
-            void AssertPointsAlong(Vector3[] worldVerts, Vector3 expectedTravelWorld, string label) {
+            void AssertPointsAlong(Vector3[] worldVerts, Vector3 expectedTravelWorld, string label, int expectedCount = 1, float expectedRunLen = 10f) {
                 var dir = expectedTravelWorld.normalized;
-                float minProj = float.MaxValue;
-                float maxProj = float.MinValue;
-                for (int i = 0; i < worldVerts.Length; i++) {
-                    float p = Vector3.Dot(worldVerts[i], dir);
-                    if (p < minProj) minProj = p;
-                    if (p > maxProj) maxProj = p;
+                Assert.AreEqual(0, worldVerts.Length % expectedCount, label + ": vertex count divides evenly per arrow");
+                int vertsPerArrow = worldVerts.Length / expectedCount;
+                var centers = new float[expectedCount];
+                for (int ai = 0; ai < expectedCount; ai++) {
+                    var slice = worldVerts.Skip(ai * vertsPerArrow).Take(vertsPerArrow).ToArray();
+                    float minProj = float.MaxValue;
+                    float maxProj = float.MinValue;
+                    for (int i = 0; i < slice.Length; i++) {
+                        float p = Vector3.Dot(slice[i], dir);
+                        if (p < minProj) minProj = p;
+                        if (p > maxProj) maxProj = p;
+                    }
+                    // Unified with elevator arrow style: compact 1.40 m total length (0.86 m shaft +
+                    // 0.54 m head) so long escalators/walkways never stretch into thin bars.
+                    Assert.AreEqual(1.40f, maxProj - minProj, 0.02f, $"{label} #{ai}: compact unified arrow length");
+
+                    // Count vertices near the forward apex vs near the tail end: the sharp pyramid apex
+                    // has 4 coincident tip vertices at maxProj (with zero radial spread), while the wide
+                    // cone base sits 0.54 m behind the apex.
+                    var tipVerts = slice.Where(v => Vector3.Dot(v, dir) >= maxProj - 0.01f).ToArray();
+                    Assert.GreaterOrEqual(tipVerts.Length, 1, $"{label} #{ai}: apex vertex must exist");
+                    var tipCenter = Vector3.zero;
+                    foreach (var v in tipVerts) tipCenter += v;
+                    tipCenter /= tipVerts.Length;
+                    float maxTipSpread = tipVerts.Max(v => Vector3.Distance(v, tipCenter));
+                    Assert.Less(maxTipSpread, 0.01f, $"{label} #{ai}: forward extreme along travel direction must be a pointed apex");
+
+                    // Tail end is a flat 0.22 x 0.10 shaft cap (spread > 0.08 m).
+                    var tailVerts = slice.Where(v => Vector3.Dot(v, dir) <= minProj + 0.01f).ToArray();
+                    var tailCenter = Vector3.zero;
+                    foreach (var v in tailVerts) tailCenter += v;
+                    tailCenter /= tailVerts.Length;
+                    float maxTailSpread = tailVerts.Max(v => Vector3.Distance(v, tailCenter));
+                    Assert.Greater(maxTailSpread, 0.08f, $"{label} #{ai}: rear extreme must be the shaft tail");
+                    centers[ai] = (minProj + maxProj) * 0.5f;
                 }
-                // Unified with elevator arrow style: compact 1.40 m total length (0.86 m shaft +
-                // 0.54 m head) so long escalators/walkways never stretch into thin bars.
-                Assert.AreEqual(1.40f, maxProj - minProj, 0.02f, label + ": compact unified arrow length");
-
-                // Count vertices near the forward apex vs near the tail end: the sharp pyramid apex
-                // has 4 coincident tip vertices at maxProj (with zero radial spread), while the wide
-                // cone base sits 0.54 m behind the apex.
-                var tipVerts = worldVerts.Where(v => Vector3.Dot(v, dir) >= maxProj - 0.01f).ToArray();
-                Assert.GreaterOrEqual(tipVerts.Length, 1, label + ": apex vertex must exist");
-                var tipCenter = Vector3.zero;
-                foreach (var v in tipVerts) tipCenter += v;
-                tipCenter /= tipVerts.Length;
-                float maxTipSpread = tipVerts.Max(v => Vector3.Distance(v, tipCenter));
-                Assert.Less(maxTipSpread, 0.01f, label + ": forward extreme along travel direction must be a pointed apex");
-
-                // Tail end is a flat 0.22 x 0.10 shaft cap (spread > 0.08 m).
-                var tailVerts = worldVerts.Where(v => Vector3.Dot(v, dir) <= minProj + 0.01f).ToArray();
-                var tailCenter = Vector3.zero;
-                foreach (var v in tailVerts) tailCenter += v;
-                tailCenter /= tailVerts.Length;
-                float maxTailSpread = tailVerts.Max(v => Vector3.Distance(v, tailCenter));
-                Assert.Greater(maxTailSpread, 0.08f, label + ": rear extreme must be the shaft tail");
+                if (expectedCount > 1) {
+                    float expectedStep = expectedRunLen / expectedCount;
+                    for (int ai = 1; ai < expectedCount; ai++) {
+                        Assert.AreEqual(expectedStep, centers[ai] - centers[ai - 1], 0.05f,
+                            $"{label}: evenly spaced arrows along run");
+                    }
+                }
             }
 
             // 1. Canonical narrow UP escalator (Escalator.prefab path): arrow points up +X/+Y(elev).
@@ -761,7 +775,20 @@ namespace Metro.EditModeTests {
             var wideArrow = FindArrow();
             AssertPointsAlong(wideArrow.WorldVerts, StationCoordinates.Point(new Vector3(9f, 0f, 5f)), "wide UP escalator");
 
-            // 5. Level moving walkway (forward and reversed): arrow floats 1.5 m above floor (world y = 2.5).
+            // 4b. Triple-storey 30 m escalator gets 4 evenly spaced arrows along the incline.
+            var tripleEsc = new StationEditDraft {
+                Id = "g-esc-3f", Type = "escalator", X = 2, Y = 8, Z = 0,
+                From = new StationPoint(2, 8, 0), To = new StationPoint(28, 8, 15),
+            };
+            tripleEsc.Set(30, "incline");
+            tripleEsc.Set("dir", "up");
+            tripleEsc.Set(1, "width");
+            preview.Show(new StationPlacementPlan { Candidate = tripleEsc, Reason = "" });
+            var tripleArrow = FindArrow(expectedCount: 4);
+            AssertPointsAlong(tripleArrow.WorldVerts, StationCoordinates.Point(new Vector3(26f, 0f, 15f)),
+                "triple-storey UP escalator", expectedCount: 4, expectedRunLen: 30f);
+
+            // 5. Level 30 m moving walkway (forward and reversed): 4 evenly spaced arrows floating 1.5 m above floor (world y = 2.5).
             var walkUp = new StationEditDraft {
                 Id = "g-walk-up", Type = "walkway", X = 2, Y = 12, Z = 0,
                 From = new StationPoint(2, 12, 0), To = new StationPoint(32, 12, 0),
@@ -769,9 +796,10 @@ namespace Metro.EditModeTests {
             walkUp.Set("dir", "up");
             walkUp.Set(1, "width");
             preview.Show(new StationPlacementPlan { Candidate = walkUp, Reason = "" });
-            var walkUpArrow = FindArrow();
-            Assert.AreEqual(2.5f, walkUpArrow.WorldBounds.center.y, 0.05f, "Walkway preview arrow floats 1.5 m above floor top");
-            AssertPointsAlong(walkUpArrow.WorldVerts, StationCoordinates.Point(new Vector3(30f, 0f, 0f)), "forward walkway");
+            var walkUpArrow = FindArrow(expectedCount: 4);
+            Assert.AreEqual(2.5f, walkUpArrow.WorldBounds.center.y, 0.05f, "Walkway preview arrows float 1.5 m above floor top");
+            AssertPointsAlong(walkUpArrow.WorldVerts, StationCoordinates.Point(new Vector3(30f, 0f, 0f)),
+                "forward walkway", expectedCount: 4, expectedRunLen: 30f);
 
             var walkDown = new StationEditDraft {
                 Id = "g-walk-down", Type = "walkway", X = 2, Y = 12, Z = 0,
@@ -780,13 +808,14 @@ namespace Metro.EditModeTests {
             walkDown.Set("dir", "down");
             walkDown.Set(1, "width");
             preview.Show(new StationPlacementPlan { Candidate = walkDown, Reason = "" });
-            var walkDownArrow = FindArrow();
-            AssertPointsAlong(walkDownArrow.WorldVerts, StationCoordinates.Point(new Vector3(-30f, 0f, 0f)), "reversed walkway");
+            var walkDownArrow = FindArrow(expectedCount: 4);
+            AssertPointsAlong(walkDownArrow.WorldVerts, StationCoordinates.Point(new Vector3(-30f, 0f, 0f)),
+                "reversed walkway", expectedCount: 4, expectedRunLen: 30f);
 
             preview.ClearAll();
             Assert.AreEqual(0, MeasurePreview(preview).MeshCount);
 
-            // 6. Hovering and selecting placed escalators/walkways also display the direction arrow
+            // 6. Hovering and selecting placed escalators/walkways also display the direction arrows
             //    and clean up cleanly on ClearHover / ClearSelection.
             var placedModules = new JArray {
                 new JObject {
@@ -802,6 +831,12 @@ namespace Metro.EditModeTests {
                     ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "down", ["width"] = 2 },
                 },
                 new JObject {
+                    ["id"] = "placed-esc-3f", ["type"] = "escalator", ["x"] = 2, ["y"] = 10, ["z"] = 0, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 28, ["y"] = 10, ["z"] = 15 },
+                    ["to"] = new JObject { ["x"] = 2, ["y"] = 10, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "down", ["width"] = 1 },
+                },
+                new JObject {
                     ["id"] = "placed-walk-down", ["type"] = "walkway", ["x"] = 2, ["y"] = 12, ["z"] = 0, ["rot"] = 0,
                     ["from"] = new JObject { ["x"] = 32, ["y"] = 12, ["z"] = 0 },
                     ["to"] = new JObject { ["x"] = 2, ["y"] = 12, ["z"] = 0 },
@@ -812,6 +847,7 @@ namespace Metro.EditModeTests {
             preview = StationEditHost.Ensure().Preview;
             Assert.IsTrue(host.Index.TryGetModule("placed-esc-up", out var placedUp));
             Assert.IsTrue(host.Index.TryGetModule("placed-esc-down", out var placedDown));
+            Assert.IsTrue(host.Index.TryGetModule("placed-esc-3f", out var placedTriple));
             Assert.IsTrue(host.Index.TryGetModule("placed-walk-down", out var placedWalk));
 
             preview.Hover(placedUp);
@@ -823,9 +859,15 @@ namespace Metro.EditModeTests {
             var hoverDownArrow = FindArrow();
             AssertPointsAlong(hoverDownArrow.WorldVerts, StationCoordinates.Point(new Vector3(-9f, 0f, -5f)), "hover placed DOWN escalator");
 
+            preview.Hover(placedTriple);
+            var hoverTripleArrow = FindArrow(expectedCount: 4);
+            AssertPointsAlong(hoverTripleArrow.WorldVerts, StationCoordinates.Point(new Vector3(-26f, 0f, -15f)),
+                "hover placed triple-storey DOWN escalator", expectedCount: 4, expectedRunLen: 30f);
+
             preview.Hover(placedWalk);
-            var hoverWalkArrow = FindArrow();
-            AssertPointsAlong(hoverWalkArrow.WorldVerts, StationCoordinates.Point(new Vector3(-30f, 0f, 0f)), "hover placed reversed walkway");
+            var hoverWalkArrow = FindArrow(expectedCount: 4);
+            AssertPointsAlong(hoverWalkArrow.WorldVerts, StationCoordinates.Point(new Vector3(-30f, 0f, 0f)),
+                "hover placed reversed walkway", expectedCount: 4, expectedRunLen: 30f);
 
             preview.ClearHover();
             Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)

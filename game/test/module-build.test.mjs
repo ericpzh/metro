@@ -3330,7 +3330,7 @@ test('lift previews, hover, and selection show door-direction arrows matching ro
   }
 })
 
-test('escalator and walkway previews, hover, and selection use the same compact green/red direction arrow style as lifts', () => {
+test('escalator and walkway previews, hover, and selection use evenly spaced compact green/red direction arrows along the run', () => {
   const arrowParts = (root) => {
     root.updateMatrixWorld(true)
     const meshes = []
@@ -3347,48 +3347,87 @@ test('escalator and walkway previews, hover, and selection use the same compact 
     })
     return { meshes, byMesh, pts: byMesh.flatMap((entry) => entry.pts) }
   }
-  const assertCompactArrowAlong = (info, travelVec, label) => {
-    assert.equal(info.meshes.length, 2, `${label}: expected shaft + head`)
+  const assertCompactArrowsAlong = (info, travelVec, expectedCount, expectedRunLen, label) => {
+    assert.equal(info.meshes.length, expectedCount * 2, `${label}: expected ${expectedCount} shaft+head pairs`)
     const expectedDir = travelVec.clone().normalize()
     const arrowGroup = info.meshes[0].parent
     arrowGroup.updateMatrixWorld(true)
     const dir = new THREE.Vector3(1, 0, 0).transformDirection(arrowGroup.matrixWorld)
     assert.ok(dir.dot(expectedDir) > 0.99, `${label}: arrow axis aligns with travel direction (dot=${dir.dot(expectedDir)})`)
-    const allProjs = info.pts.map((p) => p.dot(dir))
-    const minP = Math.min(...allProjs), maxP = Math.max(...allProjs)
-    assert.ok(Math.abs((maxP - minP) - 1.40) < 0.02, `${label}: compact 1.40 m total length (got ${maxP - minP})`)
-    // Shaft end must meet cone base with zero gap along the band tangent.
-    const ranges = info.byMesh.map(({ pts }) => {
-      const ps = pts.map((p) => p.dot(dir))
-      return [Math.min(...ps), Math.max(...ps)]
-    }).sort((a, b) => a[0] - b[0])
-    assert.ok(Math.abs(ranges[0][1] - ranges[1][0]) < 1e-4, `${label}: shaft meets cone base with zero gap`)
-    const tipPts = info.pts.filter((p) => p.dot(dir) >= maxP - 0.01)
-    const tipCenter = tipPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipPts.length)
-    assert.ok(Math.max(...tipPts.map((p) => p.distanceTo(tipCenter))) < 0.01, `${label}: pointed forward apex`)
-    const tailPts = info.pts.filter((p) => p.dot(dir) <= minP + 0.01)
-    const tailCenter = tailPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tailPts.length)
-    assert.ok(Math.max(...tailPts.map((p) => p.distanceTo(tailCenter))) > 0.08, `${label}: wide shaft tail`)
+    const centers = []
+    for (let i = 0; i < expectedCount; i++) {
+      const pair = info.byMesh.slice(i * 2, i * 2 + 2)
+      const pairPts = pair.flatMap((entry) => entry.pts)
+      const allProjs = pairPts.map((p) => p.dot(dir))
+      const minP = Math.min(...allProjs), maxP = Math.max(...allProjs)
+      assert.ok(Math.abs((maxP - minP) - 1.40) < 0.02, `${label} #${i}: compact 1.40 m total length (got ${maxP - minP})`)
+      // Shaft end must meet cone base with zero gap along the band tangent.
+      const ranges = pair.map(({ pts }) => {
+        const ps = pts.map((p) => p.dot(dir))
+        return [Math.min(...ps), Math.max(...ps)]
+      }).sort((a, b) => a[0] - b[0])
+      assert.ok(Math.abs(ranges[0][1] - ranges[1][0]) < 1e-4, `${label} #${i}: shaft meets cone base with zero gap`)
+      const tipPts = pairPts.filter((p) => p.dot(dir) >= maxP - 0.01)
+      const tipCenter = tipPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipPts.length)
+      assert.ok(Math.max(...tipPts.map((p) => p.distanceTo(tipCenter))) < 0.01, `${label} #${i}: pointed forward apex`)
+      const tailPts = pairPts.filter((p) => p.dot(dir) <= minP + 0.01)
+      const tailCenter = tailPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tailPts.length)
+      assert.ok(Math.max(...tailPts.map((p) => p.distanceTo(tailCenter))) > 0.08, `${label} #${i}: wide shaft tail`)
+      centers.push((minP + maxP) * 0.5)
+    }
+    if (expectedCount > 1) {
+      const expectedStep = expectedRunLen / expectedCount
+      for (let i = 1; i < centers.length; i++) {
+        const gap = centers[i] - centers[i - 1]
+        assert.ok(Math.abs(gap - expectedStep) < 0.05, `${label}: even spacing ${expectedStep.toFixed(2)} m (got ${gap.toFixed(2)})`)
+      }
+    }
   }
 
   const cases = [
     {
-      label: 'up escalator',
+      label: 'up escalator (1-storey)',
       mod: {
         id: 'esc-up', type: 'escalator', x: 2, y: 4, z: 0, rot: 0,
         from: { x: 2, y: 4, z: 0 }, to: { x: 11, y: 4, z: 5 },
         cfg: { incline: 30, dir: 'up', width: 1 },
       },
       travel: new THREE.Vector3(9, 0, 5),
+      count: 1,
+      runLen: 10,
     },
     {
-      label: 'down escalator',
+      label: 'down escalator (1-storey)',
       mod: {
         id: 'esc-down', type: 'escalator', x: 2, y: 8, z: 0, rot: 0,
         from: { x: 11, y: 8, z: 5 }, to: { x: 2, y: 8, z: 0 },
         cfg: { incline: 30, dir: 'down', width: 2 },
       },
       travel: new THREE.Vector3(-9, 0, -5),
+      count: 1,
+      runLen: 10,
+    },
+    {
+      label: 'double-storey up escalator (20 m)',
+      mod: {
+        id: 'esc-2f-up', type: 'escalator', x: 2, y: 10, z: 0, rot: 0,
+        from: { x: 2, y: 10, z: 0 }, to: { x: 20, y: 10, z: 10 },
+        cfg: { incline: 30, dir: 'up', width: 1 },
+      },
+      travel: new THREE.Vector3(18, 0, 10),
+      count: 3,
+      runLen: 20,
+    },
+    {
+      label: 'triple-storey down escalator (30 m)',
+      mod: {
+        id: 'esc-3f-down', type: 'escalator', x: 2, y: 16, z: 0, rot: 0,
+        from: { x: 28, y: 16, z: 15 }, to: { x: 2, y: 16, z: 0 },
+        cfg: { incline: 30, dir: 'down', width: 1 },
+      },
+      travel: new THREE.Vector3(-26, 0, -15),
+      count: 4,
+      runLen: 30,
     },
     {
       label: 'forward 20 m walkway',
@@ -3398,19 +3437,23 @@ test('escalator and walkway previews, hover, and selection use the same compact 
         cfg: { dir: 'up', width: 1 },
       },
       travel: new THREE.Vector3(20, 0, 0),
+      count: 3,
+      runLen: 20,
     },
     {
-      label: 'reversed 20 m walkway',
+      label: 'reversed 30 m walkway',
       mod: {
         id: 'walk-rev', type: 'walkway', x: 2, y: 14, z: 0, rot: 0,
-        from: { x: 22, y: 14, z: 0 }, to: { x: 2, y: 14, z: 0 },
+        from: { x: 32, y: 14, z: 0 }, to: { x: 2, y: 14, z: 0 },
         cfg: { dir: 'down', width: 1 },
       },
-      travel: new THREE.Vector3(-20, 0, 0),
+      travel: new THREE.Vector3(-30, 0, 0),
+      count: 4,
+      runLen: 30,
     },
   ]
 
-  for (const { label, mod, travel } of cases) {
+  for (const { label, mod, travel, count, runLen } of cases) {
     const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
     const preview = buildModule(mod, { ...ctx, preview: true, data: { ...data, modules: [mod] } })
     try {
@@ -3421,40 +3464,48 @@ test('escalator and walkway previews, hover, and selection use the same compact 
         assert.equal(m.userData.previewTint, 0x48e08a, `${label}: preview green tint matches lift`)
         assert.equal(m.userData.previewBlockedTint, 0xff4b42, `${label}: preview blocked red tint matches lift`)
       }
-      assertCompactArrowAlong(info, travel, `${label} preview`)
+      assertCompactArrowsAlong(info, travel, count, runLen, `${label} preview`)
     } finally {
       disposeObject(placed)
       disposeObject(preview)
     }
   }
 
-  // Hover and selection overlays on placed escalator & walkway in ModuleSystem.
+  // Hover and selection overlays on placed escalators (1-storey & 3-storey) and walkway in ModuleSystem.
   const escMod = cases[1].mod
-  const walkMod = cases[3].mod
-  const station = { ...data, modules: [escMod, walkMod] }
+  const longEscMod = cases[3].mod
+  const walkMod = cases[5].mod
+  const station = { ...data, modules: [escMod, longEscMod, walkMod] }
   const escRoot = buildModule(escMod, { ...ctx, data: station })
+  const longEscRoot = buildModule(longEscMod, { ...ctx, data: station })
   const walkRoot = buildModule(walkMod, { ...ctx, data: station })
   escRoot.userData.moduleId = escMod.id
   escRoot.userData.moduleType = escMod.type
+  longEscRoot.userData.moduleId = longEscMod.id
+  longEscRoot.userData.moduleType = longEscMod.type
   walkRoot.userData.moduleId = walkMod.id
   walkRoot.userData.moduleType = walkMod.type
   const scene = new THREE.Scene()
   const moduleSys = new ModuleSystem({ scene, stationData: station, modelMats: mats })
-  moduleSys.moduleMeshes.add(escRoot, walkRoot)
+  moduleSys.moduleMeshes.add(escRoot, longEscRoot, walkRoot)
   moduleSys.moduleRootsById.set(escMod.id, escRoot)
+  moduleSys.moduleRootsById.set(longEscMod.id, longEscRoot)
   moduleSys.moduleRootsById.set(walkMod.id, walkRoot)
   try {
     moduleSys.setHoverHighlight(escMod.id)
-    assertCompactArrowAlong(arrowParts(scene), cases[1].travel, 'hovered placed down escalator')
+    assertCompactArrowsAlong(arrowParts(scene), cases[1].travel, 1, 10, 'hovered placed down escalator')
+
+    moduleSys.setHoverHighlight(longEscMod.id)
+    assertCompactArrowsAlong(arrowParts(scene), cases[3].travel, 4, 30, 'hovered placed triple-storey down escalator')
 
     moduleSys.setHoverHighlight(null)
     assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined)
 
     moduleSys.setSelection(walkMod.id)
-    assertCompactArrowAlong(arrowParts(scene), cases[3].travel, 'selected placed reversed walkway')
+    assertCompactArrowsAlong(arrowParts(scene), cases[5].travel, 4, 30, 'selected placed reversed 30 m walkway')
 
     moduleSys.setHoverHighlight(walkMod.id)
-    assert.equal(arrowParts(scene).meshes.length, 2, 'hovering selected walkway does not duplicate arrow')
+    assert.equal(arrowParts(scene).meshes.length, 8, 'hovering selected 30 m walkway does not duplicate arrows')
 
     moduleSys.setSelection(null)
     moduleSys.setHoverHighlight(null)
@@ -3462,6 +3513,7 @@ test('escalator and walkway previews, hover, and selection use the same compact 
   } finally {
     moduleSys.disposeSelection()
     disposeObject(escRoot)
+    disposeObject(longEscRoot)
     disposeObject(walkRoot)
   }
 })

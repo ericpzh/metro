@@ -83,10 +83,12 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     ramp-join infill). Escalator steps level via `escalatorStepHeight` with collapsing
     risers on flat ends (`rollEscalator`) and newel entry/stop lights
     (`EscalatorIndicatorModel`). On `ctx.preview`, `buildRampBandDirectionArrow`
-    attaches a compact gap-free `1.40 m` `preview-direction-arrow` centred `0.5 m`
-    above the handrails along `from → to` (`previewOpacity = 0.90`, `#48e08a` valid /
-    `#ff4b42` blocked); `ModuleSystem.createDirectionArrowOverlay` renders the same
-    arrow on placed hover/selection.
+    attaches compact gap-free `1.40 m` `preview-direction-arrow` arrow(s) evenly
+    spaced along `from → to` (`~7.5 m` target spacing via
+    `rampBandDirectionArrowCount`) floating `0.5 m` above the handrails
+    (`previewOpacity = 0.90`, `#48e08a` valid / `#ff4b42` blocked);
+    `ModuleSystem.createDirectionArrowOverlay` renders the same arrows on placed
+    hover/selection.
   * `RampJoinModel` builds stainless infill caps owned by one escalator for flush
     adjacent escalators/stairs and for parallel escalators separated by one empty block
     (unless another run or obstacle crosses the sloped gap).

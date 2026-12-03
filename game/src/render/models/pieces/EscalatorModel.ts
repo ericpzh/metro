@@ -224,33 +224,55 @@ export function rollEscalator(roll: EscalatorRoll, simDt: number): void {
   }
 }
 
+/** Target spacing along an escalator or walkway run between direction arrows (metres). */
+export const RAMP_DIRECTION_ARROW_SPACING = 7.5
+
 /**
- * Bright 3D travel-direction arrow floating over an escalator or moving walkway
- * run (`local +x`, `from → to`). Matches the elevator and metal-detector preview
- * arrow style: a compact, gap-free shaft + 4-sided pyramid head centred over
- * the run at 0.5 m above the 1.0 m handrail (`arrowZ = 1.5 m`).
+ * Number of evenly spaced travel-direction arrows to display along a run of
+ * length `len` metres. Standard single-storey escalators (`≤ 11.25 m`) get one
+ * centred arrow; longer multi-storey escalators and moving walkways get
+ * multiple arrows spaced roughly every `7.5 m` (2 for 12–18 m, 3 for 20–26 m,
+ * 4 for 28–32 m / 30 m walkway, 8 for 60 m, 12 for 90 m).
+ */
+export function rampBandDirectionArrowCount(len: number): number {
+  if (!(len > 1e-4)) return 0
+  return Math.max(1, Math.floor(len / RAMP_DIRECTION_ARROW_SPACING + 0.5))
+}
+
+/**
+ * Bright 3D travel-direction arrow(s) floating over an escalator or moving
+ * walkway run (`local +x`, `from → to`). Matches the elevator and
+ * metal-detector preview arrow style: compact, gap-free shaft + 4-sided
+ * pyramid head(s) evenly spaced along the run at 0.5 m above the 1.0 m
+ * handrail (`arrowZ = 1.5 m`).
  */
 export function buildRampBandDirectionArrow(len: number, mat: THREE.Material): THREE.Group | null {
-  if (!(len > 1e-4)) return null
+  const count = rampBandDirectionArrowCount(len)
+  if (count <= 0) return null
   const arrowZ = 1.5
   const headRadius = 0.28
   const headLen = 0.54
   const shaftLen = Math.min(0.86, Math.max(0.25, len * 0.45))
   const totalLen = shaftLen + headLen
-  const start = len * 0.5 - totalLen * 0.5
-  const shaftEnd = start + shaftLen
-  const shaftCenter = (start + shaftEnd) * 0.5
-  const headCenter = shaftEnd + headLen * 0.5
+  const step = len / count
 
   const arrow = new THREE.Group()
   arrow.name = 'preview-direction-arrow'
-  const shaft = slab(arrow, mat, shaftCenter, 0, arrowZ, shaftLen, 0.22, 0.10)
-  shaft.name = 'preview-direction-arrow'
-  const head = new THREE.Mesh(new THREE.ConeGeometry(headRadius, headLen, 4), mat)
-  head.name = 'preview-direction-arrow'
-  head.rotation.z = -Math.PI / 2 // cone points +y by default; aim it +x
-  head.position.set(headCenter, 0, arrowZ)
-  arrow.add(head)
+  for (let i = 0; i < count; i++) {
+    const center = (i + 0.5) * step
+    const start = center - totalLen * 0.5
+    const shaftEnd = start + shaftLen
+    const shaftCenter = (start + shaftEnd) * 0.5
+    const headCenter = shaftEnd + headLen * 0.5
+
+    const shaft = slab(arrow, mat, shaftCenter, 0, arrowZ, shaftLen, 0.22, 0.10)
+    shaft.name = 'preview-direction-arrow'
+    const head = new THREE.Mesh(new THREE.ConeGeometry(headRadius, headLen, 4), mat)
+    head.name = 'preview-direction-arrow'
+    head.rotation.z = -Math.PI / 2 // cone points +y by default; aim it +x
+    head.position.set(headCenter, 0, arrowZ)
+    arrow.add(head)
+  }
   return arrow
 }
 
