@@ -213,7 +213,7 @@ function addCleaners(
       const point = localPoint(bin, dx, dy, 0, rot), key = pointKey(point)
       const node = graph.nodeIndex.get(key)
       if (node === undefined || occupied.has(key) || stops.has(node) || graph.serverForNode.has(node) ||
-          graph.screeningAxes.has(node) || graph.nodeZone[node] === ZONE_INDEX.restricted) continue
+          graph.screeningDirections.has(node) || graph.nodeZone[node] === ZONE_INDEX.restricted) continue
       if (graph.staffDoorLinks.get(node)?.some(link => link.to === binNode)) continue
       point.yaw = Math.atan2(centre.y - point.y, centre.x - point.x)
       // Measure to the rim along the approach line, including the inset from the tile edge.
@@ -238,7 +238,7 @@ function addCleaners(
       if (stops.has(next)) targets.push(next)
       staffPatrolNeighbours(graph, next, neighbour => {
         if (parents[neighbour] !== -1 || occupied.has(graph.nodeKey[neighbour]) ||
-            graph.serverForNode.has(neighbour) || graph.screeningAxes.has(neighbour) ||
+            graph.serverForNode.has(neighbour) || graph.screeningDirections.has(neighbour) ||
             graph.nodeZone[neighbour] === ZONE_INDEX.restricted) return
         parents[neighbour] = next
         depths[neighbour] = depths[next] + 1

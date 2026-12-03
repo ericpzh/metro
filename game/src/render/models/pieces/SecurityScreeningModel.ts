@@ -48,6 +48,19 @@ export class XrayScannerModel extends PieceBuilder {
   }
 }
 
+/** Bright 3D walk-through arrow (`local -y → +y`) for placement previews and selection overlays. */
+export function buildMetalDetectorDirectionArrow(mat: THREE.Material): THREE.Group {
+  const arrow = new THREE.Group()
+  arrow.name = 'preview-direction-arrow'
+  const shaft = slab(arrow, mat, 0, -0.20, 0.22, 0.16, 0.52, 0.08)
+  shaft.name = 'preview-direction-arrow'
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.40, 4), mat)
+  head.name = 'preview-direction-arrow'
+  head.position.set(0, 0.26, 0.22)
+  arrow.add(head)
+  return arrow
+}
+
 /** Walk-through arch with an unobstructed opening and fascia indicators. */
 export class MetalDetectorModel extends PieceBuilder {
   readonly kind = 'metal-detector'
@@ -75,6 +88,17 @@ export class MetalDetectorModel extends PieceBuilder {
       }
       omitModelDetail(slab(group, mats.green, face * 0.255, face * 0.235, 2.235, 0.038, 0.012, 0.026))
       omitModelDetail(slab(group, mats.orange, face * 0.316, face * 0.235, 2.235, 0.023, 0.012, 0.026))
+    }
+    if (this.ctx.preview) {
+      const arrow = buildMetalDetectorDirectionArrow(mats.ledGreen)
+      arrow.traverse(part => {
+        if ((part as THREE.Mesh).isMesh) {
+          part.userData.previewOpacity = 0.90
+          part.userData.previewTint = 0x48e08a
+          part.userData.previewBlockedTint = 0xff4b42
+        }
+      })
+      group.add(arrow)
     }
     return placeLocal(group, mod)
   }

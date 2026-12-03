@@ -1371,7 +1371,7 @@ namespace Metro.Sim {
                 byte newDeg = (byte)scratchTo.Count;
                 if (newDeg > oldDeg) {
                     connectivityIncreased = true;
-                } else if (newDeg < oldDeg || (options.ZoneBarriers && oldDeg > 0)) {
+                } else if (newDeg < oldDeg || ((options.ZoneBarriers || next.passageLanes.Count > 0 || passageLanes.Count > 0) && oldDeg > 0)) {
                     if (!splitSeedsByComp.TryGetValue(next.walkComponent[u], out var sset)) {
                         splitSeedsByComp[next.walkComponent[u]] = sset = new HashSet<long>();
                     }
@@ -1545,7 +1545,8 @@ namespace Metro.Sim {
             foreach (var (coord, lane) in passageLanes) {
                 if (lane.FareMode.HasValue) continue;
                 Unpack3(coord, out int x, out int y, out int z);
-                if (TryGetNode(x, y, z, out int node)) graph.ScreeningNodes.Add(node);
+                if (TryGetNode(x, y, z, out int node))
+                    graph.ScreeningDirections[node] = StationWalkGraphBuilder.DetectorForward(lane.Rotation);
             }
 
             // Populate Adj slices directly without allocating duplicate 150k-element List wrappers:
@@ -1783,8 +1784,8 @@ namespace Metro.Sim {
                 if (fixtureAccess != null && fixtureAccess.TryGetValue(pkJ, out long fixFrontJ) && fixFrontJ != pkI) continue;
                 bool fromScreening = passageLanes.TryGetValue(pkI, out var fromLane) && !fromLane.FareMode.HasValue;
                 bool toScreening = passageLanes.TryGetValue(pkJ, out var toLane) && !toLane.FareMode.HasValue;
-                if ((fromScreening && !StationWalkGraphBuilder.AlongDetectorAxis(fromLane.Rotation, Cardinal[c].dx, Cardinal[c].dy)) ||
-                    (toScreening && !StationWalkGraphBuilder.AlongDetectorAxis(toLane.Rotation, Cardinal[c].dx, Cardinal[c].dy))) continue;
+                if ((fromScreening && !StationWalkGraphBuilder.AlongDetectorDirection(fromLane.Rotation, Cardinal[c].dx, Cardinal[c].dy)) ||
+                    (toScreening && !StationWalkGraphBuilder.AlongDetectorDirection(toLane.Rotation, Cardinal[c].dx, Cardinal[c].dy))) continue;
                 if (!StationWalkGraphBuilder.GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
                         toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(), zoneI, nodeZone[j], options.ZoneBarriers)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
@@ -1839,7 +1840,9 @@ namespace Metro.Sim {
         // ---------------------------------------- exact WalkComponent & reachability
 
         bool HasReversePlanarWalk(int u, int v) {
-            if (!options.ZoneBarriers) return true;
+            if (!options.ZoneBarriers &&
+                !passageLanes.ContainsKey(nodeCoord[u]) &&
+                !passageLanes.ContainsKey(nodeCoord[v])) return true;
             int pDeg = planarDegree[v];
             var outs = adjTo[v];
             for (int e = 0; e < pDeg; e++) {
@@ -2120,12 +2123,13 @@ namespace Metro.Sim {
                 }
             }
 
-            // One-way gates under ZoneBarriers create directed planar walk edges across
-            // bidirectional walk components; fold them into both standard and step-free condensation.
-            if (options.ZoneBarriers && passageLanes.Count > 0) {
+            // One-way detectors (always) and one-way gates under ZoneBarriers create directed
+            // planar walk edges across bidirectional walk components; fold them into both
+            // standard and step-free condensation.
+            if (passageLanes.Count > 0) {
                 var directedNodes = new HashSet<int>();
                 foreach (var kv in passageLanes) {
-                    if (!kv.Value.FareMode.HasValue) continue;
+                    if (kv.Value.FareMode.HasValue && !options.ZoneBarriers) continue;
                     Unpack3(kv.Key, out int gx, out int gy, out int gz);
                     if (TryGetNode(gx, gy, gz, out int gn)) directedNodes.Add(gn);
                     for (int c = 0; c < 4; c++) {

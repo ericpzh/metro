@@ -1571,7 +1571,8 @@ namespace Metro.App {
         void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into) {
             if (module == null || into == null) return;
             if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
-                !string.Equals(module.Type, "walkway", StringComparison.Ordinal)) return;
+                !string.Equals(module.Type, "walkway", StringComparison.Ordinal) &&
+                !string.Equals(module.Type, "metal-detector", StringComparison.Ordinal)) return;
             if (!Views.VerticalModuleViews.TryBuildDirectionArrow(module, index, transform,
                     EscalatorArrowMaterial(true), out var arrowGo, out var arrowMesh)) return;
             overlayMeshes.Add(arrowMesh);
@@ -2147,6 +2148,22 @@ namespace Metro.App {
                 renderer.sharedMaterials = materials;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
+            }
+            if (string.Equals(draft.Type, "metal-detector", StringComparison.Ordinal)) {
+                var arrowMesh = Views.VerticalModuleViews.BuildMetalDetectorDirectionArrowMesh();
+                if (arrowMesh != null) {
+                    var arrowGo = new GameObject("preview-direction-arrow");
+                    arrowGo.transform.SetParent(go.transform, false);
+                    arrowGo.transform.localPosition = Vector3.zero;
+                    arrowGo.transform.localRotation = Quaternion.identity;
+                    arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
+                    var arrowRenderer = arrowGo.AddComponent<MeshRenderer>();
+                    arrowRenderer.sharedMaterial = EscalatorArrowMaterial(ok);
+                    arrowRenderer.forceMeshLod = 0;
+                    arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    arrowRenderer.receiveShadows = false;
+                    TrackOwnedMeshes(new List<Mesh> { arrowMesh }, target);
+                }
             }
             target.Add(go);
             return true;

@@ -128,7 +128,7 @@ function totals(root, low = false) {
   })
   return count
 }
-function fixture(id, run, configure) {
+function fixture(id, run, configure, preview = false) {
   const previous = globalThis.document
   const canvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, {
     get: (o, k) => o[k] ?? (k === 'measureText' ? text => ({ width: String(text ?? '').length * 8 }) : () => undefined),
@@ -140,7 +140,7 @@ function fixture(id, run, configure) {
   const data = { name: 'Test', seed: 1, cells: [], modules: pair, lines: [] }
   configure?.(mod, data)
   const ads = { adFace: (slug, w, h) => ({ material: mats.white, geometry: new THREE.PlaneGeometry(w, h), slug }), adWindow: (w, h) => ({ material: mats.white, geometry: new THREE.PlaneGeometry(w, h) }) }
-  const ctx = { mats, ads, data, trackCells: new Set(), finish: () => mats.steel, tvPlate: () => new THREE.CanvasTexture(canvas()), ownedMats: [], preview: false, tvPairSlot: id => tvPairSlot(id, data.modules) }
+  const ctx = { mats, ads, data, trackCells: new Set(), finish: () => mats.steel, tvPlate: () => new THREE.CanvasTexture(canvas()), ownedMats: [], preview, tvPairSlot: id => tvPairSlot(id, data.modules) }
   let root
   try {
     root = id==='tv-double'?new THREE.Group().add(...pair.map(m=>buildModule(m,ctx))):buildModule(mod, ctx)
@@ -167,7 +167,49 @@ test('the metal detector has a clear passage between both uprights at High and L
       assert.ok(ray(4.5, 3.23).intersectObject(root, true).length)
     }
   } finally { detail.restore() }
+  let arrowMeshes = 0
+  root.traverse(o => { if (o.isMesh && o.name === 'preview-direction-arrow') arrowMeshes++ })
+  assert.equal(arrowMeshes, 0, 'placed metal detector omits the preview direction arrow')
 }))
+
+test('metal detector preview includes a direction arrow pointing along the walk-through direction for all rotations', () => {
+  const expected = [[0, 1], [-1, 0], [0, -1], [1, 0]]
+  for (let rot = 0; rot < 4; rot++) {
+    const [fx, fy] = expected[rot]
+    fixture('metal-detector', root => {
+      root.updateMatrixWorld(true)
+      const arrowMeshes = []
+      root.traverse(o => { if (o.isMesh && o.name === 'preview-direction-arrow') arrowMeshes.push(o) })
+      assert.equal(arrowMeshes.length, 2, `rot=${rot}: expected shaft + head meshes`)
+      for (const mesh of arrowMeshes) {
+        assert.equal(mesh.userData.previewOpacity, 0.90)
+        assert.equal(mesh.userData.previewTint, 0x48e08a)
+        assert.equal(mesh.userData.previewBlockedTint, 0xff4b42)
+      }
+      const verts = []
+      const v = new THREE.Vector3()
+      for (const mesh of arrowMeshes) {
+        const pos = mesh.geometry.attributes.position
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+          verts.push(v.clone())
+        }
+      }
+      const centre = new THREE.Vector3(4.5, 4.5, 1.22)
+      const dir = new THREE.Vector3(fx, fy, 0)
+      const projs = verts.map(p => p.clone().sub(centre).dot(dir))
+      const minProj = Math.min(...projs), maxProj = Math.max(...projs)
+      assert.ok(Math.abs(minProj + 0.46) < 1e-4, `rot=${rot}: tail at -0.46 m`)
+      assert.ok(Math.abs(maxProj - 0.46) < 1e-4, `rot=${rot}: tip at +0.46 m`)
+      const tipVerts = verts.filter((_, i) => projs[i] >= maxProj - 0.01)
+      const tipMean = tipVerts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipVerts.length)
+      assert.ok(tipVerts.every(p => p.distanceTo(tipMean) < 0.01), `rot=${rot}: forward extreme must be pointed apex`)
+      const tailVerts = verts.filter((_, i) => projs[i] <= minProj + 0.01)
+      const tailMean = tailVerts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tailVerts.length)
+      assert.ok(Math.max(...tailVerts.map(p => p.distanceTo(tailMean))) > 0.08, `rot=${rot}: rear extreme must be wide shaft tail`)
+    }, mod => { mod.rot = rot }, true)
+  }
+})
 
 const budgets = [
   ...['dark-tall', 'white-tall', 'white-short', 'wire', 'cooler', 'cooler-dark'].map(v => [`shelf-${v}`, .1]),

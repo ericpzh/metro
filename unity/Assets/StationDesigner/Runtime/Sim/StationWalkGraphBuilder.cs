@@ -103,9 +103,9 @@ namespace Metro.Sim {
         internal int[][] AdjServerRaw;
         public readonly List<StationServerFact> Servers = new List<StationServerFact>();
         public readonly Dictionary<int, int> ServerForNode = new Dictionary<int, int>();
-        internal readonly HashSet<int> ScreeningNodes = new HashSet<int>();
+        internal readonly Dictionary<int, (int Dx, int Dy)> ScreeningDirections = new Dictionary<int, (int Dx, int Dy)>();
         internal double ScreeningWalkFactor(int from, int to) =>
-            ScreeningNodes.Contains(from) || ScreeningNodes.Contains(to) ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
+            ScreeningDirections.ContainsKey(from) || ScreeningDirections.ContainsKey(to) ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
         public readonly List<StationPlatformFact> Platforms = new List<StationPlatformFact>();
         public readonly List<StationExitFact> Exits = new List<StationExitFact>();
         public readonly List<StationActivityStopFact> Stops = new List<StationActivityStopFact>();
@@ -324,9 +324,20 @@ namespace Metro.Sim {
         internal static bool CrossesFareLine(int fromZone, int toZone) =>
             CrossingDir(fromZone, toZone) != 0;
 
-        // The arch opens along its local Y axis. The two entrances share the same rule.
-        internal static bool AlongDetectorAxis(int rotation, int dx, int dy) =>
-            (rotation & 1) == 0 ? dx == 0 : dy == 0;
+        // The arch passes one-way along local -y -> +y, rotated counter-clockwise by rot.
+        public static (int Dx, int Dy) DetectorForward(int rotation) {
+            switch (((rotation % 4) + 4) % 4) {
+                case 1: return (-1, 0);
+                case 2: return (0, -1);
+                case 3: return (1, 0);
+                default: return (0, 1);
+            }
+        }
+
+        internal static bool AlongDetectorDirection(int rotation, int dx, int dy) {
+            var (fx, fy) = DetectorForward(rotation);
+            return dx == fx && dy == fy;
+        }
 
         public static StationWalkGraphWorkspace BuildWorkspace(StationSessionDocument document, StationWalkGraphOptions options = null) =>
             StationWalkGraphWorkspace.Build(document, options);
@@ -486,7 +497,7 @@ namespace Metro.Sim {
                 int id = keys.Count;
                 graph.NodeIndex[key] = id;
                 if (passageLanes.TryGetValue(key, out var lane) && !lane.FareMode.HasValue)
-                    graph.ScreeningNodes.Add(id);
+                    graph.ScreeningDirections[id] = DetectorForward(lane.Rotation);
                 keys.Add(key);
                 xs.Add(cell.X + 0.5);
                 ys.Add(cell.Y + 0.5);
@@ -555,8 +566,8 @@ namespace Metro.Sim {
                         (fixtureAccess.TryGetValue(thereKey, out var thereFront) && !string.Equals(thereFront, hereKey, StringComparison.Ordinal))) continue;
                     passageLanes.TryGetValue(hereKey, out var fromLane);
                     passageLanes.TryGetValue(thereKey, out var toLane);
-                    if ((graph.ScreeningNodes.Contains(i) && !AlongDetectorAxis(fromLane.Rotation, step.dx, step.dy)) ||
-                        (graph.ScreeningNodes.Contains(j) && !AlongDetectorAxis(toLane.Rotation, step.dx, step.dy))) continue;
+                    if ((graph.ScreeningDirections.ContainsKey(i) && !AlongDetectorDirection(fromLane.Rotation, step.dx, step.dy)) ||
+                        (graph.ScreeningDirections.ContainsKey(j) && !AlongDetectorDirection(toLane.Rotation, step.dx, step.dy))) continue;
                     if (!GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
                             toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
                             graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) continue;

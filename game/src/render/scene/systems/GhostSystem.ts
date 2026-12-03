@@ -818,9 +818,12 @@ export class GhostSystem extends SceneSystem {
         mesh.frustumCulled = false
         return
       }
+      const hasBlockedTint = typeof mesh.userData.previewBlockedTint === 'number'
       const customOpacity = typeof mesh.userData.previewOpacity === 'number' ? mesh.userData.previewOpacity : opacity
-      const meshOpacity = isBlocked && typeof mesh.userData.previewTint === 'number' ? Math.min(customOpacity, 0.30) : customOpacity
-      const meshTint = !isBlocked && typeof mesh.userData.previewTint === 'number' ? new THREE.Color(mesh.userData.previewTint) : tint
+      const meshOpacity = isBlocked && typeof mesh.userData.previewTint === 'number' && !hasBlockedTint ? Math.min(customOpacity, 0.30) : customOpacity
+      const meshTint = isBlocked
+        ? (hasBlockedTint ? new THREE.Color(mesh.userData.previewBlockedTint) : tint)
+        : (typeof mesh.userData.previewTint === 'number' ? new THREE.Color(mesh.userData.previewTint) : tint)
       mesh.material = Array.isArray(mesh.material)
         ? mesh.material.map((m) => tintedMaterial(m, meshOpacity, meshTint))
         : tintedMaterial(mesh.material, meshOpacity, meshTint)

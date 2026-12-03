@@ -43,6 +43,7 @@ import {
   buildModule,
   disposeObject,
 } from '../../models.ts'
+import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecurityScreeningModel.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
 import { isCeilingHung, isOutdoorSurface, isWallMounted, outdoorSurfaceHidden, outdoorSurfaceLift, trackBedKeys } from '../../../sim/placement.ts'
 import { outdoorSurfaceHeightOf } from '../../../sim/outdoorSurfaces.ts'
@@ -399,6 +400,7 @@ export class ModuleSystem extends SceneSystem {
     }
     this.batches.setHiddenModules(root ? [root, ...this.previewRoots] : this.previewRoots)
     if (this.selectionHelper) this.selectionHelper.visible = this.selectedModuleId !== this.movingModuleId
+    if (this.selectionArrow) this.selectionArrow.visible = this.selectedModuleId !== this.movingModuleId
   }
 
   syncBatches(): void {
@@ -518,9 +520,12 @@ export class ModuleSystem extends SceneSystem {
   /** The selected module's id and its highlight box, kept across a rebuild. */
   private selectedModuleId: string | null = null
   private selectionHelper: THREE.Box3Helper | null = null
+  private selectionArrow: THREE.Group | null = null
   /** The equipment under the pointer in move, picker and select tools. */
   private hoverModuleId: string | null = null
   private hoverHelper: THREE.Box3Helper | null = null
+  private hoverArrow: THREE.Group | null = null
+  private directionArrowMat: THREE.MeshBasicMaterial | null = null
   /** Ids of placed modules a blocked preview collides with, boxed in red. */
   private colliderIds: string[] = []
   private colliderHelpers: THREE.Box3Helper[] = []
@@ -1588,11 +1593,47 @@ export class ModuleSystem extends SceneSystem {
   setSelection(moduleId: string | null): void {
     this.selectedModuleId = moduleId
     this.refreshSelection()
+    if (moduleId && moduleId === this.hoverModuleId) this.refreshHoverHighlight()
   }
 
   setHoverHighlight(moduleId: string | null): void {
     this.hoverModuleId = moduleId
     this.refreshHoverHighlight()
+  }
+
+  private ensureDirectionArrowMaterial(): THREE.MeshBasicMaterial {
+    if (!this.directionArrowMat) {
+      this.directionArrowMat = new THREE.MeshBasicMaterial({
+        color: 0x48e08a,
+        transparent: true,
+        opacity: 0.90,
+        depthWrite: false,
+      })
+    }
+    return this.directionArrowMat
+  }
+
+  private createDirectionArrowOverlay(group: THREE.Object3D): THREE.Group | null {
+    if (group.userData.moduleType !== 'metal-detector') return null
+    const arrow = buildMetalDetectorDirectionArrow(this.ensureDirectionArrowMaterial())
+    arrow.position.copy(group.position)
+    arrow.rotation.copy(group.rotation)
+    arrow.visible = group.visible
+    arrow.traverse(o => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.renderOrder = 5
+      mesh.frustumCulled = false
+    })
+    this.ctx.scene.add(arrow)
+    return arrow
+  }
+
+  private clearDirectionArrow(arrow: THREE.Group | null): null {
+    if (!arrow) return null
+    this.ctx.scene.remove(arrow)
+    disposeObject(arrow)
+    return null
   }
 
   /** A bare paving tile has no mesh to box; its document footprint stands in. */
@@ -1635,6 +1676,7 @@ export class ModuleSystem extends SceneSystem {
       ;(this.hoverHelper.material as THREE.Material).dispose()
       this.hoverHelper = null
     }
+    this.hoverArrow = this.clearDirectionArrow(this.hoverArrow)
     const id = this.hoverModuleId
     if (!id || id === this.selectedModuleId) return
     const group = this.moduleRootsById.get(id)
@@ -1646,6 +1688,7 @@ export class ModuleSystem extends SceneSystem {
     helper.renderOrder = 4
     this.hoverHelper = helper
     this.ctx.scene.add(helper)
+    this.hoverArrow = this.createDirectionArrowOverlay(group)
   }
 
   /**
@@ -1687,6 +1730,7 @@ export class ModuleSystem extends SceneSystem {
     // hidden. Disposing the last helper between pickup and drop makes the next
     // selection pay for the same shader compilation again.
     if (this.selectionHelper) this.selectionHelper.visible = false
+    this.selectionArrow = this.clearDirectionArrow(this.selectionArrow)
     const id = this.selectedModuleId
     if (!id || id === this.movingModuleId) return
     const group = this.moduleRootsById.get(id)
@@ -1697,6 +1741,7 @@ export class ModuleSystem extends SceneSystem {
     const helper=this.ensureSelectionHelper()
     helper.box.copy(box)
     helper.visible = true
+    this.selectionArrow = this.createDirectionArrowOverlay(group)
   }
 
   private ensureSelectionHelper(): THREE.Box3Helper {
@@ -1724,6 +1769,12 @@ export class ModuleSystem extends SceneSystem {
       this.selectionHelper.geometry.dispose()
       ;(this.selectionHelper.material as THREE.Material).dispose()
       this.selectionHelper = null
+    }
+    this.selectionArrow = this.clearDirectionArrow(this.selectionArrow)
+    this.hoverArrow = this.clearDirectionArrow(this.hoverArrow)
+    if (this.directionArrowMat) {
+      this.directionArrowMat.dispose()
+      this.directionArrowMat = null
     }
   }
 }

@@ -2235,12 +2235,12 @@ export class World {
     const g = this.graph
     const floorZ = floorZOf(a.z)
     const node = g.nodeIndex.get(cellKey(Math.floor(nx), Math.floor(ny), floorZ))
-    if (preserveApproach && g.screeningAxes.size) {
+    if (preserveApproach && g.screeningDirections.size) {
       const screening = a.screening
       if (screening && (screening.phase !== 'approach' ||
         Math.hypot(a.x - g.nodeX[screening.entry], a.y - g.nodeY[screening.entry]) < 1.25)) return
       const from = g.nodeIndex.get(cellKey(Math.floor(a.x), Math.floor(a.y), floorZ))
-      if ((from !== undefined && g.screeningAxes.has(from)) || (node !== undefined && g.screeningAxes.has(node))) return
+      if ((from !== undefined && g.screeningDirections.has(from)) || (node !== undefined && g.screeningDirections.has(node))) return
     }
     const inward = node === undefined ? undefined : this.platformFloor.get(node)
     if (inward && node !== undefined) {
@@ -2657,7 +2657,7 @@ export class World {
     // counts within 2 m, so the area a single agent commands is pi*r^2.
     const n = this.localDensity(a)
     const m2PerPax = n > 0 ? 12.57 / (n + 1) : 12.57
-    const screeningFactor = g.screeningAxes.has(previous) || g.screeningAxes.has(target) ? SCREENING_WALK_FACTOR : 1
+    const screeningFactor = g.screeningDirections.has(previous) || g.screeningDirections.has(target) ? SCREENING_WALK_FACTOR : 1
     const speed = a.speed * densityDerate(m2PerPax) * screeningFactor
     const budget = speed * SIM_DT
 
@@ -3030,10 +3030,10 @@ export class World {
 
   private screeningApproachAllowed = (node: number): boolean => {
     const server = this.graph.serverForNode.get(node)
-    return !this.graph.screeningAxes.has(node) && (server === undefined || this.graph.servers[server].kind !== 'gate')
+    return !this.graph.screeningDirections.has(node) && (server === undefined || this.graph.servers[server].kind !== 'gate')
   }
 
-  private screeningExitAllowed = (node: number): boolean => !this.graph.screeningAxes.has(node)
+  private screeningExitAllowed = (node: number): boolean => !this.graph.screeningDirections.has(node)
 
   private findPassengerPath(a: Agent, from: number, to: number): Int32Array | null {
     if (from < 0 || to < 0) return null
@@ -3042,7 +3042,7 @@ export class World {
       return this.path.astar(from, to, a.needs, false, this.screeningApproachAllowed)
     if (screening?.phase === 'cross')
       return this.path.astar(from, to, a.needs, false, node => node === screening.entry || node === screening.node || node === screening.exit)
-    if (a.screened && this.graph.screeningAxes.size)
+    if (a.screened && this.graph.screeningDirections.size)
       return this.path.astar(from, to, a.needs, false, this.screeningExitAllowed)
     return this.path.search(from, to, a.needs)
   }
@@ -3057,21 +3057,40 @@ export class World {
       const doors = a.trip.dest.startsWith('line:') ? this.doorsByLine.get(a.trip.dest.slice(5)) ?? [] : []
       const exitGoal = g.exits.find(exit => 'exit:' + exit.id === a.trip.dest)
       const goals = doors.length ? doors.map(id => g.servers[id].node) : exitGoal ? [exitGoal.node] : g.exits.map(exit => exit.node)
-      if (from >= 0) for (const [node, axis] of g.screeningAxes) {
+      if (from >= 0) for (const [node, [fx, fy]] of g.screeningDirections) {
         const z = floorZOf(g.nodeZ[node])
         const x = Math.floor(g.nodeX[node]), y = Math.floor(g.nodeY[node])
-        const dx = axis === 'x' ? 1 : 0, dy = 1 - dx
-        const ends = [-1, 1].map(side => g.nodeIndex.get(cellKey(x + side * dx, y + side * dy, z)))
-        for (const direction of [0, 1]) {
-          const entry = ends[direction], exit = ends[1 - direction]
-          if (entry === undefined || exit === undefined || !this.screeningApproachAllowed(entry) || !this.screeningExitAllowed(exit) ||
-            this.findEdge(entry, node) < 0 || this.findEdge(node, exit) < 0) continue
-          const path = this.path.astar(from, entry, a.needs, false, this.screeningApproachAllowed)
-          if (!path || (goals.length && !goals.some(goal => this.path.astar(exit, goal, a.needs, false, this.screeningExitAllowed)))) continue
-          let cost = 0
-          for (let i = 1; i < path.length; i++) cost += g.adjCost[this.findEdge(path[i - 1], path[i])]
-          choices.push({ node, entry, exit, path, cost })
+        const entry = g.nodeIndex.get(cellKey(x - fx, y - fy, z))
+        const exit = g.nodeIndex.get(cellKey(x + fx, y + fy, z))
+        if (entry === undefined || exit === undefined || !this.screeningApproachAllowed(entry) || !this.screeningExitAllowed(exit) ||
+          this.findEdge(entry, node) < 0 || this.findEdge(node, exit) < 0) continue
+        const path = this.path.astar(from, entry, a.needs, false, this.screeningApproachAllowed)
+        if (!path) continue
+        let onwardCost = 0
+        if (goals.length) {
+          const ex = g.nodeX[exit], ey = g.nodeY[exit], ez = g.nodeZ[exit]
+          const ordered = goals.length > 1
+            ? [...goals].sort((ga, gb) =>
+              (Math.abs(g.nodeX[ga] - ex) + Math.abs(g.nodeY[ga] - ey) + Math.abs(g.nodeZ[ga] - ez) * 4) -
+              (Math.abs(g.nodeX[gb] - ex) + Math.abs(g.nodeY[gb] - ey) + Math.abs(g.nodeZ[gb] - ez) * 4) || ga - gb)
+            : goals
+          let onward: Int32Array | null = null
+          for (const goal of ordered) {
+            onward = this.path.astar(exit, goal, a.needs, false, this.screeningExitAllowed)
+            if (onward) break
+          }
+          if (!onward) continue
+          for (let i = 1; i < onward.length; i++) {
+            const edge = this.findEdge(onward[i - 1], onward[i])
+            if (edge >= 0) onwardCost += g.adjCost[edge]
+          }
         }
+        let cost = onwardCost
+        for (let i = 1; i < path.length; i++) {
+          const edge = this.findEdge(path[i - 1], path[i])
+          if (edge >= 0) cost += g.adjCost[edge]
+        }
+        choices.push({ node, entry, exit, path, cost })
       }
       if (this.screeningRoutes.size >= 128) this.screeningRoutes.clear()
       this.screeningRoutes.set(key, choices)
@@ -3170,7 +3189,7 @@ export class World {
       this.onLegEnd(a)
       return
     }
-    if (a.screened && this.graph.screeningAxes.size) {
+    if (a.screened && this.graph.screeningDirections.size) {
       const path = this.findPassengerPath(a, a.fromNode, leg.node)
       if (!path) {
         if (leg.kind === 'stop') this.advanceLeg(a)

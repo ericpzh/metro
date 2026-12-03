@@ -74,7 +74,7 @@ namespace Metro.Sim {
         readonly Dictionary<int, ScreeningLane> screeningLanes = new Dictionary<int, ScreeningLane>();
         bool screeningRequired;
         readonly Dictionary<(int From, bool StepFree, bool Luggage, string Line, string Exit),
-            List<(int Node, int Entry, int Exit, ServiceRoute Route)>> screeningRoutes = new();
+            List<(int Node, int Entry, int Exit, ServiceRoute Route, double Cost)>> screeningRoutes = new();
 
         sealed class Passenger {
             public int Id;
@@ -2115,7 +2115,7 @@ namespace Metro.Sim {
                 StartScreening(passenger, fromNode);
                 return;
             }
-            if (passenger.Screened && graph.ScreeningNodes.Count > 0) {
+            if (passenger.Screened && graph.ScreeningDirections.Count > 0) {
                 passenger.DestExit = ResolveExitNode(passenger.DestExitId);
                 StartCurrentLeg(passenger, fromNode, allowSkipOnly: false);
                 return;
@@ -2365,6 +2365,13 @@ namespace Metro.Sim {
 
         bool CanSeparate(Passenger p) {
             if (p.RidePath != null || p.GateServer >= 0 || !string.IsNullOrEmpty(p.ActiveStopId)) return false;
+            if (p.Screening != null) {
+                if (p.Phase != Phase.Walking || p.Screening.Crossing == p.Id) return false;
+                if (graph != null && p.ScreeningEntry >= 0 && p.ScreeningEntry < graph.NodeCount) {
+                    double sdx = p.X - graph.NodeX[p.ScreeningEntry], sdy = p.Y - graph.NodeY[p.ScreeningEntry];
+                    if (sdx * sdx + sdy * sdy < 1.25 * 1.25) return false;
+                }
+            }
             if (p.Phase == Phase.Buying || p.Phase == Phase.Browsing) return false;
             if (p.Phase == Phase.Walking) return true;
             if (p.Phase == Phase.LiftQueuing) return true;
@@ -2390,7 +2397,8 @@ namespace Metro.Sim {
                 var p = passengers[i];
                 if (!CanSeparate(p)) continue;
                 int x = (int)Math.Floor(p.X), y = (int)Math.Floor(p.Y), z = JsRound(p.Z) - 1;
-                if (!TryNodeAtFloor(graph, x, y, p.Z, out int from, out int z2) || graph.ServerForNode.ContainsKey(from)) continue;
+                if (!TryNodeAtFloor(graph, x, y, p.Z, out int from, out int z2) || graph.ServerForNode.ContainsKey(from) ||
+                    graph.ScreeningDirections.ContainsKey(from)) continue;
                 double px = 0, py = 0;
                 int neighbors = 0;
                 for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
@@ -2454,7 +2462,8 @@ namespace Metro.Sim {
         bool CanStepToHalf(int from, double x, double y, int z2, int allowedNode1, int allowedNode2 = -1) {
             if (!graph.TryNodeHalf((int)Math.Floor(x), (int)Math.Floor(y), z2, out int to)) return false;
             if (to == from) return true;
-            if (to != allowedNode1 && to != allowedNode2 && graph.ServerForNode.ContainsKey(to)) return false;
+            if (to != allowedNode1 && to != allowedNode2 &&
+                (graph.ServerForNode.ContainsKey(to) || graph.ScreeningDirections.ContainsKey(to))) return false;
             int edge = Array.IndexOf(graph.AdjTo[from], to);
             return edge >= 0 && graph.AdjKind[from][edge] == (int)WalkEdgeKind.Walk;
         }
@@ -3027,7 +3036,7 @@ namespace Metro.Sim {
             bool allowReusableCache = false, bool screened = false) {
             if (planner == null) return null;
             RouteCalls++;
-            if (screened && graph.ScreeningNodes.Count > 0)
+            if (screened && graph.ScreeningDirections.Count > 0)
                 return ComputeRoute(from, to, needs, avoidServer, ScreeningExitAllowed);
             if (avoidServer >= 0) {
                 RouteAvoidCalls++;
@@ -3154,14 +3163,14 @@ namespace Metro.Sim {
         }
 
         bool ScreeningApproachAllowed(int node) =>
-            !graph.ScreeningNodes.Contains(node) && !gateByNode.ContainsKey(node);
+            !graph.ScreeningDirections.ContainsKey(node) && !gateByNode.ContainsKey(node);
 
-        bool ScreeningExitAllowed(int node) => !graph.ScreeningNodes.Contains(node);
+        bool ScreeningExitAllowed(int node) => !graph.ScreeningDirections.ContainsKey(node);
 
         void StartScreening(Passenger passenger, int from) {
             var key = (from, passenger.Needs.StepFree, passenger.Needs.Luggage, passenger.TargetLineId, passenger.DestExitId);
             if (!screeningRoutes.TryGetValue(key, out var choices)) {
-                choices = new List<(int Node, int Entry, int Exit, ServiceRoute Route)>();
+                choices = new List<(int Node, int Entry, int Exit, ServiceRoute Route, double Cost)>();
                 var goals = new List<int>();
                 if (passenger.Boards) {
                     foreach (var door in doors)
@@ -3171,28 +3180,53 @@ namespace Metro.Sim {
                     if (passenger.DestExit >= 0) goals.Add(passenger.DestExit);
                     else foreach (var exit in exits) goals.Add(exit.Node);
                 }
-                foreach (int node in graph.ScreeningNodes) {
-                    foreach (int exit in graph.AdjTo[node]) {
-                        if (graph.NodeZ[exit] != graph.NodeZ[node] || !ScreeningExitAllowed(exit)) continue;
-                        int x = (int)Math.Floor(2 * graph.NodeX[node] - graph.NodeX[exit]);
-                        int y = (int)Math.Floor(2 * graph.NodeY[node] - graph.NodeY[exit]);
-                        int z = (int)graph.NodeZ[node] - 1;
-                        if (!graph.TryNode(x, y, z, out int entry) || !ScreeningApproachAllowed(entry) ||
-                            Array.IndexOf(graph.AdjTo[entry], node) < 0) continue;
-                        var route = ComputeRoute(from, entry, passenger.Needs, -1, ScreeningApproachAllowed);
-                        if (route != null && (goals.Count == 0 || goals.Exists(goal =>
-                            planner.Astar(exit, goal, passenger.Needs, useLifts: true, canEnter: ScreeningExitAllowed) != null)))
-                            choices.Add((node, entry, exit, route));
+                var orderedGoals = goals.Count > 1 ? new List<int>(goals) : null;
+                foreach (var kv in graph.ScreeningDirections) {
+                    int node = kv.Key;
+                    int fx = kv.Value.Dx, fy = kv.Value.Dy;
+                    int x = (int)Math.Floor(graph.NodeX[node]);
+                    int y = (int)Math.Floor(graph.NodeY[node]);
+                    int z = (int)graph.NodeZ[node] - 1;
+                    if (!graph.TryNode(x - fx, y - fy, z, out int entry) ||
+                        !graph.TryNode(x + fx, y + fy, z, out int exit)) continue;
+                    if (!ScreeningApproachAllowed(entry) || !ScreeningExitAllowed(exit)) continue;
+                    if (Array.IndexOf(graph.AdjTo[entry], node) < 0 || Array.IndexOf(graph.AdjTo[node], exit) < 0) continue;
+                    var route = ComputeRoute(from, entry, passenger.Needs, -1, ScreeningApproachAllowed);
+                    if (route == null) continue;
+                    double onwardCost = 0;
+                    if (goals.Count > 0) {
+                        var candidateGoals = goals;
+                        if (orderedGoals != null) {
+                            double ex = graph.NodeX[exit], ey = graph.NodeY[exit], ez = graph.NodeZ[exit];
+                            orderedGoals.Sort((ga, gb) => {
+                                double da = Math.Abs(graph.NodeX[ga] - ex) + Math.Abs(graph.NodeY[ga] - ey) + Math.Abs(graph.NodeZ[ga] - ez) * 4;
+                                double db = Math.Abs(graph.NodeX[gb] - ex) + Math.Abs(graph.NodeY[gb] - ey) + Math.Abs(graph.NodeZ[gb] - ez) * 4;
+                                int cmp = da.CompareTo(db);
+                                return cmp != 0 ? cmp : ga.CompareTo(gb);
+                            });
+                            candidateGoals = orderedGoals;
+                        }
+                        bool reached = false;
+                        for (int g = 0; g < candidateGoals.Count; g++) {
+                            var onward = ComputeRoute(exit, candidateGoals[g], passenger.Needs, -1, ScreeningExitAllowed);
+                            if (onward != null) {
+                                onwardCost = onward.Cost;
+                                reached = true;
+                                break;
+                            }
+                        }
+                        if (!reached) continue;
                     }
+                    choices.Add((node, entry, exit, route, route.Cost + onwardCost));
                 }
                 if (screeningRoutes.Count >= 128) screeningRoutes.Clear();
                 screeningRoutes[key] = choices;
             }
-            (int Node, int Entry, int Exit, ServiceRoute Route) best = default;
+            (int Node, int Entry, int Exit, ServiceRoute Route, double Cost) best = default;
             double bestCost = double.PositiveInfinity;
             foreach (var choice in choices) {
                 int load = screeningLanes.TryGetValue(choice.Node, out var existing) ? existing.Committed.Count : 0;
-                double cost = choice.Route.Cost + load * 4;
+                double cost = choice.Cost + load * 4;
                 if (cost < bestCost) { best = choice; bestCost = cost; }
             }
             if (best.Route == null) { Stuck++; Kill(passenger); return; }
@@ -6060,7 +6094,7 @@ namespace Metro.Sim {
                 if (!allowSkipOnly) { Stuck++; Kill(passenger); }
                 return false;
             }
-            bool useSparse = UseSparse && (!passenger.Screened || graph.ScreeningNodes.Count == 0);
+            bool useSparse = UseSparse && (!passenger.Screened || graph.ScreeningDirections.Count == 0);
             while (passenger.OnStopLeg) {
                 string stopId = passenger.CurrentStopId;
                 if (string.IsNullOrEmpty(stopId) || !stopById.TryGetValue(stopId, out var stop) ||

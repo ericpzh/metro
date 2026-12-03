@@ -170,8 +170,8 @@ export interface StationGraph {
   adjServer: Int32Array
   servers: ServerDef[]
   serverForNode: Map<number, number>
-  /** Walk-through detector nodes and their longitudinal axis. */
-  screeningAxes: ReadonlyMap<number, 'x' | 'y'>
+  /** Walk-through detector nodes and their directed passage vector (`local -y → +y`). */
+  screeningDirections: ReadonlyMap<number, readonly [number, number]>
   /** Legal same-floor steps reserved for employees, outside public routing. */
   staffDoorLinks: ReadonlyMap<number, ReadonlyArray<{ to: number; key: string }>>
   /** Passenger collision planes stay in place during a staff crossing. */
@@ -192,6 +192,11 @@ export interface StationGraph {
 
 /** Passengers take shorter steps as they cross the detector threshold. */
 export const SCREENING_WALK_FACTOR = 0.55
+
+/** Unit walk-through forward direction of a metal detector (`local -y → +y`, rotated by `rot`). */
+export function metalDetectorDirection(rot: number | undefined): readonly [number, number] {
+  return rotateLocal(rot, 0, 1)
+}
 
 const KIND_WALK = 0
 const KIND_ESCALATOR = 1
@@ -612,11 +617,11 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     }
   }
 
-  const screeningAxes = new Map<number, 'x' | 'y'>()
+  const screeningDirections = new Map<number, readonly [number, number]>()
   for (const module of data.modules) {
     if (module.type !== 'metal-detector') continue
     const node = nodeIndex.get(cellKey(module.x, module.y, module.z))
-    if (node !== undefined) screeningAxes.set(node, (module.rot ?? 0) % 2 ? 'x' : 'y')
+    if (node !== undefined) screeningDirections.set(node, metalDetectorDirection(module.rot))
   }
 
   const doorThresholds = new Map<number, Map<number, string>>()
@@ -662,9 +667,10 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     for (const [nx, ny] of nb) {
       const j = nodeIndex.get(cellKey(nx, ny, z))
       if (j === undefined) continue
-      const axis = x === nx ? 'y' : 'x'
-      const fromScreen = screeningAxes.get(i), toScreen = screeningAxes.get(j)
-      if ((fromScreen && fromScreen !== axis) || (toScreen && toScreen !== axis)) continue
+      const dx = nx - x, dy = ny - y
+      const fromScreen = screeningDirections.get(i), toScreen = screeningDirections.get(j)
+      if ((fromScreen && (fromScreen[0] !== dx || fromScreen[1] !== dy)) ||
+        (toScreen && (toScreen[0] !== dx || toScreen[1] !== dy))) continue
       const here=cellKey(x,y,z),there=cellKey(nx,ny,z)
       if ((fixtureAccess.has(here)&&fixtureAccess.get(here)!==there)||(fixtureAccess.has(there)&&fixtureAccess.get(there)!==here)) continue
       // §4.5: a zone boundary is a movement barrier — when the station enforces
@@ -714,14 +720,14 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   const cardinalAllows = (from: number, to: number): boolean => cardinalWalk.has(from * nodeCount + to)
   for (let i = 0; i < nodeCount; i++) {
     const x = nodeX[i] - 0.5, y = nodeY[i] - 0.5, z = nodeZ[i] - 1
-    if (gateModes.has(cellKey(x, y, z)) || screeningAxes.has(i)) continue
+    if (gateModes.has(cellKey(x, y, z)) || screeningDirections.has(i)) continue
     for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const nx = x + dx, ny = y + dy
       const j = nodeIndex.get(cellKey(nx, ny, z))
       const a = nodeIndex.get(cellKey(nx, y, z))
       const b = nodeIndex.get(cellKey(x, ny, z))
       if (j === undefined || a === undefined || b === undefined) continue
-      if (screeningAxes.has(j) || screeningAxes.has(a) || screeningAxes.has(b)) continue
+      if (screeningDirections.has(j) || screeningDirections.has(a) || screeningDirections.has(b)) continue
       if (gateModes.has(cellKey(nx, ny, z)) || gateModes.has(cellKey(nx, y, z)) || gateModes.has(cellKey(x, ny, z))) continue
       if (!cardinalAllows(i, a) || !cardinalAllows(a, j) || !cardinalAllows(i, b) || !cardinalAllows(b, j)) continue
       if (crossesExitWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
@@ -1079,7 +1085,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     adjServer,
     servers,
     serverForNode,
-    screeningAxes,
+    screeningDirections,
     staffDoorLinks,
     staffDoorWalls,
     platforms,

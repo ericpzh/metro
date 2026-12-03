@@ -431,10 +431,12 @@ Rules **as shipped**:
 Zones still give the overlay and the room-purpose tint something to colour, and the fare
 * **Inbound screening.** A station with a 金属探测门 requires passengers arriving from
   an entrance to pass through one detector before continuing to fare gates or other
-  destinations. Passengers choose a reachable lane using walking cost and the load
-  already assigned to that detector. Each lane queues arrivals and admits one person
-  at a time. The arch opens along its local Y axis, where passengers slow down and
-  walk through the centre.
+  destinations. Each detector is one-way along its rotated walk-through direction
+  (`local −y → +y`, turned with `R` and shown by a 3D direction arrow on placement,
+  move, hover, and selection). Passengers approach the entry side, choose a reachable
+  lane using total approach + onward walking cost and the load already assigned to
+  that detector, queue on the entry side, and cross one at a time slowly through the
+  centre of the arch.
 line remains the single most consequential decision in a station — it is just built with
 fences and gates, not painted into existence.
 

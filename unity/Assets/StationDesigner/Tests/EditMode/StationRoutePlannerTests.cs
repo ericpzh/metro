@@ -123,22 +123,28 @@ public class StationRoutePlannerTests {
         };
         void Check(StationWalkGraph graph, int? rotation) {
             int centre = graph.NodeIndex["1,1,-5"];
+            var (fx, fy) = rotation.HasValue ? StationWalkGraphBuilder.DetectorForward(rotation.Value) : (0, 0);
             foreach (var (x, y) in new[] { (0, 1), (2, 1), (1, 0), (1, 2), (0, 0), (2, 2) }) {
                 int node = graph.NodeIndex[$"{x},{y},-5"];
-                bool enabled = x != 2 && (!rotation.HasValue || (rotation == 0 ? x == 1 : y == 1));
+                int dx = x - 1, dy = y - 1;
+                bool allowEntry = x != 2 && (!rotation.HasValue || (dx == -fx && dy == -fy));
+                bool allowExit = x != 2 && (!rotation.HasValue || (dx == fx && dy == fy));
                 int entry = Array.IndexOf(graph.AdjTo[node], centre);
                 int exit = Array.IndexOf(graph.AdjTo[centre], node);
-                Assert.AreEqual(enabled, entry >= 0, $"entry from {x},{y}");
-                Assert.AreEqual(enabled, exit >= 0, $"exit toward {x},{y}");
-                if (enabled && rotation.HasValue)
+                Assert.AreEqual(allowEntry, entry >= 0, $"rot={rotation} entry from {x},{y}");
+                Assert.AreEqual(allowExit, exit >= 0, $"rot={rotation} exit toward {x},{y}");
+                if (allowEntry && rotation.HasValue)
                     Assert.AreEqual(1 / (StationWalkGraphBuilder.WalkSpeed * 0.55),
                         graph.AdjCost[node][entry], 1e-9);
+                if (allowExit && rotation.HasValue)
+                    Assert.AreEqual(1 / (StationWalkGraphBuilder.WalkSpeed * 0.55),
+                        graph.AdjCost[centre][exit], 1e-9);
             }
             Assert.IsFalse(graph.ServerForNode.ContainsKey(centre));
         }
 
         var workspace = StationWalkGraphWorkspace.Build(room, options);
-        foreach (int rot in new[] { 0, 1 }) {
+        foreach (int rot in new[] { 0, 1, 2, 3 }) {
             var detector = Detector(rot);
             var placed = With(detector);
             var delta = new StationSessionDelta();
@@ -151,6 +157,93 @@ public class StationRoutePlannerTests {
         var deletion = new StationSessionDelta();
         deletion.RemovedModules.Add("detector");
         Check(workspace.StageCellDelta(room, deletion).Graph, null);
+
+        // One-way detector condensation reachability works even when ZoneBarriers is off.
+        var corridor = new StationSessionDocument();
+        for (int y = 0; y < 3; y++)
+            corridor.Cells.Add(new StationCellFact { X = 0, Y = y, Z = -5, Solid = true, Speed = 1, Zone = 2 });
+        corridor.Modules.Add(new StationModuleFact { Id = "det", Type = "metal-detector", X = 0, Y = 1, Z = -5, Rot = 0 });
+        var corridorGraph = StationWalkGraphWorkspace.Build(corridor, new StationWalkGraphOptions { IncludeGround = false, ZoneBarriers = false }).Graph;
+        int south = corridorGraph.NodeIndex["0,0,-5"];
+        int north = corridorGraph.NodeIndex["0,2,-5"];
+        Assert.IsTrue(corridorGraph.CanReach(south, north), "forward travel through detector must be reachable");
+        Assert.IsFalse(corridorGraph.CanReach(north, south), "reverse travel through detector must be unreachable");
+    }
+
+    [Test]
+    public void InboundScreeningRoutesToDetectorEntrySideAndRefusesReverseEntry() {
+        const int z = -5;
+        var hall = new StationSessionDocument { StationId = "directed-detector" };
+        for (int x = 0; x < 5; x++)
+            for (int y = 0; y < 7; y++)
+                hall.Cells.Add(new StationCellFact { X = x, Y = y, Z = z, Solid = true, Speed = 1, Zone = 2 });
+        hall.Modules.Add(new StationModuleFact { Id = "detector", Type = "metal-detector", X = 2, Y = 2, Z = z, Rot = 0 });
+        hall.Modules.Add(new StationModuleFact { Id = "goal", Type = "exit", X = 2, Y = 6, Z = z, HeadHouse = false });
+        var session = new StationSimulationSession(new StationSessionSetup {
+            Document = hall, Day = StationDayData.Default, Seed = 11, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Sparse },
+        });
+        // Spawn on the EXIT side (2.5, 4.5) of a north-facing detector: must walk around to y < 2 first, then cross +y.
+        int id = session.Services.SeedStopVisitor(Array.Empty<string>(), "goal", 2.5, 4.5, z + 1, enteringStation: true);
+        Assert.Greater(id, 0);
+        bool reachedEntrySide = false, crossedForward = false;
+        double previousY = 4.5;
+        for (int tick = 0; tick < 120 && session.Services.Exited == 0; tick++) {
+            session.Advance(1.0);
+            foreach (var frame in session.Services.PassengerFrames()) {
+                if (frame.SimId != id) continue;
+                if (frame.Y < 2) reachedEntrySide = true;
+                if (frame.X >= 2 && frame.X < 3 && frame.Y >= 2 && frame.Y < 3) {
+                    Assert.IsTrue(reachedEntrySide, "must route around to entry side before walking through detector");
+                    Assert.GreaterOrEqual(frame.Y, previousY, "must walk through detector along its +y direction");
+                    crossedForward = true;
+                }
+                previousY = frame.Y;
+            }
+        }
+        Assert.IsTrue(crossedForward);
+        Assert.AreEqual(1, session.Services.Exited);
+        Assert.AreEqual(0, session.Services.Stuck);
+
+        // Sealed corridor with backwards detector (rot=2): inbound passenger from south cannot walk backwards through it.
+        var sealedHall = new StationSessionDocument { StationId = "backwards-detector", Cells = hall.Cells };
+        foreach (int x in new[] { 0, 1, 3, 4 })
+            sealedHall.Modules.Add(new StationModuleFact { Id = "fence-" + x, Type = "fence", X = x, Y = 2, Z = z });
+        sealedHall.Modules.Add(new StationModuleFact { Id = "detector", Type = "metal-detector", X = 2, Y = 2, Z = z, Rot = 2 });
+        sealedHall.Modules.Add(new StationModuleFact { Id = "goal", Type = "exit", X = 2, Y = 6, Z = z, HeadHouse = false });
+        var sealedSession = new StationSimulationSession(new StationSessionSetup {
+            Document = sealedHall, Day = StationDayData.Default, Seed = 12, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Sparse },
+        });
+        sealedSession.Services.SeedStopVisitor(Array.Empty<string>(), "goal", 2.5, 0.5, z + 1, enteringStation: true);
+        Assert.AreEqual(1, sealedSession.Services.Stuck);
+        Assert.AreEqual(0, sealedSession.Services.Exited);
+
+        // Outbound passenger heading south with a north-facing detector and side bypass walks around, never backwards.
+        var bypassHall = new StationSessionDocument { StationId = "outbound-bypass", Cells = hall.Cells };
+        foreach (int x in new[] { 0, 1, 4 })
+            bypassHall.Modules.Add(new StationModuleFact { Id = "fence-" + x, Type = "fence", X = x, Y = 2, Z = z });
+        bypassHall.Modules.Add(new StationModuleFact { Id = "detector", Type = "metal-detector", X = 2, Y = 2, Z = z, Rot = 0 });
+        bypassHall.Modules.Add(new StationModuleFact { Id = "street", Type = "exit", X = 2, Y = 0, Z = z, HeadHouse = false });
+        var bypassSession = new StationSimulationSession(new StationSessionSetup {
+            Document = bypassHall, Day = StationDayData.Default, Seed = 13, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Sparse },
+        });
+        int outId = bypassSession.Services.SeedStopVisitor(Array.Empty<string>(), "street", 2.5, 5.5, z + 1, enteringStation: false);
+        Assert.Greater(outId, 0);
+        for (int tick = 0; tick < 80 && bypassSession.Services.Exited == 0; tick++) {
+            bypassSession.Advance(1.0);
+            foreach (var frame in bypassSession.Services.PassengerFrames()) {
+                if (frame.SimId != outId) continue;
+                Assert.IsFalse((int)Math.Floor(frame.X) == 2 && (int)Math.Floor(frame.Y) == 2,
+                    "outbound passenger must not walk backwards through a metal detector");
+            }
+        }
+        Assert.AreEqual(1, bypassSession.Services.Exited);
+        Assert.AreEqual(0, bypassSession.Services.Stuck);
     }
 
     [TestCase(StationRoutingMode.Legacy)]

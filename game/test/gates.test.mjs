@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
-import { buildGraph } from '../src/sim/station.ts'
+import { buildGraph, metalDetectorDirection } from '../src/sim/station.ts'
 import { gateAllows, nextGateIndex } from '../src/sim/gates.ts'
 import { isSimInertDecorModule } from '../src/sim/decorInert.ts'
 import { AgentState } from '../src/sim/types.ts'
@@ -40,7 +40,7 @@ function hasEdge(g, fromKey, toKey) {
   return false
 }
 
-test('a metal detector permits two-way travel only along its opening and preserves the fare boundary', () => {
+test('a metal detector permits one-way travel along its rotated direction and preserves the fare boundary', () => {
   const z = -5
   const cells = [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => ({ x, y, z, fill: 'solid', zone: 'unpaid' })))
   const detector = { id: 'screening', type: 'metal-detector', x: 0, y: 0, z, rot: 0, cfg: {} }
@@ -48,13 +48,13 @@ test('a metal detector permits two-way travel only along its opening and preserv
   assert.equal(isSimInertDecorModule(detector), false)
   for (let rot = 0; rot < 4; rot++) {
     detector.rot = rot
+    const [fx, fy] = metalDetectorDirection(rot)
     const graph = buildGraph(data, true)
     const centre = `0,0,${z}`
     for (const { x, y } of cells.filter(cell => cell.x || cell.y)) {
       const key = `${x},${y},${z}`
-      const throughOpening = rot % 2 ? y === 0 : x === 0
-      assert.equal(hasEdge(graph, key, centre), throughOpening)
-      assert.equal(hasEdge(graph, centre, key), throughOpening)
+      assert.equal(hasEdge(graph, key, centre), x === -fx && y === -fy, `rot=${rot} entry from ${x},${y}`)
+      assert.equal(hasEdge(graph, centre, key), x === fx && y === fy, `rot=${rot} exit toward ${x},${y}`)
     }
   }
   detector.rot = 0
@@ -63,22 +63,21 @@ test('a metal detector permits two-way travel only along its opening and preserv
   assert.equal(hasEdge(buildGraph(data, false), `0,0,${z}`, `0,1,${z}`), true)
 })
 
-test('a passenger slows for the detector, crosses its centre, and continues walking', () => {
+test('a passenger slows for the detector, crosses its centre in the forward direction, and continues walking', () => {
   const z = -5
   const cells = [-1, 0, 1].map(y => ({ x: 0, y, z, fill: 'solid', zone: 'unpaid' }))
-  const modules = [{ id: 'screening', type: 'metal-detector', x: 0, y: 0, z, rot: 0, cfg: {} }]
-  const world = new World({ name: 'Screening', seed: 1, cells, modules, lines: [] }, 1)
-  const nodes = cells.map(({ x, y }) => world.graph.nodeIndex.get(`${x},${y},${z}`))
-  for (const path of [nodes, [...nodes].reverse()]) {
-    const direction = path[0] === nodes[0] ? 1 : -1
+  for (const [rot, direction] of [[0, 1], [2, -1]]) {
+    const modules = [{ id: 'screening', type: 'metal-detector', x: 0, y: 0, z, rot, cfg: {} }]
+    const world = new World({ name: 'Screening', seed: 1, cells, modules, lines: [] }, 1)
+    const nodes = (direction > 0 ? cells : [...cells].reverse()).map(({ x, y }) => world.graph.nodeIndex.get(`${x},${y},${z}`))
     const passenger = world.pool.spawn({ origin: '', stops: [], dest: '' }, .5, .5 - direction, z + 1, 0)
     passenger.speed = 1
     passenger.state = AgentState.Walking
-    passenger.path = Int32Array.from(path)
+    passenger.path = Int32Array.from(nodes)
     passenger.pathIdx = 1
-    passenger.fromNode = path[0]
-    passenger.destNode = path[2]
-    passenger.legs = [{ kind: 'exit', node: path[2] }]
+    passenger.fromNode = nodes[0]
+    passenger.destNode = nodes[2]
+    passenger.legs = [{ kind: 'exit', node: nodes[2] }]
     const positions = []
     for (let frame = 0; frame < 4; frame++) {
       world.stepWalk(passenger)
@@ -89,6 +88,82 @@ test('a passenger slows for the detector, crosses its centre, and continues walk
       assert.ok(Math.abs(positions[index] - (.5 - direction + direction * progress)) < 1e-6)
     }
   }
+})
+
+test('inbound wayfinding routes to the detector entry side first and refuses backwards passage', () => {
+  const z = -5
+  const cells = []
+  for (let x = 0; x < 5; x++) for (let y = 0; y < 7; y++) {
+    cells.push({ x, y, z, fill: 'solid', zone: 'unpaid' })
+  }
+  // Open hall with a north-facing detector (rot=0: entry=(2,1), exit=(2,3)).
+  // Inbound passenger spawns on the EXIT side (2.5, 4.5): must route around to (2,1) and cross +y.
+  const openModules = [
+    { id: 'detector', type: 'metal-detector', x: 2, y: 2, z, rot: 0, cfg: {} },
+    { id: 'goal', type: 'exit', x: 2, y: 6, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Goal' } },
+  ]
+  const openWorld = new World({ name: 'ExitSideSpawn', seed: 4, cells, modules: openModules, lines: [] }, 4)
+  const inbound = openWorld.pool.spawn({ origin: 'exit:street', stops: [], dest: 'exit:goal' }, 2.5, 4.5, z + 1, 0)
+  openWorld.startLeg(inbound)
+  assert.equal(inbound.screening.entry, openWorld.graph.nodeIndex.get(`2,1,${z}`), 'entry must be local -y side')
+  assert.equal(inbound.screening.exit, openWorld.graph.nodeIndex.get(`2,3,${z}`), 'exit must be local +y side')
+  let reachedEntrySide = false
+  let crossedForward = false
+  let prevY = inbound.y
+  for (let i = 0; i < 120 && !inbound.dead; i++) {
+    openWorld.tickOnce()
+    if (inbound.y < 2) reachedEntrySide = true
+    if (inbound.x >= 2 && inbound.x < 3 && inbound.y >= 2 && inbound.y < 3) {
+      assert.equal(reachedEntrySide, true, 'must walk around to entry side before entering arch')
+      assert.ok(inbound.y >= prevY, 'must cross arch in its forward +y direction')
+      crossedForward = true
+    }
+    prevY = inbound.y
+  }
+  assert.equal(crossedForward, true)
+  assert.equal(inbound.screened, true)
+  assert.equal(inbound.dead, true)
+  assert.equal(openWorld.metrics.stuck, 0)
+
+  // Sealed corridor with a detector facing backwards (rot=2: entry=(2,3), exit=(2,1)).
+  // Inbound passenger from south (2.5, 0.5) cannot reach the entry side and must not walk backwards.
+  const sealedModules = [
+    ...[0, 1, 3, 4].map(x => ({ id: 'fence-' + x, type: 'fence', x, y: 2, z, rot: 0, cfg: {} })),
+    { id: 'detector', type: 'metal-detector', x: 2, y: 2, z, rot: 2, cfg: {} },
+    { id: 'goal', type: 'exit', x: 2, y: 6, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Goal' } },
+  ]
+  const sealedWorld = new World({ name: 'BackwardsSealed', seed: 5, cells, modules: sealedModules, lines: [] }, 5)
+  const blocked = sealedWorld.pool.spawn({ origin: 'exit:street', stops: [], dest: 'exit:goal' }, 2.5, 0.5, z + 1, 0)
+  sealedWorld.startLeg(blocked)
+  assert.equal(blocked.dead, true, 'backwards-facing sealed detector must refuse reverse screening')
+  assert.equal(sealedWorld.metrics.stuck, 1)
+
+  // Two opposing detectors in an open hall: inbound from south to north prefers the forward-facing one.
+  const opposingModules = [
+    { id: 'det-fwd', type: 'metal-detector', x: 1, y: 2, z, rot: 0, cfg: {} },
+    { id: 'det-rev', type: 'metal-detector', x: 3, y: 2, z, rot: 2, cfg: {} },
+    { id: 'goal', type: 'exit', x: 2, y: 6, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Goal' } },
+  ]
+  const opposingWorld = new World({ name: 'OpposingDetectors', seed: 6, cells, modules: opposingModules, lines: [] }, 6)
+  const chooser = opposingWorld.pool.spawn({ origin: 'exit:street', stops: [], dest: 'exit:goal' }, 2.5, 0.5, z + 1, 0)
+  opposingWorld.startLeg(chooser)
+  assert.equal(chooser.screening.node, opposingWorld.graph.nodeIndex.get(`1,2,${z}`), 'must pick detector facing toward goal')
+
+  // Outbound passenger heading south with a north-facing detector and side bypass walks around, never backwards.
+  const outboundModules = [
+    ...[0, 1, 4].map(x => ({ id: 'fence-' + x, type: 'fence', x, y: 2, z, rot: 0, cfg: {} })),
+    { id: 'detector', type: 'metal-detector', x: 2, y: 2, z, rot: 0, cfg: {} },
+    { id: 'street', type: 'exit', x: 2, y: 0, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Street' } },
+  ]
+  const outboundWorld = new World({ name: 'OutboundBypass', seed: 7, cells, modules: outboundModules, lines: [] }, 7)
+  const outbound = outboundWorld.pool.spawn({ origin: 'train:1', stops: [], dest: 'exit:street' }, 2.5, 5.5, z + 1, 0)
+  outboundWorld.startLeg(outbound)
+  for (let i = 0; i < 80 && !outbound.dead; i++) {
+    outboundWorld.tickOnce()
+    assert.equal(Math.floor(outbound.x) === 2 && Math.floor(outbound.y) === 2, false, 'outbound walker must not enter detector backwards')
+  }
+  assert.equal(outbound.dead, true)
+  assert.equal(outboundWorld.metrics.stuck, 0)
 })
 
 test('inbound passengers queue across two detectors and screen once before a fare gate', () => {

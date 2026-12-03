@@ -788,9 +788,9 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Build a standalone floating travel-direction arrow for a placed <c>escalator</c> or
-        /// <c>walkway</c> (hover/selection overlay), using the exact same run geometry and
-        /// exit-landing lift as <see cref="TryBuildPreview"/>.
+        /// Build a standalone floating travel-direction arrow for a placed <c>escalator</c>,
+        /// <c>walkway</c>, or <c>metal-detector</c> (hover/selection overlay), using the exact
+        /// same geometry and outdoor-surface / exit-landing lift as placement previews.
         /// </summary>
         public static bool TryBuildDirectionArrow(
             StationModuleRecord record, StationIndex index, Transform parent, Material material,
@@ -799,6 +799,22 @@ namespace Metro.App.Views {
             arrowMesh = null;
             if (record?.Facts == null || parent == null || material == null) return false;
             var type = record.Type;
+            if (type == "metal-detector") {
+                arrowMesh = BuildMetalDetectorDirectionArrowMesh();
+                if (arrowMesh == null) return false;
+                arrowGo = new GameObject("preview-direction-arrow");
+                arrowGo.transform.SetParent(parent, false);
+                var pos = StationCoordinates.FloorTop(record.X, record.Y, record.Z);
+                if (index != null) pos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(record);
+                arrowGo.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(record.Facts));
+                arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
+                var detRenderer = arrowGo.AddComponent<MeshRenderer>();
+                detRenderer.sharedMaterial = material;
+                detRenderer.forceMeshLod = 0;
+                detRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                detRenderer.receiveShadows = false;
+                return true;
+            }
             if (type != "escalator" && type != "walkway") return false;
             var facts = record.Facts;
             if (!facts.From.HasValue && !facts.To.HasValue) return false;
@@ -887,6 +903,50 @@ namespace Metro.App.Views {
             var part = new PartMesh(band.Lower);
             var origin = band.A + normal * arrowZ;
             part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.18f, 0.10f), arrowRot);
+
+            var baseCenter = origin + t * headBase;
+            var tip = origin + t * headTip;
+            var c0 = baseCenter + normal * headRadius;
+            var c1 = baseCenter - side * headRadius;
+            var c2 = baseCenter - normal * headRadius;
+            var c3 = baseCenter + side * headRadius;
+            Vector3[] ring = { c0, c1, c2, c3 };
+            for (int i = 0; i < 4; i++) {
+                var a = ring[i];
+                var b = ring[(i + 1) & 3];
+                var mid = (a + b) * 0.5f;
+                var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                part.TriDoc(a, b, tip, outward);
+            }
+            part.QuadDoc(c0, c3, c2, c1, -t);
+
+            return part.BuildMesh("preview-direction-arrow");
+        }
+
+        /// <summary>
+        /// Local-space walk-through direction arrow for a <c>metal-detector</c>
+        /// (<c>SecurityScreeningModel.ts</c>): shaft + 4-sided pyramid head pointing along
+        /// local <c>+y</c> (Unity <c>+z</c>) through the centre of the arch.
+        /// </summary>
+        public static Mesh BuildMetalDetectorDirectionArrowMesh() {
+            var t = new Vector3(0f, 1f, 0f);
+            var side = new Vector3(-1f, 0f, 0f);
+            var normal = new Vector3(0f, 0f, 1f);
+            var arrowRot = RotationFromBasis(t, side, normal);
+
+            const float arrowZ = 0.22f;
+            const float headRadius = 0.20f;
+            const float headLength = 0.40f;
+            const float shaftStart = -0.46f;
+            const float shaftEnd = 0.06f;
+            const float shaftLen = shaftEnd - shaftStart;
+            const float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+            const float headBase = shaftEnd;
+            const float headTip = headBase + headLength;
+
+            var part = new PartMesh(Vector3.zero);
+            var origin = normal * arrowZ;
+            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.16f, 0.08f), arrowRot);
 
             var baseCenter = origin + t * headBase;
             var tip = origin + t * headTip;

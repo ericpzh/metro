@@ -163,11 +163,19 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   `tools/unity-assets/export-fixture.mjs` to promote the Three.js fixtures to Unity GLBs,
   prefabs, and rigid LODs. Keep the Unity asset recipes and Web menu thumbnails in sync.
 - Route inbound passengers through one reachable detector before the fare gates when
-  detectors are installed. Include assigned passengers when balancing lanes, queue at
-  the approach, and follow the rotated opening through the centre of the arch.
-  Keep Web `sim/world/World.ts` and Unity `StationServiceRuntime.cs` in sync. Use the
-  Web `gates`, `validation`, and `model-detail` tests and Unity
-  `StationRoutePlannerTests` and `StationEquipmentParityTests` for regression checks.
+  detectors are installed. Each detector is one-way along `rotateLocal(rot, 0, 1)`
+  (`local −y → +y`), shown by a 3D `preview-direction-arrow` on placement/move previews
+  and placed hover/selection overlays in both Web (`SecurityScreeningModel.ts`,
+  `GhostSystem.ts`, `ModuleSystem.ts`) and Unity (`VerticalModuleViews.cs`,
+  `StationPlacementPreview.cs`). Route inbound passengers to the entry side (`cell - forward`),
+  balance lanes using approach + onward cost plus assigned load, queue behind the approach,
+  and cross through the centre of the arch. Keep walk-graph one-way edges (`screeningDirections` /
+  `ScreeningDirections`, including `StationWalkGraphWorkspace` condensation reachability even
+  with `ZoneBarriers` off) and crowd-separation guards around screening entries/arches in sync
+  across Web (`sim/station.ts`, `sim/world/World.ts`) and Unity (`StationWalkGraphBuilder.cs`,
+  `StationWalkGraphWorkspace.cs`, `StationServiceRuntime.cs`). Use the Web `gates`, `validation`,
+  and `model-detail` tests and Unity `StationRoutePlannerTests`,
+  `StationPreviewShapeParityTests`, and `StationEquipmentParityTests` for regression checks.
 
 ### Per-City Ground Exits and Guideposts
 
