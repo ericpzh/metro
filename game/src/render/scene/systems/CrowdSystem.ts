@@ -20,6 +20,7 @@ import type { PassengerAppearance } from '../../passengerModel.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset, PASSENGER_ACTIVITY_GARMENTS } from '../../passengerActivities.ts'
+import { StationStaffView } from '../../stationStaffView.ts'
 import { setGateWing } from '../../models.ts'
 import { AgentState } from '../../../sim/types.ts'
 import { PASSENGER_CULL_HEIGHT_FRACTION, PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY, storeyBand } from '../../../sim/constants.ts'
@@ -98,6 +99,7 @@ interface CrowdDraw {
 }
 
 export class CrowdSystem extends SceneSystem {
+  readonly staff: StationStaffView
   agents: THREE.InstancedMesh
   /**
    * The Low-detail crowd (§9.3): the same animated atlas driven by a coarser
@@ -181,6 +183,7 @@ export class CrowdSystem extends SceneSystem {
 
   constructor(ctx: SceneContext) {
     super(ctx)
+    this.staff = new StationStaffView(ctx)
     this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY)
     this.agentsLow = passengerMesh(PASSENGER_INSTANCE_CAPACITY, 'low')
     // Both draws stay in the scene: `count` (and the per-storey split) decides
@@ -336,6 +339,7 @@ export class CrowdSystem extends SceneSystem {
       this.route.material,
       this.agentRing.material,
       this.destRing.material,
+      ...this.staff.clipMaterials(),
     ] as THREE.Material[]
   }
 
@@ -892,6 +896,7 @@ export class CrowdSystem extends SceneSystem {
     // visibility every frame, so the crowd's own switch has to be remembered for
     // it — otherwise hiding the crowd would leave one passenger's route drawn.
     this.agentsShown = on
+    this.staff.setVisible(on)
     this.agents.visible = on
     this.agentsLow.visible = on
     this.blobs.visible = on
@@ -1120,6 +1125,7 @@ export class CrowdSystem extends SceneSystem {
     // The crowd's human and shadow draws live with the scene, including the
     // outfit/pose textures, geometry, material and instance buffers.
     // `blobs` wears the shared `mats.blob`, which the material set disposes itself.
+    this.staff.dispose()
     this.agents.userData.disposePassenger()
     for (const mesh of [this.agents, this.agentsLow, this.blobs]) {
       mesh.geometry.dispose()

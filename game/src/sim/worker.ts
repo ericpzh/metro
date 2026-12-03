@@ -12,6 +12,7 @@ import { isCosmeticStationEdit } from './cosmeticEdit.ts'
 import { applyStationEdit } from './stationEdit.ts'
 import type { WasmRouting } from './wasmRouting.ts'
 import type { PathFinder } from './station.ts'
+import { stationStaff, staffChangedOnCosmeticEdit, type StaffPost } from './stationStaff.ts'
 
 const ctx = self as unknown as {
   postMessage(message: unknown, transfer?: Transferable[]): void
@@ -53,6 +54,7 @@ const NO_DENSITY = new Float32Array(0)
  * was already on screen. So a paused `run` with nothing dirty returns immediately.
  */
 let dirty = true
+let staff: StaffPost[] | undefined
 // Live edits are replaceable snapshots (§9.5). Keep the old document and graph
 // together until a queued task installs the latest edit; never tick a mixed pair.
 let pendingBuild: StationData | null = null
@@ -98,12 +100,14 @@ function applyBuild(): void {
   cancelBuild()
   if (!world || !data) return
   const cosmetic = isCosmeticStationEdit(world.data, data)
+  const updateStaff = !cosmetic || staffChangedOnCosmeticEdit(world.data, data)
   world.data = data
   if (!cosmetic) {
     world.rebuild()
     graphRev++
     postGraph(world)
   }
+  if (updateStaff) staff = stationStaff(data, world.graph)
   dirty = true
   run(false)
 }
@@ -255,6 +259,7 @@ function run(advance = true): void {
     postedAt: performance.timeOrigin + performance.now(),
     count,
     agents: agentsOut,
+    staff,
     metrics: metricsOf(w),
     density: densityOut,
     trains,
@@ -272,6 +277,7 @@ function run(advance = true): void {
     historyStart: w.history.start,
     historyStep: w.history.step,
   }, transfer)
+  staff = undefined
 }
 
 /** One tick per fire. Speed multiplies ticks per second, never the step. */
@@ -310,6 +316,7 @@ ctx.addEventListener('message', (e: MessageEvent) => {
       attachRouting()
       const warm = msg.warmup ?? 0
       for (let i = 0; i < warm; i++) world.tickOnce()
+      staff = stationStaff(world.data, world.graph)
       postGraph(world)
       schedule()
       dirty = true

@@ -548,7 +548,10 @@ export function Viewport(): React.ReactElement {
     const unsubscribePlaying = useStore.subscribe((state, previous) => {
       if (state.playing !== previous.playing) scene.setPlaying(state.playing)
       if (state.speed !== previous.speed) scene.audioSpeed=state.speed
-      if (state.stationEpoch !== previous.stationEpoch) gameAudio.stop()
+      if (state.stationEpoch !== previous.stationEpoch) {
+        gameAudio.stop()
+        scene.setStaff([])
+      }
       if(previous.moveDraft && !state.moveDraft){pendingMoveCommit=true;queueMicrotask(()=>{pendingMoveCommit=false})}
       if(pendingMoveCommit && state.version!==previous.version){pendingMoveCommit=false;gameAudio.play('move')}
       if (!previous.moveDraft && state.moveDraft) gameAudio.play('pick')
@@ -578,8 +581,9 @@ export function Viewport(): React.ReactElement {
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(canvas)
-    setFrameHandler((count, agents, _density, trains, lifts, intervalMs, simTime, trainServices, tick) => {
+    setFrameHandler((count, agents, _density, trains, lifts, intervalMs, simTime, trainServices, tick, staff) => {
       scene.setAgents(agents, count, intervalMs, tick)
+      if (staff) scene.setStaff(staff)
       scene.setTrains(trains)
       scene.setLifts(lifts)
       // The 电视 station plate prints the station clock, so it follows the sim.

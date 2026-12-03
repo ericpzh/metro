@@ -547,6 +547,7 @@ export class SceneRenderer {
     }
     refreshCityTrainMark(this.ctx.modelMats.trainMark, data.cityStyle)
     refreshNanjingTrainMark(this.ctx.modelMats.nanjingTrainMark, data.cityStyle)
+    this.trains.setDriverCity(data.cityStyle ?? data.city)
     const previousData = this.ctx.stationData
     this.ctx.levelBase = data.levelBase ?? 0
     this.ctx.storeyHeight = data.storeyHeight ?? STOREY_HEIGHT
@@ -966,6 +967,10 @@ export class SceneRenderer {
 
   /* -------------------------------------------------------------- agents */
 
+  setStaff(roster: Parameters<CrowdSystem['staff']['setRoster']>[0]): void {
+    if (this.crowd.staff.setRoster(roster)) this.requestRender()
+  }
+
   setAgents(buffer: Float32Array, count: number, intervalMs: number, tick?: number): void {
     this.requestRender()
     if (tick !== undefined) {
@@ -1019,6 +1024,7 @@ export class SceneRenderer {
   setAgentsVisible(on: boolean): void {
     this.requestRender()
     this.crowd.setAgentsVisible(on)
+    this.trains.setDriversVisible(on)
   }
 
   /**
@@ -1286,6 +1292,9 @@ export class SceneRenderer {
     const animating = this.playing || now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
     if (this.demand.needsFrame(cam.matrixWorld.elements, cam.projectionMatrix.elements, animating)) {
       this.crowd.renderAgents(now, this.cameraSys.activeCamera())
+      const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
+      this.crowd.staff.render(Math.max(0, this.lastSnapshotTick - 1 + alpha), this.playing,
+        this.sectionSys.on ? this.sectionSys.plane : null)
       this.trains.updateTrains(now, dt)
       this.trains.updateGeometryDetail()
       this.lifts.updateLifts(now)

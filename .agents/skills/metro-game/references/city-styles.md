@@ -35,6 +35,9 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
 - **Presentation-only fast path:** City switches travel through `sim/populationEdit.ts`
   and `SceneRenderer.updatePopulationData`, preserving chunks, walking topology, and
   transient preview state without chunk remeshes or raycasts.
+- **Staff uniforms:** `render/staffUniformCatalogue.ts` defines one outfit per role and city.
+  Existing station staff and cab drivers update the passenger material's uniform values when
+  the city changes, preserving assignments, poses, and prepared geometry.
 - **Shell rebuild vs artwork repaint (`ModuleSystem.repaintPresentation`):**
   - Covered entrance roots tag `userData.exitCityStyle`; guidepost and virtual-exit
     roots tag `userData.guideCityStyle`; exit headers tag `userData.exitHeaderScale`

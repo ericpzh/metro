@@ -7,6 +7,8 @@ import { trainScaleForStorey } from '../sim/stock.ts'
 import { passengerEligible } from './passengerEligibility.ts'
 import { decodePassengerBytes, restorePassengerFrames } from './passengerAtlas.ts'
 import { activityShader, disposePassengerActivities } from './passengerActivities.ts'
+import type { StaffRole } from '../sim/stationStaff.ts'
+import { bindStaffUniform, staffUniformShader } from './staffUniforms.ts'
 
 /** Selected soft-human wardrobe and baked motion; see assets/PASSENGERS.md. */
 export const PASSENGER_EYE_HEIGHT = 1.48
@@ -17,6 +19,7 @@ export const PASSENGER_LIBRARY = human.library.map(model => ({ ...model,
   childEligible: passengerEligible(model, 'child'), adultEligible: passengerEligible(model, 'adult') }))
 export const PASSENGER_OUTFITS = human.variants
 export const PASSENGER_HAIRSTYLES = human.hairstyles
+export const STAFF_UNIFORM_OUTFIT = PASSENGER_LIBRARY.findIndex(model => model.id === 'soft-male-commuter-none')
 // Every selected-base recipe supports both ages; size stays identity-driven.
 export const PASSENGER_CHILD_OUTFITS = human.library.flatMap((model, index) => passengerEligible(model, 'child') ? [index] : [])
 export const PASSENGER_ADULT_OUTFITS = human.library.flatMap((model, index) => passengerEligible(model, 'adult') ? [index] : [])
@@ -201,7 +204,7 @@ function indexTable(detail: PassengerDetail): { texture: THREE.DataTexture; rows
   return entry
 }
 
-export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshBasicMaterial {
+export function passengerMaterial(detail: PassengerDetail = 'full', staffRole?: StaffRole): THREE.MeshBasicMaterial {
   // Illustration colours stay flat under the station's lights and exposure.
   // The legacy sim alpha constants also drive traffic. People use the opaque
   // depth-writing path at both LODs so their own surfaces occlude correctly.
@@ -210,9 +213,12 @@ export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshB
   const corners = detail === 'low' ? LOW_CORNERS : human.corners
   const indices = indexTable(detail)
   const atlases = passengerAtlases()
+  const staffBase = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT]
+  const uniform = staffRole && bindStaffUniform(material, staffRole)
   material.onBeforeCompile = (shader) => {
     const activity = activityShader(detail)
     Object.assign(shader.uniforms, activity.uniforms)
+    if (uniform) Object.assign(shader.uniforms, uniform)
     shader.uniforms.passengerPositions = { value: atlases.positions }
     shader.uniforms.passengerNormals = { value: atlases.normals }
     shader.uniforms.passengerIndices = { value: indices.texture }
@@ -231,6 +237,7 @@ export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshB
       varying vec3 passengerNormal;
       varying vec3 passengerView;
       varying float passengerRegion;
+      ${staffRole ? 'varying vec3 uniformPosition;' : ''}
       float passengerIndex() {
         float corner = passengerVertex + passengerOutfit * ${corners.toFixed(1)};
         return texture2D(passengerIndices, vec2((mod(corner, ${indices.width.toFixed(1)}) + 0.5) / ${indices.width.toFixed(1)},
@@ -267,6 +274,8 @@ export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshB
         passengerRegion = texture2D(passengerRegions, vec2((mod(vertex, 1024.0) + 0.5) / 1024.0,
           (floor(vertex / 1024.0) + 0.5) / ${Math.ceil(human.vertices / 1024).toFixed(1)})).r;
         if(passengerUsesActivityRig()) passengerRegion = activityRegion();
+        ${staffRole ? `uniformPosition = passengerUsesActivityRig() ? activityDataAt(activityVertex()*4.0).zxy
+          : passengerSample(passengerPositions, 0.0, ${human.positionScale.toFixed(1)});` : ''}
         passengerInk = ${human.paletteRGB.map((color, i) => `${i < human.paletteRGB.length - 1 ? `passengerRegion < ${(i + .5).toFixed(1)} ? ` : ''}vec3(${new THREE.Color(color).toArray().map(v=>v.toFixed(6)).join(',')})`).join(' : ')};
       `)
       .replace('#include <project_vertex>', '#include <project_vertex>\npassengerView = -mvPosition.xyz;')
@@ -275,10 +284,13 @@ export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshB
       varying vec3 passengerNormal;
       varying vec3 passengerView;
       varying float passengerRegion;
+      ${staffRole ? 'varying vec3 uniformPosition;' +
+        staffUniformShader(human.paletteRGB.indexOf(staffBase.top), human.paletteRGB.indexOf(staffBase.bottom),
+          human.paletteRGB.indexOf('#e6b947'), human.paletteRGB.indexOf('#263039')) : ''}
     ` + shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
-      diffuseColor.rgb *= passengerInk;
+      diffuseColor.rgb *= ${staffRole ? 'uniformInk(passengerInk, passengerRegion, uniformPosition)' : 'passengerInk'};
       // The rounded white head needs shape against pale station surfaces.
       // Reuse the baked smooth normals; no station-light or skeleton work.
       float softLight=.72+.28*max(0.0,dot(normalize(passengerNormal),normalize(vec3(-.4,.6,1.0))));
@@ -286,7 +298,7 @@ export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshB
     `)
   }
   // The two topologies sample different tables and strides: separate programs.
-  material.customProgramCacheKey = () => `passenger-soft-human-${human.recipeSha256}-${detail}`
+  material.customProgramCacheKey = () => `passenger-soft-human-${human.recipeSha256}-${detail}${staffRole ? '-staff' : ''}`
   return material
 }
 
@@ -295,7 +307,7 @@ export function passengerMaterial(detail: PassengerDetail = 'full'): THREE.MeshB
  * the Low topology — and packs each passenger into the one its storey asks for;
  * no per-passenger skeleton or animation mixer is introduced.
  */
-export function passengerMesh(capacity: number, detail: PassengerDetail = 'full'): THREE.InstancedMesh {
+export function passengerMesh(capacity: number, detail: PassengerDetail = 'full', staffRole?: StaffRole): THREE.InstancedMesh {
   const geometry = passengerBody(detail === 'low')
   const pose = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   pose.setUsage(THREE.DynamicDrawUsage)
@@ -312,7 +324,7 @@ export function passengerMesh(capacity: number, detail: PassengerDetail = 'full'
   const level = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1)
   level.setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('passengerLevel', level)
-  const material = passengerMaterial(detail)
+  const material = passengerMaterial(detail, staffRole)
   const mesh = new THREE.InstancedMesh(geometry, material, capacity)
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   mesh.frustumCulled = false

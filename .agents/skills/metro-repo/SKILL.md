@@ -34,6 +34,10 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For automatic station staffing, use the simulation skill for work posts and cleaner
+patrols. For the seven staff uniforms in each city and live city switching, use
+the renderer skill and the [city styles reference](../metro-game/references/city-styles.md).
+
 | Path | Role |
 | --- | --- |
 | `GAME-SPEC.md` | Behavioral design specification — source of truth for *what* the game does. |

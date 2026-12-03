@@ -7,6 +7,7 @@
 // door-bank / sorted-glass swaps.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT } from '../src/render/passengerModel.ts'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { buildTrain, createModelMaterials, deriveCabAccentColour, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
@@ -118,7 +119,7 @@ test('identical consists on separate five-metre floors retain distinct cached po
   } finally { trains.dispose() }
 }))
 
-test('both roof powers match published LOD counts and retain the 10% Low budget', () => withDocument(mats => {
+test('both roof powers retain the rolling-stock LOD budget and add one Low-detail driver', () => withDocument(mats => {
   assert.equal(publishedCounts.size, STOCK_CLASSES.length * FORMATION_OPTIONS.length)
   for (const stock of STOCK_CLASSES) for (let cars = 1; cars <= 8; cars++) for (const power of ['third-rail', 'catenary']) {
     const { ctx, trains, group } = trainSystem(mats, stock, cars, 3, power)
@@ -126,10 +127,16 @@ test('both roof powers match published LOD counts and retain the 10% Low budget'
       const high = trainDrawnTriangles(group)
       ctx.graphicsQuality = 'low'; trains.updateGeometryDetail()
       const low = trainDrawnTriangles(group)
+      const driver = group.getObjectByName('station-staff-driver')
+      const driverTriangles = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT].lowTriangles
+      assert.equal(driver?.count, 1, 'the live consist has one driver')
+      assert.equal(driver.geometry.index.count / 3, driverTriangles)
+      const lowStock = low - driverTriangles, highStock = high - driverTriangles
       if (FORMATION_OPTIONS.includes(cars)) {
-        assert.deepEqual([low, high], publishedCounts.get(`${stock}-${cars}`)?.[power], `${stock}-${cars} ${power}: published LOD counts`)
+        assert.deepEqual([lowStock, highStock],
+          publishedCounts.get(`${stock}-${cars}`)?.[power], `${stock}-${cars} ${power}: published rolling-stock LOD counts`)
       }
-      assert.ok(low > 0 && low <= Math.floor(high * .1), `${stock}-${cars} ${power}: ${low}/${high} triangles`)
+      assert.ok(lowStock > 0 && lowStock <= Math.floor(highStock * .1), `${stock}-${cars} ${power}: ${lowStock}/${highStock} rolling-stock triangles`)
       setDoorsSides(group, 0, 1)
       assert.equal(trainDrawnTriangles(group), low, 'door motion cannot change the submitted triangle budget')
       ctx.graphicsQuality = 'high'; trains.updateGeometryDetail()

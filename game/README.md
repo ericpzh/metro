@@ -321,6 +321,7 @@ npm run test       # node --test: determinism, tick budgets, capacity ladder
 The production build splits the complete passenger atlas into 8 MiB data chunks
 and rejects emitted files at or above Cloudflare Workers' 25 MiB asset limit.
 `test/passenger-assets.test.mjs` verifies exact reassembly and the size guard.
+`test/station-staff.test.mjs` verifies staffing by equipment and room, and validates cleaner patrols against the walk graph.
 
 ## Where things live
 

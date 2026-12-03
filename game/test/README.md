@@ -56,6 +56,11 @@ boarders, children and stair presentation without changing simulation occupancy.
 hand-carried rail poses. `node tools/check-game-ramp-animation.mjs` verifies the
 World transfer stream in production GPU draws and saves functional screenshots
 under `.preview/game-ramp-animation/`.
+
+`station-staff` covers the twelve-city uniform catalogue, live uniform updates, automatic
+workplace assignment, office spacing, equipment-area crew, and walkable cleaner patrols.
+`worker-preview` verifies that staffing edits publish
+a new roster while the simulation is paused.
 `passenger-view` pins stable action handedness and bag precedence;
 `passenger-activity-assets` checks both hand palettes against the same real
 equipment targets. `tools/check-game-passenger-handedness.mjs` compares GPU

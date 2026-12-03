@@ -180,7 +180,14 @@ your station breaks, in real time, as a heat map, a queue and a wave of little p
    a decoration.
 4. **Readable failure.** The player must always be able to see *why* it broke: a red density blob,
    a growing queue, a train leaving people behind.
-5. **Sandbox, not tycoon.** No money, no staff, no upkeep. Only geometry, capacity and time.
+5. **Sandbox, not tycoon.** Staff appear automatically at the station equipment they work with. There is no hiring or upkeep.
+
+   Screening desks and lanes, ticket and information booths, and store counters get a worker at
+   their posts. Each office gets approximately one employee per four desks, and each connected
+   equipment area gets a mechanic. Up to one cleaner per twenty bins walks between reachable
+   bins on the same floor. Each live train has one driver in its leading cab. In the web game,
+   the station's city setting selects a reference uniform for each role. Employees are separate from passenger demand
+   and station capacity calculations.
 
 ### Explicitly out of scope (v1)
 

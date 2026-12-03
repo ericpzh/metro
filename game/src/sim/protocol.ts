@@ -7,6 +7,7 @@ import type { StationData } from './types.ts'
 import type { TrainService } from './trainSchedule.ts'
 import type { PopulationEdit } from './populationEdit.ts'
 import type { StationEdit } from './stationEdit.ts'
+import type { StaffPost } from './stationStaff.ts'
 
 export interface GraphInfo {
   /** Monotonic station generation incremented on every `init` / station switch. */
@@ -75,6 +76,8 @@ export type FromWorker =
       postedAt: number
       count: number
       agents: Float32Array
+      /** Full staffing roster on load or on a committed edit that changes its posts. */
+      staff?: StaffPost[]
       metrics: Metrics
       density: Float32Array
       /** One rolling-stock pose per live train; see `World.trainRenderState`. */

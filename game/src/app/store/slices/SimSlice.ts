@@ -8,6 +8,7 @@ import { stationEdit } from '../../../sim/stationEdit.ts'
 import type { StateCreator } from 'zustand'
 import type { GraphInfo, FromWorker, RoutingDiagnostic } from '../../../sim/protocol.ts'
 import type { StationData } from '../../../sim/types.ts'
+import type { StaffPost } from '../../../sim/stationStaff.ts'
 import type { Metrics } from '../../../sim/world.ts'
 import type { TrainService } from '../../../sim/trainSchedule.ts'
 import type { SceneStats } from '../../../render/scene.ts'
@@ -125,12 +126,14 @@ let frameCb:
       trainServices: TrainService[],
       /** Authoritative worker tick ID for this snapshot. */
       tick?: number,
+      staff?: readonly StaffPost[],
     ) => void)
   | null = null
 
 export type FrameHandler = NonNullable<Parameters<typeof setFrameHandler>[0]>
 const frameListeners = new Set<FrameHandler>()
 let latestFrame: Parameters<FrameHandler> | null = null
+const EMPTY_STAFF: readonly StaffPost[] = []
 
 /** Additional views observe the same simulation without replacing the main viewport. */
 export function subscribeFrame(fn: FrameHandler): () => void {
@@ -167,6 +170,7 @@ export function setFrameHandler(
         trainServices: TrainService[],
         /** Authoritative worker tick ID for this snapshot. */
         tick?: number,
+        staff?: readonly StaffPost[],
       ) => void)
     | null,
 ): void {
@@ -328,8 +332,9 @@ function ensureClient(): Worker {
         agentSelected = -1
         useStore.getState().select(null)
       }
-      frameCb?.(msg.count, msg.agents, msg.density, msg.trains, msg.lifts, msg.intervalMs, msg.metrics.simTime, msg.trainServices, msg.metrics.tick)
-      latestFrame = [msg.count, msg.agents, msg.density, msg.trains, msg.lifts, msg.intervalMs, msg.metrics.simTime, msg.trainServices, msg.metrics.tick]
+      const staff = msg.staff ?? latestFrame?.[9] ?? EMPTY_STAFF
+      latestFrame = [msg.count, msg.agents, msg.density, msg.trains, msg.lifts, msg.intervalMs, msg.metrics.simTime, msg.trainServices, msg.metrics.tick, staff]
+      frameCb?.(...latestFrame)
       for (const listener of frameListeners) listener(...latestFrame)
       // After the frame: the route is drawn against the positions just posted. A
       // frame answering an *older* request is dropped rather than fed to the scene —

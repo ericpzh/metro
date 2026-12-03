@@ -196,6 +196,7 @@ export function buildDriverCab(parent: THREE.Group, mats: ModelMaterials, refit:
     omitModelDetail(addBox('driver-cab-console-support', refit.lining, deskX + .035, centre + y, (deskZ + seatFloor - .12) / 2, .277, .20, deskZ - seatFloor - .12))
 
   const seatX = express ? deskX - .93 : deskX - .68
+  cab.userData.driverSeat = { position: new THREE.Vector3(seatX, centre, seatFloor), height: .486 }
   const chair = (name: string, x: number, z: number, dx: number, dy: number, dz: number, radius: number) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(dx, dy, dz, 3, radius), mats.trainDark)
     mesh.name = name

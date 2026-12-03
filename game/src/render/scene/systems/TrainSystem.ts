@@ -23,6 +23,9 @@ import { trainDetails } from '../../trainDetail.ts'
 import type { TrainDetail } from '../../trainDetail.ts'
 import { levelSide } from '../../levelSlicing.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
+import { trainDriver } from '../../stationStaffView.ts'
+import { setStaffUniformCity } from '../../staffUniforms.ts'
+import type { CityStyle } from '../../../sim/cityStyles.ts'
 
 /**
  * One live consist. The worker only reports a pose per tick (1 Hz at 1×), so the
@@ -40,6 +43,7 @@ interface TrainEntry {
   active: boolean
   /** Snapshots this consist has been absent for, so an old one can be evicted. */
   missed: number
+  driver?: THREE.InstancedMesh
 }
 
 /** Sim seconds a door leaf takes to travel fully open or shut (matches the sim's
@@ -86,10 +90,43 @@ export class TrainSystem extends SceneSystem {
   private lastBuffer = new Float32Array()
   private preparationKey = ''
   private presentationData?:StationData
+  private driversVisible = true
+  private driverMaterial?: THREE.MeshBasicMaterial
+
+  setDriversVisible(visible: boolean): void {
+    this.driversVisible = visible
+    for (const entry of this.trainSlots.values()) if (entry.driver) entry.driver.visible = visible
+  }
+
+  setDriverCity(city?: CityStyle): void {
+    if (this.driverMaterial) setStaffUniformCity(this.driverMaterial, city)
+  }
+
+  private staffLeadingCab(entry: TrainEntry): void {
+    if (entry.driver) return
+    // The train builder adds the leading cab first, including its seat anchor
+    // inside the streamlined cab on the express stock.
+    const cab = entry.group.getObjectByName('driver-cab-interior')
+    const seat = cab?.userData.driverSeat as { position: THREE.Vector3; height: number } | undefined
+    if (!cab || !seat) return
+    const driver = trainDriver(seat.position, seat.height)
+    if (this.driverMaterial) {
+      driver.material.dispose()
+      driver.material = this.driverMaterial
+    } else {
+      this.driverMaterial = driver.material
+      const data = this.ctx.stationData ?? this.presentationData
+      this.setDriverCity(data?.cityStyle ?? data?.city)
+    }
+    driver.visible = this.driversVisible
+    cab.add(driver)
+    entry.driver = driver
+  }
 
   /** Repaint retained badges, including parked trains, without replacing geometry. */
   repaintPresentation(data:StationData):void {
     this.presentationData=data
+    this.setDriverCity(data.cityStyle ?? data.city)
     for(const entry of this.trainSlots.values())this.repaintBadge(entry.group,data)
   }
 
@@ -291,6 +328,7 @@ export class TrainSystem extends SceneSystem {
       // Doors ease open and shut per bank in `updateTrains`, never snapping.
       entry.group.userData.doorOpen = doorsOpen ? 1 : 0
       entry.group.userData.doorSides = doorSides
+      this.staffLeadingCab(entry)
       this.level.applyGroupLevel(entry.group, 'train')
     }
     const parked: TrainEntry[] = []
@@ -429,5 +467,6 @@ export class TrainSystem extends SceneSystem {
   override dispose(): void {
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
     this.trainSlots.clear()
+    this.driverMaterial?.dispose()
   }
 }

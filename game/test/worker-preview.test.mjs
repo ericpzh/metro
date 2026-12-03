@@ -45,6 +45,26 @@ function post(msg) {
 }
 const lastState = () => frames.filter((f) => f.type === 'state').pop()
 
+test('paused staffing follows placed, moved and removed bins without rebuilding passenger routes', () => {
+  const cells = Array.from({ length: 8 }, (_, x) => ({ x, y: 0, z: -5, fill: 'solid' }))
+  const data = { name: 'Staff Worker', seed: 1, cells, lines: [], modules: [] }
+  const bin = { type: 'bin', id: 'bin', x: 2, y: 0, z: -5, cfg: {} }
+  post({ type: 'init', data, seed: 1, playing: false, speed: 1 })
+  const { graphRev, metrics: { tick } } = lastState()
+  assert.deepEqual(lastState().staff, [])
+  post({ type: 'build', data: { ...data, modules: [bin] } })
+  assert.equal(lastState().staff[0].role, 'cleaner')
+  const oldX = lastState().staff[0].x
+  post({ type: 'build', data: { ...data, modules: [{ ...bin, x: 4 }] } })
+  assert.notEqual(lastState().staff[0].x, oldX)
+  post({ type: 'build', data })
+  assert.deepEqual(lastState().staff, [])
+  assert.equal(lastState().graphRev, graphRev)
+  assert.equal(lastState().metrics.tick, tick)
+  post({ type: 'control', playing: false, speed: 2 })
+  assert.equal(lastState().staff, undefined, 'ordinary snapshots omit the roster')
+})
+
 test('population edits keep graph, crowd, queues and clock, including a pending build', async () => {
   const { World } = await import('../src/sim/world.ts')
   const data = referenceStation()
