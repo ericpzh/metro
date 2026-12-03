@@ -293,14 +293,21 @@ and per-model triangle counts, see
     (`TryFlattenPreviewMesh`, `PreviewPartOrder`) flattens multi-part vertical
     ghosts (especially lifts) into one combined `UInt32` mesh in deterministic
     interior-to-exterior order to eliminate URP equal-bounds transparent sort
-    ties; `escalator` and `walkway` placement previews (`BuildBandPreviewArrow`),
-    placed hover overlays (`Hover`), and selection overlays (`Select` via
-    `VerticalModuleViews.TryBuildDirectionArrow`) attach a bright unlit
-    single-sided floating travel-direction arrow (`preview-direction-arrow`,
-    `EscalatorArrowMaterial`: `#48e08a` green when valid, bright red when
+    ties; `escalator`, `walkway`, `lift`, and `metal-detector` placement previews
+    (`BuildBandPreviewArrow`, `BuildLiftDoorDirectionArrowMesh` gated on
+    `arrowMaterial != null` so trim-remove highlights stay arrow-free, and
+    `BuildMetalDetectorDirectionArrowMesh`), placed hover overlays (`Hover`), and
+    selection overlays (`Select` via `VerticalModuleViews.TryBuildDirectionArrow`
+    and `StationPlacementPreview.BuildDirectionArrowOverlay`) attach a bright unlit
+    single-sided 3D direction arrow (`preview-direction-arrow`,
+    `EscalatorArrowMaterial`: `#48e08a` green when valid, `#ff4b42` bright red when
     blocked, `renderQueue = Transparent + 2`, synced with storey visibility in
-    `RefreshSurfaceLinks`) 0.5 m above the handrail along `from → to`; every
-    delete path shares one translucent red surface overlay (`edit remove fill`)
+    `RefreshSurfaceLinks` and clipped by the active section plane) — a compact
+    gap-free `1.40 m` arrow (`0.86 m` shaft + `0.54 m` head) centred `0.5 m` above
+    escalator/walkway handrails along `from → to`, outward landing arrows (`k + 0.22 m`
+    to `k + 1.16 m`, `0.32 m` above floor, excluding attached exit shared walls) on
+    each open `lift` door face, and a `local −y → +y` arrow through `metal-detector`
+    arches; every delete path shares one translucent red surface overlay (`edit remove fill`)
     + padded red wireframe (`edit cell blocker`) with no stray floor cursor
     square (`StationFenceAndDragPlacementTests`,
     `StationPreviewShapeParityTests`, `StationDeletePreviewParityTests`).

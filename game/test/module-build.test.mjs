@@ -3185,3 +3185,283 @@ test('wooden seating keeps five slats and office seating reuses the workstation 
     assert.ok(build(palette('desk')).group.getObjectByName(name), `desk retains ${name}`)
   }
 })
+
+test('lift previews, hover, and selection show door-direction arrows matching rotation, door sides, and exit bays', () => {
+  const expectedFrontDirs = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ]
+  const arrowWorldPoints = (root) => {
+    root.updateMatrixWorld(true)
+    const meshes = []
+    root.traverse((o) => { if (o.isMesh && o.name === 'preview-direction-arrow') meshes.push(o) })
+    const pts = []
+    const v = new THREE.Vector3()
+    for (const mesh of meshes) {
+      const pos = mesh.geometry.attributes.position
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+        pts.push(v.clone())
+      }
+    }
+    return { meshes, pts }
+  }
+  const assertPointsAlong = (pts, cx, cy, dx, dy, k, label) => {
+    const projs = pts.map((p) => (p.x - cx) * dx + (p.y - cy) * dy)
+    const minP = Math.min(...projs)
+    const maxP = Math.max(...projs)
+    assert.ok(minP > k + 0.15, `${label}: arrow clears shaft outer face (${minP} > ${k + 0.15})`)
+    assert.ok(maxP > minP + 0.8, `${label}: arrow has full shaft + head length (${maxP - minP})`)
+    const tipPts = pts.filter((p) => (p.x - cx) * dx + (p.y - cy) * dy >= maxP - 0.01)
+    const tipCenter = tipPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipPts.length)
+    assert.ok(Math.max(...tipPts.map((p) => p.distanceTo(tipCenter))) < 0.01, `${label}: apex tapers to one point`)
+    const tailPts = pts.filter((p) => (p.x - cx) * dx + (p.y - cy) * dy <= minP + 0.01)
+    const tailCenter = tailPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tailPts.length)
+    assert.ok(Math.max(...tailPts.map((p) => p.distanceTo(tailCenter))) > 0.08, `${label}: tail is flat shaft`)
+  }
+
+  for (const size of [2, 3]) {
+    const k = size / 2
+    for (let rot = 0; rot < 4; rot++) {
+      const mod = liftModule({ x: 4, y: 4, z: 0 }, rot, `lift-dir-${size}-${rot}`, 5, size)
+      const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
+      const preview = buildModule(mod, { ...ctx, preview: true, data: { ...data, modules: [mod] } })
+      try {
+        assert.equal(placed.getObjectByName('preview-direction-arrow'), undefined, `placed lift (${size}, rot=${rot}) has no baked arrow`)
+        const { meshes, pts } = arrowWorldPoints(preview)
+        assert.equal(meshes.length, 2, `single-face lift preview (${size}, rot=${rot}) has shaft + head`)
+        for (const m of meshes) {
+          assert.equal(m.userData.previewOpacity, 0.90)
+          assert.equal(m.userData.previewTint, 0x48e08a)
+          assert.equal(m.userData.previewBlockedTint, 0xff4b42)
+          assert.equal(m.userData.omitModelDetail, undefined, 'direction arrow is preserved in Low detail')
+        }
+        const [dx, dy] = expectedFrontDirs[rot]
+        assertPointsAlong(pts, mod.x + k, mod.y + k, dx, dy, k, `size=${size} rot=${rot}`)
+        assert.ok(Math.min(...pts.map((p) => p.z)) >= 1.0 + 0.09, `size=${size} rot=${rot}: arrow clears raised sidewalk`)
+      } finally {
+        disposeObject(placed)
+        disposeObject(preview)
+      }
+    }
+  }
+
+  // Door-side configurations: back, both, none, and multi-storey.
+  const backMod = liftWithDoorSide(liftModule({ x: 4, y: 4, z: 0 }, 0, 'lift-back', 5, 2), 0, 'back')
+  const bothMod = liftWithDoorSide(liftModule({ x: 4, y: 4, z: 0 }, 0, 'lift-both', 5, 2), 0, 'both')
+  const noneMod = liftWithDoorSide(liftModule({ x: 4, y: 4, z: 0 }, 0, 'lift-none', 5, 2), 0, 'none')
+  const multiMod = liftWithDoorSide(
+    liftWithDoorSide(liftExtendedUp(liftModule({ x: 4, y: 4, z: -5 }, 1, 'lift-multi', 5, 2), 5), -5, 'both'),
+    0, 'front',
+  )
+  const multiCells = [-5, 0].flatMap((z) =>
+    liftLandingRows(multiMod, z).flat().map(([x, y]) => ({ x, y, z, fill: 'solid' })))
+
+  const backPrev = buildModule(backMod, { ...ctx, preview: true, data: { ...data, modules: [backMod] } })
+  const bothPrev = buildModule(bothMod, { ...ctx, preview: true, data: { ...data, modules: [bothMod] } })
+  const nonePrev = buildModule(noneMod, { ...ctx, preview: true, data: { ...data, modules: [noneMod] } })
+  const multiPrev = buildModule(multiMod, { ...ctx, preview: true, data: { ...data, cells: multiCells, modules: [multiMod] } })
+  try {
+    const backInfo = arrowWorldPoints(backPrev)
+    assert.equal(backInfo.meshes.length, 2)
+    assertPointsAlong(backInfo.pts, 5, 5, 0, 1, 1, 'back-only lift points along +y')
+
+    const bothInfo = arrowWorldPoints(bothPrev)
+    assert.equal(bothInfo.meshes.length, 4, 'both-side lift has 2 arrows (4 meshes)')
+    assertPointsAlong(bothInfo.pts.filter((p) => p.y < 5), 5, 5, 0, -1, 1, 'both-side front arrow')
+    assertPointsAlong(bothInfo.pts.filter((p) => p.y > 5), 5, 5, 0, 1, 1, 'both-side back arrow')
+
+    assert.equal(nonePrev.getObjectByName('preview-direction-arrow'), undefined, 'sealed none lift has no arrow')
+
+    const multiInfo = arrowWorldPoints(multiPrev)
+    assert.equal(multiInfo.meshes.length, 6, 'multi-storey lift has 2 arrows at z=-5 + 1 arrow at z=0')
+  } finally {
+    for (const root of [backPrev, bothPrev, nonePrev, multiPrev]) disposeObject(root)
+  }
+
+  // Exit-attached street lift preview shows arrow through the street doorway and never into the shared hall wall.
+  const exit = createModule('exit', 0, 0, 0, 'exit-dir', 0)
+  const attached = liftWithDoorSide(createModule('lift', 3, 1, 0, 'lift-exit-dir', 1), 0, 'both')
+  attached.cfg.exitId = exit.id
+  const attachedPreview = buildModule(attached, { ...ctx, preview: true, data: { ...data, modules: [exit, attached] } })
+  try {
+    assert.ok(attachedPreview.getObjectByName('exit-elevator-bay'), 'attached lift preview builds exit bay')
+    const info = arrowWorldPoints(attachedPreview)
+    // Lift at x=3..5 on +x side of exit (rot=0): rot=1 has front=(+1,0) outward and back=(-1,0) into hall wall!
+    assert.equal(info.meshes.length, 2, 'shared hall wall face is excluded so only outward door shows an arrow')
+    assertPointsAlong(info.pts, 4, 2, 1, 0, 1, 'exit-attached lift arrow points outward away from hall')
+  } finally {
+    disposeObject(attachedPreview)
+  }
+
+  // Placed lift hover & selection overlays in ModuleSystem.
+  const placedLift = liftWithDoorSide(liftModule({ x: 4, y: 4, z: 0 }, 2, 'lift-placed-sel', 5, 2), 0, 'front')
+  const station = { ...data, modules: [placedLift] }
+  const liftRoot = buildModule(placedLift, { ...ctx, data: station })
+  liftRoot.userData.moduleId = placedLift.id
+  liftRoot.userData.moduleType = placedLift.type
+  const scene = new THREE.Scene()
+  const moduleSys = new ModuleSystem({ scene, stationData: station, modelMats: mats })
+  moduleSys.moduleMeshes.add(liftRoot)
+  moduleSys.moduleRootsById.set(placedLift.id, liftRoot)
+  try {
+    moduleSys.setHoverHighlight(placedLift.id)
+    assert.ok(scene.getObjectByName('preview-direction-arrow'), 'hovering a placed lift shows door-direction arrow')
+    const hoverInfo = arrowWorldPoints(scene)
+    assert.equal(hoverInfo.meshes.length, 2)
+    assertPointsAlong(hoverInfo.pts, 5, 5, 0, 1, 1, 'hovered placed lift rot=2 points along +y')
+
+    moduleSys.setHoverHighlight(null)
+    assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined, 'clearing hover removes lift arrow')
+
+    moduleSys.setSelection(placedLift.id)
+    assert.ok(scene.getObjectByName('preview-direction-arrow'), 'selecting a placed lift shows door-direction arrow')
+    moduleSys.setHoverHighlight(placedLift.id)
+    assert.equal(arrowWorldPoints(scene).meshes.length, 2, 'hovering selected lift does not duplicate arrow')
+
+    moduleSys.setSelection(null)
+    moduleSys.setHoverHighlight(null)
+    assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined, 'clearing selection removes lift arrow')
+  } finally {
+    moduleSys.disposeSelection()
+    disposeObject(liftRoot)
+  }
+})
+
+test('escalator and walkway previews, hover, and selection use the same compact green/red direction arrow style as lifts', () => {
+  const arrowParts = (root) => {
+    root.updateMatrixWorld(true)
+    const meshes = []
+    root.traverse((o) => { if (o.isMesh && o.name === 'preview-direction-arrow') meshes.push(o) })
+    const byMesh = meshes.map((mesh) => {
+      const pos = mesh.geometry.attributes.position
+      const pts = []
+      const v = new THREE.Vector3()
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+        pts.push(v.clone())
+      }
+      return { mesh, pts }
+    })
+    return { meshes, byMesh, pts: byMesh.flatMap((entry) => entry.pts) }
+  }
+  const assertCompactArrowAlong = (info, travelVec, label) => {
+    assert.equal(info.meshes.length, 2, `${label}: expected shaft + head`)
+    const expectedDir = travelVec.clone().normalize()
+    const arrowGroup = info.meshes[0].parent
+    arrowGroup.updateMatrixWorld(true)
+    const dir = new THREE.Vector3(1, 0, 0).transformDirection(arrowGroup.matrixWorld)
+    assert.ok(dir.dot(expectedDir) > 0.99, `${label}: arrow axis aligns with travel direction (dot=${dir.dot(expectedDir)})`)
+    const allProjs = info.pts.map((p) => p.dot(dir))
+    const minP = Math.min(...allProjs), maxP = Math.max(...allProjs)
+    assert.ok(Math.abs((maxP - minP) - 1.40) < 0.02, `${label}: compact 1.40 m total length (got ${maxP - minP})`)
+    // Shaft end must meet cone base with zero gap along the band tangent.
+    const ranges = info.byMesh.map(({ pts }) => {
+      const ps = pts.map((p) => p.dot(dir))
+      return [Math.min(...ps), Math.max(...ps)]
+    }).sort((a, b) => a[0] - b[0])
+    assert.ok(Math.abs(ranges[0][1] - ranges[1][0]) < 1e-4, `${label}: shaft meets cone base with zero gap`)
+    const tipPts = info.pts.filter((p) => p.dot(dir) >= maxP - 0.01)
+    const tipCenter = tipPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipPts.length)
+    assert.ok(Math.max(...tipPts.map((p) => p.distanceTo(tipCenter))) < 0.01, `${label}: pointed forward apex`)
+    const tailPts = info.pts.filter((p) => p.dot(dir) <= minP + 0.01)
+    const tailCenter = tailPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tailPts.length)
+    assert.ok(Math.max(...tailPts.map((p) => p.distanceTo(tailCenter))) > 0.08, `${label}: wide shaft tail`)
+  }
+
+  const cases = [
+    {
+      label: 'up escalator',
+      mod: {
+        id: 'esc-up', type: 'escalator', x: 2, y: 4, z: 0, rot: 0,
+        from: { x: 2, y: 4, z: 0 }, to: { x: 11, y: 4, z: 5 },
+        cfg: { incline: 30, dir: 'up', width: 1 },
+      },
+      travel: new THREE.Vector3(9, 0, 5),
+    },
+    {
+      label: 'down escalator',
+      mod: {
+        id: 'esc-down', type: 'escalator', x: 2, y: 8, z: 0, rot: 0,
+        from: { x: 11, y: 8, z: 5 }, to: { x: 2, y: 8, z: 0 },
+        cfg: { incline: 30, dir: 'down', width: 2 },
+      },
+      travel: new THREE.Vector3(-9, 0, -5),
+    },
+    {
+      label: 'forward 20 m walkway',
+      mod: {
+        id: 'walk-fwd', type: 'walkway', x: 2, y: 12, z: 0, rot: 0,
+        from: { x: 2, y: 12, z: 0 }, to: { x: 22, y: 12, z: 0 },
+        cfg: { dir: 'up', width: 1 },
+      },
+      travel: new THREE.Vector3(20, 0, 0),
+    },
+    {
+      label: 'reversed 20 m walkway',
+      mod: {
+        id: 'walk-rev', type: 'walkway', x: 2, y: 14, z: 0, rot: 0,
+        from: { x: 22, y: 14, z: 0 }, to: { x: 2, y: 14, z: 0 },
+        cfg: { dir: 'down', width: 1 },
+      },
+      travel: new THREE.Vector3(-20, 0, 0),
+    },
+  ]
+
+  for (const { label, mod, travel } of cases) {
+    const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
+    const preview = buildModule(mod, { ...ctx, preview: true, data: { ...data, modules: [mod] } })
+    try {
+      assert.equal(placed.getObjectByName('preview-direction-arrow'), undefined, `${label}: placed has no baked arrow`)
+      const info = arrowParts(preview)
+      for (const m of info.meshes) {
+        assert.equal(m.userData.previewOpacity, 0.90, `${label}: preview opacity matches lift`)
+        assert.equal(m.userData.previewTint, 0x48e08a, `${label}: preview green tint matches lift`)
+        assert.equal(m.userData.previewBlockedTint, 0xff4b42, `${label}: preview blocked red tint matches lift`)
+      }
+      assertCompactArrowAlong(info, travel, `${label} preview`)
+    } finally {
+      disposeObject(placed)
+      disposeObject(preview)
+    }
+  }
+
+  // Hover and selection overlays on placed escalator & walkway in ModuleSystem.
+  const escMod = cases[1].mod
+  const walkMod = cases[3].mod
+  const station = { ...data, modules: [escMod, walkMod] }
+  const escRoot = buildModule(escMod, { ...ctx, data: station })
+  const walkRoot = buildModule(walkMod, { ...ctx, data: station })
+  escRoot.userData.moduleId = escMod.id
+  escRoot.userData.moduleType = escMod.type
+  walkRoot.userData.moduleId = walkMod.id
+  walkRoot.userData.moduleType = walkMod.type
+  const scene = new THREE.Scene()
+  const moduleSys = new ModuleSystem({ scene, stationData: station, modelMats: mats })
+  moduleSys.moduleMeshes.add(escRoot, walkRoot)
+  moduleSys.moduleRootsById.set(escMod.id, escRoot)
+  moduleSys.moduleRootsById.set(walkMod.id, walkRoot)
+  try {
+    moduleSys.setHoverHighlight(escMod.id)
+    assertCompactArrowAlong(arrowParts(scene), cases[1].travel, 'hovered placed down escalator')
+
+    moduleSys.setHoverHighlight(null)
+    assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined)
+
+    moduleSys.setSelection(walkMod.id)
+    assertCompactArrowAlong(arrowParts(scene), cases[3].travel, 'selected placed reversed walkway')
+
+    moduleSys.setHoverHighlight(walkMod.id)
+    assert.equal(arrowParts(scene).meshes.length, 2, 'hovering selected walkway does not duplicate arrow')
+
+    moduleSys.setSelection(null)
+    moduleSys.setHoverHighlight(null)
+    assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined)
+  } finally {
+    moduleSys.disposeSelection()
+    disposeObject(escRoot)
+    disposeObject(walkRoot)
+  }
+})

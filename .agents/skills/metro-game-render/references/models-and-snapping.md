@@ -82,7 +82,11 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   * `WalkwayModel` reuses `EscalatorModel`'s `buildRampBand` at zero rise (no carve, no
     ramp-join infill). Escalator steps level via `escalatorStepHeight` with collapsing
     risers on flat ends (`rollEscalator`) and newel entry/stop lights
-    (`EscalatorIndicatorModel`).
+    (`EscalatorIndicatorModel`). On `ctx.preview`, `buildRampBandDirectionArrow`
+    attaches a compact gap-free `1.40 m` `preview-direction-arrow` centred `0.5 m`
+    above the handrails along `from → to` (`previewOpacity = 0.90`, `#48e08a` valid /
+    `#ff4b42` blocked); `ModuleSystem.createDirectionArrowOverlay` renders the same
+    arrow on placed hover/selection.
   * `RampJoinModel` builds stainless infill caps owned by one escalator for flush
     adjacent escalators/stairs and for parallel escalators separated by one empty block
     (unless another run or obstacle crosses the sloped gap).
@@ -110,7 +114,12 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   `exitLiftId` subtrees from `exit` bounds and includes matching `exit-elevator-bay`
   subtrees on the attached `lift`. `LiftModel` keeps the configured shaft and
   cabin material, with steel doors at the street bay and `buildExitLiftBay` on
-  `ctx.preview`.
+  `ctx.preview`. On `ctx.preview` (after the `omitModelDetail` pass) and on placed
+  hover/selection (`ModuleSystem.createDirectionArrowOverlay`),
+  `buildLiftDoorDirectionArrows` mounts `preview-direction-arrow` (`0.90` opacity,
+  `#48e08a` valid / `#ff4b42` blocked) outside each active door face (`k + 0.22 m`
+  to `k + 1.16 m`, `0.32 m` above landing floor, excluding shared walls on attached
+  exit bays and returning `null` when all stops are `none`).
 * **PSDs & bridges** (`PsdModel`, `PsdHeader`, `PsdHousing`, `PsdDecals`, `PsdEndModel`,
   `TrackModel`, `BallastTrackModel`, `TrackGantry`, `Bridge*`, `NoiseBarrierModel`):
   * Full-height PSDs stand `PSD_FULL_HEIGHT = 3 m`: 2.35 m glazing, 0.6 m top

@@ -43,7 +43,11 @@ import {
   buildModule,
   disposeObject,
 } from '../../models.ts'
+import { buildRampBandDirectionArrow } from '../../models/pieces/EscalatorModel.ts'
+import { buildLiftDoorDirectionArrows } from '../../models/pieces/LiftModel.ts'
 import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecurityScreeningModel.ts'
+import { attachedExitLift, exitLiftBay, exitLiftBayHeight, type ExitModule } from '../../../sim/exits.ts'
+import type { LiftModule } from '../../../sim/lifts.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
 import { isCeilingHung, isOutdoorSurface, isWallMounted, outdoorSurfaceHidden, outdoorSurfaceLift, trackBedKeys } from '../../../sim/placement.ts'
 import { outdoorSurfaceHeightOf } from '../../../sim/outdoorSurfaces.ts'
@@ -1614,10 +1618,31 @@ export class ModuleSystem extends SceneSystem {
   }
 
   private createDirectionArrowOverlay(group: THREE.Object3D): THREE.Group | null {
-    if (group.userData.moduleType !== 'metal-detector') return null
-    const arrow = buildMetalDetectorDirectionArrow(this.ensureDirectionArrowMaterial())
+    const type = group.userData.moduleType
+    let arrow: THREE.Group | null = null
+    if (type === 'metal-detector') {
+      arrow = buildMetalDetectorDirectionArrow(this.ensureDirectionArrowMaterial())
+    } else if (type === 'escalator' || type === 'walkway') {
+      const roll = group.userData.escalator as EscalatorRoll | undefined
+      if (!roll || !(roll.inclineLen > 1e-4)) return null
+      arrow = buildRampBandDirectionArrow(roll.inclineLen, this.ensureDirectionArrowMaterial())
+    } else if (type === 'lift') {
+      const data = this.ctx.stationData
+      const id = group.userData.moduleId as string | undefined
+      const mod = id && data
+        ? data.modules.find((m): m is LiftModule => m.type === 'lift' && m.id === id)
+        : undefined
+      if (!mod || !data) return null
+      const bayHeight = exitLiftBayHeight(mod)
+      const exit = bayHeight ? data.modules.find((candidate): candidate is ExitModule =>
+        candidate.type === 'exit' && !!exitLiftBay(candidate, mod) &&
+        attachedExitLift(candidate, data.modules)?.id === mod.id) : undefined
+      const bay = exit ? exitLiftBay(exit, mod) ?? undefined : undefined
+      arrow = buildLiftDoorDirectionArrows(mod, data, this.ensureDirectionArrowMaterial(), false, exit, bay)
+    }
+    if (!arrow) return null
     arrow.position.copy(group.position)
-    arrow.rotation.copy(group.rotation)
+    arrow.quaternion.copy(group.quaternion)
     arrow.visible = group.visible
     arrow.traverse(o => {
       const mesh = o as THREE.Mesh

@@ -225,6 +225,36 @@ export function rollEscalator(roll: EscalatorRoll, simDt: number): void {
 }
 
 /**
+ * Bright 3D travel-direction arrow floating over an escalator or moving walkway
+ * run (`local +x`, `from → to`). Matches the elevator and metal-detector preview
+ * arrow style: a compact, gap-free shaft + 4-sided pyramid head centred over
+ * the run at 0.5 m above the 1.0 m handrail (`arrowZ = 1.5 m`).
+ */
+export function buildRampBandDirectionArrow(len: number, mat: THREE.Material): THREE.Group | null {
+  if (!(len > 1e-4)) return null
+  const arrowZ = 1.5
+  const headRadius = 0.28
+  const headLen = 0.54
+  const shaftLen = Math.min(0.86, Math.max(0.25, len * 0.45))
+  const totalLen = shaftLen + headLen
+  const start = len * 0.5 - totalLen * 0.5
+  const shaftEnd = start + shaftLen
+  const shaftCenter = (start + shaftEnd) * 0.5
+  const headCenter = shaftEnd + headLen * 0.5
+
+  const arrow = new THREE.Group()
+  arrow.name = 'preview-direction-arrow'
+  const shaft = slab(arrow, mat, shaftCenter, 0, arrowZ, shaftLen, 0.22, 0.10)
+  shaft.name = 'preview-direction-arrow'
+  const head = new THREE.Mesh(new THREE.ConeGeometry(headRadius, headLen, 4), mat)
+  head.name = 'preview-direction-arrow'
+  head.rotation.z = -Math.PI / 2 // cone points +y by default; aim it +x
+  head.position.set(headCenter, 0, arrowZ)
+  arrow.add(head)
+  return arrow
+}
+
+/**
  * The shared body builder of the two **belt** pieces: the 扶梯 and the level
  * 自动步道 (`sim/walkways.ts`). The walkway is this same builder with the ramp's
  * climb collapsed to zero — so it lays a level band on the floor, draws no truss
@@ -409,12 +439,17 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   // Local +x already runs `from → to` (the travel direction), so the arrow always
   // points that way — up an up escalator, down a down one.
   if (ctx.preview) {
-    const arrowZ = rise + 0.5
-    slab(g, mats.ledGreen, len * 0.33, 0, arrowZ, len * 0.5, 0.18, 0.1)
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.55, 4), mats.ledGreen)
-    head.rotation.z = -Math.PI / 2 // cone points +y by default; aim it +x
-    head.position.set(len * 0.62, 0, arrowZ)
-    g.add(head)
+    const arrow = buildRampBandDirectionArrow(len, mats.ledGreen)
+    if (arrow) {
+      arrow.traverse(part => {
+        if ((part as THREE.Mesh).isMesh) {
+          part.userData.previewOpacity = 0.90
+          part.userData.previewTint = 0x48e08a
+          part.userData.previewBlockedTint = 0xff4b42
+        }
+      })
+      g.add(arrow)
+    }
   }
   addRampJoins(ctx, mod, g)
   addEscalatorIndicators(ctx, g, len, railW)

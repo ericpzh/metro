@@ -1572,7 +1572,8 @@ namespace Metro.App {
             if (module == null || into == null) return;
             if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "walkway", StringComparison.Ordinal) &&
-                !string.Equals(module.Type, "metal-detector", StringComparison.Ordinal)) return;
+                !string.Equals(module.Type, "metal-detector", StringComparison.Ordinal) &&
+                !string.Equals(module.Type, "lift", StringComparison.Ordinal)) return;
             if (!Views.VerticalModuleViews.TryBuildDirectionArrow(module, index, transform,
                     EscalatorArrowMaterial(true), out var arrowGo, out var arrowMesh)) return;
             overlayMeshes.Add(arrowMesh);

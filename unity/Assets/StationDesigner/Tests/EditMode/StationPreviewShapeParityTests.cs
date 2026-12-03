@@ -185,7 +185,9 @@ namespace Metro.EditModeTests {
                 if (filter == null || filter.sharedMesh == null) continue;
                 var renderer = filter.GetComponent<MeshRenderer>();
                 if (renderer == null || !renderer.enabled) continue;
-                if (filter.gameObject.name == "selection box" || filter.gameObject.name == "erase surface batch") continue;
+                if (filter.gameObject.name == "selection box" ||
+                    filter.gameObject.name == "erase surface batch" ||
+                    filter.gameObject.name == "preview-direction-arrow") continue;
                 var mesh = filter.sharedMesh;
                 if (mesh.subMeshCount == 0 || mesh.GetTopology(0) != MeshTopology.Triangles) continue;
                 if (filter.gameObject.name == "preview box") anyPlainBox = true;
@@ -691,9 +693,13 @@ namespace Metro.EditModeTests {
                     if (p < minProj) minProj = p;
                     if (p > maxProj) maxProj = p;
                 }
+                // Unified with elevator arrow style: compact 1.40 m total length (0.86 m shaft +
+                // 0.54 m head) so long escalators/walkways never stretch into thin bars.
+                Assert.AreEqual(1.40f, maxProj - minProj, 0.02f, label + ": compact unified arrow length");
+
                 // Count vertices near the forward apex vs near the tail end: the sharp pyramid apex
                 // has 4 coincident tip vertices at maxProj (with zero radial spread), while the wide
-                // cone base sits 0.55 m behind the apex.
+                // cone base sits 0.54 m behind the apex.
                 var tipVerts = worldVerts.Where(v => Vector3.Dot(v, dir) >= maxProj - 0.01f).ToArray();
                 Assert.GreaterOrEqual(tipVerts.Length, 1, label + ": apex vertex must exist");
                 var tipCenter = Vector3.zero;
@@ -702,7 +708,7 @@ namespace Metro.EditModeTests {
                 float maxTipSpread = tipVerts.Max(v => Vector3.Distance(v, tipCenter));
                 Assert.Less(maxTipSpread, 0.01f, label + ": forward extreme along travel direction must be a pointed apex");
 
-                // Tail end is a flat 0.18 x 0.10 shaft cap (spread > 0.08 m).
+                // Tail end is a flat 0.22 x 0.10 shaft cap (spread > 0.08 m).
                 var tailVerts = worldVerts.Where(v => Vector3.Dot(v, dir) <= minProj + 0.01f).ToArray();
                 var tailCenter = Vector3.zero;
                 foreach (var v in tailVerts) tailCenter += v;
@@ -937,6 +943,182 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
                 .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
                 "Clearing selection and hover must remove the metal detector direction arrow");
+        }
+
+        [Test]
+        public void LiftPreviewHoverAndSelectionIncludeDoorDirectionArrowForAllRotationsAndDoorSides() {
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            (MeshRenderer Renderer, int TriCount, Vector3[] WorldVerts) FindArrow(int expectedArrows) {
+                var arrows = preview.GetComponentsInChildren<MeshFilter>(false)
+                    .Where(f => f != null && f.gameObject.name == "preview-direction-arrow")
+                    .ToList();
+                Assert.AreEqual(1, arrows.Count, "Expected exactly one preview-direction-arrow child");
+                var filter = arrows[0];
+                var renderer = filter.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(renderer);
+                Assert.IsTrue(renderer.enabled);
+                int tris = filter.sharedMesh.triangles.Length / 3;
+                Assert.AreEqual(18 * expectedArrows, tris,
+                    "Each lift door-direction arrow must contain 12-tri shaft + 6-tri pyramid head");
+                var mtx = filter.transform.localToWorldMatrix;
+                var verts = filter.sharedMesh.vertices.Select(v => mtx.MultiplyPoint3x4(v)).ToArray();
+                return (renderer, tris, verts);
+            }
+
+            void AssertPointsAlong(Vector3[] worldVerts, Vector3 centerWorld, Vector3 expectedOutwardWorld, float k, string label) {
+                var dir = expectedOutwardWorld.normalized;
+                float minProj = worldVerts.Min(v => Vector3.Dot(v - centerWorld, dir));
+                float maxProj = worldVerts.Max(v => Vector3.Dot(v - centerWorld, dir));
+                Assert.Greater(minProj, k + 0.15f, label + ": arrow clears shaft outer face");
+                Assert.Greater(maxProj - minProj, 0.8f, label + ": full shaft + head length");
+                var tipVerts = worldVerts.Where(v => Vector3.Dot(v - centerWorld, dir) >= maxProj - 0.01f).ToArray();
+                var tipCenter = tipVerts.Aggregate(Vector3.zero, (a, b) => a + b) / tipVerts.Length;
+                Assert.Less(tipVerts.Max(v => Vector3.Distance(v, tipCenter)), 0.01f, label + ": forward apex");
+                var tailVerts = worldVerts.Where(v => Vector3.Dot(v - centerWorld, dir) <= minProj + 0.01f).ToArray();
+                var tailCenter = tailVerts.Aggregate(Vector3.zero, (a, b) => a + b) / tailVerts.Length;
+                Assert.Greater(tailVerts.Max(v => Vector3.Distance(v, tailCenter)), 0.08f, label + ": rear tail");
+            }
+
+            // Front door outward direction in document axes for rot = 0..3 (`liftDoorDir`).
+            var expectedDocFrontDirs = new[] {
+                new Vector3(0f, -1f, 0f),
+                new Vector3(1f, 0f, 0f),
+                new Vector3(0f, 1f, 0f),
+                new Vector3(-1f, 0f, 0f),
+            };
+
+            foreach (int size in new[] { 2, 3 }) {
+                float k = size * 0.5f;
+                for (int rot = 0; rot < 4; rot++) {
+                    var draft = new StationEditDraft {
+                        Id = "g-lift-" + size + "-" + rot, Type = "lift", X = 4, Y = 4, Z = 0, Rotation = rot,
+                        From = new StationPoint(4, 4, 0), To = new StationPoint(4, 4, 5),
+                    };
+                    draft.Set("size", size.ToString());
+                    draft.Set("rises", "[5]");
+                    var centerWorld = StationCoordinates.Point(new Vector3(4f + k, 4f + k, 1f));
+                    var dirWorld = StationCoordinates.Point(expectedDocFrontDirs[rot]);
+
+                    preview.Show(new StationPlacementPlan { Candidate = draft, Reason = "" });
+                    var okArrow = FindArrow(1);
+                    Assert.AreEqual("edit escalator arrow", okArrow.Renderer.sharedMaterial.name);
+                    AssertPointsAlong(okArrow.WorldVerts, centerWorld, dirWorld, k, "preview size=" + size + " rot=" + rot);
+                    Assert.GreaterOrEqual(okArrow.WorldVerts.Min(v => v.y), 1f + 0.09f,
+                        "lift arrow must clear raised sidewalk height");
+
+                    preview.Show(new StationPlacementPlan { Candidate = draft, Reason = "blocked" });
+                    var badArrow = FindArrow(1);
+                    Assert.AreEqual("edit escalator arrow bad", badArrow.Renderer.sharedMaterial.name);
+                    AssertPointsAlong(badArrow.WorldVerts, centerWorld, dirWorld, k, "blocked size=" + size + " rot=" + rot);
+                }
+            }
+            preview.ClearAll();
+
+            // Delete-trim preview passes arrowMaterial: null and must omit the direction arrow.
+            var trimDraft = new StationEditDraft {
+                Id = "trim-lift", Type = "lift", X = 4, Y = 4, Z = 0, Rotation = 0,
+                From = new StationPoint(4, 4, 0), To = new StationPoint(4, 4, 5),
+            };
+            trimDraft.Set("size", "2");
+            trimDraft.Set("rises", "[5]");
+            var trimRoot = new GameObject("trim-probe");
+            var trimMat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            try {
+                Assert.IsTrue(Metro.App.Views.VerticalModuleViews.TryBuildPreview(
+                    StationModulePlacement.ToRecord(trimDraft), host.Index, null, trimRoot.transform,
+                    trimMat, out var trimGo, out var trimMeshes, arrowMaterial: null));
+                Assert.AreEqual(0, trimGo.GetComponentsInChildren<MeshFilter>(true)
+                    .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                    "Lift trim-remove preview must not attach a direction arrow");
+                foreach (var m in trimMeshes) UnityEngine.Object.DestroyImmediate(m);
+            } finally {
+                UnityEngine.Object.DestroyImmediate(trimRoot);
+                UnityEngine.Object.DestroyImmediate(trimMat);
+            }
+
+            // Placed lifts: front, back, both, none, and exit-attached bay wall exclusion.
+            var placedModules = new JArray {
+                new JObject {
+                    ["id"] = "lift-front", ["type"] = "lift", ["x"] = 4, ["y"] = 4, ["z"] = 0, ["rot"] = 1,
+                    ["from"] = new JObject { ["x"] = 4, ["y"] = 4, ["z"] = 0 },
+                    ["to"] = new JObject { ["x"] = 4, ["y"] = 4, ["z"] = 5 },
+                    ["cfg"] = new JObject { ["size"] = 2, ["rises"] = new JArray(5) },
+                },
+                new JObject {
+                    ["id"] = "lift-both", ["type"] = "lift", ["x"] = 8, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 8, ["y"] = 4, ["z"] = 0 },
+                    ["to"] = new JObject { ["x"] = 8, ["y"] = 4, ["z"] = 5 },
+                    ["cfg"] = new JObject {
+                        ["size"] = 2, ["rises"] = new JArray(5),
+                        ["doors"] = new JObject { ["0"] = "both" },
+                    },
+                },
+                new JObject {
+                    ["id"] = "lift-none", ["type"] = "lift", ["x"] = 12, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 12, ["y"] = 4, ["z"] = 0 },
+                    ["to"] = new JObject { ["x"] = 12, ["y"] = 4, ["z"] = 5 },
+                    ["cfg"] = new JObject {
+                        ["size"] = 2, ["rises"] = new JArray(5),
+                        ["doors"] = new JObject { ["0"] = "none" },
+                    },
+                },
+                new JObject {
+                    ["id"] = "exit-attached", ["type"] = "exit", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["covered"] = true, ["bays"] = 2 },
+                },
+            };
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0, modules: placedModules), activeLevel: 0);
+            preview = StationEditHost.Ensure().Preview;
+            Assert.IsTrue(host.Index.TryGetModule("lift-front", out var liftFront));
+            Assert.IsTrue(host.Index.TryGetModule("lift-both", out var liftBoth));
+            Assert.IsTrue(host.Index.TryGetModule("lift-none", out var liftNone));
+
+            preview.Hover(liftFront);
+            var hoverArrow = FindArrow(1);
+            Assert.AreEqual("edit escalator arrow", hoverArrow.Renderer.sharedMaterial.name);
+            AssertPointsAlong(hoverArrow.WorldVerts, StationCoordinates.Point(new Vector3(5f, 5f, 1f)),
+                StationCoordinates.Point(expectedDocFrontDirs[1]), 1f, "hover placed lift rot=1");
+
+            preview.ClearHover();
+            Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"));
+
+            preview.Select(liftBoth);
+            var bothArrow = FindArrow(2);
+            var bothCenter = StationCoordinates.Point(new Vector3(9f, 5f, 1f));
+            AssertPointsAlong(bothArrow.WorldVerts.Where(v => v.z < bothCenter.z).ToArray(),
+                bothCenter, StationCoordinates.Point(new Vector3(0f, -1f, 0f)), 1f, "selected both-door front");
+            AssertPointsAlong(bothArrow.WorldVerts.Where(v => v.z > bothCenter.z).ToArray(),
+                bothCenter, StationCoordinates.Point(new Vector3(0f, 1f, 0f)), 1f, "selected both-door back");
+
+            preview.Hover(liftBoth);
+            Assert.AreEqual(1, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "Hovering an already-selected lift must not duplicate the direction arrow");
+
+            preview.Select(liftNone);
+            Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "A lift with doors=none must not show a direction arrow");
+            preview.ClearSelection();
+            preview.ClearHover();
+
+            // Exit-attached lift preview on +x side of exit (rot=0): rot=1 has front=(+1,0) outward and back=(-1,0) into hall.
+            var attachedDraft = new StationEditDraft {
+                Id = "g-lift-exit", Type = "lift", X = 3, Y = 1, Z = 0, Rotation = 1,
+                From = new StationPoint(3, 1, 0), To = new StationPoint(3, 1, 5),
+            };
+            attachedDraft.Set("size", "2");
+            attachedDraft.Set("rises", "[5]");
+            attachedDraft.Set("exitId", "exit-attached");
+            attachedDraft.Set("doors", "{\"0\":\"both\"}");
+            preview.Show(new StationPlacementPlan { Candidate = attachedDraft, Reason = "" });
+            var exitArrow = FindArrow(1);
+            AssertPointsAlong(exitArrow.WorldVerts, StationCoordinates.Point(new Vector3(4f, 2f, 1f)),
+                StationCoordinates.Point(new Vector3(1f, 0f, 0f)), 1f, "exit-attached lift excludes shared hall wall");
+            preview.ClearAll();
         }
     }
 }

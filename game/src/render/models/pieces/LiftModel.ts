@@ -3,12 +3,12 @@
 import * as THREE from 'three'
 import { PieceBuilder, slab, plate, registerDoorLeaf, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { LIFT_STEP, liftLandingRows, liftLevels, liftServesSide, liftSizeOf, liftStops } from '../../../sim/lifts.ts'
+import { LIFT_STEP, liftLandingRows, liftLevels, liftServesSide, liftSizeOf, liftStops, type LiftModule } from '../../../sim/lifts.ts'
 import { solidAt } from '../../../sim/ground.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { attachedExitLift, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, type ExitModule } from '../../../sim/exits.ts'
+import { attachedExitLift, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
 import { buildExitLiftBay } from './ExitModel.ts'
 
 /** Wall centre-line of the 2 × 2 小 assembly; the 大 one scales this in plan. */
@@ -430,6 +430,66 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
   return g
 }
 
+/**
+ * Bright 3D door-direction arrow(s) placed just outside each open elevator
+ * doorway (front `local -y` and/or back `local +y`) pointing outward onto the
+ * landing apron. Used for placement/extension previews and hover/selection
+ * overlays.
+ */
+export function buildLiftDoorDirectionArrows(
+  mod: LiftModule,
+  data: StationData,
+  mat: THREE.Material,
+  preview: boolean,
+  exit?: ExitModule,
+  bay?: ExitLiftBay,
+): THREE.Group | null {
+  const size = liftSizeOf(mod)
+  const k = size / 2
+  const fromZ = Math.min(mod.from.z, mod.to.z)
+  const toZ = Math.max(mod.from.z, mod.to.z)
+  const ceiling = toZ - fromZ
+  const stops = liftStops(mod)
+  const levels = liftLevels(mod)
+  const stories = Math.max(0, stops.length - 1)
+  const hasExitBay = !!(exit && bay && exitLiftBayHeight(mod) > 0)
+
+  const configured: Array<{ level: number; side: 'front' | 'back' }> = []
+  for (const level of levels) {
+    const localZ = level - fromZ
+    const stopIndex = stops.indexOf(level)
+    const storyTop = stopIndex >= 0 && stopIndex < stories ? stops[stopIndex + 1] - fromZ : ceiling
+    if (localZ + LIFT_DOORWAY_H > storyTop + 1e-6) continue
+    for (const side of ['front', 'back'] as const) {
+      if (!liftServesSide(mod.cfg, level, side)) continue
+      if (level === 0 && hasExitBay && exitLiftDoorTurns(exit!, mod, bay!, side).length === 0) continue
+      configured.push({ level, side })
+    }
+  }
+  if (configured.length === 0) return null
+
+  let targets = configured
+  if (!(preview && levels.length === 1)) {
+    const served = configured.filter(({ level, side }) => landingFloorAt(data, mod, level, side))
+    if (served.length > 0) targets = served
+  }
+
+  const arrow = new THREE.Group()
+  arrow.name = 'preview-direction-arrow'
+  for (const { level, side } of targets) {
+    const dir = side === 'back' ? 1 : -1
+    const arrowZ = (level - fromZ) + LIFT_FLOOR_SINK + 0.32
+    const shaft = slab(arrow, mat, 0, dir * (k + 0.48), arrowZ, 0.18, 0.52, 0.08)
+    shaft.name = 'preview-direction-arrow'
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), mat)
+    head.name = 'preview-direction-arrow'
+    head.position.set(0, dir * (k + 0.95), arrowZ)
+    if (dir < 0) head.rotation.z = Math.PI
+    arrow.add(head)
+  }
+  return arrow
+}
+
 export class LiftModel extends PieceBuilder {
   readonly kind = 'lift'
   build(mod: Extract<Module, { type: 'lift' }>): THREE.Group {
@@ -460,6 +520,19 @@ export class LiftModel extends PieceBuilder {
       const shell = placeLocal(new THREE.Group(), exit)
       buildExitLiftBay(ctx, exit, shell, bay, bayHeight, exitLiftDoorTurns(exit, mod, bay), mod.id)
       model.attach(shell)
+    }
+    if (ctx.preview) {
+      const arrow = buildLiftDoorDirectionArrows(mod, ctx.data, ctx.mats.ledGreen, true, exit, bay ?? undefined)
+      if (arrow) {
+        arrow.traverse(part => {
+          if ((part as THREE.Mesh).isMesh) {
+            part.userData.previewOpacity = 0.90
+            part.userData.previewTint = 0x48e08a
+            part.userData.previewBlockedTint = 0xff4b42
+          }
+        })
+        model.add(arrow)
+      }
     }
     return model
   }

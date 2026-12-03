@@ -774,6 +774,20 @@ namespace Metro.App.Views {
                 var arrowMesh = BuildBandPreviewArrow(view.Band, root.transform, arrowMaterial ?? ghostMaterial);
                 if (arrowMesh != null) meshes.Add(arrowMesh);
             }
+            if (type == "lift" && arrowMaterial != null) {
+                var arrowMesh = BuildLiftDoorDirectionArrowMesh(record, index, preview: true, out _);
+                if (arrowMesh != null) {
+                    var arrowGo = NewMeshObject("preview-direction-arrow", root.transform, arrowMesh, arrowMaterial);
+                    arrowGo.transform.localPosition = Vector3.zero;
+                    arrowGo.transform.localRotation = Quaternion.Euler(0f, -90f * record.Rotation, 0f);
+                    if (arrowGo.TryGetComponent<MeshRenderer>(out var arrowRenderer)) {
+                        arrowRenderer.forceMeshLod = 0;
+                        arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        arrowRenderer.receiveShadows = false;
+                    }
+                    meshes.Add(arrowMesh);
+                }
+            }
             if (bayHeight > 0 && StationExitSnapping.TryLiftBay(attachedExit, record, out var bay)) {
                 var hall = new GameObject("exit-elevator-preview").transform;
                 hall.SetParent(root.transform, false);
@@ -788,9 +802,9 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Build a standalone floating travel-direction arrow for a placed <c>escalator</c>,
-        /// <c>walkway</c>, or <c>metal-detector</c> (hover/selection overlay), using the exact
-        /// same geometry and outdoor-surface / exit-landing lift as placement previews.
+        /// Build a standalone floating travel/door-direction arrow for a placed <c>escalator</c>,
+        /// <c>walkway</c>, <c>metal-detector</c>, or <c>lift</c> (hover/selection overlay), using
+        /// the exact same geometry and outdoor-surface / exit-landing lift as placement previews.
         /// </summary>
         public static bool TryBuildDirectionArrow(
             StationModuleRecord record, StationIndex index, Transform parent, Material material,
@@ -799,6 +813,21 @@ namespace Metro.App.Views {
             arrowMesh = null;
             if (record?.Facts == null || parent == null || material == null) return false;
             var type = record.Type;
+            if (type == "lift") {
+                arrowMesh = BuildLiftDoorDirectionArrowMesh(record, index, preview: false, out var pivotDoc);
+                if (arrowMesh == null) return false;
+                arrowGo = new GameObject("preview-direction-arrow");
+                arrowGo.transform.SetParent(parent, false);
+                arrowGo.transform.localPosition = StationCoordinates.Point(pivotDoc);
+                arrowGo.transform.localRotation = Quaternion.Euler(0f, -90f * record.Rotation, 0f);
+                arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
+                var liftRenderer = arrowGo.AddComponent<MeshRenderer>();
+                liftRenderer.sharedMaterial = material;
+                liftRenderer.forceMeshLod = 0;
+                liftRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                liftRenderer.receiveShadows = false;
+                return true;
+            }
             if (type == "metal-detector") {
                 arrowMesh = BuildMetalDetectorDirectionArrowMesh();
                 if (arrowMesh == null) return false;
@@ -886,23 +915,23 @@ namespace Metro.App.Views {
             var normal = Vector3.Cross(t, side).normalized;
             var arrowRot = RotationFromBasis(t, side, normal);
 
-            // `EscalatorModel.ts`: arrowZ = rise (1.0) + 0.5, shaft (0.18 × 0.10) starting at
-            // 0.08 * len, and a 4-sided pyramid head (radius 0.28, height 0.55) centred at
-            // 0.62 * len. Extending the shaft to meet the cone base keeps long runs gap-free.
+            // Unified with the elevator & metal-detector preview arrow style (`EscalatorModel.ts`
+            // `buildRampBandDirectionArrow`): a compact, gap-free shaft + 4-sided pyramid head
+            // centred over the run at 0.5 m above the 1.0 m handrail (`arrowZ = 1.5 m`).
             const float arrowZ = 1.5f;
             const float headRadius = 0.28f;
-            const float headLength = 0.55f;
-            float headCenter = len * 0.62f;
-            float headBase = headCenter - headLength * 0.5f;
-            float headTip = headCenter + headLength * 0.5f;
-            float shaftStart = len * 0.08f;
-            float shaftEnd = Mathf.Max(len * 0.58f, headBase);
-            float shaftLen = Mathf.Max(0.1f, shaftEnd - shaftStart);
+            const float headLength = 0.54f;
+            float shaftLen = Mathf.Min(0.86f, Mathf.Max(0.25f, len * 0.45f));
+            float totalLen = shaftLen + headLength;
+            float shaftStart = len * 0.5f - totalLen * 0.5f;
+            float shaftEnd = shaftStart + shaftLen;
             float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+            float headBase = shaftEnd;
+            float headTip = headBase + headLength;
 
             var part = new PartMesh(band.Lower);
             var origin = band.A + normal * arrowZ;
-            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.18f, 0.10f), arrowRot);
+            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.22f, 0.10f), arrowRot);
 
             var baseCenter = origin + t * headBase;
             var tip = origin + t * headTip;
@@ -963,6 +992,118 @@ namespace Metro.App.Views {
                 part.TriDoc(a, b, tip, outward);
             }
             part.QuadDoc(c0, c3, c2, c1, -t);
+
+            return part.BuildMesh("preview-direction-arrow");
+        }
+
+        /// <summary>
+        /// Lift-frame local-space door-direction arrow(s) (<c>LiftModel.ts</c>
+        /// <c>buildLiftDoorDirectionArrows</c>): one shaft + 4-sided pyramid head just outside
+        /// each open doorway (front <c>local -y</c>, back <c>local +y</c>), pointing outward.
+        /// </summary>
+        public static Mesh BuildLiftDoorDirectionArrowMesh(
+            StationModuleRecord record, StationIndex index, bool preview, out Vector3 pivotDoc) {
+            pivotDoc = Vector3.zero;
+            if (record?.Facts == null || !string.Equals(record.Type, "lift", StringComparison.Ordinal)) return null;
+            var request = VerticalModuleRequest.FromFacts(record.Facts);
+            var config = ParseConfig(request.ConfigJson);
+            var rises = ReadNumbers(config, "rises");
+            int baseZ = request.FromZ;
+            int topZ = request.ToZ;
+            if (!request.HasEndpoints && topZ <= baseZ) {
+                float span = 0f;
+                for (int i = 0; i < rises.Count; i++) span += (float)rises[i];
+                if (span <= 0f) span = LiftStep;
+                baseZ = request.Z;
+                topZ = request.Z + Mathf.RoundToInt(span);
+            }
+            if (topZ <= baseZ) return null;
+            int fromZ = Mathf.Min(baseZ, topZ);
+            int toZ = Mathf.Max(baseZ, topZ);
+            float height = toZ - fromZ;
+            int size = Math.Abs(config.Number("size", 2) - 3) < 1e-6 ||
+                string.Equals(config.Text("size"), "large", StringComparison.Ordinal) ? 3 : 2;
+            float k = size * 0.5f;
+            pivotDoc = new Vector3(request.X + k, request.Y + k, fromZ + 1f - LiftFloorSink);
+
+            var stops = LiftStops(fromZ, toZ, rises);
+            var levels = LiftLevels(fromZ, rises);
+            var doors = config.Object("doors");
+            var attachedExit = StationExitSnapping.ExitForLift(index, record, preview: preview);
+            int bayHeight = attachedExit == null ? 0 : StationExitSnapping.LiftBayHeight(record);
+            StationExitLiftBay bay = default;
+            bool hasExitBay = bayHeight > 0 && StationExitSnapping.TryLiftBay(attachedExit, record, out bay);
+
+            var configured = new List<(int Level, bool Back)>(levels.Count * 2);
+            for (int i = 0; i < levels.Count; i++) {
+                int level = levels[i];
+                float localZ = level - fromZ;
+                int stopIndex = stops.IndexOf(level);
+                float storyTop = stopIndex >= 0 && stopIndex + 1 < stops.Count ? (float)(stops[stopIndex + 1] - fromZ) : height;
+                if (localZ + LiftDoorwayHeight > storyTop + 1e-6f) continue;
+                for (int s = 0; s < 2; s++) {
+                    bool back = s == 1;
+                    if (!ServesSide(doors, level, back)) continue;
+                    if (level == 0 && hasExitBay &&
+                        StationExitSnapping.LiftDoorFaces(attachedExit, record, bay, back ? "back" : "front") == 0) {
+                        continue;
+                    }
+                    configured.Add((level, back));
+                }
+            }
+            if (configured.Count == 0) return null;
+
+            var targets = configured;
+            if (!(preview && levels.Count == 1) && index != null) {
+                Func<int, int, int, bool> solid = (x, y, z) => StationFootprints.IsSolidAt(index, x, y, z);
+                var served = new List<(int Level, bool Back)>(configured.Count);
+                for (int i = 0; i < configured.Count; i++) {
+                    var item = configured[i];
+                    if (LandingFloor(solid, request.X, request.Y, size, request.Rotation, item.Level, item.Back)) {
+                        served.Add(item);
+                    }
+                }
+                if (served.Count > 0) targets = served;
+            }
+
+            const float headRadius = 0.22f;
+            const float headLength = 0.42f;
+            const float shaftLen = 0.52f;
+            float shaftStart = k + 0.22f;
+            float shaftEnd = shaftStart + shaftLen;
+            float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+            float headBase = shaftEnd;
+            float headTip = headBase + headLength;
+            var normal = new Vector3(0f, 0f, 1f);
+
+            var part = new PartMesh(Vector3.zero);
+            for (int ti = 0; ti < targets.Count; ti++) {
+                var item = targets[ti];
+                float dir = item.Back ? 1f : -1f;
+                var t = new Vector3(0f, dir, 0f);
+                var side = Vector3.Cross(normal, t);
+                var arrowRot = RotationFromBasis(t, side, normal);
+                float arrowZ = (item.Level - fromZ) + LiftFloorSink + 0.32f;
+                var origin = normal * arrowZ;
+
+                part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.18f, 0.08f), arrowRot);
+
+                var baseCenter = origin + t * headBase;
+                var tip = origin + t * headTip;
+                var c0 = baseCenter + normal * headRadius;
+                var c1 = baseCenter - side * headRadius;
+                var c2 = baseCenter - normal * headRadius;
+                var c3 = baseCenter + side * headRadius;
+                Vector3[] ring = { c0, c1, c2, c3 };
+                for (int i = 0; i < 4; i++) {
+                    var a = ring[i];
+                    var b = ring[(i + 1) & 3];
+                    var mid = (a + b) * 0.5f;
+                    var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                    part.TriDoc(a, b, tip, outward);
+                }
+                part.QuadDoc(c0, c3, c2, c1, -t);
+            }
 
             return part.BuildMesh("preview-direction-arrow");
         }
