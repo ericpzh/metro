@@ -513,6 +513,7 @@ namespace Metro.App {
         public StationVisibilityRegistry Visibility { get; private set; }
         public StationViewCommandApplier Commands { get; private set; }
         public StationSkySystem Sky { get; private set; }
+        public StationStartScreenFlythrough Flythrough { get; } = new StationStartScreenFlythrough();
         public StationLevelGrid Grid { get; private set; }
         public Bounds StationBounds { get; private set; }
         public StationSectionPlane Section => Commands?.Section ?? StationSectionPlane.Default;
@@ -803,6 +804,41 @@ namespace Metro.App {
             return true;
         }
 
+        public void ApplyStartScreenView(string demoId, StationGameHost host = null) {
+            Flythrough.Start(demoId, resetElapsed: true);
+            if (!configured || Commands == null || Visibility == null) return;
+            var rec = StationStartScreenFlythrough.RecommendedViewForDemo(demoId);
+            int level = Grid.NearestLadderLevel(rec.ActiveLevel);
+            Visibility.State.HideUi = true;
+            Visibility.State.ShowLevels = true;
+            Visibility.State.HideGround = rec.HideGround;
+            Visibility.State.AutoCeiling = false;
+            Visibility.State.HideWalls = false;
+            Visibility.State.HideRoof = false;
+            Visibility.State.Cutaway = false;
+            Visibility.State.FollowPassenger = -1;
+            Visibility.State.ActiveLevel = level;
+            Commands.Camera.SetActiveLevel(level);
+            host?.SetActiveLevel(level);
+            Visibility.Apply();
+            Flythrough.Tick(0f, Commands.Camera, StationBounds);
+            Commands.ApplyCamera();
+            SyncSky(force: true);
+            MarkDirty();
+        }
+
+        public void RestoreEditorView() {
+            Flythrough.Stop();
+            if (!configured || Commands == null || Visibility == null) return;
+            Visibility.State.HideUi = false;
+            Visibility.State.HideGround = false;
+            Visibility.State.AutoCeiling = true;
+            Visibility.State.ShowLevels = true;
+            Visibility.Apply();
+            SyncSky(force: true);
+            MarkDirty();
+        }
+
         public void Tick(float deltaSeconds) {
             if (!configured || Commands == null) return;
             long rigT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -813,9 +849,14 @@ namespace Metro.App {
                     Commands.ViewportHeight = Mathf.Max(1, Screen.height);
                     Commands.Camera.SetAspect(Commands.ViewCamera.aspect);
                 }
-                Commands.Tick(deltaSeconds);
-                Commands.ApplyCamera();
-                ApplyPassengerEye();
+                if (Flythrough.Active) {
+                    Flythrough.Tick(deltaSeconds, Commands.Camera, StationBounds);
+                    Commands.ApplyCamera();
+                } else {
+                    Commands.Tick(deltaSeconds);
+                    Commands.ApplyCamera();
+                    ApplyPassengerEye();
+                }
                 // Sample the pose the frame really renders and publish it only when it moved
                 // (plan 29 §5). The exploded viewer drives the same camera while it is open, so
                 // the first frame back must publish even when the pose equals the last one.
@@ -1108,6 +1149,21 @@ namespace Metro.App {
         static StationGameHost host;
         static string lastSource = "";
         static int lastRevision = -1;
+        static bool startScreenActive;
+        static bool forceRehomeNextCommit;
+
+        internal static void SetStartScreenActive(bool active, string demoId = "", StationViewRig targetRig = null, StationGameHost targetHost = null) {
+            startScreenActive = active;
+            var resolvedHost = targetHost != null ? targetHost : host;
+            var resolvedRig = targetRig != null ? targetRig : rig;
+            if (resolvedHost != null) resolvedHost.SetStartScreenActive(active);
+            if (active) {
+                if (resolvedRig != null) resolvedRig.ApplyStartScreenView(demoId, resolvedHost);
+            } else {
+                forceRehomeNextCommit = true;
+                if (resolvedRig != null) resolvedRig.RestoreEditorView();
+            }
+        }
 
         /// <summary>
         /// The view rig bound to the live host, or null before the scene host exists. A
@@ -1129,6 +1185,8 @@ namespace Metro.App {
             host = stationHost;
             lastSource = "";
             lastRevision = -1;
+            startScreenActive = false;
+            forceRehomeNextCommit = false;
             rig = stationHost.GetComponent<StationViewRig>() ?? stationHost.gameObject.AddComponent<StationViewRig>();
             explodedView = stationHost.GetComponent<StationExplodedView>() ?? stationHost.gameObject.AddComponent<StationExplodedView>();
             explodedView.Bind(stationHost, rig);
@@ -1143,6 +1201,7 @@ namespace Metro.App {
             stationHost.RegisterCommandHandler(new StationCameraCommandHandler(rig, stationHost));
             stationHost.RegisterCommandHandler(new StationViewCommandHandler(rig, stationHost));
             stationHost.RegisterCommandHandler(new StationExplodedCommandHandler(explodedView, rig, stationHost));
+            stationHost.RegisterCommandHandler(new StationStartScreenCommandHandler(rig, stationHost));
             // Plan 29 §5: the rendered pose travels to the shell on every frame that moves the
             // camera, so the ViewCube follows at camera cadence rather than the state interval.
             rig.CameraPosePublished -= stationHost.PublishCameraPose;
@@ -1179,8 +1238,11 @@ namespace Metro.App {
             var world = host?.Coordinator?.World;
             // The first commit and every source switch home against the fresh station;
             // an edit/undo/redo or a same-source commit keeps the player's camera and cut.
-            bool newStation = !info.IsEdit && (lastRevision < 0 ||
+            // Leaving the start screen always forces a clean re-home even if the player opens
+            // the same demo that was flying in the background.
+            bool newStation = !info.IsEdit && (forceRehomeNextCommit || lastRevision < 0 ||
                 !string.Equals(lastSource ?? "", info.SourceId ?? "", StringComparison.Ordinal));
+            if (!info.IsEdit) forceRehomeNextCommit = false;
             lastSource = info.SourceId ?? "";
             lastRevision = info.Revision;
             if (newStation) {
@@ -1192,6 +1254,9 @@ namespace Metro.App {
                 host?.SetActiveLevel(level);
                 rig.SetDense(info.Document.ModuleCount >= StationVisibilityRules.DenseStationModules);
                 RegisterWorld(rig, world);
+                if (startScreenActive) {
+                    rig.ApplyStartScreenView(info.SourceId, host);
+                }
                 return;
             }
 
@@ -1831,6 +1896,45 @@ namespace Metro.App {
             payload["capabilities"] = caps ?? new JObject();
             payload["level"] = rig.Commands != null ? rig.Commands.Camera.ActiveLevel : 0;
             if (host != null) payload["revision"] = host.CurrentRevision;
+        }
+    }
+
+    /// <summary>
+    /// Bridge v2 command handler for <c>startScreen.set</c>. Toggles the native Unity start-screen
+    /// camera flythrough, showcase visibility flags, and host autosave/close-prompt suppression.
+    /// </summary>
+    public sealed class StationStartScreenCommandHandler : IStationCommandHandler {
+        readonly StationViewRig rig;
+        readonly StationGameHost host;
+
+        public StationStartScreenCommandHandler(StationViewRig rig, StationGameHost host) {
+            this.rig = rig;
+            this.host = host;
+        }
+
+        public string Capability => "startScreen";
+        public bool Handles(string type) => string.Equals(type, "startScreen.set", StringComparison.Ordinal);
+
+        public bool TryHandle(StationCommand command, JObject payload, out string rejectCode, out string rejectReason) {
+            rejectCode = "";
+            rejectReason = "";
+            var activeToken = command?.Payload?["active"];
+            if (activeToken == null || activeToken.Type != JTokenType.Boolean) {
+                rejectCode = "parse-failed:bad-start-screen";
+                rejectReason = "startScreen.set requires boolean payload.active.";
+                return false;
+            }
+            bool active = (bool)activeToken;
+            string demoId = command.Payload?["demoId"]?.Type == JTokenType.String
+                ? (string)command.Payload["demoId"]
+                : (host != null ? host.CurrentSourceId : "");
+            StationViewFeature.SetStartScreenActive(active, demoId, rig, host);
+            if (payload != null) {
+                payload["active"] = active;
+                payload["demoId"] = rig != null ? rig.Flythrough.DemoId : "";
+                if (host != null) payload["revision"] = host.CurrentRevision;
+            }
+            return true;
         }
     }
 }

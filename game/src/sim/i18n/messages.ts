@@ -162,6 +162,33 @@ export const messages = {
   share_stats_on: { zh: '开启', en: 'On' },
   share_stats_off: { zh: '关闭', en: 'Off' },
   share_stats_note: { zh: '只发送车站与客流汇总，不含布局或身份', en: 'Sends station and passenger totals only — no layouts or identity' },
+  model_detail: { zh: '模型细节', en: 'Model detail' },
+  model_detail_high: { zh: '高', en: 'High' },
+  model_detail_balanced: { zh: '均衡', en: 'Balanced' },
+  model_detail_low: { zh: '低', en: 'Low' },
+  setting_unavailable: { zh: '不可用', en: 'Unavailable' },
+  start_title_tagline: { zh: '3D 轨道交通车站建造与客流仿真沙盒', en: '3D Metro Station Architecture & Crowd Sandbox' },
+  start_continue_station: { zh: '继续上次车站', en: 'Continue' },
+  start_new_station: { zh: '开始新车站', en: 'Start New Station' },
+  start_load_station: { zh: '加载车站', en: 'Load Station' },
+  start_view_demo_station: { zh: '查看示例车站', en: 'View Demo Station' },
+  start_settings: { zh: '设置', en: 'Settings' },
+  start_settings_confirm: { zh: '确认', en: 'Confirm' },
+  start_settings_back: { zh: '返回', en: 'Back' },
+  start_settings_display: { zh: '界面与显示', en: 'Display & Interface' },
+  start_settings_graphics: { zh: '图形与性能', en: 'Graphics' },
+  start_settings_audio: { zh: '音频', en: 'Audio' },
+  start_settings_controls: { zh: '操控与隐私', en: 'Controls & Privacy' },
+  start_settings_tools: { zh: '工具与反馈', en: 'Tools & Support' },
+  start_language_label: { zh: '语言', en: 'Language' },
+  start_language_title: { zh: '选择语言', en: 'Select Language' },
+  start_language_subtitle: { zh: '请选择界面语言，稍后可随时在设置中更改。', en: 'Choose your interface language. You can change it anytime in Settings.' },
+  start_language_zh_desc: { zh: '简体中文界面', en: 'Simplified Chinese' },
+  start_language_en_desc: { zh: '英文界面', en: 'English interface' },
+  start_demo_subtitle: { zh: '选择一个已建成的示例车站，立即体验建造与客流仿真。', en: 'Choose a built example station to explore, edit, or watch live passenger flow.' },
+  start_showcase_now: { zh: '实时巡游', en: 'Live Showcase' },
+  start_showcase_switch: { zh: '切换背景巡游：{0}', en: 'Switch live showcase to {0}' },
+  start_load_failed: { zh: '无法读取存档文件。', en: 'Could not read the save file.' },
   no_outdoor_surface_here: { zh: "这里没有可移除的人行道或草坪", en: "No matching sidewalk or lawn to remove here" },
   outdoor_surface_already_here: { zh: "这里已经铺设了人行道或草坪", en: "This surface is already covered" },
   sidewalk: { zh: "人行道", en: "Sidewalk" },
@@ -3689,5 +3716,89 @@ export const messages = {
   "saving": {
     "zh": "正在保存…",
     "en": "Saving…"
+  },
+  "back_to_main_menu": {
+    "zh": "返回主菜单",
+    "en": "Main Menu"
+  },
+  "back_to_main_menu_esc": {
+    "zh": "返回主菜单 (Esc)",
+    "en": "Main Menu (Esc)"
+  },
+  "return_to_main_title": {
+    "zh": "返回主菜单？",
+    "en": "Return to Main Menu?"
+  },
+  "return_to_main_body": {
+    "zh": "当前车站的未保存更改将会丢失。如需保留，请先保存。",
+    "en": "Any unsaved changes to the current station will be lost. Save anything you want to keep first."
+  },
+  "return_without_saving": {
+    "zh": "不保存返回",
+    "en": "Return without saving"
+  },
+  "save_and_return": {
+    "zh": "保存并返回",
+    "en": "Save and return"
+  },
+  "loading_new_station_title": {
+    "zh": "正在创建新车站",
+    "en": "Creating new station"
+  },
+  "loading_new_station_detail": {
+    "zh": "正在准备新车站，请稍候。",
+    "en": "Preparing a new station. Please wait."
+  },
+  "loading_demo_title": {
+    "zh": "正在载入示例车站",
+    "en": "Loading example station"
+  },
+  "loading_demo_detail": {
+    "zh": "正在构建示例车站，请稍候。",
+    "en": "Building the example station. Please wait."
+  },
+  "loading_save_title": {
+    "zh": "正在载入存档",
+    "en": "Loading saved station"
+  },
+  "loading_save_detail": {
+    "zh": "正在打开存档并构建车站，请稍候。",
+    "en": "Opening your save and building the station. Please wait."
+  },
+  "loading_autosave_title": {
+    "zh": "正在恢复上次车站",
+    "en": "Restoring your station"
+  },
+  "loading_autosave_detail": {
+    "zh": "正在恢复自动保存的车站，请稍候。",
+    "en": "Restoring your autosaved station. Please wait."
+  },
+  "loading_returning_main_title": {
+    "zh": "正在返回主菜单",
+    "en": "Returning to Main Menu"
+  },
+  "loading_returning_main_detail": {
+    "zh": "正在加载主菜单与演示车站，请稍候。",
+    "en": "Loading the main menu and showcase station. Please wait."
+  },
+  "loading_benchmark_title": {
+    "zh": "正在打开性能测试",
+    "en": "Opening benchmark"
+  },
+  "loading_benchmark_detail": {
+    "zh": "正在准备性能测试界面，请稍候。",
+    "en": "Preparing the benchmark view. Please wait."
+  },
+  "loading_returning_station_title": {
+    "zh": "正在返回车站",
+    "en": "Returning to station"
+  },
+  "loading_returning_station_detail": {
+    "zh": "正在恢复车站视图，请稍候。",
+    "en": "Restoring your station view. Please wait."
+  },
+  "loading_showcase_switching": {
+    "zh": "正在切换至 {0}…",
+    "en": "Loading {0}…"
   }
 } as const

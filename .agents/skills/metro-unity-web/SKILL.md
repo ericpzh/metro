@@ -125,7 +125,7 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `stationBridge.request<TPayload>` matches non-commit `ack`/`reject` replies by
   `id` (cancelling cleanly on session change or timeout without touching
   `snapshot.revision`) for `stats.history`, `graphics.get`/`graphics.set`,
-  `benchmark.*`, `station.save`, and `edit.cancel`; `reduce()` folds `payload.edit`
+  `prefs.get`/`prefs.setLanguage`, `benchmark.*`, `station.save`, and `edit.cancel`; `reduce()` folds `payload.edit`
   immediately on `kind === "ack"` so Move/Select/Eyedropper UI adoption does not
   wait for the next 10 Hz `state` heartbeat, and returns `current` unchanged for
   empty revision-unchanged `ack` frames (so continuous `camera.orbit`/`pan`/`zoom`
@@ -176,13 +176,24 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   digital clocks, road signals), it must call `world.RecaptureArtwork(renderer)`
   (`StationVisibilityTarget.Recapture` → `SyncDerived`) so ghosted and cleared storeys display
   live artwork.
-- **UI bundle stubs & `#game-loading`:** `game/vite.unity-ui.config.ts` (`unityHostStubs`,
+- **UI bundle stubs, Start Screen & `#game-loading`:** `game/vite.unity-ui.config.ts` (`unityHostStubs`,
   `cssCodeSplit: false`) excludes Three.js viewport/scene/exploded code and large station JSONs
   from `dist-unity-ui`. `unity-ui-pack.mjs` injects the themed bilingual `#game-loading`
   screen (determinate 0–90% WebGL download bar, hidden immediately on `/benchmark[/en]`).
-  `main.tsx` waits two animation frames before synchronous `SendMessage` on
-  `openDemo`/`openSave` so `#game-loading` paints before WebGL blocks, and dismisses it on
-  commit or load rejection.
+  Plain game roots (`/game/`, `/game/en/`, `/game/unity/`, `/game/unity/en/`) boot into
+  `UnityStartScreen.tsx` (bypassed on demo deep links, benchmarks, `-metroBenchOut`,
+  `-metroVideoPort`, `editor_ui_prepare`, `--self-test`, and `?skipStartScreen=1`) over a live
+  3D Tanwei flythrough (`StationStartScreenFlythrough`, `startScreen.set`). On first launch when
+  no saved language exists in `Application.persistentDataPath/preferences.json`
+  (`StationPreferencesStore`, `prefs.get`/`prefs.setLanguage`; WebGL `metro-game.unity.language`),
+  a bilingual language picker gates the main menu (`Continue`, `Start New Station`, `Load Station`,
+  `View Demo Station`, expanded pure-DOM `StartScreenSettings` with Confirm & Back), styled across
+  all three themes (`blueprint`, `site`, `studio`). In-game, `TopBar.tsx` exposes a back-to-main
+  button and `Esc` runs a non-leaking fallback chain (`edit.cancel` → `cancelPick` → `select` tool
+  → clear selection via `edit.select { moduleId: "" }` → save-first `CloseConfirmDialog` back to
+  the Start Screen). `unityLoading.ts` drives `#game-loading` across all menu-entry, menu-exit,
+  new/open/demo/autosave, and benchmark transitions with command-ID commit fencing so stale
+  showcase commits never dismiss an active load.
 - **WebGL heap & `.jslib` rules:** `unity/ProjectSettings/ProjectSettings.asset` pins
   `webGLInitialMemorySize: 1024`, `webGLMaximumMemorySize: 4096`, `webGLMemoryGrowthMode: 2`,
   `webGLThreadsSupport: 0`, and `webWasm2023: 1` (never exceed `4096 MiB` to avoid Emscripten

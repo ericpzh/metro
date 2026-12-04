@@ -173,7 +173,10 @@ namespace Metro.App {
             }
         }
 
-        internal bool TryPrepareYieldedOpen(string json, out YieldedOpenPlan plan) {
+        internal bool TryPrepareYieldedOpen(string json, out YieldedOpenPlan plan) =>
+            TryPrepareYieldedOpen(json, defaultYield: true, out plan);
+
+        internal bool TryPrepareYieldedOpen(string json, bool defaultYield, out YieldedOpenPlan plan) {
             plan = default;
             if (string.IsNullOrEmpty(json)) return false;
             if (json.IndexOf("station.open", StringComparison.Ordinal) < 0) return false;
@@ -183,6 +186,9 @@ namespace Metro.App {
             } catch (StationRejectedException) {
                 return false;
             }
+            bool explicitYield = command.Payload?["yielded"]?.Type == JTokenType.Boolean &&
+                                 (bool)command.Payload["yielded"];
+            if (!defaultYield && !explicitYield) return false;
             if (command.ExpectedRevision.HasValue && command.ExpectedRevision.Value != host.CurrentRevision) return false;
             if (string.Equals(command.Type, "station.openDemo", StringComparison.Ordinal)) {
                 var demoId = command.Payload?["id"] != null ? (string)command.Payload["id"] : "";
@@ -428,6 +434,10 @@ namespace Metro.App {
                 case "station.openDemo": {
                     var demoId = command.Payload?["id"] != null ? (string)command.Payload["id"] : "";
                     var result = host.OpenDemo(demoId);
+                    return CommitOrReject(command, result);
+                }
+                case "station.restoreAutosave": {
+                    var result = host.RestoreStandaloneAutosave();
                     return CommitOrReject(command, result);
                 }
                 case "station.save": {

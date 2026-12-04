@@ -2496,7 +2496,12 @@ namespace Metro.App {
             switch (command.Type) {
                 case "edit.select": {
                     string id = String(payload, "moduleId");
-                    if (id.Length == 0) { StationEditSession.ClearSelection(); return true; }
+                    if (id.Length == 0) {
+                        StationEditSession.ClearSelection();
+                        StationEditHost.Ensure().Preview?.ClearSelection();
+                        host.PublishStateNow();
+                        return true;
+                    }
                     if (!host.IsLoaded || !host.Index.TryGetModule(id, out var module)) { rejectCode = "not-found"; return false; }
                     StationEditSession.SelectModule(module);
                     StationEditHost.Ensure().Preview?.Select(module);

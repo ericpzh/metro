@@ -7,7 +7,10 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 
 | File | Responsibility |
 | --- | --- |
-| `main.tsx` | Single-tree shell entry (`mountUnityUI`), registers `StationHost` (including authoritative `undo`/`redo`/`getHistory`/`subscribeHistory`) + `stationHostCommit`, intercepts all 5 artwork streams before `stationBridge.receive`, syncs UI theme (`view.set { key: "theme" }`), runs WebGL autosave, mounts `UnityApp` / `UnityShellRoot` / `UnityExplodedView` / `UnityBenchmarkRoute`, wires `#game-loading`, `.metro-measure-chip`, audio, eye drag, and reject notices. Exposes `window.__metroStationBridge`. |
+| `main.tsx` | Single-tree shell entry (`mountUnityUI`), registers `StationHost` (including authoritative `undo`/`redo`/`getHistory`/`subscribeHistory` & `returnToStartScreen`) + `stationHostCommit`, intercepts all 5 artwork streams before `stationBridge.receive`, syncs UI theme (`view.set { key: "theme" }`) & explicit in-game language changes (`prefs.setLanguage`), runs WebGL autosave, mounts `UnityStartScreen` / `UnityApp` / `UnityShellRoot` / `UnityExplodedView` / `UnityBenchmarkRoute`, wires `unityLoading.ts`, `.metro-measure-chip`, audio, eye drag, save-first return/close dialogs, the `Esc` fallback chain, and reject notices. Exposes `window.__metroStationBridge`. |
+| `UnityStartScreen.tsx` / `StartScreenSettings.tsx` | Live 3D Tanwei flythrough start screen (`startScreen.set`) with first-run bilingual language selection backed by `prefs.get`/`prefs.setLanguage` (`preferences.json` / WebGL `metro-game.unity.language`), main menu (`Continue` when autosave exists, `Start New Station`, `Load Station`, `View Demo Station`, `Settings`), and an expanded vertical pure-DOM Settings list with live visual/audio preview and transactional Confirm & Back buttons across all three UI themes (`blueprint`, `site`, `studio`). |
+| `startScreenState.ts` | Pure helpers for start-screen route gating (`shouldShowStartScreen`), `START_SCREEN_DEMOS` (`['tanwei']`), WebGL language cache (`readWebGlSavedLanguage`/`writeWebGlSavedLanguage`), `parseHostPreferencesPayload`, `hasSettingsChanged`, and the `Esc` fallback state machine (`resolveUnityEscapeAction`). |
+| `unityLoading.ts` | Shared `#game-loading` controller (`showUnityLoading`, `runWithUnityLoading`, `dismissUnityLoadingSoon`, `bindUnityLoadingCommand`, `shouldDismissLoadingForCommit`, `dismissUnityLoadingForReject`) with monotonic token & Bridge v2 command-ID fencing across all menu, station, and benchmark transitions. |
 | `stationBridge.ts` | Bridge v2 transport (`SCHEMA_VERSION = 2`), FIFO station-load queue (at most one active load), dependent-edit `targetLoadId` + revision/epoch binding, `beforeSend`/`beforeDispatch`/`onCancel` hooks, shell adoption gating (`noteAdopted` / `noteAdoptionFailed`), `sessionId` fencing, pure `reduce()` (tracking `stationEpoch`, `readHostHistory`, `readHostUnsaved`, `ack` folding of `unsaved`, raw delta `*Json`/`*Indices`, and returning `current` unchanged for empty revision-unchanged `ack` frames), `onCommit`, out-of-reducer `onCameraPose`, `onAudio`, & `onClosePrompt`, correlated `request<TPayload>()` (`BridgeRequestError`, 5 s default timeout), `readCommittedDocument()`, and `resync()`. |
 | `stationDelta.ts` | O(\|delta\|) in-place application of `StationCommitDelta` (`STATION_DELTA_SCHEMA_VERSION = 1`, including `lines`) via `WeakMap`-cached cell index (`seedStationCellIndex`, `applyStationDelta`) preserving untouched object identities. |
 | `lineSelection.ts` | Authoritative rail-line selection tracker (`createLineSelectionTracker`: `reserveAdd`, `bindAdd`, `trackAdd`, `noteReject`, `syncFence`, `reconcile`) activating newly created host lines on correlated `edit.line.add` commits and falling back cleanly on remove/undo/redo/replacement. |
@@ -32,10 +35,10 @@ and the Unity bridge/presenter classes in `unity/Assets/StationDesigner/`.
 | `trainMarkProvider.ts` | `trainMarkRequest` → city cab emblems, Chongqing line-numbered cab badge, and Nanjing side mark → `train.markChunk` + `train.markReady`. |
 | `webglAutosave.ts` | Lossless raw-JSON WebGL `localStorage` autosave (`metro-game.autosave.v1`): O(1) `noteCommit`, coalesced idle encoding, synchronous `pagehide`/`visibilitychange`/`beforeunload`/5-minute interval flush, raw root/record slicing preserving own `__proto__` and >53-bit integer tokens, final-sequence target-index validation after removals/insertions (`onSequenceBroken` → `station.resync` without overwriting coherent storage), correlated `stationEpoch` clear-before-write replacement, and demo/explicit-open startup precedence (disabled on desktop overlay & `/benchmark`). |
 | `desktopFiles.ts` | Desktop WebView2 native file picker bridge (`getDesktopFileBridge`, `buildSaveFileName`, `openDesktopSaveFile`, `saveDesktopSaveFile`) wrapping `window.__metroDesktopFiles` so Unity Editor and standalone Windows open native `OpenFileDialog`/`SaveFileDialog` (via `TopBar` `files.pickOpen` and `host.save()`) while WebGL keeps `<input type="file">` and `<a download>` (`unity/tests/desktop-files.test.mjs`). |
-| `CloseConfirmDialog.tsx` | Top-layer `<dialog>` (`showModal()`) unsaved-changes close prompt for desktop Unity (`Save & quit`, `Quit without saving`, `Cancel`) driven by `stationBridge.onClosePrompt`, blocking canvas/app shortcuts while open and keeping the dialog up if the native `SaveFileDialog` is cancelled. |
+| `CloseConfirmDialog.tsx` | Top-layer `<dialog>` (`showModal()`) save-first confirmation prompt shared by desktop unsaved window close (`close-confirm`) and returning to the Main Menu (`return-to-start`), blocking canvas/app shortcuts while open and keeping the dialog up if the native `SaveFileDialog` is cancelled. |
 | `unsavedClose.ts` | WebGL browser `beforeunload` guard (`attachUnsavedBeforeUnload`) that prompts on tab close/reload when `!desktopOverlay && !isBenchmark` and `readHostUnsaved` is true (`unity/tests/unsaved-close.test.mjs`). |
 | `unityAudio.ts` | Mounts shared `gameAudio` & `gameMusic` on `stationBridge.onAudio` for edit cues (`place`, `select`, `pick`, `delete`, `move`, `refused`) and camera-relative crowd/train/traffic ambience frames. |
-| `unity-ui.css` | Full-viewport layout, hides `#unity-loading-container`/`#unity-footer`, layers `.explodedViewer[data-unity-host="true"]`, hides `.app` when `html.metro-overlay body:has(.explodedViewer[open])`, styles `.metro-measure-chip`, sets `.viewport.selectCursor` to `default`, and scales `.movePointer`/`.deletePointer`/`.pickerPointer` by `calc(32px * var(--ui-scale, 1))`. |
+| `unity-ui.css` | Full-viewport layout, hides `#unity-loading-container`/`#unity-footer`, layers `.explodedViewer[data-unity-host="true"]`, hides `.app` when `html.metro-overlay body:has(.explodedViewer[open])`, styles `.metro-measure-chip`, sets `.viewport.selectCursor` to `default`, scales `.movePointer`/`.deletePointer`/`.pickerPointer` by `calc(32px * var(--ui-scale, 1))`, and styles the Start Screen (`UnityStartScreen`/`StartScreenSettings`) to match all three themes (`blueprint` 0px drafting grid & dashed frames, `site` matte obsidian & amber left-bar active indicators, `studio` ivory/sage rounded cards & terracotta pills). |
 | `bridge.ts` / `zooUi.tsx` | Legacy `ZooPlayable` vertical-slice bridge (`zooBridge`, `metro:zoo-state`) kept for slice verification. |
 
 Key shared seams in `game/src/app/`: `windows/StationHost.tsx` (`StationHost` context
@@ -69,9 +72,11 @@ producing one stylesheet shared by the player and benchmark route.
     through `commitLevelBase` → revisioned `edit.levelBase` without mutating local
     `station.levelBase` or `activeZ` ahead of the host commit (which publishes the updated
     `delta.levelBase` and shifted `state.level`, and preserves undo/redo on the local delta path).
-  - Session-scoped commands (`camera.*`, `view.*`, `exploded.*`, `stats.history`, `sim.*`,
-    `tool.*`, `graphics.*`, `benchmark.*`, hover `pointer.*`, artwork chunk/ready replies)
-    never increment `revision`.
+  - Session-scoped commands (`camera.*`, `view.*`, `startScreen.set`, `prefs.{get,setLanguage}`,
+    `exploded.*`, `stats.history`, `sim.*`, `tool.*`, `graphics.*`, `benchmark.*`, hover
+    `pointer.*`, `edit.select { moduleId: "" }` to clear selection + 3D highlight, artwork
+    chunk/ready replies) never increment `revision`. `station.restoreAutosave` restores the
+    standalone autosave from the Start Screen Continue action.
 - **C# → JS (`ReplyKind`):**
   `{ schemaVersion: 2, kind, id, sessionId, revision, accepted, code, payload }`:
   - `commit`: Carries `document` + `documentRevision` + `sourceId` + `sourceHash` +
@@ -123,7 +128,8 @@ producing one stylesheet shared by the player and benchmark route.
   full commits, `station.resync`, and `station.save { includeDocument: true }` through a
   32 KiB `ChunkedTextWriter` into `window.__metroStateChunks` before dispatching one
   `metro:station-state` event.
-- **Yielded WebGL opens:** On `UNITY_WEBGL && !UNITY_EDITOR`,
+- **Yielded opens:** On `UNITY_WEBGL && !UNITY_EDITOR` (and on Desktop when a command explicitly
+  passes `payload.yielded: true`, such as Start Screen background showcase opens),
   `StationGameHost.BrowserCommand` runs `station.open` and `station.openDemo` via the
   `RunYieldedOpen` coroutine (`coordinator.OpenYielded`), queuing incoming commands in
   `queuedBrowserCommands` until the commit completes.
@@ -271,13 +277,16 @@ In the rebuilt Windows player, check focus and refocus, press Shift to toggle be
 
 ## `#game-loading`, Exploded View & Statistics handoffs
 
-- **`#game-loading` (`unity-ui-pack.mjs`, `main.tsx`, `Program.cs`):** Replaces Unity's
+- **`#game-loading` (`unity-ui-pack.mjs`, `unityLoading.ts`, `main.tsx`, `Program.cs`):** Replaces Unity's
   `#unity-loading-container` with the shared `blueprint`/`site`/`studio` themed bilingual
   loader. In WebGL, `createUnityInstance` progress drives determinate bar width
   (`0..0.9 → 0..100%`) and writes `__metroUnityDownloadProgress` / `__metroUnityLoadError`. On
-  `/benchmark` and `/benchmark/en`, `#game-loading` starts hidden immediately. `main.tsx`
-  waits two animation frames (`80 ms` fallback timer) before `openDemo`/`openSave`
-  `SendMessage`, and dismisses `#game-loading` on commit or load rejection.
+  `/benchmark` and `/benchmark/en`, `#game-loading` starts hidden immediately. `unityLoading.ts`
+  coordinates `#game-loading` across initial Start Screen boot, returning to the Main Menu,
+  entering New/Open/Demo/Continue stations (covering the Start Screen synchronously before unmount
+  and waiting two frames / `80 ms` before sending the bridge command), and entering/exiting
+  Benchmark, fencing dismissal on Bridge v2 command IDs so stale showcase commits never hide an
+  active load.
 - **Standalone Exploded View (`UnityExplodedView.tsx`, `StationExplodedView.cs`):** Reparents
   `#unity-canvas` into `<dialog class="explodedViewer">` over isolated User Layer 8
   (`ExplodedPresentation`), sending

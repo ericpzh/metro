@@ -46,7 +46,7 @@ namespace Metro.App {
 
         static bool userEnabled = true;
         static bool smokeSuppressed;
-        static string startupRoute = "/game/zoo";
+        static string startupRoute = "/game/";
         static StationDesktopUiPresenter activeInstance;
 
         public static bool UserEnabled {
@@ -77,7 +77,36 @@ namespace Metro.App {
 
         public static string StartupRoute {
             get => startupRoute;
-            set => startupRoute = string.IsNullOrWhiteSpace(value) ? "/game/zoo" : value;
+            set => startupRoute = string.IsNullOrWhiteSpace(value) ? "/game/" : value;
+        }
+
+        internal static string DemoIdForRoute(string route) {
+            if (string.IsNullOrWhiteSpace(route)) return null;
+            string clean = route.Trim().Trim('/');
+            if (clean.Length == 0) return null;
+            int lastSlash = clean.LastIndexOf('/');
+            string last = lastSlash >= 0 ? clean.Substring(lastSlash + 1) : clean;
+            if (string.Equals(last, "game", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(last, "unity", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(last, "en", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(last, "benchmark", StringComparison.OrdinalIgnoreCase)) {
+                return null;
+            }
+            return last;
+        }
+
+        public static bool IsStartScreenRoute(string route) {
+            if (string.IsNullOrWhiteSpace(route)) return true;
+            string trimmed = route.Trim();
+            int queryIdx = trimmed.IndexOf('?');
+            string path = queryIdx >= 0 ? trimmed.Substring(0, queryIdx) : trimmed;
+            string query = queryIdx >= 0 ? trimmed.Substring(queryIdx + 1) : "";
+            if (!string.IsNullOrEmpty(query) &&
+                query.IndexOf("skipStartScreen=1", StringComparison.OrdinalIgnoreCase) >= 0) {
+                return false;
+            }
+            if (IsBenchmarkRoute(path)) return false;
+            return string.IsNullOrEmpty(DemoIdForRoute(path));
         }
 
         public static bool IsBenchmarkRoute(string route) {
@@ -419,7 +448,7 @@ namespace Metro.App {
             bool isBenchmark = launchedInBenchmarkMode ||
                 StationBenchmarkRecorder.InBenchmarkUi ||
                 StationBenchmarkRecorder.IsRecordingAny;
-            bool hasUnsaved = boundHost != null && boundHost.HasUnsavedChanges;
+            bool hasUnsaved = boundHost != null && !boundHost.InStartScreen && boundHost.HasUnsavedChanges;
             bool canShowPrompt = userEnabled && !smokeSuppressed && webReady &&
                 IsWorkerRunning && activeClient != null && boundHost != null;
             bool shouldBlock = ShouldBlockQuitForUnsavedChanges(
@@ -606,12 +635,23 @@ namespace Metro.App {
                     if (string.Equals(parts[i], "en", StringComparison.OrdinalIgnoreCase)) return true;
                 }
             }
+            if (StationPreferencesStore.TryReadSavedLanguage(out string cachedLang)) {
+                return string.Equals(cachedLang, "en", StringComparison.OrdinalIgnoreCase);
+            }
             string saved = PlayerPrefs.GetString(UiLanguagePreference, "");
             if (!string.IsNullOrEmpty(saved)) {
                 return string.Equals(saved, "en", StringComparison.OrdinalIgnoreCase);
             }
             return StationSteamHost.TryResolveStartupLanguage(out string steamLocale) &&
                    string.Equals(steamLocale, "en", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal void RefreshStartupLoadingLanguage(string normalizedLang) {
+            bool english = string.Equals(normalizedLang, "en", StringComparison.OrdinalIgnoreCase);
+            ApplyStartupLoadingTheme(
+                PlayerPrefs.GetString(UiThemePreference, "blueprint"),
+                english,
+                boundHost != null ? boundHost.font : null);
         }
 
         void ApplyStartupLoadingTheme(string theme, bool english, Font font) {
@@ -696,20 +736,6 @@ namespace Metro.App {
                 case "studio": return new Color32(0xf4, 0xf3, 0xed, 0xff);
                 default: return new Color32(0x06, 0x11, 0x1d, 0xff);
             }
-        }
-
-        internal static string DemoIdForRoute(string route) {
-            if (string.IsNullOrWhiteSpace(route)) return null;
-            string clean = route.Trim().Trim('/');
-            if (clean.Length == 0) return null;
-            int lastSlash = clean.LastIndexOf('/');
-            string last = lastSlash >= 0 ? clean.Substring(lastSlash + 1) : clean;
-            if (string.Equals(last, "game", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(last, "en", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(last, "benchmark", StringComparison.OrdinalIgnoreCase)) {
-                return null;
-            }
-            return last;
         }
 
         void RefreshCanvasVisibility() {
@@ -849,6 +875,7 @@ namespace Metro.App {
             boundHost.CloseCancelled += OnHostCloseCancelled;
             boundHost.QuitRequested -= OnHostQuitRequested;
             boundHost.QuitRequested += OnHostQuitRequested;
+            boundHost.StandaloneAutosaveOpener = OpenStandaloneAutosaveFromStartScreen;
 
             webReady = false;
             lastUploadedSequence = 0;
@@ -875,15 +902,20 @@ namespace Metro.App {
 
             string[] cliArgs = Environment.GetCommandLineArgs();
             string cliRoute = ParseCommandLineRoute(cliArgs);
-            launchedInBenchmarkMode = IsBenchmarkRoute(cliRoute) || HasBenchmarkOutputArg(cliArgs);
-            bool wantsAutosaveRestore = !Application.isEditor && !Application.isBatchMode &&
+            bool isAutomatedToolLaunch = HasBenchmarkOutputArg(cliArgs);
+            launchedInBenchmarkMode = IsBenchmarkRoute(cliRoute) || isAutomatedToolLaunch;
+            bool hasAutosaveCandidate = !Application.isEditor && !Application.isBatchMode &&
                 !launchedInBenchmarkMode && string.IsNullOrEmpty(cliRoute) &&
                 !IsBenchmarkRoute(startupRoute) && !host.IsLoaded &&
                 HasStandaloneAutosaveCandidate();
             string route = !string.IsNullOrEmpty(cliRoute)
                 ? cliRoute
-                : ((host.IsLoaded || wantsAutosaveRestore) && !IsBenchmarkRoute(startupRoute) ? "/game/" : startupRoute);
+                : isAutomatedToolLaunch
+                    ? "/game/zoo"
+                    : (host.IsLoaded && !IsBenchmarkRoute(startupRoute) ? "/game/?skipStartScreen=1" : startupRoute);
+            bool wantsAutosaveRestore = hasAutosaveCandidate && !IsStartScreenRoute(route);
             if (string.IsNullOrEmpty(cliRoute) &&
+                !StationPreferencesStore.HasSavedLanguage &&
                 string.IsNullOrEmpty(PlayerPrefs.GetString(UiLanguagePreference, "")) &&
                 StationSteamHost.TryResolveStartupLanguage(out string steamLocale)) {
                 route = StationSteamHost.ApplyStartupLocaleToRoute(route, steamLocale);
@@ -920,11 +952,14 @@ namespace Metro.App {
                 firstUpdateAt = -1.0;
                 autosaveInstallAfterPresentFrame = -1;
                 // Parse and index the standalone autosave off the main thread while Unity's logo
-                // and MetroEditorWebView.exe boot, then install once the loading screen is visible.
-                if (wantsAutosaveRestore) {
+                // and MetroEditorWebView.exe boot. On start-screen routes this pre-warms Continue
+                // without overwriting the background demo animation.
+                if (hasAutosaveCandidate) {
                     string autosavePath = StandaloneAutosavePath();
                     autosaveReadTask = Task.Run(() => ReadStandaloneAutosaveInBackground(autosavePath));
-                    pendingStandaloneAutosaveRestore = true;
+                    if (wantsAutosaveRestore) {
+                        pendingStandaloneAutosaveRestore = true;
+                    }
                 }
                 ApplyStartupLoadingTheme(
                     PlayerPrefs.GetString(UiThemePreference, "blueprint"),
@@ -951,6 +986,75 @@ namespace Metro.App {
                 return File.Exists(path) && new FileInfo(path).Length > 0;
             } catch {
                 return false;
+            }
+        }
+
+        public static bool TryPeekStandaloneAutosaveSummary(out string name, out string nameEn) {
+            name = "";
+            nameEn = "";
+            if (Application.isEditor || Application.isBatchMode) return false;
+            if (!HasStandaloneAutosaveCandidate()) return false;
+            try {
+                var active = activeInstance;
+                var task = active?.autosaveReadTask;
+                if (task != null && task.IsCompleted && task.Status == TaskStatus.RanToCompletion && task.Result?.Read?.Document != null) {
+                    name = task.Result.Read.Document.Name ?? "";
+                    nameEn = task.Result.Read.Document.NameEn ?? "";
+                    return true;
+                }
+                string path = StandaloneAutosavePath();
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                using var jr = new JsonTextReader(reader);
+                bool foundName = false;
+                bool foundNameEn = false;
+                while (jr.Read()) {
+                    if (jr.Depth == 1 && jr.TokenType == JsonToken.PropertyName) {
+                        string prop = (string)jr.Value;
+                        if (string.Equals(prop, "name", StringComparison.Ordinal)) {
+                            name = jr.ReadAsString() ?? "";
+                            foundName = true;
+                        } else if (string.Equals(prop, "nameEn", StringComparison.Ordinal)) {
+                            nameEn = jr.ReadAsString() ?? "";
+                            foundNameEn = true;
+                        } else if (string.Equals(prop, "static", StringComparison.Ordinal)) {
+                            break;
+                        }
+                        if (foundName && foundNameEn) break;
+                    }
+                }
+                return true;
+            } catch {
+                return false;
+            }
+        }
+
+        StationLoadResult OpenStandaloneAutosaveFromStartScreen(StationGameHost host) {
+            if (host == null) return null;
+            var task = autosaveReadTask;
+            autosaveReadTask = null;
+            pendingStandaloneAutosaveRestore = false;
+            try {
+                if (task != null && task.IsCompleted && task.Status == TaskStatus.RanToCompletion && task.Result?.Read != null) {
+                    var preRead = task.Result.Read;
+                    var preResult = host.OpenPreReadDocument(preRead, "autosave");
+                    if (preResult != null && preResult.Accepted) {
+                        lastAutosavedRevision = host.CurrentRevision;
+                        return preResult;
+                    }
+                }
+                string path = StandaloneAutosavePath();
+                if (!File.Exists(path)) return null;
+                string json = File.ReadAllText(path, Encoding.UTF8);
+                if (string.IsNullOrWhiteSpace(json)) return null;
+                var result = host.OpenDocument(json, "autosave");
+                if (result != null && result.Accepted) {
+                    lastAutosavedRevision = host.CurrentRevision;
+                }
+                return result;
+            } catch (Exception ex) {
+                UnityEngine.Debug.LogWarning("[ReactUI] Could not restore standalone autosave from start screen: " + ex.Message);
+                return null;
             }
         }
 
@@ -1057,7 +1161,7 @@ namespace Metro.App {
         void TryWriteStandaloneAutosave(StationGameHost host, bool force) {
             if (Application.isEditor || Application.isBatchMode) return;
             if (launchedInBenchmarkMode || StationBenchmarkRecorder.InBenchmarkUi || StationBenchmarkRecorder.IsRecordingAny) return;
-            if (host == null || !host.IsLoaded || host.Document == null) return;
+            if (host == null || host.InStartScreen || !host.IsLoaded || host.Document == null) return;
             int rev = host.CurrentRevision;
             if (!force && rev == lastAutosavedRevision) return;
             if (force && rev == lastAutosavedRevision && File.Exists(StandaloneAutosavePath())) return;
@@ -1082,6 +1186,9 @@ namespace Metro.App {
                 boundHost.ReplyPublished -= OnHostReplyPublished;
                 boundHost.CloseCancelled -= OnHostCloseCancelled;
                 boundHost.QuitRequested -= OnHostQuitRequested;
+                if (boundHost.StandaloneAutosaveOpener == OpenStandaloneAutosaveFromStartScreen) {
+                    boundHost.StandaloneAutosaveOpener = null;
+                }
                 if (clearHost) boundHost = null;
             }
             closePromptPending = false;
@@ -2012,6 +2119,7 @@ namespace Metro.App {
                     string locale = (string)payload["locale"];
                     string normalizedLang = string.Equals(locale, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh-CN";
                     if (!Application.isBatchMode && !launchedInBenchmarkMode &&
+                        StationPreferencesStore.HasSavedLanguage &&
                         !string.Equals(PlayerPrefs.GetString(UiLanguagePreference, ""), normalizedLang, StringComparison.Ordinal)) {
                         PlayerPrefs.SetString(UiLanguagePreference, normalizedLang);
                         PlayerPrefs.Save();
@@ -2159,6 +2267,8 @@ namespace Metro.App {
         }
         public void SendSyntheticMouse(string ev, double x, double y, string button = "none", int buttons = 0, int modifiers = 0, int clicks = 0, double dx = 0, double dy = 0) { }
         public void SendSyntheticKey(string ev, int vk, string domKey, string domCode, int modifiers = 0) { }
+        public static bool TryPeekStandaloneAutosaveSummary(out string name, out string nameEn) { name = ""; nameEn = ""; return false; }
+        internal void RefreshStartupLoadingLanguage(string normalizedLang) { }
 #endif
     }
 }

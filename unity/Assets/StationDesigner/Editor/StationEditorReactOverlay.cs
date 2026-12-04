@@ -61,9 +61,9 @@ namespace Metro.Editor {
         }
 
         public static string StartupRoute {
-            get => EditorPrefs.GetString(PrefStartupRoute, "/game/zoo");
+            get => EditorPrefs.GetString(PrefStartupRoute, "/game/");
             set {
-                string normalized = string.IsNullOrWhiteSpace(value) ? "/game/zoo" : value;
+                string normalized = string.IsNullOrWhiteSpace(value) ? "/game/" : value;
                 EditorPrefs.SetString(PrefStartupRoute, normalized);
                 StationDesktopUiPresenter.StartupRoute = normalized;
             }
@@ -131,10 +131,15 @@ namespace Metro.Editor {
             OpenSceneAndEnterPlayMode(StationLocalProfile.LocalScenePath, ensureLocalScene: true);
         }
 
-        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Zoo (Default)", priority = 30)]
+        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Start Screen (Default)", priority = 29)]
+        static void SetRouteStartScreen() => StartupRoute = "/game/";
+        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Start Screen (Default)", true)]
+        static bool ValidateRouteStartScreen() { Menu.SetChecked("Metro/Station Game/Startup Demo in Play Mode/Start Screen (Default)", StartupRoute == "/game/"); return true; }
+
+        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Zoo", priority = 30)]
         static void SetRouteZoo() => StartupRoute = "/game/zoo";
-        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Zoo (Default)", true)]
-        static bool ValidateRouteZoo() { Menu.SetChecked("Metro/Station Game/Startup Demo in Play Mode/Zoo (Default)", StartupRoute == "/game/zoo"); return true; }
+        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Zoo", true)]
+        static bool ValidateRouteZoo() { Menu.SetChecked("Metro/Station Game/Startup Demo in Play Mode/Zoo", StartupRoute == "/game/zoo"); return true; }
 
         [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Zoo (English)", priority = 31)]
         static void SetRouteZooEn() => StartupRoute = "/game/en/zoo";
@@ -150,11 +155,6 @@ namespace Metro.Editor {
         static void SetRouteTianhe() => StartupRoute = "/game/tianhe";
         [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Tianhe Park", true)]
         static bool ValidateRouteTianhe() { Menu.SetChecked("Metro/Station Game/Startup Demo in Play Mode/Tianhe Park", StartupRoute == "/game/tianhe"); return true; }
-
-        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Empty Station", priority = 34)]
-        static void SetRouteEmpty() => StartupRoute = "/game/";
-        [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Empty Station", true)]
-        static bool ValidateRouteEmpty() { Menu.SetChecked("Metro/Station Game/Startup Demo in Play Mode/Empty Station", StartupRoute == "/game/"); return true; }
 
         static void OpenSceneAndEnterPlayMode(string scenePath, bool ensureLocalScene) {
             if (EditorApplication.isPlaying) {

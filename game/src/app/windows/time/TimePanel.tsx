@@ -143,10 +143,14 @@ export function TimePanel(): React.ReactElement | null {
       return
     }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setTimePanel(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setTimePanel(false)
+      }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [open, setTimePanel])
 
   // Which of the two saved curves the panel shows: the calendar date the run is

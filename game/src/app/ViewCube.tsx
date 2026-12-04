@@ -716,13 +716,17 @@ function DepthRail(): React.ReactElement {
       if (!railRef.current?.contains(e.target as Node)) setBaseOpen(false)
     }
     const closeEscape = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setBaseOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setBaseOpen(false)
+      }
     }
     document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('keydown', closeEscape)
+    window.addEventListener('keydown', closeEscape, true)
     return () => {
       document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('keydown', closeEscape)
+      window.removeEventListener('keydown', closeEscape, true)
     }
   }, [baseOpen])
 

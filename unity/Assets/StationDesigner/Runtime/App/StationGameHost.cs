@@ -84,6 +84,7 @@ namespace Metro.App {
         long savedStateToken;
         long? restoringHistoryToken;
         bool openInFlight;
+        bool inStartScreen;
         readonly Queue<string> queuedBrowserCommands = new Queue<string>();
 
         /// <summary>Test seam: override whether <see cref="BrowserCommand"/> yields frames during station open.</summary>
@@ -113,6 +114,7 @@ namespace Metro.App {
         public StationIndex Index => coordinator?.Index;
         public StationDocument Document => coordinator?.Document;
         public bool IsLoaded => coordinator != null && coordinator.IsLoaded;
+        public bool InStartScreen => inStartScreen;
         public int CurrentRevision => coordinator?.Revision ?? 0;
         public int StationEpoch => stationEpoch;
         public long DocumentStateToken => documentStateToken;
@@ -296,8 +298,8 @@ namespace Metro.App {
                 queuedBrowserCommands.Enqueue(json);
                 return;
             }
-            if (ShouldUseYieldedOpen() && isActiveAndEnabled && Application.isPlaying &&
-                router.TryPrepareYieldedOpen(json, out var plan)) {
+            if (isActiveAndEnabled && Application.isPlaying &&
+                router.TryPrepareYieldedOpen(json, ShouldUseYieldedOpen(), out var plan)) {
                 openInFlight = true;
                 StartCoroutine(RunYieldedOpen(plan));
                 return;
@@ -362,8 +364,8 @@ namespace Metro.App {
             openInFlight = false;
             while (!openInFlight && queuedBrowserCommands.Count > 0 && router != null) {
                 string next = queuedBrowserCommands.Dequeue();
-                if (ShouldUseYieldedOpen() && isActiveAndEnabled && Application.isPlaying &&
-                    router.TryPrepareYieldedOpen(next, out var nextPlan)) {
+                if (isActiveAndEnabled && Application.isPlaying &&
+                    router.TryPrepareYieldedOpen(next, ShouldUseYieldedOpen(), out var nextPlan)) {
                     openInFlight = true;
                     StartCoroutine(RunYieldedOpen(nextPlan));
                     yield break;
@@ -722,6 +724,17 @@ namespace Metro.App {
 
         internal void NotifyCloseCancelled() => CloseCancelled?.Invoke();
         internal void NotifyQuitRequested() => QuitRequested?.Invoke();
+        internal void SetStartScreenActive(bool active) => inStartScreen = active;
+        internal Func<StationGameHost, StationLoadResult> StandaloneAutosaveOpener { get; set; }
+
+        public StationLoadResult RestoreStandaloneAutosave() {
+            if (StandaloneAutosaveOpener != null) {
+                var result = StandaloneAutosaveOpener(this);
+                if (result != null) return result;
+            }
+            return StationLoadResult.Rejected(new StationRejection("no-autosave", StationRecordKind.Document,
+                "station", "autosave", "No standalone autosave file is available."), CurrentRevision);
+        }
 
         /// <summary>
         /// Record that the player explicitly saved the station to a file. When

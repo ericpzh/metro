@@ -247,6 +247,10 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
           }
           break
         case 'escape':
+          // Never steal Escape while a key is held repeating or while a floating panel
+          // or native popover (`:popover-open`) owns dismissal.
+          if (e.repeat || st.timePanel || st.chartsPanel) break
+          try { if (document.querySelector(':popover-open')) break } catch { /* ignore unsupported selector */ }
           // Escape cancels a carried piece, a pending cell gesture or the plan — the host's
           // own session state while it owns the document.
           hostOwnsVerb('cancelGesture')

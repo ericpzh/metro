@@ -22,6 +22,8 @@ export interface StationHost {
   upscaling?(mode?: UpscalingMode): Promise<UpscalingMode>
   /** Desktop Unity player hook to open the interactive benchmark route in-place. */
   openBenchmark?(): void
+  /** Unity shell hook to return from the active station to the Start Screen (with save-first confirmation). */
+  returnToStartScreen?(): void
   /** Authoritative undo/redo driven by the C# edit history when the host owns the document. */
   undo?(): void
   redo?(): void

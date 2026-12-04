@@ -1913,7 +1913,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
             }
 
             if (path == "/" || path == "/game" || path.StartsWith("/game/", StringComparison.Ordinal)) {
-                string html = BuildOverlayHtml(options.UiDir, path);
+                string html = BuildOverlayHtml(options.UiDir, path, options.SelfTest);
                 byte[] bytes = Encoding.UTF8.GetBytes(html);
                 e.Response = env.CreateWebResourceResponse(
                     new MemoryStream(bytes),
@@ -1966,7 +1966,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
         _ => "application/octet-stream",
     };
 
-    private static string BuildOverlayHtml(string uiDir, string requestPath) {
+    private static string BuildOverlayHtml(string uiDir, string requestPath, bool selfTest = false) {
         string manifestPath = Path.Combine(uiDir, ".vite", "manifest.json");
         if (!File.Exists(manifestPath)) {
             throw new FileNotFoundException("Missing dist-unity-ui/.vite/manifest.json. Run `npm --prefix game run build:unity-ui` first.", manifestPath);
@@ -2004,6 +2004,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
         bool isEn = Array.Exists(requestPath.Split('/', StringSplitOptions.RemoveEmptyEntries), s => s == "en");
         string lang = isEn ? "en" : "zh-CN";
         string loadingHiddenAttr = isBenchmark ? " hidden" : "";
+        string selfTestFlag = selfTest ? "window.__metroSelfTest = true;" : "";
         const string assetBase = "/game/_unity/UI";
 
         return $$"""
@@ -2026,6 +2027,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
       html.metro-overlay .main,
       html.metro-overlay .stage,
       html.metro-overlay .unityViewport,
+      html.metro-overlay .unityStartViewport,
       html.metro-overlay .explodedViewer[data-ready="true"],
       html.metro-overlay .explodedViewer::backdrop {
         background: transparent !important;
@@ -2255,6 +2257,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
       };
 
       window.__metroDesktopOverlay = true;
+      {{selfTestFlag}}
       window.metroUnityUiBase = '{{assetBase}}/';
       window.metroUnityAudioBase = '/audio/';
       const ui = await import('{{assetBase}}/{{entryFile}}');

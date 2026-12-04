@@ -109,10 +109,14 @@ export function ChartsPanel(): React.ReactElement | null {
       return
     }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setChartsPanel(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setChartsPanel(false)
+      }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [open, setChartsPanel])
 
   if (!open) return null

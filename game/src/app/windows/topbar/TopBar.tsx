@@ -47,7 +47,7 @@ function StationName({ editable = true }: { editable?: boolean }): React.ReactEl
           renameStation(draft.name, draft.nameEn)
           setDraft(null)
         }} onKeyDown={(e) => {
-          if (e.key === 'Escape') { e.preventDefault(); setDraft(null) }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null) }
         }}>
           <label>{t('chinese_station_name')}<input className="stationNameInput" autoFocus required maxLength={24} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
           <label>{t('english_station_name')}<input className="stationNameInput" maxLength={80} value={draft.nameEn} onChange={(e) => setDraft({ ...draft, nameEn: e.target.value })} /></label>
@@ -108,6 +108,24 @@ export function TopBar({ files }: { files?: { save: () => void; open: (text: str
   }
   return (
     <div className="topbar">
+      {host?.returnToStartScreen && (
+        <button
+          type="button"
+          className="ghost iconBtn"
+          data-action="back-to-start"
+          onClick={() => host.returnToStartScreen?.()}
+          title={t('back_to_main_menu_esc')}
+          aria-label={t('back_to_main_menu')}
+          aria-keyshortcuts="Escape"
+          aria-haspopup="dialog"
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 7.5 8 2.5l6 5" />
+            <path d="M3.75 6.5V13.5h8.5V6.5" />
+            <path d="M6.5 13.5V9.5h3v4" />
+          </svg>
+        </button>
+      )}
       <div className="brand">
         <span className="logo">{t('metro_station_designer')}</span>
         <StationName editable={stationNameEditable} />

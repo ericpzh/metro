@@ -5,19 +5,29 @@ import { useLanguage } from '../app/i18n.ts'
 export interface CloseConfirmDialogProps {
   open: boolean
   saving: boolean
+  title?: string
+  body?: string
+  discardLabel?: string
+  saveAndContinueLabel?: string
+  dialogTestId?: string
   onCancel: () => void
   onQuitWithoutSaving: () => void
   onSaveAndQuit: () => void
 }
 
 /**
- * Top-layer modal warning shown when the player tries to close the desktop Unity
- * window while the current station has unsaved edits. Uses native `<dialog>`
- * `showModal()` so it renders above ExplodedView, SignEditor, and Tutorial.
+ * Top-layer modal warning shown when the player leaves the current station
+ * (closing the desktop window or returning to the main menu). Uses native
+ * `<dialog>` `showModal()` so it renders above ExplodedView, SignEditor, and Tutorial.
  */
 export function CloseConfirmDialog({
   open,
   saving,
+  title,
+  body,
+  discardLabel,
+  saveAndContinueLabel,
+  dialogTestId,
   onCancel,
   onQuitWithoutSaving,
   onSaveAndQuit,
@@ -72,6 +82,7 @@ export function CloseConfirmDialog({
     <dialog
       ref={dialogRef}
       className="closeConfirmDialog"
+      data-dialog={dialogTestId}
       aria-labelledby={titleId}
       aria-describedby={messageId}
       onCancel={(e) => {
@@ -83,11 +94,11 @@ export function CloseConfirmDialog({
       }}
     >
       <section className="newStationPanel closeConfirmPanel">
-        <h2 id={titleId}>{t('unsaved_changes_title')}</h2>
-        <p id={messageId}>{t('unsaved_changes_body')}</p>
+        <h2 id={titleId}>{title ?? t('unsaved_changes_title')}</h2>
+        <p id={messageId}>{body ?? t('unsaved_changes_body')}</p>
         <div className="newStationActions">
           <button type="button" disabled={saving} onClick={onCancel}>{t('cancel')}</button>
-          <button type="button" disabled={saving} onClick={onQuitWithoutSaving}>{t('quit_without_saving')}</button>
+          <button type="button" disabled={saving} onClick={onQuitWithoutSaving}>{discardLabel ?? t('quit_without_saving')}</button>
           <button
             ref={saveButtonRef}
             type="button"
@@ -95,7 +106,7 @@ export function CloseConfirmDialog({
             disabled={saving}
             onClick={onSaveAndQuit}
           >
-            {saving ? t('saving') : t('save_and_quit')}
+            {saving ? t('saving') : (saveAndContinueLabel ?? t('save_and_quit'))}
           </button>
         </div>
       </section>

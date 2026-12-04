@@ -14,11 +14,20 @@ import { App } from '../app/windows/AppShell.tsx'
 import { ViewCube } from '../app/ViewCube.tsx'
 import type { ViewCubeAdapter } from '../app/ViewCubeAdapter.ts'
 import { useStore } from '../app/store.ts'
-import { getLanguage, initLanguage } from '../app/i18n.ts'
+import { getLanguage, initLanguage, useLanguage } from '../app/i18n.ts'
 import { isBenchmarkPath } from '../app/languageRoute.ts'
-import { msg } from '../sim/i18n.ts'
+import { msg, subscribeLanguage, t } from '../sim/i18n.ts'
+import type { ExampleStationId } from '../data/reference-station.ts'
 import { measurePosition, measureText, wantsMeasure, type CellsPayload } from './pointerMeasure.ts'
-import { showGameLoading } from '../app/gameLoading.ts'
+import {
+  bindUnityLoadingCommand,
+  dismissUnityLoadingForReject,
+  dismissUnityLoadingSoon,
+  runWithUnityLoading,
+  showUnityLoading,
+  shouldDismissLoadingForCommit,
+  type LoadingCopy,
+} from './unityLoading.ts'
 import { getUiTheme, initUiTheme, subscribeUiTheme } from '../app/uiTheme.ts'
 import { getUiScale, initUiScale } from '../app/uiScale.ts'
 import { demoStationForPath, gamePathFor } from '../app/demoRoute.ts'
@@ -32,6 +41,8 @@ import { createToolAdapter, rightClaimedByTool } from './toolAdapter.ts'
 import { noticeKey, noticeText, type BuildOutcome } from './editNotices.ts'
 import { UnityExplodedView } from './UnityExplodedView.tsx'
 import { UnityBenchmarkRoute } from './UnityBenchmarkRoute.tsx'
+import { UnityStartScreen } from './UnityStartScreen.tsx'
+import { resolveUnityEscapeAction, shouldShowStartScreen, writeWebGlSavedLanguage } from './startScreenState.ts'
 import { adoptPickedFace, adoptPickedModule } from '../app/tools/PickTool.ts'
 import { parseHostPick } from './pickAdoption.ts'
 import { createSignFacePort } from './signFaceProvider.ts'
@@ -56,6 +67,7 @@ import { beginPointerDrag } from '../app/pointerDrag.ts'
 import { mountUnityAudio } from './unityAudio.ts'
 import { buildSaveFileName, getDesktopFileBridge, openDesktopSaveFile, saveDesktopSaveFile } from './desktopFiles.ts'
 import { attachDesktopTooltip } from './desktopTooltip.ts'
+import '../calligraphyFonts.css'
 import '../styles.css'
 import './unity-ui.css'
 
@@ -202,41 +214,95 @@ function UnityShellRoot({
   adapter,
   desktop,
   initialBenchmark,
+  initialStartScreen,
   registerToggle,
+  registerReturnPrompt,
   pickOpen,
   saveFile,
+  continueAutosave,
   onClosePromptChange,
+  onStartScreenChange,
 }: {
   canvas: HTMLCanvasElement
   host: StationHost
   adapter: ViewCubeAdapter
   desktop: boolean
   initialBenchmark: boolean
+  initialStartScreen: boolean
   registerToggle: (open: () => void) => void
+  registerReturnPrompt: (open: () => void) => void
   pickOpen?: () => void
   saveFile: () => Promise<boolean>
+  continueAutosave: (webglDocument?: string) => void
   onClosePromptChange: (open: boolean) => void
+  onStartScreenChange: (active: boolean) => void
 }): React.ReactElement {
+  useLanguage()
   const [benchmarkMode, setBenchmarkMode] = useState(initialBenchmark)
+  const [startScreenOpen, setStartScreenOpen] = useState(initialStartScreen)
+  const [benchmarkReturnToStart, setBenchmarkReturnToStart] = useState(false)
   const [closePromptOpen, setClosePromptOpen] = useState(false)
   const [closingSaveBusy, setClosingSaveBusy] = useState(false)
+  const [returnPromptOpen, setReturnPromptOpen] = useState(false)
+  const [returnSaveBusy, setReturnSaveBusy] = useState(false)
+  const promptStateRef = useRef({ startScreenOpen, benchmarkMode, closePromptOpen, returnPromptOpen })
+  promptStateRef.current = { startScreenOpen, benchmarkMode, closePromptOpen, returnPromptOpen }
+  const enterStartScreenWithLoading = (): void => {
+    runWithUnityLoading(
+      { title: t('loading_returning_main_title'), detail: t('loading_returning_main_detail') },
+      () => {
+        const store = useStore.getState()
+        if (store.selected !== null) store.select(null)
+        if (store.timePanel) store.setTimePanel(false)
+        if (store.chartsPanel) store.setChartsPanel(false)
+        if (store.notice) store.setNotice(null)
+        onStartScreenChange(true)
+        setStartScreenOpen(true)
+      },
+    )
+  }
+  const openBenchmarkWithLoading = (fromStart: boolean): void => {
+    runWithUnityLoading(
+      { title: t('loading_benchmark_title'), detail: t('loading_benchmark_detail') },
+      () => {
+        document.body.dataset.metroBenchmarkActive = 'true'
+        window.dispatchEvent(new CustomEvent('metro:benchmark-mode', { detail: { active: true } }))
+        onStartScreenChange(false)
+        setBenchmarkReturnToStart(fromStart)
+        setReturnPromptOpen(false)
+        setStartScreenOpen(false)
+        setBenchmarkMode(true)
+        dismissUnityLoadingSoon()
+      },
+    )
+  }
   useEffect(() => {
     registerToggle(() => {
-      document.body.dataset.metroBenchmarkActive = 'true'
-      window.dispatchEvent(new CustomEvent('metro:benchmark-mode', { detail: { active: true } }))
-      setBenchmarkMode(true)
+      openBenchmarkWithLoading(false)
     })
   }, [registerToggle])
   useEffect(() => {
+    registerReturnPrompt(() => {
+      const s = promptStateRef.current
+      if (s.startScreenOpen || s.benchmarkMode || s.closePromptOpen || s.returnPromptOpen) return
+      setReturnSaveBusy(false)
+      setReturnPromptOpen(true)
+    })
+  }, [registerReturnPrompt])
+  useEffect(() => {
+    onStartScreenChange(startScreenOpen && !benchmarkMode)
+  }, [startScreenOpen, benchmarkMode, onStartScreenChange])
+  useEffect(() => {
     return stationBridge.onClosePrompt(open => {
       setClosingSaveBusy(false)
+      if (open) setReturnPromptOpen(false)
       setClosePromptOpen(open)
     })
   }, [])
   useEffect(() => {
-    onClosePromptChange(closePromptOpen)
+    onClosePromptChange(closePromptOpen || returnPromptOpen)
     return () => { onClosePromptChange(false) }
-  }, [closePromptOpen, onClosePromptChange])
+  }, [closePromptOpen, returnPromptOpen, onClosePromptChange])
   const cancelClosePrompt = (): void => {
     if (closingSaveBusy) return
     setClosePromptOpen(false)
@@ -260,15 +326,92 @@ function UnityShellRoot({
       setClosingSaveBusy(false)
     })
   }
+  const cancelReturnPrompt = (): void => {
+    if (returnSaveBusy) return
+    setReturnPromptOpen(false)
+  }
+  const confirmReturnToStartScreen = (): void => {
+    if (returnSaveBusy) return
+    setReturnPromptOpen(false)
+    enterStartScreenWithLoading()
+  }
+  const saveAndReturnToStartScreen = (): void => {
+    if (returnSaveBusy) return
+    setReturnSaveBusy(true)
+    void saveFile().then(saved => {
+      setReturnSaveBusy(false)
+      if (saved) {
+        setReturnPromptOpen(false)
+        enterStartScreenWithLoading()
+      }
+    }, () => {
+      setReturnSaveBusy(false)
+    })
+  }
   const closeDialog = (
-    <CloseConfirmDialog
-      open={closePromptOpen}
-      saving={closingSaveBusy}
-      onCancel={cancelClosePrompt}
-      onQuitWithoutSaving={quitWithoutSaving}
-      onSaveAndQuit={saveAndQuit}
-    />
+    <>
+      <CloseConfirmDialog
+        open={closePromptOpen}
+        saving={closingSaveBusy}
+        dialogTestId="close-confirm"
+        onCancel={cancelClosePrompt}
+        onQuitWithoutSaving={quitWithoutSaving}
+        onSaveAndQuit={saveAndQuit}
+      />
+      <CloseConfirmDialog
+        open={returnPromptOpen}
+        saving={returnSaveBusy}
+        dialogTestId="return-to-start"
+        title={t('return_to_main_title')}
+        body={t('return_to_main_body')}
+        discardLabel={t('return_without_saving')}
+        saveAndContinueLabel={t('save_and_return')}
+        onCancel={cancelReturnPrompt}
+        onQuitWithoutSaving={confirmReturnToStartScreen}
+        onSaveAndQuit={saveAndReturnToStartScreen}
+      />
+    </>
   )
+  const enterFromStartScreen = (copy: LoadingCopy, action: () => void): void => {
+    // Cover the start screen immediately before React unmounts it so the editor
+    // never flashes underneath while the target station is being built.
+    showUnityLoading(copy)
+    onStartScreenChange(false)
+    setStartScreenOpen(false)
+    action()
+  }
+  const openBenchmarkFromStartScreen = desktop
+    ? (): void => { openBenchmarkWithLoading(true) }
+    : undefined
+  if (startScreenOpen && !benchmarkMode) {
+    return (
+      <>
+        <UnityStartScreen
+          canvas={canvas}
+          host={host}
+          desktop={desktop}
+          onStartNew={() => enterFromStartScreen(
+            { title: t('loading_new_station_title'), detail: t('loading_new_station_detail') },
+            () => host.newStation(),
+          )}
+          onLoadSaveText={documentText => enterFromStartScreen(
+            { title: t('loading_save_title'), detail: t('loading_save_detail') },
+            () => host.openSave(documentText),
+          )}
+          onOpenDemo={(id: ExampleStationId) => enterFromStartScreen(
+            { title: t('loading_demo_title'), detail: t('loading_demo_detail') },
+            () => host.openDemo(id),
+          )}
+          onContinueAutosave={webglDoc => enterFromStartScreen(
+            { title: t('loading_autosave_title'), detail: t('loading_autosave_detail') },
+            () => continueAutosave(webglDoc),
+          )}
+          onOpenBenchmark={openBenchmarkFromStartScreen}
+        />
+        {closeDialog}
+      </>
+    )
+  }
   const unityApp = <UnityApp canvas={canvas} host={host} adapter={adapter} pickOpen={pickOpen} />
   if (!benchmarkMode) {
     return (
@@ -281,10 +424,24 @@ function UnityShellRoot({
   const exitBenchmark = (): void => {
     delete document.body.dataset.metroBenchmarkActive
     window.dispatchEvent(new CustomEvent('metro:benchmark-mode', { detail: { active: false } }))
-    setBenchmarkMode(false)
-    if (useStore.getState().station.cells.length === 0) {
-      host.openDemo('zoo')
+    if (benchmarkReturnToStart) {
+      setBenchmarkReturnToStart(false)
+      setBenchmarkMode(false)
+      enterStartScreenWithLoading()
+      return
     }
+    if (useStore.getState().station.cells.length === 0) {
+      setBenchmarkMode(false)
+      host.openDemo('zoo')
+      return
+    }
+    runWithUnityLoading(
+      { title: t('loading_returning_station_title'), detail: t('loading_returning_station_detail') },
+      () => {
+        setBenchmarkMode(false)
+        dismissUnityLoadingSoon()
+      },
+    )
   }
   return (
     <>
@@ -294,56 +451,11 @@ function UnityShellRoot({
   )
 }
 
-let loadingToken = 0
-
-function dismissGameLoadingSoon(): void {
-  const token = ++loadingToken
-  const dismiss = (): void => {
-    if (token !== loadingToken) return
-    const screen = document.getElementById('game-loading')
-    if (screen?.dataset.failed === 'true') return
-    showGameLoading(false)
-  }
-  requestAnimationFrame(dismiss)
-  window.setTimeout(dismiss, 60)
-}
-
-function runWithGameLoading(
-  titleZh: string,
-  titleEn: string,
-  detailZh: string,
-  detailEn: string,
-  action: () => void,
-): void {
-  const token = ++loadingToken
-  const english = document.documentElement.lang === 'en'
-  const screen = document.getElementById('game-loading')
-  const title = document.getElementById('loading-title')
-  const detail = document.getElementById('loading-detail')
-  if (screen) {
-    delete screen.dataset.determinate
-    delete screen.dataset.failed
-    screen.style.removeProperty('--loading-progress')
-  }
-  if (title) title.textContent = english ? titleEn : titleZh
-  if (detail) detail.textContent = english ? detailEn : detailZh
-  showGameLoading(true)
-  let ran = false
-  const runOnce = (): void => {
-    if (ran || token !== loadingToken) return
-    ran = true
-    action()
-  }
-  // Two frames let #game-loading paint before synchronous WebGL SendMessage
-  // blocks the main thread; the timer covers backgrounded tabs.
-  requestAnimationFrame(() => requestAnimationFrame(runOnce))
-  window.setTimeout(runOnce, 80)
-}
-
 let adoptedStoreRevision = -1
 let adoptedStoreSession = ''
 let activeAutosave: WebGlAutosaveController | null = null
 let activeLineSelection: LineSelectionTracker | null = null
+let activeStartScreen = false
 
 function reconcileRailLineSelection(snapshot: StationSnapshot, lines: ReturnType<typeof useStore.getState>['station']['lines']): void {
   const tracker = activeLineSelection
@@ -379,11 +491,18 @@ function adopt(snapshot: StationSnapshot): void {
     sessionId: snapshot.sessionId,
     stationEpoch: snapshot.stationEpoch,
   }
+  if (activeStartScreen) {
+    // Background showcase demos render purely in Unity while the editor store is unmounted.
+    // Skip parsing multi-MiB station JSON into Zustand and never touch WebGL autosave or
+    // dismiss #game-loading ahead of `UnityStartScreen`'s preferences + frame handoff.
+    adoptedStoreRevision = -1
+    stationBridge.noteAdopted(snapshot.revision, 0, adoptionTarget)
+    return
+  }
   if (typeof snapshot.document === 'string' && snapshot.documentRevision === snapshot.revision) {
     const parsed = parse(snapshot.document)
     if (!parsed.ok) {
-      loadingToken += 1
-      showGameLoading(false)
+      dismissUnityLoadingForReject(snapshot.lastCommitId)
       useStore.getState().setNotice(document.documentElement.lang === 'en' ? 'Could not read the committed station.' : '无法读取已提交的车站。')
       stationBridge.noteAdoptionFailed({
         ...adoptionTarget,
@@ -416,7 +535,9 @@ function adopt(snapshot: StationSnapshot): void {
       url.pathname = gamePathFor(url.pathname)
       window.history.replaceState(null, '', url)
     }
-    dismissGameLoadingSoon()
+    if (shouldDismissLoadingForCommit(snapshot.lastCommitId)) {
+      dismissUnityLoadingSoon()
+    }
     const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
     stationBridge.noteAdopted(snapshot.revision, t1 - t0, adoptionTarget)
     return
@@ -480,6 +601,16 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   else delete document.body.dataset.metroBenchmarkActive
   const desktopOverlay = Boolean((window as unknown as { __metroDesktopOverlay?: boolean }).__metroDesktopOverlay) ||
     document.documentElement.classList.contains('metro-overlay')
+  const selfTest = Boolean((window as unknown as { __metroSelfTest?: boolean }).__metroSelfTest)
+  const demo = isBenchmark ? null : demoStationForPath(location.pathname)
+  const initialStartScreen = shouldShowStartScreen({
+    isBenchmark,
+    demoId: demo,
+    selfTest,
+    search: location.search,
+  })
+  let startScreenActive = initialStartScreen
+  activeStartScreen = initialStartScreen
   if (desktopOverlay) {
     ;(window as unknown as { __metro?: typeof useStore }).__metro = useStore
   }
@@ -517,6 +648,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   }
   window.addEventListener('metro:station-state', onState)
   let openDesktopBenchmark: (() => void) | null = null
+  let openReturnToStartPrompt: (() => void) | null = null
   let startupCancelled = false
   // WebGL autosave (plan 37 §6.3, plan 39 §3 & §4): disabled on desktop overlay
   // (native presenter owns it) and on benchmark routes. Created before host
@@ -598,6 +730,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const host: StationHost = {
     desktop: desktopOverlay,
     openBenchmark: desktopOverlay ? () => { openDesktopBenchmark?.() } : undefined,
+    returnToStartScreen: (!isBenchmark || desktopOverlay) ? () => { openReturnToStartPrompt?.() } : undefined,
     undo: () => { sendHistoryStep('edit.undo') },
     redo: () => { sendHistoryStep('edit.redo') },
     getHistory: getHostHistory,
@@ -620,37 +753,54 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     },
     newStation: () => {
       startupCancelled = true
-      stationBridge.send('station.new', undefined, {
-        beforeSend: ({ id }) => autosave.trackCommand(id, 'replace'),
-        onCancel: id => autosave.noteReject(id),
-      })
+      runWithUnityLoading(
+        { title: t('loading_new_station_title'), detail: t('loading_new_station_detail') },
+        () => {
+          stationBridge.send('station.new', undefined, {
+            beforeSend: ({ id }) => {
+              bindUnityLoadingCommand(id)
+              autosave.trackCommand(id, 'replace')
+            },
+            onCancel: id => {
+              autosave.noteReject(id)
+              dismissUnityLoadingForReject(id)
+            },
+          })
+        },
+      )
     },
     openDemo: id => {
       startupCancelled = true
-      runWithGameLoading(
-        '正在载入示例车站',
-        'Loading example station',
-        '正在构建示例车站，请稍候。',
-        'Building the example station. Please wait.',
+      runWithUnityLoading(
+        { title: t('loading_demo_title'), detail: t('loading_demo_detail') },
         () => {
           stationBridge.send('station.openDemo', { id }, {
-            beforeSend: ({ id: cmdId }) => autosave.trackCommand(cmdId, 'replace'),
-            onCancel: cmdId => autosave.noteReject(cmdId),
+            beforeSend: ({ id: cmdId }) => {
+              bindUnityLoadingCommand(cmdId)
+              autosave.trackCommand(cmdId, 'replace')
+            },
+            onCancel: cmdId => {
+              autosave.noteReject(cmdId)
+              dismissUnityLoadingForReject(cmdId)
+            },
           })
         },
       )
     },
     openSave: documentText => {
       startupCancelled = true
-      runWithGameLoading(
-        '正在载入存档',
-        'Loading saved station',
-        '正在打开存档并构建车站，请稍候。',
-        'Opening your save and building the station. Please wait.',
+      runWithUnityLoading(
+        { title: t('loading_save_title'), detail: t('loading_save_detail') },
         () => {
           stationBridge.send('station.open', { document: documentText }, {
-            beforeSend: ({ id: cmdId }) => autosave.trackCommand(cmdId, 'replace'),
-            onCancel: cmdId => autosave.noteReject(cmdId),
+            beforeSend: ({ id: cmdId }) => {
+              bindUnityLoadingCommand(cmdId)
+              autosave.trackCommand(cmdId, 'replace')
+            },
+            onCancel: cmdId => {
+              autosave.noteReject(cmdId)
+              dismissUnityLoadingForReject(cmdId)
+            },
           })
         },
       )
@@ -672,18 +822,56 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
         })
       }
     : undefined
+  const continueAutosave = (webglDocument?: string): void => {
+    startupCancelled = true
+    runWithUnityLoading(
+      { title: t('loading_autosave_title'), detail: t('loading_autosave_detail') },
+      () => {
+        if (desktopOverlay) {
+          bindUnityLoadingCommand(null)
+          stationBridge.send('station.restoreAutosave', {})
+        } else if (webglDocument) {
+          stationBridge.send('station.open', { document: webglDocument, sourceId: 'autosave' }, {
+            beforeSend: ({ id: cmdId }) => {
+              bindUnityLoadingCommand(cmdId)
+              autosave.trackCommand(cmdId, 'restore')
+            },
+            onCancel: cmdId => {
+              autosave.noteReject(cmdId)
+              dismissUnityLoadingForReject(cmdId)
+            },
+          })
+        } else {
+          stationBridge.send('station.resync', undefined, {
+            beforeSend: ({ id: cmdId }) => {
+              bindUnityLoadingCommand(cmdId)
+              autosave.trackCommand(cmdId, 'resync')
+            },
+            onCancel: cmdId => {
+              autosave.noteReject(cmdId)
+              dismissUnityLoadingForReject(cmdId)
+            },
+          })
+        }
+      },
+    )
+  }
   // Tool and level intent travel as session-scoped commands; neither edits the
   // document, so neither carries an expected revision. The typed adapter owns the
   // canonical names and the whole settings payload: the host resolves a ghost from the
   // same palette id / turn / cut mode the rail is showing (`toolAdapter.ts`, plan 27 §2).
   const toolAdapter = createToolAdapter({
     read: () => useStore.getState(),
-    send: (tool, settings) => { stationBridge.send('tool.set', { tool, settings }) },
+    send: (tool, settings) => {
+      if (startScreenActive) return
+      stationBridge.send('tool.set', { tool, settings })
+    },
     subscribe: listener => useStore.subscribe(listener),
     applyHostTool: tool => { useStore.getState().setTool(tool) },
   })
   let previousLevel = Number.NaN
   const unsubscribeLevel = useStore.subscribe(state => {
+    if (startScreenActive) return
     if (state.activeZ === previousLevel) return
     previousLevel = state.activeZ
     stationBridge.send('view.set', { key: 'level', value: state.activeZ })
@@ -698,11 +886,11 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     lastReject = latest
     autosave.noteReject(latest.id)
     lineSelection.noteReject(latest.id)
-    if (latest.type === 'station.open' || latest.type === 'station.openDemo' || latest.type === 'station.new' || latest.type === 'station.resync') {
-      loadingToken += 1
-      showGameLoading(false)
+    if (latest.type === 'station.open' || latest.type === 'station.openDemo' || latest.type === 'station.new' || latest.type === 'station.resync' || latest.type === 'station.restoreAutosave') {
+      if (startScreenActive) return
+      dismissUnityLoadingForReject(latest.id)
       const english = document.documentElement.lang === 'en'
-      if (latest.type === 'station.open') {
+      if (latest.type === 'station.open' || latest.type === 'station.restoreAutosave') {
         useStore.getState().setNotice(english ? 'Could not read the save file.' : '无法读取存档文件。')
       } else if (latest.type === 'station.openDemo') {
         useStore.getState().setNotice(english ? 'Could not open the example station.' : '无法打开示例车站。')
@@ -733,7 +921,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   let closePromptOpen = false
   const detachUnsavedBeforeUnload = attachUnsavedBeforeUnload({
     enabled: !desktopOverlay && !isBenchmark,
-    isUnsaved: () => readHostUnsaved(stationBridge.getSnapshot()),
+    isUnsaved: () => !startScreenActive && readHostUnsaved(stationBridge.getSnapshot()),
   })
   // One camera port owns canvas gestures, the ViewCube and Ctrl+H, so the C#
   // camera never sees the same pointer event twice (`cameraAdapter.ts`).
@@ -744,7 +932,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   // so a right press is never delivered to the camera and the tool (`pointerInput.ts`).
   const rightClaimed = (): boolean => rightClaimedByTool(stationBridge.getSnapshot().state.rightClaim)
   const detachCanvas = attachCanvasCameraGestures(canvas, cameraPort, {
-    blocked: () => closePromptOpen || document.body.dataset.metroBenchmarkLocked === 'true' || useStore.getState().explodedView || useStore.getState().followAgentId !== null,
+    blocked: () => startScreenActive || closePromptOpen || document.body.dataset.metroBenchmarkLocked === 'true' || useStore.getState().explodedView || useStore.getState().followAgentId !== null,
     claimsRight: rightClaimed,
   })
   // The tool pointer stream, on the same canvas and with the same capture rule: a press on a
@@ -774,7 +962,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   }
   const detachPointer = attachCanvasToolPointer(canvas, undefined, {
     blocked: () => {
-      if (closePromptOpen) return true
+      if (startScreenActive || closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
       return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
@@ -787,7 +975,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   // with `AppShell`'s single handler, so no key has two owners.
   const detachKeyboard = attachKeyboardNavigation(cameraPort, {
     blocked: () => {
-      if (closePromptOpen) return true
+      if (startScreenActive || closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
       return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
@@ -974,39 +1162,66 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const unsubscribeTheme = subscribeUiTheme(sendUiTheme)
   if (!isBenchmark || desktopOverlay) sendUiTheme()
 
-  // Ask the host for its station once the player registers: a demo route names
-  // the document to open, benchmark routes defer loading until the user starts
-  // a run (avoiding a throwaway `new` station allocation on WebGL), a valid
-  // WebGL autosave restores before `station.resync`, and any explicit open
-  // cancels the deferred startup action.
-  const demo = isBenchmark ? null : demoStationForPath(location.pathname)
+  // Persist explicit in-game language toggles into the local preferences cache file (desktop)
+  // and WebGL localStorage key. While the start screen is active, `UnityStartScreen` and
+  // `StartScreenSettings` own explicit commits so draft previews never clobber the cache.
+  let persistedInGameLang = getLanguage()
+  const unsubscribeInGameLanguage = subscribeLanguage(() => {
+    queueMicrotask(() => {
+      if (startScreenActive || isBenchmark) return
+      const next = getLanguage()
+      if (next === persistedInGameLang) return
+      persistedInGameLang = next
+      writeWebGlSavedLanguage(webglStorage, next)
+      if (stationBridge.getSnapshot().ready) {
+        stationBridge.send('prefs.setLanguage', { language: next })
+      }
+    })
+  })
+
+  // Ask the host for its station once the player registers: start-screen routes let
+  // `UnityStartScreen` coordinate preferences + background showcase demos; demo deep links,
+  // benchmark routes, and WebGL autosaves follow `resolveWebGlStartupAction`.
   const startupAction = resolveWebGlStartupAction({
     isBenchmark,
     desktopOverlay,
     demoId: demo,
     storage: webglStorage,
   })
-  queueMicrotask(() => {
-    if (startupCancelled) return
-    if (startupAction.kind === 'benchmark') {
-      stationBridge.send('benchmark.mode', { active: true })
-    } else if (startupAction.kind === 'openDemo') {
-      stationBridge.send('station.openDemo', { id: startupAction.id }, {
-        beforeSend: ({ id }) => autosave.trackCommand(id, 'replace'),
-        onCancel: id => autosave.noteReject(id),
-      })
-    } else if (startupAction.kind === 'openAutosave') {
-      stationBridge.send('station.open', { document: startupAction.document, sourceId: 'autosave' }, {
-        beforeSend: ({ id }) => autosave.trackCommand(id, 'restore'),
-        onCancel: id => autosave.noteReject(id),
-      })
+  if (!initialStartScreen) {
+    queueMicrotask(() => {
+      if (startupCancelled) return
+      if (startupAction.kind === 'benchmark') {
+        stationBridge.send('benchmark.mode', { active: true })
+      } else if (startupAction.kind === 'openDemo') {
+        stationBridge.send('station.openDemo', { id: startupAction.id }, {
+          beforeSend: ({ id }) => autosave.trackCommand(id, 'replace'),
+          onCancel: id => autosave.noteReject(id),
+        })
+      } else if (startupAction.kind === 'openAutosave') {
+        stationBridge.send('station.open', { document: startupAction.document, sourceId: 'autosave' }, {
+          beforeSend: ({ id }) => autosave.trackCommand(id, 'restore'),
+          onCancel: id => autosave.noteReject(id),
+        })
+      } else {
+        stationBridge.send('station.resync', undefined, {
+          beforeSend: ({ id }) => autosave.trackCommand(id, 'resync'),
+          onCancel: id => autosave.noteReject(id),
+        })
+      }
+    })
+  }
+
+  const handleStartScreenChange = (active: boolean): void => {
+    startScreenActive = active
+    activeStartScreen = active
+    if (active) {
+      measureChip.hidden = true
     } else {
-      stationBridge.send('station.resync', undefined, {
-        beforeSend: ({ id }) => autosave.trackCommand(id, 'resync'),
-        onCancel: id => autosave.noteReject(id),
-      })
+      persistedInGameLang = getLanguage()
+      previousLevel = Number.NaN
     }
-  })
+  }
 
   const root = createRoot(element)
   root.render(
@@ -1016,10 +1231,14 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       adapter={cameraAdapter}
       desktop={desktopOverlay}
       initialBenchmark={isBenchmark}
+      initialStartScreen={initialStartScreen}
       registerToggle={open => { openDesktopBenchmark = open }}
+      registerReturnPrompt={open => { openReturnToStartPrompt = open }}
       pickOpen={pickDesktopOpen}
       saveFile={saveStationFile}
+      continueAutosave={continueAutosave}
       onClosePromptChange={open => { closePromptOpen = open }}
+      onStartScreenChange={handleStartScreenChange}
     />,
   )
   // The committed snapshot is the player's public state; a browser check reads it
@@ -1041,6 +1260,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     ownsStation: () => unityHostOwnsStation(),
     getLanguage: () => getLanguage(),
   })
+  let escapeInFlight = false
   registerStationHostCommit({
     ownsStation: () => unityHostOwnsStation(),
     commitSignBoards: (moduleId, boards) => commitSignBoardsToHost(moduleId, boards),
@@ -1107,12 +1327,35 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       return false
     },
     cancelGesture: () => {
-      const draft = useStore.getState().pickDraft
-      if (!draft) stationBridge.send('edit.cancel', {})
-      else void stationBridge.request<{ cancelled?: boolean }>('edit.cancel', {}).then(({ cancelled }) => {
+      if (escapeInFlight) return true
+      const snap = useStore.getState()
+      const draft = snap.pickDraft
+      const prevTool = snap.tool
+      const prevSelected = snap.selected
+      escapeInFlight = true
+      void stationBridge.request<{ cancelled?: boolean }>('edit.cancel', {}).then(({ cancelled }) => {
+        escapeInFlight = false
         const state = useStore.getState()
-        if (!cancelled && state.pickDraft === draft) state.cancelPick()
-      }).catch(() => {})
+        const action = resolveUnityEscapeAction({
+          hostCancelled: Boolean(cancelled),
+          hasPickDraft: Boolean(draft && state.pickDraft === draft),
+          tool: prevTool,
+          hasSelection: prevSelected !== null || state.selected !== null,
+          canReturnToStart: !startScreenActive && !closePromptOpen && document.body.dataset.metroBenchmarkActive !== 'true',
+        })
+        if (action === 'cancel-pick') {
+          state.cancelPick()
+        } else if (action === 'select-tool') {
+          if (state.tool === prevTool) state.setTool('select')
+        } else if (action === 'clear-selection') {
+          state.select(null)
+          stationBridge.send('edit.select', { moduleId: '' })
+        } else if (action === 'return-to-start') {
+          openReturnToStartPrompt?.()
+        }
+      }).catch(() => {
+        escapeInFlight = false
+      })
       return true
     },
     confirmMove: () => {
@@ -1145,6 +1388,8 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     autosave.dispose()
     if (activeLineSelection === lineSelection) activeLineSelection = null
     lineSelection.clear()
+    activeStartScreen = false
+    unsubscribeInGameLanguage()
     unsubscribeTheme()
     registerStationHostCommit(null)
     stopAdopting()
