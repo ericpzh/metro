@@ -6,13 +6,17 @@ using Metro.View;
 using UnityEngine;
 
 namespace Metro.App {
-    /// <summary>A top-down atlas and light field of mounted ceiling diffusers on the active storey.</summary>
+    /// <summary>A top-down atlas and light field of mounted ceiling diffusers and illuminated signs on the active storey.</summary>
     public sealed class StationFixtureReflections : IDisposable {
         const int PlaneCount = 4;
         const float DiffuserDrop = .08f;
         const float SamplesPerMetre = 16f;
         const int MaxTileEdge = 1024;
         const float LightReach = 7f;
+        const float SignLightReachDark = 4.6f;
+        const float SignLightReachLight = 5.4f;
+        const float SignGlowReachDark = 2.6f;
+        const float SignGlowReachLight = 3.1f;
 
         static readonly int AtlasId = Shader.PropertyToID("_StationFixtureAtlas");
         static readonly int AreaId = Shader.PropertyToID("_StationFixtureArea");
@@ -48,9 +52,76 @@ namespace Metro.App {
                 Round == other.Round && Peak == other.Peak;
         }
 
+        internal readonly struct SignLight : IEquatable<SignLight> {
+            public readonly Vector2 Centre;
+            public readonly Vector2 Axis;
+            public readonly float Width;
+            public readonly float Height;
+            public readonly float Elevation;
+            public readonly bool Hung;
+            public readonly bool LightGround;
+            public readonly bool DoubleSided;
+
+            public SignLight(Vector2 centre, Vector2 axis, float width, float height, float elevation,
+                bool hung, bool lightGround, bool doubleSided) {
+                Centre = centre;
+                Axis = axis;
+                Width = width;
+                Height = height;
+                Elevation = elevation;
+                Hung = hung;
+                LightGround = lightGround;
+                DoubleSided = doubleSided;
+            }
+
+            public float LightReach => LightGround ? SignLightReachLight : SignLightReachDark;
+            public float GlowReach => LightGround ? SignGlowReachLight : SignGlowReachDark;
+
+            public bool Equals(SignLight other) =>
+                Centre.Equals(other.Centre) && Axis.Equals(other.Axis) &&
+                Mathf.Approximately(Width, other.Width) && Mathf.Approximately(Height, other.Height) &&
+                Mathf.Approximately(Elevation, other.Elevation) && Hung == other.Hung &&
+                LightGround == other.LightGround && DoubleSided == other.DoubleSided;
+        }
+
+        readonly struct ParsedSign {
+            public readonly bool Valid;
+            public readonly bool Hung;
+            public readonly bool DoubleSided;
+            public readonly bool LightGround;
+            public readonly float Width;
+            public readonly float Height;
+            public readonly Vector2 CentreOffset;
+
+            public ParsedSign(bool valid, bool hung, bool doubleSided, bool lightGround,
+                float width, float height, Vector2 centreOffset) {
+                Valid = valid;
+                Hung = hung;
+                DoubleSided = doubleSided;
+                LightGround = lightGround;
+                Width = width;
+                Height = height;
+                CentreOffset = centreOffset;
+            }
+        }
+
+        sealed class ReferenceComparer : IEqualityComparer<StationModuleRecord> {
+            public static readonly ReferenceComparer Instance = new ReferenceComparer();
+            public bool Equals(StationModuleRecord x, StationModuleRecord y) => ReferenceEquals(x, y);
+            public int GetHashCode(StationModuleRecord obj) =>
+                obj == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
+
+        readonly Dictionary<StationModuleRecord, ParsedSign> parsedSigns =
+            new Dictionary<StationModuleRecord, ParsedSign>(ReferenceComparer.Instance);
+        string parsedSignCity = "";
+        readonly StationBulbLights bulbLights = new StationBulbLights();
+
         StationIndex source;
         int sourceBand;
+        StationCeilingMounts cachedMounts;
         Dictionary<int, List<Diffuser>> publishedGroups;
+        List<SignLight> publishedSigns;
         IReadOnlyList<StationModuleRecord> publishedTracks;
         HashSet<Vector2Int> trenchCells;
         int publishedBand;
@@ -60,9 +131,12 @@ namespace Metro.App {
         bool published;
 
         public int LastDiffuserPlaneCount => (int)bandState.z;
+        public int LastSignLightCount => publishedSigns?.Count ?? 0;
+        public int LastBulbEmitterCount => bulbLights.EmitterCount;
+        public int LastBulbActiveLightCount => bulbLights.ActiveLightCount;
         public Vector4 LastBandState => bandState;
 
-        public void Sync(StationIndex index, int activeLevel, bool visible) {
+        public void Sync(StationIndex index, int activeLevel, bool visible, Camera overrideCamera = null) {
             if (!visible || index?.Document == null) {
                 Hide();
                 return;
@@ -73,6 +147,7 @@ namespace Metro.App {
             if (!ReferenceEquals(source, index) || sourceBand != level) {
                 source = index;
                 sourceBand = level;
+                cachedMounts = null;
                 Build(index, level);
                 published = false;
             }
@@ -80,9 +155,11 @@ namespace Metro.App {
                 Shader.SetGlobalVector(BandId, bandState);
                 published = true;
             }
+            bulbLights.Sync(index, level, upper, storeyHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
         }
 
         public void Hide() {
+            bulbLights.Hide();
             if (!published) return;
             Shader.SetGlobalVector(BandId, Vector4.zero);
             published = false;
@@ -93,7 +170,9 @@ namespace Metro.App {
             int upper = level + StationLevelGrid.LadderStep;
             var lightGroups = new Dictionary<int, List<Diffuser>>();
             var lights = index.ModulesOfType("light");
-            var mounts = lights.Count > 0 ? StationCeilingMounts.ForIndex(index) : null;
+            var signRecords = index.ModulesOfType("sign");
+            var mounts = (lights.Count > 0 || signRecords.Count > 0) ? StationCeilingMounts.ForIndex(index) : null;
+            cachedMounts = mounts;
             for (int i = 0; i < lights.Count; i++) {
                 var light = lights[i]?.Facts;
                 if (light == null || light.ExactZ >= upper || light.ExactZ < level - storeyHeight) continue;
@@ -104,28 +183,90 @@ namespace Metro.App {
                 row.Add(new Diffuser(light));
             }
 
+            string city = index.Document.City ?? "";
+            if (!string.Equals(parsedSignCity, city, StringComparison.Ordinal)) {
+                parsedSigns.Clear();
+                parsedSignCity = city;
+            }
+            var signs = new List<SignLight>();
+            var signGroups = new Dictionary<int, List<Diffuser>>();
+            for (int i = 0; i < signRecords.Count; i++) {
+                var record = signRecords[i];
+                var facts = record?.Facts;
+                if (facts == null || facts.ExactZ >= upper || facts.ExactZ < level - storeyHeight) continue;
+                var parsed = ParseSign(record, city);
+                if (!parsed.Valid) continue;
+                float centreY;
+                if (parsed.Hung) {
+                    float underside = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
+                    centreY = underside - StationSignMounts.HangDrop;
+                } else {
+                    bool booth = !string.IsNullOrEmpty(record.Config.Text("boothId"));
+                    centreY = (float)(facts.ExactZ + 1d) + StationSignMounts.PanelCentre(StationSignMount.Wall, 0f, booth);
+                }
+                if (centreY < level || centreY >= upper) continue;
+                var rotation = ModulePlacement.Rotation(facts.Rotation);
+                var right = rotation * Vector3.right;
+                var axis = new Vector2(right.x, right.z);
+                if (axis.sqrMagnitude < 1e-4f) axis = Vector2.right;
+                else axis.Normalize();
+                var frontDir = rotation * Vector3.forward;
+                var centre = new Vector2((float)facts.X + .5f + parsed.CentreOffset.x, (float)facts.Y + .5f + parsed.CentreOffset.y);
+                if (!parsed.Hung) centre += new Vector2(frontDir.x, frontDir.z) * (-.18f);
+                var signLight = new SignLight(centre, axis, parsed.Width, parsed.Height, centreY,
+                    parsed.Hung, parsed.LightGround, parsed.DoubleSided);
+                signs.Add(signLight);
+
+                if (parsed.Hung) {
+                    float bottomY = Mathf.Max(level + .1f, centreY - parsed.Height * .5f);
+                    int height = Mathf.RoundToInt(bottomY * 100f);
+                    float halfLength = Mathf.Max(.18f, (parsed.Width - .08f) * .5f);
+                    var radius = Mathf.Abs(axis.x) >= Mathf.Abs(axis.y)
+                        ? new Vector2(halfLength, .07f)
+                        : new Vector2(.07f, halfLength);
+                    byte peak = parsed.LightGround ? (byte)148 : (byte)88;
+                    if (!signGroups.TryGetValue(height, out var row)) signGroups.Add(height, row = new List<Diffuser>());
+                    row.Add(new Diffuser(centre, radius, round: false, peak));
+                }
+            }
+
+            // Combine ceiling lights and hanging signs into the atlas candidate map,
+            // prioritizing ceiling light heights whenever more than four planes exist.
+            var combinedGroups = new Dictionary<int, List<Diffuser>>(lightGroups.Count + signGroups.Count);
+            foreach (var pair in lightGroups) combinedGroups[pair.Key] = new List<Diffuser>(pair.Value);
+            foreach (var pair in signGroups) {
+                if (!combinedGroups.TryGetValue(pair.Key, out var row)) combinedGroups[pair.Key] = row = new List<Diffuser>(pair.Value.Count);
+                row.AddRange(pair.Value);
+            }
+
             var tracks = index.ModulesOfType("track");
             bool sameTracks = publishedBand == level && ReferenceEquals(publishedTracks, tracks);
             var trenches = sameTracks ? trenchCells : UndergroundTrackCells(tracks, level, upper);
             bool unchanged = publishedBand == level &&
-                SameFixtures(publishedGroups, lightGroups) &&
+                SameFixtures(publishedGroups, combinedGroups) &&
+                SameSigns(publishedSigns, signs) &&
                 (sameTracks || (trenchCells != null && trenchCells.SetEquals(trenches)));
-            publishedGroups = lightGroups;
+            publishedGroups = combinedGroups;
+            publishedSigns = signs;
             publishedTracks = tracks;
             trenchCells = trenches;
             publishedBand = level;
             if (unchanged) return;
             ReleaseTextures();
-            bool hasField = lightGroups.Count > 0 || trenches.Count > 0;
+            bool hasField = lightGroups.Count > 0 || signs.Count > 0 || trenches.Count > 0;
             bandState = new Vector4(level, upper, 0f, hasField ? 2f : 1f);
             if (!hasField) return;
-            BuildLightField(lightGroups, trenches);
-            if (lightGroups.Count == 0) return;
+            BuildLightField(lightGroups, signs, trenches);
+            if (combinedGroups.Count == 0) return;
 
-            var heights = new List<int>(lightGroups.Keys);
+            // Use ceiling diffuser planes first (most common heights first), then hanging sign planes.
+            var heights = new List<int>(combinedGroups.Keys);
             heights.Sort((a, b) => {
-                int countOrder = lightGroups[b].Count.CompareTo(lightGroups[a].Count);
-                return countOrder != 0 ? countOrder : b.CompareTo(a);
+                int aLight = lightGroups.TryGetValue(a, out var al) ? al.Count : 0;
+                int bLight = lightGroups.TryGetValue(b, out var bl) ? bl.Count : 0;
+                if ((aLight > 0) != (bLight > 0)) return bLight.CompareTo(aLight);
+                int primary = aLight > 0 ? bLight.CompareTo(aLight) : combinedGroups[b].Count.CompareTo(combinedGroups[a].Count);
+                return primary != 0 ? primary : b.CompareTo(a);
             });
             int count = Mathf.Min(PlaneCount, heights.Count);
             var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
@@ -133,7 +274,7 @@ namespace Metro.App {
             var planes = Vector4.zero;
             for (int i = 0; i < count; i++) {
                 planes[i] = heights[i] * .01f;
-                foreach (var fixture in lightGroups[heights[i]]) {
+                foreach (var fixture in combinedGroups[heights[i]]) {
                     min = Vector2.Min(min, fixture.Centre - fixture.Radius);
                     max = Vector2.Max(max, fixture.Centre + fixture.Radius);
                 }
@@ -151,7 +292,7 @@ namespace Metro.App {
             var texel = new Vector2(span.x / width, span.y / heightPixels);
             for (int i = 0; i < count; i++) {
                 int start = (i % 2) * width + (i / 2) * heightPixels * stride;
-                foreach (var fixture in lightGroups[heights[i]])
+                foreach (var fixture in combinedGroups[heights[i]])
                     Stamp(fixture, min, texel, width, heightPixels, pixels, start, stride);
             }
 
@@ -166,6 +307,43 @@ namespace Metro.App {
             bandState.z = count;
         }
 
+        ParsedSign ParseSign(StationModuleRecord record, string city) {
+            if (parsedSigns.TryGetValue(record, out var cached)) return cached;
+            var config = record.Config;
+            var mount = StationSignMounts.Of(config.Text("mount"));
+            bool hung = StationSignMounts.Hung(mount);
+            var boards = StationSignBoards.FromConfig(config.Json("front"), config.Json("back"), config.Json("components"));
+            if (!boards.Supported) {
+                var invalid = default(ParsedSign);
+                parsedSigns[record] = invalid;
+                return invalid;
+            }
+            var mounted = boards.Mounted(mount);
+            bool hasFront = StationSignBoards.HasInk(mounted.Front, StationSignFaceName.Front);
+            bool hasBack = StationSignMounts.DoubleSided(mount) && StationSignBoards.HasInk(mounted.Back, StationSignFaceName.Back);
+            if (!hasFront && !hasBack) {
+                var empty = default(ParsedSign);
+                parsedSigns[record] = empty;
+                return empty;
+            }
+            var panel = StationSignBoards.Panel(mounted);
+            bool lightGround = IsLightFaceGround(config.Text("frontBg"), city) ||
+                (hasBack && IsLightFaceGround(config.Text("backBg"), city));
+            Vector2 offset = Vector2.zero;
+            if (!hung && !string.IsNullOrEmpty(config.Text("boothId"))) {
+                offset = StationSignViews.BoothOffset(record);
+            }
+            var parsed = new ParsedSign(true, hung, hasFront && hasBack, lightGround, panel.x, panel.y, offset);
+            parsedSigns[record] = parsed;
+            return parsed;
+        }
+
+        static bool IsLightFaceGround(string authoredBg, string city) {
+            string hex = StationSignEdits.NormalizeBg(authoredBg);
+            if (string.IsNullOrEmpty(hex)) hex = StationSignView.DefaultBgHexForCity(city);
+            return ColorUtility.TryParseHtmlString(hex, out var parsed) && !StationSignView.IsDarkSignGround(parsed);
+        }
+
         static HashSet<Vector2Int> UndergroundTrackCells(IReadOnlyList<StationModuleRecord> tracks, int level, int upper) {
             var cells = new HashSet<Vector2Int>();
             foreach (var track in tracks) {
@@ -175,12 +353,18 @@ namespace Metro.App {
             return cells;
         }
 
-        void BuildLightField(Dictionary<int, List<Diffuser>> groups, HashSet<Vector2Int> trenches) {
+        void BuildLightField(Dictionary<int, List<Diffuser>> groups, List<SignLight> signs, HashSet<Vector2Int> trenches) {
             var origin = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             foreach (var row in groups.Values) foreach (var fixture in row) {
                 origin = Vector2.Min(origin, fixture.Centre - Vector2.one * LightReach);
                 max = Vector2.Max(max, fixture.Centre + Vector2.one * LightReach);
+            }
+            for (int i = 0; i < signs.Count; i++) {
+                var sign = signs[i];
+                var reach = Vector2.one * sign.LightReach + new Vector2(Mathf.Abs(sign.Axis.x), Mathf.Abs(sign.Axis.y)) * (sign.Width * .5f);
+                origin = Vector2.Min(origin, sign.Centre - reach);
+                max = Vector2.Max(max, sign.Centre + reach);
             }
             foreach (var cell in trenches) {
                 var position = new Vector2(cell.x, cell.y);
@@ -224,6 +408,9 @@ namespace Metro.App {
                     }
                 }
             }
+            for (int i = 0; i < signs.Count; i++) {
+                StampSignLight(signs[i], origin, texel, width, height, trenches, values);
+            }
             lightField = new Texture2D(width, height, TextureFormat.RGBA32, false, true) {
                 name = "Station ceiling light falloff", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
             };
@@ -233,6 +420,48 @@ namespace Metro.App {
             Shader.SetGlobalVector(LightAreaId, new Vector4(origin.x, origin.y, 1f / span.x, 1f / span.y));
         }
 
+        static void StampSignLight(SignLight sign, Vector2 origin, Vector2 texel, int width, int height,
+            HashSet<Vector2Int> trenches, Color32[] values) {
+            float reach = sign.LightReach;
+            float reachSq = reach * reach;
+            float glowReach = sign.GlowReach;
+            float glowReachSq = glowReach * glowReach;
+            float halfLength = Mathf.Max(0f, (sign.Width - .2f) * .5f);
+            float baseFill = (sign.LightGround ? 155f : 112f) * (sign.DoubleSided ? 1.15f : 1f);
+            float baseGlow = (sign.LightGround ? 235f : 175f) * (sign.DoubleSided ? 1.1f : 1f);
+            bool overTracks = trenches.Contains(Vector2Int.FloorToInt(sign.Centre));
+
+            var centre = sign.Centre - origin;
+            float extX = Mathf.Abs(sign.Axis.x) * halfLength + reach;
+            float extY = Mathf.Abs(sign.Axis.y) * halfLength + reach;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt((centre.x - extX) / texel.x));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt((centre.y - extY) / texel.y));
+            int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((centre.x + extX) / texel.x));
+            int y1 = Mathf.Min(height - 1, Mathf.CeilToInt((centre.y + extY) / texel.y));
+            for (int y = y0; y <= y1; y++) {
+                float py = (y + .5f) * texel.y - centre.y;
+                for (int x = x0; x <= x1; x++) {
+                    float px = (x + .5f) * texel.x - centre.x;
+                    // Closest distance to the sign's illuminated horizontal segment.
+                    float along = Mathf.Clamp(px * sign.Axis.x + py * sign.Axis.y, -halfLength, halfLength);
+                    float dx = px - sign.Axis.x * along;
+                    float dy = py - sign.Axis.y * along;
+                    float distSq = dx * dx + dy * dy;
+                    if (distSq >= reachSq) continue;
+                    int at = y * width + x;
+                    float spill = overTracks == (values[at].g != 0) ? 1f : .08f;
+                    float falloff = 1f - distSq / reachSq;
+                    int fill = Mathf.RoundToInt(baseFill * falloff * falloff * falloff * spill);
+                    values[at].r = (byte)Mathf.Min(255, values[at].r + fill);
+                    if (distSq < glowReachSq) {
+                        float glowFalloff = 1f - distSq / glowReachSq;
+                        int glow = Mathf.RoundToInt(baseGlow * glowFalloff * glowFalloff * spill);
+                        if (glow > values[at].b) values[at].b = (byte)Mathf.Min(255, glow);
+                    }
+                }
+            }
+        }
+
         static bool SameFixtures(Dictionary<int, List<Diffuser>> previous, Dictionary<int, List<Diffuser>> next) {
             if (previous == null || previous.Count != next.Count) return false;
             foreach (var pair in next) {
@@ -240,6 +469,14 @@ namespace Metro.App {
                 for (int i = 0; i < before.Count; i++) {
                     if (!before[i].Equals(pair.Value[i])) return false;
                 }
+            }
+            return true;
+        }
+
+        static bool SameSigns(List<SignLight> previous, List<SignLight> next) {
+            if (previous == null || previous.Count != next.Count) return false;
+            for (int i = 0; i < next.Count; i++) {
+                if (!previous[i].Equals(next[i])) return false;
             }
             return true;
         }
@@ -278,9 +515,14 @@ namespace Metro.App {
 
         public void Dispose() {
             Hide();
+            bulbLights.Dispose();
             ReleaseTextures();
+            parsedSigns.Clear();
+            parsedSignCity = "";
+            cachedMounts = null;
             source = null;
             publishedGroups = null;
+            publishedSigns = null;
             publishedTracks = null;
             trenchCells = null;
         }

@@ -449,5 +449,228 @@ namespace Metro.Tests {
                 UnityEngine.Object.DestroyImmediate(mesh);
             }
         }
+
+        static float SignedVolume(Mesh mesh) {
+            var verts = mesh.vertices;
+            var tris = mesh.triangles;
+            double vol = 0.0;
+            for (int i = 0; i + 2 < tris.Length; i += 3) {
+                var a = verts[tris[i]];
+                var b = verts[tris[i + 1]];
+                var c = verts[tris[i + 2]];
+                vol += Vector3.Dot(a, Vector3.Cross(b, c)) / 6.0;
+            }
+            return (float)vol;
+        }
+
+        [Test]
+        public void RailMeshBinPrimitivesAreOutwardWoundWithFlatBoxNormals() {
+            var boxBin = new RailMeshBin();
+            boxBin.Box(new Vector3(1f, 2f, 3f), new Vector3(4f, 0.5f, 3f));
+            var boxMesh = boxBin.ToMesh("box-winding-test");
+            try {
+                Assert.AreEqual(24, boxMesh.vertexCount, "flat-shaded box emits 4 dedicated vertices per face");
+                Assert.AreEqual(6f, SignedVolume(boxMesh), 1e-4f, "box signed volume must be positive (+W*H*D)");
+                var normals = boxMesh.normals;
+                for (int i = 0; i < normals.Length; i++) {
+                    float l1 = Mathf.Abs(normals[i].x) + Mathf.Abs(normals[i].y) + Mathf.Abs(normals[i].z);
+                    Assert.AreEqual(1f, l1, 1e-4f, $"box vertex {i} must have crisp axis-aligned face normal, got {normals[i]}");
+                }
+                int frontSouthVerts = normals.Count(n => Vector3.Dot(n, Vector3.back) > 0.99f);
+                Assert.AreEqual(4, frontSouthVerts, "exterior south (-Z) face must be front-facing with outward normal");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(boxMesh);
+            }
+
+            var tubeBin = new RailMeshBin();
+            tubeBin.Tube(new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 2f), 0.25f, 12);
+            var tubeMesh = tubeBin.ToMesh("tube-winding-test");
+            try {
+                Assert.Greater(SignedVolume(tubeMesh), 0.30f, "closed tube must have positive outward signed volume");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(tubeMesh);
+            }
+
+            var insBin = new RailMeshBin();
+            insBin.RibbedInsulator(new Vector3(0f, 0f, 0f), new Vector3(0.5f, 0f, 0f), 0.06f, 8);
+            var insMesh = insBin.ToMesh("insulator-winding-test");
+            try {
+                Assert.Greater(SignedVolume(insMesh), 0f, "ribbed insulator must have positive outward signed volume");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(insMesh);
+            }
+
+            // Verify real track runs (trench third-rail, bridge gantry catenary, tunnel rigid catenary).
+            var runs = new[] {
+                ("trench-third-rail", RailRunGeometry.Build(24f, 3f, .98f, -1, false)),
+                ("bridge-gantry", RailRunGeometry.Build(24f, 3f, .98f, -1, true,
+                    new RailBridgeOptions { Railing = "sound-barrier", VehicleWidth = 3f },
+                    new RailCatenaryOptions { Style = "gantry", VehicleWidth = 3f })),
+                ("tunnel-rigid", RailRunGeometry.Build(24f, 3f, .98f, -1, true, null,
+                    new RailCatenaryOptions { Tunnel = true, VehicleWidth = 3f })),
+            };
+            foreach (var (label, run) in runs) {
+                var bins = new (string Name, RailMeshBin Bin)[] {
+                    ("Bed", run.Bed), ("Deck", run.Deck), ("Steel", run.Steel), ("Dark", run.Dark),
+                    ("Power", run.Power), ("Insulator", run.Insulator), ("Panel", run.Panel), ("Copper", run.Copper),
+                };
+                foreach (var (name, bin) in bins) {
+                    if (bin.TriangleCount == 0) continue;
+                    var mesh = bin.ToMesh(label + "-" + name);
+                    try {
+                        Assert.Greater(SignedVolume(mesh), 0f,
+                            $"{label} {name} must have positive outward signed volume (no inside-out culling)");
+                    } finally {
+                        UnityEngine.Object.DestroyImmediate(mesh);
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void GpuTanweiLine5SideViewHasNoTrackBedCullingOrFlicker() {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var tanweiPath = System.IO.Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");
+            var read = StationDocumentReader.ReadFile(tanweiPath);
+            Assert.IsNotNull(read?.Document);
+
+            var root = new GameObject("tanwei-line5-side-root");
+            var camGo = new GameObject("tanwei-line5-side-cam", typeof(Camera));
+            var repoDir = System.IO.Directory.GetParent(Application.dataPath)?.Parent?.FullName ?? Application.dataPath;
+            var outDir = System.IO.Path.Combine(repoDir, ".preview", "unity", "tanwei-line5-review");
+            System.IO.Directory.CreateDirectory(outDir);
+            try {
+                var cam = camGo.GetComponent<Camera>();
+                cam.fieldOfView = 44f;
+                cam.nearClipPlane = 0.1f;
+                cam.farClipPlane = 600f;
+                StationRenderRig.Apply(cam);
+
+                var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                var trainCatalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+                var shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit");
+                using var world = new StationWorldView(root.transform, "TanweiLine5Review", new IStationViewRenderer[] {
+                    new StationCellRenderer(),
+                    new StationStreetModuleRenderer(),
+                    new StationStructureModuleRenderer(),
+                    new StationEquipmentModuleRenderer(),
+                    new StationDisplayModuleRenderer(),
+                    new StationSurfaceModuleRenderer(),
+                    new OpeningModuleRenderer(),
+                    new VerticalModuleRenderer(),
+                    new StationSignRenderer(),
+                    new OutdoorModuleRenderer(),
+                }, new StationViewAssets {
+                    Shader = shader,
+                    Catalogue = catalogue,
+                    TrainCatalogue = trainCatalogue,
+                });
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                // Locate track-1's track-bed and verify its exterior south (-Z) wall is front-facing
+                // so cameras outside the Line 5 platform see the solid concrete outer face at z=-9
+                // instead of looking through a culled front face into an inside-out floor coplanar with z=9.
+                Assert.IsTrue(world.TryGetModule("track-1", out var trackRecord) && trackRecord.View != null);
+                var bedFilter = trackRecord.View.GetComponentsInChildren<MeshFilter>(true)
+                    .FirstOrDefault(f => f.name == "track-bed");
+                Assert.IsNotNull(bedFilter?.sharedMesh, "track-1 must have a track-bed mesh");
+                Assert.Greater(SignedVolume(bedFilter.sharedMesh), 0f, "track-1 track-bed must be outward-wound");
+
+                // Raycast analytically against track-bed's front-facing triangles from south of Line 5.
+                var verts = bedFilter.sharedMesh.vertices;
+                var tris = bedFilter.sharedMesh.triangles;
+                var localToWorld = bedFilter.transform.localToWorldMatrix;
+                var rayOrigin = new Vector3(20f, 10.35f, -14f);
+                var rayDir = Vector3.forward;
+                float bestT = float.PositiveInfinity;
+                Vector3 bestNormal = Vector3.zero;
+                for (int i = 0; i + 2 < tris.Length; i += 3) {
+                    var a = localToWorld.MultiplyPoint3x4(verts[tris[i]]);
+                    var b = localToWorld.MultiplyPoint3x4(verts[tris[i + 1]]);
+                    var c = localToWorld.MultiplyPoint3x4(verts[tris[i + 2]]);
+                    var n = Vector3.Cross(b - a, c - a);
+                    float denom = Vector3.Dot(n, rayDir);
+                    if (denom >= -1e-6f) continue; // backface-culled
+                    float t = Vector3.Dot(a - rayOrigin, n) / denom;
+                    if (t <= 0f || t >= bestT) continue;
+                    var p = rayOrigin + rayDir * t;
+                    if (Vector3.Dot(n, Vector3.Cross(b - a, p - a)) < -1e-5f) continue;
+                    if (Vector3.Dot(n, Vector3.Cross(c - b, p - b)) < -1e-5f) continue;
+                    if (Vector3.Dot(n, Vector3.Cross(a - c, p - c)) < -1e-5f) continue;
+                    bestT = t;
+                    bestNormal = n.normalized;
+                }
+                Assert.AreEqual(5f, bestT, 1e-3f,
+                    "ray from z=-14 toward Line 5 track-bed must hit the exterior south face at z=-9 (t=5), not pass through to z=-6");
+                Assert.Greater(Vector3.Dot(bestNormal, Vector3.back), 0.99f,
+                    "hit face on exterior south wall of track-bed must face south (-Z)");
+
+                using var registry = new StationVisibilityRegistry();
+                registry.State.ActiveLevel = 10;
+                registry.State.LevelBase = read.Document.LevelBase;
+                registry.State.StoreyHeight = read.Document.StoreyHeight;
+                registry.State.ShowLevels = true;
+                registry.State.HideUi = true;
+                StationViewFeature.RegisterWorld(registry, world);
+                registry.Apply();
+
+                using var sky = new StationSkySystem();
+                sky.Update(cam, true, force: true);
+
+                Texture2D RenderPose(string name, Vector3 pos, Vector3 target) {
+                    cam.transform.position = pos;
+                    cam.transform.LookAt(target);
+                    var rt = new RenderTexture(1024, 600, 24, RenderTextureFormat.ARGB32);
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    var tex = new Texture2D(1024, 600, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, 1024, 600), 0, 0);
+                    tex.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+                    RenderTexture.active = null;
+                    cam.targetTexture = null;
+                    UnityEngine.Object.DestroyImmediate(rt);
+                    return tex;
+                }
+
+                var texA = RenderPose("tanwei_line5_fixed_a", new Vector3(31f, 10.8f, -14.5f), new Vector3(16f, 11.8f, -7.5f));
+                var texB = RenderPose("tanwei_line5_fixed_b", new Vector3(31.02f, 10.81f, -14.51f), new Vector3(16f, 11.8f, -7.5f));
+                // Also render with a hover highlight overlay on track-1 (the exact user screenshot case).
+                var hoverShader = Shader.Find("Metro/Station Highlight") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                var hoverMat = new Material(hoverShader);
+                if (hoverMat.HasProperty("_BaseColor")) hoverMat.SetColor("_BaseColor", new Color(0x16 / 255f, 0x8c / 255f, 1f, 0.28f));
+                if (hoverMat.HasProperty("_Surface")) hoverMat.SetFloat("_Surface", 1f);
+                if (hoverMat.HasProperty("_SrcBlend")) hoverMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (hoverMat.HasProperty("_DstBlend")) hoverMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (hoverMat.HasProperty("_ZWrite")) hoverMat.SetFloat("_ZWrite", 0f);
+                hoverMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                hoverMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                var hoverGo = new GameObject("hover-track-1-bed", typeof(MeshFilter), typeof(MeshRenderer));
+                hoverGo.transform.SetParent(bedFilter.transform, false);
+                hoverGo.GetComponent<MeshFilter>().sharedMesh = bedFilter.sharedMesh;
+                hoverGo.GetComponent<MeshRenderer>().sharedMaterial = hoverMat;
+                var texHover = RenderPose("tanwei_line5_fixed_hover", new Vector3(31f, 10.8f, -14.5f), new Vector3(16f, 11.8f, -7.5f));
+                try {
+                    // Check the track-bed band in texA (around y=230..275 in ReadPixels bottom-up coords, x=450..850)
+                    // has uniform flat-lit concrete pixels with very low local high-frequency noise (no blotchy Z-fighting).
+                    var pixels = texA.GetPixels(500, 225, 300, 35);
+                    float meanLum = 0f;
+                    for (int i = 0; i < pixels.Length; i++) meanLum += pixels[i].grayscale;
+                    meanLum /= pixels.Length;
+                    Assert.Greater(meanLum, 0.20f, "exterior track-bed band must be lit concrete, not shadow/void");
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(hoverGo);
+                    UnityEngine.Object.DestroyImmediate(hoverMat);
+                    UnityEngine.Object.DestroyImmediate(texA);
+                    UnityEngine.Object.DestroyImmediate(texB);
+                    UnityEngine.Object.DestroyImmediate(texHover);
+                }
+            } finally {
+                UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
     }
 }

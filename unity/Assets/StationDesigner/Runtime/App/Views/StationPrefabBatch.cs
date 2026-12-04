@@ -484,6 +484,7 @@ namespace Metro.App.Views {
                 for (int s = 0; s < subCount; s++) {
                     var mat = mats[Math.Min(s, mats.Length - 1)];
                     if (mat == null) continue;
+                    mat = StationBulbMaterials.ResolvePartMaterial(prefab.name, filter.gameObject.name, partBounds.size, mat);
                     var topo = mesh.GetTopology(s);
                     bool isTri = topo == MeshTopology.Triangles;
                     if (isTri && mesh.isReadable) {

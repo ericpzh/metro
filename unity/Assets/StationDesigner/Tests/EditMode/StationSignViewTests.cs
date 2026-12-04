@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Metro.App;
+using Metro.App.Views;
 using Metro.Build;
 using Metro.Persistence;
 using Metro.View;
@@ -1305,6 +1306,464 @@ public class StationSignViewTests {
         Assert.AreEqual(20.5 - 0.4, (box.Y0 + box.Y1) * 0.5, .02, "document Y centre includes boothOffset.y");
         // Wall board shifts toward local -z (`RotateLocal(1, 0, -0.5)` -> `+0.5` in document X) plus boothOffset.x (+0.25).
         Assert.Greater((box.X0 + box.X1) * 0.5, 10.5 + 0.25 + 0.35, "document X centre includes wall step and boothOffset.x");
+    }
+
+    [Test] public void SignFaceShaderLivesInResourcesAndDrivesBacklitGlowProfile() {
+        var faceShader = StationSignMaterials.FindFaceShader();
+        Assert.IsNotNull(faceShader, "Metro/Station Sign Face must load from Resources/");
+        Assert.AreEqual(StationSignMaterials.FaceShaderName, faceShader.name);
+
+        var solid = new Material(Shader.Find("Unlit/Texture")) { name = "sign glow solid" };
+        var faceTemplate = new Material(faceShader) { name = "sign glow face template" };
+        var glowMaterials = StationSignMaterials.Create(solid, solid, solid, faceTemplate);
+        try {
+            var save = Save();
+            var lines = Lines(save);
+            var module = SignModules(save).First(m => (string)m["id"] == "sign-314");
+
+            var gzRequest = RequestFor(module, lines);
+            gzRequest.CityStyle = "guangzhou";
+            var gzView = StationSignView.Build(gzRequest, glowMaterials);
+            created.Add(gzView.gameObject);
+            Assert.AreEqual(StationSignMaterials.FaceShaderName, gzView.Front.Material.shader.name);
+            var unpainted = gzView.Front.Material.GetVector("_SignGlow");
+            Assert.AreEqual(gzView.Front.Width, unpainted.x, 0.0001f);
+            Assert.AreEqual(gzView.Front.Height, unpainted.y, 0.0001f);
+            Assert.AreEqual(0f, unpainted.z, "glow stays off before painted pixels arrive");
+            Assert.AreEqual(1f, unpainted.w, "Guangzhou defaults to dark backlit mask");
+
+            var provider = new TestProvider();
+            using (var cache = new StationSignTextureCache(provider)) {
+                cache.BindView(gzView);
+                cache.Pump();
+                var batch = provider.Batches.Single();
+                var face = batch.Faces.Single();
+                provider.Replies.Enqueue(Reply(batch, face, Convert.FromBase64String(PainterFixtureFront)));
+                cache.Pump();
+                Assert.IsNotNull(gzView.Front.AppliedTexture, "fixture PNG must decode and bind");
+                Assert.Greater(gzView.Front.AppliedTexture.mipmapCount, 1, "sign face texture builds mipmaps for optical halo");
+                Assert.AreEqual(FilterMode.Trilinear, gzView.Front.AppliedTexture.filterMode);
+                var painted = gzView.Front.Material.GetVector("_SignGlow");
+                Assert.AreEqual(1f, painted.z, "glow activates once painted pixels land");
+                Assert.AreEqual(1f, painted.w, "Guangzhou keeps dark backlit mask mode");
+
+                gzView.SetFaceTint(new Color(0.2f, 0.7f, 1f, 0.55f));
+                Assert.AreEqual(0f, gzView.Front.Material.GetVector("_SignGlow").z,
+                    "placement-preview face tint disables lightbox glow");
+            }
+
+            var cqRequest = RequestFor(module, lines);
+            cqRequest.CityStyle = "chongqing";
+            var cqView = StationSignView.Build(cqRequest, glowMaterials);
+            created.Add(cqView.gameObject);
+            var tex = new Texture2D(4, 2);
+            try {
+                cqView.ApplyFaceTexture(StationSignFaceName.Front, tex, "cq-front");
+                var cqGlow = cqView.Front.Material.GetVector("_SignGlow");
+                Assert.AreEqual(1f, cqGlow.z);
+                Assert.AreEqual(0f, cqGlow.w, "Chongqing light faceplate selects frosted light-ground mode");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+        } finally {
+            UnityEngine.Object.DestroyImmediate(solid);
+            UnityEngine.Object.DestroyImmediate(faceTemplate);
+        }
+    }
+
+    [Test] public void FixtureReflectionsIncludeIlluminatedSignsAndPrioritizeCeilingLights() {
+        var save = Save();
+        var zooSign = (JObject)SignModules(save).First(m => (string)m["id"] == "sign-314").DeepClone();
+        zooSign["x"] = 2;
+        zooSign["y"] = 2;
+        zooSign["z"] = -5;
+        zooSign["ceilingAnchored"] = false;
+
+        var onlySignDoc = (JObject)save.DeepClone();
+        var staticObj = (JObject)onlySignDoc["static"];
+        staticObj["name"] = "Sign light test";
+        staticObj["city"] = "guangzhou";
+        staticObj["levelBase"] = 0;
+        staticObj["storeyHeight"] = 5;
+        staticObj["cells"] = new JArray {
+            new JObject { ["x"] = 2, ["y"] = 2, ["z"] = -5, ["fill"] = "solid" },
+            new JObject { ["x"] = 2, ["y"] = 2, ["z"] = 0, ["fill"] = "solid" },
+        };
+        staticObj["modules"] = new JArray { zooSign };
+        staticObj["roads"] = new JArray();
+        var onlySignRead = StationDocumentReader.Read(onlySignDoc.ToString(Newtonsoft.Json.Formatting.None),
+            new StationSource("sign-light-only", ""));
+        Assert.IsNotNull(onlySignRead.Index);
+
+        using (var reflections = new StationFixtureReflections()) {
+            reflections.Sync(onlySignRead.Index, -5, visible: true);
+            Assert.AreEqual(1, reflections.LastSignLightCount, "active-storey illuminated sign registers as a light source");
+            Assert.AreEqual(2f, reflections.LastBandState.w, "sign light alone activates the underground light field");
+            Assert.AreEqual(1, reflections.LastDiffuserPlaneCount, "hanging sign stamps a reflection strip plane");
+            Assert.AreEqual(reflections.LastBandState, Shader.GetGlobalVector("_StationFixtureBand"));
+
+            // Four distinct ceiling-light planes + one hanging sign on a 5th height:
+            // ceiling downlights keep all 4 atlas planes while the sign still feeds the light field.
+            var priorityDoc = (JObject)onlySignDoc.DeepClone();
+            var cells = (JArray)priorityDoc["static"]["cells"];
+            var modules = (JArray)priorityDoc["static"]["modules"];
+            for (int i = 0; i < 4; i++) {
+                int x = 4 + i * 2;
+                int z = -4 + i;
+                cells.Add(new JObject { ["x"] = x, ["y"] = 2, ["z"] = -5, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = 2, ["z"] = z, ["fill"] = "solid" });
+                modules.Add(new JObject {
+                    ["id"] = "light-" + i,
+                    ["type"] = "light",
+                    ["x"] = x,
+                    ["y"] = 2,
+                    ["z"] = z - 1,
+                    ["rot"] = 0,
+                    ["ceilingAnchored"] = true,
+                    ["cfg"] = new JObject { ["variant"] = "round" },
+                });
+            }
+            var priorityRead = StationDocumentReader.Read(priorityDoc.ToString(Newtonsoft.Json.Formatting.None),
+                new StationSource("sign-light-priority", ""));
+            reflections.Sync(priorityRead.Index, -5, visible: true);
+            Assert.AreEqual(1, reflections.LastSignLightCount, "sign remains active alongside ceiling lights");
+            Assert.AreEqual(4, reflections.LastDiffuserPlaneCount, "atlas caps at four planes");
+            var planes = Shader.GetGlobalVector("_StationFixturePlanes");
+            float signBottom = -5f + 1f + 3.35f - 0.2f; // -0.85 m
+            for (int p = 0; p < 4; p++) {
+                Assert.Greater(Mathf.Abs(planes[p] - signBottom), 0.05f,
+                    "ceiling downlight heights take priority over hanging sign plane slot " + p);
+            }
+
+            reflections.Hide();
+            Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_StationFixtureBand"), "Hide clears global fixture band");
+        }
+    }
+
+    [Test] public void GpuBacklitSignGlowAndUndergroundCeilingLight() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var save = Save();
+        var doc = (JObject)save.DeepClone();
+        var staticObj = (JObject)doc["static"];
+        staticObj["name"] = "GPU sign glow study";
+        staticObj["city"] = "guangzhou";
+        staticObj["levelBase"] = 0;
+        staticObj["storeyHeight"] = 5;
+        var cells = new JArray();
+        for (int x = -6; x <= 6; x++) {
+            for (int y = -3; y <= 12; y++) {
+                cells.Add(new JObject {
+                    ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid",
+                    ["finish"] = new JObject { ["top"] = "floor.granite" },
+                });
+                cells.Add(new JObject {
+                    ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid",
+                    ["tags"] = new JArray { "suspended-ceiling" },
+                    ["finish"] = new JObject { ["bottom"] = "ceil.baffle" },
+                });
+                if (x == -6 || x == 6 || y == 12) {
+                    for (int z = -4; z <= -1; z++) {
+                        cells.Add(new JObject {
+                            ["x"] = x, ["y"] = y, ["z"] = z, ["fill"] = "solid",
+                            ["finish"] = new JObject { ["n"] = "wall.enamel", ["s"] = "wall.enamel", ["e"] = "wall.enamel", ["w"] = "wall.enamel" },
+                        });
+                    }
+                }
+            }
+        }
+        staticObj["cells"] = cells;
+        staticObj["roads"] = new JArray();
+
+        var gzSign = (JObject)SignModules(save).First(m => (string)m["id"] == "sign-314").DeepClone();
+        gzSign["id"] = "sign-gz";
+        gzSign["x"] = 0;
+        gzSign["y"] = 4;
+        gzSign["z"] = -1;
+        gzSign["rot"] = 2;
+        gzSign["ceilingAnchored"] = true;
+
+        var cqSign = (JObject)gzSign.DeepClone();
+        cqSign["id"] = "sign-cq";
+        cqSign["x"] = 3;
+        cqSign["y"] = 4;
+        cqSign["z"] = -1;
+        cqSign["rot"] = 2;
+        cqSign["cfg"]["frontBg"] = "#f4f6f8";
+        cqSign["cfg"]["backBg"] = "#f4f6f8";
+
+        var njSign = (JObject)gzSign.DeepClone();
+        njSign["id"] = "sign-nj";
+        njSign["x"] = -3;
+        njSign["y"] = 4;
+        njSign["z"] = -1;
+        njSign["rot"] = 2;
+        njSign["cfg"]["frontBg"] = "#0054b4";
+        njSign["cfg"]["backBg"] = "#0054b4";
+
+        staticObj["modules"] = new JArray { gzSign, cqSign, njSign };
+        var read = StationDocumentReader.Read(doc.ToString(Newtonsoft.Json.Formatting.None), new StationSource("gpu-sign-glow", ""));
+
+        var root = new GameObject("gpu sign glow world");
+        var camGo = new GameObject("gpu sign camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        var urpLit = Shader.Find("Universal Render Pipeline/Lit");
+        var outDir = Path.Combine(Root(), ".preview/unity/sign-glow-review");
+        Directory.CreateDirectory(outDir);
+
+        Texture2D gzTex = null, cqTex = null, njTex = null;
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        try {
+            StationRenderRig.Apply(camera);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 300f;
+
+            var signRenderer = new StationSignRenderer();
+            using var world = new StationWorldView(root.transform, "gpu-sign-glow",
+                new IStationViewRenderer[] { new StationCellRenderer(), signRenderer },
+                new StationViewAssets { Catalogue = catalogue, Shader = urpLit });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            // Bind real drawSignPanel Guangzhou fixture + synthetic light/blue boards with mipmaps.
+            gzTex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            Assert.IsTrue(gzTex.LoadImage(Convert.FromBase64String(PainterFixtureFront), false));
+            gzTex.wrapMode = TextureWrapMode.Clamp;
+            gzTex.filterMode = FilterMode.Trilinear;
+            gzTex.anisoLevel = 4;
+
+            cqTex = SyntheticSignTexture(new Color32(244, 246, 248, 255), new Color32(24, 28, 34, 255),
+                new Color32(217, 164, 35, 255), new Color32(73, 40, 125, 255));
+            njTex = SyntheticSignTexture(new Color32(0, 84, 180, 255), new Color32(250, 252, 255, 255),
+                new Color32(217, 164, 35, 255), new Color32(198, 28, 42, 255));
+
+            var gzView = signRenderer.View("sign-gz");
+            var cqView = signRenderer.View("sign-cq");
+            var njView = signRenderer.View("sign-nj");
+            Assert.IsNotNull(gzView);
+            gzView.ApplyFaceTexture(StationSignFaceName.Front, gzTex, "gz-fixture");
+            cqView.ApplyFaceTexture(StationSignFaceName.Front, cqTex, "cq-fixture");
+            njView.ApplyFaceTexture(StationSignFaceName.Front, njTex, "nj-fixture");
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, -5, visible: true);
+            Assert.AreEqual(3, reflections.LastSignLightCount);
+
+            // 1. Hall view showing all 3 signs glowing + ceiling/wall illumination + granite reflections (ZERO ceiling lights).
+            RenderToPng(camera, rt, readback, new Vector3(0.5f, -1.65f, -1.4f), new Vector3(0.5f, -0.75f, 4.5f), 56f,
+                Path.Combine(outDir, "sign-hall-lit.png"));
+
+            // 2. Close-up of the real Guangzhou sign face with clean backlit lightbox shader (no aurora halo).
+            RenderToPng(camera, rt, readback, new Vector3(0.5f, -0.65f, 2.35f), new Vector3(0.5f, -0.65f, 4.5f), 36f,
+                Path.Combine(outDir, "sign-closeup-gz.png"));
+            var glowPixels = readback.GetPixels32();
+            int maxWhite = 0;
+            int smudgeCount = 0;
+            int darkMaskCount = 0;
+            int cornerSum = 0, cornerSamples = 0;
+            // Sample strictly inside the sign's dark interior faceplate (excluding metallic bezel).
+            for (int y = 278; y <= 430; y++) {
+                for (int x = 375; x <= 905; x++) {
+                    var px = glowPixels[y * 1280 + x];
+                    int peak = Math.Max(px.r, Math.Max(px.g, px.b));
+                    if (peak > maxWhite) maxWhite = peak;
+                    if (peak <= 30) darkMaskCount++;
+                    // Mid-grey halo haze around white glyphs (excluding saturated colored line shields).
+                    int minCh = Math.Min(px.r, Math.Min(px.g, px.b));
+                    if (peak >= 36 && peak <= 105 && (peak - minCh) < 20) smudgeCount++;
+                }
+            }
+            for (int y = 415; y <= 430; y++) {
+                for (int x = 385; x <= 405; x++) {
+                    var px = glowPixels[y * 1280 + x];
+                    cornerSum += Math.Max(px.r, Math.Max(px.g, px.b));
+                    cornerSamples++;
+                }
+            }
+            Assert.GreaterOrEqual(maxWhite, 238, "backlit white lettering must glow near full luminance");
+            Assert.Greater(darkMaskCount, 50000, "dark sign background must stay clean and deep around lettering");
+            Assert.Less(smudgeCount, 3000, "sign face must stay crisp with no cloudy aurora halo around strokes");
+            Assert.Less(cornerSum / (float)cornerSamples, 35f, "far dark mask corners must remain deep black");
+
+            // 3. Compare overhead ceiling illumination directly above the sign (WITH sign light vs Hide).
+            RenderToPng(camera, rt, readback, new Vector3(0.5f, -2.5f, 2.2f), new Vector3(0.5f, 0.0f, 4.5f), 50f,
+                Path.Combine(outDir, "sign-ceiling-lit.png"));
+            float litCeilingLuma = AverageCenterLuminance(readback, 560, 720, 440, 560);
+
+            reflections.Hide();
+            // Also disable light field for baseline "unlit dark ceiling" comparison via sync with zero-light empty doc.
+            var darkDoc = (JObject)doc.DeepClone();
+            ((JObject)darkDoc["static"])["modules"] = new JArray();
+            var darkRead = StationDocumentReader.Read(darkDoc.ToString(Newtonsoft.Json.Formatting.None), new StationSource("gpu-sign-dark", ""));
+            reflections.Sync(darkRead.Index, -5, visible: true);
+            RenderToPng(camera, rt, readback, new Vector3(0.5f, -2.5f, 2.2f), new Vector3(0.5f, 0.0f, 4.5f), 50f,
+                Path.Combine(outDir, "sign-ceiling-no-sign.png"));
+            float unlitCeilingLuma = AverageCenterLuminance(readback, 560, 720, 440, 560);
+            Assert.Greater(litCeilingLuma, unlitCeilingLuma + 8f,
+                "illuminated signs must visibly brighten overhead ceiling baffles (" + litCeilingLuma + " vs " + unlitCeilingLuma + ")");
+
+            // 4. Compare old URP/Lit without _EMISSION (exact previous player look) on the same Guangzhou sign.
+            reflections.Sync(read.Index, -5, visible: true);
+            gzView.Front.Material.shader = urpLit;
+            gzView.Front.Material.DisableKeyword("_EMISSION");
+            RenderToPng(camera, rt, readback, new Vector3(0.5f, -0.65f, 2.35f), new Vector3(0.5f, -0.65f, 4.5f), 36f,
+                Path.Combine(outDir, "sign-closeup-gz-before-urplit.png"));
+            reflections.Hide();
+        } finally {
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(gzTex);
+            UnityEngine.Object.DestroyImmediate(cqTex);
+            UnityEngine.Object.DestroyImmediate(njTex);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    [Test] public void GpuZooConcreteTopFacesHaveNoBoundarySeams() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var read = StationDocumentReader.ReadFile(ZooPath);
+        Assert.IsNotNull(read.Document);
+        var root = new GameObject("gpu zoo concrete world");
+        var camGo = new GameObject("gpu zoo camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        var urpLit = Shader.Find("Universal Render Pipeline/Lit");
+        var outDir = Path.Combine(Root(), ".preview/unity/sign-glow-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        try {
+            StationRenderRig.Apply(camera);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.2f;
+            camera.farClipPlane = 400f;
+
+            using var world = new StationWorldView(root.transform, "gpu-zoo-concrete",
+                new IStationViewRenderer[] {
+                    new StationCellRenderer(),
+                    new StationEquipmentModuleRenderer(),
+                    new StationStructureModuleRenderer(),
+                },
+                new StationViewAssets { Catalogue = catalogue, Shader = urpLit });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            using var registry = new StationVisibilityRegistry();
+            registry.State.ActiveLevel = -15;
+            registry.State.HideGround = true;
+            registry.State.AutoCeiling = true;
+            registry.State.HideRoof = false;
+            registry.State.ShowLevels = false;
+            StationViewFeature.RegisterWorld(registry, world);
+            registry.Apply();
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, -15, visible: true);
+
+            // Unity coordinates: (doc.x, doc.z, doc.y). Track-5 is at doc.y = -4, concrete top at doc.z = -10.
+            RenderToPng(camera, rt, readback, new Vector3(54f, -3.2f, 9f), new Vector3(44f, -10.5f, -3.5f), 46f,
+                Path.Combine(outDir, "zoo-concrete-top-overview.png"));
+
+            // Direct look at the flat concrete slab top right over track-5 (doc.y = -5..-3, doc.z = -10.0 == band.y).
+            RenderToPng(camera, rt, readback, new Vector3(48f, -5.0f, -3.5f), new Vector3(48f, -10.0f, -4.0f), 42f,
+                Path.Combine(outDir, "zoo-concrete-top-overhead.png"));
+            var pixels = readback.GetPixels32();
+            int darkDropouts = 0;
+            int minLuma = 255, maxLuma = 0;
+            for (int y = 260; y <= 460; y += 2) {
+                for (int x = 440; x <= 840; x += 2) {
+                    var px = pixels[y * 1280 + x];
+                    int luma = (px.r * 54 + px.g * 183 + px.b * 19) >> 8;
+                    if (luma < minLuma) minLuma = luma;
+                    if (luma > maxLuma) maxLuma = luma;
+                    // Underground trench fill = 0.16 would drop concrete luma below ~55; outdoor concrete top stays ~90..155.
+                    if (luma < 65) darkDropouts++;
+                }
+            }
+            Assert.AreEqual(0, darkDropouts,
+                "Zoo concrete top face over track-5 must have zero underground-trench dropouts (luma range " + minLuma + ".." + maxLuma + ")");
+            reflections.Hide();
+        } finally {
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    static void RenderToPng(Camera camera, RenderTexture rt, Texture2D readback,
+        Vector3 position, Vector3 target, float fov, string path) {
+        camera.orthographic = false;
+        camera.fieldOfView = fov;
+        camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation((target - position).normalized, Vector3.up));
+        var prevTarget = camera.targetTexture;
+        var prevActive = RenderTexture.active;
+        try {
+            camera.targetTexture = rt;
+            camera.Render();
+            RenderTexture.active = rt;
+            readback.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+            readback.Apply(false, false);
+            File.WriteAllBytes(path, readback.EncodeToPNG());
+        } finally {
+            camera.targetTexture = prevTarget;
+            RenderTexture.active = prevActive;
+        }
+    }
+
+    static float AverageCenterLuminance(Texture2D image, int x0, int x1, int y0, int y1) {
+        var pixels = image.GetPixels32();
+        int width = image.width;
+        double sum = 0;
+        int count = 0;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                var px = pixels[y * width + x];
+                sum += 0.2126 * px.r + 0.7152 * px.g + 0.0722 * px.b;
+                count++;
+            }
+        }
+        return count > 0 ? (float)(sum / count) : 0f;
+    }
+
+    static Texture2D SyntheticSignTexture(Color32 ground, Color32 ink, Color32 badgeA, Color32 badgeB) {
+        const int w = 512, h = 192;
+        var pixels = new Color32[w * h];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = ground;
+        void RectFill(int x0, int y0, int x1, int y1, Color32 c) {
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) pixels[y * w + x] = c;
+        }
+        RectFill(28, 60, 74, 132, ink);
+        RectFill(96, 54, 168, 138, badgeA);
+        RectFill(110, 76, 154, 116, new Color32(250, 250, 250, 255));
+        RectFill(190, 96, 360, 128, ink);
+        RectFill(190, 62, 330, 80, ink);
+        RectFill(380, 54, 452, 138, badgeB);
+        RectFill(394, 76, 438, 116, new Color32(250, 250, 250, 255));
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, true);
+        tex.SetPixels32(pixels);
+        tex.Apply(true, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Trilinear;
+        tex.anisoLevel = 4;
+        return tex;
     }
 
     /* -------------------------------------------------------------- helpers */

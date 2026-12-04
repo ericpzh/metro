@@ -641,10 +641,17 @@ namespace Metro.App {
     /// face slot replaces with the board the browser painted.
     /// </summary>
     public struct StationSignMaterials {
+        public const string FaceShaderName = "Metro/Station Sign Face";
+        public const string FaceShaderResource = "StationSignFace";
+
         public Material Steel;
         public Material DarkSteel;
         public Material Black;
         public Material FaceTemplate;
+
+        /// <summary>Resolve the dedicated backlit sign lightbox shader shipped under <c>Resources/</c>.</summary>
+        public static Shader FindFaceShader() =>
+            Resources.Load<Shader>(FaceShaderResource) ?? Shader.Find(FaceShaderName);
 
         public static StationSignMaterials Create(Material steel, Material darkSteel, Material black, Material faceTemplate) {
             return new StationSignMaterials {
@@ -1286,6 +1293,7 @@ namespace Metro.App {
             slot.GameObject = gameObject;
             slot.Renderer = renderer;
             slot.Material = material;
+            ApplyGlowProfile(slot, painted: false);
             return slot;
         }
 
@@ -1300,12 +1308,24 @@ namespace Metro.App {
                 ApplyFaceTintToSlot(slot);
                 return;
             }
+            ApplyGlowProfile(slot, painted: texture != null);
             if (texture != null || slot.Material == null) return;
             // Not painted yet: show the face's resolved background ground rather than
             // flashing an unrelated sheet while the browser paints the pixels.
             var placeholder = PlaceholderColour(face);
             if (slot.Material.HasProperty("_BaseColor")) slot.Material.SetColor("_BaseColor", placeholder);
             if (slot.Material.HasProperty("_Color")) slot.Material.color = placeholder;
+        }
+
+        internal static bool IsDarkSignGround(Color ground) =>
+            0.2126f * ground.r + 0.7152f * ground.g + 0.0722f * ground.b < 0.35f;
+
+        void ApplyGlowProfile(StationSignFaceSlot slot, bool painted) {
+            if (slot == null || slot.Material == null || !slot.Material.HasProperty("_SignGlow")) return;
+            var ground = PlaceholderColour(slot.Face);
+            float darkGround = IsDarkSignGround(ground) ? 1f : 0f;
+            slot.Material.SetVector("_SignGlow", new Vector4(slot.Width, slot.Height, painted ? 1f : 0f, darkGround));
+            if (slot.Material.HasProperty("_SignGround")) slot.Material.SetColor("_SignGround", ground);
         }
 
         Color PlaceholderColour(StationSignFaceName face) {
@@ -1319,6 +1339,7 @@ namespace Metro.App {
 
         void ApplyFaceTintToSlot(StationSignFaceSlot slot) {
             if (slot == null || slot.Material == null || !FaceTint.HasValue) return;
+            ApplyGlowProfile(slot, painted: false);
             var tint = FaceTint.Value;
             Color applied;
             if (slot.AppliedTexture != null) {
@@ -2736,7 +2757,8 @@ namespace Metro.App {
                 return;
             }
             var palette = new StationMaterials(context.Shader);
-            var faceTemplate = new Material(context.Shader) { name = "sign face template" };
+            var faceShader = StationSignMaterials.FindFaceShader() ?? context.Shader;
+            var faceTemplate = new Material(faceShader) { name = "sign face template" };
             faceTemplate.color = Color.white;
             if (faceTemplate.HasProperty("_BaseColor")) faceTemplate.SetColor("_BaseColor", Color.white);
             var materials = StationSignMaterials.Create(

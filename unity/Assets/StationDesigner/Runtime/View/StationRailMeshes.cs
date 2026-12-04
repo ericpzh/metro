@@ -118,27 +118,18 @@ namespace Metro.View {
             Face(ny, px, pz); Face(ny, nz, px); Face(ny, nx, nz); Face(ny, pz, nx);
         }
 
+        /// <summary>
+        /// Flat-shaded, outward-wound axis-aligned box in Unity local axes. Emits 4 vertices per
+        /// face (24 total) with clockwise outward winding so `Cull Back` shows exterior faces and
+        /// perpendicular faces keep crisp flat normals instead of diagonal corner-averaged normals.
+        /// </summary>
         public void Box(Vector3 centre, Vector3 size, int lastTier = 2) {
-            int triStart = Triangles.Count;
-            float hx = size.x * .5f, hy = size.y * .5f, hz = size.z * .5f;
-            int start = Vertices.Count;
-            for (int i = 0; i < 8; i++) {
-                Vertices.Add(centre + new Vector3(
-                    (i & 1) == 0 ? -hx : hx,
-                    (i & 2) == 0 ? -hy : hy,
-                    (i & 4) == 0 ? -hz : hz));
-            }
-            // Six quads, each wound so its face is outward (the source boxes are closed).
-            int[][] faces = {
-                new[] { 0, 1, 3, 2 }, new[] { 4, 6, 7, 5 }, new[] { 0, 4, 5, 1 },
-                new[] { 2, 3, 7, 6 }, new[] { 0, 2, 6, 4 }, new[] { 1, 5, 7, 3 },
-            };
-            for (int f = 0; f < faces.Length; f++) {
-                var face = faces[f];
-                Triangles.Add(start + face[0]); Triangles.Add(start + face[1]); Triangles.Add(start + face[2]);
-                Triangles.Add(start + face[0]); Triangles.Add(start + face[2]); Triangles.Add(start + face[3]);
-            }
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
+            OrientedBox(
+                centre,
+                new Vector3(Mathf.Abs(size.x), 0f, 0f),
+                new Vector3(0f, Mathf.Abs(size.y), 0f),
+                new Vector3(0f, 0f, Mathf.Abs(size.z)),
+                lastTier);
         }
 
         /// <summary>A cylinder between two arbitrary Unity-local points.</summary>
@@ -166,13 +157,13 @@ namespace Metro.View {
                 int v1 = start + next;
                 int v2 = start + segs + next;
                 int v3 = start + segs + i;
-                Triangles.Add(v0); Triangles.Add(v2); Triangles.Add(v1);
-                Triangles.Add(v0); Triangles.Add(v3); Triangles.Add(v2);
+                Triangles.Add(v0); Triangles.Add(v1); Triangles.Add(v2);
+                Triangles.Add(v0); Triangles.Add(v2); Triangles.Add(v3);
             }
-            // End caps.
+            // End caps (start faces -dir, end faces +dir).
             for (int i = 1; i + 1 < segs; i++) {
-                Triangles.Add(start); Triangles.Add(start + i); Triangles.Add(start + i + 1);
-                Triangles.Add(start + segs); Triangles.Add(start + segs + i + 1); Triangles.Add(start + segs + i);
+                Triangles.Add(start); Triangles.Add(start + i + 1); Triangles.Add(start + i);
+                Triangles.Add(start + segs); Triangles.Add(start + segs + i); Triangles.Add(start + segs + i + 1);
             }
             if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
@@ -210,9 +201,14 @@ namespace Metro.View {
                 int r1 = start + (r + 1) * segs;
                 for (int i = 0; i < segs; i++) {
                     int next = (i + 1) % segs;
-                    Triangles.Add(r0 + i); Triangles.Add(r1 + next); Triangles.Add(r0 + next);
-                    Triangles.Add(r0 + i); Triangles.Add(r1 + i); Triangles.Add(r1 + next);
+                    Triangles.Add(r0 + i); Triangles.Add(r0 + next); Triangles.Add(r1 + next);
+                    Triangles.Add(r0 + i); Triangles.Add(r1 + next); Triangles.Add(r1 + i);
                 }
+            }
+            int lastRing = start + (rings.Count - 1) * segs;
+            for (int i = 1; i + 1 < segs; i++) {
+                Triangles.Add(start); Triangles.Add(start + i + 1); Triangles.Add(start + i);
+                Triangles.Add(lastRing); Triangles.Add(lastRing + i); Triangles.Add(lastRing + i + 1);
             }
             if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }

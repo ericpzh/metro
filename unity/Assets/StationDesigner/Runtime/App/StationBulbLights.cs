@@ -1,0 +1,596 @@
+using System;
+using System.Collections.Generic;
+using Metro.App.Views;
+using Metro.Build;
+using Metro.View;
+using UnityEngine;
+
+namespace Metro.App {
+    /// <summary>
+    /// Upgrades dead matte-painted pilot bulbs and signal lenses on promoted equipment prefabs
+    /// into crisp self-illuminated materials without mutating source prefab assets or adding
+    /// cloudy halos. Works identically for GPU-instanced batches and individual prefab instances.
+    /// </summary>
+    public static class StationBulbMaterials {
+        const string SectionUnlitShaderName = "Metro/Station Section Unlit";
+        const string SectionUnlitResource = "StationSectionUnlit";
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        static Material pilotGreen;
+        static Material pilotAmber;
+        static Material pilotRed;
+        static Material signalRed;
+        static Material signalGreen;
+
+        static Shader FindBulbShader() =>
+            Resources.Load<Shader>(SectionUnlitResource)
+            ?? Shader.Find(SectionUnlitShaderName)
+            ?? Shader.Find("Universal Render Pipeline/Unlit")
+            ?? Shader.Find("Unlit/Color");
+
+        static Material EnsureBulb(ref Material slot, string name, Color color) {
+            if (slot != null) return slot;
+            var shader = FindBulbShader();
+            if (shader == null) return null;
+            slot = new Material(shader) {
+                name = name,
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            slot.SetColor(BaseColorId, color);
+            return slot;
+        }
+
+        public static Material PilotGreen => EnsureBulb(ref pilotGreen, "bulb-pilot-green", new Color(0.24f, 1.0f, 0.50f, 1f));
+        public static Material PilotAmber => EnsureBulb(ref pilotAmber, "bulb-pilot-amber", new Color(1.0f, 0.78f, 0.16f, 1f));
+        public static Material PilotRed => EnsureBulb(ref pilotRed, "bulb-pilot-red", new Color(1.0f, 0.24f, 0.16f, 1f));
+        public static Material SignalRed => EnsureBulb(ref signalRed, "bulb-signal-red", new Color(1.0f, 0.15f, 0.08f, 1f));
+        public static Material SignalGreen => EnsureBulb(ref signalGreen, "bulb-signal-green", new Color(0.18f, 0.98f, 0.50f, 1f));
+
+        static string CleanName(Material mat) {
+            if (mat == null || string.IsNullOrEmpty(mat.name)) return "";
+            string n = mat.name;
+            const string inst = " (Instance)";
+            if (n.EndsWith(inst, StringComparison.Ordinal)) n = n.Substring(0, n.Length - inst.Length);
+            return n.Trim();
+        }
+
+        static bool IsPrefab(string prefabName, string expected) =>
+            !string.IsNullOrEmpty(prefabName) &&
+            (string.Equals(prefabName, expected, StringComparison.OrdinalIgnoreCase) ||
+             prefabName.StartsWith(expected + "(", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Return an emissive bulb replacement material for a prefab sub-mesh part, or the
+        /// original <paramref name="source"/> material unchanged when it is not an indicator bulb.
+        /// </summary>
+        public static Material ResolvePartMaterial(string prefabName, string nodeName, Vector3 localBoundsSize, Material source) {
+            if (source == null || string.IsNullOrEmpty(prefabName)) return source;
+            string matName = CleanName(source);
+            float maxAxis = Mathf.Max(localBoundsSize.x, Mathf.Max(localBoundsSize.y, localBoundsSize.z));
+
+            if (IsPrefab(prefabName, "ElectricalCabinet")) {
+                // Only the 9 small switchboard pilot bulbs (~0.055 m); never the 2.92 m painted red header.
+                if (maxAxis <= 0.10f) {
+                    if (string.Equals(matName, "green", StringComparison.OrdinalIgnoreCase)) return PilotGreen ?? source;
+                    if (string.Equals(matName, "orange", StringComparison.OrdinalIgnoreCase)) return PilotAmber ?? source;
+                    if (string.Equals(matName, "gateRed", StringComparison.OrdinalIgnoreCase)) return PilotRed ?? source;
+                }
+                return source;
+            }
+
+            if (IsPrefab(prefabName, "XrayScanner")) {
+                bool named = !string.IsNullOrEmpty(nodeName) &&
+                    (nodeName.IndexOf("ready-light", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     nodeName.IndexOf("warning-light", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (named || maxAxis <= 0.09f) {
+                    if (string.Equals(matName, "green", StringComparison.OrdinalIgnoreCase)) return PilotGreen ?? source;
+                    if (string.Equals(matName, "orange", StringComparison.OrdinalIgnoreCase)) return PilotAmber ?? source;
+                }
+                return source;
+            }
+
+            if (IsPrefab(prefabName, "MetalDetector")) {
+                if (maxAxis <= 0.08f) {
+                    if (string.Equals(matName, "green", StringComparison.OrdinalIgnoreCase)) return PilotGreen ?? source;
+                    if (string.Equals(matName, "orange", StringComparison.OrdinalIgnoreCase)) return PilotAmber ?? source;
+                }
+                return source;
+            }
+
+            if (IsPrefab(prefabName, "RailSignal") || IsPrefab(prefabName, "TrafficLight")) {
+                if (string.Equals(matName, "ledRed", StringComparison.OrdinalIgnoreCase)) return SignalRed ?? source;
+                if (string.Equals(matName, "ledGreen", StringComparison.OrdinalIgnoreCase)) return SignalGreen ?? source;
+                return source;
+            }
+
+            return source;
+        }
+
+        /// <summary>Upgrade indicator bulbs in an instantiated prefab hierarchy without mutating shared prefab assets.</summary>
+        public static void UpgradeHierarchy(string prefabName, GameObject instance) {
+            if (instance == null || string.IsNullOrEmpty(prefabName)) return;
+            if (!IsPrefab(prefabName, "ElectricalCabinet") &&
+                !IsPrefab(prefabName, "XrayScanner") &&
+                !IsPrefab(prefabName, "MetalDetector") &&
+                !IsPrefab(prefabName, "RailSignal") &&
+                !IsPrefab(prefabName, "TrafficLight")) {
+                return;
+            }
+
+            var rootInv = instance.transform.worldToLocalMatrix;
+            var filters = instance.GetComponentsInChildren<MeshFilter>(includeInactive: true);
+            for (int i = 0; i < filters.Length; i++) {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null) continue;
+                var mats = mr.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+
+                var localBounds = StationPrefabMeshTemplate.TransformBounds(mf.sharedMesh.bounds, rootInv * mf.transform.localToWorldMatrix);
+                bool changed = false;
+                for (int s = 0; s < mats.Length; s++) {
+                    var replaced = ResolvePartMaterial(prefabName, mf.gameObject.name, localBounds.size, mats[s]);
+                    if (!ReferenceEquals(replaced, mats[s])) {
+                        mats[s] = replaced;
+                        changed = true;
+                    }
+                }
+                if (changed) mr.sharedMaterials = mats;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Camera-prioritized pool of real URP local <see cref="LightType.Point"/> sources driven by
+    /// active-storey station equipment bearing light bulbs, signal lenses, pilot LEDs, or backlit
+    /// displays (rail signals, electrical cabinets, monitors, TVs, TVMs, digital clocks, traffic
+    /// lights, security scanners, escalator/lift/gate indicators, ticket booths, vending).
+    /// </summary>
+    public sealed class StationBulbLights : IDisposable {
+        const float RailSignalScale = 1f / 2.59f;
+        const float FadeStartDistance = 24f;
+        const float FadeEndDistance = 38f;
+
+        internal readonly struct Emitter {
+            public readonly string ModuleId;
+            public readonly Vector3 Position;
+            public readonly Vector3 AltPosition;
+            public readonly Color Color;
+            public readonly Color AltColor;
+            public readonly float Range;
+            public readonly float Intensity;
+            public readonly float PriorityBias;
+            public readonly bool DaylightScaled;
+            public readonly bool IsRailSignal;
+
+            public Emitter(Vector3 position, Color color, float range, float intensity,
+                float priorityBias = 1f, bool daylightScaled = false,
+                string moduleId = null, bool isRailSignal = false,
+                Vector3 altPosition = default, Color altColor = default) {
+                ModuleId = moduleId;
+                Position = position;
+                AltPosition = altPosition;
+                Color = color;
+                AltColor = altColor;
+                Range = range;
+                Intensity = intensity;
+                PriorityBias = priorityBias;
+                DaylightScaled = daylightScaled;
+                IsRailSignal = isRailSignal;
+            }
+        }
+
+        struct RankedEmitter {
+            public int Index;
+            public float Score;
+            public float Distance;
+        }
+
+        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 4 : 24;
+
+        readonly List<Emitter> emitters = new List<Emitter>(64);
+        readonly List<RankedEmitter> ranked = new List<RankedEmitter>(64);
+        readonly List<Light> pool = new List<Light>(24);
+        readonly Dictionary<string, bool> signalGreenLookup = new Dictionary<string, bool>(8, StringComparer.Ordinal);
+
+        GameObject poolRoot;
+        StationIndex source;
+        int sourceBand;
+        bool visible;
+        bool dirtyPool = true;
+        Vector3 lastCamPos = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        Vector3 lastCamFwd = Vector3.forward;
+        float lastNightFactor = -1f;
+        int lastSignalHash;
+        int activeCount;
+
+        public int EmitterCount => emitters.Count;
+        public int ActiveLightCount => activeCount;
+
+        public void Sync(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts,
+            bool isVisible, Camera overrideCamera = null) {
+            if (!isVisible || index?.Document == null) {
+                Hide();
+                return;
+            }
+
+            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level;
+            if (rebuilt) {
+                source = index;
+                sourceBand = level;
+                RebuildEmitters(index, level, upper, storeyHeight, mounts);
+                dirtyPool = true;
+            }
+
+            if (!visible) {
+                visible = true;
+                dirtyPool = true;
+            }
+
+            if (emitters.Count == 0) {
+                DisablePoolLights();
+                return;
+            }
+
+            var cam = overrideCamera != null
+                ? overrideCamera
+                : (StationViewFeature.Active != null && StationViewFeature.Active.viewCamera != null
+                    ? StationViewFeature.Active.viewCamera
+                    : Camera.main);
+            if (cam == null) {
+                DisablePoolLights();
+                return;
+            }
+
+            float sunIntensity = RenderSettings.sun != null ? RenderSettings.sun.intensity : (1.5f / Mathf.PI);
+            float nightFactor = Mathf.Clamp01(1f - sunIntensity / (1.5f / Mathf.PI));
+            var camPos = cam.transform.position;
+            var camFwd = cam.transform.forward;
+            int sigHash = RefreshRailSignalAspects();
+
+            if (!dirtyPool &&
+                sigHash == lastSignalHash &&
+                (camPos - lastCamPos).sqrMagnitude < 0.0225f &&
+                Vector3.Dot(camFwd, lastCamFwd) > 0.996f &&
+                Mathf.Abs(nightFactor - lastNightFactor) < 0.02f) {
+                return;
+            }
+
+            lastCamPos = camPos;
+            lastCamFwd = camFwd;
+            lastNightFactor = nightFactor;
+            lastSignalHash = sigHash;
+            dirtyPool = false;
+
+            UpdatePool(camPos, camFwd, nightFactor);
+        }
+
+        int RefreshRailSignalAspects() {
+            signalGreenLookup.Clear();
+            var scope = StationStreetModuleRenderer.Active?.Current?.RailSignals;
+            if (scope == null || scope.Entries == null || scope.Entries.Count == 0) return 0;
+            int hash = 17;
+            var entries = scope.Entries;
+            for (int i = 0; i < entries.Count; i++) {
+                var e = entries[i];
+                if (e == null || string.IsNullOrEmpty(e.ModuleId)) continue;
+                signalGreenLookup[e.ModuleId] = e.IsGreen;
+                unchecked { hash = hash * 31 + (e.IsGreen ? 2 : 1); }
+            }
+            return hash;
+        }
+
+        public void Hide() {
+            visible = false;
+            DisablePoolLights();
+        }
+
+        void DisablePoolLights() {
+            activeCount = 0;
+            for (int i = 0; i < pool.Count; i++) {
+                var light = pool[i];
+                if (light != null && light.enabled) light.enabled = false;
+            }
+        }
+
+        void EnsurePool(int count) {
+            if (poolRoot == null) {
+                poolRoot = new GameObject("StationBulbLightPool") {
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+            }
+            while (pool.Count < count) {
+                var go = new GameObject("BulbLight " + pool.Count) {
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                go.transform.SetParent(poolRoot.transform, false);
+                var light = go.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.shadows = LightShadows.None;
+                light.renderMode = LightRenderMode.ForcePixel;
+                light.enabled = false;
+                pool.Add(light);
+            }
+        }
+
+        void UpdatePool(Vector3 camPos, Vector3 camFwd, float nightFactor) {
+            ranked.Clear();
+            for (int i = 0; i < emitters.Count; i++) {
+                var e = emitters[i];
+                var delta = e.Position - camPos;
+                float distSq = delta.sqrMagnitude;
+                if (distSq >= FadeEndDistance * FadeEndDistance) continue;
+                float dist = Mathf.Sqrt(distSq);
+                float facing = dist > 0.05f ? Vector3.Dot(delta / dist, camFwd) : 1f;
+                float frustumBias = facing > -0.15f ? 0.52f : 1.65f;
+                ranked.Add(new RankedEmitter {
+                    Index = i,
+                    Score = distSq * e.PriorityBias * frustumBias,
+                    Distance = dist,
+                });
+            }
+
+            if (ranked.Count == 0) {
+                DisablePoolLights();
+                return;
+            }
+
+            int cap = PoolCapacity;
+            if (ranked.Count > cap) {
+                ranked.Sort((a, b) => a.Score.CompareTo(b.Score));
+            }
+            int count = Mathf.Min(cap, ranked.Count);
+            EnsurePool(count);
+
+            int used = 0;
+            for (int i = 0; i < count; i++) {
+                var entry = ranked[i];
+                var e = emitters[entry.Index];
+                float distFade = entry.Distance <= FadeStartDistance
+                    ? 1f
+                    : Mathf.Clamp01((FadeEndDistance - entry.Distance) / (FadeEndDistance - FadeStartDistance));
+                distFade *= distFade;
+                float dayScale = e.DaylightScaled ? Mathf.Lerp(0.32f, 1f, nightFactor) : 1f;
+                float intensity = e.Intensity * distFade * dayScale;
+                if (intensity <= 0.01f) continue;
+
+                var light = pool[used++];
+                bool useAlt = e.IsRailSignal && !string.IsNullOrEmpty(e.ModuleId) &&
+                    signalGreenLookup.TryGetValue(e.ModuleId, out bool isGreen) && isGreen;
+                light.transform.position = useAlt ? e.AltPosition : e.Position;
+                light.color = useAlt ? e.AltColor : e.Color;
+                light.range = e.Range;
+                light.intensity = intensity;
+                if (!light.enabled) light.enabled = true;
+            }
+
+            activeCount = used;
+            for (int i = used; i < pool.Count; i++) {
+                var light = pool[i];
+                if (light != null && light.enabled) light.enabled = false;
+            }
+        }
+
+        void RebuildEmitters(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts) {
+            emitters.Clear();
+            var surfaceLift = StationOutdoorSurfaceLift.ForIndex(index);
+
+            bool InBand(double exactZ) => exactZ >= level && exactZ < upper;
+            bool CeilingCandidate(double exactZ) => exactZ < upper && exactZ >= level - storeyHeight;
+
+            StationCeilingMounts EnsureMounts() => mounts ??= StationCeilingMounts.ForIndex(index);
+
+            Vector3 FloorPivot(StationModuleRecord mod) =>
+                new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f);
+
+            // 1. Trackside rail signals (live red/green aspect lamp right in front of the hood).
+            var railSignals = index.ModulesOfType("rail-signal");
+            for (int i = 0; i < railSignals.Count; i++) {
+                var mod = railSignals[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pivot = FloorPivot(mod);
+                var redPos = pivot + rot * new Vector3(0f, 1.20f * RailSignalScale, -0.22f);
+                var greenPos = pivot + rot * new Vector3(0f, 1.75f * RailSignalScale, -0.22f);
+                emitters.Add(new Emitter(redPos, new Color(1.0f, 0.16f, 0.10f), range: 3.6f, intensity: 1.55f,
+                    priorityBias: 0.20f, moduleId: mod.Id, isRailSignal: true,
+                    altPosition: greenPos, altColor: new Color(0.22f, 0.98f, 0.50f)));
+            }
+
+            // 2. Electrical switchboard cabinets (3 bays of glowing green/amber/red pilot bulbs).
+            var cabinets = index.ModulesOfType("electrical-cabinet");
+            for (int i = 0; i < cabinets.Count; i++) {
+                var mod = cabinets[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pivot = FloorPivot(mod);
+                for (int bay = 0; bay < 3; bay++) {
+                    // Subtle low-wattage pilot LED glow: keeps brushed steel realistic with no
+                    // blown-out white specular spot while gently warming each bay's instrument face.
+                    var pos = pivot + rot * new Vector3(bay, 1.59f, -0.78f);
+                    emitters.Add(new Emitter(pos, new Color(1.0f, 0.78f, 0.45f), range: 1.25f, intensity: 0.042f, priorityBias: 0.36f));
+                }
+            }
+
+            // 3. Ceiling & wall platform/operations monitors (backlit cyan-white LCD screens).
+            var monitors = index.ModulesOfType("monitor");
+            for (int i = 0; i < monitors.Count; i++) {
+                var mod = monitors[i];
+                var facts = mod?.Facts;
+                if (facts == null) continue;
+                bool wall = string.Equals(mod.Config.Text("mount"), "wall", StringComparison.Ordinal);
+                var rot = ModulePlacement.Rotation(facts.Rotation);
+                if (wall) {
+                    if (!InBand(facts.ExactZ)) continue;
+                    var pivot = FloorPivot(mod) + StationCoordinates.Point(ModulePlacement.RunCentre(facts));
+                    var pos = pivot + rot * new Vector3(0f, 1.50f, -0.02f);
+                    emitters.Add(new Emitter(pos, new Color(0.68f, 0.90f, 0.98f), range: 4.8f, intensity: 1.05f, priorityBias: 0.30f));
+                } else {
+                    if (!CeilingCandidate(facts.ExactZ)) continue;
+                    float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
+                    float centreY = underside - 0.90f;
+                    if (centreY < level || centreY >= upper) continue;
+                    var pos = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, -0.38f);
+                    emitters.Add(new Emitter(pos, new Color(0.74f, 0.94f, 0.96f), range: 3.6f, intensity: 0.82f, priorityBias: 0.28f));
+                }
+            }
+
+            // 4. Street traffic lights (active emerald lens, scaling brighter at dusk/night).
+            var trafficLights = index.ModulesOfType("traffic-light");
+            for (int i = 0; i < trafficLights.Count; i++) {
+                var mod = trafficLights[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pos = FloorPivot(mod) + rot * new Vector3(0f, 2.64f, -0.30f);
+                emitters.Add(new Emitter(pos, new Color(0.24f, 0.98f, 0.52f), range: 4.6f, intensity: 1.45f,
+                    priorityBias: 0.35f, daylightScaled: true));
+            }
+
+            // 5. Hanging PIDS arrival televisions (backlit screen + green power LED).
+            var tvs = index.ModulesOfType("tv");
+            for (int i = 0; i < tvs.Count; i++) {
+                var mod = tvs[i];
+                var facts = mod?.Facts;
+                if (facts == null || !CeilingCandidate(facts.ExactZ)) continue;
+                float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
+                float centreY = underside - 0.85f;
+                if (centreY < level || centreY >= upper) continue;
+                var rot = ModulePlacement.Rotation(facts.Rotation);
+                var pos = new Vector3(facts.X + 0.5f, centreY - 0.04f, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, -0.34f);
+                emitters.Add(new Emitter(pos, new Color(0.84f, 0.92f, 1.0f), range: 3.2f, intensity: 0.52f, priorityBias: 0.65f));
+            }
+
+            // 6. Digital red LED hanging station clocks.
+            var clocks = index.ModulesOfType("clock");
+            for (int i = 0; i < clocks.Count; i++) {
+                var mod = clocks[i];
+                var facts = mod?.Facts;
+                if (facts == null || !CeilingCandidate(facts.ExactZ)) continue;
+                if (!string.Equals(mod.Config.Text("variant"), "digital", StringComparison.Ordinal)) continue;
+                float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
+                float centreY = underside - 0.53f;
+                if (centreY < level || centreY >= upper) continue;
+                var pos = new Vector3(facts.X + 0.5f, centreY - 0.08f, facts.Y + 0.5f);
+                emitters.Add(new Emitter(pos, new Color(1.0f, 0.24f, 0.16f), range: 2.5f, intensity: 0.45f, priorityBias: 0.55f));
+            }
+
+            // 7. Ticket vending machines (illuminated touchscreen + backlit marquee).
+            var tvms = index.ModulesOfType("tvm");
+            for (int i = 0; i < tvms.Count; i++) {
+                var mod = tvms[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pos = FloorPivot(mod) + rot * new Vector3(0f, 1.24f, -0.28f);
+                emitters.Add(new Emitter(pos, new Color(0.78f, 0.90f, 1.0f), range: 2.4f, intensity: 0.36f, priorityBias: 0.72f));
+            }
+
+            // 8. X-ray baggage scanners (ready green & warning amber portal indicators).
+            var scanners = index.ModulesOfType("xray-scanner");
+            for (int i = 0; i < scanners.Count; i++) {
+                var mod = scanners[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pivot = FloorPivot(mod);
+                for (int side = -1; side <= 1; side += 2) {
+                    var pos = pivot + rot * new Vector3(1f + side * 0.74f, 1.48f, -0.28f);
+                    emitters.Add(new Emitter(pos, new Color(0.55f, 0.96f, 0.55f), range: 1.35f, intensity: 0.14f, priorityBias: 0.68f));
+                }
+            }
+
+            // 9. Security walk-through metal detectors (header ready/warning LEDs).
+            var detectors = index.ModulesOfType("metal-detector");
+            for (int i = 0; i < detectors.Count; i++) {
+                var mod = detectors[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pos = FloorPivot(mod) + rot * new Vector3(0f, 2.24f, -0.36f);
+                emitters.Add(new Emitter(pos, new Color(0.52f, 0.95f, 0.62f), range: 1.40f, intensity: 0.14f, priorityBias: 0.75f));
+            }
+
+            // 10. Escalator newel entry (green) and exit (red) indicator lamps.
+            var escalators = index.ModulesOfType("escalator");
+            for (int i = 0; i < escalators.Count; i++) {
+                var mod = escalators[i];
+                if (mod == null || !mod.HasFrom || !mod.HasTo) continue;
+                var from = mod.From.Value;
+                var to = mod.To.Value;
+                bool down = string.Equals(mod.Config.Text("dir"), "down", StringComparison.Ordinal);
+                var entryPt = down ? to : from;
+                var exitPt = down ? from : to;
+                if (InBand(entryPt.Z)) {
+                    var pos = new Vector3((float)entryPt.X + 0.5f, (float)entryPt.Z + 1.55f, (float)entryPt.Y + 0.5f);
+                    emitters.Add(new Emitter(pos, new Color(0.26f, 0.96f, 0.54f), range: 1.45f, intensity: 0.18f, priorityBias: 0.80f));
+                }
+                if (InBand(exitPt.Z)) {
+                    var pos = new Vector3((float)exitPt.X + 0.5f, (float)exitPt.Z + 1.55f, (float)exitPt.Y + 0.5f);
+                    emitters.Add(new Emitter(pos, new Color(1.0f, 0.24f, 0.16f), range: 1.45f, intensity: 0.16f, priorityBias: 0.80f));
+                }
+            }
+
+            // 11. Elevator cabins (warm overhead light) & landing call-panel green indicators.
+            var lifts = index.ModulesOfType("lift");
+            for (int i = 0; i < lifts.Count; i++) {
+                var mod = lifts[i];
+                if (mod == null || !mod.HasFrom || !mod.HasTo) continue;
+                double loZ = Math.Min(mod.From.Value.Z, mod.To.Value.Z);
+                double hiZ = Math.Max(mod.From.Value.Z, mod.To.Value.Z);
+                if (hiZ < level || loZ >= upper) continue;
+                float size = string.Equals(mod.Config.Text("size"), "large", StringComparison.Ordinal) ? 3f : 2f;
+                float k = size * 0.5f;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var centre = new Vector3(mod.X + k, level + 1f, mod.Y + k);
+                emitters.Add(new Emitter(centre + new Vector3(0f, 2.15f, 0f), new Color(1.0f, 0.95f, 0.84f),
+                    range: 2.5f, intensity: 0.42f, priorityBias: 0.75f));
+                emitters.Add(new Emitter(centre + rot * new Vector3(0f, 1.38f, -(k + 0.24f)), new Color(0.26f, 0.96f, 0.54f),
+                    range: 1.25f, intensity: 0.14f, priorityBias: 0.88f));
+            }
+
+            // 12. Fare gate lane indicator LEDs (green entry arrow / red cross).
+            var gates = index.ModulesOfType("gate");
+            for (int i = 0; i < gates.Count; i++) {
+                var mod = gates[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                if (string.Equals(mod.Config.Text("door"), "solid", StringComparison.Ordinal)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pos = FloorPivot(mod) + rot * new Vector3(-0.35f, 0.50f, -0.58f);
+                emitters.Add(new Emitter(pos, new Color(0.28f, 0.96f, 0.56f), range: 1.25f, intensity: 0.12f, priorityBias: 0.95f));
+            }
+
+            // 13. Ticket & customer service booths (under-header fluorescent light strips).
+            var booths = index.ModulesOfType("booth");
+            for (int i = 0; i < booths.Count; i++) {
+                var mod = booths[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                float w = Mathf.Max(1, mod.Width);
+                float h = Mathf.Max(1, mod.Depth);
+                var pos = new Vector3(mod.X + w * 0.5f, (float)mod.ExactZ + 3.18f, mod.Y + h * 0.5f);
+                emitters.Add(new Emitter(pos, new Color(1.0f, 0.95f, 0.84f), range: 3.2f, intensity: 0.48f, priorityBias: 0.60f));
+            }
+
+            // 14. Vending machines (backlit beverage showcase).
+            var vendings = index.ModulesOfType("vending");
+            for (int i = 0; i < vendings.Count; i++) {
+                var mod = vendings[i];
+                if (mod == null || !InBand(mod.ExactZ)) continue;
+                var rot = ModulePlacement.Rotation(mod.Rotation);
+                var pos = FloorPivot(mod) + rot * new Vector3(-0.15f, 1.05f, -0.50f);
+                emitters.Add(new Emitter(pos, new Color(0.90f, 0.96f, 1.0f), range: 2.2f, intensity: 0.30f, priorityBias: 0.85f));
+            }
+        }
+
+        public void Dispose() {
+            Hide();
+            emitters.Clear();
+            ranked.Clear();
+            signalGreenLookup.Clear();
+            pool.Clear();
+            source = null;
+            if (poolRoot != null) {
+                OpeningModuleViews.SafeDestroy(poolRoot);
+                poolRoot = null;
+            }
+        }
+    }
+}

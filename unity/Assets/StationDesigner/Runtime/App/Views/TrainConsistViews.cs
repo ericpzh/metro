@@ -128,6 +128,8 @@ namespace Metro.App.Views {
         public string VisibilityRecordId = "";
         /// <summary>Live line livery & city cab-mark renderer slots captured after compaction.</summary>
         public TrainLiveryBinding LiveryBinding;
+        /// <summary>Volumetric headlight/taillight beam cones and optical lamp glares for this consist.</summary>
+        public TrainLampRig LampRig;
         /// <summary>The saved track's document band, used for section classification.</summary>
         public StationBox ConsistBounds;
         public bool HasConsistBounds;
@@ -1129,15 +1131,24 @@ namespace Metro.App.Views {
             var document = context.Document;
             if (document == null) return;
             AttachMarkListener();
+            var roleRoot = context.RoleRoot(TrainConsistRenderer.RoleName);
+            BindBeamDriver(roleRoot);
             BuildAllCore(
                 context.World,
                 document,
                 context.Index,
                 context.TrainCatalogue,
-                context.RoleRoot(TrainConsistRenderer.RoleName),
+                roleRoot,
                 context.Root,
                 context.ReportUnresolved,
                 stagedRecords: null);
+        }
+
+        internal void BindBeamDriver(Transform roleRoot) {
+            if (roleRoot == null) return;
+            var driver = roleRoot.GetComponent<TrainBeamLightDriver>() ?? roleRoot.gameObject.AddComponent<TrainBeamLightDriver>();
+            driver.Owner = this;
+            driver.ConsistProvider = () => consists;
         }
 
         internal void StageBuild(
@@ -1312,6 +1323,7 @@ namespace Metro.App.Views {
             // is the membership — never a child's measured bounds.
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
+            var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways);
             view.LiveryBinding = TrainLiveryBinder.Capture(instance);
             TrainLiveryBinder.Apply(
@@ -1323,6 +1335,7 @@ namespace Metro.App.Views {
                 ownedLiveryMaterials,
                 recaptureVisibility: false);
             ApplyUnbatchedLods(instance, staticBodyCache, staticBodyMeshes);
+            view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
             var bands = StationModuleLevels.Of(track.Facts, grid);
             int trackLevel = bands.Length > 0 ? bands[0] : StationModuleLevels.Band(grid, track.Z);
@@ -1448,7 +1461,14 @@ namespace Metro.App.Views {
                 if (LogDoorEvents) RecordDoorEvents(trains);
                 Applied++;
             }
+            SyncBeamLights();
             return positioned > 0;
+        }
+
+        public void SyncBeamLights(Camera camera = null) {
+            bool visible = !StationExplodedView.IsStandaloneActive;
+            var cam = camera != null ? camera : (StationViewFeature.Active != null ? StationViewFeature.Active.viewCamera : Camera.main);
+            TrainBeamLights.Sync(this, consists, cam, visible);
         }
 
         /// <summary>
@@ -1534,6 +1554,7 @@ namespace Metro.App.Views {
                 TrainMarkTextureCache.TextureUpdated -= OnTrainMarksUpdated;
                 markListenerAttached = false;
             }
+            TrainBeamLights.ClearIfOwner(this);
             lastPresentationDoc = null;
             if (commit != null && consists.Count > 0) {
                 var alreadyRetired = new HashSet<GameObject>();
@@ -1568,6 +1589,7 @@ namespace Metro.App.Views {
                 TrainMarkTextureCache.TextureUpdated -= OnTrainMarksUpdated;
                 markListenerAttached = false;
             }
+            TrainBeamLights.ClearIfOwner(this);
             lastPresentationDoc = null;
             for (int i = 0; i < consists.Count; i++) {
                 var root = consists[i].Root;
@@ -1792,6 +1814,7 @@ namespace Metro.App.Views {
 
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
+            var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways, workingCache, newMeshes);
             view.LiveryBinding = TrainLiveryBinder.Capture(instance);
             TrainLiveryBinder.Apply(
@@ -1803,6 +1826,7 @@ namespace Metro.App.Views {
                 newLiveryMaterials,
                 recaptureVisibility: false);
             ApplyUnbatchedLods(instance, workingCache, newMeshes);
+            view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
 
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
             var bands = StationModuleLevels.Of(track.Facts, grid);
@@ -2070,6 +2094,7 @@ namespace Metro.App.Views {
                     world.AddLocalRecord(stagedRecords[i], commit);
                 }
                 nextViews.AttachMarkListener();
+                nextViews.BindBeamDriver(roleRoot);
                 state.Views = nextViews;
                 owner.ViewsGeneration++;
             }

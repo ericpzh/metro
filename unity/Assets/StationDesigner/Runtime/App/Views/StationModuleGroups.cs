@@ -582,6 +582,7 @@ namespace Metro.App.Views {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
+            StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(ModulePlacement.Resolve(context.Index.GetModule(module.Id), entry, context.Index), ModulePlacement.Rotation(module.Rotation));
             context.World.RegisterModule(Role, module.Id, go, part, null, module.Z, module.Z + 1);
@@ -610,6 +611,7 @@ namespace Metro.App.Views {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
+            StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             // The shared pivot rotates the rectangular prefab into its saved light orientation.
             var rotation = ModulePlacement.Rotation(module);
@@ -4579,11 +4581,11 @@ namespace Metro.App.Views {
             else material.color = value;
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
-            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-            state.Materials.Add(material);
             if (material.HasProperty("_VertexColorWeight")) material.SetFloat("_VertexColorWeight", 0f);
             if (name == "track rail" && material.HasProperty("_FixtureReflection"))
                 material.SetVector("_FixtureReflection", new Vector4(.95f, .24f, 4f, 0f));
+            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            state.Materials.Add(material);
             if (cache != null) cache.SharedTrackMaterials[matKey] = material;
             return material;
         }
@@ -4609,9 +4611,9 @@ namespace Metro.App.Views {
             }
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .04f);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", .02f);
+            if (material.HasProperty("_VertexColorWeight")) material.SetFloat("_VertexColorWeight", 0f);
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             state.Materials.Add(material);
-            if (material.HasProperty("_VertexColorWeight")) material.SetFloat("_VertexColorWeight", 0f);
             if (cache != null) cache.SharedTrackMaterials[matKey] = material;
             return material;
         }
@@ -5604,6 +5606,7 @@ namespace Metro.App.Views {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
+            StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(
                 ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index),
@@ -5967,10 +5970,6 @@ namespace Metro.App.Views {
             ModuleFacts fallbackModule = null) {
             var module = record?.Facts ?? fallbackModule;
             var materials = Palette(shader, state);
-            BuildWallGlassGeometry(document, index, record, module, parent,
-                state.GlazingSteel ?? Mat(materials, StationMaterials.Steel), Mat(materials, StationMaterials.Dark),
-                state.ArchitecturalGlass ?? Mat(materials, StationMaterials.Glass),
-                out var root, out var glassMeshes, out int run, out float h, out bool floorStanding, out int doorCount, out int joinedCount);
             if (state.ArchitecturalGlass == null && materials != null) {
                 state.ArchitecturalGlass = StationGlazing.Pane(materials[StationMaterials.Glass].shader,
                     "architectural glass", .26f);
@@ -5979,6 +5978,10 @@ namespace Metro.App.Views {
                 state.Materials.Add(state.ArchitecturalGlass);
                 state.Materials.Add(state.GlazingSteel);
             }
+            BuildWallGlassGeometry(document, index, record, module, parent,
+                state.GlazingSteel ?? Mat(materials, StationMaterials.Steel), Mat(materials, StationMaterials.Dark),
+                state.ArchitecturalGlass ?? Mat(materials, StationMaterials.Glass),
+                out var root, out var glassMeshes, out int run, out float h, out bool floorStanding, out int doorCount, out int joinedCount);
 
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:glass" };
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);

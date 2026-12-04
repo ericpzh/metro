@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Metro.App;
 using Metro.App.Views;
@@ -739,6 +740,249 @@ namespace Metro.EditModeTests {
                     }
                 }
             }
+        }
+
+        [Test]
+        public void AllFiveRollingStocksMeasureHeadAndTailLampClustersAndSyncBeamLights() {
+            Assert.IsNotNull(TrainLampRig.FindBeamShader(), "Metro/Station Train Beam shader must load from Resources/");
+            Assert.IsNotNull(TrainLampRig.FindFlareShader(), "Metro/Station Train Flare shader must load from Resources/");
+
+            var catalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue);
+            var keys = new[] {
+                "A.2.overhead",
+                "B.4.third-rail",
+                "C.4.overhead",
+                "D.4.overhead",
+                "L.6.third-rail@zoo",
+            };
+            foreach (var key in keys) {
+                Assert.IsTrue(catalogue.TryGet(key, out var entry) && entry?.prefab != null, "missing formation " + key);
+                var instance = UnityEngine.Object.Instantiate(entry.prefab);
+                try {
+                    var layout = TrainLampRig.Measure(instance, null);
+                    Assert.IsTrue(layout.HasAnyHead, key + " must detect front headlight meshes");
+                    Assert.IsTrue(layout.HasAnyTail, key + " must detect rear taillight meshes");
+                    Assert.AreEqual(-layout.HeadDirX, layout.TailDirX, 0.001f, key + " head and tail cabs face opposite ends");
+                    var rig = TrainLampRig.Attach(instance, layout, underground: true);
+                    Assert.IsNotNull(rig, key + " must build a TrainLampRig");
+                    Assert.IsTrue(rig.HasHeadBeam, key + " must resolve a front headlight beam origin");
+                    Assert.IsTrue(rig.HasTailBeam, key + " must resolve a rear taillight beam origin");
+                    Assert.GreaterOrEqual(rig.BeamRendererCount, 6, key + " emits dual front cones + rear tail cones");
+                    Assert.GreaterOrEqual(rig.FlareRendererCount, 4, key + " emits lamp optical flares");
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+            }
+
+            // Mounted Zoo consist publishes both head & tail world beam spotlights; retiring clears them.
+            TrainBeamLights.Clear();
+            zooRenderer.Apply(Frame(true,
+                Train("5|track-1", TrainPhase.Dwell, 5, 0, 10),
+                Train("5|track-5", TrainPhase.None, 0, 0, 0)));
+            Assert.AreEqual(2, TrainBeamLights.LastBeamCount, "active consist publishes front headlight + rear taillight beams");
+            Assert.AreEqual(2f, Shader.GetGlobalFloat("_StationTrainBeamCount"), 0.001f);
+
+            zooRenderer.Apply(Frame(true,
+                Train("5|track-1", TrainPhase.None, 0, 0, 0),
+                Train("5|track-5", TrainPhase.None, 0, 0, 0)));
+            Assert.AreEqual(0, TrainBeamLights.LastBeamCount, "retiring all consists clears world beam spotlights");
+            Assert.AreEqual(0f, Shader.GetGlobalFloat("_StationTrainBeamCount"), 0.001f);
+        }
+
+        [Test]
+        public void GpuTrainHeadlightAndTaillightBeamsIlluminateDarkTunnel() {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var cells = new List<JObject>();
+            // Build an enclosed dark underground tunnel (z = -10.. -5, x = -20..50, y = -3..3) with zero ceiling lights.
+            for (int x = -20; x <= 50; x++) {
+                for (int y = -2; y <= 2; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = -10, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["top"] = "floor.concrete" },
+                    });
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["bottom"] = "floor.concrete" },
+                    });
+                }
+                for (int z = -9; z <= -6; z++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = -3, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "floor.concrete", ["s"] = "floor.concrete", ["e"] = "floor.concrete", ["w"] = "floor.concrete" },
+                    });
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 3, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "floor.concrete", ["s"] = "floor.concrete", ["e"] = "floor.concrete", ["w"] = "floor.concrete" },
+                    });
+                }
+            }
+            var save = JObject.Parse(File.ReadAllText(ZooPath));
+            var staticObj = (JObject)save["static"];
+            staticObj["name"] = "GPU train beam tunnel";
+            staticObj["city"] = "guangzhou";
+            staticObj["levelBase"] = 0;
+            staticObj["storeyHeight"] = 5;
+            staticObj["cells"] = new JArray(cells);
+            staticObj["modules"] = new JArray {
+                Track("track-tunnel", -18, -1, -10, 66, 3, "11", "up"),
+            };
+            staticObj["lines"] = new JArray {
+                new JObject { ["id"] = "11", ["name"] = "11号线", ["colour"] = "#c99700", ["stock"] = "A", ["cars"] = 2, ["power"] = "overhead", ["direction"] = "up" },
+            };
+            staticObj["roads"] = new JArray();
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-train-beam", ""));
+            var root = new GameObject("gpu train beam world");
+            var camGo = new GameObject("gpu train beam camera", typeof(Camera));
+            var camera = camGo.GetComponent<Camera>();
+            var assets = new StationViewAssets {
+                TrainCatalogue = catalogue,
+                Catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath),
+                Shader = Shader.Find("Universal Render Pipeline/Lit"),
+            };
+            var outDir = Path.Combine(RepoRoot(), ".preview/unity/train-beam-review");
+            Directory.CreateDirectory(outDir);
+
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+            try {
+                StationRenderRig.Apply(camera);
+                camera.allowHDR = false;
+                camera.allowMSAA = false;
+                camera.nearClipPlane = 0.1f;
+                camera.farClipPlane = 300f;
+
+                var trainRenderer = new TrainConsistRenderer();
+                using var world = new StationWorldView(root.transform, "gpu-train-beam",
+                    new IStationViewRenderer[] {
+                        new StationCellRenderer(),
+                        new StationStreetModuleRenderer(),
+                        new StationStructureModuleRenderer(),
+                        new StationEquipmentModuleRenderer(),
+                        trainRenderer,
+                    }, assets);
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                trainRenderer.Apply(Frame(true, Train("11|track-tunnel", TrainPhase.Dwell, 5, 0, 1)));
+                Assert.IsTrue(trainRenderer.TryGetConsist("11|track-tunnel", out var consist));
+                Assert.IsNotNull(consist.LampRig);
+
+                using var reflections = new StationFixtureReflections();
+                reflections.Sync(read.Index, -10, visible: true);
+
+                var xform = consist.Root.transform;
+                var headNoseWS = xform.TransformPoint(consist.LampRig.HeadLocalOrigin);
+                var headDirWS = xform.TransformDirection(consist.LampRig.HeadLocalDir).normalized;
+                var tailNoseWS = xform.TransformPoint(consist.LampRig.TailLocalOrigin);
+                var tailDirWS = xform.TransformDirection(consist.LampRig.TailLocalDir).normalized;
+                var sideWS = Vector3.Cross(Vector3.up, headDirWS).normalized;
+
+                // 1. Oncoming front cab inside dark tunnel (matching real Guangzhou tunnel photo).
+                var frontCamPos = headNoseWS + headDirWS * 12.5f + sideWS * 1.45f + Vector3.up * 0.45f;
+                var frontTarget = headNoseWS + Vector3.up * 0.35f;
+                TrainBeamLights.Sync(trainRenderer, trainRenderer.Consists, camera, true);
+                RenderTrainPng(camera, rt, readback, frontCamPos, frontTarget, 48f,
+                    Path.Combine(outDir, "train-front-tunnel-oncoming.png"));
+                float litTunnelWall = SampleMeanLuma(readback, 60, 260, 220, 520);
+
+                // 2. Oblique 45-degree side-elevated angle (matching close-up tunnel cab review).
+                var obliqueCamPos = headNoseWS + headDirWS * 6.8f - sideWS * 2.15f + Vector3.up * 1.45f;
+                var obliqueTarget = headNoseWS + headDirWS * 1.6f + Vector3.up * 0.20f;
+                RenderTrainPng(camera, rt, readback, obliqueCamPos, obliqueTarget, 48f,
+                    Path.Combine(outDir, "train-front-tunnel-oblique.png"));
+
+                // 3. 3/4 wide tunnel view looking down the headlight cone ahead of the cab.
+                var wideCamPos = headNoseWS - headDirWS * 2.0f + sideWS * 2.15f + Vector3.up * 1.55f;
+                var wideTarget = headNoseWS + headDirWS * 16.0f - Vector3.up * 0.3f;
+                RenderTrainPng(camera, rt, readback, wideCamPos, wideTarget, 58f,
+                    Path.Combine(outDir, "train-front-tunnel-cone-wide.png"));
+
+                // 4. Departing rear cab showing subtle red taillights & restrained red tunnel glow.
+                var rearCamPos = tailNoseWS + tailDirWS * 8.5f - sideWS * 1.5f + Vector3.up * 0.55f;
+                var rearTarget = tailNoseWS + Vector3.up * 0.35f;
+                RenderTrainPng(camera, rt, readback, rearCamPos, rearTarget, 48f,
+                    Path.Combine(outDir, "train-rear-tunnel-taillights.png"));
+                float rearWallRed = SampleMeanRed(readback, 980, 1220, 180, 480);
+
+                // 5. Compare identical oncoming front tunnel shot with beam rig + world lights disabled.
+                consist.LampRig.Root.SetActive(false);
+                TrainBeamLights.Clear();
+                RenderTrainPng(camera, rt, readback, frontCamPos, frontTarget, 48f,
+                    Path.Combine(outDir, "train-front-tunnel-beams-off.png"));
+                float darkTunnelWall = SampleMeanLuma(readback, 60, 260, 220, 520);
+
+                Assert.Greater(litTunnelWall, darkTunnelWall + 14f,
+                    "front headlight beam must dramatically illuminate the dark tunnel wall (" + litTunnelWall + " vs " + darkTunnelWall + ")");
+                Assert.Greater(rearWallRed, 14f,
+                    "rear red taillight beam must cast visible subtle crimson glow behind the cab (red=" + rearWallRed + ")");
+                Assert.Less(rearWallRed, 120f,
+                    "rear red taillight glow must stay subtle rather than flooding the tunnel wall (red=" + rearWallRed + ")");
+
+                reflections.Hide();
+            } finally {
+                TrainBeamLights.Clear();
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                    if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                        UnityEngine.Object.DestroyImmediate(light.gameObject);
+                }
+            }
+        }
+
+        static string RepoRoot() {
+            var dir = new DirectoryInfo(Application.dataPath);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "package.json"))) dir = dir.Parent;
+            return dir != null ? dir.FullName : Directory.GetCurrentDirectory();
+        }
+
+        static void RenderTrainPng(Camera camera, RenderTexture rt, Texture2D readback,
+            Vector3 position, Vector3 target, float fov, string path) {
+            camera.orthographic = false;
+            camera.fieldOfView = fov;
+            camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation((target - position).normalized, Vector3.up));
+            var prevTarget = camera.targetTexture;
+            var prevActive = RenderTexture.active;
+            try {
+                camera.targetTexture = rt;
+                camera.Render();
+                RenderTexture.active = rt;
+                readback.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+                readback.Apply(false, false);
+                File.WriteAllBytes(path, readback.EncodeToPNG());
+            } finally {
+                camera.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+            }
+        }
+
+        static float SampleMeanLuma(Texture2D tex, int x0, int x1, int y0, int y1) {
+            var px = tex.GetPixels32();
+            double sum = 0; int n = 0;
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    var c = px[y * tex.width + x];
+                    sum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+                    n++;
+                }
+            }
+            return n > 0 ? (float)(sum / n) : 0f;
+        }
+
+        static float SampleMeanRed(Texture2D tex, int x0, int x1, int y0, int y1) {
+            var px = tex.GetPixels32();
+            double sum = 0; int n = 0;
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    sum += px[y * tex.width + x].r;
+                    n++;
+                }
+            }
+            return n > 0 ? (float)(sum / n) : 0f;
         }
 
         static string Describe(List<TrainDoorEvent> events) {

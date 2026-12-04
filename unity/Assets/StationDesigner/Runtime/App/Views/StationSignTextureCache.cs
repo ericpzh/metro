@@ -923,13 +923,13 @@ namespace Metro.App {
         }
 
         static Texture2D Decode(byte[] png, int width, int height, string name) {
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
             if (!texture.LoadImage(png, false)) { Destroy(texture); return null; }
             if (texture.width != width || texture.height != height) { Destroy(texture); return null; }
             texture.name = name;
             texture.wrapMode = TextureWrapMode.Clamp;
-            texture.filterMode = FilterMode.Bilinear;
-            texture.anisoLevel = 2;
+            texture.filterMode = FilterMode.Trilinear;
+            texture.anisoLevel = 4;
             return texture;
         }
 

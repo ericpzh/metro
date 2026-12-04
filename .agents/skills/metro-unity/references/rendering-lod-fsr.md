@@ -112,8 +112,12 @@ and per-model triangle counts, see
       claims `"urinal"` (`equipment`) and `"traffic-light"` (`street`); planar
       `floor-mark` pads degenerate Z bounds by `±0.1 mm` and previews add
       `FloorMarkOffset`; `StationRailGeometry.PowerOf` accepts `"catenary"` and
-      `"overhead"`, and `StationRailMeshes.BuildCatenary` evaluates
-      `TrainContactWireZ` at `DefaultScale = 0.98`; `StationRoadView.Slab` handles
+      `"overhead"`, `StationRailMeshes.BuildCatenary` evaluates
+      `TrainContactWireZ` at `DefaultScale = 0.98`, and `RailMeshBin.Box`
+      (24-vertex `OrientedBox`), `Tube`, and capped `RibbedInsulator` emit
+      outward-wound closed solids (`signedVol > 0`) so exposed track-bed walls
+      stay opaque and never Z-fight coplanar lower-storey concrete caps
+      (`StationRailGeometryTests`); `StationRoadView.Slab` handles
       `!acrossX` transposition once without double-swapping E–W crosswalks/stop lines.
     - Verified against `module-placement-oracle.json`
       (`node tools/unity-parity/record-module-placement.mjs --check`, `1,022` exact
@@ -458,9 +462,51 @@ and per-model triangle counts, see
 
 ### Ceiling fixture reflections, underground light falloff & architectural glazing
 
-- The fixture atlas packs up to four mounted diffuser heights. The underground
-  light field tracks direct light and track trenches, with reduced spill from the
-  platform to the trench. Compare a track with and without fixtures directly above it.
+- **Ceiling diffuser atlas, backlit signs & underground light field (`StationFixtureReflections`,
+  `StationFixtureReflection.hlsl`, `StationSignFace.shader`):**
+  `StationGameHost.LateUpdate` syncs the active storey's mounted `light`
+  fixtures and illuminated `sign` boards (O(1) reference-keyed `parsedSigns`
+  cache; up to 4 planes packed into a 2×2 mipmapped `R8` `_StationFixtureAtlas`,
+  max 1024 px/tile, sorting ceiling `light` planes strictly ahead of hanging
+  `sign` strip planes) and underground non-bridge `track` trench cells (packed
+  into bilinear `RGBA32` `_StationFixtureLightField`, max 512 px; R = `7 m`
+  fixture + oriented sign-segment ambient falloff with `8%` cross-screen spill,
+  G = trench mask, B = tight local sign-lightbox glow weighted toward upper
+  walls/columns/ceilings in `UndergroundFixtureLight`), hiding globals while
+  loading, disabled, or in standalone Exploded View.
+  - `InFixtureBand` and `IsUndergroundFixturePoint` bias upper-storey
+    (`_StationFixtureBand.y`) and grade (`0 m`) boundaries by `±2 cm` along
+    vertical normals (`-0.02` on upward top faces `normalWS.y > 0.5`, `+0.02` on
+    walls/ceiling undersides) so top concrete block faces sitting on `level + 5`
+    never suffer barycentric ULP seams between indoor trench darkening and
+    outdoor fill.
+  - `StationSignRenderer` draws sign faces with `Resources/StationSignFace.shader`
+    (`Metro/Station Sign Face`, avoiding stripped `URP/Lit` `_EMISSION` variants
+    in player builds) and trilinear mipmapped `StationSignTextureCache.Decode`
+    textures (`anisoLevel = 4`). `StationSignView.ApplyGlowProfile` sets
+    `_SignGlow = (w, h, active, darkGround)` and `_SignGround` (resolved ground
+    colour, lifting cut-out strokes and coloured line shields crisply with zero
+    blurred halo/aurora around characters while keeping dark masks clean and
+    light frosted panels sharp; placement `SetFaceTint` and Ghost/Clear
+    `_Surface > 0.5` disable glow).
+  - **Emissive equipment bulbs & pooled URP local point lights (`StationBulbMaterials`,
+    `StationBulbLights`, `StationFinish.shader` `StationFinishPBR`):**
+    `StationBulbMaterials` upgrades dead matte indicator bulbs (`<= 0.10 m`
+    pilot LEDs on `ElectricalCabinet`, `XrayScanner`, `MetalDetector`, and active
+    lenses on `RailSignal`/`TrafficLight`) to self-lit `Metro/Station Section Unlit`
+    materials during both `StationPrefabMeshTemplate.TryBuild` (GPU-instanced
+    batches) and `StationModuleGroupRenderer.Place*` without mutating prefabs or
+    affecting painted trim. `StationBulbLights` (driven by `StationFixtureReflections.Sync`
+    / `Hide` / `Dispose`) collects active-storey bulb/signal/display emitters
+    (`rail-signal` tracking live red/green aspects from `StationRailSignalArtwork`,
+    `electrical-cabinet`, `monitor`, `traffic-light`, `tv`, `clock` digital,
+    `tvm`, `xray-scanner`, `metal-detector`, `escalator`, `lift`, `gate`, `booth`,
+    `vending`) and binds up to `24` desktop Forward+ (`4` WebGL) camera-nearest
+    frustum-biased shadowless URP `PointLight`s with smooth distance fade
+    (`24–38 m`). `StationFinish.shader` separates punctual additional lights from
+    directional/ambient light in `StationFinishPBR` so local bulb lights shine at
+    full uncrushed strength in dark underground trenches while keeping global
+    sun/ambient/fill darkening unchanged (`StationBulbLightsTests`).
   - `StationFinishLibrary` binds `_FixtureReflection` `(strength, blur, mode, 0)`
     for polished floors (`floor.{concrete,granite,obsidian,tile}`, mode `1`
     upward faces), upright enamel (`wall.enamel` + tints, mode `2`), and
@@ -471,7 +517,9 @@ and per-model triangle counts, see
     band (and trench depth `1.02 m`) modulate diffuse light via
     `UndergroundFixtureLight`, and modes `> 1.5` clamp broad PBR fill smoothness
     (`0.25` underground / `0.72` above grade) so sharp highlights come from
-    mounted fixtures.
+    mounted fixtures. Verified by `StationSignViewTests` (including GPU
+    `-Graphics` pixel checks `GpuBacklitSignGlowAndUndergroundCeilingLight` and
+    `GpuZooConcreteTopFacesHaveNoBoundarySeams`).
 - **Architectural glazing & brushed stainless (`StationGlazing`,
   `Resources/StationGlazing/{pane,brushed-steel}.png`):** Shared UV-space
   glazing (`StationGlazing.Pane` on `Metro/Station Finish`, neutral `ClearTint`
@@ -505,8 +553,33 @@ and per-model triangle counts, see
   Check a grazing view in the browser and inspect the console for framebuffer
   feedback errors. Manual `Camera.Render()` uses the live camera callback.
   Verified by `StationFinishLibraryTests`,
-  `OpeningModuleViewTests`,
+  `StationSignViewTests`, `TrainConsistViewTests`, `OpeningModuleViewTests`,
   `StationGlassPanelTests`, `StationRailGeometryTests`, and `StationRenderTests`.
+- **Train cab volumetric beams, lamp glares & analytical tunnel illumination (`TrainLampRig`,
+  `TrainBeamLights`, `StationTrainBeam.shader`, `StationTrainFlare.shader`,
+  `StationTrainBeamLight.hlsl`):** Before `CompactConsistStaticBodies`,
+  `TrainLampRig.Measure` discovers exact consist-local `headlight` and `taillight`
+  mesh clusters across all five stock classes (`A/B/C/D/L`, separating upper brow
+  markers at `y >= 2.55 m` from lower projectors including streamlined Type D
+  tail chevrons). `TrainLampRig.Attach` mounts shared outward-wound single-pass
+  additive volumetric cones (`Metro/Station Train Beam`, `Cull Back`, depth-texture-free
+  view-angle-invariant Gaussian cross-section `exp(-k * (1 - crossNdv^2)) * rim^2`
+  so beam edges vanish smoothly with zero silhouette outline or wall-clipping seam:
+  nested core + outer white front cones and whisper-soft short crimson rear mist)
+  and hemisphere-gated camera-facing optical lens flares (`Metro/Station Train Flare`,
+  blazing front flares + subtle restrained rear flares, shared tunnel vs
+  daylight-adaptive surface material sets), respecting cutaway `_SectionPlane`
+  and suppressing under Ghost/Clear (`_Surface > 0.5`).
+  `TrainBeamLights` + `TrainBeamLightDriver` publish up to 8 active `Base`-mode
+  cab spotlights (`_StationTrainBeamPos/Dir/Color/Band`, strong white headlights
+  + subtle `6.2 m` rear crimson glow, prioritizing front headlights by camera
+  distance and hiding in Exploded View) into `StationTrainBeamLight.hlsl`,
+  evaluated after `UndergroundFixtureLight` in `StationFinish.shader` so beams
+  cut brightly through dark `0.16` underground tunnels (lighting concrete walls,
+  sleepers, metallic running rails, and PSD glass glints without URP 4-light
+  popping). Verified by `TrainConsistViewTests`
+  (`AllFiveRollingStocksMeasureHeadAndTailLampClustersAndSyncBeamLights`,
+  `GpuTrainHeadlightAndTaillightBeamsIlluminateDarkTunnel`).
 
 ## 4. Lighting rig, Hide UI skybox & standalone Exploded View
 

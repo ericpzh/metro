@@ -94,6 +94,7 @@ Shader "Metro/Station Finish"
             #include "StationFinishRelief.hlsl"
             #include "StationFixtureReflection.hlsl"
             #include "StationGlassReflection.hlsl"
+            #include "StationTrainBeamLight.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -141,6 +142,96 @@ Shader "Metro/Station Finish"
             {
                 half up = 0.5h * (normalWS.y + 1.0h);
                 return _StationAmbient.rgb + lerp(_StationHemiGround.rgb, _StationHemiSky.rgb, up);
+            }
+
+            // Evaluate URP PBR while keeping local point/spot light sources (rail signals,
+            // switchboard indicator bulbs, monitors, TVs, kiosks, traffic lights) uncrushed
+            // by the underground sun/ambient darkening factor (`undergroundFill`).
+            half4 StationFinishPBR(InputData inputData, SurfaceData surfaceData, half undergroundFill, half localSmoothness)
+            {
+                BRDFData brdfData;
+                InitializeBRDFData(surfaceData, brdfData);
+
+                BRDFData brdfDataClearCoat = CreateClearCoatBRDFData(surfaceData, brdfData);
+                half4 shadowMask = CalculateShadowMask(inputData);
+                AmbientOcclusionFactor aoFactor = CreateAmbientOcclusionFactor(inputData, surfaceData);
+                uint meshRenderingLayers = GetMeshRenderingLayer();
+
+                Light mainLight = GetMainLight(inputData, shadowMask, aoFactor);
+                MixRealtimeAndBakedGI(mainLight, inputData.normalWS, inputData.bakedGI);
+
+                half3 globalLight = GlobalIllumination(brdfData, brdfDataClearCoat, surfaceData.clearCoatMask,
+                    inputData.bakedGI, aoFactor.indirectAmbientOcclusion, inputData.positionWS,
+                    inputData.normalWS, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV);
+
+            #ifdef _LIGHT_LAYERS
+                if (IsMatchingLightLayer(mainLight.layerMask, meshRenderingLayers))
+            #endif
+                {
+                    globalLight += LightingPhysicallyBased(brdfData, brdfDataClearCoat, mainLight,
+                        inputData.normalWS, inputData.viewDirectionWS, surfaceData.clearCoatMask, false);
+                }
+
+                half3 localLight = half3(0.0h, 0.0h, 0.0h);
+
+            #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+
+            #if USE_CLUSTER_LIGHT_LOOP
+                [loop] for (uint dirIndex = 0; dirIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); dirIndex++)
+                {
+                    uint lightIndex = dirIndex;
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
+            #ifdef _LIGHT_LAYERS
+                    if (IsMatchingLightLayer(light.layerMask, meshRenderingLayers))
+            #endif
+                    {
+                        globalLight += LightingPhysicallyBased(brdfData, brdfDataClearCoat, light,
+                            inputData.normalWS, inputData.viewDirectionWS, surfaceData.clearCoatMask, false);
+                    }
+                }
+            #endif
+
+                SurfaceData localSurface = surfaceData;
+                localSurface.smoothness = localSmoothness;
+                BRDFData localBrdf;
+                InitializeBRDFData(localSurface, localBrdf);
+
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light light = GetAdditionalLight(lightIndex, inputData, shadowMask, aoFactor);
+            #ifdef _LIGHT_LAYERS
+                    if (IsMatchingLightLayer(light.layerMask, meshRenderingLayers))
+            #endif
+                    {
+            #if USE_CLUSTER_LIGHT_LOOP
+                        localLight += LightingPhysicallyBased(localBrdf, brdfDataClearCoat, light,
+                            inputData.normalWS, inputData.viewDirectionWS, surfaceData.clearCoatMask, false);
+            #else
+                        int perObjectLightIndex = GetPerObjectLightIndex(lightIndex);
+                #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
+                        bool isPunctual = _AdditionalLightsBuffer[perObjectLightIndex].position.w > 0.5;
+                #else
+                        bool isPunctual = _AdditionalLightsPosition[perObjectLightIndex].w > 0.5;
+                #endif
+                        if (isPunctual) {
+                            localLight += LightingPhysicallyBased(localBrdf, brdfDataClearCoat, light,
+                                inputData.normalWS, inputData.viewDirectionWS, surfaceData.clearCoatMask, false);
+                        } else {
+                            globalLight += LightingPhysicallyBased(brdfData, brdfDataClearCoat, light,
+                                inputData.normalWS, inputData.viewDirectionWS, surfaceData.clearCoatMask, false);
+                        }
+            #endif
+                    }
+                LIGHT_LOOP_END
+            #endif
+
+            #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+                globalLight += inputData.vertexLighting * brdfData.diffuse;
+            #endif
+
+                half3 finalRgb = globalLight * undergroundFill + localLight + surfaceData.emission;
+                return half4(finalRgb, surfaceData.alpha);
             }
 
             struct Attributes
@@ -246,17 +337,21 @@ Shader "Metro/Station Finish"
                 if (_GlassOptics.w > 0.5) {
                     half4 glass = CompositeStationGlass(input.positionWS, geometricNormal, lighting.viewDirectionWS,
                         albedo, fixture, _GlassOptics);
+                    glass.rgb += StationTrainBeamGlassGlint(input.positionWS, geometricNormal, lighting.viewDirectionWS);
                     glass.rgb = MixFog(glass.rgb, lighting.fogCoord);
                     return glass;
                 }
+                half beamSmoothness = surface.smoothness;
                 // Underground enamel and glass take their sharp highlights from the fixtures.
                 // Broad station lights still contribute diffuse fill to the finish.
                 if (_FixtureReflection.z > 1.5) {
                     half fillSmoothness = IsUndergroundFixturePoint(input.positionWS, geometricNormal) ? 0.25h : 0.72h;
                     surface.smoothness = min(surface.smoothness, fillSmoothness);
                 }
-                half4 color = UniversalFragmentPBR(lighting, surface);
-                color.rgb *= UndergroundFixtureLight(input.positionWS, geometricNormal, _Surface);
+                half undergroundFill = UndergroundFixtureLight(input.positionWS, geometricNormal, _Surface);
+                half4 color = StationFinishPBR(lighting, surface, undergroundFill, beamSmoothness);
+                color.rgb += StationTrainBeamLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
+                    surface.albedo, beamSmoothness, surface.metallic, _Surface);
                 if (_FixtureReflection.z > 2.5 && _FixtureReflection.z < 3.5) fixture /= max(surface.alpha, 0.23h);
                 color.rgb += fixture * half3(1.0h, 0.98h, 0.94h);
                 color.rgb = MixFog(color.rgb, lighting.fogCoord);

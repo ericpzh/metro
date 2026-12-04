@@ -96,7 +96,11 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   is the sole conversion to Unity world `(x, z, y)` with `-90° * rot` yaw; raw
   `Point` adds no offsets (`CellCenter` / `FloorTop` are explicit). Procedural
   boxes must emit 24-vertex outward-wound quads via `GeometryKit.BoxFaces`
-  (`MeshWindingTests`). See [references/architecture.md](references/architecture.md).
+  (`MeshWindingTests`), and rail geometry in `StationRailMeshes.RailMeshBin`
+  (`Box` via 24-vertex `OrientedBox`, `Tube`, `RibbedInsulator`) must keep
+  positive outward signed volume so track-bed walls never backface-cull or
+  Z-fight lower storey caps (`StationRailGeometryTests`). See
+  [references/architecture.md](references/architecture.md).
 - **Retained incremental edits, single-pick routing & highlights:** Ordinary
   block/module edits, undo, and redo commit through `StationLocalEdit`,
   `StationWorldView.StageLocalWorld`, `StationCellMeshWorkspace` (`16 × 16`
@@ -277,15 +281,41 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationVisibilityPalette.ApplyTranslucentOverrides` scales `alphaCutoff`/`_Cutoff`
   by `resolvedAlpha` so all 9 tree variants (`ModuleViews`, `OutdoorModuleViews`,
   `StationFootprints.TreeHeight`, `StationTreeVariantTests`) stay visible when ghosted.
-  Procedural track (`StationModuleGroups.TrackMaterialColor`,
+  Procedural track (`StationModuleGroups.TrackMaterialColor` /
+  `TrackBallastMaterial`, preferring `Metro/Station Finish` with
+  `_VertexColorWeight = 0` and `_FixtureReflection.z = 4` on `track rail`,
   including `cfg.trackBed = "ballast"` gravel prisms/sleepers)
   and road (`StationRoadView`) materials pass authored sRGB directly to `_BaseColor`
   (never `.linear`), map Three.js roughness to `_Smoothness = 1 - roughness`, and
-  enable `_ENVIRONMENTREFLECTIONS_OFF`. Launching `MetroStation.exe` with opt-in
+  enable `_ENVIRONMENTREFLECTIONS_OFF`. Station finishes, architectural glazing
+  (`StationGlazing` + `Resources/StationGlazing/`), and imported transparent glass
+  (`StationGlassScene`) share `Metro/Station Finish` ceiling-fixture and backlit
+  wayfinding-sign reflections (`StationFixtureReflections`, `±2 cm` vertical band
+  bias in `StationFixtureReflection.hlsl` to prevent concrete top-face ULP seams),
+  underground light falloff (with local sign-lightbox spill in `.b`), and planar
+  glass reflections (`StationGlassReflections`; ghost/clear clones clear
+  `_GlassOptics`). Illuminated wayfinding signs draw via
+  `Resources/StationSignFace.shader` (`Metro/Station Sign Face`, trilinear
+  mipmapped faces, crisp halo-free backlit luminance, cutaway and Ghost/Clear
+  aware), bulb-bearing props (rail signals synced with live `StationRailSignalArtwork`
+  red/green aspects, electrical cabinet pilot LEDs, ceiling/wall monitors, TVs,
+  TVMs, digital clocks, traffic lights, scanners, escalators, lifts, gates, booths,
+  and vending) upgrade small indicators to self-lit `StationBulbMaterials` and
+  drive camera-prioritized URP point lights via `StationBulbLights` (evaluated
+  uncrushed by `UndergroundFixtureLight` in `StationFinish.shader`), and active
+  trains project single-pass Gaussian-feathered volumetric headlight/taillight
+  beam cones (with restrained subtle rear taillights), hemisphere-gated lamp
+  flares (`TrainLampRig`, `StationTrainBeam.shader`, `StationTrainFlare.shader`),
+  and analytical tunnel/rail spotlight illumination (`TrainBeamLights`,
+  `StationTrainBeamLight.hlsl` in `StationFinish.shader`) across all five stocks
+  (`A/B/C/D/L`, `TrainConsistViewTests`, `StationBulbLightsTests`).
+  Launching `MetroStation.exe` with opt-in
   `-metroVideoPort <port> -metroSimSync` activates `StationVideoCaptureHost.cs`
   (inert otherwise), forcing native `renderScale = 1.0`, `4× MSAA`, and `lodBias = 4`
-  and explicitly submitting GPU-instanced drawers and
-  `PassengerCrowdView.DrawContactShadowsNow()` before manual `Camera.Render()`.
+  and explicitly submitting GPU-instanced drawers,
+  `PassengerCrowdView.DrawContactShadowsNow()`, and
+  `StationGameHost.Active?.PrepareGlassReflections(cam, true)` before manual
+  `Camera.Render()`.
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of
