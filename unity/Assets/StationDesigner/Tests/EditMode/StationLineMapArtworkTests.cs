@@ -339,5 +339,219 @@ namespace Metro.EditModeTests {
                 Dispose(run);
             }
         }
+
+        static StationDocument WallAndStandDocument(string city) {
+            var json = JObject.Parse(File.ReadAllText(ZooPath));
+            json["city"] = StationCityStyles.IsValid(city) ? city : "guangzhou";
+            var staticObj = (JObject)json["static"];
+            staticObj["cells"] = new JArray();
+            staticObj["lines"] = new JArray();
+            staticObj["modules"] = new JArray {
+                new JObject { ["id"] = "lm-wall-0", ["type"] = "linemap", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["w"] = 2, ["cfg"] = new JObject { ["mount"] = "wall" } },
+                new JObject { ["id"] = "lm-wall-1", ["type"] = "linemap", ["x"] = 6, ["y"] = 2, ["z"] = 0, ["rot"] = 1, ["w"] = 2, ["cfg"] = new JObject { ["mount"] = "wall" } },
+                new JObject { ["id"] = "lm-wall-2", ["type"] = "linemap", ["x"] = 10, ["y"] = 2, ["z"] = 0, ["rot"] = 2, ["w"] = 2, ["cfg"] = new JObject { ["mount"] = "wall" } },
+                new JObject { ["id"] = "lm-stand-0", ["type"] = "linemap", ["x"] = 2, ["y"] = 8, ["z"] = 0, ["rot"] = 0, ["w"] = 2, ["cfg"] = new JObject { ["mount"] = "stand" } },
+                new JObject { ["id"] = "lm-stand-1", ["type"] = "linemap", ["x"] = 8, ["y"] = 8, ["z"] = 0, ["rot"] = 1, ["w"] = 2, ["cfg"] = new JObject { ["mount"] = "stand" } },
+            };
+            var read = StationDocumentReader.Read(json.ToString(Formatting.None), new StationSource("test:linemap-aspect", ""));
+            Assert.IsNotNull(read?.Document, "synthetic linemap document must load");
+            if (!StationCityStyles.IsValid(city)) {
+                var d = read.Document;
+                return new StationDocument(d.Name, d.NameEn, city, d.Seed, d.LevelBase, d.StoreyHeight, d.Day,
+                    d.Cells.ToArray(), d.Modules.ToArray(), d.Lines.ToArray(), d.DroppedCells, d.DroppedModules,
+                    d.Source, d.SavedAt, d.NormalizedJson);
+            }
+            return read.Document;
+        }
+
+        static Bounds RootLocalBoundsOf(Transform root, MeshFilter filter) {
+            var mesh = filter.sharedMesh;
+            var local = mesh.bounds;
+            var toRoot = root.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+            var bounds = default(Bounds);
+            bool any = false;
+            for (int c = 0; c < 8; c++) {
+                var p = toRoot.MultiplyPoint3x4(new Vector3(
+                    (c & 1) == 0 ? local.min.x : local.max.x,
+                    (c & 2) == 0 ? local.min.y : local.max.y,
+                    (c & 4) == 0 ? local.min.z : local.max.z));
+                if (!any) { bounds = new Bounds(p, Vector3.zero); any = true; }
+                else bounds.Encapsulate(p);
+            }
+            return bounds;
+        }
+
+        static void AssertAdaptedLineMapBounds(GameObject root, bool isStand, Vector2 expectedPanel, string label) {
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            Assert.AreEqual(isStand ? 5 : 3, filters.Length, label + " mesh count");
+            var boxes = filters.Select(f => RootLocalBoundsOf(root.transform, f)).ToList();
+
+            if (!isStand) {
+                var plate = boxes.Single(b => b.size.z < 0.01f);
+                var bezel = boxes.Single(b => b.size.z >= 0.01f && b.size.z < 0.08f);
+                var housing = boxes.Single(b => b.size.z >= 0.08f);
+                Assert.AreEqual(expectedPanel.x, plate.size.x, 0.01f, label + " wall plate width");
+                Assert.AreEqual(expectedPanel.y, plate.size.y, 0.01f, label + " wall plate height");
+                Assert.AreEqual(expectedPanel.x + 0.08f, housing.size.x, 0.01f, label + " wall housing width");
+                Assert.AreEqual(expectedPanel.y + 0.10f, housing.size.y, 0.01f, label + " wall housing height");
+                Assert.AreEqual(0.16f, housing.size.z, 0.01f, label + " wall housing depth");
+                Assert.AreEqual(expectedPanel.x + 0.12f, bezel.size.x, 0.01f, label + " wall bezel width");
+                Assert.AreEqual(expectedPanel.y + 0.14f, bezel.size.y, 0.01f, label + " wall bezel height");
+                Assert.AreEqual(0.04f, bezel.size.z, 0.01f, label + " wall bezel depth");
+                return;
+            }
+
+            var plates = boxes.Where(b => b.size.z < 0.01f).ToList();
+            Assert.AreEqual(2, plates.Count, label + " stand has 2 print faces");
+            foreach (var plate in plates) {
+                Assert.AreEqual(expectedPanel.x, plate.size.x, 0.01f, label + " stand plate width");
+                Assert.AreEqual(expectedPanel.y, plate.size.y, 0.01f, label + " stand plate height");
+            }
+            var plinth = boxes.Single(b => b.size.y < 0.15f && b.size.x > 0.4f);
+            var post = boxes.Single(b => b.size.x < 0.25f && b.size.z < 0.25f && b.size.y > 0.2f);
+            var body = boxes.Single(b => b.size.x > 0.9f && b.size.z >= 0.05f);
+            Assert.AreEqual(0.62f, plinth.size.x, 0.01f, label + " plinth width");
+            Assert.AreEqual(0.07f, plinth.size.y, 0.01f, label + " plinth height");
+            Assert.AreEqual(expectedPanel.x + 0.06f, body.size.x, 0.01f, label + " stand body width");
+            Assert.AreEqual(expectedPanel.y + 0.06f, body.size.y, 0.01f, label + " stand body height");
+            Assert.AreEqual(0.11f, body.size.z, 0.01f, label + " stand body depth");
+            Assert.LessOrEqual(post.min.y, plinth.max.y + 1e-3f, label + " post seats into plinth");
+            Assert.GreaterOrEqual(post.max.y, body.min.y - 1e-3f, label + " post reaches board bottom with no gap");
+        }
+
+        [TestCase("xian")]
+        [TestCase("hangzhou")]
+        [TestCase("shanghai")]
+        [TestCase("tianjin")]
+        [TestCase("zhengzhou")]
+        [TestCase("chengdu")]
+        [TestCase("nanjing")]
+        [TestCase("chongqing")]
+        [TestCase("guangzhou")]
+        [TestCase("shenzhen")]
+        public void NonSquareCityMapsAdaptWallAndStandModelsWithoutGap(string city) {
+            var doc = WallAndStandDocument(city);
+            var run = Build(doc, "linemap-aspect-" + city);
+            try {
+                var slug = StationLineMapArtwork.SlugOf(city);
+                var tex = StationLineMapArtwork.Artwork(slug);
+                var fit = StationLineMapArtwork.Contain(slug)
+                    ? StationDisplayArtwork.PlateFit.Contain
+                    : StationDisplayArtwork.PlateFit.Crop;
+                var expected = StationLineMapArtwork.FittedPanelSize(
+                    new Vector2(StationLineMapArtwork.CanonicalPanelSize, StationLineMapArtwork.CanonicalPanelSize),
+                    tex, fit);
+
+                foreach (var mod in doc.Modules) {
+                    Assert.IsTrue(run.World.TryGetModule(mod.Id, out var rec) && rec?.View != null, mod.Id + " view");
+                    bool isStand = string.Equals(mod.Config.Text("mount"), "stand", System.StringComparison.Ordinal);
+                    AssertAdaptedLineMapBounds(rec.View, isStand, expected, city + "/" + mod.Id);
+                }
+            } finally {
+                Dispose(run);
+            }
+        }
+
+        [Test]
+        public void RebindingLineMapsAcrossCitiesIsIdempotentAndRestoresSquareBounds() {
+            var initial = WallAndStandDocument("guangzhou");
+            var run = Build(initial, "linemap-rebind-cities");
+            try {
+                var scope = run.Display.Current.Displays;
+                var sequence = new[] { "xian", "shanghai", "xian", "guangzhou", "atlantis", "tianjin", "guangzhou" };
+                foreach (var city in sequence) {
+                    var nextDoc = WallAndStandDocument(city);
+                    var slug = StationLineMapArtwork.SlugOf(city);
+                    var tex = StationLineMapArtwork.Artwork(slug);
+                    var fit = StationLineMapArtwork.Contain(slug)
+                        ? StationDisplayArtwork.PlateFit.Contain
+                        : StationDisplayArtwork.PlateFit.Crop;
+                    var expected = StationLineMapArtwork.FittedPanelSize(
+                        new Vector2(StationLineMapArtwork.CanonicalPanelSize, StationLineMapArtwork.CanonicalPanelSize),
+                        tex, fit);
+
+                    foreach (var mod in nextDoc.Modules) {
+                        Assert.IsTrue(run.World.TryGetModule(mod.Id, out var rec) && rec?.View != null);
+                        StationLineMapArtwork.Bind(scope, nextDoc, rec.View, mod.Facts, run.World);
+                        bool isStand = string.Equals(mod.Config.Text("mount"), "stand", System.StringComparison.Ordinal);
+                        AssertAdaptedLineMapBounds(rec.View, isStand, expected, "rebind->" + city + "/" + mod.Id);
+                    }
+                }
+            } finally {
+                Dispose(run);
+            }
+        }
+
+        [TestCase("xian")]
+        [TestCase("shanghai")]
+        [TestCase("guangzhou")]
+        public void PreviewAdaptsLineMapGhostToCommittedCityAspect(string city) {
+            var slug = StationLineMapArtwork.SlugOf(city);
+            var tex = StationLineMapArtwork.Artwork(slug);
+            var fit = StationLineMapArtwork.Contain(slug)
+                ? StationDisplayArtwork.PlateFit.Contain
+                : StationDisplayArtwork.PlateFit.Crop;
+            var expected = StationLineMapArtwork.FittedPanelSize(
+                new Vector2(StationLineMapArtwork.CanonicalPanelSize, StationLineMapArtwork.CanonicalPanelSize),
+                tex, fit);
+
+            foreach (var isStand in new[] { false, true }) {
+                var key = isStand ? "linemap-stand" : "linemap-wall";
+                var prefab = catalogue.Prefab(key);
+                Assert.IsNotNull(prefab, key + " prefab");
+                var instance = UnityEngine.Object.Instantiate(prefab);
+                try {
+                    instance.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                    var facts = new ModuleFacts {
+                        Type = "linemap",
+                        Config = new ModuleConfig(new Dictionary<string, string> { ["mount"] = isStand ? "stand" : "wall" }),
+                    };
+                    StationLineMapArtwork.FitPreview(instance, city, facts);
+                    AssertAdaptedLineMapBounds(instance, isStand, expected, "preview:" + city + ":" + key);
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+            }
+        }
+
+        [Test]
+        public void LocalCitySwitchUpdatesLineMapGeometryAndScenePickerBounds() {
+            var gzDoc = WallAndStandDocument("guangzhou");
+            var run = Build(gzDoc, "linemap-local-city-switch");
+            try {
+                StationScenePicker.Reset();
+                var upperRay = new Ray(new Vector3(3f, 3.75f, 4f), Vector3.back);
+                var centerRay = new Ray(new Vector3(3f, 2.96f, 4f), Vector3.back);
+                var pickCtx = StationPickContext.Default(evaluateWorkPlane: false);
+
+                var beforeUpper = StationScenePicker.PickRay(run.World, upperRay, 0, pickCtx);
+                Assert.AreEqual("lm-wall-0", beforeUpper.Module?.Id, "Guangzhou square wall map spans y=3.75");
+
+                var xianDoc = WallAndStandDocument("xian");
+                var xianIndex = new StationIndex(xianDoc);
+                var delta = new StationIndexDelta();
+                var stage = run.World.StageLocalWorld(xianDoc, xianIndex, delta);
+                Assert.IsNotNull(stage, "city switch should stage locally");
+                var commit = run.World.CommitLocalWorld(stage);
+                Assert.IsTrue(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "lm-wall-0"),
+                    "local city switch must report resized linemap records in UpdatedRecords");
+                StationScenePicker.ApplyLocalCommit(run.World, commit, delta);
+
+                var xianTex = StationLineMapArtwork.Artwork("xian-map");
+                var expected = StationLineMapArtwork.FittedPanelSize(
+                    new Vector2(StationLineMapArtwork.CanonicalPanelSize, StationLineMapArtwork.CanonicalPanelSize),
+                    xianTex, StationDisplayArtwork.PlateFit.Contain);
+                Assert.IsTrue(run.World.TryGetModule("lm-wall-0", out var wallRec) && wallRec?.View != null);
+                AssertAdaptedLineMapBounds(wallRec.View, false, expected, "local-switch:xian/lm-wall-0");
+
+                var afterUpper = StationScenePicker.PickRay(run.World, upperRay, 0, pickCtx);
+                Assert.IsNull(afterUpper.Module, "adapted Xi'an wall map leaves no invisible top gap to pick at y=3.75");
+                var afterCenter = StationScenePicker.PickRay(run.World, centerRay, 0, pickCtx);
+                Assert.AreEqual("lm-wall-0", afterCenter.Module?.Id, "adapted Xi'an wall map remains pickable at its center");
+            } finally {
+                StationScenePicker.Reset();
+                Dispose(run);
+            }
+        }
     }
 }

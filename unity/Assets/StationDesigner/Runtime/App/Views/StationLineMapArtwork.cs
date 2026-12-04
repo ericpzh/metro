@@ -34,6 +34,28 @@ namespace Metro.App.Views {
         public const string PlaceholderTag = "lineMapPlaceholder";
         public const string LedgerPrefix = "linemap:";
         public const string GuangzhouSlug = "network-map";
+        /// <summary>Canonical square panel span (`sim/linemaps.ts: LINE_MAP_PANEL_W/H`).</summary>
+        public const float CanonicalPanelSize = 1.8f;
+        const float StandDefaultCenterY = 1.35f;
+        const float StandPlinthHalfHeight = 0.035f;
+
+        /// <summary>
+        /// The displayed map panel dimensions in metres for a texture under <paramref name="fit"/>,
+        /// matching `render/lineMapArt.ts:face` and `StationDisplayArtwork.PlateMesh`.
+        /// </summary>
+        public static Vector2 FittedPanelSize(Vector2 panel, Texture2D texture, StationDisplayArtwork.PlateFit fit) {
+            float panelW = Mathf.Max(1e-4f, panel.x);
+            float panelH = Mathf.Max(1e-4f, panel.y);
+            if (fit != StationDisplayArtwork.PlateFit.Contain || texture == null || texture.width <= 0 || texture.height <= 0) {
+                return new Vector2(panelW, panelH);
+            }
+            float imageAspect = Mathf.Max(1e-4f, texture.width) / Mathf.Max(1e-4f, texture.height);
+            float panelAspect = panelW / panelH;
+            float scaleX = 1f, scaleY = 1f;
+            if (imageAspect > panelAspect) scaleY = panelAspect / imageAspect;
+            else if (imageAspect < panelAspect) scaleX = imageAspect / panelAspect;
+            return new Vector2(panelW * scaleX, panelH * scaleY);
+        }
 
         /// <summary>
         /// `render/lineMapArt.ts:face` — the city maps are fitted whole rather than
@@ -120,6 +142,8 @@ namespace Metro.App.Views {
             var texture = Artwork(slug);
             var fit = Contain(slug) ? StationDisplayArtwork.PlateFit.Contain : StationDisplayArtwork.PlateFit.Crop;
             if (!byScope.TryGetValue(scope, out var list)) byScope[scope] = list = new List<Face>();
+            var canonicalPanel = new Vector2(CanonicalPanelSize, CanonicalPanelSize);
+            bool hasCanonicalPanel = false;
             int bound = 0;
             for (int i = 0; i < plates.Count; i++) {
                 var renderer = plates[i];
@@ -128,7 +152,18 @@ namespace Metro.App.Views {
                     scope.Notes.Add("linemap-unresolved:" + module.Id + ":face" + i + ":no-plate-mesh");
                     continue;
                 }
+                if (!hasCanonicalPanel && surface.Panel.x > 1e-4f && surface.Panel.y > 1e-4f) {
+                    canonicalPanel = surface.Panel;
+                    hasCanonicalPanel = true;
+                }
                 if (texture == null) {
+                    if (surface.Canonical != null && surface.Filter != null && surface.Filter.sharedMesh != surface.Canonical) {
+                        surface.Filter.sharedMesh = surface.Canonical;
+                    }
+                    if (surface.Template != null && surface.Renderer.sharedMaterial != surface.Template) {
+                        surface.Renderer.sharedMaterial = surface.Template;
+                        world?.RecaptureArtwork(renderer);
+                    }
                     // The placeholder stays: a board printing the drawn empty network is the
                     // source's own fallback until the artwork is packaged (20 §3).
                     scope.Notes.Add("linemap-art-missing:" + module.Id + ":face" + i + ":city=" + city +
@@ -150,8 +185,180 @@ namespace Metro.App.Views {
                     surface.Panel.y.ToString("0.##", CultureInfo.InvariantCulture));
                 bound++;
             }
+            var fittedPanel = FittedPanelSize(canonicalPanel, texture, fit);
+            bool isStand = string.Equals(module.Config.Text("mount"), "stand", StringComparison.Ordinal) || plates.Count >= 2;
+            AdaptGeometry(root, plates, scalePrintPlates: false, canonicalPanel, fittedPanel, isStand);
             if (bound > 0) scope.Bound++;
             return bound > 0;
+        }
+
+        /// <summary>
+        /// Adapt an instantiated `LinemapWall` or `LinemapStand` preview ghost to the active city's
+        /// map aspect ratio without allocating meshes, scaling the print face(s), housing/bezel/body,
+        /// and stand post to match the committed model.
+        /// </summary>
+        public static void FitPreview(GameObject root, string city, ModuleFacts module) {
+            if (root == null) return;
+            var plates = PrintSurfaces(root, null);
+            var slug = SlugOf(city);
+            var texture = Artwork(slug);
+            var fit = Contain(slug) ? StationDisplayArtwork.PlateFit.Contain : StationDisplayArtwork.PlateFit.Crop;
+            var canonicalPanel = MeasureCanonicalPanel(root, plates);
+            var fittedPanel = FittedPanelSize(canonicalPanel, texture, fit);
+            bool isStand = (module != null && string.Equals(module.Config.Text("mount"), "stand", StringComparison.Ordinal)) ||
+                plates.Count >= 2;
+            AdaptGeometry(root, plates, scalePrintPlates: true, canonicalPanel, fittedPanel, isStand);
+        }
+
+        static Vector2 MeasureCanonicalPanel(GameObject root, List<MeshRenderer> plates) {
+            if (root != null && plates != null) {
+                for (int i = 0; i < plates.Count; i++) {
+                    var renderer = plates[i];
+                    var filter = renderer ? renderer.GetComponent<MeshFilter>() : null;
+                    if (filter == null || filter.sharedMesh == null) continue;
+                    if (TryResolveRootAxes(root.transform, renderer.transform, filter.sharedMesh,
+                            out _, out _, out _, out var origSize) &&
+                        origSize.x > 0.5f && origSize.y > 0.5f) {
+                        return new Vector2(origSize.x, origSize.y);
+                    }
+                }
+            }
+            return new Vector2(CanonicalPanelSize, CanonicalPanelSize);
+        }
+
+        /// <summary>
+        /// Resize the housing/bezel/board body (preserving exact `LineMapModel.ts` border pads) and
+        /// extend the stand post to meet the adapted board bottom so non-square city maps leave no gap.
+        /// Computed strictly from immutable mesh bounds and root axes, so repeated city switches stay
+        /// exact and drift-free.
+        /// </summary>
+        static void AdaptGeometry(GameObject root, List<MeshRenderer> plates, bool scalePrintPlates,
+            Vector2 canonicalPanel, Vector2 fittedPanel, bool isStand) {
+            if (root == null) return;
+            var plateSet = new HashSet<MeshRenderer>();
+            if (plates != null) {
+                for (int i = 0; i < plates.Count; i++) {
+                    if (plates[i] != null) plateSet.Add(plates[i]);
+                }
+            }
+
+            float boardCenterY = StandDefaultCenterY;
+            bool hasBoardCenterY = false;
+            Transform postNode = null;
+            Vector3 postMeshCenter = Vector3.zero;
+            float postOrigHeight = 0f;
+            int postWAxis = 0, postHAxis = 1, postDAxis = 2;
+
+            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
+                if (!renderer) continue;
+                var filter = renderer.GetComponent<MeshFilter>();
+                var mesh = filter != null ? filter.sharedMesh : null;
+                if (mesh == null) continue;
+                if (!TryResolveRootAxes(root.transform, renderer.transform, mesh,
+                        out int wAxis, out int hAxis, out int dAxis, out var origSize)) {
+                    continue;
+                }
+
+                if (plateSet.Contains(renderer)) {
+                    if (scalePrintPlates) {
+                        float sx = origSize.x > 1e-4f ? fittedPanel.x / origSize.x : 1f;
+                        float sy = origSize.y > 1e-4f ? fittedPanel.y / origSize.y : 1f;
+                        SetAxisScale(renderer.transform, wAxis, hAxis, dAxis, sx, sy, 1f);
+                    }
+                    if (!hasBoardCenterY) {
+                        boardCenterY = root.transform.InverseTransformPoint(
+                            renderer.transform.TransformPoint(mesh.bounds.center)).y;
+                        hasBoardCenterY = true;
+                    }
+                    continue;
+                }
+
+                // Wall housing (`1.88 x 1.90`), wall bezel (`1.92 x 1.94`), or stand board body (`1.86 x 1.86`).
+                if (origSize.x >= 1.5f && origSize.y >= 1.5f) {
+                    float padW = Mathf.Max(0f, origSize.x - canonicalPanel.x);
+                    float padH = Mathf.Max(0f, origSize.y - canonicalPanel.y);
+                    float targetW = fittedPanel.x + padW;
+                    float targetH = fittedPanel.y + padH;
+                    float sx = origSize.x > 1e-4f ? targetW / origSize.x : 1f;
+                    float sy = origSize.y > 1e-4f ? targetH / origSize.y : 1f;
+                    SetAxisScale(renderer.transform, wAxis, hAxis, dAxis, sx, sy, 1f);
+                    boardCenterY = root.transform.InverseTransformPoint(
+                        renderer.transform.TransformPoint(mesh.bounds.center)).y;
+                    hasBoardCenterY = true;
+                    continue;
+                }
+
+                // Stand post (`0.12 x 0.415 x 0.12`): extends from the plinth into the adapted board bottom.
+                if (isStand && origSize.x < 0.3f && origSize.z < 0.3f && origSize.y > 0.2f && origSize.y < 1.0f) {
+                    postNode = renderer.transform;
+                    postMeshCenter = mesh.bounds.center;
+                    postOrigHeight = origSize.y;
+                    postWAxis = wAxis;
+                    postHAxis = hAxis;
+                    postDAxis = dAxis;
+                }
+            }
+
+            if (isStand && postNode != null) {
+                float zc = hasBoardCenterY ? boardCenterY : StandDefaultCenterY;
+                float baseY = zc - fittedPanel.y * 0.5f;
+                float targetPostH = Mathf.Max(0.1f, baseY - StandPlinthHalfHeight);
+                float targetPostCenterY = baseY * 0.5f + StandPlinthHalfHeight;
+                float scalePostH = postOrigHeight > 1e-4f ? targetPostH / postOrigHeight : 1f;
+                SetAxisScale(postNode, postWAxis, postHAxis, postDAxis, 1f, scalePostH, 1f);
+                var currentCenterInRoot = root.transform.InverseTransformPoint(postNode.TransformPoint(postMeshCenter));
+                float deltaY = targetPostCenterY - currentCenterInRoot.y;
+                if (Mathf.Abs(deltaY) > 1e-5f) {
+                    postNode.position += root.transform.TransformVector(new Vector3(0f, deltaY, 0f));
+                }
+            }
+        }
+
+        static bool TryResolveRootAxes(Transform root, Transform node, Mesh mesh,
+            out int widthAxis, out int heightAxis, out int depthAxis, out Vector3 origRootSize) {
+            widthAxis = heightAxis = depthAxis = -1;
+            origRootSize = Vector3.zero;
+            if (root == null || node == null || mesh == null) return false;
+            var pToRoot = node.parent != null
+                ? root.worldToLocalMatrix * node.parent.localToWorldMatrix
+                : root.worldToLocalMatrix;
+            var rot = node.localRotation;
+            var u0 = pToRoot.MultiplyVector(rot * Vector3.right);
+            var u1 = pToRoot.MultiplyVector(rot * Vector3.up);
+            var u2 = pToRoot.MultiplyVector(rot * Vector3.forward);
+            var axes = new[] { u0, u1, u2 };
+            var lengths = new[] { u0.magnitude, u1.magnitude, u2.magnitude };
+            for (int i = 0; i < 3; i++) {
+                if (lengths[i] < 1e-5f) return false;
+                var dir = axes[i] / lengths[i];
+                float ax = Mathf.Abs(dir.x), ay = Mathf.Abs(dir.y), az = Mathf.Abs(dir.z);
+                if (ax >= ay && ax >= az) {
+                    if (ax < 0.9f || widthAxis >= 0) return false;
+                    widthAxis = i;
+                } else if (ay >= ax && ay >= az) {
+                    if (ay < 0.9f || heightAxis >= 0) return false;
+                    heightAxis = i;
+                } else {
+                    if (az < 0.9f || depthAxis >= 0) return false;
+                    depthAxis = i;
+                }
+            }
+            var meshSize = mesh.bounds.size;
+            origRootSize = new Vector3(
+                meshSize[widthAxis] * lengths[widthAxis],
+                meshSize[heightAxis] * lengths[heightAxis],
+                meshSize[depthAxis] * lengths[depthAxis]);
+            return true;
+        }
+
+        static void SetAxisScale(Transform node, int widthAxis, int heightAxis, int depthAxis,
+            float scaleW, float scaleH, float scaleD) {
+            var current = node.localScale;
+            var next = current;
+            next[widthAxis] = (current[widthAxis] < 0f ? -1f : 1f) * scaleW;
+            next[heightAxis] = (current[heightAxis] < 0f ? -1f : 1f) * scaleH;
+            next[depthAxis] = (current[depthAxis] < 0f ? -1f : 1f) * scaleD;
+            node.localScale = next;
         }
 
         /// <summary>

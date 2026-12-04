@@ -659,3 +659,52 @@ test('Nanjing selects the supplied 1497 x 1618 network poster',async()=>{
   assert.equal(cityLineMapSlug('nanjing'),'nanjing-map');assert.equal(cityLineMapSuffix('nanjing'),'|nanjing')
   const png=readFileSync(new URL('../src/assets/linemaps/nanjing-map.png',import.meta.url));assert.equal(png.readUInt32BE(16),1497);assert.equal(png.readUInt32BE(20),1618)
 })
+
+test('non-square city maps adapt wall frame and standing totem post with no gap', () => {
+  const mats = new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshBasicMaterial({ name: String(k) })) })
+  const buildWithAspect = (id, imageAspect) => {
+    const mod = placed(id, 0, 2)
+    const group = buildModule(mod, {
+      mats,
+      data: { name: '公园前', seed: 1, cells: [], modules: [], lines: LINES },
+      trackCells: new Set(),
+      finish: () => mats.steel,
+      lineMapFace: (_id, panel) => ({
+        material: new THREE.MeshBasicMaterial({ name: 'map' }),
+        geometry: new THREE.PlaneGeometry(Math.min(panel.w, panel.h * imageAspect), Math.min(panel.h, panel.w / imageAspect)),
+      }),
+    })
+    group.updateMatrixWorld(true)
+    const meshes = []
+    group.traverse((o) => { if (o.isMesh) meshes.push(o) })
+    return { meshes, mod }
+  }
+  const sizeOf = (mesh) => new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3())
+  const boxOf = (mesh) => new THREE.Box3().setFromObject(mesh)
+
+  // Landscape (Xi'an 4096x2175) and portrait (Shanghai 2279x3189)
+  for (const [label, aspect] of [['xian', 4096 / 2175], ['hangzhou', 1772 / 1403], ['shanghai', 2279 / 3189], ['tianjin', 700 / 1050]]) {
+    const expectedW = Math.min(LINE_MAP_PANEL_W, LINE_MAP_PANEL_H * aspect)
+    const expectedH = Math.min(LINE_MAP_PANEL_H, LINE_MAP_PANEL_W / aspect)
+
+    const wall = buildWithAspect('linemap-wall', aspect)
+    const wallHousing = wall.meshes.find((m) => m.material === mats.darkSteel)
+    const wallBezel = wall.meshes.find((m) => m.material === mats.steel)
+    const wallFace = wall.meshes.find((m) => m.geometry.type === 'PlaneGeometry')
+    assert.ok(wallHousing && wallBezel && wallFace, `${label}: wall parts built`)
+    assert.ok(Math.abs(sizeOf(wallFace).x - expectedW) < 1e-5 && Math.abs(sizeOf(wallFace).z - expectedH) < 1e-5, `${label}: wall face matches map aspect`)
+    assert.ok(Math.abs(sizeOf(wallHousing).x - (expectedW + 0.08)) < 1e-5 && Math.abs(sizeOf(wallHousing).z - (expectedH + 0.1)) < 1e-5, `${label}: wall housing fits map with no gap`)
+    assert.ok(Math.abs(sizeOf(wallBezel).x - (expectedW + 0.12)) < 1e-5 && Math.abs(sizeOf(wallBezel).z - (expectedH + 0.14)) < 1e-5, `${label}: wall bezel fits map with no gap`)
+
+    const stand = buildWithAspect('linemap-stand', aspect)
+    const darkParts = stand.meshes.filter((m) => m.material === mats.darkSteel)
+    const plinth = darkParts.find((m) => sizeOf(m).z < 0.2)
+    const body = darkParts.find((m) => sizeOf(m).z > 0.5)
+    const post = stand.meshes.find((m) => m.material === mats.steel)
+    const faces = stand.meshes.filter((m) => m.geometry.type === 'PlaneGeometry')
+    assert.ok(plinth && body && post && faces.length === 2, `${label}: stand parts built`)
+    assert.ok(Math.abs(sizeOf(body).x - (expectedW + 0.06)) < 1e-5 && Math.abs(sizeOf(body).z - (expectedH + 0.06)) < 1e-5, `${label}: stand body fits map with no gap`)
+    assert.ok(boxOf(post).min.z <= boxOf(plinth).max.z + 1e-5, `${label}: stand post seats in plinth`)
+    assert.ok(boxOf(post).max.z >= boxOf(body).min.z - 1e-5, `${label}: stand post reaches adapted board bottom with no gap`)
+  }
+})

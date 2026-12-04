@@ -69,7 +69,7 @@ function buildLineMap(ctx: ModuleContext, mod: Extract<Module, { type: 'linemap'
     g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
     g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
     const zc = spec.panelZ
-    const base = zc - spec.panelH / 2
+    const base = zc - frameHeight / 2
     // Plinth and post, standing on the floor in the middle of the run: the board is
     // carried, not propped, so the whole piece fits the cell column it reserves.
     surfaceModelDetail(slab(g, ctx.mats.darkSteel, 0, 0, 0.035, 0.62, 0.62, 0.07), 'z', 1)

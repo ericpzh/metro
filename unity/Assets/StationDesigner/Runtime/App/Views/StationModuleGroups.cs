@@ -6225,6 +6225,9 @@ namespace Metro.App.Views {
                         if (!state.ById.TryGetValue(rec.Id, out var built) || built?.View == null) continue;
                         var scope = owner.DisplayArtworkForWorld(world, state);
                         StationLineMapArtwork.Bind(scope, context.NextDocument, built.View, rec.Facts, world);
+                        if (world.TryGetModule(rec.Id, out var viewRec) && viewRec != null) {
+                            commit.UpdatedRecords.Add(viewRec);
+                        }
                     }
                 }
                 if (needTv && state.Displays != null) {

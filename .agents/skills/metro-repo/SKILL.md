@@ -250,6 +250,22 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   `tvm-gate-city-styles`, `menu-thumbnails`, `tools/check-city-styles.mjs`, and Unity
   `OpeningModuleViewTests` / `StationEquipmentParityTests`.
 
+### Per-City Network Maps (`linemap`)
+
+- Non-square city network maps (`PlateFit.Contain`) adapt the full 3D `linemap` model
+  geometry to the fitted print rectangle (`frameW × frameH` inside the `1.8 × 1.8 m`
+  canonical panel) so wall frames and standing totems leave no top/bottom or left/right
+  gaps: wall housing (`frameW + 0.08 × frameH + 0.10`), wall bezel
+  (`frameW + 0.12 × frameH + 0.14`), standing board body (`frameW + 0.06 × frameH + 0.06`),
+  and standing post height rising cleanly to `base = zc - frameHeight / 2`.
+- Keep Web (`LineMapModel.ts`, `lineMapArt.ts`, and `linemap-stand.png` per-city thumbnails)
+  and Unity (`StationLineMapArtwork.cs` `FittedPanelSize` / `AdaptGeometry` / `FitPreview`,
+  `StationPlacementPreview.cs` `TryBuildPrefabGhost`, and `StationModuleGroups.cs`
+  `DisplayMetadataRefreshStage.Commit` adding refreshed records to `UpdatedRecords` for
+  `StationScenePicker`) in sync. Recompute from immutable `mesh.bounds.size` so multi-city
+  switches and placeholder fallbacks stay idempotent; verify with Web `line-map` and Unity
+  `StationLineMapArtworkTests`.
+
 ### Performance Reference Workflow
 
 The `references/performance.md` family is the **single measured-state record**

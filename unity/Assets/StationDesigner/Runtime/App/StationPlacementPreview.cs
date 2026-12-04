@@ -2132,6 +2132,8 @@ namespace Metro.App {
                 var calMeshes = new List<Mesh>(1);
                 Views.StationCalligraphyArtwork.FitPreviewScale(go, facts, draft.PanelHeight, calMeshes);
                 if (calMeshes.Count > 0) TrackOwnedMeshes(calMeshes, target);
+            } else if (string.Equals(draft.Type, "linemap", StringComparison.Ordinal)) {
+                Views.StationLineMapArtwork.FitPreview(go, index.Document?.City, facts);
             }
             Material lineMaterial = null;
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
