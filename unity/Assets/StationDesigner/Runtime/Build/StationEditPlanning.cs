@@ -273,6 +273,7 @@ namespace Metro.Build {
         public string GateDoor = "";
         /// <summary>Lift cabin wall style (`steel` | `glass`, `liftStyle`).</summary>
         public string LiftStyle = "";
+        public string BalustradeStyle = "";
         /// <summary>Tactile paving colour variant (`default` | `yellow` | `grey`, `tactileColour`).</summary>
         public string TactileColour = "";
         /// <summary>Optional exit id carried by a fresh guidepost (`guideExitId`).</summary>
@@ -828,6 +829,8 @@ namespace Metro.Build {
                     candidate.Set("dir", up ? "up" : "down");
                     int escWidth = request.EscalatorWidth > 0 ? Math.Max(1, Math.Min(3, request.EscalatorWidth)) : 1;
                     if (escWidth > 1) candidate.Set(escWidth, "width");
+                    if (request.BalustradeStyle == "steel" || request.BalustradeStyle == "glass")
+                        candidate.Set("style", request.BalustradeStyle);
                 }
                 draft = candidate;
                 return true;
@@ -1098,6 +1101,8 @@ namespace Metro.Build {
                     candidate.To = request.WalkwayDown ? near : far;
                     candidate.Set("dir", request.WalkwayDown ? "down" : "up");
                     if (request.Width > 1) candidate.Set(request.Width, "width");
+                    if (request.BalustradeStyle == "steel" || request.BalustradeStyle == "glass")
+                        candidate.Set("style", request.BalustradeStyle);
                     break;
                 }
                 default:

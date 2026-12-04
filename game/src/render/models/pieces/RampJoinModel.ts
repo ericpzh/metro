@@ -3,10 +3,11 @@
 import * as THREE from 'three'
 import { modelNeighbours, modelCellAt } from '../../modelNeighbours.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
+import { RAMP_NEWEL_ARC_SEGMENTS, RAMP_NEWEL_RADIUS } from './RampBandSurfaces.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { moduleEnvelope, type ModuleBox } from '../../../sim/placement.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
-import { escalatorBalustradeWidth, escalatorRun } from '../../../sim/escalators.ts'
+import { escalatorBalustradeWidth, escalatorInclineRun, escalatorRun } from '../../../sim/escalators.ts'
 import { stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
 import { RAMP_JOIN_THICKNESS, RAMP_JOIN_RAIL_OVERLAP, RAMP_JOIN_DOME_RADIUS, RAMP_JOIN_DOME_SPACING, STAIR_RAIL_PROUD, ESCALATOR_SURFACE_CLEARANCE } from '../../../sim/constants.ts'
 
@@ -151,23 +152,35 @@ function at(line: [THREE.Vector3, THREE.Vector3], axis: THREE.Vector3, u: number
   return line[0].clone().lerp(line[1], (u - a) / (b - a))
 }
 
-/** Follow each real handrail's rounded return and close below its landing floor. */
-function returnPoint(r: Run, side: number, end: -1 | 1, t: number): THREE.Vector3 {
-  const p = (end < 0 ? r.lower : r.upper).clone().addScaledVector(r.across, side * r.railHalf)
-  if (r.mod.type === 'escalator') {
-    const phi = Math.PI * t
-    const climb = r.upper.clone().sub(r.lower).normalize()
-    return p.addScaledVector(r.normal, 0.5 * (1 + Math.cos(phi))).addScaledVector(climb, end * 0.5 * Math.sin(phi))
-  }
-  p.addScaledVector(r.axis, -end * r.trim)
-  if (t <= 0.2) return p.addScaledVector(r.axis, end * 0.34 * t / 0.2).add(new THREE.Vector3(0, 0, r.railHeight))
-  const phi = Math.min(1, (t - 0.2) / 0.35) * Math.PI / 2
-  p.addScaledVector(r.axis, end * (0.34 + 0.25 * Math.sin(phi)))
-  p.z += t <= 0.55 ? r.railHeight - 0.25 + 0.25 * Math.cos(phi) : (r.railHeight - 0.25) * (1 - (t - 0.55) / 0.45)
-  return p
-}
-
 type Row = [THREE.Vector3, THREE.Vector3]
+
+function pairedReturn(r: Run, side: number, end: -1 | 1): THREE.Vector3[] {
+  if (r.mod.type !== 'escalator') return []
+  const liftDelta = (r.upper.z - r.lower.z) - Math.abs(r.mod.to.z - r.mod.from.z)
+  const { inset } = escalatorInclineRun(r.mod, liftDelta * Math.sign(r.mod.to.z - r.mod.from.z))
+  const lower = r.lower.clone().addScaledVector(r.axis, inset)
+  const upper = r.upper.clone().addScaledVector(r.axis, -inset)
+  const climb = upper.clone().sub(lower).normalize()
+  const radial = climb.clone().cross(r.across)
+  const pivot = (end < 0 ? lower : upper).clone()
+    .addScaledVector(r.across, side * (r.railHalf + 0.041))
+    .addScaledVector(radial, RAMP_NEWEL_RADIUS)
+  const radius = RAMP_NEWEL_RADIUS - 0.022
+  const floor = end < 0 ? lower.z : upper.z
+  const points: THREE.Vector3[] = []
+  for (let i = 0; i <= RAMP_NEWEL_ARC_SEGMENTS; i++) {
+    const phi = Math.PI * i / RAMP_NEWEL_ARC_SEGMENTS
+    const point = pivot.clone().addScaledVector(radial, radius * Math.cos(phi)).addScaledVector(climb, end * radius * Math.sin(phi))
+    if (point.z < floor + ESCALATOR_SURFACE_CLEARANCE && points.length) {
+      const previous = points.at(-1)!
+      points.push(previous.clone().lerp(point, (previous.z - floor - ESCALATOR_SURFACE_CLEARANCE) / (previous.z - point.z)))
+      return points
+    }
+    points.push(point)
+  }
+  points.push(points.at(-1)!.clone().setZ(floor + ESCALATOR_SURFACE_CLEARANCE))
+  return points
+}
 
 /** A vertical metal cheek meets a separate, stair-height folded shelf. */
 function stairBoard(rows: Row[], first: Row, last: Row, side: number, own: Run, mat: THREE.Material): THREE.Mesh {
@@ -243,6 +256,8 @@ function stairBoard(rows: Row[], first: Row, last: Row, side: number, own: Run, 
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(positions.flatMap((v, i) =>
+    i % 3 === 0 ? [v + positions[i + 1], positions[i + 2]] : []), 2))
   geometry.computeVertexNormals()
   const mesh = new THREE.Mesh(geometry, mat)
   mesh.name = 'ramp-join'
@@ -251,25 +266,41 @@ function stairBoard(rows: Row[], first: Row, last: Row, side: number, own: Run, 
 
 function board(rows: Row[], mat: THREE.Material, verticalThickness = false): THREE.Mesh {
   const positions: number[] = []
+  const normals: number[] = []
+  const uvs: number[] = []
   const centres = rows.map(([a,b]) => a.clone().add(b).multiplyScalar(0.5))
+  const profileNormals = rows.map(([a, b], i) => {
+    const prev = centres[i].clone().sub(centres[Math.max(0, i - 1)]).normalize()
+    const next = centres[Math.min(i + 1, rows.length - 1)].clone().sub(centres[i]).normalize()
+    return prev.add(next).cross(b.clone().sub(a)).normalize()
+  })
   const back = rows.map(([a,b], i): Row => {
-    const tangent = centres[Math.min(i + 1, rows.length - 1)].clone().sub(centres[Math.max(0, i - 1)])
-    const normal = verticalThickness ? new THREE.Vector3(0,0,-RAMP_JOIN_THICKNESS) : tangent.cross(b.clone().sub(a)).normalize().multiplyScalar(-RAMP_JOIN_THICKNESS)
+    const normal = verticalThickness
+      ? new THREE.Vector3(0, 0, -RAMP_JOIN_THICKNESS)
+      : profileNormals[i].clone().multiplyScalar(-RAMP_JOIN_THICKNESS)
     return [a.clone().add(normal), b.clone().add(normal)]
   })
-  const triangle = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3): void => {
-    // At a mixed return one rail can meet the incline before the other; the
-    // resulting triangular shoulder needs no zero-area half of its quad.
-    if (b.clone().sub(a).cross(c.clone().sub(a)).lengthSq() < 1e-18) return
-    positions.push(...a.toArray(), ...b.toArray(), ...c.toArray())
+  const along = centres.at(-1)!.clone().sub(centres[0]).normalize()
+  const across = rows[0][1].clone().sub(rows[0][0]).normalize()
+  const triangle = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, shade?: THREE.Vector3[]): void => {
+    const cross = b.clone().sub(a).cross(c.clone().sub(a))
+    if (cross.lengthSq() < 1e-18) return
+    const n = cross.normalize()
+    for (const [i, point] of [a, b, c].entries()) {
+      positions.push(...point.toArray())
+      normals.push(...(shade?.[i] ?? n).toArray())
+      uvs.push(point.dot(along), point.dot(across))
+    }
   }
-  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => { triangle(a,b,c); triangle(a,c,d) }
-  // One closed shell from lower rounded nose, through the incline, to upper
-  // rounded nose. No stacked end caps or coplanar faces along section seams.
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => {
+    triangle(a,b,c); triangle(a,c,d)
+  }
   for (let i = 0; i + 1 < rows.length; i++) {
     const [a,b] = rows[i], [c,d] = rows[i + 1]
     const [aa,bb] = back[i], [cc,dd] = back[i + 1]
-    quad(a,c,d,b)
+    const lo = profileNormals[i], hi = profileNormals[i + 1]
+    triangle(a, c, d, [lo, hi, hi])
+    triangle(a, d, b, [lo, hi, lo])
     quad(aa,bb,dd,cc)
     quad(a,aa,cc,c)
     quad(b,d,dd,bb)
@@ -279,7 +310,8 @@ function board(rows: Row[], mat: THREE.Material, verticalThickness = false): THR
   quad(rows[last][0],back[last][0],back[last][1],rows[last][1])
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.computeVertexNormals()
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   const mesh = new THREE.Mesh(geometry, mat)
   mesh.name = 'ramp-join'
   return mesh
@@ -329,31 +361,37 @@ export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Gro
         const prev = rows.at(-1)
         if (!prev || prev[0].distanceTo(r[0]) + prev[1].distanceTo(r[1]) > 1e-6) rows.push(r)
       }
-      const returned = (end: -1 | 1, t: number): Row => {
-        const a = returnPoint(own, side, end, t).addScaledVector(own.across, -side * RAMP_JOIN_RAIL_OVERLAP)
-        const b = returnPoint(other, -side, end, t).addScaledVector(own.across, side * RAMP_JOIN_RAIL_OVERLAP)
-        a.z -= 0.04 + ESCALATOR_SURFACE_CLEARANCE
-        b.z -= 0.04 + ESCALATOR_SURFACE_CLEARANCE
-        return row(a,b)
-      }
       const mixed = neighbour.type === 'stair'
-      if (!mixed) for (let i = 20; i >= 0; i--) append(returned(-1, i / 20))
-      const firstRow = row(near(start), far(start))
-      const lastRow = row(near(end), far(end))
-      append(firstRow)
-      append(lastRow)
-      if (!mixed) for (let i = 0; i <= 20; i++) append(returned(1, i / 20))
-      const mesh = mixed ? stairBoard(rows, firstRow, lastRow, side, own, ctx.mats.steel) : board(rows, ctx.mats.steel)
+      let firstRow = row(near(start), far(start))
+      let lastRow = row(near(end), far(end))
+      if (mixed) {
+        append(firstRow)
+        append(lastRow)
+      } else {
+        const lowA = pairedReturn(own, side, -1), lowB = pairedReturn(other, -side, -1)
+        const highA = pairedReturn(own, side, 1), highB = pairedReturn(other, -side, 1)
+        // Different inclines have different handrail tangents and cannot share a fitted cap.
+        if (lowA.length !== lowB.length || highA.length !== highB.length ||
+            lowA.length === 0 || highA.length === 0 ||
+            Math.abs(lowA[0].dot(own.axis) - lowB[0].dot(own.axis)) > 0.001) continue
+        firstRow = row(lowA[0], lowB[0])
+        lastRow = row(highA[0], highB[0])
+        for (let i = lowA.length - 1; i >= 0; i--) append(row(lowA[i], lowB[i]))
+        for (let i = 0; i < highA.length; i++) append(row(highA[i], highB[i]))
+      }
+      const mesh = mixed ? stairBoard(rows, firstRow, lastRow, side, own, ctx.mats.rampSteel) : board(rows, ctx.mats.rampSteel)
       mesh.geometry.applyMatrix4(inverse)
       mesh.userData.neighbourId = neighbour.id
       group.add(mesh)
       if (mixed) {
-        // The facing escalator balustrade becomes a metal side panel. The
-        // outer balustrade and escalator–escalator glass remain as modelled.
-        for (const child of group.children) {
-          if (!(child instanceof THREE.Mesh) || child.material !== ctx.mats.glass) continue
-          const position = child.getWorldPosition(new THREE.Vector3())
-          if (Math.sign(position.sub(own.lower).dot(own.across)) === side) child.material = ctx.mats.steel
+        // Older saves use steel at a shared stair unless the balustrade has
+        // an explicit finish.
+        if (!mod.cfg.style) {
+          for (const child of group.children) {
+            if (!(child instanceof THREE.Mesh) || child.material !== ctx.mats.glass) continue
+            const position = child.getWorldPosition(new THREE.Vector3())
+            if (Math.sign(position.sub(own.lower).dot(own.across)) === side) child.material = ctx.mats.rampSteel
+          }
         }
         // Domes belong on the stair-height shelf, below the vertical panel.
         for (const r of [firstRow, lastRow]) r[side > 0 ? 0 : 1].z = r[side > 0 ? 1 : 0].z
@@ -381,7 +419,7 @@ export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Gro
           const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), normal)
           geometry.applyMatrix4(new THREE.Matrix4().compose(centre,rotation,new THREE.Vector3(1,1,1)))
           geometry.applyMatrix4(inverse)
-          const dome = new THREE.Mesh(geometry, ctx.mats.steel)
+          const dome = new THREE.Mesh(geometry, ctx.mats.rampSteel)
           dome.name = 'ramp-join-dome'
           dome.userData.neighbourId = neighbour.id
           group.add(dome)

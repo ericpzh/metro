@@ -171,6 +171,12 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.
 
+### Escalators and Moving Walkways
+
+Use the [ramp model reference](../metro-game-render/references/models-and-snapping.md#equipment-structural--street-models)
+for the shared Glass / Steel finish, fitted connectors, landing plates and kick
+plates. Keep the upper-landing slab recess synchronized in Web and Unity.
+
 ### Station Security Screening
 
 - Keep the Web and Unity placement footprints in sync for `xray-scanner`, `metal-detector`, and

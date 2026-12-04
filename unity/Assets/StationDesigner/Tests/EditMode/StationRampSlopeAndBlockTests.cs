@@ -251,6 +251,28 @@ namespace Metro.EditModeTests {
             Assert.Less(upper.Hi, 1.0);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UpperEscalatorLandingRecessSpansTheFlatBeltAndRetainsTheSlab(bool reverse) {
+            var json = reverse ? EscalatorJson("e", 9, 0, 5, 0, 0, 0, dir: "down")
+                : EscalatorJson("e", 0, 0, 0, 9, 0, 5);
+            var escalator = ModuleFactsReader.Read(json);
+            var cuts = StationRampOpenings.RampSlopeCuts(new[] { escalator });
+            Assert.IsTrue(cuts.TryGetValue(new StationCellKey(9, 0, 5), out var upper));
+            foreach (var along in new[] { .1, .4, .6, .9 }) {
+                foreach (var lane in new[] { .27, .5, .73 }) {
+                    double deck = EvalCutCap(upper, along, lane);
+                    Assert.Greater(deck, 0);
+                    Assert.LessOrEqual(deck, .910001);
+                }
+                if (along > .4) {
+                    Assert.AreEqual(1, EvalCutCap(upper, along, .05), 1e-9);
+                    Assert.AreEqual(1, EvalCutCap(upper, along, .95), 1e-9);
+                }
+            }
+            Assert.IsFalse(cuts.ContainsKey(new StationCellKey(0, 0, 0)));
+        }
+
         [Test]
         public void StairSlopeCutUsesBodyDropNoFillBaseClampTurnFlightsAndProtectsAllLandings() {
             Assert.Less(StationRampOpenings.StairBodyDrop, StationRampOpenings.RampFoot,

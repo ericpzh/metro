@@ -1918,6 +1918,7 @@ namespace Metro.App {
                 request.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0));
                 request.GateDoor = StationToolSelection.Setting("gateDoor");
                 request.LiftStyle = StationToolSelection.Setting("liftStyle");
+                request.BalustradeStyle = StationToolSelection.Setting("balustradeStyle");
                 request.TactileColour = StationToolSelection.Setting("tactileColour");
                 request.GuideExitId = StationToolSelection.Setting("guideExitId");
                 request.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");

@@ -66,6 +66,8 @@ const BUILDER_STATE_KEYS = [
   'curtainHeight',
   'cycleCurtainHeight',
   'escalatorWidth',
+  'balustradeStyle',
+  'cycleBalustradeStyle',
   'cycleEscalatorWidth',
   'escalatorSpan',
   'tripleRampLength',
@@ -142,6 +144,9 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (type === 'curtain-wall') {
     attrs.push(variant('width', msg(s.curtainWidth === 1 ? 'extra_narrow' : s.curtainWidth === 2 ? 'narrow' : s.curtainWidth === 3 ? 'medium' : 'wide'), s.cycleCurtainWidth))
     attrs.push(variant('height', msg(s.curtainHeight === 2 ? 'short' : s.curtainHeight === 3 ? 'medium' : 'long'), s.cycleCurtainHeight))
+  }
+  if (type === 'escalator' || type === 'walkway') {
+    attrs.push(variant('style', msg(s.balustradeStyle), s.cycleBalustradeStyle))
   }
   if (type === 'escalator') {
     attrs.push(variant('width', escalatorWidthLabel(s.escalatorWidth), s.cycleEscalatorWidth))

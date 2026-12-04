@@ -35,6 +35,7 @@ namespace Metro.App.Views {
         public int LevelBase;
         public bool HasEndpoints;
         public bool HasExitLiftBay;
+        internal bool Preview;
         public int FromX, FromY, FromZ, ToX, ToY, ToZ;
         public GameObject Prefab;
         public string PrefabKey;
@@ -497,6 +498,7 @@ namespace Metro.App.Views {
         // `glass` opacity 0.20).
         public const int PaletteGlass = 10, PaletteSteel = 6, PaletteDark = 5, PaletteLight = 13, PaletteLine = 7, PaletteWarm = 8, PalettePlatform = 2, PaletteRed = 9, PaletteGreen = 12;
         public const int PaletteLiftSteel = 14, PaletteLiftGlass = 15;
+        public const int PaletteRampSteel = 16, PaletteRampTread = 17, PaletteRampRubber = 18;
         public const float LiftGlassOpacity = .20f;
 
         /// <summary>The escalator family's authored reference run (Escalator.prefab).</summary>
@@ -548,6 +550,7 @@ namespace Metro.App.Views {
             new Color32(139, 77, 59, 255), new Color32(79, 140, 148, 255), new Color32(83, 60, 49, 255),
             new Color32(75, 120, 58, 255), new Color32(215, 227, 225, 255),
             new Color32(183, 189, 196, 255), StationGlass.DefaultTint,
+            new Color32(182, 190, 195, 255), new Color32(81, 88, 95, 255), new Color32(23, 27, 32, 255),
         };
 
         internal static void ConfigurePaletteMaterial(Material material, int palette) {
@@ -568,6 +571,12 @@ namespace Metro.App.Views {
                 material.enableInstancing = true;
                 if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", .18f);
                 if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .68f);
+            } else if (palette >= PaletteRampSteel && palette <= PaletteRampRubber) {
+                material.enableInstancing = true;
+                float metallic = palette == PaletteRampSteel ? .36f : palette == PaletteRampTread ? .27f : 0f;
+                float smoothness = palette == PaletteRampSteel ? .72f : palette == PaletteRampTread ? .51f : .65f;
+                if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+                if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
             } else if (palette == PaletteDark) {
                 if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", .35f);
                 if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .45f);
@@ -747,11 +756,13 @@ namespace Metro.App.Views {
             var attachedExit = StationExitSnapping.ExitForLift(index, record, preview: true);
             int bayHeight = attachedExit == null ? 0 : StationExitSnapping.LiftBayHeight(record);
             request.HasExitLiftBay = bayHeight > 0;
+            request.Preview = true;
             if (!TryBuild(request, parent, out var view, null) || view?.Root == null) return false;
             MaterializeBandStepsForPreview(view, ghostMaterial);
             root = view.Root.gameObject;
             root.name = "ghost " + (string.IsNullOrEmpty(record.Id) ? type : record.Id) + " " + type;
-            if (TryFlattenPreviewMesh(root, type, ghostMaterial, out var combined)) {
+            bool glazedBand = (type == "escalator" || type == "walkway") && record.Config.Text("style") != "steel";
+            if (TryFlattenPreviewMesh(root, type, ghostMaterial, glazedBand, out var combined)) {
                 for (int i = 0; i < view.Meshes.Count; i++) DestroyObject(view.Meshes[i]);
                 view.Meshes.Clear();
                 meshes = new List<Mesh>(2) { combined };
@@ -1150,7 +1161,7 @@ namespace Metro.App.Views {
             return 50;
         }
 
-        static bool TryFlattenPreviewMesh(GameObject root, string type, Material ghostMaterial, out Mesh combined) {
+        static bool TryFlattenPreviewMesh(GameObject root, string type, Material ghostMaterial, bool glazedBand, out Mesh combined) {
             combined = null;
             if (root == null || ghostMaterial == null) return false;
             var filters = root.GetComponentsInChildren<MeshFilter>(false);
@@ -1184,6 +1195,7 @@ namespace Metro.App.Views {
             var vertices = new List<Vector3>(totalVerts);
             var normals = new List<Vector3>(totalVerts);
             var triangles = new List<int>(totalIndices);
+            var glassTriangles = glazedBand ? new List<int>() : null;
             bool allNormalsValid = true;
 
             for (int e = 0; e < entries.Count; e++) {
@@ -1209,16 +1221,18 @@ namespace Metro.App.Views {
                     }
                 }
 
+                bool glass = glazedBand && entry.Filter.name.StartsWith("balustrade-", StringComparison.Ordinal);
+                var targetTriangles = glass ? glassTriangles : triangles;
                 for (int s = 0; s < mesh.subMeshCount; s++) {
                     if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
                     var srcTris = mesh.GetTriangles(s);
                     if (!flipWinding) {
-                        for (int t = 0; t < srcTris.Length; t++) triangles.Add(baseVertex + srcTris[t]);
+                        for (int t = 0; t < srcTris.Length; t++) targetTriangles.Add(baseVertex + srcTris[t]);
                     } else {
                         for (int t = 0; t + 2 < srcTris.Length; t += 3) {
-                            triangles.Add(baseVertex + srcTris[t]);
-                            triangles.Add(baseVertex + srcTris[t + 2]);
-                            triangles.Add(baseVertex + srcTris[t + 1]);
+                            targetTriangles.Add(baseVertex + srcTris[t]);
+                            targetTriangles.Add(baseVertex + srcTris[t + 2]);
+                            targetTriangles.Add(baseVertex + srcTris[t + 1]);
                         }
                     }
                 }
@@ -1230,7 +1244,10 @@ namespace Metro.App.Views {
             };
             combined.SetVertices(vertices);
             if (allNormalsValid) combined.SetNormals(normals);
+            bool hasGlass = glassTriangles != null && glassTriangles.Count > 0;
+            combined.subMeshCount = hasGlass ? 2 : 1;
             combined.SetTriangles(triangles, 0);
+            if (hasGlass) combined.SetTriangles(glassTriangles, 1);
             if (!allNormalsValid) combined.RecalculateNormals();
             combined.RecalculateBounds();
 
@@ -1243,7 +1260,15 @@ namespace Metro.App.Views {
             rootFilter.sharedMesh = combined;
             var rootRenderer = root.GetComponent<MeshRenderer>();
             if (rootRenderer == null) rootRenderer = root.AddComponent<MeshRenderer>();
-            rootRenderer.sharedMaterials = new[] { ghostMaterial };
+            rootRenderer.sharedMaterials = hasGlass ? new[] { ghostMaterial, ghostMaterial } : new[] { ghostMaterial };
+            if (hasGlass) {
+                var colour = ghostMaterial.color;
+                colour.a *= .38f;
+                var glass = new MaterialPropertyBlock();
+                glass.SetColor("_BaseColor", colour);
+                glass.SetColor("_Color", colour);
+                rootRenderer.SetPropertyBlock(glass, 1);
+            }
             rootRenderer.forceMeshLod = 0;
             rootRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             rootRenderer.receiveShadows = false;
@@ -2255,6 +2280,14 @@ namespace Metro.App.Views {
         const float RampJoinRailOverlap = .02f;
         const float RampJoinDomeRadius = .065f;
         const float RampJoinDomeSpacing = 1.5f;
+        const int BandNewelSegments = 36;
+        const float BandLandingPlateLength = .30f;
+        const float BandCombLength = .065f;
+        const float BandCombMarkLength = .012f;
+        const float BandPlateHeight = .026f;
+
+        static Material BandSteel(BuildContext context) =>
+            context.Request.FinishFor?.Invoke("wall.stainless") ?? context.Material(PaletteRampSteel);
 
         static bool BuildBand(BuildContext context, VerticalModuleView view) {
             var request = context.Request;
@@ -2290,9 +2323,9 @@ namespace Metro.App.Views {
             GameObject prefabInstance = null;
             if (prefabExact) {
                 prefabInstance = BuildBandPrefab(context, view, band, request);
-            } else {
-                BuildBandDimensioned(context, view, band);
             }
+            BuildBandDimensioned(context, view, band, config.Text("style") == "steel", prefabInstance);
+            SetupBandInstancedSteps(context, view, band, prefabInstance != null ? prefabInstance.transform : context.Root);
             if (escalator && request.Neighbours != null && request.Facts != null) {
                 BuildRampJoins(context, view, band);
             }
@@ -2317,24 +2350,24 @@ namespace Metro.App.Views {
             instance.transform.localRotation = yaw;
             view.UsedPrefab = true;
             view.PrefabKey = request.PrefabKey ?? "escalator";
-            // The export baked the step band at phase 0. Hide those merged, unnamed
-            // band meshes; the driven steps below take their place.
-            var bandNode = FindBandNode(instance.transform);
-            if (bandNode != null) {
-                var children = bandNode.GetComponentsInChildren<MeshRenderer>(true);
-                for (int i = 0; i < children.Length; i++) {
-                    var node = children[i];
-                    var name = node.gameObject.name;
-                    if (name.StartsWith("comb-plate", StringComparison.Ordinal) || name.StartsWith("landing-deck", StringComparison.Ordinal)) continue;
-                    node.enabled = false;
+            // Preserve the canonical truss asset. The same procedural finish fits
+            // both this chassis and the other lengths, widths and walkway runs.
+            foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
+                string part = renderer.gameObject.name;
+                if (part == "truss") {
+                    renderer.sharedMaterial = context.Material(PaletteRampTread);
+                    continue;
                 }
+                if (part == "undercroft") continue;
+                renderer.enabled = false;
+                renderer.forceRenderingOff = true;
             }
             band.PrefabFrame = true;
-            SetupBandInstancedSteps(context, view, band, instance.transform);
             return instance;
         }
 
-        static void BuildBandDimensioned(BuildContext context, VerticalModuleView view, BandRig band) {
+        static void BuildBandDimensioned(BuildContext context, VerticalModuleView view, BandRig band,
+            bool steelBalustrade, GameObject prefabInstance) {
             var runFrame = new GameObject("run").transform;
             runFrame.SetParent(context.Root, false);
             runFrame.localPosition = Vector3.zero;
@@ -2345,10 +2378,14 @@ namespace Metro.App.Views {
             var truss = new PartMesh(band.Lower);
             var undercroft = new PartMesh(band.Lower);
             var skirt = new PartMesh(band.Lower);
+            var skirtTrim = new PartMesh(band.Lower);
             var balustradeLeft = new PartMesh(band.Lower);
             var balustradeRight = new PartMesh(band.Lower);
             var handrail = new PartMesh(band.Lower);
+            var railGuide = new PartMesh(band.Lower);
+            var landingMarks = new PartMesh(band.Lower);
             var comb = new PartMesh(band.Lower);
+            var gripPlate = new PartMesh(band.Lower);
             var deck = new PartMesh(band.Lower);
             var indicatorSteel = new PartMesh(band.Lower);
             var indicatorDark = new PartMesh(band.Lower);
@@ -2385,42 +2422,49 @@ namespace Metro.App.Views {
                 }
             }
 
-            // Rounded stadium outline for each glass balustrade (0..len with radius 0.5 semicircular ends).
-            var glassOutline = new List<Vector2>(38);
-            const int arcSegs = 18;
-            for (int k = 0; k <= arcSegs; k++) {
-                float angle = -Mathf.PI * .5f + Mathf.PI * (k / (float)arcSegs);
-                glassOutline.Add(new Vector2(band.Length + .5f * Mathf.Cos(angle), .5f + .5f * Mathf.Sin(angle)));
-            }
-            for (int k = 0; k <= arcSegs; k++) {
-                float angle = Mathf.PI * .5f + Mathf.PI * (k / (float)arcSegs);
-                glassOutline.Add(new Vector2(.5f * Mathf.Cos(angle), .5f + .5f * Mathf.Sin(angle)));
-            }
-
             float skirtWidth = (band.BodyWidth - band.BandWidth) * .5f + .03f;
-            for (int side = 0; side < 2; side++) {
-                float sign = side == 0 ? -1f : 1f;
-                float skirtY = sign * (band.BandWidth * .5f + skirtWidth * .5f);
-                skirt.Box(band.Lower + runRotation * new Vector3(band.Length * .5f, skirtY, 0f),
-                    new Vector3(band.Length, skirtWidth, .62f), runRotation);
-                // Balustrade-foot newel plates stay under the skirts so the step band wellway centre remains open.
-                skirt.Box(band.Lower + runRotation * new Vector3(.05f, skirtY, -.02f),
-                    new Vector3(.5f, skirtWidth, .06f), runRotation);
-                skirt.Box(band.Lower + runRotation * new Vector3(band.Length - .05f, skirtY, -.02f),
-                    new Vector3(.5f, skirtWidth, .06f), runRotation);
+            for (int side = -1; side <= 1; side += 2) {
+                float skirtY = side * (band.BandWidth * .5f + skirtWidth * .5f);
+                float railY = side * (band.RailWidth * .5f + .03f);
+                var skirtOutline = new[] {
+                    new Vector2(0f, -.29f), new Vector2(band.Length, -.29f),
+                    new Vector2(band.Length, .07f), new Vector2(band.Length - .14f, .18f),
+                    new Vector2(band.Length - .42f, .27f), new Vector2(.42f, .27f),
+                    new Vector2(.14f, .18f), new Vector2(0f, .07f),
+                };
+                skirt.ExtrudePolygonDoc(skirtOutline, band.Lower + basis.y * (skirtY - skirtWidth * .5f),
+                    basis.x, basis.z, basis.y, skirtWidth);
+                for (int end = -1; end <= 1; end += 2) {
+                    float seat = end < 0 ? 0f : band.Length;
+                    var shoe = new[] {
+                        new Vector2(seat + end * .29f, -.045f), new Vector2(seat - end * .20f, -.045f),
+                        new Vector2(seat - end * .22f, .19f), new Vector2(seat - end * .12f, .155f),
+                        new Vector2(seat + end * .24f, .075f), new Vector2(seat + end * .29f, .026f),
+                    };
+                    skirt.ExtrudePolygonDoc(shoe, band.Lower + basis.y * (railY - .065f),
+                        basis.x, basis.z, basis.y, .13f);
+                }
+                void Trim(Vector3 offset, Vector3 size) =>
+                    skirtTrim.Box(band.Lower + runRotation * offset, size, runRotation);
+                float lipY = side * (skirtWidth * .5f + .001f);
+                Trim(new Vector3(band.Length * .5f, skirtY - lipY, .09f), new Vector3(band.Length - .52f, .004f, .028f));
+                Trim(new Vector3(band.Length * .5f, skirtY + lipY, -.18f), new Vector3(band.Length - .55f, .004f, .011f));
+                float trussSide = skirtY + side * (skirtWidth * .5f - .029f);
+                Trim(new Vector3(band.Length * .5f, trussSide, -trussOffset - .12f), new Vector3(band.Length - .65f, .004f, .012f));
+                int panels = Mathf.CeilToInt(band.Length / 1.7f);
+                for (int i = 1; i < panels; i++) {
+                    float x = band.Length * i / panels;
+                    Trim(new Vector3(x, skirtY + lipY, .014f), new Vector3(.007f, .004f, .43f));
+                    Trim(new Vector3(x, trussSide, -trussOffset - .025f), new Vector3(.006f, .004f, .25f));
+                    if (steelBalustrade)
+                        Trim(new Vector3(x, skirtY + side * .015f, .61f), new Vector3(.008f, .015f, .74f));
+                }
 
-                var balTarget = sign > 0f ? balustradeLeft : balustradeRight;
-                balTarget.ExtrudePolygonDoc(glassOutline,
-                    band.Lower + basis.y * (sign * band.RailWidth * .5f - .015f),
-                    basis.x, basis.z, basis.y, .03f);
-
-                float railY = sign * (band.RailWidth * .5f + .03f);
-                handrail.Box(band.Lower + runRotation * new Vector3(band.Length * .5f, railY, 1f),
-                    new Vector3(band.Length, .1f, .08f), runRotation);
-                handrail.TorusArcDoc(band.Lower + basis.x * band.Length + basis.y * railY + basis.z * .5f,
-                    basis.x, basis.z, basis.y, .5f, .045f, -Mathf.PI * .5f, Mathf.PI, 18, 8);
-                handrail.TorusArcDoc(band.Lower + basis.y * railY + basis.z * .5f,
-                    basis.x, basis.z, basis.y, .5f, .045f, Mathf.PI * .5f, Mathf.PI, 18, 8);
+                Vector3 railOrigin = band.Lower + basis.y * railY;
+                var balustrade = side > 0 ? balustradeLeft : balustradeRight;
+                AppendBalustrade(balustrade, band.Length, railOrigin, basis.x, basis.y, basis.z);
+                handrail.AppendBandHandrail(band.Length, railOrigin, basis.x, basis.y, basis.z, guide: false);
+                railGuide.AppendBandHandrail(band.Length, railOrigin, basis.x, basis.y, basis.z, guide: true);
             }
 
             // Upright newel indicator housings, bezels and direction symbols (`EscalatorIndicatorModel.ts`).
@@ -2456,9 +2500,9 @@ namespace Metro.App.Views {
 
             // Level comb plates and U-shaped landing decks (`EscalatorModel.ts` lines 309-340).
             var levelYaw = Quaternion.AngleAxis(band.YawDegrees, Vector3.forward);
-            float plateLen = .3f;
+            float gripLength = BandLandingPlateLength - BandCombLength - BandCombMarkLength;
             float halfW = band.WidthBlocks * .5f;
-            float innerDeck = band.FlatLength - plateLen;
+            float innerDeck = band.FlatLength - BandLandingPlateLength;
             var deckOutline = new[] {
                 new Vector2(0f, -halfW),
                 new Vector2(band.FlatLength, -halfW),
@@ -2472,29 +2516,71 @@ namespace Metro.App.Views {
             for (int end = 0; end < 2; end++) {
                 int dir = end == 0 ? -1 : 1;
                 var endPoint = end == 0 ? band.Lower : band.Upper;
-                var combPoint = endPoint + horizontal * (dir * (band.FlatLength - plateLen * .5f)) + new Vector3(0f, 0f, .045f);
-                comb.Box(combPoint, new Vector3(plateLen, band.BandWidth, .05f), levelYaw);
+                Vector3 Centre(float distance) => endPoint + horizontal * (dir * distance) + docUp * BandPlateHeight;
+                void Plate(PartMesh target, float distance, float length, float width, float relief, float pitch, Quaternion rotation) {
+                    var centre = Centre(distance);
+                    const float thickness = .034f;
+                    float backing = relief + .0005f;
+                    target.Box(centre - docUp * ((thickness + backing) * .5f),
+                        new Vector3(length, width, thickness - backing), rotation);
+                    AppendGroovedSurface(length, width, relief, (a, b, c, d) => target.QuadDoc(
+                        centre + rotation * a, centre + rotation * b, centre + rotation * c, centre + rotation * d, docUp), pitch);
+                }
+                Plate(comb, innerDeck + BandCombLength * .5f, BandCombLength, band.BandWidth, .003f, .023f, levelYaw);
+                Plate(gripPlate, band.FlatLength - gripLength * .5f, band.BandWidth, gripLength, .004f, .012f,
+                    levelYaw * Quaternion.AngleAxis(90f, Vector3.forward));
+                var markPoint = Centre(innerDeck + BandCombLength + BandCombMarkLength * .5f) - docUp * .003f;
+                landingMarks.Box(markPoint, new Vector3(BandCombMarkLength, band.BandWidth, .007f), levelYaw);
                 deck.ExtrudePolygonDoc(deckOutline,
                     endPoint + new Vector3(0f, 0f, EscalatorSurfaceClearance - .09f),
                     horizontal * dir, basis.y * dir, docUp, .09f);
             }
 
-            view.Meshes.Add(truss.Build(runFrame, context.Material(PaletteDark), "truss"));
-            if (undercroft.VertexCount > 0) view.Meshes.Add(undercroft.Build(runFrame, context.Material(PaletteDark), "undercroft"));
-            view.Meshes.Add(skirt.Build(runFrame, context.Material(PaletteSteel), "skirt"));
-            if (balustradeLeft.VertexCount > 0) view.Meshes.Add(balustradeLeft.Build(runFrame, context.Material(PaletteGlass), "balustrade-left"));
-            if (balustradeRight.VertexCount > 0) view.Meshes.Add(balustradeRight.Build(runFrame, context.Material(PaletteGlass), "balustrade-right"));
-            view.Meshes.Add(handrail.Build(runFrame, context.Material(PaletteDark), "handrail"));
-            view.Meshes.Add(comb.Build(runFrame, context.Material(PaletteWarm), "comb-plate"));
-            if (deck.VertexCount > 0) view.Meshes.Add(deck.Build(runFrame, context.Material(PaletteSteel), "landing-deck"));
+            if (!prefabInstance) {
+                view.Meshes.Add(truss.Build(runFrame, context.Material(PaletteRampTread), "truss"));
+                if (undercroft.VertexCount > 0) view.Meshes.Add(undercroft.Build(runFrame, context.Material(PaletteDark), "undercroft"));
+            }
+            var steel = BandSteel(context);
+            var panel = steelBalustrade ? steel : context.Material(PaletteGlass);
+            view.Meshes.Add(skirt.Build(runFrame, steel, "skirt"));
+            view.Meshes.Add(skirtTrim.Build(runFrame, context.Material(PaletteDark), "side-skirt-trim"));
+            view.Meshes.Add(balustradeLeft.Build(runFrame, panel, "balustrade-left"));
+            view.Meshes.Add(balustradeRight.Build(runFrame, panel, "balustrade-right"));
+            view.Meshes.Add(handrail.Build(runFrame, context.Material(PaletteRampRubber), "handrail"));
+            view.Meshes.Add(railGuide.Build(runFrame, steel, "handrail-guide"));
+            view.Meshes.Add(comb.Build(runFrame, steel, "comb-plate"));
+            view.Meshes.Add(gripPlate.Build(runFrame, steel, "landing-grip-plate"));
+            view.Meshes.Add(landingMarks.Build(runFrame, context.Material(PaletteWarm), "comb-marking"));
+            if (deck.VertexCount > 0) view.Meshes.Add(deck.Build(runFrame, steel, "landing-deck"));
             if (indicatorSteel.VertexCount > 0) view.Meshes.Add(indicatorSteel.Build(runFrame, context.Material(PaletteSteel), "escalator-indicator"));
             if (indicatorDark.VertexCount > 0) view.Meshes.Add(indicatorDark.Build(runFrame, context.Material(PaletteDark), "escalator-indicator-bezel"));
             if (indicatorGreen.VertexCount > 0) view.Meshes.Add(indicatorGreen.Build(runFrame, context.Material(PaletteGreen), "entry-arrow"));
             if (indicatorRed.VertexCount > 0) view.Meshes.Add(indicatorRed.Build(runFrame, context.Material(PaletteRed), "stop-bar"));
             view.Register("truss", runFrame, false);
+        }
 
-            band.PrefabFrame = false;
-            SetupBandInstancedSteps(context, view, band, context.Root);
+        static void AppendBalustrade(PartMesh mesh, float length, Vector3 origin, Vector3 along, Vector3 across, Vector3 up) {
+            const int arcSegments = BandNewelSegments;
+            int count = Mathf.Max(1, Mathf.CeilToInt(length / 1.7f));
+            for (int i = 0; i < count; i++) {
+                float left = length * i / count + (i > 0 ? .005f : 0f);
+                float right = length * (i + 1) / count - (i + 1 < count ? .005f : 0f);
+                var outline = new List<Vector2> { new Vector2(left, 0f), new Vector2(right, 0f) };
+                if (i == count - 1) {
+                    for (int k = 1; k <= arcSegments; k++) {
+                        float angle = Mathf.PI * (-.5f + k / (float)arcSegments);
+                        outline.Add(new Vector2(length + .5f * Mathf.Cos(angle), .5f * (1f + Mathf.Sin(angle))));
+                    }
+                } else outline.Add(new Vector2(right, 1f));
+                outline.Add(new Vector2(left, 1f));
+                if (i == 0) {
+                    for (int k = 1; k < arcSegments; k++) {
+                        float angle = Mathf.PI * (.5f + k / (float)arcSegments);
+                        outline.Add(new Vector2(.5f * Mathf.Cos(angle), .5f * (1f + Mathf.Sin(angle))));
+                    }
+                }
+                mesh.ExtrudePolygonDoc(outline, origin - across * .012f, along, up, across, .024f);
+            }
         }
 
         static void SetupBandInstancedSteps(BuildContext context, VerticalModuleView view, BandRig band, Transform bandParent) {
@@ -2506,15 +2592,15 @@ namespace Metro.App.Views {
                 riserMesh = context.StepMeshPool.GetOrCreateRiser(band);
                 proxyMesh = context.StepMeshPool.GetOrCreateProxy();
             } else {
-                treadMesh = BuildTreadMesh(band);
-                riserMesh = BuildRiserMesh(band);
+                treadMesh = BuildTreadMesh(band, detailed: !context.Request.Preview);
+                riserMesh = BuildRiserMesh(band, detailed: !context.Request.Preview);
                 proxyMesh = BuildBandProxyMesh();
                 view.Meshes.Add(treadMesh);
                 view.Meshes.Add(riserMesh);
                 view.Meshes.Add(proxyMesh);
             }
 
-            var steelMaterial = context.Material(PaletteSteel);
+            var steelMaterial = context.Material(PaletteRampTread);
             var warmMaterial = context.Material(PaletteWarm);
             if (steelMaterial != null && !steelMaterial.enableInstancing) steelMaterial.enableInstancing = true;
             if (warmMaterial != null && !warmMaterial.enableInstancing) warmMaterial.enableInstancing = true;
@@ -2645,11 +2731,11 @@ namespace Metro.App.Views {
             view.Register("band-upper", NewAnchor(context.Root, "band-upper", band.Upper, Quaternion.identity), false);
             view.Register("handrail-left", NewAnchor(context.Root, "handrail-left", mid + right * (band.RailWidth * .5f + .03f), Quaternion.identity), false);
             view.Register("handrail-right", NewAnchor(context.Root, "handrail-right", mid - right * (band.RailWidth * .5f + .03f), Quaternion.identity), false);
-            float plate = band.FlatLength - .15f;
+            float plate = band.FlatLength - BandLandingPlateLength + BandCombLength * .5f;
             view.Register("comb-lower", NewAnchor(context.Root, "comb-lower",
-                band.Lower + horizontal * (-plate) + new Vector3(0f, 0f, .045f), Quaternion.identity), false);
+                band.Lower + horizontal * (-plate) + new Vector3(0f, 0f, BandPlateHeight), Quaternion.identity), false);
             view.Register("comb-upper", NewAnchor(context.Root, "comb-upper",
-                band.Upper + horizontal * plate + new Vector3(0f, 0f, .045f), Quaternion.identity), false);
+                band.Upper + horizontal * plate + new Vector3(0f, 0f, BandPlateHeight), Quaternion.identity), false);
         }
 
         /* ------------------------------------------------------- ramp joins */
@@ -2752,21 +2838,31 @@ namespace Metro.App.Views {
             return Vector3.LerpUnclamped(line.a, line.b, (u - a) / (b - a));
         }
 
-        static Vector3 JoinReturnPoint(RampJoinRun r, int side, int end, float t) {
-            var p = (end < 0 ? r.Lower : r.Upper) + r.Across * (side * r.RailHalf);
-            if (r.Mod.Type == "escalator") {
-                float phi = Mathf.PI * t;
-                var climb = (r.Upper - r.Lower).normalized;
-                return p + r.Normal * (.5f * (1f + Mathf.Cos(phi))) + climb * (end * .5f * Mathf.Sin(phi));
+        static List<Vector3> PairedJoinReturn(RampJoinRun run, int side, int end) {
+            float liftDelta = run.Upper.z - run.Lower.z - Math.Abs(run.Mod.To.Z - run.Mod.From.Z);
+            StationRunGeometry.EscalatorInclineRun(run.Mod, out _, out _, out double inset,
+                liftDelta * Math.Sign(run.Mod.To.Z - run.Mod.From.Z));
+            var low = run.Lower + run.Axis * (float)inset;
+            var high = run.Upper - run.Axis * (float)inset;
+            var climb = (high - low).normalized;
+            var radial = Vector3.Cross(climb, run.Across);
+            var pivot = (end < 0 ? low : high) + run.Across * (side * (run.RailHalf + .041f)) + radial * .5f;
+            float floor = (end < 0 ? low.z : high.z) + EscalatorSurfaceClearance;
+            const float radius = .478f;
+            var points = new List<Vector3>(BandNewelSegments + 1);
+            for (int i = 0; i <= BandNewelSegments; i++) {
+                float phi = Mathf.PI * i / BandNewelSegments;
+                var point = pivot + radial * (radius * Mathf.Cos(phi)) + climb * (end * radius * Mathf.Sin(phi));
+                if (point.z < floor && points.Count > 0) {
+                    var previous = points[points.Count - 1];
+                    points.Add(Vector3.Lerp(previous, point, (previous.z - floor) / (previous.z - point.z)));
+                    return points;
+                }
+                points.Add(point);
             }
-            p += r.Axis * (-end * r.Trim);
-            if (t <= .2f) return p + r.Axis * (end * .34f * t / .2f) + new Vector3(0f, 0f, r.RailHeight);
-            float q = Mathf.Min(1f, (t - .2f) / .35f) * Mathf.PI * .5f;
-            p += r.Axis * (end * (.34f + .25f * Mathf.Sin(q)));
-            p.z += t <= .55f
-                ? r.RailHeight - .25f + .25f * Mathf.Cos(q)
-                : (r.RailHeight - .25f) * (1f - (t - .55f) / .45f);
-            return p;
+            var last = points[points.Count - 1];
+            points.Add(new Vector3(last.x, last.y, floor));
+            return points;
         }
 
         static bool JoinSpanBlocked(BuildContext context, RampJoinRun own, RampJoinRun other, int side, float start, float end) {
@@ -2856,21 +2952,19 @@ namespace Metro.App.Views {
             var centres = new Vector3[rows.Count];
             for (int i = 0; i < rows.Count; i++) centres[i] = (rows[i].a + rows[i].b) * .5f;
             var back = new (Vector3 a, Vector3 b)[rows.Count];
+            var normals = new Vector3[rows.Count];
             for (int i = 0; i < rows.Count; i++) {
-                var tangent = centres[Mathf.Min(i + 1, rows.Count - 1)] - centres[Mathf.Max(0, i - 1)];
-                Vector3 shift;
-                if (verticalThickness) {
-                    shift = new Vector3(0f, 0f, -RampJoinThickness);
-                } else {
-                    var cross = Vector3.Cross(tangent, rows[i].b - rows[i].a);
-                    shift = cross.sqrMagnitude > 1e-12f ? cross.normalized * -RampJoinThickness : new Vector3(0f, 0f, -RampJoinThickness);
-                }
+                var previous = (centres[i] - centres[Mathf.Max(0, i - 1)]).normalized;
+                var next = (centres[Mathf.Min(i + 1, rows.Count - 1)] - centres[i]).normalized;
+                normals[i] = Vector3.Cross(previous + next, rows[i].b - rows[i].a).normalized;
+                var shift = verticalThickness ? Vector3.back * RampJoinThickness : normals[i] * -RampJoinThickness;
                 back[i] = (rows[i].a + shift, rows[i].b + shift);
             }
             for (int i = 0; i + 1 < rows.Count; i++) {
                 var (a, b) = rows[i]; var (c, d) = rows[i + 1];
                 var (aa, bb) = back[i]; var (cc, dd) = back[i + 1];
-                mesh.QuadThreeDoc(a, c, d, b);
+                if (verticalThickness) mesh.QuadThreeDoc(a, c, d, b);
+                else mesh.SmoothQuadDoc(a, c, d, b, normals[i], normals[i + 1]);
                 mesh.QuadThreeDoc(aa, bb, dd, cc);
                 mesh.QuadThreeDoc(a, aa, cc, c);
                 mesh.QuadThreeDoc(b, d, dd, bb);
@@ -2993,38 +3087,42 @@ namespace Metro.App.Views {
                         }
                         rows.Add(r);
                     }
-                    (Vector3 a, Vector3 b) Returned(int endSign, float t) {
-                        var a = JoinReturnPoint(own, side, endSign, t) + own.Across * (-side * RampJoinRailOverlap);
-                        var b = JoinReturnPoint(other, -side, endSign, t) + own.Across * (side * RampJoinRailOverlap);
-                        a.z -= .04f + EscalatorSurfaceClearance;
-                        b.z -= .04f + EscalatorSurfaceClearance;
-                        return Row(a, b);
-                    }
-
                     bool mixed = neighbour.Type == "stair";
-                    if (!mixed) for (int i = 20; i >= 0; i--) AppendRow(Returned(-1, i / 20f));
                     var firstRow = Row(Near(start), Far(start));
                     var lastRow = Row(Near(end), Far(end));
-                    AppendRow(firstRow);
-                    AppendRow(lastRow);
-                    if (!mixed) for (int i = 0; i <= 20; i++) AppendRow(Returned(1, i / 20f));
+                    if (mixed) {
+                        AppendRow(firstRow);
+                        AppendRow(lastRow);
+                    } else {
+                        var lowA = PairedJoinReturn(own, side, -1);
+                        var lowB = PairedJoinReturn(other, -side, -1);
+                        var highA = PairedJoinReturn(own, side, 1);
+                        var highB = PairedJoinReturn(other, -side, 1);
+                        if (lowA.Count != lowB.Count || highA.Count != highB.Count ||
+                            Math.Abs(Vector3.Dot(lowA[0] - lowB[0], own.Axis)) > .001f) continue;
+                        firstRow = Row(lowA[0], lowB[0]);
+                        lastRow = Row(highA[0], highB[0]);
+                        for (int i = lowA.Count - 1; i >= 0; i--) AppendRow(Row(lowA[i], lowB[i]));
+                        for (int i = 0; i < highA.Count; i++) AppendRow(Row(highA[i], highB[i]));
+                    }
 
                     var joinMesh = new PartMesh(band.Lower);
                     if (mixed) AppendStairJoinBoard(joinMesh, rows, firstRow, lastRow, side, own);
                     else AppendJoinBoard(joinMesh, rows, false);
                     if (joinMesh.VertexCount > 0) {
-                        view.Meshes.Add(joinMesh.Build(context.Root, context.Material(PaletteSteel), "ramp-join"));
+                        view.Meshes.Add(joinMesh.Build(context.Root, BandSteel(context), "ramp-join"));
                         var joinNode = context.Root.Find("ramp-join");
                         if (joinNode) view.Register("ramp-join", joinNode, false);
                     }
 
                     if (mixed) {
-                        // The facing escalator balustrade becomes a metal side panel (`RampJoinModel.ts` line 350).
-                        string targetBalustrade = side > 0 ? "balustrade-left" : "balustrade-right";
-                        var renders = context.Root.GetComponentsInChildren<MeshRenderer>(true);
-                        for (int r = 0; r < renders.Length; r++) {
-                            if (renders[r] && renders[r].name == targetBalustrade)
-                                renders[r].sharedMaterial = context.Material(PaletteSteel);
+                        // Older saves use steel at a shared stair unless the balustrade has an explicit finish.
+                        if (string.IsNullOrEmpty(own.Mod.Config.Text("style"))) {
+                            string targetBalustrade = side > 0 ? "balustrade-left" : "balustrade-right";
+                            foreach (var renderer in context.Root.GetComponentsInChildren<MeshRenderer>(false)) {
+                                if (renderer.enabled && renderer.name == targetBalustrade)
+                                    renderer.sharedMaterial = BandSteel(context);
+                            }
                         }
                         if (side > 0) { firstRow.a.z = firstRow.b.z; lastRow.a.z = lastRow.b.z; }
                         else { firstRow.b.z = firstRow.a.z; lastRow.b.z = lastRow.a.z; }
@@ -3052,7 +3150,7 @@ namespace Metro.App.Views {
                         }
                     }
                     if (domeMesh.VertexCount > 0) {
-                        view.Meshes.Add(domeMesh.Build(context.Root, context.Material(PaletteSteel), "ramp-join-dome"));
+                        view.Meshes.Add(domeMesh.Build(context.Root, BandSteel(context), "ramp-join-dome"));
                     }
                 }
             }
@@ -3603,6 +3701,7 @@ namespace Metro.App.Views {
             readonly List<Vector3> vertices = new List<Vector3>();
             readonly List<int> triangles = new List<int>();
             readonly List<Vector2> uvs = new List<Vector2>();
+            List<(int start, Vector3 first, Vector3 last)> smoothQuads;
             readonly Vector3 pivot;
             public PartMesh(Vector3 pivotDocument) { pivot = pivotDocument; }
             public int VertexCount => vertices.Count;
@@ -3653,6 +3752,15 @@ namespace Metro.App.Views {
                 float vLen = Vector3.Distance(a, d);
                 TriDoc(a, b, c, outwardDoc, new Vector2(0f, 0f), new Vector2(uLen, 0f), new Vector2(uLen, vLen), true);
                 TriDoc(a, c, d, outwardDoc, new Vector2(0f, 0f), new Vector2(uLen, vLen), new Vector2(0f, vLen), true);
+            }
+
+            public void SmoothQuadDoc(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 first, Vector3 last) {
+                int start = vertices.Count;
+                QuadDoc(a, b, c, d, first + last);
+                if (vertices.Count == start + 6) {
+                    smoothQuads ??= new List<(int, Vector3, Vector3)>();
+                    smoothQuads.Add((start, Doc(first), Doc(last)));
+                }
             }
 
             /// <summary>Append a triangle authored with right-handed Three.js CCW winding in document axes.</summary>
@@ -3750,6 +3858,33 @@ namespace Metro.App.Views {
                     var pa2 = pts[idx[0]]; var pb2 = pts[idx[1]]; var pc2 = pts[idx[2]];
                     TriDoc(Back(pa2), Back(pc2), Back(pb2), -wAxisDoc, pa2, pc2, pb2, true);
                     TriDoc(Front(pa2), Front(pb2), Front(pc2), wAxisDoc, pa2, pb2, pc2, true);
+                }
+            }
+
+            // Sweep the same flattened rubber profile along the crown and around both newels.
+            public void AppendBandHandrail(float length, Vector3 origin, Vector3 along, Vector3 across, Vector3 up, bool guide) {
+                const int arcs = BandNewelSegments, radial = 12;
+                float width = guide ? .075f : .102f;
+                float depth = guide ? .022f : .060f;
+                int first = vertices.Count;
+                for (int i = 0; i <= 2 * arcs + 1; i++) {
+                    bool left = i <= arcs;
+                    float angle = Mathf.PI * (left ? 1.5f - i / (float)arcs : .5f - (i - arcs - 1) / (float)arcs);
+                    var outward = along * Mathf.Cos(angle) + up * Mathf.Sin(angle);
+                    var centre = origin + up * .5f + outward * .5f + along * (left ? 0f : length);
+                    for (int j = 0; j < radial; j++) {
+                        float v = 2f * Mathf.PI * j / radial;
+                        float a = Mathf.Cos(v), b = Mathf.Sin(v);
+                        float radius = Mathf.Sign(a) * Mathf.Sqrt(Mathf.Abs(a)) * depth * .5f - (guide ? .032f : 0f);
+                        float lateral = Mathf.Sign(b) * Mathf.Sqrt(Mathf.Abs(b)) * width * .5f;
+                        vertices.Add(Doc(centre + outward * radius + across * lateral - pivot));
+                        uvs.Add(new Vector2(i / (float)(2 * arcs + 1), j / (float)radial));
+                        if (i == 0) continue;
+                        int current = first + i * radial + j;
+                        int next = first + i * radial + (j + 1) % radial;
+                        triangles.Add(current - radial); triangles.Add(next); triangles.Add(current);
+                        triangles.Add(current - radial); triangles.Add(next - radial); triangles.Add(next);
+                    }
                 }
             }
 
@@ -3875,6 +4010,14 @@ namespace Metro.App.Views {
                 mesh.SetTriangles(triangles, 0);
                 if (uvs.Count == vertices.Count) mesh.SetUVs(0, uvs);
                 mesh.RecalculateNormals();
+                if (smoothQuads != null) {
+                    var normals = mesh.normals;
+                    foreach (var (start, first, last) in smoothQuads) {
+                        normals[start] = normals[start + 3] = normals[start + 5] = first;
+                        normals[start + 1] = normals[start + 2] = normals[start + 4] = last;
+                    }
+                    mesh.normals = normals;
+                }
                 mesh.RecalculateBounds();
                 return mesh;
             }
@@ -4233,14 +4376,19 @@ namespace Metro.App.Views {
             };
         }
 
-        static Mesh BuildTreadMesh(BandRig band) {
+        static Mesh BuildTreadMesh(BandRig band, bool detailed = true) {
             var mesh = new Mesh { name = "escalator tread", subMeshCount = 2 };
             var vertices = new List<Vector3>(48);
             var uvs = new List<Vector2>(48);
             var steelTris = new List<int>(36);
             var nosingTris = new List<int>(36);
-            AppendRunBox(vertices, steelTris, uvs, new Vector3(0f, 0f, -.03f), new Vector3(band.StepRun * 1.02f, band.BandWidth, .06f), Quaternion.identity);
-            AppendRunBox(vertices, nosingTris, uvs, new Vector3(band.StepRun * .5f - .03f, 0f, -.01f), new Vector3(.06f, band.BandWidth, .08f), Quaternion.identity);
+            if (detailed)
+                AppendGroovedRunPlate(vertices, steelTris, uvs, Vector3.zero, band.StepRun * 1.02f, band.BandWidth, .06f, .008f, Quaternion.identity);
+            else
+                AppendRunBox(vertices, steelTris, uvs, new Vector3(0f, 0f, -.03f),
+                    new Vector3(band.StepRun * 1.02f, band.BandWidth, .06f), Quaternion.identity);
+            AppendRunBox(vertices, nosingTris, uvs, new Vector3(-band.StepRun * .5f + .009f, 0f, .001f),
+                new Vector3(.016f, band.BandWidth, .003f), Quaternion.identity);
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(steelTris, 0);
@@ -4250,18 +4398,58 @@ namespace Metro.App.Views {
             return mesh;
         }
 
-        static Mesh BuildRiserMesh(BandRig band) {
+        static Mesh BuildRiserMesh(BandRig band, bool detailed = true) {
             var mesh = new Mesh { name = "escalator riser" };
             var vertices = new List<Vector3>(24);
             var triangles = new List<int>(36);
             var uvs = new List<Vector2>(24);
-            AppendRunBox(vertices, triangles, uvs, new Vector3(band.StepRun * .5f, 0f, band.StepRise * .5f), new Vector3(.05f, band.BandWidth, band.StepRise), Quaternion.identity);
+            if (detailed)
+                AppendGroovedRunPlate(vertices, triangles, uvs, new Vector3(band.StepRun * .5f - .025f, 0f, band.StepRise * .5f),
+                    band.StepRise, band.BandWidth, .05f, .006f, Quaternion.AngleAxis(-90f, Vector3.up));
+            else
+                AppendRunBox(vertices, triangles, uvs, new Vector3(band.StepRun * .5f, 0f, band.StepRise * .5f),
+                    new Vector3(.05f, band.BandWidth, band.StepRise), Quaternion.identity);
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        static void AppendGroovedSurface(float length, float width, float relief, Action<Vector3, Vector3, Vector3, Vector3> quad, float pitch = .023f) {
+            int count = Mathf.Max(1, Mathf.RoundToInt(width / pitch));
+            float spacing = width / count;
+            float x = length * .5f;
+            var profile = new[] { new Vector2(0f, 0f), new Vector2(.55f, 0f),
+                new Vector2(.73f, -relief), new Vector2(.84f, -relief), new Vector2(1f, 0f) };
+            for (int rib = 0; rib < count; rib++) {
+                float y = -width * .5f + rib * spacing;
+                for (int i = 1; i < profile.Length; i++) {
+                    var a = profile[i - 1];
+                    var b = profile[i];
+                    float ya = y + a.x * spacing, yb = y + b.x * spacing;
+                    quad(new Vector3(-x, ya, a.y), new Vector3(x, ya, a.y),
+                        new Vector3(x, yb, b.y), new Vector3(-x, yb, b.y));
+                }
+            }
+        }
+
+        static void AppendGroovedRunPlate(List<Vector3> vertices, List<int> triangles, List<Vector2> uvs,
+            Vector3 centre, float length, float width, float depth, float relief, Quaternion rotation) {
+            float backing = relief + .0005f;
+            AppendRunBox(vertices, triangles, uvs, centre + rotation * new Vector3(0f, 0f, -(depth + backing) * .5f),
+                new Vector3(length, width, depth - backing), rotation);
+            AppendGroovedSurface(length, width, relief, (a, b, c, d) => {
+                int i = vertices.Count;
+                foreach (var point in new[] { a, b, c, d }) {
+                    vertices.Add(Doc(centre + rotation * point));
+                    uvs.Add(new Vector2(point.x / length + .5f, point.y / width + .5f));
+                }
+                // StationCoordinates reflects the document basis.
+                triangles.Add(i); triangles.Add(i + 2); triangles.Add(i + 1);
+                triangles.Add(i); triangles.Add(i + 3); triangles.Add(i + 2);
+            });
         }
 
         /// <summary>
@@ -4302,20 +4490,7 @@ namespace Metro.App.Views {
             return go.transform;
         }
 
-        static Transform FindBandNode(Transform root) {
-            var transforms = root.GetComponentsInChildren<Transform>(true);
-            for (int i = 0; i < transforms.Length; i++) {
-                var candidate = transforms[i];
-                int comb = 0, deck = 0;
-                for (int c = 0; c < candidate.childCount; c++) {
-                    var name = candidate.GetChild(c).name;
-                    if (name.StartsWith("comb-plate", StringComparison.Ordinal)) comb++;
-                    else if (name.StartsWith("landing-deck", StringComparison.Ordinal)) deck++;
-                }
-                if (comb >= 2 && deck >= 1) return candidate;
-            }
-            return null;
-        }
+
 
         /* ------------------------------------------------------ lift helpers */
 

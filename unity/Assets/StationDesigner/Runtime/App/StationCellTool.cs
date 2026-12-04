@@ -1275,6 +1275,7 @@ namespace Metro.App {
             LightPosition = StationToolSelection.SettingInt("lightPosition", 0),
             GateDoor = StationToolSelection.Setting("gateDoor"),
             LiftStyle = StationToolSelection.Setting("liftStyle"),
+            BalustradeStyle = StationToolSelection.Setting("balustradeStyle"),
             TactileColour = StationToolSelection.Setting("tactileColour"),
             GuideExitId = StationToolSelection.Setting("guideExitId"),
             CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis"),

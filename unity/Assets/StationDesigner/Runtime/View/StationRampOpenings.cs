@@ -386,6 +386,40 @@ namespace Metro.View {
                 string finish = isStair ? m.Config.Text("finish") : null;
                 double escHalf = isEscalator ? StationRunGeometry.EscalatorBodyWidth(m) * .5 : 0;
                 HashSet<StationCellKey> ownKeys = null;
+                if (isEscalator) {
+                    // The sloped underside ends before the level terminal track.
+                    // Keep the floor node and side shoulders, but sink the slab under the belt.
+                    StationRunGeometry.EscalatorRun(m, out var from, out var to);
+                    var high = from.Z > to.Z ? from : to;
+                    bool alongX = from.X != to.X;
+                    double across = (alongX ? high.Y : high.X) + .5;
+                    double half = StationRunGeometry.EscalatorBandWidth(m) * .5 + .005;
+                    const double landingRecess = .09;
+                    foreach (var p in StationRunGeometry.EscalatorLandings(m)) {
+                        if (p.Z != high.Z) continue;
+                        var key = new StationCellKey(RoundCell(p.X), RoundCell(p.Y), RoundCell(p.Z));
+                        double seat = 1.0 + ExitLandingHeight(exits, p) - landingRecess;
+                        if (seat >= 1.0) continue;
+                        int crossCell = alongX ? key.Y : key.X;
+                        double lo = Math.Max(0.0, across - half - crossCell);
+                        double hi = Math.Min(1.0, across + half - crossCell);
+                        if (lo >= hi) continue;
+                        var patch = new StationRampPatch('x', seat, seat,
+                            alongX ? 0 : lo, alongX ? 1 : hi, alongX ? lo : 0, alongX ? hi : 1);
+                        if (!cuts.TryGetValue(key, out var cut)) {
+                            cut = new StationSlopeCut { Axis = 'x', Lo = seat, Hi = seat, NoFill = true };
+                            cuts.Add(key, cut);
+                        }
+                        var patches = cut.Patches ?? Array.Empty<StationRampPatch>();
+                        Array.Resize(ref patches, patches.Length + 1);
+                        patches[patches.Length - 1] = patch;
+                        cut.Patches = patches;
+                        if (moduleCutKeys != null) {
+                            ownKeys ??= new HashSet<StationCellKey>();
+                            ownKeys.Add(key);
+                        }
+                    }
+                }
 
                 for (int flightIndex = 0; flightIndex < segs.Count; flightIndex++) {
                     var s = segs[flightIndex];

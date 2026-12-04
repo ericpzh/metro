@@ -4,6 +4,8 @@ export const RAMP_FOOT = 0.5
 /** Stair stringer and soffit underside below the trimmed tread line. */
 export const STAIR_BODY_DROP = 0.36
 export const ESCALATOR_TRUSS_DEPTH = 0.34
+/** Recess in the upper landing slab for the flat moving belt and its backing. */
+export const ESCALATOR_LANDING_RECESS = 0.09
 
 /** Normal offset that puts the rotated box's bottom on walkHeight − RAMP_FOOT. */
 export function escalatorTrussOffset(horizontalCosine: number): number {

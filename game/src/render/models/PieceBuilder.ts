@@ -137,6 +137,9 @@ export interface ModelMaterials {
   wood: THREE.MeshStandardMaterial
   woodLight: THREE.MeshStandardMaterial
   woodDark: THREE.MeshStandardMaterial
+  rampSteel: THREE.MeshStandardMaterial
+  rampTread: THREE.MeshStandardMaterial
+  rampRubber: THREE.MeshPhysicalMaterial
   handrail: THREE.MeshStandardMaterial
   trainBody: THREE.MeshStandardMaterial
   trainBlue: THREE.MeshStandardMaterial
@@ -727,6 +730,35 @@ function drawBallastTexture(g: CanvasRenderingContext2D): void {
   }
 }
 
+// A small room reflection for polished fittings. The station scene has no
+// environment map, so these broad ceiling and wall highlights are local to the band.
+function rampReflectionTexture(): THREE.DataTexture {
+  const width = 128, height = 64
+  const pixels = new Uint8Array(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    const latitude = Math.PI * ((y + 0.5) / height - 0.5)
+    for (let x = 0; x < width; x++) {
+      const longitude = 2 * Math.PI * ((x + 0.5) / width - 0.5)
+      const z = Math.sin(longitude) * Math.cos(latitude)
+      const wall = Math.exp(-((z - 0.09) ** 2) / 0.035)
+      const ceiling = Math.exp(-((z - 0.69) ** 2) / 0.016)
+      const strip = Math.exp(-((z - 0.40) ** 2) / 0.003)
+      const azimuth = Math.cos(longitude) * Math.cos(latitude)
+      const panels = Math.exp(-((azimuth ** 2 - 0.21) ** 2) / 0.028) * Math.exp(-((z - 0.31) ** 2) / 0.19)
+      const tone = Math.min(248, 35 + 73 * wall + 132 * ceiling + 80 * strip + 90 * panels)
+      const i = (y * width + x) * 4
+      pixels.set([tone, tone, tone + 6, 255], i)
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, width, height)
+  texture.mapping = THREE.EquirectangularReflectionMapping
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
 export function createModelMaterials(): ModelMaterials {
   const brushed = canvasTexture(64, 64, (g) => {
     const src = brushedCanvas()
@@ -799,7 +831,8 @@ export function createModelMaterials(): ModelMaterials {
           roughness: 1,
         }),
   )
-  return {
+  const rampReflection = rampReflectionTexture()
+  const materials: ModelMaterials = {
     outdoorSurface: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }),
     treeBark,
     treeLeaves,
@@ -849,6 +882,13 @@ export function createModelMaterials(): ModelMaterials {
     wood: new THREE.MeshStandardMaterial({ color: C.wood, roughness: 0.72, metalness: 0.04 }),
     woodLight: new THREE.MeshStandardMaterial({ color: C.woodLight, roughness: 0.7, metalness: 0.04 }),
     woodDark: new THREE.MeshStandardMaterial({ color: C.woodDark, roughness: 0.66, metalness: 0.06 }),
+    rampSteel: new THREE.MeshStandardMaterial({
+      color: 0xc0c5ca, metalness: 0.68, roughness: 0.42, roughnessMap: brushed, envMap: rampReflection, envMapIntensity: 1.46,
+    }),
+    rampTread: new THREE.MeshStandardMaterial({ color: 0x51585f, metalness: 0.27, roughness: 0.49 }),
+    rampRubber: new THREE.MeshPhysicalMaterial({
+      color: 0x171b20, roughness: 0.35, clearcoat: 0.45, clearcoatRoughness: 0.28, envMap: rampReflection, envMapIntensity: 0.7,
+    }),
     handrail: new THREE.MeshStandardMaterial({ color: C.rubber, roughness: 0.55, metalness: 0.1 }),
     trainBody: new THREE.MeshStandardMaterial({ color: C.trainBody, roughness: 0.5, metalness: 0 }),
     trainBlue: new THREE.MeshStandardMaterial({ color: C.trainBlue, roughness: 0.3, metalness: 0.4 }),
@@ -937,6 +977,8 @@ export function createModelMaterials(): ModelMaterials {
       }),
     ),
   }
+  onDisposeModelMaterials(materials, () => rampReflection.dispose())
+  return materials
 }
 
 /** The panel the kit's fallback inscription is cut to, metres. */

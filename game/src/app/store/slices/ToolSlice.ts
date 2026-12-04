@@ -8,7 +8,7 @@ import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
 import { nextGateDoor } from '../../../sim/gates.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
-import type { BridgeRailing, CalligraphyAxis, GateDoor, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS } from '../../../sim/calligraphy.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
@@ -123,6 +123,7 @@ export interface ToolSlice {
   /** Escalator travel direction, cycled with Tab (up/down). */
   escalatorDir: 'up' | 'down'
   /** Plan width a newly placed 扶梯 / 自动步道 spans: 窄 1, 宽 2, 超宽 3 blocks. */
+  balustradeStyle: BalustradeStyle
   escalatorWidth: EscalatorWidth
   /**
    * The length a newly placed **run** is built at — every 扶梯 and every 楼梯 come
@@ -285,6 +286,7 @@ export interface ToolSlice {
   /** Step the 自动步道 length on to the next size (短 → 中 → 长). */
   cycleWalkwayLength: () => void
   /** Toggle the 闸机 between a working lane and the doorless fence machine (Tab). */
+  cycleBalustradeStyle: () => void
   cycleLiftStyle: () => void
   setLiftStyle: (style: 'glass' | 'steel') => void
   cycleGateDoor: () => void
@@ -366,6 +368,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
     ...(patch.bridgeStopper === undefined ? {} : { bridgeStopper: patch.bridgeStopper }),
   }),
   cycleBridgeLength: () => set((s) => ({ bridgeLength: nextTrackRunLength(s.bridgeLength) })),
+  balustradeStyle: 'glass',
   liftStyle: 'glass',
   counterLength: 1,
   setCounterLength: (length) => set({ counterLength: counterLength(length) }),
@@ -454,6 +457,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cycleLiftSize: () => set((s) => ({ liftSize: nextLiftSize(s.liftSize) })),
   setLiftSize: (liftSize) => set({ liftSize }),
   cycleWalkwayLength: () => set((s) => ({ walkwayLength: nextWalkwayLength(s.walkwayLength) })),
+  cycleBalustradeStyle: () => set((s) => ({ balustradeStyle: s.balustradeStyle === 'glass' ? 'steel' : 'glass' })),
   cycleLiftStyle: () => set((s) => ({ liftStyle: s.liftStyle === 'glass' ? 'steel' : 'glass' })),
   setLiftStyle: (style) => set({ liftStyle: style }),
   cycleGateDoor: () => set((s) => ({ gateDoor: nextGateDoor(s.gateDoor) })),

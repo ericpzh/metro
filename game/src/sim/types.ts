@@ -568,6 +568,8 @@ export type GlassVariant = '1x1' | '2x1' | '3x1' | '1x2' | '2x2' | '3x2' | '1x4'
  * two cells; the material is 不锈钢, 木 or 玻璃, which is the finish of the frame, the
  * leaves and the handle together (`sim/doors.ts` paints both from one table).
  */
+export type BalustradeStyle = 'glass' | 'steel'
+
 export type DoorMaterial = 'steel' | 'wood' | 'glass'
 
 /**
@@ -658,7 +660,7 @@ export type Module =
   | (ModuleBase & { type: 'gate'; cfg: { dir: GateMode; door?: GateDoor; variant?: 'old' | 'new' } })
   | (ModuleBase & { type: 'psd-end'; cfg: { psd: 'half' | 'full'; variant?: 'cover'; width?: number; depth?: number; offset?: [number, number]; corner?: string; support?: string; side?: 'left' | 'right' } })
   | (ModuleBase & { type: 'fence'; cfg: { variant?: 'glass' | 'gate' | 'iron' | 'steel-blue' | 'bridge-railing' | 'sound-barrier-half' | 'sound-barrier' } })
-  | (ModuleBase & { type: 'escalator'; from: Vec3i; to: Vec3i; cfg: { incline?: 30 | 35; dir: 'up' | 'down'; width?: 1 | 2 | 3 } })
+  | (ModuleBase & { type: 'escalator'; from: Vec3i; to: Vec3i; cfg: { incline?: 30 | 35; dir: 'up' | 'down'; width?: 1 | 2 | 3; style?: BalustradeStyle } })
   | (ModuleBase & {
       /**
        * A 自动步道 (`sim/walkways.ts`): the level member of the ramp family, an
@@ -670,7 +672,7 @@ export type Module =
       type: 'walkway'
       from: Vec3i
       to: Vec3i
-      cfg: { dir: 'up' | 'down'; width?: 1 | 2 | 3 }
+      cfg: { dir: 'up' | 'down'; width?: 1 | 2 | 3; style?: BalustradeStyle }
     })
   | (ModuleBase & {
       type: 'stair'

@@ -8,7 +8,7 @@ import { StairModel } from '../src/render/models/pieces/StairModel.ts'
 import { buildSolidSet, meshChunk } from '../src/render/chunkMesher.ts'
 import { rampSurfaceHeight, rampSurfaceRegions } from '../src/render/rampSurfaceMesh.ts'
 import { rampSlopeCuts, thinWallCells } from '../src/sim/openings.ts'
-import { escalatorInclineRun } from '../src/sim/escalators.ts'
+import { escalatorBandWidth, escalatorInclineRun, escalatorLandings, escalatorRun } from '../src/sim/escalators.ts'
 import { stairFlights } from '../src/sim/stairs.ts'
 import { exitLandingHeight } from '../src/sim/exitLanding.ts'
 import { ChunkSystem } from '../src/render/scene/systems/ChunkSystem.ts'
@@ -35,6 +35,42 @@ test('viewport and mesher share thin-wall derivation for an immutable document',
 })
 const patch = (extra = {}) => ({ axis: 'x', lo: 0, hi: 1, x0: 0, x1: 1, y0: 0, y1: 1, ...extra })
 const close = (a, b) => assert.ok(Math.abs(a - b) < 2e-5, `${a} != ${b}`)
+
+test('the rendered upper landing recess clears every flat tread lane and retains the shoulders', () => {
+  const down = new THREE.Vector3(0, 0, -1)
+  for (const rot of [0, 1, 2, 3]) for (const dir of ['up', 'down']) for (const width of [1, 3]) {
+    const mod = createModule('escalator', 12, 12, 0, 'terminal', rot, width, dir)
+    const run = escalatorRun(mod)
+    const [low, high] = run.from.z < run.to.z ? [run.from, run.to] : [run.to, run.from]
+    const along = new THREE.Vector3(high.x - low.x, high.y - low.y, 0).normalize()
+    const across = new THREE.Vector3(-along.y, along.x, 0)
+    const cells = escalatorLandings(mod).map(p => ({ ...p, fill: 'solid' }))
+    const z = high.z
+    const cuts = rampSlopeCuts([mod])
+    const parts = meshChunk(buildSolidSet(cells), new Map(), 0, 0, z, z, undefined, undefined,
+      cells, undefined, cuts).parts
+    const meshes = parts.map(part => new THREE.Mesh(new THREE.BufferGeometry()
+      .setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
+      .setIndex(new THREE.BufferAttribute(part.indices, 1))))
+    const ray = new THREE.Raycaster()
+    const top = (distance, lateral) => {
+      const origin = new THREE.Vector3(high.x + .5, high.y + .5, z + 2)
+        .addScaledVector(along, distance).addScaledVector(across, lateral)
+      ray.set(origin, down)
+      return ray.intersectObjects(meshes)[0]?.point.z
+    }
+    const half = escalatorBandWidth(mod) / 2
+    for (const d of [-0.42, -0.19, 0, 0.21, 0.42]) {
+      for (const s of [-half + 0.015, 0, half - 0.015]) {
+        const height = top(d, s)
+        assert.ok(height > z && height < z + .911, 'the saved landing keeps slab volume below the belt')
+      }
+      if (d >= 0) for (const s of [-width / 2 + .05, width / 2 - .05]) close(top(d, s), z + 1)
+    }
+    for (const c of cells.filter(c => c.z === low.z)) assert.ok(!cuts.has(packKey(c.x, c.y, c.z)))
+    for (const mesh of meshes) mesh.geometry.dispose()
+  }
+})
 
 test('slope triangles follow the floor, ceiling and base clamp without bridging a bend', () => {
   for (const cut of [{ axis: 'x', lo: -0.5, hi: 1.5 }, { axis: 'y', lo: -0.5, hi: 1.5, base: 0.3 }]) {

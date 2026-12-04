@@ -31,7 +31,7 @@ import { isWallBlock, packKey, shapeOf, type Cell, type CellShape, type FinishId
 import { ESCALATOR_BAND, ESCALATOR_RAIL_PROUD, ESCALATOR_CASING_PROUD, STAIR_RAIL_PROUD } from './constants.ts'
 import { escalatorInclineRun, escalatorBandWidth, escalatorBodyWidth, escalatorRun, escalatorLandings } from './escalators.ts'
 import { exitLandingHeight } from './exitLanding.ts'
-import { RAMP_FOOT, STAIR_BODY_DROP, rampSurfaceRetainsVolume, type RampSurfacePatch } from './rampSurface.ts'
+import { ESCALATOR_LANDING_RECESS, RAMP_FOOT, STAIR_BODY_DROP, rampSurfaceRetainsVolume, type RampSurfacePatch } from './rampSurface.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 export { RAMP_FOOT, STAIR_BODY_DROP } from './rampSurface.ts'
 import { exitFloorAt } from './exits.ts'
@@ -363,10 +363,9 @@ export function rampFillKeys(solid: ReadonlySet<number>, slopes: ReadonlyMap<num
  *     thinned (`rampThinCells`) instead of shaving a whole cell it only clips;
  *   * a **stair** is measured over the tiles its treads actually sweep, so its
  *     landing tiles are not cut — the treads stop at their edge;
- *   * the two **landing columns** of any run are left alone, exactly as the carve
- *     protects their cells: they are the run's graph nodes and the floor the crowd
- *     stands on at the foot of the run, so a block there stays level with that
- *     surface rather than being cut on a slope.
+ *   * stairs' landing columns and the escalator's lower landing stay level.
+ *     The upper escalator landing retains its support cell but recesses the flat
+ *     belt track to meet the model's comb plate.
  *
  * A cell the plane only clips a corner of is cut too, and one it passes clean
  * under is not reported at all — so a block deeper down, or one the slope has
@@ -408,6 +407,33 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
     for (const s of segs) {
       s.from = { ...s.from, z: s.from.z + exitLandingHeight(exits, m.type === 'escalator' ? m.from : s.from) }
       s.to = { ...s.to, z: s.to.z + exitLandingHeight(exits, m.type === 'escalator' ? m.to : s.to) }
+    }
+    if (m.type === 'escalator') {
+      // The incline cut ends where the treads become level. Recess the belt
+      // through the rest of the upper slab while keeping its walking node and shoulders.
+      const { from, to } = escalatorRun(m)
+      const high = from.z > to.z ? from : to
+      const alongX = from.x !== to.x
+      const across = (alongX ? high.y : high.x) + 0.5
+      const half = escalatorBandWidth(m) / 2 + 0.005
+      for (const p of escalatorLandings(m)) {
+        if (p.z !== high.z) continue
+        const seat = 1 + exitLandingHeight(exits, p) - ESCALATOR_LANDING_RECESS
+        if (seat >= 1) continue
+        const crossCell = alongX ? p.y : p.x
+        const lo = Math.max(0, across - half - crossCell)
+        const hi = Math.min(1, across + half - crossCell)
+        if (lo >= hi) continue
+        const patch: RampSurfacePatch = {
+          axis: 'x', lo: seat, hi: seat,
+          x0: alongX ? 0 : lo, x1: alongX ? 1 : hi,
+          y0: alongX ? lo : 0, y1: alongX ? hi : 1,
+        }
+        const key = packKey(p.x, p.y, p.z)
+        const old = out.get(key)
+        if (old) old.patches = [...(old.patches ?? []), patch]
+        else out.set(key, { axis: 'x', lo: seat, hi: seat, noFill: true, patches: [patch] })
+      }
     }
     const trimLandings = m.type === 'stair'
     // How deep the body under the line really hangs: an escalator's truss box, or a

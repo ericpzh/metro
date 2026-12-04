@@ -50,6 +50,7 @@ export interface ToolAdapterState {
   tripleRampLength: Setting
   liftInterval: Setting
   liftSize: Setting
+  balustradeStyle: Setting
   liftStyle: Setting
   walkwayLength: Setting
   bridgeLength: Setting
@@ -116,6 +117,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     tripleRampLength: state.tripleRampLength,
     liftInterval: state.liftInterval,
     liftSize: state.liftSize,
+    balustradeStyle: state.balustradeStyle,
     liftStyle: state.liftStyle,
     walkwayLength: state.walkwayLength,
     bridgeLength: state.bridgeLength,

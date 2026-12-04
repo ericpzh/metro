@@ -6,6 +6,7 @@ import { PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
 import { addRampJoins } from './RampJoinModel.ts'
+import { balustradeGeometry, groovedPlate, handrailGeometry, newelShoeGeometry, skirtDetailsGeometry, skirtGeometry } from './RampBandSurfaces.ts'
 import { addEscalatorIndicators } from './EscalatorIndicatorModel.ts'
 import { ESCALATOR_SPEED, ESCALATOR_STEP_PITCH, ESCALATOR_FLAT_LENGTH, ESCALATOR_SURFACE_CLEARANCE, ESCALATOR_BASE_BURY } from '../../../sim/constants.ts'
 import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorBandWidth, escalatorInclineRun, escalatorStepHeight } from '../../../sim/escalators.ts'
@@ -301,17 +302,26 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
 
   const W = escalatorBodyWidth(mod)
   const railW = escalatorBalustradeWidth(mod)
-  const rise = 1.0 // handrail height
   // One continuous band with rails on its outer edges (§5.1). Narrow occupies
   // one block; wide adds a block to the band, truss and plates together, so no
   // centre balustrade divides it into two escalators. Both fit their own cells.
-  const truss = slab(g, mats.darkSteel, len / 2, 0, -escalatorTrussOffset(Math.hypot(t.x, t.y)), len, W, ESCALATOR_TRUSS_DEPTH)
+  const trussCentre = -escalatorTrussOffset(Math.hypot(t.x, t.y))
+  const truss = slab(g, mats.rampTread, len / 2, 0, trussCentre, len, W, ESCALATOR_TRUSS_DEPTH)
   truss.name = 'truss'
   const stepW = escalatorBandWidth(mod)
   const skirtW = (W - stepW) / 2 + 0.03
+  const skirtShape = skirtGeometry(len, skirtW)
   for (const s of [-1, 1]) {
-    const skirt = slab(g, mats.steel, len / 2, s * (stepW / 2 + skirtW / 2), 0, len, skirtW, 0.62)
+    const y = s * (stepW / 2 + skirtW / 2)
+    const skirt = new THREE.Mesh(skirtShape, mats.rampSteel)
     skirt.name = 'side-skirt'
+    skirt.position.y = y
+    g.add(skirt)
+    const details = new THREE.Mesh(skirtDetailsGeometry(len, skirtW, trussCentre, s, mod.cfg.style === 'steel'), mats.darkSteel)
+    details.name = 'side-skirt-trim'
+    details.position.y = y
+    g.add(details)
+    omitModelDetail(details)
   }
 
   // The step band lives in a child that cancels the truss's rotation, so a box
@@ -334,10 +344,11 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   const stepRun = Math.max(0.05, runPerM * pitch) // horizontal advance per step
   // Separate treads and risers: the latter collapse as the chain levels out at
   // each landing, while the horizontal treads continue beneath the comb teeth.
-  const tread = new THREE.BoxGeometry(stepRun * 1.02, stepW, 0.06).translate(0, 0, -0.03)
-  const riser = new THREE.BoxGeometry(0.05, stepW, stepRise).translate(stepRun / 2, 0, stepRise / 2)
-  const nosing = new THREE.BoxGeometry(0.06, stepW, 0.08).translate(stepRun / 2 - 0.03, 0, -0.01)
-  const steps = new THREE.InstancedMesh(tread, mats.steel, nSteps)
+  const tread = groovedPlate(stepRun * 1.02, stepW, 0.06, 0.008)
+  const riser = groovedPlate(stepRise, stepW, 0.05, 0.006)
+    .rotateY(-Math.PI / 2).translate(stepRun / 2 - 0.025, 0, stepRise / 2)
+  const nosing = new THREE.BoxGeometry(0.016, stepW, 0.003).translate(-stepRun / 2 + 0.009, 0, 0.001)
+  const steps = new THREE.InstancedMesh(tread, mats.rampTread, nSteps)
   steps.frustumCulled = false // the band is reposed every frame
   band.add(steps)
   setModelDetail(steps, new THREE.PlaneGeometry(stepRun * 1.02, stepW))
@@ -345,53 +356,41 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   noseMesh.frustumCulled = false
   band.add(noseMesh)
   omitModelDetail(noseMesh)
-  const risers = new THREE.InstancedMesh(riser, mats.steel, nSteps)
+  const risers = new THREE.InstancedMesh(riser, mats.rampTread, nSteps)
   risers.frustumCulled = false
   band.add(risers)
   omitModelDetail(risers)
 
-  // Glass balustrades and black handrails. The handrail wraps the end of the
-  // glass at both landings — a half-turn in the balustrade plane from the top
-  // edge, round the end, and down onto the floor — instead of stopping dead in
-  // mid-air, and a flat newel plate closes the foot of each balustrade.
-  for (const s of [1, -1]) {
-    // One continuous pane fills the half-round newels as well as the incline
-    // (§5.1), avoiding a transparent seam where separate end panels would meet.
-    const outline = new THREE.Shape()
-    outline.moveTo(0, 0)
-    outline.lineTo(len, 0)
-    outline.absarc(len, rise / 2, rise / 2, -Math.PI / 2, Math.PI / 2, false)
-    outline.lineTo(0, rise)
-    outline.absarc(0, rise / 2, rise / 2, Math.PI / 2, 3 * Math.PI / 2, false)
-    outline.closePath()
-    const glassGeo = new THREE.ExtrudeGeometry(outline, { depth: 0.03, bevelEnabled: false, curveSegments: 18, steps: 1 })
-    glassGeo.rotateX(Math.PI / 2) // shape coordinates are the local x-z plane
-    const glass = new THREE.Mesh(glassGeo, mats.glass)
-    glass.position.y = (s * railW) / 2 + 0.015
-    glass.name = 'escalator-balustrade'
-    g.add(glass)
-    const distantGlass = new THREE.ExtrudeGeometry(outline, { depth: 0.03, bevelEnabled: false, curveSegments: 2, steps: 1 })
-    setModelDetail(glass, distantGlass.rotateX(Math.PI / 2))
-    slab(g, mats.handrail, len / 2, (s * railW) / 2 + s * 0.03, rise, len, 0.1, 0.08)
-  }
-  const railReturn = new THREE.TorusGeometry(rise / 2, 0.045, 8, 18, Math.PI)
-  railReturn.rotateX(Math.PI / 2) // into the balustrade plane (local x-z)
-  railReturn.rotateY(Math.PI / 2) // sweep top → +x → bottom
-  for (const endX of [0, len]) {
-    for (const s of [1, -1]) {
-      const rail = new THREE.Mesh(railReturn, mats.handrail)
-      rail.position.set(endX, s * (railW / 2 + 0.03), rise / 2)
-      if (endX === 0) rail.rotation.z = Math.PI // bulge the other way at the start
-      g.add(rail)
-      setModelDetail(rail, new THREE.TorusGeometry(rise / 2, 0.045, 3, 2, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI / 2))
+  const panelGeometry = balustradeGeometry(len, true)
+  const panelLow = balustradeGeometry(len, false)
+  const railGeometry = handrailGeometry(len, true)
+  const railLow = handrailGeometry(len, false)
+  const guideGeometry = handrailGeometry(len, true, true)
+  for (const s of [-1, 1]) {
+    const y = s * (railW / 2 + 0.03)
+    const panel = new THREE.Mesh(panelGeometry, mod.cfg.style === 'steel' ? mats.rampSteel : mats.glass)
+    panel.position.y = y
+    panel.name = 'escalator-balustrade'
+    if (ctx.preview && mod.cfg.style !== 'steel') panel.userData.previewOpacity = 0.27
+    g.add(panel)
+    setModelDetail(panel, panelLow)
+    const rail = new THREE.Mesh(railGeometry, mats.rampRubber)
+    rail.position.y = y
+    rail.name = 'escalator-handrail'
+    g.add(rail)
+    setModelDetail(rail, railLow)
+    const guide = new THREE.Mesh(guideGeometry, mats.rampSteel)
+    guide.position.y = y
+    guide.name = 'escalator-handrail-guide'
+    g.add(guide)
+    omitModelDetail(guide)
+    for (const end of [-1, 1] as const) {
+      const shoe = new THREE.Mesh(newelShoeGeometry(len, end), mats.rampSteel)
+      shoe.name = 'newel-shoe'
+      shoe.position.y = y
+      g.add(shoe)
     }
   }
-  // Newel ends at both landings. The comb plates are separate: they are level
-  // plates on the floor of each storey where the steps emerge. Each is pushed
-  // out past the run's last tread (which overhangs the landing node) so the
-  // rotating steps pass clear of it instead of clipping through.
-  slab(g, mats.steel, 0.05, 0, -0.02, 0.5, W, 0.06)
-  slab(g, mats.steel, len - 0.05, 0, -0.02, 0.5, W, 0.06)
   const hdir = new THREE.Vector3(climb.x, climb.y, 0).normalize()
   // The solid under the truss. `g` carries the run's own incline, so the wedge — built in
   // world axes, its floor level and its lid on the incline — goes in through the inverse of
@@ -410,10 +409,27 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   const plateLen = 0.3
   for (const dir of [-1, 1]) {
     const end = dir < 0 ? new THREE.Vector3() : climb.clone().multiplyScalar(len)
-    const out = hdir.clone().multiplyScalar(dir * (flatLength - plateLen / 2))
-    const comb = slab(band, mats.orange, end.x + out.x, end.y + out.y, end.z + 0.045, plateLen, stepW, 0.05)
-    comb.rotation.z = yaw
-    comb.name = 'comb-plate'
+    // The short comb follows the moving belt. The stationary landing has
+    // finer transverse grooves and an unbroken warning strip at the joint.
+    const combLen = 0.065, edgeLen = 0.012
+    const apronLen = plateLen - combLen - edgeLen
+    const landingStart = flatLength - plateLen
+    const plate = (mesh: THREE.Mesh, distance: number, angle: number, name: string): void => {
+      mesh.position.copy(end).addScaledVector(hdir, dir * distance)
+      mesh.position.z += 0.026
+      mesh.rotation.z = yaw + angle
+      mesh.name = name
+      band.add(mesh)
+    }
+    const comb = new THREE.Mesh(groovedPlate(combLen, stepW, 0.034, 0.003), mats.rampSteel)
+    plate(comb, landingStart + combLen / 2, 0, 'comb-plate')
+    setModelDetail(comb, new THREE.PlaneGeometry(combLen, stepW))
+    const apron = new THREE.Mesh(groovedPlate(stepW, apronLen, 0.034, 0.004, 0.012), mats.rampSteel)
+    plate(apron, flatLength - apronLen / 2, Math.PI / 2, 'landing-grip-plate')
+    setModelDetail(apron, new THREE.PlaneGeometry(stepW, apronLen))
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(edgeLen, stepW, 0.007).translate(0, 0, -0.003), mats.orange)
+    plate(mark, landingStart + combLen + edgeLen / 2, 0, 'comb-marking')
+    setModelDetail(mark, new THREE.PlaneGeometry(edgeLen, stepW))
     // Cover the outer half of each landing block cut beneath the flat track.
     const halfW = (mod.cfg.width ?? 1) / 2
     const inner = flatLength - plateLen
@@ -431,7 +447,7 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     deckShape.closePath()
     const deckGeo = new THREE.ExtrudeGeometry(deckShape, { depth: 0.09, bevelEnabled: false })
     deckGeo.translate(0, 0, -0.09)
-    const deck = new THREE.Mesh(deckGeo, mats.steel)
+    const deck = new THREE.Mesh(deckGeo, mats.rampSteel)
     deck.position.copy(end)
     deck.position.z += ESCALATOR_SURFACE_CLEARANCE // lower apron overlays real floor
     deck.rotation.z = yaw + (dir < 0 ? Math.PI : 0)

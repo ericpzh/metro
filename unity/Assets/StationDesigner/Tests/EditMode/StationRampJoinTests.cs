@@ -164,8 +164,8 @@ namespace Metro.EditModeTests {
                         float along = dx == 0 ? size.y : size.x;
                         float across = dx == 0 ? size.x : size.y;
                         Assert.Greater(along, 5f, $"rot={rot} w={width} dir={dir}: cap spans the incline");
-                        Assert.AreEqual(0.32f, across, 0.02f,
-                            $"rot={rot} w={width} dir={dir}: flush cap fills 28 cm gap + 2 cm rail overlap each side");
+                        Assert.AreEqual(0.198f, across, 0.001f,
+                            $"rot={rot} w={width} dir={dir}: flush cap stops at the facing rubber shoulders");
 
                         // Reversed neighbour list order must still assign the cap to "a" once.
                         var reversed = new List<ModuleFacts> { facts[1], facts[0] };
@@ -199,7 +199,7 @@ namespace Metro.EditModeTests {
 
             foreach (var cap in capsA.Concat(capsB)) {
                 var (min, max) = DocBoundsOf(cap);
-                Assert.AreEqual(0.32f, max.x - min.x, 0.02f,
+                Assert.AreEqual(0.198f, max.x - min.x, 0.001f,
                     "middle escalator stops a widened cap between outer pair");
             }
         }
@@ -213,7 +213,7 @@ namespace Metro.EditModeTests {
             var widened = JoinMeshes(Build(a, pair));
             Assert.AreEqual(1, widened.Count, "one empty block between parallel escalators is bridged");
             var (min, max) = DocBoundsOf(widened[0]);
-            Assert.AreEqual(1.32f, max.x - min.x, 0.03f, "widened cap spans the empty block plus rail overlaps");
+            Assert.AreEqual(1.198f, max.x - min.x, 0.001f, "widened cap spans the empty block plus rail overlaps");
 
             // Two empty blocks apart exceeds the widened cap span.
             var far = EscalatorJson("far", 3, 0, 0, 0, 1, "down");

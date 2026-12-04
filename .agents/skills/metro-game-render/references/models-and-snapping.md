@@ -92,6 +92,19 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   * `RampJoinModel` builds stainless infill caps owned by one escalator for flush
     adjacent escalators/stairs and for parallel escalators separated by one empty block
     (unless another run or obstacle crosses the sloped gap).
+  * Keep the paired escalator cap on the actual inclined handrail profile. Its
+    smooth-shaded returns seat at landing height and end beneath the facing
+    rubber shoulders. Keep the mixed stair shelf on the stair-side rail datum.
+  * The fixed landing grip plate has transverse grooves. Only the short comb
+    uses the belt's longitudinal pattern. Keep the comb and warning strip above
+    the animated nosing. Recess the upper slab beneath the flat belt through
+    `rampSlopeCuts` / `StationRampOpenings.RampSlopeCuts`, preserving the saved
+    floor cell and its walking node. Check both travel orders and the outer lanes.
+  * Escalators and walkways share the Glass / Steel build option (saved
+    `cfg.style`), formed kick plates, and segmented balustrades. Unity uses the
+    station stainless finish for the metal cladding and connector. Web uses the
+    ramp material kit. Verify with `ramp-join`, `ramp-surface`, and `module-build`
+    plus Unity's `StationRampJoinTests` and `StationRampSlopeAndBlockTests`.
   * Straight and turning stairs share `stairTreadWidth` (0.79 / 1.79 / 2.79 m for
     1 / 2 / 3 blocks) and `stairFlightSlides` with carving and routing; walls running a
     flight's full length drop its handrail/posts (`stairWallSides`, `stairLandingWalls`)

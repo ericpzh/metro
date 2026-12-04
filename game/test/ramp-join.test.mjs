@@ -66,10 +66,10 @@ test('one metal cap fills every shared escalator seam, in all rotations and trav
     const caps = joins([a, b])
     assert.equal(caps.length, 1, 'a shared seam is never drawn by both modules')
     assert.equal(caps[0].owner, 'a')
-    assert.equal(caps[0].mesh.material, mats.steel)
+    assert.equal(caps[0].mesh.material, mats.rampSteel)
     const size = caps[0].bounds.getSize(new THREE.Vector3())
     assert.ok((dx === 0 ? size.y : size.x) > 5, 'cap follows the full incline between the rounded rail ends')
-    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - 0.32) < 1e-5, 'fills the 28 cm gap and overlaps each rail by 2 cm')
+    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - 0.198) < 1e-5, 'ends just inside the outside edge of each rubber belt')
     assert.equal(joins([b, a]).length, 1, 'document order does not duplicate or remove the seam')
     assert.equal(joins([a]).length, 0, 'removing the neighbour removes the connector')
   }
@@ -80,7 +80,7 @@ test('a bank of three escalators has two caps, with none along its outer edges',
   assert.equal(caps.length, 2)
   // The outer pair stands one empty block apart only through the middle run;
   // the widened span must stop at the nearest escalator instead of crossing it.
-  for (const { bounds } of caps) assert.ok(Math.abs(bounds.getSize(new THREE.Vector3()).x - 0.32) < 1e-5)
+  for (const { bounds } of caps) assert.ok(Math.abs(bounds.getSize(new THREE.Vector3()).x - 0.198) < 1e-5)
 })
 
 test('parallel escalators one empty block apart share a widened cap', () => {
@@ -91,10 +91,10 @@ test('parallel escalators one empty block apart share a widened cap', () => {
     const caps = joins([a, b])
     assert.equal(caps.length, 1, 'the empty block is bridged by one cap')
     assert.equal(caps[0].owner, 'a')
-    assert.equal(caps[0].mesh.material, mats.steel)
+    assert.equal(caps[0].mesh.material, mats.rampSteel)
     const size = caps[0].bounds.getSize(new THREE.Vector3())
     assert.ok((dx === 0 ? size.y : size.x) > 5, 'cap follows the full incline')
-    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - 1.32) < 1e-5, 'spans the block plus the rail gap and overlaps')
+    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - 1.198) < 1e-5, 'spans the empty block and touches both rubber belts')
     assert.equal(joins([b, a]).length, 1, 'document order does not duplicate or remove the seam')
     assert.equal(joins([a]).length, 0, 'removing the neighbour removes the connector')
   }
@@ -150,7 +150,7 @@ test('a run that ends beyond one landing does not suppress a widened seam', () =
   const caps = joins([a, b, stair])
   assert.equal(caps.length, 1, 'the two escalators share their widened cap')
   const size = caps[0].bounds.getSize(new THREE.Vector3())
-  assert.ok(Math.abs(size.y - 1.32) < 1e-5, 'the cap spans the one empty block')
+  assert.ok(Math.abs(size.y - 1.198) < 1e-5, 'the cap spans the one empty block')
   // The same stair moved onto the seam does suppress it.
   const onSeam = { ...stair, x: 171, from: { x: 171, y: -102, z: -20 }, to: { x: 148, y: -102, z: -5 }, cfg: { ...stair.cfg, flights: [{ from: { x: 171, y: -102, z: -20 }, to: { x: 148, y: -102, z: -5 } }] } }
   assert.equal(joins([a, b, onSeam]).length, 0, 'a stair overlapping the seam stops the span')
@@ -161,9 +161,16 @@ test('shared infill seals both rounded ends with closed metal surfaces', () => {
   for (const pair of [[escalator(0, 'a'), escalator(1, 'b', 0, 1, 'down')], [escalator(0, 'a'), escalator(2, 'b', 0, 1, 'down')], [escalator(0, 'a', 0, 3, 'up'), escalator(3, 'b', 0, 3, 'down')], mixedPair]) {
     const [own, other] = pair
     const { mesh, bounds } = joins([own, other])[0]
-    assert.ok(bounds.min.z < 1, 'lower end closes below the supporting floor')
-    if (other.type === 'escalator') assert.ok(bounds.max.y > 6.5 && bounds.min.y < 0.5, 'matching returns extend past the landing centreline')
-    else {
+    if (other.type === 'escalator') {
+      assert.ok(Math.abs(bounds.min.z - 1.005) < 1e-4, 'lower cap ends on the landing plate')
+      assert.ok(bounds.max.y > 6.5 && bounds.min.y < 0.5, 'matching returns extend past the landing centreline')
+      const p = mesh.geometry.getAttribute('position'), n = mesh.geometry.getAttribute('normal')
+      const firstStripEnd = new THREE.Vector3().fromBufferAttribute(p, 1)
+      assert.ok(firstStripEnd.distanceTo(new THREE.Vector3().fromBufferAttribute(p, 24)) < 1e-6)
+      assert.ok(new THREE.Vector3().fromBufferAttribute(n, 1).distanceTo(new THREE.Vector3().fromBufferAttribute(n, 24)) < 1e-6,
+        'adjacent curved strips share their highlight normal')
+    } else {
+      assert.ok(bounds.min.z < 1, 'mixed lower end closes under the supporting floor')
       assert.ok(bounds.min.y >= 1 - 1e-5 && bounds.max.y < 9.01, 'mixed connector stays within matching five-metre rails')
       const world = mesh.geometry.getAttribute('position')
       let lowerFace = 0, upperFace = 0
@@ -195,17 +202,16 @@ test('shared infill seals both rounded ends with closed metal surfaces', () => {
 })
 
 test('dome columns are hemispheres seated on the sloping metal panel', () => {
-  // A flush 0.32 m cap keeps one centreline row at the original size. A widened
-  // 1.32 m cap spreads two evenly spaced rows of twice-size domes.
+  // Flush caps keep one centreline row. Widened caps keep two rows of twice-size domes.
   for (const [pair, centres, radius] of [
     [[escalator(0, 'a'), escalator(1, 'b')], [1], RAMP_JOIN_DOME_RADIUS],
-    [[escalator(0, 'a'), escalator(2, 'b')], [1.17, 1.83], RAMP_JOIN_DOME_RADIUS * 2],
-    [[escalator(0, 'a'), escalator(-2, 'b')], [-0.83, -0.17], RAMP_JOIN_DOME_RADIUS * 2],
+    [[escalator(0, 'a'), escalator(2, 'b')], [1.2005, 1.7995], RAMP_JOIN_DOME_RADIUS * 2],
+    [[escalator(0, 'a'), escalator(-2, 'b')], [-0.7995, -0.2005], RAMP_JOIN_DOME_RADIUS * 2],
     [[escalator(0, 'a', 0, 3), escalator(3, 'b', 0, 3)], [3], RAMP_JOIN_DOME_RADIUS],
   ]) {
     const { domes, mesh } = joins(pair)[0]
     assert.ok(domes.length >= 3 * centres.length, 'every column follows the incline')
-    const normal = new THREE.Vector3(0, -5, 9).normalize()
+    const normal = new THREE.Vector3(0, -0.5, Math.sqrt(3) / 2)
     const hit = new Set()
     for (const dome of domes) {
       const bounds = new THREE.Box3().setFromObject(dome)
@@ -294,7 +300,7 @@ test('a bank fills its seam at every run length, and only between pieces of one 
     const [{ bounds }] = joins([escalator(0, 'a', 0, 1, 'up', 0, 0, spec.id), escalator(1, 'b', 0, 1, 'down', 0, 0, spec.id)])
     const size = bounds.getSize(new THREE.Vector3())
     assert.ok(size.y > rampLengthSpec(spec.id).run * 0.8, `${spec.id} cap spans the run it fills`)
-    assert.ok(Math.abs(size.x - 0.32) < 1e-5, `${spec.id} cap fills the 28 cm gap`)
+    assert.ok(Math.abs(size.x - 0.198) < 1e-5, `${spec.id} cap fits between the two handrail shoulders`)
   }
 })
 

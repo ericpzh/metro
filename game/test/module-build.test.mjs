@@ -724,14 +724,14 @@ test('escalator glass fills the rounded handrail returns at both ends', () => {
     const mod = createModule('escalator', 4, 4, 0, 'glass-ends', rot, width, dir)
     const { group } = build(mod)
     const panes = group.children.filter((o) => o.material === mats.glass)
-    assert.equal(panes.length, 2, 'each outer side has one seamless glass pane')
+    assert.equal(panes.length, 2, 'each outer side contains one merged panel mesh')
     const len = group.children.find((o) => o.name === 'truss').geometry.parameters.width
     for (const pane of panes) {
       pane.geometry.computeBoundingBox()
       const bounds = pane.geometry.boundingBox
       assert.equal(round(bounds.min.x), -0.5, 'glass reaches the centre of the starting rounded return')
       assert.equal(round(bounds.max.x), round(len + 0.5), 'glass reaches the centre of the other return')
-      assert.equal(round(bounds.min.z), 0)
+      assert.ok(Math.abs(bounds.min.z) < 1e-6)
       assert.equal(round(bounds.max.z), 1)
       const positions = pane.geometry.attributes.position
       let left = 0, right = 0
@@ -746,6 +746,45 @@ test('escalator glass fills the rounded handrail returns at both ends', () => {
       }
       assert.ok(left > 0 && right > 0, 'both previously empty ends carry glass')
     }
+  }
+})
+
+test('both ramp bands carry recessed treads and combs, with segmented glass or steel sides', () => {
+  for (const type of ['escalator', 'walkway']) {
+    const mod = createModule(type, 4, 4, 0, type, 0, 2)
+    const { group } = build(mod)
+    const roll = group.userData.escalator
+    const tread = new THREE.Mesh(roll.parts[0].geometry, mats.rampTread)
+    const ray = new THREE.Raycaster()
+    const top = (mesh, y) => {
+      ray.set(new THREE.Vector3(0, y, 1), new THREE.Vector3(0, 0, -1))
+      return ray.intersectObject(mesh)[0].point.z
+    }
+    const width = 1.52, pitch = width / Math.round(width / 0.023)
+    assert.ok(Math.abs(top(tread, -width / 2 + pitch * 0.2)) < 1e-6)
+    assert.ok(Math.abs(top(tread, -width / 2 + pitch * 0.78) + 0.008) < 1e-6)
+    const comb = new THREE.Mesh(group.getObjectByName('comb-plate').geometry, mats.rampSteel)
+    assert.ok(Math.abs(top(comb, -width / 2 + pitch * 0.78) + 0.003) < 1e-6)
+
+    const grip = group.getObjectByName('landing-grip-plate')
+    assert.ok(Math.abs(Math.abs(grip.rotation.z - group.getObjectByName('comb-plate').rotation.z) - Math.PI / 2) < 1e-6,
+      'landing grooves run across the belt')
+    assert.ok(group.getObjectByName('side-skirt-trim'), 'the skirt has a kick strip and separate panels')
+    assert.ok(group.getObjectByName('newel-shoe'), 'the handrail return seats in a shaped shoe')
+
+    const pane = group.getObjectByName('escalator-balustrade')
+    assert.equal(pane.material, mats.glass, 'saved ramps with no finish use glass')
+    const seam = roll.inclineLen / Math.ceil(roll.inclineLen / 1.7)
+    const glass = new THREE.Mesh(pane.geometry, pane.material)
+    ray.set(new THREE.Vector3(seam, -1, 0.6), new THREE.Vector3(0, 1, 0))
+    assert.equal(ray.intersectObject(glass).length, 0, 'adjacent panes have a real joint')
+    ray.ray.origin.x += 0.02
+    assert.ok(ray.intersectObject(glass).length > 0, 'glass starts again across the joint')
+
+    mod.cfg.style = 'steel'
+    const { group: metal } = build(mod)
+    assert.equal(metal.getObjectByName('escalator-balustrade').material, mats.rampSteel)
+    assert.equal(metal.getObjectByName('escalator-handrail').material, mats.rampRubber)
   }
 })
 
@@ -785,7 +824,9 @@ test('escalator steps flatten smoothly at both combs and wrap while hidden', () 
     group.traverse((o) => { if (o.name === 'side-skirt') skirts.push(o) })
     assert.equal(skirts.length, 2)
     for (const skirt of skirts) {
-      assert.equal(round(skirt.geometry.parameters.height), 0.18, 'the metal shoulder is three times its former 6 cm width')
+      skirt.geometry.computeBoundingBox()
+      assert.equal(round(skirt.geometry.boundingBox.max.y - skirt.geometry.boundingBox.min.y), 0.18,
+        'the formed skirt retains its 18 cm width')
     }
   }
 })
@@ -924,7 +965,7 @@ const PIECES = [
   ['出入口 地面 三向', palette('exit-doorway-3'), 3, '5×0.072×0.78'],
   ['出入口 地面 四向', palette('exit-doorway-4'), 3, '6×0.072×0.78'],
   ['出入口 虚拟', palette('exit-virtual'), 17, '0.16×0.589×4'],
-  ['扶梯', palette('escalator'), 33, '1×10.325×6.552'],
+  ['扶梯', palette('escalator'), 39, '1×10.304×6.532'],
   ['电梯', palette('lift'), 148, '2.04×2.04×5'],
   // The 楼梯 pieces stand in the corner of the fixture's walled room, so the wall columns
   // around them are read: a flight or half-landing a wall hugs loses that side's balustrade

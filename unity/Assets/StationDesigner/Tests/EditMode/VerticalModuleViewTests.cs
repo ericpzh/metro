@@ -194,6 +194,37 @@ public class VerticalModuleViewTests {
         }
     }
 
+    [TestCase("escalator")]
+    [TestCase("walkway")]
+    public void RampBalustradeFinishFlowsFromPlacementToTheRenderedPanels(string type) {
+        var save = Zoo();
+        var legacy = (JObject)Module(save, "escalator-4059").DeepClone();
+        if (type == "walkway") {
+            legacy["type"] = type;
+            legacy["to"]["z"] = legacy["from"]["z"];
+        }
+        var glass = Build(save, legacy);
+        var panels = glass.Root.GetComponentsInChildren<MeshRenderer>()
+            .Where(r => r.enabled && r.name.StartsWith("balustrade-", StringComparison.Ordinal)).ToArray();
+        Assert.AreEqual(2, panels.Length);
+        Assert.That(panels.All(p => p.sharedMaterial == VerticalModuleViews.DefaultMaterial(VerticalModuleViews.PaletteGlass)));
+        Assert.That(glass.BandTreadMesh.vertices.Any(v => Mathf.Abs(v.y + .008f) < 1e-5f),
+            "Tread valleys are recessed below the highest walking surface.");
+
+        Assert.IsTrue(StationModuleFamilies.TryCreate(new StationPlacementRequest {
+            ToolType = type, BalustradeStyle = "steel", Hit = new StationPlacementHit(3, 3, 0, 3, 3, 0, true,
+                new StationPoint(3.5, 3.5, 1), 0, new StationPoint(0, 0, 1)),
+        }, out var draft, out var reason), reason);
+        Assert.AreEqual("steel", draft.Text("style"));
+        legacy["cfg"]["style"] = draft.Text("style");
+        var steel = Build(save, legacy);
+        var metalPanels = steel.Root.GetComponentsInChildren<MeshRenderer>()
+            .Where(r => r.enabled && r.name.StartsWith("balustrade-", StringComparison.Ordinal)).ToArray();
+        Assert.AreEqual(2, metalPanels.Length);
+        Assert.That(metalPanels.All(p => p.sharedMaterial == VerticalModuleViews.DefaultMaterial(VerticalModuleViews.PaletteRampSteel)));
+        Assert.AreEqual(glass.StepCount, steel.StepCount);
+    }
+
     [Test]
     public void PausedEscalatorHoldsItsPose() {
         var save = Zoo();

@@ -928,7 +928,8 @@ namespace Metro.App.Views {
 
         void AttachEscalatorStepFollowers(VerticalModuleView sourceVertical, StationExplodedTrayInstance tray, float lowY, float highY) {
             EnsureLiftPalettes();
-            var stepMaterial = sharedLiftPalette[VerticalModuleViews.PaletteSteel];
+            var treadMaterial = sharedLiftPalette[VerticalModuleViews.PaletteRampTread];
+            var edgeMaterial = sharedLiftPalette[VerticalModuleViews.PaletteWarm];
             var groupGo = new GameObject(sourceVertical.ModuleId + "-steps");
             groupGo.layer = presentationLayer;
             var groupTransform = groupGo.transform;
@@ -953,7 +954,10 @@ namespace Metro.App.Views {
                     if (mf != null) treadMesh = mf.sharedMesh;
                 }
                 if (treadMesh != null) {
-                    dstTread = CreateTrayMeshObject(tray, groupTransform, "tread-" + i, treadMesh, stepMaterial).transform;
+                    var tread = CreateTrayMeshObject(tray, groupTransform, "tread-" + i, treadMesh, treadMaterial);
+                    if (treadMesh.subMeshCount == 2)
+                        tread.GetComponent<MeshRenderer>().sharedMaterials = new[] { treadMaterial, edgeMaterial };
+                    dstTread = tread.transform;
                 }
                 var riserMesh = sharedRiserMesh;
                 if (riserMesh == null && srcStep.Riser != null) {
@@ -961,7 +965,7 @@ namespace Metro.App.Views {
                     if (mf != null) riserMesh = mf.sharedMesh;
                 }
                 if (riserMesh != null) {
-                    dstRiser = CreateTrayMeshObject(tray, groupTransform, "riser-" + i, riserMesh, stepMaterial).transform;
+                    dstRiser = CreateTrayMeshObject(tray, groupTransform, "riser-" + i, riserMesh, treadMaterial).transform;
                 }
                 binding.Steps.Add(new EscalatorStepFollower {
                     SourceTread = srcStep.Tread,

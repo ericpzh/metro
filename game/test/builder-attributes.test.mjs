@@ -23,8 +23,8 @@ test('closed action rows retain a rendered snapshot without hidden store subscri
 test('module attributes use the shared priority and first two variant shortcuts', () => {
   const state = stateWith()
   const escalator = moduleBuilderAttributes('escalator', state)
-  assert.deepEqual(escalator.map(({ kind }) => kind), ['rotation', 'width', 'length', 'span', 'direction'])
-  assert.deepEqual(escalator.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined, undefined])
+  assert.deepEqual(escalator.map(({ kind }) => kind), ['rotation', 'width', 'length', 'span', 'direction', 'style'])
+  assert.deepEqual(escalator.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined, undefined, undefined])
   const widthTile = (width) => moduleBuilderAttributes('escalator', stateWith({ escalatorWidth: width })).find((a) => a.kind === 'width').label
   assert.deepEqual([1, 2, 3].map(widthTile), ['窄', '宽', '超宽'], 'the width tile names all three plan widths')
 
@@ -36,11 +36,11 @@ test('module attributes use the shared priority and first two variant shortcuts'
 test('the 自动步道 carries the escalator’s two shared tabs and its own level lengths', () => {
   const state = stateWith()
   const walkway = moduleBuilderAttributes('walkway', state)
-  assert.deepEqual(walkway.map(({ kind }) => kind), ['rotation', 'width', 'length', 'direction'])
-  assert.deepEqual(walkway.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined])
+  assert.deepEqual(walkway.map(({ kind }) => kind), ['rotation', 'width', 'length', 'direction', 'style'])
+  assert.deepEqual(walkway.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined, undefined])
   // 短 at the catalogue default (30 m) and only three sizes, not the escalator's four.
-  assert.equal(walkway.at(-2).label, '短')
-  const labels = ['short', 'medium', 'long'].map((walkwayLength) => moduleBuilderAttributes('walkway', stateWith({ walkwayLength })).at(-2).label)
+  assert.equal(walkway.find(a => a.kind === 'length').label, '短')
+  const labels = ['short', 'medium', 'long'].map((walkwayLength) => moduleBuilderAttributes('walkway', stateWith({ walkwayLength })).find(a => a.kind === 'length').label)
   assert.deepEqual(labels, ['短', '中', '长'])
 
   const calls = []
@@ -53,6 +53,38 @@ test('the 自动步道 carries the escalator’s two shared tabs and its own lev
   for (const key of ['Tab', 'Shift+Tab']) assert.equal(activateModuleBuilderShortcut('walkway', cycles, key), true)
   assert.equal(activateModuleBuilderShortcut('walkway', cycles, 'R'), true)
   assert.deepEqual(calls, ['width', 'length', 'rotation'], 'Tab takes the width, Shift+Tab the level length')
+})
+
+test('both ramp finish tiles update the placement preview and the eyedropper restores the saved finish', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { moduleGhostKey } = await import('../src/render/moduleGhostKey.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { createModule } = await import('../src/build/model.ts')
+  const before = useStore.getState()
+  try {
+    for (const type of ['escalator', 'walkway']) {
+      useStore.setState({ moduleType: type, balustradeStyle: 'glass' })
+      const key = placementPreviewKey(useStore.getState())
+      const tile = () => moduleBuilderAttributes(type, useStore.getState()).find(a => a.kind === 'style')
+      const glassLabel = tile().label
+      tile().activate()
+      assert.equal(useStore.getState().balustradeStyle, 'steel')
+      assert.notEqual(tile().label, glassLabel)
+      assert.notEqual(placementPreviewKey(useStore.getState()), key)
+      assert.equal(useStore.getState().station, before.station)
+      assert.equal(useStore.getState().past, before.past)
+
+      const mod = createModule(type, 0, 0, 0, type)
+      const legacyKey = moduleGhostKey(mod)
+      mod.cfg.style = 'steel'
+      assert.notEqual(moduleGhostKey(mod), legacyKey)
+      tile().activate()
+      adoptPickedModule(mod)
+      assert.equal(useStore.getState().balustradeStyle, 'steel')
+      useStore.getState().cancelPick()
+      assert.equal(useStore.getState().balustradeStyle, 'glass')
+    }
+  } finally { useStore.setState(before, true) }
 })
 
 test('every staircase but the 楼梯块 carries the run length tile, and so does the 扶梯', () => {
