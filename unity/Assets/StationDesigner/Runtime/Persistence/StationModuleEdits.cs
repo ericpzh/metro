@@ -89,9 +89,9 @@ namespace Metro.Persistence {
         /// </summary>
         static readonly HashSet<string> StringConfigKeys = new HashSet<string>(StringComparer.Ordinal) {
             "line", "name", "from", "exitId", "edgeId", "bridgeId", "boothId", "pillarId",
-            "support", "corner", "flight", "poster", "finish", "bridgeFinish",
+            "support", "corner", "flight", "poster", "finish", "bridgeFinish", "tunnelFinish",
             "style", "variant", "colour", "dir", "direction", "power", "psd", "side", "mount",
-            "axis", "kind", "door", "plateSnap", "trackBed", "catenaryStyle", "bridgeRailing", "bridgeStopper",
+            "axis", "kind", "door", "plateSnap", "trackBed", "tunnelLining", "catenaryStyle", "bridgeRailing", "bridgeStopper",
         };
 
         /// <summary>Config keys whose v1 save schema is a JSON boolean.</summary>

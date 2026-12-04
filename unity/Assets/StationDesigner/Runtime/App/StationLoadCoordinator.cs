@@ -1972,7 +1972,7 @@ namespace Metro.App {
             "urinal", "tactile", "floor-mark", "billboard", "glass", "calligraphy", "linemap",
             "sign", "tv", "monitor", "clock", "cctv", "light", "vent", "traffic-light", "rail-signal",
             "guidepost", "busstop", "bin",
-            "extinguisher", "sidewalk", "lawn", "tree",
+            "extinguisher", "sidewalk", "lawn", "tree", "tunnel-fixture",
         };
 
         static readonly HashSet<string> KnownRootKeys = new HashSet<string>(StringComparer.Ordinal) {

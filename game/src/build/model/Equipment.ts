@@ -160,6 +160,8 @@ function createModuleRaw(
   sign?: SignBoardsDraft,
   settings: ModuleBuildSettings = {},
 ): Module | null {
+  const tunnelFixture = tunnelFixtureVariant(type)
+  if (tunnelFixture) return { id, type: 'tunnel-fixture', x, y, z, rot, cfg: { variant: tunnelFixture } }
   const storeyHeight = settings.storeyHeight ?? STOREY_HEIGHT
   const curtainHeight = settings.curtainHeight ?? 4
   const span = settings.escalatorSpan ?? 'single'
@@ -1030,3 +1032,4 @@ export function fenceRotForLine(cells: ReadonlyArray<readonly [number, number, n
   }
   return maxX - minX >= maxY - minY ? 0 : 1;
 }
+import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

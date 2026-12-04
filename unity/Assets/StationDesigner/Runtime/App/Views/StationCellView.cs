@@ -1601,7 +1601,7 @@ namespace Metro.App.Views {
                 switch (module.Type) {
                     case "track":
                         if (StationFootprints.TrackCutsGround(module, StationPaintSnapshot.GroundZ))
-                            foreach (var point in StationFootprints.TrackCells(module))
+                            foreach (var point in StationTunnelRules.Footprint(module))
                                 if (input.GroundHoles.Add(CellKeyAt(point))) holes++;
                         break;
                     case "exit": {

@@ -526,6 +526,9 @@ namespace Metro.Build {
                 parsed.Variant = variant;
                 parsed.Width = DoorWidth(variant);
                 parsed.Centred = true;
+            } else if (StationTunnelRules.FixtureVariant(id) is string tunnelFixture) {
+                parsed.Type = "tunnel-fixture";
+                parsed.Variant = tunnelFixture;
             } else if (id == "light-circular" || id == "light-rectangular" || id == "light") {
                 parsed.Type = "light";
                 parsed.Variant = id == "light-rectangular" ? "rectangular" : "circular";
@@ -699,6 +702,7 @@ namespace Metro.Build {
         /// </summary>
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
+            if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
             if (id == "urinal" || id == "monitor-wall" || id == "sign-wall") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
@@ -891,6 +895,9 @@ namespace Metro.Build {
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
                     break;
                 case "cctv":
+                    candidate.Set("variant", family.Variant);
+                    break;
+                case "tunnel-fixture":
                     candidate.Set("variant", family.Variant);
                     break;
                 case "light":
@@ -1357,7 +1364,7 @@ namespace Metro.Build {
             "tree", "monitor", "traffic-light", "rail-signal", "hanger", "court", "ac-unit",
             "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
             "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal",
-            "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv",
+            "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv", "tunnel-fixture",
             "billboard", "glass", "door", "calligraphy", "linemap", "tv", "sign", "exit",
             "pillar", "stair", "escalator", "walkway"
         };

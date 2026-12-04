@@ -19,6 +19,18 @@ Active performance contracts, measurement rules, and per-model geometry inventor
 - [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) — full 102-object real-click placement & pick latency matrix on Tianhe Park (Paused `0×` and Live `1×` peak rush) across Unity Desktop (`.exe`), Unity WebGL, and Web (Three.js).
 - [unity-model-lod-inventory.md](unity-model-lod-inventory.md) — Unity `LOD0`/`LOD1`/`LOD2` triangle inventory across rigid prefabs, procedural probes, compacted trains, and passengers.
 
+## Long tunnel erase interaction
+
+Web, Windows i7-14700KF, headless Chromium with SwiftShader, 1400 × 900 browser window, default graphics settings, paused simulation. The fixture is one isolated 128 m × 3 m circular tunnel on level −10 m, viewed from above with ground hidden. Send real pointer move, press, and release events to the roof at world `(72, 1.5, −5)`, then undo and repeat five times. The CPU column times the first nonempty `setModulePreview` call each cycle. The input columns time input dispatch on the canvas through the second animation-frame callback and include the cold trial. They do not measure display or GPU completion.
+
+| Metric | Median | Cold trial |
+|---|---:|---:|
+| Removal-highlight CPU | 0.1 ms | 0.9 ms |
+| Hover to second animation frame | 58.6 ms | 244.6 ms |
+| Delete release to second animation frame | 113.4 ms | 113.4 ms |
+
+The erase preview draws the placed casing bounds with a single box. It neither builds the interior and track mesh nor edits the document. The prior preview path rebuilt and batched the full tunnel model on hover and took 96.2 ms median inside `setModulePreview` (122.6 ms to the second animation frame). Release still performs a structural rail edit. Keep the Web timing separate from Unity, which also uses a bounds highlight for round tunnels. Raw trials and the CDP harness are under `.preview/perf/tunnel-delete/` (`before.json`, `after.json`, `measure.mjs`).
+
 ## Per-model geometry detail inventory (Web Three.js)
 
 Per-model generated triangle counts (not station totals, draw calls, or FPS). Equipment Low budgets live in `tools/equipment-low-budgets.mjs` (`< 10%` of High unless an explicit minimum-shape exception applies; never raise a limit to hide a regression). Verify WebGL rendering with `npm run check:equipment-lod`.

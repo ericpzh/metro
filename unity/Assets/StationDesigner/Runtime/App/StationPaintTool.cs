@@ -18,10 +18,11 @@ namespace Metro.App {
         /// <summary>`single`, `surface`, `erase` or `pick`.</summary>
         public string Mode = "single";
         public string Finish = "";
+        public string TunnelId = "";
         /// <summary>A stable code when the whole gesture is refused (`no-face`, `over-limit`).</summary>
         public string Notice = "";
 
-        public bool HasPlan => Cells.Count > 0 || Notice.Length > 0;
+        public bool HasPlan => Cells.Count > 0 || Notice.Length > 0 || TunnelId.Length > 0;
 
         public JObject ToJson() {
             if (!HasPlan) return null;
@@ -32,6 +33,7 @@ namespace Metro.App {
                 ["anchor"] = new JArray(Anchor.X, Anchor.Y, Anchor.Z),
                 ["notice"] = Notice ?? "",
             };
+            if (TunnelId.Length > 0) json["moduleId"] = TunnelId;
             var cells = new JArray();
             foreach (var cell in Cells) cells.Add(new JArray(cell.X, cell.Y, cell.Z));
             json["cells"] = cells;
@@ -72,6 +74,7 @@ namespace Metro.App {
             public bool Shift;
             public bool Dragging;
             public int Revision;
+            public string TunnelId = "";
             /// <summary>The flood region resolved once at the press, reused for preview and commit.</summary>
             public List<StationCellKey> Region;
         }
@@ -100,12 +103,29 @@ namespace Metro.App {
         public static bool Begin(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
             int button, out string reason) {
             reason = null;
-            var game = StationPaintGame.Current();
-            if (game == null) { reason = "no-session"; return false; }
-            if (!TryResolveFace(hit, out var cell, out var face)) { reason = "no-face"; return false; }
             string mode = ArmedMode();
             string finish = ArmedFinish();
             if (button == 2) mode = "erase";
+            if (IsTunnelCasing(hit)) {
+                preview = TunnelPreview(hit, mode, finish);
+                StationEditSession.Paint = preview;
+                if (mode == "pick") {
+                    var painted = hit.Module.Config.Text("tunnelFinish");
+                    StationEditSession.PaintPick = new JObject {
+                        ["cell"] = new JArray(hit.Module.X, hit.Module.Y, hit.Module.Z),
+                        ["face"] = StationFaces.Name(preview.Face),
+                        ["finish"] = painted.Length > 0 ? painted : StationFinishIds.DefaultMaterial,
+                    };
+                    return true;
+                }
+                gesture = new StationPaintGesture {
+                    TunnelId = hit.Module.Id, Mode = mode, Finish = finish, Revision = host.CurrentRevision,
+                };
+                return true;
+            }
+            var game = StationPaintGame.Current();
+            if (game == null) { reason = "no-session"; return false; }
+            if (!TryResolveFace(hit, out var cell, out var face)) { reason = "no-face"; return false; }
             if (mode == "pick") {
                 var pick = StationFinishEdits.ResolveHover(game.Snapshot, cell.X, cell.Y, cell.Z, face);
                 StationEditSession.PaintPick = new JObject {
@@ -149,6 +169,12 @@ namespace Metro.App {
         /// <summary>Re-aim the brush at one fresh hit (a move, or a re-aimed cached pointer).</summary>
         public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
             bool fresh = false) {
+            if (gesture != null && gesture.TunnelId.Length > 0) return;
+            if (gesture == null && IsTunnelCasing(hit)) {
+                preview = TunnelPreview(hit, ArmedMode(), ArmedFinish());
+                StationEditSession.Paint = preview;
+                return;
+            }
             var game = StationPaintGame.Current();
             if (game == null) return;
             if (gesture == null) {
@@ -194,14 +220,27 @@ namespace Metro.App {
             var current = gesture;
             gesture = null;
             if (current == null) { reason = "no-gesture"; return false; }
-            var game = StationPaintGame.Current();
-            if (game == null) { reason = "no-session"; return false; }
             if (current.Revision != host.CurrentRevision) {
                 StationEditSession.Paint = null;
                 preview = new StationPaintPreview();
                 reason = "stale-revision";
                 return false;
             }
+            if (current.TunnelId.Length > 0) {
+                Cancel();
+                var tunnel = host.Index.GetModule(current.TunnelId);
+                if (tunnel == null) { reason = "no-face"; return false; }
+                string finish = current.Mode == "erase" ? "" : current.Finish;
+                if (tunnel.Config.Text("tunnelFinish") == finish) return false;
+                var draft = StationModulePlacement.DraftOf(tunnel);
+                if (finish.Length == 0) draft.Config.Remove("tunnelFinish");
+                else draft.Set("tunnelFinish", finish);
+                var patch = new StationCellPatch();
+                patch.ReplaceModule(draft);
+                return StationEditSession.TryApplyCells(host, patch, "paint tunnel", null, out _, out code);
+            }
+            var game = StationPaintGame.Current();
+            if (game == null) { reason = "no-session"; return false; }
             current.Dragging = IsDeliberate(current, pointer);
             var region = RegionFor(game, current, hit);
             var targets = StationFinishEdits.FaceTargets(game.Snapshot, region, current.Face);
@@ -251,6 +290,15 @@ namespace Metro.App {
 
         /// <summary>Publish the aimed region into the session snapshot.</summary>
         public static void Publish() => StationEditSession.Paint = preview.HasPlan ? preview : null;
+
+        static bool IsTunnelCasing(StationSceneHit hit) => hit != null && hit.ModuleWins &&
+            hit.Module.Type == "track" && StationTunnelRules.IsRound(hit.Module.Config);
+
+        static StationPaintPreview TunnelPreview(StationSceneHit hit, string mode, string finish) => new StationPaintPreview {
+            TunnelId = hit.Module.Id,
+            Anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z),
+            Face = DominantFace(hit.ModuleNormal), Mode = mode, Finish = finish,
+        };
 
         /// <summary>
         /// The face the brush would paint: the authored face for a plain block, the dominant axis

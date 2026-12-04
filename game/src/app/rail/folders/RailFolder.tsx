@@ -14,6 +14,7 @@ import { RotateTile } from '../shared/RotateTile.tsx'
 import { InlinePanel, interleaveRows } from '../shared/InlinePanel.tsx'
 import { useTileGridEntries } from '../shared/TileGrid.tsx'
 import { LineItem } from '../items/LineItem.tsx'
+import { moduleThumbnail, TUNNEL_LINING_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
 
 export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey | null; onToggleSubMenu: (key: SubMenuKey) => void }): React.ReactElement {
   useLanguage()
@@ -31,6 +32,7 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
   const trackBedDefault = useStore((s) => s.trackBed)
   const railRot = useStore((s) => s.railRot)
   const tunnelLength = useStore((s) => s.tunnelLength)
+  const tunnelLining = useStore((s) => s.tunnelLining)
   const st = useStore.getState
 
   const track = findSelectedTrack(selected, stationModules)
@@ -168,6 +170,11 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
             if (anchor === '__tunnel') {
               return [
                 <InlinePanel key="tunnel-derived" open={tunnelOpen}>
+                  {tool === 'tunnel' && <div className="blockGrid">
+                    <Block label={t('tunnel_lining_round')} thumb={moduleThumbnail(TUNNEL_LINING_THUMBNAILS.round)} active={tunnelLining === 'round'} onClick={() => st().setTunnelLining('round')} />
+                    <Block label={t('tunnel_lining_blocks')} thumb={moduleThumbnail(TUNNEL_LINING_THUMBNAILS.blocks)} active={tunnelLining === 'blocks'} onClick={() => st().setTunnelLining('blocks')} />
+                    <Block label={t('tunnel_lining_none')} thumb={moduleThumbnail(TUNNEL_LINING_THUMBNAILS.none)} active={tunnelLining === 'none'} onClick={() => st().setTunnelLining('none')} />
+                  </div>}
                   <div className="blockGrid">
                     {tool === 'tunnel' && <Block label={translate(trackRunLengthLabel(tunnelLength))} art={<DimensionArt selected={TRACK_RUN_LENGTHS.indexOf(tunnelLength as typeof TRACK_RUN_LENGTHS[number])} count={TRACK_RUN_LENGTHS.length} />} shortcut="Tab" onClick={() => st().cycleTunnelLength()} />}
                     <Block

@@ -991,14 +991,12 @@ namespace Metro.Persistence {
             for (int i = 0; i < modules.Count; i++) {
                 var m = modules[i];
                 if (m.Type == "track") {
-                    bool cutsGround = StationFootprints.TrackCutsGround(m);
                     foreach (var tc in StationFootprints.TrackCells(m)) {
                         int tx = (int)Math.Round(tc.X), ty = (int)Math.Round(tc.Y), tz = (int)Math.Round(tc.Z);
                         trackCells.Add(new StationCellKey(tx, ty, tz));
-                        if (cutsGround) {
-                            groundModuleHoles.Add(((long)(tx + 32768) << 20) | (uint)(ty + 32768));
-                        }
                     }
+                    if (StationFootprints.TrackCutsGround(m)) foreach (var tc in StationTunnelRules.Footprint(m))
+                        groundModuleHoles.Add(((long)((int)tc.X + 32768) << 20) | (uint)((int)tc.Y + 32768));
                 } else if (m.Type == "stair" || m.Type == "escalator" || m.Type == "walkway" || m.Type == "lift") {
                     foreach (var fc in StationFootprints.Footprint(m)) {
                         if (fc.Z == 0) groundModuleHoles.Add(((long)(fc.X + 32768) << 20) | (uint)(fc.Y + 32768));

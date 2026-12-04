@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using Metro.App;
+using Metro.App.Views;
 using Metro.Build;
 using Metro.Persistence;
+using Metro.View;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace Metro.EditModeTests {
@@ -92,7 +95,7 @@ namespace Metro.EditModeTests {
         [Test]
         public void BoringClearsTheRockAndWallsTheCutInOneRevision() {
             StationToolSelection.TrySelect("tunnel", out _, out _);
-            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 8 });
+            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 8, ["tunnelLining"] = "blocks" });
             int revision = host.CurrentRevision;
             Assert.IsTrue(StationTunnelTool.Begin(host, StationCellFixture.Hit(5, 5, 0, true),
                 StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0), 0, out var code, out var reason),
@@ -115,7 +118,7 @@ namespace Metro.EditModeTests {
         [Test]
         public void BoringThenLiftingTheBoreRestoresTheCells() {
             StationToolSelection.TrySelect("tunnel", out _, out _);
-            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 8 });
+            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 8, ["tunnelLining"] = "blocks" });
             Assert.IsTrue(StationTunnelTool.Begin(host, StationCellFixture.Hit(5, 5, 0, true),
                 StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0), 0, out var code, out var reason),
                 code ?? reason);
@@ -130,6 +133,224 @@ namespace Metro.EditModeTests {
                     if (cellTag.StartsWith(StationTunnelShell.TagRoot + ":", StringComparison.Ordinal)) anyShell = true;
             Assert.IsFalse(anyShell, "the shell is stripped with its bore");
             Assert.Less(host.Index.Document.Cells.Count, afterBore, "and the cut cells are gone");
+        }
+
+        [TestCase("round")]
+        [TestCase("none")]
+        public void MeshAndBareTunnelsCommitWithoutBlockShells(string lining) {
+            StationToolSelection.TrySelect("tunnel", out _, out _);
+            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 4, ["tunnelLining"] = lining });
+            var hit = StationCellFixture.Hit(5, 5, 0, true);
+            var plan = StationTunnelTool.Plan(host, hit, false);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual(lining, plan.Track.Text("tunnelLining"));
+            Assert.IsTrue(StationTunnelTool.Begin(host, hit,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0), 0,
+                out var code, out var reason), code ?? reason);
+            Assert.IsEmpty(StationTunnelShell.Strip(host.Index, plan.Track.Id));
+            Assert.IsFalse(host.Index.GetCell(6, 5, 2)?.IsSolid == true);
+            Assert.AreEqual(lining == "round", StationFootprints.IsGroundHole(host.Index, 6, 3));
+            var world = StationCellEditWorld.Build(host.Index);
+            Assert.AreEqual(lining == "round", world.IsTrackCell(6, 3, 2));
+        }
+
+        [Test]
+        public void CircularMeshFitsBlockFacesAndIncludesLampsAndCables() {
+            var lining = StationTunnelMeshes.Lining(4, 3);
+            var mesh = lining.Casing.ToMesh("tunnel test");
+            try {
+                Assert.AreEqual(4, mesh.bounds.size.x, 1e-5);
+                Assert.AreEqual(6, mesh.bounds.size.y, 1e-5);
+                Assert.AreEqual(5, mesh.bounds.size.z, 1e-5);
+                Assert.AreEqual(lining.Concrete.VertexCount, lining.LiningColours.Count);
+                Assert.Greater(lining.Lamp.TriangleCount, 0);
+                Assert.Greater(lining.Copper.TriangleCount, 0);
+                Assert.Greater(lining.Walkway.TriangleCount, 0);
+            } finally {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void ParallelTunnelsShareTheCasingFaceAtFourMetres() {
+            var doc = JObject.Parse(Save());
+            var modules = (JArray)doc["static"]["modules"];
+            var first = (JObject)modules[0];
+            first["d"] = 3;
+            first["cfg"]["tunnel"] = true;
+            first["cfg"]["tunnelLining"] = "round";
+            var neighbor = (JObject)first.DeepClone();
+            neighbor["id"] = "parallel";
+            neighbor["y"] = 9;
+            modules.Add(neighbor);
+            Assert.IsTrue(host.OpenDocument(doc.ToString(), "file").Accepted);
+
+            var firstRun = host.Index.GetModule("track-source");
+            var otherRun = host.Index.GetModule("parallel");
+            var tracks = new[] { firstRun.Facts, otherRun.Facts };
+            var left = StationTunnelRules.Envelope(firstRun.Facts, tracks);
+            var right = StationTunnelRules.Envelope(otherRun.Facts, tracks);
+            Assert.AreEqual(left.Y1, right.Y0);
+            var casing = StationTunnelRules.Casing(firstRun.Facts, tracks);
+            Assert.AreEqual(2.5f, casing.Negative);
+            Assert.AreEqual(2f, casing.Positive);
+            var mesh = StationTunnelMeshes.Lining(4, 3, casing).Casing.ToMesh("paired bore test");
+            try { Assert.AreEqual(4.5f, mesh.bounds.size.z, 1e-5); }
+            finally { UnityEngine.Object.DestroyImmediate(mesh); }
+        }
+
+        [TestCase(-5, true)]
+        [TestCase(5, true)]
+        [TestCase(-4, false)]
+        [TestCase(4, false)]
+        public void RoundTunnelPlacementSharesTheCasingWithAnAdjacentStorey(int existingZ, bool fits) {
+            var doc = JObject.Parse(Save());
+            var modules = (JArray)doc["static"]["modules"];
+            var source = (JObject)modules[0];
+            source["d"] = 3;
+            var existing = (JObject)source.DeepClone();
+            existing["id"] = "stacked";
+            existing["x"] = 6;
+            existing["z"] = existingZ;
+            existing["cfg"]["tunnel"] = true;
+            existing["cfg"]["tunnelLining"] = "round";
+            modules.Add(existing);
+            Assert.IsTrue(host.OpenDocument(doc.ToString(), "file").Accepted);
+            StationToolSelection.TrySelect("tunnel", out _, out _);
+            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 4, ["tunnelLining"] = "round" });
+
+            var hit = StationCellFixture.Hit(5, 5, 0, true);
+            var plan = StationTunnelTool.Plan(host, hit, false);
+            Assert.AreEqual(fits, plan.Ok, plan.Reason);
+            int revision = host.CurrentRevision;
+            bool placed = StationTunnelTool.Begin(host, hit,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0), 0,
+                out var code, out var reason);
+            Assert.AreEqual(fits, placed, code ?? reason);
+            Assert.AreEqual(revision + (fits ? 1 : 0), host.CurrentRevision);
+            if (!fits) {
+                CollectionAssert.Contains(plan.ColliderIds, "stacked");
+                return;
+            }
+
+            var tracks = new List<ModuleFacts>();
+            foreach (var track in host.Index.ModulesOfType("track")) {
+                if (StationTunnelRules.IsRound(track.Config)) tracks.Add(track.Facts);
+            }
+            tracks.Sort((a, b) => a.Z.CompareTo(b.Z));
+            Assert.AreEqual(2, tracks.Count);
+            Assert.AreEqual(5, tracks[1].Z - tracks[0].Z);
+            double sharedFace = StationTunnelRules.Envelope(tracks[0], tracks).Z1;
+            Assert.AreEqual(sharedFace, StationTunnelRules.Envelope(tracks[1], tracks).Z0);
+            for (int i = 0; i < tracks.Count; i++) {
+                var track = tracks[i];
+                var casing = StationTunnelRules.Casing(track, tracks);
+                var mesh = StationTunnelMeshes.Lining(track.Width, track.Depth, casing).Casing.ToMesh("stacked bore test");
+                try { Assert.AreEqual(sharedFace, track.Z + (i == 0 ? mesh.bounds.max.y : mesh.bounds.min.y), 1e-5); }
+                finally { UnityEngine.Object.DestroyImmediate(mesh); }
+            }
+
+            var parent = new GameObject("stacked tunnel preview");
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color"));
+            List<Mesh> previewMeshes = null;
+            try {
+                var upper = tracks[1];
+                var palette = StationStreetModuleRenderer.TrackPreviewPalette.Uniform(material);
+                Assert.IsTrue(StationStreetModuleRenderer.TryBuildTrackPreview(host.Index.Document, host.Index,
+                    null, upper, parent.transform, palette, out var preview, out previewMeshes, out var bedTop));
+                var bed = preview.transform.Find("track-bed").GetComponent<MeshFilter>().sharedMesh;
+                Assert.Greater(upper.Z + bed.bounds.min.y, sharedFace, "the upper track bed stays above the lower casing");
+                Assert.AreEqual(StationRailGeometry.BedTop(StationRailGeometry.DefaultScale), bedTop, 1e-5);
+            } finally {
+                if (previewMeshes != null) foreach (var mesh in previewMeshes) UnityEngine.Object.DestroyImmediate(mesh);
+                UnityEngine.Object.DestroyImmediate(parent);
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
+        public void PaintBrushPicksTheTunnelCasingAndSavesItsFinish() {
+            var doc = JObject.Parse(Save());
+            var run = (JObject)doc["static"]["modules"][0];
+            run["cfg"]["tunnel"] = true;
+            run["cfg"]["tunnelLining"] = "round";
+            run["cfg"]["tunnelFinish"] = "wall.stainless";
+            Assert.IsTrue(host.OpenDocument(doc.ToString(), "file").Accepted);
+            var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue);
+            var root = new GameObject("tunnel paint probe");
+            var world = new StationWorldView(root.transform, "tunnel paint probe",
+                new IStationViewRenderer[] { new StationStreetModuleRenderer() }, new StationViewAssets {
+                    Catalogue = catalogue,
+                    Shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color"),
+                });
+            try {
+                world.Build(host.Index.Document, host.Index);
+                world.Activate();
+                var renderers = root.GetComponentsInChildren<MeshRenderer>();
+                var casing = Array.Find(renderers, renderer => renderer.name == StationTunnelMeshes.CasingPart);
+                var liner = Array.Find(renderers, renderer => renderer.name == "tunnel-concrete-lining");
+                Assert.IsNotNull(casing);
+                Assert.IsNotNull(liner);
+                Assert.AreEqual("finish wall.stainless", casing.sharedMaterial.name);
+                Assert.AreEqual("tunnel concrete", liner.sharedMaterial.name);
+                var ray = new Ray(StationCoordinates.Point(new Vector3(4.5f, 5.5f, 15)), Vector3.down);
+                var hit = StationScenePicker.PickRay(world, ray, 0, (StationVisibilityRegistry)null);
+                Assert.IsTrue(hit.ModuleWins && hit.TunnelCasing, "the casing must win the actual scene pick");
+                hit.TunnelCasing = false; // A cutaway can expose lining while the casing is hidden.
+                StationToolSelection.TrySelect("paint", out _, out _);
+                StationToolSelection.ApplySettings(new JObject { ["paintFinish"] = "wall.enamel" });
+                var pointer = StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0);
+                int revision = host.CurrentRevision;
+                Assert.IsTrue(StationPaintTool.Begin(host, hit, pointer, 0, out var reason), reason);
+                Assert.AreEqual(revision, host.CurrentRevision);
+                Assert.IsTrue(StationPaintTool.Finish(host, hit, pointer, out var code, out reason), code ?? reason);
+                var saved = StationDocumentReader.Read(host.SaveDocument(), StationSource.None);
+                Assert.AreEqual("wall.enamel", saved.Index.GetModule("track-source").Config.Text("tunnelFinish"));
+                Assert.AreEqual(revision + 1, host.CurrentRevision);
+
+                hit.Module = host.Index.GetModule("track-source");
+                StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "pick" });
+                Assert.IsTrue(StationPaintTool.Begin(host, hit, pointer, 0, out reason), reason);
+                Assert.AreEqual("wall.enamel", (string)StationEditSession.PaintPick["finish"]);
+                Assert.IsTrue(StationPaintTool.Begin(host, hit, pointer, 2, out reason), reason);
+                Assert.IsTrue(StationPaintTool.Finish(host, hit, pointer, out code, out reason), code ?? reason);
+                Assert.IsFalse(host.Index.GetModule("track-source").Config.Has("tunnelFinish"));
+            } finally {
+                StationPaintTool.Reset();
+                world.Dispose();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [TestCase("wall-light")]
+        [TestCase("cable-rack")]
+        [TestCase("junction-box")]
+        [TestCase("floor-conduit")]
+        public void StandaloneFixturesCommitOnOrdinaryBlocksAndKeepTheirSavedAnchor(string variant) {
+            bool floor = variant == "floor-conduit";
+            var hit = floor ? StationCellFixture.Hit(8, 6, 0, true).Cell :
+                new StationPlacementHit(8, 5, 2, 8, 6, 2, true, new StationPoint(8.5, 6, 2.5), 2.5);
+            var plan = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-" + variant, Hit = hit });
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("tunnel-fixture", plan.Candidate.Type);
+            Assert.AreEqual(variant, plan.Candidate.Text("variant"));
+            plan.Candidate.Id = StationModulePlacement.NextId(host.Index, plan.Candidate.Type);
+            int revision = host.CurrentRevision;
+            Assert.IsTrue(StationEditSession.TryApply(host, StationModuleEditMode.Add, plan.Candidate,
+                null, "place", null, out _, out var code), code);
+            Assert.AreEqual(revision + 1, host.CurrentRevision);
+            Assert.IsNotNull(host.Index.GetModule(plan.Candidate.Id));
+
+            var reopened = StationDocumentReader.Read(host.SaveDocument(), StationSource.None);
+            var record = reopened.Index.GetModule(plan.Candidate.Id);
+            Assert.IsNotNull(record);
+            Assert.AreEqual(variant, record.Config.Text("variant"));
+            Assert.AreEqual(!floor, StationFootprints.IsWallMounted(record));
+            Assert.IsTrue(StationFootprints.TryClearance(record, out var box, out _));
+            if (floor) Assert.AreEqual(1, box.Z0, 1e-6);
+            else Assert.AreEqual(2.5, (box.Z0 + box.Z1) / 2, 1e-6);
         }
     }
 }

@@ -35,6 +35,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'hanger') return `hanger:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
   if (mod.type === 'cctv') return `cctv:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'bullet'}`
   if (mod.type === 'clock') return `clock:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg?.variant ?? 'analogue'}`
+  if (mod.type === 'tunnel-fixture') return `tunnel-fixture:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant}`
   if (mod.type === 'shelf') return `shelf:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'dark-tall'}`
   if (mod.type === 'checkout') return `checkout:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'checkout'}:${mod.w ?? 1}`
   if (mod.type === 'tactile' || mod.type === 'floor-mark') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${JSON.stringify(mod.cfg)}`
@@ -49,7 +50,7 @@ function modelGhostKey(mod: Module): string {
         : mod.type === 'lift'
           ? `:${mod.from.z}>${mod.to.z}:${mod.rot ?? 0}:${mod.cfg.style ?? 'glass'}:${mod.cfg.size ?? 2}:${(mod.cfg.rises ?? []).join('.')}:${mod.cfg.exitId ?? ''}`
           : mod.type === 'track'
-            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
+            ? `:${mod.w}x${mod.d ?? 1}:${mod.cfg.line}:${mod.cfg.dir ?? ''}:${mod.cfg.power}:${trackBedStyle(mod)}:${mod.cfg.bridge ? `b:${mod.cfg.bridgeRailing ?? 'railing'}:${trackCatenaryStyle(mod)}:${mod.cfg.bridgeStopper ?? 'none'}:${mod.cfg.bridgeFinish ?? ''}` : mod.cfg.tunnel ? `t:${mod.cfg.tunnelLining ?? 'blocks'}:${mod.cfg.tunnelFinish ?? ''}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}` : `p:${mod.cfg.catenaryStyle ?? 'canopy'}:${JSON.stringify(mod.cfg.surfaceFinishes ?? {})}`}`
             : mod.type === 'billboard'
               ? `:${mod.w}:${mod.cfg.variant}`
               : mod.type === 'bench'

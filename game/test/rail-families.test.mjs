@@ -175,7 +175,8 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
   ])
   assert.deepEqual(anchors('advertising'), [familyAnchor('billboard'), familyAnchor('billboard-giant')])
   assert.deepEqual(anchors('screens'), [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')])
-  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet'])
+  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet',
+    'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-junction-box', 'tunnel-floor-conduit'])
   assert.deepEqual(anchors('security'), [
     familyAnchor('cctv'), familyAnchor('extinguisher'), 'xray-scanner', 'metal-detector', 'desk-screening',
   ])

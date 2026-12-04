@@ -6,6 +6,7 @@ import { rampOpeningsInWindow } from './openings.ts'
 import { exitFootprintCells, isExitHeadHouse } from './exits.ts'
 import { GROUND_Z, trackCutsGround } from './ground.ts'
 import { trackCells } from './track.ts'
+import { tunnelCells } from './tunnel.ts'
 import type { Road } from './roads.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
@@ -39,11 +40,10 @@ function roadPlacementIndex(cells: readonly Cell[], modules: readonly Module[]):
   for (const m of modules) {
     if (m.type === 'exit' && isExitHeadHouse(m)) for (const [x, y, z] of exitFootprintCells(m)) index.exits.add(packKey(x, y, z))
     if (m.type === 'track') {
-      const cutsGround = trackCutsGround(m)
       for (const [x, y, z] of trackCells(m)) {
         const key = packKey(x, y, z); index.track.add(key); index.trackModules.add(key)
-        if (cutsGround) index.holes.add(packKey(x, y, GROUND_Z))
       }
+      if (trackCutsGround(m)) for (const [x, y] of tunnelCells(m)) index.holes.add(packKey(x, y, GROUND_Z))
     }
   }
   byModules.set(modules, index)

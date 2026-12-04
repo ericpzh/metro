@@ -36,6 +36,7 @@ import { TactileModel } from './models/pieces/TactileModel.ts'
 import { FloorMarkModel } from './models/pieces/FloorMarkModel.ts'
 import { VentModel } from './models/pieces/VentModel.ts'
 import { LightModel } from './models/pieces/LightModel.ts'
+import { buildStandaloneTunnelFixture } from './models/pieces/TunnelModel.ts'
 import { ClockModel } from './models/pieces/ClockModel.ts'
 import { CctvModel } from './models/pieces/CctvModel.ts'
 import { BillboardModel } from './models/pieces/BillboardModel.ts'
@@ -131,6 +132,8 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
       return new VentModel(ctx).build(mod)
     case 'light':
       return new LightModel(ctx).build(mod)
+    case 'tunnel-fixture':
+      return buildStandaloneTunnelFixture(mod, ctx.mats)
     case 'clock':
       return raised(new ClockModel(ctx).build(mod))
     case 'cctv':

@@ -37,7 +37,7 @@ namespace Metro.Build {
             if (record.Type == "exit" || record.Type == "urinal" || !StationFootprints.IsWallMounted(record) ||
                 !StationFootprints.TryClearance(record, out var box, out _)) return;
             double height = box.Z1 - box.Z0;
-            double inset = record.Type == "sign" && height < 1 ? (1 - height) / 2 : 0;
+            double inset = (record.Type == "sign" || record.Type == "tunnel-fixture") && height < 1 ? (1 - height) / 2 : 0;
             double z = record.ExactZ + hit.Z + inset - box.Z0;
             if (record.Type == "calligraphy") z = Math.Floor(z + 0.5);
             draft.ExactZ = z;

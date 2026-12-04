@@ -814,7 +814,7 @@ Track is one module type, drawn as a straight run on the five-metre grid:
 | Piece | Size | Notes |
 |---|---|---|
 | Track record | `w` cells long × a car-width bed | `cfg` carries the line, power, direction and optional tunnel or open-track settings |
-| 隧道 tunnel | preset run | a generated shell round the track; keeps the station's headroom contract |
+| 隧道 tunnel | preset run | circular concrete lining, editable block shell, or track only |
 | 轨道 Track | 4 / 16 / 32 / 64 / 128 m | extends existing track at 0 m or above with a deck and optional railings or sound barriers |
 | 信号 rail signal | 1 × 1 | trackside prop |
 | 屏蔽门 screen doors | derived per edge | not a placed module; the line's `psd` draws the screen (§5.3) |
@@ -826,7 +826,7 @@ sole end with connected rail when there is one. Otherwise it uses the platform's
 local negative end, set by the platform rotation.
 
 **Power is a property of the track**, not a separate segment: `third-rail` or `catenary`.
-A tunnel keeps its own shell; a bridge draws the matching gantry/canopy. Third rail is
+A standalone circular tunnel has a 4.84 m internal diameter and a flat, grid-aligned exterior. Parallel tunnels can share a flat dividing wall at 4 m track spacing. The bores retain their curved crowns and the rails keep their centerlines. The concrete lining carries wall lights, cable racks, junction boxes, service walkways and drainage. The Utilities palette also offers wall lights, cable racks and junction boxes for block faces, and conduit for floors. Existing tunnels without a lining setting use the editable block shell. A bridge draws the matching gantry/canopy. Third rail is
 laid automatically on the travel side in a tunnel or on a bridge and off the platform side
 at a station.
 

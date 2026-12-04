@@ -33,6 +33,7 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 import { cellKey, faceFinish, facePresent } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
 import { bridgeStopperEnd, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
+import { tunnelLining } from '../../sim/tunnel.ts'
 import { finishLabel } from '../../sim/finishes.ts'
 import { moduleTarget } from './moduleTarget.ts'
 import { pillarSectionOf } from '../../sim/structures.ts'
@@ -67,6 +68,9 @@ export function paletteIdForModule(mod: Module): string | null {
       break
     case 'light':
       id = `light-${mod.cfg.variant}`
+      break
+    case 'tunnel-fixture':
+      id = `tunnel-${mod.cfg.variant}`
       break
     case 'pillar':
       id = `pillar-${mod.cfg.size}`
@@ -248,7 +252,8 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     st.beginPick()
     st.setTrackBed(trackBedStyle(mod))
     st.setRailCatenaryStyle(mod.cfg.catenaryStyle === 'gantry' ? 'gantry' : 'canopy')
-    if (!mod.cfg.tunnel) st.setRailDir(mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction ?? 'up')
+    if (mod.cfg.tunnel) st.setTunnelLining(tunnelLining(mod))
+    else st.setRailDir(mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction ?? 'up')
     st.setTool(mod.cfg.tunnel ? 'tunnel' : 'rail')
     if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })
     if (shouldNotify) st.setNotice(msg('picked_value', label))

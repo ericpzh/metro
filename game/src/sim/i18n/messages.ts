@@ -952,6 +952,13 @@ export const messages = {
     "zh": "隧道",
     "en": "Tunnel"
   },
+  "tunnel_lining_round": { "zh": "圆形衬砌", "en": "Circular lining" },
+  "tunnel_lining_blocks": { "zh": "方块隧道", "en": "Block tunnel" },
+  "tunnel_lining_none": { "zh": "仅轨道", "en": "Track only" },
+  "tunnel_wall_light": { "zh": "隧道壁灯", "en": "Tunnel wall light" },
+  "tunnel_cable_rack": { "zh": "电缆支架", "en": "Cable rack" },
+  "tunnel_junction_box": { "zh": "接线盒", "en": "Junction box" },
+  "tunnel_floor_conduit": { "zh": "地面线管", "en": "Floor conduit" },
   "selected_value_value_m_value_mvalue": {
     "zh": "已选{0} · {1} m × {2} m{3}",
     "en": "Selected {0} · {1} m × {2} m{3}"

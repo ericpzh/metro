@@ -4,9 +4,10 @@
 // reach for — it lifts equipment as well as finishes. Moved verbatim from
 // app/Viewport.tsx (GAME-SPEC §8: 材质 paint tools).
 
-import { eraseFaces, faceFinish, fillSurface, paintFaces, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface } from '../../build/model.ts'
+import { eraseFaces, faceFinish, fillSurface, paintFaces, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface, paintTunnelCasing } from '../../build/model.ts'
 import { DEFAULT_ROOF_FINISH } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
+import { hasRoundTunnel } from '../../sim/tunnel.ts'
 import type { FinishId } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { dominantFace, faceTargets, planeCells } from './geometry/faces.ts'
@@ -34,6 +35,17 @@ export class PaintTool extends ToolController {
     const moduleHit = moduleSurfacePick?.(info.clientX, info.clientY) ?? null
     const pickedId = moduleSurfacePick ? moduleHit?.moduleId ?? null : this.pickModuleAt(info)
     const stair = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
+    if (stair?.type === 'track' && hasRoundTunnel(stair)) {
+      info.preventDefault()
+      if (st.paintMode === 'pick') {
+        st.setPaintFinish(stair.cfg.tunnelFinish ?? DEFAULT_MATERIAL)
+        st.resumePaintMode()
+        return
+      }
+      const next = paintTunnelCasing(st.station, stair.id, info.button === 2 ? null : st.paintFinish)
+      if (next !== st.station) st.commit(next)
+      return
+    }
     if (stair?.type === 'track' && stair.cfg.bridge) {
       info.preventDefault()
       if (st.paintMode === 'pick') {
@@ -130,7 +142,7 @@ export class PaintTool extends ToolController {
     const stair = stairId ? st.station.modules.find((m) => m.id === stairId) : undefined
     if (stair && (stair.type === 'stair' || stair.type === 'roof' || stair.type === 'pillar' || stair.type === 'track')) {
       scene.clearFaceGhost()
-      scene.setModulePreview(stair, false)
+      scene.setModulePreview(stair.type === 'track' && hasRoundTunnel(stair) ? null : stair, false)
       scene.setCursor([stair.x, stair.y, stair.z], true)
       return
     }

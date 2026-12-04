@@ -29,6 +29,7 @@ export function moduleHasCustomFinish(mod: Module): boolean {
   if ((mod.type === 'stair' || mod.type === 'roof' || mod.type === 'pillar') && mod.cfg.finish && !STOCK_FINISHES.has(mod.cfg.finish)) return true
   if (mod.type === 'track') {
     if (mod.cfg.bridgeFinish && !STOCK_FINISHES.has(mod.cfg.bridgeFinish)) return true
+    if (mod.cfg.tunnelFinish && !STOCK_FINISHES.has(mod.cfg.tunnelFinish)) return true
     for (const id of Object.values(mod.cfg.surfaceFinishes ?? {})) {
       if (id && !STOCK_FINISHES.has(id)) return true
     }
@@ -457,6 +458,7 @@ export function finishesInUse(data: StationData): Set<FinishId> {
     if ((m.type === 'stair' || m.type === 'roof' || m.type === 'pillar') && m.cfg.finish) out.add(m.cfg.finish)
     if (m.type === 'track') {
       if (m.cfg.bridgeFinish) out.add(m.cfg.bridgeFinish)
+      if (m.cfg.tunnelFinish) out.add(m.cfg.tunnelFinish)
       for (const id of Object.values(m.cfg.surfaceFinishes ?? {})) out.add(id)
     }
   }

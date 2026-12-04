@@ -38,7 +38,7 @@ namespace Metro.App.Views {
 
         /// <summary>Types drawn by `StationStreetModuleRenderer` (prefabs + the track run).</summary>
         static readonly HashSet<string> street = new HashSet<string>(StringComparer.Ordinal) {
-            "exit", "guidepost", "vent", "rail-signal", "traffic-light", "track", "busstop",
+            "exit", "guidepost", "vent", "rail-signal", "traffic-light", "track", "busstop", "tunnel-fixture",
         };
 
         /// <summary>Types drawn by `StationEquipmentModuleRenderer` (one prefab instance each).</summary>
@@ -2949,6 +2949,7 @@ namespace Metro.App.Views {
 
         static bool IsCustomStreet(string type) =>
             string.Equals(type, "track", StringComparison.Ordinal) ||
+            string.Equals(type, "tunnel-fixture", StringComparison.Ordinal) ||
             string.Equals(type, "exit", StringComparison.Ordinal) ||
             string.Equals(type, "guidepost", StringComparison.Ordinal);
 
@@ -3195,6 +3196,11 @@ namespace Metro.App.Views {
                     BuildTrackRun(context, module, station, state, cache);
                     continue;
                 }
+                if (module.Type == "tunnel-fixture") {
+                    RegisterTrackItem(context, state, cache, StageTunnelFixture(context.Document, context.Shader,
+                        context.RoleRoot(Role), context.Root, module, state, cache));
+                    continue;
+                }
                 // RCA 15 §6.1: an exit head-house's floor is built from the shared opening
                 // description before the generic place, so the street plane stays open over the run
                 // columns the save actually links instead of being masked by the prefab's full pad.
@@ -3306,6 +3312,7 @@ namespace Metro.App.Views {
             var delta = context.Delta;
 
             void NoteCatenaryLevel(int z) => (catenaryChangedLevels ??= new HashSet<int>()).Add(z);
+            bool trackLayoutChanged = false;
 
             void MarkExitsForLift(StationModuleRecord lift) {
                 if (lift?.Type != "lift") return;
@@ -3360,6 +3367,7 @@ namespace Metro.App.Views {
                     customRemovedIds.Add(id);
                     customHandledIds.Add(id);
                     if (string.Equals(oldMod.Type, "track", StringComparison.Ordinal)) {
+                        trackLayoutChanged = true;
                         if (cache.CatenaryTrackIds.Contains(id) ||
                             string.Equals(StationRailGeometry.PowerOf(context.PrevDocument, oldMod.Facts), "catenary", StringComparison.Ordinal)) {
                             NoteCatenaryLevel(oldMod.Z);
@@ -3394,6 +3402,7 @@ namespace Metro.App.Views {
                     customDirtyIds.Add(mod.Id);
                     customHandledIds.Add(mod.Id);
                     if (string.Equals(mod.Type, "track", StringComparison.Ordinal)) {
+                        trackLayoutChanged = true;
                         if (prevMod != null && (cache.CatenaryTrackIds.Contains(mod.Id) ||
                             string.Equals(StationRailGeometry.PowerOf(context.PrevDocument, prevMod.Facts), "catenary", StringComparison.Ordinal))) {
                             NoteCatenaryLevel(prevMod.Z);
@@ -3416,6 +3425,22 @@ namespace Metro.App.Views {
                     }
                     var newTop = StationRunGeometry.RunTop(mod.Facts);
                     if (newTop.HasValue) (touchedRunTops ??= new List<StationRunPoint>()).Add(newTop.Value);
+                }
+            }
+
+            if (trackLayoutChanged) {
+                var previousTracks = new List<ModuleFacts>();
+                var nextTracks = new List<ModuleFacts>();
+                foreach (var track in context.PrevIndex.ModulesOfType("track")) previousTracks.Add(track.Facts);
+                foreach (var track in context.NextIndex.ModulesOfType("track")) nextTracks.Add(track.Facts);
+                foreach (var track in nextTracks) {
+                    if (!StationTunnelRules.IsRound(track.Config) || customDirtyIds.Contains(track.Id)) continue;
+                    var before = StationTunnelRules.Casing(track, previousTracks);
+                    var after = StationTunnelRules.Casing(track, nextTracks);
+                    if (before.Negative == after.Negative && before.Positive == after.Positive &&
+                        before.Bottom == after.Bottom && before.Top == after.Top) continue;
+                    customDirtyIds.Add(track.Id);
+                    customHandledIds.Add(track.Id);
                 }
             }
 
@@ -3582,6 +3607,10 @@ namespace Metro.App.Views {
                         var item = StageTrackRunItem(context.NextDocument, context.NextIndex, context.World.TrainCatalogue,
                             context.World.Shader, context.StagingRoot, context.World.Root, module, trackAndEdgeFacts,
                             state, cache);
+                        (stagedItems ??= new List<StagedStreetItem>()).Add(item);
+                    } else if (module.Type == "tunnel-fixture") {
+                        var item = StageTunnelFixture(context.NextDocument, context.World.Shader,
+                            context.StagingRoot, context.World.Root, module, state, cache);
                         (stagedItems ??= new List<StagedStreetItem>()).Add(item);
                     } else if (string.Equals(module.Type, "exit", StringComparison.Ordinal)) {
                         if (catalogue == null) {
@@ -4332,6 +4361,11 @@ namespace Metro.App.Views {
             StreetWorldCache cache) {
             var item = StageTrackRunItem(context.Document, context.Index, context.TrainCatalogue, context.Shader,
                 context.RoleRoot(Role), context.Root, module, station, state, cache, recordNote: true);
+            RegisterTrackItem(context, state, cache, item);
+        }
+
+        void RegisterTrackItem(StationViewBuildContext context, WorldState state, StreetWorldCache cache, StagedStreetItem item) {
+            var module = item.Module;
             state.Modules.Add(item.Built);
             if (!string.IsNullOrEmpty(module.Id)) {
                 state.ById[module.Id] = item.Built;
@@ -4345,6 +4379,39 @@ namespace Metro.App.Views {
                 item.Record.HasBounds ? item.Record.Bounds : (StationBox?)null,
                 item.Record.LevelMin, item.Record.LevelMax, item.Record.LevelBands);
             state.Count++;
+        }
+
+        StagedStreetItem StageTunnelFixture(StationDocument document, Shader shader, Transform parent, Transform worldRoot,
+            ModuleFacts module, WorldState state, StreetWorldCache cache) {
+            var root = TunnelFixtureRoot(module, parent);
+            var meshes = new List<Mesh>();
+            AddTunnelParts(root.transform, StationTunnelMeshes.Fixture(module.Config.Text("variant")),
+                TunnelMaterials(shader, state, cache), meshes);
+            var bands = StationModuleLevels.Of(module, StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight));
+            int band = bands.Length > 0 ? bands[0] : module.Z;
+            bool hasBounds = TryDocumentBounds(root.transform, worldRoot, out var bounds);
+            return new StagedStreetItem {
+                Module = module,
+                Built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:tunnel-fixture" },
+                Record = new StationViewRecord { Role = Role, ModuleId = module.Id, Part = "tunnel-fixture", View = root,
+                    Bounds = hasBounds ? bounds : BoxOf(module), HasBounds = true, LevelMin = band, LevelMax = band, LevelBands = bands },
+                Meshes = meshes,
+            };
+        }
+
+        static GameObject TunnelFixtureRoot(ModuleFacts module, Transform parent) {
+            var root = new GameObject(module.Id + " tunnel fixture");
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(new Vector3(module.X + .5f, (float)module.ExactZ + 1, module.Y + .5f),
+                ModulePlacement.Rotation(module.Rotation));
+            return root;
+        }
+
+        public static GameObject BuildTunnelFixturePreview(ModuleFacts module, Transform parent, Material ghost, List<Mesh> meshes) {
+            var root = TunnelFixtureRoot(module, parent);
+            AddTunnelParts(root.transform, StationTunnelMeshes.Fixture(module.Config.Text("variant")),
+                TrackPreviewPalette.Uniform(ghost), meshes);
+            return root;
         }
 
         StagedStreetItem StageTrackRunItem(
@@ -4373,15 +4440,19 @@ namespace Metro.App.Views {
             // save names. `BuildTrackRun` used to drop the whole `cfg.bridge*` group, so Tanwei's
             // four 32 × 3 m bridge runs came out as dug trenches with nothing over them.
             var bridge = RailBridgeOptionsFor(document, module, station, catenary, thirdRail);
+            bool roundTunnel = StationTunnelRules.IsRound(module.Config);
+            StationTunnelCasing? tunnelCasing = roundTunnel ? StationTunnelRules.Casing(module, station) : null;
             RailCatenaryOptions catenaryOptions = null;
-            if (catenary) {
+            if (catenary || roundTunnel) {
                 bool tunnel = module.Config.Bool("tunnel");
                 string catStyle = module.Config.Text("catenaryStyle");
                 catenaryOptions = new RailCatenaryOptions {
                     Tunnel = tunnel,
+                    TunnelLining = module.Config.Text("tunnelLining"),
+                    TunnelCasingBottom = tunnelCasing?.Bottom ?? StationTunnelRules.Bottom,
                     Style = catStyle,
                     VehicleWidth = StockWidthOf(document, module),
-                    CeilingZ = StationRailGeometry.TrackCeilingUndersideLocal(index, module,
+                    CeilingZ = roundTunnel ? StationTunnelRules.Centre + StationTunnelRules.Radius : StationRailGeometry.TrackCeilingUndersideLocal(index, module,
                         true, tunnel, bridge != null, catStyle),
                 };
             }
@@ -4432,6 +4503,18 @@ namespace Metro.App.Views {
             AddTrackPart(root.transform, run.Panel, panelMaterial, trackMeshes, "track-barrier-panel");
             AddTrackPart(root.transform, run.Copper, copperMaterial, trackMeshes, "track-contact-wire");
             AddTrackPart(root.transform, run.Stopper, stopperMaterial, trackMeshes, "track-stopper");
+            if (roundTunnel) {
+                var palette = TunnelMaterials(shader, state, cache);
+                var finish = module.Config.Text("tunnelFinish");
+                Material casing = null;
+                if (finish.Length > 0) {
+                    state.Finishes ??= StationCellRenderer.AcquireLibrary(shader);
+                    casing = state.Finishes?.For(finish);
+                }
+                casing ??= TrackMaterialColor(shader, state, cache, "tunnel casing", new Color32(136, 139, 137, 255), .12f, 0);
+                AddTunnelParts(root.transform, StationTunnelMeshes.Lining(width, (int)depth, tunnelCasing),
+                    palette, trackMeshes, casing);
+            }
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
             var bands = StationModuleLevels.Of(module, grid);
             int levelMin = bands.Length > 0 ? bands[0] : module.Z;
@@ -4463,11 +4546,14 @@ namespace Metro.App.Views {
             public Material Panel;
             public Material Copper;
             public Material Stopper;
+            public Material TunnelConcrete;
+            public Material TunnelLamp;
 
             public static TrackPreviewPalette Uniform(Material material) => new TrackPreviewPalette {
                 Bed = material, Deck = material, Ballast = material, BallastSleeper = material,
                 Steel = material, Dark = material,
                 Power = material, Insulator = material, Panel = material, Copper = material, Stopper = material,
+                TunnelConcrete = material, TunnelLamp = material,
             };
         }
 
@@ -4520,15 +4606,19 @@ namespace Metro.App.Views {
             int thirdRail = StationRailGeometry.ThirdRailSide(module, stationFacts,
                 StationRailGeometry.LineDirectionOf(document, module));
             var bridge = aboveFloorOnly ? null : RailBridgeOptionsFor(document, module, stationFacts, catenary, thirdRail);
+            bool roundTunnel = StationTunnelRules.IsRound(module.Config);
+            StationTunnelCasing? tunnelCasing = roundTunnel ? StationTunnelRules.Casing(module, stationFacts) : null;
             RailCatenaryOptions catenaryOptions = null;
-            if (catenary) {
+            if (catenary || roundTunnel) {
                 bool tunnel = module.Config.Bool("tunnel");
                 string catStyle = module.Config.Text("catenaryStyle");
                 catenaryOptions = new RailCatenaryOptions {
                     Tunnel = tunnel,
+                    TunnelLining = module.Config.Text("tunnelLining"),
+                    TunnelCasingBottom = tunnelCasing?.Bottom ?? StationTunnelRules.Bottom,
                     Style = catStyle,
                     VehicleWidth = StockWidthOf(document, module),
-                    CeilingZ = StationRailGeometry.TrackCeilingUndersideLocal(index, module,
+                    CeilingZ = roundTunnel ? StationTunnelRules.Centre + StationTunnelRules.Radius : StationRailGeometry.TrackCeilingUndersideLocal(index, module,
                         true, tunnel, bridge != null, catStyle),
                     AboveFloorOnly = aboveFloorOnly,
                 };
@@ -4553,6 +4643,8 @@ namespace Metro.App.Views {
             if (palette.Panel != null) AddTrackPart(root.transform, run.Panel, palette.Panel, meshes, "track-barrier-panel");
             if (palette.Copper != null) AddTrackPart(root.transform, run.Copper, palette.Copper, meshes, "track-contact-wire");
             if (palette.Stopper != null) AddTrackPart(root.transform, run.Stopper, palette.Stopper, meshes, "track-stopper");
+            if (roundTunnel && !aboveFloorOnly) AddTunnelParts(root.transform,
+                StationTunnelMeshes.Lining(width, (int)depth, tunnelCasing), palette, meshes);
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
                 r.forceMeshLod = 0;
@@ -4712,9 +4804,40 @@ namespace Metro.App.Views {
             return tex;
         }
 
-        static void AddTrackPart(Transform root, RailMeshBin bin, Material material, List<Mesh> ownedMeshes, string name) {
-            if (bin.VertexCount == 0) return;
+        TrackPreviewPalette TunnelMaterials(Shader shader, WorldState state, StreetWorldCache cache) {
+            var concrete = TrackMaterialColor(shader, state, cache, "tunnel concrete", Color.white, .12f, 0);
+            if (concrete.HasProperty("_VertexColorWeight")) concrete.SetFloat("_VertexColorWeight", 1);
+            var lamp = TrackMaterialColor(shader, state, cache, "tunnel light", new Color(1, .92f, .78f), .25f, 0);
+            if (lamp.HasProperty("_EmissionColor")) {
+                lamp.SetColor("_EmissionColor", new Color(1.5f, 1.31f, 1.03f));
+                lamp.EnableKeyword("_EMISSION");
+            }
+            return new TrackPreviewPalette {
+                TunnelConcrete = concrete, TunnelLamp = lamp,
+                Bed = TrackMaterialColor(shader, state, cache, "tunnel walkway", new Color32(139, 136, 125, 255), .08f, 0),
+                Steel = TrackMaterialColor(shader, state, cache, "tunnel galvanised steel", new Color32(145, 150, 150, 255), .30f, .12f),
+                Dark = TrackMaterialColor(shader, state, cache, "tunnel cable jacket", new Color32(48, 52, 53, 255), .29f, .03f),
+                Copper = TrackMaterialColor(shader, state, cache, "tunnel brown cable", new Color32(111, 65, 47, 255), .30f, 0),
+                Power = TrackMaterialColor(shader, state, cache, "tunnel warning plate", new Color32(218, 169, 55, 255), .18f, 0),
+            };
+        }
+
+        static void AddTunnelParts(Transform root, StationTunnelMeshes parts, TrackPreviewPalette palette, List<Mesh> ownedMeshes, Material casing = null) {
+            AddTrackPart(root, parts.Casing, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingPart);
+            AddTrackPart(root, parts.Concrete, palette.TunnelConcrete, ownedMeshes, "tunnel-concrete-lining", parts.LiningColours);
+            AddTrackPart(root, parts.Walkway, palette.Bed, ownedMeshes, "tunnel-service-walkway");
+            AddTrackPart(root, parts.Steel, palette.Steel, ownedMeshes, "tunnel-fixture-steel");
+            AddTrackPart(root, parts.Dark, palette.Dark, ownedMeshes, "tunnel-cables-and-drainage");
+            AddTrackPart(root, parts.Copper, palette.Copper, ownedMeshes, "tunnel-copper-cables");
+            AddTrackPart(root, parts.Warning, palette.Power, ownedMeshes, "tunnel-junction-warning");
+            AddTrackPart(root, parts.Lamp, palette.TunnelLamp, ownedMeshes, "tunnel-light-diffuser");
+        }
+
+        static void AddTrackPart(Transform root, RailMeshBin bin, Material material, List<Mesh> ownedMeshes, string name,
+            List<Color> colours = null) {
+            if (bin.VertexCount == 0 || material == null) return;
             var mesh = bin.ToMesh(name);
+            if (colours != null) mesh.SetColors(colours);
             var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
             part.transform.SetParent(root, false);
             part.GetComponent<MeshFilter>().sharedMesh = mesh;

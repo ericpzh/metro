@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import * as THREE from 'three'
+import { toState, createModule, paintTunnelCasing } from '../src/build/model.ts'
+import { defaultLine, makeTrack, makeTunnel, placeTunnel, trackBlockReason } from '../src/build/rail.ts'
+import { blockReason, equipmentReason, moduleEnvelope } from '../src/sim/placement.ts'
+import { groundHoleAt } from '../src/sim/ground.ts'
+import { parse, serialize } from '../src/persistence/save.ts'
+import { TUNNEL_CENTRE, TUNNEL_FIXTURES, TUNNEL_RADIUS, tunnelBounds, tunnelLining } from '../src/sim/tunnel.ts'
+import { trackCentre } from '../src/sim/track.ts'
+import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
+import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { moduleAim } from '../src/app/tools/moduleAim.ts'
+import { stubCanvas } from './support/stub-canvas.mjs'
+
+const track = makeTrack({ id: 'track-source', x: 2, y: 4, z: 0, rot: 0, w: 4, d: 3, lineId: '1', power: 'catenary', dir: 'up' })
+const solid = (x, y, z) => ({ x, y, z, fill: 'solid' })
+const empty = toState({ name: 'Tunnel', seed: 1, cells: [], modules: [], lines: [] })
+
+test('circular lining shares the track centre and excavates its larger block-aligned envelope', () => {
+  const station = { ...empty, lines: [defaultLine('1', 'up', 'catenary')], modules: [track],
+    cells: [solid(7, 3, 2), solid(7, 5, 2), solid(7, 7, 4), solid(7, 8, 2), solid(7, 7, 5)] }
+  const built = placeTunnel(station, track.id, 4, [5, 5, 0], undefined, 'round')
+  const lining = built.modules.at(-1)
+  assert.equal(tunnelLining(lining), 'round')
+  assert.equal(lining.d, track.d)
+  assert.deepEqual(moduleEnvelope(lining), { x0: 6, x1: 10, y0: 3, y1: 8, z0: -1, z1: 5 })
+  assert.deepEqual(built.cells, [solid(7, 8, 2), solid(7, 7, 5)])
+  assert.equal(blockReason(built.cells, built.modules, 7, 3, 2).ok, false)
+  assert.equal(blockReason(built.cells, built.modules, 7, 8, 1).ok, true)
+  assert.equal(groundHoleAt(built.cells, built.modules, 7, 3), true)
+  assert.equal(groundHoleAt(built.cells, built.modules, 7, 8), false)
+  const adjacent = { ...track, id: 'parallel', x: 6, y: 7 }
+  assert.equal(trackBlockReason({ ...station, modules: [track, adjacent] }, lining), 'interference')
+  const extended = makeTunnel(lining, 1, 4, 'next', undefined, 'round')
+  assert.equal(trackBlockReason(built, extended), null)
+  assert.equal(tunnelLining(parse(serialize(built)).state.modules.at(-1)), 'round')
+})
+
+test('legacy block tunnels and track-only extensions preserve wall editing', () => {
+  const station = { ...empty, modules: [track], cells: [solid(7, 5, 2)] }
+  const blocks = placeTunnel(station, track.id, 4, [5, 5, 0])
+  assert.equal(blocks.modules.at(-1).cfg.tunnelLining, undefined)
+  assert.ok(blocks.cells.some(c => c.tags?.some(t => t.startsWith('tunnel-shell:'))))
+  const bare = placeTunnel(station, track.id, 4, [5, 5, 0], undefined, 'none')
+  assert.equal(tunnelLining(bare.modules.at(-1)), 'none')
+  assert.deepEqual(bare.cells, [])
+  assert.equal(blockReason(bare.cells, bare.modules, 7, 3, 2).ok, true)
+})
+
+test('parallel bores at 4 m pitch meet at a flat shared face and preserve both rail datums', () => {
+  const parallel = { ...track, id: 'parallel', y: track.y + 4 }
+  const station = { ...empty, modules: [track, parallel] }
+  const first = placeTunnel(station, track.id, 16, [5, 5, 0], undefined, 'round')
+  const paired = placeTunnel(first, parallel.id, 16, [5, 9, 0], undefined, 'round')
+  assert.equal(paired.modules.length, 4)
+  const [left, right] = paired.modules.slice(-2)
+  assert.equal(tunnelBounds(left, paired.modules).y1, tunnelBounds(right, paired.modules).y0)
+  assert.equal(trackCentre(right)[1] - trackCentre(left)[1], 4)
+  const opposite = { ...right, id: 'opposite', x: right.x + right.w - 1, y: right.y + right.d - 1, rot: 2 }
+  assert.deepEqual(tunnelBounds(opposite, [left, opposite]), tunnelBounds(right, [left, right]))
+  assert.equal(tunnelBounds(left, [left]).y1 - tunnelBounds(left, [left]).y0, 5)
+  assert.equal(trackBlockReason(first, { ...right, y: track.y + 3 }), 'interference')
+})
+
+test('round bores can be added above or below each other at a 5 m pitch', () => {
+  for (const dz of [-5, 5]) {
+    const existing = makeTunnel({ ...track, z: track.z + dz }, 1, 8, 'stacked', undefined, 'round')
+    const station = { ...empty, modules: [track, existing] }
+    const paired = placeTunnel(station, track.id, 8, [5, 5, 0], undefined, 'round')
+    assert.equal(paired.modules.length, 3)
+    const [lower, upper] = [existing, paired.modules.at(-1)].sort((a, b) => a.z - b.z)
+    assert.equal(upper.z - lower.z, 5)
+    assert.equal(tunnelBounds(lower, paired.modules).z1, tunnelBounds(upper, paired.modules).z0)
+    assert.equal(trackBlockReason(station, { ...paired.modules.at(-1), z: Math.sign(dz) }), 'interference')
+  }
+})
+
+test('tunnel fixtures can be aimed and saved as individual wall and floor decor', () => {
+  const station = { ...empty, cells: [solid(7, 3, 2), solid(8, 4, -1)] }
+  for (const fixture of TUNNEL_FIXTURES) {
+    const id = `tunnel-${fixture}`
+    const floor = fixture === 'floor-conduit'
+    const at = floor ? [8, 4, -1] : moduleAim(station, id, { cell: [7, 3, 2], place: [7, 4, 2], solid: true, point: [7.5, 4, 2.5] })
+    const module = createModule(id, ...at, id)
+    assert.equal(module.cfg.variant, fixture)
+    assert.equal(equipmentReason(station.cells, [], module), '')
+    assert.equal(equipmentReason([], [], module), floor ? 'floor' : 'wall')
+    assert.equal(parse(serialize({ ...station, modules: [module] })).state.modules[0].z, at[2])
+  }
+})
+
+test('both preview and placed round tunnel meshes have an open bore, flat exterior and lit detail', () => {
+  const old = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas().g }) }
+  const mats = createModelMaterials()
+  const finish = new THREE.MeshStandardMaterial()
+  try {
+    const round = makeTunnel(track, 1, 8, 'round', undefined, 'round')
+    const bare = makeTunnel(track, 1, 8, 'bare', undefined, 'none')
+    assert.notEqual(moduleGhostKey(round), moduleGhostKey(bare))
+    for (const preview of [false, true]) {
+      const group = buildModule(round, { mats, data: { cells: [], modules: [], lines: [] }, finish: () => finish, preview })
+      group.updateMatrixWorld(true)
+      const lining = group.getObjectByName('tunnel-concrete-lining')
+      assert.ok(lining)
+      assert.ok(group.getObjectByName('tunnel-light-diffuser'))
+      assert.ok(group.getObjectByName('tunnel-cable'))
+      const casing = group.getObjectByName('tunnel-casing')
+      assert.ok(casing)
+      const box = new THREE.Box3().setFromObject(casing)
+      assert.ok(box.min.distanceTo(new THREE.Vector3(6, 3, -1)) < 1e-5)
+      assert.ok(box.max.distanceTo(new THREE.Vector3(14, 8, 5)) < 1e-5)
+      assert.equal(new THREE.Raycaster(new THREE.Vector3(5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(1, 0, 0)).intersectObject(lining).length, 0)
+      assert.equal(new THREE.Raycaster(new THREE.Vector3(5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(1, 0, 0)).intersectObject(casing).length, 0)
+      const cross = new THREE.Raycaster(new THREE.Vector3(6.5, 5.5, TUNNEL_CENTRE), new THREE.Vector3(0, 1, 0)).intersectObject(lining)[0]
+      assert.ok(Math.abs(cross.distance - TUNNEL_RADIUS) < .03, 'the inner surface faces the train')
+
+      const upper = { ...round, id: 'upper', z: round.z + 5 }
+      const stacked = buildModule(upper, { mats, data: { cells: [], modules: [round, upper], lines: [] }, finish: () => finish, preview })
+      stacked.updateMatrixWorld(true)
+      const upperBed = new THREE.Box3().setFromObject(stacked.getObjectByName('track-bed'))
+      const lowerRoof = tunnelBounds(round, [round, upper]).z1
+      assert.ok(upperBed.min.z > lowerRoof, 'the upper track bed stays above the lower casing')
+      const originalBed = new THREE.Box3().setFromObject(group.getObjectByName('track-bed'))
+      assert.ok(Math.abs(upperBed.max.z - upper.z - originalBed.max.z + round.z) < 1e-5, 'the rail bed top stays at the same local height')
+      disposeObject(stacked)
+      disposeObject(group)
+    }
+    const state = { ...empty, modules: [round] }
+    const painted = paintTunnelCasing(state, round.id, 'wall.enamel')
+    const saved = parse(serialize(painted)).state.modules[0]
+    assert.equal(saved.cfg.tunnelFinish, 'wall.enamel')
+    assert.notEqual(moduleGhostKey(saved), moduleGhostKey(round))
+    const group = buildModule(saved, { mats, data: { cells: [], modules: [], lines: [] }, finish: () => finish })
+    assert.equal(group.getObjectByName('tunnel-casing').material, finish)
+    assert.equal(group.getObjectByName('tunnel-concrete-lining').material, mats.outdoorSurface)
+    assert.equal(paintTunnelCasing(painted, round.id, null).modules[0].cfg.tunnelFinish, undefined)
+    disposeObject(group)
+  } finally {
+    finish.dispose()
+    disposeModelMaterials(mats)
+    globalThis.document = old
+  }
+})

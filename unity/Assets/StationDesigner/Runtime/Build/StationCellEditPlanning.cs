@@ -624,9 +624,9 @@ namespace Metro.Build {
                     var key = new StationCellKey((int)Math.Round(cell.X), (int)Math.Round(cell.Y), (int)Math.Round(cell.Z));
                     trackFootprint.Add(key);
                     if (coveredByFloorLevel.TryGetValue(key.Z, out var cov)) cov.Add((key.X, key.Y));
-                    if (cutsGround)
-                        trackGroundAtGrade.Add((key.X, key.Y));
                 }
+                if (cutsGround) foreach (var cell in StationTunnelRules.Footprint(module))
+                    trackGroundAtGrade.Add(((int)cell.X, (int)cell.Y));
             } else if (module.Type == "platform-edge") {
                 structural = true;
                 foreach (var cell in StationFootprints.Footprint(module))
@@ -661,9 +661,9 @@ namespace Metro.Build {
                 foreach (var cell in StationFootprints.TrackCells(module)) {
                     var key = new StationCellKey((int)Math.Round(cell.X), (int)Math.Round(cell.Y), (int)Math.Round(cell.Z));
                     trackFootprint.Add(key);
-                    if (cutsGround)
-                        trackGroundAtGrade.Add((key.X, key.Y));
                 }
+                if (cutsGround) foreach (var cell in StationTunnelRules.Footprint(module))
+                    trackGroundAtGrade.Add(((int)cell.X, (int)cell.Y));
             }
             foreach (var module in idx.ModulesOfType("platform-edge")) {
                 if (excluded != null && excluded.Contains(module.Id)) continue;
@@ -751,6 +751,9 @@ namespace Metro.Build {
             var key = new StationCellKey(x, y, z);
             if (IsTrackFootprint(key) || IsTrackFootprint(new StationCellKey(x, y, z + 1))) return true;
             if (z == StationFootprints.GroundZ && trackGroundAtGrade.Contains((x, y))) return true;
+            if (Index != null) foreach (var track in Index.ModulesOfType("track")) {
+                if (StationTunnelRules.Contains(track, x, y, z)) return true;
+            }
             var c = Index?.GetCell(key);
             return c != null && c.IsSolid && string.Equals(c.FinishTop, "floor.track", StringComparison.Ordinal);
         }

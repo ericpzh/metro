@@ -82,6 +82,7 @@ export interface ToolAdapterState {
   railCatenaryStyle: Setting
   trackBed?: Setting
   tunnelLength: Setting
+  tunnelLining: Setting
   paintMode: Setting
   paintBaseMode: Setting
   paintFinish: Setting
@@ -149,6 +150,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     railCatenaryStyle: state.railCatenaryStyle,
     trackBed: state.trackBed ?? 'concrete',
     tunnelLength: state.tunnelLength,
+    tunnelLining: state.tunnelLining,
     paintMode: state.paintMode,
     paintBaseMode: state.paintBaseMode,
     paintFinish: state.paintFinish,

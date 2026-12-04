@@ -637,6 +637,8 @@ export type BridgeRailing = 'railing' | 'sound-barrier-half' | 'sound-barrier' |
 export type TrackCatenaryStyle = 'canopy' | 'gantry' | 'none'
 export type BridgeStopper = 'none' | 'start' | 'end'
 export type TrackBed = 'concrete' | 'ballast'
+export type TunnelLining = 'round' | 'blocks' | 'none'
+export type TunnelFixture = 'wall-light' | 'cable-rack' | 'junction-box' | 'floor-conduit'
 export type TactileColour = 'default' | 'yellow' | 'grey'
 
 /**
@@ -791,6 +793,7 @@ export type Module =
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })
   | (ModuleBase & { type: 'vent'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular'; position?: number } })
+  | (ModuleBase & { type: 'tunnel-fixture'; cfg: { variant: TunnelFixture } })
   /** Double-faced ceiling clock. Omitted variant is the original analogue dial. */
   | (ModuleBase & { type: 'clock'; cfg: { variant?: 'digital' } })
   /**
@@ -971,7 +974,7 @@ export type Module =
       /** Bed depth in cells across the run (+y). Defaults to 1. */
       d?: number
       /** A pure tunnel run: an extension of a line's track, never platform doors. */
-        cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
+        cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; tunnelLining?: TunnelLining; tunnelFinish?: FinishId; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
     })
 
 export type ModuleType = Module['type']

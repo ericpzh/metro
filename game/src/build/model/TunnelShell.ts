@@ -4,11 +4,16 @@ import type { StationState } from './State.ts'
 import { rotateLocal, trackCells, trackHeadroom, type TrackModule } from '../../sim/track.ts'
 import { reservedOpening } from '../../sim/placement.ts'
 import { cellKey } from './Cells.ts'
+import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelLining } from '../../sim/tunnel.ts'
 
 /** Owned shell tag; deliberately distinct from automatically derived walls. */
 export const TUNNEL_SHELL = 'tunnel-shell'
 
 export function boreTunnel(state: StationState, track: TrackModule): StationState {
+  if (hasRoundTunnel(track)) {
+    const cells = state.cells.filter(c => c.fill !== 'solid' || !roundTunnelContains(track, c.x, c.y, c.z))
+    return cells.length === state.cells.length ? state : { ...state, cells }
+  }
   const d = track.d ?? 1
   const rot = track.rot ?? 0
   const headroom = trackHeadroom(track)
@@ -32,11 +37,12 @@ export function boreTunnel(state: StationState, track: TrackModule): StationStat
   const add: Cell[] = []
   const want = (x: number, y: number, z: number): void => {
     const k = cellKey(x, y, z)
-    if (solid.has(k) || reservedOpening(state.modules, x, y, z)) return
+    if (solid.has(k) || reservedOpening(state.modules, x, y, z) ||
+      roundTunnels(state.modules).some(other => roundTunnelContains(other, x, y, z))) return
     solid.add(k)
     add.push({ x, y, z, fill: 'solid', tags: [tag] })
   }
-  for (let i = 0; i < track.w; i++) {
+  for (let i = 0; tunnelLining(track) === 'blocks' && i < track.w; i++) {
     // Extend the side walls down to the dug bed so their bottoms meet the
     // recessed track slab instead of leaving a one-course gap above it.
     for (const j of [-1, d]) {

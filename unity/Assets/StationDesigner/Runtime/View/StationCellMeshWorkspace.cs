@@ -1039,7 +1039,7 @@ namespace Metro.View {
             for (int i = 0; i < tracks.Count; i++) {
                 var module = tracks[i];
                 if (StationFootprints.TrackCutsGround(module, groundLevel)) {
-                    foreach (var pt in StationFootprints.TrackCells(module)) {
+                    foreach (var pt in StationTunnelRules.Footprint(module)) {
                         holes.Add(new StationCellKey(
                             (int)Math.Round(pt.X, MidpointRounding.AwayFromZero),
                             (int)Math.Round(pt.Y, MidpointRounding.AwayFromZero),

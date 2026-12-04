@@ -2,7 +2,7 @@ import type { Cell, Module } from './types.ts'
 import { blockedCellsByLevel, trackBedKeys, type BlockCheck } from './placement.ts'
 import { rampOpeningsInWindow } from './openings.ts'
 import { exitFootprintCells, isExitHeadHouse } from './exits.ts'
-import { trackCells } from './track.ts'
+import { tunnelCells } from './tunnel.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 import { trackCutsGround } from './ground.ts'
 
@@ -32,7 +32,7 @@ export function blockIndex(cells: readonly Cell[], modules: readonly Module[]): 
   const exits = new Set<string>()
   const trackGround = new Set<string>()
   for (const mod of modules) if (mod.type === 'track' && trackCutsGround(mod)) {
-    for (const [x, y] of trackCells(mod)) trackGround.add(`${x},${y}`)
+    for (const [x, y] of tunnelCells(mod)) trackGround.add(`${x},${y}`)
   }
   for (const mod of modules) if (mod.type === 'exit' && isExitHeadHouse(mod)) {
     for (const [x, y, z] of exitFootprintCells(mod)) exits.add(`${x},${y},${z}`)

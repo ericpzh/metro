@@ -3495,6 +3495,7 @@ namespace Metro.App {
                 case "tactile": return "tactile-" + Fallback(module.Config.Text("variant"), "guide");
                 case "floor-mark": return "floor-mark-" + Fallback(module.Config.Text("variant"), "boarding");
                 case "light": return module.Config.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular";
+                case "tunnel-fixture": return "tunnel-" + module.Config.Text("variant");
                 case "pillar": {
                     var size = module.Config.Text("size");
                     return string.IsNullOrEmpty(size) ? "" : "pillar-" + size;

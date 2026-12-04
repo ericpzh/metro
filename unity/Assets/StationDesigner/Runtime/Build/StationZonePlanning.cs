@@ -103,7 +103,7 @@ namespace Metro.Build {
                 switch (module.Type) {
                     case "track": {
                         if (!StationFootprints.TrackCutsGround(module, GroundZ)) break;
-                        foreach (var at in StationFootprints.TrackCells(module))
+                        foreach (var at in StationTunnelRules.Footprint(module))
                             groundHoles.Add(((int)Math.Round(at.X), (int)Math.Round(at.Y)));
                         break;
                     }

@@ -22,6 +22,7 @@ import { tvPairSlot } from '../../../sim/tvs.ts'
 import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
 import type { CellShape, Face, Module, StationData } from '../../../sim/types.ts'
 import { moduleGhostKey } from '../../moduleGhostKey.ts'
+import { hasRoundTunnel, tunnelBounds } from '../../../sim/tunnel.ts'
 import { ModulePreviewDocument } from '../../modulePreviewDocument.ts'
 import { SceneSystem, moduleLevels } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
@@ -647,9 +648,21 @@ export class GhostSystem extends SceneSystem {
       return
     }
     for (const piece of mods) {
-      const group = buildModule(piece, ctx)
+      const removingTunnel = blocked && piece.type === 'track' && hasRoundTunnel(piece)
+        && this.ctx.stationData.modules.some(placed => placed === piece)
+      let group: THREE.Object3D | null
+      if (removingTunnel && piece.type === 'track') {
+        // An erase highlight only needs the extent of the placed casing. Building the full
+        // track, concrete rings and cable runs again stalls the first pointer event.
+        const b = tunnelBounds(piece, data.modules)
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), ctx.mats.white)
+        mesh.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2)
+        group = new THREE.Group().add(mesh)
+      } else {
+        group = buildModule(piece, ctx)
+      }
       if (!group) continue
-      batchStaticModule(group, piece.type)
+      if (!removingTunnel) batchStaticModule(group, piece.type)
       this.describePreview(group, piece)
       const rig = group.userData.clockRig as ClockRig | undefined
       if (rig) this.clocks.previewRigs.push(rig)

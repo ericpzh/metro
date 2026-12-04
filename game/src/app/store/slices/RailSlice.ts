@@ -22,7 +22,7 @@ import {
 } from '../../../build/rail.ts'
 import { blockerLabels } from '../../../sim/placement.ts'
 import { nextRailDirection, nextTrackRunLength, supportedTrackRunLength, trackOriginForCentre } from '../../../sim/track.ts'
-import type { BridgeRailing, BridgeStopper, RailDirection, TrackBed, TrackCatenaryStyle } from '../../../sim/types.ts'
+import type { BridgeRailing, BridgeStopper, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
 import type { AppState } from '../Store.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
 
@@ -38,6 +38,8 @@ export interface RailSlice {
   trackBed: TrackBed
   /** Tunnel tool: how far the auto-extended run reaches, in metres. */
   tunnelLength: number
+  tunnelLining: TunnelLining
+  setTunnelLining: (lining: TunnelLining) => void
 
   setRailLine: (id: string) => void
   setRailDir: (dir: RailDirection) => void
@@ -69,6 +71,8 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
   railCatenaryStyle: 'canopy',
   trackBed: 'concrete',
   tunnelLength: 32,
+  tunnelLining: 'round',
+  setTunnelLining: (tunnelLining) => set({ tunnelLining }),
 
   setRailLine: (id) => set({ railLineId: id }),
   setRailDir: (dir) => set({ railDir: dir }),
@@ -129,9 +133,9 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
     const src = st.station.modules.find((m) => m.id === sourceId)
     const probe =
       src && src.type === 'track'
-        ? makeTunnel(src, freeTunnelEnd(st.station, src, at), st.tunnelLength, 'probe', st.trackBed)
+        ? makeTunnel(src, freeTunnelEnd(st.station, src, at), st.tunnelLength, 'probe', st.trackBed, st.tunnelLining)
         : null
-    const next = placeTunnel(st.station, sourceId, st.tunnelLength, at, st.trackBed)
+    const next = placeTunnel(st.station, sourceId, st.tunnelLength, at, st.trackBed, st.tunnelLining)
     if (next === st.station) {
       // Name the run the tunnel met, from the same probe the ghost drew.
       const names = probe ? trackColliders(st.station, probe) : []

@@ -6,6 +6,7 @@ import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './n
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
 import { isFlatSidewalk, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
+import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelBounds, TUNNEL_FIXTURE_SIZE } from './tunnel.ts'
 export { isOutdoorSurface } from './outdoorSurfaces.ts'
 // Equipment footprints and collision, GAME-SPEC §5.
 //
@@ -343,6 +344,15 @@ function flatEnvelope(m: Module): ModuleBox | null {
     return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: z0 - 3, z1: z0 }
   }
   switch (m.type) {
+    case 'tunnel-fixture': {
+      const [w, d, h] = TUNNEL_FIXTURE_SIZE[m.cfg.variant] ?? TUNNEL_FIXTURE_SIZE['junction-box']
+      const y = m.cfg.variant === 'floor-conduit' ? 0 : (d - 1) / 2
+      const [ox, oy] = rotateLocal(m.rot, 0, y)
+      const turned = normRot(m.rot) % 2 !== 0
+      const hx = (turned ? d : w) / 2, hy = (turned ? w : d) / 2
+      const x = m.x + 0.5 + ox, cy = m.y + 0.5 + oy
+      return { x0: x - hx, y0: cy - hy, z0, x1: x + hx, y1: cy + hy, z1: z0 + h }
+    }
     case 'sidewalk':
     case 'lawn': return { x0: m.x, x1: m.x + 1, y0: m.y, y1: m.y + 1, z0, z1: z0 + outdoorSurfaceHeightOf(m) }
     case 'tree': return { x0: m.x + .3, x1: m.x + .7, y0: m.y + .3, y1: m.y + .7, z0, z1: z0 + treeSpec(m.cfg?.variant).height }
@@ -604,6 +614,7 @@ function flatEnvelope(m: Module): ModuleBox | null {
         : { ...box, y0: box.y0 + 0.16, y1: box.y1 - 0.16 }
     }
     case 'track':
+      if (hasRoundTunnel(m)) return tunnelBounds(m, [])
       // A dug track bed: the module owns the whole trench volume (bed slab +
       // rails) from the block top to the platform surface, so no equipment can
       // be dropped into it.
@@ -643,6 +654,7 @@ export function outdoorSurfaceLift(modules: readonly Module[], m: Module): numbe
  * (the ramp envelope's thin vertical column would not reserve the whole plan).
  */
 export function moduleEnvelope(m: Module, modules: readonly Module[] = []): ModuleBox | null {
+  if (m.type === 'track' && hasRoundTunnel(m)) return tunnelBounds(m, modules)
   const box = rawModuleEnvelope(m)
   const lift = outdoorSurfaceLift(modules, m)
   return box && lift ? { ...box, z0: box.z0 + lift, z1: box.z1 + lift } : box
@@ -886,6 +898,7 @@ const CEILING_MOUNTED: ReadonlySet<string> = new Set(['tv', 'clock', 'clock-digi
  * hanging one is not. 地面 出入口 uses its doorway style as a wall-mounted exit panel.
  */
 export function isWallMounted(m: Module): boolean {
+  if (m.type === 'tunnel-fixture') return m.cfg.variant !== 'floor-conduit'
   if (m.type === 'monitor') return m.cfg.mount === 'wall'
   if (m.type === 'exit') return m.cfg.style === 'doorway'
   if (m.type === 'sign') return !signMountSpec(m.cfg.mount).hung
@@ -907,6 +920,7 @@ export function isWallMounted(m: Module): boolean {
  */
 export function wallMountCourses(m: Module): number[] {
   switch (m.type) {
+    case 'tunnel-fixture': return isWallMounted(m) ? [0] : []
     case 'urinal': return [0, 1]
     case 'monitor': return m.cfg.mount === 'wall' ? [0, 1, 2] : []
     case 'billboard': {
@@ -973,7 +987,7 @@ export function wallDecorAnchorZ(mod: Module, course: number): number {
   const box = moduleEnvelope(mod)
   if (!box) return course
   const height = box.z1 - box.z0
-  const inset = mod.type === 'sign' && height < 1 ? (1 - height) / 2 : 0
+  const inset = (mod.type === 'sign' || mod.type === 'tunnel-fixture') && height < 1 ? (1 - height) / 2 : 0
   const anchor = mod.z + course + inset - box.z0
   // Station-name coordinates are integer metres, including in the move card.
   return mod.type === 'calligraphy' ? Math.round(anchor) || 0 : anchor
@@ -1649,7 +1663,8 @@ export function blockReason(
   let check: BlockCheck
   if (index ? index.opening(x, y, z) : reservedOpening(modules, x, y, z)) check = { cell, ok: false, reason: 'opening', blockers: [] }
   else if ((level ?? blockedCellsByLevel(modules))(z).has(key)) check = { cell, ok: false, reason: 'equipment', blockers: equipmentBlockingCell(modules, x, y, z) }
-  else if (index ? index.track.has(key) : isTrackCell(cells, modules, x, y, z)) check = { cell, ok: false, reason: 'track', blockers: [] }
+  else if ((index ? index.track.has(key) : isTrackCell(cells, modules, x, y, z)) ||
+    roundTunnels(modules).some(track => roundTunnelContains(track, x, y, z))) check = { cell, ok: false, reason: 'track', blockers: [] }
   else check = { cell, ok: true, reason: '', blockers: [] }
   if (index) {
     // The immutable snapshot keeps exact witnesses, including refused cells,
@@ -2288,6 +2303,7 @@ export function liftAt(
  * branch) re-checked by `moveDropReason` at the drop.
  */
 const MOVABLE_TYPES: ReadonlySet<string> = new Set([
+  'tunnel-fixture',
   'tree',
   'monitor', 'traffic-light', 'rail-signal',
   'hanger',
@@ -2492,7 +2508,7 @@ export type EquipmentRefusal =
 const FLOOR_EQUIPMENT_BLOCK_CHECK = new Set([
   'gate', 'tvm', 'vending', 'bench', 'cubicle', 'sink', 'urinal',
   'bin', 'extinguisher', 'guidepost', 'busstop', 'clock', 'cctv',
-  'tv', 'sign', 'linemap', 'door',
+  'tv', 'sign', 'linemap', 'door', 'tunnel-fixture',
 ])
 
 export function equipmentReason(cells: readonly Cell[], modules: readonly Module[], candidate: Module, layer = false): EquipmentRefusal {
@@ -2722,6 +2738,7 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   bin: msg('bin'),
   extinguisher: msg('extinguisher'),
   'ac-unit': msg('air_conditioner'),
+  'tunnel-fixture': msg('tunnel'),
   'electrical-cabinet': msg('equipment_cabinet'),
   tactile: msg('tactile_paving'),
   'floor-mark': msg('floor_markings'),

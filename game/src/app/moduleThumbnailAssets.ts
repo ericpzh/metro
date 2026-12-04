@@ -1,6 +1,13 @@
 import type { CityStyle } from '../sim/cityStyles.ts'
+import type { TunnelLining } from '../sim/types.ts'
 // Build-rail thumbnails are pre-rendered into public PNG assets. Keep their URLs small
 // and let <img loading="lazy"> fetch them only as a palette tile nears the viewport.
+
+export const TUNNEL_LINING_THUMBNAILS = {
+  round: 'tunnel-lining-round',
+  blocks: 'tunnel-lining-blocks',
+  none: 'tunnel-lining-none',
+} as const satisfies Record<TunnelLining, string>
 
 export function isCitySpecificThumbnailId(id: string): boolean {
   return id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-')

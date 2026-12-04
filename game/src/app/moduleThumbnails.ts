@@ -45,7 +45,11 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { BILLBOARD_SPECS, posterFor, type AdPoster } from '../sim/billboards.ts'
 import { counterLength } from '../sim/counters.ts'
 import { benchSpec } from '../sim/benches.ts'
-import { createModule } from '../build/model.ts'
+import { createModule, toState } from '../build/model.ts'
+import { boreTunnel } from '../build/model/TunnelShell.ts'
+import { meshChunk } from '../render/chunkMesher.ts'
+import { packKey } from '../sim/types.ts'
+import { TUNNEL_LINING_THUMBNAILS } from './moduleThumbnailAssets.ts'
 import type { BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
 import { MODULE_OPTIONS } from './store.ts'
 
@@ -288,6 +292,10 @@ function syntheticStation(): StationData {
 
 /** One representative instance of each palette entry, placed at the origin. */
 function sampleModule(id: string, station: StationData): Module | null {
+  const lining = (Object.keys(TUNNEL_LINING_THUMBNAILS) as Array<keyof typeof TUNNEL_LINING_THUMBNAILS>)
+    .find(key => TUNNEL_LINING_THUMBNAILS[key] === id)
+  if (lining) return { id, type: 'track', x: 1, y: 1, z: 0, w: 4, d: 3,
+    cfg: { line: '', power: 'third-rail', tunnel: true, tunnelLining: lining } }
   if (id === 'shelf' || id === 'checkout' || id.startsWith('shelf-') || id.startsWith('checkout-')) return createModule(id, 0, 0, 0, id)
   if (id === 'calligraphy' || id.startsWith('calligraphy-')) {
     // Each tile prints the synthetic station's own name in its own hand, so
@@ -1187,18 +1195,17 @@ export async function renderModulePieces(
     /**
      * The palette rows a pass asked for, each with the label it is drawn under.
      *
-     * A pass names ids, and an id is either a catalogue row or one of the three **synthetic**
-     * rows the palette deliberately has no entry for — a 电梯's cabin on its own, its shaft on
-     * its own, a 屏蔽门 along a platform edge — which is why the list is built from the ids
-     * rather than filtered out of the catalogue: a synthetic id must not be dropped, and a
-     * catalogue id must not be drawn twice when a pass asks for it once as an elevation and
-     * once as a view.
+     * A pass can also name synthetic rows such as lift parts, platform edges and tunnel
+     * lining choices. Resolve the requested ids once so an elevation and a view can share a row.
      */
     const rowsFor = (ids: readonly string[]): Array<{ id: string; label: string }> => {
       const synthetic: Record<string, string> = {
         'lift-car': msg('lift_cabin'),
         'lift-shaft': msg('lift_shaft'),
         'platform-edge': msg('screen_doors'),
+        [TUNNEL_LINING_THUMBNAILS.round]: msg('tunnel_lining_round'),
+        [TUNNEL_LINING_THUMBNAILS.blocks]: msg('tunnel_lining_blocks'),
+        [TUNNEL_LINING_THUMBNAILS.none]: msg('tunnel_lining_none'),
       }
       const seen = new Set<string>()
       const rows: Array<{ id: string; label: string }> = []
@@ -1214,7 +1221,7 @@ export async function renderModulePieces(
     }
     const wanted = elevations
       ? rowsFor([...elevations.ids, ...Object.keys(elevations.views ?? {})])
-      : rowsFor(options.ids ?? MODULE_OPTIONS.map((o) => o.id))
+      : rowsFor(options.ids ?? [...MODULE_OPTIONS.map((o) => o.id), ...Object.values(TUNNEL_LINING_THUMBNAILS)])
     for (const opt of wanted) {
       // A `lift-car` is sampled as the lift it is a part of; everything else by its own id.
       const sourceId = views?.[opt.id]?.modelId ?? opt.id
@@ -1257,6 +1264,24 @@ export async function renderModulePieces(
         group = buildModule(mod, ctx)
       }
       if (!group) continue
+      if (mod.type === 'track' && mod.cfg.tunnelLining === 'blocks') {
+        const { cells } = boreTunnel({ ...toState(station), cells: [] }, mod)
+        const solid = new Set(cells.map(c => packKey(c.x, c.y, c.z)))
+        const chunk = meshChunk(solid, new Map(), 0, 0, 0, undefined, undefined, undefined, cells)
+        group.updateMatrixWorld(true)
+        const toGroup = group.matrixWorld.clone().invert()
+        for (const part of chunk.parts) {
+          const geometry = new THREE.BufferGeometry()
+          geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
+          geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3))
+          geometry.setAttribute('color', new THREE.BufferAttribute(part.colors, 3))
+          geometry.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2))
+          geometry.setIndex(new THREE.BufferAttribute(part.indices, 1))
+          const shell = new THREE.Mesh(geometry, finishes.finish(part.finish))
+          shell.applyMatrix4(toGroup)
+          group.add(shell)
+        }
+      }
       // A lone palette/catalogue gate has no neighbouring cabinet to receive
       // its far leaf. Hide that leaf in these previews only; the placed model
       // and its animation keep both sides.
@@ -1387,7 +1412,8 @@ export async function renderModulePieces(
       scene.add(group)
       const sphere = objectBox(group).getBoundingSphere(new THREE.Sphere())
       const r = Math.max(0.35, sphere.radius)
-      const half = r * 1.22
+      const lining = mod.type === 'track' ? mod.cfg.tunnelLining : undefined
+      const half = r * (lining ? .99 : 1.22)
       // The frustum follows the **frame's** shape. A square tile is the same
       // arithmetic either way; a wide frame is then margin around a piece of the
       // same size, rather than the same frustum squeezed into it — which is what
@@ -1397,7 +1423,7 @@ export async function renderModulePieces(
       camera.right = half * aspect
       camera.top = half
       camera.bottom = -half
-      const dir = viewDir(opt.id)
+      const dir = lining ? new THREE.Vector3(-1, -.33, lining === 'none' ? .8 : .32).normalize() : viewDir(opt.id)
       // A hung piece fills a whole storey, so its bounding sphere is twice as tall
       // as it is wide and its centre sits *below* the part that reads: the 时钟's
       // dial, the 监控's head. Those two tiles aim a little above the centre, which

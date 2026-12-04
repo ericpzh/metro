@@ -870,7 +870,14 @@ namespace Metro.App {
         /// </summary>
         public void ShowFaces(StationPaintPreview preview) {
             ClearCells();
-            if (!bound || preview == null || preview.Cells.Count == 0) return;
+            if (!bound || preview == null || preview.Mode == "pick") return;
+            if (preview.TunnelId.Length > 0 && TryBlockerBounds(preview.TunnelId, out var casing)) {
+                casing.Expand(SelectionPad * 2f);
+                BuildLineBox(casing, preview.Mode == "erase" ? RefusalOutlineMaterial() : SelectionMaterial(), cellOwned);
+                StationEditSession.Ghost = Summary("faces");
+                return;
+            }
+            if (preview.Cells.Count == 0) return;
             var material = preview.Mode == "erase"
                 ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
                 : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
@@ -1654,6 +1661,16 @@ namespace Metro.App {
 
         void BuildModuleRemoveHighlight(string id, List<GameObject> into) {
             if (string.IsNullOrEmpty(id)) return;
+            var world = CurrentWorld();
+            var module = world?.Index?.GetModule(id);
+            if (module?.Type == "track" && StationTunnelRules.IsRound(module.Config) &&
+                world.TryGetModule(id, out var trackView) && trackView.HasBounds) {
+                var tunnelBounds = WorldFromDocument(trackView.Bounds);
+                BuildBox(tunnelBounds, RemoveFillMaterial(), into);
+                tunnelBounds.Expand(SelectionPad * 2f);
+                BuildLineBox(tunnelBounds, RefusalOutlineMaterial(), into);
+                return;
+            }
             BuildSurfaceOverlay(id, into, RemoveFillMaterial());
             if (TryBlockerBounds(id, out var bounds)) {
                 BuildLineBox(bounds, RefusalOutlineMaterial(), into);
@@ -2043,6 +2060,14 @@ namespace Metro.App {
             var material = Tinted(ok, colour);
             var record = StationModulePlacement.ToRecord(draft);
             var facts = record.Facts;
+
+            if (draft.Type == "tunnel-fixture") {
+                var meshes = new List<Mesh>();
+                var fixture = Views.StationStreetModuleRenderer.BuildTunnelFixturePreview(facts, transform, material, meshes);
+                TrackOwnedMeshes(meshes, target);
+                target.Add(fixture);
+                return true;
+            }
 
             if (IsComposableFenceDraft(draft)) {
                 var conns = fenceConnections ?? StationFenceConnections.ForDocument(index.Document);

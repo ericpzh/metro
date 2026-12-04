@@ -19,6 +19,8 @@ import { buildBridgeNoiseBarrier } from './BridgeNoiseBarrier.ts'
 import { neighboringGantryPosts, trackGantryLayout } from './TrackGantry.ts'
 import { buildBridgeEdgeConcrete } from './BridgeEdgeConcrete.ts'
 import { buildBridgeRailing } from './BridgeRailing.ts'
+import { hasRoundTunnel, TUNNEL_CENTRE, TUNNEL_RADIUS, tunnelCasing } from '../../../sim/tunnel.ts'
+import { buildRoundTunnel } from './TunnelModel.ts'
 
 /* ------------------------------------------------------------------ track */
 
@@ -420,7 +422,7 @@ function addBridgePortalCut(
   return true
 }
 
-function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[]): THREE.Group {
+function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[], tunnelFinish?: THREE.Material): THREE.Group {
   if (preview && !mod.cfg.tunnel && !mod.cfg.bridge) {
     return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ)
   }
@@ -444,9 +446,12 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   // drops below the running gear to this recessed slab. The exposed block sides form the trench
   // walls; the module only supplies the bed and the power supply on top.
   const ballasted = trackBedStyle(mod) === 'ballast'
+  const casing = hasRoundTunnel(mod) ? tunnelCasing(mod, modules ?? []) : null
+  // Keep the slab inside the casing, including where its floor meets a lower bore.
+  const bedBottom = casing ? casing[2] + .02 : -1
   // Fill the dug lower block completely. The rail datum stays recessed, but
   // its concrete underside meets neighbouring blocks on the integer grid.
-  if (!mod.cfg.bridge) finishSlab(g, surfaceMats, cx, cy, (bedTop - 1) / 2, mod.w, d, bedTop + 1).name = 'track-bed'
+  if (!mod.cfg.bridge) finishSlab(g, surfaceMats, cx, cy, (bedTop + bedBottom) / 2, mod.w, d, bedTop - bedBottom).name = 'track-bed'
   // Concrete slab track uses a raised centre slab leaving side drainage troughs;
   // ballasted track replaces it with the trapezoidal crushed-stone ballast prism.
   if (!ballasted) finishSlab(g, mod.cfg.bridge ? concrete : surfaceMats, cx, cy, bedTop + .02, mod.w, Math.max(0.8, d - 0.52), 0.04)
@@ -473,6 +478,7 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
     }
   }
   if (!mod.cfg.bridge) for (const side of [-1, 1]) finishSlab(g, surfaceMats, cx, cy + side * (d / 2 - .025), bedTop / 2, mod.w, .05, -bedTop).name = 'track-trench-wall'
+  if (casing) buildRoundTunnel(g, mats, mod, casing, tunnelFinish)
   const hardware = new THREE.Group()
   hardware.scale.set(1,scale,scale); hardware.position.set(0,cy*(1-scale),hardwareLift); g.add(hardware)
   if (ballasted) buildBallastTrackDetails(hardware, mats, railWeb, mod.w, d)
@@ -485,7 +491,7 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   // of them when the module meshes are rebuilt. The conductor rail sits on the
   // travel right in tunnels/bridges, or off the platform side at a station
   // (see `thirdRailSide`).
-  if (mod.cfg.power === 'catenary') buildTrackCatenary(g, mats, mod, thirdRail, vehicleWidth, ceilingZ)
+  if (mod.cfg.power === 'catenary') buildTrackCatenary(g, mats, mod, thirdRail, vehicleWidth, casing ? TUNNEL_CENTRE + TUNNEL_RADIUS : ceilingZ)
   else buildThirdRail(hardware, mats, mod.w, cx, cy, thirdRail)
   // Terminal trains traverse the same rail in both directions.
   if (preview) {
@@ -572,7 +578,8 @@ export class TrackModel extends PieceBuilder {
     ] as const
     const faceIds = [faceByLocalSide[rot]![0], faceByLocalSide[rot]![1], faceByLocalSide[rot]![2], faceByLocalSide[rot]![3], 'top', 'bottom'] as const
     const surfaceMats = faceIds.map((face) => this.ctx.finish(mod.cfg.surfaceFinishes?.[face] ?? 'floor.concrete'))
-    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells, data?.modules, this.ctx.owned)
+    const tunnelFinish = mod.cfg.tunnelFinish ? this.ctx.finish(mod.cfg.tunnelFinish) : undefined
+    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells, data?.modules, this.ctx.owned, tunnelFinish)
   }
 }
 

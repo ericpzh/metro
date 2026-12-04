@@ -23,7 +23,8 @@ import { exitFloorAt, exitFootprintCells, isExitHeadHouse } from './exits.ts'
 // escalator landings): both sides only call across at runtime, never at module
 // evaluation, so the bindings are settled by the first call.
 import { rampOpeningAt, rampOpeningsInWindow } from './openings.ts'
-import { trackCellAt, trackCells, type TrackModule } from './track.ts'
+import type { TrackModule } from './track.ts'
+import { hasRoundTunnel, tunnelCellAt, tunnelCells, tunnelLining, TUNNEL_BOTTOM, TUNNEL_TOP } from './tunnel.ts'
 import type { Cell, Module } from './types.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
@@ -31,7 +32,8 @@ import { registerDocumentCache } from './documentCaches.ts'
 export const GROUND_Z = 0
 /** Any non-tunnel track at 0 m or 1 m recesses its bed into the street course, so it cuts ground. */
 export function trackCutsGround(track: TrackModule): boolean {
-  return !track.cfg.tunnel && (track.z === GROUND_Z || track.z === GROUND_Z + 1)
+  if (hasRoundTunnel(track)) return track.z + TUNNEL_BOTTOM <= GROUND_Z && track.z + TUNNEL_TOP > GROUND_Z
+  return (!track.cfg.tunnel || tunnelLining(track) === 'none') && (track.z === GROUND_Z || track.z === GROUND_Z + 1)
 }
 /** A finish stored on existing pavement, rather than newly built ground. */
 export const PAINTED_GROUND = 'painted-ground'
@@ -69,7 +71,7 @@ function eatPoint(b: GroundBounds, x: number, y: number): void {
 function eatModuleBounds(b: GroundBounds, m: Module): void {
   eatPoint(b, m.x, m.y)
   if (m.type === 'road') eatPoint(b, m.x + m.w - 1, m.y + m.d - 1)
-  if (m.type === 'track') for (const [x, y] of trackCells(m)) eatPoint(b, x, y)
+  if (m.type === 'track') for (const [x, y] of tunnelCells(m)) eatPoint(b, x, y)
   const run = m as { from?: { x: number; y: number }; to?: { x: number; y: number } }
   if (run.from) eatPoint(b, run.from.x, run.from.y)
   if (run.to) eatPoint(b, run.to.x, run.to.y)
@@ -238,7 +240,7 @@ export function groundHoleAt(cells: readonly Cell[], modules: readonly Module[],
   for (const c of cells) {
     if (c.x === x && c.y === y && c.z === GROUND_Z && c.fill !== 'solid') return true
   }
-  return modules.some((m) => m.type === 'track' && trackCutsGround(m) && trackCellAt(m, x, y, m.z)) || rampOpeningAt(modules, x, y, GROUND_Z) || exitFloorAt(modules, x, y, GROUND_Z)
+  return modules.some((m) => m.type === 'track' && trackCutsGround(m) && tunnelCellAt(m, x, y)) || rampOpeningAt(modules, x, y, GROUND_Z) || exitFloorAt(modules, x, y, GROUND_Z)
 }
 
 const groundHoleReaders = new WeakMap<readonly Cell[], WeakMap<readonly Module[], (x: number, y: number) => boolean>>()
@@ -249,7 +251,7 @@ function moduleGroundHoleReader(modules: readonly Module[]): (x: number, y: numb
   if (cached) return cached
   const tracks = modules.filter((m): m is TrackModule => m.type === 'track' && trackCutsGround(m))
   const read = (x: number, y: number): boolean =>
-    tracks.some(m => trackCellAt(m, x, y, m.z)) ||
+    tracks.some(m => tunnelCellAt(m, x, y)) ||
     rampOpeningAt(modules, x, y, GROUND_Z) ||
     exitFloorAt(modules, x, y, GROUND_Z)
   moduleGroundHoleReaders.set(modules, read)
@@ -476,7 +478,7 @@ function generatedGround(cells: readonly Cell[],modules: readonly Module[],w: Re
   }
   for (const m of modules) {
     if (m.type === 'track' && trackCutsGround(m)) {
-      for (const [x, y] of trackCells(m)) omit(x, y)
+      for (const [x, y] of tunnelCells(m)) omit(x, y)
       continue
     }
     if (m.type !== 'exit' || !isExitHeadHouse(m) || m.z !== GROUND_Z) continue

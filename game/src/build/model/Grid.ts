@@ -34,7 +34,7 @@ export function isGridCell(c: { x: number; y: number; z: number }): boolean {
  */
 export function isGridModule(m: Module): boolean {
   // Wall artwork uses offset anchors to align its visible panel to a wall cell.
-  if (['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor'].includes(m.type)
+  if (['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor', 'tunnel-fixture'].includes(m.type)
     && Number.isInteger(m.x) && Number.isInteger(m.y) && Number.isFinite(m.z)
     && isWallMounted(m)) return true;
   const points: Array<{ x: number; y: number; z: number }> = [m];

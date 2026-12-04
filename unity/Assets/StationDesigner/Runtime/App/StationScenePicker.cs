@@ -122,6 +122,8 @@ namespace Metro.App {
         public bool ModuleExact;
         /// <summary>The winning module triangle belongs to an exit's elevator casing.</summary>
         public bool ExitLiftShell;
+        /// <summary>The winning triangle is on a circular tunnel's exterior casing.</summary>
+        public bool TunnelCasing;
 
         internal StationModuleRecord EquipmentModule(StationIndex index) {
             if (!ModuleWins) return null;
@@ -381,6 +383,7 @@ namespace Metro.App {
                     hit.ModuleLocal = found.Local;
                     hit.ModuleExact = found.Exact;
                     hit.ExitLiftShell = found.ExitLiftShell;
+                    hit.TunnelCasing = found.TunnelCasing;
                     hit.ModuleNonActiveStorey = IsModuleNonActiveStorey(context.Visibility, found.Group, found.Module, level);
                 }
 
@@ -756,9 +759,10 @@ namespace Metro.App {
 
         readonly struct ModuleHit {
             public ModuleHit(StationModuleRecord module, StationViewRecord record, RecordGroup group, float distance,
-                Vector3 point, Vector3 normal, Vector3 local, bool exact, bool exitLiftShell) {
+                Vector3 point, Vector3 normal, Vector3 local, bool exact, bool exitLiftShell, bool tunnelCasing) {
                 Module = module; Record = record; Group = group; Distance = distance;
                 Point = point; Normal = normal; Local = local; Exact = exact; ExitLiftShell = exitLiftShell;
+                TunnelCasing = tunnelCasing;
             }
             public StationModuleRecord Module { get; }
             public StationViewRecord Record { get; }
@@ -769,6 +773,7 @@ namespace Metro.App {
             public Vector3 Local { get; }
             public bool Exact { get; }
             public bool ExitLiftShell { get; }
+            public bool TunnelCasing { get; }
         }
 
         struct SurfaceSample {
@@ -778,6 +783,7 @@ namespace Metro.App {
             public Vector3 WorldNormal;
             public Vector3 LocalPoint;
             public bool ExitLiftShell;
+            public bool TunnelCasing;
         }
 
         readonly struct ModuleCandidate {
@@ -894,7 +900,7 @@ namespace Metro.App {
                 StationCoordinates.WorldToDocumentDirection(best.Sample.WorldNormal).normalized,
                 best.Sample.LocalPoint,
                 true,
-                best.Sample.ExitLiftShell);
+                best.Sample.ExitLiftShell, best.Sample.TunnelCasing);
         }
 
         static void VisitGridCell(Index idx, int cx, int cy, int stamp, int[] visited, RecordGroup[] groups,
@@ -1067,6 +1073,8 @@ namespace Metro.App {
                 }
                 if (body.Module.Type == "exit" && sample.Distance < previousDistance)
                     sample.ExitLiftShell = IsInExitLiftShell(part.Filter.transform, record.View.transform);
+                if (body.Module.Type == "track" && sample.Distance < previousDistance)
+                    sample.TunnelCasing = part.Filter.gameObject.name == StationTunnelMeshes.CasingPart;
             }
             return sample;
         }

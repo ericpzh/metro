@@ -20,7 +20,7 @@ export function moduleAim(
   if (wall) {
     const side = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
     const draft = typeof piece === 'string' ? createModule(piece, 0, 0, 0, 'aim', 0, undefined, 'up', 'lane', [], undefined, settings) : piece
-    if (side && hit.point?.[2] !== undefined && draft && isWallMounted(draft) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor'].includes(draft.type)) {
+    if (side && hit.point?.[2] !== undefined && draft && isWallMounted(draft) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor', 'tunnel-fixture'].includes(draft.type)) {
       return [hit.place[0], hit.place[1], wallDecorAnchorZ(draft, hit.cell[2])]
     }
     const doorway = typeof piece === 'string' ? type.startsWith('exit-doorway-') : piece.type === 'exit' && piece.cfg.style === 'doorway'

@@ -34,6 +34,15 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For metro tunnels, keep the Web `sim/tunnel.ts` and Unity `StationTunnelRules`
+in sync. Derive placement bounds, the casing mesh, and the bottom of the rail
+bed from the same casing dimensions so a stacked track clears the lower bore
+while retaining its rail elevation. Keep the exterior finish on `tunnelFinish`
+and let the material brush target it from an exposed liner in cutaway. Keep
+fixtures as standalone `tunnel-fixture` records. Check fixture commits
+and save/reload alongside snapping. Run `game/test/tunnel-lining.test.mjs` and
+Unity `StationTunnelShellTests` for tunnel changes.
+
 For web station staffing, use the simulation skill for work posts (with body-clearance
 and floor-support checks via `equipmentIntersectsStaff`), office desk rotations
 (`OFFICE_SHIFT_SECONDS`), mechanic restricted-zone patrols (`MECHANIC_INSPECTION_SECONDS`),

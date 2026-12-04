@@ -94,6 +94,10 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'vent', label: msg('vent'), type: 'vent', w: 1, h: 1 },
   { id: 'light-circular', label: msg('round'), type: 'light', w: 1, h: 1 },
   { id: 'light-rectangular', label: msg('strip'), type: 'light', w: 1, h: 1 },
+  { id: 'tunnel-wall-light', label: msg('tunnel_wall_light'), type: 'tunnel-fixture', w: 1, h: 1 },
+  { id: 'tunnel-cable-rack', label: msg('tunnel_cable_rack'), type: 'tunnel-fixture', w: 1, h: 1 },
+  { id: 'tunnel-junction-box', label: msg('tunnel_junction_box'), type: 'tunnel-fixture', w: 1, h: 1 },
+  { id: 'tunnel-floor-conduit', label: msg('tunnel_floor_conduit'), type: 'tunnel-fixture', w: 1, h: 1 },
   { id: 'clock', label: msg('clock'), type: 'clock', w: 1, h: 1 },
   { id: 'clock-digital', label: msg('digital_clock'), type: 'clock', w: 1, h: 1 },
   { id: 'cctv', label: msg('bullet_camera'), type: 'cctv', w: 1, h: 1 },
@@ -252,6 +256,7 @@ export function isDecorType(type: string): boolean {
     type === 'extinguisher' || type.startsWith('extinguisher-') ||
     (type === 'light' || type.startsWith('light-')) ||
     type === 'vent' ||
+    type === 'tunnel-fixture' || tunnelFixtureVariant(type) !== undefined ||
     isClockType(type) ||
     (type === 'cctv' || type.startsWith('cctv-')) ||
     isSignType(type) ||
@@ -322,6 +327,8 @@ export function isSignType(type: string): boolean {
  * stands on a floor tile like a 货架 and the tool resolves it from the ground.
  */
 export function isWallMountedType(type: string): boolean {
+  const tunnelFixture = tunnelFixtureVariant(type)
+  if (tunnelFixture) return tunnelFixture !== 'floor-conduit'
   return type === 'urinal' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
 }
 
@@ -724,7 +731,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   advertising: [familyAnchor('billboard'), familyAnchor('billboard-giant')],
   screens: [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')],
-  utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet'],
+  utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-junction-box', 'tunnel-floor-conduit'],
   security: [familyAnchor('cctv'), familyAnchor('extinguisher'), 'xray-scanner', 'metal-detector', 'desk-screening'],
   shops: [
     familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),
@@ -1004,6 +1011,7 @@ const ROOM_KIND_LABELS: Record<string, string> = {
 
 export function moduleLabel(type: string | Module, roomKind?: string): string {
   if (typeof type !== 'string') {
+    if (type.type === 'tunnel-fixture') return moduleLabel(`tunnel-${type.cfg.variant}`)
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'shelf') return shelfSpec(type.cfg.variant).label
     if (type.type === 'checkout') return counterSpec(type.cfg.variant).label
@@ -1039,3 +1047,4 @@ export function placementPreviewKey(
 ): string {
   return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
+import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

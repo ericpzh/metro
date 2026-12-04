@@ -2,6 +2,7 @@
 // Compare derived inputs, rather than invalidating an entire equipment family.
 import type { Module, StationData } from '../sim/types.ts'
 import { thirdRailSide } from '../sim/track.ts'
+import { hasRoundTunnel, tunnelCasing } from '../sim/tunnel.ts'
 import { pillarSupportsBridge } from '../sim/structures.ts'
 import { hangerCells, hangerRoofZ } from '../sim/hangers.ts'
 import { boothHeaderHang } from '../sim/booths.ts'
@@ -43,7 +44,7 @@ export function rampCellModelInputs(data: StationData, mod: Module): unknown {
 export function trackModelInputs(data: StationData, mod: Extract<Module, { type: 'track' }>): unknown {
   const edges = data.modules.filter(m => m.type === 'platform-edge')
   const line = data.lines.find(l => l.id === mod.cfg.line)
-  return [thirdRailSide(mod, edges, line?.direction), mod.cfg.bridge
+  return [thirdRailSide(mod, edges, line?.direction), hasRoundTunnel(mod) ? tunnelCasing(mod, data.modules) : null, mod.cfg.bridge
     ? neighboringGantryPosts(mod, data.modules.filter(m => m.type === 'track'), edges, data.lines) : []]
 }
 

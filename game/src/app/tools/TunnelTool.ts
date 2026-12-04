@@ -6,8 +6,14 @@ import { msg } from '../../sim/i18n.ts'
 
 import { freeTunnelEnd, makeTunnel, railModuleAtPlatform, trackBlockReason, trackColliders } from '../../build/rail.ts'
 import { useStore } from '../store.ts'
+import type { StationState } from '../../build/model.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
+
+function sourceRail(station: StationState, hit: { moduleId?: string | null; cell: [number, number, number]; place: [number, number, number] }) {
+  const picked = hit.moduleId && station.modules.find(m => m.id === hit.moduleId)
+  return picked && picked.type === 'track' ? picked : railModuleAtPlatform(station, ...hit.cell) ?? railModuleAtPlatform(station, ...hit.place)
+}
 
 export class TunnelTool extends ToolController {
   readonly tool = 'tunnel' as const
@@ -19,9 +25,7 @@ export class TunnelTool extends ToolController {
     // A tunnel can only be hung off an existing rail, continuing it from one
     // end. It never touches the platform track's own cells — the run starts
     // where that rail stops.
-    const src =
-      railModuleAtPlatform(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
-      railModuleAtPlatform(st.station, hit.place[0], hit.place[1], hit.place[2])
+    const src = sourceRail(st.station, hit)
     // A tunnel hangs off an existing rail: with no rail under the pointer say
     // so instead of dropping the click.
     if (!src) {
@@ -44,7 +48,7 @@ export class TunnelTool extends ToolController {
     if (!hit) { this.clearHover(); return }
     // The extension hangs off the rail under the pointer; no rail, no ghost.
     const state = useStore.getState().station
-    const src = railModuleAtPlatform(state, ...hit.cell) ?? railModuleAtPlatform(state, ...hit.place)
+    const src = sourceRail(state, hit)
     if (!src) {
       this.ctx.hover.current = null
       scene.setCursor(null)
@@ -52,7 +56,7 @@ export class TunnelTool extends ToolController {
       scene.setCollisionHighlight(null)
       return
     }
-    this.ctx.hover.current = { cell: hit.cell, place: hit.place, solid: true }
+    this.ctx.hover.current = { cell: hit.cell, place: hit.place, solid: true, moduleId: hit.moduleId }
     this.refreshHover()
   }
 
@@ -70,14 +74,14 @@ export class TunnelTool extends ToolController {
     const h = this.ctx.hover.current
     if (!scene || !h) return
     const st = useStore.getState()
-    const src = railModuleAtPlatform(st.station, ...h.cell) ?? railModuleAtPlatform(st.station, ...h.place)
+    const src = sourceRail(st.station, h)
     if (!src) {
       scene.setCursor(null)
       scene.setModulePreview(null)
       scene.setCollisionHighlight(null)
       return
     }
-    const mod = makeTunnel(src, freeTunnelEnd(st.station, src, h.cell), st.tunnelLength, 'preview', st.trackBed)
+    const mod = makeTunnel(src, freeTunnelEnd(st.station, src, h.cell), st.tunnelLength, 'preview', st.trackBed, st.tunnelLining)
     const blocked = trackBlockReason(st.station, mod) !== null
     const colliderIds = blocked ? trackColliders(st.station, mod).map((m) => m.id) : []
     scene.setCursor(h.cell, !blocked)

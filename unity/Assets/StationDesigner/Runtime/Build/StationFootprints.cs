@@ -378,7 +378,7 @@ namespace Metro.Build {
             for (int i = 0; i < tracks.Count; i++) {
                 var module = tracks[i];
                 if (!TrackCutsGround(module)) continue;
-                foreach (var cell in TrackCells(module))
+                foreach (var cell in StationTunnelRules.Footprint(module))
                     if (cell.X == x && cell.Y == y) return true;
             }
             string[] runTypes = { "stair", "escalator", "walkway", "lift" };
@@ -413,7 +413,10 @@ namespace Metro.Build {
 
         /// <summary>Any non-tunnel track at grade or 1 m recesses its bed into the street course, so it cuts ground.</summary>
         public static bool TrackCutsGround(StationModuleRecord track, int groundZ = 0) =>
-            !track.Config.Bool("tunnel") && (track.Z == groundZ || track.Z == groundZ + 1);
+            StationTunnelRules.IsRound(track.Config)
+                ? track.Z + StationTunnelRules.Bottom <= groundZ && track.Z + StationTunnelRules.Top > groundZ
+                : (!track.Config.Bool("tunnel") || StationTunnelRules.Lining(track.Config.Text("tunnelLining")) == "none") &&
+                    (track.Z == groundZ || track.Z == groundZ + 1);
 
         /// <summary>
         /// True when a 自动步道's whole run lies on floor: the belt is a surface over solid
@@ -598,6 +601,7 @@ namespace Metro.Build {
         /// <summary>Port of <c>isWallMounted</c>: is the piece bolted flat to a wall?</summary>
         public static bool IsWallMounted(StationModuleRecord m) {
             switch (m.Type) {
+                case "tunnel-fixture": return m.Config.Text("variant") != "floor-conduit";
                 case "monitor": return m.Config.Text("mount") == "wall";
                 case "exit": return m.Config.Text("style") == "doorway";
                 case "sign": return m.Config.Text("mount") == "wall";
@@ -713,6 +717,7 @@ namespace Metro.Build {
         /// </summary>
         public static int[] WallCourses(StationModuleRecord m) {
             switch (m.Type) {
+                case "tunnel-fixture": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "urinal": return new[] { 0, 1 };
                 case "monitor": return IsWallMounted(m) ? new[] { 0, 1, 2 } : Array.Empty<int>();
                 case "billboard": {
@@ -1176,10 +1181,23 @@ namespace Metro.Build {
                     return true;
                 }
                 case "track": {
+                    if (StationTunnelRules.IsRound(m.Config)) {
+                        box = StationTunnelRules.Envelope(m);
+                        return true;
+                    }
                     var cells = TrackCells(m);
                     var bridge = m.Config.Bool("bridge");
                     box = StationBox.FromCells(cells, m.Z - 1,
                         m.Z + (bridge ? BridgeBarrierTop(m.Config.Text("bridgeRailing")) : 1));
+                    return true;
+                }
+                case "tunnel-fixture": {
+                    var size = StationTunnelRules.FixtureSize(m.Config.Text("variant"));
+                    RotateLocal(m.Rotation, 0, IsWallMounted(m) ? (size.D - 1) / 2 : 0, out var dx, out var dy);
+                    bool turned = NormRot(m.Rotation) % 2 != 0;
+                    double hx = (turned ? size.D : size.W) / 2, hy = (turned ? size.W : size.D) / 2;
+                    double x = m.X + .5 + dx, y = m.Y + .5 + dy;
+                    box = new StationBox(x - hx, y - hy, z0, x + hx, y + hy, z0 + size.H);
                     return true;
                 }
                 case "hanger":

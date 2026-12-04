@@ -96,7 +96,7 @@ namespace Metro.Persistence {
             "metal-detector", "xray-scanner",
             "floor-mark", "gate", "glass", "guidepost", "hanger", "lawn", "lift", "light", "linemap", "monitor",
             "pillar", "platform-edge", "psd-end", "rail-signal", "retail", "road", "roof", "shelf", "shop",
-            "sidewalk", "sign", "sink", "stair", "tactile", "track", "traffic-light", "tree", "tv", "tvm", "urinal",
+            "sidewalk", "sign", "sink", "stair", "tactile", "track", "traffic-light", "tree", "tunnel-fixture", "tv", "tvm", "urinal",
             "vending", "vent", "walkway",
         };
 
@@ -1125,7 +1125,8 @@ namespace Metro.Persistence {
                     var cfg = module["cfg"] as JObject;
                     var record = TryBuildModule(module);
                     if (record == null) continue;
-                    if (type == "track" && StationFootprints.TrackCutsGround(record) && TrackCellAt(record, x, y, record.Z)) return true;
+                    if (type == "track" && StationFootprints.TrackCutsGround(record) &&
+                        (TrackCellAt(record, x, y, record.Z) || StationTunnelRules.Contains(record, x, y, 0))) return true;
                     if (type == "stair" || type == "escalator" || type == "walkway" || type == "lift") {
                         foreach (var cell in StationFootprints.Footprint(record))
                             if (cell.Z == 0 && cell.X == x && cell.Y == y) return true;

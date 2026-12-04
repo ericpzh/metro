@@ -18,7 +18,8 @@ import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorS
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
 import { bridgeStopperForEnd, railLineDirection, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
-import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle } from '../sim/types.ts'
+import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
+import { hasRoundTunnel } from '../sim/tunnel.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
 import { cellKey, nextModuleId, removeModule, type StationState } from './model.ts'
 
@@ -321,7 +322,8 @@ export function trackClearanceBlocked(state: StationState, track: TrackModule): 
 }
 
 /** The axis-aligned volume a track needs clear: its bed plus its headroom. */
-function trackSpace(track: TrackModule): ModuleBox {
+function trackSpace(track: TrackModule, modules: readonly Module[]): ModuleBox {
+  if (hasRoundTunnel(track)) return moduleEnvelope(track, modules)!
   let x0 = Infinity
   let y0 = Infinity
   let x1 = -Infinity
@@ -342,8 +344,9 @@ function trackSpace(track: TrackModule): ModuleBox {
  * highlight them alongside the red ghost.
  */
 export function trackColliders(state: StationState, track: TrackModule): Module[] {
-  const box = trackSpace(track)
+  const box = trackSpace(track, state.modules)
   const out: Module[] = []
+  let paired: readonly Module[] | undefined
   for (const m of state.modules) {
     if (isOutdoorSurface(m) && (m.x + 1 < box.x0 || m.x > box.x1 || m.y + 1 < box.y0 || m.y > box.y1)) continue
     if (m.id === track.id || pillarSupportsBridge(m, track)) continue
@@ -356,7 +359,7 @@ export function trackColliders(state: StationState, track: TrackModule): Module[
       if (rampBodyBoxes(m).some((b) => boxesOverlap(box, b))) out.push(m)
       continue
     }
-    const e = moduleEnvelope(m)
+    const e = m.type === 'track' && hasRoundTunnel(m) ? moduleEnvelope(m, paired ??= [...state.modules, track]) : moduleEnvelope(m)
     if (e && boxesOverlap(box, e)) out.push(m)
   }
   return out
@@ -621,10 +624,10 @@ export function freeTunnelEnd(state: StationState, src: TrackModule, at?: readon
  * the source's axis, rotation and bed depth, so it lines up cell-for-cell, and
  * the caller refuses it if it would overlap another track.
  */
-export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: string, trackBed?: TrackBed): TrackModule {
+export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: string, trackBed?: TrackBed, lining: TunnelLining = 'blocks'): TrackModule {
   const w = Math.max(1, Math.round(length))
   const [dx, dy] = end > 0 ? rotateLocal(src.rot, src.w, 0) : rotateLocal(src.rot, -w, 0)
-  return makeTrack({
+  const track = makeTrack({
     id,
     lineId: src.cfg.line,
     dir: railLineDirection(src.cfg.dir),
@@ -639,6 +642,8 @@ export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: st
     trackBed: trackBed ?? src.cfg.trackBed,
     storeyHeight:src.storeyHeight,
   })
+  if (lining !== 'blocks') track.cfg.tunnelLining = lining
+  return track
 }
 
 /**
@@ -671,10 +676,10 @@ export function makeBridge(
   }
 }
 
-export function placeTunnel(state: StationState, sourceId: string, length: number, at?: readonly [number, number, number], trackBed?: TrackBed): StationState {
+export function placeTunnel(state: StationState, sourceId: string, length: number, at?: readonly [number, number, number], trackBed?: TrackBed, lining?: TunnelLining): StationState {
   const src = state.modules.find((m) => m.id === sourceId)
   if (!src || src.type !== 'track') return state
-  return commitTrack(state, makeTunnel(src, freeTunnelEnd(state, src, at), length, nextModuleId(state.modules, 'track'), trackBed))
+  return commitTrack(state, makeTunnel(src, freeTunnelEnd(state, src, at), length, nextModuleId(state.modules, 'track'), trackBed, lining))
 }
 
 /** Re-cut a track and rebuild its derived doors or supporting structure. */

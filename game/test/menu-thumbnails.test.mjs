@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MODULE_OPTIONS } from '../src/app/store/catalog.ts'
 import { REFERENCE_CITY_STYLES } from '../src/sim/cityStyles.ts'
+import { TUNNEL_LINING_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
 
 const assetDir = new URL('../public/module-thumbnails/', import.meta.url)
 const index = JSON.parse(readFileSync(new URL('index.json', assetDir), 'utf8'))
@@ -10,8 +11,8 @@ const read = (path) => readFileSync(new URL(path, new URL('../src/', import.meta
 
 test('the complete menu catalogue has generated 132 px PNG thumbnails', () => {
   const indexedIds = index.thumbnails.map((thumbnail) => thumbnail.id).sort()
-  const catalogueIds = MODULE_OPTIONS.map((option) => option.id).sort()
-  assert.deepEqual(indexedIds, catalogueIds, 'every palette option has exactly one generated thumbnail')
+  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), ...Object.values(TUNNEL_LINING_THUMBNAILS)].sort()
+  assert.deepEqual(indexedIds, catalogueIds, 'every palette option and tunnel lining has one generated thumbnail')
   assert.equal(index.width, 132)
   assert.equal(index.height, 132)
   assert.equal(index.pixelRatio, 1)

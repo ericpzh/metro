@@ -6,6 +6,7 @@ import { CONTACT_WIRE_Z, TRACK_UNDERFLOOR_DROP } from '../../../sim/constants.ts
 import { thirdRailSide, trackCatenaryStyle, trackHeadroom, type TrackModule } from '../../../sim/track.ts'
 import { trainContactWireZ, trainScaleForStorey } from '../../../sim/stock.ts'
 import { trackGantryLayout } from './TrackGantry.ts'
+import { hasRoundTunnel, tunnelLining } from '../../../sim/tunnel.ts'
 
 type Point = [number, number, number]
 export const CATENARY_GANTRY_Z = CONTACT_WIRE_Z + 0.72
@@ -66,7 +67,11 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
     const count = Math.max(2, Math.round(mod.w / 4))
     for (let i = 0; i < count; i++) {
       const x = (i + 0.5) * mod.w / count - 0.5
-      if (mod.cfg.tunnel) {
+      if (mod.cfg.tunnel && tunnelLining(mod) === 'none') {
+        const mastY = cy + mastSide * (mod.d ?? 1) / 2
+        bar('tunnel-open-catenary-mast', mats.darkSteel, x, mastY, (contact + .27) / 2, .12, .12, contact + .57)
+        insulatedArm([x, mastY, contact + .23], [x, cy, contact + .077], 'catenary-open-cantilever')
+      } else if (mod.cfg.tunnel && !hasRoundTunnel(mod)) {
         // Wall plate and triangulated cantilever stay within the bore's crown.
         bar('catenary-tunnel-wall-plate', mats.darkSteel, x, -0.46, ceiling - 0.045, 0.19, 0.06, 0.08)
         tube([x, -0.43, ceiling - 0.025], [x, cy - 0.32, ceiling - 0.03], 0.012, mats.steel, 'catenary-tunnel-cantilever')

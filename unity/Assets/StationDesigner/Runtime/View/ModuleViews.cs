@@ -183,6 +183,7 @@ namespace Metro.View {
                     return First(variant.Length > 0 ? "floor-mark-" + variant : "", "floor-mark-boarding");
                 }
                 case "light": return Key(cfg.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular");
+                case "tunnel-fixture": return new ModuleVisual("tunnel-" + cfg.Text("variant"), ModuleViewKind.Generated, "");
                 // Saved pillars range over 3–11 m heights; the palette prefab is one 5 m section.
                 case "pillar": return new ModuleVisual(PillarRun, ModuleViewKind.Generated, "");
                 case "roof": {

@@ -48,6 +48,8 @@ namespace Metro.View {
     /// </summary>
     public sealed class RailCatenaryOptions {
         public bool Tunnel;
+        public string TunnelLining;
+        public float TunnelCasingBottom = StationTunnelRules.Bottom;
         /// <summary>`cfg.catenaryStyle`: `"gantry"` selects open cantilever masts outside bridges.</summary>
         public string Style = "";
         /// <summary>`STOCK[line.stock].width`, for the side mast offset (`trackSideFixtureOffset`).</summary>
@@ -510,7 +512,9 @@ namespace Metro.View {
             // drawn in a dug bed while the web drew the raised bridge deck the screenshots
             // show, and the whole deck and both barriers were missing (plan 22 §1).
             if (!IsBridge) {
-                Box(Bed, V(cx, cy, (BedTop - 1f) * .5f), S(w, d, BedTop + 1f));
+                // Keep the slab inside the casing, including where its floor meets a lower bore.
+                float bedBottom = CatenaryOptions?.TunnelLining == "round" ? CatenaryOptions.TunnelCasingBottom + .02f : -1f;
+                Box(Bed, V(cx, cy, (BedTop + bedBottom) * .5f), S(w, d, BedTop - bedBottom));
             }
             if (!Ballasted) {
                 Box(Bed, V(cx, cy, BedTop + .02f), S(w, Mathf.Max(.8f, d - .52f), .04f));
@@ -1150,7 +1154,12 @@ namespace Metro.View {
                 int count = Mathf.Max(2, Mathf.RoundToInt(w / 4f));
                 for (int i = 0; i < count; i++) {
                     float x = (i + .5f) * w / count - .5f;
-                    if (tunnel) {
+                    if (tunnel && CatenaryOptions.TunnelLining == "none") {
+                        float mastY = cy + mastSide * d / 2;
+                        Box(Dark, V(x, mastY, (contact + .27f) / 2), S(.12f, .12f, contact + .57f));
+                        Steel.Tube(V(x, mastY, contact + .23f), V(x, cy, contact + .077f), .025f, 8);
+                        Dark.RibbedInsulator(V(x, cy + mastSide * .37f, contact + .11f), V(x, cy + mastSide * .17f, contact + .09f), .04f, 8);
+                    } else if (tunnel && CatenaryOptions.TunnelLining != "round") {
                         Box(Dark, V(x, -.46f, ceiling - .045f), S(.19f, .06f, .08f));
                         Steel.Tube(V(x, -.43f, ceiling - .025f), V(x, cy - .32f, ceiling - .03f), .012f, 6);
                         Dark.Tube(V(x, -.43f, ceiling - .075f), V(x, cy - .32f, ceiling - .03f), .009f, 6);

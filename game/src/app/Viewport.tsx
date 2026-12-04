@@ -256,6 +256,8 @@ export function Viewport(): React.ReactElement {
   const railLines = useStore((s) => s.station.lines)
   const railDir = useStore((s) => s.railDir)
   const tunnelLength = useStore((s) => s.tunnelLength)
+  const tunnelLining = useStore((s) => s.tunnelLining)
+  const tunnelTrackBed = useStore((s) => s.trackBed)
   const activeZ = useStore((s) => s.activeZ)
   const graphicsQuality = useStore((s) => s.graphicsQuality)
   const upscalingMode = useStore((s) => s.upscalingMode)
@@ -549,7 +551,7 @@ export function Viewport(): React.ReactElement {
   // The tunnel's length changes its ghost; the hovered rail does not.
   useEffect(() => {
     tools.tunnel.refreshHover()
-  }, [tunnelLength, tools, exploded])
+  }, [tunnelLength, tunnelLining, tunnelTrackBed, tools, exploded])
 
   // Music and audio subscriptions survive swapping the two renderers.
   useEffect(() => {
@@ -918,8 +920,8 @@ export function Viewport(): React.ReactElement {
       if (hit) hit.cell = [Math.round(hit.point[0]), Math.round(hit.point[1]), st.activeZ]
       return hit
     }
-    if (st.tool === 'pick') return scene.pickPlacement(clientX, clientY, st.activeZ)
-    if ((st.moveDraft || ['module', 'block', 'wall', 'rail', 'tunnel'].includes(st.tool))
+    if (st.tool === 'pick' || st.tool === 'tunnel') return scene.pickPlacement(clientX, clientY, st.activeZ)
+    if ((st.moveDraft || ['module', 'block', 'wall', 'rail'].includes(st.tool))
       && button !== 2 && dragRef.current?.mode !== 'remove') {
       const surface = scene.pickPlacement(clientX, clientY, st.activeZ)
       return st.moveDraft || st.tool === 'module'

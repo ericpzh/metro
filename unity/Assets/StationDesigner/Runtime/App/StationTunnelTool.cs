@@ -22,6 +22,7 @@ namespace Metro.App {
         public const string BridgeCatenaryStyleSetting = "bridgeCatenaryStyle";
         public const string BridgeStopperSetting = "bridgeStopper";
         public const string TrackBedSetting = "trackBed";
+        public const string LiningSetting = "tunnelLining";
 
         static StationRailPlan preview;
         static bool previewBridge;
@@ -109,10 +110,12 @@ namespace Metro.App {
             var cell = hit != null ? hit.EditCell : StationPlacementHit.None;
             int atX = cell.HasCell ? cell.X : source.X;
             int atY = cell.HasCell ? cell.Y : source.Y;
+            string lining = StationToolSelection.Setting(LiningSetting);
             return bridge
                 ? StationRailPlanner.PlanBridge(host.Index, source.Id, ArmedBridgeLength(), atX, atY, true,
                     ArmedRailing(), ArmedCatenaryStyle(), ArmedStopper(), ArmedTrackBed())
-                : StationRailPlanner.PlanTunnel(host.Index, source.Id, ArmedLength(), atX, atY, true, ArmedTrackBed());
+                : StationRailPlanner.PlanTunnel(host.Index, source.Id, ArmedLength(), atX, atY, true, ArmedTrackBed(),
+                    string.IsNullOrEmpty(lining) ? "round" : lining);
         }
 
         /// <summary>

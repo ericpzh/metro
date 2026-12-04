@@ -28,6 +28,7 @@ export function customPaintColoursInStation(
   for (const module of station.modules) {
     if ('finish' in module.cfg) add(module.cfg.finish)
     if ('bridgeFinish' in module.cfg) add(module.cfg.bridgeFinish)
+    if ('tunnelFinish' in module.cfg) add(module.cfg.tunnelFinish)
     if ('surfaceFinishes' in module.cfg && module.cfg.surfaceFinishes) {
       const sf = module.cfg.surfaceFinishes
       for (const key in sf) add(sf[key as keyof typeof sf])

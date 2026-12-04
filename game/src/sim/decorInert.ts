@@ -18,7 +18,7 @@ const INERT_TYPES: ReadonlySet<Module['type']> = new Set([
   'urinal', 'tactile', 'floor-mark', 'billboard', 'glass', 'calligraphy', 'linemap',
   'sign', 'tv', 'monitor', 'clock', 'cctv', 'light', 'vent', 'traffic-light', 'rail-signal',
   'guidepost', 'busstop', 'bin',
-  'extinguisher', 'sidewalk', 'lawn', 'tree',
+  'extinguisher', 'sidewalk', 'lawn', 'tree', 'tunnel-fixture',
 ])
 
 /** True when this placed module never reaches the walk graph or street holes. */

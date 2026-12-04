@@ -393,7 +393,11 @@ namespace Metro.Build {
             var allModules = index.Document.Modules;
             for (int mIdx = 0; mIdx < allModules.Count; mIdx++) {
                 var module = allModules[mIdx];
-                if (module == null || module.Type == "track") continue;
+                if (module == null || (module.Type == "track" && !StationTunnelRules.IsRound(module.Config))) continue;
+                if (module.Type == "track") {
+                    if (space.Overlaps(StationTunnelRules.Envelope(module))) plan.ColliderIds.Add(module.Id);
+                    continue;
+                }
                 if (!CouldOverlapSpaceXY(module, space)) continue;
                 // A hung fitting below the new bed hangs from its deck, so it never blocks it.
                 if (StationFootprints.IsCeilingHung(module) && module.Z < z) continue;
@@ -419,7 +423,7 @@ namespace Metro.Build {
             for (int i = 0; i < tracks.Count; i++) {
                 var module = tracks[i];
                 if (module == null || !StationFootprints.TrackCutsGround(module)) continue;
-                foreach (var cell in StationFootprints.TrackCells(module)) {
+                foreach (var cell in StationTunnelRules.Footprint(module)) {
                     holes.Add(((int)Math.Round(cell.X), (int)Math.Round(cell.Y)));
                 }
             }
@@ -792,11 +796,11 @@ namespace Metro.Build {
         /// (`boreTunnel`) is not ported yet; the run itself is the authored `track` record.
         /// </summary>
         public static StationRailPlan PlanTunnel(StationIndex index, string sourceId, int length, int atX, int atY,
-            bool hasAt, string trackBed = null) =>
-            PlanExtension(index, sourceId, length, atX, atY, hasAt, null, null, false, trackBed);
+            bool hasAt, string trackBed = null, string lining = null) =>
+            PlanExtension(index, sourceId, length, atX, atY, hasAt, null, null, false, trackBed, lining);
 
         static StationRailPlan PlanExtension(StationIndex index, string sourceId, int length, int atX, int atY,
-            bool hasAt, string railing, string catenaryStyle, bool stopper, string trackBed) {
+            bool hasAt, string railing, string catenaryStyle, bool stopper, string trackBed, string lining = null) {
             bool bridge = railing != null;
             var plan = new StationRailPlan { Direction = "up", Tunnel = !bridge };
             if (index == null) { plan.Reason = "no-document"; return plan; }
@@ -807,6 +811,7 @@ namespace Metro.Build {
             }
             int end = FreeTunnelEnd(index, source, atX, atY, hasAt);
             var draft = MakeTunnel(source, end, length, "", trackBed);
+            if (!bridge && StationTunnelRules.Lining(lining) != "blocks") draft.Set("tunnelLining", lining);
             if (bridge) {
                 draft.Config.Remove("tunnel");
                 draft.Set(true, "bridge");
@@ -844,10 +849,25 @@ namespace Metro.Build {
             plan.Rotation = draft.Rotation;
             plan.PreviewTrack = draft;
             plan.Bed.AddRange(StationRailRules.Cells(draft.X, draft.Y, draft.Z, draft.Width, draft.Depth, draft.Rotation));
+            var candidate = StationModulePlacement.ToRecord(draft);
+            bool round = StationTunnelRules.IsRound(candidate.Config);
+            int headroom = StationRailRules.Headroom(draft.Text("power"), !bridge, bridge, draft.Text("catenaryStyle"));
             var existingTracks = index.ModulesOfType("track");
+            var neighbors = new List<ModuleFacts>(existingTracks.Count + 1) { candidate.Facts };
+            foreach (var placed in existingTracks) if (placed != null) neighbors.Add(placed.Facts);
+            var space = round ? StationTunnelRules.Envelope(candidate.Facts, neighbors) : StationRailRules.SpaceBox(plan.Bed, draft.Z, headroom);
             for (int t = 0; t < existingTracks.Count; t++) {
                 var module = existingTracks[t];
                 if (module == null) continue;
+                bool otherRound = StationTunnelRules.IsRound(module.Config);
+                if (round || otherRound) {
+                    StationBox trackBox;
+                    if (otherRound) trackBox = StationTunnelRules.Envelope(module.Facts, neighbors);
+                    else if (!StationFootprints.TryClearance(module, out trackBox, out _)) continue;
+                    if (!space.Overlaps(trackBox)) continue;
+                    plan.ColliderIds.Add(module.Id);
+                    continue;
+                }
                 foreach (var cell in plan.Bed) {
                     if (!StationRailRules.Covers(module, cell.X, cell.Y, cell.Z)) continue;
                     plan.ColliderIds.Add(module.Id);
@@ -855,8 +875,6 @@ namespace Metro.Build {
                 }
             }
             if (plan.ColliderIds.Count > 0) { plan.Reason = "interference"; return plan; }
-            int headroom = StationRailRules.Headroom(draft.Text("power"), !bridge, bridge, draft.Text("catenaryStyle"));
-            var space = StationRailRules.SpaceBox(plan.Bed, draft.Z, headroom);
             var allModules = index.Document.Modules;
             for (int mIdx = 0; mIdx < allModules.Count; mIdx++) {
                 var module = allModules[mIdx];

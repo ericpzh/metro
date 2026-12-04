@@ -854,6 +854,41 @@
       "bytes": 5249
     },
     {
+      "id": "tunnel-cable-rack",
+      "file": "tunnel-cable-rack.png",
+      "bytes": 5983
+    },
+    {
+      "id": "tunnel-floor-conduit",
+      "file": "tunnel-floor-conduit.png",
+      "bytes": 4701
+    },
+    {
+      "id": "tunnel-junction-box",
+      "file": "tunnel-junction-box.png",
+      "bytes": 1527
+    },
+    {
+      "id": "tunnel-lining-blocks",
+      "file": "tunnel-lining-blocks.png",
+      "bytes": 16174
+    },
+    {
+      "id": "tunnel-lining-none",
+      "file": "tunnel-lining-none.png",
+      "bytes": 16610
+    },
+    {
+      "id": "tunnel-lining-round",
+      "file": "tunnel-lining-round.png",
+      "bytes": 8104
+    },
+    {
+      "id": "tunnel-wall-light",
+      "file": "tunnel-wall-light.png",
+      "bytes": 1901
+    },
+    {
       "id": "tv",
       "file": "tv.png",
       "bytes": 8881

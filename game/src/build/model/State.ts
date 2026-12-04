@@ -65,9 +65,9 @@ export function toState(data: StationData): StationState {
  */
 const STRING_CFG_KEYS = new Set([
   'line', 'name', 'from', 'exitId', 'edgeId', 'bridgeId', 'boothId', 'pillarId',
-  'support', 'corner', 'flight', 'poster', 'finish', 'bridgeFinish',
+  'support', 'corner', 'flight', 'poster', 'finish', 'bridgeFinish', 'tunnelFinish',
   'style', 'variant', 'colour', 'dir', 'direction', 'power', 'psd', 'side', 'mount',
-  'axis', 'kind', 'door', 'plateSnap', 'trackBed', 'catenaryStyle', 'bridgeRailing', 'bridgeStopper',
+  'axis', 'kind', 'door', 'plateSnap', 'trackBed', 'tunnelLining', 'catenaryStyle', 'bridgeRailing', 'bridgeStopper',
 ]);
 
 /** Coerce legacy numeric/string-typed cfg scalars back to the v1 schema types. */

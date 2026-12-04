@@ -263,6 +263,18 @@ export class TrainSystem extends SceneSystem {
   }
   /** Platform-screen-door runs with their berth position, for per-rail opening. */
   psdGroups: Array<{ group: THREE.Object3D; x: number; y: number; z: number; half: number; fx: number; fy: number }> = []
+
+  /** A presentation edit can replace a screen's mesh while its train is still berthed. */
+  restoreScreenDoors(previous: ReadonlyMap<string, THREE.Object3D>): void {
+    for (const { group } of this.psdGroups) {
+      const old = previous.get(group.userData.moduleId)
+      if (!old || old === group) continue
+      const fraction = old.userData.doorT ?? 0
+      group.userData.doorTarget = old.userData.doorTarget ?? 0
+      group.userData.doorT = fraction
+      if (fraction !== 0) setDoors(group, fraction)
+    }
+  }
   /** Level slicing for newly arrived consists; wired by the orchestrator. */
   level!: LevelSystem
   /** False while the sim is paused: doors hold their pose like the crowd. */
