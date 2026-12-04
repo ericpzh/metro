@@ -44,7 +44,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'booth') return `booth:${mod.x},${mod.y},${mod.z}:${mod.w}x${mod.h}:${mod.cfg.kind ?? 'ticket'}:${mod.cfg.front ?? 0}`
   const span =
     mod.type === 'stair'
-      ? `:${mod.to.x},${mod.to.y},${mod.to.z}:${mod.cfg.width}:${mod.cfg.finish ?? ''}`
+      ? `:${mod.to.x},${mod.to.y},${mod.to.z}:${mod.cfg.width}:${mod.cfg.finish ?? ''}:${mod.cfg.stairLift ?? 'none'}`
       : mod.type === 'escalator' || mod.type === 'walkway'
         ? `:${mod.from.x},${mod.from.y},${mod.from.z}>${mod.to.x},${mod.to.y},${mod.to.z}:${mod.cfg.dir}:${mod.cfg.width ?? 1}:${mod.cfg.style ?? ''}`
         : mod.type === 'lift'

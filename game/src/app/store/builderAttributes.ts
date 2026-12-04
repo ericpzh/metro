@@ -29,7 +29,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -90,6 +90,8 @@ const BUILDER_STATE_KEYS = [
   'cycleBenchWidth',
   'stairBlockHeight',
   'stairWidth',
+  'stairLift',
+  'cycleStairLift',
   'setStairBlockHeight',
   'cycleStairWidth',
   'doorWide',
@@ -178,7 +180,13 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     // is a single stepped block with no run at all.
     if (type !== 'stair-block') attrs.push(variant('length', rampLengthLabel(s.escalatorSpan === 'triple' ? s.tripleRampLength : s.escalatorSpan === 'double' ? s.doubleRampLength : s.rampLength, s.escalatorSpan, 'stair'), s.cycleRampLength))
   }
-  if (isStairType(type) && type !== 'stair-block') attrs.push(variant('span', msg(s.escalatorSpan === 'triple' ? 'triple_storey' : s.escalatorSpan === 'double' ? 'double_storey' : 'single_storey'), s.cycleEscalatorSpan))
+  if (isStairType(type) && type !== 'stair-block') {
+    attrs.push(variant('span', msg(s.escalatorSpan === 'triple' ? 'triple_storey' : s.escalatorSpan === 'double' ? 'double_storey' : 'single_storey'), s.cycleEscalatorSpan))
+    attrs.push({
+      ...variant('style', msg(s.stairLift === 'left' ? 'stair_lift_left' : s.stairLift === 'right' ? 'stair_lift_right' : 'stair_lift_none'), s.cycleStairLift),
+      visual: 'stair-lift',
+    })
+  }
   if (isDoorType(type)) attrs.push(variant('width', msg(s.doorWide ? 'wide' : 'narrow'), s.toggleDoorWidth))
   if (type === 'roof-shell' || type === 'roof-truss' || type === 'roof-tapered' || type === 'roof-canopy') attrs.push(variant('width', roofWidthLabel(s.roofWidth), s.cycleRoofWidth))
   if (type === 'roof') attrs.push({ ...variant('position', msg(s.roofPlateSnap === 'lower' ? 'roof_snap_lower' : 'roof_snap_upper'), s.cycleRoofPlateSnap), visual: 'roof-snap' })

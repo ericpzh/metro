@@ -1207,6 +1207,7 @@ export class EquipmentTool extends ToolController {
       }
     }
     if (mod?.type === 'escalator' || mod?.type === 'walkway') mod.cfg.style = st.balustradeStyle
+    if (mod?.type === 'stair' && !mod.cfg.block && st.stairLift !== 'none') mod.cfg.stairLift = st.stairLift
     if (mod?.type === 'lift') mod.cfg.style = st.liftStyle
     if (mod?.type === 'light') mod.cfg.position = st.lightPosition
     if (mod?.type === 'exit' && targetRamp) mod = snapExitToRamp(mod, targetRamp) ?? mod

@@ -299,7 +299,10 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'guidepost') st.setGuideExitId(mod.cfg.exitId ?? null)
   if (mod.type === 'light') st.setLightPosition(mod.cfg.position ?? 0)
   if (mod.type === 'pillar') useStore.setState({ pillarLength: pillarSectionOf(mod.cfg.height) })
-  if (mod.type === 'stair' && mod.cfg.block) st.setStairBlockHeight(mod.cfg.blockHeight ?? 1)
+  if (mod.type === 'stair') {
+    if (mod.cfg.block) st.setStairBlockHeight(mod.cfg.blockHeight ?? 1)
+    else useStore.setState({ stairLift: mod.cfg.stairLift === 'left' || mod.cfg.stairLift === 'right' ? mod.cfg.stairLift : 'none' })
+  }
   if (mod.type === 'door') st.setDoorWidth((mod.cfg.variant ?? 'steel-1').endsWith('-2'))
   if (typeof mod.rot === 'number') st.setModuleRot(optionId === 'stair-block' ? (1 - mod.rot + 4) % 4 : mod.rot)
   if (mod.type === 'escalator' || mod.type === 'walkway') {

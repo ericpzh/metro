@@ -146,6 +146,15 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
 
 function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: BuilderAttribute; moduleType: string; state: ActionTileState }): React.ReactElement {
   if (attribute.kind === 'rotation') return <RotateTile rotation={state.moduleRot} label={translate(attribute.label)} onClick={attribute.activate} />
+  if (attribute.visual === 'stair-lift') {
+    const art = (
+      <svg viewBox="0 0 70 70" aria-hidden="true" stroke="currentColor" strokeWidth="5">
+        <rect x="13" y="10" width="13" height="50" rx="2" fill={state.stairLift === 'left' ? 'currentColor' : 'none'} />
+        <rect x="44" y="10" width="13" height="50" rx="2" fill={state.stairLift === 'right' ? 'currentColor' : 'none'} />
+      </svg>
+    )
+    return <Block label={translate(attribute.label)} art={art} onClick={attribute.activate} />
+  }
   if (attribute.visual === 'grid-position') {
     const position = moduleType.startsWith('pillar-slim') ? state.moduleRot : state.lightPosition
     return <PositionTile position={position} shortcut={attribute.shortcut} onClick={attribute.activate} />

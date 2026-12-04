@@ -2,9 +2,10 @@
 
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { DEFAULT_MATERIAL } from '../../../sim/finishes.ts'
+import { DEFAULT_MATERIAL, finishBaseId } from '../../../sim/finishes.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
 import { StairBlockModel } from './StairBlockModel.ts'
+import { stairFoldedLift, stairLandingJoints, stairStepDetails, stairWallRail } from './StairDetails.ts'
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
@@ -52,16 +53,16 @@ const NO_STAIR_SLIDE: StairFlightSlide = { dx: 0, dy: 0 }
  * full width as one model. Legacy lanes of the *same* wide flight are the exception — they drop the rail along the seam and run their
  * treads together, so a 2- or 3-lane stair reads as one wide flight with rails
  * only at its outer edges (`stairLaneMates`). So is a side a **wall hugs from
- * bottom to top** (`stairWallSides`): the wall is the barrier there, so the
- * flight keeps only the stringer it meets the wall with, and grows no handrail,
- * rail posts or newel return of its own — a staircase in a stairwell is railed on
- * its open side alone.
+ * bottom to top** (`stairWallSides`): wall brackets support a slimmer handrail
+ * in place of the glass, floor posts and newels.
  */
 function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>): THREE.Group {
   if (mod.cfg.block) return new StairBlockModel(ctx).build(mod)
   const g = new THREE.Group()
   const width = stairTreadWidth(mod)
-  const surface = stairSurface(ctx, mod)
+  const finish = stairFinish(ctx, mod)
+  const surface = ctx.finish(finish)
+  const uvScale = finishBaseId(finish) === 'floor.granite' ? 3 : 1
   const flights = stairFlights(mod)
   // Only the module's outer landings stand on a floor of their own; an interior
   // turn landing carries the rail around the corner, so a return there would drop
@@ -73,6 +74,9 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
   // the treads, the rails and the landing platform follow the band, while the
   // flight's own landings stay on the cells the graph walks.
   const slides = stairFlightSlides(mod)
+  const liftSide = mod.cfg.stairLift === 'left' ? 1 : mod.cfg.stairLift === 'right' ? -1 : 0
+  const bottomFlight = flights.reduce((low, flight) =>
+    Math.min(flight.from.z, flight.to.z) < Math.min(low.from.z, low.to.z) ? flight : low, flights[0])
   for (const [i, f] of flights.entries()) {
     const from = { x: f.from.x, y: f.from.y, z: f.from.z }
     const to = { x: f.to.x, y: f.to.y, z: f.to.z }
@@ -82,12 +86,13 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
     const renderOuter = new Set([from, to].filter((p) => outer.has(`${p.x},${p.y},${p.z}`)).map((p) => `${p.x},${p.y},${p.z + exitLandingHeight(modelNeighbours(ctx, 'exit'), p)}`))
     from.z += exitLandingHeight(modelNeighbours(ctx, 'exit'), f.from)
     to.z += exitLandingHeight(modelNeighbours(ctx, 'exit'), f.to)
-    g.add(buildStairFlight(ctx.mats, surface, from, to, width, renderOuter, mates, walls, slide))
+    g.add(buildStairFlight(ctx.mats, surface, uvScale, from, to, width, renderOuter, mates, walls, slide, f === bottomFlight ? liftSide : 0))
   }
   for (let i = 0; i + 1 < flights.length; i++) {
     g.add(buildStairLanding(
       ctx.mats,
       surface,
+      uvScale,
       flights[i],
       flights[i + 1],
       stairLandingShape(mod, i),
@@ -117,10 +122,10 @@ const STAIR_LANDING_T = 0.5
  * the staircase by hand, in which case that is what its treads, their risers and
  * its half-landing are made of wherever it stands.
  */
-function stairSurface(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>): THREE.Material {
-  if (mod.cfg.finish) return ctx.finish(mod.cfg.finish)
+function stairFinish(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>) {
+  if (mod.cfg.finish) return mod.cfg.finish
   const at = ctx.data.cells.find((c) => c.x === mod.from.x && c.y === mod.from.y && c.z === mod.from.z)
-  return ctx.finish(at?.finish?.top ?? DEFAULT_MATERIAL)
+  return at?.finish?.top ?? DEFAULT_MATERIAL
 }
 
 /**
@@ -141,14 +146,12 @@ function stairSurface(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }
  * is `(-uy, ux)` in world space, which is how a world step becomes a local side.
  *
  * `walls` are the sides a wall hugs from bottom to top (`stairWallSides`), which
- * keep their stringer but lose the handrail, its posts and its newel return: the
- * wall is the barrier on that side, and a rail standing against it is the same
- * balustrade drawn twice — the treads still stop at their own edge, so the
- * stringer stays to meet the wall.
+ * keep their stringer and get wall-mounted rails in place of the balustrade.
  */
 function buildStairFlight(
   mats: ModelMaterials,
   surface: THREE.Material,
+  uvScale: number,
   from: Vec3i,
   to: Vec3i,
   width: number,
@@ -156,6 +159,7 @@ function buildStairFlight(
   mates: readonly StairLaneMate[] = [],
   walls: StairWallSides = { left: false, right: false },
   slide: StairFlightSlide = NO_STAIR_SLIDE,
+  liftSide = 0,
 ): THREE.Group {
   const lower = from.z <= to.z ? from : to
   const upper = from.z <= to.z ? to : from
@@ -173,7 +177,7 @@ function buildStairFlight(
   const half = width / 2
   // `joinSides` reach the cell edge so the steps meet; `openSides` go further and
   // give up their rail, because they are the same staircase as the lane there.
-  // `wallSides` give up only the rail, posts and return: a wall hugs them.
+  // `wallSides` use brackets instead of floor-mounted posts.
   const joinSides = new Set<number>()
   const openSides = new Set<number>()
   const wallSides = new Set<number>()
@@ -204,7 +208,7 @@ function buildStairFlight(
   const stairRun = run - inner * 2
   if (stairRun < 0.2 || rise < 1e-3) {
     // Degenerate flight: a level platform, so the piece is never invisible.
-    finishSlab(g, surface, Math.max(run, 0.5) / 2, yMid, -STAIR_TREAD_T / 2, Math.max(run, 0.5), yWide, STAIR_TREAD_T)
+    finishSlab(g, surface, Math.max(run, 0.5) / 2, yMid, -STAIR_TREAD_T / 2, Math.max(run, 0.5), yWide, STAIR_TREAD_T, uvScale)
     return g
   }
 
@@ -213,14 +217,18 @@ function buildStairFlight(
   const going = stairRun / steps
   for (let i = 0; i < steps; i++) {
     // Tread: level, its top on the step line.
-    const tread = finishSlab(g, surface, inner + i * going + going / 2, yMid, (i + 1) * stepRise - STAIR_TREAD_T / 2, going + 0.002, yWide, STAIR_TREAD_T)
+    const tread = finishSlab(g, surface, inner + i * going + going / 2, yMid, (i + 1) * stepRise - STAIR_TREAD_T / 2, going + 0.002, yWide, STAIR_TREAD_T, uvScale)
     tread.name = 'stair-tread'
-    setModelDetail(tread, new THREE.PlaneGeometry(going + 0.002, yWide).translate(0, 0, STAIR_TREAD_T / 2))
+    surfaceModelDetail(tread, 'z', 1)
     // Riser under the leading edge, from the tread below up to this one.
-    const riser = finishSlab(g, surface, inner + i * going, yMid, i * stepRise + stepRise / 2, 0.05, yWide, stepRise)
+    const riser = finishSlab(g, surface, inner + i * going, yMid, i * stepRise + stepRise / 2, 0.05, yWide, stepRise, uvScale)
     riser.name = 'stair-riser'
     // Retain a vertical face; omit the five hidden sides of each thin slab.
-    setModelDetail(riser, new THREE.PlaneGeometry(yWide, stepRise).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2).translate(-0.025, 0, 0))
+    surfaceModelDetail(riser, 'x', -1)
+  }
+  stairStepDetails(g, mats, inner, going, stepRise, steps, yLo, yHi)
+  if (liftSide && !openSides.has(liftSide)) {
+    stairFoldedLift(g, mats, inner, liftSide * (half - 0.045), liftSide)
   }
 
   // Side stringers, a soffit and a handrail run the incline. `theta` tilts a
@@ -278,8 +286,14 @@ function buildStairFlight(
     beam.name = 'stair-stringer'
     fitLandingEnds(beam)
     surfaceModelDetail(beam, 'y')
-    // A wall hugging this side is already the barrier: no handrail, no rail posts.
-    if (wallSides.has(s)) continue
+    if (wallSides.has(s)) {
+      const acrossX = dx === 0
+      const centre = acrossX ? g.position.x : g.position.y
+      const outward = s * (acrossX ? -Math.sign(dy) : Math.sign(dx))
+      const wall = outward > 0 ? Math.floor(centre + half - 0.5) + 1 : Math.ceil(centre - half - 0.5)
+      stairWallRail(g, mats, [inner, 0, 0], 0, stairRun, rise, s * Math.abs(wall - centre), s)
+      continue
+    }
     // The rail keeps the full incline: it is in the air, so its square ends pass over the
     // landings harmlessly, and the end posts below it stay under the rail.
     const rail = slab(g, mats.handrail, midX, s * (half + 0.07), rise / 2 + 0.95, slopeLen, 0.07, 0.07)
@@ -315,7 +329,7 @@ function buildStairFlight(
   surfaceModelDetail(soffit, 'z', -1)
   // The outer handrails level off at each landing and turn down into a newel
   // post on the floor, so a stair rail wraps round and reaches the ground instead
-  // of stopping dead above the last tread — a walled side has no rail to return.
+  // of stopping dead above the last tread. Wall-mounted rails use brackets.
   // `o` is the outward direction along the run: the lower landing is −x, the
   // upper +x.
   const returnStart = g.children.length
@@ -407,13 +421,13 @@ function stairReturnGeo(): THREE.TorusGeometry {
  * rise, and the graph walks it as the stair's virtual landing. Built from the same
  * surface as the treads.
  * A balustrade runs the edges a flight does not attach to, wrapping the outside of the
- * turn and carrying the flight handrails around it — **except** a side a wall hugs
- * (`stairLandingWalls`): the wall is the barrier there, and a rail against it is
- * the same balustrade drawn twice, poking through the wall.
+ * turn and carrying the flight handrails around it. A wall gets a bracketed
+ * rail on its stair-facing side.
  */
 function buildStairLanding(
   mats: ModelMaterials,
   surface: THREE.Material,
+  uvScale: number,
   fin: { from: Vec3i; to: Vec3i },
   fout: { from: Vec3i; to: Vec3i },
   shape: StairLandingShape,
@@ -455,8 +469,9 @@ function buildStairLanding(
     const my = (ay0 + ay1) / 2
     // The platform's own 0.5 m depth: a tread-thick walking surface over a shallow
     // frame, so the landing is part of the piece rather than a placed block.
-    const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T)
+    const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T, uvScale)
     surfaceTop.name = 'stair-landing-surface'
+    stairLandingJoints(g, mats, ax0, ay0, ax1, ay1, top)
     const frame = slab(g, mats.darkSteel, mx, my, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, w, d, STAIR_LANDING_T - STAIR_TREAD_T)
     frame.name = 'stair-landing-frame'
   }
@@ -554,7 +569,6 @@ function buildStairLanding(
   const forwardOffset = (fin.to.x - fin.from.x) * (fout.to.x - fout.from.x)
     + (fin.to.y - fin.from.y) * (fout.to.y - fout.from.y) > 0
   for (const edge of edges) {
-    if (walls[edge]) continue
     const horizontal = edge === 's' || edge === 'n'
     const seamCoord = edge === 's' ? cy0 : edge === 'n' ? cy1 : edge === 'w' ? cx0 : cx1
     const flushLo = horizontal ? hasJoinAt('w', seamCoord) : hasJoinAt('s', seamCoord)
@@ -579,7 +593,14 @@ function buildStairLanding(
       if (hi - openHi > 0.1) baseSegments.push({ lo: openHi + 0.07, hi: extEnd, flushLo: false, flushHi })
     }
     for (const seg of subtractJoins(baseSegments, joinSpans(edge))) {
-      rail(edge, seg.lo, seg.hi, seg.flushLo, seg.flushHi)
+      if (walls[edge]) {
+        const wall = edge === 's' ? cy0 : edge === 'n' ? cy1 : edge === 'w' ? cx0 : cx1
+        const origin: [number, number, number] = horizontal ? [seg.lo, wall, top] : [wall, seg.lo, top]
+        const side = edge === 'n' || edge === 'w' ? 1 : -1
+        if (seg.hi - seg.lo > 0.15) stairWallRail(g, mats, origin, horizontal ? 0 : Math.PI / 2, seg.hi - seg.lo, 0, 0, side)
+      } else {
+        rail(edge, seg.lo, seg.hi, seg.flushLo, seg.flushHi)
+      }
     }
   }
   return g

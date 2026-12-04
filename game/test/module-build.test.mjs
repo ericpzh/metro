@@ -968,9 +968,8 @@ const PIECES = [
   ['扶梯', palette('escalator'), 39, '1×10.304×6.532'],
   ['电梯', palette('lift'), 148, '2.04×2.04×5'],
   // The 楼梯 pieces stand in the corner of the fixture's walled room, so the wall columns
-  // around them are read: a flight or half-landing a wall hugs loses that side's balustrade
-  // (`stairWallSides` / `stairLandingWalls`). In the open, a 90° turn draws 90 meshes and a
-  // 双跑楼梯 93 — the rows below are the same pieces with a room's wall against the turn.
+  // around them are read: a flight or half-landing a wall hugs uses a wall-mounted rail
+  // in place of that side's balustrade (`stairWallSides` / `stairLandingWalls`).
   // A turning leg is built block-wide (`stairBuildWidth`), so a 90° turn's box reaches the
   // corner cell's own edge on the open side, just as a 双跑楼梯's does.
   //
@@ -978,11 +977,11 @@ const PIECES = [
   // beams are trimmed by `thickness · tan θ` so they end on the treads' own edge, inside the
   // cell the cut shaves. An overhang put the piece's lowest point 0.36 m deep in the landing's
   // block, which is deliberately never cut — the flight's foot sank into the floor it stands on.
-  ['楼梯 单跑', palette('stair-straight'), 91, '1×8.25×6.32'],
-  ['楼梯 左转 90°', palette('stair-left90'), 116, '4.625×4.625×6.313'],
-  ['楼梯 右转 90°', palette('stair-right90'), 116, '4.625×4.625×6.313'],
-  ['楼梯 左双跑', palette('stair-left180'), 120, '2×4.655×6.313'],
-  ['楼梯 右双跑', palette('stair-right180'), 120, '2×4.655×6.313'],
+  ['楼梯 单跑', palette('stair-straight'), 95, '1×8.25×6.32'],
+  ['楼梯 左转 90°', palette('stair-left90'), 125, '4.625×4.625×6.313'],
+  ['楼梯 右转 90°', palette('stair-right90'), 125, '4.625×4.625×6.313'],
+  ['楼梯 左双跑', palette('stair-left180'), 129, '2×4.655×6.313'],
+  ['楼梯 右双跑', palette('stair-right180'), 129, '2×4.655×6.313'],
   ['售票亭', { id: 'booth-1', type: 'booth', x: 4, y: 4, z: 0, w: 3, h: 3, rot: 0, cfg: { kind: 'ticket' } }, 33, '3×3×2.4'],
   ['商店房间', room('shop', 'store'), 18, '5×4×3'],
   // 厕所 / 办公室 close their doorway with the shared 门 builder

@@ -38,6 +38,7 @@ export interface ToolAdapterState {
   curtainHeight: Setting
   doorWide: Setting
   stairWidth: Setting
+  stairLift: Setting
   stairBlockHeight: Setting
   pillarLength: Setting
   roofWidth: Setting
@@ -106,6 +107,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     curtainHeight: state.curtainHeight,
     doorWide: state.doorWide,
     stairWidth: state.stairWidth,
+    stairLift: state.stairLift,
     stairBlockHeight: state.stairBlockHeight,
     pillarLength: state.pillarLength,
     roofWidth: state.roofWidth,

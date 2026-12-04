@@ -317,14 +317,16 @@ public class VerticalModuleViewTests {
     static void AssertHandrails(VerticalModuleView view, int flights, bool[] leftWalls, bool[] rightWalls) {
         for (int flight = 0; flight < flights; flight++) {
             Assert.AreEqual(!leftWalls[flight], view.TryGetPart("handrail-left-" + flight, out _),
-                view.ModuleId + " flight " + flight + " left handrail (wall suppresses it)");
+                view.ModuleId + " flight " + flight + " left balustrade");
             Assert.AreEqual(!rightWalls[flight], view.TryGetPart("handrail-right-" + flight, out _),
-                view.ModuleId + " flight " + flight + " right handrail (wall suppresses it)");
+                view.ModuleId + " flight " + flight + " right balustrade");
+            Assert.AreEqual(leftWalls[flight], view.TryGetPart("wall-handrail-left-" + flight, out _));
+            Assert.AreEqual(rightWalls[flight], view.TryGetPart("wall-handrail-right-" + flight, out _));
         }
     }
 
     [Test]
-    public void ZooStairsKeepTheirAuthoredWidthAndWallSuppressedRails() {
+    public void ZooStairsKeepTheirAuthoredWidthAndUseWallMountedRails() {
         var save = Zoo();
         var wallSides = SolidOf(save);
         foreach (var module in Modules(save, "stair")) {
@@ -369,6 +371,52 @@ public class VerticalModuleViewTests {
             float flightRise = Mathf.Abs((float)firstFlight["to"]["z"] - (float)firstFlight["from"]["z"]);
             Assert.AreEqual((float)firstFlight["from"]["z"] + 1f + flightRise * .5f, tread.z, 0.45f, id + " tread sample sits mid-flight");
         }
+    }
+
+    [TestCase("stair-straight-4061", false)]
+    [TestCase("stair-straight-4061", true)]
+    [TestCase("stair-right180-4075", false)]
+    public void FoldedStairLiftMirrorsAtTheLowerLanding(string id, bool open) {
+        var save = Zoo();
+        var module = Module(save, id);
+        Func<int, int, int, bool> solid = open ? (_, _, _) => false : SolidOf(save);
+        var defaultView = Build(save, module, solid);
+        Assert.IsNull(defaultView.Root.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "stair-folded-lift"));
+        var finishParts = defaultView.Root.GetComponentsInChildren<MeshFilter>();
+        Assert.IsTrue(finishParts.Any(part => part.name == "stair-tile-joints"));
+        Assert.IsTrue(finishParts.Any(part => part.name == "stair-chevron-stickers"));
+
+        Vector3 Position(string side) {
+            var attached = (JObject)module.DeepClone();
+            attached["cfg"]["stairLift"] = side;
+            var view = Build(save, attached, solid);
+            var lift = view.Root.GetComponentsInChildren<Transform>().Single(t => t.name == "stair-folded-lift");
+            var deck = lift.Find("stair-lift-upright-platform").GetComponent<MeshFilter>().sharedMesh.bounds.size;
+            Assert.Greater(deck.y, deck.x);
+            Assert.Less(deck.z, .05f);
+            Assert.That(lift.localPosition.x, Is.InRange(-.1f, .15f));
+            Assert.AreEqual(0f, lift.localPosition.y, 1e-4f);
+            return lift.localPosition;
+        }
+        var left = Position("left");
+        var right = Position("right");
+        Assert.Greater(left.z, 0f);
+        Assert.AreEqual(left.x, right.x, 1e-4f);
+        Assert.AreEqual(left.z, -right.z, 1e-4f);
+    }
+
+    [TestCase("stair-straight", "none", "")]
+    [TestCase("stair-left90", "left", "left")]
+    [TestCase("stair-right180", "right", "right")]
+    [TestCase("stair-block", "right", "")]
+    public void StairLiftPlacementCarriesTheOptionOnlyForFullStairs(string tool, string option, string expected) {
+        Assert.IsTrue(StationModuleFamilies.TryCreate(new StationPlacementRequest {
+            ToolType = tool,
+            StairLift = option,
+            Hit = new StationPlacementHit(3, 3, 0, 3, 3, 0, true,
+                new StationPoint(3.5, 3.5, 1), 0, new StationPoint(0, 0, 1)),
+        }, out var draft, out var reason), reason);
+        Assert.AreEqual(expected, draft.Text("stairLift"));
     }
 
     [Test]

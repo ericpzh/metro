@@ -97,7 +97,7 @@ try {
 } finally {
   Math.random = random
 }
-// The stair builder asks its context for a floor finish (`stairSurface`). The
+// The stair builder asks its context for a floor finish. The
 // export uses one named solid concrete so the treads, risers and turn landings
 // are their own material rather than borrowing a palette slot. With an empty
 // station document there is no cell finish to inherit, so DEFAULT_MATERIAL falls
@@ -233,8 +233,8 @@ for (const spec of variants) {
     materials,
     alphaMaterials: [...alphaMaterials].sort(),
     glassMaterials: [...glassMaterials].sort(),
-    // The stainless grain canvas is the family's only texture; there are no
-    // printed labels or decals on a stair.
+    // The stainless grain canvas is the family's only texture. The riser
+    // stickers use colored geometry.
     textures: textures.size,
     finish: 'stairFinish',
     storeyHeightMetres: STOREY_HEIGHT,
@@ -266,6 +266,7 @@ const summary = {
   family: 'stair',
   sourcePaths: [
     'game/src/render/models/pieces/StairModel.ts',
+    'game/src/render/models/pieces/StairDetails.ts',
     'game/src/render/models/pieces/StairBlockModel.ts',
     'game/src/render/models/PieceBuilder.ts',
     'game/src/build/model/Equipment.ts',

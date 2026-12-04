@@ -214,6 +214,7 @@ namespace Metro.Build {
         public string RampLengthId = "";
         /// <summary>Stair width setting in metres (0 = narrow default).</summary>
         public double StairWidth;
+        public string StairLift = "";
         /// <summary>Stair style override when <see cref="ToolType"/> is bare <c>stair</c>.</summary>
         public string StairStyle = "";
         /// <summary>True when an escalator travels down (<c>from</c> = top, <c>to</c> = base).</summary>
@@ -821,6 +822,8 @@ namespace Metro.Build {
                     candidate.Set("style", style);
                     candidate.Set("width", buildWidth.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
                     candidate.SetJson("flights", FlightsJson(flights));
+                    if (request.StairLift == "left" || request.StairLift == "right")
+                        candidate.Set("stairLift", request.StairLift);
                 } else {
                     RampSpec(request, out var run, out var rise);
                     StationExitSnapping.StairFacing(rotation, out var facingX, out var facingY);

@@ -94,8 +94,8 @@ test('every staircase but the 楼梯块 carries the run length tile, and so does
   // one armed length, so a bank of 扶梯 and 楼梯 is built to one size.
   for (const type of ['stair-straight', 'stair', 'stair-right180', 'stair-left90', 'stair-centerForward']) {
     const stair = moduleBuilderAttributes(type, state)
-    assert.deepEqual(stair.map(({ kind }) => kind), ['rotation', 'width', 'length', 'span'], type)
-    assert.deepEqual(stair.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined], type)
+    assert.deepEqual(stair.map(({ kind }) => kind), ['rotation', 'width', 'length', 'span', 'style'], type)
+    assert.deepEqual(stair.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined, undefined], type)
     assert.equal(stair.find((a) => a.kind === 'length').label, '长', 'the run length tile is named 长 at the catalogue default')
   }
   // A 楼梯块 is a half-height block with no run at all: it keeps its own height tile.
@@ -118,6 +118,47 @@ test('every staircase but the 楼梯块 carries the run length tile, and so does
   // The tile names the rung, never the metres: the mark carries the size.
   assert.equal(lift[2].label, '中')
   assert.equal(moduleBuilderAttributes('lift', stateWith({ liftInterval: 7 }))[2].label, '超长')
+})
+
+test('the stair lift cycles through placement, save and eyedropper without committing option changes', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { moduleGhostKey } = await import('../src/render/moduleGhostKey.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { EquipmentTool } = await import('../src/app/tools/EquipmentTool.ts')
+  const { settingsFor } = await import('../src/unity-web/toolAdapter.ts')
+  const { addEquipment, toState } = await import('../src/build/model.ts')
+  const { parse, serialize } = await import('../src/persistence/save.ts')
+
+  const before = useStore.getState()
+  try {
+    const station = toState({ name: 'Stair lift', seed: 1, cells: [], modules: [], lines: [] })
+    useStore.setState({ station, stairLift: 'none', moduleType: 'stair-straight' })
+    const tool = new EquipmentTool({})
+    const previewKeys = new Set()
+    const ghostKeys = new Set()
+    const stairs = []
+    for (const side of ['none', 'left', 'right']) {
+      const state = useStore.getState()
+      assert.equal(settingsFor(state).stairLift, side)
+      previewKeys.add(placementPreviewKey(state))
+      const [mod] = tool.buildPlacementModules('stair-straight', [0, 0, -5], 'stair-lift')
+      assert.equal(mod.cfg.stairLift, side === 'none' ? undefined : side)
+      ghostKeys.add(moduleGhostKey(mod))
+      const saved = parse(serialize(addEquipment(station, mod)))
+      assert.equal(saved.ok, true)
+      assert.deepEqual(saved.state.modules[0], mod)
+      stairs.push(mod)
+      moduleBuilderAttributes('stair-straight', state).find(attr => attr.kind === 'style').activate()
+    }
+    assert.equal(previewKeys.size, 3)
+    assert.equal(ghostKeys.size, 3)
+    assert.equal(useStore.getState().station, station)
+    assert.equal(useStore.getState().past, before.past)
+    adoptPickedModule(stairs[2])
+    assert.equal(useStore.getState().stairLift, 'right')
+    useStore.getState().cancelPick()
+    assert.equal(useStore.getState().stairLift, 'none')
+  } finally { useStore.setState(before, true) }
 })
 
 test('the straight-stair predicate answers for the palette ids the rail arms', () => {
@@ -347,6 +388,7 @@ test('every sidewalk variant exposes a Tab-toggled flush/raised height control a
     assert.equal(useStore.getState().sidewalkFlat, false)
   } finally { useStore.setState(before, true) }
 })
+
 test('every calligraphy font variant exposes a Tab-toggled horizontal/vertical control and refreshes its ghost', async () => {
   const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
   const { CALLIGRAPHY_STYLE_LIST } = await import('../src/sim/calligraphy.ts')

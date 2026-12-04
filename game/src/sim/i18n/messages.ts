@@ -1513,6 +1513,9 @@ export const messages = {
   },
   "left_forward_stairs": { "zh": "左直跑楼梯", "en": "Left offset straight stairs" },
   "center_forward_stairs": { "zh": "中直跑楼梯", "en": "Aligned straight stairs" },
+  "stair_lift_none": { "zh": "升降椅（无）", "en": "Stair lift · None" },
+  "stair_lift_left": { "zh": "升降椅（左）", "en": "Stair lift · Left" },
+  "stair_lift_right": { "zh": "升降椅（右）", "en": "Stair lift · Right" },
   "right_forward_stairs": { "zh": "右直跑楼梯", "en": "Right offset straight stairs" },
   "left_switchback_stairs": {
     "zh": "左双跑楼梯",

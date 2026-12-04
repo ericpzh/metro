@@ -180,6 +180,13 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.
 
+### Stair Finishes, Handrails, and Platform Lifts
+
+- Keep Three.js `StairModel` / `StairDetails` and Unity `VerticalModuleViews` aligned for tread and landing joints, anti-slip strips, riser markers, and bracketed handrails where blocks replace balustrades.
+- In Unity, use the shared `StationGlazing` surface for stair glass. Keep each flight side and landing edge in its own coplanar renderer so the reflection pass can resolve the pane's thin axis.
+- Full stairs save the optional `cfg.stairLift` side relative to looking uphill from the lower landing. The folded model is decorative. The builder tile shows 升降椅（无）/（左）/（右） with two outlined bars and fills the selected side. Keep placement previews, eyedropper settings, and the Unity tool bridge in sync.
+- Verify with Web `bay`, `builder-attributes`, and `module-build`, and Unity `VerticalModuleViewTests` and `StationGlassPanelTests`.
+
 ### Escalators and Moving Walkways
 
 Use the [ramp model reference](../metro-game-render/references/models-and-snapping.md#equipment-structural--street-models)

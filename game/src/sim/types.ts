@@ -650,6 +650,7 @@ export type TactileColour = 'default' | 'yellow' | 'grey'
  * picks a side.
  */
 export type LiftDoorSide = 'front' | 'back' | 'both' | 'none'
+export type StairLiftSide = 'none' | 'left' | 'right'
 
 export type Module =
   | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean } })
@@ -694,6 +695,8 @@ export type Module =
         style?: StairStyle
         /** Ordered flight segments, bottom → top. Defaults to one straight run. */
         flights?: StairFlight[]
+        /** Folded platform lift beside the foot of the stair, viewed uphill. */
+        stairLift?: Exclude<StairLiftSide, 'none'>
         /**
          * The token every lane of one wide flight carries, so a 2- or 3-lane
          * stair placed in one action is known to be **one staircase**: the rail

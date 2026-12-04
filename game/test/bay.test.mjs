@@ -155,6 +155,22 @@ test('the reference station’s mixed entrance is a flush pair, and it is a barr
  * walls hugging it.
  */
 function meshBoxes(mod, modules, cells = [], handrailsOnly = false) {
+  const { g, mats } = stairGroup(mod, modules, cells)
+  const boxes = []
+  g.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return
+    if (o.name.startsWith('ramp-join')) return // shared caps span the seam; each run itself still fits its tile
+    if (handrailsOnly && o.material !== mats.handrail) return
+    o.geometry.computeBoundingBox()
+    // Fitted supports are sheared at their landing ends. Detailed finish
+    // meshes span the whole flight, so their local AABBs can also overstate their bounds.
+    const b = o.name.startsWith('stair-') ? new THREE.Box3().setFromObject(o, true) : o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)
+    boxes.push(Object.assign(b, { part: o.name }))
+  })
+  return boxes
+}
+
+function stairGroup(mod, modules, cells = []) {
   // Any material name resolves to one plain material, so the check needs no DOM.
   const mats = new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshStandardMaterial()) })
   const data = { name: 't', seed: 1, cells, modules, lines: [] }
@@ -162,19 +178,7 @@ function meshBoxes(mod, modules, cells = [], handrailsOnly = false) {
   const g = buildModule(mod, ctx)
   assert.ok(g, `${mod.id} drew nothing`)
   g.updateMatrixWorld(true)
-  const boxes = []
-  g.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh) return
-    if (o.name.startsWith('ramp-join')) return // shared caps span the seam; each run itself still fits its tile
-    if (handrailsOnly && o.material !== mats.handrail) return
-    o.geometry.computeBoundingBox()
-    // Fitted stair supports are sheared at their landing ends; rotating their
-    // local AABB invents corners outside the actual mesh.
-    boxes.push(o.name === 'stair-stringer' || o.name === 'stair-soffit'
-      ? new THREE.Box3().setFromObject(o, true)
-      : o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld))
-  })
-  return boxes
+  return { g, mats }
 }
 
 /**
@@ -233,7 +237,7 @@ test('two stairs side by side: the steps meet, the rails between them stay', () 
   const b = stair('b', 1)
   const separate = [a, b]
   const at = (mod, modules) => meshBoxes(mod, modules)
-  const slimIn = (boxes) => boxes.filter((x) => x.max.x - x.min.x < 0.15)
+  const slimIn = (boxes) => boxes.filter((x) => x.part !== 'stair-chevron-stickers' && x.max.x - x.min.x < 0.15)
   const centre = (x) => (x.min.x + x.max.x) / 2
   const middle = (boxes) => slimIn(boxes).filter((x) => centre(x) > 0.5 + 1e-6 && centre(x) < 1.5 - 1e-6)
   const span = (boxes) => [Math.min(...boxes.map((x) => x.min.x)), Math.max(...boxes.map((x) => x.max.x))]
@@ -383,12 +387,11 @@ test('a switchback is drawn across exactly the blocks its size claims: 2 / 4 / 6
   }
 })
 
-test('a 双跑楼梯 in a stairwell is railed only where it is open', () => {
+test('a 双跑楼梯 replaces the landing balustrade with wall-mounted rails', () => {
   // The runs stand on the block grid, so a wall built beside the piece stands flush
   // against each run's outer balustrade and that balustrade — with its posts and its
-  // newel return — goes, exactly as on a straight flight. The half-landing's two long
-  // sides lean on the same walls, so its railing goes with them; the open end of the
-  // stairwell keeps its own.
+  // newel return — is replaced by a wall-mounted rail. The half-landing's two
+  // long sides face the same walls, and the open end keeps its balustrade.
   const m = createModule('stair-right180', 0, 0, -5, 't', 0, STAIR_WIDTH_DOUBLE)
   assert.ok(m && m.type === 'stair')
   const column = (x) => [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((y) => [-4, -3, -2, -1, 0].map((z) => ({ x, y, z, fill: 'solid', tags: ['wall'] })))
@@ -403,6 +406,8 @@ test('a 双跑楼梯 in a stairwell is railed only where it is open', () => {
   assert.equal(levelRail(open, 'y', 3.96).length, 2, 'the two flush runs rail the open end of the half-landing')
   assert.equal(levelRail(walled, 'x', 0.035).length, 0, 'a rail was left standing against the west wall')
   assert.equal(levelRail(walled, 'x', 3.965).length, 0, 'a rail was left standing against the east wall')
+  assert.equal(levelRail(walled, 'x', 0.135).filter((b) => b.part === 'stair-wall-grip').length, 2)
+  assert.equal(levelRail(walled, 'x', 3.865).filter((b) => b.part === 'stair-wall-grip').length, 2)
   assert.equal(levelRail(walled, 'y', 3.96).length, 2, 'the two flush runs rail the open end of the half-landing')
   // Four newel returns in the open — both rails of both outer landings — and only the two
   // on the **seam** are left once a wall has replaced the outer two: those two rails face
@@ -423,9 +428,7 @@ test('a stair hangs its soffit on the line the ground under it is cut to', () =>
   // The soffit is the one plate centred across the flight and running the whole incline —
   // deep in z as the rotation makes it; the stringers run down its sides, the treads and
   // risers are level slabs, and the rails and posts are a rail's own thickness.
-  const soffit = boxes.filter(
-    (b) => Math.abs((b.min.x + b.max.x) / 2 - 0.5) < 0.02 && b.max.x - b.min.x > 0.6 && b.max.z - b.min.z > 3,
-  )
+  const soffit = boxes.filter((b) => b.part === 'stair-soffit')
   assert.equal(soffit.length, 1, `the flight has ${soffit.length} soffit plates`)
   // A slab rotated about the width axis has its box centre on its own centre line.
   const centre = (soffit[0].min.z + soffit[0].max.z) / 2
@@ -471,30 +474,51 @@ test('a flight’s beams end at the treads, never inside a landing’s block', (
   }
 })
 
-test('a wall hugging one side of a flight takes that side’s handrail with it', () => {
+test('a wall hugging one side of a flight replaces its balustrade with bracketed grips', () => {
   // A straight stair climbs +y from (0,0) on the −4 slab with a 4 m wall column
   // standing on the floor beside its east side — the stairwell case. The flight
   // keeps the stringer it meets the wall with (its treads still stop at their own
-  // edge) and gives up the handrail, the rail posts and the newel return: the wall
-  // is the barrier there. The open west side is untouched.
+  // edge) and exchanges the balustrade and newel for wall-mounted grips.
   const s = stair('s', 0)
   const beside = wallColumn(1)
   // In the open, both rails reach the floor at both outer landings: four newels.
   assert.equal(newelReturns(meshBoxes(s, [s])).length, 4)
   const walled = meshBoxes(s, [s], beside)
   assert.equal(newelReturns(walled).length, 2, 'the walled side kept a newel return')
-  // Nothing on the wall's side reaches rail height any more, while the west rail
-  // still does. (The stringer's own top is the highest thing left over there, at
-  // ~1.1; an open rail's return reaches ~1.95.)
   const high = (boxes, side) => boxes.filter((b) => Math.sign((b.min.x + b.max.x) / 2 - 0.5) === side && b.max.z > 1.3)
   assert.ok(high(meshBoxes(s, [s]), 1).length > 0, 'the open stair draws no east handrail at all')
-  assert.equal(high(walled, 1).length, 0, 'the walled stair still draws an east handrail')
+  const grips = high(walled, 1).filter((b) => b.part === 'stair-wall-grip')
+  assert.equal(grips.length, 2, 'both wall-mounted grips follow the incline')
+  assert.ok(grips.every((b) => b.min.x > 0.83 && b.max.x < 0.9))
+  assert.ok(walled.some((b) => b.part === 'stair-wall-brackets' && Math.abs(b.max.x - 1) < 1e-6))
   assert.ok(high(walled, -1).length > 0, 'the west handrail went with the east one')
   // The stringer against the wall survives: the flight's own edge still runs the
   // whole incline out at the tread edge, on the wall's line.
   const stringer = walled.filter((b) => Math.abs((b.min.x + b.max.x) / 2 - 0.945) < 1e-6 && b.max.y - b.min.y > 4)
   assert.ok(stringer.length > 0, 'the stringer against the wall was dropped')
   assert.ok(stringer.every((b) => Math.abs(b.max.x - 1) < 1e-6), 'the stringer meets the wall with no exposed strip')
+})
+
+test('the folded stair lift is upright at the lower railing and mirrors with the flight', () => {
+  for (const shape of ['straight', 'right180', 'left90']) {
+    for (const rot of [0, 1, 2, 3]) {
+      const stair = createModule(`stair-${shape}`, 0, 0, -5, 'platform-lift', rot, STAIR_WIDTH_DOUBLE)
+      const original = stairGroup(stair, [stair]).g
+      assert.equal(original.getObjectByName('stair-folded-lift'), undefined)
+      for (const detail of ['stair-tile-joints', 'stair-anti-slip-grooves', 'stair-chevron-stickers']) {
+        assert.ok(original.getObjectByName(detail)?.isMesh, detail)
+      }
+      for (const side of ['left', 'right']) {
+        stair.cfg.stairLift = side
+        const { g } = stairGroup(stair, [stair])
+        const lift = g.getObjectByName('stair-folded-lift')
+        assert.equal(lift.parent, g.children[0], 'only the lowest flight carries the lift')
+        assert.equal(Math.sign(lift.position.y), side === 'left' ? 1 : -1)
+        const platform = lift.getObjectByName('stair-lift-upright-platform')
+        assert.ok(platform.geometry.parameters.depth > 0.75 && platform.geometry.parameters.height < 0.04)
+      }
+    }
+  }
 })
 
 test('a wall that does not hug the whole flight keeps both handrails', () => {

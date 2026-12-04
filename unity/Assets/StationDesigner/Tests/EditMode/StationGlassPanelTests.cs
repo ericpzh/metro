@@ -218,6 +218,62 @@ namespace Metro.Tests {
                 .Invoke(glazing, new object[] { new Vector3(x, 0f, 0f) });
         }
 
+        [TestCase("stair-straight", "long")]
+        [TestCase("stair-straight", "medium")]
+        [TestCase("stair-right90", "long")]
+        public void StairBalustradesRegisterSeparatePlanesWithSharedReflectiveGlass(string tool, string length) {
+            const string id = "reflective-stair";
+            Assert.IsTrue(StationModuleFamilies.TryCreate(new StationPlacementRequest {
+                Id = id,
+                ToolType = tool,
+                RampLengthId = length,
+                Hit = new StationPlacementHit(0, 0, -5, 0, 0, -5, true,
+                    new StationPoint(.5, .5, -4), 0, new StationPoint(0, 0, 1)),
+            }, out var draft, out var reason), reason);
+            var stair = Module(id, "stair", draft.X, draft.Y, draft.Z, rot: draft.Rotation, cfg: new JObject {
+                ["style"] = draft.Text("style"),
+                ["width"] = draft.Number("width"),
+                ["flights"] = JArray.Parse(draft.Text("flights")),
+            });
+            JObject Endpoint(StationPoint p) => new JObject { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
+            stair["from"] = Endpoint(draft.From.Value);
+            stair["to"] = Endpoint(draft.To.Value);
+            var read = Read(Save(new JArray(stair)));
+            var root = new GameObject("stair glass view probe");
+            var vertical = new VerticalModuleRenderer();
+            var world = new StationWorldView(root.transform, "stair glass probe",
+                new IStationViewRenderer[] { vertical }, new StationViewAssets { Catalogue = Catalogue(), Shader = FindShader() });
+            try {
+                world.Build(read.Document, read.Index);
+                world.Activate();
+                Assert.IsTrue(world.TryGetModule(id, out var record));
+                var view = vertical.Views.Single(candidate => candidate.ModuleId == id);
+                Assert.AreEqual(tool == "stair-straight" && length == "long", view.UsedPrefab);
+                var scene = typeof(StationWorldView).GetProperty("Glazing", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(world);
+                var panes = ((IEnumerable<Renderer>)GlassRuntimeType("StationGlassScene").GetProperty("Panes").GetValue(scene))
+                    .Where(pane => pane.transform.IsChildOf(record.View.transform)).ToArray();
+                Assert.That(panes.Length, Is.GreaterThanOrEqualTo(2), "both sides register with the shared reflection pass");
+                if (tool == "stair-right90")
+                    Assert.That(panes.Count(pane => pane.name.StartsWith("landing-glass-", StringComparison.Ordinal)),
+                        Is.GreaterThanOrEqualTo(2), "each balustrade around the turn has its own reflection plane");
+                if (tool == "stair-straight" && length == "medium")
+                    Assert.AreEqual(2, panes.Length, "each flight side combines its coplanar panels and returns");
+                foreach (var pane in panes) {
+                    var local = pane.localBounds.size;
+                    Assert.That(Mathf.Min(local.x, Mathf.Min(local.y, local.z)), Is.InRange(.024f, .026f), pane.name);
+                    var glass = pane.sharedMaterial;
+                    Assert.IsTrue(StationGlass.IsTransparent(glass), pane.name);
+                    Assert.AreEqual(1f, glass.GetVector("_GlassOptics").w);
+                    Assert.AreEqual(3f, glass.GetVector("_FixtureReflection").z);
+                    Assert.AreSame(Resources.Load<Texture2D>("StationGlazing/pane"), glass.GetTexture("_BaseMap"));
+                }
+            } finally {
+                world.Dispose();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
         [Test]
         public void TheGeneratedCurtainStandsOnItsTilesLeadingEdge() {
             var world = Build(Save(new JArray {

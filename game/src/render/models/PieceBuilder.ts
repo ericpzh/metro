@@ -1467,9 +1467,9 @@ function metreUv(geo: THREE.BufferGeometry, sx: number, sy: number, sz: number):
  * geometry gets a flat white colour attribute — the AO the mesher bakes in is
  * only meaningful for chunk cells.
  */
-export function finishSlab(parent: THREE.Object3D, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh {
+export function finishSlab(parent: THREE.Object3D, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number, sx: number, sy: number, sz: number, uvScale = 1): THREE.Mesh {
   const geo = new THREE.BoxGeometry(sx, sy, sz)
-  metreUv(geo, sx, sy, sz)
+  metreUv(geo, sx * uvScale, sy * uvScale, sz * uvScale)
   const n = geo.attributes.position.count
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3))
   // A uniform finish covers the entire box. A six-entry material array would

@@ -1887,6 +1887,7 @@ namespace Metro.App {
                     request.EscalatorWidth = StationToolSelection.SettingInt("escalatorWidth", 1);
                 } else {
                     request.StairWidth = StationToolSelection.SettingDouble("stairWidth", StationRampRules.Band);
+                    request.StairLift = StationToolSelection.Setting("stairLift");
                     request.StairStyle = StationToolSelection.Setting("stairStyle");
                 }
             }
