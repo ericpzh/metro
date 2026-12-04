@@ -315,3 +315,40 @@ test('every sidewalk variant exposes a Tab-toggled flush/raised height control a
     assert.equal(useStore.getState().sidewalkFlat, false)
   } finally { useStore.setState(before, true) }
 })
+test('every calligraphy font variant exposes a Tab-toggled horizontal/vertical control and refreshes its ghost', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { CALLIGRAPHY_STYLE_LIST } = await import('../src/sim/calligraphy.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { createModule } = await import('../src/build/model.ts')
+  const before = useStore.getState()
+  try {
+    for (const style of CALLIGRAPHY_STYLE_LIST) {
+      const id = `calligraphy-${style}`
+      useStore.setState({ moduleType: id, calligraphyAxis: 'h' })
+      const hState = useStore.getState()
+      const hAttrs = moduleBuilderAttributes(id, hState)
+      assert.deepEqual(hAttrs.map(a => a.kind), ['rotation', 'direction'], id)
+      assert.equal(hAttrs[1].shortcut, 'Tab', id)
+      assert.equal(hAttrs[1].visual, 'calligraphy-axis', id)
+      assert.equal(hAttrs[1].label, '横排', id)
+      const hKey = placementPreviewKey(hState)
+
+      assert.equal(activateModuleBuilderShortcut(id, hState, 'Tab'), true)
+      const vState = useStore.getState()
+      assert.equal(vState.calligraphyAxis, 'v')
+      const vAttrs = moduleBuilderAttributes(id, vState)
+      assert.equal(vAttrs[1].label, '竖排', id)
+      assert.notEqual(placementPreviewKey(vState), hKey)
+      assert.equal(vState.station, before.station)
+      assert.equal(vState.past, before.past)
+    }
+    adoptPickedModule(createModule('calligraphy-mashanzheng', 0, 0, 0, 'picked-v', 0, undefined, 'up', 'lane', [], undefined, { calligraphyAxis: 'v' }))
+    assert.equal(useStore.getState().moduleType, 'calligraphy-mashanzheng')
+    assert.equal(useStore.getState().calligraphyAxis, 'v')
+    assert.equal(useStore.getState().cancelPick(), true)
+    assert.equal(useStore.getState().calligraphyAxis, 'v')
+    adoptPickedModule(createModule('calligraphy-zhimangxing', 0, 0, 0, 'picked-h', 0, undefined, 'up', 'lane', [], undefined, { calligraphyAxis: 'h' }))
+    assert.equal(useStore.getState().moduleType, 'calligraphy-zhimangxing')
+    assert.equal(useStore.getState().calligraphyAxis, 'h')
+  } finally { useStore.setState(before, true) }
+})

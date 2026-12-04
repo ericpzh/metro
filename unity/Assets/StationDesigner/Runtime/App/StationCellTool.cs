@@ -1253,6 +1253,7 @@ namespace Metro.App {
                 // Keep wall-face anchor metadata from press while following live R / lineSpacing edits.
                 var live = current.Run;
                 if (!live.HasWallLine) live.Rotation = StationToolSelection.SettingInt("rotation", live.Rotation);
+                live.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");
                 live.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));
                 live.TactileColour = StationToolSelection.Setting("tactileColour");
@@ -1276,6 +1277,7 @@ namespace Metro.App {
             LiftStyle = StationToolSelection.Setting("liftStyle"),
             TactileColour = StationToolSelection.Setting("tactileColour"),
             GuideExitId = StationToolSelection.Setting("guideExitId"),
+            CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis"),
             CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
             PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),
         };

@@ -45,6 +45,7 @@ import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
 import { SpacingTile } from '../shared/SpacingTile.tsx'
 
+import type { CalligraphyAxis } from '../../../sim/types.ts'
 import type { AppState } from '../../store/Store.ts'
 import { builderAttributeState } from '../../store/builderAttributes.ts'
 
@@ -153,10 +154,23 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
   const art = attribute.kind === 'span' ? <StoreyArt span={state.escalatorSpan} />
     : attribute.kind === 'size' ? <LiftSizeArt size={state.liftSize} />
     : attribute.visual === 'slab-thickness' ? <SlabThicknessArt flat={state.sidewalkFlat} />
+    : attribute.visual === 'calligraphy-axis' ? <CalligraphyAxisArt axis={state.calligraphyAxis} />
     : dimension ? <DimensionArt vertical={attribute.kind === 'height' || (attribute.kind === 'length' && (moduleType.startsWith('pillar') || moduleType === 'lift'))} {...dimension} align={dimensionMarkAlign(attribute.kind)} />
     : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : state.escalatorDir} />
     : attribute.visual === 'roof-snap' ? (state.roofPlateSnap === 'lower' ? <LuArrowDownToLine /> : <LuArrowUpToLine />)
     : undefined
   const icon = attribute.tone ? undefined : attribute.kind === 'style' ? (moduleType === 'gate' || moduleType === 'gate-new' ? 'turnstile' : 'block') : undefined
   return <Block label={translate(attribute.label)} art={art} icon={icon} tone={attribute.tone} shortcut={attribute.shortcut} onClick={attribute.activate} />
+}
+
+/** Cross-bar orientation glyph: active axis bar solid-filled on top, inactive axis bar outlined. */
+function CalligraphyAxisArt({ axis }: { axis: CalligraphyAxis }): React.ReactElement {
+  const vertical = axis === 'v'
+  const hBar = <rect x="18" y="26" width="64" height="18" rx="2.5" fill={vertical ? 'none' : 'currentColor'} stroke="currentColor" strokeWidth="4" />
+  const vBar = <rect x="41" y="3" width="18" height="64" rx="2.5" fill={vertical ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="4" />
+  return (
+    <svg viewBox="0 0 100 70" fill="none" aria-hidden="true">
+      {vertical ? <>{hBar}{vBar}</> : <>{vBar}{hBar}</>}
+    </svg>
+  )
 }

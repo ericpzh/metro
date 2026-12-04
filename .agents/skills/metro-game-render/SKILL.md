@@ -118,7 +118,10 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
   * `adArt.ts` decodes `assets/posters/*.webp` before material creation and crops via
     `panelUv.ts`.
   * `pictograms.ts` decodes inline PNGs into `signFace.ts` (5 marks are vector-drawn);
-    `calligraphyFace.ts` paints transparent station-name ink; `lineMapArt.ts` /
+    `calligraphyFace.ts` paints transparent station-name ink while
+    `calligraphyFontLoader.ts` lazily fetches bundled SIL OFL `.ttf` faces on demand
+    and repaints placed and preview plates via `PlateSystem.repaintCalligraphyStyle` /
+    `onCalligraphyFontLoaded`; `lineMapArt.ts` /
     `cityLineMapCache.ts` lazily decode city posters with `lineMapFace.ts` placeholder
     fallback.
   * `stationDisplay.ts` draws the 960×540 TV plate from `tvLineStatus` /

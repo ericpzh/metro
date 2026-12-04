@@ -277,6 +277,7 @@ namespace Metro.Build {
         public string TactileColour = "";
         /// <summary>Optional exit id carried by a fresh guidepost (`guideExitId`).</summary>
         public string GuideExitId = "";
+        public string CalligraphyAxis = "";
         public bool CalligraphyEnglish;
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
@@ -612,13 +613,11 @@ namespace Metro.Build {
                 parsed.Width = BillboardWidth(parsed.Variant);
                 parsed.Centred = true;
             } else if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) {
-                // A 站名: the palette id names the hand and the axis (`calligraphy-<style>-<axis>`);
-                // a bare id is 楷书 横排. The panel is cut at placement (`StationCalligraphy`).
+                // A 站名: the palette id names the hand (`calligraphy-<style>`) or legacy
+                // `calligraphy-<style>-<h|v>`; a bare id is 楷书. The panel is cut at placement (`StationCalligraphy`).
                 parsed.Type = "calligraphy";
-                var parts = id.Split('-');
-                string style = id == "calligraphy" ? "kai" : (parts.Length > 1 ? parts[1] : "kai");
-                string axis = id == "calligraphy" ? "h" : (parts.Length > 2 ? parts[2] : "h");
-                parsed.Variant = style + "-" + axis;
+                var rest = id == "calligraphy" ? "kai" : id.Substring("calligraphy-".Length);
+                parsed.Variant = rest.Length > 0 ? rest : "kai";
             } else if (id == "sign" || id == "sign-wall" || id == "sign-ceiling") {
                 // A 标识: the palette id names its mount  the hung board by default, or the wall
                 // board  and it is born with a composed front (`defaultSignLayout`).
@@ -948,10 +947,18 @@ namespace Metro.Build {
                 case "calligraphy": {
                     // The panel is cut from the name the station carries **now**, then frozen:
                     // `w` and `panelH` are stored rather than derived on load.
-                    string hand = family.Variant.Length > 0 ? family.Variant : "kai-h";
+                    string hand = family.Variant.Length > 0 ? family.Variant : "kai";
+                    string style = hand;
+                    string axis = string.Equals(request.CalligraphyAxis, "v", StringComparison.Ordinal) ? "v" : "h";
                     int dash = hand.LastIndexOf('-');
-                    string style = dash >= 0 ? hand.Substring(0, dash) : hand;
-                    string axis = dash >= 0 ? hand.Substring(dash + 1) : "h";
+                    if (dash > 0) {
+                        string suffix = hand.Substring(dash + 1);
+                        if (string.Equals(suffix, "h", StringComparison.Ordinal) ||
+                            string.Equals(suffix, "v", StringComparison.Ordinal)) {
+                            style = hand.Substring(0, dash);
+                            axis = suffix;
+                        }
+                    }
                     var geometry = StationCalligraphy.For(index?.Document?.Name, axis);
                     candidate.Width = geometry.Cells;
                     StationFootprints.RotateLocal(candidate.Rotation, -(geometry.Cells - 1) / 2.0, 0,

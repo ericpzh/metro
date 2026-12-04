@@ -56,7 +56,7 @@ namespace Metro.App.Views {
         /// constant** (a Node test pins the two), or a shell could serve pixels painted
         /// under another manifest.
         /// </summary>
-        public const string FontVersion = "calligraphy-fonts/1";
+        public const string FontVersion = "calligraphy-fonts/2";
 
         /// <summary>One hand's printing spec (`CALLIGRAPHY_STYLES`).</summary>
         public struct StyleSpec {
@@ -81,6 +81,18 @@ namespace Metro.App.Views {
             ["wei"] = Spec("wei", true, false, .026f, 0f, 1.03f, "#101217"),
             ["hei"] = Spec("hei", true, false, 0f, .03f, 1f, "#1d2126"),
             ["song"] = Spec("song", false, false, .012f, .04f, .97f, "#191c22"),
+            ["mashanzheng"] = Spec("mashanzheng", false, false, .01f, .02f, 1f, "#14171d"),
+            ["zhimangxing"] = Spec("zhimangxing", false, false, .014f, .04f, 1.02f, "#13151b"),
+            ["liujianmaocao"] = Spec("liujianmaocao", false, false, .016f, .05f, 1.02f, "#12151a"),
+            ["longcang"] = Spec("longcang", false, false, .012f, .03f, 1f, "#16191f"),
+            ["qiuhong"] = Spec("qiuhong", false, false, .012f, .03f, 1f, "#14171c"),
+            ["chenfeng"] = Spec("chenfeng", false, false, .01f, .02f, 1f, "#171a21"),
+            ["foshu"] = Spec("foshu", false, false, .012f, .02f, 1.02f, "#111318"),
+            ["xiaxing"] = Spec("xiaxing", false, false, .012f, .03f, 1.02f, "#161920"),
+            ["wenkai"] = Spec("wenkai", false, false, 0f, .02f, 1f, "#181c22"),
+            ["xiaowei"] = Spec("xiaowei", false, false, 0f, .04f, .98f, "#191c23"),
+            ["huangyou"] = Spec("huangyou", false, false, 0f, .03f, 1f, "#1c2026"),
+            ["yuanmo"] = Spec("yuanmo", false, false, 0f, .02f, 1.02f, "#1a1e24"),
         };
 
         static StyleSpec Spec(string key, bool bold, bool italic, float strike, float tracking, float stretch, string ink) =>
@@ -505,6 +517,136 @@ namespace Metro.App.Views {
             scope.Notes.Add(NotePrefix + module.Id + ":" + contentKey + ":glyphs=" + Layout(name, axis, style, panel).Count +
                 ":en=" + (showEnglish && nameEn.Length > 0 ? "1" : "0") + ":src=" + source);
             return true;
+        }
+
+        /// <summary>
+        /// One transient placement-preview ink binding: shares the world's
+        /// <see cref="StationCalligraphyFaceCache"/> (so hovering warms the cache for commit and
+        /// moving across wall cells hits on frame 0) while owning its own translucent tinted
+        /// preview material.
+        /// </summary>
+        public sealed class PreviewBinding : IDisposable {
+            readonly Scope scope;
+            readonly StationCalligraphyFaceBinding faceBinding;
+            Texture2D ownedTexture;
+            bool disposed;
+
+            public MeshRenderer Renderer { get; }
+            public Material Material { get; private set; }
+            public Texture2D Texture =>
+                faceBinding?.Texture ??
+                (Material != null && Material.HasProperty("_BaseMap") ? Material.GetTexture("_BaseMap") as Texture2D : null);
+
+            internal PreviewBinding(Scope scope, StationCalligraphyFaceBinding faceBinding, MeshRenderer renderer,
+                Material material, Texture2D ownedTexture) {
+                this.scope = scope;
+                this.faceBinding = faceBinding;
+                Renderer = renderer;
+                Material = material;
+                this.ownedTexture = ownedTexture;
+            }
+
+            public void Dispose() {
+                if (disposed) return;
+                disposed = true;
+                if (faceBinding != null) scope?.Cache?.Unbind(faceBinding);
+                if (Material != null) {
+                    SafeDestroy(Material);
+                    Material = null;
+                }
+                if (ownedTexture != null) {
+                    SafeDestroy(ownedTexture);
+                    ownedTexture = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Size, orient, and bind a 站名 placement preview so the ghost prints the committed
+        /// station name in the selected hand and axis on a transparent plate instead of a flat
+        /// tinted quad.
+        /// </summary>
+        public static PreviewBinding BindPreview(StationDocument document, Scope scope, GameObject root,
+            ModuleFacts module, double panelHeight, Color tint, Font font, List<Mesh> ownedMeshes = null) {
+            if (!root || module == null) return null;
+            FitPreviewScale(root, module, panelHeight, ownedMeshes);
+            var renderer = FindInkRenderer(root);
+            if (renderer == null) return null;
+            var name = NameOf(document);
+            var nameEn = document?.NameEn ?? "";
+            var style = module.Config.Text("style");
+            var axis = string.Equals(module.Config.Text("axis"), "v", StringComparison.Ordinal) ? "v" : "h";
+            bool showEnglish = module.Config.Bool("showEnglish") || module.Config.Bool("nameEn");
+            var panel = PanelSize(axis, module.Width, (float)(panelHeight > 0 ? panelHeight : 1.6));
+            MeasureInkOrientation(root, renderer, out bool mirrorU, out bool flipV);
+            var contentKey = ContentKey(name, nameEn, showEnglish, style, axis, panel);
+            var materialKey = BridgeKey(contentKey, mirrorU, flipV);
+            var nativeFont = font != null ? font : scope?.Font;
+
+            if (scope != null && scope.Bridge && scope.Cache != null) {
+                var material = CreatePreviewInkMaterial(scope.Placeholder, tint);
+                if (material == null) return null;
+                var request = new StationCalligraphyFaceRequest {
+                    ModuleId = "__preview__",
+                    Text = name,
+                    English = showEnglish ? nameEn : "",
+                    Style = style,
+                    Axis = axis,
+                    PanelWidth = panel.x,
+                    PanelHeight = panel.y,
+                    ShowEnglish = showEnglish,
+                    MirrorU = mirrorU,
+                    FlipV = flipV,
+                };
+                var faceBinding = new StationCalligraphyFaceBinding {
+                    Key = request.Key,
+                    ModuleId = "__preview__",
+                    Style = style,
+                    Axis = axis,
+                    Renderer = renderer,
+                    Material = material,
+                    World = null,
+                    Tint = tint,
+                    NativePaint = () => PaintTexture(name, showEnglish ? nameEn : "", style, axis, panel,
+                        nativeFont, mirrorU, flipV, out _),
+                };
+                scope.Cache.Bind(faceBinding, request);
+                renderer.sharedMaterial = material;
+                scope.Cache.Pump();
+                return new PreviewBinding(scope, faceBinding, renderer, material, null);
+            }
+
+            Texture2D texture = null;
+            Texture2D ownedTexture = null;
+            if (scope != null && scope.Materials.TryGetValue(materialKey, out var cachedMat) && cachedMat &&
+                cachedMat.HasProperty("_BaseMap")) {
+                texture = cachedMat.GetTexture("_BaseMap") as Texture2D;
+            }
+            if (texture == null && nativeFont != null) {
+                if (scope != null) {
+                    var baseMat = Paint(name, showEnglish ? nameEn : "", style, axis, panel, nativeFont,
+                        mirrorU, flipV, out _);
+                    if (baseMat != null) {
+                        scope.Materials[materialKey] = baseMat;
+                        texture = baseMat.HasProperty("_BaseMap") ? baseMat.GetTexture("_BaseMap") as Texture2D : null;
+                    }
+                } else {
+                    ownedTexture = PaintTexture(name, showEnglish ? nameEn : "", style, axis, panel,
+                        nativeFont, mirrorU, flipV, out _);
+                    texture = ownedTexture;
+                }
+            }
+            if (texture == null) {
+                if (ownedTexture != null) SafeDestroy(ownedTexture);
+                return null;
+            }
+            var previewMaterial = CreatePreviewInkMaterial(texture, tint);
+            if (previewMaterial == null) {
+                if (ownedTexture != null) SafeDestroy(ownedTexture);
+                return null;
+            }
+            renderer.sharedMaterial = previewMaterial;
+            return new PreviewBinding(scope, null, renderer, previewMaterial, ownedTexture);
         }
 
         /// <summary>
@@ -948,6 +1090,35 @@ namespace Metro.App.Views {
             StationGlass.MakeTransparent(material, 1f);
             if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return material;
+        }
+
+        /// <summary>
+        /// Translucent tinted ink material for 站名 placement ghosts: preserves stroke alpha
+        /// (keeping the plate transparent outside the characters) while tinting the ink strokes
+        /// to the preview's accepted blue or refusal red.
+        /// </summary>
+        public static Material CreatePreviewInkMaterial(Texture2D texture, Color tint) {
+            var shader = Resources.Load<Shader>("StationHighlight")
+                ?? Shader.Find("Metro/Station Highlight")
+                ?? StationFinishLibrary.FindShader()
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Unlit/Transparent");
+            if (!shader) return null;
+            var material = new Material(shader) { name = "calligraphy preview ink" };
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", tint);
+            else material.color = tint;
+            if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+            if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+            if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+            if (material.HasProperty("_Cull")) material.SetFloat("_Cull", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.EnableKeyword("_CALLIGRAPHY_TINT");
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 5;
             return material;
         }
 

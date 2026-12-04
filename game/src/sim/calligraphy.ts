@@ -146,10 +146,123 @@ export const CALLIGRAPHY_STYLES: Record<CalligraphyStyle, CalligraphyStyleSpec> 
     tracking: 0.04,
     stretch: 0.97,
   },
+  mashanzheng: {
+    style: 'mashanzheng',
+    label: msg('calligraphy_mashanzheng'),
+    ...faceOf('mashanzheng'),
+    ink: '#14171d',
+    strike: 0.01,
+    tracking: 0.02,
+    stretch: 1,
+  },
+  zhimangxing: {
+    style: 'zhimangxing',
+    label: msg('calligraphy_zhimangxing'),
+    ...faceOf('zhimangxing'),
+    ink: '#13151b',
+    strike: 0.014,
+    tracking: 0.04,
+    stretch: 1.02,
+  },
+  liujianmaocao: {
+    style: 'liujianmaocao',
+    label: msg('calligraphy_liujianmaocao'),
+    ...faceOf('liujianmaocao'),
+    ink: '#12151a',
+    strike: 0.016,
+    tracking: 0.05,
+    stretch: 1.02,
+  },
+  longcang: {
+    style: 'longcang',
+    label: msg('calligraphy_longcang'),
+    ...faceOf('longcang'),
+    ink: '#16191f',
+    strike: 0.012,
+    tracking: 0.03,
+    stretch: 1,
+  },
+  qiuhong: {
+    style: 'qiuhong',
+    label: msg('calligraphy_qiuhong'),
+    ...faceOf('qiuhong'),
+    ink: '#14171c',
+    strike: 0.012,
+    tracking: 0.03,
+    stretch: 1,
+  },
+  chenfeng: {
+    style: 'chenfeng',
+    label: msg('calligraphy_chenfeng'),
+    ...faceOf('chenfeng'),
+    ink: '#171a21',
+    strike: 0.01,
+    tracking: 0.02,
+    stretch: 1,
+  },
+  foshu: {
+    style: 'foshu',
+    label: msg('calligraphy_foshu'),
+    ...faceOf('foshu'),
+    ink: '#111318',
+    strike: 0.012,
+    tracking: 0.02,
+    stretch: 1.02,
+  },
+  xiaxing: {
+    style: 'xiaxing',
+    label: msg('calligraphy_xiaxing'),
+    ...faceOf('xiaxing'),
+    ink: '#161920',
+    strike: 0.012,
+    tracking: 0.03,
+    stretch: 1.02,
+  },
+  wenkai: {
+    style: 'wenkai',
+    label: msg('calligraphy_wenkai'),
+    ...faceOf('wenkai'),
+    ink: '#181c22',
+    strike: 0,
+    tracking: 0.02,
+    stretch: 1,
+  },
+  xiaowei: {
+    style: 'xiaowei',
+    label: msg('calligraphy_xiaowei'),
+    ...faceOf('xiaowei'),
+    ink: '#191c23',
+    strike: 0,
+    tracking: 0.04,
+    stretch: 0.98,
+  },
+  huangyou: {
+    style: 'huangyou',
+    label: msg('calligraphy_huangyou'),
+    ...faceOf('huangyou'),
+    ink: '#1c2026',
+    strike: 0,
+    tracking: 0.03,
+    stretch: 1,
+  },
+  yuanmo: {
+    style: 'yuanmo',
+    label: msg('calligraphy_yuanmo'),
+    ...faceOf('yuanmo'),
+    ink: '#1a1e24',
+    strike: 0,
+    tracking: 0.02,
+    stretch: 1.02,
+  },
 }
 
 /** Every hand, in palette order. */
-export const CALLIGRAPHY_STYLE_LIST: readonly CalligraphyStyle[] = ['kai', 'xing', 'li', 'wei', 'hei', 'song']
+export const CALLIGRAPHY_STYLE_LIST: readonly CalligraphyStyle[] = [
+  'kai', 'xing', 'li', 'wei', 'hei', 'song',
+  'mashanzheng', 'zhimangxing', 'liujianmaocao', 'longcang',
+  'qiuhong', 'chenfeng', 'foshu', 'xiaxing',
+  'wenkai', 'xiaowei', 'huangyou', 'yuanmo',
+]
 
 /** The two ways the inscription runs. */
 export const CALLIGRAPHY_AXES: readonly CalligraphyAxis[] = ['h', 'v']
@@ -172,6 +285,26 @@ export function isCalligraphyStyle(v: unknown): v is CalligraphyStyle {
 
 export function isCalligraphyAxis(v: unknown): v is CalligraphyAxis {
   return v === 'h' || v === 'v'
+}
+
+/**
+ * Parse a calligraphy palette id: bare `calligraphy`, merged `calligraphy-<style>`,
+ * or legacy axis-suffixed `calligraphy-<style>-<h|v>`. Returns null for unknown hands.
+ */
+export function parseCalligraphyPaletteId(type: string): { style: CalligraphyStyle; axis?: CalligraphyAxis } | null {
+  if (type === 'calligraphy') return { style: DEFAULT_CALLIGRAPHY_STYLE }
+  if (!type.startsWith('calligraphy-')) return null
+  const rest = type.slice('calligraphy-'.length)
+  if (isCalligraphyStyle(rest)) return { style: rest }
+  const dash = rest.lastIndexOf('-')
+  if (dash > 0) {
+    const stylePart = rest.slice(0, dash)
+    const axisPart = rest.slice(dash + 1)
+    if (isCalligraphyStyle(stylePart) && isCalligraphyAxis(axisPart)) {
+      return { style: stylePart, axis: axisPart }
+    }
+  }
+  return null
 }
 
 /* ------------------------------------------------------------- the panel */

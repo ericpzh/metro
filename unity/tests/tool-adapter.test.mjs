@@ -56,6 +56,7 @@ function toolState(overrides = {}) {
     hangerLength: 4,
     psdEndHeight: 'half',
     lightPosition: 0,
+    calligraphyAxis: 'h',
     calligraphyEnglish: false,
     guideExitId: null,
     roadWidth: 6,
@@ -384,6 +385,41 @@ test('toolAdapter forwards bridgeCatenaryStyle, bridgeStopper, and trackBed sett
     assert.equal(updated.bridgeStopper, true)
     assert.equal(updated.trackBed, 'ballast')
     assert.notEqual(settingsKey('module', initial), settingsKey('module', updated))
+  } finally {
+    useStore.setState(before)
+  }
+})
+
+test('toolAdapter forwards calligraphyAxis and adoptPickedModule restores merged calligraphy hand and axis', () => {
+  const before = useStore.getState()
+  try {
+    useStore.setState({ tool: 'module', moduleType: 'calligraphy-mashanzheng', calligraphyAxis: 'h', calligraphyEnglish: false })
+    const horiz = settingsFor(useStore.getState())
+    assert.equal(horiz.moduleType, 'calligraphy-mashanzheng')
+    assert.equal(horiz.calligraphyAxis, 'h')
+
+    useStore.getState().toggleCalligraphyAxis()
+    const vert = settingsFor(useStore.getState())
+    assert.equal(vert.calligraphyAxis, 'v')
+    assert.notEqual(settingsKey('module', horiz), settingsKey('module', vert))
+
+    useStore.setState({ tool: 'pick', moduleType: 'gate', calligraphyAxis: 'h', calligraphyEnglish: false })
+    assert.equal(adoptPickedModule({
+      id: 'c-msz',
+      type: 'calligraphy',
+      x: 1,
+      y: 1,
+      z: 0,
+      rot: 2,
+      w: 1,
+      panelH: 2.6,
+      cfg: { style: 'zhimangxing', axis: 'v', showEnglish: true },
+    }, { select: false, notify: false }), true)
+    const st = useStore.getState()
+    assert.equal(st.moduleType, 'calligraphy-zhimangxing')
+    assert.equal(st.calligraphyAxis, 'v')
+    assert.equal(st.calligraphyEnglish, true)
+    assert.equal(settingsFor(st).calligraphyAxis, 'v')
   } finally {
     useStore.setState(before)
   }

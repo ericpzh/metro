@@ -35,6 +35,7 @@ Shader "Metro/Station Highlight"
             #pragma fragment SectionUnlitFragment
             #pragma multi_compile_fragment _ _ALPHATEST_ON
             #pragma multi_compile_fragment _ _SURFACE_TYPE_TRANSPARENT
+            #pragma multi_compile_fragment _ _CALLIGRAPHY_TINT
             #pragma multi_compile_instancing
             #include "StationSectionDepth.hlsl"
 
@@ -43,7 +44,12 @@ Shader "Metro/Station Highlight"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 ClipStationSection(input.positionWS);
-                half4 color = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)) * _BaseColor;
+                half4 tex = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap));
+                #if defined(_CALLIGRAPHY_TINT)
+                    half4 color = half4(lerp(tex.rgb * _BaseColor.rgb, _BaseColor.rgb, 0.85h), tex.a * _BaseColor.a);
+                #else
+                    half4 color = tex * _BaseColor;
+                #endif
                 #if defined(_ALPHATEST_ON)
                     clip(color.a - _Cutoff);
                 #endif

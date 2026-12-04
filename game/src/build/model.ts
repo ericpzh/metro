@@ -22,6 +22,7 @@ export {
   removeModule,
   replaceEquipment,
   tactileVariantForPalette,
+  type ModuleBuildSettings,
   type SignLineInput,
 } from './model/Equipment.ts';
 export { extendLift, liftInColumn, removeLiftExtension } from './model/Lifts.ts';

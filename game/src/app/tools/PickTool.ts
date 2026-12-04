@@ -103,7 +103,7 @@ export function paletteIdForModule(mod: Module): string | null {
       id = `door-${(mod.cfg.variant ?? 'steel-1').split('-')[0]}-1`
       break
     case 'calligraphy':
-      id = `calligraphy-${mod.cfg.style ?? 'kai'}-${mod.cfg.axis ?? 'h'}`
+      id = `calligraphy-${mod.cfg.style ?? 'kai'}`
       break
     case 'linemap':
       id = mod.cfg.mount === 'stand' ? 'linemap-stand' : 'linemap-wall'
@@ -282,7 +282,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   // the next click hangs are the one the player pointed at.
   if (mod.type === 'sign') st.adoptSignBoards(signBoardsOf(mod.cfg, st.station))
   st.setModuleType(optionId)
-  if (mod.type === 'calligraphy') useStore.setState({ calligraphyEnglish: !!mod.cfg.showEnglish })
+  if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish })
   if (mod.type === 'road') useStore.setState({ roadDirection: mod.cfg.direction, roadWidth: (mod.rot ?? 0) % 2 ? mod.d : mod.w })
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)
   if (mod.type === 'hanger') useStore.setState({ hangerLength: mod.w })

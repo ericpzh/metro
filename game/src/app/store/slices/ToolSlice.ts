@@ -8,7 +8,8 @@ import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
 import { nextGateDoor } from '../../../sim/gates.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
-import type { BridgeRailing, GateDoor, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import type { BridgeRailing, CalligraphyAxis, GateDoor, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import { DEFAULT_CALLIGRAPHY_AXIS } from '../../../sim/calligraphy.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
 import { WALKWAY_LENGTH_DEFAULT, nextWalkwayLength, type WalkwayLength } from '../../../sim/walkways.ts'
@@ -57,6 +58,9 @@ export interface ToolSlice {
   setLineSpacing: (spacing: number) => void
   /** Step the 间隔 on, wrapping 超长 → 超短. */
   cycleLineSpacing: () => void
+  calligraphyAxis: CalligraphyAxis
+  setCalligraphyAxis: (axis: CalligraphyAxis) => void
+  toggleCalligraphyAxis: () => void
   calligraphyEnglish: boolean
   toggleCalligraphyEnglish: () => void
   guideExitId: string | null
@@ -321,6 +325,9 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   lineSpacing: LINE_SPACING_DEFAULT,
   setLineSpacing: (spacing) => set({ lineSpacing: lineSpacingValue(spacing) }),
   cycleLineSpacing: () => set((s) => ({ lineSpacing: nextLineSpacing(s.lineSpacing) })),
+  calligraphyAxis: DEFAULT_CALLIGRAPHY_AXIS,
+  setCalligraphyAxis: (axis) => set({ calligraphyAxis: axis === 'v' ? 'v' : 'h' }),
+  toggleCalligraphyAxis: () => set(s => ({ calligraphyAxis: s.calligraphyAxis === 'v' ? 'h' : 'v' })),
   calligraphyEnglish: false,
   toggleCalligraphyEnglish: () => set(s => ({ calligraphyEnglish: !s.calligraphyEnglish })),
   guideExitId: null,

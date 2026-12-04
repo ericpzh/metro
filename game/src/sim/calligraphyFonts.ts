@@ -27,7 +27,7 @@
 import type { CalligraphyStyle } from './types.ts'
 
 /** The manifest's version, folded into every cache key. Bump by one on any change. */
-export const CALLIGRAPHY_FONT_VERSION = 'calligraphy-fonts/1'
+export const CALLIGRAPHY_FONT_VERSION = 'calligraphy-fonts/2'
 
 /** Generic CSS families: a stack ending here has no approved hand left. */
 export const CALLIGRAPHY_GENERIC_FAMILIES: readonly string[] = [
@@ -55,6 +55,8 @@ export interface CalligraphyFontFace {
   families: readonly string[]
   /** The generic the stack deliberately ends in (`serif`, `sans-serif` or `cursive`). */
   fallback: string
+  /** Optional bundled SIL OFL `@font-face` family to preload via `document.fonts.load`. */
+  bundledFamily?: string
 }
 
 /** Split a CSS font stack into its family names, in order (`"A", B, serif`). */
@@ -82,7 +84,13 @@ export function calligraphyFallbackFamily(family: string): string {
   return 'serif'
 }
 
-function face(style: CalligraphyStyle, family: string, weight: '400' | '700', italic: boolean): CalligraphyFontFace {
+function face(
+  style: CalligraphyStyle,
+  family: string,
+  weight: '400' | '700',
+  italic: boolean,
+  bundledFamily?: string,
+): CalligraphyFontFace {
   return {
     style,
     family,
@@ -90,28 +98,44 @@ function face(style: CalligraphyStyle, family: string, weight: '400' | '700', it
     italic,
     families: calligraphyApprovedFamilies(family),
     fallback: calligraphyFallbackFamily(family),
+    ...(bundledFamily ? { bundledFamily } : {}),
   }
 }
 
 /**
- * The six approved hands, in palette order: the three brush hands (楷 / 行 / 隶),
- * the stele, then the two a sign shop would print — 黑体 and 宋体.
- *
- * These are the web game's existing `CALLIGRAPHY_STYLES[].family` strings, kept
- * verbatim: the fix for "the Unity inscription's glyphs differ" is to paint with
- * these faces, not to choose new ones.
+ * The approved hands, in palette order: the six classic script stacks first
+ * (preserved verbatim at the front for existing saves, with bundled SIL OFL
+ * fallbacks for machines without system CJK brush fonts), followed by twelve
+ * bundled SIL OFL `.ttf` calligraphy and metro display faces.
  */
 export const CALLIGRAPHY_FONT_MANIFEST: Record<CalligraphyStyle, CalligraphyFontFace> = {
-  kai: face('kai', '"KaiTi", "STKaiti", "Kaiti SC", "Kaiti TC", "DFKai-SB", "SimSun", serif', '400', false),
-  xing: face('xing', '"STXingkai", "Xingkai SC", "KaiTi", "STKaiti", "DFKai-SB", cursive', '400', true),
-  li: face('li', '"LiSu", "Baoli SC", "SimLi", "STLiti", "STSong", serif', '400', false),
-  wei: face('wei', '"STXinwei", "Weibei SC", "SimHei", "Microsoft YaHei", sans-serif', '700', false),
+  kai: face('kai', '"KaiTi", "STKaiti", "Kaiti SC", "Kaiti TC", "DFKai-SB", "LXGW WenKai GB Lite", "SimSun", serif', '400', false, 'LXGW WenKai GB Lite'),
+  xing: face('xing', '"STXingkai", "Xingkai SC", "Zhi Mang Xing", "KaiTi", "STKaiti", "DFKai-SB", cursive', '400', true, 'Zhi Mang Xing'),
+  li: face('li', '"LiSu", "Baoli SC", "SimLi", "STLiti", "ChillCalligraphy ChenFeng", "STSong", serif', '400', false, 'ChillCalligraphy ChenFeng'),
+  wei: face('wei', '"STXinwei", "Weibei SC", "Slidefu", "SimHei", "Microsoft YaHei", sans-serif', '700', false, 'Slidefu'),
   hei: face('hei', '"Microsoft YaHei", "PingFang SC", "Heiti SC", "SimHei", sans-serif', '700', false),
-  song: face('song', '"SimSun", "Songti SC", "STSong", "Noto Serif SC", serif', '400', false),
+  song: face('song', '"SimSun", "Songti SC", "STSong", "ZCOOL XiaoWei", "Noto Serif SC", serif', '400', false, 'ZCOOL XiaoWei'),
+  mashanzheng: face('mashanzheng', '"Ma Shan Zheng", "KaiTi", "STKaiti", serif', '400', false, 'Ma Shan Zheng'),
+  zhimangxing: face('zhimangxing', '"Zhi Mang Xing", "STXingkai", "KaiTi", cursive', '400', false, 'Zhi Mang Xing'),
+  liujianmaocao: face('liujianmaocao', '"Liu Jian Mao Cao", "STXingkai", "KaiTi", cursive', '400', false, 'Liu Jian Mao Cao'),
+  longcang: face('longcang', '"Long Cang", "STXingkai", "KaiTi", cursive', '400', false, 'Long Cang'),
+  qiuhong: face('qiuhong', '"ChillCalligraphy QiuHong", "STXingkai", "KaiTi", serif', '400', false, 'ChillCalligraphy QiuHong'),
+  chenfeng: face('chenfeng', '"ChillCalligraphy ChenFeng", "KaiTi", "STKaiti", serif', '400', false, 'ChillCalligraphy ChenFeng'),
+  foshu: face('foshu', '"Slidefu", "STXinwei", "KaiTi", serif', '400', false, 'Slidefu'),
+  xiaxing: face('xiaxing', '"Slidexiaxing", "STXingkai", "KaiTi", cursive', '400', false, 'Slidexiaxing'),
+  wenkai: face('wenkai', '"LXGW WenKai GB Lite", "KaiTi", "STKaiti", serif', '400', false, 'LXGW WenKai GB Lite'),
+  xiaowei: face('xiaowei', '"ZCOOL XiaoWei", "SimSun", "STSong", serif', '400', false, 'ZCOOL XiaoWei'),
+  huangyou: face('huangyou', '"ZCOOL QingKe HuangYou", "Microsoft YaHei", "SimHei", sans-serif', '400', false, 'ZCOOL QingKe HuangYou'),
+  yuanmo: face('yuanmo', '"Kingnam Yuanmo", "Microsoft YaHei", "SimHei", sans-serif', '400', false, 'Kingnam Yuanmo'),
 }
 
 /** Every approved hand, in palette order. */
-export const CALLIGRAPHY_FONT_STYLES: readonly CalligraphyStyle[] = ['kai', 'xing', 'li', 'wei', 'hei', 'song']
+export const CALLIGRAPHY_FONT_STYLES: readonly CalligraphyStyle[] = [
+  'kai', 'xing', 'li', 'wei', 'hei', 'song',
+  'mashanzheng', 'zhimangxing', 'liujianmaocao', 'longcang',
+  'qiuhong', 'chenfeng', 'foshu', 'xiaxing',
+  'wenkai', 'xiaowei', 'huangyou', 'yuanmo',
+]
 
 /** The approved face for a hand; an unknown/legacy style is 楷书, like `calligraphyStyle`. */
 export function calligraphyFontFace(style: CalligraphyStyle | undefined): CalligraphyFontFace {

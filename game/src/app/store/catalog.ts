@@ -11,6 +11,7 @@ import { SHELF_VARIANTS, shelfSpec, shelfWidth } from '../../sim/shelves.ts'
 import { SIGN_MOUNTS, signMountSpec } from '../../sim/sign.ts'
 import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
 import { SIDEWALK_VARIANTS, isSidewalkType, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
+import { CALLIGRAPHY_STYLES, CALLIGRAPHY_STYLE_LIST } from '../../sim/calligraphy.ts'
 
 export interface ModuleOption {
   id: string
@@ -139,18 +140,13 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'door-steel-1', label: msg('stainless_steel'), type: 'door', w: 1, h: 1 },
   { id: 'door-wood-1', label: msg('wood'), type: 'door', w: 1, h: 1 },
   { id: 'door-glass-1', label: msg('glass'), type: 'door', w: 1, h: 1 },
-  { id: 'calligraphy-kai-h', label: msg('regular_script_horizontal'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-kai-v', label: msg('regular_script_vertical'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-xing-h', label: msg('running_script_horizontal'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-xing-v', label: msg('running_script_vertical'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-li-h', label: msg('clerical_script_horizontal'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-li-v', label: msg('clerical_script_vertical'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-wei-h', label: msg('wei_stele_horizontal'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-wei-v', label: msg('wei_stele_vertical'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-hei-h', label: msg('sans_serif_horizontal'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-hei-v', label: msg('sans_serif_vertical'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-song-h', label: msg('song_serif_horizontal'), type: 'calligraphy', w: 1, h: 1 },
-  { id: 'calligraphy-song-v', label: msg('song_serif_vertical'), type: 'calligraphy', w: 1, h: 1 },
+  ...CALLIGRAPHY_STYLE_LIST.map((style) => ({
+    id: `calligraphy-${style}`,
+    label: CALLIGRAPHY_STYLES[style].label,
+    type: 'calligraphy' as const,
+    w: 1,
+    h: 1,
+  })),
   { id: 'linemap-wall', label: msg('wall_network_map'), type: 'linemap', w: 2, h: 1 },
   { id: 'linemap-stand', label: msg('standing_network_map'), type: 'linemap', w: 1, h: 1 },
   { id: 'exit-covered-1', label: msg('covered_one_way'), type: 'exit', w: 1, h: 1 },
@@ -287,9 +283,9 @@ export function isDoorType(type: string): boolean {
 }
 
 /**
- * True for any of the twelve 站名 options (装饰): six hands (`kai` … `song`) on
- * two axes (`h` 横排 / `v` 竖排), spelled `calligraphy-<style>-<axis>` in the palette
- * and `calligraphy` on a placed module.
+ * True for any 站名 option (装饰): one palette tile per calligraphy font hand
+ * (`calligraphy-<style>`), with horizontal/vertical layout toggled on the action row,
+ * plus legacy `calligraphy-<style>-<h|v>` ids and the bare `calligraphy` module type.
  */
 export function isCalligraphyType(type: string): boolean {
   return type === 'calligraphy' || type.startsWith('calligraphy-')
@@ -1038,8 +1034,8 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }

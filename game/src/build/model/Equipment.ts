@@ -12,10 +12,9 @@ import { BILLBOARD_SPECS, billboardSpec, postersFor } from '../../sim/billboards
 import {
   CALLIGRAPHY_FALLBACK_NAME,
   DEFAULT_CALLIGRAPHY_AXIS,
-  DEFAULT_CALLIGRAPHY_STYLE,
   calligraphyGeometry,
   isCalligraphyAxis,
-  isCalligraphyStyle,
+  parseCalligraphyPaletteId,
 } from '../../sim/calligraphy.ts';
 import { escalatorModule, escalatorLandings, type EscalatorDir } from '../../sim/escalators.ts';
 import { walkwayLandings, walkwayModule, WALKWAY_LENGTH_DEFAULT, type WalkwayLength } from '../../sim/walkways.ts';
@@ -42,7 +41,7 @@ import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
 import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, stairTurnCells } from '../../sim/stairs.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
-import type { BenchVariant, BillboardVariant, CalligraphyAxis, CalligraphyStyle, DoorVariant, ExitBays, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
+import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
 import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
 import { cellKey } from './Cells.ts';
@@ -129,6 +128,8 @@ export interface ModuleBuildSettings {
   tactileColour?: TactileColour
   /** 人行道 only: flush/material-like paving with no raised curb thickness or lift. */
   sidewalkFlat?: boolean
+  /** 站名 only: horizontal (`h`) or vertical (`v`) layout when the palette id carries no axis suffix. */
+  calligraphyAxis?: CalligraphyAxis
 }
 
 /** The tactile variant a palette id builds; placement and variant-safe removal share it. */
@@ -173,6 +174,17 @@ function createModuleRaw(
   if (type.startsWith('tree-')) {
     const variant = treeVariant(type.slice(5));
     return { id, type: 'tree', x, y, z, rot, cfg: variant === 'ash' ? {} : { variant } };
+  }
+  if (type === 'calligraphy' || type.startsWith('calligraphy-')) {
+    // The palette id names the font hand (`calligraphy-<style>`); legacy callers may
+    // still pass `calligraphy-<style>-<h|v>`, whose explicit suffix takes precedence
+    // over `settings.calligraphyAxis`. A bare `calligraphy` is 楷书 on the armed axis.
+    const parsed = parseCalligraphyPaletteId(type);
+    if (!parsed) return null;
+    const axis: CalligraphyAxis = parsed.axis ?? (isCalligraphyAxis(settings.calligraphyAxis) ? settings.calligraphyAxis : DEFAULT_CALLIGRAPHY_AXIS);
+    const geo = calligraphyGeometry(stationNameOf(lines), axis);
+    const [ox, oy] = trackOriginForCentre(rot, x, y, geo.cells, 1);
+    return { id, type: 'calligraphy', x: ox, y: oy, z, rot, w: geo.cells, panelH: geo.panelH, cfg: { style: parsed.style, axis } };
   }
   switch (type) {
     case 'sidewalk':
@@ -376,32 +388,6 @@ function createModuleRaw(
       const spec = doorSpec(variant);
       const [ox, oy] = trackOriginForCentre(rot, x, y, spec.w, 1);
       return { id, type: 'door', x: ox, y: oy, z, rot, w: spec.w, cfg: { variant: spec.variant } };
-    }
-    case 'calligraphy':
-    case 'calligraphy-kai-h':
-    case 'calligraphy-kai-v':
-    case 'calligraphy-xing-h':
-    case 'calligraphy-xing-v':
-    case 'calligraphy-li-h':
-    case 'calligraphy-li-v':
-    case 'calligraphy-wei-h':
-    case 'calligraphy-wei-v':
-    case 'calligraphy-hei-h':
-    case 'calligraphy-hei-v':
-    case 'calligraphy-song-h':
-    case 'calligraphy-song-v': {
-      // The palette id names the hand and the axis (`calligraphy-<style>-<axis>`);
-      // a bare `calligraphy` is 楷书 横排. The panel is cut **now**, from the name
-      // the station carries at this moment: it is the piece's own wall footprint
-      // (`w` cells, `panelH` metres), and it stays that size for good — a later
-      // rename reprints the ink inside it rather than rebuilding a different wall
-      // behind a placed piece (`sim/calligraphy.ts`).
-      const parts = type.split('-');
-      const style = (isCalligraphyStyle(parts[1]) ? parts[1] : DEFAULT_CALLIGRAPHY_STYLE) as CalligraphyStyle;
-      const axis = (isCalligraphyAxis(parts[2]) ? parts[2] : DEFAULT_CALLIGRAPHY_AXIS) as CalligraphyAxis;
-      const geo = calligraphyGeometry(stationNameOf(lines), axis);
-      const [ox, oy] = trackOriginForCentre(rot, x, y, geo.cells, 1);
-      return { id, type: 'calligraphy', x: ox, y: oy, z, rot, w: geo.cells, panelH: geo.panelH, cfg: { style, axis } };
     }
     case 'linemap':
     case 'linemap-wall':

@@ -205,6 +205,18 @@ const SUPPLEMENTAL_ARTWORK = new Set([
   'bench-seat-2',
   'bench-steel-2',
   'bench-wood-2',
+  'calligraphy-hei-h',
+  'calligraphy-hei-v',
+  'calligraphy-kai-h',
+  'calligraphy-kai-v',
+  'calligraphy-li-h',
+  'calligraphy-li-v',
+  'calligraphy-song-h',
+  'calligraphy-song-v',
+  'calligraphy-wei-h',
+  'calligraphy-wei-v',
+  'calligraphy-xing-h',
+  'calligraphy-xing-v',
   'door-glass-2',
   'door-steel-2',
   'door-wood-2',
@@ -783,10 +795,18 @@ function resolveVisual(mod, context = {}) {
     case 'road':
       // One-way and two-way runs share the asphalt piece; the markings are live content.
       return prefabResult('road')
+    case 'calligraphy': {
+      const { style, axis } = fingerprint
+      if (axis === 'v') {
+        const axisKey = `calligraphy-${style}-v`
+        return prefabResult(SUPPLEMENTAL_ARTWORK.has(axisKey) ? axisKey : 'calligraphy-kai-v')
+      }
+      const key = palette()
+      return key ? prefabResult(key) : prefabResult('calligraphy-kai-h')
+    }
     case 'court':
     case 'hanger':
     case 'roof':
-    case 'calligraphy':
     case 'busstop':
     case 'walkway':
     case 'urinal':

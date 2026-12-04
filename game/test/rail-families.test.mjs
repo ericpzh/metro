@@ -279,7 +279,7 @@ test('an action row is open only under the family the player is picking from', (
   // 站名's variants**, reading as part of 站名 (and rotating a piece the player had stopped
   // looking at).
   const bench = familyFor('bench-steel-1')
-  const ink = familyFor('calligraphy-kai-h')
+  const ink = familyFor('calligraphy-kai')
   assert.equal(bench?.key, 'bench')
   assert.equal(ink?.key, 'calligraphy')
   const benchAnchor = actionsAnchorFor('bench-steel-1')
@@ -287,7 +287,7 @@ test('an action row is open only under the family the player is picking from', (
   // Browsing 站名 while the bench piece is still the one being placed: the row is parked.
   assert.equal(actionRowOpen(benchAnchor, benchAnchor, 'calligraphy'), false)
   // Browsing 站名's own variants with a 站名 piece selected: the row is under it, as asked.
-  const inkAnchor = actionsAnchorFor('calligraphy-kai-h')
+  const inkAnchor = actionsAnchorFor('calligraphy-kai')
   assert.equal(actionRowOpen(inkAnchor, inkAnchor, 'calligraphy'), true)
   // No list open at all: the piece's row shows under its own tile.
   assert.equal(actionRowOpen(benchAnchor, benchAnchor, null), true)
@@ -397,7 +397,7 @@ test('the armed thing names the tile the rail scrolls to', () => {
   // A placed piece, plain or a variant of a family: the tile is the palette option.
   assert.equal(armed({ tool: 'module', moduleType: 'gate' }), 'gate')
   assert.equal(armed({ tool: 'module', moduleType: 'bench-seat-2' }), 'bench-seat-2')
-  assert.equal(armed({ tool: 'module', moduleType: 'calligraphy-li-v' }), 'calligraphy-li-v')
+  assert.equal(armed({ tool: 'module', moduleType: 'calligraphy-li' }), 'calligraphy-li')
   // The 轨道 folder's two tiles, and the brushes of the 分区 / 房间 and 材质 folders.
   assert.equal(armed({ tool: 'rail' }), '__platform')
   assert.equal(armed({ tool: 'tunnel' }), '__tunnel')

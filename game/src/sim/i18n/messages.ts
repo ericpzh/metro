@@ -3137,6 +3137,54 @@ export const messages = {
     "zh": "宋体",
     "en": "Song serif"
   },
+  "calligraphy_mashanzheng": {
+    "zh": "马善政楷",
+    "en": "Ma Shan Zheng"
+  },
+  "calligraphy_zhimangxing": {
+    "zh": "志莽行书",
+    "en": "Zhi Mang Running"
+  },
+  "calligraphy_liujianmaocao": {
+    "zh": "流江行草",
+    "en": "Liu Jian Cursive"
+  },
+  "calligraphy_longcang": {
+    "zh": "龙藏手书",
+    "en": "Long Cang Script"
+  },
+  "calligraphy_qiuhong": {
+    "zh": "秋鸿楷",
+    "en": "Qiuhong Kai"
+  },
+  "calligraphy_chenfeng": {
+    "zh": "春风楷",
+    "en": "Chunfeng Kai"
+  },
+  "calligraphy_foshu": {
+    "zh": "佛系碑楷",
+    "en": "Foshu Stele"
+  },
+  "calligraphy_xiaxing": {
+    "zh": "夏行楷",
+    "en": "Xia Running Kai"
+  },
+  "calligraphy_wenkai": {
+    "zh": "霞鹜文楷",
+    "en": "LXGW WenKai"
+  },
+  "calligraphy_xiaowei": {
+    "zh": "小薇细宋",
+    "en": "XiaoWei Serif"
+  },
+  "calligraphy_huangyou": {
+    "zh": "庆科圆黑",
+    "en": "HuangYou Sans"
+  },
+  "calligraphy_yuanmo": {
+    "zh": "缘默粗黑",
+    "en": "Yuanmo Bold"
+  },
   "horizontal": {
     "zh": "横排",
     "en": "Horizontal"

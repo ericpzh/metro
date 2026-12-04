@@ -15,11 +15,13 @@
 //   * a hand that prints the same as every other hand, which is the whole sub-menu.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import * as THREE from 'three'
 import {
   CALLIGRAPHY_ADVANCE,
   CALLIGRAPHY_AXIS_LABEL,
   CALLIGRAPHY_FALLBACK_NAME,
+  CALLIGRAPHY_FONT_MANIFEST,
   CALLIGRAPHY_H,
   CALLIGRAPHY_MAX_CHARS,
   CALLIGRAPHY_PAD,
@@ -34,6 +36,7 @@ import {
   calligraphyStyle,
   isCalligraphyAxis,
   isCalligraphyStyle,
+  parseCalligraphyPaletteId,
 } from '../src/sim/calligraphy.ts'
 import {
   autofaceWallMount,
@@ -102,12 +105,12 @@ function placed(name, id, rot = 2, x = 2) {
   return mod
 }
 
-test('the six hands are six different faces, and the two axes are the two ways', () => {
-  assert.equal(CALLIGRAPHY_STYLE_LIST.length, 6)
-  assert.deepEqual(CALLIGRAPHY_STYLE_LIST, ['kai', 'xing', 'li', 'wei', 'hei', 'song'])
+test('every calligraphy hand has its own font stack, single merged palette tile, and valid bundled TTF asset', () => {
+  assert.equal(CALLIGRAPHY_STYLE_LIST.length, 18)
+  assert.deepEqual(CALLIGRAPHY_STYLE_LIST.slice(0, 6), ['kai', 'xing', 'li', 'wei', 'hei', 'song'])
   assert.deepEqual(Object.keys(CALLIGRAPHY_STYLES).sort(), [...CALLIGRAPHY_STYLE_LIST].sort())
   const families = new Set(CALLIGRAPHY_STYLE_LIST.map((s) => CALLIGRAPHY_STYLES[s].family))
-  assert.equal(families.size, 6, 'each hand names its own font stack, not one shared stack')
+  assert.equal(families.size, CALLIGRAPHY_STYLE_LIST.length, 'each hand names its own font stack, not one shared stack')
   const inks = new Set(CALLIGRAPHY_STYLE_LIST.map((s) => CALLIGRAPHY_STYLES[s].ink))
   assert.equal(inks.size >= 4, true, 'the hands print in their own inks')
   for (const s of CALLIGRAPHY_STYLE_LIST) {
@@ -119,25 +122,43 @@ test('the six hands are six different faces, and the two axes are the two ways',
   }
   assert.equal(calligraphyStyle('nonsense').style, 'kai', 'an unknown hand is 楷书')
   assert.equal(isCalligraphyStyle('li'), true)
+  assert.equal(isCalligraphyStyle('mashanzheng'), true)
   assert.equal(isCalligraphyStyle('nope'), false)
   assert.equal(isCalligraphyAxis('v'), true)
   assert.equal(isCalligraphyAxis('x'), false)
   assert.deepEqual(CALLIGRAPHY_AXIS_LABEL, { h: '横排', v: '竖排' })
 
-  // One palette tile per hand × axis, and every tile's label says both.
+  // Horizontal/vertical is toggled in the action row, so the palette offers one tile per font variant.
   const tiles = MODULE_OPTIONS.filter((m) => isCalligraphyType(m.id))
-  assert.equal(tiles.length, 12, 'six hands on two axes')
+  assert.equal(tiles.length, CALLIGRAPHY_STYLE_LIST.length, 'one palette tile per font hand')
   for (const s of CALLIGRAPHY_STYLE_LIST) {
-    for (const axis of ['h', 'v']) {
-      const tile = tiles.find((t) => t.id === `calligraphy-${s}-${axis}`)
-      assert.ok(tile, `${s} ${axis} has a tile`)
-      assert.equal(tile.label, `${calligraphyStyle(s).label} ${CALLIGRAPHY_AXIS_LABEL[axis]}`)
-    }
+    const tile = tiles.find((t) => t.id === `calligraphy-${s}`)
+    assert.ok(tile, `${s} has a tile`)
+    assert.equal(tile.label, calligraphyStyle(s).label)
+    assert.deepEqual(parseCalligraphyPaletteId(`calligraphy-${s}`), { style: s })
+    assert.deepEqual(parseCalligraphyPaletteId(`calligraphy-${s}-h`), { style: s, axis: 'h' })
+    assert.deepEqual(parseCalligraphyPaletteId(`calligraphy-${s}-v`), { style: s, axis: 'v' })
   }
-  assert.equal(isDecorType('calligraphy-kai-h'), true)
-  assert.equal(isWallMountedType('calligraphy-kai-h'), true)
+  assert.equal(parseCalligraphyPaletteId('calligraphy-nope-h'), null)
+  assert.equal(isDecorType('calligraphy-kai'), true)
+  assert.equal(isDecorType('calligraphy-mashanzheng'), true)
+  assert.equal(isWallMountedType('calligraphy-kai'), true)
   assert.equal(isWallMountedType('calligraphy-li-v'), true)
   assert.equal(moduleLabel('calligraphy'), '站名')
+
+  // Every bundled TTF declared in calligraphyFonts.css exists and stays under Cloudflare's 25 MiB asset limit.
+  const css = fs.readFileSync(new URL('../src/calligraphyFonts.css', import.meta.url), 'utf8')
+  const declaredFamilies = new Set()
+  for (const m of css.matchAll(/font-family:\s*'([^']+)'/g)) declaredFamilies.add(m[1])
+  for (const m of css.matchAll(/url\('(\.\/assets\/fonts\/calligraphy\/[^']+\.ttf)'\)/g)) {
+    const stat = fs.statSync(new URL(`../src/${m[1].slice(2)}`, import.meta.url))
+    assert.ok(stat.size > 100_000, `${m[1]} is a non-empty TTF`)
+    assert.ok(stat.size < 25 * 1024 * 1024, `${m[1]} stays under 25 MiB`)
+  }
+  for (const style of CALLIGRAPHY_STYLE_LIST) {
+    const bundled = CALLIGRAPHY_FONT_MANIFEST[style].bundledFamily
+    if (bundled) assert.ok(declaredFamilies.has(bundled), `${style} bundled family "${bundled}" has an @font-face rule`)
+  }
 })
 
 test('the characters are the station name, capped and never blank', () => {
@@ -250,6 +271,14 @@ test('the factory records the hand and the axis, and cuts the panel from the nam
   assert.deepEqual(wide.cfg, { style: 'li', axis: 'h' })
   assert.equal(wide.w, 3, 'a three-character name is three metres of wall')
   assert.equal(wide.panelH, 1)
+  // Merged font-variant palette ids read `settings.calligraphyAxis`, defaulting to 横排.
+  const mergedH = createModule('calligraphy-mashanzheng', 2, 0, 0, 'm-h', 2, undefined, 'up', 'lane', station('动物园'))
+  assert.deepEqual(mergedH.cfg, { style: 'mashanzheng', axis: 'h' })
+  assert.equal(mergedH.w, 3)
+  const mergedV = createModule('calligraphy-mashanzheng', 2, 0, 0, 'm-v', 2, undefined, 'up', 'lane', station('动物园'), undefined, { calligraphyAxis: 'v' })
+  assert.deepEqual(mergedV.cfg, { style: 'mashanzheng', axis: 'v' })
+  assert.equal(mergedV.w, 1)
+  assert.equal(mergedV.panelH, CALLIGRAPHY_V.maxPanelH)
   // An id the palette does not offer is refused; a bare `calligraphy` is the default.
   assert.equal(createModule('calligraphy-nope-h', 2, 0, 0, 'x', 2, undefined, 'up', 'lane', station('动物园')), null)
   const bare = createModule('calligraphy', 2, 0, 0, 'x', 2, undefined, 'up', 'lane', station('动物园'))

@@ -384,6 +384,7 @@ export class SceneRenderer {
     // uploads empty and stays blank.
     const lineMaps = createLineMapArt(this.renderer)
     this.ctx = new SceneContextData(scene, mats, modelMats, ads, lineMaps)
+    this.ctx.onCalligraphyFontLoaded = () => this.requestRender()
     // Decode in parallel, then refresh the models once. Separate completion
     // callbacks rebuilt the entire station up to three times and could discard
     // views just prepared during opening.

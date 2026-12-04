@@ -60,6 +60,7 @@ export interface ToolAdapterState {
   hangerLength: Setting
   psdEndHeight: Setting
   lightPosition: Setting
+  calligraphyAxis?: Setting
   calligraphyEnglish: Setting
   guideExitId: string | null
   roadWidth: Setting
@@ -125,6 +126,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     hangerLength: state.hangerLength,
     psdEndHeight: state.psdEndHeight,
     lightPosition: state.lightPosition,
+    calligraphyAxis: state.calligraphyAxis ?? 'h',
     calligraphyEnglish: state.calligraphyEnglish,
     guideExitId: state.guideExitId,
     roadWidth: state.roadWidth,

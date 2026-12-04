@@ -366,8 +366,22 @@ test('Unity UI bundle excludes Three.js crowd/map payloads and replaces default 
     assert.deepEqual(packed.subarray(0, 8), pngMagic, `${thumbPath} must be a valid PNG`)
     assert.equal(resourceType(thumbPath).contentType, 'image/png')
   }
+  const fontRoot = join(repo, 'game/src/assets/fonts/calligraphy')
+  const sourceFonts = readdirSync(fontRoot, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.ttf'))
+    .map(entry => entry.name)
+  const packedFonts = paths.filter(path => /^UI\/assets\/.*\.ttf$/.test(path))
+  assert.equal(packedFonts.length, sourceFonts.length, `Unity UI calligraphy font count mismatch (${packedFonts.length} vs ${sourceFonts.length})`)
+  for (const fontPath of packedFonts) {
+    const bytes = ui.files.get(fontPath)
+    assert.ok(bytes.byteLength < 25 * 1024 * 1024, `Font exceeds release file limit: ${fontPath}`)
+    const sig = bytes.subarray(0, 4).toString('hex')
+    assert.ok(sig === '00010000' || sig === '4f54544f' || sig === '74727565', `${fontPath} must have a valid TTF/OTF header (got ${sig})`)
+    assert.equal(resourceType(fontPath).contentType, 'font/ttf')
+  }
   for (const [path, bytes] of ui.files) {
     if (path.startsWith('UI/audio/')) continue
+    if (/^UI\/assets\/.*\.ttf$/.test(path)) continue
     assert.ok(bytes.byteLength < 10 * 1024 * 1024, `Unity UI asset unexpectedly large (${bytes.byteLength} bytes): ${path}`)
   }
 

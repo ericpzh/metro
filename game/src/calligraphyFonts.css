@@ -1,0 +1,99 @@
+/* Bundled SIL OFL 1.1 Chinese station-name calligraphy fonts.
+ * Loaded lazily by browsers when a font-family is painted or requested via
+ * `document.fonts.load(...)` (`render/calligraphyFontLoader.ts`). */
+
+@font-face {
+  font-family: 'Ma Shan Zheng';
+  src: url('./assets/fonts/calligraphy/MaShanZheng-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Zhi Mang Xing';
+  src: url('./assets/fonts/calligraphy/ZhiMangXing-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Liu Jian Mao Cao';
+  src: url('./assets/fonts/calligraphy/LiuJianMaoCao-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Long Cang';
+  src: url('./assets/fonts/calligraphy/LongCang-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ChillCalligraphy QiuHong';
+  src: url('./assets/fonts/calligraphy/ChillCalligraphyChunQiu_QiuHong.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ChillCalligraphy ChenFeng';
+  src: url('./assets/fonts/calligraphy/ChillCalligraphyChunQiu_ChenFeng.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Slidefu';
+  src: url('./assets/fonts/calligraphy/Slidefu-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Slidexiaxing';
+  src: url('./assets/fonts/calligraphy/Slidexiaxing-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'LXGW WenKai GB Lite';
+  src: url('./assets/fonts/calligraphy/LXGWWenKaiGBLite-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ZCOOL XiaoWei';
+  src: url('./assets/fonts/calligraphy/ZCOOLXiaoWei-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ZCOOL QingKe HuangYou';
+  src: url('./assets/fonts/calligraphy/ZCOOLQingKeHuangYou-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Kingnam Yuanmo';
+  src: url('./assets/fonts/calligraphy/KNYuanmo-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

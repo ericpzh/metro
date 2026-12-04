@@ -11,7 +11,7 @@ import { msg } from '../../../sim/i18n.ts'
 // viewport's own Escape already ends for a drag and for 移动.
 
 import type { StateCreator } from 'zustand'
-import type { BridgeRailing, GateDoor, FinishId, TactileColour, TrackBed, TrackCatenaryStyle } from '../../../sim/types.ts'
+import type { BridgeRailing, CalligraphyAxis, GateDoor, FinishId, TactileColour, TrackBed, TrackCatenaryStyle } from '../../../sim/types.ts'
 import type { RampLength, RampSpan } from '../../../sim/rampLengths.ts'
 import type { EscalatorWidth } from '../../../sim/escalators.ts'
 import type { LiftInterval, LiftSize } from '../../../sim/lifts.ts'
@@ -40,6 +40,7 @@ export interface PickDraft {
   roadWidth: number
   roadDirection: 'one-way' | 'two-way'
   moduleRot: number
+  calligraphyAxis: CalligraphyAxis
   calligraphyEnglish: boolean
   railLineId: string
   railCatenaryStyle: 'canopy' | 'gantry'
@@ -108,6 +109,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         roadWidth: s.roadWidth,
         roadDirection: s.roadDirection,
         moduleRot: s.moduleRot,
+        calligraphyAxis: s.calligraphyAxis,
         calligraphyEnglish: s.calligraphyEnglish,
         railLineId: s.railLineId,
         railCatenaryStyle: s.railCatenaryStyle,
@@ -155,6 +157,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       pickDraft: null,
       moduleType: d.moduleType,
       moduleRot: d.moduleRot,
+      calligraphyAxis: d.calligraphyAxis,
       calligraphyEnglish: d.calligraphyEnglish,
       railLineId: d.railLineId,
       railCatenaryStyle: d.railCatenaryStyle,

@@ -579,11 +579,29 @@ export type DoorMaterial = 'steel' | 'wood' | 'glass'
 export type DoorVariant = 'steel-1' | 'steel-2' | 'wood-1' | 'wood-2' | 'glass-1' | 'glass-2'
 
 /**
- * The hand a 站名 inscription is written in (§5.7): 楷书, 行书, 隶书, 魏碑, 黑体
- * or 宋体. The hand is a font stack, an ink and a stroke treatment
- * (`sim/calligraphy.ts`), so the same station name reads six different ways.
+ * The hand a 站名 inscription is written in (§5.7): the six classic scripts (楷书,
+ * 行书, 隶书, 魏碑, 黑体, 宋体) plus bundled SIL OFL calligraphy/display typefaces
+ * covering iconic Chinese metro station-name styles across all cities.
  */
-export type CalligraphyStyle = 'kai' | 'xing' | 'li' | 'wei' | 'hei' | 'song'
+export type CalligraphyStyle =
+  | 'kai'
+  | 'xing'
+  | 'li'
+  | 'wei'
+  | 'hei'
+  | 'song'
+  | 'mashanzheng'
+  | 'zhimangxing'
+  | 'liujianmaocao'
+  | 'longcang'
+  | 'qiuhong'
+  | 'chenfeng'
+  | 'foshu'
+  | 'xiaxing'
+  | 'wenkai'
+  | 'xiaowei'
+  | 'huangyou'
+  | 'yuanmo'
 
 /**
  * Which way a 站名 runs: `h` 横排 along the wall, `v` 竖排 down it.

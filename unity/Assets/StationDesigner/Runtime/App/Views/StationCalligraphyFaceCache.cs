@@ -392,6 +392,8 @@ namespace Metro.App.Views {
         public MeshRenderer Renderer;
         public Material Material;
         public StationWorldView World;
+        /// <summary>Optional preview tint applied instead of white when the texture lands.</summary>
+        public Color? Tint;
         /// <summary>The native painter for this plate; null when there is no font to paint with.</summary>
         public Func<Texture2D> NativePaint;
         public Texture2D Texture { get; internal set; }
@@ -521,6 +523,25 @@ namespace Metro.App.Views {
                     Forget(key);
                     nagged.Remove(key);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Remove one specific transient binding (e.g. a placement preview ghost) without
+        /// evicting any already-decoded texture entry from the cache. In-flight requests are
+        /// only dropped when no other binding still wants that key.
+        /// </summary>
+        public void Unbind(StationCalligraphyFaceBinding binding) {
+            if (disposed || binding == null || string.IsNullOrEmpty(binding.Key)) return;
+            if (!bindings.TryGetValue(binding.Key, out var list) || list == null) return;
+            for (int i = list.Count - 1; i >= 0; i--) {
+                if (ReferenceEquals(list[i], binding)) list.RemoveAt(i);
+            }
+            if (list.Count == 0) {
+                bindings.Remove(binding.Key);
+                wanted.Remove(binding.Key);
+                Forget(binding.Key);
+                nagged.Remove(binding.Key);
             }
         }
 
@@ -714,20 +735,23 @@ namespace Metro.App.Views {
             if (entry == null || binding == null) return;
             binding.Texture = entry.Texture;
             binding.Fingerprint = entry.Fingerprint;
-            ApplyInkTexture(binding.Material, entry.Texture);
+            ApplyInkTexture(binding.Material, entry.Texture, binding.Tint ?? Color.white);
             if (binding.World != null) binding.World.RecaptureArtwork(binding.Renderer);
         }
 
         /// <summary>
         /// Put a painted panel on the plate's instance material. Exactly the slots the native
-        /// painter set (`_BaseMap` + white `_BaseColor`); the plate's own UVs and stand-off
+        /// painter set (`_BaseMap` + `_BaseColor`); the plate's own UVs and stand-off
         /// are untouched, and the ink stays transparent between the strokes.
         /// </summary>
-        internal static void ApplyInkTexture(Material material, Texture2D texture) {
+        internal static void ApplyInkTexture(Material material, Texture2D texture) =>
+            ApplyInkTexture(material, texture, Color.white);
+
+        internal static void ApplyInkTexture(Material material, Texture2D texture, Color tint) {
             if (material == null) return;
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
-            else material.color = Color.white;
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", tint);
+            else material.color = tint;
         }
 
         static Texture2D Decode(byte[] png, int width, int height, string name) {

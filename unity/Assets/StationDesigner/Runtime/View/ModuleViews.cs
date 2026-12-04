@@ -171,8 +171,8 @@ namespace Metro.View {
                 }
                 case "calligraphy": {
                     var style = cfg.Text("style");
-                    var axis = cfg.Text("axis");
-                    return First(style.Length > 0 && axis.Length > 0 ? "calligraphy-" + style + "-" + axis : "", "calligraphy-kai-h");
+                    var axis = string.Equals(cfg.Text("axis"), "v", StringComparison.Ordinal) ? "v" : "h";
+                    return First(style.Length > 0 ? "calligraphy-" + style + "-" + axis : "", "calligraphy-kai-" + axis, "calligraphy-kai-h");
                 }
                 case "tactile": {
                     var variant = cfg.Text("variant");

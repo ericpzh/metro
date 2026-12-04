@@ -348,7 +348,8 @@ test('picking equipment arms its exact variant, copies its turn, and selects it'
   assert.equal(st().moduleType, 'glass-2x2')
 
   ctxFor('c1').onDown(press([0, 1, 0]))
-  assert.equal(st().moduleType, 'calligraphy-song-v')
+  assert.equal(st().moduleType, 'calligraphy-song')
+  assert.equal(st().calligraphyAxis, 'v')
 
   ctxFor('lm1').onDown(press([1, 1, 0]))
   assert.equal(st().moduleType, 'linemap-stand')

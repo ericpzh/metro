@@ -42,6 +42,9 @@ namespace Metro.App {
         readonly List<GameObject> owned = new List<GameObject>();
         readonly List<StationSignView> previewSigns = new List<StationSignView>();
         readonly List<StationSignViewBinding> signBindings = new List<StationSignViewBinding>();
+        readonly List<Views.StationCalligraphyArtwork.PreviewBinding> calligraphyBindings =
+            new List<Views.StationCalligraphyArtwork.PreviewBinding>();
+        Views.StationCalligraphyArtwork.Scope fallbackCalligraphyScope;
         /// <summary>The cell tool's own ghost objects, cleared independently of a module ghost.</summary>
         readonly List<GameObject> cellOwned = new List<GameObject>();
         /// <summary>The 1 m grid cell cursor ring, hidden alongside the lattice under 隐藏UI.</summary>
@@ -124,6 +127,7 @@ namespace Metro.App {
             bound = stationIndex != null;
             RestoreCarried();
             ClearGhost();
+            ReleaseFallbackCalligraphyScope();
             ClearCells();
             ClearHover();
             ClearLayer(selectedOwned);
@@ -174,11 +178,13 @@ namespace Metro.App {
             if (!bound || plan?.Candidate == null) {
                 if (owned.Count > 0 || cellOwned.Count > 0 || lastGhostKey != null) {
                     var staleBindings = DetachSignBindings();
+                    var staleCalligraphy = DetachCalligraphyBindings();
                     try {
                         ClearGhostObjects();
                         ClearCells();
                     } finally {
                         ReleaseSignBindings(staleBindings);
+                        ReleaseCalligraphyBindings(staleCalligraphy);
                     }
                 }
                 return;
@@ -192,6 +198,7 @@ namespace Metro.App {
                 return;
             }
             var previousBindings = DetachSignBindings();
+            var previousCalligraphy = DetachCalligraphyBindings();
             try {
                 ClearGhostObjects();
                 ClearCells();
@@ -215,6 +222,7 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("module");
             } finally {
                 ReleaseSignBindings(previousBindings);
+                ReleaseCalligraphyBindings(previousCalligraphy);
             }
         }
 
@@ -233,6 +241,7 @@ namespace Metro.App {
             bool overLimit = false,
             IReadOnlyList<StationCellKey> overLimitCells = null) {
             var previousBindings = DetachSignBindings();
+            var previousCalligraphy = DetachCalligraphyBindings();
             try {
                 ClearGhostObjects();
                 ClearCells();
@@ -300,6 +309,7 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("modules");
             } finally {
                 ReleaseSignBindings(previousBindings);
+                ReleaseCalligraphyBindings(previousCalligraphy);
             }
         }
 
@@ -310,6 +320,7 @@ namespace Metro.App {
         /// </summary>
         public void ShowModuleRemove(IReadOnlyList<string> moduleIds, string summaryKind = "modules") {
             var previousBindings = DetachSignBindings();
+            var previousCalligraphy = DetachCalligraphyBindings();
             try {
                 ClearGhostObjects();
                 ClearCells();
@@ -323,6 +334,7 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary(summaryKind);
             } finally {
                 ReleaseSignBindings(previousBindings);
+                ReleaseCalligraphyBindings(previousCalligraphy);
             }
         }
 
@@ -332,6 +344,7 @@ namespace Metro.App {
         /// </summary>
         public void ShowBoxRemove(StationBox documentBox, string summaryKind = "modules") {
             var previousBindings = DetachSignBindings();
+            var previousCalligraphy = DetachCalligraphyBindings();
             try {
                 ClearGhostObjects();
                 ClearCells();
@@ -344,6 +357,7 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary(summaryKind);
             } finally {
                 ReleaseSignBindings(previousBindings);
+                ReleaseCalligraphyBindings(previousCalligraphy);
             }
         }
 
@@ -357,11 +371,13 @@ namespace Metro.App {
             if (!bound) {
                 if (owned.Count > 0 || cellOwned.Count > 0 || lastGhostKey != null) {
                     var staleBindings = DetachSignBindings();
+                    var staleCalligraphy = DetachCalligraphyBindings();
                     try {
                         ClearGhostObjects();
                         ClearCells();
                     } finally {
                         ReleaseSignBindings(staleBindings);
+                        ReleaseCalligraphyBindings(staleCalligraphy);
                     }
                 }
                 return;
@@ -375,6 +391,7 @@ namespace Metro.App {
                 return;
             }
             var previousBindings = DetachSignBindings();
+            var previousCalligraphy = DetachCalligraphyBindings();
             try {
                 ClearGhostObjects();
                 ClearCells();
@@ -405,12 +422,14 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("modules");
             } finally {
                 ReleaseSignBindings(previousBindings);
+                ReleaseCalligraphyBindings(previousCalligraphy);
             }
         }
 
         /// <summary>Drop the ghost; the carried piece (if any) stays hidden.</summary>
         public void ClearGhost() {
             ReleaseSignBindings(DetachSignBindings());
+            ReleaseCalligraphyBindings(DetachCalligraphyBindings());
             ClearGhostObjects();
         }
 
@@ -436,13 +455,19 @@ namespace Metro.App {
         string BuildShowKey(StationPlacementPlan plan) {
             var sb = new System.Text.StringBuilder(160);
             sb.Append("single|").Append(carriedId ?? "").Append('|').Append(index?.Document?.City ?? "").Append('|');
+            if (string.Equals(plan?.Candidate?.Type, "calligraphy", StringComparison.Ordinal)) {
+                sb.Append("N:").Append(index?.Document?.Name ?? "").Append('|')
+                  .Append(index?.Document?.NameEn ?? "").Append('|');
+            }
             AppendPlanKey(sb, plan);
             return sb.ToString();
         }
 
         string BuildModulesKey(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused) {
             var sb = new System.Text.StringBuilder(256);
-            sb.Append("modules|").Append(carriedId ?? "").Append('|').Append(index?.Document?.City ?? "").Append("|A:");
+            sb.Append("modules|").Append(carriedId ?? "").Append('|').Append(index?.Document?.City ?? "")
+              .Append('|').Append(index?.Document?.Name ?? "").Append('|').Append(index?.Document?.NameEn ?? "")
+              .Append("|A:");
             if (accepted != null) {
                 for (int i = 0; i < accepted.Count; i++) {
                     AppendPlanKey(sb, accepted[i]);
@@ -629,6 +654,38 @@ namespace Metro.App {
                 try { bindings[i]?.Dispose(); } catch (Exception) { }
             }
             bindings.Clear();
+        }
+
+        List<Views.StationCalligraphyArtwork.PreviewBinding> DetachCalligraphyBindings() {
+            if (calligraphyBindings.Count == 0) return null;
+            var detached = new List<Views.StationCalligraphyArtwork.PreviewBinding>(calligraphyBindings);
+            calligraphyBindings.Clear();
+            return detached;
+        }
+
+        static void ReleaseCalligraphyBindings(List<Views.StationCalligraphyArtwork.PreviewBinding> bindings) {
+            if (bindings == null) return;
+            for (int i = 0; i < bindings.Count; i++) {
+                try { bindings[i]?.Dispose(); } catch (Exception) { }
+            }
+            bindings.Clear();
+        }
+
+        void ReleaseFallbackCalligraphyScope() {
+            if (fallbackCalligraphyScope == null) return;
+            try { Views.StationCalligraphyArtwork.ReleaseScope(fallbackCalligraphyScope); } catch (Exception) { }
+            fallbackCalligraphyScope = null;
+        }
+
+        Views.StationCalligraphyArtwork.Scope ResolveCalligraphyScope(StationWorldView world) {
+            var scope = Views.StationDisplayModuleRenderer.Active?.EnsureCalligraphyScope(world);
+            if (scope != null && scope.gameObject != null) return scope;
+            var current = Views.StationCalligraphyArtwork.CurrentScope;
+            if (current != null && current.gameObject != null && (world == null || current.World == world)) return current;
+            if (fallbackCalligraphyScope == null || fallbackCalligraphyScope.gameObject == null) {
+                fallbackCalligraphyScope = Views.StationCalligraphyArtwork.CreateScope(transform, world, world?.Font);
+            }
+            return fallbackCalligraphyScope;
         }
 
         /// <summary>
@@ -1771,6 +1828,9 @@ namespace Metro.App {
                 if (signView.Front != null) ApplyClip(signView.Front.Material, visibility.SectionClipping, plane);
                 if (signView.Back != null) ApplyClip(signView.Back.Material, visibility.SectionClipping, plane);
             }
+            for (int i = 0; i < calligraphyBindings.Count; i++) {
+                ApplyClip(calligraphyBindings[i]?.Material, visibility.SectionClipping, plane);
+            }
         }
         static void ApplyClip(Material material, bool clip, Vector4 plane) {
             if (material == null || !material.HasProperty("_SectionPlane")) return;
@@ -1896,6 +1956,7 @@ namespace Metro.App {
 
         void OnDestroy() {
             ClearGhost();
+            ReleaseFallbackCalligraphyScope();
             ClearCells();
             ClearLayer(selectedOwned);
             ClearHover();
@@ -1974,6 +2035,9 @@ namespace Metro.App {
             var target = into ?? owned;
             if (string.Equals(draft.Type, "sign", StringComparison.Ordinal)) {
                 return TryBuildSignGhost(draft, colour, target);
+            }
+            if (string.Equals(draft.Type, "calligraphy", StringComparison.Ordinal)) {
+                return TryBuildCalligraphyGhost(draft, colour, target);
             }
             bool ok = colour.r < 0.5f;
             var material = Tinted(ok, colour);
@@ -2128,11 +2192,7 @@ namespace Metro.App {
                 position.y = (float)mount.Underside - prefabBounds.max.y;
             }
             go.transform.SetPositionAndRotation(position, rotation);
-            if (string.Equals(draft.Type, "calligraphy", StringComparison.Ordinal)) {
-                var calMeshes = new List<Mesh>(1);
-                Views.StationCalligraphyArtwork.FitPreviewScale(go, facts, draft.PanelHeight, calMeshes);
-                if (calMeshes.Count > 0) TrackOwnedMeshes(calMeshes, target);
-            } else if (string.Equals(draft.Type, "linemap", StringComparison.Ordinal)) {
+            if (string.Equals(draft.Type, "linemap", StringComparison.Ordinal)) {
                 Views.StationLineMapArtwork.FitPreview(go, index.Document?.City, facts);
             }
             Material lineMaterial = null;
@@ -2232,6 +2292,65 @@ namespace Metro.App {
             }
             previewSigns.Add(view);
             (into ?? owned).Add(view.gameObject);
+            return true;
+        }
+
+        /// <summary>
+        /// Build a 站名 preview through <see cref="Views.StationCalligraphyArtwork.BindPreview"/>
+        /// so the ghost prints the committed station name in the selected hand, axis, and English
+        /// toggle on a transparent plate instead of a flat tinted quad, sharing the world's face
+        /// cache with committed inscriptions.
+        /// </summary>
+        bool TryBuildCalligraphyGhost(StationEditDraft draft, Color colour, List<GameObject> into = null) {
+            var world = CurrentWorld();
+            if (world?.Catalogue == null) return false;
+            var record = StationModulePlacement.ToRecord(draft);
+            var facts = record.Facts;
+            var station = StationFacts(index);
+            var visual = ModuleViews.Resolve(facts, station, world.Catalogue, index.Document?.City);
+            if (visual.Kind == ModuleViewKind.None || !visual.HasModel) return false;
+            if (!world.Catalogue.TryGet(visual.Key, out var entry) || entry.prefab == null) return false;
+            var target = into ?? owned;
+            var go = Instantiate(entry.prefab, transform, false);
+            go.name = "ghost " + draft.Id + " calligraphy";
+            var position = ModulePlacement.Resolve(record, entry, index);
+            var rotation = ModulePlacement.Rotation(facts);
+            go.transform.SetPositionAndRotation(position, rotation);
+
+            bool ok = colour.r < 0.5f;
+            var inkTint = ok
+                ? new Color(0.16f, 0.65f, 1f, 0.86f)
+                : new Color(1f, 0.27f, 0.2f, 0.88f);
+            var scope = ResolveCalligraphyScope(world);
+            var calMeshes = new List<Mesh>(1);
+            var binding = Views.StationCalligraphyArtwork.BindPreview(
+                index.Document, scope, go, facts, draft.PanelHeight, inkTint, world.Font, calMeshes);
+            if (calMeshes.Count > 0) TrackOwnedMeshes(calMeshes, target);
+            if (binding != null) {
+                calligraphyBindings.Add(binding);
+                foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
+                    if (renderer == null) continue;
+                    renderer.forceMeshLod = 0;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                }
+                target.Add(go);
+                return true;
+            }
+
+            // Fallback when the prefab lacks a recognizable ink surface (never silently invisible).
+            var fallbackMaterial = Tinted(ok, colour);
+            foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
+                if (renderer == null) continue;
+                renderer.forceMeshLod = 0;
+                int count = renderer.sharedMaterials.Length;
+                var materials = new Material[count];
+                for (int i = 0; i < count; i++) materials[i] = fallbackMaterial;
+                renderer.sharedMaterials = materials;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+            target.Add(go);
             return true;
         }
 

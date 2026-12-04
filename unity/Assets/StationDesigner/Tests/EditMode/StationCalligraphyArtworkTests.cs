@@ -714,5 +714,187 @@ namespace Metro.EditModeTests {
                 Dispose(run);
             }
         }
+
+        [Test]
+        public void CalligraphyPreviewPrintsLiveStationNameOnTransparentTintedPlate() {
+            Assert.IsTrue(catalogue.TryGet("calligraphy-kai-v", out var verticalEntry), "vertical calligraphy prefab resolves");
+            var run = Build(zoo, "calligraphy preview");
+            GameObject ghost = null;
+            StationCalligraphyArtwork.PreviewBinding previewBinding = null;
+            try {
+                var scope = run.Display.EnsureCalligraphyScope(run.World);
+                Assert.IsNotNull(scope, "world calligraphy scope must be available even for previews");
+                ghost = UnityEngine.Object.Instantiate(verticalEntry.prefab);
+                var facts = new ModuleFacts {
+                    Id = "__preview__",
+                    Type = "calligraphy",
+                    X = 0, Y = 0, Z = 0,
+                    Width = 1, Depth = 1, Rotation = 0,
+                    Config = new ModuleConfig(new Dictionary<string, string> {
+                        ["style"] = "mashanzheng",
+                        ["axis"] = "v",
+                    }),
+                };
+                var okTint = new Color(0.16f, 0.65f, 1f, 0.86f);
+                previewBinding = StationCalligraphyArtwork.BindPreview(
+                    zoo, scope, ghost, facts, 2.6, okTint, font);
+                Assert.IsNotNull(previewBinding, "BindPreview must bind the calligraphy ink surface");
+                Assert.IsNotNull(previewBinding.Material, "preview must mint its own ink material");
+                StringAssert.Contains("calligraphy preview ink", previewBinding.Material.name);
+                Assert.IsTrue(previewBinding.Material.IsKeywordEnabled("_CALLIGRAPHY_TINT"),
+                    "preview ink material must enable _CALLIGRAPHY_TINT so strokes tint without filling transparent background");
+                var actualTint = previewBinding.Material.GetColor("_BaseColor");
+                Assert.AreEqual(okTint.r, actualTint.r, 1e-3f, "preview material must preserve accepted tint R");
+                Assert.AreEqual(okTint.g, actualTint.g, 1e-3f, "preview material must preserve accepted tint G");
+                Assert.AreEqual(okTint.b, actualTint.b, 1e-3f, "preview material must preserve accepted tint B");
+                Assert.AreEqual(okTint.a, actualTint.a, 1e-3f, "preview material must preserve accepted tint A");
+                Assert.IsNotNull(previewBinding.Texture, "preview must carry a painted station-name texture");
+                Assert.AreSame(previewBinding.Material, previewBinding.Renderer.sharedMaterial);
+
+                if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) {
+                    var pixels = previewBinding.Texture.GetPixels32();
+                    int opaque = 0;
+                    for (int i = 0; i < pixels.Length; i++) {
+                        if (pixels[i].a > 8) opaque++;
+                    }
+                    Assert.Greater(opaque, 100, "preview plate must contain real character strokes");
+                    Assert.Less(opaque, pixels.Length / 3, "preview background around strokes must stay transparent");
+                }
+            } finally {
+                previewBinding?.Dispose();
+                if (ghost) UnityEngine.Object.DestroyImmediate(ghost);
+                Dispose(run);
+            }
+        }
+
+        [Test]
+        public void CalligraphyPreviewBridgeSharesCacheAcrossHoverMovesAndCommit() {
+            Assert.IsTrue(catalogue.TryGet("calligraphy-kai-h", out var horizontalEntry), "horizontal calligraphy prefab resolves");
+            var sent = new List<string>();
+            var prevHook = StationCalligraphyArtwork.SendHook;
+            StationCalligraphyArtwork.SendHook = json => sent.Add(json);
+            var scopeRoot = new GameObject("calligraphy preview bridge root");
+            StationCalligraphyArtwork.Scope scope = null;
+            GameObject ghostA = null, ghostB = null, placed = null;
+            StationCalligraphyArtwork.PreviewBinding bindingA = null, bindingB = null;
+            try {
+                scope = StationCalligraphyArtwork.CreateScope(scopeRoot.transform, null, font);
+                Assert.IsTrue(scope.Bridge && scope.Cache != null, "SendHook must activate bridge mode");
+
+                var committedJson = JObject.Parse(File.ReadAllText(ZooPath));
+                var committedModules = (JArray)(committedJson["static"]?["modules"] ?? committedJson["modules"]);
+                committedModules.Add(new JObject {
+                    ["id"] = "cal-preview-1",
+                    ["type"] = "calligraphy",
+                    ["x"] = 2, ["y"] = 0, ["z"] = 0,
+                    ["w"] = 3, ["d"] = 1, ["rot"] = 0,
+                    ["panelH"] = 1.0,
+                    ["cfg"] = new JObject { ["style"] = "mashanzheng", ["axis"] = "h" },
+                });
+                var committed = StationDocumentReader.Read(
+                    committedJson.ToString(Formatting.None),
+                    new StationSource("test:cal-preview", "")).Document;
+                var facts = committed.Modules.First(m => m.Id == "cal-preview-1").Facts;
+                var tint = new Color(0.16f, 0.65f, 1f, 0.86f);
+                ghostA = UnityEngine.Object.Instantiate(horizontalEntry.prefab);
+                bindingA = StationCalligraphyArtwork.BindPreview(committed, scope, ghostA, facts, 1.0, tint, font);
+                Assert.IsNotNull(bindingA);
+                Assert.AreEqual(1, sent.Count, "first hover must send one calligraphy.requestFace batch");
+                Assert.AreEqual(1, scope.Cache.PendingCount);
+
+                // Simulate pointer move to next cell while request is still in flight:
+                // bind ghostB first, then dispose ghostA — in-flight request must NOT drop.
+                ghostB = UnityEngine.Object.Instantiate(horizontalEntry.prefab);
+                bindingB = StationCalligraphyArtwork.BindPreview(committed, scope, ghostB, facts, 1.0, tint, font);
+                Assert.IsNotNull(bindingB);
+                bindingA.Dispose();
+                bindingA = null;
+                Assert.AreEqual(1, sent.Count, "moving hover while request is in flight must not send duplicate request");
+                Assert.AreEqual(1, scope.Cache.PendingCount, "in-flight request must remain active for ghostB");
+
+                // Feed a browser-painted PNG reply for the requested face.
+                var envelope = JObject.Parse(sent[0]);
+                var reqId = (string)envelope["payload"]["requestId"];
+                var face = (JObject)((JArray)envelope["payload"]["faces"])[0];
+                var key = (string)face["key"];
+                int w = Mathf.Max(64, Mathf.FloorToInt((float)face["w"] * StationCalligraphyArtwork.PxPerMetre + .5f));
+                int h = Mathf.Max(64, Mathf.FloorToInt((float)face["h"] * StationCalligraphyArtwork.PxPerMetre + .5f));
+                var sample = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                var clear = new Color32[w * h];
+                clear[w * (h / 2) + w / 2] = new Color32(20, 23, 29, 255);
+                sample.SetPixels32(clear);
+                sample.Apply(false, false);
+                var png = sample.EncodeToPNG();
+                UnityEngine.Object.DestroyImmediate(sample);
+                var b64 = System.Convert.ToBase64String(png);
+
+                var chunk = new JObject {
+                    ["type"] = "calligraphy.faceChunk",
+                    ["payload"] = new JObject {
+                        ["requestId"] = reqId,
+                        ["key"] = key,
+                        ["moduleId"] = "__preview__",
+                        ["style"] = "mashanzheng",
+                        ["axis"] = "h",
+                        ["index"] = 0,
+                        ["count"] = 1,
+                        ["width"] = w,
+                        ["height"] = h,
+                        ["data"] = b64,
+                    },
+                };
+                var ready = new JObject {
+                    ["type"] = "calligraphy.faceReady",
+                    ["payload"] = new JObject {
+                        ["requestId"] = reqId,
+                        ["manifestVersion"] = StationCalligraphyArtwork.FontVersion,
+                        ["artReady"] = true,
+                        ["painted"] = new JArray {
+                            new JObject {
+                                ["key"] = key,
+                                ["width"] = w,
+                                ["height"] = h,
+                                ["bytes"] = png.Length,
+                                ["resolvedFamily"] = "Ma Shan Zheng",
+                                ["missingFace"] = false,
+                            },
+                        },
+                        ["pending"] = new JArray(),
+                    },
+                };
+                Assert.IsTrue(StationCalligraphyArtwork.Receive(chunk.ToString(Formatting.None)));
+                Assert.IsTrue(StationCalligraphyArtwork.Receive(ready.ToString(Formatting.None)));
+                StationCalligraphyArtwork.Pump();
+
+                Assert.IsNotNull(bindingB.Texture, "live preview ghost must receive decoded browser texture");
+                Assert.AreSame(bindingB.Texture, bindingB.Material.GetTexture("_BaseMap"));
+                var appliedTint = bindingB.Material.GetColor("_BaseColor");
+                Assert.AreEqual(tint.r, appliedTint.r, 1e-3f, "browser apply must preserve preview tint R");
+                Assert.AreEqual(tint.g, appliedTint.g, 1e-3f, "browser apply must preserve preview tint G");
+                Assert.AreEqual(tint.b, appliedTint.b, 1e-3f, "browser apply must preserve preview tint B");
+                Assert.AreEqual(tint.a, appliedTint.a, 1e-3f, "browser apply must preserve preview tint A");
+
+                // Committing the placed module hits the warmed cache immediately with zero extra requests.
+                placed = UnityEngine.Object.Instantiate(horizontalEntry.prefab);
+                Assert.IsTrue(StationCalligraphyArtwork.Bind(committed, scope, placed, facts, font));
+                Assert.AreEqual(1, sent.Count, "committing after preview must hit warm cache without re-requesting");
+                var placedInk = StationCalligraphyArtwork.FindInkRenderer(placed);
+                Assert.AreSame(bindingB.Texture, placedInk.sharedMaterial.GetTexture("_BaseMap"));
+                var placedColor = placedInk.sharedMaterial.GetColor("_BaseColor");
+                Assert.AreEqual(1f, placedColor.r, 1e-3f, "committed inscription material must keep white R");
+                Assert.AreEqual(1f, placedColor.g, 1e-3f, "committed inscription material must keep white G");
+                Assert.AreEqual(1f, placedColor.b, 1e-3f, "committed inscription material must keep white B");
+                Assert.AreEqual(1f, placedColor.a, 1e-3f, "committed inscription material must keep white A");
+            } finally {
+                bindingA?.Dispose();
+                bindingB?.Dispose();
+                if (ghostA) UnityEngine.Object.DestroyImmediate(ghostA);
+                if (ghostB) UnityEngine.Object.DestroyImmediate(ghostB);
+                if (placed) UnityEngine.Object.DestroyImmediate(placed);
+                if (scope != null) StationCalligraphyArtwork.ReleaseScope(scope);
+                if (scopeRoot) UnityEngine.Object.DestroyImmediate(scopeRoot);
+                StationCalligraphyArtwork.SendHook = prevHook;
+            }
+        }
     }
 }

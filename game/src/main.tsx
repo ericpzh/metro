@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { MobileNotice } from './app/MobileNotice.tsx'
 import { isMobileMode } from './app/mobile.ts'
+import './calligraphyFonts.css'
 import './styles.css'
 import { initLanguage } from './app/i18n.ts'
 import { failGameLoading, showGameLoading } from './app/gameLoading.ts'

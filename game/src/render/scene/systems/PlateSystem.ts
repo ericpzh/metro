@@ -22,6 +22,7 @@ import type { PrintedFace } from '../../models.ts'
 import { drawStationDisplay, serviceTvLineStatus, STATION_PLATE, tvLineStatus } from '../../stationDisplay.ts'
 import type { TvLineStatus } from '../../stationDisplay.ts'
 import { calligraphyPlate, drawCalligraphyPanel } from '../../calligraphyFace.ts'
+import { isCalligraphyFontLoaded, loadCalligraphyFont } from '../../calligraphyFontLoader.ts'
 import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../../lineMapFace.ts'
 import { drawSignPanel } from '../../signFace.ts'
 import { calligraphyPanelSize } from '../../../sim/calligraphy.ts'
@@ -134,7 +135,12 @@ export class PlateSystem extends SceneSystem {
    * cache's (`render/lineMapArt.ts`) and is shared by every map on the same panel, so
    * it is retained and released by that cache and never disposed from here.
    */
-  decorPlates = new Map<string, { face: PrintedFace; owned: boolean; kind: 'calligraphy' | 'linemap' }>()
+  decorPlates = new Map<string, {
+    face: PrintedFace
+    owned: boolean
+    kind: 'calligraphy' | 'linemap'
+    calligraphy?: { style: CalligraphyStyle; axis: CalligraphyAxis; panel: { w: number; h: number }; showEnglish?: boolean }
+  }>()
   /**
    * What the 电视 plates were last drawn from: the station's name and, for every
    * line, everything the board prints — its name, colour, direction, both termini,
@@ -443,8 +449,42 @@ export class PlateSystem extends SceneSystem {
     const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.FrontSide })
     this.mintedTextures.add(texture)
     const face: PrintedFace = { material, texture }
-    this.decorPlates.set(key, { face, owned: true, kind: 'calligraphy' })
+    this.decorPlates.set(key, {
+      face,
+      owned: true,
+      kind: 'calligraphy',
+      calligraphy: { style: spec.style, axis: spec.axis, panel: { w: spec.panel.w, h: spec.panel.h }, showEnglish: spec.showEnglish },
+    })
+    if (!isCalligraphyFontLoaded(spec.style)) {
+      void loadCalligraphyFont(spec.style, { sample: text }).then((ok) => {
+        if (ok && !this.ctx.disposed) this.repaintCalligraphyStyle(spec.style)
+      })
+    }
     return face
+  }
+
+  /** Repaint retained calligraphy plates (placed and preview) once a bundled `.ttf` finishes loading. */
+  repaintCalligraphyStyle(style: CalligraphyStyle): void {
+    const text = this.ctx.stationData?.name ?? ''
+    const nameEn = this.ctx.stationData?.nameEn
+    let repainted = false
+    for (const entry of this.decorPlates.values()) {
+      if (entry.kind !== 'calligraphy' || !entry.owned || !entry.face.texture || entry.calligraphy?.style !== style) continue
+      const canvas = entry.face.texture.image as HTMLCanvasElement | undefined
+      const g = canvas?.getContext('2d')
+      if (!canvas || !g) continue
+      g.clearRect(0, 0, canvas.width, canvas.height)
+      drawCalligraphyPanel(g, {
+        text,
+        english: entry.calligraphy.showEnglish ? nameEn : undefined,
+        style: entry.calligraphy.style,
+        axis: entry.calligraphy.axis,
+        panel: entry.calligraphy.panel,
+      })
+      entry.face.texture.needsUpdate = true
+      repainted = true
+    }
+    if (repainted) this.ctx.onCalligraphyFontLoaded?.()
   }
 
   /**

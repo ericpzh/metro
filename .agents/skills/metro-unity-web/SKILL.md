@@ -150,7 +150,12 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `exitFaceProvider.ts` (`exitHeader`, `exitPortalLabel`, `guideCityFace`, `guideStationUpper`,
   `guideStationRear`, `guideExitLetter`) and `StationExitArtwork.cs` paint live canopy/portal
   and guidepost artwork across all 12 city styles (including Shenzhen, Beijing, Chengdu, Wuhan,
-  Nanjing, and the reference-wayfinding cities).
+  Nanjing, and the reference-wayfinding cities). `calligraphyFaceProvider.ts` awaits
+  `loadCalligraphyFont` across all 18 hands (`calligraphy-fonts/2`, including the 12 bundled
+  SIL OFL `.ttf` fonts emitted to `UI/assets/*.ttf`, verified `< 25 MiB` with `font/ttf` MIME
+  in `unity-preview-pipeline.test.mjs`), `toolAdapter.ts` forwards `calligraphyAxis`, and
+  `build-runtime-views.mjs` maps merged `calligraphy-<style>` palette rows alongside the 12
+  promoted `calligraphy-*-<h|v>` supplemental quad views.
 - **Authoritative history, unsaved-close prompt, line selection, carried moves, theme sync, WebGL autosave & WebView2 links/files:**
   `StationGameHost` publishes `canUndo`, `canRedo`, `unsaved` (state-token tracked across
   edits/undo/redo and cleared only on confirmed `station.save { markSaved: true, savedRevision }`,

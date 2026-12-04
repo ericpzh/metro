@@ -158,6 +158,14 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     families, standard/giant `Advertising` billboards, collapsed `.inlineRow`
     expansion stacks, and portal `TileHoverCard` ground/wall/ceiling + snap hints from
     `app/rail/placementInfo.ts`); inspector folders use `Alt+1..4` (`INSPECTOR_FOLDERS`).
+  - Station-name calligraphy (`站名`) exposes 18 hands regardless of city style (6
+    classic hands plus 12 bundled SIL OFL 1.1 `.ttf` fonts under
+    `src/assets/fonts/calligraphy/` wired via `src/calligraphyFonts.css` and
+    `sim/calligraphyFonts.ts` `calligraphy-fonts/2`) as single font tiles
+    (`calligraphy-<style>`) with a merged `Tab`-toggled `横排`/`竖排` orientation tile
+    (`calligraphyAxis`, `CalligraphyAxisArt` cross-bar glyph) in `ActionRow.tsx`;
+    `parseCalligraphyPaletteId` preserves legacy `calligraphy-<style>-<h|v>` IDs and
+    saved `cfg.style`/`cfg.axis`.
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared

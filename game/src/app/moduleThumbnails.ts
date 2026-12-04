@@ -25,6 +25,7 @@ import { createMaterials } from '../render/materials.ts'
 import { createAdArt } from '../render/adArt.ts'
 import { createLineMapArt } from '../render/lineMapArt.ts'
 import { calligraphyPlate, drawCalligraphyPanel } from '../render/calligraphyFace.ts'
+import { loadAllCalligraphyFonts } from '../render/calligraphyFontLoader.ts'
 import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../render/lineMapFace.ts'
 import { drawStationDisplay, STATION_PLATE, tvLineStatus } from '../render/stationDisplay.ts'
 import { tvPairSlot } from '../sim/tvs.ts'
@@ -32,7 +33,7 @@ import { drawSignPanel } from '../render/signFace.ts'
 import { loadPictograms } from '../render/pictograms.ts'
 import { preloadTreeLeafTextures } from '../render/models/pieces/TreeModel.ts'
 import { DEFAULT_SIGN_MOUNT, makeSignBoards, signMountSpec, signPlate, type SignMount } from '../sim/sign.ts'
-import { DEFAULT_CALLIGRAPHY_AXIS, DEFAULT_CALLIGRAPHY_STYLE, calligraphyGeometry, isCalligraphyAxis, isCalligraphyStyle } from '../sim/calligraphy.ts'
+import { DEFAULT_CALLIGRAPHY_AXIS, calligraphyGeometry, parseCalligraphyPaletteId } from '../sim/calligraphy.ts'
 import { DEFAULT_GLASS_VARIANT, glassSpec } from '../sim/glassPanels.ts'
 import { liftExtendedUp, liftModule, LIFT_INTERVAL_DEFAULT } from '../sim/lifts.ts'
 import { DEFAULT_DOOR_VARIANT, doorSpec } from '../sim/doors.ts'
@@ -45,7 +46,7 @@ import { BILLBOARD_SPECS, posterFor, type AdPoster } from '../sim/billboards.ts'
 import { counterLength } from '../sim/counters.ts'
 import { benchSpec } from '../sim/benches.ts'
 import { createModule } from '../build/model.ts'
-import type { BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, CalligraphyStyle, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
+import type { BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
 import { MODULE_OPTIONS } from './store.ts'
 
 /** The isometric direction the game opens on (`SceneRenderer.setPreset('iso')`). */
@@ -288,6 +289,15 @@ function syntheticStation(): StationData {
 /** One representative instance of each palette entry, placed at the origin. */
 function sampleModule(id: string, station: StationData): Module | null {
   if (id === 'shelf' || id === 'checkout' || id.startsWith('shelf-') || id.startsWith('checkout-')) return createModule(id, 0, 0, 0, id)
+  if (id === 'calligraphy' || id.startsWith('calligraphy-')) {
+    // Each tile prints the synthetic station's own name in its own hand, so
+    // the sub-menu reads as one name written across every calligraphy typeface.
+    const parsed = parseCalligraphyPaletteId(id)
+    if (!parsed) return null
+    const axis: CalligraphyAxis = parsed.axis ?? DEFAULT_CALLIGRAPHY_AXIS
+    const geo = calligraphyGeometry(station.name, axis)
+    return { id, type: 'calligraphy', x: 0, y: 0, z: 0, rot: 0, w: geo.cells, panelH: geo.panelH, cfg: { style: parsed.style, axis } }
+  }
   switch (id) {
     case 'pillar-slim':
     case 'pillar-thick':
@@ -432,28 +442,6 @@ function sampleModule(id: string, station: StationData): Module | null {
       // The sample is drawn at its own run's centre, exactly as a placed piece is, so
       // a 双开 door's icon is the wide pair its tile promises rather than one leaf.
       return { id, type: 'door', x: 0, y: 0, z: 0, rot: 0, w: spec.w, cfg: { variant: spec.variant } }
-    }
-    case 'calligraphy':
-    case 'calligraphy-kai-h':
-    case 'calligraphy-kai-v':
-    case 'calligraphy-xing-h':
-    case 'calligraphy-xing-v':
-    case 'calligraphy-li-h':
-    case 'calligraphy-li-v':
-    case 'calligraphy-wei-h':
-    case 'calligraphy-wei-v':
-    case 'calligraphy-hei-h':
-    case 'calligraphy-hei-v':
-    case 'calligraphy-song-h':
-    case 'calligraphy-song-v': {
-      // Each tile prints the **synthetic station's** own name in its own hand, so
-      // the sub-menu reads as one name written twelve ways rather than twelve
-      // placeholder plates — the same code path a placed piece takes.
-      const parts = id.split('-')
-      const style = (isCalligraphyStyle(parts[1]) ? parts[1] : DEFAULT_CALLIGRAPHY_STYLE) as CalligraphyStyle
-      const axis = (isCalligraphyAxis(parts[2]) ? parts[2] : DEFAULT_CALLIGRAPHY_AXIS) as CalligraphyAxis
-      const geo = calligraphyGeometry(station.name, axis)
-      return { id, type: 'calligraphy', x: 0, y: 0, z: 0, rot: 0, w: geo.cells, panelH: geo.panelH, cfg: { style, axis } }
     }
     case 'linemap':
     case 'linemap-wall':
@@ -914,6 +902,7 @@ export async function renderModulePieces(
   station.cityStyle = options.cityStyle
   if (options.cityStyle) station.lines = station.lines.map(line => ({ ...line, colour: lineColourFor(line.id, options.cityStyle) }))
   if (elevations?.stationName) station.name = elevations.stationName
+  await loadAllCalligraphyFonts(station.name)
   // A thumbnail has no live service to print, so the 电视 plate shows the station
   // name and a blank clock — the same shape the placed piece draws.
   const plateCache = new Map<string, THREE.Texture>()

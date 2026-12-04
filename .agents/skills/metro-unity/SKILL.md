@@ -116,8 +116,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`StationWorkPlanePlacementTests`).
   `StationPlacementPreview` keeps hover, selection, ghosts, and the 1 m grid
   cursor ring (`cursorOwned` / `BuildCursorRing`) separate outside document
-  commits, uses `StationHighlight.shader` for retained erase batches and
-  `ShowCellHover` (including compound cuts), and suppresses only the 1 m grid
+  commits, uses `StationHighlight.shader` for retained erase batches,
+  `ShowCellHover` (including compound cuts), and live station-name calligraphy
+  previews (`TryBuildCalligraphyGhost` → `StationCalligraphyArtwork.BindPreview`
+  with `_CALLIGRAPHY_TINT` transparent stroke tinting, sharing the world's
+  `StationCalligraphyFaceCache` across hover moves and commits via
+  `StationDisplayModuleRenderer.EnsureCalligraphyScope` and reference `Unbind`),
+  and suppresses only the 1 m grid
   cursor ring under `HideUi` (`隐藏UI`) so build previews, hover highlights, and
   `StationPointerRouter` hover/commit flows stay active like Web
   (`StationToolsAndPickingParityTests`). In the `pick`

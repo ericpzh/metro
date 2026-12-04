@@ -14,6 +14,7 @@ import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
   isBenchType,
+  isCalligraphyType,
   isCounterType,
   isDoorType,
   isGateType,
@@ -28,7 +29,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -111,6 +112,8 @@ const BUILDER_STATE_KEYS = [
   'toggleSidewalkFlat',
   'bridgeLength',
   'cycleBridgeLength',
+  'calligraphyAxis',
+  'toggleCalligraphyAxis',
 ] as const
 export type BuilderAttributeState = Pick<AppState, typeof BUILDER_STATE_KEYS[number]>
 
@@ -193,6 +196,12 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push({ ...variant('height', msg(s.sidewalkFlat ? 'sidewalk_flat' : 'sidewalk_raised'), s.toggleSidewalkFlat), visual: 'slab-thickness' })
   }
   if (type === 'bridge') attrs.push(variant('length', trackRunLengthLabel(s.bridgeLength), s.cycleBridgeLength))
+  if (isCalligraphyType(type)) {
+    attrs.push({
+      ...variant('direction', msg(s.calligraphyAxis === 'v' ? 'vertical' : 'horizontal'), s.toggleCalligraphyAxis),
+      visual: 'calligraphy-axis',
+    })
+  }
 
   const variants = attrs.filter((a) => a.kind !== 'rotation' && !a.transform)
     .sort((a, b) => ATTRIBUTE_PRIORITY[a.kind as keyof typeof ATTRIBUTE_PRIORITY] - ATTRIBUTE_PRIORITY[b.kind as keyof typeof ATTRIBUTE_PRIORITY])

@@ -1228,7 +1228,7 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("curtain-wall", StationModulePick.PaletteIdFor(MakeMod("glass", new JObject { ["variant"] = "2x2", ["curtainHeight"] = 3 })));
             Assert.AreEqual("glass-2x1", StationModulePick.PaletteIdFor(MakeMod("glass", new JObject { ["variant"] = "2x1" })));
             Assert.AreEqual("door-glass-1", StationModulePick.PaletteIdFor(MakeMod("door", new JObject { ["variant"] = "glass-2" })));
-            Assert.AreEqual("calligraphy-wei-v", StationModulePick.PaletteIdFor(MakeMod("calligraphy", new JObject { ["style"] = "wei", ["axis"] = "v" })));
+            Assert.AreEqual("calligraphy-wei", StationModulePick.PaletteIdFor(MakeMod("calligraphy", new JObject { ["style"] = "wei", ["axis"] = "v" })));
             Assert.AreEqual("linemap-stand", StationModulePick.PaletteIdFor(MakeMod("linemap", new JObject { ["mount"] = "stand" })));
             Assert.AreEqual("sign-wall", StationModulePick.PaletteIdFor(MakeMod("sign", new JObject { ["mount"] = "wall" })));
             Assert.AreEqual("sign-ceiling", StationModulePick.PaletteIdFor(MakeMod("sign", new JObject { ["mount"] = "ceiling" })));
@@ -1261,18 +1261,22 @@ namespace Metro.EditModeTests {
             rig.Visibility.Apply();
 
             SelectTool("module", new JObject {
-                ["moduleType"] = "calligraphy-kai-h",
+                ["moduleType"] = "calligraphy-mashanzheng",
                 ["rotation"] = 0,
+                ["calligraphyAxis"] = "v",
                 ["calligraphyEnglish"] = true,
             });
             AimCameraAt(new Vector3(3.5f, 4f, 2.5f), new Vector3(3.5f, 0f, 2.5f));
             Assert.IsTrue(DispatchPointerAtCenter("pointer.move", -1, out _, out _, out _));
             Assert.IsNotNull(StationEditSession.Plan?.Candidate, "calligraphy hover resolved candidate");
             Assert.AreEqual("calligraphy", StationEditSession.Plan.Candidate.Type);
+            Assert.AreEqual("mashanzheng", StationEditSession.Plan.Candidate.Text("style"), "bundled calligraphy style propagates");
+            Assert.AreEqual("v", StationEditSession.Plan.Candidate.Text("axis"), "calligraphyAxis=v sets cfg.axis");
             Assert.IsTrue(StationEditSession.Plan.Candidate.Bool("showEnglish"), "calligraphyEnglish=true sets cfg.showEnglish");
 
-            StationToolSelection.ApplySettings(new JObject { ["calligraphyEnglish"] = false });
+            StationToolSelection.ApplySettings(new JObject { ["calligraphyAxis"] = "h", ["calligraphyEnglish"] = false });
             Assert.IsTrue(DispatchPointerAtCenter("pointer.move", -1, out _, out _, out _));
+            Assert.AreEqual("h", StationEditSession.Plan.Candidate.Text("axis"), "calligraphyAxis=h sets cfg.axis");
             Assert.IsFalse(StationEditSession.Plan.Candidate.Bool("showEnglish"), "calligraphyEnglish=false clears cfg.showEnglish");
         }
     }

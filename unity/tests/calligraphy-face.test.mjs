@@ -24,6 +24,7 @@ import { join } from 'node:path'
 import { stubCanvas } from '../../game/test/support/stub-canvas.mjs'
 import {
   CALLIGRAPHY_FONT_MANIFEST,
+  CALLIGRAPHY_FONT_STYLES,
   CALLIGRAPHY_FONT_VERSION,
   CALLIGRAPHY_LAST_RESORT_FAMILY,
   describeCalligraphyResolution,
@@ -40,7 +41,7 @@ import {
 } from '../../game/src/unity-web/calligraphyFaceProvider.ts'
 
 const root = join(import.meta.dirname, '../..')
-const APPROVED = ['kai', 'xing', 'li', 'wei', 'hei', 'song']
+const APPROVED = [...CALLIGRAPHY_FONT_STYLES]
 const ALL_PRESENT = () => ({ checked: true, measured: true })
 const ALL_MISSING = () => ({ checked: true, measured: false })
 
@@ -65,7 +66,7 @@ test('the C# native fallback mirrors the manifest weight/italic and the web trea
     assert.equal(ink.toLowerCase(), spec.ink.toLowerCase(), `${key}: the ink is the web's`)
     seen.add(key)
   }
-  assert.deepEqual([...seen].sort(), [...APPROVED].sort(), 'the C# fallback table covers all six hands')
+  assert.deepEqual([...seen].sort(), [...APPROVED].sort(), 'the C# fallback table covers all approved hands')
 })
 
 /* ---------------------------------------------------------------- surfaces */
@@ -162,8 +163,9 @@ test('the manifest is the approved stacks, weights and italics, unversioned copy
     assert.ok(!face.fallback.startsWith('"'), 'the fallback is the generic tail')
     stacks.add(face.family)
   }
-  assert.equal(stacks.size, 6, 'each hand names its own stack, not one shared stack')
+  assert.equal(stacks.size, APPROVED.length, 'each hand names its own stack, not one shared stack')
   assert.equal(CALLIGRAPHY_FONT_MANIFEST.kai.families[0], 'KaiTi')
+  assert.equal(CALLIGRAPHY_FONT_MANIFEST.mashanzheng.families[0], 'Ma Shan Zheng')
   assert.equal(CALLIGRAPHY_FONT_MANIFEST.xing.italic, true, '行书 is the one leaning hand')
   assert.equal(CALLIGRAPHY_FONT_MANIFEST.wei.weight, '700')
   assert.equal(CALLIGRAPHY_FONT_MANIFEST.hei.weight, '700')
@@ -243,6 +245,11 @@ test('the painter draws the committed glyphs with the approved face, at the plat
   paintCalligraphyFace({ ...FACE, style: 'xing', axis: 'v', h: 2.6 }, { createSurface: xing.factory, probe: ALL_PRESENT })
   for (const font of xing.created[0].record.fonts) assert.match(font, /^italic 400 \d/, `行书 leans: ${font}`)
   assert.match(xing.created[0].record.fonts[0], /"STXingkai"/)
+
+  const msz = surfaceFactory()
+  const paintedMsz = paintCalligraphyFace({ ...FACE, style: 'mashanzheng' }, { createSurface: msz.factory, probe: ALL_PRESENT })
+  assert.match(msz.created[0].record.fonts[0], /"Ma Shan Zheng"/)
+  assert.equal(paintedMsz.resolution.resolved, 'Ma Shan Zheng')
 })
 
 test('the English line prints only when the module opts in', () => {

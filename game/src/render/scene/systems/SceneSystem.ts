@@ -219,10 +219,13 @@ export interface SceneContext {
   keys: Set<string>
   /** True once `dispose()` has run; async art callbacks check this. */
   disposed: boolean
+  /** Optional render trigger fired when an async bundled calligraphy `.ttf` finishes loading. */
+  onCalligraphyFontLoaded?: () => void
 }
 
 /** The concrete context. The orchestrator builds one and hands it to every system. */
 export class SceneContextData implements SceneContext {
+  onCalligraphyFontLoaded?: () => void
   bounds = new THREE.Box3()
   stationData: StationData | null = null
   solid = new Set<number>()

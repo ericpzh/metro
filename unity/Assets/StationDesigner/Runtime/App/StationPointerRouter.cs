@@ -1920,6 +1920,7 @@ namespace Metro.App {
                 request.LiftStyle = StationToolSelection.Setting("liftStyle");
                 request.TactileColour = StationToolSelection.Setting("tactileColour");
                 request.GuideExitId = StationToolSelection.Setting("guideExitId");
+                request.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");
                 request.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 request.PsdEndHeight = StationToolSelection.Setting("psdEndHeight");
             }
@@ -3530,8 +3531,7 @@ namespace Metro.App {
                     return "door-" + kind + "-1";
                 }
                 case "calligraphy":
-                    return "calligraphy-" + Fallback(module.Config.Text("style"), "kai") + "-" +
-                           Fallback(module.Config.Text("axis"), "h");
+                    return "calligraphy-" + Fallback(module.Config.Text("style"), "kai");
                 case "linemap": return module.Config.Text("mount") == "stand" ? "linemap-stand" : "linemap-wall";
                 case "monitor": return module.Config.Text("mount") == "wall" ? "monitor-wall" : "monitor-ceiling";
                 case "sign": return StationFootprints.IsCeilingHung(module) ? "sign-ceiling" : "sign-wall";

@@ -70,6 +70,15 @@ const PARTIAL = new Set(['hanger-roof', 'platform-edge', 'structure-ceiling', 's
 const SKIP_ROW = /^(train-|vehicle-|city-|structure-|platform-edge-|track-|bridge-|shop-|street-|dynamic-|ramp-|passenger-|catalogue-variant-audit|renderer-source-audit)/
 /** Checklist rows for the non-palette bench, door and glass sizes. */
 const SUPPLEMENTAL = ['bench-seat-2', 'bench-steel-2', 'bench-wood-2', 'door-steel-2', 'door-wood-2', 'door-glass-2', 'glass-1x4', 'glass-2x4', 'glass-3x4', 'glass-4x4']
+/** Promoted horizontal and vertical calligraphy quad prefabs kept alongside the merged palette rows. */
+const SUPPLEMENTAL_CALLIGRAPHY = [
+  'calligraphy-hei-h', 'calligraphy-hei-v',
+  'calligraphy-kai-h', 'calligraphy-kai-v',
+  'calligraphy-li-h', 'calligraphy-li-v',
+  'calligraphy-song-h', 'calligraphy-song-v',
+  'calligraphy-wei-h', 'calligraphy-wei-v',
+  'calligraphy-xing-h', 'calligraphy-xing-v',
+]
 const CITY_VIEWS = CITY_STYLE_IDS
 const CITY_PARTS = ['exit-canopy', 'exit-header', 'doorway-entrance', 'guidepost', 'train-mark']
 const LIVE_CITY_PARTS = new Set(['exit-header', 'doorway-entrance', 'guidepost'])
@@ -168,7 +177,7 @@ export async function build() {
     views.set(entry.key, entry)
   }
   const rowPrefab = (id) => {
-    const row = rows.get(id)
+    const row = rows.get(id) ?? (id.startsWith('calligraphy-') ? rows.get(`${id}-h`) ?? rows.get('calligraphy-kai-h') : null)
     if (!row) throw Error('checklist has no promoted prefab row for ' + id)
     if (!row.prefab) throw Error('checklist row has no prefab link: ' + id)
     return row
@@ -186,6 +195,10 @@ export async function build() {
   for (const id of SUPPLEMENTAL) {
     const row = rowPrefab(id)
     add({ key: id, kind: 'prefab', prefab: row.prefab, palette: false, status: row.status })
+  }
+  for (const id of SUPPLEMENTAL_CALLIGRAPHY) {
+    const row = rowPrefab(id)
+    add({ key: id, kind: 'live', binding: 'inscription', prefab: row.prefab, palette: false, status: row.status })
   }
   // Counter styles share one palette tile per style and have dedicated meshes at 2–4 m.
   for (const variant of COUNTER_VARIANTS) {

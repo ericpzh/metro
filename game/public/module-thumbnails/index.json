@@ -99,64 +99,94 @@
       "bytes": 5933
     },
     {
-      "id": "calligraphy-hei-h",
-      "file": "calligraphy-hei-h.png",
+      "id": "calligraphy-chenfeng",
+      "file": "calligraphy-chenfeng.png",
+      "bytes": 3615
+    },
+    {
+      "id": "calligraphy-foshu",
+      "file": "calligraphy-foshu.png",
+      "bytes": 4452
+    },
+    {
+      "id": "calligraphy-hei",
+      "file": "calligraphy-hei.png",
       "bytes": 5474
     },
     {
-      "id": "calligraphy-hei-v",
-      "file": "calligraphy-hei-v.png",
-      "bytes": 5195
+      "id": "calligraphy-huangyou",
+      "file": "calligraphy-huangyou.png",
+      "bytes": 4617
     },
     {
-      "id": "calligraphy-kai-h",
-      "file": "calligraphy-kai-h.png",
+      "id": "calligraphy-kai",
+      "file": "calligraphy-kai.png",
       "bytes": 4154
     },
     {
-      "id": "calligraphy-kai-v",
-      "file": "calligraphy-kai-v.png",
-      "bytes": 3867
-    },
-    {
-      "id": "calligraphy-li-h",
-      "file": "calligraphy-li-h.png",
+      "id": "calligraphy-li",
+      "file": "calligraphy-li.png",
       "bytes": 4220
     },
     {
-      "id": "calligraphy-li-v",
-      "file": "calligraphy-li-v.png",
-      "bytes": 3994
+      "id": "calligraphy-liujianmaocao",
+      "file": "calligraphy-liujianmaocao.png",
+      "bytes": 4102
     },
     {
-      "id": "calligraphy-song-h",
-      "file": "calligraphy-song-h.png",
+      "id": "calligraphy-longcang",
+      "file": "calligraphy-longcang.png",
+      "bytes": 4004
+    },
+    {
+      "id": "calligraphy-mashanzheng",
+      "file": "calligraphy-mashanzheng.png",
+      "bytes": 4245
+    },
+    {
+      "id": "calligraphy-qiuhong",
+      "file": "calligraphy-qiuhong.png",
+      "bytes": 3839
+    },
+    {
+      "id": "calligraphy-song",
+      "file": "calligraphy-song.png",
       "bytes": 4546
     },
     {
-      "id": "calligraphy-song-v",
-      "file": "calligraphy-song-v.png",
-      "bytes": 4252
-    },
-    {
-      "id": "calligraphy-wei-h",
-      "file": "calligraphy-wei-h.png",
+      "id": "calligraphy-wei",
+      "file": "calligraphy-wei.png",
       "bytes": 4142
     },
     {
-      "id": "calligraphy-wei-v",
-      "file": "calligraphy-wei-v.png",
-      "bytes": 3825
+      "id": "calligraphy-wenkai",
+      "file": "calligraphy-wenkai.png",
+      "bytes": 4519
     },
     {
-      "id": "calligraphy-xing-h",
-      "file": "calligraphy-xing-h.png",
+      "id": "calligraphy-xiaowei",
+      "file": "calligraphy-xiaowei.png",
+      "bytes": 4226
+    },
+    {
+      "id": "calligraphy-xiaxing",
+      "file": "calligraphy-xiaxing.png",
+      "bytes": 3575
+    },
+    {
+      "id": "calligraphy-xing",
+      "file": "calligraphy-xing.png",
       "bytes": 4229
     },
     {
-      "id": "calligraphy-xing-v",
-      "file": "calligraphy-xing-v.png",
-      "bytes": 4026
+      "id": "calligraphy-yuanmo",
+      "file": "calligraphy-yuanmo.png",
+      "bytes": 4580
+    },
+    {
+      "id": "calligraphy-zhimangxing",
+      "file": "calligraphy-zhimangxing.png",
+      "bytes": 3679
     },
     {
       "id": "cctv",

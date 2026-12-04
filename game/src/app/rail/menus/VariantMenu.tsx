@@ -18,6 +18,8 @@ import { useLanguage } from '../../i18n.ts'
 // from the same table.
 
 import { familyOptions, type ModuleFamily } from '../../store.ts'
+import { parseCalligraphyPaletteId } from '../../../sim/calligraphy.ts'
+import { loadCalligraphyFont } from '../../../render/calligraphyFontLoader.ts'
 import { moduleThumbnail } from '../../moduleThumbnailAssets.ts'
 import { Block } from '../shared/Block.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
@@ -41,6 +43,8 @@ export function VariantMenu({ family, open }: { family: ModuleFamily; open: bool
           icon={family.folder === 'structure' ? m.id : undefined}
           active={tool === 'module' && moduleType === m.id}
           onClick={() => {
+            const parsed = parseCalligraphyPaletteId(m.id)
+            if (parsed) void loadCalligraphyFont(parsed.style)
             setModuleType(m.id)
             setTool('module')
           }}

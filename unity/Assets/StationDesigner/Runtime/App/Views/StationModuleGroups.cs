@@ -6309,6 +6309,13 @@ namespace Metro.App.Views {
             public void Dispose() { inner?.Dispose(); }
         }
 
+        public StationCalligraphyArtwork.Scope EnsureCalligraphyScope(StationWorldView world) {
+            if (world == null) return null;
+            var state = StateOf(world) ?? Current;
+            if (state == null || state.World != world) return null;
+            return CalligraphyArtworkForWorld(world, state);
+        }
+
         StationCalligraphyArtwork.Scope CalligraphyArtworkForWorld(StationWorldView world, WorldState state) {
             if (state.Calligraphy != null && state.Calligraphy.gameObject != null) return state.Calligraphy;
             state.Calligraphy = StationCalligraphyArtwork.CreateScope(world.RoleRoot(Role), world, world.Font);

@@ -1,5 +1,5 @@
 import { exitFloorAt } from '../../sim/exits.ts'
-import { createModule } from '../../build/model.ts'
+import { createModule, type ModuleBuildSettings } from '../../build/model.ts'
 import { hangerCells } from '../../sim/hangers.ts'
 import { ceilingMountStandCell, wallDecorAnchorZ, hungCeilingAim, isCeilingHung, isWallMounted, wallMountFollowsCourse, wallMountStandCell } from '../../sim/placement.ts'
 import type { Module, StationData } from '../../sim/types.ts'
@@ -12,13 +12,14 @@ export function moduleAim(
   station: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight'>,
   piece: Module | string,
   hit: Pick<HoverTile, 'cell' | 'place' | 'solid' | 'point'>,
+  settings?: ModuleBuildSettings,
 ): [number, number, number] {
   const type = typeof piece === 'string' ? piece : piece.type
   const mount = typeof piece === 'string' ? { type } : piece
   const wall = typeof piece === 'string' ? isWallMountedType(type) : isWallMounted(piece)
   if (wall) {
     const side = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
-    const draft = typeof piece === 'string' ? createModule(piece, 0, 0, 0, 'aim') : piece
+    const draft = typeof piece === 'string' ? createModule(piece, 0, 0, 0, 'aim', 0, undefined, 'up', 'lane', [], undefined, settings) : piece
     if (side && hit.point?.[2] !== undefined && draft && isWallMounted(draft) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor'].includes(draft.type)) {
       return [hit.place[0], hit.place[1], wallDecorAnchorZ(draft, hit.cell[2])]
     }

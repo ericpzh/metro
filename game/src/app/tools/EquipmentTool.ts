@@ -560,7 +560,7 @@ export class EquipmentTool extends ToolController {
       place: hit.place,
       solid: hit.solid,
       point: [hit.point[0], hit.point[1], hit.point[2]],
-    })
+    }, { calligraphyAxis: st.calligraphyAxis })
     // A press on a wall **face** carries a course to keep along the row. A floor
     // cell in front of the wall does not: the panel keeps its authored height,
     // exactly as the same click does.
@@ -1179,6 +1179,7 @@ export class EquipmentTool extends ToolController {
           escalatorSpan: st.escalatorSpan,
           liftInterval: st.liftInterval,
           liftSize: st.liftSize,
+          calligraphyAxis: st.calligraphyAxis,
         },
       )
     }
@@ -1331,7 +1332,7 @@ export class EquipmentTool extends ToolController {
     // A 玻璃板 is cladding from its base, so it **hangs over the course the pointer is
     // on** rather than always at the storey floor (`wallMountFollowsCourse`): aim at a
     // wall's third course and the window covers the third course.
-    const at = moduleAim(st.station, type, { cell, place, solid: true, point: near ? [...near] : undefined })
+    const at = moduleAim(st.station, type, { cell, place, solid: true, point: near ? [...near] : undefined }, { calligraphyAxis: st.calligraphyAxis })
     const hitBlock = st.station.cells.some((block) => block.fill === 'solid'
       && block.x === cell[0] && block.y === cell[1] && block.z === cell[2])
     const snappedRot = groundExit && hitBlock
@@ -1353,6 +1354,7 @@ export class EquipmentTool extends ToolController {
       st.gateDoor,
       st.station,
       st.currentBoards,
+      { calligraphyAxis: st.calligraphyAxis },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()

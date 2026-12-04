@@ -40,6 +40,7 @@ import {
 } from '../sim/calligraphyFonts.ts'
 import { isCalligraphyAxis, isCalligraphyStyle } from '../sim/calligraphy.ts'
 import { PX_PER_METRE, calligraphyPlate, drawCalligraphyPanel } from '../render/calligraphyFace.ts'
+import { loadCalligraphyFont } from '../render/calligraphyFontLoader.ts'
 import type { CalligraphyAxis, CalligraphyStyle } from '../sim/types.ts'
 import { getLanguage, setLanguage, type Language } from '../sim/i18n.ts'
 import { defaultEnsureFonts, SIGN_FACE_CHUNK_CHARS } from './signFaceProvider.ts'
@@ -149,7 +150,7 @@ export interface CalligraphyFacePortOptions {
   /** Where the painter draws. Defaults to a DOM canvas. */
   createSurface?: CalligraphyFaceSurfaceFactory
   /** Font readiness; resolves false when the browser cannot offer its faces yet. */
-  ensureFonts?: () => Promise<boolean>
+  ensureFonts?: (style?: CalligraphyStyle) => Promise<boolean>
   /** Face presence probe; defaults to `document.fonts.check` plus an advance measurement. */
   probeFonts?: CalligraphyFaceProbe
   /** The locale the shell is showing, used when a face names none. */
@@ -363,6 +364,18 @@ export function createDomCalligraphyFaceProbe(): CalligraphyFaceProbe {
   }
   const measurements = new Map<string, CalligraphyFaceProbeResult>()
   return (family, weight, italic, fallback) => {
+    // Bundled `@font-face` fonts expose an authoritative `'loaded'` entry in `document.fonts`.
+    if (typeof (fonts as unknown as Iterable<FontFace>)[Symbol.iterator] === 'function') {
+      try {
+        for (const face of fonts as unknown as Iterable<FontFace>) {
+          if (face.status === 'loaded' && face.family.replace(/^["']|["']$/g, '') === family) {
+            return { checked: true, measured: true }
+          }
+        }
+      } catch {
+        // Fall back to check + canvas measurement below.
+      }
+    }
     let checked = false
     try { checked = fonts.check(`${italic ? 'italic ' : ''}${weight} 64px "${family}"`) } catch { checked = false }
     const canvas = context()
@@ -445,7 +458,13 @@ export function createCalligraphyFacePort(options: CalligraphyFacePortOptions = 
   const send = options.send ?? ((type: string, payload: unknown) => { stationBridge.send(type, payload); return '' })
   const chunkSize = Math.max(1024, Math.floor(options.chunkSize ?? CALLIGRAPHY_FACE_CHUNK_CHARS))
   const createSurface = options.createSurface ?? domCalligraphyFaceSurface
-  const ensureFonts = options.ensureFonts ?? (() => defaultEnsureFonts(options.fontReadyTimeoutMs))
+  const ensureFonts = options.ensureFonts ?? (async (style?: CalligraphyStyle) => {
+    const [base, faceOk] = await Promise.all([
+      defaultEnsureFonts(options.fontReadyTimeoutMs),
+      loadCalligraphyFont(style, { timeoutMs: options.fontReadyTimeoutMs ?? 8000 }),
+    ])
+    return base && faceOk
+  })
   const probe = options.probeFonts ?? createDomCalligraphyFaceProbe()
   const shellLocale = options.locale ?? getLanguage
   let disposed = false
@@ -469,7 +488,7 @@ export function createCalligraphyFacePort(options: CalligraphyFacePortOptions = 
       // A plate minted before the browser's font set settles keeps a fallback glyph
       // for the session, so readiness is waited for once per in-flight face and a
       // miss is reported pending instead of painted.
-      const fonts = await ensureFonts()
+      const fonts = await ensureFonts(face.style)
       if (!fonts) return pendingOf(face, 'font')
       return paintFace(face, locale)
     })()
