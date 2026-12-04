@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "source": {
-    "head": "d493c2a1d1028cfd40b92dfa6260469c7250e09e",
+    "head": "0e23d52b4042cde35252247fa7379e43f9a9f5e6",
     "files": {
-      "game/src/sim/exits.ts": "3216e1a2f0c913371ade84a98acf4eabe1e4e6ad7b77afff5dea8065b495de31",
-      "game/src/sim/stairs.ts": "289ad2d1c13e7fb4a4635a2c4ddacfc1edd69d399b38218b42c1ee4399939631",
-      "game/src/render/models/pieces/ExitModel.ts": "82e269361df34c7d3a9ea7ca4a78e84832e5944dd68dd95fd36d0cbeeb2689b8",
-      "unity/Assets/StationDesigner/Demos/zoo.metro.json": "1be9b3a20804b0d0944ba361bc80f8c7ede8eef7b233767eecd92e2f2ca5194e"
+      "game/src/sim/exits.ts": "ee89b0a034d350e7796ba52222f5289a654a578be2cb44408ecdd7cbdadcf698",
+      "game/src/sim/stairs.ts": "ffb58ef74b9ad1ae049b9ed4ea74d9800c01fa7632bea2601e4bf2a1dec128a1",
+      "game/src/render/models/pieces/ExitModel.ts": "4861b676a1ccc9d825bc3f5b8f199361878b20d4a034d8b8ae7f30dd0d773504",
+      "unity/Assets/StationDesigner/Demos/zoo.metro.json": "6e1a01b50f9686c743be86a4bcf1bbc7fcccd122c180357983bff65d3a80630d"
     },
-    "zooTextSha256": "1be9b3a20804b0d0944ba361bc80f8c7ede8eef7b233767eecd92e2f2ca5194e"
+    "zooTextSha256": "6e1a01b50f9686c743be86a4bcf1bbc7fcccd122c180357983bff65d3a80630d"
   },
   "zooExits": [
     {

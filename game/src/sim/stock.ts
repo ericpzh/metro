@@ -12,6 +12,13 @@ export const STOCK_CLASSES = ['A', 'B', 'C', 'D', 'L'] as const
 
 export type StockClass = (typeof STOCK_CLASSES)[number]
 
+/**
+ * Extra body length added ahead of the outer passenger door at each A/B/C/L
+ * driving cab end (metres, unscaled), giving space for the end bay and placing
+ * the single cab crew door outside the platform screen door (`psd-end`).
+ */
+export const CAB_END_EXTENSION = 1.8
+
 export interface Stock {
   cls: StockClass
   width: number
@@ -20,6 +27,8 @@ export interface Stock {
   doorsPerSide: number
   cabDoorsPerSide?: number
   cabLength?: number
+  /** Extra length on each cab car past `length / 2` (unscaled metres). */
+  cabExtension?: number
   gaugeMm?: number
   operatingSpeedKmh?: number
   doorWidth: number
@@ -37,6 +46,7 @@ export const STOCK: Record<StockClass, Stock> = {
     length: 22.0,
     height: 3.8,
     doorsPerSide: 5,
+    cabExtension: CAB_END_EXTENSION,
     doorWidth: 1.4,
     crushPerCar: 310,
     ratedPerCar: 250,
@@ -49,6 +59,7 @@ export const STOCK: Record<StockClass, Stock> = {
     length: 19.5,
     height: 3.8,
     doorsPerSide: 4,
+    cabExtension: CAB_END_EXTENSION,
     doorWidth: 1.3,
     crushPerCar: 240,
     ratedPerCar: 200,
@@ -61,6 +72,7 @@ export const STOCK: Record<StockClass, Stock> = {
     length: 19.0,
     height: 3.6,
     doorsPerSide: 4,
+    cabExtension: CAB_END_EXTENSION,
     doorWidth: 1.2,
     crushPerCar: 200,
     ratedPerCar: 170,
@@ -73,6 +85,7 @@ export const STOCK: Record<StockClass, Stock> = {
     length: 16.8,
     height: 3.6,
     doorsPerSide: 3,
+    cabExtension: CAB_END_EXTENSION,
     doorWidth: 1.4,
     crushPerCar: 215,
     ratedPerCar: 170,
@@ -90,7 +103,8 @@ export const STOCK: Record<StockClass, Stock> = {
 }
 
 export function trainLength(line: { stock: StockClass; cars: number; modelScale?: number }): number {
-  return STOCK[line.stock].length * line.cars * (line.modelScale ?? 1)
+  const s = STOCK[line.stock]
+  return (s.length * line.cars + 2 * (s.cabExtension ?? 0)) * (line.modelScale ?? 1)
 }
 
 export function trainRatedCapacity(line: { stock: StockClass; cars: number; modelScale?: number }): number {

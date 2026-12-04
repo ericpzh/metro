@@ -317,9 +317,9 @@ Procedural C# builders that emit native 3-tier index ranges via `StationMeshLodI
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | pillar-round (1×3 m) | 32 | 64 | 128 | 25.0% | Pass | Closed 32 / 16 / 8 segment cylinder |
 | track-24m (third-rail) | 1916 | 3836 | 5756 | 33.3% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
-| track-24m (catenary) | 3420 | 5340 | 7332 | 46.6% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
+| track-24m (catenary) | 3468 | 5388 | 7380 | 47.0% | Pass | Rail heads and sleepers retained; fasteners/clips drop at LOD1/LOD2 |
 | track-24m (ballast, third-rail) | 3794 | 5714 | 9554 | 39.7% | Pass | Trapezoidal gravel prism, shaped sleepers and rail heads retained; 3D stones and fasteners drop at LOD1/LOD2 |
-| track-24m (ballast, catenary) | 5298 | 7218 | 11130 | 47.6% | Pass | Trapezoidal gravel prism, shaped sleepers and rail heads retained; 3D stones and fasteners drop at LOD1/LOD2 |
+| track-24m (ballast, catenary) | 5346 | 7266 | 11178 | 47.8% | Pass | Trapezoidal gravel prism, shaped sleepers and rail heads retained; 3D stones and fasteners drop at LOD1/LOD2 |
 | booth-ticket (3×3 m) | 192 | 396 | 396 | 48.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
 | booth-info (3×3 m) | 80 | 176 | 176 | 45.5% | Pass | Low retains the counter, fascia and glazing; small fittings, posts and recess trim are omitted |
 
@@ -341,35 +341,35 @@ Explicitly retained procedural paths (same geometry across `LOD0`–`LOD2` to pr
 
 All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2, 3, 4, 6, or 8 cars × Third-rail / Catenary), measured after Unity runtime consist compaction (`TrainConsistViews.CompactConsistInstance`). Low uses baked geometry from the train exporter for car bodies, moving door leaves, gangways, and pantographs. The original door transforms, material slots, glass and signage stay in place. The compactor also omits selected small opaque details such as bolts, springs, straps, ring lights, and vents.
 
-Low submits **50.7%–67.0% fewer triangles** than High per formation when the whole formation uses LOD2. The buffers carry the High and Low geometry together. These are triangle counts for the selected tier. The camera and graphics profile determine when the renderer selects each tier.
+Low submits **52.0%–75.3% fewer triangles** than High per formation when the whole formation uses LOD2. The buffers carry the High and Low geometry together. These are triangle counts for the selected tier. The camera and graphics profile determine when the renderer selects each tier.
 
 | Train model | Third-rail LOD2 | Third-rail LOD1 | Third-rail LOD0 | Third-rail saved | Catenary LOD2 | Catenary LOD1 | Catenary LOD0 | Catenary saved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A-2 | 114503 | 245790 | 258334 | 55.7% (Pass) | 123243 | 258806 | 271350 | 54.6% (Pass) |
-| A-3 | 153300 | 341524 | 360340 | 57.5% (Pass) | 162040 | 354540 | 373356 | 56.6% (Pass) |
-| A-4 | 192097 | 437258 | 462346 | 58.5% (Pass) | 200837 | 450274 | 475362 | 57.8% (Pass) |
-| A-6 | 269691 | 628726 | 666358 | 59.5% (Pass) | 278431 | 641742 | 679374 | 59.0% (Pass) |
-| A-8 | 347285 | 820194 | 870370 | 60.1% (Pass) | 360395 | 839718 | 889894 | 59.5% (Pass) |
-| B-2 | 102341 | 211128 | 223672 | 54.2% (Pass) | 111081 | 224144 | 236688 | 53.1% (Pass) |
-| B-3 | 136162 | 292718 | 311534 | 56.3% (Pass) | 144902 | 305734 | 324550 | 55.4% (Pass) |
-| B-4 | 169983 | 374308 | 399396 | 57.4% (Pass) | 178723 | 387324 | 412412 | 56.7% (Pass) |
-| B-6 | 237625 | 537488 | 575120 | 58.7% (Pass) | 246365 | 550504 | 588136 | 58.1% (Pass) |
-| B-8 | 305267 | 700668 | 750844 | 59.3% (Pass) | 318377 | 720192 | 770368 | 58.7% (Pass) |
-| C-2 | 90845 | 204392 | 216936 | 58.1% (Pass) | 99585 | 217408 | 229952 | 56.7% (Pass) |
-| C-3 | 126314 | 287498 | 306314 | 58.8% (Pass) | 135054 | 300514 | 319330 | 57.7% (Pass) |
-| C-4 | 161783 | 370604 | 395692 | 59.1% (Pass) | 170523 | 383620 | 408708 | 58.3% (Pass) |
-| C-6 | 232721 | 536816 | 574448 | 59.5% (Pass) | 241461 | 549832 | 587464 | 58.9% (Pass) |
-| C-8 | 303659 | 703028 | 753204 | 59.7% (Pass) | 312399 | 716044 | 766220 | 59.2% (Pass) |
-| D-2 | 111108 | 324300 | 336844 | 67.0% (Pass) | 119856 | 337324 | 349868 | 65.7% (Pass) |
-| D-3 | 157054 | 413214 | 432030 | 63.6% (Pass) | 165802 | 426238 | 445054 | 62.7% (Pass) |
-| D-4 | 203000 | 502128 | 527216 | 61.5% (Pass) | 211748 | 515152 | 540240 | 60.8% (Pass) |
-| D-6 | 294892 | 679956 | 717588 | 58.9% (Pass) | 303640 | 692980 | 730612 | 58.4% (Pass) |
-| D-8 | 386784 | 857784 | 907960 | 57.4% (Pass) | 395532 | 870808 | 920984 | 57.1% (Pass) |
-| L-2 | 90511 | 175860 | 188404 | 52.0% (Pass) | 99251 | 188876 | 201420 | 50.7% (Pass) |
-| L-3 | 121070 | 245278 | 264094 | 54.2% (Pass) | 129810 | 258294 | 277110 | 53.2% (Pass) |
-| L-4 | 151629 | 314696 | 339784 | 55.4% (Pass) | 160369 | 327712 | 352800 | 54.5% (Pass) |
-| L-6 | 212747 | 453532 | 491164 | 56.7% (Pass) | 225857 | 473056 | 510688 | 55.8% (Pass) |
-| L-8 | 273865 | 592368 | 642544 | 57.4% (Pass) | 286975 | 611892 | 662068 | 56.7% (Pass) |
+| A-2 | 108427 | 252078 | 264622 | 59.0% (Pass) | 117167 | 265094 | 277638 | 57.8% (Pass) |
+| A-3 | 146264 | 347812 | 366628 | 60.1% (Pass) | 155004 | 360828 | 379644 | 59.2% (Pass) |
+| A-4 | 184101 | 443546 | 468634 | 60.7% (Pass) | 192841 | 456562 | 481650 | 60.0% (Pass) |
+| A-6 | 259775 | 635014 | 672646 | 61.4% (Pass) | 268515 | 648030 | 685662 | 60.8% (Pass) |
+| A-8 | 335449 | 826482 | 876658 | 61.7% (Pass) | 348559 | 846006 | 896182 | 61.1% (Pass) |
+| B-2 | 98267 | 217416 | 229960 | 57.3% (Pass) | 107007 | 230432 | 242976 | 56.0% (Pass) |
+| B-3 | 131320 | 299006 | 317822 | 58.7% (Pass) | 140060 | 312022 | 330838 | 57.7% (Pass) |
+| B-4 | 164373 | 380596 | 405684 | 59.5% (Pass) | 173113 | 393612 | 418700 | 58.7% (Pass) |
+| B-6 | 230479 | 543776 | 581408 | 60.4% (Pass) | 239219 | 556792 | 594424 | 59.8% (Pass) |
+| B-8 | 296585 | 706956 | 757132 | 60.8% (Pass) | 309695 | 726480 | 776656 | 60.1% (Pass) |
+| C-2 | 84999 | 213288 | 225832 | 62.4% (Pass) | 93739 | 226304 | 238848 | 60.8% (Pass) |
+| C-3 | 119700 | 296394 | 315210 | 62.0% (Pass) | 128440 | 309410 | 328226 | 60.9% (Pass) |
+| C-4 | 154401 | 379500 | 404588 | 61.8% (Pass) | 163141 | 392516 | 417604 | 60.9% (Pass) |
+| C-6 | 223803 | 545712 | 583344 | 61.6% (Pass) | 232543 | 558728 | 596360 | 61.0% (Pass) |
+| C-8 | 293205 | 711924 | 762100 | 61.5% (Pass) | 301945 | 724940 | 775116 | 61.0% (Pass) |
+| D-2 | 83192 | 324300 | 336844 | 75.3% (Pass) | 91940 | 337324 | 349868 | 73.7% (Pass) |
+| D-3 | 124934 | 413214 | 432030 | 71.1% (Pass) | 133682 | 426238 | 445054 | 70.0% (Pass) |
+| D-4 | 166676 | 502128 | 527216 | 68.4% (Pass) | 175424 | 515152 | 540240 | 67.5% (Pass) |
+| D-6 | 250160 | 679956 | 717588 | 65.1% (Pass) | 258908 | 692980 | 730612 | 64.6% (Pass) |
+| D-8 | 333644 | 857784 | 907960 | 63.3% (Pass) | 342392 | 870808 | 920984 | 62.8% (Pass) |
+| L-2 | 92231 | 184756 | 197300 | 53.3% (Pass) | 100971 | 197772 | 210316 | 52.0% (Pass) |
+| L-3 | 122214 | 254174 | 272990 | 55.2% (Pass) | 130954 | 267190 | 286006 | 54.2% (Pass) |
+| L-4 | 152197 | 323592 | 348680 | 56.4% (Pass) | 160937 | 336608 | 361696 | 55.5% (Pass) |
+| L-6 | 212163 | 462428 | 500060 | 57.6% (Pass) | 225273 | 481952 | 519584 | 56.6% (Pass) |
+| L-8 | 272129 | 601264 | 651440 | 58.2% (Pass) | 285239 | 620788 | 670964 | 57.5% (Pass) |
 
 ## Passenger models (乘客)
 

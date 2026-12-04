@@ -1,16 +1,17 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { carSideSkin } from './CarShellProfile.ts'
-import { STOCK, doorCentres, doorWidthAt, type StockClass } from '../../../sim/stock.ts'
+import { STOCK, doorCentres, doorWidthAt, trainLength, type StockClass } from '../../../sim/stock.ts'
 
 /** Retained side decals at both cab ends; only the Nanjing texture paints them. */
 export function buildNanjingTrainMarks(root:THREE.Group,mats:ModelMaterials,stock:StockClass,cars:number):void {
   if(stock==='D')return // Its curved cab side owns the fitted emblem.
-  const s=STOCK[stock],half=s.length*cars/2,doors=doorCentres({stock,cars})
+  const s=STOCK[stock],half=trainLength({stock,cars})/2,doors=doorCentres({stock,cars})
   for(const end of [-1,1]){
     const nose=end*half,near=doors.map(x=>({x,d:end*(nose-x)})).sort((a,b)=>a.d-b.d)
-    // Separate crew door at 1.015 m behind the nose (C has a side cab window).
-    const edge=near[0].d-doorWidthAt({stock,cars},near[0].x)/2
+    // Seat on the solid panel right behind the crew door (or cab side window on C),
+    // clearing both the cab openings and the extended cab end-bay window.
+    const edge=Math.min(near[0].d-doorWidthAt({stock,cars},near[0].x)/2,stock==='C'?2.52:2.05)
     const distance=((stock==='C'?1.84:1.42)+edge)/2
     const width=stock==='C'?.25:.38,height=stock==='C'?.32:.43,x=nose-end*distance,z=2.08
     for(const side of [-1,1]){

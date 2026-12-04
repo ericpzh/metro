@@ -17,7 +17,7 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorSurface, moduleEnvelope, trackAt, type ModuleBox } from '../sim/placement.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
-import { bridgeStopperForEnd, railLineDirection, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
+import { bridgeStopperForEnd, psdEndTrim, railLineDirection, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
 import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
 import { hasRoundTunnel } from '../sim/tunnel.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
@@ -222,9 +222,10 @@ export function derivePlatformEdges(state: StationState, track: Module): Platfor
     }
     if (cell.z === track.z + 1 && cell.fill === 'solid') above.add(cellKey(cell.x, cell.y, cell.z))
   }
+  const trim = psdEndTrim(line, track.w)
   for (const { side, j } of sides) {
     const xs: number[] = []
-    for (let i = 0; i < track.w; i++) {
+    for (let i = trim; i < track.w - trim; i++) {
       const [dx, dy] = rotateLocal(rot, i, j)
       const x = track.x + dx, y = track.y + dy
       const cell = floor.get(cellKey(x, y, track.z))

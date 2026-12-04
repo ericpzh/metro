@@ -98,6 +98,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   g.rotation.z = pose.yaw
   const s = STOCK[pose.stock]
   const total = s.length * pose.cars
+  const cabExt = s.cabExtension ?? 0
   const blue = new THREE.MeshStandardMaterial({ color: new THREE.Color(pose.colour), roughness: 0.3, metalness: 0.4 })
   g.userData.liveryMaterial = blue
   // The consist's own livery is minted per build (it wears the line's colour), so the
@@ -149,8 +150,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
       buildTrainPantograph(g, mats, pantographX, elbowDirection, PANTOGRAPH_MOUNT_Z)
     }
     const cabCut = (s.cabLength ?? 2) - 0.125
-    const shellStart = carCentre - halfLen + (c === 0 ? cabCut : 0)
-    const shellEnd = carCentre + halfLen - (c === pose.cars - 1 ? cabCut : 0)
+    const shellStart = carCentre - halfLen + (c === 0 ? cabCut - cabExt : 0)
+    const shellEnd = carCentre + halfLen - (c === pose.cars - 1 ? cabCut - cabExt : 0)
     // Doors in this car. `doorCentres` offsets are already measured from the
     // consist centre, the same frame the car centres use.
     const inCar = carDoors.filter((off) => off > carCentre - s.length / 2 && off < carCentre + s.length / 2).sort((a, b) => a - b)
@@ -282,8 +283,8 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
       }
     }
     const frameEndInset = s.cabLength ? 1.5 : (s.cls === 'A' || s.cls === 'B') ? .52 : 0
-    const frameStart = carCentre - halfLen + (c === 0 ? frameEndInset : 0)
-    const frameEnd = carCentre + halfLen - (c === pose.cars - 1 ? frameEndInset : 0)
+    const frameStart = carCentre - halfLen + (c === 0 ? frameEndInset - cabExt : 0)
+    const frameEnd = carCentre + halfLen - (c === pose.cars - 1 ? frameEndInset - cabExt : 0)
     slab(g, mats.trainDark, (frameStart + frameEnd) / 2, 0, 0.39, frameEnd - frameStart, 1.25, 0.22)
 
     // Passenger and driver floors meet behind each rounded nose at the bulkhead.
@@ -367,7 +368,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   // A cab at each end (車头), identical but for the lamps: the leading one burns
   // white, the trailing one red — the only difference the reference photos show
   // between the two ends of a consist.
-  const lead = (total / 2) * (pose.dirSign >= 0 ? 1 : -1)
+  const lead = (total / 2 + cabExt) * (pose.dirSign >= 0 ? 1 : -1)
   const leadOut = pose.dirSign >= 0 ? 1 : -1
   if (s.cabLength) {
     buildStreamlinedCab(g, mats, s, lead, leadOut, true, blue, badge, refit)

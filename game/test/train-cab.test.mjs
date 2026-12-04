@@ -14,7 +14,12 @@ import { dCabSweepAt } from '../src/render/models/pieces/DTrainCabFace.ts'
 import { buildStreamlinedCab } from '../src/render/models/pieces/StreamlinedCab.ts'
 import { createTrainCabinRefit } from '../src/render/models/pieces/TrainCabinRefit.ts'
 import { buildTrain, createModelMaterials, deriveCabAccentColour, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
-import { STOCK, STOCK_CLASSES } from '../src/sim/stock.ts'
+import { STOCK, STOCK_CLASSES, trainScaleForStorey } from '../src/sim/stock.ts'
+import { psdEndTrim } from '../src/sim/track.ts'
+import { PSD_FULL_DOOR_WIDTH_SCALE } from '../src/sim/constants.ts'
+import { trackPieceForLine } from '../src/build/rail.ts'
+import { referenceStation, EXAMPLE_STATION_IDS } from '../src/data/reference-station.ts'
+import { FORMATION_OPTIONS } from '../src/sim/headway.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 function withKit(run) {
   const previous = globalThis.document
@@ -748,7 +753,7 @@ test('A/B/C/L passenger sides, lower skirts and roofs meet both cab cuts with th
     for(const part of skins)part.geometry=low?(part.userData.lowDetailGeometry??original.get(part)):original.get(part)
     root.updateMatrixWorld(true)
     for(const end of [-1,1])for(const side of [-1,1])for(const z of [.50,.60,.75,2.75,2.85,3.05]){
-     const seam=end*(STOCK[stock].length-2)
+     const seam=end*(STOCK[stock].length+(STOCK[stock].cabExtension??0)-2)
      const hits=[-.01,.01].map(dx=>new THREE.Raycaster(new THREE.Vector3(seam+dx,side*4,z),new THREE.Vector3(0,-side,0)).intersectObjects(skins)[0])
      assert.ok(hits.every(Boolean),`${stock} closes both sides of the seam at ${z}`)
      assert.ok(Math.abs(hits[0].point.y-hits[1].point.y)<1e-4,`${stock} has no roof/skirt step at ${z}`)
@@ -909,6 +914,42 @@ test('every passenger leaf has its own continuous rubber perimeter that follows 
     for(const t of [0,.09,.5,1]){setDoorsSides(root,t,t);assert.equal(seal.parent,leaf)}
    }
   }finally{disposeObject(root)}
+ }
+}))
+
+test('A/B/L single cab crew doors align outside trimmed PSD ends while open PSD leaves stay inside across all formations and shipped demos',()=>withKit(mats=>{
+ const scale=trainScaleForStorey()
+ for(const stock of ['A','B','L'])for(const cars of FORMATION_OPTIONS){
+  const line={stock,cars,modelScale:scale}
+  const trackW=trackPieceForLine(line).w
+  const trim=psdEndTrim(line,trackW)
+  const psdHalf=trackW/2-trim
+  const root=buildTrain(mats,{x:0,y:0,z:0,stock,cars,modelScale:scale,doorsOpen:false,colour:'#c70541',dirSign:1,yaw:0})
+  try{
+   root.updateMatrixWorld(true)
+   const frames=root.children.filter(p=>p.name===`${stock.toLowerCase()}-crew-door-frame`)
+   assert.equal(frames.length,4,`${stock}-${cars}c has four cab crew doors`)
+   for(const frame of frames){
+    const box=new THREE.Box3().setFromObject(frame)
+    const inner=Math.min(Math.abs(box.min.x),Math.abs(box.max.x))
+    assert.ok(inner>psdHalf+.15,`${stock}-${cars}c crew door inner edge (${inner.toFixed(2)}) sits outside PSD end (${psdHalf.toFixed(2)})`)
+   }
+  }finally{disposeObject(root)}
+ }
+ for(const id of EXAMPLE_STATION_IDS){
+  const data=referenceStation(id)
+  for(const edge of data.modules.filter(m=>m.type==='platform-edge')){
+   const track=data.modules.find(m=>m.id===edge.cfg.from&&m.type==='track')
+   const line=data.lines.find(l=>l.id===edge.cfg.line)
+   if(!track||!line||!['A','B','L'].includes(line.stock))continue
+   const s=STOCK[line.stock], ms=line.modelScale??scale
+   const crewInner=(s.length*line.cars/2+(s.cabExtension??0)-1.295)*ms
+   const psdHalf=edge.w/2
+   assert.ok(crewInner>psdHalf+.15,`${id} ${edge.id}: crew door (${crewInner.toFixed(2)}) clears PSD half (${psdHalf.toFixed(2)})`)
+   const outerDoor=(s.length*line.cars/2-2.8)*ms
+   const openLeaf=outerDoor+s.doorWidth*ms*PSD_FULL_DOOR_WIDTH_SCALE+.20
+   assert.ok(openLeaf<psdHalf-.15,`${id} ${edge.id}: open PSD leaf (${openLeaf.toFixed(2)}) clears PSD end (${psdHalf.toFixed(2)})`)
+  }
  }
 }))
 

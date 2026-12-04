@@ -8,9 +8,10 @@ namespace Metro.Build {
         public readonly string Class;
         public readonly double Width;
         public readonly double Length;
+        public readonly double CabExtension;
 
-        public StationStockSpec(string stockClass, double width, double length) {
-            Class = stockClass; Width = width; Length = length;
+        public StationStockSpec(string stockClass, double width, double length, double cabExtension = 0) {
+            Class = stockClass; Width = width; Length = length; CabExtension = cabExtension;
         }
     }
 
@@ -32,11 +33,11 @@ namespace Metro.Build {
         public const int CatenaryHeadroom = 4;
 
         static readonly StationStockSpec[] Stock = {
-            new StationStockSpec("A", 3.0, 22.0),
-            new StationStockSpec("B", 2.8, 19.5),
-            new StationStockSpec("C", 2.6, 19.0),
-            new StationStockSpec("L", 2.8, 16.8),
-            new StationStockSpec("D", 3.3, 20.1),
+            new StationStockSpec("A", 3.0, 22.0, StationServiceCadence.CabEndExtension),
+            new StationStockSpec("B", 2.8, 19.5, StationServiceCadence.CabEndExtension),
+            new StationStockSpec("C", 2.6, 19.0, StationServiceCadence.CabEndExtension),
+            new StationStockSpec("L", 2.8, 16.8, StationServiceCadence.CabEndExtension),
+            new StationStockSpec("D", 3.3, 20.1, 0),
         };
 
         public static StationStockSpec StockOf(string stockClass) {
@@ -58,19 +59,20 @@ namespace Metro.Build {
             }
         }
 
-        /// <summary>`trainLength`: the consist's own length in metres.</summary>
+        /// <summary>`trainLength`: the consist's own length in metres, including both outer cab extensions.</summary>
         public static double TrainLength(StationLineRecord line) {
             if (line == null) return 0;
             var stock = StockOf(line.Stock);
             int cars = Math.Max(0, line.Cars);
-            return stock.Length * cars * TrainScale;
+            if (cars <= 0) return 0;
+            return (stock.Length * cars + 2 * stock.CabExtension) * TrainScale;
         }
 
         /// <summary>`trackPieceForLine`: the footprint the bound line's consist needs.</summary>
         public static void PieceForLine(StationLineRecord line, out int width, out int depth) {
             var stock = StockOf(line != null ? line.Stock : "");
             int cars = line != null ? Math.Max(1, line.Cars) : 6;
-            width = Math.Max(1, (int)Math.Ceiling(stock.Length * cars * TrainScale));
+            width = Math.Max(1, (int)Math.Ceiling((stock.Length * cars + 2 * stock.CabExtension) * TrainScale));
             depth = Math.Max(BedDepth, (int)Math.Ceiling(stock.Width * TrainScale));
         }
 
@@ -533,6 +535,7 @@ namespace Metro.Build {
             var dir = track.Text("dir");
             if (string.IsNullOrEmpty(dir)) dir = line != null && !string.IsNullOrEmpty(line.Direction) ? line.Direction : "up";
             var psd = line != null && !string.IsNullOrEmpty(line.Psd) ? line.Psd : "full";
+            int trim = line != null ? StationServiceCadence.PsdEndTrim(line.Stock, line.Cars, StationRailRules.TrainScale, plan.Width) : 0;
             // `side` is read from the screen's own frame: a platform at local j = −1 sits on the
             // track's −y, which puts the track on the edge's +y (its "right").
             string[] sides = { "right", "left" };
@@ -540,7 +543,7 @@ namespace Metro.Build {
             for (int s = 0; s < sides.Length; s++) {
                 int j = offsets[s];
                 var along = new List<int>();
-                for (int i = 0; i < plan.Width; i++) {
+                for (int i = trim; i < plan.Width - trim; i++) {
                     StationRailRules.RotateLocal(plan.Rotation, i, j, out var dx, out var dy);
                     int x = plan.X + (int)Math.Round(dx), y = plan.Y + (int)Math.Round(dy);
                     var cell = index.GetCell(x, y, plan.Z);

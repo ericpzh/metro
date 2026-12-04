@@ -188,7 +188,7 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(1, view.Berth.DirectionSign, "track-1 runs up");
             Assert.AreEqual(65.5f, view.Berth.ApproachRun, .01f, "connected rail behind the berth");
             Assert.AreEqual(65.5f, view.Berth.DepartRun, .01f, "connected rail ahead of the berth");
-            Assert.AreEqual(16.8f * 6f * .98f * .5f, view.Berth.HalfLength, .02f, "half the stock envelope");
+            Assert.AreEqual((16.8f * 6f + 2f * TrainConsist.CabEndExtension) * .98f * .5f, view.Berth.HalfLength, .02f, "half the stock envelope");
             Assert.AreEqual(6, view.Cars, "six cars drawn");
             var centres = TrainConsistGeometry.CarCentres("L", 6, .98f);
             Assert.AreEqual(6, centres.Length);

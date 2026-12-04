@@ -45,7 +45,7 @@ public class StationOutdoorConnectionTests {
         Assert.IsNotNull(read, "Zoo fixture missing: " + ZooPath);
         zoo = read.Document;
         zooFacts = zoo.Modules.Select(module => module.Facts).ToArray();
-        Assert.AreEqual(4299, zooFacts.Length, "the Zoo fixture's module count changed");
+        Assert.AreEqual(4295, zooFacts.Length, "the Zoo fixture's module count changed");
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -793,7 +793,7 @@ public class StationOutdoorConnectionTests {
         var hash = string.Concat(sha.ComputeHash(bytes).Select(value => value.ToString("x2")));
         Assert.AreEqual((string)ConnectionOracle["zoo"]["sha256"], hash,
             "the oracle must be recorded from the same save bytes Unity opens");
-        Assert.AreEqual(4299, (int)ConnectionOracle["zoo"]["modules"], "Zoo module count changed");
+        Assert.AreEqual(4295, (int)ConnectionOracle["zoo"]["modules"], "Zoo module count changed");
         Assert.AreEqual(213, (int)ConnectionOracle["zoo"]["counts"]["fences"], "Zoo fence count changed");
         Assert.AreEqual(77, (int)ConnectionOracle["zoo"]["counts"]["tactiles"], "Zoo tactile count changed");
         Assert.AreEqual(16, (int)ConnectionOracle["zoo"]["counts"]["fenceJunctions"], "Zoo junction count changed");

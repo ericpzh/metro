@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { scenarioStation } from './support/scenario-station.ts'
-import { STOCK, STOCK_CLASSES, DOOR_END_INSET, doorCentres, doorWidthAt, trainLength, trainRatedCapacity, lineCapacityPerHour, cabinSlot, CABIN_FLOOR_Z, CABIN_HALF_W, CABIN_MAX_ROWS, CABIN_MAX_TURNS, CABIN_PAIR_HALF, CABIN_ROW_PITCH } from '../src/sim/stock.ts'
+import { STOCK, STOCK_CLASSES, CAB_END_EXTENSION, DOOR_END_INSET, doorCentres, doorWidthAt, trainLength, trainRatedCapacity, lineCapacityPerHour, cabinSlot, CABIN_FLOOR_Z, CABIN_HALF_W, CABIN_MAX_ROWS, CABIN_MAX_TURNS, CABIN_PAIR_HALF, CABIN_ROW_PITCH } from '../src/sim/stock.ts'
 
 test('every classified car has a matching stock row', () => {
   assert.deepEqual([...STOCK_CLASSES], ['A', 'B', 'C', 'D', 'L'])
@@ -21,7 +21,7 @@ test('the L car is the linear-motor stock: short, 2.8 m, three doors a side', ()
   assert.equal(l.length, 16.8)
   assert.equal(l.doorsPerSide, 3)
   assert.equal(l.power, 'third-rail')
-  assert.equal(trainLength({ stock: 'L', cars: 6 }), 16.8 * 6)
+  assert.equal(trainLength({ stock: 'L', cars: 6 }), 16.8 * 6 + 2 * CAB_END_EXTENSION)
   assert.equal(trainRatedCapacity({ stock: 'L', cars: 6 }), l.ratedPerCar * 6)
 })
 

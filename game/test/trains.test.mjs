@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { defaultLine, makeTrack, placeRail, placeTrack, placeTunnel } from '../src/build/rail.ts'
-import { STOCK, doorCentres, doorRunOffsets } from '../src/sim/stock.ts'
+import { STOCK, doorCentres, doorRunOffsets, trainLength } from '../src/sim/stock.ts'
 import { rotateLocal, trackCentre } from '../src/sim/track.ts'
 import { scenarioStation } from './support/scenario-station.ts'
 import { TRAIN_APPROACH_S, TRAIN_DEPART_S, TRAIN_DOOR_TRAVEL, TRAIN_DWELL } from '../src/sim/constants.ts'
@@ -45,7 +45,7 @@ test('terminal trains back out through their approach end without turning the co
     const berth = world.trainRenderState()
     while (train.state !== 'depart' || train.t !== TRAIN_DEPART_S - 1) world.tickOnce()
     const departure = world.trainRenderState()
-    const half = STOCK[line.stock].length * line.cars * line.modelScale / 2
+    const half = trainLength(line) / 2
     assert.ok(Math.abs(entry[1] - berth[1] - run - Math.sign(run) * half) < 1e-5)
     assert.equal(departure[0], entry[0])
     assert.equal(departure[1], entry[1])
@@ -280,7 +280,7 @@ test('a consist runs the whole connected rail — in from beyond the entrance tu
   // rot 0, so the near (entrance) end is the smaller x and the far (exit) end the larger.
   const entranceEnd = Math.min(...tunnels.map((m) => m.x))
   const exitEnd = Math.max(...tunnels.map((m) => m.x + m.w))
-  const half = (STOCK.B.length * cars * 0.98) / 2
+  const half = trainLength({ stock: 'B', cars, modelScale: 0.98 }) / 2
 
   const w1 = new World(s, 99)
   const samples = []

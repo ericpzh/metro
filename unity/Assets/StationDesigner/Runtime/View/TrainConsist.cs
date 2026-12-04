@@ -11,29 +11,31 @@ namespace Metro.View {
     /// </summary>
     public static class TrainConsist {
         public const float DoorEndInset = 2.8f;
+        public const float CabEndExtension = 1.8f;
 
         public readonly struct Stock {
             public readonly string Cls;
-            public readonly float Width, Length, Height, DoorWidth;
+            public readonly float Width, Length, Height, DoorWidth, CabExtension;
             public readonly int DoorsPerSide;
             public readonly bool HasCabLength;
             public readonly int CabDoorsPerSide;
             public readonly float CabLength, SingleEndDoorWidth;
 
             public Stock(string cls, float width, float length, float height, int doorsPerSide, float doorWidth,
-                int cabDoorsPerSide = 0, float cabLength = 0f, float singleEndDoorWidth = 0f) {
+                int cabDoorsPerSide = 0, float cabLength = 0f, float singleEndDoorWidth = 0f, float cabExtension = 0f) {
                 Cls = cls; Width = width; Length = length; Height = height; DoorsPerSide = doorsPerSide;
                 DoorWidth = doorWidth; CabDoorsPerSide = cabDoorsPerSide; CabLength = cabLength;
                 SingleEndDoorWidth = singleEndDoorWidth;
                 HasCabLength = cabLength > 0f;
+                CabExtension = cabExtension;
             }
         }
 
         static readonly Dictionary<string, Stock> Stocks = new Dictionary<string, Stock>(StringComparer.Ordinal) {
-            ["A"] = new Stock("A", 3.0f, 22.0f, 3.8f, 5, 1.4f),
-            ["B"] = new Stock("B", 2.8f, 19.5f, 3.8f, 4, 1.3f),
-            ["C"] = new Stock("C", 2.6f, 19.0f, 3.6f, 4, 1.2f),
-            ["L"] = new Stock("L", 2.8f, 16.8f, 3.6f, 3, 1.4f),
+            ["A"] = new Stock("A", 3.0f, 22.0f, 3.8f, 5, 1.4f, cabExtension: CabEndExtension),
+            ["B"] = new Stock("B", 2.8f, 19.5f, 3.8f, 4, 1.3f, cabExtension: CabEndExtension),
+            ["C"] = new Stock("C", 2.6f, 19.0f, 3.6f, 4, 1.2f, cabExtension: CabEndExtension),
+            ["L"] = new Stock("L", 2.8f, 16.8f, 3.6f, 3, 1.4f, cabExtension: CabEndExtension),
             // D: cab cars carry four doors and a 4.6 m cab, with one narrow end plug door.
             ["D"] = new Stock("D", 3.3f, 20.1f, 3.8f, 4, 1.4f, 4, 4.6f, 0.8f),
         };
@@ -41,8 +43,11 @@ namespace Metro.View {
         public static bool TryStock(string cls, out Stock stock) =>
             Stocks.TryGetValue(string.IsNullOrEmpty(cls) ? "A" : cls.ToUpperInvariant(), out stock);
 
-        public static float Length(string stock, int cars, float modelScale) =>
-            (TryStock(stock, out var s) ? s.Length : 22f) * cars * Scale(modelScale);
+        public static float Length(string stock, int cars, float modelScale) {
+            if (cars <= 0) return 0f;
+            var s = TryStock(stock, out var found) ? found : Stocks["A"];
+            return (s.Length * cars + 2f * s.CabExtension) * Scale(modelScale);
+        }
 
         static float Scale(float modelScale) => modelScale > 0f ? modelScale : 1f;
 
@@ -76,7 +81,7 @@ namespace Metro.View {
         public static float DoorWidthAt(string stock, int cars, float modelScale, float offset) {
             if (!TryStock(stock, out var s) || !s.HasCabLength || s.SingleEndDoorWidth <= 0f) return DoorWidth(stock, modelScale);
             float scale = Scale(modelScale);
-            float fromEnd = (Length(stock, cars, modelScale) * .5f - Math.Abs(offset)) / scale;
+            float fromEnd = (s.Length * cars * scale * .5f - Math.Abs(offset)) / scale;
             float endInset = s.CabLength + s.SingleEndDoorWidth * .5f + .3f;
             return Math.Abs(fromEnd - endInset) < .06f ? s.SingleEndDoorWidth * scale : s.DoorWidth * scale;
         }

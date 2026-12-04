@@ -70,7 +70,7 @@ import { rampMoveClear } from '../rampCollision.ts'
 import { buildGraph, cellKey, EDGE_KIND, PathFinder, SCREENING_WALK_FACTOR, type ServerDef, type StationGraph } from '../station.ts'
 import { liftDoorDir, liftDoorSideMask, liftLandingSide } from '../lifts.ts'
 import { crossingDir, isUnpaidZone } from '../zones.ts'
-import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
+import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainLength, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
 import { History } from '../history.ts'
 import { connectedRailRun, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
 import { AgentRenderState, ZONES, type LineDef, type StationData, type Trip } from '../types.ts'
@@ -1533,7 +1533,7 @@ export class World {
   private trainAt(train: Train, out: TrainAt): TrainAt | null {
     const a = this.trainAnchor(train)
     if (!a) return null
-    const half = (STOCK[a.stock].length * a.cars * trainScaleForStorey(this.data.storeyHeight)) / 2
+    const half = trainLength({ stock: a.stock, cars: a.cars, modelScale: trainScaleForStorey(this.data.storeyHeight) }) / 2
     let offset = 0
     if (train.state === 'approach') {
       // Ease out: fast down the tunnel, slowing to a stop at the mark. The
@@ -1593,7 +1593,7 @@ export class World {
       out[k++] = trainFlags(a.doorSides,this.lineById.get(train.line)!,this.data.lines)
       if (driverRuns) {
         const scale = trainScaleForStorey(this.data.storeyHeight)
-        const half = STOCK[a.stock].length * a.cars * scale / 2
+        const half = trainLength({ stock: a.stock, cars: a.cars, modelScale: scale }) / 2
         const run = trainDepartureRun(a, half)
         driverRuns.push({ id: train.id, berth: train.state === 'approach' ? [a.x, a.y] : undefined,
           end: [a.x + run * a.fx, a.y + run * a.fy], z: a.z - trainOriginForScale(scale) + 1 })

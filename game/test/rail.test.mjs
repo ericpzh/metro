@@ -181,9 +181,9 @@ test('a fresh line is B stock, six cars, and carries the rail direction', () => 
 
 test('a track piece is sized from the line: a car-width bed, the train length', () => {
   const line = defaultLine('1', 'up', 'third-rail') // B stock, six cars
-  assert.deepEqual(trackPieceForLine(line), { w: 115, d: 3 }, '6 × 19.5 m = 117 m')
-  assert.deepEqual(trackPieceForLine({ stock: 'A', cars: 8 }), { w: 176, d: 3 }, 'A stock, eight cars')
-  assert.deepEqual(trackPieceForLine({ stock: 'C', cars: 4 }), { w: 76, d: 3 }, 'C stock, four cars')
+  assert.deepEqual(trackPieceForLine(line), { w: 119, d: 3 }, '(6 × 19.5 + 2 × 1.8) × 0.98 = 118.188 m')
+  assert.deepEqual(trackPieceForLine({ stock: 'A', cars: 8 }), { w: 180, d: 3 }, 'A stock, eight cars + cab extensions')
+  assert.deepEqual(trackPieceForLine({ stock: 'C', cars: 4 }), { w: 80, d: 3 }, 'C stock, four cars + cab extensions')
 })
 
 test('a 供电 switch re-cuts every track bound to the line, platform and tunnel alike', () => {
@@ -621,4 +621,25 @@ test('loading a save strips legacy solid blocks buried in track trenches while p
   const parsed = parse(JSON.stringify(env))
   assert.equal(parsed.ok, true)
   assert.equal(parsed.state.cells.some((c) => c.x === 2 && c.y === 2 && c.z === -11), false)
+})
+
+test('derivePlatformEdges trims cab-end overhang cells past the outermost open PSD leaf', async () => {
+  const { psdEndTrim } = await import('../src/sim/track.ts')
+  for (const [stock, cars] of [['A', 6], ['B', 6], ['C', 6], ['L', 6], ['D', 8]]) {
+    const line = { ...defaultLine('1', 'up', 'third-rail'), stock, cars }
+    const piece = trackPieceForLine(line)
+    const trim = psdEndTrim(line, piece.w)
+    assert.ok(trim >= 1, `${stock}-${cars}c trims at least one cab-end cell (got ${trim})`)
+    const cells = []
+    for (let x = 0; x < piece.w; x++) {
+      for (let y = 0; y <= piece.d; y++) cells.push({ x, y, z: 0, fill: 'solid', finish: { top: 'floor.granite' } })
+    }
+    const s = placeTrack({ ...station(cells), lines: [line] }, {
+      lineId: '1', dir: 'up', power: 'third-rail', rot: 0, x: 0, y: 0, z: 0, w: piece.w, d: piece.d,
+    })
+    const edge = s.modules.find((m) => m.type === 'platform-edge')
+    assert.ok(edge, `${stock}-${cars}c derives a platform edge`)
+    assert.equal(edge.x, trim, `${stock}-${cars}c PSD starts ${trim} cells inward from track start`)
+    assert.equal(edge.w, piece.w - 2 * trim, `${stock}-${cars}c PSD trims ${trim} cells at each end`)
+  }
 })

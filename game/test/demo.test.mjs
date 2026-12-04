@@ -28,7 +28,7 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules] of [['zoo', 14066, 4299], ['tanwei', 16723, 9678], ['tianhe', 149635, 76438]]) {
+  for (const [id, cells, modules] of [['zoo', 14066, 4295], ['tanwei', 16723, 9674], ['tianhe', 149635, 76434]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
@@ -80,11 +80,23 @@ test('demo circulation checks door server nodes, and rejects an unreachable door
   const g = buildGraph(referenceStation())
   const seen = reachable(g, g.exits.map((e) => e.node))
   const p = g.platforms[0]
-  const id = p.doors.find((id) => !seen[id] && seen[g.servers[id].node])
-  assert.notEqual(id, undefined, 'the fixture must distinguish server IDs from node IDs')
-  assertConnectedCirculation(g)
   const isolated = seen.findIndex((value) => !value)
   assert.ok(isolated >= 0, 'the fixture needs an unreachable node')
+  assertConnectedCirculation(g)
+  // A server whose own ID happens to match an unreachable node index is still
+  // connected as long as its boarding node (`server.node`) is reachable.
+  const id = p.doors[0]
+  assert.ok(seen[g.servers[id].node], 'the demo door boarding node is reachable')
+  const savedDoors = p.doors.slice()
+  const savedServerAtIsolated = g.servers[isolated]
+  g.servers[isolated] = g.servers[id]
+  p.doors[0] = isolated
+  assertConnectedCirculation(g)
+  p.doors = savedDoors
+  g.servers[isolated] = savedServerAtIsolated
+  // Conversely, a reachable server ID pointing at an unreachable boarding node
+  // must fail — checking raw server IDs as node IDs must not conceal it.
+  assert.ok(seen[id], 'the tested door server ID maps to a reachable node index')
   g.servers[id] = { ...g.servers[id], node: isolated }
   assert.throws(() => assertConnectedCirculation(g), /screen door.*unreachable/,
     'checking server IDs as node IDs must not conceal an unreachable boarding point')

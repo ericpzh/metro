@@ -1,5 +1,6 @@
 import { msg } from './i18n.ts'
-import { PSD_WALL_OFFSET } from './constants.ts'
+import { PSD_FULL_DOOR_WIDTH_SCALE, PSD_WALL_OFFSET } from './constants.ts'
+import { doorCentres, doorWidthAt, type StockClass } from './stock.ts'
 // Track geometry and orientation — GAME-SPEC §5.4 track kit, §4.3 track bed.
 //
 // A track piece is a fixed-footprint bed: `w` cells of run along its local +x
@@ -267,6 +268,34 @@ export function trackOriginForCentre(
 ): [number, number] {
   const [dx, dy] = rotateLocal(rot, -Math.floor((w - 1) / 2), -Math.floor((d - 1) / 2))
   return [x + dx, y + dy]
+}
+
+/** Sliding PSD door leaf overlap past the opening jamb (`PsdModel.ts`). */
+export const PSD_LEAF_OVERLAP = 0.2
+/** Fixed-screen clearance kept beyond the outermost fully open PSD leaf (end pillar + margin). */
+export const PSD_END_LEAF_CLEARANCE = 0.15
+
+/**
+ * Whole platform cells trimmed from each end of a `trackW`-cell berth when
+ * deriving its platform screen doors (`platform-edge`), so the screen ends
+ * just past the outermost retracted sliding leaf and the cab crew door aligns
+ * outside the PSD / `psd-end` partition.
+ */
+export function psdEndTrim(
+  line: { stock: StockClass; cars: number; modelScale?: number } | undefined,
+  trackW: number,
+): number {
+  if (!line || trackW < 3) return 0
+  const centres = doorCentres(line)
+  if (centres.length === 0) return 0
+  let outerOff = 0
+  for (const c of centres) {
+    const a = Math.abs(c)
+    if (a > outerOff) outerOff = a
+  }
+  const openLeafEdge = outerOff + doorWidthAt(line, outerOff) * PSD_FULL_DOOR_WIDTH_SCALE + PSD_LEAF_OVERLAP
+  const trim = Math.floor(trackW / 2 - (openLeafEdge + PSD_END_LEAF_CLEARANCE))
+  return Math.max(0, Math.min(trim, Math.floor((trackW - 1) / 2)))
 }
 
 /** Every world cell a platform-edge run covers (one cell deep, along local +x). */

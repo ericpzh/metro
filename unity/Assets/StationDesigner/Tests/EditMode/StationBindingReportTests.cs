@@ -102,7 +102,7 @@ namespace Metro.EditModeTests {
         [Test]
         public void ZooLoadWritesOneRowPerModuleWithItsRendererAndPlacement() {
             Assert.AreEqual(14066, document.CellCount, "Zoo cells");
-            Assert.AreEqual(4299, document.ModuleCount, "Zoo modules");
+            Assert.AreEqual(4295, document.ModuleCount, "Zoo modules");
             Assert.AreEqual(1, document.LineCount, "Zoo lines");
             Assert.AreEqual(document.ModuleCount + report.Trains.Count, report.Rows.Count,
                 "one row per committed module (plus one per train)");
@@ -292,12 +292,12 @@ namespace Metro.EditModeTests {
             StringAssert.Contains("vertical:VerticalModuleViews", escalatorLine);
             StringAssert.Contains("bound:frame.Escalators", escalatorLine);
             var summary = report.SummaryText();
-            StringAssert.Contains("modules=4299", summary);
+            StringAssert.Contains("modules=4295", summary);
             StringAssert.Contains("verdict: PASS", summary);
             StringAssert.Contains("train-doors", summary);
             var json = report.ToJson();
             Assert.AreEqual(report.Rows.Count, (int)json["status"]["rows"]);
-            Assert.AreEqual(4299, (int)json["document"]["modules"]);
+            Assert.AreEqual(4295, (int)json["document"]["modules"]);
             Assert.AreEqual(true, (bool)json["verdict"]["passed"]);
             var trainRows = ((JArray)json["trains"]).ToArray();
             Assert.IsNotEmpty(trainRows, "the JSON carries the consist rows");

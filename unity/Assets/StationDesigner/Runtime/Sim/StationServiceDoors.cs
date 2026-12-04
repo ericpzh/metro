@@ -36,6 +36,14 @@ namespace Metro.Sim {
         public const double DoorTravelSeconds = 2;
         /// <summary>`DOOR_END_INSET`: metres of car the ends keep clear of a passenger door.</summary>
         public const double DoorEndInset = 2.8;
+        /// <summary>`CAB_END_EXTENSION`: extra cab-end length (unscaled metres) added at each outer end of A/B/C/L consists so the single crew door aligns outside the PSD.</summary>
+        public const double CabEndExtension = 1.8;
+        /// <summary>`PSD_FULL_DOOR_WIDTH_SCALE`: full-height PSD opening width factor (`sim/constants.ts`).</summary>
+        public const double PsdFullDoorWidthScale = 1.5;
+        /// <summary>`PSD_LEAF_OVERLAP`: sliding PSD leaf overlap past the opening jamb (`sim/track.ts`).</summary>
+        public const double PsdLeafOverlap = 0.2;
+        /// <summary>`PSD_END_LEAF_CLEARANCE`: fixed-screen clearance beyond the outermost open PSD leaf (`sim/track.ts`).</summary>
+        public const double PsdEndLeafClearance = 0.15;
 
         /// <summary>
         /// `STOCK[stock].ratedPerCar` for the classes a save may name. Only the rated
@@ -66,6 +74,41 @@ namespace Metro.Sim {
                 case "C": return 19.0;
                 default: return 19.5;
             }
+        }
+
+        /// <summary>`STOCK[stock].cabExtension ?? 0`: extra unscaled length at each outer cab end (`sim/stock.ts`).</summary>
+        public static double CabExtension(string stock) {
+            return string.Equals(stock, "D", StringComparison.OrdinalIgnoreCase) ? 0 : CabEndExtension;
+        }
+
+        /// <summary>`trainLength(line)`: overall consist length in metres, including both outer cab extensions.</summary>
+        public static double TrainLength(string stock, int cars, double modelScale) {
+            if (cars <= 0) return 0;
+            string cls = string.IsNullOrEmpty(stock) ? "B" : stock.ToUpperInvariant();
+            double scale = modelScale > 0 ? modelScale : 1;
+            return (CarLength(cls) * cars + 2 * CabExtension(cls)) * scale;
+        }
+
+        /// <summary>
+        /// `psdEndTrim(line, trackW)`: whole platform cells trimmed from each end of a `trackWidth`-cell
+        /// berth when deriving its PSD run, stopping right past the outermost open sliding leaf so the
+        /// cab crew door sits outside the PSD / `psd-end` partition (`sim/track.ts`).
+        /// </summary>
+        public static int PsdEndTrim(string stock, int cars, double modelScale, int trackWidth) {
+            if (trackWidth < 3 || cars <= 0) return 0;
+            double scale = modelScale > 0 ? modelScale : 1;
+            var centres = DoorCentres(stock, cars, scale);
+            if (centres.Length == 0) return 0;
+            double outerOff = 0;
+            for (int i = 0; i < centres.Length; i++) {
+                double a = Math.Abs(centres[i]);
+                if (a > outerOff) outerOff = a;
+            }
+            double openLeafEdge = outerOff + DoorWidthAt(stock, cars, scale, outerOff) * PsdFullDoorWidthScale + PsdLeafOverlap;
+            int trim = (int)Math.Floor(trackWidth * .5 - (openLeafEdge + PsdEndLeafClearance));
+            int maxTrim = (trackWidth - 1) / 2;
+            if (trim < 0) return 0;
+            return trim > maxTrim ? maxTrim : trim;
         }
 
         /// <summary>`STOCK[stock].doorsPerSide`.</summary>

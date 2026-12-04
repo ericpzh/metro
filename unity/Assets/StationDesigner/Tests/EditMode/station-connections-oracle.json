@@ -9,26 +9,26 @@
     "endpoints": "document metres at the storey floor top (z + 1)"
   },
   "provenance": {
-    "gitHead": "d493c2a1d1028cfd40b92dfa6260469c7250e09e",
+    "gitHead": "0e23d52b4042cde35252247fa7379e43f9a9f5e6",
     "sources": {
       "game/src/sim/fences.ts": "51c10ffbb7d166b24f4781d3c95d978284d98544b22c64d22c3fc5f9a6e64e7e",
-      "game/src/sim/floorDecor.ts": "d6df4dd7e76d90d3a1c509fc4e395c396d54da50fe12616c53dee4d2e37e0736",
-      "game/src/sim/stairs.ts": "289ad2d1c13e7fb4a4635a2c4ddacfc1edd69d399b38218b42c1ee4399939631",
+      "game/src/sim/floorDecor.ts": "0682c8dfb966bf818f038ba816023b9c23c7af4328f06fa0300aa95fa9bd18c2",
+      "game/src/sim/stairs.ts": "ffb58ef74b9ad1ae049b9ed4ea74d9800c01fa7632bea2601e4bf2a1dec128a1",
       "game/src/sim/escalators.ts": "2a4807d654acbdd2e259f102d78b85719a0f404bc3ea2f9c0d24b2cae562cdc0",
       "game/src/sim/gates.ts": "ada6f1ded54c3f5d8a9e7e1d6f4851401457ad070a204e75aa7a89b1bf0d6b4b",
-      "game/src/render/moduleDependencies.ts": "433d1a3420897a1454ea8b1b46180060157598265bc406e19f5c9bc995ed6248",
+      "game/src/render/moduleDependencies.ts": "9ac3a458118f02e0bbb16f9cb048d1d1a6408f6ed09446490adbfee88f6fa3cd",
       "game/src/render/models/pieces/FenceModel.ts": "0fed761b8fa6fe6c7ac435549aeeb55839cd68b7b1276da5f1cf97ef71fdb4e3",
-      "game/src/render/models/pieces/TactileModel.ts": "107ada9d5e38d889ba5794a060720379b3150b5fa66d610764e9763ad50d7297",
-      "game/src/render/models/pieces/OutdoorSurfaceModel.ts": "7f117ee2032190e24407c034338ccb4008c6e259b481a83d19430b8167865370",
-      "game/src/render/scene/systems/GhostSystem.ts": "414b64442d7981efc5a472e02159e8aa2adedf46f18178f4e3176bc4616d0e0c"
+      "game/src/render/models/pieces/TactileModel.ts": "b66e55e6e360b7f9a8bfe1f508b7e48df517816267dcc5ba2d48132e395a1166",
+      "game/src/render/models/pieces/OutdoorSurfaceModel.ts": "5725762bd32e4e643b3ca4b689c0aee3214017fa1cdccf033269f3f638fe1533",
+      "game/src/render/scene/systems/GhostSystem.ts": "13a0002673a5fbe0e52ebb5c320ad37bfb9dfeeb1594f1df36e53bb16497b71e"
     },
-    "fixtureSha256": "e20240d2918abeb30e351de642493af15510cfaa51920593c31f4b59733f807f"
+    "fixtureSha256": "dfc8d82240519bfde525b7e9dde100165a8faedfa4ac9006572c69f769fe8172"
   },
   "zoo": {
     "file": "unity/Assets/StationDesigner/Demos/zoo.metro.json",
-    "sha256": "1be9b3a20804b0d0944ba361bc80f8c7ede8eef7b233767eecd92e2f2ca5194e",
+    "sha256": "6e1a01b50f9686c743be86a4bcf1bbc7fcccd122c180357983bff65d3a80630d",
     "cells": 14066,
-    "modules": 4299,
+    "modules": 4295,
     "lines": 1,
     "counts": {
       "fences": 213,

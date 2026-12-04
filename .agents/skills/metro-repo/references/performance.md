@@ -41,6 +41,8 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 
 | Equipment / decor model name | Low triangles | High triangles |
 |---|---:|---:|
+| walkway | 412 | 41794 |
+| escalator | 326 | 21146 |
 | tree | 396 | 18432 |
 | tree-ash-tall | 264 | 15140 |
 | tree-pine | 272 | 9980 |
@@ -65,7 +67,6 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | cubicle | 72 | 5688 |
 | shelf-fruit-tiered | 384 | 5672 |
 | cctv-dome | 336 | 5208 |
-| walkway | 290 | 5162 |
 | cctv-post | 352 | 5096 |
 | shelf-bags | 116 | 5048 |
 | tree-bush | 248 | 5024 |
@@ -74,21 +75,20 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | shelf-white-short | 192 | 4420 |
 | checkout-cafe-pastry/2m | 100 | 4044 |
 | shelf-cafe-backbar-2 | 100 | 3712 |
-| escalator | 204 | 3410 |
 | cubicle-toilet | 256 | 3052 |
 | shelf-cafe-backbar | 116 | 2944 |
 | ac-unit | 140 | 2924 |
 | shelf-clothing-shoes | 40 | 2724 |
-| stair-leftForward | 232 | 2336 |
-| stair-rightForward | 232 | 2336 |
-| stair-left180 | 222 | 2288 |
-| stair-right180 | 222 | 2288 |
-| stair-centerForward | 212 | 2240 |
-| stair-left90 | 212 | 2240 |
-| stair-right90 | 212 | 2240 |
+| stair-leftForward | 232 | 2670 |
+| stair-rightForward | 232 | 2670 |
+| stair-left180 | 222 | 2622 |
+| stair-right180 | 222 | 2622 |
+| stair-centerForward | 212 | 2572 |
+| stair-left90 | 212 | 2572 |
+| stair-right90 | 212 | 2572 |
+| stair-straight | 150 | 2268 |
 | checkout-cafe/4m | 100 | 1972 |
 | clock | 188 | 1940 |
-| stair-straight | 150 | 1940 |
 | tactile-warning-strip | 4 | 1932 |
 | cctv | 124 | 1888 |
 | shelf-food-snacks | 80 | 1884 |
@@ -118,8 +118,8 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | gate | 64 | 668 |
 | desk | 60 | 652 |
 | desk-screening | 54 | 626 |
-| exit-covered-1 | 80 | 592 |
 | exit | 80 | 592 |
+| exit-covered-1 | 80 | 592 |
 | exit-covered-3 | 80 | 592 |
 | pillar-thick | 48 | 576 |
 | exit-uncovered-2 | 52 | 554 |
@@ -128,8 +128,8 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | exit-uncovered-1 | 52 | 530 |
 | fence-gate | 38 | 432 |
 | roof-tapered | 38 | 396 |
-| tvm | 30 | 372 |
 | busstop-long | 30 | 372 |
+| tvm | 30 | 372 |
 | fence | 26 | 360 |
 | bench-office-1 | 16 | 360 |
 | checkout-generic/4m | 28 | 352 |
@@ -149,82 +149,92 @@ Default Guangzhou catalogue (city-specific exit/guidepost/map variants satisfy t
 | bin | 26 | 196 |
 | court-pickleball | 88 | 192 |
 | bench-wood-1 | 14 | 180 |
+| tunnel-cable-rack | 4 | 176 |
 | vent | 32 | 168 |
 | bench-seat-1 | 20 | 156 |
 | extinguisher | 12 | 146 |
 | extinguisher-compact | 12 | 146 |
 | door-wood-1 | 20 | 144 |
 | court-divider | 52 | 132 |
+| tv-double | 28 | 132 |
 | sidewalk | 12 | 132 |
 | sidewalk-red-brick | 12 | 132 |
 | sidewalk-stripe | 12 | 132 |
-| tv-double | 28 | 132 |
 | sidewalk-slate | 12 | 120 |
 | psd-end | 30 | 114 |
 | tv | 22 | 114 |
 | noise-barrier | 46 | 108 |
 | noise-barrier-half | 46 | 108 |
-| sidewalk-basketweave | 12 | 108 |
 | traffic-light | 28 | 108 |
+| sidewalk-basketweave | 12 | 108 |
 | sidewalk-rose-granite | 12 | 96 |
 | sidewalk-warm-stone | 12 | 96 |
+| tunnel-floor-conduit | 4 | 88 |
 | bench-steel-1 | 16 | 84 |
 | sign-ceiling | 18 | 74 |
 | monitor-ceiling | 20 | 72 |
-| tactile-guide | 10 | 60 |
-| sidewalk-checker | 12 | 60 |
-| sidewalk-granite | 12 | 60 |
 | guidepost | 57 | 60 |
+| exit-virtual | 46 | 60 |
 | curtain-wall | 18 | 60 |
 | glass-1x1 | 18 | 60 |
-| glass-2x1 | 18 | 60 |
-| glass-3x1 | 18 | 60 |
 | glass-1x2 | 18 | 60 |
+| glass-2x1 | 18 | 60 |
 | glass-2x2 | 18 | 60 |
+| glass-3x1 | 18 | 60 |
 | glass-3x2 | 18 | 60 |
-| exit-virtual | 46 | 60 |
+| sidewalk-checker | 12 | 60 |
+| sidewalk-granite | 12 | 60 |
+| tactile-guide | 10 | 60 |
+| tunnel-wall-light | 2 | 60 |
 | road | 10 | 50 |
 | stair-block | 34 | 48 |
+| tunnel-junction-box | 4 | 48 |
 | linemap-stand | 16 | 40 |
-| hanger-roof | 6 | 36 |
-| hanger-post | 14 | 36 |
 | pillar-slim | 16 | 36 |
-| billboard-wide | 4 | 26 |
-| billboard-standard | 4 | 26 |
-| billboard-large | 4 | 26 |
-| billboard-panorama | 4 | 26 |
-| billboard-portrait | 4 | 26 |
-| billboard-square | 4 | 26 |
-| billboard-16x9-3m | 4 | 26 |
-| billboard-16x9-4m | 4 | 26 |
-| billboard-4x3-3m | 4 | 26 |
-| billboard-4x3-4m | 4 | 26 |
-| linemap-wall | 4 | 26 |
+| hanger-post | 14 | 36 |
+| hanger-roof | 6 | 36 |
 | exit-doorway-1 | 10 | 26 |
 | exit-doorway-2 | 10 | 26 |
 | exit-doorway-3 | 10 | 26 |
 | exit-doorway-4 | 10 | 26 |
-| roof-shell | 8 | 24 |
+| billboard-16x9-3m | 4 | 26 |
+| billboard-16x9-4m | 4 | 26 |
+| billboard-4x3-3m | 4 | 26 |
+| billboard-4x3-4m | 4 | 26 |
+| billboard-large | 4 | 26 |
+| billboard-panorama | 4 | 26 |
+| billboard-portrait | 4 | 26 |
+| billboard-square | 4 | 26 |
+| billboard-standard | 4 | 26 |
+| billboard-wide | 4 | 26 |
+| linemap-wall | 4 | 26 |
 | noise-barrier-railing | 16 | 24 |
+| roof-shell | 8 | 24 |
 | light-rectangular | 6 | 24 |
-| roof | 4 | 12 |
 | psd-end-cover | 4 | 12 |
+| roof | 4 | 12 |
+| calligraphy-chenfeng | 2 | 2 |
+| calligraphy-foshu | 2 | 2 |
+| calligraphy-hei | 2 | 2 |
+| calligraphy-huangyou | 2 | 2 |
+| calligraphy-kai | 2 | 2 |
+| calligraphy-li | 2 | 2 |
+| calligraphy-liujianmaocao | 2 | 2 |
+| calligraphy-longcang | 2 | 2 |
+| calligraphy-mashanzheng | 2 | 2 |
+| calligraphy-qiuhong | 2 | 2 |
+| calligraphy-song | 2 | 2 |
+| calligraphy-wei | 2 | 2 |
+| calligraphy-wenkai | 2 | 2 |
+| calligraphy-xiaowei | 2 | 2 |
+| calligraphy-xiaxing | 2 | 2 |
+| calligraphy-xing | 2 | 2 |
+| calligraphy-yuanmo | 2 | 2 |
+| calligraphy-zhimangxing | 2 | 2 |
 | floor-mark-boarding | 2 | 2 |
-| floor-mark-waiting | 2 | 2 |
 | floor-mark-direction | 2 | 2 |
+| floor-mark-waiting | 2 | 2 |
 | sign-wall | 2 | 2 |
-| calligraphy-kai-h | 2 | 2 |
-| calligraphy-kai-v | 2 | 2 |
-| calligraphy-xing-h | 2 | 2 |
-| calligraphy-xing-v | 2 | 2 |
-| calligraphy-li-h | 2 | 2 |
-| calligraphy-li-v | 2 | 2 |
-| calligraphy-wei-h | 2 | 2 |
-| calligraphy-wei-v | 2 | 2 |
-| calligraphy-hei-h | 2 | 2 |
-| calligraphy-hei-v | 2 | 2 |
-| calligraphy-song-h | 2 | 2 |
-| calligraphy-song-v | 2 | 2 |
 
 ### Train models (车辆)
 
@@ -234,31 +244,31 @@ budget, pinned by `game/test/train-lod.test.mjs`).
 
 | Train model | Third-rail Low | Third-rail High | Catenary Low | Catenary High |
 |---|---:|---:|---:|---:|
-| A-2 | 24192 | 257990 | 25776 | 271350 |
-| A-3 | 34062 | 359824 | 35646 | 373184 |
-| A-4 | 43932 | 461658 | 45516 | 475018 |
-| A-6 | 63672 | 665326 | 65256 | 678686 |
-| A-8 | 83412 | 868994 | 85788 | 889034 |
-| B-2 | 21344 | 223328 | 22928 | 236688 |
-| B-3 | 29902 | 311018 | 31486 | 324378 |
-| B-4 | 38460 | 398708 | 40044 | 412068 |
-| B-6 | 55576 | 574088 | 57160 | 587448 |
-| B-8 | 72692 | 749468 | 75068 | 769508 |
-| C-2 | 21324 | 216592 | 22908 | 229952 |
-| C-3 | 30082 | 305798 | 31666 | 319158 |
-| C-4 | 38840 | 395004 | 40424 | 408364 |
-| C-6 | 56356 | 573416 | 57940 | 586776 |
-| C-8 | 73872 | 751828 | 75456 | 765188 |
+| A-2 | 24464 | 264278 | 26048 | 277638 |
+| A-3 | 34334 | 366112 | 35918 | 379472 |
+| A-4 | 44204 | 467946 | 45788 | 481306 |
+| A-6 | 63944 | 671614 | 65528 | 684974 |
+| A-8 | 83684 | 875282 | 86060 | 895322 |
+| B-2 | 21616 | 229616 | 23200 | 242976 |
+| B-3 | 30174 | 317306 | 31758 | 330666 |
+| B-4 | 38732 | 404996 | 40316 | 418356 |
+| B-6 | 55848 | 580376 | 57432 | 593736 |
+| B-8 | 72964 | 755756 | 75340 | 775796 |
+| C-2 | 21868 | 225488 | 23452 | 238848 |
+| C-3 | 30626 | 314694 | 32210 | 328054 |
+| C-4 | 39384 | 403900 | 40968 | 417260 |
+| C-6 | 56900 | 582312 | 58484 | 595672 |
+| C-8 | 74416 | 760724 | 76000 | 774084 |
 | D-2 | 30736 | 336836 | 32248 | 349868 |
 | D-3 | 40346 | 432018 | 41858 | 445050 |
 | D-4 | 49956 | 527200 | 51468 | 540232 |
 | D-6 | 69176 | 717564 | 70688 | 730596 |
 | D-8 | 88396 | 907928 | 89908 | 920960 |
-| L-2 | 17322 | 188060 | 18906 | 201420 |
-| L-3 | 24840 | 263578 | 26424 | 276938 |
-| L-4 | 32358 | 339096 | 33942 | 352456 |
-| L-6 | 47394 | 490132 | 49770 | 510172 |
-| L-8 | 62430 | 641168 | 64806 | 661208 |
+| L-2 | 17866 | 196956 | 19450 | 210316 |
+| L-3 | 25384 | 272474 | 26968 | 285834 |
+| L-4 | 32902 | 347992 | 34486 | 361352 |
+| L-6 | 47938 | 499028 | 50314 | 519068 |
+| L-8 | 62974 | 650064 | 65350 | 670104 |
 
 ### Passenger models (乘客)
 

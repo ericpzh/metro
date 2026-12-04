@@ -110,10 +110,10 @@ export function scenarioStation(variant: StationVariant = {}): StationData {
   modules.push({
     id: 'edge-1',
     type: 'platform-edge',
-    x: -60,
+    x: -57,
     y: -6,
     z: Z_P,
-    w: 121,
+    w: 114,
     cfg: { name: '1站台', line: '2', dir: 'up', side: 'left', from: 'track-1' },
   })
   // The bed is owned by a track module now; placing one digs its cells, so the

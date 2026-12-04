@@ -68,7 +68,7 @@ const { SelectTool } = await import('../src/app/tools/SelectTool.ts')
 const { MoveController } = await import('../src/app/tools/MoveController.ts')
 const { ModuleSystem } = await import('../src/render/scene/systems/ModuleSystem.ts')
 const { useStore } = await import('../src/app/store.ts')
-const { STOCK, doorCentres, doorWidthAt } = await import('../src/sim/stock.ts')
+const { STOCK, doorCentres, doorWidthAt, trainLength } = await import('../src/sim/stock.ts')
 const { trainOriginForScale, trainScaleForStorey } = await import('../src/sim/stock.ts')
 const { STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, stairFlights, stairRight, stairTurnCells } = await import('../src/sim/stairs.ts')
 const { LIFT_STEP, LIFT_RISE, liftExtendedUp, liftLandingRows, liftModule, liftWithDoorSide } = await import('../src/sim/lifts.ts')
@@ -2255,10 +2255,10 @@ test('a consist is cars × carLength of body, with a cab and its doors on both s
     const pose = { x: 0, y: 0, z: 0, cars: 6, stock, doorsOpen: false, colour: '#1f5fd0', dirSign: 1, yaw: 0 }
     const g = buildTrain(mats, pose)
     const s = STOCK[stock]
-    const length = s.length * pose.cars
+    const length = trainLength({ stock, cars: pose.cars })
     const size = box(g).getSize(new THREE.Vector3())
     // The body is exactly the consist: only the coupler hangs past the nose.
-    assert.ok(size.x > length && size.x < length + 1.8, `${stock}: only the two projecting couplers extend beyond cars × carLength (${round(size.x)} vs ${round(length)})`)
+    assert.ok(size.x > length && size.x < length + 1.8, `${stock}: only the two projecting couplers extend beyond trainLength (${round(size.x)} vs ${round(length)})`)
     // The shell is the stock's width; the sliding door lanes and kick plates
     // stand up to 12 cm proud on each side to clear the stationary seals.
     assert.ok(size.y >= s.width && size.y < s.width + 0.25, `${stock}: shell plus door fittings (${round(size.y)} vs ${s.width})`)

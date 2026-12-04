@@ -126,13 +126,14 @@ test('L keeps its shell, single windshield and small-door-big-door-big-door-smal
           assert.ok(box.max.y - box.min.y > STOCK.L.width * .7)
         }
         const big = parts.filter(o => o.name === 'l-car-big-window')
-        const small = parts.filter(o => o.name === 'l-car-small-window' || o.name === 'l-cab-side-window')
+        const small = parts.filter(o => o.name === 'l-car-small-window')
+        assert.equal(parts.filter(o => o.name === 'l-cab-side-window').length, 4)
         assert.equal(big.length, cars * 4)
         assert.equal(small.length, cars * 4)
         const centres = doorCentres({ stock:'L', cars })
         for (let car = 0; car < cars; car++) for (const side of [-1, 1]) {
-          const start = car * STOCK.L.length - cars * STOCK.L.length / 2
-          const inCar = list => list.filter(o => Math.sign(o.position.y) === side && o.position.x > start && o.position.x < start + STOCK.L.length).sort((a,b) => a.position.x - b.position.x)
+          const start = car * STOCK.L.length - cars * STOCK.L.length / 2 - (car === 0 ? (STOCK.L.cabExtension ?? 0) : 0)
+          const inCar = list => list.filter(o => Math.sign(o.position.y) === side && o.position.x > start && o.position.x < (car + 1) * STOCK.L.length - cars * STOCK.L.length / 2 + (car === cars - 1 ? (STOCK.L.cabExtension ?? 0) : 0)).sort((a,b) => a.position.x - b.position.x)
           const bigPanes = inCar(big), smallPanes = inCar(small), doors = centres.slice(car * 3, car * 3 + 3)
           assert.equal(bigPanes.length, 2); assert.equal(smallPanes.length, 2)
           assert.ok(smallPanes[0].position.x < doors[0] && smallPanes[1].position.x > doors[2])
@@ -211,13 +212,14 @@ test('C keeps two front panes, an evacuation door and small-door-big-door-big-do
           assert.ok(tails.every(o => o.material === (outward === dirSign ? mats.exitRed : mats.taillight)), 'trailing end lights red tail lamps')
         }
         const big = parts.filter(o => o.name === 'c-car-big-window')
-        const small = parts.filter(o => o.name === 'c-car-small-window' || o.name === 'c-cab-side-window')
+        const small = parts.filter(o => o.name === 'c-car-small-window')
+        assert.equal(parts.filter(o => o.name === 'c-cab-side-window').length, 4)
         assert.equal(big.length, cars * 6)
         assert.equal(small.length, cars * 4)
         const centres = doorCentres({ stock:'C', cars })
         for (let car = 0; car < cars; car++) for (const side of [-1, 1]) {
-          const start = car * STOCK.C.length - cars * STOCK.C.length / 2
-          const inCar = list => list.filter(o => Math.sign(o.position.y) === side && o.position.x > start && o.position.x < start + STOCK.C.length).sort((a,b) => a.position.x - b.position.x)
+          const start = car * STOCK.C.length - cars * STOCK.C.length / 2 - (car === 0 ? (STOCK.C.cabExtension ?? 0) : 0)
+          const inCar = list => list.filter(o => Math.sign(o.position.y) === side && o.position.x > start && o.position.x < (car + 1) * STOCK.C.length - cars * STOCK.C.length / 2 + (car === cars - 1 ? (STOCK.C.cabExtension ?? 0) : 0)).sort((a,b) => a.position.x - b.position.x)
           const bigPanes = inCar(big), smallPanes = inCar(small), doors = centres.slice(car * 4, car * 4 + 4)
           assert.equal(bigPanes.length, 3); assert.equal(smallPanes.length, 2)
           assert.ok(smallPanes[0].position.x < doors[0] && smallPanes[1].position.x > doors[3])

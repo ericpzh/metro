@@ -401,10 +401,10 @@ test('a 车型 / 编组 edit re-cuts platform lengths and preserves tunnel run l
   assert.equal(tracksOf('1').find((t) => t.cfg.tunnel).w, 4, 'the tunnel run was hand-sized at four metres')
 
   st().updateLine('1', { stock: 'A' })
-  assert.equal(trackPieceForLine(line('1')).w, 130, 'A stock, six 22 m cars at the shared train scale')
+  assert.equal(trackPieceForLine(line('1')).w, 133, 'A stock, six 22 m cars + cab extensions at the shared train scale')
   assert.equal(
     tracksOf('1').find((t) => t.id === platformId).w,
-    130,
+    133,
     'the platform rail is re-cut to the scaled consist the line now runs',
   )
   assert.equal(tracksOf('1').find((t) => t.cfg.tunnel).w, 4, 'a tunnel is hand-sized, so a consist edit leaves it')
@@ -413,8 +413,8 @@ test('a 车型 / 编组 edit re-cuts platform lengths and preserves tunnel run l
   assert.equal(tracksOf('2')[0].w, 6, 'another line keeps its own rails')
 
   st().updateLine('1', { cars: 4 })
-  assert.equal(trackPieceForLine(line('1')).w, 87, 'four scaled 21.75 m A cars')
-  assert.equal(tracksOf('1').find((t) => t.id === platformId).w, 87, 'a 编组 edit re-cuts the same rail again')
+  assert.equal(trackPieceForLine(line('1')).w, 90, 'four scaled A cars + cab extensions')
+  assert.equal(tracksOf('1').find((t) => t.id === platformId).w, 90, 'a 编组 edit re-cuts the same rail again')
   assert.equal(tracksOf('1').find((t) => t.cfg.tunnel).w, 4)
   st().updateLine('1', {stock:'D', cars:8})
   assert.deepEqual(trackPieceForLine(line('1')), {w:158, d:4})

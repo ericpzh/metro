@@ -46,8 +46,9 @@ public class TrainConsistTests {
     [Test] public void OtherStockClassesKeepTheirOwnDoorCount() {
         Assert.AreEqual(10, TrainConsist.DoorCentres("A", 2, 1f).Length, "two A cars, five doors each");
         Assert.AreEqual(8, TrainConsist.DoorCentres("B", 2, 1f).Length);
-        Assert.AreEqual(22f * 2f, TrainConsist.Length("A", 2, 1f), 1e-3f);
-        Assert.AreEqual(16.8f * 6f * .98f, TrainConsist.Length("L", 6, .98f), .02f);
+        Assert.AreEqual(22f * 2f + 2f * TrainConsist.CabEndExtension, TrainConsist.Length("A", 2, 1f), 1e-3f);
+        Assert.AreEqual((16.8f * 6f + 2f * TrainConsist.CabEndExtension) * .98f, TrainConsist.Length("L", 6, .98f), .02f);
+        Assert.AreEqual(20.1f * 8f * .98f, TrainConsist.Length("D", 8, .98f), .02f, "D keeps its built-in streamlined cab");
         // Rounding the distance from the centre keeps the front/back symmetry on a tie.
         var asymmetric = TrainConsist.DoorCentres("C", 3, 1f);
         foreach (var offset in asymmetric)

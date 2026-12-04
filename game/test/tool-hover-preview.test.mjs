@@ -184,11 +184,11 @@ test('surface platform preview anchors to the [z, z+1] cut volume with floor-top
       setCollisionHighlight() {},
     }
     const tool = new PlatformTool({ scene: () => scene, hover: { current: null } })
-    // Hover x = 19 -> origin x = 19 - 9 = 10 -> spans [10..29] (12 overhanging cells).
+    // Hover x = 19 -> origin x = 19 - 11 = 8 -> spans [8..30] (15 overhanging cells for w = 23).
     tool.onMove({ hit: { cell: [19, 2, 1], place: [19, 2, 2], solid: true } })
     assert.equal(previews.at(-1)[1], true, 'partially overhanging platform is marked blocked')
-    assert.equal(ghosts.at(-1)[0].length, 12, 'PlatformTool highlights only the 12 overhanging cells')
-    // Shift inside the slab: x = 12 -> origin x = 3 -> spans [3..22] (valid).
+    assert.equal(ghosts.at(-1)[0].length, 15, 'PlatformTool highlights only the 15 overhanging cells')
+    // Shift inside the slab: x = 12 -> origin x = 1 -> spans [1..23] (valid).
     tool.onMove({ hit: { cell: [12, 2, 1], place: [12, 2, 2], solid: true } })
     assert.equal(previews.at(-1)[1], false, 'fully supported platform is valid')
     assert.deepEqual(ghosts.at(-1)[0], [], 'valid platform clears red blocked-cell highlights')

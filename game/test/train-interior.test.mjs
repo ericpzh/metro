@@ -20,7 +20,7 @@ test('L passenger flooring stops at both cab seams and reaches the gangway', () 
    const floors = root.children.filter(mesh => mesh.name === name).sort((a,b) => a.position.x - b.position.x)
    assert.equal(floors.length, 2)
    const a = new THREE.Box3().setFromObject(floors[0]), b = new THREE.Box3().setFromObject(floors[1])
-   const cabSeam = STOCK.L.length - 2
+   const cabSeam = STOCK.L.length + (STOCK.L.cabExtension ?? 0) - 2
    assert.ok(Math.abs(a.min.x + cabSeam) < 1e-6, `${name} is behind the trailing cab`)
    assert.ok(Math.abs(b.max.x - cabSeam) < 1e-6, `${name} is behind the leading cab`)
    assert.ok(Math.abs(a.max.x + CAR_GAP / 2) < 1e-6, `${name} reaches the gangway bridge on the trailing car`)

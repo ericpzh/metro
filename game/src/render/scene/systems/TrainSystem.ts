@@ -14,7 +14,7 @@ import type { TrainPose } from '../../models.ts'
 import type { StationData } from '../../../sim/types.ts'
 import { trainPreparationFleet } from '../../trainPreparation.ts'
 import { storeyBand } from '../../../sim/constants.ts'
-import { STOCK, STOCK_CLASSES, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
+import { STOCK_CLASSES, trainLength, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
@@ -328,7 +328,7 @@ export class TrainSystem extends SceneSystem {
       const power = (flags & 4) !== 0 ? 'catenary' : 'third-rail'
       if (doorsOpen && doorSides !== 0) {
         const cls = STOCK_CLASSES[stockIdx] ?? 'B'
-        openTrains.push({ x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: (STOCK[cls].length * cars * trainScaleForStorey(this.ctx.storeyHeight)) / 2 })
+        openTrains.push({ x, y, z, fx: Math.cos(yaw), fy: Math.sin(yaw), half: trainLength({ stock: cls, cars, modelScale: trainScaleForStorey(this.ctx.storeyHeight) }) / 2 })
       }
       const modelScale = trainScaleForStorey(this.ctx.storeyHeight)
       const modelKey = `${modelScale}:${colour}:${dirSign}:${cars}:${stockIdx}:${yaw}:${flags}`

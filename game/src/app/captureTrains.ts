@@ -510,7 +510,7 @@ function elevationBox(scene: TrainScene): THREE.Box3 | null {
       new THREE.Vector3(centre + ELEV_HALF_X, ELEV_HALF_Y, ELEV_Z[1]),
     )
   }
-  const halfX = Math.max(PLAN_HALF_X, (STOCK[scene.stock].length * scene.cars) / 2 + 1)
+  const halfX = Math.max(PLAN_HALF_X, trainLength({ stock: scene.stock, cars: scene.cars }) / 2 + 1)
   return new THREE.Box3(
     new THREE.Vector3(centre - halfX, -ELEV_HALF_Y, ELEV_Z[0]),
     new THREE.Vector3(centre + halfX, ELEV_HALF_Y, ELEV_Z[1]),
@@ -570,7 +570,7 @@ export function trainPieces(background = '#0d141d'): { frames: TrainFrame[]; pie
 /** The world box a scene's frame holds, in metres along the consist. */
 function spanOf(scene: TrainScene): [number, number] {
   const s = STOCK[scene.stock]
-  const half = (s.length * scene.cars) / 2
+  const half = trainLength({ stock: scene.stock, cars: scene.cars }) / 2
   if (Array.isArray(scene.span)) return scene.span
   // `buildTrain` puts the **leading** cab at +x and the trailing one at −x, so the car
   // worth framing is the one at the far end of the run, not the near one.

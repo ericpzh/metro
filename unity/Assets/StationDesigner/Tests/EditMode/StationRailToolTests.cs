@@ -16,9 +16,11 @@ namespace Metro.EditModeTests {
     /// </summary>
     public sealed class StationRailToolTests {
         const int Cars = 2;
-        /// <summary>19.5 m × 2 cars × 0.98, rounded up (`trainLength`).</summary>
-        const int PieceWidth = 39;
+        /// <summary>(19.5 m × 2 cars + 2 × 1.8 m) × 0.98, rounded up (`trainLength`).</summary>
+        const int PieceWidth = 42;
         const int PieceDepth = 3;
+        /// <summary>Cells trimmed from each cab end when deriving screen doors (`psdEndTrim`).</summary>
+        const int ExpectedPsdTrim = 2;
 
         StationGameHost host;
         GameObject hostObject;
@@ -90,11 +92,11 @@ namespace Metro.EditModeTests {
         [Test]
         public void ThePieceIsCentredOnThePressedCell() {
             StationRailRules.OriginForCentre(0, 30, 10, PieceWidth, PieceDepth, out var x, out var y);
-            Assert.AreEqual(30 - 19, x, "an even run grows evenly either side of the press");
+            Assert.AreEqual(30 - 20, x, "an even run grows evenly either side of the press");
             Assert.AreEqual(9, y);
             StationRailRules.OriginForCentre(1, 30, 10, PieceWidth, PieceDepth, out var turnedX, out var turnedY);
             Assert.AreEqual(31, turnedX, "a quarter turn runs north–south");
-            Assert.AreEqual(10 - 19, turnedY);
+            Assert.AreEqual(10 - 20, turnedY);
         }
 
         // ------------------------------------------------------------- the gesture
@@ -113,7 +115,7 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("third-rail", track.Config.Text("power"));
             Assert.AreEqual(PieceWidth, track.Width);
             Assert.AreEqual(PieceDepth, track.Depth);
-            Assert.AreEqual(30 - 19, track.X, "the run is centred on the pressed cell");
+            Assert.AreEqual(30 - 20, track.X, "the run is centred on the pressed cell");
             Assert.IsNull(host.Index.GetCell(30, 10, 0), "the bed cell was dug out of the document");
         }
 
@@ -335,8 +337,8 @@ namespace Metro.EditModeTests {
             Assert.IsNotNull(left);
             Assert.AreEqual(8, right.Y, "the right screen sits one cell outside the track's −y edge");
             Assert.AreEqual(12, left.Y, "and the left screen past its far edge");
-            Assert.AreEqual(PieceWidth, right.Width, "the run covers the whole bed");
-            Assert.AreEqual(11, right.X, "and starts at the bed's own origin");
+            Assert.AreEqual(PieceWidth - 2 * ExpectedPsdTrim, right.Width, "the screen trims both cab ends past the outermost open PSD leaf");
+            Assert.AreEqual(10 + ExpectedPsdTrim, right.X, "and starts inward by the cab-end trim");
         }
 
         [Test]
@@ -352,8 +354,8 @@ namespace Metro.EditModeTests {
                 if (module.Type != "platform-edge") continue;
                 if (module.Config.Text("side") == "right") runs.Add(module.Width);
             }
-            CollectionAssert.AreEquivalent(new[] { 9, 29 }, runs,
-                "a block in the screen course splits the run rather than crossing it");
+            CollectionAssert.AreEquivalent(new[] { 8, 29 }, runs,
+                "a block in the screen course splits the trimmed run rather than crossing it");
             Assert.AreEqual(3, Edges(), "and the other side stays one run");
         }
 
@@ -532,7 +534,7 @@ namespace Metro.EditModeTests {
         public void APlatformPlacedAtOneMetreAboveGroundCutsTheStreetMeshAndPlanningWorld() {
             // Build a 1 m raised platform slab on top of the z = 0 virtual street, then lay a 站台 on it.
             var slab = new StationCellPatch();
-            for (int x = 10; x <= 50; x++) {
+            for (int x = 10; x <= 52; x++) {
                 for (int y = 7; y <= 13; y++) {
                     slab.Add(StationCellWrite.Set(new StationCellKey(x, y, 1), false));
                 }

@@ -347,7 +347,7 @@ namespace Metro.Sim {
                 Fx = fx, Fy = fy,
                 DirectionSign = dirSign,
                 Terminal = terminal,
-                HalfLength = stock.Length * Math.Max(0, line.Cars) * modelScale * .5,
+                HalfLength = StationServiceCadence.TrainLength(stock.Cls, Math.Max(0, line.Cars), modelScale) * .5,
                 ApproachRun = approachRun,
                 DepartRun = terminal ? approachRun : forward,
                 HasPlatform = hasEdge,

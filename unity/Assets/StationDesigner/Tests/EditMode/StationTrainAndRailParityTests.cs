@@ -1544,7 +1544,7 @@ namespace Metro.EditModeTests {
             var shellHost = CreateHost(boreSave);
             Track(shellHost.gameObject);
             StationToolSelection.TrySelect("tunnel", out _, out _);
-            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 8 });
+            StationToolSelection.ApplySettings(new JObject { ["tunnelLength"] = 8, ["tunnelLining"] = "blocks" });
             Assert.IsTrue(StationTunnelTool.Begin(shellHost, StationCellFixture.Hit(7, 5, 0, true),
                 StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0), 0,
                 out var boreCode, out var boreReason), boreCode ?? boreReason);
@@ -1914,6 +1914,54 @@ namespace Metro.EditModeTests {
                 Assert.Greater(clearance, 0.005f,
                     $"{trainId} vs {edgeId}: open Type-A plug door max reach ({trainDoorMax:0.####} m) overlaps PSD min reach ({psdMin:0.####} m), clearance={clearance:0.####} m");
             }
+        }
+
+        [Test]
+        public void CabExtensionsAndPsdEndTrimPlaceSingleCabDoorsOutsideTrimmedScreens() {
+            const double scale = StationRailRules.TrainScale;
+            int[] formations = { 2, 3, 4, 6, 8 };
+            string[] stocks = { "A", "B", "C", "D", "L" };
+
+            foreach (var stock in stocks) {
+                foreach (var cars in formations) {
+                    var line = new StationLineRecord(
+                        "1", "1号线", "Line 1", "#c70541", stock, cars,
+                        "third-rail", "full", "up", "", "", "{}");
+                    double simLen = StationServiceCadence.TrainLength(stock, cars, scale);
+                    double buildLen = StationRailRules.TrainLength(line);
+                    float viewLen = TrainConsist.Length(stock, cars, (float)scale);
+                    Assert.AreEqual(simLen, buildLen, 1e-6, $"{stock}-{cars}c sim vs build TrainLength");
+                    Assert.AreEqual(simLen, viewLen, 1e-3, $"{stock}-{cars}c sim vs view TrainLength");
+
+                    StationRailRules.PieceForLine(line, out int trackW, out _);
+                    int trim = StationServiceCadence.PsdEndTrim(stock, cars, scale, trackW);
+                    Assert.GreaterOrEqual(trim, 1, $"{stock}-{cars}c fresh berth trims at least one cab-end cell");
+                    double psdHalf = trackW * 0.5 - trim;
+
+                    var centres = StationServiceCadence.DoorCentres(stock, cars, scale);
+                    double outerDoor = 0;
+                    for (int i = 0; i < centres.Length; i++) outerDoor = Math.Max(outerDoor, Math.Abs(centres[i]));
+                    double openLeaf = outerDoor
+                        + StationServiceCadence.DoorWidthAt(stock, cars, scale, outerDoor) * StationServiceCadence.PsdFullDoorWidthScale
+                        + StationServiceCadence.PsdLeafOverlap;
+                    Assert.Less(openLeaf, psdHalf - 0.15,
+                        $"{stock}-{cars}c open PSD leaf ({openLeaf:0.##}) stays inside trimmed PSD half ({psdHalf:0.##})");
+
+                    if (stock == "A" || stock == "B" || stock == "L") {
+                        double crewInner = (StationServiceCadence.CarLength(stock) * cars * 0.5
+                            + StationServiceCadence.CabExtension(stock) - 1.295) * scale;
+                        Assert.Greater(crewInner, psdHalf + 0.15,
+                            $"{stock}-{cars}c single cab door ({crewInner:0.##}) sits outside trimmed PSD half ({psdHalf:0.##})");
+                    }
+                }
+            }
+
+            // Shipped demo track trims match the migrated saves: Zoo/Tanwei L-6c (101 -> 99),
+            // Tanwei L-4c (68 -> 66), Tianhe B-6c (117 -> 115), Tianhe A-8c (173 -> 173).
+            Assert.AreEqual(1, StationServiceCadence.PsdEndTrim("L", 6, scale, 101));
+            Assert.AreEqual(1, StationServiceCadence.PsdEndTrim("L", 4, scale, 68));
+            Assert.AreEqual(1, StationServiceCadence.PsdEndTrim("B", 6, scale, 117));
+            Assert.AreEqual(0, StationServiceCadence.PsdEndTrim("A", 8, scale, 173));
         }
     }
 }
