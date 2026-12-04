@@ -164,6 +164,41 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
+        /// Select the nearest service track in 3D to <paramref name="sample"/> (document metres),
+        /// matching <c>render/stationDisplay.ts:nearestTrainService</c> (including ties keeping
+        /// the earlier service).
+        /// </summary>
+        public static bool TryNearestTrain(StationDocument document, StationMotionFrame frame,
+            bool haveFrame, Vector3 sample, out StationTrainFrame nearest, out StationRailAnchor anchor) {
+            nearest = default;
+            anchor = null;
+            if (document == null || !haveFrame || frame.Trains == null || frame.Trains.Length == 0) return false;
+            var lines = document.Lines;
+            if (lines == null || lines.Count == 0) return false;
+            var anchors = Anchors(document);
+            if (anchors.Count == 0) return false;
+            double best = double.MaxValue;
+            bool hasNearest = false;
+            for (int i = 0; i < frame.Trains.Length; i++) {
+                var train = frame.Trains[i];
+                if (train.TrackId == null || !anchors.TryGetValue(train.TrackId, out var candidate)) continue;
+                if (!HasLine(lines, train.LineId)) continue;
+                double dx = sample.x - candidate.X, dy = sample.y - candidate.Y;
+                double along = Math.Max(0, Math.Abs(dx * candidate.Fx + dy * candidate.Fy) - candidate.HalfLength);
+                double across = dx * candidate.Fy - dy * candidate.Fx;
+                double dz = sample.z - candidate.Z;
+                double distance = along * along + across * across + dz * dz;
+                // `distance < best`: the earlier service wins a tie, exactly like the source.
+                if (distance >= best) continue;
+                best = distance;
+                nearest = train;
+                anchor = candidate;
+                hasNearest = true;
+            }
+            return hasNearest;
+        }
+
+        /// <summary>
         /// The service a screen at `sample` (document metres) prints. `haveFrame == false` (no
         /// simulation yet) still answers the station's first line so the plate is never blank.
         /// </summary>
@@ -173,27 +208,7 @@ namespace Metro.App.Views {
             if (document == null) { status.Note = "no-document"; return status; }
             var lines = document.Lines;
             if (lines.Count == 0) { status.Note = "no-lines"; return status; }
-            var anchors = Anchors(document);
-            StationTrainFrame nearest = default;
-            bool hasNearest = false;
-            if (haveFrame && frame.Trains != null) {
-                double best = double.MaxValue;
-                for (int i = 0; i < frame.Trains.Length; i++) {
-                    var train = frame.Trains[i];
-                    if (train.TrackId == null || !anchors.TryGetValue(train.TrackId, out var anchor)) continue;
-                    if (!HasLine(lines, train.LineId)) continue;
-                    double dx = sample.x - anchor.X, dy = sample.y - anchor.Y;
-                    double along = Math.Max(0, Math.Abs(dx * anchor.Fx + dy * anchor.Fy) - anchor.HalfLength);
-                    double across = dx * anchor.Fy - dy * anchor.Fx;
-                    double dz = sample.z - anchor.Z;
-                    double distance = along * along + across * across + dz * dz;
-                    // `distance < best`: the earlier service wins a tie, exactly like the source.
-                    if (distance >= best) continue;
-                    best = distance;
-                    nearest = train;
-                    hasNearest = true;
-                }
-            }
+            bool hasNearest = TryNearestTrain(document, frame, haveFrame, sample, out var nearest, out var serviceAnchor);
             StationLineRecord line = null;
             if (hasNearest) line = FindLine(lines, nearest.LineId);
             if (line == null) line = lines[0];
@@ -203,7 +218,7 @@ namespace Metro.App.Views {
             status.Name = line.Name.Length > 0 ? line.Name : line.Id;
             status.Colour = line.Colour;
             status.Direction = hasNearest
-                ? (anchors.TryGetValue(nearest.TrackId, out var serviceAnchor) ? serviceAnchor.Direction : line.Direction)
+                ? (serviceAnchor != null ? serviceAnchor.Direction : line.Direction)
                 : line.Direction;
             if (status.Direction.Length == 0) status.Direction = "up";
             status.Terminus = TerminusOf(line, status.Direction);

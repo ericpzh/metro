@@ -229,7 +229,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   open. Platform PSDs use each line's colour band, amber oval doorway lights,
   half-height moving-leaf rails/caps, and support platform PSD deletion
   (`cfg.psd = "none"` + `cfg.removedPsdSides`, preserving yellow safety lines and
-  undo/redo). Lifts model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
+  undo/redo). Trackside `rail-signal` (信号机) aspects are driven live by
+  `StationRailSignalArtwork` (`StationTvSchedule.TryNearestTrain`, per-world
+  `WorldState.RailSignals` on `StationStreetModuleRenderer.Active`, `IStationFrameSink`):
+  red on `None`/`Approach`, green from `Berth` through `Depart`, keeping
+  `signal-lamp-2` unlit and recapturing lens materials for Ghost/Clear/cutaway
+  visibility (`StationRailSignalTests`). Lifts model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
   mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2);
   stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Multi-run stairs
   (`flights.Count >= 2`) evaluate middle-landing joins independently per platform via

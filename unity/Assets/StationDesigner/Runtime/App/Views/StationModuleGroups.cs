@@ -136,6 +136,8 @@ namespace Metro.App.Views {
             public StationCalligraphyArtwork.Scope Calligraphy;
             /// <summary>This world's billboard posters (18 §2): bound per saved slug.</summary>
             public StationDisplayArtwork.Scope Displays;
+            /// <summary>This world's live rail-signal (信号机) aspect bindings and owned green-lens material.</summary>
+            public StationRailSignalArtwork.Scope RailSignals;
             /// <summary>
             /// This world's station finish library, acquired only when a head-house floor needs
             /// the source's `floor.concrete` finish (18 §6). Owned by this world, so a staged
@@ -713,6 +715,10 @@ namespace Metro.App.Views {
                     state.Finishes.Dispose();
                     state.Finishes = null;
                 }
+                if (state.RailSignals != null) {
+                    state.RailSignals.Dispose();
+                    state.RailSignals = null;
+                }
                 state.Meshes.Clear();
                 state.Materials.Clear();
                 state.Textures.Clear();
@@ -745,6 +751,10 @@ namespace Metro.App.Views {
                 if (state.Displays != null) {
                     try { StationDisplayArtwork.ReleaseScope(state.Displays); } catch (Exception) { /* teardown must not block the next station */ }
                     state.Displays = null;
+                }
+                if (state.RailSignals != null) {
+                    try { state.RailSignals.Dispose(); } catch (Exception) { /* teardown must not block the next station */ }
+                    state.RailSignals = null;
                 }
             }
             Purge();
@@ -2889,10 +2899,46 @@ namespace Metro.App.Views {
     /// run: a ballast box along the span with two rails on top.
     /// </summary>
     public sealed class StationStreetModuleRenderer : StationModuleGroupRenderer {
+        /// <summary>The newest built street renderer (the rail-signal frame sink reads it).</summary>
+        public static StationStreetModuleRenderer Active { get; private set; }
+
         protected override string Group => StationModuleClaims.Street;
         public override string Role => StationModuleClaims.Street;
 
         protected override bool IsLocalPrefabSupported(string type) => true;
+
+        static StationRailSignalArtwork.Scope RailSignalsForWorld(WorldState state) {
+            if (state.RailSignals == null) state.RailSignals = new StationRailSignalArtwork.Scope();
+            return state.RailSignals;
+        }
+
+        static void ApplyRailSignalsFromHost(StationWorldView world, WorldState state) {
+            if (state?.RailSignals == null || state.RailSignals.Entries.Count == 0) return;
+            var host = StationGameHost.ResolveActive();
+            var published = (host?.Simulation as StationSimulationHost)?.PublishedFrame;
+            if (published != null) {
+                StationRailSignalArtwork.Apply(state.RailSignals, world, world?.Document, published.Motion, true);
+            } else {
+                StationRailSignalArtwork.Apply(state.RailSignals, world, world?.Document, default, false);
+            }
+        }
+
+        protected override void OnLocalModulesRetired(StationWorldView world, WorldState state, HashSet<string> retiredIds) {
+            if (state?.RailSignals != null && retiredIds != null && retiredIds.Count > 0) {
+                StationRailSignalArtwork.Unbind(state.RailSignals, retiredIds);
+            }
+        }
+
+        protected override void OnLocalModuleCommitted(StationWorldView world, ModuleFacts[] station, WorldState state,
+            ModuleFacts module, GameObject root) {
+            if (module != null && string.Equals(module.Type, "rail-signal", StringComparison.Ordinal) && root != null) {
+                StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, root);
+            }
+        }
+
+        protected override void OnLocalCommitFinished(StationWorldView world, WorldState state, HashSet<string> committedIds) {
+            ApplyRailSignalsFromHost(world, state);
+        }
 
         static bool IsCustomStreet(string type) =>
             string.Equals(type, "track", StringComparison.Ordinal) ||
@@ -3072,6 +3118,7 @@ namespace Metro.App.Views {
                 }
 
                 state.Faces?.Cache?.Pump();
+                ApplyRailSignalsFromHost(world, state);
                 state.Count = state.Modules.Count;
             }
 
@@ -3123,6 +3170,7 @@ namespace Metro.App.Views {
         }
 
         protected override void BuildGroup(StationViewBuildContext context, ModuleFacts[] station, WorldState state) {
+            Active = this;
             PurgeStreetCaches();
             var cache = new StreetWorldCache { World = context.World };
             streetCaches.Add(cache);
@@ -3167,11 +3215,15 @@ namespace Metro.App.Views {
                     if (diagnostic != null) context.ReportUnresolved("module-group", module.Type, module.Id, diagnostic);
                     continue;
                 }
-                Place(context, module, entry, key, state);
+                var built = Place(context, module, entry, key, state);
+                if (string.Equals(module.Type, "rail-signal", StringComparison.Ordinal) && built?.View != null) {
+                    StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, built.View);
+                }
             }
             // One bounded request for every plate the street bound; replies arrive as
             // `exit.faceChunk` / `exit.faceReady` and the command handler pumps them in.
             state.Faces?.Cache?.Pump();
+            ApplyRailSignalsFromHost(context.World, state);
         }
 
         static List<StationModuleRecord> CollectRampRecords(StationIndex index, StationDocument document) {
