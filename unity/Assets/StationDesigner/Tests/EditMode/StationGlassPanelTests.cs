@@ -140,6 +140,18 @@ namespace Metro.Tests {
 
         /* ------------------------------------------------------------ geometry */
 
+        [TestCase(480, false, 384)]
+        [TestCase(1799, false, 1079)]
+        [TestCase(3840, false, 1152)]
+        [TestCase(480, true, 224)]
+        [TestCase(1280, true, 538)]
+        [TestCase(3840, true, 640)]
+        public void PlanarResolutionScalesWithTheViewportWithinItsPlatformBudget(int width, bool web, int expected) {
+            var budget = GlassRuntimeType("StationGlassReflections").GetMethod("PlanarPixelBudget",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.AreEqual(expected, budget.Invoke(null, new object[] { width, web }));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void TheCroppedReflectionKeepsAlignmentWithTheOriginalCamera(bool orthographic) {

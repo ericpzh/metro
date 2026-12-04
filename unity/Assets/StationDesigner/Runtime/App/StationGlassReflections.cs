@@ -270,7 +270,7 @@ namespace Metro.App {
             rect = Rect.MinMaxRect(Mathf.Clamp01(rect.xMin - .025f), Mathf.Clamp01(rect.yMin - .025f),
                 Mathf.Clamp01(rect.xMax + .025f), Mathf.Clamp01(rect.yMax + .025f));
             bool web = Application.platform == RuntimePlatform.WebGLPlayer;
-            int pixelBudget = web ? 224 : 384;
+            int pixelBudget = PlanarPixelBudget(source.pixelWidth, web);
             int width = TargetSize(pixelBudget * rect.width, planar ? planar.width : 0);
             int height = TargetSize(pixelBudget * rect.height / Mathf.Max(.5f, source.aspect), planar ? planar.height : 0);
             if (!planar || planar.width != width || planar.height != height) {
@@ -300,6 +300,14 @@ namespace Metro.App {
             Shader.SetGlobalMatrix(MatrixId, GL.GetGPUProjectionMatrix(reflectionCamera.projectionMatrix, true) * view);
             Shader.SetGlobalVector(PlaneId, candidate.Plane);
             Shader.SetGlobalFloat(ActiveId, 1f);
+        }
+
+        internal static int PlanarPixelBudget(int viewportWidth, bool web) {
+            // Spend more texels as the main viewport grows. The cropped pane bounds
+            // scale this budget down again for glass that covers little of the screen.
+            return web
+                ? Mathf.Clamp(Mathf.RoundToInt(viewportWidth * .42f), 224, 640)
+                : Mathf.Clamp(Mathf.RoundToInt(viewportWidth * .60f), 384, 1152);
         }
 
         static int TargetSize(float pixels, int previous) {

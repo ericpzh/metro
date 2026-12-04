@@ -491,8 +491,10 @@ and per-model triangle counts, see
   `StationGlazing.Pane` without mutating shared prefab assets. `StationGlassReflections`
   groups coplanar panes and picks one plane by projected coverage and distance.
   The station camera's `beginCameraRendering` callback draws the mirrored view
-  from the current frame, crops it to the visible pane bounds (384 px desktop /
-  224 px WebGL nominal viewport), and caps the range at 48 m / 32 m.
+  from the current frame and crops it to the visible pane bounds. Target width
+  scales from the camera viewport (60% desktop, clamped to 384–1152 px, and
+  42% WebGL, clamped to 224–640 px) before cropping. Capture range is 48 m
+  on desktop and 32 m on WebGL.
   `_StationGlassCapture` clips glazing in the mirrored view. A guard band around
   the previous reflected frustum keeps nearby offscreen passengers eligible for
   animation. Where texture copying is supported, the shader blends a soft local

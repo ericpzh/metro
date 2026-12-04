@@ -47,8 +47,9 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 ## Glass reflection camera sweep
 
 - The active station camera renders one visible plane in the same frame. The
-  mirrored view is cropped to projected pane bounds, with a 384 px desktop
-  or 224 px WebGL nominal viewport and a 48 m or 32 m capture range.
+  mirrored view is cropped to projected pane bounds. Before cropping, its
+  target width is 60% of the camera viewport on desktop (384–1152 px) or
+  42% on WebGL (224–640 px). Capture range is 48 m on desktop and 32 m on WebGL.
 - Windows Release (Unity 6000.6.8f1, D3D12, RTX 4080 SUPER, i7-14700KF,
   1280 × 720, High detail, native render scale). Open Tianhe Park, fast-forward
   until the Line 11 platform has an open train and walking passengers, then
@@ -60,6 +61,13 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   observed up to 93 walking passengers at a sample point and a 202 m train
   travel span. See `.preview/unity/tianhe-same-frame/tour/` for the raw trace
   and `.preview/unity/tianhe-same-frame/reflect-check.mjs` for the capture setup.
+- Tanwei PSD sweep at −10 m, Windows D3D12, RTX 4080 SUPER / i7-14700KF,
+  1792 × 960, High detail, native scale. Each build ran two 100-step pans
+  from document y = 27 to 37 and back with simulation paused. The previous
+  384 px build recorded 1.83–1.86 ms median and 3.62–3.93 ms p95 player-loop
+  intervals. The viewport-scaled build recorded 1.84–1.85 ms median and
+  3.38–3.85 ms p95. Raw traces, camera script and matched crops are in
+  `.preview/unity/tanwei-sharp-glass/`.
 
 ## Retained edits, batching & visibility
 
