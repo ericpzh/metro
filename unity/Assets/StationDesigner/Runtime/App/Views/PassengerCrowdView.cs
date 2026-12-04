@@ -703,6 +703,54 @@ namespace Metro.App.Views {
         /// <summary>All instantiated actors, for diagnostics and tests.</summary>
         public IEnumerable<PassengerCrowdActor> Actors => actors.Values;
 
+        readonly Plane[] captureFrustumPlanes = new Plane[6];
+
+        /// <summary>
+        /// Temporarily un-cull sampled passengers inside a secondary CCTV capture camera's frustum
+        /// without touching their <see cref="PassengerCrowdActor.ForceRenderingOff"/> state; call
+        /// <see cref="RestoreAfterCapture"/> immediately after rendering the capture camera.
+        /// </summary>
+        public void PrepareForCaptureCamera(Camera camera, float maxDistance, List<PassengerCrowdActor> unhidden) {
+            if (camera == null || unhidden == null || actors.Count == 0) return;
+            GeometryUtility.CalculateFrustumPlanes(camera, captureFrustumPlanes);
+            var eye = camera.transform.position;
+            float maxDistSq = maxDistance * maxDistance;
+            int followId = world?.Visibility != null ? world.Visibility.State.FollowPassenger : -1;
+
+            foreach (var actor in actors.Values) {
+                if (actor == null || !actor.ForceRenderingOff || !actor.Sampled || actor.Skin == null) continue;
+                if (actor.SimId == followId || !actor.RootActive || actor.RootTransform == null) continue;
+                if (actor.Target != null && actor.Target.LastMode == StationDrawMode.Hidden) continue;
+                var pos = actor.HasPendingTransform && !float.IsNaN(actor.PendingPosition.x)
+                    ? actor.PendingPosition
+                    : actor.LastPosition;
+                if (float.IsNaN(pos.x)) continue;
+                if ((pos - eye).sqrMagnitude > maxDistSq) continue;
+                var bounds = new Bounds(pos + new Vector3(0f, FrustumBoundsCenterY, 0f),
+                    new Vector3(FrustumBoundsExtentXZ * 2f, FrustumBoundsExtentY * 2f, FrustumBoundsExtentXZ * 2f));
+                if (!StationInstancedSurfaceDrawer.IntersectsFrustum(captureFrustumPlanes, in bounds, 0.5f)) continue;
+                if (actor.HasPendingTransform && !float.IsNaN(actor.PendingPosition.x)) {
+                    actor.RootTransform.position = actor.PendingPosition;
+                    if (!double.IsNaN(actor.PendingHeading)) {
+                        actor.RootTransform.rotation = Quaternion.Euler(0f, (float)(90.0 - actor.PendingHeading * (180.0 / Math.PI)), 0f);
+                    }
+                    actor.HasPendingTransform = false;
+                }
+                actor.Skin.forceRenderingOff = false;
+                unhidden.Add(actor);
+            }
+        }
+
+        public static void RestoreAfterCapture(List<PassengerCrowdActor> unhidden) {
+            if (unhidden == null) return;
+            for (int i = 0; i < unhidden.Count; i++) {
+                var actor = unhidden[i];
+                if (actor != null && actor.Skin != null && actor.ForceRenderingOff) {
+                    actor.Skin.forceRenderingOff = true;
+                }
+            }
+        }
+
         void PrepareFrustumPlanes(Camera camera) {
             GeometryUtility.CalculateFrustumPlanes(camera, frustumPlanes);
             for (int i = 0; i < 6; i++) {

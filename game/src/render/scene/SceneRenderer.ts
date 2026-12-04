@@ -54,6 +54,8 @@ import { RoadTrafficSystem } from './systems/RoadTrafficSystem.ts'
 import { ClockSystem } from './systems/ClockSystem.ts'
 import { SectionSystem } from './systems/SectionSystem.ts'
 import { SkySystem } from './systems/SkySystem.ts'
+import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
+import type { CctvCameraPose, MonitorAssignment } from '../../sim/monitors.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
 import { crowdSound } from '../audioScene.ts'
 import type { AudioSceneFrame, AudioPoint, AmbientSource } from '../audioScene.ts'
@@ -204,6 +206,8 @@ export class SceneRenderer {
   private clocks: ClockSystem
   private sectionSys: SectionSystem
   private sky: SkySystem
+  private cctvMonitors: CctvMonitorSystem
+  private activeCctvViewId: string | null = null
   private standalonePresentation = false
   private suspended = false
   private deferredTrains: { buffer: Float32Array; driverRuns?: readonly TrainDriverRun[] } | null = null
@@ -427,6 +431,7 @@ export class SceneRenderer {
     this.grid = new GridSystem(this.ctx)
     this.cameraSys = new CameraSystem(canvas, this.ctx, this.renderer)
     this.sectionSys = new SectionSystem(this.ctx)
+    this.cctvMonitors = new CctvMonitorSystem(this.ctx)
 
     this.trains.level = this.level
     this.modules.trains = this.trains
@@ -453,6 +458,12 @@ export class SceneRenderer {
     // plane decides what is invisible, and the slice walk has to clip the ghost and
     // 隐藏墙壁 materials **derived** from the ones it hands over (`applyClip`).
     this.sectionSys.level = this.level
+    this.cctvMonitors.level = this.level
+    this.cctvMonitors.modules = this.modules
+    this.cctvMonitors.chunks = this.chunks
+    this.cctvMonitors.crowd = this.crowd
+    this.cctvMonitors.trains = this.trains
+    this.cctvMonitors.roads = this.roads
 
     this.cameraSys.setPreset('iso')
     this.animate()
@@ -626,6 +637,7 @@ export class SceneRenderer {
 
   private finishStationBuild(data: StationData, clearLevelKey: boolean): void {
     if (clearLevelKey) this.ctx.levelKey = ''
+    if (!this.standalonePresentation) this.cctvMonitors.syncMonitors(data)
     this.cameraSys.setPickables([...this.chunks.chunkMeshes, ...this.chunks.wallPick.children, ...this.lifts.liftPickMeshes])
     this.level.applyLevel()
     // A rebuild mints fresh chunk, crowd and module materials, which are not
@@ -683,7 +695,11 @@ export class SceneRenderer {
       const keep = this.modules.repaintPresentation(data,candidates)
       if (keep.size === data.modules.length) this.modules.updatePopulationData(data)
       else {
+        const previousScreens = new Map<string, THREE.Object3D>(
+          this.trains.psdGroups.map(({ group }) => [group.userData.moduleId, group]),
+        )
         this.modules.buildModules(data, new Set(), true, keep)
+        this.trains.restoreScreenDoors(previousScreens)
         this.ctx.levelKey = ''
         this.level.applyLevel()
         this.sectionSys.applyClip()
@@ -694,6 +710,7 @@ export class SceneRenderer {
       }
       this.plates.refreshSettings()
       this.ensureCityMap(data)
+      this.cctvMonitors.refreshAll()
       this.requestRender()
       return true
     }
@@ -1254,15 +1271,55 @@ export class SceneRenderer {
 
   followPassenger(id: number | null, onLost?: () => void): void {
     this.requestRender()
+    if (id !== null) this.activeCctvViewId = null
     this.crowd.followAgentId = id
     this.crowd.onFollowLost = onLost
     if (id === null) {
       this.crowd.onEyePose = undefined
-      this.cameraSys.endEyeView()
+      if (this.activeCctvViewId === null) this.cameraSys.endEyeView()
     } else {
-      this.cameraSys.beginEyeView()
+      this.cameraSys.beginEyeView(75, 0.05)
       this.crowd.onEyePose = (x, y, z, yaw) => this.cameraSys.setEyePose(x, y, z, yaw)
     }
+  }
+
+  /** Enter or exit first-person security-camera view from a placed CCTV's exact optical lens. */
+  viewCctv(moduleId: string | null): boolean {
+    this.requestRender()
+    if (moduleId === null) {
+      const wasActive = this.activeCctvViewId !== null
+      this.activeCctvViewId = null
+      if (wasActive && this.crowd.followAgentId === null) this.cameraSys.endEyeView()
+      return wasActive
+    }
+    const pose = this.cctvMonitors.getCameraPose(moduleId)
+    if (!pose) return false
+    this.crowd.followAgentId = null
+    this.crowd.onEyePose = undefined
+    this.crowd.onFollowLost = undefined
+    this.activeCctvViewId = moduleId
+    this.cameraSys.beginEyeView(62, 0.22)
+    this.cameraSys.setEyePose(pose.eye[0], pose.eye[1], pose.eye[2], pose.yaw, pose.pitch)
+    return true
+  }
+
+  cycleMonitorPage(monitorId: string, delta = 1): boolean {
+    const changed = this.cctvMonitors.cycleMonitorPage(monitorId, delta)
+    if (changed) this.requestRender()
+    return changed
+  }
+
+  refreshMonitors(): void {
+    this.cctvMonitors.refreshAll()
+    this.requestRender()
+  }
+
+  getMonitorAssignment(monitorId: string): MonitorAssignment | null {
+    return this.cctvMonitors.getMonitorAssignment(monitorId)
+  }
+
+  getCctvPose(moduleId: string): CctvCameraPose | null {
+    return this.cctvMonitors.getCameraPose(moduleId)
   }
 
   private animate = (): void => {
@@ -1299,6 +1356,10 @@ export class SceneRenderer {
     // edits/ghosts/async art invalidate explicitly; still frames retain the GL buffer.
     const animating = this.playing || now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
     if (this.demand.needsFrame(cam.matrixWorld.elements, cam.projectionMatrix.elements, animating)) {
+      if (this.cctvMonitors.update(this.renderer, cam, now, this.standalonePresentation) ||
+        this.cctvMonitors.hasPendingBursts()) {
+        this.requestRender()
+      }
       this.crowd.renderAgents(now, this.cameraSys.activeCamera())
       const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
       const staffSeconds = Math.max(0, this.lastSnapshotTick - 1 + alpha)
@@ -1428,6 +1489,7 @@ export class SceneRenderer {
     this.plates.clearSignPlates()
     this.plates.clearDecorPlates()
     this.plates.tvScreens.length = 0
+    this.cctvMonitors.dispose()
     this.ctx.mats.dispose()
     this.roads.dispose()
     this.trains.dispose()

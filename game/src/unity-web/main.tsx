@@ -965,7 +965,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       if (startScreenActive || closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
-      return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
+      return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null || state.cctvViewId !== null
     },
     claimsRight: rightClaimed,
   })
@@ -978,7 +978,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       if (startScreenActive || closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
-      return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
+      return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null || state.cctvViewId !== null
     },
   })
   // The 视图 folder, section controls and overlays are store state; this bridge
@@ -987,34 +987,46 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const detachView = attachViewStateBridge(cameraPort, { forwardExploded: false })
   let stopEyeDrag: (() => void) | null = null
   let acknowledgedEye: number | null = null
+  let acknowledgedCctv: string | null = null
   const detachEyeState = stationBridge.subscribe(() => {
     const state = useStore.getState()
-    const view = stationBridge.getSnapshot().state.view as { followPassenger?: number } | undefined
+    const view = stationBridge.getSnapshot().state.view as { followPassenger?: number; cctvView?: string } | undefined
     if (state.followAgentId !== null && view?.followPassenger === state.followAgentId) {
       acknowledgedEye = state.followAgentId
     } else if (state.followAgentId !== null && acknowledgedEye === state.followAgentId && view?.followPassenger === -1) {
       state.endPassengerView()
     }
-    if (useStore.getState().followAgentId === null) {
-      acknowledgedEye = null
+    if (state.cctvViewId !== null && view?.cctvView === state.cctvViewId) {
+      acknowledgedCctv = state.cctvViewId
+    } else if (state.cctvViewId !== null && acknowledgedCctv === state.cctvViewId && !view?.cctvView) {
+      state.endCctvView()
+    }
+    const latest = useStore.getState()
+    if (latest.followAgentId === null) acknowledgedEye = null
+    if (latest.cctvViewId === null) acknowledgedCctv = null
+    if (latest.followAgentId === null && latest.cctvViewId === null) {
       stopEyeDrag?.()
     }
   })
   const exitEye = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || useStore.getState().followAgentId === null) return
+    const st = useStore.getState()
+    if (event.key !== 'Escape' || (st.followAgentId === null && st.cctvViewId === null)) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    useStore.getState().endPassengerView()
+    if (st.cctvViewId !== null) st.endCctvView()
+    else st.endPassengerView()
   }
   const beginEyeDrag = (event: PointerEvent): void => {
-    if (event.button !== 0 || stopEyeDrag || useStore.getState().followAgentId === null) return
+    const st = useStore.getState()
+    if (event.button !== 0 || stopEyeDrag || (st.followAgentId === null && st.cctvViewId === null)) return
     let lastX = event.clientX
     let lastY = event.clientY
     stopEyeDrag = beginPointerDrag(event, {
       capture: canvas,
       updateOnUp: false,
       onMove: (clientX, clientY) => {
-        if (useStore.getState().followAgentId === null) {
+        const cur = useStore.getState()
+        if (cur.followAgentId === null && cur.cctvViewId === null) {
           stopEyeDrag?.()
           return
         }

@@ -235,6 +235,7 @@ export class StationStaffView {
         if (!draw || draw.mesh.instanceMatrix.count < workers.length) {
           const old = draw
           const mesh = uniformedStaffMesh(workers.length, detail, id)
+          mesh.userData.stationStaff = true
           setStaffUniformCity(mesh.material, city)
           setStaffWorkTime(mesh.material, this.lastTime)
           mesh.material.clippingPlanes = plane ? [plane] : null

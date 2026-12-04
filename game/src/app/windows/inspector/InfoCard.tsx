@@ -14,9 +14,10 @@ import { useLanguage } from '../../i18n.ts'
 import { FaDoorOpen, FaEdit, FaRegEye } from 'react-icons/fa'
 import { HiOutlineRefresh, HiSwitchVertical } from 'react-icons/hi'
 import { IoMdCheckmark, IoMdClose, IoMdMove } from 'react-icons/io'
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useStore, moduleLabel } from '../../store.ts'
 import { isMovableModule } from '../../../sim/placement.ts'
+import { assignMonitorCctvs } from '../../../sim/monitors.ts'
 import { stationHostCommit, subscribeStationHostCommit, type HostCarriedMove } from '../../stationHostBridge.ts'
 import { refreshTrackForSelection } from './refreshPlatform.ts'
 import { LiftDoorModal } from './LiftDoorModal.tsx'
@@ -51,9 +52,12 @@ export function InfoCard(): React.ReactElement {
     (selected.role === 'office' || selected.role === 'mechanic' || selected.role === 'cleaner' || selected.role === 'driver')
     ? `staff_route_${selected.role}` as const : 'staff_route_fixed'
   const followAgentId = useStore((s) => s.followAgentId)
+  const cctvViewId = useStore((s) => s.cctvViewId)
+  const monitorPages = useStore((s) => s.monitorPages)
   const moveDraft = useStore((s) => s.moveDraft)
   const hostCarried = useSyncExternalStore(subscribeHostCarried, getHostCarriedSnapshot, () => null)
-  const stationModules = useStore((s) => (s.selected?.kind === 'module' || hostCarried !== null ? s.station.modules : null))
+  const station = useStore((s) => (s.selected?.kind === 'module' || hostCarried !== null ? s.station : null))
+  const stationModules = station?.modules ?? null
   const openSignEditor = useStore((s) => s.openSignEditor)
   // The selected piece, when the selection is a placed module — what 移动 acts on.
   const selectedModule = selected?.kind === 'module' && stationModules ? stationModules.find((m) => m.id === selected.key) : undefined
@@ -61,6 +65,21 @@ export function InfoCard(): React.ReactElement {
   const refreshTrack = stationModules ? refreshTrackForSelection(stationModules, selectedModule) : undefined
   const liftModule = selectedModule?.type === 'lift' ? selectedModule : undefined
   const isSign = selectedModule?.type === 'sign'
+  const isCctv = selectedModule?.type === 'cctv'
+  const isMonitor = selectedModule?.type === 'monitor'
+  const monitorAssignment = useMemo(() => {
+    if (!isMonitor || !station || !selectedModule) return null
+    const pageMap = new Map<string, number>(Object.entries(monitorPages))
+    return assignMonitorCctvs(station, pageMap).byMonitor.get(selectedModule.id) ?? null
+  }, [isMonitor, station, selectedModule, monitorPages])
+  const monitorPrimaryCam = useMemo(() => {
+    if (!monitorAssignment) return null
+    return monitorAssignment.slots.find((slot) => slot !== null) ?? null
+  }, [monitorAssignment])
+  const monitorActiveCount = useMemo(() => {
+    if (!monitorAssignment) return 0
+    return monitorAssignment.slots.filter((slot) => slot !== null).length
+  }, [monitorAssignment])
   const movable = selectedModule !== undefined && isMovableModule(selectedModule)
   // The elevator door picker is a modal over the column, opened from the card.
   const [doorModal, setDoorModal] = useState(false)
@@ -145,6 +164,14 @@ export function InfoCard(): React.ReactElement {
                 <span>{t('staff_route')}</span>
                 <b>{t(staffRoute)}</b>
               </div>}
+              {isMonitor && monitorAssignment && <div className="kv">
+                <span>{t('monitor_feeds')}</span>
+                <b>{monitorActiveCount === 0
+                  ? t('monitor_no_cctv')
+                  : monitorAssignment.mount === 'ceiling' && monitorPrimaryCam
+                    ? `${monitorPrimaryCam.label} · ${monitorPrimaryCam.floorCode}`
+                    : t('monitor_feeds_count', monitorActiveCount, monitorAssignment.page + 1, monitorAssignment.pageCount)}</b>
+              </div>}
               </div>
               <div className="infoCardActions">
                 {selected.kind === 'agent' && (
@@ -219,6 +246,56 @@ export function InfoCard(): React.ReactElement {
                     onClick={() => openSignEditor(selected.key)}
                   >
                     <FaEdit />
+                  </button>
+                )}
+                {isCctv && selectedModule && (
+                  <button
+                    className="chip iconOnly"
+                    aria-label={t('cctv_eye_view')}
+                    title={t('cctv_eye_view')}
+                    aria-pressed={cctvViewId === selectedModule.id}
+                    onClick={() => {
+                      const st = useStore.getState()
+                      if (st.cctvViewId === selectedModule.id) st.endCctvView()
+                      else st.viewCctv(selectedModule.id)
+                    }}
+                  >
+                    <FaRegEye />
+                  </button>
+                )}
+                {isMonitor && selectedModule && monitorPrimaryCam && (
+                  <button
+                    className="chip iconOnly"
+                    aria-label={t('monitor_peek_feed')}
+                    title={t('monitor_peek_feed')}
+                    aria-pressed={cctvViewId === monitorPrimaryCam.moduleId}
+                    onClick={() => {
+                      const st = useStore.getState()
+                      if (st.cctvViewId === monitorPrimaryCam.moduleId) st.endCctvView()
+                      else st.viewCctv(monitorPrimaryCam.moduleId)
+                    }}
+                  >
+                    <FaRegEye />
+                  </button>
+                )}
+                {isMonitor && selectedModule && monitorAssignment && monitorAssignment.pageCount > 1 && (
+                  <button
+                    className="chip iconOnly"
+                    aria-label={t('monitor_next_feeds')}
+                    title={t('monitor_next_feeds')}
+                    onClick={() => useStore.getState().cycleMonitorPage(selectedModule.id, 1)}
+                  >
+                    <HiSwitchVertical />
+                  </button>
+                )}
+                {isMonitor && monitorActiveCount > 0 && (
+                  <button
+                    className="chip iconOnly"
+                    aria-label={t('monitor_refresh_feeds')}
+                    title={t('monitor_refresh_feeds')}
+                    onClick={() => useStore.getState().refreshMonitors()}
+                  >
+                    <HiOutlineRefresh />
                   </button>
                 )}
               </div>

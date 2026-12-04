@@ -50,7 +50,7 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
       // While the 指示牌 board editor is up it owns the keyboard: Space, R, Tab and
       // Delete all mean something to the board being composed, not to the station
       // behind it. Its own Delete binding lives on the board (SignEditor).
-      if (st.followAgentId !== null && e.key !== ' ') return
+      if ((st.followAgentId !== null || st.cctvViewId !== null) && e.key !== ' ') return
       if (st.signEditorFor !== null || st.signComposing) return
       if (e.key === 'Enter' && hostOwnsVerb('confirmMove')) {
         e.preventDefault()

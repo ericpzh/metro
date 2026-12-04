@@ -74,6 +74,7 @@ namespace Metro.App {
         bool beganTracedRender;
         readonly StationFixtureReflections fixtureReflections = new StationFixtureReflections();
         readonly StationGlassReflections glassReflections = new StationGlassReflections();
+        readonly StationCctvCapture cctvCapture = new StationCctvCapture();
         string clientSessionId = "";
         /// <summary>True while <see cref="ApplyDocumentEdit"/> installs an edit of the committed station.</summary>
         bool editingDocument;
@@ -113,6 +114,7 @@ namespace Metro.App {
         public StationCommandRouter Router => router;
         public StationIndex Index => coordinator?.Index;
         public StationDocument Document => coordinator?.Document;
+        internal StationWorldView World => coordinator?.World;
         public bool IsLoaded => coordinator != null && coordinator.IsLoaded;
         public bool InStartScreen => inStartScreen;
         public int CurrentRevision => coordinator?.Revision ?? 0;
@@ -159,6 +161,7 @@ namespace Metro.App {
             openInFlight = false;
             fixtureReflections.Dispose();
             glassReflections.Dispose();
+            cctvCapture.Dispose();
             queuedBrowserCommands.Clear();
             ResetAudioGateState();
             ClearContributorCaches();
@@ -673,9 +676,10 @@ namespace Metro.App {
 
         void RenderGlassReflections(ScriptableRenderContext context, Camera camera) {
             if (!ReferenceEquals(Active, this) || !camera || camera != StationViewFeature.Active?.viewCamera) return;
-            if (!openInFlight && !StationExplodedView.IsStandaloneActive && IsLoaded)
+            if (!openInFlight && !StationExplodedView.IsStandaloneActive && IsLoaded) {
+                cctvCapture.Render(context, this, camera);
                 glassReflections.Render(context, coordinator.World?.Glazing, camera, ActiveLevel, DocumentStateToken);
-            else glassReflections.Hide();
+            } else glassReflections.Hide();
         }
 
         static void WriteAudioPoint(JsonTextWriter writer, Vector3 point) {
@@ -1724,6 +1728,9 @@ namespace Metro.App {
                 if (StationEditSession.HasCarried && !StationEditSession.HasPointer && !StationPointerRouter.CommittingMove) {
                     StationPointerRouter.RevalidateParkedMove(this, StationEditHost.Ensure(), out _, out _);
                 }
+                Metro.App.Views.StationMonitorCctvArtwork.Reconcile(
+                    Metro.App.Views.StationDisplayModuleRenderer.Active?.Current?.Displays,
+                    coordinator?.World, info.Document, info.Index, documentStateToken);
             }
             // The commit reply is published by StationCommandRouter for the command that
             // caused it. Publishing a second, unsolicited commit here would make the

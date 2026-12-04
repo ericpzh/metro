@@ -271,6 +271,9 @@ export function Viewport(): React.ReactElement {
   const exploded = useStore((s) => s.explodedView)
 
   const followAgentId = useStore((s) => s.followAgentId)
+  const cctvViewId = useStore((s) => s.cctvViewId)
+  const monitorPages = useStore((s) => s.monitorPages)
+  const monitorRefreshSeq = useStore((s) => s.monitorRefreshSeq)
   const hideUI = useStore((s) => s.hideUI)
   const ortho = useStore((s) => s.ortho)
   const overlayOn = useStore((s) => s.overlayOn)
@@ -474,12 +477,40 @@ export function Viewport(): React.ReactElement {
   }, [followAgentId, exploded])
 
   useEffect(() => {
+    if (!cctvViewId) {
+      sceneRef.current?.viewCctv(null)
+      return
+    }
+    const ok = sceneRef.current?.viewCctv(cctvViewId)
+    if (ok === false) useStore.getState().endCctvView()
+    return () => { sceneRef.current?.viewCctv(null) }
+  }, [cctvViewId, exploded])
+
+  const prevMonitorPagesRef = useRef<Record<string, number>>({})
+  useEffect(() => {
+    const prev = prevMonitorPagesRef.current
+    const scene = sceneRef.current
+    if (scene) {
+      for (const [id, page] of Object.entries(monitorPages)) {
+        const old = prev[id] ?? 0
+        if (page !== old) scene.cycleMonitorPage(id, page - old)
+      }
+    }
+    prevMonitorPagesRef.current = monitorPages
+  }, [monitorPages])
+
+  useEffect(() => {
+    if (monitorRefreshSeq > 0) sceneRef.current?.refreshMonitors()
+  }, [monitorRefreshSeq])
+
+  useEffect(() => {
     const exitEyeView = (e: KeyboardEvent): void => {
       const st = useStore.getState()
-      if (st.followAgentId === null || e.key !== 'Escape') return
+      if ((st.followAgentId === null && st.cctvViewId === null) || e.key !== 'Escape') return
       e.preventDefault()
       e.stopImmediatePropagation()
-      st.endPassengerView()
+      if (st.cctvViewId !== null) st.endCctvView()
+      else st.endPassengerView()
     }
     window.addEventListener('keydown', exitEyeView, true)
     return () => window.removeEventListener('keydown', exitEyeView, true)
@@ -572,7 +603,7 @@ export function Viewport(): React.ReactElement {
     // while following a passenger, whose camera the crowd drives.
     scene.onCameraAim = () => {
       const st = useStore.getState()
-      if (st.followAgentId !== null) return
+      if (st.followAgentId !== null || st.cctvViewId !== null) return
       if (dragRef.current || paintRef.current || zoneDragRef.current || sectionDragRef.current) return
       tools.equipment.refreshHover()
       tools.move.refreshHover()
@@ -662,7 +693,7 @@ export function Viewport(): React.ReactElement {
     const panKeys = new Set(['w', 'a', 's', 'd', 'shift'])
     const onKeyDown = (e: KeyboardEvent): void => {
       const st = useStore.getState()
-      if (st.followAgentId !== null || st.explodedView || st.signEditorFor !== null || st.signComposing
+      if (st.followAgentId !== null || st.cctvViewId !== null || st.explodedView || st.signEditorFor !== null || st.signComposing
         || document.body.dataset.metroBenchmarkLocked === 'true') return
       if (isTypingTarget(e.target)) return
       const k = e.key.toLowerCase()
@@ -952,7 +983,7 @@ export function Viewport(): React.ReactElement {
   }
 
   const dispatchPointerDown = (e: React.PointerEvent): void => {
-    if (useStore.getState().followAgentId !== null) return
+    if (useStore.getState().followAgentId !== null || useStore.getState().cctvViewId !== null) return
     const scene = sceneRef.current
     if (!scene || e.button === 1) return
     // The section surface owns the pointer when it is under it, before any of
@@ -1007,7 +1038,7 @@ export function Viewport(): React.ReactElement {
       if (factor !== 1) sceneRef.current?.zoomBy(factor)
       return
     }
-    if (useStore.getState().followAgentId !== null) return
+    if (useStore.getState().followAgentId !== null || useStore.getState().cctvViewId !== null) return
     if (activeTool === 'move') {
       const rect = canvasRef.current?.getBoundingClientRect()
       if (rect) setMovePointer({ left: e.clientX - rect.left, top: e.clientY - rect.top })
@@ -1139,7 +1170,7 @@ export function Viewport(): React.ReactElement {
       if (!tap || !press || press.pointerId !== e.pointerId || Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 8) return
       startPointerTool(e)
     }
-    if (useStore.getState().followAgentId !== null) return
+    if (useStore.getState().followAgentId !== null || useStore.getState().cctvViewId !== null) return
     setBuildMeasure(null)
     // 剖切: the slide ends here. The offset is already in the store (every move
     // committed it), so the release only has to let the surface go.

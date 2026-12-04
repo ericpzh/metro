@@ -4717,7 +4717,8 @@ namespace Metro.App.Views {
         public void CollectDrawBuckets(Camera cullCamera = null) => Submit(cullCamera, submitToGpu: false);
 
         /// <summary>Build and immediately submit GPU draw calls.</summary>
-        public void SubmitNow(Camera cullCamera = null) => Submit(cullCamera, submitToGpu: true);
+        public void SubmitNow(Camera cullCamera = null, bool restrictToCamera = false) =>
+            Submit(cullCamera, submitToGpu: true, restrictToCamera: restrictToCamera);
 
         public bool TryGetBucket(int index, out DrawBucketSnapshot snapshot) {
             if (index < 0 || index >= activeBucketCount) {
@@ -4745,7 +4746,8 @@ namespace Metro.App.Views {
             return count;
         }
 
-        void Submit(Camera cullCamera, bool submitToGpu) {
+        void Submit(Camera cullCamera, bool submitToGpu, bool restrictToCamera = false) {
+            Camera drawCamera = restrictToCamera ? cullCamera : null;
             activeBucketCount = 0;
             LastDrawCallCount = 0;
             LastTreadInstanceCount = 0;
@@ -4843,21 +4845,21 @@ namespace Metro.App.Views {
                 if (supportsInstancing) {
                     if (bucket.Count <= MaxInstancesPerDraw) {
                         Graphics.DrawMeshInstanced(bucket.Mesh, bucket.SubmeshIndex, mat,
-                            bucket.Buffer, bucket.Count, block, shadowMode, true, bucket.Layer);
+                            bucket.Buffer, bucket.Count, block, shadowMode, true, bucket.Layer, drawCamera);
                         LastDrawCallCount++;
                     } else {
                         for (int offset = 0; offset < bucket.Count; offset += MaxInstancesPerDraw) {
                             int len = Math.Min(MaxInstancesPerDraw, bucket.Count - offset);
                             Array.Copy(bucket.Buffer, offset, submitChunk, 0, len);
                             Graphics.DrawMeshInstanced(bucket.Mesh, bucket.SubmeshIndex, mat,
-                                submitChunk, len, block, shadowMode, true, bucket.Layer);
+                                submitChunk, len, block, shadowMode, true, bucket.Layer, drawCamera);
                             LastDrawCallCount++;
                         }
                     }
                 } else {
                     for (int k = 0; k < bucket.Count; k++) {
                         Graphics.DrawMesh(bucket.Mesh, bucket.Buffer[k], mat, bucket.Layer,
-                            null, bucket.SubmeshIndex, block, shadowMode, true);
+                            drawCamera, bucket.SubmeshIndex, block, shadowMode, true);
                         LastDrawCallCount++;
                     }
                 }

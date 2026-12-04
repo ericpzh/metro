@@ -37,7 +37,7 @@ and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
 
 `render/scene.ts` is a compatibility barrel over `render/scene/SceneRenderer.ts`, which
 owns the WebGLRenderer, shared `SceneContextData` (`scene/systems/SceneSystem.ts`),
-frame loop, and 14 domain systems under `render/scene/systems/`:
+frame loop, and 15 domain systems under `render/scene/systems/`:
 
 | System | Responsibility |
 | --- | --- |
@@ -55,6 +55,7 @@ frame loop, and 14 domain systems under `render/scene/systems/`:
 | `GridSystem` | Single-quad analytically anti-aliased procedural editing grid (`createGridMaterial`, 1 m minor / 5 m major box-filtered `dFdx`/`dFdy` + Nyquist and grazing-angle fade) translated vertically on Q/E (rebuilt only on horizontal bound changes) and cell cursor ring; hidden with `hideUI`. |
 | `CameraSystem` | Perspective (`DEFAULT_FOV = 45°`, 30°–120°) and orthographic cameras, OrbitControls (middle orbit, wheel/pinch zoom, WASD + edge pan, `PAN_UP`/`PAN_DOWN` vertical pan), eye view, shared per-event raycasting. |
 | `SkySystem` | Procedural 512² Z-up cloud `CubeTexture` active during `hideUI`, with a 05:00–07:00 dawn / 17:00–19:00 dusk intensity curve and matching horizon fog. |
+| `CctvMonitorSystem` | Maps placed `monitor-wall` (3×4) and `monitor-ceiling` (1×1) screens to real station `cctv` viewpoints via `sim/monitors.ts` (`monitor-cctv-screen` quad excluded from `EquipmentBatches` via `userData.monitorScreen`), hiding `monitor-view-*` / `low-planar-artwork` when ≥ 1 CCTV exists; runs frustum/42 m gated offscreen bursts + 14-frame opaque-storey strobe using a world-root allowlist (`stationStaff`, `roads.root`), linear→sRGB LUT readback, outdoor/underground clear colours, and HUD/clock compositing onto per-monitor `CanvasTexture`s; feeds `SceneRenderer.viewCctv` via `CameraSystem.beginEyeView`/`setEyePose`. |
 
 ## Picking, Snapping & Preview Isolation
 

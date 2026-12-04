@@ -64,6 +64,7 @@ const ORCHESTRATOR_FIELDS = {
   RoadTrafficSystem: 'roads',
   SectionSystem: 'sectionSys',
   SkySystem: 'sky',
+  CctvMonitorSystem: 'cctvMonitors',
 }
 
 function systemFiles() {

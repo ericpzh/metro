@@ -272,6 +272,32 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   switches and placeholder fallbacks stay idempotent; verify with Web `line-map` and Unity
   `StationLineMapArtworkTests`.
 
+### CCTV-Mapped Security Monitors (`monitor` ↔ `cctv`)
+
+- Placed `monitor` cabinets (`monitor-wall` 3×4 control-room wall and `monitor-ceiling`
+  1-pane platform driver monitor) map deterministically to real placed `cctv` fields of
+  view via the shared pure rules in `game/src/sim/monitors.ts` and Unity's parity mirror
+  `StationCctvCatalog.cs`: exact lens eye/forward poses across all 4 variants (`bullet`,
+  `ptz`, `dome`, `post`) and 4 rotations (with IEEE-754 `-0` yaw normalization on `rot=3`),
+  sightline clearance scoring (0–3 air cells), storey-interleaved spread ordering with
+  adjacent `monitor-wall` panels offset by `wallIndex * 12` (so Zoo's 3 walls show 35
+  distinct CCTVs + 1 standby tile), and nearest clear same-storey pairing for
+  `monitor-ceiling`.
+- Both Three.js (`CctvMonitorSystem.ts`) and Unity (`StationMonitorCctvArtwork.cs` +
+  `StationCctvCapture.cs` + `Resources/StationMonitor{Screen,Copy}.shader`) hide baked
+  `monitor-view-*` / `low-planar-artwork` meshes when ≥ 1 CCTV exists (eliminating
+  coplanar Z-fighting while keeping the decorative screen when 0 CCTVs exist), gate all
+  capture strictly to monitors inside the main frustum and within 42 m (0 ms/frame when
+  out of view), run bounded 12-tile/frame full-opaque bursts for initial/edit/paged fills,
+  and amortize steady-state refreshes to 1 tile every 14 frames on currently opaque
+  storeys (0 visibility walks).
+- Selecting a `cctv` or `monitor` in `InfoCard.tsx` exposes live first-person CCTV
+  eye-view (`cctvView`, `fov = 62°`, drag look-around, `Esc` exit), bank/slot paging
+  (`monitorCycle`), and manual snapshot refresh (`monitorRefresh`), synced over Bridge v2
+  `view.set` (`ViewSlice.ts`, `cameraAdapter.ts`, `StationViewCommands.cs`,
+  `StationSectionView.cs`). Verify with Web `cctv-monitors.test.mjs`, Unity EditMode
+  `StationCctvMonitorTests`, and Unity PlayMode `StationCctvMonitorPlayTests`.
+
 ### Performance Reference Workflow
 
 The `references/performance.md` family is the **single measured-state record**

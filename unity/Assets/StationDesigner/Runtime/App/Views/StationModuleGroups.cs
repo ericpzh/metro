@@ -1148,8 +1148,9 @@ namespace Metro.App.Views {
             SubmitNow(cameraOverride: null);
         }
 
-        public void SubmitNow(Camera cameraOverride = null) {
+        public void SubmitNow(Camera cameraOverride = null, bool restrictToCamera = false) {
             if (cameraOverride == null && PauseDuringExplodedView && StationExplodedView.IsStandaloneActive) return;
+            Camera drawCamera = restrictToCamera ? cameraOverride : null;
             long instT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             LastSubmittedBatches = 0;
             LastSubmittedDrawCalls = 0;
@@ -1251,6 +1252,7 @@ namespace Metro.App.Views {
                     var rpClip = default(RenderParams);
                     if (useMeshLods) {
                         rpClip = new RenderParams(mat) {
+                            camera = drawCamera,
                             layer = layer,
                             matProps = block,
                             shadowCastingMode = shadowMode,
@@ -1275,7 +1277,7 @@ namespace Metro.App.Views {
                                     Graphics.RenderMeshInstanced(rpClip, mesh, batch.SubmeshIndex, coalesceScratch, kept);
                                 else
                                     Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
-                                        shadowMode, receiveShadows, layer);
+                                        shadowMode, receiveShadows, layer, drawCamera);
                                 kept = 0;
                             }
                         }
@@ -1287,7 +1289,7 @@ namespace Metro.App.Views {
                             Graphics.RenderMeshInstanced(rpClip, mesh, batch.SubmeshIndex, coalesceScratch, kept);
                         else
                             Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
-                                shadowMode, receiveShadows, layer);
+                                shadowMode, receiveShadows, layer, drawCamera);
                     }
                     if (anyKept) LastSubmittedBatches++;
                     continue;
@@ -1332,6 +1334,7 @@ namespace Metro.App.Views {
                 var renderParams = default(RenderParams);
                 if (useMeshLods) {
                     renderParams = new RenderParams(mat) {
+                        camera = drawCamera,
                         layer = layer,
                         matProps = block,
                         shadowCastingMode = shadowMode,
@@ -1350,7 +1353,7 @@ namespace Metro.App.Views {
                         Graphics.RenderMeshInstanced(renderParams, mesh, batch.SubmeshIndex, slice, slice.Length);
                     else
                         Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, slice, slice.Length, block,
-                            shadowMode, receiveShadows, layer);
+                            shadowMode, receiveShadows, layer, drawCamera);
                 }
                 if (submittedAny) LastSubmittedBatches++;
             }
@@ -1365,6 +1368,7 @@ namespace Metro.App.Views {
                 var rp = default(RenderParams);
                 if (key.UseMeshLods) {
                     rp = new RenderParams(key.Material) {
+                        camera = drawCamera,
                         layer = key.Layer,
                         matProps = null,
                         shadowCastingMode = key.ShadowMode,
@@ -1380,7 +1384,7 @@ namespace Metro.App.Views {
                         Graphics.RenderMeshInstanced(rp, key.Mesh, key.SubmeshIndex, only, only.Length);
                     else
                         Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, only, only.Length, null,
-                            key.ShadowMode, receiveShadows, key.Layer);
+                            key.ShadowMode, receiveShadows, key.Layer, drawCamera);
                     continue;
                 }
                 coalesceScratch ??= new Matrix4x4[maxPerDraw];
@@ -1402,7 +1406,7 @@ namespace Metro.App.Views {
                                 Graphics.RenderMeshInstanced(rp, key.Mesh, key.SubmeshIndex, coalesceScratch, packed);
                             else
                                 Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, coalesceScratch, packed, null,
-                                    key.ShadowMode, receiveShadows, key.Layer);
+                                    key.ShadowMode, receiveShadows, key.Layer, drawCamera);
                             packed = 0;
                         }
                     }
@@ -1413,7 +1417,7 @@ namespace Metro.App.Views {
                         Graphics.RenderMeshInstanced(rp, key.Mesh, key.SubmeshIndex, coalesceScratch, packed);
                     else
                         Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, coalesceScratch, packed, null,
-                            key.ShadowMode, receiveShadows, key.Layer);
+                            key.ShadowMode, receiveShadows, key.Layer, drawCamera);
                 }
             }
 
@@ -6232,6 +6236,7 @@ namespace Metro.App.Views {
                 StationLineMapArtwork.Unbind(state.Displays, retiredIds);
                 StationClockArtwork.Unbind(state.Displays, retiredIds);
                 foreach (var id in retiredIds) {
+                    StationMonitorCctvArtwork.Unbind(state.Displays, id);
                     if (state.ById.TryGetValue(id, out var built) && built?.View != null) {
                         StationDisplayArtwork.RemoveSurfacesUnder(state.Displays, built.View);
                     }
@@ -6382,6 +6387,11 @@ namespace Metro.App.Views {
                     StationLineMapArtwork.Bind(scope, world.Document, root, module, world);
                     break;
                 }
+                case "monitor": {
+                    var scope = DisplayArtworkForWorld(world, state);
+                    StationMonitorCctvArtwork.Bind(scope, world, world.Document, world.Index, root, module);
+                    break;
+                }
             }
         }
 
@@ -6496,6 +6506,10 @@ namespace Metro.App.Views {
                 case "linemap":
                     StationLineMapArtwork.Bind(DisplayArtwork(context, state), context.Document, root, module,
                         context.World);
+                    break;
+                case "monitor":
+                    StationMonitorCctvArtwork.Bind(DisplayArtwork(context, state), context.World, context.Document,
+                        context.Index, root, module);
                     break;
             }
         }

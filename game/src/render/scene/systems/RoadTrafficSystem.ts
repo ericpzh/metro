@@ -12,7 +12,7 @@ const CAPACITY = ROAD_TRAFFIC_CAPACITY
 export class RoadTrafficSystem extends SceneSystem {
   readonly audioPositions = new Float32Array(64 * 3)
   audioCount = 0
-  private root = new THREE.Group()
+  readonly root = new THREE.Group()
   private meshes = new Map<RoadVehicleVariant, Record<RoadVehicleDetail, THREE.InstancedMesh[]>>()
   private from = 0
   private to = 0

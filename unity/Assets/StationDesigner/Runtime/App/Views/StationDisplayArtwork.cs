@@ -126,6 +126,7 @@ namespace Metro.App.Views {
             StationDisplayTvArtwork.ReleaseScope(scope);
             StationLineMapArtwork.ReleaseScope(scope);
             StationClockArtwork.ReleaseScope(scope);
+            StationMonitorCctvArtwork.ReleaseScope(scope);
             foreach (var material in scope.Materials.Values) {
                 if (material) SafeDestroy(material);
             }

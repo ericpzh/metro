@@ -321,6 +321,25 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `PassengerCrowdView.DrawContactShadowsNow()`, and
   `StationGameHost.Active?.PrepareGlassReflections(cam, true)` before manual
   `Camera.Render()`.
+- **CCTV-mapped security monitors & live CCTV eye-view:** `StationCctvCatalog`
+  (`Metro.View`, parity mirror of `game/src/sim/monitors.ts`) resolves lens poses,
+  sightline clearance, and storey-interleaved wall/ceiling monitor assignments.
+  `StationMonitorCctvArtwork` hides coplanar `monitor-view-*` / `low-planar-artwork`
+  meshes when ≥ 1 CCTV exists (avoiding glTFast Z-fighting) and mounts an upright
+  outward-wound `MonitorCctvScreen` quad shaded by `Resources/StationMonitorScreen.shader`
+  (`Metro/Station Monitor Screen`, cutaway/fog/Ghost-Clear aware, `_TileMask`, scanlines,
+  5×7 bitmap HUD overlay at `2×` scale). `StationCctvCapture` renders a hidden URP capture
+  camera (no MSAA/HDR/shadows/post-processing, `near = 0.22`, `far = 45`, skybox for
+  grade/elevated CCTVs, `_StationGlassPlaneActive = 0` / `_StationFixtureBand = 0`
+  isolation) gated to visible monitors within 42 m, submitting instanced surfaces and
+  escalators with `restrictToCamera: true` and temporarily un-culling frustum passengers
+  via `PassengerCrowdView.PrepareForCaptureCamera` / `RestoreAfterCapture`, then blitting
+  scratch RTs into persistent per-monitor atlas RTs via `Resources/StationMonitorCopy.shader`
+  with `GL.GetGPUProjectionMatrix(Ortho(0, 1, 0, 1, -1, 1), renderIntoTexture: false)` so
+  tiles stay vertically upright across both D3D12/Vulkan/Metal and OpenGL/WebGL.
+  `StationViewCommands` and `StationSectionView` handle `view.set` keys `cctvView`
+  (live `fov = 62°` lens view with drag look-around and `Esc` exit), `monitorCycle`, and
+  `monitorRefresh` (`StationCctvMonitorTests`, `StationCctvMonitorPlayTests`).
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of

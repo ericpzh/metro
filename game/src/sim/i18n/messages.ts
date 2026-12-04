@@ -3848,5 +3848,37 @@ export const messages = {
   "loading_showcase_switching": {
     "zh": "正在切换到 {0}…",
     "en": "Loading {0}…"
+  },
+  "cctv_standby": {
+    "zh": "待机 / 无信号",
+    "en": "STANDBY"
+  },
+  "cctv_eye_view": {
+    "zh": "监控视角（Esc 返回）",
+    "en": "CCTV view (Esc to exit)"
+  },
+  "monitor_feeds": {
+    "zh": "监控画面",
+    "en": "Camera feeds"
+  },
+  "monitor_no_cctv": {
+    "zh": "站内暂无监控",
+    "en": "No CCTVs in station"
+  },
+  "monitor_feeds_count": {
+    "zh": "{0} 路（{1}/{2}）",
+    "en": "{0} feeds ({1}/{2})"
+  },
+  "monitor_next_feeds": {
+    "zh": "切换下一组画面",
+    "en": "Next camera bank"
+  },
+  "monitor_refresh_feeds": {
+    "zh": "刷新监控画面",
+    "en": "Refresh camera feeds"
+  },
+  "monitor_peek_feed": {
+    "zh": "切入监控视角（Esc 返回）",
+    "en": "View CCTV feed (Esc to exit)"
   }
 } as const
