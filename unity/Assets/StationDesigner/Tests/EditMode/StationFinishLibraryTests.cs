@@ -103,6 +103,26 @@ public class StationFinishLibraryTests {
     }
 
     [Test]
+    public void FixtureReflectionIsRestrictedToPolishedFacesAndSurvivesEnamelTinting() {
+        using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
+        var concrete = library.For("floor.concrete").GetVector("_FixtureReflection");
+        var granite = library.For("floor.granite").GetVector("_FixtureReflection");
+        Assert.Greater(concrete.x, 0f);
+        Assert.Greater(granite.x, concrete.x);
+        Assert.AreEqual(1f, granite.z, "polished stone reflects on upward faces");
+        var enamel = library.For("wall.enamel").GetVector("_FixtureReflection");
+        Assert.Greater(enamel.x, 0f);
+        Assert.AreEqual(2f, enamel.z, "enamel reflects on upright faces");
+        Assert.AreEqual(enamel, library.For("wall.enamel#e2fdd3").GetVector("_FixtureReflection"));
+        Assert.AreEqual(Vector4.zero, library.For("wall.plaster").GetVector("_FixtureReflection"));
+        var stainless = library.For("wall.stainless").GetVector("_FixtureReflection");
+        var aluminum = library.For("wall.aluminum").GetVector("_FixtureReflection");
+        Assert.AreEqual(4f, stainless.z);
+        Assert.Greater(stainless.x, aluminum.x, "brushed stainless has stronger fixture highlights");
+        Assert.Less(stainless.y, aluminum.y, "aluminum uses a broader highlight");
+    }
+
+    [Test]
     public void PhysicalSurfaceMapsAreLinearSharedAndBoundOnlyToSupportedFinishes() {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete",

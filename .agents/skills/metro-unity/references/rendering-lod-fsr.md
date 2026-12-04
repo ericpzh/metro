@@ -456,6 +456,56 @@ and per-model triangle counts, see
   behavior. When changing HLSL, verify the affected finishes in the Windows player
   and check the build log for shader errors even when packaging succeeds.
 
+### Ceiling fixture reflections, underground light falloff & architectural glazing
+
+- The fixture atlas packs up to four mounted diffuser heights. The underground
+  light field tracks direct light and track trenches, with reduced spill from the
+  platform to the trench. Compare a track with and without fixtures directly above it.
+  - `StationFinishLibrary` binds `_FixtureReflection` `(strength, blur, mode, 0)`
+    for polished floors (`floor.{concrete,granite,obsidian,tile}`, mode `1`
+    upward faces), upright enamel (`wall.enamel` + tints, mode `2`), and
+    brushed metals (`wall.{stainless,aluminum}`, `ceil.{steel,metal}`, mode `4`);
+    `StationModuleGroups` builds procedural track beds/ballast/rails on
+    `Metro/Station Finish` (`_VertexColorWeight = 0`) and tags `track rail` with
+    mode `4` (`(.95, .24, 4, 0)`). Underground opaque surfaces inside the active
+    band (and trench depth `1.02 m`) modulate diffuse light via
+    `UndergroundFixtureLight`, and modes `> 1.5` clamp broad PBR fill smoothness
+    (`0.25` underground / `0.72` above grade) so sharp highlights come from
+    mounted fixtures.
+- **Architectural glazing & brushed stainless (`StationGlazing`,
+  `Resources/StationGlazing/{pane,brushed-steel}.png`):** Shared UV-space
+  glazing (`StationGlazing.Pane` on `Metro/Station Finish`, neutral `ClearTint`
+  or smoked `ScreenTint` at `ScreenOpacity = 0.64` for PSDs, `_FixtureReflection.z = 3`,
+  `_GlassOptics = (F0, grazing, filmWeight, 1)`, single-sided `_Cull = 2` on
+  generated thin boxes) and brushed steel (`StationGlazing.Steel`,
+  `_FixtureReflection.z = 4`, preserving baked door `baseColorTexture` when
+  wrapping prefabs) drive `StationMaterials.Glass`, curtain walls
+  (`StationModuleGroups.BuildWallGlassCore`), lift/escalator glass
+  (`VerticalModuleViews.CreatePaletteMaterial`), full-height PSD jambs/posts/panes,
+  and swing doors (`OpeningPalette.StyleOpeningPrefab`).
+- **Planar glass reflections (`StationGlassScene`, `StationGlassReflections`,
+  `StationGlassReflection.hlsl`):** `StationWorldView.Add` registers glazing
+  records (and `trains`) with `StationGlassScene`, converting transparent
+  imported glass (`*glass`, `liftGlass*`, `gate-wing-glass*`; keeping
+  `gate-wing-glass` tint, `baseColorTexture`, and double-sided `_Cull = 0`) to
+  `StationGlazing.Pane` without mutating shared prefab assets. `StationGlassReflections`
+  groups coplanar panes and picks one plane by projected coverage and distance.
+  The station camera's `beginCameraRendering` callback draws the mirrored view
+  from the current frame, crops it to the visible pane bounds (384 px desktop /
+  224 px WebGL nominal viewport), and caps the range at 48 m / 32 m.
+  `_StationGlassCapture` clips glazing in the mirrored view. A guard band around
+  the previous reflected frustum keeps nearby offscreen passengers eligible for
+  animation. Where texture copying is supported, the shader blends a soft local
+  cubemap with fixture highlights outside the planar reflection. The six faces
+  refresh after a document, storey, or local-area change and publish together.
+  `StationVisibilityPalette.ApplyTranslucentOverrides` clears `_GlassOptics` on
+  ghost/clear clones. On WebGL, unbind the planar texture before rendering into it.
+  Check a grazing view in the browser and inspect the console for framebuffer
+  feedback errors. Manual `Camera.Render()` uses the live camera callback.
+  Verified by `StationFinishLibraryTests`,
+  `OpeningModuleViewTests`,
+  `StationGlassPanelTests`, `StationRailGeometryTests`, and `StationRenderTests`.
+
 ## 4. Lighting rig, Hide UI skybox & standalone Exploded View
 
 - **Light rig (`StationRenderRig`):** Ports `game/src/render/scene/lightRig.ts`
@@ -540,7 +590,9 @@ and per-model triangle counts, see
   Unity converts `Color` properties sRGB → linear automatically in Linear color
   space (`m_ActiveColorSpace: 1`), so calling `.linear` first double-darkens
   pale sky-blue into deep teal. The same rule applies to procedural track
-  (`StationModuleGroups.TrackMaterialColor`) and road (`StationRoadView`)
+  (`StationModuleGroups.TrackMaterialColor` / `TrackBallastMaterial`, which now
+  prefer `Metro/Station Finish` with `_VertexColorWeight = 0` and
+  `_FixtureReflection.z = 4` on `track rail`) and road (`StationRoadView`)
   materials, which also convert Three.js roughness to `_Smoothness = 1 - roughness`
   and enable `_ENVIRONMENTREFLECTIONS_OFF`. Never mutate shared imported glTFast asset
   materials directly.
@@ -548,7 +600,8 @@ and per-model triangle counts, see
   `PaletteLiftSteel` (`#b7bdc4`, `_Metallic = 0.18`, `_Smoothness = 0.68`,
   matching `LiftModel.ts` so stainless stays readable with `reflectionIntensity = 0`)
   for `shaft`, `portals`, `caps`, and `cabin-body`, and `PaletteLiftGlass`
-  (`#a8d8e6`, opacity `0.20`) for glazed shaft/portal/cabin panels and leaves;
+  (near-neutral `StationGlazing.Pane` on `Metro/Station Finish`, opacity `0.20`,
+  `_GlassOptics.w = 1`) for glazed shaft/portal/cabin panels and leaves;
   steel lifts keep `PaletteDark` caps. Shared across main world, EditMode
   defaults, and exploded trays via `VerticalModuleViews.CreatePaletteMaterial`.
 - **Shader variant preservation in player builds:** URP `Lit.shader` declares
@@ -590,8 +643,10 @@ and per-model triangle counts, see
     singletons. Any off-loop manual `Camera.Render()` path (such as
     `StationVideoCaptureHost.cs` coroutines resuming before `LateUpdate()`) must
     explicitly invoke `StationInstancedSurfaceDrawer.SubmitNow()`,
-    `EscalatorStepInstancedDrawer.SubmitNow()`, and
-    `PassengerCrowdView.DrawContactShadowsNow()` immediately before `Camera.Render()`. `OpeningModuleViews` merges static opaque PSD boxes per
+    `EscalatorStepInstancedDrawer.SubmitNow()`,
+    `PassengerCrowdView.DrawContactShadowsNow()` immediately before
+    `Camera.Render()`. The reflection runs in the camera callback.
+    `OpeningModuleViews` merges static opaque PSD boxes per
     `(run, colour)`, compacts `Gate`/`Door`/`Cubicle` static subtrees, and
     GPU-instances canonical `psd-end:cover` runs (`>= 128`/band, leaving Zoo's
     101/103 covers 1:1 for `OpeningModuleViewTests`) (`StationPerfStaticBatchingTests`).

@@ -1,0 +1,115 @@
+#ifndef METRO_STATION_FIXTURE_REFLECTION
+#define METRO_STATION_FIXTURE_REFLECTION
+
+TEXTURE2D(_StationFixtureAtlas);
+SAMPLER(sampler_StationFixtureAtlas);
+TEXTURE2D(_StationFixtureLightField);
+SAMPLER(sampler_StationFixtureLightField);
+float4 _StationFixtureArea;
+float4 _StationFixtureLightArea;
+float4 _StationFixturePlanes;
+float4 _StationFixtureBand;
+// The running rails and the bed sit one cell below the track's nominal storey datum.
+static const float FixtureTrenchDepth = 1.02;
+
+half3 FixtureLightField(float2 position)
+{
+    half3 field = half3(0.0, 0.0, 0.0);
+    float2 uv = (position - _StationFixtureLightArea.xy) * _StationFixtureLightArea.zw;
+    UNITY_BRANCH
+    if (_StationFixtureBand.w > 1.5 && all(uv >= 0.0) && all(uv <= 1.0))
+        field = SAMPLE_TEXTURE2D_LOD(_StationFixtureLightField, sampler_StationFixtureLightField, uv, 0.0).rgb;
+    return field;
+}
+
+// Bias the upper storey and grade boundaries by +-2 cm along vertical normals so upward
+// top faces sitting on `level + 5` or `0 m` cleanly exclude the room below without
+// barycentric interpolation seams, while walls and ceiling undersides stay inside.
+bool InFixtureBand(float3 positionWS, float3 normalWS)
+{
+    float upperLimit = _StationFixtureBand.y + (normalWS.y > 0.5 ? -0.02 : 0.02);
+    return positionWS.y >= _StationFixtureBand.x - FixtureTrenchDepth && positionWS.y < upperLimit;
+}
+
+bool IsUndergroundFixturePoint(float3 positionWS, float3 normalWS)
+{
+    float gradeLimit = (_StationFixtureBand.w >= 0.5 && _StationFixtureBand.y <= 0.0)
+        ? (normalWS.y > 0.5 ? -0.02 : 0.02)
+        : -0.02;
+    return positionWS.y < gradeLimit;
+}
+
+half UndergroundFixtureLight(float3 positionWS, float3 normalWS, half transparent)
+{
+    half fill = 1.0h;
+    UNITY_BRANCH
+    if (transparent <= 0.5h && _StationFixtureBand.w >= 0.5 &&
+        IsUndergroundFixturePoint(positionWS, normalWS) && InFixtureBand(positionWS, normalWS)) {
+        half3 field = FixtureLightField(positionWS.xz + normalWS.xz * 0.14);
+        half indoor = lerp(lerp(0.58h, 0.16h, field.g), 1.0h, field.r);
+        // Illuminated wayfinding lightboxes cast a subtle local glow onto nearby ceiling
+        // baffles, columns, and walls without washing out the platform floor below.
+        half heightShare = saturate((positionWS.y - (_StationFixtureBand.x + 1.15)) / 2.2);
+        indoor += field.b * (0.04h + 0.14h * heightShare) * (1.0h - field.g * 0.85h);
+        fill = positionWS.y >= _StationFixtureBand.x - 0.02 ? indoor : lerp(1.0h, indoor, field.g);
+    }
+    return fill;
+}
+
+float TraceFixturePlanes(float3 positionWS, float3 ray, float blur, half receiverTrench, bool underground)
+{
+    float reflection = 0.0;
+    [unroll]
+    for (uint plane = 0u; plane < 4u; plane++) {
+        if (plane >= (uint)_StationFixtureBand.z) break;
+        float travel = (_StationFixturePlanes[plane] - positionWS.y) / ray.y;
+        if (travel <= 0.0 || travel > 50.0) continue;
+        float3 hit = positionWS + ray * travel;
+        if (_SectionClip > 0.5 && dot(_SectionPlane, float4(hit, 1.0)) > 0.0) continue;
+        float2 uv = (hit.xz - _StationFixtureArea.xy) * _StationFixtureArea.zw;
+        if (any(uv < 0.0) || any(uv > 1.0)) continue;
+        float2 tile = float2(plane & 1u, plane >> 1u);
+        float emitter = SAMPLE_TEXTURE2D_LOD(_StationFixtureAtlas, sampler_StationFixtureAtlas,
+            (uv + tile) * 0.5, min(2.5, blur + travel * 0.016)).r;
+        UNITY_BRANCH
+        if (emitter > 0.0 && underground) {
+            half sourceTrench = FixtureLightField(hit.xz).g;
+            emitter *= lerp(1.0, 0.08, abs(receiverTrench - sourceTrench));
+        }
+        reflection = max(reflection, emitter * (1.0 - smoothstep(18.0, 50.0, travel)));
+    }
+    return reflection;
+}
+
+float FixtureReflection(float3 positionWS, float3 viewWS, float3 normalWS,
+    float3 geometricNormal, float smoothness, float4 profile, float transparent)
+{
+    bool glass = profile.z > 2.5 && profile.z < 3.5;
+    float rawFacing = dot(viewWS, geometricNormal);
+    float3 faceGeo = (glass && rawFacing < 0.0) ? -geometricNormal : geometricNormal;
+    float3 faceNormal = (glass && rawFacing < 0.0) ? -normalWS : normalWS;
+    float facing = abs(rawFacing);
+    bool reflectiveFace = profile.z > 2.5 ||
+        (profile.z < 1.5 ? faceGeo.y >= 0.9 : abs(faceGeo.y) <= 0.45);
+    float reflection = 0.0;
+    UNITY_BRANCH
+    if (profile.x > 0.0 && _StationFixtureBand.z >= 1.0 && (glass || transparent <= 0.5) &&
+        InFixtureBand(positionWS, faceGeo) &&
+        reflectiveFace && (glass ? facing > 0.0 : rawFacing > 0.0)) {
+        // A ray from the finish toward the virtual image crosses the real diffuser plane.
+        float3 normal = SafeNormalize(lerp(faceGeo, faceNormal, glass ? 0.0 : 0.055));
+        float3 ray = reflect(-viewWS, normal);
+        UNITY_BRANCH
+        if (ray.y >= 0.005) {
+            float grazing = 1.0 - saturate(facing);
+            float blur = profile.y + (1.0 - smoothness) * 0.9;
+            half receiverTrench = FixtureLightField(positionWS.xz + faceGeo.xz * 0.14).g;
+            half bandMask = positionWS.y >= _StationFixtureBand.x - 0.02 ? 1.0h : receiverTrench;
+            bool underground = IsUndergroundFixturePoint(positionWS, faceGeo);
+            reflection = TraceFixturePlanes(positionWS, ray, blur, receiverTrench, underground) * bandMask * profile.x * lerp(0.23, 0.94, grazing * grazing);
+        }
+    }
+    return reflection;
+}
+
+#endif

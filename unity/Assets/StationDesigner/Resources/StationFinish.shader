@@ -28,6 +28,8 @@ Shader "Metro/Station Finish"
         [MainColor] _BaseColor("Base Color", Color) = (1,1,1,1)
         [NoScaleOffset] _FinishSurface("Finish Surface (RG slopes, B roughness)", 2D) = "gray" {}
         [HideInInspector] _FinishRelief("Finish Relief", Vector) = (0,0,0,0)
+        [HideInInspector] _FixtureReflection("Fixture Reflection", Vector) = (0,0,0,0)
+        [HideInInspector] _GlassOptics("Glass Optics", Vector) = (0,0,0,0)
         _Smoothness("Smoothness", Range(0,1)) = 0.22
         _Metallic("Metallic", Range(0,1)) = 0
         [HideInInspector] _VertexColorWeight("Vertex Color Weight", Float) = 1
@@ -90,6 +92,8 @@ Shader "Metro/Station Finish"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "StationSectionClip.hlsl"
             #include "StationFinishRelief.hlsl"
+            #include "StationFixtureReflection.hlsl"
+            #include "StationGlassReflection.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -100,6 +104,8 @@ Shader "Metro/Station Finish"
                 half _Cutoff;
                 half _Surface;
                 float4 _FinishRelief;
+                float4 _FixtureReflection;
+                float4 _GlassOptics;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
@@ -182,6 +188,7 @@ Shader "Metro/Station Finish"
                 UNITY_SETUP_INSTANCE_ID(input);
 
                 ClipStationSection(input.positionWS);
+                if (_StationGlassCapture > 0.5 && _GlassOptics.w > 0.5) clip(-1.0);
                 half3 geometricNormal = NormalizeNormalPerPixel(input.normalWS);
                 bool recessedJoints = HasRecessedFinishJoints(geometricNormal, _FinishRelief);
                 half4 albedo;
@@ -233,7 +240,25 @@ Shader "Metro/Station Finish"
                 lighting.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 lighting.shadowMask = half4(0.0h, 0.0h, 0.0h, 0.0h);
 
+                half fixture = FixtureReflection(input.positionWS, lighting.viewDirectionWS, lighting.normalWS,
+                    geometricNormal, surface.smoothness, _FixtureReflection, _Surface);
+                UNITY_BRANCH
+                if (_GlassOptics.w > 0.5) {
+                    half4 glass = CompositeStationGlass(input.positionWS, geometricNormal, lighting.viewDirectionWS,
+                        albedo, fixture, _GlassOptics);
+                    glass.rgb = MixFog(glass.rgb, lighting.fogCoord);
+                    return glass;
+                }
+                // Underground enamel and glass take their sharp highlights from the fixtures.
+                // Broad station lights still contribute diffuse fill to the finish.
+                if (_FixtureReflection.z > 1.5) {
+                    half fillSmoothness = IsUndergroundFixturePoint(input.positionWS, geometricNormal) ? 0.25h : 0.72h;
+                    surface.smoothness = min(surface.smoothness, fillSmoothness);
+                }
                 half4 color = UniversalFragmentPBR(lighting, surface);
+                color.rgb *= UndergroundFixtureLight(input.positionWS, geometricNormal, _Surface);
+                if (_FixtureReflection.z > 2.5 && _FixtureReflection.z < 3.5) fixture /= max(surface.alpha, 0.23h);
+                color.rgb += fixture * half3(1.0h, 0.98h, 0.94h);
                 color.rgb = MixFog(color.rgb, lighting.fogCoord);
                 // Opaque surfaces write alpha 1; a ghosted (storey-cutaway) clone keeps
                 // its alpha so the transparent blend reads. This is URP Lit's
@@ -273,6 +298,8 @@ Shader "Metro/Station Finish"
                 half _Cutoff;
                 half _Surface;
                 float4 _FinishRelief;
+                float4 _FixtureReflection;
+                float4 _GlassOptics;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
@@ -344,6 +371,8 @@ Shader "Metro/Station Finish"
                 half _Cutoff;
                 half _Surface;
                 float4 _FinishRelief;
+                float4 _FixtureReflection;
+                float4 _GlassOptics;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);

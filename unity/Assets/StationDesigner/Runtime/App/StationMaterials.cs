@@ -33,7 +33,7 @@ namespace Metro.App {
                 // gets the shared transparent glass surface instead (source
                 // `PieceBuilder.glass`: 0xa8d8e6, opacity .26, roughness .06, double sided).
                 materials[i] = i == Glass
-                    ? StationGlass.Create(shader, "glass", new Color32(168, 216, 230, 255), .26f, .94f, 0f, true)
+                    ? StationGlazing.Pane(shader, "glass", .26f)
                     : new Material(shader) { color = Colours[i] };
             }
         }

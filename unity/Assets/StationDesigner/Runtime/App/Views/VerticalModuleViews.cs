@@ -581,7 +581,7 @@ namespace Metro.App.Views {
         internal static Material CreatePaletteMaterial(Shader shader, int palette, string name) {
             palette = Mathf.Clamp(palette, 0, Palette.Length - 1);
             if (palette == PaletteGlass || palette == PaletteLiftGlass)
-                return StationGlass.Create(shader, name, StationGlass.DefaultTint, palette == PaletteLiftGlass ? LiftGlassOpacity : .26f);
+                return StationGlazing.Pane(shader, name, palette == PaletteLiftGlass ? LiftGlassOpacity : .26f);
             var material = new Material(shader) { color = Palette[palette], name = name };
             ConfigurePaletteMaterial(material, palette);
             return material;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Metro.App;
 using Metro.App.Views;
 using Metro.Build;
@@ -26,6 +27,8 @@ namespace Metro.Tests {
     /// `sim/placement.ts`'s `curtainCornerJoin` / `curtainDoorShare` / `snapDoorToCurtain`.
     /// </summary>
     public sealed class StationGlassPanelTests {
+        static Type GlassRuntimeType(string name) => typeof(StationGameHost).Assembly.GetType("Metro.App." + name, true);
+
         static JObject Module(string id, string type, int x, int y, int z, int w = 1, int rot = 0, JObject cfg = null) =>
             new JObject {
                 ["id"] = id, ["type"] = type, ["x"] = x, ["y"] = y, ["z"] = z,
@@ -137,6 +140,72 @@ namespace Metro.Tests {
 
         /* ------------------------------------------------------------ geometry */
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheCroppedReflectionKeepsAlignmentWithTheOriginalCamera(bool orthographic) {
+            var root = new GameObject("reflection projection test");
+            try {
+                var camera = root.AddComponent<Camera>();
+                camera.orthographic = orthographic;
+                camera.aspect = 1.6f;
+                var rect = Rect.MinMaxRect(.10f, .25f, .55f, .90f);
+                var crop = GlassRuntimeType("StationGlassReflections").GetMethod("CropProjection", BindingFlags.Static | BindingFlags.NonPublic);
+                var projection = (Matrix4x4)crop.Invoke(null, new object[] { camera, rect, 48f });
+                var point = new Vector4(-.8f, 1.15f, -7f, 1f);
+                var full = camera.projectionMatrix * point;
+                var cropped = projection * point;
+                Assert.That(cropped.x / cropped.w * .5f + .5f,
+                    Is.EqualTo((full.x / full.w * .5f + .5f - rect.xMin) / rect.width).Within(1e-5f));
+                Assert.That(cropped.y / cropped.w * .5f + .5f,
+                    Is.EqualTo((full.y / full.w * .5f + .5f - rect.yMin) / rect.height).Within(1e-5f));
+            } finally {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void AGlassPlaneCrossingTheNearClipStillHasVisibleCoverage() {
+            var root = new GameObject("reflection near clip test");
+            try {
+                var camera = root.AddComponent<Camera>();
+                camera.nearClipPlane = .3f;
+                camera.aspect = 1.6f;
+                var project = GlassRuntimeType("StationGlassReflections").GetMethod("TryViewport", BindingFlags.Static | BindingFlags.NonPublic);
+                var args = new object[] { camera, new Vector3(.45f, 0f, .45f),
+                    new Vector3(0f, 0f, .6f), new Vector3(0f, .32f, 0f), null };
+                Assert.IsTrue((bool)project.Invoke(null, args));
+                var rect = (Rect)args[4];
+                Assert.Greater(rect.width, .03f);
+                Assert.That(rect.xMax, Is.EqualTo(1f).Within(1e-5f));
+                Assert.IsFalse((bool)project.Invoke(null, new object[] { camera, Vector3.back * 2f,
+                    Vector3.right, Vector3.up, null }));
+            } finally {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void ReflectionFrustumKeepsNearbyOffscreenPassengersAvailableForAnimation() {
+            var root = new GameObject("reflection crowd culling test");
+            var type = GlassRuntimeType("StationGlassScene");
+            using var glazing = (IDisposable)Activator.CreateInstance(type);
+            try {
+                var camera = root.AddComponent<Camera>();
+                camera.transform.rotation = Quaternion.LookRotation(Vector3.right);
+                type.GetMethod("SetReflectionFrustum").Invoke(glazing, new object[] { camera });
+                Assert.IsTrue(KeepsPassenger(9f));
+                Assert.IsFalse(KeepsPassenger(-9f));
+                Assert.IsFalse(KeepsPassenger(26f));
+                type.GetMethod("ClearReflectionFrustum").Invoke(glazing, null);
+                Assert.IsFalse(KeepsPassenger(9f));
+            } finally {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+
+            bool KeepsPassenger(float x) => (bool)type.GetMethod("KeepsNearbyPassenger")
+                .Invoke(glazing, new object[] { new Vector3(x, 0f, 0f) });
+        }
+
         [Test]
         public void TheGeneratedCurtainStandsOnItsTilesLeadingEdge() {
             var world = Build(Save(new JArray {
@@ -154,6 +223,11 @@ namespace Metro.Tests {
                 Assert.AreEqual(16, bounds.Z1, .02, "a 1 × 4 m panel is four metres tall");
                 var pane = PartVertices(record.View, "glass-pane");
                 Assert.IsNotEmpty(pane, "the generated pane is drawn");
+                var paneMaterial = record.View.transform.Find("glass-pane").GetComponent<Renderer>().sharedMaterial;
+                Assert.IsTrue(StationGlass.IsTransparent(paneMaterial));
+                Assert.AreSame(Resources.Load<Texture2D>("StationGlazing/pane"), paneMaterial.GetTexture("_BaseMap"));
+                Assert.AreEqual(3f, paneMaterial.GetVector("_FixtureReflection").z);
+                Assert.AreEqual(1f, paneMaterial.GetVector("_GlassOptics").w);
                 Assert.AreEqual(12.1, pane.Min(vertex => vertex.z), .02, "the pane starts above the sill rail");
                 Assert.IsTrue(equipment.GlassNotes.Any(note => note.StartsWith("curtain-wall-434 ", StringComparison.Ordinal) &&
                     note.Contains("mount=floor-edge")), string.Join("; ", equipment.GlassNotes));

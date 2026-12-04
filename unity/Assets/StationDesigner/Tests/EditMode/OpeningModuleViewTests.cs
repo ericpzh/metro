@@ -98,6 +98,65 @@ public class OpeningModuleViewTests {
 
     /* --------------------------------------------------------------- harness */
 
+    [Test]
+    public void PsdAndSwingGlazingUseTheTrackedViewMaterials() {
+        var palette = new OpeningPalette(shader);
+        palettes.Add(palette);
+        var paneMap = Resources.Load<Texture2D>("StationGlazing/pane");
+        var steelMap = Resources.Load<Texture2D>("StationGlazing/brushed-steel");
+        Assert.IsNotNull(paneMap);
+        Assert.IsNotNull(steelMap);
+        foreach (int slot in new[] { OpeningColour.PsdGlass, OpeningColour.MovingGlass }) {
+            var pane = palette[slot];
+            Assert.IsTrue(StationGlass.IsTransparent(pane));
+            Assert.AreEqual(0f, pane.GetFloat("_ZWrite"));
+            Assert.AreEqual(3f, pane.GetVector("_FixtureReflection").z);
+            Assert.AreSame(paneMap, pane.GetTexture("_BaseMap"));
+            Assert.AreEqual(1f, pane.GetVector("_GlassOptics").w, "the screen participates in scene reflections");
+        }
+        Assert.AreSame(steelMap, palette[OpeningColour.PsdSteel].GetTexture("_BaseMap"));
+
+        var save = new JObject {
+            ["format"] = StationDocumentReader.SaveFormat,
+            ["formatVersion"] = StationDocumentReader.SupportedVersion,
+            ["static"] = new JObject {
+                ["cells"] = new JArray(), ["lines"] = new JArray(),
+                ["modules"] = new JArray(new JObject {
+                    ["id"] = "glass-door", ["type"] = "door", ["x"] = 0, ["y"] = 0, ["z"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "glass-1" },
+                }, new JObject {
+                    ["id"] = "steel-door", ["type"] = "door", ["x"] = 2, ["y"] = 0, ["z"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "steel-1" },
+                }),
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("glass door material", ""));
+        var set = new OpeningModuleSet();
+        OpeningModuleViews.BuildAll(read.Document.Modules, read.Index, catalogue, Root("glazed swing door"), palette, set,
+            null, (module, diagnostic) => Assert.Fail(module.Id + ": " + diagnostic));
+        Assert.IsTrue(set.TryGet("glass-door", out var door));
+        Assert.IsTrue(door.Movable);
+        var materials = door.Instance.GetComponentsInChildren<Renderer>(true).SelectMany(renderer => renderer.sharedMaterials);
+        var swingGlass = materials.FirstOrDefault(material => material && material.HasProperty("_GlassOptics") &&
+            material.GetTexture("_BaseMap") == paneMap);
+        Assert.IsNotNull(swingGlass, "the prefab's moving pane uses the station glass material");
+        Assert.AreEqual(1f, swingGlass.GetVector("_GlassOptics").w);
+        Assert.Greater(palette[OpeningColour.PsdGlass].GetColor("_BaseColor").a, swingGlass.GetColor("_BaseColor").a,
+            "the platform screen transmits less light than ordinary glazed doors");
+        Assert.IsTrue(set.TryGet("steel-door", out var steelDoor));
+        Assert.IsTrue(steelDoor.Movable);
+        var steel = steelDoor.Instance.GetComponentsInChildren<Renderer>(true).SelectMany(renderer => renderer.sharedMaterials)
+            .FirstOrDefault(material => material && material.name == "binSteel");
+        Assert.IsNotNull(steel, "the steel door retains the authored leaf and frame material slot");
+        Assert.AreEqual(4f, steel.GetVector("_FixtureReflection").z);
+        Assert.IsTrue(catalogue.TryGet("door-steel-1", out var importedDoor));
+        var originalSteel = importedDoor.prefab.GetComponentsInChildren<Renderer>(true)
+            .SelectMany(renderer => renderer.sharedMaterials).First(material => material && material.name == "binSteel");
+        var originalMap = originalSteel.GetTexture("baseColorTexture");
+        Assert.IsNotNull(originalMap);
+        Assert.AreSame(originalMap, steel.GetTexture("_BaseMap"), "the converted steel keeps its baked door texture");
+    }
+
     Transform Root(string name) {
         var root = new GameObject(name);
         roots.Add(root);

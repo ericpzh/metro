@@ -44,6 +44,23 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   `camera.targetTexture = null` in `endCameraRendering` so picking and layout
   always observe full screen dimensions.
 
+## Glass reflection camera sweep
+
+- The active station camera renders one visible plane in the same frame. The
+  mirrored view is cropped to projected pane bounds, with a 384 px desktop
+  or 224 px WebGL nominal viewport and a 48 m or 32 m capture range.
+- Windows Release (Unity 6000.6.8f1, D3D12, RTX 4080 SUPER, i7-14700KF,
+  1280 × 720, High detail, native render scale). Open Tianhe Park, fast-forward
+  until the Line 11 platform has an open train and walking passengers, then
+  keep that simulation snapshot while moving the camera along the PSDs at
+  −10 m from document y = −54 to −13. The 3.3 s sweep logged 1,895 Unity
+  frame intervals with a 1.52 ms median and 2.98 ms p95. These are player-loop
+  intervals. PresentMon capture was denied by the Windows ETW session permissions.
+  The separate 150-frame animation take advanced 47 simulation seconds and
+  observed up to 93 walking passengers at a sample point and a 202 m train
+  travel span. See `.preview/unity/tianhe-same-frame/tour/` for the raw trace
+  and `.preview/unity/tianhe-same-frame/reflect-check.mjs` for the capture setup.
+
 ## Retained edits, batching & visibility
 
 - **Incremental edit path**: Ordinary single-block edits, undo, and redo commit

@@ -150,6 +150,7 @@ namespace Metro.App.Views {
             /// outgoing world's disposal would destroy the palette the new world is drawing with.
             /// </summary>
             public StationMaterials Palette;
+            public Material ArchitecturalGlass, GlazingSteel;
             /// <summary>
             /// Web-matched booth material set extracted from <see cref="RuntimeCatalogue"/> prefabs
             /// plus owned fallback/unlit slots, cached once per world.
@@ -4572,7 +4573,7 @@ namespace Metro.App.Views {
                 smoothness.ToString("0.###", CultureInfo.InvariantCulture) + "|" +
                 metallic.ToString("0.###", CultureInfo.InvariantCulture);
             if (cache != null && cache.SharedTrackMaterials.TryGetValue(matKey, out var cached) && cached) return cached;
-            var shader = worldShader != null ? worldShader : Shader.Find("Universal Render Pipeline/Lit");
+            var shader = StationFinishLibrary.FindShader() ?? worldShader;
             var material = new Material(shader) { name = name };
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", value);
             else material.color = value;
@@ -4580,6 +4581,9 @@ namespace Metro.App.Views {
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             state.Materials.Add(material);
+            if (material.HasProperty("_VertexColorWeight")) material.SetFloat("_VertexColorWeight", 0f);
+            if (name == "track rail" && material.HasProperty("_FixtureReflection"))
+                material.SetVector("_FixtureReflection", new Vector4(.95f, .24f, 4f, 0f));
             if (cache != null) cache.SharedTrackMaterials[matKey] = material;
             return material;
         }
@@ -4587,7 +4591,7 @@ namespace Metro.App.Views {
         Material TrackBallastMaterial(Shader worldShader, WorldState state, StreetWorldCache cache) {
             const string matKey = "track ballast|procedural-gravel";
             if (cache != null && cache.SharedTrackMaterials.TryGetValue(matKey, out var cached) && cached) return cached;
-            var shader = worldShader != null ? worldShader : Shader.Find("Universal Render Pipeline/Lit");
+            var shader = StationFinishLibrary.FindShader() ?? worldShader;
             var material = new Material(shader) { name = "track ballast" };
             var tex = cache != null ? cache.BallastTexture : null;
             if (tex == null) {
@@ -4607,6 +4611,7 @@ namespace Metro.App.Views {
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", .02f);
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             state.Materials.Add(material);
+            if (material.HasProperty("_VertexColorWeight")) material.SetFloat("_VertexColorWeight", 0f);
             if (cache != null) cache.SharedTrackMaterials[matKey] = material;
             return material;
         }
@@ -5963,8 +5968,17 @@ namespace Metro.App.Views {
             var module = record?.Facts ?? fallbackModule;
             var materials = Palette(shader, state);
             BuildWallGlassGeometry(document, index, record, module, parent,
-                Mat(materials, StationMaterials.Steel), Mat(materials, StationMaterials.Dark), Mat(materials, StationMaterials.Glass),
+                state.GlazingSteel ?? Mat(materials, StationMaterials.Steel), Mat(materials, StationMaterials.Dark),
+                state.ArchitecturalGlass ?? Mat(materials, StationMaterials.Glass),
                 out var root, out var glassMeshes, out int run, out float h, out bool floorStanding, out int doorCount, out int joinedCount);
+            if (state.ArchitecturalGlass == null && materials != null) {
+                state.ArchitecturalGlass = StationGlazing.Pane(materials[StationMaterials.Glass].shader,
+                    "architectural glass", .26f);
+                state.GlazingSteel = StationGlazing.Steel(materials[StationMaterials.Steel].shader,
+                    "glazing posts", StationMaterials.Colours[StationMaterials.Steel]);
+                state.Materials.Add(state.ArchitecturalGlass);
+                state.Materials.Add(state.GlazingSteel);
+            }
 
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:glass" };
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);

@@ -450,6 +450,21 @@ namespace Metro.App.Views {
                 };
                 material.SetVector("_FinishRelief", relief);
             }
+            if (material.HasProperty("_FixtureReflection")) {
+                var reflection = resolved.Facts.BaseId switch {
+                    "floor.concrete" => new Vector4(.55f, .45f, 1f, 0f),
+                    "floor.granite" => new Vector4(.70f, .38f, 1f, 0f),
+                    "floor.obsidian" => new Vector4(.78f, .28f, 1f, 0f),
+                    "floor.tile" => new Vector4(.63f, .38f, 1f, 0f),
+                    "wall.enamel" => new Vector4(.62f, .9f, 2f, 0f),
+                    "wall.stainless" => new Vector4(.90f, .55f, 4f, 0f),
+                    "wall.aluminum" => new Vector4(.58f, .92f, 4f, 0f),
+                    "ceil.steel" => new Vector4(.65f, .82f, 4f, 0f),
+                    "ceil.metal" => new Vector4(.56f, .85f, 4f, 0f),
+                    _ => Vector4.zero,
+                };
+                material.SetVector("_FixtureReflection", reflection);
+            }
             const string surfaceMap = "_FinishSurface";
             if (material.HasProperty(surfaceMap)) {
                 var surface = Texture(resolved.Entry?.surface, resolved.Entry);

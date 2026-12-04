@@ -112,6 +112,11 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
   node tools/unity-assets/export-station-finishes.mjs --station unity/Assets/StationDesigner/Zoo/ZooSave.json
   node tools/unity-assets/export-station-finishes.mjs --check --station unity/Assets/StationDesigner/Zoo/ZooSave.json
   ```
+- **Station glazing textures (`export-glazing-textures.mjs`):** Generates the
+  deterministic `128×128` UV-space `pane.png` and `brushed-steel.png` maps under
+  `unity/Assets/StationDesigner/Resources/StationGlazing/` shared by
+  `StationGlazing` (`Pane` / `Steel`). Both `.meta` files keep sRGB, Clamp wrap
+  (`wrapU/V/W: 1`), and uncompressed import (`textureCompression: 0`).
 - **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` into PNGs
   capped at `512 px` plus `posters.json` under `unity/Assets/StationDesigner/Resources/Posters/`.
 - **City line maps (`export-linemaps.mjs`):** Decodes `game/src/assets/linemaps/*` (all 12 cities)

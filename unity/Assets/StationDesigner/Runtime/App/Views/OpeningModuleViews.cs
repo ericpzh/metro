@@ -1502,7 +1502,7 @@ namespace Metro.App {
                 float width = panel.y - panel.x;
                 if (width <= .05f) continue;
                 float mid = (panel.x + panel.y) * .5f;
-                cavity.Box(OpeningColour.Glass, Local(mid, wall, layout.GlassMid),
+                cavity.Box(OpeningColour.PsdGlass, Local(mid, wall, layout.GlassMid),
                     LocalSize(width, .012f, layout.GlassHeight));
             }
             cavity.Part("psd-fixed-rail", OpeningPartRole.Frame);
@@ -1531,11 +1531,11 @@ namespace Metro.App {
             }
             cavity.Part("psd-fixed-post", OpeningPartRole.Frame);
             foreach (var post in layout.Posts)
-                cavity.Box(OpeningColour.Black, Local(post, wall, layout.GlassMid),
+                cavity.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(post, wall, layout.GlassMid),
                     LocalSize(.08f, layout.FixedFrameDepth, layout.GlassHeight));
             cavity.Part("psd-section-pillar", OpeningPartRole.Frame);
             foreach (var pillar in layout.Pillars)
-                cavity.Box(OpeningColour.Black, Local(pillar, wall, layout.GlassMid),
+                cavity.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(pillar, wall, layout.GlassMid),
                     LocalSize(.16f, layout.FixedFrameDepth, layout.GlassHeight));
             if (!half && layout.Openings.Count > 0) {
                 float lampZ = z0 + layout.DoorHeight + .085f;
@@ -1586,7 +1586,7 @@ namespace Metro.App {
                     // Type-A plug doors clear the PSD frame even on dual-platform 3 m beds.
                     parts.Part("psd-door-frame", OpeningPartRole.Frame);
                     float frameX = sign * (opening.Width * .5f + .20f - .03f - opening.LeafWidth * .5f);
-                    parts.Box(OpeningColour.Black, Local(frameX, toward * (frameDepth * .5f), 0f),
+                    parts.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(frameX, toward * (frameDepth * .5f), 0f),
                         LocalSize(.06f, frameDepth, layout.DoorHeight));
                     parts.Box(OpeningColour.Black, Local(sign * .015f - sign * opening.LeafWidth * .5f, toward * (frameDepth * .5f), 0f),
                         LocalSize(.03f, frameDepth, layout.DoorHeight));
@@ -1878,6 +1878,7 @@ namespace Metro.App {
                 Mathf.Abs(endOffset.x) <= 1e-4f && Mathf.Abs(endOffset.y) <= 1e-4f;
             if (plainHalfPrefab && TryPrefab(request, catalogue, PsdEndPrefabKey, holder, view, out var halfInstance)) {
                 halfInstance.transform.localPosition = Local(endOffset.x, endOffset.y, 0f);
+                paint?.StyleOpeningPrefab(halfInstance, isPsdEnd: true);
                 view.parts.Add(MeasurePart("psd-end-panel", OpeningPartRole.Other, halfInstance.transform, holder,
                     paint, OpeningColour.White));
                 view.Instance = halfInstance;
@@ -1933,7 +1934,7 @@ namespace Metro.App {
             cavity.Part("psd-warning-strip", OpeningPartRole.Warning);
             cavity.Box(OpeningColour.Red, Local(cx + shiftX, wall + shiftY, z0 + .003f), LocalSize(len, .03f, .006f));
             cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
-            cavity.Box(OpeningColour.Glass, Local(cx + shiftX, wall + shiftY, glassMid), LocalSize(len, .012f, doorH));
+            cavity.Box(OpeningColour.PsdGlass, Local(cx + shiftX, wall + shiftY, glassMid), LocalSize(len, .012f, doorH));
             if (half) {
                 cavity.Part("psd-fixed-rail", OpeningPartRole.Frame);
                 cavity.Box(OpeningColour.Black, Local(cx + shiftX, wall + shiftY, z0 + halfRailTop - .06f),
@@ -1948,12 +1949,12 @@ namespace Metro.App {
                     LocalSize(len, .12f, .06f));
                 cavity.Part("psd-fixed-post", OpeningPartRole.Frame);
                 foreach (var post in new[] { x0 + .04f, x0 + len - .04f })
-                    cavity.Box(OpeningColour.Black, Local(post + shiftX, wall + shiftY, glassMid),
+                    cavity.Box(OpeningColour.PsdSteel, Local(post + shiftX, wall + shiftY, glassMid),
                         LocalSize(.08f, fixedFrameDepth, doorH));
             }
             cavity.Part("psd-section-pillar", OpeningPartRole.Frame);
             foreach (var pillar in new[] { x0 + .08f, x0 + len - .08f })
-                cavity.Box(OpeningColour.Black, Local(pillar + shiftX, wall + shiftY, glassMid),
+                cavity.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(pillar + shiftX, wall + shiftY, glassMid),
                     LocalSize(.16f, fixedFrameDepth, doorH));
             // 18 §3: the opaque return stops at its parent screen's housing, slice by slice,
             // while the fixed glass stays on the shared centreline. A continuation with no
@@ -2555,6 +2556,7 @@ namespace Metro.App {
             view.ViewKey = visual.Key;
             view.PrefabPath = entry.prefabPath ?? "";
             view.OpeningCount = 1;
+            paint?.StyleOpeningPrefab(instance, isPsdEnd: false);
             var pivots = instance.GetComponentsInChildren<Transform>(true)
                 .Where(node => node.name == "passenger-swing-door").ToList();
             if (pivots.Count == 0) {
@@ -3070,7 +3072,9 @@ namespace Metro.App {
         public const int Line = 7;
         public const int YellowLine = 8;
         public const int Indicator = 9;
-        public const int Count = 10;
+        public const int PsdGlass = 10;
+        public const int PsdSteel = 11;
+        public const int Count = 12;
 
         public static readonly Color[] Values = {
             new Color(.92f, .92f, .9f),                      // white fascia
@@ -3083,6 +3087,8 @@ namespace Metro.App {
             new Color(0x1b / 255f, 0x6f / 255f, 0xd6 / 255f),// default line colour band (#1b6fd6)
             new Color(1f, .773f, .180f),                     // platform yellow safety line (#ffc52e)
             new Color(1f, 0xd2 / 255f, 0x1c / 255f),         // full-height PSD oval indicator (#ffd21c)
+            new Color(.66f, .72f, .73f, .30f),              // fixed architectural glazing
+            new Color(.64f, .63f, .60f),                    // satin stainless PSD jambs
         };
 
         /// <summary>The stable name of one palette slot, for a part's material note or a test.</summary>
@@ -3099,6 +3105,8 @@ namespace Metro.App {
                 case Line: return "line";
                 case YellowLine: return "yellow-line";
                 case Indicator: return "psd-indicator";
+                case PsdGlass: return "glass";
+                case PsdSteel: return "brushed-steel";
                 default: return "slot-" + colour.ToString(CultureInfo.InvariantCulture);
             }
         }
@@ -3188,12 +3196,16 @@ namespace Metro.App {
             }
             ownsMaterials = true;
             for (int i = 0; i < materials.Length; i++) {
-                materials[i] = new Material(shader) { name = "opening-" + i, color = OpeningColour.Values[i] };
+                string name = "opening-" + i;
+                var tint = OpeningColour.Values[i];
+                materials[i] = i switch {
+                    OpeningColour.PsdGlass or OpeningColour.MovingGlass =>
+                        StationGlazing.Pane(shader, name, StationGlazing.ScreenOpacity, platformScreen: true),
+                    OpeningColour.Glass => StationGlazing.Pane(shader, name, tint.a),
+                    OpeningColour.PsdSteel => StationGlazing.Steel(shader, name, tint),
+                    _ => new Material(shader) { name = name, color = tint },
+                };
             }
-            // PSD panes carry their own alpha in `OpeningColour.Values` (.30 fixed, .34
-            // moving); a Lit material would discard it, so both get the transparent surface.
-            StationGlass.MakeTransparent(materials[OpeningColour.Glass], OpeningColour.Values[OpeningColour.Glass].a);
-            StationGlass.MakeTransparent(materials[OpeningColour.MovingGlass], OpeningColour.Values[OpeningColour.MovingGlass].a);
             // Full-height PSD oval indicator (`PieceBuilder.ts:mats.psdIndicator`): warm amber
             // `#ffd21c` with emissive intensity 0.7 and low roughness so it reads as a lit lamp.
             var indicator = materials[OpeningColour.Indicator];
@@ -3251,6 +3263,31 @@ namespace Metro.App {
         }
 
         public bool HasMaterials => ownsMaterials && materials != null && materials[0] != null;
+
+        internal void StyleOpeningPrefab(GameObject instance, bool isPsdEnd) {
+            if (!HasMaterials) return;
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true)) {
+                var slots = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < slots.Length; i++) {
+                    var original = slots[i];
+                    if (!original) continue;
+                    string slot = original.name;
+                    Material replacement = null;
+                    if (isPsdEnd && slot == "psdFixedGlass") replacement = materials[OpeningColour.PsdGlass];
+                    if (!isPsdEnd && slot == "glass")
+                        replacement = GetOrCreateCityMaterial("door:glazing", () =>
+                            StationGlazing.Pane(baseShader, "glazed swing door", .26f));
+                    if (!isPsdEnd && (slot == "steel" || slot == "binSteel"))
+                        replacement = GetOrCreateCityMaterial("door:steel:" + original.GetEntityId(), () =>
+                            StationGlazing.Steel(baseShader, slot, Color.white, original));
+                    if (replacement == null) continue;
+                    slots[i] = replacement;
+                    changed = true;
+                }
+                if (changed) renderer.sharedMaterials = slots;
+            }
+        }
 
         internal static OpeningPalette CreatePreview(Material ghostMaterial) {
             var palette = new OpeningPalette(null, null, "");
@@ -3575,7 +3612,7 @@ namespace Metro.App {
         public void Finish(string name) => Finish(name, null);
 
         static bool IsTransparentColour(int colour) =>
-            colour == OpeningColour.Glass || colour == OpeningColour.MovingGlass;
+            colour == OpeningColour.Glass || colour == OpeningColour.MovingGlass || colour == OpeningColour.PsdGlass;
 
         sealed class OpaqueColourBucket {
             public int Colour;

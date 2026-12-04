@@ -72,6 +72,8 @@ namespace Metro.App {
         StationEditProfiling.CommitTrace pendingRenderTrace;
         Camera tracedCamera;
         bool beganTracedRender;
+        readonly StationFixtureReflections fixtureReflections = new StationFixtureReflections();
+        readonly StationGlassReflections glassReflections = new StationGlassReflections();
         string clientSessionId = "";
         /// <summary>True while <see cref="ApplyDocumentEdit"/> installs an edit of the committed station.</summary>
         bool editingDocument;
@@ -144,7 +146,17 @@ namespace Metro.App {
 
         void OnDestroy() {
             if (ReferenceEquals(Active, this)) Active = null;
+        void OnDisable() {
+            RenderPipelineManager.beginCameraRendering -= RenderGlassReflections;
+            if (ReferenceEquals(Active, this)) {
+                fixtureReflections.Hide();
+                glassReflections.Hide();
+            }
+        }
+
             openInFlight = false;
+            fixtureReflections.Dispose();
+            glassReflections.Dispose();
             queuedBrowserCommands.Clear();
             ResetAudioGateState();
             ClearContributorCaches();
@@ -204,6 +216,7 @@ namespace Metro.App {
             Active = this;
             ConfigureDesktopRenderPipeline();
             // A scene reload in the editor starts with a fresh coordinator; nothing is
+            RenderPipelineManager.beginCameraRendering += RenderGlassReflections;
             // loaded until a command (or station.resync) arrives.
         }
 
@@ -534,6 +547,9 @@ namespace Metro.App {
         void LateUpdate() {
             if (!IsLoaded || openInFlight || clientSessionId.Length == 0) return;
             if (ReplyPublished == null && !StationWebBridge.CanStream) return;
+            if (ReferenceEquals(Active, this)) {
+                fixtureReflections.Sync(Index, ActiveLevel, !openInFlight && !StationExplodedView.IsStandaloneActive);
+            }
             var simHost = Simulation as StationSimulationHost;
             bool usePublished = simHost != null && (simHost.IsWorkerActive || Application.isPlaying);
             var published = usePublished ? simHost.PublishedFrame : null;
@@ -651,6 +667,13 @@ namespace Metro.App {
                 writer.WriteEndObject();
             }
             Publish(audioJsonBuilder.ToString());
+        }
+
+        void RenderGlassReflections(ScriptableRenderContext context, Camera camera) {
+            if (!ReferenceEquals(Active, this) || !camera || camera != StationViewFeature.Active?.viewCamera) return;
+            if (!openInFlight && !StationExplodedView.IsStandaloneActive && IsLoaded)
+                glassReflections.Render(context, coordinator.World?.Glazing, camera, ActiveLevel, DocumentStateToken);
+            else glassReflections.Hide();
         }
 
         static void WriteAudioPoint(JsonTextWriter writer, Vector3 point) {

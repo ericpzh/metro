@@ -1274,7 +1274,8 @@ namespace Metro.App.Views {
             }
 
             bool isFollowed = actor.SimId == followId;
-            if (hasFrustum && !isFollowed && !IsPassengerInFrustum(in worldPos)) {
+            if (hasFrustum && !isFollowed && !IsPassengerInFrustum(in worldPos) &&
+                !(world?.Glazing.KeepsNearbyPassenger(worldPos) ?? false)) {
                 actor.PendingPosition = worldPos;
                 actor.PendingHeading = pose.Heading;
                 actor.HasPendingTransform = true;

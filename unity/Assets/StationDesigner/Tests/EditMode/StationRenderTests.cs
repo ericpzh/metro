@@ -141,7 +141,7 @@ public class StationRenderTests {
     }
 
     [Test]
-    public void SerializedGlassReferenceKeepsUrpTransparentVariantAndLiftGlassUsesSkyTint() {
+    public void SerializedGlassReferenceKeepsUrpTransparentVariantAndLiftGlassUsesNeutralTint() {
         var refMat = Resources.Load<Material>(StationGlass.RefResourcePath);
         Assert.IsNotNull(refMat, "Resources/" + StationGlass.RefResourcePath + ".mat must exist so player builds keep _SURFACE_TYPE_TRANSPARENT");
         Assert.AreEqual("Universal Render Pipeline/Lit", refMat.shader.name);
@@ -154,15 +154,13 @@ public class StationRenderTests {
         Assert.AreEqual((float)BlendMode.OneMinusSrcAlpha, refMat.GetFloat("_DstBlend"));
         Assert.AreEqual(StationGlass.TransparentQueue, refMat.renderQueue);
 
-        var expected = (Color)StationGlass.DefaultTint;
         var liftGlass = Metro.App.Views.VerticalModuleViews.DefaultMaterial(Metro.App.Views.VerticalModuleViews.PaletteLiftGlass);
         Assert.IsTrue(StationGlass.IsTransparent(liftGlass), "lift shaft glass must use the transparent surface");
-        Assert.IsTrue(liftGlass.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"));
+        Assert.AreEqual(1f, liftGlass.GetVector("_GlassOptics").w, "lift glazing has the shared optics and scene reflections");
         Assert.IsFalse(liftGlass.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON"));
         var baseColor = liftGlass.GetColor("_BaseColor");
-        Assert.AreEqual(expected.r, baseColor.r, 0.02f, "lift glass must use sRGB sky tint, not double-linearized dark teal");
-        Assert.AreEqual(expected.g, baseColor.g, 0.02f);
-        Assert.AreEqual(expected.b, baseColor.b, 0.02f);
+        Assert.Less(Mathf.Abs(baseColor.b - baseColor.r), 0.04f, "architectural glass uses a near-neutral tint");
+        Assert.Greater(baseColor.r, .75f);
         Assert.AreEqual(Metro.App.Views.VerticalModuleViews.LiftGlassOpacity, baseColor.a, 1e-4f);
 
         var liftSteel = Metro.App.Views.VerticalModuleViews.DefaultMaterial(Metro.App.Views.VerticalModuleViews.PaletteLiftSteel);
@@ -187,7 +185,7 @@ public class StationRenderTests {
                     .First(r => r.name == "shaft-glass");
                 Assert.AreSame(liftSteel, shaftRenderer.sharedMaterial, "glazed lift frame uses bright stainless");
                 Assert.AreSame(liftSteel, capsRenderer.sharedMaterial, "glazed lift caps use bright stainless, not dark steel");
-                Assert.AreSame(liftGlass, glassRenderer.sharedMaterial, "glazed lift shaft uses 0.20 sky-tint lift glass");
+                Assert.AreSame(liftGlass, glassRenderer.sharedMaterial, "glazed lift shaft uses 0.20 neutral lift glass");
             } finally {
                 glazedView.Dispose();
             }

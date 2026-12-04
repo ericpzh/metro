@@ -15,7 +15,7 @@ Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
 | --- | --- |
 | Assemblies, C# file map, coordinates, sim parity, audio & `tools/unity-parity/` | [references/architecture.md](references/architecture.md) |
 | Compile gate, `metro-editor.ps1`, `metro-unity.ps1`, Windows `.exe`, tests & `.gitignore` | [references/workflows.md](references/workflows.md) |
-| Retained edits, picking, visibility, cutaway, station finish shading, skybox, exploded view, LODs, FSR 1.0 & glass | [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md) |
+| Retained edits, picking, visibility, cutaway, station finish shading, fixture/glass reflections, glazing, skybox, exploded view, LODs & FSR 1.0 | [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md) |
 | Shared React UI (`game/src/unity-web/`), Bridge v2, WebView2, WebGL pack/deploy & `unity/tests/` | [metro-unity-web](../metro-unity-web/SKILL.md) |
 | Three.js/GLB conversion (`tools/unity-assets/`), finishes, passenger profiles & Mesh LOD baking | [metro-unity-assets](../metro-unity-assets/SKILL.md) |
 | Unity performance invariants, Tianhe edit latency matrix & LOD inventory | [perf-unity.md](../metro-repo/references/perf-unity.md), [perf-tianhe-object-latency.md](../metro-repo/references/perf-tianhe-object-latency.md), [unity-model-lod-inventory.md](../metro-repo/references/unity-model-lod-inventory.md) |
@@ -81,7 +81,7 @@ Enforced by `.asmdef` files under `unity/Assets/StationDesigner/` and pinned by
 | `Metro.Build` | Forbidden | `Metro.Sim` | Paged `StationDocument`, sharded `StationIndex`, module facts/footprints, cell/module/road/finish/sign/structure edit planners. |
 | `Metro.Persistence` | Forbidden | `Metro.Sim`, `Metro.Build`, `Unity.Newtonsoft.Json` | Sole JSON boundary: `StationSaveV1`, `StationDocumentReader`, `StationLocalEdit`, surgical cell/module/road/lift edits, repairs. |
 | `Metro.View` | Allowed | `Metro.Sim`, `Metro.Build` | `StationCoordinates`, `ModulePlacement`, `StationVisibility`, `StationCellMesher` & workspace, exploded layout, rail/ramp geometry, catalogues. |
-| `Metro.App` | Allowed | `Metro.Sim`, `Metro.Build`, `Metro.Persistence`, `Metro.View`, `Metro.Runtime`, `Unity.InputSystem`, `Unity.ugui` | `StationGameHost`, `StationLoadCoordinator`, `StationWorldView`, tools/picker/preview, sky/section/exploded/LOD/FSR, family views & displays. |
+| `Metro.App` | Allowed | `Metro.Sim`, `Metro.Build`, `Metro.Persistence`, `Metro.View`, `Metro.Runtime`, `Unity.InputSystem`, `Unity.ugui`, `Unity.RenderPipelines.Universal.Runtime` | `StationGameHost`, `StationLoadCoordinator`, `StationWorldView`, tools/picker/preview, sky/section/exploded/LOD/FSR, family views & displays. |
 | `Metro.Runtime` | Allowed | `Unity.ugui` | Bootstrap & feasibility helpers (`Assets/StationDesigner/Scripts/`). |
 | `Assembly-CSharp-Editor` | Editor-only | All runtime + `Unity.Pipeline` + `glTFast` | Scene/catalogue/LOD builders, `BuildWeb`, `BuildWindows`, `ImportAssets`, live Editor `metro` CLI commands (`Assets/StationDesigner/Editor/`). |
 | `Metro.EditModeTests` / `Metro.PlayModeTests` | Test-only | Runtime + `Unity.ugui` + `Newtonsoft.Json.dll` + NUnit | Deterministic EditMode oracle/parity suites and PlayMode viewer/lifecycle suites (`Assets/StationDesigner/Tests/`). |

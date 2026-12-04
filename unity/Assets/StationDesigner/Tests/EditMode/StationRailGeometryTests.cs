@@ -199,6 +199,11 @@ namespace Metro.Tests {
                 CollectionAssert.Contains(materials, "track rail");
                 CollectionAssert.Contains(materials, "track hardware");
                 CollectionAssert.Contains(materials, "track power");
+                var bed = renderers.First(renderer => renderer.sharedMaterial.name == "track bed").sharedMaterial;
+                var rail = renderers.First(renderer => renderer.sharedMaterial.name == "track rail").sharedMaterial;
+                Assert.AreEqual(StationFinishLibrary.StationShaderName, bed.shader.name);
+                Assert.AreEqual(Vector4.zero, bed.GetVector("_FixtureReflection"));
+                Assert.AreEqual(4f, rail.GetVector("_FixtureReflection").z, "the rail crowns and sides can reflect fixtures");
                 Assert.IsTrue(street.TrackNotes.Any(note => note.StartsWith("track ", StringComparison.Ordinal) &&
                     note.Contains("third-rail side=-1")),
                     "the live rail takes the side without the screen: " + string.Join("; ", street.TrackNotes));

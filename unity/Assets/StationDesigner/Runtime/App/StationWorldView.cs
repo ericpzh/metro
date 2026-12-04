@@ -443,6 +443,7 @@ namespace Metro.App {
         public int RuntimeTargetCount => runtimeTargets.Count;
         public event Action VisibilityApplied;
         public IReadOnlyList<StationViewRecord> Records => records;
+        internal StationGlassScene Glazing { get; } = new StationGlassScene();
         public IReadOnlyList<StationDiagnostic> Unresolved => unresolved;
         public IReadOnlyList<IStationViewRenderer> Renderers => renderers;
         public bool IsBuilt { get; private set; }
@@ -816,6 +817,7 @@ namespace Metro.App {
         }
 
         void Add(StationViewRecord record) {
+            Glazing.Register(record, index);
             records.Add(record);
             roleCounts.TryGetValue(record.Role, out var count);
             roleCounts[record.Role] = count + 1;
@@ -975,6 +977,7 @@ namespace Metro.App {
             for (int i = 0; i < renderers.Count; i++) {
                 try { renderers[i].Release(); } catch (Exception) { /* a released family must not block teardown */ }
             }
+            Glazing.Dispose();
             records.Clear();
             roleRoots.Clear();
             roleCounts.Clear();
