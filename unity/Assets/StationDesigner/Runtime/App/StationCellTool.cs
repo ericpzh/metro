@@ -1651,17 +1651,21 @@ namespace Metro.App {
                     return false;
                 }
             } else if (plan.Kind == "cut") {
-                if (plan.Check.Accepted.Count == 0) { reason = "nothing-to-do"; return false; }
+                if (plan.Check.Accepted.Count == 0) { reason = PlacementRefusalReason(plan.Check); return false; }
                 patch = StationCellPlanner.PlanCut(worldRef, plan.Check.Accepted, current.Shape);
             } else if (plan.Kind == "ceiling") {
-                if (plan.Check.Accepted.Count == 0) { reason = "nothing-to-do"; return false; }
+                if (plan.Check.Accepted.Count == 0) { reason = PlacementRefusalReason(plan.Check); return false; }
                 patch = StationCellPlanner.PlanSuspendedCeiling(worldRef, plan.Check.Accepted);
             } else {
-                if (plan.Check.Accepted.Count == 0) { reason = "nothing-to-do"; return false; }
+                if (plan.Check.Accepted.Count == 0) { reason = PlacementRefusalReason(plan.Check); return false; }
                 patch = StationCellPlanner.PlanAddCells(worldRef, plan.Check.Accepted);
             }
             if (!patch.HasWork && patch.RemoveModuleIds.Count == 0) {
-                reason = "nothing-to-do";
+                // An erase that changed nothing is the one true no-op. A placement that laid
+                // nothing must still name the cell's own verdict (`equipment`, `opening`,
+                // `track`) — or say a block is already there — because `nothing-to-do` reads as
+                // "nothing to remove" in the shell and belongs to the erase tools only.
+                reason = plan.Kind == "erase" ? "nothing-to-do" : PlacementRefusalReason(plan.Check);
                 return false;
             }
             if (!StationEditSession.TryApplyCells(host, patch, plan.Kind, commandId, out _, out code)) {
@@ -1675,6 +1679,15 @@ namespace Metro.App {
             hasHover = false;
             return true;
         }
+
+        /// <summary>
+        /// The refusal a placement publishes when its candidate list holds nothing: the
+        /// cell's own block verdict (`equipment`, `opening`, `track`), or `occupied` when the
+        /// cell already holds a block / the street. Never `nothing-to-do` — that code reads as
+        /// "nothing to remove" in the shell and belongs to the erase tools only.
+        /// </summary>
+        static string PlacementRefusalReason(StationCellCheck check) =>
+            check != null && !string.IsNullOrEmpty(check.Reason) ? check.Reason : "occupied";
 
         /// <summary>
         /// Append one placed module's full tool-owned teardown into <paramref name="patch"/>:

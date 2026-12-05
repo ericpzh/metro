@@ -148,6 +148,17 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
 - **Single pick & preview isolation** (`AGENTS.md`): Resolve at most one scene
   pick per pointer event and keep interactive preview work separate from
   document commits, undo history, and worker rebuilds.
+- **Build-outcome notices** (`state.edit.notice`): The C# router's published
+  outcome is the only refusal the Unity player sees, so a **placement** must
+  name the cell's own verdict (`equipment`, `opening`, `track`) or `occupied`
+  (a block/street already there) — never the `nothing-to-do` code, which the
+  shell renders as 此处没有可拆除的物品 and belongs to **erase** no-ops only.
+  Keep `unity/Assets/StationDesigner/Runtime/App/StationCellTool.cs:Finish`
+  and `game/src/unity-web/editNotices.ts` aligned with the Web block table
+  (`game/src/build/validation.ts:blockRefusalNotice`); note that a ceiling
+  light/fitting reserves the **top cell of its storey** through its ceiling
+  envelope, so an apparently empty cell can still refuse a block. Verify with
+  `unity/tests/edit-notices.test.mjs` and `StationCellToolTests`.
 - **Deterministic regressions & diff audit**: Pair every behavior change with
   deterministic regressions in its owning suite, run the full owning suite
   (plus targeted browser checks for UI/render changes), and review

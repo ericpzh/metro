@@ -33,6 +33,10 @@ export interface BuildOutcome {
 /** A code's own message. Unknown codes fall back to the host's sentence. */
 const MESSAGES: Record<string, MessageKey> = {
   occupied: 'equipment_already_occupies_this_location',
+  // A block cell the station already reserves: an exit floor or a ramp corridor
+  // (`opening`), a placed piece's column (`equipment`), or a rail bed (`track`).
+  opening: 'keep_openings_clear_do_not_cover_stairs_escalators_or_entrances_',
+  equipment: 'equipment_occupies_this_cell_move_or_remove_it_before_placing_a_',
   floor: 'equipment_needs_a_solid_floor_here',
   'lift-footprint': 'a_lift_needs_a_floor_under_its_whole_footprint',
   'exit-lift-extends-down-only': 'exit_lift_extends_down_only',

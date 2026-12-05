@@ -294,6 +294,23 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void APlacementOntoAnOccupiedColumnNamesTheEquipmentInsteadOfANoOp() {
+            StationToolSelection.TrySelect("block", out _, out _);
+            // The press on the floor under bench-1 steps to (2, 2, 1), the bench's own column.
+            var hit = StationCellFixture.Hit(2, 2, 0, true);
+            Assert.IsTrue(StationCellTool.Begin(host, hit, "block", 0,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0), out var reason), reason);
+            Assert.AreEqual("equipment", StationCellTool.Preview.Check.Reason,
+                "the ghost already knows the piece is in the way");
+            int revision = host.CurrentRevision;
+            Assert.IsFalse(StationCellTool.Finish(host, hit,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 20), out var code, out reason));
+            // Not `nothing-to-do`: the shell would read that as "nothing to remove here".
+            Assert.AreEqual("equipment", reason ?? code);
+            Assert.AreEqual(revision, host.CurrentRevision, "a refused placement never edits");
+        }
+
+        [Test]
         public void ADeliberateDragLaysTheRectangle() {
             StationToolSelection.TrySelect("block", out _, out _);
             var down = StationCellFixture.Hit(4, 4, 0, true);

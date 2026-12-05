@@ -25,6 +25,24 @@ test('a block refusal speaks about blocks, not equipment', () => {
   assert.match(noticeText(blocked, 'zh-CN'), /方块/)
 })
 
+test('an occupied cell names the equipment or opening, never "nothing to remove"', () => {
+  // The cell is empty to the eye but a ceiling light's envelope, a ramp corridor or an
+  // exit head-house already reserves it. The old `nothing-to-do` code rendered these as
+  // "Nothing to remove here", which told the player the wrong gesture had failed.
+  const equipment = { kind: 'blocked', code: 'equipment', tool: 'block' }
+  assert.match(noticeText(equipment, 'en'), /Equipment occupies this cell/)
+  assert.match(noticeText(equipment, 'zh-CN'), /设备/)
+
+  const opening = { kind: 'blocked', code: 'opening', tool: 'block' }
+  assert.match(noticeText(opening, 'en'), /Keep openings clear/)
+  assert.match(noticeText(opening, 'zh-CN'), /开口/)
+
+  for (const outcome of [equipment, opening]) {
+    assert.doesNotMatch(noticeText(outcome, 'en'), /Nothing to remove/)
+    assert.doesNotMatch(noticeText(outcome, 'zh-CN'), /没有可拆除/)
+  }
+})
+
 test('the Tunnel and Track tools each explain how to extend an existing run', () => {
   const tunnel = { kind: 'blocked', code: 'no-track', tool: 'tunnel', moduleType: '' }
   const bridge = { kind: 'blocked', code: 'no-track', tool: 'module', moduleType: 'bridge' }
