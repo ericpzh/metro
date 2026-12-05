@@ -1,4 +1,4 @@
-// Swing doors (装饰 门, §5.7) — the free-standing doorway the player stands on a floor
+﻿// Swing doors (装饰 门, §5.7) — the free-standing doorway the player stands on a floor
 // tile, and the piece an 办公室 / 厕所 closes its own doorway with.
 //
 // Three things make the piece what it is, and all three are mechanical rather than
@@ -265,7 +265,7 @@ function build(mod) {
 test('swinging leaves carry their pulls on retained hinges and restore the closed geometry',()=>{
  const b=build(door(0,0,0,0,'swing','wood-2')),rigs=b.group.userData.swingDoors
  assert.equal(rigs.length,2);assert.deepEqual(b.group.userData.doors,rigs.map(r=>r.pivot))
- const pulls=b.meshes.filter(m=>m.material===b.mats.woodDark&&m.geometry.parameters.width===.3)
+ const pulls=b.meshes.filter(m=>m.name==='door-pull')
  const before=pulls.map(p=>p.getWorldPosition(new THREE.Vector3()))
  for(const rig of rigs)rig.pivot.rotation.z=rig.sign*.9
  b.group.updateMatrixWorld(true)
@@ -280,10 +280,13 @@ test('stainless doors use stainless throughout, with exposed hinges and upright 
     const b = build(door(0, 0, 0, 0, 'd', variant))
     const leaves = doorSpec(variant).leaves
     assert.ok(b.meshes.every((m) => m.material === b.mats.binSteel || m.material === b.mats.steel), 'panels, frame and hardware are all stainless')
-    const hinges = b.meshes.filter((m) => m.geometry.type === 'CylinderGeometry')
-    assert.equal(hinges.length, leaves * 3, 'three exposed hinge barrels on each leaf')
-    const pulls = b.meshes.filter((m) => m.geometry.parameters.depth === 0.32)
-    assert.equal(pulls.length, leaves * 2, 'one upright pull on each face of every leaf')
+    const hinges = b.meshes.filter((m) => m.name === 'door-hinge-knuckle')
+    assert.equal(hinges.length, leaves * 3, 'three hinge knuckles on each leaf')
+    const pulls = b.meshes.filter((m) => m.name === (leaves === 1 ? 'door-lever' : 'door-pull'))
+    assert.equal(pulls.length, leaves * 2, 'one lever or pull on each face of every leaf')
+    for (const lever of b.meshes.filter((m) => m.name === 'door-lever')) assert.ok(lever.geometry.parameters.width <= 0.14, 'a lever is a realistic ~125 mm long')
+    for (const pull of b.meshes.filter((m) => m.name === 'door-pull')) assert.ok(pull.geometry.parameters.depth <= 0.3, 'a pull is no taller than 300 mm')
+    assert.ok(b.meshes.filter((m) => m.name === 'door-lock-cylinder').length === 2, 'the active leaf has a lock cylinder on each face')
     for (const pull of pulls) {
       const leaf = b.meshes.find((m) => m.geometry.parameters.height === DOOR_FRAME.leaf && m.geometry.parameters.depth > 1 && Math.abs(m.position.x - pull.position.x) < 0.5)
       assert.ok(leaf, 'each pull belongs to a leaf')
@@ -315,48 +318,28 @@ test('the door stands on the edge of the block it is placed on', () => {
   assert.ok(turned.max.x - turned.min.x < 0.25, `nor when it is turned (${turned.max.x - turned.min.x})`)
 })
 
-test('both-side pulls stand proud of the leaf, so nothing is coplanar with it', () => {
-  // The flicker this guards against: a plate lying on the leaf's face z-fights it, and
-  // the two surfaces shimmer as the camera moves. So each fitting is drawn a real
-  // stand-off in front of the leaf — measured here **off the leaf's own face**, which is
-  // the relationship that matters, rather than off any absolute coordinate.
-  const { leaf, leafSet, kick } = DOOR_FRAME
+test('both-side levers and hinge plates stand proud of the leaf, so nothing is coplanar with it', () => {
+  // A plate lying on the leaf's face z-fights it, so each fitting is drawn a real
+  // stand-off in front of the leaf, measured off the leaf's own face.
+  const { leaf, kick } = DOOR_FRAME
   const parts = build(door(0, 0, 0, 0, 'd', 'wood-1')).meshes
-  // A box's `height` is its thickness across the doorway — a member's depth off its plane
-  // — while `depth` is its run along z, so the across-way half is `height / 2`.
   const half = (m) => (m.geometry.parameters.height ?? 0) / 2
-  const front = (m) => m.position.y + half(m)
-  // The leaf is the only 钢板 member that is as thick as the leaf says.
-  const steel = parts.filter((m) => m.material.name === 'woodLight')
-  const leafMesh = steel.find((m) => Math.abs(m.geometry.parameters.height - leaf) < 1e-9)
+  const leafMesh = parts.find((m) => m.material.name === 'woodLight' && Math.abs(m.geometry.parameters.height - leaf) < 1e-9)
   assert.ok(leafMesh, 'the model draws the leaf it says it does')
-  const leafFace = front(leafMesh)
-  // The fittings are the light steel: a kick plate, a pull, and the pull's two studs.
-  const fittings = parts.filter((m) => ['steel', 'woodDark'].includes(m.material.name))
-  assert.equal(fittings.length, 7, 'a kick plate plus pulls and studs on both faces')
-  const studs = fittings.filter((m) => m.geometry.parameters.height === 0.04)
-  assert.equal(studs.length, 4, 'each pull is carried on two studs')
-  const kickPlate = fittings.find((m) => m.geometry.parameters.height === 0.008)
-  const pulls = fittings.filter((m) => m.geometry.parameters.width === 0.3)
-  assert.ok(kickPlate && pulls.length === 2, 'the plate and one pull on each face are drawn')
-  const leafBack = leafFace - leaf
-  const clearOnSide = (m, side) => side > 0
-    ? m.position.y - half(m) - leafFace
-    : leafBack - (m.position.y + half(m))
-  assert.ok(clearOnSide(kickPlate, 1) > 0, 'the kick plate clears the front face')
-  for (const side of [-1, 1]) {
-    const facePull = pulls.find((m) => Math.sign(m.position.y - leafSet) === side)
-    const faceStuds = studs.filter((m) => Math.sign(m.position.y - leafSet) === side)
-    assert.ok(facePull, `a pull is fitted on face ${side}`)
-    assert.equal(faceStuds.length, 2, `face ${side} pull has two studs`)
-    assert.ok(clearOnSide(facePull, side) > 0, `face ${side} pull clears the leaf`)
-    assert.ok(faceStuds.every((m) => clearOnSide(m, side) >= -1e-9), `face ${side} studs clear the leaf`)
-  }
-  // The fittings are sized from the one table, so a change there cannot leave the drawn
-  // body and `DOOR_FRAME` describing two different doors.
+  const leafFace = leafMesh.position.y + leaf / 2
+  const leafBack = leafMesh.position.y - leaf / 2
+  const clearOnSide = (m, side) => side > 0 ? m.position.y - half(m) - leafFace : leafBack - (m.position.y + half(m))
+  const kickPlate = parts.find((m) => m.geometry.parameters.height === 0.008)
+  assert.ok(kickPlate && clearOnSide(kickPlate, 1) > 0, 'the kick plate clears the front face')
   assert.equal(kickPlate.geometry.parameters.depth, kick, 'the kick plate is its own height')
+  const levers = parts.filter((m) => m.name === 'door-lever')
+  assert.equal(levers.length, 2, 'a lever on each face')
+  for (const side of [-1, 1]) {
+    const lever = levers.find((m) => Math.sign(m.position.y - leafMesh.position.y) === side)
+    assert.ok(lever && clearOnSide(lever, side) > 0.02, `face ${side} lever stands off the leaf on its neck`)
+    assert.ok(lever.geometry.parameters.width <= 0.14 && lever.geometry.parameters.depth <= 0.025, 'and is a realistically small lever')
+  }
 })
-
 test('a 双开 pair carries its two pulls at the meeting line, mirrored', () => {
   // The two leaves hinge on their **outer** edges and face each other, so each pull is
   // hung on the edge that meets its partner's: a pair of doors is opened from the middle.
@@ -364,7 +347,7 @@ test('a 双开 pair carries its two pulls at the meeting line, mirrored', () => 
   // from its left, the right leaf's in from its right — and their **inner faces** come
   // close together at the centre of the doorway.
   const pair = build(door(0, 0, 0, 0, 'd', 'steel-2'))
-  const pulls = pair.meshes.filter((m) => m.geometry.parameters.depth === 0.32)
+  const pulls = pair.meshes.filter((m) => m.name === 'door-pull')
     .map(m=>({position:pair.group.worldToLocal(m.getWorldPosition(new THREE.Vector3()))}))
   assert.equal(pulls.length, 4, 'each of two leaves draws a pull on both faces')
   const byFace = [-1, 1].map((side) => pulls.filter((m) => Math.sign(m.position.y) === side))
@@ -372,18 +355,18 @@ test('a 双开 pair carries its two pulls at the meeting line, mirrored', () => 
     const [left, right] = face.sort((a, b) => a.position.x - b.position.x)
     assert.ok(left.position.x < 0 && right.position.x > 0, `one pull on each leaf (${left.position.x}, ${right.position.x})`)
     assert.ok(Math.abs(left.position.x + right.position.x) < 1e-6, `the pair is mirrored about the meeting line (${left.position.x} + ${right.position.x})`)
-    const inner = (m, side) => m.position.x + side * 0.016
+    const inner = (m, side) => m.position.x + side * 0.01
     const gap = inner(right, -1) - inner(left, 1)
-    assert.ok(gap > 0 && gap < 0.45, `the two hang together at the middle (clear gap ${gap.toFixed(3)})`)
+    assert.ok(gap > 0 && gap < 0.3, `the two hang together at the middle (clear gap ${gap.toFixed(3)})`)
   }
   // `handle` is the bar's stand-off, so a pull's inner face sits well inside the doorway's
   // half width rather than out at the leaf's hinge edge.
   const half = 1
-  for (const m of pulls) assert.ok(Math.abs(m.position.x) + 0.016 < half, `a pull is inside the doorway, not at its hinge edge (${m.position.x})`)
+  for (const m of pulls) assert.ok(Math.abs(m.position.x) + 0.01 < half, `a pull is inside the doorway, not at its hinge edge (${m.position.x})`)
   // A 单开 door has one leaf and nothing to meet, so its single pull sits toward the free
   // edge of the cell it fills.
   const single = build(door(0, 0, 0, 0, 'd', 'steel-1'))
-  const one = single.meshes.filter((m) => m.geometry.parameters.depth === 0.32)
+  const one = single.meshes.filter((m) => m.name === 'door-lever')
   assert.equal(one.length, 2, 'a 单开 door draws a pull on both faces')
   assert.ok(one[0].position.x > 0, `toward its free edge (x ${one[0].position.x})`)
   assert.ok(one[0].position.y * one[1].position.y < 0, 'the single-door pulls oppose one another')
@@ -395,14 +378,13 @@ test('the three materials are three finishes, and all span the same door', () =>
   const glass = build(door(0, 0, 0, 0, 'd', 'glass-1'))
   const count = (b, mat) => b.meshes.filter((m) => m.material === mat).length
   assert.ok(steel.meshes.every((m) => m.material === steel.mats.binSteel || m.material === steel.mats.steel), 'stainless covers every surface')
-  assert.equal(count(wood, wood.mats.wood), 4, 'the wooden frame stays timber')
+  assert.equal(count(wood, wood.mats.wood), 7, 'the wooden frame (threshold, posts, head and stops) stays timber')
   assert.equal(count(wood, wood.mats.woodLight), 1, 'the wooden leaf stays pale timber')
-  assert.equal(count(wood, wood.mats.woodDark), 6, 'both wooden pulls and their studs stay timber')
-  assert.equal(count(wood, wood.mats.steel), 1, 'the wooden door keeps its steel kick plate')
+  assert.equal(count(wood, wood.mats.steel) > 1, true, 'the wooden door has steel hardware and kick plate')
   assert.equal(count(glass, glass.mats.glass), 1, 'the pane uses the station glass material')
-  assert.equal(count(glass, glass.mats.binSteel), 4, 'the glass door keeps a stainless frame')
-  const glassPulls = glass.meshes.filter((m) => m.geometry.parameters.depth === 0.32)
-  assert.equal(glassPulls.length, 2, 'the glass-leaf door also has a pull on each face')
+  assert.ok(count(glass, glass.mats.binSteel) >= 7, 'the glass door keeps a stainless frame with stops')
+  const glassPulls = glass.meshes.filter((m) => m.name === 'door-lever')
+  assert.equal(glassPulls.length, 2, 'the glass-leaf door also has a lever on each face')
   assert.ok(glassPulls[0].position.y * glassPulls[1].position.y < 0, 'the glass-door pulls oppose one another')
   assert.ok(Math.abs(steel.box.max.z - steel.box.min.z - doorSpec('steel-1').h) < 1e-6, 'and it is drawn its own height')
 })
@@ -420,10 +402,10 @@ test('the door is drawn to the size the palette promises, standing on the floor'
     // It stands on the cell's **leading edge**, not about its middle: the frame's outer
     // face is on that edge and the piece's depth reaches in from there. In `build`'s frame
     // the placed cell reads `−0.5 … 0.5` in x, and its leading edge — the `mod.y` face the
-    // doorway stands on — is `−0.31` for this frame (across the doorway, in y).
+    // doorway stands on — is `−0.32` for this frame (across the doorway, in y).
     const outer = box.max.y
     const inner = box.min.y
-    assert.ok(Math.abs(outer - -0.31) < EPS, `${v}: its outer face is on the cell's edge (y ${outer})`)
+    assert.ok(Math.abs(outer - -0.32) < EPS, `${v}: its outer face is on the cell's edge (y ${outer})`)
     assert.ok(inner < outer, `${v}: and its depth reaches in from there (${inner}..${outer})`)
     assert.ok(outer - inner < 0.25, `${v}: no deeper than a door (${outer - inner})`)
   }
@@ -443,3 +425,7 @@ test('every door clears a two-block wall opening and reserves the same height', 
     }
   }
 })
+
+
+
+

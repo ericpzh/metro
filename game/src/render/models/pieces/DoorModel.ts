@@ -1,4 +1,4 @@
-// Swing-door builder. One piece file per piece, like every other model here: see
+﻿// Swing-door builder. One piece file per piece, like every other model here: see
 // PieceBuilder.ts for the shared kit.
 //
 // This is the **one** door in the game. Both callers build through `buildDoor`:
@@ -102,6 +102,15 @@ export function buildDoor(
   box(mats.frame, postX, threshold + (headBottom - threshold) / 2, 0, post, headBottom - threshold, postDepth)
   box(mats.frame, 0, headBottom + head / 2, 0, w, head, postDepth)
   for (const mesh of g.children.slice(start)) keep.add(mesh)
+  // The frame's rebate: a stop strip on each post and the head that the closed leaf seats
+  // against, 16 mm proud of the post's inner face and set behind the leaf. It also hides
+  // the jamb gaps so no light line runs round the leaf.
+  const stopW = 0.016, stopT = 0.012
+  const stopY = leafSet - leaf / 2 - stopT / 2
+  const stopH = headBottom - threshold - stopW
+  for (const s of [-1, 1]) box(mats.frame, s * (w / 2 - post - stopW / 2), threshold + stopH / 2, stopY, stopW, stopH, stopT)
+  box(mats.frame, 0, headBottom - stopW / 2, stopY, w - post * 2, stopW, stopT)
+  const hardware = mats.stainless ? mats.handle : mats.kick
 
   // The leaves: one slab each, meeting in the middle on a 双开, hung on their own plane a
   // hair off the opening's centre so they clear the posts they swing in.
@@ -129,65 +138,59 @@ export function buildDoor(
       ;(g.userData.doors ??= []).push(pivot)
     }
     keep.add(box(mats.leaf, cx, threshold + leafH / 2, leafSet, lw, leafH, leaf))
-    if (mats.stainless) {
-      // Service doors have uninterrupted sheet-metal faces and upright pulls near
-      // the meeting edge. The exposed hinge plates and barrels sit on the outer edge.
-      const meets = i === 0 ? 1 : -1
-      const pullX = cx + meets * (lw / 2 - Math.min(0.1, lw / 3))
-      for (const side of [-1, 1]) {
-        const face = leafSet + side * (leaf / 2)
-        for (const z of [0.88, 1.16]) {
-          box(mats.handle, pullX, z, face + side * studProud, 0.032, 0.032, 0.04)
-        }
-        box(mats.handle, pullX, 1.02, face + side * handle, 0.032, 0.32, 0.05)
-      }
-      const front = leafSet + leaf / 2
-      const hingeX = cx - meets * lw / 2
-      for (const z of [threshold + 0.2, threshold + leafH / 2, threshold + leafH - 0.2]) {
-        box(mats.handle, hingeX + meets * 0.025, z, front + 0.014, 0.045, 0.085, 0.016)
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), mats.handle)
-        barrel.rotation.x = Math.PI / 2
-        barrel.position.set(...at(hingeX, z, front + 0.027))
-        g.add(barrel)
-      }
-      // One stainless lock escutcheon on the active leaf; its slot is recessed geometry.
-      if (i === widths.length - 1) {
-        box(mats.handle, pullX, 0.72, front + 0.014, 0.035, 0.065, 0.012)
-        box(mats.handle, pullX - 0.009, 0.72, front + 0.024, 0.008, 0.036, 0.008)
-        box(mats.handle, pullX + 0.009, 0.72, front + 0.024, 0.008, 0.036, 0.008)
-      }
-      finishLeaf()
-      continue
-    }
-    // The kick plate along the foot of the leaf, in steel on the wooden door too. It is a
-    // plate **on** the leaf, so it stands proud of the leaf's face by its own `kickProud`
-    // — two surfaces a couple of millimetres apart would z-fight, and a plate that
-    // shimmers as the camera moves is worse than no plate.
-    box(mats.kick, cx, threshold + kick / 2, leafSet + leaf / 2 + kickProud, lw - 0.02, kick, 0.008)
-    // The pull on the leaf's **free edge** — the edge away from its hinge — carried on a
-    // pair of studs so it reads as a pull rather than a plate. Which edge that is depends
-    // on the leaf: a 双开 pair's leaves face each other, so each pull goes on the edge that
-    // meets its partner's and the two hang together at the middle of the doorway, where a
-    // pair of doors is opened from. A 单开 door has one leaf and nothing to meet, so its
-    // pull sits toward the free edge of the cell it fills. `meets` is the direction from
-    // this leaf's centre to the edge it is opened from: +1 for the left leaf of a pair and
-    // for a single door, −1 for the pair's right leaf.
-    const pullW = 0.3
-    const studAt = 0.12
     const meets = i === 0 ? 1 : -1
-    const free = cx + (meets * lw) / 2
-    // The pull's centre sits a little in from that edge, clamped so the bar and its studs
-    // stay inside the leaf whatever the leaves' own widths come to.
-    const want = i === 0 ? cx + 0.12 : cx - 0.12
-    const pullX = meets > 0
-      ? Math.min(want, free - (pullW / 2 + studAt + 0.01))
-      : Math.max(want, free + (pullW / 2 + studAt + 0.01))
-    const studX = Math.min(studAt, pullW / 2 - 0.02)
+    const last = i === widths.length - 1
+    const hingeX = cx - meets * lw / 2
+    const faceOf = (side: number): number => leafSet + side * (leaf / 2)
+    // Hinges: a butt hinge per 250 mm of a 2 m leaf's end quarters — three in all. Each is a
+    // pair of 32 × 100 mm plates, one wrapped onto each face of the leaf at its hinge
+    // edge, round a 22 mm knuckle that sits in the gap between leaf and post.
+    for (const z of [threshold + 0.25, threshold + leafH / 2, threshold + leafH - 0.25]) {
+      for (const side of [-1, 1]) {
+        box(hardware, hingeX + meets * 0.02, z, faceOf(side) + side * 0.0025, 0.036, 0.1, 0.005)
+      }
+      const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 12), hardware)
+      knuckle.name = 'door-hinge-knuckle'
+      knuckle.rotation.x = Math.PI / 2
+      knuckle.position.set(...at(hingeX, z, leafSet))
+      g.add(knuckle)
+    }
+    // The free edge carries the hardware, set in from it like a real latch stile.
+    const pullX = cx + meets * (lw / 2 - Math.min(0.07, lw / 4))
+    if (!mats.stainless) {
+      // The kick plate along the foot of the leaf, in steel on the wooden door too. It is
+      // a plate **on** the leaf, so it stands proud of the leaf's face by its own
+      // `kickProud` — two surfaces a couple of millimetres apart would z-fight.
+      box(mats.kick, cx, threshold + kick / 2, leafSet + leaf / 2 + kickProud, lw - 0.02, kick, 0.008)
+    }
     for (const side of [-1, 1]) {
-      const face = leafSet + side * (leaf / 2)
-      box(mats.handle, pullX - studX, 1.02, face + side * studProud, 0.03, 0.03, 0.04)
-      box(mats.handle, pullX + studX, 1.02, face + side * studProud, 0.03, 0.03, 0.04)
-      box(mats.handle, pullX, 1.02, face + side * handle, pullW, 0.04, 0.05)
+      const face = faceOf(side)
+      if (leaves === 1) {
+        // A lever set at 1.0 m: a 54 mm round rose, a 16 mm spindle neck and a 125 mm
+        // lever that points back toward the hinge, like the handle in the reference photos.
+        const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.008, 20), hardware)
+        rose.name = 'door-lever-rose'
+        rose.position.set(...at(pullX, 1, face + side * 0.004))
+        g.add(rose)
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, handle, 12), hardware)
+        neck.name = 'door-lever-neck'
+        neck.position.set(...at(pullX, 1, face + side * (handle / 2)))
+        g.add(neck)
+        box(hardware, pullX - meets * 0.0475, 1, face + side * (handle - 0.008), 0.125, 0.02, 0.016).name = 'door-lever'
+      } else {
+        // A pair's leaves are opened with a slim 250 mm pull on two small standoffs.
+        for (const z of [0.93, 1.17]) box(hardware, pullX, z, face + side * studProud, 0.016, 0.016, 0.03)
+        box(hardware, pullX, 1.05, face + side * (studProud + 0.015 + 0.007), 0.02, 0.28, 0.02).name = 'door-pull'
+      }
+    }
+    // The lock cylinder: a 28 mm brushed rim set above the lever on the active leaf.
+    if (last) {
+      for (const side of [-1, 1]) {
+        const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.01, 16), hardware)
+        lock.name = 'door-lock-cylinder'
+        lock.position.set(...at(pullX, leaves === 1 ? 1.1 : 0.8, faceOf(side) + side * 0.005))
+        g.add(lock)
+      }
     }
     finishLeaf()
   }

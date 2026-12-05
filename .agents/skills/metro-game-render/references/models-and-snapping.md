@@ -1,4 +1,4 @@
-# Procedural Models, Snapping & Ramp Surfaces
+﻿# Procedural Models, Snapping & Ramp Surfaces
 
 Engineering contracts for `game/src/render/models/`, `game/src/render/chunkMesher.ts`,
 `game/src/render/rampSurfaceMesh.ts`, and
@@ -199,6 +199,10 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     booths on cell/roof/opening edits). `DoorModel` builds 1.99 m single/double
     steel/wood/glass doorways reused by `RoomModel` and snapped into 4 m `GlassModel`
     curtain walls (leaving the lower doorway section unglazed).
+    Hardware is real-scale: a single leaf carries a 125 mm lever set (54 mm rose, 1.0 m high)
+    plus a 28 mm lock cylinder, a pair carries slim 280 mm pulls, and every leaf has three butt
+    hinges (36 x 100 mm plates round a 22 mm `door-hinge-knuckle`). Posts and head carry a
+    rebate stop strip; the frame, not the hardware, sets the 0.32 m outer face.
   * `ClockModel` builds double-sided geometry dials (no numerals; back dial rotated π
     around world Z) with `ClockRig` pivots; `RailSignalModel` stands 1 m tall on a
     `floor.concrete` plinth/post with mutable Y/G/R aspects (top-to-bottom `+z` to `-z`,
