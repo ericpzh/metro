@@ -1266,7 +1266,7 @@ namespace Metro.Build {
                 case "floor-mark": return "floor-mark:" + cfg.Text("variant");
                 case "busstop": return "busstop:" + cfg.Text("variant");
                 case "light": return "light-" + cfg.Text("variant");
-                case "clock": return cfg.Text("variant") == "digital" ? "clock-digital" : "clock";
+                case "clock": return StationFootprints.ClockPaletteId(cfg);
                 case "cctv": {
                     var variant = cfg.Text("variant");
                     return "cctv:" + (variant.Length == 0 ? "bullet" : variant);

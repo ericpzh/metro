@@ -1845,6 +1845,17 @@ namespace Metro.Sim {
             return forecast;
         }
 
+        /// <summary>Seconds until a train at the platform starts moving out.</summary>
+        public static double? TrainDepartureSeconds(TrainPhase phase, double phaseSeconds) {
+            if (phase < TrainPhase.Berth || phase > TrainPhase.Hold) return null;
+            int index = (int)phase - 1;
+            double seconds = Ticks(TrainStopDurations[index] - phaseSeconds);
+            for (int i = index + 1; i < (int)TrainPhase.Hold; i++) {
+                seconds += Ticks(TrainStopDurations[i]);
+            }
+            return seconds;
+        }
+
         static double TrainCycle() {
             double cycle = 0;
             foreach (double duration in TrainStopDurations) cycle += Ticks(duration);

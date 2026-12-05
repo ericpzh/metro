@@ -2285,7 +2285,7 @@ namespace Metro.App {
                 minFaceZ = isWall ? -0.49f : -0.105f;
                 maxFaceZ = isWall ? -0.295f : 0.09f;
             } else if (string.Equals(facts.Type, "clock", StringComparison.Ordinal)) {
-                bool isDigital = string.Equals(facts.Config.Text("variant"), "digital", StringComparison.Ordinal);
+                bool isDigital = StationFootprints.ClockPaletteId(facts.Config) != "clock";
                 frontNegZ = true;
                 backPosZ = true;
                 scale = isDigital ? 0.90f : 0.85f;

@@ -5,6 +5,8 @@ description: Work on the Station Designer Unity 6 URP C# runtime (unity/Assets/S
 
 # Station Designer Unity 6 URP runtime (`metro-unity`)
 
+`StationClockArtwork` drives both faces of the train countdown clock using the digital clock prefab and the rail signal service selector. Match Web’s digits-only `MM:SS` display and departure-to-arrival transition.
+
 C# runtime, Editor automation, test suites, and TypeScript parity oracles for the
 Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
 `GAME-SPEC.md` and `game/src/` remain the behavioral oracle.

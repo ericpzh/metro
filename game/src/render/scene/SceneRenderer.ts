@@ -784,7 +784,7 @@ export class SceneRenderer {
     this.requestRender()
     this.sky.setSimTime(simTime)
     this.plates.setSimClock(simTime, services)
-    this.clocks.setSimTime(simTime)
+    this.clocks.setSimTime(simTime, services)
     this.roads.setSimTime(simTime)
   }
 

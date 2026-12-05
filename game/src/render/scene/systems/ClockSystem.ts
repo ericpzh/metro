@@ -3,6 +3,10 @@
 import { reposeClockHands } from '../../models.ts'
 import type { ClockRig } from '../../models.ts'
 import type { SimCalendar } from '../../../sim/clock.ts'
+import { storeyBand } from '../../../sim/constants.ts'
+import { trainCountdown, type TrainService } from '../../../sim/trainSchedule.ts'
+import type { LineDef } from '../../../sim/types.ts'
+import { nearestTrainService } from '../../stationDisplay.ts'
 import { SceneSystem } from './SceneSystem.ts'
 
 function updateRig(rig: ClockRig, seconds: number, calendar?: SimCalendar): void {
@@ -47,8 +51,20 @@ export class ClockSystem extends SceneSystem {
    */
   private have = false
   private applied = new WeakMap<ClockRig, { seconds: number; calendar: SimCalendar | undefined }>()
+  private services: readonly TrainService[] = []
+  private lines: readonly LineDef[] | undefined
+  private levelBase: number | undefined
+  private countdownsApplied = new WeakSet<ClockRig>()
 
   private applyRig(rig: ClockRig, seconds: number, calendar: SimCalendar | undefined): void {
+    if (rig.countdown) {
+      if (this.countdownsApplied.has(rig)) return
+      this.countdownsApplied.add(rig)
+      const [x, y, z] = rig.countdown.at
+      const service = nearestTrainService(this.lines ?? [], this.services, [x, y, storeyBand(z, this.levelBase)])
+      rig.countdown.update(trainCountdown(service))
+      return
+    }
     const prev = this.applied.get(rig)
     if (prev && prev.seconds === seconds && prev.calendar === calendar) return
     updateRig(rig, seconds, calendar)
@@ -69,7 +85,11 @@ export class ClockSystem extends SceneSystem {
    * and becomes the next sweep's end; anything else — a jump forward, or a step back — is a
    * set, and the hands move to it without spinning through the hours in between.
    */
-  setSimTime(simTime: number): void {
+  setSimTime(simTime: number, services: readonly TrainService[] = []): void {
+    if (services !== this.services) {
+      this.services = services
+      this.countdownsApplied = new WeakSet()
+    }
     const running = this.have && simTime >= this.to && simTime - this.to <= CLOCK_SWEEP_MAX_S
     this.from = running ? this.to : simTime
     this.to = simTime
@@ -92,6 +112,13 @@ export class ClockSystem extends SceneSystem {
     const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
     const seconds = this.from + (this.to - this.from) * alpha
     const calendar = this.ctx.stationData?.calendar
+    const lines = this.ctx.stationData?.lines
+    const levelBase = this.ctx.stationData?.levelBase
+    if (lines !== this.lines || levelBase !== this.levelBase) {
+      this.lines = lines
+      this.levelBase = levelBase
+      this.countdownsApplied = new WeakSet()
+    }
     for (let i = 0; i < clockCount; i++) this.applyRig(this.clockRigs[i], seconds, calendar)
     for (let i = 0; i < previewCount; i++) this.applyRig(this.previewRigs[i], seconds, calendar)
   }

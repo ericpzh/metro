@@ -497,7 +497,7 @@ namespace Metro.App {
                 var mod = clocks[i];
                 var facts = mod?.Facts;
                 if (facts == null || !CeilingCandidate(facts.ExactZ)) continue;
-                if (!string.Equals(mod.Config.Text("variant"), "digital", StringComparison.Ordinal)) continue;
+                if (StationFootprints.ClockPaletteId(mod.Config) == "clock") continue;
                 float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                 float centreY = underside - 0.53f;
                 if (centreY < level || centreY >= upper) continue;

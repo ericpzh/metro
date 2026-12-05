@@ -167,7 +167,7 @@ export function paletteIdForModule(mod: Module): string | null {
       id = counterPaletteId(mod.cfg.variant)
       break
     case 'clock':
-      id = mod.cfg?.variant === 'digital' ? 'clock-digital' : 'clock'
+      id = mod.cfg?.variant === 'countdown' ? 'clock-countdown' : mod.cfg?.variant === 'digital' ? 'clock-digital' : 'clock'
       break
     case 'tree':
       id = treePaletteId(mod.cfg?.variant)

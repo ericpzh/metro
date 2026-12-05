@@ -1871,6 +1871,20 @@
       ]
     },
     {
+      "key": "clock-countdown",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ClockDigital.prefab",
+      "palette": true,
+      "status": "DONE",
+      "binding": "clock-display",
+      "recipeId": "station.clock.digital",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "clock-digital",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/ClockDigital.prefab",

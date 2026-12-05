@@ -228,7 +228,7 @@ function viewDir(id: string): THREE.Vector3 {
   // below the piece. A 监控 reads from the front and slightly below, where its lens
   // and hood are.
   if (id === 'clock') return CLOCK
-  if (id === 'clock-digital') return new THREE.Vector3(0.25, -1, 0.18)
+  if (id === 'clock-digital' || id === 'clock-countdown') return new THREE.Vector3(0.25, -1, 0.18)
   if (id === 'cctv-post') return ISO
   if (id === 'cctv' || id.startsWith('cctv-')) return CCTV
   if (id === 'vent' || id.startsWith('light-')) return CEILING
@@ -385,7 +385,8 @@ function sampleModule(id: string, station: StationData): Module | null {
     case 'clock':
       return { id, type: 'clock', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'clock-digital':
-      return { id, type: 'clock', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: 'digital' } }
+    case 'clock-countdown':
+      return { id, type: 'clock', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: id === 'clock-digital' ? 'digital' : 'countdown' } }
     case 'cctv':
     case 'cctv-ptz':
     case 'cctv-dome':
@@ -1437,6 +1438,9 @@ export async function renderModulePieces(
       camera.updateProjectionMatrix()
       }
 
+      if (opt.id === 'clock-countdown') {
+        group.userData.clockRig?.countdown?.update({ phase: 'arrival', seconds: 271 })
+      }
       renderer.render(scene, camera)
       out[opt.id] = renderer.domElement.toDataURL('image/png')
 

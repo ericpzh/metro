@@ -64,6 +64,7 @@ namespace Metro.Build {
                 case "tv-double":
                 case "clock":
                 case "clock-digital":
+                case "clock-countdown":
                 case "cctv":
                 case "cctv-ptz":
                 case "cctv-dome":

@@ -13,6 +13,7 @@ import {
 } from '../src/render/stationDisplay.ts'
 import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
 import { TRAIN_APPROACH_S } from '../src/sim/constants.ts'
+import { trainCountdown } from '../src/sim/trainSchedule.ts'
 import { World } from '../src/sim/world.ts'
 import { scenarioStation } from './support/scenario-station.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
@@ -141,6 +142,35 @@ test('signal service phase follows a real train from approach to disappearance',
   }
   assert.deepEqual([...seen], ['approach', 'berth', 'opening', 'dwell', 'closing', 'hold', 'depart'])
   assert.equal(world.trainServices()[0].trainState, undefined)
+})
+
+test('train countdown follows real berth and departure times across two trains', () => {
+  const world = new World(scenarioStation(), 99)
+  let previous
+  let arrivals = 0
+  let departures = 0
+  for (let tick = 0; tick < 500 && departures < 2; tick++) {
+    const reading = trainCountdown(world.trainServices()[0])
+    assert.ok(reading)
+    if (previous?.phase === reading.phase) {
+      assert.equal(reading.seconds, previous.seconds - 1)
+    } else if (previous) {
+      assert.equal(previous.seconds, 1)
+      if (reading.phase === 'departure') {
+        arrivals++
+        assert.equal(reading.seconds, 41, 'departure includes berth, opening, dwell, closing and hold')
+        assert.equal(world.trainServices()[0].trainState, 'berth')
+      } else {
+        departures++
+        assert.equal(world.trainServices()[0].trainState, 'depart', 'forecast switches when the train starts moving out')
+      }
+    }
+    previous = reading
+    world.tickOnce()
+  }
+  assert.equal(arrivals, 2)
+  assert.equal(departures, 2)
+  assert.equal(trainCountdown(), undefined)
 })
 
 test('Chongqing TV puts video on the left, two-row navy ticker below and dark arrival sidebar on the right', () => {

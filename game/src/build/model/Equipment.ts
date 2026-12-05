@@ -311,7 +311,8 @@ function createModuleRaw(
     case 'clock':
       return { id, type: 'clock', x, y, z, rot, cfg: {} };
     case 'clock-digital':
-      return { id, type: 'clock', x, y, z, rot, cfg: { variant: 'digital' } };
+    case 'clock-countdown':
+      return { id, type: 'clock', x, y, z, rot, cfg: { variant: type === 'clock-digital' ? 'digital' : 'countdown' } };
     case 'cctv':
     case 'cctv-ptz':
     case 'cctv-dome':

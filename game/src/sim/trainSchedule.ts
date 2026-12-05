@@ -17,6 +17,8 @@ export interface TrainService {
   fy: number
   halfLength: number
   arrivals: Array<{ seconds: number; atPlatform: boolean }>
+  /** Seconds until the berthed train starts moving out. */
+  departureSeconds?: number
 }
 
 /** Same order as the live train poses. The berth is a waypoint only on approach. */
@@ -35,6 +37,21 @@ const PHASES: Array<[TrainState, number]> = [
 const ticks = (seconds: number): number => Math.max(0, Math.ceil(seconds / DT)) * DT
 const cycle = PHASES.reduce((sum, [, duration]) => sum + ticks(duration), 0)
 const approachDelay = ticks(TRAIN_APPROACH_S) - DT
+
+export function trainDepartureSeconds(active: Pick<Train, 'state' | 't'> | undefined): number | undefined {
+  if (!active || active.state === 'approach' || active.state === 'depart') return
+  const phase = PHASES.findIndex(([state]) => state === active.state)
+  return ticks(PHASES[phase][1] - active.t)
+    + PHASES.slice(phase + 1, -1).reduce((sum, [, duration]) => sum + ticks(duration), 0)
+}
+
+export function trainCountdown(service?: TrainService): { phase: 'departure' | 'arrival'; seconds: number } | undefined {
+  if (service?.departureSeconds !== undefined) {
+    return { phase: 'departure', seconds: service.departureSeconds }
+  }
+  const arrival = service?.arrivals.find((event) => !event.atPlatform)
+  if (arrival) return { phase: 'arrival', seconds: arrival.seconds }
+}
 
 function trainAvailability(now: number, active: Train | undefined) {
   const arrivals: TrainService['arrivals'] = []

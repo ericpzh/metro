@@ -6487,7 +6487,8 @@ namespace Metro.App.Views {
                 }
                 case "clock": {
                     var scope = DisplayArtworkForWorld(world, state);
-                    StationClockArtwork.Bind(scope, root, module, ClockFrame(), world);
+                    var motion = InitialMotionFrame();
+                    StationClockArtwork.Bind(scope, root, module, motion.Clock, world, motion);
                     break;
                 }
                 case "tv": {
@@ -6619,10 +6620,12 @@ namespace Metro.App.Views {
                     StationDisplayTvArtwork.Bind(DisplayArtwork(context, state), context.World, context.Document,
                         InitialMotionFrame(), true, root, module, station, Time.realtimeSinceStartupAsDouble);
                     break;
-                case "clock":
-                    StationClockArtwork.Bind(DisplayArtwork(context, state), root, module, ClockFrame(),
-                        context.World);
+                case "clock": {
+                    var motion = InitialMotionFrame();
+                    StationClockArtwork.Bind(DisplayArtwork(context, state), root, module, motion.Clock,
+                        context.World, motion);
                     break;
+                }
                 case "linemap":
                     StationLineMapArtwork.Bind(DisplayArtwork(context, state), context.Document, root, module,
                         context.World);

@@ -3716,7 +3716,7 @@ namespace Metro.App {
                         ? "checkout-" + variant
                         : "checkout";
                 }
-                case "clock": return module.Config.Text("variant") == "digital" ? "clock-digital" : "clock";
+                case "clock": return StationFootprints.ClockPaletteId(module.Config);
                 case "track": return module.Config.Bool("bridge") ? "bridge" : "";
                 case "guidepost":
                 case "tvm":

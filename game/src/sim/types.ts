@@ -798,7 +798,7 @@ export type Module =
   | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular'; position?: number } })
   | (ModuleBase & { type: 'tunnel-fixture'; cfg: { variant: TunnelFixture } })
   /** Double-faced ceiling clock. Omitted variant is the original analogue dial. */
-  | (ModuleBase & { type: 'clock'; cfg: { variant?: 'digital' } })
+  | (ModuleBase & { type: 'clock'; cfg: { variant?: 'digital' | 'countdown' } })
   /**
    * A ceiling camera (监控, 装饰): the bracket-and-swivel housing of the reference,
    * a rounded white housing with a central dark optical panel, IR ring and curved sun hood,

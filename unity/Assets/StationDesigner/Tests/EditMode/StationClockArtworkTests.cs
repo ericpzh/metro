@@ -80,6 +80,50 @@ namespace Metro.EditModeTests {
         static IEnumerable<StationClockArtwork.ClockEntry> Analogue(StationDisplayArtwork.Scope scope) =>
             StationClockArtwork.EntriesFor(scope).Where(entry => entry.Hands.Count > 0).ToList();
 
+        [Test]
+        public void CountdownRepaintsBothFacesFromTheSelectedServicesTrainPhase() {
+            Assert.IsTrue(catalogue.TryGet("clock-digital", out var prefabEntry));
+            var host = new GameObject("train countdown test");
+            var scope = StationDisplayArtwork.CreateScope(host.transform);
+            try {
+                var anchor = StationTvSchedule.Anchors(zoo).Values.First();
+                var facts = new ModuleFacts {
+                    Id = "countdown", Type = "clock",
+                    X = (int)System.Math.Floor(anchor.X), Y = (int)System.Math.Floor(anchor.Y),
+                    Z = (int)anchor.Z, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "countdown" }),
+                };
+                Assert.AreEqual("clock-countdown", StationFootprints.ClockPaletteId(facts.Config));
+                var root = UnityEngine.Object.Instantiate(prefabEntry.prefab, host.transform);
+                var clock = Clock(6 * 3600 + 30 * 60);
+                Assert.IsTrue(StationClockArtwork.Bind(scope, root, facts, clock));
+                var entry = StationClockArtwork.EntriesFor(scope).Single();
+                Assert.AreEqual(2, entry.Digital.Count);
+                Assert.AreEqual("", entry.DigitalKey);
+                var texture = entry.DigitalTexture;
+                Assert.AreSame(entry.Digital[0].sharedMaterial, entry.Digital[1].sharedMaterial);
+
+                var frame = new StationMotionFrame { Trains = new[] {
+                    new StationTrainFrame { TrackId = anchor.TrackId, LineId = anchor.LineId },
+                } };
+                void Check(TrainPhase phase, double elapsed, double arrival, string expected) {
+                    frame.Trains[0].Phase = phase;
+                    frame.Trains[0].PhaseSeconds = elapsed;
+                    frame.Trains[0].ArrivalSeconds = new[] { arrival };
+                    Assert.AreEqual(1, StationClockArtwork.Apply(scope, null, clock, 0, zoo, frame));
+                    Assert.AreEqual(expected, entry.DigitalKey);
+                    Assert.AreSame(texture, entry.DigitalTexture, "live changes repaint the existing texture");
+                    Assert.AreEqual(0, StationClockArtwork.Apply(scope, null, clock, 0, zoo, frame));
+                }
+                Check(TrainPhase.Approach, 5, 1, "00:01");
+                Check(TrainPhase.Berth, 0, 0, "00:41");
+                Check(TrainPhase.Hold, 4, 0, "00:01");
+                Check(TrainPhase.Depart, 0, 271, "04:31");
+            } finally {
+                StationDisplayArtwork.ReleaseScope(scope);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
         /// <summary>
         /// Both dials, at the two times the plan names. The angles are measured back off the
         /// **geometry**, so a sign error in the handedness or a re-stated sample pose shows up as a

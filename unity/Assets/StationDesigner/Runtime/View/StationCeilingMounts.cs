@@ -272,7 +272,7 @@ namespace Metro.View {
             }
             if (!onRun) return false;
 
-            bool centredClock = isClock && !string.Equals(item.Config.Text("variant"), "digital", StringComparison.Ordinal);
+            bool centredClock = isClock && StationFootprints.ClockPaletteId(item.Config) == "clock";
             if (!centredClock && (item.Rotation - hanger.Rotation) % 2 != 0) return false;
             if (isCctv && string.Equals(item.Config.Text("variant"), "post", StringComparison.Ordinal)) return false;
 

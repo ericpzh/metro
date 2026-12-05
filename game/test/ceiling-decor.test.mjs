@@ -123,6 +123,7 @@ test('the palette files both under 装饰, with their Chinese labels', () => {
   for (const [id, label] of [
     ['clock', '时钟'],
     ['clock-digital', '数字时钟'],
+    ['clock-countdown', '列车倒计时时钟'],
     ['cctv', '枪机'],
     ['cctv-ptz', '球机'],
     ['cctv-dome', '半球机'],
@@ -375,6 +376,56 @@ test('both digital faces share the upright time, date and weekday through midnig
   clocks.updateClocks(1000)
   assert.equal(segments.length, 6 * 6 + 4, 'midnight draws six zeroes and both colons once')
   assert.deepEqual(text, ['2026', '年 ', '10', '月 ', '17', '日 星期', '六'])
+})
+
+test('countdown clocks bind both faces to their own platform and round-trip the variant', () => {
+  const mod = createModule('clock-countdown', 0, 0, -1, 'countdown', 0)
+  const other = createModule('clock-countdown', 0, 0, 4, 'upstairs', 0)
+  assert.deepEqual(parse(serialize({ ...flatStation(), modules: [mod] })).state.modules, [mod])
+  assert.equal(paletteIdForModule(mod), 'clock-countdown')
+  const hanger = createModule('hanger-roof', 0, 0, -1, 'beam', 0)
+  assert.equal(hangerSupports(hanger, mod), true)
+  assert.equal(hangerSupports(hanger, { ...mod, rot: 1 }), false)
+
+  const screens = []
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement() {
+      const screen = []
+      screens.push(screen)
+      return { getContext: () => ({ fillRect(...rect) { if (this.fillStyle === '#ff3424') screen.push(rect) }, fillText() { assert.fail('countdown faces contain only LED digits') } }) }
+    },
+  } })
+  try {
+    const downstairs = build(mod)
+    const upstairs = build(other)
+    const mapsOf = ({ meshes }) => meshes.filter((mesh) => mesh.material.map).map((mesh) => mesh.material.map)
+    const lowerMaps = mapsOf(downstairs)
+    assert.equal(lowerMaps.length, 2)
+    assert.equal(lowerMaps[0], lowerMaps[1], 'both faces share one display texture')
+    assert.notEqual(lowerMaps[0], mapsOf(upstairs)[0])
+    const ctx = new SceneContextData()
+    ctx.stationData = { ...flatStation(), lines: [{ id: 'lower' }, { id: 'upper' }] }
+    const clocks = new ClockSystem(ctx)
+    clocks.clockRigs.push(downstairs.root.userData.clockRig)
+    clocks.previewRigs.push(upstairs.root.userData.clockRig)
+    const service = { x: 0.5, y: 0.5, fx: 1, fy: 0, halfLength: 20, arrivals: [{ seconds: 271, atPlatform: false }] }
+    clocks.setSimTime(600, [
+      { ...service, lineId: 'upper', z: 0, departureSeconds: 3 },
+      { ...service, lineId: 'lower', z: -5 },
+    ])
+    clocks.updateClocks(0)
+    assert.deepEqual(screens.map(screen => screen.length), [19, 25], '04:31 and 00:03 include both colon dots')
+    assert.ok(screens[0].some(rect => rect.join(',') === '189,60,6,6'))
+    clocks.updateClocks(2000)
+    assert.equal(screens[0].length, 19, 'no repaint without a new snapshot')
+    clocks.setSimTime(601, [])
+    clocks.updateClocks(3000)
+    assert.equal(screens[0].length, 19, 'removed service paints no more LED segments')
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'document', original)
+    else delete globalThis.document
+  }
 })
 
 test('camera variants keep their shape through save, ghost refresh and same-variant sweep', () => {

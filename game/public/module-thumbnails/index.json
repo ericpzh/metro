@@ -234,6 +234,11 @@
       "bytes": 4720
     },
     {
+      "id": "clock-countdown",
+      "file": "clock-countdown.png",
+      "bytes": 3890
+    },
+    {
       "id": "clock-digital",
       "file": "clock-digital.png",
       "bytes": 6524

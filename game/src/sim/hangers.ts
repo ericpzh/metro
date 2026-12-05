@@ -76,7 +76,7 @@ export function hangerSupports(hanger: Module, item: Module): boolean {
   if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !(item.type === 'sign' && item.cfg.mount !== 'wall')) return false
   if (!hangerCells(hanger).some(([x, y]) => x === item.x && y === item.y)) return false
   // The analogue clock's centre rod stays on the bar in every rotation.
-  const centredClock = item.type === 'clock' && item.cfg?.variant !== 'digital'
+  const centredClock = item.type === 'clock' && item.cfg?.variant !== 'digital' && item.cfg?.variant !== 'countdown'
   if (!centredClock && ((item.rot ?? 0) - (hanger.rot ?? 0)) % 2 !== 0) return false
   const [along] = rotateLocal(-(hanger.rot ?? 0), item.x - hanger.x, item.y - hanger.y)
   if (item.type === 'cctv' && item.cfg.variant === 'post') return false

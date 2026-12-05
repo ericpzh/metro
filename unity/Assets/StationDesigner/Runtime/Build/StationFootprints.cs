@@ -617,6 +617,12 @@ namespace Metro.Build {
         /// <summary>Port of <c>isCeilingHung</c> for the saved module types.</summary>
         public static bool IsCeilingHung(StationModuleRecord m) => IsCeilingHung(m.Type, m.Config);
 
+        public static string ClockPaletteId(ModuleConfig config) => config.Text("variant") switch {
+            "digital" => "clock-digital",
+            "countdown" => "clock-countdown",
+            _ => "clock",
+        };
+
         /// <summary>The same rule for a bare <see cref="ModuleFacts"/> (RCA 15 §1).</summary>
         public static bool IsCeilingHung(ModuleFacts m) => m != null && IsCeilingHung(m.Type, m.Config);
 
@@ -632,6 +638,7 @@ namespace Metro.Build {
                 case "light-circular":
                 case "light-rectangular":
                 case "vent":
+                case "clock-countdown":
                 case "cctv-ptz":
                 case "cctv-dome":
                 case "monitor-ceiling":

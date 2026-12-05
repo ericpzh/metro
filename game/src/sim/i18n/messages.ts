@@ -1330,6 +1330,10 @@ export const messages = {
     "en": "Dome camera"
   },
   "billboard_16x9_3m": { "zh": "特大横版 16:9", "en": "Extra large landscape 16:9" },
+  "countdown_clock": {
+    "zh": "列车倒计时时钟",
+    "en": "Train countdown clock"
+  },
   "billboard_16x9_4m": { "zh": "超大横版 16:9", "en": "Giant landscape 16:9" },
   "billboard_4x3_3m": { "zh": "特大横版 4:3", "en": "Extra large landscape 4:3" },
   "billboard_4x3_4m": { "zh": "超大横版 4:3", "en": "Giant landscape 4:3" },

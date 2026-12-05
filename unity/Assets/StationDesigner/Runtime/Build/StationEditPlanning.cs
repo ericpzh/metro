@@ -493,9 +493,9 @@ namespace Metro.Build {
                        id == "xray-scanner" || id == "metal-detector" ||
                        id == "urinal" || id == "sink" || id == "tv" || id == "vent") {
                 parsed.Type = id;
-            } else if (id == "clock" || id == "clock-digital") {
+            } else if (id == "clock" || id == "clock-digital" || id == "clock-countdown") {
                 parsed.Type = "clock";
-                parsed.Variant = id == "clock-digital" ? "digital" : "";
+                parsed.Variant = id == "clock" ? "" : id.Substring("clock-".Length);
             } else if (id == "cctv" || id == "cctv-ptz" || id == "cctv-dome" || id == "cctv-post") {
                 parsed.Type = "cctv";
                 parsed.Variant = id == "cctv-ptz" ? "ptz" : id == "cctv-dome" ? "dome" : id == "cctv-post" ? "post" : "bullet";
@@ -2085,7 +2085,7 @@ namespace Metro.Build {
             }
             if (!onCell) return false;
             bool centredClock = string.Equals(item.Type, "clock", StringComparison.Ordinal) &&
-                !string.Equals(item.Config.Text("variant"), "digital", StringComparison.Ordinal);
+                StationFootprints.ClockPaletteId(item.Config) == "clock";
             if (!centredClock && ((item.Rotation - hanger.Rotation) % 2) != 0) return false;
             StationFootprints.RotateLocal(-hanger.Rotation, item.X - hanger.X, item.Y - hanger.Y, out var along, out _);
             double rodHalf = string.Equals(item.Type, "sign", StringComparison.Ordinal)

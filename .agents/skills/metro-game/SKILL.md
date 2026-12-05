@@ -5,6 +5,8 @@ description: Work in game/ — Station Designer's React 19 + Three.js + Web Work
 
 # Station Designer Game (`game/`)
 
+The train countdown clock (`clock-countdown`) is a standalone tile in 机电 (`utilities`). Its saved module is `clock` with `cfg.variant: countdown`, so it uses the digital clock housing and the same ceiling and hanger placement rules.
+
 `game/` is a standalone React 19 + Three.js + Web Worker application with its own
 `package.json`, Vite build, Node test suite, and Cloudflare Worker (`metro-game`).
 It imports nothing from `web/`, `art/`, `model/`, or `stats/` at runtime.

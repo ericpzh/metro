@@ -401,7 +401,7 @@ const FINGERPRINTS = {
   calligraphy: (mod) => ({ style: mod.cfg?.style ?? 'kai', axis: mod.cfg?.axis ?? 'h' }),
   cctv: (mod) => ({ variant: mod.cfg?.variant ?? (mod.cfg?.mount === 'post' ? 'post' : 'bullet') }),
   checkout: (mod) => ({ variant: counterVariant(mod.cfg?.variant), length: counterLength(mod.w) }),
-  clock: (mod) => ({ variant: mod.cfg?.variant === 'digital' ? 'digital' : 'analogue' }),
+  clock: (mod) => ({ variant: mod.cfg?.variant === 'countdown' ? 'countdown' : mod.cfg?.variant === 'digital' ? 'digital' : 'analogue' }),
   court: (mod) => ({ variant: mod.cfg?.variant ?? 'pickleball' }),
   cubicle: (mod) => ({ variant: mod.cfg?.variant === 'toilet' ? 'toilet' : 'standard' }),
   desk: (mod) => mod.cfg?.variant === 'screening' ? { variant: 'screening' } : {},

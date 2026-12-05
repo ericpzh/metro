@@ -9,7 +9,7 @@ import { AgentPool, type Agent } from '../agents.ts'
 import { trainFlags } from '../trainFlags.ts'
 import { activityChoice, dwellTimeline, packActivity, railTimeline } from '../activities.ts'
 import { applyPopulationEdit, type PopulationEdit } from '../populationEdit.ts'
-import { serviceArrivals, terminalServiceArrivals, type TrainDriverRun, type TrainService } from '../trainSchedule.ts'
+import { serviceArrivals, terminalServiceArrivals, trainDepartureSeconds, type TrainDriverRun, type TrainService } from '../trainSchedule.ts'
 import {
   CONGESTION_CAP,
   CONGESTION_S,
@@ -993,6 +993,7 @@ export class World {
           lineId: line.id, trackId, trainState: active?.state, direction: railLineDirection(track?.cfg.dir, line.direction),
           x: anchor.x, y: anchor.y, z: anchor.z, fx: anchor.fx, fy: anchor.fy,
           halfLength: track ? track.w / 2 : 0,
+          departureSeconds: trainDepartureSeconds(active),
           arrivals: terminalArrivals?.get(trackId) ?? serviceArrivals(this.simTime, this.nextDispatch.get(key) ?? this.simTime,
             active, line, this.day.service, this.day.peaks, workday),
         })

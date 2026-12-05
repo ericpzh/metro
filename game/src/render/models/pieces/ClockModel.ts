@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { PieceBuilder, plate, slab, placeLocal } from '../PieceBuilder.ts'
+import { canvasTexture, PieceBuilder, plate, slab, placeLocal } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { clockHandAngles, clockTextOf, dayAt } from '../../../sim/clock.ts'
 import type { SimCalendar } from '../../../sim/clock.ts'
@@ -10,6 +10,7 @@ import { SIM_DAY, timeOfDayOf } from '../../../sim/constants.ts'
 import { DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_ROD_OFFSET } from '../../../sim/hangers.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
 import type { Module } from '../../../sim/types.ts'
+import type { trainCountdown } from '../../../sim/trainSchedule.ts'
 import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
 
 /* ------------------------------------------------------ ceiling decoration */
@@ -38,6 +39,10 @@ export interface ClockRig {
   hour: THREE.Object3D[]
   minute: THREE.Object3D[]
   updateDisplay?: (seconds: number, calendar?: SimCalendar) => void
+  countdown?: {
+    at: readonly [number, number, number]
+    update: (reading: ReturnType<typeof trainCountdown>) => void
+  }
 }
 
 /**
@@ -287,6 +292,17 @@ const LED_DIGIT_X = [61, 105, 170, 214, 279, 323]
 const CLOCK_LED_COLOR = '#ff3424'
 const WEEKDAY_INK = '日一二三四五六'
 
+function drawLedDigit(ink: CanvasRenderingContext2D, x: number, digit: string, y = 53): void {
+  if (digit === ':') {
+    for (const dy of [-13, 13]) ink.fillRect(x - 3, y + dy - 3, 6, 6)
+    return
+  }
+  const mask = LED_DIGITS[Number(digit)]
+  for (const [segment, [dx, dy, w, h]] of LED_SEGMENTS.entries()) {
+    if (mask & (1 << segment)) ink.fillRect(x + dx - w / 2, y + dy - h / 2, w, h)
+  }
+}
+
 interface DigitalClockState {
   second?: number
   day?: number
@@ -345,10 +361,7 @@ function updateDigitalClock(map: THREE.Texture<HTMLCanvasElement>, seconds: numb
     ink.fillRect(0, 0, 384, 103)
     ink.fillStyle = CLOCK_LED_COLOR
     for (const [digit, x] of LED_DIGIT_X.entries()) {
-      const mask = LED_DIGITS[Number(time[digit])]
-      for (const [segment, [dx, dy, w, h]] of LED_SEGMENTS.entries()) {
-        if (mask & (1 << segment)) ink.fillRect(x + dx - w / 2, 53 + dy - h / 2, w, h)
-      }
+      drawLedDigit(ink, x, time[digit])
     }
     for (const x of [136, 245]) {
       for (const y of [40, 66]) ink.fillRect(x, y, 6, 6)
@@ -362,7 +375,29 @@ function updateDigitalClock(map: THREE.Texture<HTMLCanvasElement>, seconds: numb
   map.needsUpdate = true
 }
 
-function buildDigitalClock(mats: ModelMaterials, ceiling: number, calendar?: SimCalendar): THREE.Group {
+function countdownRig(mod: Extract<Module, { type: 'clock' }>, map: THREE.CanvasTexture): ClockRig {
+  let previous: string | undefined
+  const update = (reading: ReturnType<typeof trainCountdown>) => {
+    const seconds = reading ? Math.ceil(reading.seconds) : null
+    const key = seconds === null ? '' : String(Math.floor(seconds / 60)).padStart(2, '0')
+      + ':' + String(seconds % 60).padStart(2, '0')
+    if (key === previous) return
+    previous = key
+    const ink = (map.image as HTMLCanvasElement).getContext('2d')!
+    ink.fillStyle = '#101013'
+    ink.fillRect(0, 0, 384, 152)
+    ink.fillStyle = CLOCK_LED_COLOR
+    for (let i = 0; i < key.length; i++) {
+      const x = 192 + (i - (key.length - 1) / 2) * 44
+      drawLedDigit(ink, x, key[i], 76)
+    }
+    map.needsUpdate = true
+  }
+  update(undefined)
+  return { hour: [], minute: [], countdown: { at: [mod.x + 0.5, mod.y + 0.5, mod.z], update } }
+}
+
+function buildDigitalClock(mats: ModelMaterials, ceiling: number, display = mats.clockDisplay): THREE.Group {
   const g = new THREE.Group()
   const dialZ = ceiling - 0.53
   const caseTop = dialZ + 0.20
@@ -376,13 +411,9 @@ function buildDigitalClock(mats: ModelMaterials, ceiling: number, calendar?: Sim
     omitModelDetail(slab(g, mats.steel, x, 0, ceiling - 0.01, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02))
   }
   for (const side of [1, -1]) {
-    const face = plate(g, mats.clockDisplay, 0.91, 0.36, 0, -side * 0.086, dialZ, side === 1 ? 0 : Math.PI)
+    const face = plate(g, display, 0.91, 0.36, 0, -side * 0.086, dialZ, side === 1 ? 0 : Math.PI)
     delete face.userData.sharedGeometry
   }
-  const map = mats.clockDisplay.map as THREE.Texture<HTMLCanvasElement>
-  if (!digitalStates.has(map)) updateDigitalClock(map, CLOCK_POSE_SECONDS, calendar)
-  const updateDisplay = (seconds: number, calendar?: SimCalendar) => updateDigitalClock(map, seconds, calendar)
-  g.userData.clockRig = { hour: [], minute: [], updateDisplay } satisfies ClockRig
   return g
 }
 
@@ -390,9 +421,21 @@ export class ClockModel extends PieceBuilder {
   readonly kind = 'clock'
   build(mod: Extract<Module, { type: 'clock' }>): THREE.Group {
     const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules)
-    const clock = mod.cfg?.variant === 'digital'
-      ? buildDigitalClock(this.ctx.mats, ceiling, this.ctx.data.calendar)
-      : buildClock(this.ctx.mats, ceiling)
+    const mats = this.ctx.mats
+    if (mod.cfg?.variant === 'countdown') {
+      const map = canvasTexture(384, 152, () => {})
+      const display = new THREE.MeshBasicMaterial({ map, toneMapped: false })
+      this.ctx.owned?.push(display)
+      const clock = buildDigitalClock(mats, ceiling, display)
+      clock.userData.clockRig = countdownRig(mod, map)
+      return placeLocal(clock, mod)
+    }
+    if (mod.cfg?.variant !== 'digital') return placeLocal(buildClock(mats, ceiling), mod)
+    const clock = buildDigitalClock(mats, ceiling)
+    const map = mats.clockDisplay.map as THREE.Texture<HTMLCanvasElement>
+    if (!digitalStates.has(map)) updateDigitalClock(map, CLOCK_POSE_SECONDS, this.ctx.data.calendar)
+    const updateDisplay = (seconds: number, calendar?: SimCalendar) => updateDigitalClock(map, seconds, calendar)
+    clock.userData.clockRig = { hour: [], minute: [], updateDisplay } satisfies ClockRig
     return placeLocal(clock, mod)
   }
 }

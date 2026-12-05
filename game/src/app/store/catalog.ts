@@ -100,6 +100,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'tunnel-floor-conduit', label: msg('tunnel_floor_conduit'), type: 'tunnel-fixture', w: 1, h: 1 },
   { id: 'clock', label: msg('clock'), type: 'clock', w: 1, h: 1 },
   { id: 'clock-digital', label: msg('digital_clock'), type: 'clock', w: 1, h: 1 },
+  { id: 'clock-countdown', label: msg('countdown_clock'), type: 'clock', w: 1, h: 1 },
   { id: 'cctv', label: msg('bullet_camera'), type: 'cctv', w: 1, h: 1 },
   { id: 'cctv-ptz', label: msg('ptz_camera'), type: 'cctv', w: 1, h: 1 },
   { id: 'cctv-post', label: msg('post_camera'), type: 'cctv', w: 1, h: 1 },
@@ -257,7 +258,7 @@ export function isDecorType(type: string): boolean {
     (type === 'light' || type.startsWith('light-')) ||
     type === 'vent' ||
     type === 'tunnel-fixture' || tunnelFixtureVariant(type) !== undefined ||
-    isClockType(type) ||
+    isClockType(type) || type === 'clock-countdown' ||
     (type === 'cctv' || type.startsWith('cctv-')) ||
     isSignType(type) ||
     isBillboardType(type) ||
@@ -731,7 +732,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   advertising: [familyAnchor('billboard'), familyAnchor('billboard-giant')],
   screens: [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')],
-  utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'electrical-cabinet', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-junction-box', 'tunnel-floor-conduit'],
+  utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'clock-countdown', 'electrical-cabinet', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-junction-box', 'tunnel-floor-conduit'],
   security: [familyAnchor('cctv'), familyAnchor('extinguisher'), 'xray-scanner', 'metal-detector', 'desk-screening'],
   shops: [
     familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),
@@ -1012,6 +1013,7 @@ const ROOM_KIND_LABELS: Record<string, string> = {
 export function moduleLabel(type: string | Module, roomKind?: string): string {
   if (typeof type !== 'string') {
     if (type.type === 'tunnel-fixture') return moduleLabel(`tunnel-${type.cfg.variant}`)
+    if (type.type === 'clock' && type.cfg?.variant === 'countdown') return msg('countdown_clock')
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'shelf') return shelfSpec(type.cfg.variant).label
     if (type.type === 'checkout') return counterSpec(type.cfg.variant).label

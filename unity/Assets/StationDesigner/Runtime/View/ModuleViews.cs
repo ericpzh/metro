@@ -104,7 +104,7 @@ namespace Metro.View {
                     }
                     return Key("tv");
                 }
-                case "clock": return Key(string.Equals(cfg.Text("variant"), "digital", StringComparison.Ordinal) ? "clock-digital" : "clock");
+                case "clock": return Key(StationFootprints.ClockPaletteId(cfg) == "clock" ? "clock" : "clock-digital");
                 case "monitor": return Key(string.Equals(cfg.Text("mount"), "wall", StringComparison.Ordinal) ? "monitor-wall" : "monitor-ceiling");
                 case "linemap": return Key(string.Equals(cfg.Text("mount"), "stand", StringComparison.Ordinal) ? "linemap-stand" : "linemap-wall");
                 case "sign": return Key(string.Equals(cfg.Text("mount"), "wall", StringComparison.Ordinal) ? "sign-wall" : "sign-ceiling");

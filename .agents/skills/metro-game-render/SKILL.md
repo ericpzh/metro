@@ -5,6 +5,8 @@ description: Three.js rendering layer in game/src/render/ — SceneRenderer, sce
 
 # Game Renderer (`game/src/render/`)
 
+The countdown clock uses the rail signal service selector at its own storey floor. Both faces show only minutes and seconds (`04:31`) and go blank without service. The readout switches from departure to next arrival when the train starts moving out.
+
 The Three.js rendering layer visualizes the immutable station document (`StationData`)
 and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
 `TrainService` forecasts).

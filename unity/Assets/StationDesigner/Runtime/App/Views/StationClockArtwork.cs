@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Metro.Build;
 using Metro.Sim;
+using Metro.View;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -64,6 +65,8 @@ namespace Metro.App.Views {
         /// <summary>One placed clock: its two dials' hands and its digital planes.</summary>
         public sealed class ClockEntry {
             public string ModuleId = "";
+            public bool IsCountdown;
+            public Vector3 ServiceSample;
             public readonly List<Hand> Hands = new List<Hand>();
             public readonly List<MeshRenderer> Digital = new List<MeshRenderer>();
             public readonly List<StationDisplayArtwork.UprightSurface> DigitalSurfaces =
@@ -96,7 +99,7 @@ namespace Metro.App.Views {
             Bind(scope, root, module, clock, null);
 
         public static bool Bind(StationDisplayArtwork.Scope scope, GameObject root, ModuleFacts module,
-            StationClockFrame clock, Metro.App.StationWorldView world) {
+            StationClockFrame clock, Metro.App.StationWorldView world, StationMotionFrame? motion = null) {
             if (scope == null || root == null || module == null) return false;
             if (!string.IsNullOrEmpty(module.Id) && byScope.TryGetValue(scope, out var existingList)) {
                 for (int i = existingList.Count - 1; i >= 0; i--) {
@@ -106,7 +109,11 @@ namespace Metro.App.Views {
                     existingList.RemoveAt(i);
                 }
             }
-            var entry = new ClockEntry { ModuleId = module.Id ?? "" };
+            var entry = new ClockEntry {
+                ModuleId = module.Id ?? "",
+                IsCountdown = module.Config?.Text("variant") == "countdown",
+                ServiceSample = new Vector3((float)(module.X + 0.5), (float)(module.Y + 0.5), (float)module.Z),
+            };
             var faces = new Dictionary<string, Vector3>(StringComparer.Ordinal);
             var digitalFound = new List<(int slot, int order, MeshRenderer renderer)>();
             int order = 0;
@@ -153,7 +160,7 @@ namespace Metro.App.Views {
             }
             if (!byScope.TryGetValue(scope, out var list)) byScope[scope] = list = new List<ClockEntry>();
             list.Add(entry);
-            Apply(scope, world, clock, 0);
+            Apply(scope, world, clock, 0, world?.Document, motion);
             return true;
         }
 
@@ -172,6 +179,11 @@ namespace Metro.App.Views {
 
         static void ReleaseClockEntry(StationDisplayArtwork.Scope scope, ClockEntry entry) {
             if (scope == null || entry == null) return;
+            if (entry.IsCountdown && entry.DigitalTexture) {
+                scope.Textures.Remove(entry.DigitalTexture);
+                if (Application.isPlaying) UnityEngine.Object.Destroy(entry.DigitalTexture);
+                else UnityEngine.Object.DestroyImmediate(entry.DigitalTexture);
+            }
             for (int s = 0; s < entry.DigitalSurfaces.Count; s++) {
                 if (entry.DigitalSurfaces[s] != null) scope.Surfaces.Remove(entry.DigitalSurfaces[s]);
             }
@@ -322,7 +334,7 @@ namespace Metro.App.Views {
             Apply(scope, null, clock, fraction);
 
         public static int Apply(StationDisplayArtwork.Scope scope, Metro.App.StationWorldView world,
-            StationClockFrame clock, double fraction) {
+            StationClockFrame clock, double fraction, StationDocument document = null, StationMotionFrame? motion = null) {
             if (scope == null || !byScope.TryGetValue(scope, out var entries)) return 0;
             double hour = clock.HourHandDegrees, minute = clock.MinuteHandDegrees;
             if (fraction > 0 && clock.Playing) {
@@ -354,14 +366,27 @@ namespace Metro.App.Views {
                     hand.AppliedDegrees = wrappedLive;
                 }
                 if (entry.Digital.Count == 0) continue;
-                digitalKey ??= DigitalKeyOf(clock);
-                if (string.Equals(entry.DigitalKey, digitalKey, StringComparison.Ordinal) && entry.DigitalMaterial) continue;
-                if (sharedDigital == null) {
-                    sharedDigital = SharedDigitalTexture(scope, clock, digitalKey);
+                string key;
+                Texture2D texture;
+                if (entry.IsCountdown) {
+                    if (!motion.HasValue && entry.DigitalTexture) continue;
+                    var seconds = CountdownSecondsAt(document, motion.GetValueOrDefault(), entry.ServiceSample);
+                    key = seconds.HasValue
+                        ? (seconds.Value / 60).ToString("00", CultureInfo.InvariantCulture) + ":" +
+                          (seconds.Value % 60).ToString("00", CultureInfo.InvariantCulture)
+                        : "";
+                    if (entry.DigitalKey == key && entry.DigitalMaterial) continue;
+                    texture = CountdownTexture(scope, entry.DigitalTexture, key);
+                } else {
+                    digitalKey ??= DigitalKeyOf(clock);
+                    key = digitalKey;
+                    if (entry.DigitalKey == key && entry.DigitalMaterial) continue;
+                    sharedDigital ??= SharedDigitalTexture(scope, clock, key);
+                    texture = sharedDigital;
                 }
-                if (sharedDigital == null) continue;
-                bool textureRefChanged = !ReferenceEquals(entry.DigitalTexture, sharedDigital);
-                entry.DigitalTexture = sharedDigital;
+                if (texture == null) continue;
+                bool textureRefChanged = !ReferenceEquals(entry.DigitalTexture, texture);
+                entry.DigitalTexture = texture;
                 bool createdMaterial = false;
                 if (!entry.DigitalMaterial) {
                     var template = entry.DigitalSurfaces.Count > 0 && entry.DigitalSurfaces[0]?.Template != null
@@ -378,7 +403,7 @@ namespace Metro.App.Views {
                     createdMaterial = true;
                 }
                 if (createdMaterial || textureRefChanged) {
-                    StationDisplayArtwork.SetTexture(entry.DigitalMaterial, sharedDigital);
+                    StationDisplayArtwork.SetTexture(entry.DigitalMaterial, texture);
                 }
                 for (int d = 0; d < entry.Digital.Count; d++) {
                     var renderer = entry.Digital[d];
@@ -389,7 +414,7 @@ namespace Metro.App.Views {
                         world?.RecaptureArtwork(renderer);
                     }
                 }
-                entry.DigitalKey = digitalKey;
+                entry.DigitalKey = key;
                 entry.Repaints++;
                 repaints++;
             }
@@ -417,6 +442,41 @@ namespace Metro.App.Views {
         static readonly Dictionary<string, Color32[]> calendarStripCache =
             new Dictionary<string, Color32[]>(StringComparer.Ordinal);
         static Color32[] ledGroundTemplate;
+        static Color32[] countdownBuffer;
+
+        static int? CountdownSecondsAt(
+            StationDocument document, StationMotionFrame motion, Vector3 sample) {
+            sample.z = StationCoordinates.StoreyBand(sample.z, document?.LevelBase ?? 0);
+            if (!StationTvSchedule.TryNearestTrain(document, motion, motion.Trains != null, sample, out var train, out _)) {
+                return null;
+            }
+            var departure = StationSimulationSession.TrainDepartureSeconds(train.Phase, train.PhaseSeconds);
+            if (departure.HasValue) return (int)Math.Ceiling(departure.Value);
+            for (int i = 0; i < (train.ArrivalSeconds?.Length ?? 0); i++) {
+                if (train.ArrivalAtPlatform != null && i < train.ArrivalAtPlatform.Length && train.ArrivalAtPlatform[i]) continue;
+                return (int)Math.Ceiling(train.ArrivalSeconds[i]);
+            }
+            return null;
+        }
+
+        static Texture2D CountdownTexture(StationDisplayArtwork.Scope scope, Texture2D texture, string digits) {
+            if (!texture) {
+                texture = new Texture2D(DigitalWidth, DigitalHeight, TextureFormat.RGBA32, false) {
+                    name = "train countdown clock",
+                    wrapMode = TextureWrapMode.Clamp,
+                };
+                scope.Textures.Add(texture);
+            }
+            countdownBuffer ??= new Color32[DigitalWidth * DigitalHeight];
+            Array.Fill(countdownBuffer, LedGround);
+            for (int i = 0; i < digits.Length; i++) {
+                var x = 192f + (i - (digits.Length - 1) * 0.5f) * 44f;
+                DrawLedDigit(countdownBuffer, x, digits[i], 76f);
+            }
+            texture.SetPixels32(countdownBuffer);
+            texture.Apply(false, false);
+            return texture;
+        }
 
         static Texture2D SharedDigitalTexture(StationDisplayArtwork.Scope scope, StationClockFrame clock, string key) {
             if (scope.SharedDigitalClockTexture != null &&
@@ -475,17 +535,7 @@ namespace Metro.App.Views {
 
             var digits = LedDigits(clock);
             for (int i = 0; i < digits.Length && i < LedDigitX.Length; i++) {
-                int digit = digits[i] - '0';
-                if (digit < 0 || digit >= LedMasks.Length) continue;
-                int mask = LedMasks[digit];
-                for (int segment = 0; segment < LedSegments.Length; segment++) {
-                    if ((mask & (1 << segment)) == 0) continue;
-                    var run = LedSegments[segment];
-                    FillTopLeftRect(buffer,
-                        LedDigitX[i] + run[0] - run[2] * 0.5f,
-                        53f + run[1] - run[3] * 0.5f,
-                        run[2], run[3], LedRed);
-                }
+                DrawLedDigit(buffer, LedDigitX[i], digits[i]);
             }
             FillTopLeftRect(buffer, 136f, 40f, 6f, 6f, LedRed);
             FillTopLeftRect(buffer, 136f, 66f, 6f, 6f, LedRed);
@@ -495,6 +545,22 @@ namespace Metro.App.Views {
             texture.name = "clock display " + Stable(DigitalKeyOf(clock));
             texture.SetPixels32(buffer);
             texture.Apply(false, false);
+        }
+
+        static void DrawLedDigit(Color32[] buffer, float x, char glyph, float y = 53f) {
+            if (glyph == ':') {
+                FillTopLeftRect(buffer, x - 3, y - 16, 6, 6, LedRed);
+                FillTopLeftRect(buffer, x - 3, y + 10, 6, 6, LedRed);
+                return;
+            }
+            int digit = glyph - '0';
+            int mask = digit >= 0 && digit < LedMasks.Length ? LedMasks[digit] : 0;
+            for (int segment = 0; segment < LedSegments.Length; segment++) {
+                if ((mask & (1 << segment)) == 0) continue;
+                var run = LedSegments[segment];
+                FillTopLeftRect(buffer, x + run[0] - run[2] * 0.5f, y + run[1] - run[3] * 0.5f,
+                    run[2], run[3], LedRed);
+            }
         }
 
         static void EnsureLedGroundTemplate() {
@@ -722,7 +788,7 @@ namespace Metro.App.Views {
                 var published = simHost?.PublishedFrame;
                 if (published == null) return;
                 double fraction = clock.Playing ? clock.Fraction * StationSimConstants.SimSecondsPerTick : 0;
-                Apply(scope, current.World, published.Motion.Clock, fraction);
+                Apply(scope, current.World, published.Motion.Clock, fraction, document, published.Motion);
             }
         }
 
