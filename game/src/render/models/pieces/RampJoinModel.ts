@@ -3,13 +3,15 @@
 import * as THREE from 'three'
 import { modelNeighbours, modelCellAt } from '../../modelNeighbours.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
-import { RAMP_NEWEL_ARC_SEGMENTS, RAMP_NEWEL_RADIUS } from './RampBandSurfaces.ts'
+import { STAIR_STRINGER_T } from './StairDetails.ts'
+import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
+import { RAMP_NEWEL_ARC_SEGMENTS, RAMP_NEWEL_RADIUS, rampSkirtCrown } from './RampBandSurfaces.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { moduleEnvelope, type ModuleBox } from '../../../sim/placement.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
-import { escalatorBalustradeWidth, escalatorInclineRun, escalatorRun } from '../../../sim/escalators.ts'
+import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorInclineRun, escalatorRun } from '../../../sim/escalators.ts'
 import { stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
-import { RAMP_JOIN_THICKNESS, RAMP_JOIN_RAIL_OVERLAP, RAMP_JOIN_DOME_RADIUS, RAMP_JOIN_DOME_SPACING, STAIR_RAIL_PROUD, ESCALATOR_SURFACE_CLEARANCE } from '../../../sim/constants.ts'
+import { RAMP_JOIN_THICKNESS, RAMP_JOIN_DOME_RADIUS, RAMP_JOIN_DOME_SPACING, STAIR_RAIL_PROUD, ESCALATOR_SURFACE_CLEARANCE } from '../../../sim/constants.ts'
 
 /**
  * The two belt pieces share a body, so the join scan is typed for both. A
@@ -182,86 +184,48 @@ function pairedReturn(r: Run, side: number, end: -1 | 1): THREE.Vector3[] {
   return points
 }
 
-/** A vertical metal cheek meets a separate, stair-height folded shelf. */
-function stairBoard(rows: Row[], first: Row, last: Row, side: number, own: Run, mat: THREE.Material): THREE.Mesh {
-  const nearIndex = side > 0 ? 0 : 1
-  const farIndex = 1 - nearIndex
-  const a = first[nearIndex].clone(), b = last[nearIndex].clone()
-  const c = b.clone().setZ(last[farIndex].z), d = a.clone().setZ(first[farIndex].z)
-  c.z -= ESCALATOR_SURFACE_CLEARANCE
-  d.z -= ESCALATOR_SURFACE_CLEARANCE
-  a.z = Math.max(a.z, d.z + 0.01)
-  b.z = Math.max(b.z, c.z + 0.01)
-  const inward = first[nearIndex].clone().sub(first[farIndex]).setZ(0).normalize().multiplyScalar(RAMP_JOIN_THICKNESS)
-  const front = [a,b,c,d]
-  const back = front.map((p) => p.clone().add(inward))
-  const positions: number[] = []
-  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => {
-    positions.push(...a.toArray(), ...b.toArray(), ...c.toArray(), ...a.toArray(), ...c.toArray(), ...d.toArray())
-  }
-  // A closed cheek and shelf stop at the shared straight-rail interval.
-  if (side > 0) {
-    front.reverse()
-    back.reverse()
-  }
-  quad(front[0],front[1],front[2],front[3])
-  quad(back[3],back[2],back[1],back[0])
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4
-    quad(front[i],back[i],back[j],front[j])
-  }
-  const shelfRows = rows.map((r): Row => {
-    const shelf: Row = [r[0].clone(), r[1].clone()]
-    shelf[nearIndex].z = shelf[farIndex].z
-    return shelf
+/** A low steel pan between the formed skirt and the stair stringer. */
+function mixedSkirtBoard(own: Run, stair: Run, mod: Extract<Module, { type: 'escalator' }>, side: number, mat: THREE.Material): THREE.Mesh | null {
+  const rise = own.upper.z - own.lower.z
+  const liftDelta = rise - Math.abs(mod.to.z - mod.from.z)
+  const { inset } = escalatorInclineRun(mod, liftDelta * Math.sign(mod.to.z - mod.from.z))
+  const base = own.lower.clone().addScaledVector(own.axis, inset)
+  const top = own.upper.clone().addScaledVector(own.axis, -inset)
+  const length = base.distanceTo(top)
+  const climb = top.sub(base).normalize()
+  const normal = climb.clone().cross(own.across)
+  const casing = escalatorBodyWidth(mod) / 2 + 0.03
+  const stairEdge = stair.railHalf + 0.035
+  const overlap = 0.008
+
+  // The skirt's folded ends are also the end profile of the pan.
+  const skirt = rampSkirtCrown(length).map(([x, z]) => base.clone()
+    .addScaledVector(climb, x)
+    .addScaledVector(normal, z - 0.015)
+    .addScaledVector(own.across, side * (casing - overlap)))
+  const stairRun = stair.length - 2 * stair.trim
+  const stairRise = stair.upper.z - stair.lower.z
+  const stairLength = Math.hypot(stairRun, stairRise)
+  const stringerTop = STAIR_STRINGER_T * stairLength / stairRun - STAIR_BODY_DROP - 0.015
+  const stairBottom = stair.lower.clone()
+    .addScaledVector(own.axis, stair.trim)
+    .addScaledVector(own.across, -side * (stairEdge - overlap))
+    .add(new THREE.Vector3(0, 0, stringerTop))
+  const stairTop = stairBottom.clone().addScaledVector(own.axis, stairRun).add(new THREE.Vector3(0, 0, stairRise))
+  const start = Math.max(skirt[0].dot(own.axis), stairBottom.dot(own.axis) + 0.02)
+  // The square-cut stringer's upper corner ends short of the upper landing.
+  const end = Math.min(skirt.at(-1)!.dot(own.axis),
+    stairTop.dot(own.axis) - STAIR_STRINGER_T * stairRise / stairLength - 0.02)
+  if (end - start < 0.1) return null
+
+  const sections = [start, ...skirt.slice(1, -1).map(p => p.dot(own.axis)).filter(u => u > start && u < end), end]
+  const rows = sections.map((u): Row => {
+    const i = skirt.findIndex((point, index) => index > 0 && point.dot(own.axis) >= u)
+    const near = at([skirt[i - 1], skirt[i]], own.axis, u)
+    const far = at([stairBottom, stairTop], own.axis, u)
+    return side > 0 ? [near, far] : [far, near]
   })
-  const shelf = board(shelfRows, mat, true)
-  positions.push(...shelf.geometry.getAttribute('position').array)
-  shelf.geometry.dispose()
-  // Close the cut with a vertical face down to the landing, rather than
-  // stretching a ribbon between two differently shaped handrail returns.
-  for (const [row, floor, end] of [[shelfRows[0], own.lower.z, -1], [shelfRows.at(-1)!, own.upper.z, 1]] as const) {
-    const topA = row[0].clone(), topB = row[1].clone()
-    topA.z -= ESCALATOR_SURFACE_CLEARANCE
-    topB.z -= ESCALATOR_SURFACE_CLEARANCE
-    const bottomA = topA.clone().setZ(floor - ESCALATOR_SURFACE_CLEARANCE)
-    const bottomB = topB.clone().setZ(floor - ESCALATOR_SURFACE_CLEARANCE)
-    const face = [topA,topB,bottomB,bottomA]
-    if (end > 0) face.reverse()
-    const inner = face.map((p) => p.clone().addScaledVector(own.axis, -end * RAMP_JOIN_THICKNESS))
-    quad(face[0],face[1],face[2],face[3])
-    quad(inner[3],inner[2],inner[1],inner[0])
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4
-      quad(face[i],inner[i],inner[j],face[j])
-    }
-  }
-  // Stair-facing skin closes the open space beneath the shelf. Its lower
-  // edge is buried in the stair stringer, covering the gaps between treads.
-  // Inset its ends into the end caps and its top into the shelf thickness.
-  const stairStart = shelfRows[0][farIndex].clone().addScaledVector(own.axis, ESCALATOR_SURFACE_CLEARANCE)
-  const stairEnd = shelfRows.at(-1)![farIndex].clone().addScaledVector(own.axis, -ESCALATOR_SURFACE_CLEARANCE)
-  stairStart.z -= 2 * ESCALATOR_SURFACE_CLEARANCE
-  stairEnd.z -= 2 * ESCALATOR_SURFACE_CLEARANCE
-  const sideFace = [stairStart, stairEnd,
-    stairEnd.clone().setZ(own.upper.z - 0.15),
-    stairStart.clone().setZ(own.lower.z - 0.15)]
-  if (side > 0) sideFace.reverse()
-  const sideBack = sideFace.map((p) => p.clone().add(inward))
-  quad(sideFace[0],sideFace[1],sideFace[2],sideFace[3])
-  quad(sideBack[3],sideBack[2],sideBack[1],sideBack[0])
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4
-    quad(sideFace[i],sideBack[i],sideBack[j],sideFace[j])
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(positions.flatMap((v, i) =>
-    i % 3 === 0 ? [v + positions[i + 1], positions[i + 2]] : []), 2))
-  geometry.computeVertexNormals()
-  const mesh = new THREE.Mesh(geometry, mat)
-  mesh.name = 'ramp-join'
-  return mesh
+  return board(rows, mat, true)
 }
 
 function board(rows: Row[], mat: THREE.Material, verticalThickness = false): THREE.Mesh {
@@ -333,8 +297,13 @@ export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Gro
     if (neighbour.type === 'escalator' && !ctx.preview && mod.id > neighbour.id) continue
     for (const other of runs(ctx, neighbour)) {
       if (own.axis.dot(other.axis) < 0.999 || Math.abs(own.lower.z - other.lower.z) > 0.001 || Math.abs(own.upper.z - other.upper.z) > 0.001) continue
+      const mixed = neighbour.type === 'stair'
       const delta = other.lower.clone().sub(own.lower)
-      if (Math.abs(delta.dot(own.axis)) > 0.001 || Math.abs(own.length - other.length) > 0.001) continue
+      const lowerOffset = delta.dot(own.axis)
+      const upperOffset = lowerOffset + other.length - own.length
+      // Catalogue stairs can be one cell shorter than the escalator on the same rise.
+      const tolerance = mixed ? 1.001 : 0.001
+      if (Math.abs(lowerOffset) > tolerance || Math.abs(upperOffset) > tolerance) continue
       const distance = delta.dot(own.across)
       const separation = Math.abs(distance)
       const spacing = separation - own.planHalf - other.planHalf
@@ -344,6 +313,22 @@ export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Gro
       if (spacing < -0.001 || spacing > span + 0.001) continue
       const side = Math.sign(distance)
       if (other.blocked(-side)) continue
+      if (mixed && mod.type === 'escalator') {
+        const mesh = mixedSkirtBoard(own, other, mod, side, ctx.mats.rampSteel)
+        if (!mesh) continue
+        mesh.geometry.applyMatrix4(inverse)
+        mesh.userData.neighbourId = neighbour.id
+        group.add(mesh)
+        // Older saves use steel at a shared stair unless the balustrade has an explicit finish.
+        if (!mod.cfg.style) {
+          for (const child of group.children) {
+            if (!(child instanceof THREE.Mesh) || child.name !== 'escalator-balustrade' || child.material !== ctx.mats.glass) continue
+            const position = child.getWorldPosition(new THREE.Vector3())
+            if (Math.sign(position.sub(own.lower).dot(own.across)) === side) child.material = ctx.mats.rampSteel
+          }
+        }
+        continue
+      }
       const first = rail(own, side)
       const second = rail(other, -side)
       const start = Math.max(first[0].dot(own.axis), second[0].dot(own.axis))
@@ -353,59 +338,31 @@ export function addRampJoins(ctx: ModuleContext, mod: RampBand, group: THREE.Gro
       if (gap <= 0.03) continue
       // A widened cap spans the empty block: never reach across a run standing in it.
       if (spacing > 0.001 && spanBlocked(ctx, own, other, side, start, end)) continue
-      const near = (u: number): THREE.Vector3 => at(first, own.axis, u).addScaledVector(own.across, -side * RAMP_JOIN_RAIL_OVERLAP).add(new THREE.Vector3(0, 0, -0.04 - ESCALATOR_SURFACE_CLEARANCE))
-      const far = (u: number): THREE.Vector3 => at(second, own.axis, u).addScaledVector(own.across, side * RAMP_JOIN_RAIL_OVERLAP).add(new THREE.Vector3(0, 0, -0.04 - ESCALATOR_SURFACE_CLEARANCE))
       const row = (a: THREE.Vector3, b: THREE.Vector3): Row => side > 0 ? [a,b] : [b,a]
+      const lowA = pairedReturn(own, side, -1), lowB = pairedReturn(other, -side, -1)
+      const highA = pairedReturn(own, side, 1), highB = pairedReturn(other, -side, 1)
+      // Different inclines have different handrail tangents and cannot share a fitted cap.
+      if (lowA.length !== lowB.length || highA.length !== highB.length ||
+          lowA.length === 0 || highA.length === 0 ||
+          Math.abs(lowA[0].dot(own.axis) - lowB[0].dot(own.axis)) > 0.001) continue
+      const firstRow = row(lowA[0], lowB[0])
+      const lastRow = row(highA[0], highB[0])
       const rows: Row[] = []
-      const append = (r: Row): void => {
-        const prev = rows.at(-1)
-        if (!prev || prev[0].distanceTo(r[0]) + prev[1].distanceTo(r[1]) > 1e-6) rows.push(r)
-      }
-      const mixed = neighbour.type === 'stair'
-      let firstRow = row(near(start), far(start))
-      let lastRow = row(near(end), far(end))
-      if (mixed) {
-        append(firstRow)
-        append(lastRow)
-      } else {
-        const lowA = pairedReturn(own, side, -1), lowB = pairedReturn(other, -side, -1)
-        const highA = pairedReturn(own, side, 1), highB = pairedReturn(other, -side, 1)
-        // Different inclines have different handrail tangents and cannot share a fitted cap.
-        if (lowA.length !== lowB.length || highA.length !== highB.length ||
-            lowA.length === 0 || highA.length === 0 ||
-            Math.abs(lowA[0].dot(own.axis) - lowB[0].dot(own.axis)) > 0.001) continue
-        firstRow = row(lowA[0], lowB[0])
-        lastRow = row(highA[0], highB[0])
-        for (let i = lowA.length - 1; i >= 0; i--) append(row(lowA[i], lowB[i]))
-        for (let i = 0; i < highA.length; i++) append(row(highA[i], highB[i]))
-      }
-      const mesh = mixed ? stairBoard(rows, firstRow, lastRow, side, own, ctx.mats.rampSteel) : board(rows, ctx.mats.rampSteel)
+      for (let i = lowA.length - 1; i >= 0; i--) rows.push(row(lowA[i], lowB[i]))
+      for (let i = 0; i < highA.length; i++) rows.push(row(highA[i], highB[i]))
+      const mesh = board(rows, ctx.mats.rampSteel)
       mesh.geometry.applyMatrix4(inverse)
       mesh.userData.neighbourId = neighbour.id
       group.add(mesh)
-      if (mixed) {
-        // Older saves use steel at a shared stair unless the balustrade has
-        // an explicit finish.
-        if (!mod.cfg.style) {
-          for (const child of group.children) {
-            if (!(child instanceof THREE.Mesh) || child.material !== ctx.mats.glass) continue
-            const position = child.getWorldPosition(new THREE.Vector3())
-            if (Math.sign(position.sub(own.lower).dot(own.across)) === side) child.material = ctx.mats.rampSteel
-          }
-        }
-        // Domes belong on the stair-height shelf, below the vertical panel.
-        for (const r of [firstRow, lastRow]) r[side > 0 ? 0 : 1].z = r[side > 0 ? 1 : 0].z
-      }
       const centreStart = firstRow[0].clone().add(firstRow[1]).multiplyScalar(0.5)
       const centreEnd = lastRow[0].clone().add(lastRow[1]).multiplyScalar(0.5)
       const count = Math.max(1, Math.floor(centreStart.distanceTo(centreEnd) / RAMP_JOIN_DOME_SPACING))
-      const twoColumn = spacing > 0.001 && !mixed
+      const twoColumn = spacing > 0.001
       const columns: readonly number[] = twoColumn ? WIDE_DOME_COLUMNS : [0.5]
       const radius = RAMP_JOIN_DOME_RADIUS * (twoColumn ? WIDE_DOME_SCALE : 1)
       for (let i = 0; i < count; i++) {
         const t = (i + 0.5) / count
-        // Seat each hemisphere on the actual triangle under its station,
-        // including a mixed pair's tilted cap, rather than floating above it.
+        // Seat each hemisphere on the actual triangle under its station.
         const [a,b] = firstRow, [c,d] = lastRow
         const normal = t >= 0.5 ? c.clone().sub(a).cross(d.clone().sub(a)).normalize() : d.clone().sub(a).cross(b.clone().sub(a)).normalize()
         for (const across of columns) {

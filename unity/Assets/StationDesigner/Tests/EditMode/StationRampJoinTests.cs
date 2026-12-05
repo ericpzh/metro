@@ -242,7 +242,7 @@ namespace Metro.EditModeTests {
         /* ----------------------------------------------- stair + escalator */
 
         [Test]
-        public void AdjacentStairAndEscalatorShareMixedJoinCapAndSwitchInnerBalustradeToSteel() {
+        public void MixedJoinFitsTheSkirtOutsideTheHandrailAndKeepsTheLegacyInnerSteelPanel() {
             for (int rot = 0; rot < 4; rot++) {
                 var (dx, dy) = StairFacing(rot);
                 foreach (int side in new[] { -1, 1 }) {
@@ -254,8 +254,14 @@ namespace Metro.EditModeTests {
                     var view = Build(esc, facts);
                     var caps = JoinMeshes(view);
                     Assert.AreEqual(1, caps.Count, $"rot={rot} side={side}: flush stair+escalator builds mixed join cap");
-                    Assert.AreEqual(1, JoinMeshes(view, "ramp-join-dome").Count,
-                        $"rot={rot} side={side}: mixed join cap seats domes");
+                    Assert.IsEmpty(JoinMeshes(view, "ramp-join-dome"), "the mixed seam has its own plain steel pan");
+                    var filter = caps[0];
+                    var widths = filter.sharedMesh.vertices.Select(vertex => {
+                        var doc = StationCoordinates.WorldToDocument(filter.transform.TransformPoint(vertex));
+                        return Mathf.Abs(-(doc.x - .5f) * dy + (doc.y - .5f) * dx);
+                    }).ToArray();
+                    Assert.That(widths.Min(), Is.EqualTo(.432f).Within(.001f), "the pan laps just inside the outer skirt");
+                    Assert.That(widths.Max(), Is.EqualTo(.508f).Within(.001f), "the pan laps just inside the stair stringer");
 
                     // Facing escalator balustrade switches from glass to steel; outer remains glass.
                     var left = view.Root.GetComponentsInChildren<MeshRenderer>(true)
@@ -336,6 +342,16 @@ namespace Metro.EditModeTests {
         }
 
         /* ---------------------------------------- opposing / misaligned / bad */
+
+        [TestCase(0, 1)]
+        [TestCase(1, 1)]
+        [TestCase(2, 0)]
+        public void DefaultStairJoinsLongerEscalatorWhenEitherLandingLinesUp(int offset, int expected) {
+            var escalator = EscalatorJson("e", 0, 0, 0, rot: 0, width: 1, dir: "up", run: 9, rise: 5);
+            var stair = StairJson("s", 1, offset, 0);
+            var neighbours = new List<ModuleFacts> { ModuleFactsReader.Read(escalator), ModuleFactsReader.Read(stair) };
+            Assert.AreEqual(expected, JoinMeshes(Build(escalator, neighbours)).Count);
+        }
 
         [Test]
         public void OpposingDirectionMisalignedDifferentLengthOrBlockStairsDoNotJoin() {

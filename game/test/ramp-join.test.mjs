@@ -170,20 +170,7 @@ test('shared infill seals both rounded ends with closed metal surfaces', () => {
       assert.ok(new THREE.Vector3().fromBufferAttribute(n, 1).distanceTo(new THREE.Vector3().fromBufferAttribute(n, 24)) < 1e-6,
         'adjacent curved strips share their highlight normal')
     } else {
-      assert.ok(bounds.min.z < 1, 'mixed lower end closes under the supporting floor')
-      assert.ok(bounds.min.y >= 1 - 1e-5 && bounds.max.y < 9.01, 'mixed connector stays within matching five-metre rails')
-      const world = mesh.geometry.getAttribute('position')
-      let lowerFace = 0, upperFace = 0
-      for (let i = 0; i < world.count; i += 3) {
-        const v = [0,1,2].map((j) => new THREE.Vector3().fromBufferAttribute(world,i+j).applyMatrix4(mesh.matrixWorld))
-        const normal = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).normalize()
-        if (Math.abs(normal.y) < 0.999) continue
-        const height = Math.max(...v.map((p) => p.z)) - Math.min(...v.map((p) => p.z))
-        if (height < 0.8) continue
-        if (v.every((p) => Math.abs(p.y - bounds.min.y) < 1e-5)) lowerFace++
-        if (v.every((p) => Math.abs(p.y - bounds.max.y) < 1e-5)) upperFace++
-      }
-      assert.ok(lowerFace >= 2 && upperFace >= 2, 'both cut ends have full-height vertical metal faces')
+      assert.ok(bounds.min.y > 1 && bounds.max.y < 8, 'mixed pan closes within the stair stringer span')
     }
     const positions = mesh.geometry.getAttribute('position')
     const edges = new Map()
@@ -225,6 +212,15 @@ test('dome columns are hemispheres seated on the sloping metal panel', () => {
   }
 })
 
+test('default stairs join the longer escalator at either end and on either side', () => {
+  for (let rot = 0; rot < 4; rot++) for (const side of [-1, 1]) for (const offset of [0, 1, 2]) {
+    const [dx, dy] = stairFacing(rot)
+    const e = escalator(0, 'e', rot)
+    const s = createModule('stair-straight', side * dy + offset * dx, -side * dx + offset * dy, 0, 's', rot)
+    assert.equal(joins([e, s]).length, offset <= 1 ? 1 : 0, `rotation ${rot}, side ${side}, offset ${offset}`)
+  }
+})
+
 test('stair-escalator caps meet the real facing rails on either side', () => {
   for (let rot = 0; rot < 4; rot++) for (const side of [-1, 1]) {
     const [dx, dy] = stairFacing(rot)
@@ -237,46 +233,25 @@ test('stair-escalator caps meet the real facing rails on either side', () => {
   }
 })
 
-test('stair connections drop vertically to a shelf instead of slanting across the gap', () => {
+test('the mixed filler fits the current skirt and stringer below the two handrails', () => {
   for (let rot = 0; rot < 4; rot++) for (const side of [-1, 1]) for (const dir of ['up', 'down']) {
-    const [dx,dy] = stairFacing(rot)
-    const [e, s] = escalatorPairedWithStair(0, 'e', rot, dir, 0, 0, 'long', side * dy, -side * dx)
-    const { mesh, group, domes } = joins([e,s])[0]
-    const glass = group.children.filter((o) => o.isMesh && o.material === mats.glass)
-    assert.equal(glass.length, 1, 'only the outer escalator panel remains glass')
-    const axis = new THREE.Vector3(dx,dy,0)
-    const across = new THREE.Vector3(-dy,dx,0)
-    const positions = mesh.geometry.getAttribute('position')
-    const origin = new THREE.Vector3(0.5,0.5,1).dot(axis)
-    for (let i = 0; i < positions.count; i++) {
-      const p = new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld)
-      const u = p.dot(axis) - origin
-      assert.ok(u >= 0.5 - 1e-5 && u <= 8 - 5 / Math.hypot(8,5) + 1e-5,
-        'metal stops at the shorter railing at both ends, in either direction')
-    }
-    let longFaces = 0
-    let stairSkinFaces = 0
-    for (let i = 0; i < positions.count; i += 3) {
-      const vertices = [0,1,2].map((j) => new THREE.Vector3().fromBufferAttribute(positions,i+j).applyMatrix4(mesh.matrixWorld))
-      const along = vertices.map((p) => p.dot(axis))
-      if (Math.max(...along) - Math.min(...along) < 2) continue
-      longFaces++
-      const normal = vertices[1].clone().sub(vertices[0]).cross(vertices[2].clone().sub(vertices[0])).normalize()
-      const transverse = Math.abs(normal.dot(across))
-      assert.ok(transverse < 1e-5 || transverse > 0.99999, 'main faces are vertical cheeks or shelves with no cross-gap tilt')
-      const centreOffset = vertices[0].clone().sub(new THREE.Vector3(0.5,0.5,1)).dot(across)
-      // One-block stair: 0.79 m treads, rail centre 0.465 m from its axis,
-      // plus the cap's 0.02 m overlap toward the stair.
-      if (Math.abs(centreOffset + side * 0.555) < 1e-5 && normal.dot(across) * -side > 0.99999) {
-        const heights = vertices.map((p) => p.z)
-        assert.ok(Math.max(...heights) - Math.min(...heights) > 3, 'stair skin spans the full incline')
-        stairSkinFaces++
-      }
-    }
-    assert.ok(longFaces >= 8, 'both the vertical cheek and shelf follow the incline')
-    assert.equal(stairSkinFaces, 2, 'continuous outward-facing metal seals the stair side beneath the shelf')
-    for (const dome of domes) {
-      assertDomeSeated(dome, mesh, new THREE.Vector3(-axis.x * 5 / 8, -axis.y * 5 / 8, 1).normalize())
+    const [dx, dy] = stairFacing(rot)
+    for (const offset of [0, 1]) {
+      const e = escalator(0, 'e', rot, 1, dir)
+      const s = createModule('stair-straight', side * dy + offset * dx, -side * dx + offset * dy, 0, 's', rot)
+      const { mesh, group, domes } = joins([e, s])[0]
+      const bounds = mesh.geometry.boundingBox ?? (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox)
+      const belt = group.children.find(o => o.name === 'escalator-handrail')
+      belt.geometry.computeBoundingBox()
+      const beltEdge = Math.abs(belt.position.y) + belt.geometry.boundingBox.max.y
+      assert.ok(Math.min(Math.abs(bounds.min.y), Math.abs(bounds.max.y)) > beltEdge + 0.01,
+        'the steel pan stays outside the swept rubber profile')
+      assert.ok(Math.abs(bounds.max.y - bounds.min.y - 0.076) < 1e-5,
+        'the pan spans the casing to the stringer, with small laps into both')
+      assert.ok(bounds.max.z < 0.8, 'the pan fits below the rubber crown even with staggered landings')
+      assert.equal(domes.length, 0)
+      const glass = group.children.filter(o => o.name === 'escalator-balustrade' && o.material === mats.glass)
+      assert.equal(glass.length, 1, 'legacy stair-facing panel stays steel')
     }
   }
 })

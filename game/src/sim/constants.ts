@@ -106,7 +106,6 @@ export const ESCALATOR_SURFACE_CLEARANCE = 0.005
 export const ESCALATOR_BASE_BURY = 0.02
 /** Steel infill between the handrails of adjoining ramp pieces. */
 export const RAMP_JOIN_THICKNESS = 0.05
-export const RAMP_JOIN_RAIL_OVERLAP = 0.02
 export const RAMP_JOIN_DOME_RADIUS = 0.065
 export const RAMP_JOIN_DOME_SPACING = 1.5
 /** An escalator's handrail stands this far proud of its step band, metres. */

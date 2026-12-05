@@ -6,6 +6,8 @@ import type { ModelMaterials } from '../PieceBuilder.ts'
 
 type Point = [number, number, number]
 
+export const STAIR_STRINGER_T = 0.32
+
 function tubeGeometry(a: Point, b: Point, radius: number): THREE.CylinderGeometry {
   const start = new THREE.Vector3(...a)
   const end = new THREE.Vector3(...b)

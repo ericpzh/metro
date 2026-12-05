@@ -2402,7 +2402,6 @@ namespace Metro.App.Views {
         /* ------------------------------------------------------- build: band */
 
         const float RampJoinThickness = .05f;
-        const float RampJoinRailOverlap = .02f;
         const float RampJoinDomeRadius = .065f;
         const float RampJoinDomeSpacing = 1.5f;
         const int BandNewelSegments = 36;
@@ -2551,13 +2550,12 @@ namespace Metro.App.Views {
             for (int side = -1; side <= 1; side += 2) {
                 float skirtY = side * (band.BandWidth * .5f + skirtWidth * .5f);
                 float railY = side * (band.RailWidth * .5f + .03f);
-                var skirtOutline = new[] {
+                var crown = BandSkirtCrown(band.Length);
+                var skirtOutline = new List<Vector2>(crown.Length + 2) {
                     new Vector2(0f, -.29f), new Vector2(band.Length, -.29f),
-                    new Vector2(band.Length, .07f), new Vector2(band.Length - .14f, .18f),
-                    new Vector2(band.Length - .42f, .27f), new Vector2(.42f, .27f),
-                    new Vector2(.14f, .18f), new Vector2(0f, .07f),
                 };
                 skirt.ExtrudePolygonDoc(skirtOutline, band.Lower + basis.y * (skirtY - skirtWidth * .5f),
+                for (int i = crown.Length - 1; i >= 0; i--) skirtOutline.Add(crown[i]);
                     basis.x, basis.z, basis.y, skirtWidth);
                 for (int end = -1; end <= 1; end += 2) {
                     float seat = end < 0 ? 0f : band.Length;
@@ -3099,69 +3097,50 @@ namespace Metro.App.Views {
             mesh.QuadThreeDoc(rows[last].a, back[last].a, back[last].b, rows[last].b);
         }
 
-        static void AppendStairJoinBoard(PartMesh mesh, List<(Vector3 a, Vector3 b)> rows,
-            (Vector3 a, Vector3 b) first, (Vector3 a, Vector3 b) last, int side, RampJoinRun own) {
-            Vector3 Get((Vector3 a, Vector3 b) r, int idx) => idx == 0 ? r.a : r.b;
-            int nearIdx = side > 0 ? 0 : 1;
-            int farIdx = 1 - nearIdx;
-            var a = Get(first, nearIdx); var b = Get(last, nearIdx);
-            var c = new Vector3(b.x, b.y, Get(last, farIdx).z - EscalatorSurfaceClearance);
-            var d = new Vector3(a.x, a.y, Get(first, farIdx).z - EscalatorSurfaceClearance);
-            a.z = Mathf.Max(a.z, d.z + .01f);
-            b.z = Mathf.Max(b.z, c.z + .01f);
-            var diff = Get(first, nearIdx) - Get(first, farIdx);
-            diff.z = 0f;
-            var inward = diff.normalized * RampJoinThickness;
-            var front = side > 0 ? new[] { d, c, b, a } : new[] { a, b, c, d };
-            var backArr = new Vector3[4];
-            for (int i = 0; i < 4; i++) backArr[i] = front[i] + inward;
-            mesh.QuadThreeDoc(front[0], front[1], front[2], front[3]);
-            mesh.QuadThreeDoc(backArr[3], backArr[2], backArr[1], backArr[0]);
-            for (int i = 0; i < 4; i++) {
-                int j = (i + 1) % 4;
-                mesh.QuadThreeDoc(front[i], backArr[i], backArr[j], front[j]);
-            }
+        static Vector2[] BandSkirtCrown(float length) => new[] {
+            new Vector2(0f, .07f), new Vector2(.14f, .18f), new Vector2(.42f, .27f),
+            new Vector2(length - .42f, .27f), new Vector2(length - .14f, .18f), new Vector2(length, .07f),
+        };
 
-            var shelfRows = new List<(Vector3 a, Vector3 b)>(rows.Count);
-            for (int i = 0; i < rows.Count; i++) {
-                var r0 = rows[i].a; var r1 = rows[i].b;
-                if (nearIdx == 0) r0.z = r1.z; else r1.z = r0.z;
-                shelfRows.Add((r0, r1));
-            }
-            AppendJoinBoard(mesh, shelfRows, true);
+        // Mixed pairs close the seam at the skirt and stringer, below both handrails.
+        static bool AppendMixedSkirtBoard(PartMesh mesh, BandRig band, RampJoinRun own, RampJoinRun stair, int side) {
+            const float overlap = .008f;
+            var normal = Vector3.Cross(band.Climb, own.Across);
+            var casing = own.Across * (side * (band.BodyWidth * .5f + .03f - overlap));
+            var profile = BandSkirtCrown(band.Length);
+            var skirt = new Vector3[profile.Length];
+            for (int i = 0; i < profile.Length; i++)
+                skirt[i] = band.Lower + band.Climb * profile[i].x + normal * (profile[i].y - .015f) + casing;
 
-            for (int endIdx = 0; endIdx < 2; endIdx++) {
-                var row = endIdx == 0 ? shelfRows[0] : shelfRows[shelfRows.Count - 1];
-                float floor = endIdx == 0 ? own.Lower.z : own.Upper.z;
-                int endSign = endIdx == 0 ? -1 : 1;
-                var topA = row.a - new Vector3(0f, 0f, EscalatorSurfaceClearance);
-                var topB = row.b - new Vector3(0f, 0f, EscalatorSurfaceClearance);
-                var botA = new Vector3(topA.x, topA.y, floor - EscalatorSurfaceClearance);
-                var botB = new Vector3(topB.x, topB.y, floor - EscalatorSurfaceClearance);
-                var face = endSign > 0 ? new[] { botA, botB, topB, topA } : new[] { topA, topB, botB, botA };
-                var innerFace = new Vector3[4];
-                for (int i = 0; i < 4; i++) innerFace[i] = face[i] + own.Axis * (-endSign * RampJoinThickness);
-                mesh.QuadThreeDoc(face[0], face[1], face[2], face[3]);
-                mesh.QuadThreeDoc(innerFace[3], innerFace[2], innerFace[1], innerFace[0]);
-                for (int i = 0; i < 4; i++) {
-                    int j = (i + 1) % 4;
-                    mesh.QuadThreeDoc(face[i], innerFace[i], innerFace[j], face[j]);
-                }
-            }
+            float stairRun = stair.Length - 2f * stair.Trim;
+            float stairRise = stair.Upper.z - stair.Lower.z;
+            float stairLength = Mathf.Sqrt(stairRun * stairRun + stairRise * stairRise);
+            float stringerTop = StairStringerThickness * stairLength / stairRun - StairBodyDrop - .015f;
+            var lower = stair.Lower + own.Axis * stair.Trim - own.Across * (side * (stair.RailHalf + .035f - overlap))
+                + new Vector3(0f, 0f, stringerTop);
+            var upper = lower + own.Axis * stairRun + new Vector3(0f, 0f, stairRise);
+            float start = Mathf.Max(Vector3.Dot(skirt[0], own.Axis), Vector3.Dot(lower, own.Axis) + .02f);
+            float end = Mathf.Min(Vector3.Dot(skirt[skirt.Length - 1], own.Axis),
+                Vector3.Dot(upper, own.Axis) - StairStringerThickness * stairRise / stairLength - .02f);
+            if (end - start < .1f) return false;
 
-            var stairStart = Get(shelfRows[0], farIdx) + own.Axis * EscalatorSurfaceClearance - new Vector3(0f, 0f, 2f * EscalatorSurfaceClearance);
-            var stairEnd = Get(shelfRows[shelfRows.Count - 1], farIdx) - own.Axis * EscalatorSurfaceClearance - new Vector3(0f, 0f, 2f * EscalatorSurfaceClearance);
-            var s2 = new Vector3(stairEnd.x, stairEnd.y, own.Upper.z - .15f);
-            var s3 = new Vector3(stairStart.x, stairStart.y, own.Lower.z - .15f);
-            var sideFace = side > 0 ? new[] { s3, s2, stairEnd, stairStart } : new[] { stairStart, stairEnd, s2, s3 };
-            var sideBack = new Vector3[4];
-            for (int i = 0; i < 4; i++) sideBack[i] = sideFace[i] + inward;
-            mesh.QuadThreeDoc(sideFace[0], sideFace[1], sideFace[2], sideFace[3]);
-            mesh.QuadThreeDoc(sideBack[3], sideBack[2], sideBack[1], sideBack[0]);
-            for (int i = 0; i < 4; i++) {
-                int j = (i + 1) % 4;
-                mesh.QuadThreeDoc(sideFace[i], sideBack[i], sideBack[j], sideFace[j]);
+            var rows = new List<(Vector3 a, Vector3 b)>(profile.Length);
+            void AddRow(float u, int i) {
+                var near = JoinRailAt((skirt[i - 1], skirt[i]), own.Axis, u);
+                var far = JoinRailAt((lower, upper), own.Axis, u);
+                rows.Add(side > 0 ? (near, far) : (far, near));
             }
+            int segment = 1;
+            while (Vector3.Dot(skirt[segment], own.Axis) < start) segment++;
+            AddRow(start, segment);
+            for (; segment < skirt.Length - 1; segment++) {
+                float u = Vector3.Dot(skirt[segment], own.Axis);
+                if (u >= end) break;
+                if (u > start) AddRow(u, segment);
+            }
+            AddRow(end, segment);
+            AppendJoinBoard(mesh, rows, true);
+            return mesh.VertexCount > 0;
         }
 
         static void BuildRampJoins(BuildContext context, VerticalModuleView view, BandRig band) {
@@ -3182,7 +3161,12 @@ namespace Metro.App.Views {
                         Mathf.Abs(own.Lower.z - other.Lower.z) > .001f ||
                         Mathf.Abs(own.Upper.z - other.Upper.z) > .001f) continue;
                     var delta = other.Lower - own.Lower;
-                    if (Mathf.Abs(Vector3.Dot(delta, own.Axis)) > .001f || Mathf.Abs(own.Length - other.Length) > .001f) continue;
+                    bool mixed = neighbour.Type == "stair";
+                    float lowerOffset = Vector3.Dot(delta, own.Axis);
+                    float upperOffset = lowerOffset + other.Length - own.Length;
+                    // Catalogue stairs can be one cell shorter on the same rise.
+                    float tolerance = mixed ? 1.001f : .001f;
+                    if (Mathf.Abs(lowerOffset) > tolerance || Mathf.Abs(upperOffset) > tolerance) continue;
                     float distance = Vector3.Dot(delta, own.Across);
                     float separation = Mathf.Abs(distance);
                     float spacing = separation - own.PlanHalf - other.PlanHalf;
@@ -3192,6 +3176,22 @@ namespace Metro.App.Views {
                     if (other.Blocked(-side)) continue;
 
                     var first = JoinRail(own, side);
+                    if (mixed) {
+                        var filler = new PartMesh(band.Lower);
+                        if (!AppendMixedSkirtBoard(filler, band, own, other, side)) continue;
+                        var steel = BandSteel(context);
+                        view.Meshes.Add(filler.Build(context.Root, steel, "ramp-join"));
+                        var joinNode = context.Root.Find("ramp-join");
+                        if (joinNode) view.Register("ramp-join", joinNode, false);
+                        // Older saves use steel at a shared stair unless the balustrade has an explicit finish.
+                        if (string.IsNullOrEmpty(own.Mod.Config.Text("style"))) {
+                            string target = side > 0 ? "balustrade-left" : "balustrade-right";
+                            foreach (var renderer in context.Root.GetComponentsInChildren<MeshRenderer>(false)) {
+                                if (renderer.enabled && renderer.name == target) renderer.sharedMaterial = steel;
+                            }
+                        }
+                        continue;
+                    }
                     var second = JoinRail(other, -side);
                     float start = Mathf.Max(Vector3.Dot(first.a, own.Axis), Vector3.Dot(second.a, own.Axis));
                     float end = Mathf.Min(Vector3.Dot(first.b, own.Axis), Vector3.Dot(second.b, own.Axis));
@@ -3200,63 +3200,30 @@ namespace Metro.App.Views {
                     if (gap <= .03f) continue;
                     if (spacing > .001f && JoinSpanBlocked(context, own, other, side, start, end)) continue;
 
-                    Vector3 Near(float u) => JoinRailAt(first, own.Axis, u) + own.Across * (-side * RampJoinRailOverlap) + new Vector3(0f, 0f, -.04f - EscalatorSurfaceClearance);
-                    Vector3 Far(float u) => JoinRailAt(second, own.Axis, u) + own.Across * (side * RampJoinRailOverlap) + new Vector3(0f, 0f, -.04f - EscalatorSurfaceClearance);
                     (Vector3 a, Vector3 b) Row(Vector3 p, Vector3 q) => side > 0 ? (p, q) : (q, p);
-
-                    var rows = new List<(Vector3 a, Vector3 b)>(48);
-                    void AppendRow((Vector3 a, Vector3 b) r) {
-                        if (rows.Count > 0) {
-                            var prev = rows[rows.Count - 1];
-                            if (Vector3.Distance(prev.a, r.a) + Vector3.Distance(prev.b, r.b) <= 1e-6f) return;
-                        }
-                        rows.Add(r);
-                    }
-                    bool mixed = neighbour.Type == "stair";
-                    var firstRow = Row(Near(start), Far(start));
-                    var lastRow = Row(Near(end), Far(end));
-                    if (mixed) {
-                        AppendRow(firstRow);
-                        AppendRow(lastRow);
-                    } else {
-                        var lowA = PairedJoinReturn(own, side, -1);
-                        var lowB = PairedJoinReturn(other, -side, -1);
-                        var highA = PairedJoinReturn(own, side, 1);
-                        var highB = PairedJoinReturn(other, -side, 1);
-                        if (lowA.Count != lowB.Count || highA.Count != highB.Count ||
-                            Math.Abs(Vector3.Dot(lowA[0] - lowB[0], own.Axis)) > .001f) continue;
-                        firstRow = Row(lowA[0], lowB[0]);
-                        lastRow = Row(highA[0], highB[0]);
-                        for (int i = lowA.Count - 1; i >= 0; i--) AppendRow(Row(lowA[i], lowB[i]));
-                        for (int i = 0; i < highA.Count; i++) AppendRow(Row(highA[i], highB[i]));
-                    }
-
+                    var lowA = PairedJoinReturn(own, side, -1);
+                    var lowB = PairedJoinReturn(other, -side, -1);
+                    var highA = PairedJoinReturn(own, side, 1);
+                    var highB = PairedJoinReturn(other, -side, 1);
+                    if (lowA.Count == 0 || lowA.Count != lowB.Count || highA.Count != highB.Count ||
+                        Math.Abs(Vector3.Dot(lowA[0] - lowB[0], own.Axis)) > .001f) continue;
+                    var firstRow = Row(lowA[0], lowB[0]);
+                    var lastRow = Row(highA[0], highB[0]);
+                    var rows = new List<(Vector3 a, Vector3 b)>(lowA.Count + highA.Count);
+                    for (int i = lowA.Count - 1; i >= 0; i--) rows.Add(Row(lowA[i], lowB[i]));
+                    for (int i = 0; i < highA.Count; i++) rows.Add(Row(highA[i], highB[i]));
                     var joinMesh = new PartMesh(band.Lower);
-                    if (mixed) AppendStairJoinBoard(joinMesh, rows, firstRow, lastRow, side, own);
-                    else AppendJoinBoard(joinMesh, rows, false);
+                    AppendJoinBoard(joinMesh, rows, false);
                     if (joinMesh.VertexCount > 0) {
                         view.Meshes.Add(joinMesh.Build(context.Root, BandSteel(context), "ramp-join"));
                         var joinNode = context.Root.Find("ramp-join");
                         if (joinNode) view.Register("ramp-join", joinNode, false);
                     }
 
-                    if (mixed) {
-                        // Older saves use steel at a shared stair unless the balustrade has an explicit finish.
-                        if (string.IsNullOrEmpty(own.Mod.Config.Text("style"))) {
-                            string targetBalustrade = side > 0 ? "balustrade-left" : "balustrade-right";
-                            foreach (var renderer in context.Root.GetComponentsInChildren<MeshRenderer>(false)) {
-                                if (renderer.enabled && renderer.name == targetBalustrade)
-                                    renderer.sharedMaterial = BandSteel(context);
-                            }
-                        }
-                        if (side > 0) { firstRow.a.z = firstRow.b.z; lastRow.a.z = lastRow.b.z; }
-                        else { firstRow.b.z = firstRow.a.z; lastRow.b.z = lastRow.a.z; }
-                    }
-
                     var centreStart = (firstRow.a + firstRow.b) * .5f;
                     var centreEnd = (lastRow.a + lastRow.b) * .5f;
                     int domeCount = Mathf.Max(1, Mathf.FloorToInt(Vector3.Distance(centreStart, centreEnd) / RampJoinDomeSpacing));
-                    bool twoColumn = spacing > .001f && !mixed;
+                    bool twoColumn = spacing > .001f;
                     float[] columns = twoColumn ? new[] { .25f, .75f } : new[] { .5f };
                     float radius = RampJoinDomeRadius * (twoColumn ? 2f : 1f);
                     var domeMesh = new PartMesh(band.Lower);

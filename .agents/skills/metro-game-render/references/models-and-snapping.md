@@ -94,7 +94,10 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     (unless another run or obstacle crosses the sloped gap).
   * Keep the paired escalator cap on the actual inclined handrail profile. Its
     smooth-shaded returns seat at landing height and end beneath the facing
-    rubber shoulders. Keep the mixed stair shelf on the stair-side rail datum.
+    rubber shoulders. A mixed stair and escalator use a separate low steel
+    pan fitted to the escalator skirt crown and stair stringer. Its ends stop
+    within the shared body span, and both handrails clear the pan. Mixed pans
+    have a plain surface and support matching rises with end offsets up to one cell.
   * The fixed landing grip plate has transverse grooves. Only the short comb
     uses the belt's longitudinal pattern. Keep the comb and warning strip above
     the animated nosing. Recess the upper slab beneath the flat belt through

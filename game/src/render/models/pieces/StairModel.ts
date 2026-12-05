@@ -5,7 +5,7 @@ import { modelNeighbours } from '../../modelNeighbours.ts'
 import { DEFAULT_MATERIAL, finishBaseId } from '../../../sim/finishes.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
 import { StairBlockModel } from './StairBlockModel.ts'
-import { stairFoldedLift, stairLandingJoints, stairStepDetails, stairWallRail } from './StairDetails.ts'
+import { STAIR_STRINGER_T, stairFoldedLift, stairLandingJoints, stairStepDetails, stairWallRail } from './StairDetails.ts'
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
@@ -108,8 +108,6 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
 const STAIR_TREAD_T = 0.09
 /** Target riser height; the flight's rise is divided into whole steps. */
 const STAIR_RISE = 1 / 6
-/** Depth of a side stringer, metres: it carries the treads down to `STAIR_BODY_DROP`. */
-const STAIR_STRINGER_T = 0.32
 /** Thickness of the soffit under the treads, metres: its underside is the body line. */
 const STAIR_SOFFIT_T = 0.06
 /** A turn landing's own platform depth, metres: a half-block slab, never a placed block. */

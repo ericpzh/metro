@@ -47,11 +47,15 @@ function sideExtrusion(outline: readonly (readonly [number, number])[], width: n
     .translate(0, 0, -width / 2).rotateX(Math.PI / 2)
 }
 
+/** Upper edge shared by the formed skirt and the stair-side filler. */
+export function rampSkirtCrown(length: number): ReadonlyArray<readonly [number, number]> {
+  return [[0, 0.07], [0.14, 0.18], [0.42, 0.27], [length - 0.42, 0.27], [length - 0.14, 0.18], [length, 0.07]]
+}
+
 /** Brake-formed skirting with turned-down ends where the newel covers begin. */
 export function skirtGeometry(length: number, width: number): THREE.BufferGeometry {
   return sideExtrusion([
-    [0, -0.29], [length, -0.29], [length, 0.07], [length - 0.14, 0.18], [length - 0.42, 0.27],
-    [0.42, 0.27], [0.14, 0.18], [0, 0.07],
+    [0, -0.29], [length, -0.29], ...[...rampSkirtCrown(length)].reverse(),
   ], width)
 }
 

@@ -197,6 +197,11 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
 
 ### Escalators and Moving Walkways
 
+Keep stair–escalator infill on the shared body span. Fit its plain steel pan to
+the escalator skirt crown and stair stringer, below both handrails. Mixed pairs
+can join at the same landing elevations with up to one cell of end offset.
+Reserve the rounded handrail cap and domes for escalator pairs.
+
 Use the [ramp model reference](../metro-game-render/references/models-and-snapping.md#equipment-structural--street-models)
 for the shared Glass / Steel finish, fitted connectors, landing plates and kick
 plates. Keep the upper-landing slab recess synchronized in Web and Unity.
