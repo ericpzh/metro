@@ -139,12 +139,23 @@ namespace Metro.Tests {
             Assert.AreEqual("#22cc88", host.Document.Lines[1].Colour);
             Assert.AreEqual(4, host.Document.Lines[1].Cars, "5 cars snaps to 4 (ties round down).");
 
-            // Lift door side, escalator reverse, one-way road reverse all commit cleanly.
+            // Lift door side (including "none"), escalator reverse, one-way road reverse all commit cleanly.
             string liftReply = host.Router.Handle(Envelope("c-lift", "edit.lift.doors",
                 new JObject { ["moduleId"] = "lift-1", ["z"] = 0, ["side"] = "both" }, host.CurrentRevision));
             Assert.AreEqual("commit", (string)JObject.Parse(liftReply)["kind"], "liftReply=" + liftReply);
             string liftRaw = host.Index.GetModule("lift-1")?.RawJson ?? "<null>";
             Assert.IsTrue(liftRaw.Contains("\"both\""), "liftRaw=" + liftRaw + " rev=" + host.CurrentRevision + " reply=" + liftReply);
+
+            string liftNoneReply = host.Router.Handle(Envelope("c-lift-none", "edit.lift.doors",
+                new JObject { ["moduleId"] = "lift-1", ["z"] = -5, ["side"] = "none" }, host.CurrentRevision));
+            Assert.AreEqual("commit", (string)JObject.Parse(liftNoneReply)["kind"], "liftNoneReply=" + liftNoneReply);
+            string liftNoneRaw = host.Index.GetModule("lift-1")?.RawJson ?? "<null>";
+            Assert.IsTrue(liftNoneRaw.Contains("\"-5\":\"none\""), "liftNoneRaw=" + liftNoneRaw);
+
+            var liftBadObj = JObject.Parse(host.Router.Handle(Envelope("c-lift-bad", "edit.lift.doors",
+                new JObject { ["moduleId"] = "lift-1", ["z"] = 0, ["side"] = "sideways" }, host.CurrentRevision)));
+            Assert.AreEqual("reject", (string)liftBadObj["kind"]);
+            Assert.AreEqual("bad-payload", (string)liftBadObj["code"]);
 
             Assert.AreEqual("commit", (string)JObject.Parse(host.Router.Handle(Envelope("c-esc", "edit.run.reverse",
                 new JObject { ["moduleId"] = "esc-1" }, host.CurrentRevision)))["kind"]);

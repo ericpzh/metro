@@ -253,7 +253,11 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   red on `None`/`Approach`, green from `Berth` through `Depart`, keeping
   `signal-lamp-2` unlit and recapturing lens materials for Ghost/Clear/cutaway
   visibility (`StationRailSignalTests`). Lifts model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
-  mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2);
+  mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2), and
+  `edit.lift.doors` (`StationHostEdits.TryPlanLiftDoorSide`) accepts all four `LiftDoorSide`
+  values (`front`, `back`, `both`, `none`) in parity with `VerticalModuleViews.ServesSide`,
+  `StationExitSnapping.LiftDoorSideAllowed`, and `StationLoadCoordinator.LiftDoorMasks`
+  (`StationCityAndHostEditsTests`);
   stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Multi-run stairs
   (`flights.Count >= 2`) evaluate middle-landing joins independently per platform via
   `StationRunGeometry.StairLandingJoins` / `StairLandingExposedEdges` (exact height match within

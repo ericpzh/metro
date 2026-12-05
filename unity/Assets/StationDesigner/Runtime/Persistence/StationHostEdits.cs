@@ -445,7 +445,7 @@ namespace Metro.Persistence {
             string side, string sourceId, out string code) {
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-session"; return null; }
-            if (side != "front" && side != "back" && side != "both") { code = "bad-payload"; return null; }
+            if (side != "front" && side != "back" && side != "both" && side != "none") { code = "bad-payload"; return null; }
             if (!committed.Index.TryGetModule(moduleId, out var existing) || existing == null ||
                 !string.Equals(existing.Type, "lift", StringComparison.Ordinal)) {
                 code = "not-found";
