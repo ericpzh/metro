@@ -1606,8 +1606,9 @@ namespace Metro.App.Views {
         /// 0.5 m one. The finish is the saved override, then the top finish of the block the
         /// stair stands on, then the documented default (`DEFAULT_MATERIAL`).
         ///
-        /// The interior faces the source omits are omitted here too: the +x face of every step
-        /// but the last is buried in the step above it, and the −z face is the floor.
+        /// Emit only the closed outer shell in Unity local axes (along +x, up +y, across ±z):
+        /// exposed front risers (-x), top treads (+y), bottom (-y), both side cheeks (+z and -z),
+        /// and the last step's back wall (+x), leaving no internal partitions and no hollow side.
         /// </summary>
         static bool BuildStairBlock(BuildContext context, VerticalModuleView view, Config config) {
             var request = context.Request;
@@ -1630,17 +1631,30 @@ namespace Metro.App.Views {
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             var uvs = new List<Vector2>();
+            var ex = new Vector3(tread, 0f, 0f);
+            var ez = new Vector3(0f, 0f, 1f);
             for (int i = 0; i < steps; i++) {
+                float xOffset = i * tread;
+                float prevHeight = i * rise / steps;
                 float height = (i + 1) * rise / steps;
+                float stepRise = height - prevHeight;
+                float cx = -.5f + xOffset + tread * .5f;
                 // Unity local axes under the module's turn: (along the run, up, across).
-                int start = triangles.Count;
-                BoxFaces.AppendUv(vertices, triangles, uvs,
-                    new Vector3(-.5f + (i + .5f) * tread, height * .5f, 0f),
-                    new Vector3(tread, 0f, 0f), new Vector3(0f, height, 0f), new Vector3(0f, 0f, 1f));
-                // Face order is +x, −x, +y, −y, +z, −z: the +x face only closes the last tread,
-                // and the bottom is the floor the block stands on.
-                if (i < steps - 1) triangles.RemoveRange(start, 6);
-                triangles.RemoveRange(triangles.Count - 6, 6);
+                var stepCentre = new Vector3(cx, height * .5f, 0f);
+                var ey = new Vector3(0f, height, 0f);
+                var riserCentre = new Vector3(cx, (prevHeight + height) * .5f, 0f);
+                var riserY = new Vector3(0f, stepRise, 0f);
+                var xOrigin = new Vector2(xOffset, 0f);
+
+                // Exposed front riser (-x), top tread (+y), bottom (-y), and both side cheeks (+z, -z).
+                BoxFaces.AppendFaceUv(vertices, triangles, uvs, riserCentre, -ex, ez, riserY, new Vector2(0f, prevHeight));
+                BoxFaces.AppendFaceUv(vertices, triangles, uvs, stepCentre, ey, ex, ez, xOrigin);
+                BoxFaces.AppendFaceUv(vertices, triangles, uvs, stepCentre, -ey, ex, ez, xOrigin);
+                BoxFaces.AppendFaceUv(vertices, triangles, uvs, stepCentre, ez, ex, ey, xOrigin);
+                BoxFaces.AppendFaceUv(vertices, triangles, uvs, stepCentre, -ez, ex, ey, xOrigin);
+                if (i == steps - 1) {
+                    BoxFaces.AppendFaceUv(vertices, triangles, uvs, stepCentre, ex, ez, ey);
+                }
             }
             var mesh = new Mesh { name = "stair-block treads" };
             mesh.SetVertices(vertices);

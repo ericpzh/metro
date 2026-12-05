@@ -647,6 +647,83 @@ public class VerticalModuleViewTests {
         CollectionAssert.AreEqual(new[] { 1.25f, 1.5f }, tops, "two treads fill a 0.5 m rise");
     }
 
+    [TestCase(1.0, 0.625f)]
+    [TestCase(0.5, 0.375f)]
+    public void ABlockStairClosesBothSideCheeksAndOuterShell(double blockHeight, float expectedSideArea) {
+        var view = BuildBlockStair(0, blockHeight, "floor.concrete");
+        var treads = view.Root.GetComponentsInChildren<MeshFilter>(true).First(filter => filter.name == "treads");
+        var mesh = treads.sharedMesh;
+        var vertices = mesh.vertices;
+        var normals = mesh.normals;
+        var uvs = mesh.uv;
+        var triangles = mesh.triangles;
+        float rise = (float)blockHeight;
+
+        var usedVertices = new HashSet<int>();
+        float posXArea = 0f, negXArea = 0f, posYArea = 0f, negYArea = 0f, posZArea = 0f, negZArea = 0f;
+        float signedVolume = 0f;
+        float posZUmin = float.PositiveInfinity, posZUmax = float.NegativeInfinity;
+        float negZUmin = float.PositiveInfinity, negZUmax = float.NegativeInfinity;
+        float negZVmin = float.PositiveInfinity, negZVmax = float.NegativeInfinity;
+
+        for (int i = 0; i < triangles.Length; i += 3) {
+            int ia = triangles[i], ib = triangles[i + 1], ic = triangles[i + 2];
+            usedVertices.Add(ia); usedVertices.Add(ib); usedVertices.Add(ic);
+            var a = vertices[ia];
+            var b = vertices[ib];
+            var c = vertices[ic];
+            var cross = Vector3.Cross(b - a, c - a);
+            float area = cross.magnitude * .5f;
+            Assert.Greater(area, 1e-5f, "no degenerate triangle");
+            var dir = cross.normalized;
+            Assert.Greater(Vector3.Dot(normals[ia].normalized, dir), .999f, "flat outward normal at vertex a");
+            Assert.Greater(Vector3.Dot(normals[ib].normalized, dir), .999f, "flat outward normal at vertex b");
+            Assert.Greater(Vector3.Dot(normals[ic].normalized, dir), .999f, "flat outward normal at vertex c");
+            signedVolume += Vector3.Dot(a, Vector3.Cross(b, c)) / 6f;
+
+            if (dir.x > .9f) {
+                posXArea += area;
+                Assert.AreEqual(.5f, (a.x + b.x + c.x) / 3f, 1e-4f, "+x back wall sits at x = +0.5");
+            } else if (dir.x < -.9f) {
+                negXArea += area;
+            } else if (dir.y > .9f) {
+                posYArea += area;
+            } else if (dir.y < -.9f) {
+                negYArea += area;
+                Assert.AreEqual(0f, (a.y + b.y + c.y) / 3f, 1e-4f, "-y bottom sits at y = 0");
+            } else if (dir.z > .9f) {
+                posZArea += area;
+                Assert.AreEqual(.5f, (a.z + b.z + c.z) / 3f, 1e-4f, "+z side cheek sits at z = +0.5");
+                posZUmin = Mathf.Min(posZUmin, uvs[ia].x, uvs[ib].x, uvs[ic].x);
+                posZUmax = Mathf.Max(posZUmax, uvs[ia].x, uvs[ib].x, uvs[ic].x);
+            } else if (dir.z < -.9f) {
+                negZArea += area;
+                Assert.AreEqual(-.5f, (a.z + b.z + c.z) / 3f, 1e-4f, "-z side cheek sits at z = -0.5");
+                negZUmin = Mathf.Min(negZUmin, uvs[ia].x, uvs[ib].x, uvs[ic].x);
+                negZUmax = Mathf.Max(negZUmax, uvs[ia].x, uvs[ib].x, uvs[ic].x);
+                negZVmin = Mathf.Min(negZVmin, uvs[ia].y, uvs[ib].y, uvs[ic].y);
+                negZVmax = Mathf.Max(negZVmax, uvs[ia].y, uvs[ib].y, uvs[ic].y);
+            } else {
+                Assert.Fail("unexpected non-axis normal on stair block: " + dir);
+            }
+        }
+
+        Assert.AreEqual(vertices.Length, usedVertices.Count, "no orphaned unreferenced vertices");
+        Assert.AreEqual(expectedSideArea, posZArea, 1e-4f, "+z side cheek covers the stepped profile");
+        Assert.AreEqual(expectedSideArea, negZArea, 1e-4f, "-z side cheek covers the stepped profile (not hollow)");
+        Assert.AreEqual(rise, posXArea, 1e-4f, "+x back wall closes the last step");
+        Assert.AreEqual(rise, negXArea, 1e-4f, "-x risers cover only the exposed vertical steps");
+        Assert.AreEqual(1f, posYArea, 1e-4f, "+y treads cover the full 1 m footprint");
+        Assert.AreEqual(1f, negYArea, 1e-4f, "-y bottom closes the base");
+        Assert.AreEqual(expectedSideArea, signedVolume, 1e-4f, "closed outer shell encloses exact positive volume");
+        Assert.AreEqual(0f, posZUmin, 1e-4f);
+        Assert.AreEqual(1f, posZUmax, 1e-4f, "+z cheek UVs run continuously across the 1 m depth");
+        Assert.AreEqual(0f, negZUmin, 1e-4f);
+        Assert.AreEqual(1f, negZUmax, 1e-4f, "-z cheek UVs run continuously across the 1 m depth");
+        Assert.AreEqual(0f, negZVmin, 1e-4f);
+        Assert.AreEqual(rise, negZVmax, 1e-4f, "-z cheek UVs span the block height");
+    }
+
     [Test]
     public void TheBlockStairWearsItsSavedFinishAndFallsBackToTheFloors() {
         var saved = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "saved finish" };

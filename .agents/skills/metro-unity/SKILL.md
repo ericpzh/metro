@@ -96,7 +96,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   is the sole conversion to Unity world `(x, z, y)` with `-90° * rot` yaw; raw
   `Point` adds no offsets (`CellCenter` / `FloorTop` are explicit). Procedural
   boxes must emit 24-vertex outward-wound quads via `GeometryKit.BoxFaces`
-  (`MeshWindingTests`), and rail geometry in `StationRailMeshes.RailMeshBin`
+  (`MeshWindingTests`), `VerticalModuleViews.BuildStairBlock` emits a closed
+  outer shell in Unity Y-up local axes via `BoxFaces.AppendFaceUv` (exposed
+  `-x` risers, `+y` treads, `-y` bottom, both `±z` side cheeks, and final `+x`
+  back wall with continuous metre UVs — never dropping `-z` as a floor face;
+  `VerticalModuleViewTests.ABlockStairClosesBothSideCheeksAndOuterShell`), and
+  rail geometry in `StationRailMeshes.RailMeshBin`
   (`Box` via 24-vertex `OrientedBox`, `Tube`, `RibbedInsulator`) must keep
   positive outward signed volume so track-bed walls never backface-cull or
   Z-fight lower storey caps (`StationRailGeometryTests`). See

@@ -199,7 +199,17 @@ namespace Metro.App {
 
         /// <summary>One face of the box with metre UVs, in the same corner order as <see cref="Face"/>.</summary>
         static void FaceUv(List<Vector3> vertices, List<int> triangles, List<Vector2> uvs, Vector3 centre,
-            Vector3 outwardEdge, Vector3 a, Vector3 b) {
+            Vector3 outwardEdge, Vector3 a, Vector3 b) =>
+            AppendFaceUv(vertices, triangles, uvs, centre, outwardEdge, a, b);
+
+        /// <summary>
+        /// Append one outward-wound face quad with metre UVs spanning <paramref name="uvOrigin"/>
+        /// to <c>uvOrigin + (a.magnitude, b.magnitude)</c>, where <paramref name="outwardEdge"/>
+        /// points away from <paramref name="centre"/> through the face and <paramref name="a"/> /
+        /// <paramref name="b"/> span its local U / V edges.
+        /// </summary>
+        public static void AppendFaceUv(List<Vector3> vertices, List<int> triangles, List<Vector2> uvs,
+            Vector3 centre, Vector3 outwardEdge, Vector3 a, Vector3 b, Vector2 uvOrigin = default) {
             var faceCentre = centre + outwardEdge * .5f;
             var p0 = faceCentre - a * .5f - b * .5f;
             var p1 = faceCentre + a * .5f - b * .5f;
@@ -212,10 +222,10 @@ namespace Metro.App {
             vertices.Add(p3);
             float u = a.magnitude;
             float v = b.magnitude;
-            uvs.Add(new Vector2(0f, 0f));
-            uvs.Add(new Vector2(u, 0f));
-            uvs.Add(new Vector2(u, v));
-            uvs.Add(new Vector2(0f, v));
+            uvs.Add(uvOrigin);
+            uvs.Add(new Vector2(uvOrigin.x + u, uvOrigin.y));
+            uvs.Add(new Vector2(uvOrigin.x + u, uvOrigin.y + v));
+            uvs.Add(new Vector2(uvOrigin.x, uvOrigin.y + v));
             bool flipped = Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), outwardEdge) < 0f;
             if (flipped) {
                 triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 1);
