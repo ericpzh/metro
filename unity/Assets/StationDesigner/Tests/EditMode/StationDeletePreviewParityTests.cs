@@ -416,6 +416,138 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(revBefore, host.CurrentRevision, "preview checks never mutate document revision");
         }
 
+        [Test]
+        public void DeleteToolDragReusesRightClickAcrossBatchedGatesSurfacesTrussRoofsAndClassicFences() {
+            // 1. Five batched/GPU-instanced fare gates (>= EquipBatchThreshold = 3):
+            //    Delete tool (B) drag preview matches Equipment right-drag and removes all 5 in 1 commit.
+            const int z = -5;
+            var cells = FloorSlab(0, 20, 0, 14, z);
+            var modules = new JArray {
+                new JObject { ["id"] = "gate-1", ["type"] = "gate", ["x"] = 2, ["y"] = 4, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject { ["door"] = "fence" } },
+                new JObject { ["id"] = "gate-2", ["type"] = "gate", ["x"] = 3, ["y"] = 4, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject { ["door"] = "fence" } },
+                new JObject { ["id"] = "gate-3", ["type"] = "gate", ["x"] = 4, ["y"] = 4, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject { ["door"] = "fence" } },
+                new JObject { ["id"] = "gate-4", ["type"] = "gate", ["x"] = 5, ["y"] = 4, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject { ["door"] = "fence" } },
+                new JObject { ["id"] = "gate-5", ["type"] = "gate", ["x"] = 6, ["y"] = 4, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject { ["door"] = "fence" } },
+                // Classic fences with omitted cfg.variant (normalized to "glass")
+                new JObject { ["id"] = "cf-1", ["type"] = "fence", ["x"] = 2, ["y"] = 8, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "cf-2", ["type"] = "fence", ["x"] = 3, ["y"] = 8, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "cf-3", ["type"] = "fence", ["x"] = 4, ["y"] = 8, ["z"] = z, ["rot"] = 0, ["cfg"] = new JObject() },
+                // Two adjacent elevated truss roof bays along X (width=4, depth=4)
+                new JObject { ["id"] = "truss-1", ["type"] = "roof", ["x"] = 10, ["y"] = 2, ["z"] = z, ["rot"] = 0, ["w"] = 4, ["d"] = 4, ["cfg"] = new JObject { ["variant"] = "truss" } },
+                new JObject { ["id"] = "truss-2", ["type"] = "roof", ["x"] = 14, ["y"] = 2, ["z"] = z, ["rot"] = 0, ["w"] = 4, ["d"] = 4, ["cfg"] = new JObject { ["variant"] = "truss" } },
+            };
+            OpenFixture(z, cells, modules);
+            AimTopDown(10f, 6f, 14f);
+            var editHost = StationEditHost.Ensure();
+
+            ArmTool("module", new JObject { ["moduleType"] = "gate", ["gateDoor"] = "fence" });
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("gate-1", button: 2, buttons: 2, timeMs: 1000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtModule("gate-5", button: -1, buttons: 2, timeMs: 1300)));
+            var rightFiveGates = Capture(editHost.Preview);
+            AssertModuleRemoveHighlight(rightFiveGates, new[] { "gate-1", "gate-2", "gate-3", "gate-4", "gate-5" }, "right-drag 5 batched gates");
+            Assert.IsTrue(Handle("pointer.cancel", new JObject()));
+
+            ArmTool("delete");
+            int revBeforeGates = host.CurrentRevision;
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("gate-1", button: 0, buttons: 1, timeMs: 2000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtModule("gate-5", button: -1, buttons: 1, timeMs: 2300)));
+            var deleteFiveGates = Capture(editHost.Preview);
+            AssertSnapshotsMatch(rightFiveGates, deleteFiveGates, "Delete tool drag vs right-drag on 5 batched gates");
+            Assert.IsTrue(Handle("pointer.up", PointerAtModule("gate-5", button: 0, buttons: 0, timeMs: 2400)));
+            Assert.AreEqual(revBeforeGates + 1, host.CurrentRevision, "all 5 batched gates deleted in one commit");
+            for (int i = 1; i <= 5; i++) Assert.IsNull(host.Index.GetModule("gate-" + i), "gate-" + i + " must be removed");
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var undoCode), undoCode);
+            for (int i = 1; i <= 5; i++) Assert.IsNotNull(host.Index.GetModule("gate-" + i), "undo restores gate-" + i);
+
+            // 2. Classic empty-variant fences drag-delete in one commit.
+            int revBeforeFences = host.CurrentRevision;
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("cf-1", button: 0, buttons: 1, timeMs: 3000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtModule("cf-3", button: -1, buttons: 1, timeMs: 3300)));
+            Assert.IsTrue(Handle("pointer.up", PointerAtModule("cf-3", button: 0, buttons: 0, timeMs: 3400)));
+            Assert.AreEqual(revBeforeFences + 1, host.CurrentRevision, "3 classic fences deleted in one commit");
+            Assert.IsNull(host.Index.GetModule("cf-1"));
+            Assert.IsNull(host.Index.GetModule("cf-2"));
+            Assert.IsNull(host.Index.GetModule("cf-3"));
+
+            // 3. Two elevated truss roof bays drag-delete in -X direction (from truss-2 to truss-1).
+            int revBeforeTruss = host.CurrentRevision;
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("truss-2", button: 0, buttons: 1, timeMs: 4000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtModule("truss-1", button: -1, buttons: 1, timeMs: 4300)));
+            var deleteTwoBays = Capture(editHost.Preview);
+            AssertModuleRemoveHighlight(deleteTwoBays, new[] { "truss-1", "truss-2" }, "Delete tool drag across 2 truss bays");
+            Assert.IsTrue(Handle("pointer.up", PointerAtModule("truss-1", button: 0, buttons: 0, timeMs: 4400)));
+            Assert.AreEqual(revBeforeTruss + 1, host.CurrentRevision, "both truss bays deleted in one commit");
+            Assert.IsNull(host.Index.GetModule("truss-1"));
+            Assert.IsNull(host.Index.GetModule("truss-2"));
+
+            // 4. Outdoor surfaces (sidewalk rectangle + adjacent lawn):
+            //    Delete tool (B) drag matches Surface tool right-drag and removes only the pressed surface kind.
+            var surfaceCells = FloorSlab(0, 12, 0, 10, 0);
+            var surfaceModules = new JArray {
+                new JObject { ["id"] = "sw-1", ["type"] = "sidewalk", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0 },
+                new JObject { ["id"] = "sw-2", ["type"] = "sidewalk", ["x"] = 3, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "granite" } },
+                new JObject { ["id"] = "sw-3", ["type"] = "sidewalk", ["x"] = 2, ["y"] = 3, ["z"] = 0, ["rot"] = 0 },
+                new JObject { ["id"] = "sw-4", ["type"] = "sidewalk", ["x"] = 3, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["flat"] = true } },
+                new JObject { ["id"] = "lawn-1", ["type"] = "lawn", ["x"] = 4, ["y"] = 2, ["z"] = 0, ["rot"] = 0 },
+                new JObject { ["id"] = "lawn-2", ["type"] = "lawn", ["x"] = 4, ["y"] = 3, ["z"] = 0, ["rot"] = 0 },
+            };
+            OpenFixture(0, surfaceCells, surfaceModules);
+            AimTopDown(4f, 3f, 8f);
+            editHost = StationEditHost.Ensure();
+
+            ArmTool("module", new JObject { ["moduleType"] = "sidewalk", ["rotation"] = 0 });
+            Assert.AreEqual("erase", StationToolSelection.RightClaim, "sidewalk tool must claim right button for drag erase");
+            Assert.IsTrue(Handle("pointer.down", PointerAtFloor(2, 2, 0, button: 2, buttons: 2, timeMs: 5000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtFloor(4, 3, 0, button: -1, buttons: 2, timeMs: 5300)));
+            var rightSidewalkRect = Capture(editHost.Preview);
+            AssertModuleRemoveHighlight(rightSidewalkRect, new[] { "sw-1", "sw-2", "sw-3", "sw-4" }, "sidewalk right-drag 2x2 rect");
+            Assert.IsTrue(Handle("pointer.cancel", new JObject()));
+
+            ArmTool("delete");
+            int revBeforeSurface = host.CurrentRevision;
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("sw-1", button: 0, buttons: 1, timeMs: 6000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtFloor(4, 3, 0, button: -1, buttons: 1, timeMs: 6300)));
+            var deleteSidewalkRect = Capture(editHost.Preview);
+            AssertSnapshotsMatch(rightSidewalkRect, deleteSidewalkRect, "Delete tool drag vs sidewalk right-drag rectangle");
+            Assert.IsTrue(Handle("pointer.up", PointerAtFloor(4, 3, 0, button: 0, buttons: 0, timeMs: 6400)));
+            Assert.AreEqual(revBeforeSurface + 1, host.CurrentRevision, "sidewalk rectangle removed in one commit");
+            for (int i = 1; i <= 4; i++) Assert.IsNull(host.Index.GetModule("sw-" + i), "sw-" + i + " must be removed");
+            Assert.IsNotNull(host.Index.GetModule("lawn-1"), "adjacent lawn survives sidewalk erase");
+            Assert.IsNotNull(host.Index.GetModule("lawn-2"), "adjacent lawn survives sidewalk erase");
+
+            // Now drag-delete both lawn tiles with Delete tool (B).
+            int revBeforeLawn = host.CurrentRevision;
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("lawn-1", button: 0, buttons: 1, timeMs: 7000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtModule("lawn-2", button: -1, buttons: 1, timeMs: 7300)));
+            Assert.IsTrue(Handle("pointer.up", PointerAtModule("lawn-2", button: 0, buttons: 0, timeMs: 7400)));
+            Assert.AreEqual(revBeforeLawn + 1, host.CurrentRevision, "lawn rectangle removed in one commit");
+            Assert.IsNull(host.Index.GetModule("lawn-1"));
+            Assert.IsNull(host.Index.GetModule("lawn-2"));
+
+            // 5. Real ceiling-hung lights (3 batched lights at z = -1 beneath z = 0 ceiling, floor at z = -5)
+            //    drag-deleted via Delete tool (B) in one commit by dragging across the floor beneath them.
+            var ceilCells = FloorSlab(0, 12, 0, 8, -5);
+            foreach (var c in FloorSlab(0, 12, 0, 8, 0)) ceilCells.Add(c);
+            var ceilModules = new JArray {
+                new JObject { ["id"] = "cl-1", ["type"] = "light", ["x"] = 2, ["y"] = 4, ["z"] = -1, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "circular", ["ceilingAnchored"] = true } },
+                new JObject { ["id"] = "cl-2", ["type"] = "light", ["x"] = 5, ["y"] = 4, ["z"] = -1, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "circular", ["ceilingAnchored"] = true } },
+                new JObject { ["id"] = "cl-3", ["type"] = "light", ["x"] = 8, ["y"] = 4, ["z"] = -1, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "circular", ["ceilingAnchored"] = true } },
+                new JObject { ["id"] = "cl-off", ["type"] = "light", ["x"] = 5, ["y"] = 7, ["z"] = -1, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "circular", ["ceilingAnchored"] = true } },
+            };
+            OpenFixture(-5, ceilCells, ceilModules);
+            AimTopDown(5.5f, 4.5f, 9f);
+            ArmTool("delete");
+            int revBeforeLights = host.CurrentRevision;
+            Assert.IsTrue(Handle("pointer.down", PointerAtModule("cl-1", button: 0, buttons: 1, timeMs: 8000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtFloor(8, 4, -5, button: -1, buttons: 1, timeMs: 8300)));
+            Assert.IsTrue(Handle("pointer.up", PointerAtFloor(8, 4, -5, button: 0, buttons: 0, timeMs: 8400)));
+            Assert.AreEqual(revBeforeLights + 1, host.CurrentRevision, "all 3 spaced ceiling lights deleted in one commit");
+            Assert.IsNull(host.Index.GetModule("cl-1"));
+            Assert.IsNull(host.Index.GetModule("cl-2"));
+            Assert.IsNull(host.Index.GetModule("cl-3"));
+            Assert.IsNotNull(host.Index.GetModule("cl-off"), "off-line ceiling light survives");
+        }
+
         // ------------------------------------------------------------------ helpers
 
         void Exec(string type, JObject payload) {

@@ -305,23 +305,28 @@ namespace Metro.Build {
             StationCellKey target, bool dragging, string initialRemoveId = "") {
             var plan = new StationModuleRunPlan { Kind = "remove", Step = 1 };
             if (index == null) { plan.Reason = "no-document"; return plan; }
-            var cells = dragging ? LineCells(anchor, target, anchor.Z) : new List<StationCellKey> { anchor };
+            bool lineDragged = dragging && (target.X != anchor.X || target.Y != anchor.Y);
+            var cells = lineDragged ? LineCells(anchor, target, anchor.Z) : new List<StationCellKey> { anchor };
             if (cells.Count > MaxRunCells) { plan.Reason = "over-limit"; return plan; }
             var cellSet = new HashSet<(int X, int Y)>();
             for (int i = 0; i < cells.Count; i++) cellSet.Add((cells[i].X, cells[i].Y));
             var seen = new HashSet<string>(StringComparer.Ordinal);
+            bool singlePicked = false;
             if (!string.IsNullOrEmpty(initialRemoveId) &&
                 index.TryGetModule(initialRemoveId, out var first) &&
                 IsLineDeletable(first)) {
                 seen.Add(first.Id);
                 plan.RemoveIds.Add(first.Id);
+                singlePicked = !lineDragged;
             }
-            foreach (var module in index.Document.Modules) {
-                if (module == null || seen.Contains(module.Id)) continue;
-                if (module.Z != anchor.Z || !IsLineDeletable(module)) continue;
-                if (!CoversAnyCell(module, cellSet)) continue;
-                seen.Add(module.Id);
-                plan.RemoveIds.Add(module.Id);
+            if (!singlePicked) {
+                foreach (var module in index.Document.Modules) {
+                    if (module == null || seen.Contains(module.Id)) continue;
+                    if (module.Z != anchor.Z || !IsLineDeletable(module)) continue;
+                    if (!CoversAnyCell(module, cellSet)) continue;
+                    seen.Add(module.Id);
+                    plan.RemoveIds.Add(module.Id);
+                }
             }
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
@@ -443,7 +448,12 @@ namespace Metro.Build {
                     // not what the player dragged over (`TactileTool`'s erase).
                     if (variant.Length > 0) {
                         var placed = module.Config.Text("variant");
-                        if (placed.Length == 0) placed = type == "tactile" ? "guide" : type == "floor-mark" ? "boarding" : "";
+                        if (placed.Length == 0) {
+                            placed = type == "tactile" ? "guide"
+                                : type == "floor-mark" ? "boarding"
+                                : type == "fence" ? "glass"
+                                : "";
+                        }
                         if (!string.Equals(placed, variant, StringComparison.Ordinal)) continue;
                     }
                     found = true;
@@ -454,7 +464,7 @@ namespace Metro.Build {
             }
         }
 
-        static bool CoversCell(StationModuleRecord module, int x, int y) {
+        public static bool CoversCell(StationModuleRecord module, int x, int y) {
             if (module.X == x && module.Y == y) return true;
             var cells = StationFootprints.Footprint(module);
             for (int i = 0; i < cells.Length; i++) {

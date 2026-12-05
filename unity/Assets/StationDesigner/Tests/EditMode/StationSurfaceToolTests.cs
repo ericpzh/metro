@@ -257,5 +257,13 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(StationSurfaceRules.IsFlat(StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0)));
             Assert.AreEqual(0f, Metro.View.StationOutdoorSurfaceLift.ForIndex(host.Index).LiftOf(tactileRaised), 1e-6f);
         }
+
+        [Test]
+        public void OutdoorSurfacePalettesClaimRightButtonForEraseDrag() {
+            foreach (var palette in new[] { "sidewalk", "sidewalk-granite", "sidewalk-red-brick", "lawn" }) {
+                ArmTile(palette);
+                Assert.AreEqual("erase", StationToolSelection.RightClaim, palette + " must claim right button for erase drag");
+            }
+        }
     }
 }

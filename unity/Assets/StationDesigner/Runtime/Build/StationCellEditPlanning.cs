@@ -1337,7 +1337,9 @@ namespace Metro.Build {
                         (string.Equals(module.Type, "pillar", StringComparison.Ordinal) &&
                             cfg.Text("bridgeId").Length > 0 && seen.Contains(cfg.Text("bridgeId"))) ||
                         (string.Equals(module.Type, "calligraphy", StringComparison.Ordinal) &&
-                            cfg.Text("pillarId").Length > 0 && seen.Contains(cfg.Text("pillarId")));
+                            cfg.Text("pillarId").Length > 0 && seen.Contains(cfg.Text("pillarId"))) ||
+                        (string.Equals(module.Type, "platform-edge", StringComparison.Ordinal) &&
+                            cfg.Text("from").Length > 0 && seen.Contains(cfg.Text("from")));
                     if (!dependent) continue;
                     seen.Add(module.Id);
                     dependents.Add(module.Id);

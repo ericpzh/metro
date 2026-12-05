@@ -344,6 +344,27 @@ and per-model triangle counts, see
     + padded red wireframe (`edit cell blocker`) with no stray floor cursor
     square (`StationFenceAndDragPlacementTests`,
     `StationPreviewShapeParityTests`, `StationDeletePreviewParityTests`).
+  - **Unified Delete tool (`B`) & right-click drag deletion:** `StationPointerRouter.BeginFamilyDelete`
+    routes Delete (`B`) presses into the same owners as each tool's right-click/drag:
+    `sidewalk`/`lawn` → `StationSurfaceTool.Begin(..., 2, module.Type)` rectangle erase
+    (`StationToolSelection.PaletteOwnsSecondary()` also claims `"erase"` for
+    `StationSurfaceRules.IsSurfacePalette` and `stair-block`), `roof*`/`stair-block` →
+    `StationRoofTool.Begin(..., 2)` (anchoring directly on `(picked.X, picked.Y, picked.Z)`,
+    projecting remove drags onto the roof plane, and stepping truss bay removal by 1 cell
+    along the crest axis), `fence`/`tactile`/`court-divider` → `StationCellTool.BeginRunErase`
+    (with empty `fence` `cfg.variant` normalized to `"glass"` in `StationModuleRuns.RemoveRun`),
+    `road` → `StationRoadTool.Begin(..., 2)` (also used on `RightTap` when `RoadArmed`), and
+    every `StationModuleRuns.IsLineDeletable` loose equipment/decor piece → shared
+    `StationCellTool.BeginGenericLineRemove` (`PlanGenericRemove`: single click removes only the
+    picked module; deliberate straight-line drag removes all loose pieces along the line,
+    including batched modules, spaced rows, multi-cell pieces anchored at the clicked footprint
+    cell via `CoversCell`, and ceiling pieces with elevation-plane parallax projection). Active
+    erase/delete drags survive `hit == null` void gaps via anchor-plane ray projection without
+    calling `ForgetPress()`, `StationCellTool.RayReachesModule` resolves batched
+    `SourceIds`/`StationInstancedSurfaceBatch` records for escalator/walkway/lift sweeps, and
+    `StationCellTool.AppendModuleRemoval` + `StationModuleTeardown.Expand` apply full
+    `track`/`booth`/`shop`/`retail`/non-block `stair` teardowns (`StationDeleteSweepTests`,
+    `StationDeletePreviewParityTests`, `StationSurfaceToolTests`, `StationRoofTests`).
 
 ## 3. Unified visibility, cutaway shaders & section dragging
 

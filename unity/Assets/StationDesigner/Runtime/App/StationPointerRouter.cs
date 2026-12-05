@@ -457,16 +457,21 @@ namespace Metro.App {
                 } else if (StationSurfaceTool.HasGesture) {
                     if (staleTool || staleRevision) {
                         StationSurfaceTool.Cancel();
+                        editHost.Preview?.ClearGhost();
                         editHost.Preview?.ClearCells();
                         reason = staleTool ? "stale-tool" : "stale-revision";
                     } else if (camera != null) {
                         var releaseHit = StationEditScene.PickRay(host, host.Coordinator?.World, camera, ray,
                             activeLevel, visibility, false, out _, out _);
-                        committed = StationSurfaceTool.Finish(host, releaseHit, pointer, out code, out reason);
+                        committed = StationSurfaceTool.Finish(host, releaseHit, pointer, out code, out reason, ray);
                         if (committed) {
                             editHost.Bind(host);
                             AfterCommit(host, editHost, "");
+                            editHost.Preview?.ClearGhost();
+                            editHost.Preview?.ClearCells();
+                            if (StationEditSession.HasPointer) host.RequestHoverRefresh();
                         } else {
+                            editHost.Preview?.ClearGhost();
                             editHost.Preview?.ClearCells();
                             if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
                         }
@@ -487,6 +492,11 @@ namespace Metro.App {
                         if (committed) {
                             editHost.Bind(host);
                             AfterCommit(host, editHost, "");
+                            if (wasRoofRemove) {
+                                editHost.Preview?.ClearGhost();
+                                editHost.Preview?.ClearCells();
+                            }
+                            if (StationEditSession.HasPointer) host.RequestHoverRefresh();
                         } else {
                             if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
                             if (wasRoofRemove) {
@@ -512,7 +522,7 @@ namespace Metro.App {
                         // must resolve the same empty-air cell its ghost drew (plan 29 §1).
                         var releaseHit = StationEditScene.PickRay(host, host.Coordinator?.World, camera, ray,
                             activeLevel, visibility, ReleaseNeedsWorkPlane(), out var releaseContext, out _);
-                        committed = StationCellTool.Finish(host, releaseHit, pointer, out code, out reason, commandId);
+                        committed = StationCellTool.Finish(host, releaseHit, pointer, out code, out reason, commandId, ray);
                         if (committed) {
                             editHost.Bind(host);
                             AfterCommit(host, editHost, "");
@@ -599,6 +609,36 @@ namespace Metro.App {
             if (tool == "select" && type == "pointer.down" && pointer.Button == 0 &&
                 StationEditSession.SelectionKind == "agent") StationEditSession.ClearSelection();
             if (hit == null) {
+                // During an active drag gesture, crossing a void gap or skybox pixel must not
+                // drop press ownership or wipe the live drag preview: erase gestures project
+                // onto their anchor plane and sweeps keep sampling the screen path.
+                if (AnyEditGestureActive() && type == "pointer.move") {
+                    if (StationRoofTool.HasGesture && StationRoofTool.IsRemoving) {
+                        StationRoofTool.AimAt(host, null, ray, pointer);
+                        StationRoofTool.Publish();
+                        DrawRoofPreview(host, editHost);
+                    } else if (StationSurfaceTool.HasGesture && StationSurfaceTool.IsErasing) {
+                        StationSurfaceTool.Aim(host, null, pointer, false, ray);
+                        StationSurfaceTool.Publish();
+                        editHost.EnsureBound(host);
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ShowSurface(StationSurfaceTool.Preview);
+                        reply["surface"] = StationEditSession.Surface != null ? StationEditSession.Surface.ToJson() : null;
+                    } else if (StationCellTool.HasGesture && StationCellTool.Gesture.Remove) {
+                        StationCellTool.Aim(host, null, pointer, false, ray);
+                        StationCellTool.Publish();
+                        DrawCells(host, editHost);
+                        reply["cells"] = StationCellTool.Preview.ToJson();
+                    }
+                    reply["miss"] = true;
+                    reply["tool"] = tool;
+                    reply["toolGeneration"] = StationToolSelection.Generation;
+                    StationEditSession.Trace(type, tool, null, null,
+                        revisionBefore, host.CurrentRevision, StationScenePicker.PickCount - picksBefore);
+                    PopulateCellReply(host, reply, editHost);
+                    if (reply["edit"] == null) reply["edit"] = StationEditSession.ToJson();
+                    return true;
+                }
                 // A miss: no surface under the pointer. The reference draws nothing there, so the
                 // owning layer is cleared rather than left showing the previous aim (plan 28 §1).
                 // It is a routed event that aimed at nothing — not a refusal of the command.
@@ -606,7 +646,7 @@ namespace Metro.App {
                 if (StationRoofTool.IsArmed()) StationRoofTool.Miss();
                 if (StationPillarTool.IsArmed()) StationPillarTool.Miss();
                 if (StationLiftTool.IsArmed()) StationLiftTool.Miss();
-                ForgetPress();
+                if (!AnyEditGestureActive()) ForgetPress();
                 ClearCellLayer(editHost);
                 editHost.Preview?.ClearGhost();
                 editHost.Preview?.ClearHover();
@@ -922,12 +962,16 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// A 删除 press on a piece whose family has its own reference delete gesture
-        /// (`DeleteTool.ts`): a 道路 segment lifts the segment through `RoadTool`'s delete mode,
-        /// a 屋顶 (or a stair's block) lifts the tile area through `RoofTool`'s remove mode, and
-        /// a 盲道 / 围栏 / 场地分隔 is erased as a **line** through the pressed record's own run
-        /// template. Returns true when the press was consumed by one of those owners; a family
-        /// without one (a bench, a gate, a sign) falls through to the cell tool's frozen sweep.
+        /// A 删除 press reuses the same deletion owner that each tool's right-click uses:
+        /// a 道路 segment lifts through <see cref="StationRoadTool"/>, a 人行道 / 草坪 lifts its
+        /// rectangle through <see cref="StationSurfaceTool"/>, a 屋顶 / 楼梯块 lifts its area or
+        /// bay run through <see cref="StationRoofTool"/>, a 盲道 / 围栏 / 场地分隔 lifts its run
+        /// through <see cref="StationCellTool.BeginRunErase"/>, and any loose equipment / decor
+        /// (<see cref="StationModuleRuns.IsLineDeletable"/>) lifts its straight-line run through
+        /// <see cref="StationCellTool.BeginGenericLineRemove"/> (the same path as equipment
+        /// right-click/drag). Structures that own their own teardown (tracks, rooms, lifts,
+        /// escalators, walkways, stairs, exits, PSDs) and bare blocks fall through to
+        /// <see cref="StationCellTool.Begin"/>.
         /// </summary>
         static bool BeginFamilyDelete(StationGameHost host, StationEditHost editHost, StationPointerEvent pointer,
             Ray ray, StationSceneHit hit, string tool, JObject reply, out string reason) {
@@ -948,6 +992,19 @@ namespace Metro.App {
                     reply["road"] = StationEditSession.ToJson()["road"];
                     return true;
                 }
+                case "sidewalk":
+                case "lawn": {
+                    if (!StationSurfaceTool.Begin(host, hit, pointer, 2, out reason, module.Type)) {
+                        if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                        return true;
+                    }
+                    StationSurfaceTool.Publish();
+                    editHost.EnsureBound(host);
+                    editHost.Preview?.ClearGhost();
+                    editHost.Preview?.ShowSurface(StationSurfaceTool.Preview);
+                    reply["surface"] = StationEditSession.Surface != null ? StationEditSession.Surface.ToJson() : null;
+                    return true;
+                }
                 case "roof":
                 case "stair": {
                     if (string.Equals(module.Type, "stair", StringComparison.Ordinal) &&
@@ -962,8 +1019,7 @@ namespace Metro.App {
                 }
                 case "tactile":
                 case "fence":
-                    // The run families the reference deletes along their own line, not as one
-                    // piece of a same-type sweep.
+                    // The run families deleted along their own variant-matched straight line.
                     if (!StationCellTool.BeginRunErase(host, hit, pointer, out reason)) {
                         if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
                         return true;
@@ -973,16 +1029,28 @@ namespace Metro.App {
                     reply["cells"] = StationCellTool.Preview.ToJson();
                     return true;
                 case "court":
-                    if (!string.Equals(module.Config.Text("variant"), "divider", StringComparison.Ordinal)) return false;
-                    if (!StationCellTool.BeginRunErase(host, hit, pointer, out reason)) {
-                        if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                    if (string.Equals(module.Config.Text("variant"), "divider", StringComparison.Ordinal)) {
+                        if (!StationCellTool.BeginRunErase(host, hit, pointer, out reason)) {
+                            if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                            return true;
+                        }
+                        StationCellTool.Publish();
+                        DrawCells(host, editHost);
+                        reply["cells"] = StationCellTool.Preview.ToJson();
                         return true;
                     }
-                    StationCellTool.Publish();
-                    DrawCells(host, editHost);
-                    reply["cells"] = StationCellTool.Preview.ToJson();
-                    return true;
+                    goto default;
                 default:
+                    if (StationModuleRuns.IsLineDeletable(module)) {
+                        if (!StationCellTool.BeginGenericLineRemove(host, hit, pointer, "delete", out reason)) {
+                            if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                            return true;
+                        }
+                        StationCellTool.Publish();
+                        DrawCells(host, editHost);
+                        reply["cells"] = StationCellTool.Preview.ToJson();
+                        return true;
+                    }
                     return false;
             }
         }
@@ -1296,10 +1364,41 @@ namespace Metro.App {
                 return;
             }
             if (IsCellTool(tool)) {
+                if (string.Equals(tool, "delete", StringComparison.Ordinal) &&
+                    BeginFamilyDelete(host, editHost, pointer, ray, hit, tool, reply, out reason)) {
+                    bool familyCommitted = false;
+                    if (StationRoadTool.HasGesture) {
+                        familyCommitted = StationRoadTool.Finish(host, hit, pointer, out code, out reason);
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                    } else if (StationSurfaceTool.HasGesture) {
+                        familyCommitted = StationSurfaceTool.Finish(host, hit, pointer, out code, out reason, ray);
+                        StationSurfaceTool.Publish();
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                    } else if (StationRoofTool.HasGesture) {
+                        familyCommitted = StationRoofTool.Finish(host, hit, pointer, ray, out code, out reason);
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                    } else if (StationCellTool.HasGesture) {
+                        familyCommitted = StationCellTool.Finish(host, hit, pointer, out code, out reason, null, ray);
+                        StationCellTool.Publish();
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                    }
+                    if (familyCommitted) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                        if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                    } else if (!string.IsNullOrEmpty(reason) && code == null) {
+                        reply["reason"] = reason;
+                    }
+                    return;
+                }
                 // A right **tap** (no drag) is one erase, exactly like a left tap is one block:
                 // the reference begins a remove gesture on the right press and releases it.
                 if (StationCellTool.Begin(host, hit, tool, 2, pointer, out reason)) {
-                    bool committed = StationCellTool.Finish(host, hit, pointer, out code, out reason);
+                    bool committed = StationCellTool.Finish(host, hit, pointer, out code, out reason, null, ray);
                     if (committed) {
                         editHost.Bind(host);
                         AfterCommit(host, editHost, "");
@@ -1342,10 +1441,26 @@ namespace Metro.App {
                 if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
                 return;
             }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && RoadArmed()) {
+                if (StationRoadTool.Begin(host, hit, pointer, 2, out reason)) {
+                    bool lifted = StationRoadTool.Finish(host, hit, pointer, out code, out reason);
+                    editHost.Preview?.ClearGhost();
+                    editHost.Preview?.ClearCells();
+                    if (lifted) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                    } else if (!string.IsNullOrEmpty(reason) && code == null) {
+                        reply["reason"] = reason;
+                    }
+                    return;
+                }
+                if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                return;
+            }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationSurfaceTool.IsArmed()) {
                 // A right tap on a tile lifts that tile's own finish, like the brush's own release.
                 StationSurfaceTool.Begin(host, hit, pointer, 2, out reason);
-                StationSurfaceTool.Finish(host, hit, pointer, out code, out reason);
+                StationSurfaceTool.Finish(host, hit, pointer, out code, out reason, ray);
                 StationSurfaceTool.Publish();
                 if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
                 return;
@@ -1458,7 +1573,7 @@ namespace Metro.App {
             if (StationSurfaceTool.HasGesture || StationSurfaceTool.IsArmed()) {
                 // A paved drag tints the rectangle of tiles it covers; a still pointer tints the
                 // one tile under it and says so when the outdoor rules turn that cell away.
-                StationSurfaceTool.Aim(host, hit, pointer);
+                StationSurfaceTool.Aim(host, hit, pointer, false, ray);
                 StationSurfaceTool.Publish();
                 editHost.EnsureBound(host);
                 editHost.Preview?.ClearGhost();
@@ -1485,7 +1600,7 @@ namespace Metro.App {
                 return;
             }
             if (StationCellTool.HasGesture) {
-                StationCellTool.Aim(host, hit, pointer);
+                StationCellTool.Aim(host, hit, pointer, false, ray);
                 StationCellTool.Publish();
                 DrawCells(host, editHost);
                 reply["cells"] = StationCellTool.Preview.ToJson();
@@ -2356,20 +2471,22 @@ namespace Metro.App {
                 reply["edit"] = StationEditSession.ToJson();
                 return;
             }
-            if (string.Equals(target.Type, "stair", StringComparison.Ordinal) && !target.Config.Bool("block")) {
-                var drops = StationRampCarve.PlanLegacyLandingCleanup(host.Index, target);
-                if (drops.Count > 0) {
-                    var patch = new StationCellPatch();
-                    patch.RemoveModuleIds.Add(target.Id);
-                    for (int i = 0; i < drops.Count; i++) patch.Writes.Add(StationCellWrite.Drop(drops[i]));
-                    if (!StationEditSession.TryApplyCells(host, patch, "delete", null, out _, out code)) {
-                        reason = code;
-                        return;
-                    }
-                    StationEditSession.ClearSelection();
-                    ClearSelectionHighlight(editHost);
+            if (string.Equals(target.Type, "track", StringComparison.Ordinal) ||
+                StationFacilityRules.IsFacility(target.Type) ||
+                (string.Equals(target.Type, "stair", StringComparison.Ordinal) && !target.Config.Bool("block"))) {
+                var patch = new StationCellPatch();
+                StationCellTool.AppendModuleRemoval(host.Index, target, patch);
+                if (!patch.HasWork && patch.RemoveModuleIds.Count == 0) {
+                    reason = "nothing-to-delete";
                     return;
                 }
+                if (!StationEditSession.TryApplyCells(host, patch, "delete", null, out _, out code)) {
+                    reason = code;
+                    return;
+                }
+                StationEditSession.ClearSelection();
+                ClearSelectionHighlight(editHost);
+                return;
             }
             if (string.Equals(target.Type, "platform-edge", StringComparison.Ordinal)) {
                 var psdPatch = new StationCellPatch();

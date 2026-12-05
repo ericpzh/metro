@@ -106,10 +106,57 @@ namespace Metro.App {
         /// uses the hit cell's plan coordinates on the active editing level.
         /// </summary>
         static bool TryAim(StationGameHost host, StationSceneHit hit, Ray ray, string tileType,
-            out StationCellKey cell, out string plateSnap) {
+            out StationCellKey cell, out string plateSnap,
+            bool remove = false, StationCellKey? removeAnchor = null, string removePlateSnap = "") {
             cell = default;
             plateSnap = "";
             if (host == null) return false;
+            if (remove && removeAnchor.HasValue) {
+                var anchor = removeAnchor.Value;
+                if (tileType == "stair-block") {
+                    if (hit != null && hit.HasModule && hit.ModuleWins && IsStairBlock(hit.Module)) {
+                        cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                        return true;
+                    }
+                    if (hit != null && hit.EditCell.HasCell) {
+                        cell = new StationCellKey(hit.EditCell.X, hit.EditCell.Y, anchor.Z);
+                        return true;
+                    }
+                    return StationCellTool.TryRayHorizontalCell(ray, anchor.Z + 1f, anchor.Z, out cell);
+                }
+                if (IsTrussRun(tileType)) {
+                    if (hit != null && hit.HasModule && hit.ModuleWins && hit.Module != null &&
+                        hit.Module.Type == "roof" && string.Equals(TileOf(hit.Module), tileType, StringComparison.Ordinal)) {
+                        cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                        return true;
+                    }
+                    float planeZ = anchor.Z + (string.Equals(tileType, "roof-canopy", StringComparison.Ordinal) ? 5f : 6f);
+                    if (StationCellTool.TryRayHorizontalCell(ray, planeZ, anchor.Z, out cell)) return true;
+                    if (hit != null) {
+                        var surfaceHit = hit.HasCell ? hit.Cell : hit.EditCell;
+                        if (!surfaceHit.HasCell && hit.HasWorkPlane) surfaceHit = hit.WorkPlane;
+                        if (surfaceHit.HasCell) {
+                            cell = new StationCellKey(surfaceHit.X, surfaceHit.Y, anchor.Z);
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                if (hit != null && hit.HasModule && hit.ModuleWins && IsSlab(hit.Module)) {
+                    cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                    plateSnap = hit.Module.Config.Text("plateSnap");
+                    return true;
+                }
+                float slabZ = string.IsNullOrEmpty(removePlateSnap)
+                    ? anchor.Z + 6.125f
+                    : anchor.Z + (string.Equals(removePlateSnap, "upper", StringComparison.Ordinal) ? 1.875f : 1.125f);
+                if (StationCellTool.TryRayHorizontalCell(ray, slabZ, anchor.Z, out cell)) return true;
+                if (hit != null && hit.EditCell.HasCell) {
+                    cell = new StationCellKey(hit.EditCell.X, hit.EditCell.Y, anchor.Z);
+                    return true;
+                }
+                return false;
+            }
             if (tileType == "stair-block") {
                 if (hit == null) return false;
                 if (hit.HasModule && hit.ModuleWins && IsStairBlock(hit.Module)) {
@@ -158,8 +205,11 @@ namespace Metro.App {
             if (host?.Index == null) { Reset(); return; }
             string tileType = gesture != null ? gesture.TileType : StationToolSelection.Setting("moduleType");
             if (!IsTile(tileType)) { Reset(); return; }
-            if (!TryAim(host, hit, ray, tileType, out var cell, out var snap)) {
-                Miss();
+            bool removing = gesture != null && gesture.Remove;
+            if (!TryAim(host, hit, ray, tileType, out var cell, out var snap,
+                    removing, gesture != null ? (StationCellKey?)gesture.Anchor : null,
+                    gesture != null ? gesture.PlateSnap : "")) {
+                if (!removing) Miss();
                 return;
             }
             if (gesture != null) {
@@ -189,18 +239,26 @@ namespace Metro.App {
             if (host?.Index == null) { reason = "no-session"; return false; }
             string tileType = StationToolSelection.Setting("moduleType");
             string pickedId = "";
+            StationModuleRecord pickedRoof = null;
             // A secondary press names the piece under the pointer: its own variant, turn and
             // depth are what it lifts, whatever tile the rail happens to be holding.
             if (button == 2) {
-                var picked = PickRoof(host.Index, hit);
-                if (picked == null) { reason = "no-roof-to-remove"; return false; }
-                pickedId = picked.Id;
-                tileType = TileOf(picked);
+                pickedRoof = PickRoof(host.Index, hit);
+                if (pickedRoof == null) { reason = "no-roof-to-remove"; return false; }
+                pickedId = pickedRoof.Id;
+                tileType = TileOf(pickedRoof);
             }
             if (!IsTile(tileType)) { reason = "unsupported-family"; return false; }
-            if (!TryAim(host, hit, ray, tileType, out var cell, out var snap)) { reason = "no-cell"; return false; }
+            StationCellKey cell;
+            string snap;
+            if (button == 2 && pickedRoof != null) {
+                cell = new StationCellKey(pickedRoof.X, pickedRoof.Y, pickedRoof.Z);
+                snap = pickedRoof.Config.Text("plateSnap");
+            } else if (!TryAim(host, hit, ray, tileType, out cell, out snap)) {
+                reason = "no-cell";
+                return false;
+            }
             ReadSettings(out var rotation, out var roofWidth, out var armedSnap);
-            var pickedRoof = string.IsNullOrEmpty(pickedId) ? null : host.Index.GetModule(pickedId);
             gesture = new Gesture {
                 TileType = tileType,
                 Rotation = pickedRoof != null ? pickedRoof.Rotation : TileRotation(tileType, rotation),
@@ -240,7 +298,8 @@ namespace Metro.App {
             if (current == null) { reason = "no-gesture"; return false; }
             if (host?.Index == null) { reason = "no-session"; return false; }
             // The release's own aim decides the batch, exactly as the reference re-computes it.
-            if (TryAim(host, hit, ray, current.TileType, out var cell, out var snap)) {
+            if (TryAim(host, hit, ray, current.TileType, out var cell, out var snap,
+                    current.Remove, current.Anchor, current.PlateSnap)) {
                 current.Target = cell;
                 if (snap.Length > 0) current.PlateSnap = snap;
             }
@@ -368,10 +427,22 @@ namespace Metro.App {
             }
             if (IsTrussRun(current.TileType)) {
                 // One anchor per whole bay along the crest axis; the lateral coordinate is the
-                // anchor's, so a sideways wander never staggers the run.
+                // anchor's, so a sideways wander never staggers the run. When removing, walk
+                // every cell along the crest axis so dragging onto any part of an adjacent bay
+                // (in either direction) lifts it cleanly.
                 StationFootprints.RotateLocal(current.Rotation, 1, 0, out var fx, out var fy);
                 bool alongX = Math.Abs(fx) > Math.Abs(fy);
                 int delta = alongX ? current.Target.X - current.Anchor.X : current.Target.Y - current.Anchor.Y;
+                if (current.Remove) {
+                    int step = Math.Sign(delta);
+                    int count = Math.Min(Math.Abs(delta), StationCellPlanner.MaxDragCells);
+                    for (int k = 1; k <= count; k++) {
+                        cells.Add(alongX
+                            ? new StationCellKey(current.Anchor.X + step * k, current.Anchor.Y, z)
+                            : new StationCellKey(current.Anchor.X, current.Anchor.Y + step * k, z));
+                    }
+                    return cells;
+                }
                 int n = Math.Abs(delta) / Bay;
                 int sign = delta < 0 ? -1 : 1;
                 for (int k = 1; k <= n; k++) {

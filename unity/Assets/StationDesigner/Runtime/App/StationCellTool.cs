@@ -409,53 +409,31 @@ namespace Metro.App {
                 : StationToolSelection.Setting("moduleType");
             if (remove) {
                 bool variantMatched = StationModuleRuns.IsVariantMatchedRun(paletteId);
+                if (!variantMatched) {
+                    return BeginGenericLineRemove(host, hit, pointer, "module", out reason);
+                }
                 var rawHit = CellOf(hit, false);
                 var pointed = hit?.EquipmentModule(worldRef.Index);
-                if (variantMatched) {
-                    var eraseAnchor = pointed != null
-                        ? new StationCellKey(pointed.X, pointed.Y, pointed.Z)
-                        : AnchorFor(hit, true, false);
-                    if (!eraseAnchor.HasValue) { reason = "no-cell"; return false; }
-                    gesture = new StationCellGesture {
-                        Kind = StationCellGestureKind.ModuleRun,
-                        Tool = "module",
-                        Button = button,
-                        Remove = true,
-                        GenericLineRemove = false,
-                        ShowCursor = false,
-                        Anchor = eraseAnchor.Value,
-                        Target = eraseAnchor.Value,
-                        HasPressCell = rawHit.HasValue,
-                        PressCell = rawHit.HasValue ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z) : eraseAnchor.Value,
-                        PressX = pointer.X,
-                        PressY = pointer.Y,
-                        PressTimeMs = pointer.TimeMs,
-                        Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0,
-                        Revision = host.CurrentRevision,
-                        ToolGeneration = StationToolSelection.Generation,
-                        SettingsGeneration = StationToolSelection.SettingsGeneration,
-                    };
-                    Aim(host, hit, pointer, true);
-                    return true;
+                StationCellKey eraseAnchor;
+                StationCellKey pressCell;
+                if (pointed != null) {
+                    ResolveLineRemoveAnchor(pointed, rawHit, out eraseAnchor, out pressCell);
+                } else {
+                    var fallback = AnchorFor(hit, true, false);
+                    if (!fallback.HasValue) { reason = "no-cell"; return false; }
+                    eraseAnchor = fallback.Value;
+                    pressCell = rawHit.HasValue ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z) : eraseAnchor;
                 }
-                if (pointed == null && !rawHit.HasValue) { reason = "no-cell"; return false; }
-                var anchor = pointed != null
-                    ? new StationCellKey(pointed.X, pointed.Y, pointed.Z)
-                    : new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z);
-                var pressCell = rawHit.HasValue
-                    ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z)
-                    : anchor;
                 gesture = new StationCellGesture {
                     Kind = StationCellGestureKind.ModuleRun,
                     Tool = "module",
                     Button = button,
                     Remove = true,
-                    GenericLineRemove = true,
-                    LineRemoveId = pointed != null && StationModuleRuns.IsLineDeletable(pointed) ? pointed.Id : "",
+                    GenericLineRemove = false,
                     ShowCursor = false,
-                    Anchor = anchor,
-                    Target = anchor,
-                    HasPressCell = true,
+                    Anchor = eraseAnchor,
+                    Target = eraseAnchor,
+                    HasPressCell = rawHit.HasValue,
                     PressCell = pressCell,
                     PressX = pointer.X,
                     PressY = pointer.Y,
@@ -510,14 +488,109 @@ namespace Metro.App {
             return true;
         }
 
-        static StationCellKey? ModuleRunTargetFor(StationCellGesture current, StationSceneHit hit) {
-            if (hit == null) return null;
+        /// <summary>
+        /// Shared generic right-drag / Delete-tool line removal for loose equipment and decor
+        /// (<see cref="StationModuleRuns.PlanGenericRemove"/>). Reused by both Equipment tool
+        /// right-click/drag and Delete tool (B) so both commit the exact same line deletion.
+        /// </summary>
+        public static bool BeginGenericLineRemove(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
+            string tool, out string reason) {
+            reason = null;
+            var worldRef = World(host);
+            if (worldRef == null) { reason = "no-session"; return false; }
+            var rawHit = CellOf(hit, false);
+            var pointed = hit?.EquipmentModule(worldRef.Index);
+            if (!ResolveLineRemoveAnchor(pointed, rawHit, out var anchor, out var pressCell)) {
+                reason = "no-cell";
+                return false;
+            }
+            gesture = new StationCellGesture {
+                Kind = StationCellGestureKind.ModuleRun,
+                Tool = string.IsNullOrEmpty(tool) ? "module" : tool,
+                Button = pointer.Button,
+                Remove = true,
+                GenericLineRemove = true,
+                LineRemoveId = pointed != null && StationModuleRuns.IsLineDeletable(pointed) ? pointed.Id : "",
+                ShowCursor = false,
+                Anchor = anchor,
+                Target = anchor,
+                HasPressCell = true,
+                PressCell = pressCell,
+                PressX = pointer.X,
+                PressY = pointer.Y,
+                PressTimeMs = pointer.TimeMs,
+                Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0,
+                Revision = host.CurrentRevision,
+                ToolGeneration = StationToolSelection.Generation,
+                SettingsGeneration = StationToolSelection.SettingsGeneration,
+            };
+            Aim(host, hit, pointer, true);
+            return true;
+        }
+
+        static bool ResolveLineRemoveAnchor(StationModuleRecord pointed, StationPlacementHit? rawHit,
+            out StationCellKey anchor, out StationCellKey pressCell) {
+            anchor = default;
+            pressCell = default;
+            if (pointed != null) {
+                if (rawHit.HasValue && StationModuleRuns.CoversCell(pointed, rawHit.Value.X, rawHit.Value.Y)) {
+                    anchor = new StationCellKey(rawHit.Value.X, rawHit.Value.Y, pointed.Z);
+                    pressCell = new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z);
+                } else {
+                    anchor = new StationCellKey(pointed.X, pointed.Y, pointed.Z);
+                    pressCell = rawHit.HasValue
+                        ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z)
+                        : anchor;
+                }
+                return true;
+            }
+            if (rawHit.HasValue) {
+                anchor = new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z);
+                pressCell = anchor;
+                return true;
+            }
+            return false;
+        }
+
+        internal static bool TryRayHorizontalCell(Ray ray, float docZ, int cellZ, out StationCellKey cell) {
+            cell = default;
+            if (ray.direction.sqrMagnitude <= 1e-6f || Mathf.Abs(ray.direction.y) <= 1e-5f) return false;
+            float t = (docZ - ray.origin.y) / ray.direction.y;
+            if (t <= 0f || float.IsNaN(t) || float.IsInfinity(t)) return false;
+            var doc = StationCoordinates.WorldToDocument(ray.GetPoint(t));
+            cell = new StationCellKey(Mathf.FloorToInt(doc.x), Mathf.FloorToInt(doc.y), cellZ);
+            return true;
+        }
+
+        static StationCellKey? ModuleRunTargetFor(StationCellGesture current, StationSceneHit hit, Ray ray = default) {
             if (current.HasPressCell) {
-                var raw = CellOf(hit, !current.Remove && WantsWorkPlane(current.Tool));
-                if (!raw.HasValue) return null;
-                int dx = raw.Value.X - current.PressCell.X;
-                int dy = raw.Value.Y - current.PressCell.Y;
-                return new StationCellKey(current.Anchor.X + dx, current.Anchor.Y + dy, current.Anchor.Z);
+                var raw = hit != null ? CellOf(hit, !current.Remove && WantsWorkPlane(current.Tool)) : null;
+                if (raw.HasValue) {
+                    // When erasing elevated/ceiling pieces (pressed directly on the piece at e.g. z = -1)
+                    // and the pointer falls through to the floor several metres below under an angled camera,
+                    // intersect the ray at the pressed piece's elevation to avoid perspective parallax jump.
+                    if (current.Remove && Math.Abs(raw.Value.Z - current.PressCell.Z) > 1 &&
+                        TryRayHorizontalCell(ray, current.PressCell.Z + 0.5f, current.PressCell.Z, out var levelProjected)) {
+                        int pdx = levelProjected.X - current.PressCell.X;
+                        int pdy = levelProjected.Y - current.PressCell.Y;
+                        return new StationCellKey(current.Anchor.X + pdx, current.Anchor.Y + pdy, current.Anchor.Z);
+                    }
+                    int dx = raw.Value.X - current.PressCell.X;
+                    int dy = raw.Value.Y - current.PressCell.Y;
+                    return new StationCellKey(current.Anchor.X + dx, current.Anchor.Y + dy, current.Anchor.Z);
+                }
+                if (current.Remove && TryRayHorizontalCell(ray, current.PressCell.Z + 1f, current.PressCell.Z, out var projected)) {
+                    int dx = projected.X - current.PressCell.X;
+                    int dy = projected.Y - current.PressCell.Y;
+                    return new StationCellKey(current.Anchor.X + dx, current.Anchor.Y + dy, current.Anchor.Z);
+                }
+                return null;
+            }
+            if (hit == null) {
+                if (current.Remove && TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projected)) {
+                    return projected;
+                }
+                return null;
             }
             return AnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool));
         }
@@ -534,11 +607,12 @@ namespace Metro.App {
             reason = null;
             var worldRef = World(host);
             if (worldRef == null) { reason = "no-session"; return false; }
-            if (hit == null || !hit.HasModule || !hit.ModuleWins) { reason = "no-cell"; return false; }
-            var template = RunTemplateFor(hit.Module, out reason);
+            var runModule = hit?.EquipmentModule(worldRef.Index);
+            if (runModule == null) { reason = "no-cell"; return false; }
+            var template = RunTemplateFor(runModule, out reason);
             if (template == null) return false;
-            var anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
             var rawHit = CellOf(hit, false);
+            ResolveLineRemoveAnchor(runModule, rawHit, out var anchor, out var pressCell);
             gesture = new StationCellGesture {
                 Kind = StationCellGestureKind.ModuleRun,
                 Tool = "delete",
@@ -548,7 +622,7 @@ namespace Metro.App {
                 Anchor = anchor,
                 Target = anchor,
                 HasPressCell = rawHit.HasValue,
-                PressCell = rawHit.HasValue ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z) : anchor,
+                PressCell = pressCell,
                 Run = template,
                 PressX = pointer.X,
                 PressY = pointer.Y,
@@ -673,7 +747,8 @@ namespace Metro.App {
         /// Re-plan the gesture (or the plain hover) against one fresh hit. `fresh` marks the
         /// press's first aim, where the reference draws the single-cell ghost immediately.
         /// </summary>
-        public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer, bool fresh = false) {
+        public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
+            bool fresh = false, Ray ray = default) {
             var worldRef = World(host);
             if (worldRef == null) return;
             if (gesture == null) {
@@ -708,6 +783,10 @@ namespace Metro.App {
             }
             if (gesture.Kind == StationCellGestureKind.Wall) {
                 var wallAim = WallAnchorFor(hit, gesture.Remove, WantsWorkPlane(gesture.Tool));
+                if (!wallAim.HasValue && gesture.Remove &&
+                    TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedWall)) {
+                    wallAim = projectedWall;
+                }
                 if (wallAim.HasValue) {
                     var anchor = wallAim.Value;
                     if (gesture.Remove) {
@@ -721,12 +800,16 @@ namespace Metro.App {
                 }
             } else if (gesture.Kind == StationCellGestureKind.Delete) {
                 var deleteAim = AnchorFor(hit, true);
+                if (!deleteAim.HasValue && !gesture.Sweep &&
+                    TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedDelete)) {
+                    deleteAim = projectedDelete;
+                }
                 if (deleteAim.HasValue) gesture.Target = deleteAim.Value;
                 if (gesture.Sweep) {
                     // The latest visible matching piece joins straight from the hit this event
                     // already resolved; an unrelated or missing hit leaves the mode, the family
                     // and the ids the drag has collected completely intact (plan 30 §2).
-                    var sweepModule = hit.EquipmentModule(worldRef.Index);
+                    var sweepModule = hit?.EquipmentModule(worldRef.Index);
                     if (sweepModule != null && MatchesSweep(gesture, sweepModule)) {
                         CollectModule(gesture, sweepModule.Id);
                     }
@@ -736,10 +819,14 @@ namespace Metro.App {
                     SweepScreenPath(host, worldRef, gesture, pointer);
                 }
             } else if (gesture.Kind == StationCellGestureKind.ModuleRun) {
-                var runAim = ModuleRunTargetFor(gesture, hit);
+                var runAim = ModuleRunTargetFor(gesture, hit, ray);
                 if (runAim.HasValue) gesture.Target = runAim.Value;
             } else {
                 var cell = AnchorFor(hit, gesture.Remove, WantsWorkPlane(gesture.Tool));
+                if (!cell.HasValue && gesture.Remove &&
+                    TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedBlock)) {
+                    cell = projectedBlock;
+                }
                 if (cell.HasValue) gesture.Target = cell.Value;
             }
             hasHover = true;
@@ -830,14 +917,52 @@ namespace Metro.App {
         /// one bounded query the committed index can answer without a second scene traversal.
         /// </summary>
         static bool RayReachesModule(StationWorldView view, StationModuleRecord module, Ray ray) {
-            if (view == null || !view.TryGetModule(module.Id, out var record) || record == null) return false;
-            if (record.View == null || !record.View.activeInHierarchy) return false;
-            var box = record.HasBounds && !record.Bounds.IsEmpty
-                ? record.Bounds
-                : new StationBox(module.X, module.Y, module.Z,
-                    module.X + Math.Max(1, module.Width), module.Y + Math.Max(1, module.Depth),
-                    module.Z + Math.Max(1, module.Height));
-            return WorldBoundsOf(box).IntersectRay(ray, out _);
+            if (view == null || module == null || string.IsNullOrEmpty(module.Id)) return false;
+            if (view.TryGetModule(module.Id, out var record) && record != null) {
+                if (record.View == null || !record.View.activeInHierarchy) return false;
+                var box = record.HasBounds && !record.Bounds.IsEmpty
+                    ? record.Bounds
+                    : new StationBox(module.X, module.Y, module.Z,
+                        module.X + Math.Max(1, module.Width), module.Y + Math.Max(1, module.Depth),
+                        module.Z + Math.Max(1, module.Height));
+                return WorldBoundsOf(box).IntersectRay(ray, out _);
+            }
+            // Batched / GPU-instanced renderers (>= EquipBatchThreshold) register pieces via
+            // SourceIds + SourceBounds or StationInstancedSurfaceBatch matrices rather than
+            // individual ModuleId records.
+            var records = view.Records;
+            for (int i = 0; i < records.Count; i++) {
+                var candidate = records[i];
+                if (candidate == null || candidate.View == null || !candidate.View.activeInHierarchy) continue;
+                if (candidate.SourceIds == null || candidate.SourceIds.Length == 0) continue;
+                int sourceIndex = Array.IndexOf(candidate.SourceIds, module.Id);
+                if (sourceIndex < 0) continue;
+                if (candidate.SourceBounds != null && sourceIndex < candidate.SourceBounds.Length &&
+                    !candidate.SourceBounds[sourceIndex].IsEmpty) {
+                    if (WorldBoundsOf(candidate.SourceBounds[sourceIndex]).IntersectRay(ray, out _)) return true;
+                    continue;
+                }
+                if (candidate.View.TryGetComponent<Metro.App.Views.StationInstancedSurfaceBatch>(out var batch) &&
+                    batch.SharedMesh != null &&
+                    batch.TryGetSourceRange(sourceIndex, out int start, out int count)) {
+                    var local = batch.SharedMesh.bounds;
+                    bool any = false;
+                    var wb = default(Bounds);
+                    for (int k = 0; k < count; k++) {
+                        var matrix = batch.Matrices[start + k];
+                        for (int corner = 0; corner < 8; corner++) {
+                            var pt = matrix.MultiplyPoint3x4(new Vector3(
+                                (corner & 1) == 0 ? local.min.x : local.max.x,
+                                (corner & 2) == 0 ? local.min.y : local.max.y,
+                                (corner & 4) == 0 ? local.min.z : local.max.z));
+                            if (!any) { wb = new Bounds(pt, Vector3.zero); any = true; }
+                            else wb.Encapsulate(pt);
+                        }
+                    }
+                    if (any && wb.IntersectRay(ray, out _)) return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>A document-axis box as the world-space bounds a ray can be tested against.</summary>
@@ -1399,7 +1524,7 @@ namespace Metro.App {
         /// cell edit (a miss with nothing aimed, a stale press, an over-limit drag).
         /// </summary>
         public static bool Finish(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
-            out string code, out string reason, string commandId = null) {
+            out string code, out string reason, string commandId = null, Ray ray = default) {
             using var sample = StationEditProfiling.Measure("StationEdit.CellFinish");
             code = null;
             reason = null;
@@ -1420,28 +1545,38 @@ namespace Metro.App {
             // travel at the release, not at the last move, so a slow click that never moved is
             // still one cell.
             current.Dragging = IsDeliberate(current, pointer);
-            if (hit != null) {
-                if (current.Kind == StationCellGestureKind.Block) {
-                    var target = AnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool));
-                    if (target.HasValue) current.Target = target.Value;
-                } else if (current.Kind == StationCellGestureKind.Wall) {
-                    var wallAim = WallAnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool));
-                    if (wallAim.HasValue) {
-                        var anchor = wallAim.Value;
-                        current.Target = current.Remove
-                            ? anchor
-                            : StationCellPlanner.WallSnap(worldRef, anchor,
-                                PointOf(hit, anchor, WantsWorkPlane(current.Tool)).X,
-                                PointOf(hit, anchor, WantsWorkPlane(current.Tool)).Y, true,
-                                StationCellToolSettings.Read().WallSnapCycle).Base;
-                    }
-                } else if (current.Kind == StationCellGestureKind.Delete && !current.Sweep) {
-                    var deleteAim = AnchorFor(hit, true);
-                    if (deleteAim.HasValue) current.Target = deleteAim.Value;
-                } else if (current.Kind == StationCellGestureKind.ModuleRun) {
-                    var runAim = ModuleRunTargetFor(current, hit);
-                    if (runAim.HasValue) current.Target = runAim.Value;
+            if (current.Kind == StationCellGestureKind.Block) {
+                var target = hit != null ? AnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool)) : null;
+                if (!target.HasValue && current.Remove &&
+                    TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedBlock)) {
+                    target = projectedBlock;
                 }
+                if (target.HasValue) current.Target = target.Value;
+            } else if (current.Kind == StationCellGestureKind.Wall) {
+                var wallAim = hit != null ? WallAnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool)) : null;
+                if (!wallAim.HasValue && current.Remove &&
+                    TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedWall)) {
+                    wallAim = projectedWall;
+                }
+                if (wallAim.HasValue) {
+                    var anchor = wallAim.Value;
+                    current.Target = current.Remove
+                        ? anchor
+                        : StationCellPlanner.WallSnap(worldRef, anchor,
+                            PointOf(hit, anchor, WantsWorkPlane(current.Tool)).X,
+                            PointOf(hit, anchor, WantsWorkPlane(current.Tool)).Y, true,
+                            StationCellToolSettings.Read().WallSnapCycle).Base;
+                }
+            } else if (current.Kind == StationCellGestureKind.Delete && !current.Sweep) {
+                var deleteAim = hit != null ? AnchorFor(hit, true) : null;
+                if (!deleteAim.HasValue &&
+                    TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedDelete)) {
+                    deleteAim = projectedDelete;
+                }
+                if (deleteAim.HasValue) current.Target = deleteAim.Value;
+            } else if (current.Kind == StationCellGestureKind.ModuleRun) {
+                var runAim = ModuleRunTargetFor(current, hit, ray);
+                if (runAim.HasValue) current.Target = runAim.Value;
             }
             if (current.Kind == StationCellGestureKind.Delete && current.Sweep) {
                 // The release is one final segment past the last delivered move: a fast drag
@@ -1505,16 +1640,12 @@ namespace Metro.App {
                     // A `platform-edge` strips only its physical screen (`cfg.psd = "none"`) and
                     // records the side on its parent track (`Equipment.ts:removeModule` §5.9).
                     patch = new StationCellPatch();
+                    var seenRemoved = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var id in StationModuleTeardown.Expand(host.Index, current.ModuleIds)) {
                         if (!host.Index.TryGetModule(id, out var targetMod) || targetMod == null) continue;
-                        if (string.Equals(targetMod.Type, "platform-edge", StringComparison.Ordinal)) {
-                            StationRailPlanner.PlanRemovePsd(host.Index, targetMod, patch);
-                            continue;
-                        }
-                        patch.RemoveModuleIds.Add(id);
-                        patch.Changed++;
+                        AppendModuleRemoval(host.Index, targetMod, patch, seenRemoved);
                     }
-                    if (!patch.HasWork) { reason = "nothing-to-do"; return false; }
+                    if (!patch.HasWork && patch.RemoveModuleIds.Count == 0) { reason = "nothing-to-do"; return false; }
                 } else {
                     reason = "nothing-to-do";
                     return false;
@@ -1543,6 +1674,51 @@ namespace Metro.App {
             // hover re-aims from the committed geometry instead of the old ghost.
             hasHover = false;
             return true;
+        }
+
+        /// <summary>
+        /// Append one placed module's full tool-owned teardown into <paramref name="patch"/>:
+        /// tracks strip their derived platform-edge screens, bridge piers and tunnel shells;
+        /// facility rooms strip their auto-furniture and shop walls; non-block stairs drop
+        /// legacy landings; platform-edge screens strip only their physical PSD (`cfg.psd = "none"`).
+        /// </summary>
+        internal static void AppendModuleRemoval(StationIndex index, StationModuleRecord targetMod,
+            StationCellPatch patch, HashSet<string> seenRemoved = null) {
+            if (index == null || targetMod == null || patch == null) return;
+            seenRemoved ??= new HashSet<string>(StringComparer.Ordinal);
+            void AddId(string id) {
+                if (string.IsNullOrEmpty(id) || !seenRemoved.Add(id)) return;
+                if (!patch.RemoveModuleIds.Contains(id)) {
+                    patch.RemoveModuleIds.Add(id);
+                    patch.Changed++;
+                }
+            }
+            if (string.Equals(targetMod.Type, "platform-edge", StringComparison.Ordinal)) {
+                if (!seenRemoved.Contains(targetMod.Id)) {
+                    StationRailPlanner.PlanRemovePsd(index, targetMod, patch);
+                }
+                return;
+            }
+            if (string.Equals(targetMod.Type, "track", StringComparison.Ordinal)) {
+                var railRemoval = StationRailPlanner.PlanRemoval(index, targetMod.Id);
+                foreach (var removeId in StationModuleTeardown.Expand(index, railRemoval.RemoveModuleIds)) AddId(removeId);
+                foreach (var write in StationTunnelShell.Strip(index, targetMod.Id)) patch.Add(write);
+                return;
+            }
+            if (StationFacilityRules.IsFacility(targetMod.Type)) {
+                var roomRemoval = StationFacilityPlanner.PlanRemoval(index, targetMod.Id);
+                foreach (var removeId in StationModuleTeardown.Expand(index, roomRemoval.Removes)) AddId(removeId);
+                foreach (var cell in roomRemoval.DropCells) patch.Add(StationCellWrite.Drop(cell));
+                return;
+            }
+            if (string.Equals(targetMod.Type, "stair", StringComparison.Ordinal) && !targetMod.Config.Bool("block")) {
+                AddId(targetMod.Id);
+                foreach (var drop in StationRampCarve.PlanLegacyLandingCleanup(index, targetMod)) {
+                    patch.Add(StationCellWrite.Drop(drop));
+                }
+                return;
+            }
+            AddId(targetMod.Id);
         }
 
         /// <summary>Drop the gesture and its ghost (Escape, a right tap, a leave, a world change).</summary>

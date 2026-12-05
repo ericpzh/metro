@@ -69,6 +69,7 @@ namespace Metro.App {
 
         public static StationSurfacePreview Preview => preview;
         public static bool HasGesture => gesture != null;
+        public static bool IsErasing => gesture != null && gesture.Erase;
 
         sealed class StationSurfaceGesture {
             public StationCellKey Anchor;
@@ -101,16 +102,26 @@ namespace Metro.App {
             StationEditSession.Surface = null;
         }
 
-        static bool TrySurfaceCell(StationSceneHit hit, out StationCellKey cell) {
+        static bool TrySurfaceCell(StationSceneHit hit, out StationCellKey cell,
+            StationSurfaceGesture active = null, Ray ray = default) {
             cell = default;
-            if (hit == null) return false;
-            if (hit.HasModule && hit.ModuleWins && hit.Module != null &&
-                StationSurfaceRules.IsSurface(hit.Module.Type)) {
-                cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
-                return true;
+            if (hit != null) {
+                if (hit.HasModule && hit.ModuleWins && hit.Module != null &&
+                    StationSurfaceRules.IsSurface(hit.Module.Type)) {
+                    cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                    return true;
+                }
+                if (hit.HasCell) {
+                    cell = hit.CellKey;
+                    return true;
+                }
+                if (active != null && active.Erase && hit.EditCell.HasCell) {
+                    cell = new StationCellKey(hit.EditCell.X, hit.EditCell.Y, active.Anchor.Z);
+                    return true;
+                }
             }
-            if (hit.HasCell) {
-                cell = hit.CellKey;
+            if (active != null && active.Erase &&
+                StationCellTool.TryRayHorizontalCell(ray, active.Anchor.Z + 1f, active.Anchor.Z, out cell)) {
                 return true;
             }
             return false;
@@ -118,12 +129,14 @@ namespace Metro.App {
 
         /// <summary>Arm a tile gesture from one press, or say why the press paves nothing.</summary>
         public static bool Begin(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
-            int button, out string reason) {
+            int button, out string reason, string surfaceTypeOverride = null) {
             reason = null;
             var world = StationCellTool.World(host);
             if (world == null) { reason = "no-session"; return false; }
             if (!TrySurfaceCell(hit, out var cell)) { reason = "no-cell"; return false; }
-            var type = ArmedType();
+            var type = !string.IsNullOrEmpty(surfaceTypeOverride) && StationSurfaceRules.IsSurfacePalette(surfaceTypeOverride)
+                ? surfaceTypeOverride
+                : ArmedType();
             if (type.Length == 0) { reason = "no-tile"; return false; }
             var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
             var variant = StationSurfaceRules.SidewalkVariantOf(type);
@@ -159,7 +172,7 @@ namespace Metro.App {
 
         /// <summary>Re-aim the brush at one fresh hit (a move, or a re-aimed cached pointer).</summary>
         public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
-            bool fresh = false) {
+            bool fresh = false, Ray ray = default) {
             var world = StationCellTool.World(host);
             if (world == null) return;
             if (gesture == null) {
@@ -170,7 +183,7 @@ namespace Metro.App {
                 StationEditSession.Surface = preview;
                 return;
             }
-            if (!TrySurfaceCell(hit, out var aimCell)) return;
+            if (!TrySurfaceCell(hit, out var aimCell, gesture, ray)) return;
             var cells = gesture.Anchor == aimCell
                 ? new List<StationCellKey> { gesture.Anchor }
                 : StationCellPlanner.RectCells(gesture.Anchor, aimCell, gesture.Anchor.Z, false);
@@ -184,7 +197,7 @@ namespace Metro.App {
         /// the revision, the undo frame and the redo clear are the same as every other edit.
         /// </summary>
         public static bool Finish(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
-            out string code, out string reason) {
+            out string code, out string reason, Ray ray = default) {
             code = null;
             reason = null;
             var current = gesture;
@@ -198,7 +211,7 @@ namespace Metro.App {
                 reason = "stale-revision";
                 return false;
             }
-            var target = TrySurfaceCell(hit, out var releaseCell) ? releaseCell : current.Anchor;
+            var target = TrySurfaceCell(hit, out var releaseCell, current, ray) ? releaseCell : current.Anchor;
             var cells = target == current.Anchor
                 ? new List<StationCellKey> { current.Anchor }
                 : StationCellPlanner.RectCells(current.Anchor, target, current.Anchor.Z, false);

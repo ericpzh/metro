@@ -84,6 +84,7 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(hasProjectedEnd);
             Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
             Assert.AreEqual(0, host.Index.ModulesOfType("stair").Count);
+            Assert.AreEqual("erase", StationToolSelection.RightClaim, "stair-block must claim right button for drag erase");
         }
 
         [Test]

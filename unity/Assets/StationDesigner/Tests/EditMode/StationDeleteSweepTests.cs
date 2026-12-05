@@ -13,20 +13,20 @@ using UnityEngine;
 
 namespace Metro.EditModeTests {
     /// <summary>
-    /// Plan 30 §2: the 删除 brush keeps the mode and the family it chose at the press for the
-    /// whole gesture.
+    /// Regression suite for the 删除 (B) tool reusing each tool's right-click deletion logic:
     ///
-    /// The press on a drawn piece freezes a **module sweep** of that piece's normalized family
-    /// on that piece's storey; the press on a block freezes a **rectangle dig**, which can
-    /// never start collecting a module it happens to cross. The sweep grows with what the
-    /// pointer visibly crossed between events (the reference's 6 px / 24 sample screen path),
-    /// and an unrelated or missing hit never changes the mode, the family or the ids already
-    /// collected. The release commits exactly the ids the preview showed, in one revision and
-    /// one undo frame, with the dependent records a removed piece cannot leave behind.
-    ///
-    /// The cases drive the production router through a real camera, cell renderer and a test
-    /// module renderer whose pieces register their drawn bounds, so the picks, the preview and
-    /// the commit all read the same scene.
+    /// - Loose equipment / decor (`IsLineDeletable`) reuses Equipment right-drag's straight-line
+    ///   delete (<see cref="StationCellTool.BeginGenericLineRemove"/> /
+    ///   <see cref="StationModuleRuns.PlanGenericRemove"/>), lifting mixed loose pieces, spaced
+    ///   rows, pillars (with dependent calligraphy), trees, multi-cell pieces clicked on any
+    ///   footprint cell, and ceiling-hung lights in one revision and one undo frame.
+    /// - Returning to the pressed anchor shrinks back to deleting only the pressed piece, and a
+    ///   single quick click removes only the clicked piece (hover/click parity).
+    /// - Bare blocks dig a 2D rectangle (taking hosted equipment with the dug floor) and stay
+    ///   alive across void gaps (<c>hit == null</c>).
+    /// - Non-line-deletable structures keep their owning teardowns: tracks strip derived
+    ///   <c>platform-edge</c> screens and tunnel shells, rooms strip auto-furniture and shop
+    ///   walls, and escalator banks still sweep cleanly.
     /// </summary>
     public sealed class StationDeleteSweepTests {
         GameObject hostObject;
@@ -43,6 +43,9 @@ namespace Metro.EditModeTests {
             StationScenePicker.Reset();
             StationToolSelection.Reset();
             StationCellTool.Reset();
+            StationSurfaceTool.Reset();
+            StationRoofTool.Reset();
+            StationRoadTool.Reset();
             StationRenderers.Clear();
             StationCommandHandlers.Clear();
             StationEditHost.ResetForTests();
@@ -80,13 +83,16 @@ namespace Metro.EditModeTests {
             StationScenePicker.Reset();
             StationToolSelection.Reset();
             StationCellTool.Reset();
+            StationSurfaceTool.Reset();
+            StationRoofTool.Reset();
+            StationRoadTool.Reset();
             StationRenderers.Clear();
             StationCommandHandlers.Clear();
         }
 
         // ------------------------------------------------------------------ fixture
 
-        /// <summary>One drawn piece: a 1 m cube standing on its floor cell, drawn and registered.</summary>
+        /// <summary>One drawn piece: a footprint-sized box standing on its floor/ceiling cell.</summary>
         sealed class SweepModuleRenderer : IStationViewRenderer {
             Material material;
 
@@ -104,15 +110,18 @@ namespace Metro.EditModeTests {
                     var collider = go.GetComponent<Collider>();
                     if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
                     go.transform.SetParent(context.RoleRoot(Role), false);
+                    float zBase = module.Z + 1f;
                     go.transform.position = StationCoordinates.Point(new Vector3(
-                        module.X + w * 0.5f, module.Y + d * 0.5f, module.Z + 1f + height * 0.5f));
+                        module.X + w * 0.5f, module.Y + d * 0.5f, zBase + height * 0.5f));
                     go.transform.localScale = new Vector3(w, height, d);
                     var renderer = go.GetComponent<MeshRenderer>();
                     if (renderer != null) renderer.sharedMaterial = material;
-                    var bounds = new StationBox(module.X, module.Y, module.Z + 1,
-                        module.X + w, module.Y + d, module.Z + 1 + height);
+                    var bounds = new StationBox(module.X, module.Y, zBase,
+                        module.X + w, module.Y + d, zBase + height);
+                    int sh = Math.Max(1, context.Document.StoreyHeight);
+                    int band = (int)Math.Floor((module.Z - context.Document.LevelBase) / (double)sh) * sh + context.Document.LevelBase;
                     context.World.RegisterModule(Role, module.Id, go, "", bounds,
-                        module.Z, module.Z, new[] { module.Z });
+                        band, band, new[] { band });
                 }
             }
 
@@ -122,26 +131,28 @@ namespace Metro.EditModeTests {
             }
         }
 
-        static JObject Module(string id, string type, int x, int y, int z, JObject cfg = null, int w = 1) {
+        static JObject Module(string id, string type, int x, int y, int z, JObject cfg = null, int w = 1, int d = 1) {
             var record = new JObject {
                 ["id"] = id, ["type"] = type, ["x"] = x, ["y"] = y, ["z"] = z, ["rot"] = 0,
             };
             if (w > 1) record["w"] = w;
+            if (d > 1) record["d"] = d;
             record["cfg"] = cfg ?? new JObject();
             return record;
         }
 
-        static JArray Floor() {
+        static JArray Floor(Func<int, int, bool> omit = null) {
             var cells = new JArray();
             for (int x = 0; x < 14; x++) {
                 for (int y = 0; y < 14; y++) {
+                    if (omit != null && omit(x, y)) continue;
                     cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = FloorZ, ["fill"] = "solid" });
                 }
             }
             return cells;
         }
 
-        static string Envelope(JArray modules) => new JObject {
+        static string Envelope(JArray modules, JArray cells = null, JArray lines = null) => new JObject {
             ["format"] = StationDocumentReader.SaveFormat,
             ["formatVersion"] = StationDocumentReader.SupportedVersion,
             ["savedAt"] = StationDocumentReader.FixedSavedAt,
@@ -151,12 +162,14 @@ namespace Metro.EditModeTests {
             ["levelBase"] = 0,
             ["storeyHeight"] = 5,
             ["static"] = new JObject {
-                ["cells"] = Floor(), ["modules"] = modules ?? new JArray(), ["lines"] = new JArray(),
+                ["cells"] = cells ?? Floor(),
+                ["modules"] = modules ?? new JArray(),
+                ["lines"] = lines ?? new JArray(),
             },
         }.ToString(Newtonsoft.Json.Formatting.None);
 
-        void Open(JArray modules) {
-            var opened = host.OpenDocument(Envelope(modules), "file");
+        void Open(JArray modules, JArray cells = null, JArray lines = null) {
+            var opened = host.OpenDocument(Envelope(modules, cells, lines), "file");
             Assert.IsTrue(opened.Accepted, opened.ToString());
             rig = StationViewFeature.Attach(host);
             StationEditFeature.Attach(host);
@@ -184,9 +197,9 @@ namespace Metro.EditModeTests {
 
         // ------------------------------------------------------------------ helpers
 
-        /// <summary>The pixel of one document point (its cell's top plane), in payload space.</summary>
-        JObject Pointer(double docX, double docY, int button = 0, int buttons = 1, double? timeMs = null) {
-            var world = StationCoordinates.Point(new Vector3((float)docX, (float)docY, FloorZ + 1f));
+        /// <summary>The pixel of one document point (at floor top plane unless zOverride given).</summary>
+        JObject Pointer(double docX, double docY, int button = 0, int buttons = 1, double? timeMs = null, double? zOverride = null) {
+            var world = StationCoordinates.Point(new Vector3((float)docX, (float)docY, (float)(zOverride ?? (FloorZ + 1.0))));
             var viewport = camera.WorldToViewportPoint(world);
             Assert.IsTrue(viewport.x > 0.02f && viewport.x < 0.98f && viewport.y > 0.02f && viewport.y < 0.98f,
                 "the fixture aims through the rendered view: " + docX + "," + docY);
@@ -240,71 +253,130 @@ namespace Metro.EditModeTests {
         // -------------------------------------------------------------------- cases
 
         /// <summary>
-        /// A drag that stops on a block after crossing pieces keeps the pieces it crossed: the
-        /// old straight document line from the anchor to the release cell turned away from the
-        /// corner the pointer travelled, and could miss what it visibly passed over.
+        /// Delete tool (B) on loose equipment reuses Equipment right-drag's straight-line delete:
+        /// dragging across a spaced row removes every piece along the line in one revision and
+        /// one undo frame, leaving off-line pieces untouched.
         /// </summary>
         [Test]
-        public void ACornerPathCollectsEveryPieceItCrossed() {
+        public void StraightLineDragRemovesSpacedRowInOneCommitAndLeavesOffLinePiecesAlive() {
             Open(new JArray(
                 Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("bench-b", "bench", 1, 5, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("bench-c", "bench", 5, 5, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("bench-out", "bench", 9, 1, FloorZ, new JObject { ["variant"] = "steel-1" })));
+                Module("bench-mid", "bench", 6, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
+                Module("bench-end", "bench", 11, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
+                Module("bench-out", "bench", 6, 6, FloorZ, new JObject { ["variant"] = "steel-1" })));
             int revision = host.CurrentRevision;
-            // Down on A, up the column to B, then across to C; the release lands on C.
-            Drag((1.5, 1.5), (1.5, 5.5), (5.5, 5.5));
-            AssertGone(host, "bench-a", "bench-b", "bench-c");
+            Drag((1.5, 1.5), (11.5, 1.5));
+            AssertGone(host, "bench-a", "bench-mid", "bench-end");
             AssertAlive(host, "bench-out");
-            Assert.AreEqual(revision + 1, host.CurrentRevision, "the whole sweep is one revision");
-            Assert.AreEqual(1, (int)StationEditSession.ToJson()["undoDepth"], "the whole sweep is one undo frame");
+            Assert.AreEqual(revision + 1, host.CurrentRevision, "the whole line is one revision");
+            Assert.AreEqual(1, (int)StationEditSession.ToJson()["undoDepth"], "the whole line is one undo frame");
         }
 
-        /// <summary>A sweep never shrinks: crossing a piece and dragging back keeps it.</summary>
+        /// <summary>
+        /// Reusing Equipment right-drag means a Delete tool drag across mixed loose equipment
+        /// (benches, TVMs, bins) lifts every loose piece on the straight line in one commit,
+        /// leaving off-line pieces intact.
+        /// </summary>
         [Test]
-        public void ASweepThatReturnsToItsFirstPieceKeepsWhatItCrossed() {
+        public void StraightLineDragDeletesMixedLooseEquipmentLikeRightClickDrag() {
+            Open(new JArray(
+                Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
+                Module("tvm-1", "tvm", 5, 1, FloorZ),
+                Module("bin-1", "bin", 7, 1, FloorZ),
+                Module("bench-b", "bench", 9, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
+                Module("tvm-off", "tvm", 5, 5, FloorZ)));
+            Drag((1.5, 1.5), (9.5, 1.5));
+            AssertGone(host, "bench-a", "tvm-1", "bin-1", "bench-b");
+            AssertAlive(host, "tvm-off");
+        }
+
+        /// <summary>
+        /// Matching Equipment right-drag: dragging back to the pressed anchor shrinks the pending
+        /// line back to that single pressed piece, leaving pieces no longer on the line alive.
+        /// </summary>
+        [Test]
+        public void DragReturningToAnchorShrinksLineBackToPressedPiece() {
             Open(new JArray(
                 Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
                 Module("bench-b", "bench", 5, 1, FloorZ, new JObject { ["variant"] = "steel-1" })));
             Drag((1.5, 1.5), (5.5, 1.5), (1.5, 1.5));
-            AssertGone(host, "bench-a", "bench-b");
+            AssertGone(host, "bench-a");
+            AssertAlive(host, "bench-b");
         }
 
         /// <summary>
-        /// The release landing on an unrelated piece (or on nothing) leaves the frozen mode, the
-        /// family and the collected ids intact: it must not switch the delete into that piece.
+        /// Dragging a multi-cell piece (a 2 m bench) starting from its second footprint cell covers
+        /// every cell up to the release cell in either direction without an off-by-one shift.
         /// </summary>
         [Test]
-        public void AReleaseOnAnUnrelatedPieceLeavesTheSweepIntact() {
+        public void MultiCellBenchDraggedFromSecondCellCoversAdjacentPiece() {
             Open(new JArray(
-                Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("bench-b", "bench", 5, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("tvm-1", "tvm", 9, 1, FloorZ)));
-            Drag((1.5, 1.5), (5.5, 1.5), (9.5, 1.5));
-            AssertGone(host, "bench-a", "bench-b");
-            AssertAlive(host, "tvm-1");
+                Module("bench-wide", "bench", 4, 5, FloorZ, new JObject { ["variant"] = "steel-2" }, w: 2),
+                Module("bench-next", "bench", 6, 5, FloorZ, new JObject { ["variant"] = "steel-1" })));
+            // Click cell (5, 5) — the right half of bench-wide — and drag 1 cell right to bench-next at (6, 5).
+            Drag((5.5, 5.5), (6.5, 5.5));
+            AssertGone(host, "bench-wide", "bench-next");
         }
 
         /// <summary>
-        /// A quick jump between events still collects what the pointer crossed: the reference
-        /// samples the screen path, so a fast drag cannot skip a piece between two shipments.
+        /// Pillars (plus dependent calligraphy inscriptions) and trees are line-deletable just
+        /// like Equipment right-drag: one Delete drag lifts the whole row and dependents together.
         /// </summary>
         [Test]
-        public void AQuickJumpAcrossAPieceCollectsIt() {
+        public void StraightLineDragDeletesPillarsWithDependentsAndTrees() {
             Open(new JArray(
-                Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("bench-mid", "bench", 6, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("bench-end", "bench", 11, 1, FloorZ, new JObject { ["variant"] = "steel-1" })));
-            Drag((1.5, 1.5), (11.5, 1.5));
-            AssertGone(host, "bench-a", "bench-mid", "bench-end");
+                Module("pillar-1", "pillar", 2, 2, FloorZ, new JObject { ["size"] = "slim", ["height"] = 4 }),
+                Module("pillar-2", "pillar", 5, 2, FloorZ, new JObject { ["size"] = "slim", ["height"] = 4 }),
+                Module("calli-1", "calligraphy", 5, 2, FloorZ, new JObject { ["pillarId"] = "pillar-2", ["style"] = "kai" }),
+                Module("tree-1", "tree", 2, 6, FloorZ),
+                Module("tree-2", "tree", 6, 6, FloorZ),
+                Module("tree-off", "tree", 6, 10, FloorZ)));
+            Drag((2.5, 2.5), (5.5, 2.5));
+            AssertGone(host, "pillar-1", "pillar-2", "calli-1");
+            AssertAlive(host, "tree-1", "tree-2", "tree-off");
+
+            Drag((2.5, 6.5), (6.5, 6.5));
+            AssertGone(host, "tree-1", "tree-2");
+            AssertAlive(host, "tree-off");
         }
 
         /// <summary>
-        /// A legacy piece that stores no variant is the palette's default piece, so it sweeps
-        /// with the current one (`benchSpec(undefined).variant === 'steel-1'`).
+        /// Ceiling-hung lights at z = -1 above floor z = -5 can be drag-deleted by pressing the
+        /// first light and dragging across the floor line beneath the remaining lights.
         /// </summary>
         [Test]
-        public void ALegacyAndACurrentPieceAreOneNormalizedFamily() {
+        public void StraightLineDragAcrossFloorDeletesCeilingLights() {
+            Open(new JArray(
+                Module("light-1", "light", 2, 2, -1, new JObject { ["variant"] = "circular" }),
+                Module("light-2", "light", 5, 2, -1, new JObject { ["variant"] = "circular" }),
+                Module("light-3", "light", 8, 2, -1, new JObject { ["variant"] = "circular" }),
+                Module("light-off", "light", 5, 6, -1, new JObject { ["variant"] = "circular" })));
+            Drag((2.5, 2.5), (8.5, 2.5));
+            AssertGone(host, "light-1", "light-2", "light-3");
+            AssertAlive(host, "light-off");
+        }
+
+        /// <summary>
+        /// Crossing an empty void gap (<c>hit == null</c>) mid-drag keeps the Delete gesture alive
+        /// and projects onto the anchor plane instead of dropping ownership or cancelling the drag.
+        /// </summary>
+        [Test]
+        public void DragAcrossVoidGapKeepsGestureAliveAndDeletesAcrossTheGap() {
+            var cellsWithGap = Floor((x, y) => x >= 4 && x <= 6);
+            Open(new JArray(
+                Module("gate-1", "gate", 2, 4, FloorZ),
+                Module("gate-2", "gate", 8, 4, FloorZ)), cellsWithGap);
+            // Move over the hole at x=5 (hit == null), then finish at x=8.
+            Drag((2.5, 4.5), (5.5, 4.5), (8.5, 4.5));
+            AssertGone(host, "gate-1", "gate-2");
+        }
+
+        /// <summary>
+        /// Normalized sweep families stay accurate for direct sweep callers and non-line-deletable
+        /// banks (escalators, walkways, lifts).
+        /// </summary>
+        [Test]
+        public void ALegacyAndACurrentPieceAreOneNormalizedFamilyAndEscalatorBankSweeps() {
             Assert.AreEqual("bench:steel-1", StationSweep.FamilyOf(Record("bench", null)));
             Assert.AreEqual("bench:steel-1", StationSweep.FamilyOf(Record("bench", "steel-1")));
             Assert.AreEqual("bench:steel-1", StationSweep.FamilyOf(Record("bench", "no-such-bench")),
@@ -319,10 +391,11 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("checkout:checkout:1", StationSweep.FamilyOf(Record("checkout", null, width: 9)));
 
             Open(new JArray(
-                Module("bench-legacy", "bench", 1, 1, FloorZ),
-                Module("bench-current", "bench", 5, 1, FloorZ, new JObject { ["variant"] = "steel-1" })));
-            Drag((1.5, 1.5), (5.5, 1.5));
-            AssertGone(host, "bench-legacy", "bench-current");
+                Module("esc-1", "escalator", 1, 2, FloorZ),
+                Module("esc-2", "escalator", 4, 2, FloorZ),
+                Module("esc-3", "escalator", 7, 2, FloorZ)));
+            Drag((1.5, 2.5), (7.5, 2.5));
+            AssertGone(host, "esc-1", "esc-2", "esc-3");
         }
 
         /// <summary>
@@ -350,21 +423,40 @@ namespace Metro.EditModeTests {
             Assert.IsNotNull(host.Index.GetCell(8, 8, FloorZ), "the piece outside the rectangle is untouched");
         }
 
-        /// <summary>A piece of another family the drag crosses never joins the sweep.</summary>
+        /// <summary>
+        /// Deleting a track or facility booth via Delete tool (B) reuses the rail/facility teardown,
+        /// stripping derived platform-edge screens and auto-furnished benches in one commit.
+        /// </summary>
         [Test]
-        public void AnUnrelatedPieceOnThePathNeverJoinsTheSweep() {
+        public void DeleteToolOnTrackAndBoothReusesOwningTeardowns() {
+            var lines = new JArray {
+                new JObject {
+                    ["id"] = "1", ["name"] = "1号线", ["nameEn"] = "Line 1", ["colour"] = "#f5bb17",
+                    ["stock"] = "A", ["cars"] = 6, ["power"] = "third-rail", ["psd"] = "full",
+                    ["direction"] = "up", ["modelScale"] = 0.98,
+                    ["headwayProfile"] = new JObject { ["peak"] = 180, ["offpeak"] = 240, ["late"] = 480 },
+                },
+            };
             Open(new JArray(
-                Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
-                Module("tvm-1", "tvm", 5, 1, FloorZ),
-                Module("bench-b", "bench", 9, 1, FloorZ, new JObject { ["variant"] = "steel-1" })));
-            Drag((1.5, 1.5), (9.5, 1.5));
-            AssertGone(host, "bench-a", "bench-b");
-            AssertAlive(host, "tvm-1");
+                Module("track-1", "track", 1, 2, FloorZ, new JObject { ["line"] = "1", ["power"] = "third-rail", ["dir"] = "up" }, w: 4, d: 2),
+                Module("edge-1", "platform-edge", 1, 1, FloorZ, new JObject { ["line"] = "1", ["dir"] = "up", ["side"] = "right", ["psd"] = "full", ["from"] = "track-1" }, w: 4),
+                Module("booth-1", "booth", 8, 6, FloorZ, new JObject { ["kind"] = "ticket" }, w: 3, d: 3),
+                Module("booth-bench", "bench", 9, 7, FloorZ, new JObject { ["auto"] = true, ["variant"] = "office-1" })),
+                lines: lines);
+
+            Handle("pointer.down", Pointer(2.5, 2.5, timeMs: 1000));
+            Handle("pointer.up", Pointer(2.5, 2.5, timeMs: 1030));
+            AssertGone(host, "track-1", "edge-1");
+            AssertAlive(host, "booth-1", "booth-bench");
+
+            Handle("pointer.down", Pointer(8.5, 6.5, timeMs: 2000));
+            Handle("pointer.up", Pointer(8.5, 6.5, timeMs: 2030));
+            AssertGone(host, "booth-1", "booth-bench");
         }
 
-        /// <summary>Undo puts every swept piece back, and the floor cells they stood on stay.</summary>
+        /// <summary>Undo puts every deleted piece back in one step, and the floor cells stay.</summary>
         [Test]
-        public void UndoRestoresTheWholeSweep() {
+        public void UndoRestoresTheWholeDraggedDelete() {
             Open(new JArray(
                 Module("bench-a", "bench", 1, 1, FloorZ, new JObject { ["variant"] = "steel-1" }),
                 Module("bench-b", "bench", 5, 1, FloorZ, new JObject { ["variant"] = "steel-1" })));
