@@ -735,12 +735,12 @@ namespace Metro.App {
             return new StationCameraBounds(bounds, centre, radius, ortho);
         }
 
-        public string Save(DateTimeOffset savedAt) {
+        public string Save(DateTimeOffset savedAt, int? activeLevel = null) {
             if (document == null) return "";
-            return StationDocumentReader.Write(document, savedAt);
+            return StationDocumentReader.Write(document, savedAt, activeLevel);
         }
 
-        public string Save() => Save(DateTimeOffset.UtcNow);
+        public string Save() => Save(DateTimeOffset.UtcNow, null);
 
         /// <summary>
         /// Install a document produced by an edit verb. The caller has already passed

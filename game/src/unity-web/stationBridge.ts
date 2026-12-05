@@ -904,12 +904,13 @@ export const stationBridge = {
   },
   /**
    * Read the authoritative v1 save text for the current committed revision. Returns
-   * immediately when `snapshot.document` already matches `snapshot.revision`, or requests
-   * `station.save { includeDocument: true }` on demand after delta commits.
+   * immediately when `snapshot.document` already matches `snapshot.revision` (unless
+   * `fresh: true` is passed to stamp current view metadata such as `activeLevel`), or
+   * requests `station.save { includeDocument: true }` on demand.
    */
-  async readCommittedDocument(): Promise<string | null> {
+  async readCommittedDocument(options?: { fresh?: boolean }): Promise<string | null> {
     const cur = snapshot
-    if (typeof cur.document === 'string' && cur.document.length > 0 && cur.documentRevision === cur.revision) {
+    if (!options?.fresh && typeof cur.document === 'string' && cur.document.length > 0 && cur.documentRevision === cur.revision) {
       return cur.document
     }
     if (!player || cur.revision < 0) return null

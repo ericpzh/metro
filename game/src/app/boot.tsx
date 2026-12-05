@@ -7,7 +7,7 @@ import { App } from './App.tsx'
 import { Lab } from './Lab.tsx'
 import { initSim, useStore } from './store.ts'
 import { toData } from '../build/model.ts'
-import { AUTOSAVE_INTERVAL_MS, readAutosave, watchAutosave } from './autosave.ts'
+import { AUTOSAVE_INTERVAL_MS, readAutosaveEntry, watchAutosave } from './autosave.ts'
 import { demoStationForPath, gamePathFor } from './demoRoute.ts'
 import { startGlobalStats } from './globalStats.ts'
 import { BenchmarkRoute } from './benchmark/BenchmarkRoute.tsx'
@@ -60,11 +60,11 @@ export function renderGame(root: Root): void {
     try {
       const storage = window.localStorage
       if (!demo) {
-        const restored = readAutosave(storage)
+        const restored = readAutosaveEntry(storage)
         if (restored) {
           const previous = useStore.getState().station
-          useStore.setState({ station: restored, activeZ: openingLevel(restored) })
-          forgetDocumentCaches(previous.cells, previous.modules, restored.cells, restored.modules)
+          useStore.setState({ station: restored.state, activeZ: openingLevel(restored.state, restored.activeLevel) })
+          forgetDocumentCaches(previous.cells, previous.modules, restored.state.cells, restored.state.modules)
         }
       }
       const autosave = watchAutosave(useStore, storage)

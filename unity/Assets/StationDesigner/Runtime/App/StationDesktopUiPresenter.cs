@@ -254,6 +254,7 @@ namespace Metro.App {
         Task<PreparedStandaloneAutosave> autosaveReadTask;
         Coroutine autosaveInstallCoroutine;
         int lastAutosavedRevision = -1;
+        int lastAutosavedLevel = int.MinValue;
         int preBenchmarkRevision = -1;
         bool preBenchmarkUnsaved;
         bool quitApproved;
@@ -1163,8 +1164,9 @@ namespace Metro.App {
             if (launchedInBenchmarkMode || StationBenchmarkRecorder.InBenchmarkUi || StationBenchmarkRecorder.IsRecordingAny) return;
             if (host == null || host.InStartScreen || !host.IsLoaded || host.Document == null) return;
             int rev = host.CurrentRevision;
+            int level = host.ActiveLevel;
             if (!force && rev == lastAutosavedRevision) return;
-            if (force && rev == lastAutosavedRevision && File.Exists(StandaloneAutosavePath())) return;
+            if (force && rev == lastAutosavedRevision && level == lastAutosavedLevel && File.Exists(StandaloneAutosavePath())) return;
             try {
                 string json = host.SaveDocument();
                 if (string.IsNullOrWhiteSpace(json)) return;
@@ -1176,6 +1178,7 @@ namespace Metro.App {
                 File.Copy(tmp, path, overwrite: true);
                 try { File.Delete(tmp); } catch { }
                 lastAutosavedRevision = rev;
+                lastAutosavedLevel = level;
             } catch (Exception ex) {
                 UnityEngine.Debug.LogWarning("[ReactUI] Could not write standalone autosave: " + ex.Message);
             }

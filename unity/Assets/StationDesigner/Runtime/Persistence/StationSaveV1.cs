@@ -127,9 +127,12 @@ namespace Metro.Persistence {
                 ["service"]=document["service"].DeepClone(),["peaks"]=document["peaks"].DeepClone(),
                 ["demand"]=document["demand"].DeepClone(),["calendar"]=document["calendar"].DeepClone()
             };
+            if (document["activeLevel"] != null && document["activeLevel"].Type != JTokenType.Null) {
+                data["activeLevel"] = document["activeLevel"].DeepClone();
+            }
             if (originalEnvelope != null) {
                 foreach (var prop in originalEnvelope.Properties()) {
-                    if (prop.Name == "static" || prop.Name == "cityStyle" || data.Property(prop.Name) != null) continue;
+                    if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || data.Property(prop.Name) != null) continue;
                     data[prop.Name] = prop.Value.DeepClone();
                 }
             }

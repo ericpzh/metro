@@ -67,6 +67,7 @@ namespace Metro.Persistence {
             var baseValue=source["levelBase"];
             double level=baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float) ? (double)baseValue : 0;
             if (double.IsNaN(level) || double.IsInfinity(level)) level=0;
+            int? savedLevel = TryReadSavedLevel(source["activeLevel"]);
             var candidate=new JObject {
                 ["name"]=source["name"]?.Type == JTokenType.String ? source["name"].DeepClone() : "未命名车站",
                 ["nameEn"]=source["nameEn"]?.Type == JTokenType.String ? ((string)source["nameEn"]).Trim() : "",
@@ -77,7 +78,16 @@ namespace Metro.Persistence {
                 ["lines"]=JArray.Parse(StationLineRepair.RepairJson(linesJson)),
                 ["service"]=day["service"].DeepClone(),["peaks"]=day["peaks"].DeepClone(),["demand"]=day["demand"].DeepClone(),["calendar"]=day["calendar"].DeepClone()
             };
+            if (savedLevel.HasValue) candidate["activeLevel"] = savedLevel.Value;
             return new StationSaveCandidate(candidate,droppedCells,droppedModules);
+        }
+
+        internal static int? TryReadSavedLevel(JToken token) {
+            if (token == null || (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)) return null;
+            double value = (double)token;
+            if (double.IsNaN(value) || double.IsInfinity(value)) return null;
+            int rounded = (int)Math.Floor(value + 0.5);
+            return StationDocument.ClampLevel(rounded);
         }
         public string InspectJson() => normalized.ToString(Formatting.None);
     }

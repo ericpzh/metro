@@ -573,13 +573,14 @@ namespace Metro.Build {
             IReadOnlyList<StationLineRecord> lines, int droppedCells, int droppedModules, StationSource source,
             string savedAt, string normalizedJson, Func<StationDocument, string> jsonMaterializer,
             Func<StationDocument, string> hashMaterializer = null, string rawRootJson = null,
-            int[] initialCellPageIds = null, int[] initialModulePageIds = null) {
+            int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null) {
             Name = name ?? "";
             NameEn = nameEn ?? "";
             City = string.IsNullOrEmpty(city) ? "guangzhou" : city;
             Seed = seed;
             LevelBase = levelBase;
             StoreyHeight = storeyHeight <= 0 ? 5 : storeyHeight;
+            SavedLevel = savedLevel.HasValue ? ClampLevel(savedLevel.Value) : (int?)null;
             Day = day;
             this.cellPages = cellPages ?? StationRecordPages<StationCellRecord>.Empty;
             this.modulePages = modulePages ?? StationRecordPages<StationModuleRecord>.Empty;
@@ -604,8 +605,11 @@ namespace Metro.Build {
                 Name, NameEn, City, Seed, LevelBase, StoreyHeight, Day,
                 cellPages, modulePages, lines, DroppedCells, DroppedModules,
                 source, savedAt, null, nextJsonMaterializer ?? jsonMaterializer,
-                nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson);
+                nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson,
+                savedLevel: SavedLevel);
         }
+
+        public static int ClampLevel(int level) => level < -100 ? -100 : (level > 100 ? 100 : level);
 
         public string Name { get; }
         public string NameEn { get; }
@@ -615,6 +619,8 @@ namespace Metro.Build {
         public int LevelBase { get; }
         /// <summary>Always five metres for the supported v1 grid.</summary>
         public int StoreyHeight { get; }
+        /// <summary>Depth level (metres) recorded when the station was saved, or null if absent.</summary>
+        public int? SavedLevel { get; }
         public StationDay Day { get; }
         public StationRecordPages<StationCellRecord> CellPages => cellPages;
         public StationRecordPages<StationModuleRecord> ModulePages => modulePages;
@@ -657,26 +663,11 @@ namespace Metro.Build {
         public int LineCount => lines.Count;
 
         /// <summary>
-        /// The editing height the player opens at: the lowest authored metre, starting at
-        /// <see cref="LevelBase"/> (<c>app/openingLevel.ts</c>). Wall artwork can carry a
-        /// fractional anchor, so module heights are rounded the way the source does
-        /// instead of becoming a fractional level.
+        /// The editing height the player opens at: the depth level specified at save
+        /// (<see cref="SavedLevel"/>), defaulting to <c>0 m</c> when none was recorded
+        /// (<c>app/openingLevel.ts</c>).
         /// </summary>
-        public int OpeningLevel {
-            get {
-                int level = LevelBase;
-                foreach (var cell in cellPages) {
-                    int z = cell.Z;
-                    if (z < level) level = z;
-                }
-                foreach (var module in modulePages) {
-                    if (module == null) continue;
-                    int z = module.Z;
-                    if (z < level) level = z;
-                }
-                return level;
-            }
-        }
+        public int OpeningLevel => SavedLevel.HasValue ? ClampLevel(SavedLevel.Value) : 0;
 
         public override string ToString() =>
             Name + " (" + City + "): " + CellCount + " cells, " + ModuleCount + " modules, " + LineCount + " lines";

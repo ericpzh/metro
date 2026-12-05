@@ -84,6 +84,7 @@ namespace Metro.Persistence {
             public string Name, NameEn, City, FormattedSavedAt;
             public long Seed;
             public int LevelBase, StoreyHeight, DroppedCells, DroppedModules;
+            public int? SavedLevel;
             public StationDay Day;
             public StationSource ResolvedSource;
             public StationRepairReport Repairs;
@@ -252,6 +253,7 @@ namespace Metro.Persistence {
                 ? (double)baseValue : 0;
             if (double.IsNaN(level) || double.IsInfinity(level)) level = 0;
             int levelBase = (int)Math.Max(0, Math.Min(4, Math.Floor(level + 0.5)));
+            int? savedLevel = StationSaveCandidate.TryReadSavedLevel(rootEnvelope["activeLevel"]);
 
             var dayInput = new JObject {
                 ["service"] = rootEnvelope["service"]?.DeepClone() ?? JValue.CreateNull(),
@@ -292,8 +294,9 @@ namespace Metro.Persistence {
                 ["demand"] = dayObj["demand"].DeepClone(),
                 ["calendar"] = dayObj["calendar"].DeepClone(),
             };
+            if (savedLevel.HasValue) rootHeader["activeLevel"] = savedLevel.Value;
             foreach (var prop in rootEnvelope.Properties()) {
-                if (prop.Name == "static" || prop.Name == "cityStyle" || rootHeader.Property(prop.Name) != null) continue;
+                if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || rootHeader.Property(prop.Name) != null) continue;
                 rootHeader[prop.Name] = prop.Value.DeepClone();
             }
             var formattedSavedAt = StationDocumentReader.Str(rootHeader["savedAt"]);
@@ -315,6 +318,7 @@ namespace Metro.Persistence {
                 Seed = (long)StationDocumentReader.Num(seedToken, 1234567),
                 LevelBase = levelBase,
                 StoreyHeight = 5,
+                SavedLevel = savedLevel,
                 Day = StationDocumentReader.ReadDay(dayObj),
                 DroppedCells = droppedCells,
                 DroppedModules = droppedModules,

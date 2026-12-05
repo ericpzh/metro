@@ -283,7 +283,7 @@ test('English station names survive saving, cloning and old save files', async (
   }
 })
 
-test('loadFromText opens on the basis floor, not the 0 m ground plane', () => {
+test('loadFromText opens at the saved depth level and defaults to 0 m when none exists', () => {
   const state = toState({
     name: 'basis',
     seed: 7,
@@ -306,17 +306,19 @@ test('loadFromText opens on the basis floor, not the 0 m ground plane', () => {
   }
   try {
     useStore.getState().loadFromText(serialize(state))
+    assert.equal(useStore.getState().activeZ, 0, 'saves without activeLevel default to 0 m')
+
+    useStore.getState().loadFromText(serialize(state, new Date(), -15))
+    assert.equal(useStore.getState().activeZ, -15, 'saves with activeLevel open at that depth level')
+
+    useStore.getState().loadFromText(serialize(state, new Date(), 5))
+    assert.equal(useStore.getState().activeZ, 5, 'above-grade saved levels are restored as well')
   } finally {
     globalThis.Worker = before
   }
-  assert.equal(useStore.getState().activeZ, 2, 'the view opens on the basis floor')
-  assert.ok(
-    !useStore.getState().station.cells.some((c) => c.z < 2),
-    'nothing below the basis floor drags the view down further',
-  )
 })
 
-test('fractional artwork anchors do not become the opening editing height', () => {
+test('saved activeLevel rounds and clamps while absent or invalid values default to 0 m', () => {
   const state = toState({
     name: 'fractional wall artwork', seed: 7, levelBase: 0, storeyHeight: 5,
     cells: [{ x: 0, y: 0, z: -20, fill: 'solid' }],
@@ -325,19 +327,26 @@ test('fractional artwork anchors do not become the opening editing height', () =
       cfg: { style: 'wei', axis: 'h' } }],
     lines: [],
   })
-  const saved = serialize(state)
+  const savedWithoutLevel = serialize(state)
+  const savedAtB2 = serialize(state, new Date(), -10)
   const before = globalThis.Worker
   globalThis.Worker = class { postMessage() {} }
   try {
-    useStore.getState().loadFromText(saved)
-    assert.equal(useStore.getState().activeZ, -20)
+    useStore.getState().loadFromText(savedWithoutLevel)
+    assert.equal(useStore.getState().activeZ, 0, 'deep geometry alone no longer overrides the 0 m default')
     assert.equal(useStore.getState().station.modules[0].z, -20.200000000000003,
       'opening the view does not move the saved artwork')
-    assert.equal(openingLevel(parse(saved).state), -20, 'autosave restoration uses the same calculation')
-    assert.equal(openingLevel({ ...state, cells: [], modules: [{ ...state.modules[0], z: -21.2 }] }), -21,
-      'a deeper module still lowers the opening height')
+
+    const parsedAtB2 = parse(savedAtB2)
+    assert.equal(parsedAtB2.ok, true)
+    assert.equal(parsedAtB2.activeLevel, -10)
+    assert.equal(openingLevel(parsedAtB2.state, parsedAtB2.activeLevel), -10, 'autosave restoration uses the saved level')
+    assert.equal(openingLevel(parsedAtB2.state, -10.4), -10, 'fractional saved levels round to whole metres')
+    assert.equal(openingLevel(parsedAtB2.state, -999), -100, 'out-of-range saved levels clamp to -100 m')
+    assert.equal(openingLevel(parsedAtB2.state, 999), 100, 'out-of-range saved levels clamp to 100 m')
+    assert.equal(openingLevel(parsedAtB2.state), 0, 'missing saved level defaults to 0 m')
     assert.match(readFileSync(new URL('../src/app/boot.tsx', import.meta.url), 'utf8'),
-      /activeZ: openingLevel\(restored\)/, 'startup applies the shared calculation to autosaves')
+      /activeZ: openingLevel\(restored\.state, restored\.activeLevel\)/, 'startup applies the saved level to autosaves')
   } finally {
     globalThis.Worker = before
   }

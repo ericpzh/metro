@@ -1246,10 +1246,11 @@ namespace Metro.App {
             lastSource = info.SourceId ?? "";
             lastRevision = info.Revision;
             if (newStation) {
-                // The shell opens at the document's lowest authored metre (TS
-                // `openingLevel`); a level that is not on the storey ladder is pulled to
-                // the nearest one so the view grid stays valid.
-                int level = grid.NearestLadderLevel(info.Document.OpeningLevel);
+                // Open at the depth level recorded in the save (or 0 m when absent); a
+                // level that is not on the storey grid or built levels is pulled to the
+                // nearest ladder stop so the view grid stays valid.
+                int opening = info.Document.OpeningLevel;
+                int level = grid.TryValidate(opening, out int accepted) ? accepted : grid.NearestLadderLevel(opening);
                 rig.Configure(host != null ? host.stationCamera : null, bounds, grid, level, SectionPlanCentre(world));
                 host?.SetActiveLevel(level);
                 rig.SetDense(info.Document.ModuleCount >= StationVisibilityRules.DenseStationModules);

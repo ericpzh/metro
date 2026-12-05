@@ -662,7 +662,7 @@ test('loadReference opens the shipped 动物园 demo un-repaired, at its own boo
   assert.deepEqual(st().station.lines.map((l) => [l.id, l.name]), [['5', '5号线']], 'the demo is 广州地铁 5号线')
   assert.equal(st().station.cells.length, expected.state.cells.length, 'it loads cell for cell')
   assert.equal(st().station.modules.length, expected.state.modules.length)
-  assert.equal(st().activeZ, -20, 'it opens on the deepest built level, like a regular station')
+  assert.equal(st().activeZ, 0, 'it defaults to 0 m when no saved level is specified')
   assert.equal(st().selected, null)
   assert.equal(st().notice, null, 'nothing was dropped, so there is no 修复 toast')
   assert.equal(st().past.length, 0, 'opening an example starts a fresh history')
@@ -677,9 +677,12 @@ test('loadReference opens the shipped 动物园 demo un-repaired, at its own boo
   assert.equal(boot.warmup, 0, 'a cold boot: no warmup crowd to walk in with')
   assert.equal(boot.data.lines[0].id, '5')
   // The demo must land on the same storey when the identical document comes in
-  // through 打开存档; the example path is not allowed its own opening altitude.
+  // through 打开存档; a save without a saved level defaults to 0 m, and a save
+  // with an explicit level restores that level.
   st().loadFromText(serialize(expected.state))
-  assert.equal(st().activeZ, -20, 'the same document opened as a save lands on the same level')
+  assert.equal(st().activeZ, 0, 'the same document opened as a save without activeLevel defaults to 0 m')
+  st().loadFromText(serialize(expected.state, new Date(), -15))
+  assert.equal(st().activeZ, -15, 'the same document opened with a saved activeLevel restores that level')
 })
 
 test('Tanwei loads both authored lines, resets the view, and starts a fresh history', () => {
@@ -697,7 +700,7 @@ test('Tanwei loads both authored lines, resets the view, and starts a fresh hist
   assert.deepEqual(st().station.lines.map((l) => l.id), ['5', '6'])
   assert.equal(st().station.cells.length, expected.cells.length)
   assert.equal(st().station.modules.length, expected.modules.length)
-  assert.equal(st().activeZ, -10, 'it opens on its deepest built level, like a regular station')
+  assert.equal(st().activeZ, 0, 'it defaults to 0 m when no saved level is specified')
   assert.equal(st().stationEpoch, epoch + 1)
   assert.equal(st().selected, null)
   assert.equal(st().moveDraft, null)
@@ -779,10 +782,14 @@ async function saveToText() {
 }
 
 test('saveToFile writes the live document, and loadFromText opens it back with the 打开 notice', async () => {
-  load({ name: '存档测试', seed: 7, cells: floorRow(0, 1, 0), modules: [], lines: [defaultLine('1', 'up', 'third-rail')] })
+  load({ name: '存档测试', seed: 7, cells: floorRow(0, 1, 0), modules: [], lines: [defaultLine('1', 'up', 'third-rail')] }, { activeZ: -10 })
   const { text, clicked } = await saveToText()
   assert.equal(st().notice, '已保存')
   assert.deepEqual(clicked, ['存档测试.metro.json', 'revoked'], 'the download is named after the station, and the object URL is released')
+  assert.equal(JSON.parse(text).activeLevel, -10, 'saving records the depth level currently open')
+  st().setActiveZ(5)
+  st().loadFromText(text)
+  assert.equal(st().activeZ, -10, 'loading restores the depth level recorded at save')
   const doc = JSON.parse(text)
   assert.equal(doc.format, 'metro-save')
   assert.equal(doc.formatVersion, SAVE_VERSION, 'the store writes the version the loader reads')

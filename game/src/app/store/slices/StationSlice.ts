@@ -131,7 +131,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
   setNotice: (n) => set({ notice: n }),
   saveToFile: () => {
     const s = get().station
-    const text = serializeSave(s)
+    const text = serializeSave(s, new Date(), get().activeZ)
     const blob = new Blob([text], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -152,7 +152,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     // previous station and there is no redo branch into this one.
     const previous = get().station
     const s = r.state
-    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: openingLevel(s), selected: null, moveDraft: null })
+    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: openingLevel(s, r.activeLevel), selected: null, moveDraft: null })
     loadSim(toData(s))
     // The retired document is not on the new station's history, so release the
     // station-sized derived indexes rather than keeping them alive with it.

@@ -389,6 +389,14 @@ test('a revision gap on a delta commit requests one coalesced station.resync and
     assert.equal(exported, '{"format":"metro-save","saved":true}')
     assert.equal(stationBridge.getSnapshot().documentRevision, 5)
     assert.equal(stationBridge.getSnapshot().sourceHash, 'hash-saved')
+    // fresh: true always queries station.save even when documentRevision already matches revision:
+    const saveCallsBefore = sent.filter(m => m.type === 'station.save').length
+    const cached = await stationBridge.readCommittedDocument()
+    assert.equal(cached, '{"format":"metro-save","saved":true}')
+    assert.equal(sent.filter(m => m.type === 'station.save').length, saveCallsBefore)
+    const fresh = await stationBridge.readCommittedDocument({ fresh: true })
+    assert.equal(fresh, '{"format":"metro-save","saved":true}')
+    assert.equal(sent.filter(m => m.type === 'station.save').length, saveCallsBefore + 1)
   } finally {
     stop()
     stationBridge.unregister()

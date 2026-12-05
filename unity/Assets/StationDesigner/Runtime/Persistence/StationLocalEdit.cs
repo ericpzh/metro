@@ -272,7 +272,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson);
+                rawRootJson, savedLevel: previous.SavedLevel);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             var index = committed.Index.RebindDocument(document);
@@ -809,7 +809,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson);
+                rawRootJson, savedLevel: previous.SavedLevel);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out var index, out var rejection)) {

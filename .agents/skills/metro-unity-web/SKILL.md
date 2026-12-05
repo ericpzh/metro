@@ -120,7 +120,8 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   (`applyStationDelta`) while preserving raw strings/indices for lossless `webglAutosave.ts`
   folding and final-sequence position validation. Any `baseRevision` gap or invalid delta
   triggers an automatic `station.resync`; file export calls
-  `stationBridge.readCommittedDocument()` (`station.save { includeDocument: true }` on demand).
+  `stationBridge.readCommittedDocument({ fresh: true })` (`station.save { includeDocument: true }`
+  so Unity stamps the live `activeLevel` even when the user switched floors without editing).
 - **Correlated `request`, immediate `ack` edit-state folding & side channels:**
   `stationBridge.request<TPayload>` matches non-commit `ack`/`reject` replies by
   `id` (cancelling cleanly on session change or timeout without touching

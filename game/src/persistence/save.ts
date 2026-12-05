@@ -35,6 +35,8 @@ export interface SaveFileV1 {
   /** Base of the five-metre editing grid. */
   levelBase?: number
   storeyHeight?: number
+  /** Depth level (metres) open when the station was saved. */
+  activeLevel?: number
   /**
    * The station's authored day (§9.6C 时刻): its operating hours, its two peak windows and
    * the demand curve's knobs, beside the name and the seed because they are station-level
@@ -56,10 +58,16 @@ export interface SaveFileV1 {
 }
 
 export type ParseResult =
-  | { ok: true; state: StationState; version: number; droppedCells: number; droppedModules: number }
+  | { ok: true; state: StationState; version: number; droppedCells: number; droppedModules: number; activeLevel?: number }
   | { ok: false; error: string }
 
-export function serialize(state: StationState, now: Date = new Date()): string {
+/** Normalize an optional saved depth level into the valid `-100..100` m editing range. */
+export function normalizeSavedLevel(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return Math.max(-100, Math.min(100, Math.round(value)))
+}
+
+export function serialize(state: StationState, now: Date = new Date(), activeLevel?: number): string {
   // Anything the grid cannot hold is **dropped here**, not refused: the station the
   // player is looking at is the truth, and a block no tool can address is not worth
   // a failed save. `repairGrid` is the same rule `toState` applies on the way in, so
@@ -67,6 +75,7 @@ export function serialize(state: StationState, now: Date = new Date()): string {
   // about what one is.
   const data = toData(state)
   const repaired = repairGrid(data)
+  const savedLevel = normalizeSavedLevel(activeLevel)
   const doc: SaveFileV1 = {
     format: SAVE_FORMAT,
     formatVersion: SAVE_VERSION,
@@ -78,6 +87,7 @@ export function serialize(state: StationState, now: Date = new Date()): string {
     seed: state.seed,
     levelBase: state.levelBase,
     storeyHeight: STOREY_HEIGHT,
+    ...(savedLevel !== undefined ? { activeLevel: savedLevel } : {}),
     service: state.service,
     peaks: state.peaks,
     demand: state.demand,
@@ -132,7 +142,15 @@ export function parse(text: string): ParseResult {
   // must. The counts travel out so the 打开 notice can say the station was repaired
   // rather than letting the player find out by counting blocks.
   const repaired = toStateRepairing(migrate(data, version))
-  return { ok: true, state: repaired.state, version, droppedCells: repaired.droppedCells, droppedModules: repaired.droppedModules }
+  const activeLevel = normalizeSavedLevel(d.activeLevel)
+  return {
+    ok: true,
+    state: repaired.state,
+    version,
+    droppedCells: repaired.droppedCells,
+    droppedModules: repaired.droppedModules,
+    ...(activeLevel !== undefined ? { activeLevel } : {}),
+  }
 }
 
 /**

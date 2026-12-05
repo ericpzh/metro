@@ -112,6 +112,7 @@ namespace Metro.Persistence {
             public string Name, NameEn, City, FormattedSavedAt;
             public long Seed;
             public int LevelBase, StoreyHeight, DroppedCells, DroppedModules;
+            public int? SavedLevel;
             public StationDay Day;
             public StationSource ResolvedSource;
             public StationRepairReport Repairs;
@@ -196,6 +197,7 @@ namespace Metro.Persistence {
                 Seed = (long)Num(state["seed"], 1234567),
                 LevelBase = (int)Num(state["levelBase"], 0),
                 StoreyHeight = (int)Num(state["storeyHeight"], 5),
+                SavedLevel = StationSaveCandidate.TryReadSavedLevel(state["activeLevel"]),
                 Day = ReadDay(state),
                 DroppedCells = save.DroppedCells,
                 DroppedModules = save.DroppedModules,
@@ -221,7 +223,7 @@ namespace Metro.Persistence {
                 null,
                 doc => SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => HashEnvelope(rootHeader, doc.SavedAt, doc),
-                projected.RawRootJson, cellPageIds, modulePageIds);
+                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel);
             RegisterRootHeader(document, rootHeader);
 
             markLoad?.Invoke("index.begin");
@@ -275,12 +277,13 @@ namespace Metro.Persistence {
             return copy.ToString(Formatting.None);
         }
 
-        internal static string SerializeEnvelope(JObject rootHeader, string savedAtText, StationDocument document) {
+        internal static string SerializeEnvelope(JObject rootHeader, string savedAtText, StationDocument document, int? activeLevel = null) {
             using var trace = StationEditTrace.Measure("StationDocumentReader.SerializeEnvelope");
             var header = rootHeader != null ? (JObject)rootHeader.DeepClone() : new JObject();
             header["format"] = SaveFormat;
             header["formatVersion"] = SupportedVersion;
             header["savedAt"] = string.IsNullOrEmpty(savedAtText) ? FixedSavedAt : savedAtText;
+            if (activeLevel.HasValue) header["activeLevel"] = StationDocument.ClampLevel(activeLevel.Value);
             header.Remove("static");
             var headerJson = header.ToString(Formatting.None);
 
@@ -465,14 +468,24 @@ namespace Metro.Persistence {
         }
 
         /// <summary>Write the committed document back as a v1 envelope with a fresh <c>savedAt</c>.</summary>
-        public static string Write(StationDocument document, DateTimeOffset savedAt) {
+        public static string Write(StationDocument document, DateTimeOffset savedAt) =>
+            Write(document, savedAt, null);
+
+        /// <summary>
+        /// Write the committed document back as a v1 envelope with a fresh <c>savedAt</c> and,
+        /// when specified, the depth level (<c>activeLevel</c>) open at save time.
+        /// </summary>
+        public static string Write(StationDocument document, DateTimeOffset savedAt, int? activeLevel) {
             if (document == null) throw new ArgumentNullException(nameof(document));
+            int? clampedLevel = activeLevel.HasValue ? StationDocument.ClampLevel(activeLevel.Value) : (int?)null;
             if (TryGetRootHeader(document, out var rootHeader)) {
                 var stamped = FormatSavedAt(savedAt);
-                if (string.Equals(stamped, document.SavedAt, StringComparison.Ordinal)) {
+                bool levelMatches = !clampedLevel.HasValue ||
+                    (StationSaveCandidate.TryReadSavedLevel(rootHeader["activeLevel"]) == clampedLevel.Value);
+                if (levelMatches && string.Equals(stamped, document.SavedAt, StringComparison.Ordinal)) {
                     return document.NormalizedJson;
                 }
-                return SerializeEnvelope(rootHeader, stamped, document);
+                return SerializeEnvelope(rootHeader, stamped, document, clampedLevel);
             }
             if (string.IsNullOrEmpty(document.NormalizedJson))
                 throw new StationRejectedException(new StationRejection("no-document", StationRecordKind.Document, "", "",
@@ -480,6 +493,7 @@ namespace Metro.Persistence {
             var envelope = JObject.Parse(document.NormalizedJson);
             envelope["format"] = SaveFormat;
             envelope["formatVersion"] = SupportedVersion;
+            if (clampedLevel.HasValue) envelope["activeLevel"] = clampedLevel.Value;
             StampSavedAt(envelope, savedAt);
             return envelope.ToString(Formatting.None);
         }

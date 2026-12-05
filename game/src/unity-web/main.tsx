@@ -512,7 +512,7 @@ function adopt(snapshot: StationSnapshot): void {
     }
     seedStationCellIndex(parsed.state.cells)
     const state = snapshot.state
-    const level = number(state.level, openingLevel(parsed.state))
+    const level = number(state.level, openingLevel(parsed.state, parsed.activeLevel))
     const speed = number(state.speed, 1)
     const running = state.playing === true || state.running === true || state.playing === 'true'
     useStore.setState({ station: parsed.state, activeZ: level, speed, playing: running })
@@ -713,11 +713,8 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     const snapshot = stationBridge.getSnapshot()
     const name = text(snapshot.state.name) ?? useStore.getState().station.name ?? 'station'
     const targetRevision = snapshot.revision
-    if (snapshot.document && snapshot.documentRevision === targetRevision) {
-      return exportDocument(snapshot.document, name, targetRevision)
-    }
     try {
-      const docText = await stationBridge.readCommittedDocument()
+      const docText = await stationBridge.readCommittedDocument({ fresh: true })
       if (!docText) throw new Error('No committed document')
       const latestSnap = stationBridge.getSnapshot()
       const savedRevision = latestSnap.documentRevision === latestSnap.revision ? latestSnap.revision : targetRevision

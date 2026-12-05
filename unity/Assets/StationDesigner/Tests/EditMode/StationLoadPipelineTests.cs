@@ -482,22 +482,32 @@ namespace Metro.EditModeTests {
         // ------------------------------------------------------------ opening level
 
         [Test]
-        public void TheOpeningLevelIsTheLowestAuthoredMetre() {
-            // app/openingLevel.ts: the shell opens at the lowest authored height, so the
-            // TS and Unity home views frame the same storey (plan 11 D4).
+        public void OpeningLevelUsesSavedLevelAndDefaultsToZeroMetres() {
+            // app/openingLevel.ts: loading opens at the depth level recorded at save,
+            // defaulting to 0 m when none was specified.
             var zoo = StationDocumentReader.Read(File.ReadAllText(DemoPath("zoo")), new StationSource("zoo", ""));
-            Assert.That(zoo.Document.OpeningLevel, Is.EqualTo(-20), "Zoo opens on its basement metre");
+            Assert.That(zoo.Document.SavedLevel, Is.Null, "legacy demo without activeLevel has no saved level");
+            Assert.That(zoo.Document.OpeningLevel, Is.EqualTo(0), "Zoo defaults to 0 m when no activeLevel is saved");
 
             var tanwei = StationDocumentReader.Read(File.ReadAllText(DemoPath("tanwei")), new StationSource("tanwei", ""));
-            Assert.That(tanwei.Document.OpeningLevel, Is.LessThanOrEqualTo(tanwei.Document.LevelBase), "Tanwei opens at or below its basis");
+            Assert.That(tanwei.Document.OpeningLevel, Is.EqualTo(0), "Tanwei defaults to 0 m when no activeLevel is saved");
 
-            // A station with no cell below its basis opens at the basis, and a module on a
-            // lower metre wins over both.
-            var empty = StationDocumentReader.Read(TinySave(new JArray(), new JArray { Cell(0, 0, 0) }, levelBase: 2), new StationSource("flat", ""));
-            Assert.That(empty.Document.OpeningLevel, Is.EqualTo(0), "a floor at 0 beats a level base of 2");
-            var moduleLow = Module("benches-1", "bench", 0, 0, -5);
-            var lowered = StationDocumentReader.Read(TinySave(new JArray { moduleLow }, new JArray { Cell(0, 0, 0) }), new StationSource("low", ""));
-            Assert.That(lowered.Document.OpeningLevel, Is.EqualTo(-5), "a module below the floor opens the station lower");
+            // Saving at a specific depth level writes activeLevel and restores it on reload.
+            string savedAtB3 = StationDocumentReader.Write(zoo.Document, new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero), -15);
+            Assert.That((int)JObject.Parse(savedAtB3)["activeLevel"], Is.EqualTo(-15));
+            var reloaded = StationDocumentReader.Read(savedAtB3, new StationSource("zoo-b3", ""));
+            Assert.That(reloaded.Document.SavedLevel, Is.EqualTo(-15));
+            Assert.That(reloaded.Document.OpeningLevel, Is.EqualTo(-15), "reloading restores the depth level recorded at save");
+
+            // Re-saving at a different depth level updates activeLevel even with the same timestamp.
+            string savedAtAboveGrade = StationDocumentReader.Write(reloaded.Document, new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero), 5);
+            Assert.That((int)JObject.Parse(savedAtAboveGrade)["activeLevel"], Is.EqualTo(5));
+            var reloadedAbove = StationDocumentReader.Read(savedAtAboveGrade, new StationSource("zoo-elev", ""));
+            Assert.That(reloadedAbove.Document.OpeningLevel, Is.EqualTo(5));
+
+            // Saves without activeLevel default to 0 m regardless of levelBase or deep geometry.
+            var empty = StationDocumentReader.Read(TinySave(new JArray(), new JArray { Cell(0, 0, -20) }, levelBase: 2), new StationSource("flat", ""));
+            Assert.That(empty.Document.OpeningLevel, Is.EqualTo(0), "absent activeLevel defaults to 0 m");
         }
 
         // --------------------------------------------- statistics run & edit lifecycle

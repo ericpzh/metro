@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createStore } from 'zustand/vanilla'
 import '../src/app/store.ts'
 import { createStationSlice } from '../src/app/store/slices/StationSlice.ts'
-import { AUTOSAVE_KEY, AUTOSAVE_INTERVAL_MS, readAutosave, watchAutosave } from '../src/app/autosave.ts'
+import { AUTOSAVE_KEY, AUTOSAVE_INTERVAL_MS, readAutosave, readAutosaveEntry, watchAutosave } from '../src/app/autosave.ts'
 
 const originalWorker = globalThis.Worker
 test.before(() => { globalThis.Worker = class { postMessage() {} } })
@@ -40,6 +40,7 @@ test('autosave flushes committed edits once, including undo/redo, and ignores tr
   assert.equal(f.writes(), 0, 'edits wait for the interval')
   f.autosave.flush()
   assert.equal(readAutosave(f.storage).name, 'Latest')
+  assert.equal(readAutosaveEntry(f.storage).activeLevel, -4, 'autosave records the active depth level open at flush')
   f.autosave.flush()
   assert.equal(f.writes(), 1, 'unchanged document is not serialized again')
   f.store.getState().undo()

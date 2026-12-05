@@ -148,8 +148,6 @@ namespace Metro.App {
             RebuildDemoIndex();
         }
 
-        void OnDestroy() {
-            if (ReferenceEquals(Active, this)) Active = null;
         void OnDisable() {
             RenderPipelineManager.beginCameraRendering -= RenderGlassReflections;
             if (ReferenceEquals(Active, this)) {
@@ -158,10 +156,12 @@ namespace Metro.App {
             }
         }
 
-            openInFlight = false;
+        void OnDestroy() {
             fixtureReflections.Dispose();
             glassReflections.Dispose();
             cctvCapture.Dispose();
+            if (ReferenceEquals(Active, this)) Active = null;
+            openInFlight = false;
             queuedBrowserCommands.Clear();
             ResetAudioGateState();
             ClearContributorCaches();
@@ -219,9 +219,9 @@ namespace Metro.App {
 
         void OnEnable() {
             Active = this;
+            RenderPipelineManager.beginCameraRendering += RenderGlassReflections;
             ConfigureDesktopRenderPipeline();
             // A scene reload in the editor starts with a fresh coordinator; nothing is
-            RenderPipelineManager.beginCameraRendering += RenderGlassReflections;
             // loaded until a command (or station.resync) arrives.
         }
 
@@ -550,11 +550,11 @@ namespace Metro.App {
         }
 
         void LateUpdate() {
-            if (!IsLoaded || openInFlight || clientSessionId.Length == 0) return;
-            if (ReplyPublished == null && !StationWebBridge.CanStream) return;
             if (ReferenceEquals(Active, this)) {
                 fixtureReflections.Sync(Index, ActiveLevel, !openInFlight && !StationExplodedView.IsStandaloneActive);
             }
+            if (!IsLoaded || openInFlight || clientSessionId.Length == 0) return;
+            if (ReplyPublished == null && !StationWebBridge.CanStream) return;
             var simHost = Simulation as StationSimulationHost;
             bool usePublished = simHost != null && (simHost.IsWorkerActive || Application.isPlaying);
             var published = usePublished ? simHost.PublishedFrame : null;
@@ -868,7 +868,7 @@ namespace Metro.App {
             return false;
         }
 
-        public string SaveDocument() => coordinator?.Save(DateTimeOffset.UtcNow) ?? "";
+        public string SaveDocument() => coordinator?.Save(DateTimeOffset.UtcNow, ActiveLevel) ?? "";
 
         /// <summary>
         /// The committed normalized envelope text as it already stands — no re-serialization, no

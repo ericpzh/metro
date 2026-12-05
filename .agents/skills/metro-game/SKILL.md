@@ -108,8 +108,10 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
 
 - **Save envelope (`persistence/save.ts`, `build/model/State.ts`):** `metro-save` v1
   (`SAVE_FORMAT`, `SAVE_VERSION = 1`, `GAME_VERSION = '0.2.0'`). `serialize` writes
-  top-level `city` and runs `repairGrid`; `parse` validates the envelope strictly (never
-  partially loads), normalizes `d.city ?? d.cityStyle` (defaulting to `guangzhou`),
+  top-level `city`, optional `activeLevel` (clamped integer metre open at save), and runs
+  `repairGrid`; `parse` validates the envelope strictly (never
+  partially loads), normalizes `d.city ?? d.cityStyle` (defaulting to `guangzhou`) and
+  optional `d.activeLevel` (`normalizeSavedLevel`),
   repairs off-grid coordinates via `toStateRepairing`, and reports `droppedCells` /
   `droppedModules`. `toStateFrom` also normalizes legacy numeric/string-typed module
   `cfg` scalars (coercing string-schema keys such as `line`, `name`, and module IDs to
@@ -128,9 +130,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   - Demo links (`/game/zoo`, `/game/tanwei`, `/game/tianhe`, plus `/en/` twins) load
     before autosave, replace the URL to `/game/` or `/game/en/`, and initialize the
     worker once.
-  - Normal startup restores `metro-game.autosave.v1` if valid, otherwise opens an
-    empty station at `openingLevel(station)` (respecting `levelBase`). Autosave
-    flushes committed `version` changes every `AUTOSAVE_INTERVAL_MS` (`300_000 ms`,
+  - Normal startup restores `metro-game.autosave.v1` if valid (via `readAutosaveEntry`),
+    otherwise opens an empty station; loads and autosave restores open at
+    `openingLevel(station, savedLevel)` — the depth level recorded in `activeLevel` at
+    save, defaulting to `0 m` when absent. Autosave
+    flushes committed `version` changes (recording the live `activeZ`) every
+    `AUTOSAVE_INTERVAL_MS` (`300_000 ms`,
     5 min) plus `pagehide`/`visibilitychange`, and invalidates immediately on
     `stationEpoch` changes.
 - **Interactive tutorial (`app/windows/tutorial/`):** Persists step/hidden state in

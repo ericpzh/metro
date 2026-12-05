@@ -274,15 +274,19 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `ApplyDayCore` so headway edits immediately shift pending `nextDispatch`
   entries by `newHeadway - oldHeadway` (`StationSimulationSessionTests`,
   `StationCityAndHostEditsTests`).
-- **Save `cfg` JSON typing & load normalization:** `StationModuleEdits.ToSaveRecord` /
+- **Save `cfg` JSON typing, saved depth level & load normalization:** `StationModuleEdits.ToSaveRecord` /
   `Scalar(key, text)` enforces v1 JSON scalar types using `StringConfigKeys` (so numeric
   line IDs like `"1"`, exit names, and module-reference IDs never serialize as JSON
   numbers and break strict `m.cfg.line === lineId` matching in Web) and `BoolConfigKeys`
   (so `track` `bridge`/`tunnel` flags always serialize as JSON booleans; `StationRailPlanner`
   sets `draft.Set(true, "bridge")`). Both `StationSaveCandidate` and
   `StationDocumentStreamingReader` run `StationModuleEdits.NormalizeModuleConfigInPlace`
-  (with `StationLineRepair` coercing numeric `lines[].id` to strings) so legacy saves
-  normalize on load (`StationRailToolTests`, `StationStructureBuilderTests`).
+  (with `StationLineRepair` coercing numeric `lines[].id` to strings) and read optional
+  root `activeLevel` (clamped `-100..100` m) into `StationDocument.SavedLevel` so
+  `OpeningLevel` restores the depth level recorded at save and defaults to `0 m` when
+  absent; `StationGameHost.SaveDocument()` stamps live `ActiveLevel` via
+  `StationDocumentReader.Write(doc, savedAt, activeLevel)`
+  (`StationLoadPipelineTests`, `StationRailToolTests`, `StationStructureBuilderTests`).
 - **Cutaway clipping, track/road materials & offline video capture:**
   `StationVisibilityPalette.SectionMaterial` converts opaque
   `Shader Graphs/glTF-pbrMetallicRoughness` materials (`renderQueue < 2450`) to

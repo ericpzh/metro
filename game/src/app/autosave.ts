@@ -8,6 +8,7 @@ interface DocumentState {
   station: StationState
   version: number
   stationEpoch: number
+  activeZ?: number
 }
 
 interface AutosaveStore {
@@ -17,13 +18,25 @@ interface AutosaveStore {
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-export function readAutosave(storage: Storage): StationState | null {
+export interface AutosaveEntry {
+  state: StationState
+  activeLevel?: number
+}
+
+export function readAutosaveEntry(storage: Storage): AutosaveEntry | null {
   try {
     const text = storage.getItem(AUTOSAVE_KEY)
     if (!text) return null
     const result = parse(text)
-    return result.ok ? result.state : null
+    if (!result.ok) return null
+    return result.activeLevel !== undefined
+      ? { state: result.state, activeLevel: result.activeLevel }
+      : { state: result.state }
   } catch { return null }
+}
+
+export function readAutosave(storage: Storage): StationState | null {
+  return readAutosaveEntry(storage)?.state ?? null
 }
 
 /** Watch committed documents only; previews and simulation frames never dirty a save. */
@@ -33,7 +46,7 @@ export function watchAutosave(store: AutosaveStore, storage: Storage) {
     const state = store.getState()
     if (state.version === savedVersion) return
     try {
-      storage.setItem(AUTOSAVE_KEY, serialize(state.station))
+      storage.setItem(AUTOSAVE_KEY, serialize(state.station, new Date(), state.activeZ))
       savedVersion = state.version
     } catch { /* Keep dirty so the next interval retries unavailable/full storage. */ }
   }

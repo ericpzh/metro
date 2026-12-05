@@ -1,11 +1,12 @@
 import type { StationState } from '../build/model.ts'
+import { normalizeSavedLevel } from '../persistence/save.ts'
 
-/** Open at the lowest authored editing metre, starting at the station's basis. */
-export function openingLevel(station: StationState): number {
-  let z = station.levelBase
-  for (const cell of station.cells) if (cell.z < z) z = cell.z
-  // Wall artwork can have fractional internal anchors. The height control edits
-  // whole metres, so those anchors must not become a fractional editing height.
-  for (const module of station.modules) z = Math.min(z, Math.round(module.z))
-  return z
+export const DEFAULT_OPENING_LEVEL = 0
+
+/**
+ * Open at the depth level recorded when the station was saved, defaulting to
+ * `0 m` when none was specified.
+ */
+export function openingLevel(_station: StationState, savedLevel?: number): number {
+  return normalizeSavedLevel(savedLevel) ?? DEFAULT_OPENING_LEVEL
 }
