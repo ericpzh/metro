@@ -328,6 +328,11 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
     cached header textures); `OpeningModuleViews.PsdBottomTrimSlot` maps
     `chongqing`/`shanghai`/`chengdu` to `OpeningColour.Steel`, `xian` to
     `OpeningColour.Black`, and the remaining 8 cities to `paint.LineColourSlot`.
+    Full-height `psd-end` returns resolve their line colour from their corner
+    `platform-edge` (falling back to `index.Lines[0]`), emit both
+    `psd-line-colour-band` and a trimmed `FixedBand` vinyl decal slot, and
+    `OpeningModuleViews.PsdHeaderKey` keys vinyl decals by `cityStyle` (plus
+    `colour` for `FixedBand`) so city switches and multi-line stations never collide.
   - `PsdHeaderArtwork.PanelJson` emits `cityStyle`, `lineName`, and `stationCode`;
     `psdHeaderProvider.ts` parses and forwards them to the shared `drawPsdHeader`.
 

@@ -482,7 +482,10 @@ namespace Metro.App {
                 template.WallNormalY = template.Hit.Y - template.Hit.PlaceY;
             }
             var addAnchor = new StationCellKey(ax, ay, az + 1);
-            var pressHit = new StationCellKey(template.Hit.X, template.Hit.Y, template.Hit.Z);
+            var rawPress = CellOf(hit, !remove && WantsWorkPlane("module"));
+            var pressHit = rawPress.HasValue
+                ? new StationCellKey(rawPress.Value.X, rawPress.Value.Y, rawPress.Value.Z)
+                : new StationCellKey(template.Hit.X, template.Hit.Y, template.Hit.Z);
             gesture = new StationCellGesture {
                 Kind = StationCellGestureKind.ModuleRun,
                 Tool = "module",

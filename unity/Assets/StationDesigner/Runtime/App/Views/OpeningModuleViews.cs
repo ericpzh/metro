@@ -423,7 +423,7 @@ namespace Metro.App {
         public IReadOnlyList<OpeningPart> Parts => parts;
         /// <summary>Every platform-facing printed header slot of a PSD run (RCA 15 §5 sub-item 2).</summary>
         public IReadOnlyList<PsdHeaderSlot> Headers => headers;
-        /// <summary>Every platform-facing printed vinyl safety decal slot of a full-height PSD run (`PsdDecals.ts`).</summary>
+        /// <summary>Every platform-facing printed vinyl safety decal slot of a PSD run (`PsdDecals.ts`).</summary>
         public IReadOnlyList<PsdHeaderSlot> Decals => decals;
         public bool Built => Instance != null;
 
@@ -558,6 +558,7 @@ namespace Metro.App {
 
         public int Count => views.Count;
         public IEnumerable<OpeningView> Views => views.Values;
+        internal int Version { get; private set; }
 
         /// <summary>Modules that carry a moving fitting.</summary>
         public int MovableCount => views.Values.Count(view => view.Movable);
@@ -568,10 +569,14 @@ namespace Metro.App {
         public void Add(OpeningView view) {
             if (view == null || string.IsNullOrEmpty(view.ModuleId)) return;
             views[view.ModuleId] = view;
+            Version++;
         }
 
-        public bool Remove(string moduleId) =>
-            !string.IsNullOrEmpty(moduleId) && views.Remove(moduleId);
+        public bool Remove(string moduleId) {
+            if (string.IsNullOrEmpty(moduleId) || !views.Remove(moduleId)) return false;
+            Version++;
+            return true;
+        }
 
         public bool TryGet(string moduleId, out OpeningView view) {
             view = null;
@@ -598,7 +603,11 @@ namespace Metro.App {
             return true;
         }
 
-        public void Clear() => views.Clear();
+        public void Clear() {
+            if (views.Count == 0) return;
+            views.Clear();
+            Version++;
+        }
 
         public string Describe() =>
             "modules=" + Count + " movable=" + MovableCount + " openings=" + OpeningCount;
@@ -1151,6 +1160,9 @@ namespace Metro.App {
             if (cfg.TryNumbers("offset", out var offset) && offset.Length >= 2) {
                 request.OffsetX = (float)offset[0];
                 request.OffsetY = (float)offset[1];
+            } else if (Math.Abs(module.OffsetX) > 1e-9 || Math.Abs(module.OffsetY) > 1e-9) {
+                request.OffsetX = (float)module.OffsetX;
+                request.OffsetY = (float)module.OffsetY;
             }
             if (request.Type == "platform-edge" && !string.IsNullOrEmpty(request.TrackId) && index != null &&
                 index.TryGetModule(request.TrackId, out var track)) {
@@ -1197,6 +1209,21 @@ namespace Metro.App {
             if (request.Type == "gate" && string.IsNullOrEmpty(request.LineColour) &&
                 index?.Lines != null && index.Lines.Count > 0 && !string.IsNullOrEmpty(index.Lines[0]?.Colour)) {
                 request.LineColour = index.Lines[0].Colour;
+            }
+            if (request.Type == "psd-end" && !string.Equals(request.Variant, "cover", StringComparison.Ordinal) &&
+                string.IsNullOrEmpty(request.LineColour) && index != null) {
+                StationLineRecord endLine = null;
+                if (!string.IsNullOrEmpty(request.Corner) &&
+                    index.TryGetModule(request.Corner, out var cornerEdge) && cornerEdge != null) {
+                    endLine = LineOf(index, cornerEdge.Config.Text("line"));
+                }
+                if (endLine == null && index.Lines != null && index.Lines.Count > 0) {
+                    endLine = index.Lines[0];
+                }
+                if (endLine != null && !string.IsNullOrEmpty(endLine.Colour)) {
+                    request.LineColour = endLine.Colour;
+                    request.LineId = endLine.Id ?? "";
+                }
             }
             return request;
         }
@@ -1281,7 +1308,14 @@ namespace Metro.App {
 
         /// <summary>The artwork request key of one slot: the painted data, then the panel kind.</summary>
         public static string PsdHeaderKey(in PsdHeaderPlan plan, PsdHeaderKind kind) {
-            if (PsdHeaderVocabulary.IsDecal(kind)) return "decal:" + PsdHeaderVocabulary.Kind(kind);
+            if (PsdHeaderVocabulary.IsDecal(kind)) {
+                string city = string.IsNullOrEmpty(plan.CityStyle) ? "guangzhou" : plan.CityStyle;
+                if (kind == PsdHeaderKind.FixedBand) {
+                    string colour = string.IsNullOrEmpty(plan.Colour) ? "#1b6fd6" : plan.Colour;
+                    return "decal:" + PsdHeaderVocabulary.Kind(kind) + ":" + city + ":" + colour;
+                }
+                return "decal:" + PsdHeaderVocabulary.Kind(kind) + ":" + city;
+            }
             return plan.ContentKey + "\u001f" + kind;
         }
 
@@ -1557,19 +1591,18 @@ namespace Metro.App {
             float decalFacing = layout.Left ? 1f : -1f;
             const float frameDepth = .04f;
             float halfRailTop = PsdHalfHeight - .05f;
-            if (!half) {
-                var fixedDecalRoot = OpeningBuilder.Node(holder, "psd-decals", Vector3.zero);
-                float fixedBandAcross = wall - toward * .075f;
-                float fixedBandMid = z0 + 1.12f * decalScale;
-                float fixedBandH = .15f * decalScale;
-                foreach (var panel in layout.Panels) {
-                    float panelW = panel.y - panel.x;
-                    if (panelW <= .05f) continue;
-                    AddDecalSlot(view.decals, fixedDecalRoot, PsdHeaderKind.FixedBand, -1,
-                        panel.x, panel.y, fixedBandAcross, fixedBandMid, fixedBandH,
-                        decalFacing, 1024, 128, panelW / 1.2f, false, view.Header,
-                        Local((panel.x + panel.y) * .5f, fixedBandAcross, fixedBandMid));
-                }
+            // On the shorter glass, keep the waist band below the paired route and station stickers.
+            float bandMid = z0 + (half ? .66f : 1.12f) * decalScale;
+            float bandHeight = .15f * decalScale;
+            var fixedDecalRoot = OpeningBuilder.Node(holder, "psd-decals", Vector3.zero);
+            float fixedBandAcross = wall - toward * .075f;
+            foreach (var panel in layout.Panels) {
+                float panelW = panel.y - panel.x;
+                if (panelW <= .05f) continue;
+                AddDecalSlot(view.decals, fixedDecalRoot, PsdHeaderKind.FixedBand, -1,
+                    panel.x, panel.y, fixedBandAcross, bandMid, bandHeight,
+                    decalFacing, 1024, 128, panelW / 1.2f, false, view.Header,
+                    Local((panel.x + panel.y) * .5f, fixedBandAcross, bandMid));
             }
             foreach (var opening in layout.Openings) {
                 for (int side = 0; side < 2; side++) {
@@ -1595,33 +1628,6 @@ namespace Metro.App {
                             LocalSize(opening.LeafWidth, frameDepth, .06f));
                         parts.Box(OpeningColour.Black, Local(0f, toward * (frameDepth * .5f), z0 + layout.DoorHeight - .03f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, frameDepth, .06f));
-                        // Moving leaf vinyl decals sit proud of the 0.02 m glass box on the platform face
-                        // (`-toward * 0.011` / `-0.012`) and are parented to `node` so they slide with the leaf.
-                        float leafStart = leafX - opening.LeafWidth * .5f;
-                        float leafEnd = leafX + opening.LeafWidth * .5f;
-                        float doorBandLocalZ = z0 + 1.12f * decalScale - layout.LeafMid;
-                        AddDecalSlot(view.decals, node, PsdHeaderKind.DoorBand, opening.Index,
-                            leafStart, leafEnd, layout.LeafY - toward * .011f, z0 + 1.12f * decalScale,
-                            .15f * decalScale, decalFacing, 640, 128, 1f, false, view.Header,
-                            Local(0f, -toward * .011f, doorBandLocalZ));
-                        float warningW = Mathf.Min(.52f * decalScale, opening.LeafWidth - .1f);
-                        if (warningW > .05f) {
-                            float warningLocalZ = z0 + 1.88f * decalScale - layout.LeafMid;
-                            AddDecalSlot(view.decals, node, PsdHeaderKind.DoorWarning, opening.Index,
-                                leafX - warningW * .5f, leafX + warningW * .5f, layout.LeafY - toward * .012f,
-                                z0 + 1.88f * decalScale, warningW * .75f, decalFacing, 640, 480, 1f, true, view.Header,
-                                Local(0f, -toward * .012f, warningLocalZ));
-                        }
-                        float arrowSize = Mathf.Min(.24f * decalScale, opening.LeafWidth - .1f);
-                        if (arrowSize > .05f) {
-                            float arrowLocalZ = z0 + 1.48f * decalScale - layout.LeafMid;
-                            int arrowSign = (toward < 0f ? -1 : 1) * (sign < 0f ? -1 : 1);
-                            var arrowKind = arrowSign < 0 ? PsdHeaderKind.DoorArrowLeft : PsdHeaderKind.DoorArrowRight;
-                            AddDecalSlot(view.decals, node, arrowKind, opening.Index,
-                                leafX - arrowSize * .5f, leafX + arrowSize * .5f, layout.LeafY - toward * .012f,
-                                z0 + 1.48f * decalScale, arrowSize, decalFacing, 256, 256, 1f, true, view.Header,
-                                Local(0f, -toward * .012f, arrowLocalZ));
-                        }
                     } else {
                         parts.Part("half-door-rail", OpeningPartRole.Frame);
                         parts.Box(OpeningColour.Black, Local(0f, toward * .025f, z0 + halfRailTop - .06f - layout.LeafMid),
@@ -1629,6 +1635,31 @@ namespace Metro.App {
                         parts.Part("half-door-cap", OpeningPartRole.Frame);
                         parts.Box(OpeningColour.Black, Local(0f, toward * .03f, z0 + PsdHalfHeight - .025f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, .06f, .05f));
+                    }
+                    // The decals sit on the platform face of the glass and slide with the leaf.
+                    float leafStart = leafX - opening.LeafWidth * .5f;
+                    float leafEnd = leafX + opening.LeafWidth * .5f;
+                    AddDecalSlot(view.decals, node, PsdHeaderKind.DoorBand, opening.Index,
+                        leafStart, leafEnd, layout.LeafY - toward * .011f, bandMid,
+                        bandHeight, decalFacing, 640, 128, 1f, false, view.Header,
+                        Local(0f, -toward * .011f, bandMid - layout.LeafMid));
+                    float warningW = Mathf.Min(.52f * decalScale, opening.LeafWidth - .1f);
+                    if (warningW > .05f) {
+                        float warningMid = z0 + 1.88f * decalScale;
+                        AddDecalSlot(view.decals, node, PsdHeaderKind.DoorWarning, opening.Index,
+                            leafX - warningW * .5f, leafX + warningW * .5f, layout.LeafY - toward * .012f,
+                            warningMid, warningW * .75f, decalFacing, 640, 480, 1f, true, view.Header,
+                            Local(0f, -toward * .012f, warningMid - layout.LeafMid));
+                    }
+                    float arrowSize = Mathf.Min(.24f * decalScale, opening.LeafWidth - .1f);
+                    if (arrowSize > .05f) {
+                        float arrowMid = z0 + 1.48f * decalScale;
+                        int arrowSign = (toward < 0f ? -1 : 1) * (sign < 0f ? -1 : 1);
+                        var arrowKind = arrowSign < 0 ? PsdHeaderKind.DoorArrowLeft : PsdHeaderKind.DoorArrowRight;
+                        AddDecalSlot(view.decals, node, arrowKind, opening.Index,
+                            leafX - arrowSize * .5f, leafX + arrowSize * .5f, layout.LeafY - toward * .012f,
+                            arrowMid, arrowSize, decalFacing, 256, 256, 1f, true, view.Header,
+                            Local(0f, -toward * .012f, arrowMid - layout.LeafMid));
                     }
                     parts.Finish(request.ModuleId + " leaf");
                     view.leaves.Add(new OpeningLeaf {
@@ -1924,12 +1955,16 @@ namespace Metro.App {
             cavity.Part("psd-concrete-foundation", OpeningPartRole.Foundation);
             cavity.Box(OpeningColour.Concrete, Local(cx + shiftX, sillY + shiftY, z0 - .51f), LocalSize(len, sillDepth, .98f));
             if (!half) {
+                int lineColourSlot = PsdBottomTrimSlot(request.CityStyle, request.LineColour, paint);
                 cavity.Part("psd-info-housing", OpeningPartRole.Fascia);
                 cavity.Box(OpeningColour.White, Local(cx + shiftX, wall + shiftY, z0 + doorH + PsdHeaderHeight * .5f),
                     LocalSize(len, .24f, PsdHeaderHeight));
                 cavity.Part("psd-fascia-cap", OpeningPartRole.Fascia);
                 cavity.Box(OpeningColour.Black, Local(cx + shiftX, wall + shiftY, z0 + PsdFullHeight - .025f),
                     LocalSize(len, .28f, .05f));
+                cavity.Part("psd-line-colour-band", OpeningPartRole.Fascia);
+                cavity.Box(lineColourSlot, Local(cx + shiftX, wall - toward * .13f + shiftY, z0 + doorH + .012f),
+                    LocalSize(len, .03f, .025f));
             }
             cavity.Part("psd-warning-strip", OpeningPartRole.Warning);
             cavity.Box(OpeningColour.Red, Local(cx + shiftX, wall + shiftY, z0 + .003f), LocalSize(len, .03f, .006f));
@@ -1943,14 +1978,19 @@ namespace Metro.App {
                 cavity.Box(OpeningColour.Black, Local(cx + shiftX, wall + shiftY, z0 + PsdHalfHeight - .025f),
                     LocalSize(len, .10f, .05f));
             } else {
-                cavity.Part("psd-fixed-rail", OpeningPartRole.Frame);
-                cavity.Box(OpeningColour.Black, Local(cx + shiftX, wall + shiftY, z0 + .03f), LocalSize(len, .12f, .06f));
-                cavity.Box(OpeningColour.Black, Local(cx + shiftX, wall + shiftY, z0 + doorH - .03f),
-                    LocalSize(len, .12f, .06f));
-                cavity.Part("psd-fixed-post", OpeningPartRole.Frame);
-                foreach (var post in new[] { x0 + .04f, x0 + len - .04f })
-                    cavity.Box(OpeningColour.PsdSteel, Local(post + shiftX, wall + shiftY, glassMid),
-                        LocalSize(.08f, fixedFrameDepth, doorH));
+                // Span the top/bottom black rails strictly between the two 16 cm section pillars
+                // (and omit redundant 8 cm posts inside those pillars) so frame members never share
+                // coplanar front/back/top faces on the end panel.
+                float railLo = x0 + .16f;
+                float railHi = x0 + len - .16f;
+                float railLen = railHi - railLo;
+                if (railLen > .01f) {
+                    float railCx = (railLo + railHi) * .5f;
+                    cavity.Part("psd-fixed-rail", OpeningPartRole.Frame);
+                    cavity.Box(OpeningColour.Black, Local(railCx + shiftX, wall + shiftY, z0 + .03f), LocalSize(railLen, .12f, .06f));
+                    cavity.Box(OpeningColour.Black, Local(railCx + shiftX, wall + shiftY, z0 + doorH - .03f),
+                        LocalSize(railLen, .12f, .06f));
+                }
             }
             cavity.Part("psd-section-pillar", OpeningPartRole.Frame);
             foreach (var pillar in new[] { x0 + .08f, x0 + len - .08f })
@@ -1962,6 +2002,39 @@ namespace Metro.App {
             var housing = ParentHousing(request, facts, station, half, out var housingNote);
             bool trimmed = housing != null && housing.Count > 0;
             if (trimmed) view.housing.AddRange(housing);
+            if (!half) {
+                view.Header = PsdHeaderFor(request);
+                float decalScale = Mathf.Min(1f, doorH / (2.95f - .05f - PsdHeaderHeight));
+                float bandMid = z0 + 1.12f * decalScale;
+                float bandHeight = .15f * decalScale;
+                float fixedBandAcross = wall - toward * .075f + shiftY;
+                if (fixedBandAcross >= -.5f - 1e-6f && fixedBandAcross <= .5f + 1e-6f) {
+                    float bandMinX = -.5f, bandMaxX = .5f;
+                    if (housing != null) {
+                        float bandLoY = bandMid - bandHeight * .5f;
+                        float bandHiY = bandMid + bandHeight * .5f;
+                        for (int i = 0; i < housing.Count; i++) {
+                            var box = housing[i];
+                            if (Mathf.Min(bandHiY, box.Max.y) - Mathf.Max(bandLoY, box.Min.y) < 1e-6f) continue;
+                            if (fixedBandAcross < box.Min.z - 1e-6f || fixedBandAcross > box.Max.z + 1e-6f) continue;
+                            if (ox > 0f) bandMinX = Mathf.Max(bandMinX, box.Max.x);
+                            else if (ox < 0f) bandMaxX = Mathf.Min(bandMaxX, box.Min.x);
+                        }
+                    }
+                    float bandX0 = Mathf.Max(x0 + shiftX, bandMinX);
+                    float bandX1 = Mathf.Min(x0 + len + shiftX, bandMaxX);
+                    float bandW = bandX1 - bandX0;
+                    if (bandW > .05f) {
+                        float clampedAcross = Mathf.Clamp(fixedBandAcross, -.5f, .5f);
+                        float decalFacing = toward < 0f ? 1f : -1f;
+                        var fixedDecalRoot = OpeningBuilder.Node(holder, "psd-decals", Vector3.zero);
+                        AddDecalSlot(view.decals, fixedDecalRoot, PsdHeaderKind.FixedBand, -1,
+                            bandX0, bandX1, clampedAcross, bandMid, bandHeight,
+                            decalFacing, 1024, 128, bandW / 1.2f, false, view.Header,
+                            Local((bandX0 + bandX1) * .5f, clampedAcross, bandMid));
+                    }
+                }
+            }
             cavity.Trim((part, role, centre, size) => {
                 bool glass = role == OpeningPartRole.Glass ||
                     (part ?? "").IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -3962,14 +4035,29 @@ namespace Metro.App {
 
                 if (rebuildHeaders && owner != null && roleRoot != null) {
                     if (state.Headers != null) {
-                        PsdHeaderArtwork.ReleaseScope(state.Headers);
+                        var oldScope = state.Headers;
+                        PsdHeaderArtwork.Detach(oldScope);
+                        PsdHeaderArtwork.ReleaseScope(oldScope);
                         state.Headers = null;
+                        OpeningModuleViews.SafeDestroy(oldScope);
                     }
                     for (int i = roleRoot.childCount - 1; i >= 0; i--) {
                         var child = roleRoot.GetChild(i);
                         if (child != null && child.name == "psd header pump") OpeningModuleViews.SafeDestroy(child.gameObject);
                     }
                     owner.BuildHeaders(null, state, roleRoot);
+                    // Rebuilding headers/decals mounts brand-new `psd-header-print` quads under
+                    // unchanged `platform-edge` and `psd-end` views across all storeys; mark their
+                    // records updated so `ApplyLocalWorld` refreshes their `StationVisibilityTarget`
+                    // and keeps hidden, ghosted, and section-cut levels respected.
+                    foreach (var view in state.Set.Views) {
+                        if (view == null || (view.Headers.Count == 0 && view.Decals.Count == 0)) continue;
+                        if (!world.TryGetModule(view.ModuleId, out var existingRecord) || existingRecord == null) continue;
+                        if (!commit.AddedRecords.Contains(existingRecord) &&
+                            !commit.UpdatedRecords.Contains(existingRecord)) {
+                            commit.UpdatedRecords.Add(existingRecord);
+                        }
+                    }
                 }
             }
 
@@ -4033,6 +4121,10 @@ namespace Metro.App {
                     (changedOrRemovedEdgeIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(id);
                     rebuildHeaders = true;
                 }
+                if (string.Equals(oldMod.Type, "psd-end", StringComparison.Ordinal) &&
+                    !string.Equals(oldMod.Config.Text("variant"), "cover", StringComparison.Ordinal)) {
+                    rebuildHeaders = true;
+                }
                 if (!OpeningModuleViews.Owns(oldMod.Type)) continue;
                 if (!IsLocalOpeningType(oldMod.Type)) {
                     fallbackReason = "local-module-family:" + oldMod.Type;
@@ -4066,6 +4158,10 @@ namespace Metro.App {
                 }
                 if (string.Equals(mod.Type, "platform-edge", StringComparison.Ordinal)) {
                     (changedOrRemovedEdgeIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(mod.Id);
+                    rebuildHeaders = true;
+                }
+                if (string.Equals(mod.Type, "psd-end", StringComparison.Ordinal) &&
+                    !string.Equals(mod.Config.Text("variant"), "cover", StringComparison.Ordinal)) {
                     rebuildHeaders = true;
                 }
                 if (!OpeningModuleViews.Owns(mod.Type)) continue;
@@ -4170,6 +4266,26 @@ namespace Metro.App {
                             (primaryLineChanged && StationGateStyle.UsesPrimaryLineColour(nextCity, modern))) {
                             retiredIds.Add(g.Id);
                             dirtyIds.Add(g.Id);
+                        }
+                    }
+                    var cityEnds = context.NextIndex.ModulesOfType("psd-end");
+                    for (int i = 0; i < cityEnds.Count; i++) {
+                        var end = cityEnds[i];
+                        if (end == null || dirtyIds.Contains(end.Id)) continue;
+                        var endCfg = end.Config ?? ModuleConfig.Empty;
+                        if (string.Equals(endCfg.Text("variant"), "cover", StringComparison.Ordinal)) continue;
+                        string cornerLineId = primaryLineId;
+                        string cornerId = endCfg.Text("corner");
+                        if (!string.IsNullOrEmpty(cornerId) &&
+                            context.NextIndex.TryGetModule(cornerId, out var cornerEdge) && cornerEdge != null) {
+                            string candidateLine = cornerEdge.Config.Text("line");
+                            if (!string.IsNullOrEmpty(candidateLine)) cornerLineId = candidateLine;
+                        }
+                        if (context.CityChanged ||
+                            (!string.IsNullOrEmpty(cornerLineId) && context.VisualChangedLineIds.Contains(cornerLineId))) {
+                            if (!state.ModuleToCoverChunk.ContainsKey(end.Id)) retiredIds.Add(end.Id);
+                            dirtyIds.Add(end.Id);
+                            rebuildHeaders = true;
                         }
                     }
                 }
@@ -4385,6 +4501,9 @@ namespace Metro.App {
         /// <summary>Every built opening of the active world, keyed by module ID.</summary>
         public OpeningModuleSet Views => newest?.Set ?? new OpeningModuleSet();
 
+        internal OpeningModuleSet ViewsFor(StationWorldView world) =>
+            world != null && states.TryGetValue(world, out var state) ? state.Set : null;
+
         /// <summary>Number of GPU-instanced `psd-end:cover` chunks built for the newest live world.</summary>
         public int BatchedCoverChunkCount => newest?.CoverChunksByKey?.Count ?? 0;
 
@@ -4472,6 +4591,9 @@ namespace Metro.App {
             if (cfg.TryNumbers("offset", out var off) && off.Length >= 2) {
                 ox = (float)off[0];
                 oy = (float)off[1];
+            } else if (Math.Abs(mod.OffsetX) > 1e-9 || Math.Abs(mod.OffsetY) > 1e-9) {
+                ox = (float)mod.OffsetX;
+                oy = (float)mod.OffsetY;
             }
             float sideY = string.Equals(cfg.Text("side"), "right", StringComparison.Ordinal) ? .34f : -.34f;
             var target = OpeningModuleViews.Local(ox, sideY + oy, .5f);
@@ -4648,15 +4770,17 @@ namespace Metro.App {
         /// </summary>
         void BuildHeaders(StationViewBuildContext context, WorldState state, Transform roleRoot) {
             var views = new List<OpeningView>();
-            foreach (var view in state.Set.Views) if (view.Headers.Count > 0) views.Add(view);
+            foreach (var view in state.Set.Views) if (view.Headers.Count > 0 || view.Decals.Count > 0) views.Add(view);
             if (views.Count == 0) return;
             var template = state.Palette != null ? state.Palette[OpeningColour.White] : null;
             if (template == null || roleRoot == null) {
                 // No station material: the slots exist but cannot be printed. Say so instead
                 // of dropping the band or shading it with an invented shader.
-                foreach (var view in views)
-                    OpeningModuleViews.SetHeaderArtwork(view,
-                        OpeningModuleViews.HeaderArtworkUnported("no-station-material", view.Headers.Count));
+                foreach (var view in views) {
+                    if (view.Headers.Count > 0)
+                        OpeningModuleViews.SetHeaderArtwork(view,
+                            OpeningModuleViews.HeaderArtworkUnported("no-station-material", view.Headers.Count));
+                }
                 context?.ReportUnresolved("psd-header-material", "opening", views[0].ModuleId,
                     "No station shader/material for the printed PSD header band; " + views.Count +
                     " run(s) keep their header slots unpainted.");
@@ -4683,7 +4807,7 @@ namespace Metro.App {
                     if (binding == null) continue;
                     scope.Bindings.Add(binding);
                 }
-                if (bound == 0)
+                if (bound == 0 && slots.Count > 0)
                     OpeningModuleViews.SetHeaderArtwork(view,
                         OpeningModuleViews.HeaderArtworkUnported("no-slot-node", slots.Count));
             }
@@ -4697,9 +4821,11 @@ namespace Metro.App {
             // panel in the retry queue and the run's diagnostic names the missing route
             // until a later Pump heals it (no silent fallback).
             if (scope.Provider.DroppedRequests > 0) {
-                foreach (var view in views)
-                    OpeningModuleViews.SetHeaderArtwork(view,
-                        OpeningModuleViews.HeaderArtworkUnported("no-transport", view.Headers.Count));
+                foreach (var view in views) {
+                    if (view.Headers.Count > 0)
+                        OpeningModuleViews.SetHeaderArtwork(view,
+                            OpeningModuleViews.HeaderArtworkUnported("no-transport", view.Headers.Count));
+                }
             }
             if (publishHost != null) publishHost.RegisterStateContributor(PsdHeaderArtwork.State);
         }

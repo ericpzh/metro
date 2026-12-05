@@ -2007,6 +2007,25 @@ namespace Metro.App {
                     placementHit = new StationPlacementHit(
                         cx, cy, host.Z, cx, cy, host.Z,
                         true, hit.ModulePoint, host.Z + 1, placementHit.Normal);
+                } else if ((string.Equals(host.Type, "platform-edge", StringComparison.Ordinal) ||
+                            string.Equals(host.Type, "psd-end", StringComparison.Ordinal)) &&
+                           string.Equals(pieceType, "psd-end", StringComparison.Ordinal) &&
+                           !string.Equals(pieceVariant, "cover", StringComparison.Ordinal)) {
+                    // Aiming a non-cover `psd-end` at or through a platform screen or existing end
+                    // door must stay on that storey's floor (`host.Z`), never float mid-air at
+                    // `floor(ModulePoint.Z)`. Prefer a solid floor hit on the same storey behind
+                    // translucent glass (matching Web's block-only `CameraSystem.pick`); otherwise
+                    // anchor at `(floor(ModulePoint.X), floor(ModulePoint.Y), host.Z)` so corner
+                    // snapping against the screen endpoint succeeds from every camera angle.
+                    if (hit.HasCell && hit.Cell.Solid && hit.Cell.Z == host.Z) {
+                        placementHit = hit.Cell;
+                    } else {
+                        int cx = (int)Math.Floor(hit.ModulePoint.X);
+                        int cy = (int)Math.Floor(hit.ModulePoint.Y);
+                        placementHit = new StationPlacementHit(
+                            cx, cy, host.Z, cx, cy, host.Z,
+                            true, hit.ModulePoint, host.Z + 1, placementHit.Normal);
+                    }
                 }
             } else if (hit != null && hit.HasCell) {
                 placementHit = hit.Cell;

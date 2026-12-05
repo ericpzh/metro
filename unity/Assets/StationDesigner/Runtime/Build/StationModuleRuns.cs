@@ -286,8 +286,9 @@ namespace Metro.Build {
             StationCellKey anchor, StationCellKey target, bool dragging, bool remove) {
             var cells = RunSlots(index, template, anchor, target, dragging, remove, out var rot, out var step);
             var effectiveTemplate = template;
-            if (!remove && template != null && (rot != template.Rotation || (dragging && !template.SkipPsdCornerSnap))) {
-                effectiveTemplate = CloneTemplateWithRotation(template, rot, skipPsdCornerSnap: dragging);
+            bool skipPsdSnap = dragging && cells.Count > 1;
+            if (!remove && template != null && (rot != template.Rotation || (skipPsdSnap && !template.SkipPsdCornerSnap))) {
+                effectiveTemplate = CloneTemplateWithRotation(template, rot, skipPsdCornerSnap: skipPsdSnap);
             }
             var plan = PlanAdd(index, effectiveTemplate, null, cells, remove);
             plan.EffectiveRotation = rot;

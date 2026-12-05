@@ -2995,6 +2995,244 @@ public class OpeningModuleViewTests {
         Assert.IsFalse(StationGateStyle.UsesPrimaryLineColour("beijing", true));
     }
 
+    [Test]
+    public void SnappedPsdEndPreviewHonoursDraftOffsetWithoutConfigArray() {
+        var edge = zoo.Index.GetModule("edge-track-1-left");
+        Assert.IsNotNull(edge);
+        var req = new StationPlacementRequest {
+            ToolType = "psd-end",
+            PsdEndHeight = "full",
+            Rotation = 3,
+            Hit = new StationPlacementHit(edge.X, edge.Y, edge.Z, edge.X, edge.Y, edge.Z + 1, true,
+                new StationPoint(edge.X + 0.5, edge.Y + 0.5, edge.Z + 1), edge.Z + 1),
+        };
+        var plan = StationModulePlacement.Resolve(zoo.Index, req);
+        Assert.IsNotNull(plan.Candidate);
+        Assert.AreEqual(edge.Id, plan.Candidate.Text("corner"));
+        Assert.IsFalse(plan.Candidate.Config.ContainsKey("offset"),
+            "TrySnap stores snapped offsets on draft.OffsetX/OffsetY rather than cfg.offset");
+        Assert.Greater(Math.Abs(plan.Candidate.OffsetX) + Math.Abs(plan.Candidate.OffsetY), 0.05);
+
+        var record = StationModulePlacement.ToRecord(plan.Candidate);
+        var openReq = OpeningModuleViews.RequestFor(record, zoo.Index);
+        Assert.AreEqual((float)plan.Candidate.OffsetX, openReq.OffsetX, 1e-5f,
+            "RequestFor must fall back to module.OffsetX for unsaved preview drafts");
+        Assert.AreEqual((float)plan.Candidate.OffsetY, openReq.OffsetY, 1e-5f,
+            "RequestFor must fall back to module.OffsetY for unsaved preview drafts");
+
+        var ghostMat = new Material(shader);
+        var holder = Root("psd-end snapped preview");
+        try {
+            Assert.IsTrue(OpeningModuleViews.TryBuildPreview(record, zoo.Index, catalogue, holder, ghostMat,
+                out var previewRoot, out var previewMeshes), "snapped psd-end preview must build");
+            Assert.IsNotNull(previewRoot);
+            if (previewMeshes != null) {
+                for (int i = 0; i < previewMeshes.Count; i++) OpeningModuleViews.SafeDestroy(previewMeshes[i]);
+            }
+        } finally {
+            OpeningModuleViews.SafeDestroy(ghostMat);
+        }
+    }
+
+    [Test]
+    public void FullHeightPsdEndEmitsLineColourBandAndTrimmedFixedBandSticker() {
+        var parent = Root("psd-end decals and line band");
+        BuildAll(parent);
+        var set = Set();
+        string expectedColour = zoo.Document.Lines[0].Colour;
+        var ids = new[] { "psd-end-654", "psd-end-655", "psd-end-728", "psd-end-729", "psd-end-753", "psd-end-725" };
+        foreach (var id in ids) {
+            var end = View(set, id);
+            Assert.IsNotNull(end.Part("psd-line-colour-band"), id + " must emit fascia line-colour trim");
+            Assert.AreEqual(expectedColour, end.Header.Colour, id + " resolves Zoo Line 5 colour");
+            Assert.AreEqual(1, end.Decals.Count, id + " must emit one fixed-band sticker strip");
+            var decal = end.Decals[0];
+            Assert.AreEqual(PsdHeaderKind.FixedBand, decal.Kind);
+            Assert.IsNotNull(decal.Node, id + " decal slot must carry a posed transform");
+            Assert.Greater(decal.Width, 0.05f, id + " trimmed sticker width");
+            Assert.Greater(decal.RepeatU, 0f, id + " metre-scaled UV repeat");
+            Assert.GreaterOrEqual(decal.Start, -.5f - 1e-4f, id + " sticker stays inside tile");
+            Assert.LessOrEqual(decal.End, .5f + 1e-4f, id + " sticker stays inside tile");
+            StringAssert.Contains(expectedColour, decal.Key, id + " fixed-band key includes line colour");
+            StringAssert.Contains("guangzhou", decal.Key, id + " fixed-band key includes city style");
+        }
+
+        // Verify OpeningModuleRenderer.Build binds decal-only psd-end views even when a station
+        // has zero platform-edge headers (Headers.Count == 0 && Decals.Count == 1).
+        var save = new JObject {
+            ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+            ["savedAt"] = "2026-01-01T00:00:00.000Z",
+            ["name"] = "End-only fixture", ["nameEn"] = "", ["city"] = "guangzhou", ["seed"] = 1,
+            ["levelBase"] = 0, ["storeyHeight"] = 5,
+            ["static"] = new JObject {
+                ["cells"] = new JArray { new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" } },
+                ["lines"] = new JArray { new JObject { ["id"] = "5", ["name"] = "5号线", ["colour"] = "#c5003e", ["psd"] = "full" } },
+                ["modules"] = new JArray {
+                    new JObject {
+                        ["id"] = "psd-end-solo", ["type"] = "psd-end",
+                        ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["w"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left" },
+                    },
+                },
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Newtonsoft.Json.Formatting.None), StationSource.None);
+        Assert.IsTrue(StationIndex.TryCreate(read.Document, out var soloIndex, out var rejection), rejection?.ToString() ?? "");
+        var soloRoot = Root("psd-end solo renderer");
+        var renderer = new OpeningModuleRenderer();
+        var world = new StationWorldView(soloRoot, "psd-end solo", new IStationViewRenderer[] { renderer },
+            new StationViewAssets { Catalogue = catalogue, Shader = shader });
+        worlds.Add(world);
+        world.Build(read.Document, soloIndex);
+        var scope = soloRoot.GetComponentInChildren<PsdHeaderArtworkScope>(true);
+        Assert.IsNotNull(scope, "decal-only psd-end station must attach a PsdHeaderArtworkScope");
+        Assert.AreEqual(1, scope.Bindings.Count, "solo full-height psd-end must bind its FixedBand decal");
+        Assert.AreEqual(PsdHeaderKind.FixedBand, scope.Bindings[0].Kind);
+    }
+
+    [Test]
+    public void PsdHeadersAndStickersRespectLevelVisibilityAfterLocalDeltaRebuild() {
+        JObject MakeTwoLevelSave(bool withLowerEnd) {
+            var cells = new JArray();
+            for (int x = 0; x < 6; x++) {
+                cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = -20, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = -15, ["fill"] = "solid" });
+            }
+            var modules = new JArray {
+                new JObject {
+                    ["id"] = "edge-lower", ["type"] = "platform-edge",
+                    ["x"] = 1, ["y"] = 0, ["z"] = -20, ["rot"] = 0, ["w"] = 4, ["d"] = 1,
+                    ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left", ["line"] = "5", ["dir"] = "up" },
+                },
+                new JObject {
+                    ["id"] = "edge-upper", ["type"] = "platform-edge",
+                    ["x"] = 1, ["y"] = 0, ["z"] = -15, ["rot"] = 0, ["w"] = 4, ["d"] = 1,
+                    ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left", ["line"] = "5", ["dir"] = "up" },
+                },
+                new JObject {
+                    ["id"] = "psd-end-upper", ["type"] = "psd-end",
+                    ["x"] = 0, ["y"] = 0, ["z"] = -15, ["rot"] = 0, ["w"] = 1, ["d"] = 1,
+                    ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left" },
+                },
+            };
+            if (withLowerEnd) {
+                modules.Add(new JObject {
+                    ["id"] = "psd-end-lower", ["type"] = "psd-end",
+                    ["x"] = 0, ["y"] = 0, ["z"] = -20, ["rot"] = 0, ["w"] = 1, ["d"] = 1,
+                    ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left" },
+                });
+            }
+            return new JObject {
+                ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "Two-level PSD fixture", ["nameEn"] = "", ["city"] = "guangzhou", ["seed"] = 1,
+                ["levelBase"] = -20, ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["lines"] = new JArray { new JObject { ["id"] = "5", ["name"] = "5号线", ["colour"] = "#c70541", ["psd"] = "full" } },
+                    ["modules"] = modules,
+                },
+            };
+        }
+
+        static MeshRenderer[] HeaderPrints(OpeningView view) => view.Instance
+            .GetComponentsInChildren<MeshRenderer>(true)
+            .Where(r => r != null && r.gameObject.name == "psd-header-print")
+            .ToArray();
+
+        var initial = StationDocumentReader.Read(MakeTwoLevelSave(false).ToString(Formatting.None), StationSource.None);
+        Assert.IsTrue(StationIndex.TryCreate(initial.Document, out var initialIndex, out var rejection), rejection?.ToString() ?? "");
+        var root = Root("psd-level-visibility");
+        var renderer = new OpeningModuleRenderer();
+        var world = new StationWorldView(root, "two-level", new IStationViewRenderer[] { renderer },
+            new StationViewAssets { Catalogue = catalogue, Shader = shader });
+        worlds.Add(world);
+        world.Build(initial.Document, initialIndex);
+
+        using var visibility = new StationVisibilityRegistry(shader);
+        visibility.State.ActiveLevel = -20;
+        visibility.State.ShowLevels = false;
+        StationViewFeature.RegisterWorld(visibility, world);
+
+        var upperEdge = View(renderer.Views, "edge-upper");
+        var upperEnd = View(renderer.Views, "psd-end-upper");
+        var lowerEdge = View(renderer.Views, "edge-lower");
+        Assert.Greater(HeaderPrints(upperEdge).Length, 0);
+        Assert.AreEqual(1, HeaderPrints(upperEnd).Length);
+        Assert.IsTrue(HeaderPrints(upperEdge).All(r => !r.enabled), "upper edge headers/stickers hidden before delta");
+        Assert.IsTrue(HeaderPrints(upperEnd).All(r => !r.enabled), "upper end sticker hidden before delta");
+        Assert.IsTrue(HeaderPrints(lowerEdge).All(r => r.enabled), "lower edge headers/stickers visible before delta");
+
+        // Place a psd-end on the lower level, triggering OpeningModuleRenderer's rebuildHeaders path.
+        var next = StationDocumentReader.Read(MakeTwoLevelSave(true).ToString(Formatting.None), StationSource.None);
+        Assert.IsTrue(StationIndex.TryCreate(next.Document, out var nextIndex, out var nextRejection), nextRejection?.ToString() ?? "");
+        var delta = new StationIndexDelta();
+        delta.ChangedModules.Add(nextIndex.GetModule("psd-end-lower"));
+        using (var stage = world.StageLocalWorld(next.Document, nextIndex, delta)) {
+            Assert.IsNotNull(stage, "psd-end addition should stage locally");
+            var commit = world.CommitLocalWorld(stage);
+            Assert.IsTrue(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "edge-upper"),
+                "rebuilding headers must report unchanged upper platform-edge as updated");
+            Assert.IsTrue(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "psd-end-upper"),
+                "rebuilding headers must report unchanged upper psd-end as updated");
+            StationViewFeature.ApplyLocalWorld(visibility, world, commit);
+        }
+
+        var lowerEnd = View(renderer.Views, "psd-end-lower");
+        Assert.Greater(HeaderPrints(upperEdge).Length, 0);
+        Assert.AreEqual(1, HeaderPrints(upperEnd).Length);
+        Assert.AreEqual(1, HeaderPrints(lowerEnd).Length);
+        Assert.IsTrue(HeaderPrints(upperEdge).All(r => !r.enabled),
+            "upper platform-edge headers & stickers must stay hidden after lower-level psd-end edit");
+        Assert.IsTrue(HeaderPrints(upperEnd).All(r => !r.enabled),
+            "upper psd-end sticker must stay hidden after lower-level psd-end edit");
+        Assert.IsTrue(HeaderPrints(lowerEnd).All(r => r.enabled),
+            "newly placed lower psd-end sticker must be visible on the active level");
+
+        // Switching up to -15 reveals the upper headers/stickers, and switching back hides them again.
+        visibility.State.ActiveLevel = -15;
+        visibility.Apply();
+        Assert.IsTrue(HeaderPrints(upperEdge).All(r => r.enabled), "upper edge headers/stickers visible on level -15");
+        Assert.IsTrue(HeaderPrints(upperEnd).All(r => r.enabled), "upper end sticker visible on level -15");
+
+        visibility.State.ActiveLevel = -20;
+        visibility.Apply();
+        Assert.IsTrue(HeaderPrints(upperEdge).All(r => !r.enabled), "upper edge headers/stickers hidden again on level -20");
+        Assert.IsTrue(HeaderPrints(upperEnd).All(r => !r.enabled), "upper end sticker hidden again on level -20");
+    }
+
+    [Test]
+    public void SnappedPsdEndKeepsGlassRecessedBehindFrameAtBackFace() {
+        BuildAll(Root("psd-end back face separation"));
+        var set = Set();
+        foreach (var id in new[] { "psd-end-654", "psd-end-655", "psd-end-728", "psd-end-729" }) {
+            var end = View(set, id);
+            var glass = end.Boxes.Where(b => b.Glass).ToList();
+            var pillars = end.Boxes.Where(b => b.Part == "psd-section-pillar").ToList();
+            var rails = end.Boxes.Where(b => b.Part == "psd-fixed-rail").ToList();
+            var posts = end.Boxes.Where(b => b.Part == "psd-fixed-post").ToList();
+            Assert.IsNotEmpty(glass, id + " glass");
+            Assert.IsNotEmpty(pillars, id + " pillars");
+            Assert.IsNotEmpty(rails, id + " rails");
+            Assert.IsEmpty(posts, id + " must not emit coplanar psd-fixed-post boxes inside psd-section-pillar");
+
+            float glassBack = glass.Min(b => b.Min.z);
+            foreach (var pillar in pillars) {
+                Assert.Less(pillar.Min.z, glassBack - 0.0009f,
+                    id + " pillar back face must sit proud of fixed glass at the snapped tile edge");
+                foreach (var rail in rails) {
+                    float overlapX = Math.Min(pillar.Max.x, rail.Max.x) - Math.Max(pillar.Min.x, rail.Min.x);
+                    Assert.LessOrEqual(overlapX, 1e-4f,
+                        id + " fixed rail must span between pillars instead of overlapping them");
+                }
+            }
+            foreach (var rail in rails) {
+                Assert.Less(rail.Min.z, glassBack - 0.0007f,
+                    id + " rail back face must sit proud of fixed glass at the snapped tile edge");
+            }
+        }
+    }
+
     /* --------------------------------------------------------------- helpers */
 
     /// <summary>

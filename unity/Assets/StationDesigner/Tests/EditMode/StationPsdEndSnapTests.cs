@@ -1,8 +1,10 @@
 ﻿using System;
+using Metro.App;
 using Metro.Build;
 using Metro.Persistence;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Metro.EditModeTests {
     /// <summary>
@@ -194,6 +196,78 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(StationPsdEndRules.TrySnap(index, lone), "nothing to seat on");
             Assert.AreEqual(0, lone.OffsetX, 0.0001);
             Assert.AreEqual("", lone.Text("corner"));
+        }
+
+        [Test]
+        public void AimingAtAPlatformEdgeOrPsdEndMeshKeepsFloorStoreyAndSnaps() {
+            var screen = index.GetModule("edge-track-1-right");
+            Assert.IsNotNull(screen);
+            // Mid-air hit on the platform-edge glass (Z = 3.2) with only a lower-storey pit cell behind it:
+            // BuildRequest must anchor back on screen.Z (1), never float at floor(3.2) = 3.
+            var edgeHit = new StationSceneHit {
+                Module = screen,
+                ModuleExact = true,
+                ModuleDistance = 4f,
+                ModulePoint = new StationPoint(4.1, 3.3, 3.2),
+                ModuleNormal = new StationPoint(0, -1, 0),
+                Cell = StationPlacementHit.FromCellFace(4, 4, 0, 0, 0, 1, true, new StationPoint(4.5, 4.5, 1)),
+                CellDistance = 8f,
+            };
+            var req = StationPointerRouter.BuildRequest(null, new Ray(Vector3.zero, Vector3.forward),
+                default, edgeHit, null, rotation: 1, toolType: "psd-end", variant: "", width: 0, lineId: "", curtainHeight: 4);
+            Assert.AreEqual(screen.Z, req.Hit.Z, "hitting the screen mesh must keep the screen's floor storey");
+            var plan = StationModulePlacement.Resolve(index, req);
+            Assert.IsNotNull(plan.Candidate);
+            Assert.AreEqual("edge-track-1-right", plan.Candidate.Text("corner"));
+            Assert.Greater(Math.Abs(plan.Candidate.OffsetY), 0.0001);
+
+            // Aiming through an existing psd-end onto a solid same-storey continuation tile behind it
+            // must preserve that floor cell so continuation snapping lands on the adjacent tile.
+            var existingEnd = index.GetModule("psd-end-full");
+            Assert.IsNotNull(existingEnd);
+            var throughHit = new StationSceneHit {
+                Module = existingEnd,
+                ModuleExact = true,
+                ModuleDistance = 3f,
+                ModulePoint = new StationPoint(4.0, 5.2, 2.5),
+                ModuleNormal = new StationPoint(-1, 0, 0),
+                Cell = StationPlacementHit.FromCellFace(4, 4, existingEnd.Z, 0, 0, 1, true, new StationPoint(4.5, 4.5, existingEnd.Z + 1)),
+                CellDistance = 5f,
+            };
+            var contReq = StationPointerRouter.BuildRequest(null, new Ray(Vector3.zero, Vector3.forward),
+                default, throughHit, null, rotation: 1, toolType: "psd-end", variant: "", width: 0, lineId: "", curtainHeight: 4);
+            contReq.PsdEndHeight = "full";
+            Assert.AreEqual(4, contReq.Hit.X);
+            Assert.AreEqual(4, contReq.Hit.Y);
+            Assert.AreEqual(existingEnd.Z, contReq.Hit.Z);
+            var contPlan = StationModulePlacement.Resolve(index, contReq);
+            Assert.IsNotNull(contPlan.Candidate);
+            Assert.AreEqual(existingEnd.OffsetY, contPlan.Candidate.OffsetY, 1e-6,
+                "continuation panel must carry the neighbouring end door's glass plane");
+        }
+
+        [Test]
+        public void SingleCellModuleRunStillSnapsPsdEndEvenWhenDraggingFlagIsSet() {
+            var envelope = Save();
+            var cells = (JArray)envelope["static"]["cells"];
+            for (int y = 1; y <= 3; y++) {
+                cells.Add(new JObject { ["x"] = 4, ["y"] = y, ["z"] = 1, ["fill"] = "solid" });
+            }
+            var read = StationDocumentReader.Read(envelope.ToString(), StationSource.None);
+            var template = Request(4, 3, 1, rotation: 1);
+            var anchor = new StationCellKey(4, 3, 2);
+            var single = StationModuleRuns.PlanRun(read.Index, template, anchor, anchor, dragging: true, remove: false);
+            Assert.AreEqual(1, single.Accepted.Count, "single-cell run with jittered drag flag still places");
+            Assert.AreEqual("edge-track-1-right", single.Accepted[0].Text("corner"),
+                "a 1-cell click must never skip PSD corner snap");
+
+            var far = new StationCellKey(4, 1, 2);
+            var row = StationModuleRuns.PlanRun(read.Index, template, anchor, far, dragging: true, remove: false);
+            Assert.Greater(row.Accepted.Count, 1, "multi-cell drag should place a row of panels");
+            foreach (var panel in row.Accepted) {
+                Assert.AreEqual("", panel.Text("corner"),
+                    "a multi-cell dragged row still lays plain metre-grid panels without folding onto one corner");
+            }
         }
     }
 }

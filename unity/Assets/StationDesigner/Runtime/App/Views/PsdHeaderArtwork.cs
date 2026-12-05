@@ -1081,6 +1081,10 @@ namespace Metro.App {
                 if (Material.HasProperty("_BaseMap")) Material.SetTextureScale("_BaseMap", tile);
                 if (Material.HasProperty("_MainTex")) Material.SetTextureScale("_MainTex", tile);
             }
+            if (Renderer != null) {
+                var target = Renderer.GetComponentInParent<Metro.View.StationVisibilityTarget>(true);
+                if (target != null) target.Recapture(Renderer);
+            }
         }
 
         internal void Clear() {
@@ -1097,7 +1101,12 @@ namespace Metro.App {
             released = true;
             cache?.Release(this);
             // The quad and its material belong to this binding, not to the shared template.
-            if (Quad != null) { PsdHeaderTextureCache.SafeDestroy(Quad); Quad = null; }
+            if (Quad != null) {
+                Quad.SetActive(false);
+                Quad.transform.SetParent(null, false);
+                PsdHeaderTextureCache.SafeDestroy(Quad);
+                Quad = null;
+            }
             if (Material != null) { PsdHeaderTextureCache.SafeDestroy(Material); Material = null; }
         }
     }
@@ -1211,7 +1220,11 @@ namespace Metro.App {
             for (int i = 0; i < released.Bindings.Count; i++) {
                 var binding = released.Bindings[i];
                 if (binding == null) continue;
-                if (destroyQuads && binding.Quad != null) SafeDestroy(binding.Quad);
+                if (destroyQuads && binding.Quad != null) {
+                    binding.Quad.SetActive(false);
+                    binding.Quad.transform.SetParent(null, false);
+                    SafeDestroy(binding.Quad);
+                }
                 if (binding.Material != null) SafeDestroy(binding.Material);
                 binding.Quad = null;
                 binding.Material = null;

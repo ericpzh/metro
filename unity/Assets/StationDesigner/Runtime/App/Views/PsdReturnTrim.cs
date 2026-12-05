@@ -64,10 +64,13 @@ namespace Metro.App.Views {
             var min = centre - size * .5f;
             var max = centre + size * .5f;
             bool housingPresent = !glass && housing != null && housing.Count > 0;
-            // A standalone continuation shares no face with a parent, so it keeps its authored
-            // box exactly (no millimetre inset); only a return that meets a housing needs the
-            // depth-ordering clearance. The tile clamp below still applies to both.
+            // X inset applies only when meeting a parent housing so standalone continuations keep
+            // their exact 1 m span; Z inset applies at any tile edge (±0.5) for EVERY part —
+            // including continuations and fixed glazing — so wider opaque frames sit closer to the
+            // tile boundary while thinner rails and glass step inward cleanly without back-face
+            // z-fighting (`PsdEndModel.ts` §5.7).
             float inset = housingPresent ? Inset(size.z) : 0f;
+            float zInset = Inset(size.z);
             // The vertical cuts: the box's own ends plus every housing face inside it.
             var cuts = new List<float>(8) { min.y, max.y };
             if (!glass && housing != null && housing.Count > 0) {
@@ -109,9 +112,10 @@ namespace Metro.App.Views {
                 x0 = Mathf.Max(x0, trimLo);
                 x1 = Mathf.Min(x1, trimHi);
                 if (x1 - x0 <= 1e-6f) continue;
-                // Across the tile, every face keeps the inset clear of a neighbouring block.
-                float z0 = Mathf.Max(min.z, -.5f + inset);
-                float z1 = Mathf.Min(max.z, .5f - inset);
+                // Across the tile, every face keeps its depth-ordered inset clear of the tile
+                // boundary so glass stays recessed behind the pillars and rails at the back.
+                float z0 = Mathf.Max(min.z, -.5f + zInset);
+                float z1 = Mathf.Min(max.z, .5f - zInset);
                 if (z1 - z0 <= 1e-6f) continue;
                 var boxCentre = new Vector3((x0 + x1) * .5f, (lo + hi) * .5f, (z0 + z1) * .5f);
                 var boxSize = new Vector3(x1 - x0, hi - lo, z1 - z0);
@@ -150,10 +154,13 @@ namespace Metro.App.Views {
             Add(OpeningModuleViews.Local(cx, layout.SillY, z0 - .51f),
                 OpeningModuleViews.LocalSize(len, layout.SillDepth, .98f));
             if (!half) {
+                float toward = layout.Left ? -1f : 1f;
                 Add(OpeningModuleViews.Local(cx, wall, z0 + layout.GlassHeight + OpeningModuleViews.PsdHeaderHeight * .5f),
                     OpeningModuleViews.LocalSize(len, .24f, OpeningModuleViews.PsdHeaderHeight));
                 Add(OpeningModuleViews.Local(cx, wall, z0 + OpeningModuleViews.PsdFullHeight - .025f),
                     OpeningModuleViews.LocalSize(len, .28f, .05f));
+                Add(OpeningModuleViews.Local(cx, wall - toward * .13f, z0 + layout.GlassHeight + .012f),
+                    OpeningModuleViews.LocalSize(len, .03f, .025f));
             } else {
                 Add(OpeningModuleViews.Local(cx, wall, z0 + OpeningModuleViews.PsdHalfHeight - .025f),
                     OpeningModuleViews.LocalSize(len, .10f, .05f));

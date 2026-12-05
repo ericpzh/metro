@@ -95,13 +95,39 @@ and per-model triangle counts, see
       scales flush sidewalk prefabs vertically by `0.04` (`0.004 m` / `0.10 m`) in
       place without extra prefabs, and local-delta edits that add, remove, or alter
       `sidewalk`/`lawn` tiles invalidate affected renderers.
-    - **Doors & PSD returns (`OpeningModuleViews`):** 2-cell standing doors
-      (`door-{steel,wood,glass}-2`, implicit width resolved via
-      `StationModuleFamilies.DoorWidth`) apply `(run - 1) * 0.5 m` local X offset
-      alongside `edgeIn` in both committed views and previews; `psd-end` applies
-      the `toward` sign to `sillY`, reads corner `platform-edge`'s own `side`/`psd`
-      in `ParentHousing`, and builds trimmed half-height returns via
-      `PsdReturnTrim.Apply` for corner/offset ends.
+    - **Doors & PSD returns (`OpeningModuleViews`, `PsdReturnTrim`, `PsdHeaderArtwork`, `StationPointerRouter`):**
+      2-cell standing doors (`door-{steel,wood,glass}-2`, implicit width resolved
+      via `StationModuleFamilies.DoorWidth`) apply `(run - 1) * 0.5 m` local X
+      offset alongside `edgeIn` in both committed views and previews. For
+      `psd-end`:
+      - **Snapping & previews:** `StationPointerRouter.BuildRequest` keeps non-cover
+        `psd-end` aims hitting a `platform-edge`/`psd-end` mesh on `host.Z` (preferring
+        a same-storey solid `hit.Cell` behind glass, else `(floor(ModulePoint.X), floor(ModulePoint.Y), host.Z)`);
+        `StationCellTool.BeginModuleRun` aligns `pressHit` with `CellOf`, and
+        `StationModuleRuns.PlanRun` only sets `SkipPsdCornerSnap` on multi-cell drags
+        (`dragging && cells.Count > 1`). `OpeningModuleViews.RequestFor` (and
+        `TryBuildBatchedCoverItem`) falls back to `module.OffsetX`/`OffsetY` when
+        `cfg.offset` is absent on unsaved snapped drafts.
+      - **Geometry & back-face separation:** `BuildEnd` applies `toward` to `sillY`,
+        reads corner `platform-edge`'s own `side`/`psd` in `ParentHousing`, omits
+        redundant coplanar 8 cm `psd-fixed-post` boxes inside the 16 cm
+        `psd-section-pillar`s, spans `psd-fixed-rail` strictly between the pillars,
+        and emits `psd-line-colour-band` + a tile/housing-trimmed
+        `PsdHeaderKind.FixedBand` waist sticker on full-height ends. `PsdReturnTrim.Apply`
+        always applies depth-ordered `Inset(size.z)` along Z at `±0.5` tile boundaries
+        for corners, continuations, and fixed glazing (keeping X untrimmed on
+        continuations/glass) so glass stays recessed behind the pillars and rails at
+        the back (`OpeningModuleViewTests.SnappedPsdEndKeepsGlassRecessedBehindFrameAtBackFace`).
+      - **Decal binding & level visibility on delta rebuilds:** `OpeningModuleRenderer.BuildHeaders`
+        binds views with `Headers.Count > 0 || Decals.Count > 0`; `TryStageLocalDelta`
+        sets `rebuildHeaders` for non-cover `psd-end` edits and city/line changes;
+        `StagedOpeningDelta.Commit` detaches/destroys the old `PsdHeaderArtworkScope`
+        (immediately deactivating/unparenting dying quads in `PsdHeaderArtwork.ReleaseScope`)
+        and reports all unchanged opening views carrying headers/decals in
+        `commit.UpdatedRecords` so `StationViewFeature.ApplyLocalWorld` refreshes their
+        `StationVisibilityTarget` across hidden/ghosted/cut levels, while
+        `PsdHeaderSlotBinding.Apply` calls `StationVisibilityTarget.Recapture` on async
+        artwork arrival (`PsdHeadersAndStickersRespectLevelVisibilityAfterLocalDeltaRebuild`).
     - **Calligraphy, signs, claims, catenary & roads:** `StationCalligraphyArtwork`
       uses `StationCalligraphy.VPanelW` (`0.98 m`), bottom-anchors planar ink to
       `VBottom`/`HBottom` without mutating `sharedMesh`, wraps `pillarId` vertical
