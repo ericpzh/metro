@@ -353,7 +353,12 @@ namespace Metro.App.Views {
                 var target = binding.Root.GetComponentInParent<StationVisibilityTarget>(true);
                 if (target != null) target.Refresh();
             }
-            if (wantCctv && binding.ScreenRenderer != null) {
+            if (wantCctv && binding.ScreenRenderer != null && binding.ScreenMaterial != null) {
+                // Restore the authored opaque base material before RecaptureArtwork so a monitor
+                // reconciled while Ghosted/Cleared on another storey never adopts its translucent
+                // visibility clone as baseMaterials[i] (which otherwise compounds opacity decay
+                // on every off-storey edit).
+                binding.ScreenRenderer.sharedMaterial = binding.ScreenMaterial;
                 world?.RecaptureArtwork(binding.ScreenRenderer);
             }
         }

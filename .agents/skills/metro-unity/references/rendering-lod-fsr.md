@@ -385,9 +385,14 @@ and per-model triangle counts, see
 - **Artwork recapture & platform/train visuals:** Whenever a view binds or swaps
   runtime textures or materials after registration (signs, PSD headers & vinyl
   decals, exits, calligraphy, train livery/cab marks via `TrainLiveryBinder`,
-  billboards, TVs, line maps, clocks, road signals), it must call
+  billboards, TVs, line maps, clocks, security monitors, road signals), it must
+  first assign the authored opaque base material onto `renderer.sharedMaterial`
+  (never recapturing a currently-applied `Ghost`/`Clear`/section clone, which
+  otherwise compounds opacity decay on off-storey edits) and then call
   `world.RecaptureArtwork(renderer)` (`StationVisibilityTarget.Recapture` →
-  `SyncDerived` updates `Ghost`, `Clear`, and section-shader clones in place) and
+  `SyncDerived` updates `Ghost`, `Clear`, and section-shader clones in place;
+  `StationVisibilityTarget.Refresh()` also preserves existing authored
+  `baseMaterials` for renderers wearing derived clones) and
   set glTFast ShaderGraph `baseColorTexture` / `baseColorFactor` alongside URP
   `_BaseMap` / `_BaseColor`. `TrainLiveryBinder` clones imported `lineLivery`,
   Type B `bCabAccent` (`DeriveCabAccent`), and `trainMark` / `chongqingTrainMark`

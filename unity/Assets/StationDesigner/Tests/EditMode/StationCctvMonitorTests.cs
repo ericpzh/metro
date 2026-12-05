@@ -251,5 +251,58 @@ namespace Metro.Tests {
             Assert.IsTrue(applier.TryApply(refreshCmd, out _));
             Assert.AreEqual(1, refreshes);
         }
+
+        [Test]
+        public void ReconcileWhileGhostedOnAnotherStoreyPreservesOpaqueBaseMaterial() {
+            var read = Read(Save(new JArray {
+                Module("mon-wall-b3", "monitor", 4, 4, -15, w: 3, rot: 1, cfg: new JObject { ["mount"] = "wall" }),
+                Module("cam-01", "cctv", 2, 2, -15, rot: 0, cfg: new JObject { ["variant"] = "bullet" }),
+            }));
+            Assert.IsNotNull(read.Document);
+
+            var root = new GameObject("cctv ghost reconcile probe");
+            var displays = new StationDisplayModuleRenderer();
+            var world = new StationWorldView(root.transform, "cctv ghost reconcile probe",
+                new IStationViewRenderer[] { displays },
+                new StationViewAssets { Catalogue = Catalogue(), Shader = FindShader() });
+            var visibility = new StationVisibilityRegistry(FindShader());
+            try {
+                world.Build(read.Document, read.Index);
+                world.Activate();
+                StationViewFeature.RegisterWorld(visibility, world);
+
+                var scopeData = StationMonitorCctvArtwork.GetScopeData(displays.Current?.Displays, create: false);
+                Assert.IsNotNull(scopeData);
+                Assert.IsTrue(scopeData.ByMonitorId.TryGetValue("mon-wall-b3", out var wall));
+                Assert.IsNotNull(wall.ScreenRenderer);
+                Assert.IsNotNull(wall.ScreenMaterial);
+
+                // View Ground level (z=0) so the B3 (z=-15) monitor wall wears its 35% Ghost clone.
+                visibility.State.ActiveLevel = 0;
+                visibility.State.ShowLevels = true;
+                visibility.Apply();
+                Assert.AreNotSame(wall.ScreenMaterial, wall.ScreenRenderer.sharedMaterial,
+                    "monitor on non-active storey should wear its translucent Ghost clone while on Ground");
+
+                // Simulate repeated document edits on Ground level triggering Reconcile.
+                for (int edit = 1; edit <= 3; edit++) {
+                    StationMonitorCctvArtwork.Reconcile(displays.Current.Displays, world, read.Document, read.Index, edit);
+                }
+
+                // Return to B3 (z=-15): the screen must restore its original opaque base material, not a Ghost clone.
+                visibility.State.ActiveLevel = -15;
+                visibility.Apply();
+                Assert.AreSame(wall.ScreenMaterial, wall.ScreenRenderer.sharedMaterial,
+                    "returning to the monitor's storey must restore the original opaque ScreenMaterial");
+                Assert.That(wall.ScreenRenderer.sharedMaterial.GetFloat("_Surface"), Is.LessThan(0.5f),
+                    "restored monitor screen must remain opaque (_Surface == 0)");
+                Assert.That(wall.ScreenRenderer.sharedMaterial.GetColor("_BaseColor").a, Is.EqualTo(1f).Within(1e-4f),
+                    "restored monitor screen must retain full alpha");
+            } finally {
+                visibility.Dispose();
+                world.Dispose();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
     }
 }

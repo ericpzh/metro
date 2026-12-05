@@ -770,8 +770,37 @@ namespace Metro.View {
         }
 
         public void Refresh() {
+            Dictionary<Renderer, Material[]> preservedBases = null;
+            if (collected && renderers != null && baseMaterials != null) {
+                for (int i = 0; i < renderers.Length && i < baseMaterials.Length; i++) {
+                    var r = renderers[i];
+                    var orig = baseMaterials[i];
+                    if (!r || orig == null || orig.Length == 0) continue;
+                    var current = r.sharedMaterials;
+                    if (SameMaterialArray(current, ghostMaterials != null && i < ghostMaterials.Length ? ghostMaterials[i] : null) ||
+                        SameMaterialArray(current, clearMaterials != null && i < clearMaterials.Length ? clearMaterials[i] : null) ||
+                        SameMaterialArray(current, sectionMaterials != null && i < sectionMaterials.Length ? sectionMaterials[i] : null)) {
+                        (preservedBases ??= new Dictionary<Renderer, Material[]>())[r] = orig;
+                    }
+                }
+            }
             collected = false;
             Collect();
+            if (preservedBases != null && renderers != null && baseMaterials != null) {
+                for (int i = 0; i < renderers.Length && i < baseMaterials.Length; i++) {
+                    if (renderers[i] && preservedBases.TryGetValue(renderers[i], out var orig)) {
+                        baseMaterials[i] = orig;
+                    }
+                }
+            }
+        }
+
+        static bool SameMaterialArray(Material[] a, Material[] b) {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) {
+                if (!ReferenceEquals(a[i], b[i])) return false;
+            }
+            return true;
         }
 
         void Collect() {

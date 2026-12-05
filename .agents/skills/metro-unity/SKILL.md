@@ -334,10 +334,14 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`Metro.View`, parity mirror of `game/src/sim/monitors.ts`) resolves lens poses,
   sightline clearance, and storey-interleaved wall/ceiling monitor assignments.
   `StationMonitorCctvArtwork` hides coplanar `monitor-view-*` / `low-planar-artwork`
-  meshes when ≥ 1 CCTV exists (avoiding glTFast Z-fighting) and mounts an upright
+  meshes when ≥ 1 CCTV exists (avoiding glTFast Z-fighting), mounts an upright
   outward-wound `MonitorCctvScreen` quad shaded by `Resources/StationMonitorScreen.shader`
   (`Metro/Station Monitor Screen`, cutaway/fog/Ghost-Clear aware, `_TileMask`, scanlines,
-  5×7 bitmap HUD overlay at `2×` scale). `StationCctvCapture` renders a hidden URP capture
+  5×7 bitmap HUD overlay at `2×` scale), and restores `binding.ScreenMaterial` onto
+  `ScreenRenderer.sharedMaterial` before `world.RecaptureArtwork` (with
+  `StationVisibilityTarget.Refresh()` preserving authored `baseMaterials` across
+  Ghost/Clear/Section clones) so off-storey edits never poison the monitor screen's
+  base material with a translucent Ghost clone. `StationCctvCapture` renders a hidden URP capture
   camera (no MSAA/HDR/shadows/post-processing, `near = 0.22`, `far = 45`, skybox for
   grade/elevated CCTVs, `_StationGlassPlaneActive = 0` / `_StationFixtureBand = 0`
   isolation) gated to visible monitors within 42 m, submitting instanced surfaces and
