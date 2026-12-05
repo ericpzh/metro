@@ -4807,11 +4807,8 @@ namespace Metro.App.Views {
         TrackPreviewPalette TunnelMaterials(Shader shader, WorldState state, StreetWorldCache cache) {
             var concrete = TrackMaterialColor(shader, state, cache, "tunnel concrete", Color.white, .12f, 0);
             if (concrete.HasProperty("_VertexColorWeight")) concrete.SetFloat("_VertexColorWeight", 1);
-            var lamp = TrackMaterialColor(shader, state, cache, "tunnel light", new Color(1, .92f, .78f), .25f, 0);
-            if (lamp.HasProperty("_EmissionColor")) {
-                lamp.SetColor("_EmissionColor", new Color(1.5f, 1.31f, 1.03f));
-                lamp.EnableKeyword("_EMISSION");
-            }
+            var lamp = StationBulbMaterials.TunnelLamp ??
+                TrackMaterialColor(shader, state, cache, "tunnel light", new Color(1, .92f, .78f), .25f, 0);
             return new TrackPreviewPalette {
                 TunnelConcrete = concrete, TunnelLamp = lamp,
                 Bed = TrackMaterialColor(shader, state, cache, "tunnel walkway", new Color32(139, 136, 125, 255), .08f, 0),

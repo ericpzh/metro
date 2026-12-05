@@ -43,6 +43,14 @@ fixtures as standalone `tunnel-fixture` records. Check fixture commits
 and save/reload alongside snapping. Run `game/test/tunnel-lining.test.mjs` and
 Unity `StationTunnelShellTests` for tunnel changes.
 
+For tunnel lighting, derive the baked liner glow from the actual lamp spacing,
+mount angle, and last fixture in each run (`TunnelModel.ts` and
+`StationTunnelMeshes.cs`). In Unity, use the section-aware unlit diffuser from
+`StationBulbMaterials` and the active-storey `StationBulbLights` pool for both
+built-in and standalone wall lamps. Share the mesh mount positions with the pool
+so rotated and shared-wall tunnels place the spill inside the bore. Include
+`StationBulbLightsTests` when changing tunnel lighting.
+
 For web station staffing, use the simulation skill for work posts (with body-clearance
 and floor-support checks via `equipmentIntersectsStaff`), office desk rotations
 (`OFFICE_SHIFT_SECONDS`), mechanic restricted-zone patrols (`MECHANIC_INSPECTION_SECONDS`),

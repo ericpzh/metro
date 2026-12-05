@@ -19,14 +19,36 @@ namespace Metro.View {
 
         const int Sectors = 48;
         const float Step = 2 * Mathf.PI / Sectors;
-        const float LightAngle = Mathf.PI * .80f;
+        const float LampDepth = .112f;
+        // Keep the point source in the bore and soften the hotspot on the lining behind it.
+        public const float LampSpillOffset = LampDepth + .36f;
         static Vector3 V(float x, float y, float z) => new Vector3(x, z, y);
+
+        static Vector3 FixtureOrigin(string variant) => variant == "floor-conduit" ? Vector3.zero :
+            V(0, -.5f, (float)StationTunnelRules.FixtureSize(variant).H / 2);
+
+        public static Vector3 WallLampSpill => FixtureOrigin("wall-light") + Vector3.forward * LampSpillOffset;
+
+        static float LiningLampAngle(float leftBore) => leftBore < StationTunnelRules.Radius ? 2.24f : Mathf.PI * .80f;
+        static float LiningLampSpacing(float width) => Mathf.Min(5, width);
+        static int LiningLampCount(float width, float spacing) => width > 0 ? Mathf.CeilToInt(width / spacing - .5f) : 0;
+
+        public static IEnumerable<(Vector3 Origin, Vector3 Inward, Vector3 Up)> LiningLampMounts(
+            float width, int depth, StationTunnelCasing? casing) {
+            float leftBore = (casing?.Negative ?? (depth / 2f + StationTunnelRules.Shoulder(depth))) - .075f;
+            float angle = LiningLampAngle(leftBore), sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
+            float radius = StationTunnelRules.Radius - .022f;
+            float spacing = LiningLampSpacing(width);
+            int count = LiningLampCount(width, spacing);
+            for (int i = 0; i < count; i++) {
+                yield return (V(-.5f + (i + .5f) * spacing, (depth - 1) / 2f + radius * cos,
+                    StationTunnelRules.Centre + radius * sin), V(0, -cos, -sin), V(0, sin, -cos));
+            }
+        }
 
         public static StationTunnelMeshes Fixture(string variant) {
             var parts = new StationTunnelMeshes();
-            float h = (float)StationTunnelRules.FixtureSize(variant).H;
-            var origin = variant == "floor-conduit" ? Vector3.zero : V(0, -.5f, h / 2);
-            parts.AddFixture(variant, origin, Vector3.forward, Vector3.up, 1);
+            parts.AddFixture(variant, FixtureOrigin(variant), Vector3.forward, Vector3.up, 1);
             return parts;
         }
 
@@ -40,7 +62,7 @@ namespace Metro.View {
                 case "wall-light":
                     Box(Dark, 0, .025f, 0, .83f, .05f, .18f);
                     Box(Steel, 0, .071f, 0, .79f, .056f, .14f);
-                    Box(Lamp, 0, .112f, 0, .68f, .033f, .10f);
+                    Box(Lamp, 0, LampDepth, 0, .68f, .033f, .10f);
                     foreach (float x in new[] { -.365f, .365f }) Box(Dark, x, .105f, 0, .054f, .046f, .15f);
                     break;
                 case "cable-rack":
@@ -76,7 +98,8 @@ namespace Metro.View {
             float bottom = StationTunnelRules.Centre - (casing?.Bottom ?? StationTunnelRules.Bottom);
             float start = -.5f, end = width - .5f;
             const float r = StationTunnelRules.Radius;
-            float lampSpacing = Mathf.Min(5, width);
+            float lampSpacing = LiningLampSpacing(width), lampAngle = LiningLampAngle(leftBore);
+            int lampCount = LiningLampCount(width, lampSpacing);
             Vector3 Polar(float x, float a, float radius) =>
                 V(x, cy + Mathf.Clamp(radius * Mathf.Cos(a), -leftBore, rightBore), StationTunnelRules.Centre + radius * Mathf.Sin(a));
             Vector3 Outer(float x, float a) {
@@ -130,8 +153,9 @@ namespace Metro.View {
                     var normal = ay == by ? V(0, ay > cy ? -1 : 1, 0) : V(0, -Mathf.Cos(between), -Mathf.Sin(between));
                     int panel = ((i - stagger + Sectors) % Sectors) / 8;
                     Color Shade(float x, float angle, Color basis) {
-                        float distance = (x - start) % lampSpacing - lampSpacing / 2;
-                        float glow = Mathf.Exp(-distance * distance * .8f + (Mathf.Cos(angle - LightAngle) - 1) * 5);
+                        int lamp = Mathf.Clamp(Mathf.RoundToInt((x - start) / lampSpacing - .5f), 0, lampCount - 1);
+                        float distance = x - (start + (lamp + .5f) * lampSpacing);
+                        float glow = Mathf.Exp(-distance * distance * .8f + (Mathf.Cos(angle - lampAngle) - 1) * 5);
                         float variation = .88f + .06f * Mathf.Sin(ring * 8.31f + panel * 2.91f) + .04f * Mathf.Cos(3 * angle + ring);
                         var shade = basis * (variation + glow * .46f);
                         shade.a = 1;
@@ -171,8 +195,9 @@ namespace Metro.View {
                 if (rightBore >= r) Mount("cable-rack", x, .11f, rackLength);
                 if (leftBore >= r) Mount("cable-rack", x, Mathf.PI + .13f, rackLength);
             }
-            for (float x = start + lampSpacing / 2; x < end; x += lampSpacing) {
-                Mount("wall-light", x, leftBore < r ? 2.24f : LightAngle);
+            foreach (var (origin, inward, up) in LiningLampMounts(width, depth, casing)) {
+                parts.AddFixture("wall-light", origin, inward, up, 1);
+                float x = origin.x;
                 if (x + .8f < end && rightBore >= r) Mount("junction-box", x + .55f, .37f);
             }
             parts.AddFixture("floor-conduit", V(cx, cy + (rightBore < r ? -1.78f : 1.78f), .27f), Vector3.forward, Vector3.up, width);

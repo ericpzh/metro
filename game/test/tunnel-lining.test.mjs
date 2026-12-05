@@ -143,3 +143,40 @@ test('both preview and placed round tunnel meshes have an open bore, flat exteri
     globalThis.document = old
   }
 })
+
+test('baked liner glow moves with the wall lamps and ends at the last mounted lamp', () => {
+  const old = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas().g }) }
+  const mats = createModelMaterials()
+  const round = makeTunnel(track, 1, 12, 'round', undefined, 'round')
+  const parallel = { ...round, id: 'parallel', y: round.y - 4 }
+  const build = modules => buildModule(round, { mats, data: { cells: [], modules, lines: [] }, finish: () => undefined })
+  const single = build([round])
+  const paired = build([round, parallel])
+  try {
+    const singleLining = single.getObjectByName('tunnel-concrete-lining').geometry.attributes
+    const pairedLining = paired.getObjectByName('tunnel-concrete-lining').geometry.attributes
+    const peakNearLamp = (x, angle) => {
+      let delta = -Infinity
+      for (let i = 0; i < pairedLining.position.count; i++) {
+        if (Math.abs(pairedLining.position.getX(i) - x) < .10 &&
+            Math.abs(pairedLining.position.getZ(i) - (TUNNEL_CENTRE + TUNNEL_RADIUS * Math.sin(angle))) < .03) {
+          delta = Math.max(delta, pairedLining.color.getX(i) - singleLining.color.getX(i))
+        }
+      }
+      return delta
+    }
+    assert.equal(paired.getObjectsByProperty('name', 'tunnel-light-diffuser').length, 2)
+    assert.ok(peakNearLamp(1.9, 17 * Math.PI / 24) > .025, 'raised mount brightens the liner directly behind it')
+    for (let i = 0; i < pairedLining.position.count; i++) {
+      if (pairedLining.position.getX(i) === 11.5) {
+        assert.ok(pairedLining.color.getX(i) < .4, 'the empty end stays dim beyond the last lamp')
+      }
+    }
+  } finally {
+    disposeObject(paired)
+    disposeObject(single)
+    disposeModelMaterials(mats)
+    globalThis.document = old
+  }
+})

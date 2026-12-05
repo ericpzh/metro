@@ -21,6 +21,7 @@ namespace Metro.App {
         static Material pilotRed;
         static Material signalRed;
         static Material signalGreen;
+        static Material tunnelLamp;
 
         static Shader FindBulbShader() =>
             Resources.Load<Shader>(SectionUnlitResource)
@@ -46,6 +47,7 @@ namespace Metro.App {
         public static Material PilotRed => EnsureBulb(ref pilotRed, "bulb-pilot-red", new Color(1.0f, 0.24f, 0.16f, 1f));
         public static Material SignalRed => EnsureBulb(ref signalRed, "bulb-signal-red", new Color(1.0f, 0.15f, 0.08f, 1f));
         public static Material SignalGreen => EnsureBulb(ref signalGreen, "bulb-signal-green", new Color(0.18f, 0.98f, 0.50f, 1f));
+        public static Material TunnelLamp => EnsureBulb(ref tunnelLamp, "tunnel light", new Color(1f, .96f, .86f));
 
         static string CleanName(Material mat) {
             if (mat == null || string.IsNullOrEmpty(mat.name)) return "";
@@ -146,7 +148,8 @@ namespace Metro.App {
     /// Camera-prioritized pool of real URP local <see cref="LightType.Point"/> sources driven by
     /// active-storey station equipment bearing light bulbs, signal lenses, pilot LEDs, or backlit
     /// displays (rail signals, electrical cabinets, monitors, TVs, TVMs, digital clocks, traffic
-    /// lights, security scanners, escalator/lift/gate indicators, ticket booths, vending).
+    /// lights, security scanners, escalator/lift/gate indicators, ticket booths, vending,
+    /// tunnel wall lights).
     /// </summary>
     public sealed class StationBulbLights : IDisposable {
         const float RailSignalScale = 1f / 2.59f;
@@ -384,6 +387,32 @@ namespace Metro.App {
 
             Vector3 FloorPivot(StationModuleRecord mod) =>
                 new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f);
+
+            void AddTunnelLamp(Vector3 position) => emitters.Add(new Emitter(position,
+                new Color(1f, .91f, .76f), range: 3.8f, intensity: 3.2f, priorityBias: .60f));
+
+            // Use each tunnel view's anchor band and local fixture mounts for the light pool.
+            var tracks = index.ModulesOfType("track");
+            var roundTracks = new List<ModuleFacts>();
+            foreach (var track in tracks) {
+                if (InBand(track.Z) && StationTunnelRules.IsRound(track.Config)) roundTracks.Add(track.Facts);
+            }
+            if (roundTracks.Count > 0) {
+                var neighbors = new List<ModuleFacts>(tracks.Count);
+                foreach (var track in tracks) neighbors.Add(track.Facts);
+                foreach (var track in roundTracks) {
+                    var casing = StationTunnelRules.Casing(track, neighbors);
+                    var pivot = new Vector3(track.X + .5f, track.Z, track.Y + .5f);
+                    var rot = ModulePlacement.Rotation(track.Rotation);
+                    foreach (var (origin, inward, _) in StationTunnelMeshes.LiningLampMounts(Math.Max(1, track.Width), Math.Max(1, track.Depth), casing))
+                        AddTunnelLamp(pivot + rot * (origin + inward * StationTunnelMeshes.LampSpillOffset));
+                }
+            }
+            foreach (var fixture in index.ModulesOfType("tunnel-fixture")) {
+                if (!InBand(fixture.Z) || fixture.Config.Text("variant") != "wall-light") continue;
+                var pivot = StationCoordinates.FloorTop(fixture.X, fixture.Y, fixture.ExactZ);
+                AddTunnelLamp(pivot + ModulePlacement.Rotation(fixture.Rotation) * StationTunnelMeshes.WallLampSpill);
+            }
 
             // 1. Trackside rail signals (live red/green aspect lamp right in front of the hood).
             var railSignals = index.ModulesOfType("rail-signal");

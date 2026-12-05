@@ -77,7 +77,6 @@ export function buildStandaloneTunnelFixture(mod: Extract<Module, { type: 'tunne
 type Point = [number, number, number]
 const SECTORS = 48
 const STEP = 2 * Math.PI / SECTORS
-const LIGHT_ANGLE = Math.PI * .80
 
 /** A square-sided sleeve with an open, circular void cut through both ends. */
 export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: TrackModule, casingDimensions: TunnelCasing, finish?: THREE.Material): void {
@@ -98,6 +97,9 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
   const joint = new THREE.Color(0x69675f)
   const casing = new THREE.Color(finish ? 0xffffff : 0x888b89)
   const lampSpacing = Math.min(5, mod.w)
+  const lampCount = Math.ceil(mod.w / lampSpacing - .5)
+  const lampAngle = leftBore < TUNNEL_RADIUS ? 2.24 : Math.PI * .80
+  const lampX = (index: number) => start + (index + .5) * lampSpacing
   const quad = (a: Point, b: Point, c: Point, d: Point, normal: Point, shades: readonly THREE.Color[]) => {
     const first = positions.length / 3
     const cross = new THREE.Vector3().subVectors(new THREE.Vector3(...b), new THREE.Vector3(...a))
@@ -160,8 +162,9 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
       const normal: Point = ay === by ? [0, ay > cy ? -1 : 1, 0] : [0, -Math.cos((a + b) / 2), -Math.sin((a + b) / 2)]
       const panel = Math.floor(((i - seam + SECTORS) % SECTORS) / 8)
       const shade = (x: number, angle: number, base: THREE.Color) => {
-        const offset = ((x - start) % lampSpacing) - lampSpacing / 2
-        const glow = Math.exp(-offset * offset * .8 + (Math.cos(angle - LIGHT_ANGLE) - 1) * 5)
+        const lamp = THREE.MathUtils.clamp(Math.round((x - start) / lampSpacing - .5), 0, lampCount - 1)
+        const offset = x - lampX(lamp)
+        const glow = Math.exp(-offset * offset * .8 + (Math.cos(angle - lampAngle) - 1) * 5)
         const variation = .88 + .06 * Math.sin(ring * 8.31 + panel * 2.91) + .04 * Math.cos(3 * angle + ring)
         return base.clone().multiplyScalar(variation + glow * .64)
       }
@@ -205,8 +208,9 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
     if (rightBore >= TUNNEL_RADIUS) wallFixture('cable-rack', start + (i + .5) * length, .11, length)
     if (leftBore >= TUNNEL_RADIUS) wallFixture('cable-rack', start + (i + .5) * length, Math.PI + .13, length)
   }
-  for (let x = start + lampSpacing / 2; x < end; x += lampSpacing) {
-    wallFixture('wall-light', x, leftBore < TUNNEL_RADIUS ? 2.24 : LIGHT_ANGLE)
+  for (let i = 0; i < lampCount; i++) {
+    const x = lampX(i)
+    wallFixture('wall-light', x, lampAngle)
     if (x + .8 < end && rightBore >= TUNNEL_RADIUS) wallFixture('junction-box', x + .55, .37)
   }
   const conduit = new THREE.Group()

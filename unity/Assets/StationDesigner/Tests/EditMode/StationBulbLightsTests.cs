@@ -91,6 +91,54 @@ public class StationBulbLightsTests {
     }
 
     [Test]
+    public void TunnelWallLightsFollowTheirMountsAndActiveStorey() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        JObject Track(string id, int x, int y, int z, string lining) => new JObject {
+            ["id"] = id, ["type"] = "track", ["x"] = x, ["y"] = y, ["z"] = z, ["rot"] = 1,
+            ["w"] = 12, ["d"] = 3, ["cfg"] = new JObject { ["tunnel"] = true, ["tunnelLining"] = lining },
+        };
+        JObject Fixture(string id, string variant) => new JObject {
+            ["id"] = id, ["type"] = "tunnel-fixture", ["x"] = 8, ["y"] = 1, ["z"] = -9, ["rot"] = 3,
+            ["cfg"] = new JObject { ["variant"] = variant },
+        };
+        station["modules"] = new JArray {
+            Track("round", 4, 0, -10, "round"), Track("parallel", 8, 0, -10, "round"),
+            Track("blocks", 0, 0, -10, "blocks"), Track("bare", 16, 0, -10, "none"),
+            Track("upper", 4, 0, -5, "round"),
+            Fixture("wall-light", "wall-light"), Fixture("cable", "cable-rack"),
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var camGo = new GameObject("tunnel bulb test cam", typeof(Camera));
+        try {
+            var camera = camGo.GetComponent<Camera>();
+            camera.transform.SetPositionAndRotation(new Vector3(4, -8, 0), Quaternion.identity);
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, -10, visible: true, overrideCamera: camera);
+            Assert.AreEqual(5, reflections.LastBulbEmitterCount, "two rounds with two lamps each and one standalone wall lamp");
+            Assert.AreEqual(5, reflections.LastBulbActiveLightCount);
+
+            var lights = Resources.FindObjectsOfTypeAll<Light>();
+            bool HasLampAt(Vector3 position) => Array.Exists(lights, light => light.enabled && light.type == LightType.Point &&
+                light.transform.parent?.name == "StationBulbLightPool" && Vector3.Distance(light.transform.position, position) < .02f);
+            Assert.IsTrue(HasLampAt(new Vector3(4.69f, -6.73f, 2.5f)), "round liner tucks the lamp in at the shared wall");
+            Assert.IsTrue(HasLampAt(new Vector3(9.06f, -7.11f, 7.5f)), "untrimmed mount follows the second rotated bore");
+            Assert.IsTrue(HasLampAt(new Vector3(8.47f, -7.91f, 1.5f)), "rotated wall fixture lights the space in front of its face");
+
+            reflections.Sync(read.Index, -5, visible: true, overrideCamera: camera);
+            Assert.AreEqual(2, reflections.LastBulbActiveLightCount, "only the upper round tunnel contributes on its storey");
+            reflections.Hide();
+            Assert.AreEqual(0, reflections.LastBulbActiveLightCount);
+        } finally {
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+    }
+
+    [Test]
     public void GpuPlatformEndMonitorCabinetAndRailSignalIlluminateSurroundings() {
         if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
         var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
