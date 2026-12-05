@@ -55,7 +55,10 @@ function seeded(seed) {
 // same one the model exporters use: shadow `createElement('canvas')` and the canvas
 // constructors, then `three` treats each as a real CanvasTexture and the exporter can
 // read the pixels straight back out.
-Math.random = seeded(0x9e3779b9)
+// Preserve the sequence for the other finishes after concrete and granite
+// switched from random scatter to independently seeded grain.
+const legacyAggregateDraws = 1900 * 11 + 7000 * 3 + 1800 * 3
+Math.random = seeded(0x9e3779b9 + Math.imul(legacyAggregateDraws, 0x6d2b79f5))
 globalThis.HTMLCanvasElement = Canvas
 globalThis.ImageData = ImageData
 globalThis.document = {
@@ -66,6 +69,7 @@ globalThis.document = {
 }
 
 const { createMaterials, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
+const { isAggregateLook } = await import('../../game/src/render/aggregateFinish.ts')
 const {
   DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, customFinishId, finishBaseId,
   finishDef, finishPaletteGroups, finishTint,
@@ -138,67 +142,11 @@ function neutralCanvas(id) {
  */
 const TINTABLE_LOOKS = new Set(['plaster', 'enamel'])
 const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel'])
-const AGGREGATE_LOOKS = new Set(['concrete', 'granite'])
-const CONTINUOUS_LOOKS = new Set([...AGGREGATE_LOOKS, 'obsidian'])
-const CONTINUOUS_METRES = 4
-
 const clamp01 = (value) => Math.max(0, Math.min(1, value))
 const byte = (value) => Math.round(clamp01(value) * 255)
 const eased = (value) => {
   const t = clamp01(value)
   return t * t * (3 - 2 * t)
-}
-
-// Blend offset patches of the authored grain into a larger period, at the same
-// physical grain scale. Periodic patch indices also join the far edges of the map.
-function continuousAggregate(canvas, look) {
-  const pixelsPerMetre = 128
-  const metres = CONTINUOUS_METRES
-  const size = pixelsPerMetre * metres
-  const sample = createCanvas(pixelsPerMetre, pixelsPerMetre)
-  const sampleContext = sample.getContext('2d')
-  sampleContext.drawImage(canvas, 0, 0, pixelsPerMetre, pixelsPerMetre)
-  const source = sampleContext.getImageData(0, 0, pixelsPerMetre, pixelsPerMetre).data
-  const output = createCanvas(size, size)
-  const context = output.getContext('2d')
-  const pixels = context.createImageData(size, size)
-  const isConcrete = look === 'concrete'
-  const random = seeded(isConcrete ? 0x2f341f7b : 0x6b04a531)
-  const toneRange = isConcrete ? 0.018 : 0.025
-  const patches = Array.from({ length: metres * metres }, () => ({
-    x: Math.floor(random() * pixelsPerMetre),
-    y: Math.floor(random() * pixelsPerMetre),
-    tone: 1 + (random() * 2 - 1) * toneRange,
-  }))
-  const patchAt = (x, y) => patches[(y % metres) * metres + x % metres]
-  const sampleAt = (patch, x, y) =>
-    ((y + patch.y) % pixelsPerMetre * pixelsPerMetre + (x + patch.x) % pixelsPerMetre) * 4
-  const mix = (a, b, t) => a + (b - a) * t
-  for (let y = 0; y < size; y++) {
-    const row = Math.floor(y / pixelsPerMetre)
-    const v = eased(y / pixelsPerMetre - row)
-    for (let x = 0; x < size; x++) {
-      const column = Math.floor(x / pixelsPerMetre)
-      const u = eased(x / pixelsPerMetre - column)
-      const topLeft = patchAt(column, row)
-      const topRight = patchAt(column + 1, row)
-      const bottomLeft = patchAt(column, row + 1)
-      const bottomRight = patchAt(column + 1, row + 1)
-      const a = sampleAt(topLeft, x, y)
-      const b = sampleAt(topRight, x, y)
-      const c = sampleAt(bottomLeft, x, y)
-      const d = sampleAt(bottomRight, x, y)
-      const destination = (y * size + x) * 4
-      for (let channel = 0; channel < 3; channel++) {
-        const top = mix(source[a + channel] * topLeft.tone, source[b + channel] * topRight.tone, u)
-        const bottom = mix(source[c + channel] * bottomLeft.tone, source[d + channel] * bottomRight.tone, u)
-        pixels.data[destination + channel] = Math.round(mix(top, bottom, v))
-      }
-      pixels.data[destination + 3] = 255
-    }
-  }
-  context.putImageData(pixels, 0, 0)
-  return output
 }
 
 function jointDistance(pixel, spacing, offset) {
@@ -208,7 +156,7 @@ function jointDistance(pixel, spacing, offset) {
 
 async function surfaceFor(def, canvas, baseRoughness) {
   const brushed = BRUSHED_LOOKS.has(def.look)
-  const stone = def.look === 'granite' || def.look === 'concrete'
+  const stone = isAggregateLook(def.look)
   const tile = def.look === 'tile'
   const enamel = def.look === 'enamel'
   if (!brushed && !stone && !tile && !enamel) return null
@@ -287,9 +235,8 @@ for (const id of libraryIds) {
   const def = finishDef(id)
   const baseId = finishBaseId(id)
   const tint = finishTint(id)
-  const original = canvasFor(id)
-  const canvas = AGGREGATE_LOOKS.has(def.look) ? continuousAggregate(original, def.look) : original
-  const metresPerTile = CONTINUOUS_LOOKS.has(def.look) ? CONTINUOUS_METRES : 1
+  const canvas = canvasFor(id)
+  const metresPerTile = def.look === 'obsidian' ? 4 : 1 / mats.finish(id).map.repeat.x
   const png = await canvas.toBuffer('image/png')
   const albedo = `${fileStem(id)}.png`
   files.set(albedo, png)

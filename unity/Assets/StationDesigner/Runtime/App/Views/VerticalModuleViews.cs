@@ -1857,7 +1857,6 @@ namespace Metro.App.Views {
             bool anyExitLift = maxExitLift > 1e-4f;
             string finish = StairFinishId(request, config);
             bool hasCustomFinish = config.Text("finish").Length > 0 || finish != StationFinishIds.DefaultMaterial;
-            float uvScale = StationFinishIds.BaseId(finish) == "floor.granite" ? 3f : 1f;
 
             // The promoted straight stair is an exact reference only when the authored
             // piece has the same one-flight run, no wall side, no lane mate and no exit lift.
@@ -1890,6 +1889,12 @@ namespace Metro.App.Views {
                 var instance = UnityEngine.Object.Instantiate(request.Prefab, context.Root, false);
                 instance.transform.localPosition = Vector3.zero;
                 instance.transform.localRotation = Quaternion.Euler(0f, 90f * request.Rotation, 0f);
+                var finishMaterial = request.FinishFor?.Invoke(finish);
+                if (finishMaterial) {
+                    foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
+                        if (renderer.sharedMaterial?.name == "stairFinish") renderer.sharedMaterial = finishMaterial;
+                    }
+                }
                 view.Root = context.Root;
                 view.UsedPrefab = true;
                 view.PrefabKey = request.PrefabKey ?? "stair-straight";
@@ -1915,8 +1920,8 @@ namespace Metro.App.Views {
             context.Root.localPosition = StationCoordinates.Point(pivot);
             context.Root.localRotation = Quaternion.identity;
             for (int i = 0; i < specs.Count; i++)
-                BuildStairFlight(context, view, specs[i], surfaceMaterial, uvScale, pivot, i == bottomFlight ? liftSign : 0);
-            BuildStairLandings(context, view, flights, slides, style, savedWidth, treadWidth, surfaceMaterial, uvScale, request, pivot);
+                BuildStairFlight(context, view, specs[i], surfaceMaterial, pivot, i == bottomFlight ? liftSign : 0);
+            BuildStairLandings(context, view, flights, slides, style, savedWidth, treadWidth, surfaceMaterial, request, pivot);
             if (request.Neighbours != null) {
                 BuildStairFencePillars(context, view, flights, specs, treadWidth, pivot, null);
             }
@@ -1963,7 +1968,7 @@ namespace Metro.App.Views {
         }
 
         static void BuildStairFlight(BuildContext context, VerticalModuleView view, StairFlightSpec spec,
-            Material surfaceMaterial, float uvScale, Vector3 pivot, int liftSign) {
+            Material surfaceMaterial, Vector3 pivot, int liftSign) {
             var frame = StairFlightFrame(context.Root, spec, pivot, "flight-" + spec.Index);
             view.Register("flight-" + spec.Index, frame, false);
 
@@ -1979,7 +1984,6 @@ namespace Metro.App.Views {
                 float span = Mathf.Max(spec.Run, .5f);
                 treads.Box(new Vector3(span * .5f, yMid, -StairTreadThickness * .5f),
                     new Vector3(span, yWide, StairTreadThickness), Quaternion.identity);
-                treads.ScaleUv(uvScale);
                 view.Meshes.Add(treads.Build(frame, surfaceMaterial, "treads"));
                 view.Register("treads-" + spec.Index, frame, false);
                 return;
@@ -2097,8 +2101,6 @@ namespace Metro.App.Views {
                 }
             }
             int paletteSteel = PaletteSteel, paletteDark = PaletteDark;
-            treads.ScaleUv(uvScale);
-            risers.ScaleUv(uvScale);
             if (treads.VertexCount > 0) view.Meshes.Add(treads.Build(frame, surfaceMaterial, "treads"));
             if (risers.VertexCount > 0) view.Meshes.Add(risers.Build(frame, surfaceMaterial, "risers"));
             if (stringers.VertexCount > 0) view.Meshes.Add(stringers.Build(frame, context.Material(paletteDark), "stringers"));
@@ -2147,7 +2149,7 @@ namespace Metro.App.Views {
         }
 
         static void BuildStairLandings(BuildContext context, VerticalModuleView view, List<StairFlight> flights,
-            List<Vector2> slides, string style, float savedWidth, float treadWidth, Material surfaceMaterial, float uvScale,
+            List<Vector2> slides, string style, float savedWidth, float treadWidth, Material surfaceMaterial,
             VerticalModuleRequest request, Vector3 pivot) {
             List<StationStairFlight> runFlights = null;
             List<StationRunPoint> runSlides = null;
@@ -2235,7 +2237,6 @@ namespace Metro.App.Views {
                 landing.localPosition = StationCoordinates.Point(center) - StationCoordinates.Point(pivot);
                 landing.localRotation = Quaternion.identity;
                 view.Register("landing-" + i, landing, false);
-                surface.ScaleUv(uvScale);
                 view.Meshes.Add(surface.Build(landing, surfaceMaterial, "landing-surface"));
                 view.Meshes.Add(mesh.Build(landing, context.Material(PaletteDark), "landing-frame"));
                 if (joints.VertexCount > 0) view.Meshes.Add(joints.Build(landing, context.Material(PaletteDark), "stair-landing-tile-joints"));
@@ -3797,11 +3798,6 @@ namespace Metro.App.Views {
             readonly Vector3 pivot;
             public PartMesh(Vector3 pivotDocument) { pivot = pivotDocument; }
             public int VertexCount => vertices.Count;
-
-            public void ScaleUv(float scale) {
-                if (scale == 1f) return;
-                for (int i = 0; i < uvs.Count; i++) uvs[i] *= scale;
-            }
 
             /// <summary>
             /// Append one document-axis box (centre/size/rotation in document axes). The edge

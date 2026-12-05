@@ -142,6 +142,24 @@ public class StationFinishLibraryTests {
     }
 
     [Test]
+    public void AggregateFinishesKeepFineDetailOnFloorsAndAtGrazingAngles() {
+        using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
+        foreach (string id in new[] { "floor.concrete", "floor.granite" }) {
+            var material = library.For(id);
+            Assert.AreEqual(new Vector2(.25f, .25f), material.GetTextureScale("_BaseMap"), id);
+            foreach (string property in new[] { "_BaseMap", "_FinishSurface" }) {
+                var map = material.GetTexture(property) as Texture2D;
+                Assert.IsNotNull(map, id + " " + property);
+                Assert.AreEqual(2048, map.width, id);
+                Assert.AreEqual(2048, map.height, id);
+                Assert.AreEqual(FilterMode.Trilinear, map.filterMode, id);
+                Assert.GreaterOrEqual(map.anisoLevel, 8, id);
+                Assert.Greater(map.mipmapCount, 1, id);
+            }
+        }
+    }
+
+    [Test]
     public void FinishReliefBindsSeparateBaffleAndRecessedJointProfiles() {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         var baffle = library.For("ceil.baffle").GetVector("_FinishRelief");

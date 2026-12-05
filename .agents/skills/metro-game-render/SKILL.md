@@ -82,6 +82,7 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 ## Procedural Models, Meshing & Signage
 
+- `aggregateFinish.ts` generates seamless concrete and granite at 512 texels per metre over a four-metre repeat. `chunkMesher.ts` projects metre UVs by dominant normal and subtracts whole texture periods so cached pavement can move across chunks without shifting the grain. Stair treads, risers, and landings use their geometry dimensions in metres.
 * **Models** (`render/models.ts` → `models/PieceBuilder.ts` + `models/pieces/*`): Every
   piece builder is a self-contained file producing procedural geometry (9 tree & shrub
   variants load offline EZ-Tree JSONs and 6 alpha-cutout leaf PNGs from `assets/trees/`

@@ -4,6 +4,7 @@
 // so a finish cannot look like one thing and behave like another.
 
 import * as THREE from 'three'
+import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLook } from './aggregateFinish.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, type FinishDef } from '../sim/finishes.ts'
 import type { Cell, FinishId, Module, StationData } from '../sim/types.ts'
 
@@ -55,43 +56,16 @@ function tex(c: HTMLCanvasElement, repeat: number, aniso = true): THREE.Texture 
   return t
 }
 
-/** Pink-red feldspar crystals among pale quartz and dark mineral flecks. */
-function graniteCanvas(colour: number): HTMLCanvasElement {
-  const { c, g } = canvas(256)
-  g.fillStyle = '#d6c5ae'
-  g.fillRect(0, 0, 256, 256)
-  const red = (colour >> 16) & 255, green = (colour >> 8) & 255, blue = colour & 255
-  for (let i = 0; i < 1900; i++) {
-    const x = Math.random() * 256, y = Math.random() * 256
-    const mineral = Math.random()
-    const r = mineral < 0.55 ? 3 + Math.random() * 6 : 1 + Math.random() * 3
-    const shade = Math.round(Math.random() * 34 - 17)
-    g.fillStyle = mineral < 0.55 ? `rgb(${red + shade},${green + shade},${blue + shade})`
-      : mineral < 0.8 ? '#e6dcc8' : '#41413c'
-    const radii = Array.from({ length: 6 }, () => r * (0.6 + Math.random() * 0.4))
-    // Wrap crystals crossing the texture boundary so the repeated stone has no seam.
-    for (const [dx, dy] of seamlessTextureOffsets(256)) {
-      g.beginPath()
-      radii.forEach((radius, j) => {
-        const a = j / 6 * Math.PI * 2
-        const px = x + dx + Math.cos(a) * radius, py = y + dy + Math.sin(a) * radius
-        if (j === 0) g.moveTo(px, py)
-        else g.lineTo(px, py)
-      })
-      g.closePath()
-      g.fill()
-    }
+function aggregateCanvas(look: 'concrete' | 'granite', tint: number): HTMLCanvasElement {
+  const size = AGGREGATE_RESOLUTION
+  const { c, g } = canvas(size)
+  const pixels = g.createImageData(size, size)
+  const sample = aggregateSampler(look, tint)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    sample(pixels.data, (y * size + x) * 4, x + 0.5, y + 0.5)
   }
-  for (let i = 0; i < 7000; i++) {
-    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,249,233,0.18)' : 'rgba(28,25,22,0.18)'
-    g.fillRect(Math.random() * 256, Math.random() * 256, 1, 1)
-  }
+  g.putImageData(pixels, 0, 0)
   return c
-}
-
-/** Every translated copy needed for an edge-crossing mark to tile without seams. */
-export function seamlessTextureOffsets(size: number): readonly (readonly [number, number])[] {
-  return [-size, 0, size].flatMap((x) => [-size, 0, size].map((y) => [x, y] as const))
 }
 
 /** Dark polished stone with flowing pale veins, periodic across both texture edges. */
@@ -121,23 +95,6 @@ export function obsidianPixelAt(x: number, y: number, size = 256): readonly [num
   const fineVein = Math.pow(Math.max(0, Math.cos(phase * 3 + Math.sin(u * 4) * 0.2)), 90) * 0.2
   const light = Math.min(1, vein + fineVein)
   return [38 + grain + ripple + light * 181, 41 + grain + ripple + light * 170, 40 + grain + ripple + light * 148]
-}
-
-/** Poured concrete — mottled, no inlay. */
-function concreteCanvas(colour: number): HTMLCanvasElement {
-  const { c, g } = canvas(128)
-  const base = new THREE.Color(colour)
-  g.fillStyle = `#${base.getHexString()}`
-  g.fillRect(0, 0, 128, 128)
-  for (let i = 0; i < 1800; i++) {
-    const d = Math.random() < 0.5 ? -14 : 12
-    const r = Math.max(0, Math.min(255, Math.round(base.r * 255) + d))
-    const gg = Math.max(0, Math.min(255, Math.round(base.g * 255) + d))
-    const b = Math.max(0, Math.min(255, Math.round(base.b * 255) + d))
-    g.fillStyle = `rgba(${r},${gg},${b},0.35)`
-    g.fillRect(Math.floor(Math.random() * 128), Math.floor(Math.random() * 128), 2, 2)
-  }
-  return c
 }
 
 /** Square floor tile with grout joints. */
@@ -349,11 +306,10 @@ export function contactShadowTexture(): THREE.Texture {
 function canvasFor(def: FinishDef): HTMLCanvasElement {
   switch (def.look) {
     case 'granite':
-      return graniteCanvas(def.tint)
+    case 'concrete':
+      return aggregateCanvas(def.look, def.tint)
     case 'obsidian':
       return obsidianCanvas()
-    case 'concrete':
-      return concreteCanvas(def.tint)
     case 'marble':
     case 'limestone':
     case 'sandstone':
@@ -385,8 +341,11 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
 
 function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const props = finishMaterialProperties(def)
+  const aggregate = isAggregateLook(def.look)
+  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : 1)
+  if (aggregate) map.anisotropy = 8
   return new THREE.MeshStandardMaterial({
-    map: tex(canvasFor(def), 1),
+    map,
     vertexColors: true,
     // 钢板 is the run's own truss colour: the escalator's dark steel is roughness
     // 0.55 / metalness 0.4 (`PieceBuilder` C.darkSteel), so the filling and the truss

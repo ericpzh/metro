@@ -89,11 +89,12 @@ public class VerticalModuleViewTests {
         }
     }
 
-    static VerticalModuleView Build(JObject save, JObject module, Func<int, int, int, bool> solid = null) {
+    static VerticalModuleView Build(JObject save, JObject module, Func<int, int, int, bool> solid = null,
+        Func<string, Material> finishFor = null) {
         var parent = new GameObject("vertical test");
         Parents.Add(parent);
         var facts = ModuleFactsReader.Read(module);
-        var request = VerticalModuleRequest.FromFacts(facts, PrefabFor(module), KeyFor(module), solid ?? SolidOf(save));
+        var request = VerticalModuleRequest.FromFacts(facts, PrefabFor(module), KeyFor(module), solid ?? SolidOf(save), finishFor: finishFor);
         Assert.IsTrue(VerticalModuleViews.TryBuild(request, parent.transform, out var view), "build failed: " + (string)module["id"]);
         Built.Add(view);
         return view;
@@ -423,9 +424,16 @@ public class VerticalModuleViewTests {
     public void ExactStairPrefabIsUsedWhenNoWallHugsTheFlight() {
         var save = Zoo();
         var module = Module(save, "stair-straight-4061");
-        var view = Build(save, module, (x, y, z) => false);
+        using var finishes = StationFinishLibrary.LoadFromResources("StationFinishes", StationFinishLibrary.FindShader());
+        var concrete = finishes.For(StationFinishIds.DefaultMaterial);
+        var view = Build(save, module, (x, y, z) => false, finishes.For);
         Assert.IsTrue(view.UsedPrefab, "an open straight stair is exactly the promoted StairStraight prefab");
         Assert.AreEqual("stair-straight", view.PrefabKey);
+        var stairSurfaces = view.Root.GetComponentsInChildren<MeshRenderer>(true)
+            .Where(renderer => renderer.name.StartsWith("stair-tread", StringComparison.Ordinal) ||
+                renderer.name.StartsWith("stair-riser", StringComparison.Ordinal)).ToArray();
+        Assert.IsNotEmpty(stairSurfaces);
+        Assert.IsTrue(stairSurfaces.All(renderer => renderer.sharedMaterial == concrete));
         Assert.AreEqual(new Vector3(81.5f, 16.5f, -4f), Document(view, "lower-landing"), "anchor from the authored cells");
         Assert.AreEqual(new Vector3(89.5f, 16.5f, 1f), Document(view, "upper-landing"), "anchor from the authored cells");
         var size = new Vector3((float)(view.DocumentBounds.X1 - view.DocumentBounds.X0),

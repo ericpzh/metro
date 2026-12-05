@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { DEFAULT_MATERIAL, finishBaseId } from '../../../sim/finishes.ts'
+import { DEFAULT_MATERIAL } from '../../../sim/finishes.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
 import { StairBlockModel } from './StairBlockModel.ts'
 import { STAIR_STRINGER_T, stairFoldedLift, stairLandingJoints, stairStepDetails, stairWallRail } from './StairDetails.ts'
@@ -62,7 +62,6 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
   const width = stairTreadWidth(mod)
   const finish = stairFinish(ctx, mod)
   const surface = ctx.finish(finish)
-  const uvScale = finishBaseId(finish) === 'floor.granite' ? 3 : 1
   const flights = stairFlights(mod)
   // Only the module's outer landings stand on a floor of their own; an interior
   // turn landing carries the rail around the corner, so a return there would drop
@@ -86,13 +85,12 @@ function buildStair(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>)
     const renderOuter = new Set([from, to].filter((p) => outer.has(`${p.x},${p.y},${p.z}`)).map((p) => `${p.x},${p.y},${p.z + exitLandingHeight(modelNeighbours(ctx, 'exit'), p)}`))
     from.z += exitLandingHeight(modelNeighbours(ctx, 'exit'), f.from)
     to.z += exitLandingHeight(modelNeighbours(ctx, 'exit'), f.to)
-    g.add(buildStairFlight(ctx.mats, surface, uvScale, from, to, width, renderOuter, mates, walls, slide, f === bottomFlight ? liftSide : 0))
+    g.add(buildStairFlight(ctx.mats, surface, from, to, width, renderOuter, mates, walls, slide, f === bottomFlight ? liftSide : 0))
   }
   for (let i = 0; i + 1 < flights.length; i++) {
     g.add(buildStairLanding(
       ctx.mats,
       surface,
-      uvScale,
       flights[i],
       flights[i + 1],
       stairLandingShape(mod, i),
@@ -149,7 +147,6 @@ function stairFinish(ctx: ModuleContext, mod: Extract<Module, { type: 'stair' }>
 function buildStairFlight(
   mats: ModelMaterials,
   surface: THREE.Material,
-  uvScale: number,
   from: Vec3i,
   to: Vec3i,
   width: number,
@@ -206,7 +203,7 @@ function buildStairFlight(
   const stairRun = run - inner * 2
   if (stairRun < 0.2 || rise < 1e-3) {
     // Degenerate flight: a level platform, so the piece is never invisible.
-    finishSlab(g, surface, Math.max(run, 0.5) / 2, yMid, -STAIR_TREAD_T / 2, Math.max(run, 0.5), yWide, STAIR_TREAD_T, uvScale)
+    finishSlab(g, surface, Math.max(run, 0.5) / 2, yMid, -STAIR_TREAD_T / 2, Math.max(run, 0.5), yWide, STAIR_TREAD_T)
     return g
   }
 
@@ -215,11 +212,11 @@ function buildStairFlight(
   const going = stairRun / steps
   for (let i = 0; i < steps; i++) {
     // Tread: level, its top on the step line.
-    const tread = finishSlab(g, surface, inner + i * going + going / 2, yMid, (i + 1) * stepRise - STAIR_TREAD_T / 2, going + 0.002, yWide, STAIR_TREAD_T, uvScale)
+    const tread = finishSlab(g, surface, inner + i * going + going / 2, yMid, (i + 1) * stepRise - STAIR_TREAD_T / 2, going + 0.002, yWide, STAIR_TREAD_T)
     tread.name = 'stair-tread'
     surfaceModelDetail(tread, 'z', 1)
     // Riser under the leading edge, from the tread below up to this one.
-    const riser = finishSlab(g, surface, inner + i * going, yMid, i * stepRise + stepRise / 2, 0.05, yWide, stepRise, uvScale)
+    const riser = finishSlab(g, surface, inner + i * going, yMid, i * stepRise + stepRise / 2, 0.05, yWide, stepRise)
     riser.name = 'stair-riser'
     // Retain a vertical face; omit the five hidden sides of each thin slab.
     surfaceModelDetail(riser, 'x', -1)
@@ -425,7 +422,6 @@ function stairReturnGeo(): THREE.TorusGeometry {
 function buildStairLanding(
   mats: ModelMaterials,
   surface: THREE.Material,
-  uvScale: number,
   fin: { from: Vec3i; to: Vec3i },
   fout: { from: Vec3i; to: Vec3i },
   shape: StairLandingShape,
@@ -467,7 +463,7 @@ function buildStairLanding(
     const my = (ay0 + ay1) / 2
     // The platform's own 0.5 m depth: a tread-thick walking surface over a shallow
     // frame, so the landing is part of the piece rather than a placed block.
-    const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T, uvScale)
+    const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T)
     surfaceTop.name = 'stair-landing-surface'
     stairLandingJoints(g, mats, ax0, ay0, ax1, ay1, top)
     const frame = slab(g, mats.darkSteel, mx, my, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, w, d, STAIR_LANDING_T - STAIR_TREAD_T)

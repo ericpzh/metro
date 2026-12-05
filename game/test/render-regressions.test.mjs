@@ -4,9 +4,11 @@ import * as THREE from 'three'
 import { drawModelText } from '../src/render/modelLabels.ts'
 import { buildModule } from '../src/render/models.ts'
 import { createModule } from '../src/build/model.ts'
-import { DEFAULT_MATERIAL, finishDef } from '../src/sim/finishes.ts'
+import { DEFAULT_MATERIAL, finishDef, finishMapOf } from '../src/sim/finishes.ts'
 import { DEFAULT_ROOF_FINISH } from '../src/sim/structures.ts'
-import { finishMaterialProperties, obsidianPixelAt, seamlessTextureOffsets } from '../src/render/materials.ts'
+import { finishMaterialProperties, obsidianPixelAt } from '../src/render/materials.ts'
+import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler } from '../src/render/aggregateFinish.ts'
+import { CHUNK, buildSolidSet, meshChunk } from '../src/render/chunkMesher.ts'
 
 test('model labels shrink only when their actual ink exceeds the allotted width', () => {
   const calls = []
@@ -61,9 +63,6 @@ test('pillars draw one continuous shaft, capped only at its ends', () => {
 
 test('material tuning keeps seams and periodic stone deterministic', () => {
   assert.equal(DEFAULT_ROOF_FINISH, DEFAULT_MATERIAL)
-  assert.deepEqual(seamlessTextureOffsets(256), [
-    [-256, -256], [-256, 0], [-256, 256], [0, -256], [0, 0], [0, 256], [256, -256], [256, 0], [256, 256],
-  ], 'granite redraws each edge-crossing crystal in all neighbouring tiles')
   const pixel = (x, y) => obsidianPixelAt(x, y).map(Math.round)
   assert.deepEqual(pixel(17, 31), pixel(17 + 256, 31), 'the x edge repeats exactly in the canvas pixels')
   assert.deepEqual(pixel(17, 31), pixel(17, 31 + 256), 'the y edge repeats exactly in the canvas pixels')
@@ -73,4 +72,37 @@ test('material tuning keeps seams and periodic stone deterministic', () => {
   assert.deepEqual(obsidian, { roughness: 0.24, metalness: 0.02 })
   assert.deepEqual(steel, { roughness: 0.55, metalness: 0.4 })
   assert.deepEqual(hardwood, { roughness: 0.78, metalness: 0.02 })
+})
+
+test('concrete and granite resolve fine detail while retaining a seamless four-metre tile', () => {
+  assert.equal(AGGREGATE_RESOLUTION / AGGREGATE_METRES, 512)
+  for (const look of ['concrete', 'granite']) {
+    const tint = finishDef(`floor.${look}`).tint
+    const sampler = aggregateSampler(look, tint)
+    const pixel = (x, y, sample = sampler) => {
+      const rgba = new Uint8ClampedArray(4)
+      sample(rgba, 0, x, y)
+      return [...rgba]
+    }
+    assert.deepEqual(pixel(17.5, 31.5), pixel(17.5, 31.5, aggregateSampler(look, tint)))
+    assert.deepEqual(pixel(-0.5, 31.5), pixel(AGGREGATE_RESOLUTION - 0.5, 31.5))
+    assert.deepEqual(pixel(17.5, -0.5), pixel(17.5, AGGREGATE_RESOLUTION - 0.5))
+    assert.ok(new Set(Array.from({ length: 12 }, (_, i) => pixel(i + 0.5, 31.5)[0])).size > 3,
+      `${look} has visible variation across a 24 mm strip`)
+  }
+})
+
+test('tinted aggregate retains document-space grain UVs on floors and walls across chunk boundaries', () => {
+  const finish = 'floor.concrete#889099'
+  const cells = [CHUNK - 1, CHUNK].map(x => ({
+    x, y: 3, z: -2, fill: 'solid', finish: { top: finish, s: finish },
+  }))
+  for (const cx of [0, CHUNK]) {
+    const part = meshChunk(buildSolidSet(cells), finishMapOf(cells), cx, 0, -3, 0).parts.find(p => p.finish === finish)
+    assert.ok(part)
+    for (let i = 0; i < part.uvs.length / 2; i++) {
+      const [x, y, z] = part.positions.slice(i * 3, i * 3 + 3)
+      assert.deepEqual([...part.uvs.slice(i * 2, i * 2 + 2)], [x - cx, part.normals[i * 3 + 2] ? y : z])
+    }
+  }
 })

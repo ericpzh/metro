@@ -190,6 +190,7 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
 
 ### Stair Finishes, Handrails, and Platform Lifts
 
+- For concrete and granite grain, use the [shared finish bake workflow](../metro-unity-assets/SKILL.md#finishes-posters-city-line-maps--train-marks). Check a close stair and wall view plus a floor at a shallow viewing angle.
 - Keep Three.js `StairModel` / `StairDetails` and Unity `VerticalModuleViews` aligned for tread and landing joints, anti-slip strips, riser markers, and bracketed handrails where blocks replace balustrades.
 - In Unity, use the shared `StationGlazing` surface for stair glass. Keep each flight side and landing edge in its own coplanar renderer so the reflection pass can resolve the pane's thin axis.
 - Full stairs save the optional `cfg.stairLift` side relative to looking uphill from the lower landing. The folded model is decorative. The builder tile shows 升降椅（无）/（左）/（右） with two outlined bars and fills the selected side. Keep placement previews, eyedropper settings, and the Unity tool bridge in sync.

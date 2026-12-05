@@ -107,6 +107,8 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
   base finish's surface map. The manifest pairs these maps with the UV repeat and
   `metresPerTile`. Regenerate both the stock player files and the recipe with the
   Zoo finish inventory using these commands in order.
+
+  Concrete and granite use the renderer's 2048 × 2048 canvas directly over a four-metre repeat. Preserve the linear import for their packed surface maps and 8× anisotropy with trilinear filtering on both maps. The Unity stair prefab binds the finish library's concrete to its `stairFinish` slot at runtime.
   ```powershell
   node tools/unity-assets/export-station-finishes.mjs --stage unity/Assets/StationDesigner/Resources/StationFinishes
   node tools/unity-assets/export-station-finishes.mjs --station unity/Assets/StationDesigner/Zoo/ZooSave.json

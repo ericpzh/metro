@@ -15,8 +15,9 @@
 // +z up.
 
 import type { BlockInset } from './platformBlockInsets.ts'
+import { AGGREGATE_METRES, isAggregateLook } from './aggregateFinish.ts'
 import { HALF_WALL_T } from '../sim/constants.ts'
-import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH } from '../sim/finishes.ts'
+import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishDef } from '../sim/finishes.ts'
 import { rampSurfaceRegions, rampSurfaceHeight } from './rampSurfaceMesh.ts'
 import type { SlopeCut } from '../sim/openings.ts'
 import { isHalfWallShape, isTriangleShape, packKey as key, shapeRectangles, triangleSlopeFace } from '../sim/types.ts'
@@ -95,6 +96,18 @@ interface VecBuilder {
   col: number[]
   uv: number[]
   idx: number[]
+}
+
+/** Keep the document-space grain phase while allowing pavement templates to move by whole tiles. */
+function projectAggregateUvs({ pos, nor, uv }: VecBuilder, cx: number, cy: number): void {
+  const originX = Math.floor(cx / AGGREGATE_METRES) * AGGREGATE_METRES
+  const originY = Math.floor(cy / AGGREGATE_METRES) * AGGREGATE_METRES
+  for (let p = 0, t = 0; p < pos.length; p += 3, t += 2) {
+    const nx = Math.abs(nor[p]), ny = Math.abs(nor[p + 1]), nz = Math.abs(nor[p + 2])
+    const horizontal = nz >= Math.max(nx, ny)
+    uv[t] = horizontal || ny > nx ? pos[p] - originX : pos[p + 1] - originY
+    uv[t + 1] = horizontal ? pos[p + 1] - originY : pos[p + 2]
+  }
 }
 
 function pushQuad(
@@ -929,8 +942,10 @@ export function meshChunk(
   for (let i = 0; i < builders.length; i++) {
     const b = builders[i]
     if (!b) continue
+    const finish = FINISH_IDS[i]
+    if (isAggregateLook(finishDef(finish).look)) projectAggregateUvs(b, cx, cy)
     parts.push({
-      finish: FINISH_IDS[i],
+      finish,
       positions: new Float32Array(b.pos),
       normals: new Float32Array(b.nor),
       colors: new Float32Array(b.col),

@@ -2,7 +2,7 @@
   "version": 1,
   "generatedBy": "tools/unity-assets/export-station-finishes.mjs",
   "source": {
-    "sha": "83ec9909f610cce239132690abebb4e390f06505",
+    "sha": "41d3ef7e92a90c8f65bf6c013ec3d162acc92948",
     "finishes": "game/src/sim/finishes.ts",
     "materials": "game/src/render/materials.ts",
     "contactFinishes": "game/src/sim/contactFinishes.ts"
@@ -95,12 +95,12 @@
       "speed": 1,
       "cover": false,
       "albedo": "floor.granite.png",
-      "albedoBytes": 606063,
-      "albedoSha256": "687107af5a0d91c35a69539ff662d3516aa3a41daf673cbf6eb8c579cf5d1d7e",
+      "albedoBytes": 5958691,
+      "albedoSha256": "536f7b6f0146d3cdc0ef0dbd39c37fae1ea97398b00a882081ede594466125d0",
       "detail": null,
       "detailSha256": null,
       "surface": "surface/floor.granite.png",
-      "surfaceSha256": "d29a27a622bb503371ab3fd05bd149f9aa038a0bfba95e3a7decbdb129e0ad2c",
+      "surfaceSha256": "db4e60fbdea47e86394d1cb94726e5b2ac5d3935935a7e5cd9659c806c5c5282",
       "tintMode": "baked",
       "baseTint": null,
       "neutral": false,
@@ -109,8 +109,8 @@
       "metresPerTile": 4,
       "roughness": 0.78,
       "metalness": 0.02,
-      "width": 512,
-      "height": 512,
+      "width": 2048,
+      "height": 2048,
       "doubleSided": false,
       "colorSpace": "sRGB"
     },
@@ -124,12 +124,12 @@
       "speed": 0.9,
       "cover": false,
       "albedo": "floor.concrete.png",
-      "albedoBytes": 361491,
-      "albedoSha256": "fe0070978496fe5458dcf7839ef666cca95ec852410c0012d7a86f24c56f54fa",
+      "albedoBytes": 3291101,
+      "albedoSha256": "65b2e767bf14c9e1d63afdfea6c82d8e311b7b5caae3dbecf2878083453fece7",
       "detail": null,
       "detailSha256": null,
       "surface": "surface/floor.concrete.png",
-      "surfaceSha256": "021847488df8037a2bf2d97da0a55a99c6f1a845cce1c9febf4a3e7f356f0ee5",
+      "surfaceSha256": "2eeb37e6eb406bb2bc38ff29c648ae8afdae3ced4cfc8f91707330fd11e5d4b6",
       "tintMode": "baked",
       "baseTint": null,
       "neutral": false,
@@ -138,8 +138,8 @@
       "metresPerTile": 4,
       "roughness": 0.78,
       "metalness": 0.02,
-      "width": 512,
-      "height": 512,
+      "width": 2048,
+      "height": 2048,
       "doubleSided": false,
       "colorSpace": "sRGB"
     },
@@ -705,6 +705,6 @@
     "textures": 22,
     "detailTextures": 2,
     "surfaceTextures": 8,
-    "bytes": 2179207
+    "bytes": 13465498
   }
 }

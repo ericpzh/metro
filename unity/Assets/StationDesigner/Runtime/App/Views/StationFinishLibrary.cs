@@ -408,7 +408,7 @@ namespace Metro.App.Views {
                 texture.wrapMode = TextureWrapMode.Repeat;
             }
             texture.filterMode = FilterMode.Trilinear;
-            texture.anisoLevel = 4;
+            texture.anisoLevel = Math.Max(4, texture.anisoLevel);
             if (entry != null && entry.width > 0 && (texture.width != entry.width || texture.height != entry.height)) {
                 diagnostics.Add($"finish-size-mismatch: {path} is {texture.width}x{texture.height}, export says {entry.width}x{entry.height}");
             }
