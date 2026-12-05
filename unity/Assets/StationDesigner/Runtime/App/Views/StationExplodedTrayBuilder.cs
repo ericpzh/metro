@@ -141,6 +141,8 @@ namespace Metro.App.Views {
             public Vector3[] Vertices;
             public int[] Triangles;
             public bool IsFrontWall;
+            public Transform MovingLeaf;
+            public Vector3 ClosedLeafPosition;
         }
 
         sealed class PropCombineBucket {
@@ -222,7 +224,7 @@ namespace Metro.App.Views {
         readonly List<ConsistTrayBinding> consistBindings = new List<ConsistTrayBinding>();
         readonly Dictionary<string, ConsistTrayBinding> consistById = new Dictionary<string, ConsistTrayBinding>(StringComparer.Ordinal);
         readonly Dictionary<string, Material> consistLiveryPool = new Dictionary<string, Material>(StringComparer.Ordinal);
-        readonly ModuleMotionDispatch trainDoorDispatch = new ModuleMotionDispatch { MeasureDisplacement = false };
+        readonly ModuleMotionDispatch doorDispatch = new ModuleMotionDispatch { MeasureDisplacement = false };
         bool trainMarkListenerAttached;
 
         // Deferred prop batch state (cleared once equipmentReady is true)
@@ -1109,8 +1111,16 @@ namespace Metro.App.Views {
             int ownerTrayIndex = plan.IndexOfLevel(modOwnerLevel);
             if (ownerTrayIndex < 0) return;
 
+            HashSet<Transform> movingLeaves = null;
+            if (record.Role == OpeningModuleRenderer.RoleName) {
+                var openings = StationOpeningRenderers.Current?.ViewsFor(world);
+                if (openings != null && openings.TryGet(record.ModuleId, out var opening) &&
+                    opening.Kind == OpeningKind.PsdRun && opening.Movable)
+                    movingLeaves = CopyPsdLeaves(trays[ownerTrayIndex], opening);
+            }
             foreach (var filter in record.View.GetComponentsInChildren<MeshFilter>(true)) {
                 if (filter == null || filter.sharedMesh == null) continue;
+                if (movingLeaves != null && IsUnderMovingLeaf(filter.transform, record.View.transform, movingLeaves)) continue;
                 var renderer = filter.GetComponent<MeshRenderer>();
                 if (renderer == null || !StationVisibilityTarget.ResolveDrawableBaseMaterials(renderer, out var mats)) continue;
                 var mesh = filter.sharedMesh;
@@ -1122,6 +1132,63 @@ namespace Metro.App.Views {
                     AddMeshSubmeshToTray(ownerTrayIndex, mesh, s, mat, matrix);
                 }
             }
+        }
+
+        static bool IsUnderMovingLeaf(Transform part, Transform run, HashSet<Transform> movingLeaves) {
+            for (var node = part; node != null && node != run; node = node.parent)
+                if (movingLeaves.Contains(node)) return true;
+            return false;
+        }
+
+        HashSet<Transform> CopyPsdLeaves(StationExplodedTrayInstance tray, OpeningView source) {
+            var run = CreateChildTransform(tray.PropsRoot, "psd-run " + source.ModuleId, presentationLayer);
+            ApplyWorldMatrixToTransform(run, source.Holder.localToWorldMatrix);
+            var view = new OpeningView {
+                Kind = OpeningKind.PsdRun, ModuleId = source.ModuleId, Holder = run,
+                OpeningCount = source.OpeningCount, Movable = true,
+            };
+            var movingLeaves = new HashSet<Transform>();
+            foreach (var leaf in source.Leaves) {
+                if (leaf.Node == null) continue;
+                movingLeaves.Add(leaf.Node);
+                var target = CreateChildTransform(run, leaf.Name, presentationLayer);
+                target.localPosition = leaf.Closed;
+                target.localRotation = leaf.Node.localRotation;
+                target.localScale = leaf.AuthoredScale;
+                view.leaves.Add(new OpeningLeaf {
+                    Name = leaf.Name, Node = target, LeafKind = leaf.LeafKind, Opening = leaf.Opening,
+                    Closed = leaf.Closed, Travel = leaf.Travel, Sign = leaf.Sign, AuthoredScale = leaf.AuthoredScale,
+                });
+                // Use authored closed coordinates even when the viewer is opened during a dwell.
+                var closedLeaf = source.Holder.localToWorldMatrix *
+                    Matrix4x4.TRS(leaf.Closed, target.localRotation, target.localScale);
+                var leafInverse = leaf.Node.worldToLocalMatrix;
+                foreach (var filter in leaf.Node.GetComponentsInChildren<MeshFilter>(true)) {
+                    var mesh = filter.sharedMesh;
+                    var renderer = filter.GetComponent<MeshRenderer>();
+                    if (mesh == null || renderer == null ||
+                        !StationVisibilityTarget.ResolveDrawableBaseMaterials(renderer, out var materials) ||
+                        materials.Length == 0 || materials[0] == null) continue;
+                    var local = leafInverse * filter.transform.localToWorldMatrix;
+                    // The generated leaf parts and printed quads each have one material.
+                    var copy = CreateTrayMeshObject(tray, target, filter.name, mesh, materials[0]);
+                    ApplyWorldMatrixToTransform(copy.transform, local);
+                    var closed = closedLeaf * local;
+                    var bounds = TransformLocalBounds(mesh.bounds, closed);
+                    tray.EncapsulateWorldBounds(bounds);
+                    var submesh = GetOrCacheSourceSubmesh(mesh, 0);
+                    if (submesh == null) continue;
+                    var positions = new Vector3[submesh.Positions.Length];
+                    for (int i = 0; i < positions.Length; i++) positions[i] = closed.MultiplyPoint3x4(submesh.Positions[i]);
+                    tray.PickBuckets.Add(new PickBucket {
+                        SourceWorldBounds = bounds,
+                        Vertices = positions, Triangles = submesh.Indices,
+                        MovingLeaf = target, ClosedLeafPosition = leaf.Closed,
+                    });
+                }
+            }
+            doorDispatch.Bind(view);
+            return movingLeaves;
         }
 
         void AddMeshSubmeshToTray(int trayIndex, Mesh mesh, int submesh, Material sourceMaterial, Matrix4x4 worldMatrix) {
@@ -1761,14 +1828,19 @@ namespace Metro.App.Views {
                 for (int b = 0; b < buckets.Count; b++) {
                     var bucket = buckets[b];
                     if (bucket.IsFrontWall && !tray.WallsVisible) continue;
-                    if (!bucket.SourceWorldBounds.IntersectRay(localRay, out float boundsDist) || boundsDist > bestDistance) {
+                    var ray = localRay;
+                    if (bucket.MovingLeaf != null) {
+                        var leaf = bucket.MovingLeaf;
+                        ray.origin -= leaf.parent.TransformVector(leaf.localPosition - bucket.ClosedLeafPosition);
+                    }
+                    if (!bucket.SourceWorldBounds.IntersectRay(ray, out float boundsDist) || boundsDist > bestDistance) {
                         continue;
                     }
                     var verts = bucket.Vertices;
                     var tris = bucket.Triangles;
                     for (int t = 0; t + 2 < tris.Length; t += 3) {
                         if (RayIntersectsTriangle(
-                                localRay,
+                                ray,
                                 verts[tris[t]],
                                 verts[tris[t + 1]],
                                 verts[tris[t + 2]],
@@ -1976,7 +2048,7 @@ namespace Metro.App.Views {
                     rig.SetActiveBankMask(bankMask);
                     rig.Reset();
                     if (rig.Leaves > 0) {
-                        trainDoorDispatch.BindTrainMask(trainId, rig, bankMask);
+                        doorDispatch.BindTrainMask(trainId, rig, bankMask);
                     }
 
                     view.Retire();
@@ -2023,7 +2095,7 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Updates passengers, train consists, lift cabins, and escalator rolling steps from the
+        /// Updates passengers, train consists, screen doors, lift cabins, and escalator rolling steps from the
         /// live simulation session without copying navigation state.
         /// </summary>
         long lastLiveGeneration = long.MinValue;
@@ -2053,7 +2125,7 @@ namespace Metro.App.Views {
             lastPresentationSeconds = clock.PresentationSeconds;
             lastClockPlaying = clock.Playing;
 
-            ApplyTrainFrames(cachedMotionFrame, lastLiveAlpha, reset);
+            ApplyRailMotion(cachedMotionFrame, lastLiveAlpha, reset);
             ApplyLiftFrames(cachedMotionFrame);
             ApplyPassengerFrames(lastLiveAlpha, lastPresentationSeconds, snapAll: reset);
         }
@@ -2082,7 +2154,7 @@ namespace Metro.App.Views {
             lastPresentationSeconds = clock.PresentationSeconds;
             lastClockPlaying = clock.Playing;
 
-            ApplyTrainFrames(cachedMotionFrame, lastLiveAlpha, reset);
+            ApplyRailMotion(cachedMotionFrame, lastLiveAlpha, reset);
             ApplyLiftFrames(cachedMotionFrame);
             ApplyPassengerFrames(lastLiveAlpha, lastPresentationSeconds, snapAll: reset);
         }
@@ -2093,7 +2165,7 @@ namespace Metro.App.Views {
         /// </summary>
         public void RefreshPausedPoses() {
             if (!hasCachedLiveSample) return;
-            ApplyTrainFrames(cachedMotionFrame, lastLiveAlpha, resetHistory: false);
+            ApplyRailMotion(cachedMotionFrame, lastLiveAlpha, resetHistory: false);
             ApplyLiftFrames(cachedMotionFrame);
             ApplyPassengerFrames(lastLiveAlpha, lastPresentationSeconds, snapAll: false);
         }
@@ -2117,19 +2189,21 @@ namespace Metro.App.Views {
             }
             lastLiveAlpha = reset ? 1f : Mathf.Clamp01(alpha);
             lastPresentationSeconds = presentationSeconds;
-            ApplyTrainFrames(cachedMotionFrame, lastLiveAlpha, reset);
+            ApplyRailMotion(cachedMotionFrame, lastLiveAlpha, reset);
             ApplyLiftFrames(cachedMotionFrame);
             ApplyPassengerFrames(lastLiveAlpha, lastPresentationSeconds, snapAll: reset);
         }
 
-        void ApplyTrainFrames(StationMotionFrame frame, float alpha, bool resetHistory) {
-            if (consistBindings.Count == 0) return;
+        void ApplyRailMotion(StationMotionFrame frame, float alpha, bool resetHistory) {
             if (resetHistory) {
                 for (int i = 0; i < consistBindings.Count; i++) consistBindings[i].View.ForgetSample();
-                trainDoorDispatch.ForgetSamples();
+                doorDispatch.ForgetSamples();
             }
             var trains = frame.Trains;
-            if (trains == null) return;
+            if (consistBindings.Count == 0 || trains == null) {
+                doorDispatch.Apply(frame, alpha);
+                return;
+            }
 
             var activeIds = new HashSet<string>(StringComparer.Ordinal);
             int positioned = 0;
@@ -2157,8 +2231,8 @@ namespace Metro.App.Views {
                 PlaceConsistInTrayLocalSpace(view);
             }
 
+            doorDispatch.Apply(frame, alpha);
             if (positioned > 0) {
-                trainDoorDispatch.Apply(frame, alpha);
                 for (int i = 0; i < consistBindings.Count; i++) {
                     var view = consistBindings[i].View;
                     if (view.Berth != null && view.DoorBankMask == 0) view.Rig?.Reset();
@@ -2504,7 +2578,7 @@ namespace Metro.App.Views {
             }
             consistBindings.Clear();
             consistById.Clear();
-            trainDoorDispatch.Clear();
+            doorDispatch.Clear();
 
             for (int i = 0; i < trays.Length; i++) {
                 var tray = trays[i];

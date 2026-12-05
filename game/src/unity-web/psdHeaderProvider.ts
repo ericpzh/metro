@@ -300,22 +300,22 @@ export function paintPsdHeader(
     return { key: panel.key, moduleId: panel.moduleId, kind, reason: 'unsupported', detail: 'canvas' }
   }
   const context = surface.context
+  const colour = psdHeaderColour(panel.colour)
+  const cityStyle = normalizeCityStyle(panel.cityStyle)
   if (kind === 'fixed-band') {
-    drawPsdBand(context)
+    drawPsdBand(context, cityStyle, colour)
   } else if (kind === 'door-band') {
-    drawPsdDoorBand(context)
+    drawPsdDoorBand(context, cityStyle)
   } else if (kind === 'door-warning') {
-    drawPsdWarning(context)
+    drawPsdWarning(context, cityStyle)
   } else if (kind === 'door-arrow-left') {
-    drawPsdArrow(context, -1)
+    drawPsdArrow(context, -1, cityStyle)
   } else if (kind === 'door-arrow-right') {
-    drawPsdArrow(context, 1)
+    drawPsdArrow(context, 1, cityStyle)
   } else {
-    const colour = psdHeaderColour(panel.colour)
     const info = psdHeaderInfoOf(panel)
     const name = typeof panel.stationName === 'string' ? panel.stationName : ''
     const nameEn = typeof panel.stationNameEn === 'string' ? panel.stationNameEn : ''
-    const cityStyle = panel.cityStyle ? normalizeCityStyle(panel.cityStyle) : undefined
     if (kind === 'sticker') {
       drawPsdHeader(context, 'route', colour, info, name, nameEn, cityStyle)
       context.save()

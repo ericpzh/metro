@@ -8,6 +8,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { drawPsdArrow, drawPsdBand, drawPsdDoorBand, drawPsdWarning } from '../src/render/models/pieces/PsdDecals.ts'
+import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
+import { paintPsdHeader } from '../src/unity-web/psdHeaderProvider.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
 test('the fixed-pane band prints mind-the-gap bilingual in red over yellow', () => {
@@ -28,15 +30,38 @@ test('the door band prints the same warning on a yellow ground', () => {
   assert.ok(texts.includes('Mind the gap'))
 })
 
-test('the warning placard prints the door-safety lines over yellow', () => {
+test('the Guangzhou warning prints both white gloves and the Line 10 sticker copy', () => {
   const { g, ops } = stubCanvas()
   drawPsdWarning(g)
   assert.equal(ops.filled[0], '#f8d923', 'yellow caution ground first')
   const texts = ops.words.map((w) => w.text)
-  for (const text of ['灯闪铃响，勿上下车。', '冲门危险，顾己及人。', 'Stand clear of closing doors', '小心！别碰我！', 'CAUTION! Do not touch']) {
+  for (const text of ['请按地面箭头排队候车。', '上车后请往车厢中部走。', 'Follow the Arrows. Do Not Block the Door.', '文明', '搭地铁！']) {
     assert.ok(texts.includes(text), text)
   }
+  assert.equal(ops.filled.filter(colour => colour === '#f4f4e8').length, 2, 'both gloves are shaded white')
   assert.ok(ops.filled.includes('#ffffff'), 'the caution eyes print white')
+})
+
+test('each city prints its own glass decal set through the Unity artwork provider', () => {
+  const designs = new Set()
+  const colour = '#4d9b55'
+  for (const cityStyle of CITY_STYLE_IDS) {
+    const marks = []
+    for (const kind of ['fixed-band', 'door-band', 'door-warning', 'door-arrow-left']) {
+      const { g, ops } = stubCanvas()
+      const panel = paintPsdHeader({ key: 'fixture', moduleId: 'psd', kind, cityStyle, colour }, {
+        createSurface: (width, height) => ({ width, height, context: g, pngBase64: () => 'test' }),
+      })
+      assert.equal(panel.pngBase64, 'test', `${cityStyle} ${kind} was painted`)
+      assert.ok(ops.fills > 0, `${cityStyle} ${kind} printed ink`)
+      if (['beijing', 'wuhan', 'xian', 'shenzhen'].includes(cityStyle) && kind === 'fixed-band') {
+        assert.equal(ops.filled[0], colour, `${cityStyle} waist band follows the line colour`)
+      }
+      marks.push([ops.filled, ops.words.map(word => word.text)])
+    }
+    designs.add(JSON.stringify(marks))
+  }
+  assert.equal(designs.size, CITY_STYLE_IDS.length, 'each city artwork set is distinct')
 })
 
 test('the opening arrow is a white ring with a filled head', () => {
@@ -47,4 +72,7 @@ test('the opening arrow is a white ring with a filled head', () => {
     assert.ok(ops.arcs.some((a) => a.r === 115), 'one full ring')
     assert.ok(ops.filled.includes('#ffffff'), 'the head fills white')
   }
+  const { g, ops } = stubCanvas()
+  drawPsdArrow(g, -1, 'nanjing')
+  assert.equal(ops.fills, 2, 'Nanjing prints two white halves in its opening diamond')
 })

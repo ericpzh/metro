@@ -311,14 +311,32 @@ export const messages = {
   "tvm_marquee_zhengzhou": { "zh": "正常售票", "en": "TICKETS" },
   "printed_mind_gap_full": { "zh": "Mind the gap between train and platform", "en": "Mind the gap between train and platform" },
   "printed_mind_gap": { "zh": "Mind the gap", "en": "Mind the gap" },
-  "printed_closing_doors": { "zh": "Stand clear of closing doors", "en": "Stand clear of closing doors" },
+  "printed_psd_follow_arrows": { "zh": "Follow the Arrows. Do Not Block the Door.", "en": "Follow the Arrows. Do Not Block the Door." },
+  "psd_guangzhou_queue_at_arrows": { "zh": "请按地面箭头排队候车。", "en": "Queue along the floor arrows." },
+  "psd_guangzhou_move_inside": { "zh": "上车后请往车厢中部走。", "en": "Move to the centre of the car." },
+  "psd_guangzhou_courteous": { "zh": "文明", "en": "Ride" },
+  "psd_guangzhou_ride_metro": { "zh": "搭地铁！", "en": "kindly!" },
+  "psd_queue_behind_yellow_line": { "zh": "请于黄线外排队候车", "en": "Queue behind the yellow line" },
+  "psd_wait_for_next_train": { "zh": "宁等一列车 不抢一扇门", "en": "Wait for the next train. Do not rush the doors." },
+  "psd_flashing_door_lamp": { "zh": "门灯闪烁 请勿上下车", "en": "Stand clear when the door light flashes" },
+  "psd_stand_back_sliding": { "zh": "当心门体滑动 请勿靠近", "en": "Stand clear of the sliding doors" },
+  "psd_queue_and_let_riders_exit": { "zh": "排队候车 先下后上", "en": "Please queue and let riders exit first" },
+  "psd_avoid_crowding_pinch": { "zh": "请勿拥挤 小心夹手", "en": "Avoid crowding and mind your hands" },
+  "psd_flashing_bell": { "zh": "灯闪铃响 请勿上下车", "en": "Stand clear when the light flashes and the bell rings" },
+  "psd_mind_gap_exit_first": { "zh": "注意站台空隙 请先下后上", "en": "Mind the gap and let riders exit first" },
+  "psd_queue_to_sides": { "zh": "请在两侧候车 先下后上", "en": "Queue at the sides and let riders exit first" },
+  "psd_pinch_and_gap": { "zh": "小心夹手 小心站台间隙", "en": "Mind your hands and the platform gap" },
+  "psd_mind_gap_avoid_crowding": { "zh": "注意站台空隙 请勿拥挤", "en": "Mind the platform gap and avoid crowding" },
+  "psd_flashing_indicator": { "zh": "指示灯闪烁 请勿上下车", "en": "Stand clear when the indicator flashes" },
+  "psd_no_leaning_or_boarding": { "zh": "请勿倚靠 禁止上下", "en": "Do not lean on or pass through closing doors" },
+  "psd_courteous_boarding": { "zh": "先下后上 文明乘车", "en": "Let riders exit first" },
+  "psd_stop_bell": { "zh": "灯闪铃响 请止步", "en": "Stop when the light flashes and the bell rings" },
   "train_door_mind_gap": { "zh": "小心站台间隙", "en": "Mind the gap" },
   "train_door_pinch": { "zh": "当心夹手", "en": "Mind your hands" },
   "train_door_no_leaning": { "zh": "禁止倚靠", "en": "No leaning" },
   "train_door_no_touch": { "zh": "请勿扶门", "en": "Do not touch" },
   "train_door_emergency": { "zh": "紧急报警按钮", "en": "Emergency button" },
   "train_door_alarm": { "zh": "紧急情况使用", "en": "Emergency use" },
-  "printed_do_not_touch": { "zh": "CAUTION! Do not touch", "en": "CAUTION! Do not touch" },
   "printed_exit": { "zh": "EXIT", "en": "EXIT" },
   "printed_exit_full_zh": { "zh": "出口", "en": "出口" },
   "printed_first_train": { "zh": "The First Train", "en": "The First Train" },
@@ -1495,6 +1513,9 @@ export const messages = {
     "zh": "电梯",
     "en": "Lift"
   },
+  "stair_lift_none": { "zh": "升降椅（无）", "en": "Stair lift · None" },
+  "stair_lift_left": { "zh": "升降椅（左）", "en": "Stair lift · Left" },
+  "stair_lift_right": { "zh": "升降椅（右）", "en": "Stair lift · Right" },
   "straight_stairs": {
     "zh": "单跑楼梯",
     "en": "Straight stairs"
@@ -1513,9 +1534,6 @@ export const messages = {
   },
   "left_forward_stairs": { "zh": "左直跑楼梯", "en": "Left offset straight stairs" },
   "center_forward_stairs": { "zh": "中直跑楼梯", "en": "Aligned straight stairs" },
-  "stair_lift_none": { "zh": "升降椅（无）", "en": "Stair lift · None" },
-  "stair_lift_left": { "zh": "升降椅（左）", "en": "Stair lift · Left" },
-  "stair_lift_right": { "zh": "升降椅（右）", "en": "Stair lift · Right" },
   "right_forward_stairs": { "zh": "右直跑楼梯", "en": "Right offset straight stairs" },
   "left_switchback_stairs": {
     "zh": "左双跑楼梯",
@@ -2922,18 +2940,6 @@ export const messages = {
   "mind_the_gap_between_the_platform_and_train": {
     "zh": "注意站台与列车之间的空隙",
     "en": "Mind the gap"
-  },
-  "do_not_board_or_alight_when_lights_flash_and_bells_ring": {
-    "zh": "灯闪铃响，勿上下车。",
-    "en": "Stand clear of closing doors"
-  },
-  "do_not_rush_closing_doors": {
-    "zh": "冲门危险，顾己及人。",
-    "en": "Do not rush"
-  },
-  "caution_keep_clear": {
-    "zh": "小心！别碰我！",
-    "en": "Keep clear"
   },
   "toward_value": {
     "zh": "◀ {0}方向",

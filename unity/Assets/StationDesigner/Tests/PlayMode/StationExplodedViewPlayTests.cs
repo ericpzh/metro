@@ -628,6 +628,128 @@ namespace Metro.PlayModeTests {
         }
 
         [UnityTest]
+        public IEnumerator ZooScreenDoorsKeepFollowingTheTrainAfterChangingCityStyle() {
+            ConfigureOpeningAssets();
+            string zooPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/zoo.metro.json");
+            var opened = host.OpenDocument(File.ReadAllText(zooPath), "zoo");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            yield return null;
+
+            var simulation = host.Simulation as StationSimulationHost;
+            Assert.IsNotNull(simulation);
+            Assert.IsTrue(simulation.ApplySimCommand("sim.play", new JObject { ["playing"] = false }, out _));
+            var motion = ModuleMotionFeature.Install();
+            StationDoorFrame dwell = default;
+            for (int i = 0; i < 40 && dwell.PlatformId == null; i++) {
+                simulation.AdvanceOffline(1, allowWhenPaused: true);
+                foreach (var door in simulation.PublishedFrame.Motion.Doors) {
+                    if (door.DoorFraction < 1 || !host.Index.TryGetModule(door.PlatformId, out var edge) || edge.Z != -20) continue;
+                    dwell = door;
+                    break;
+                }
+            }
+            Assert.IsNotNull(dwell.PlatformId, "a Zoo train must berth at the -20 m platform");
+            var frame = simulation.PublishedFrame;
+            var clock = new StationFrameClock(frame.Tick, frame.Epoch, frame.SimTimeSeconds, frame.SimTimeSeconds, 1, false);
+            motion.Tick(host.Document, host.Index, clock);
+            Assert.IsTrue(StationOpeningRenderers.Current.Views.TryGet(dwell.PlatformId, out var source));
+            Assert.AreEqual(1f, source.FractionAt(0), 1e-4f, "the original screen is open at the berth");
+
+            var modulePages = host.Document.ModulePages;
+            var edit = SendCommand("edit.city", new JObject { ["city"] = "nanjing" }, expectedRevision: host.CurrentRevision);
+            Assert.AreEqual("commit", (string)edit["kind"], edit.ToString());
+            Assert.AreSame(modulePages, host.Document.ModulePages, "a city style edit keeps the simulation's module pages");
+            Assert.IsTrue(StationOpeningRenderers.Current.Views.TryGet(dwell.PlatformId, out var rebuilt));
+            Assert.AreNotSame(source, rebuilt, "the city style edit replaces the screen model");
+            motion.Tick(host.Document, host.Index, clock);
+            Assert.AreEqual(1f, rebuilt.FractionAt(0), 1e-4f, "the replacement screen follows the same berthed train");
+        }
+
+        [UnityTest]
+        public IEnumerator ZooScreenDoorsFollowTheTrainAndCarryTheirStickersInTheExplodedView() {
+            ConfigureOpeningAssets();
+            string zooPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/zoo.metro.json");
+            var opened = host.OpenDocument(File.ReadAllText(zooPath), "zoo");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            yield return null;
+
+            SendCommand("exploded.open", new JObject { ["viewportWidth"] = 1280, ["viewportHeight"] = 720 });
+            explodedView.CompleteAllPropsNow();
+            yield return null;
+
+            var builder = explodedView.Builder;
+            int trayIndex = builder.Plan.IndexOfLevel(-20);
+            Assert.GreaterOrEqual(trayIndex, 0);
+            var tray = builder.Trays[trayIndex];
+            OpeningView source = null;
+            TrainConsistView train = null;
+            foreach (var view in StationOpeningRenderers.Current.Views.Views) {
+                if (view.Kind != OpeningKind.PsdRun || !view.Movable ||
+                    !builder.TryGetConsist(view.LineId + "|" + view.TrackId, out var candidate, out int owner) ||
+                    owner != trayIndex || candidate.DoorBankMask == 0) continue;
+                source = view;
+                train = candidate;
+                break;
+            }
+            Assert.IsNotNull(source, "Zoo has a train facing a PSD on the -20 m tray");
+            var leaf = source.Leaves[0];
+            var run = tray.PropsRoot.Find("psd-run " + source.ModuleId);
+            Assert.IsNotNull(run, "screen door leaves must be mounted independently of the fixed glass");
+            var moving = run.Find(leaf.Name);
+            Assert.IsNotNull(moving);
+            Transform sticker = null;
+            foreach (var filter in moving.GetComponentsInChildren<MeshFilter>()) {
+                if (filter.name != "psd-header-print") continue;
+                sticker = filter.transform;
+                break;
+            }
+            Assert.IsNotNull(sticker, "the moving glass carries its printed sticker");
+
+            StationMotionFrame Frame(long tick, double fraction) => new StationMotionFrame {
+                Clock = new StationClockFrame { Tick = tick, Playing = true },
+                Doors = new[] {
+                    new StationDoorFrame { PlatformId = source.ModuleId, TrackId = source.TrackId, DoorFraction = fraction },
+                },
+                Trains = new[] {
+                    new StationTrainFrame {
+                        Id = train.TrainId, LineId = train.LineId, TrackId = train.TrackId,
+                        ServiceSequence = 1, Phase = TrainPhase.Dwell, DoorFraction = fraction,
+                    },
+                },
+            };
+            float TrainBank() => (train.DoorBankMask & 1) != 0 ? train.Rig.Plus : train.Rig.Minus;
+
+            builder.ApplyLiveSampleForTest(Frame(1, 0), null, 1, 1f, forceSnap: true);
+            float closed = moving.localPosition.x;
+            Vector3 stickerClosed = sticker.position;
+            builder.ApplyLiveSampleForTest(Frame(2, 1), null, 2, .5f);
+            Assert.AreEqual(.5f, TrainBank(), 1e-4f, "the train is partway through opening");
+            Assert.AreEqual(closed + leaf.Sign * leaf.Travel * .5f, moving.localPosition.x, 1e-4f,
+                "the corresponding PSD uses the same interpolated fraction");
+            Assert.Less(Vector3.Distance(sticker.position, stickerClosed +
+                run.TransformVector(Vector3.right * (leaf.Sign * leaf.Travel * .5f))), 1e-4f,
+                "the decal travels with the glass");
+
+            builder.ApplyLiveSampleForTest(Frame(2, 1), null, 2, 1f);
+            Assert.AreEqual(1f, TrainBank(), 1e-4f);
+            Assert.AreEqual(closed + leaf.Sign * leaf.Travel, moving.localPosition.x, 1e-4f);
+            var openPosition = moving.position;
+            var offset = new Vector3(3f, 6f, 1f);
+            builder.SetTrayManualOffset(trayIndex, offset);
+            Assert.Less(Vector3.Distance(moving.position, openPosition + StationCoordinates.Point(offset)), 1e-4f,
+                "dragging the tray preserves the open leaf pose");
+            builder.ApplyLiveSampleForTest(Frame(3, 0), null, 3, 1f);
+            Assert.AreEqual(0f, TrainBank(), 1e-4f);
+            Assert.AreEqual(closed, moving.localPosition.x, 1e-4f, "the PSD closes with the train");
+        }
+
+        void ConfigureOpeningAssets() {
+            host.Coordinator.Assets = new StationViewAssets {
+                Catalogue = host.catalogue, TrainCatalogue = host.trainCatalogue, Shader = host.stationShader, Font = host.font,
+            };
+        }
+
+        [UnityTest]
         public IEnumerator LivePosesPreserveOriginalTrayOwnershipSnapCrossStoreyTransfersAndMoveTrainsAndLifts() {
             string zooPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/zoo.metro.json");
             var opened = host.OpenDocument(File.ReadAllText(zooPath), "zoo");

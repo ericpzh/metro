@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import { LiftSystem } from '../src/render/scene/systems/LiftSystem.ts'
 import { TrainSystem } from '../src/render/scene/systems/TrainSystem.ts'
 import { CrowdSystem } from '../src/render/scene/systems/CrowdSystem.ts'
+import { registerDoorLeaf } from '../src/render/models/PieceBuilder.ts'
 import { ESCALATOR_SPEED } from '../src/sim/constants.ts'
 
 function escalatorRoll() {
@@ -104,6 +105,32 @@ test('paused train poses and doors hold mid-travel, then resume from the held po
   assert.ok(screen.userData.doorT > 0, 'and the screen with them')
   system.updateTrains(2100, 0.1)
   assert.equal(group.position.x, 4.6, 'resume interpolation continues from the held position')
+})
+
+test('rebuilding a paused platform screen gives its new glass and sticker the held pose', () => {
+  const system = new TrainSystem({ scene: new THREE.Scene(), lastStateTime: 0, stateIntervalMs: 1000 })
+  system.setPlaying(false)
+  const previous = new THREE.Group()
+  previous.userData.doorT = .75
+  previous.userData.doorTarget = 1
+  const group = new THREE.Group()
+  group.userData.moduleId = 'platform'
+  const glass = new THREE.Mesh()
+  const sticker = new THREE.Mesh()
+  const leaves = []
+  registerDoorLeaf(glass, -1, 1, leaves)
+  registerDoorLeaf(sticker, -1, 1, leaves)
+  group.add(glass, sticker)
+  group.userData.doors = leaves
+  system.psdGroups.push({ group, x: 0, y: 0, z: 0, half: 1, fx: 1, fy: 0 })
+
+  system.restoreScreenDoors(new Map([['platform', previous]]))
+  system.updateTrains(1000, 1)
+  assert.equal(glass.position.x, -.75)
+  assert.equal(sticker.position.x, glass.position.x)
+  system.setPlaying(true)
+  system.updateTrains(1000, .5)
+  assert.equal(glass.position.x, -1, 'the replacement screen finishes opening when playback resumes')
 })
 
 test('the orchestrator forwards pause to the crowd, the lifts and the trains', () => {

@@ -22,12 +22,13 @@ test('PSD safety stickers fit compact glass with clear gaps between the warning,
   } }
   const mats = createModelMaterials()
   try {
-    for (const stock of ['A', 'B', 'C', 'D', 'L']) for (const side of ['left', 'right']) {
+    for (const psd of ['full', 'half']) for (const stock of ['A', 'B', 'C', 'D', 'L']) for (const side of ['left', 'right']) {
       const result = parse(source)
       const data = toData(result.state)
       data.lines[0].stock = stock
       const edge = data.modules.find(m => m.type === 'platform-edge')
       edge.cfg.side = side
+      edge.cfg.psd = psd
       const group = buildModule(edge, { data, mats, trackCells: new Set(), finish: () => mats.steel, owned: [] })
       try {
         const named = name => group.children.filter(m => m.name === name)
@@ -46,6 +47,9 @@ test('PSD safety stickers fit compact glass with clear gaps between the warning,
         assert.ok(box(named('psd-door-warning')[0]).min.z > box(named('psd-door-arrow')[0]).max.z)
         assert.ok(box(named('psd-door-arrow')[0]).min.z > box(named('psd-door-band')[0]).max.z)
         assert.ok(Math.abs(box(named('psd-door-band')[0]).min.z - box(named('psd-fixed-band')[0]).min.z) < 1e-6)
+        for (const header of named('psd-fixed-sticker')) {
+          assert.ok(box(header).min.z > box(named('psd-fixed-band')[0]).max.z, 'half-height headers clear the fixed band')
+        }
       } finally { disposeObject(group) }
     }
   } finally { disposeModelMaterials(mats); globalThis.document = previous }

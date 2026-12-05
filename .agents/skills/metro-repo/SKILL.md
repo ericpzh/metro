@@ -81,6 +81,15 @@ For uniforms and live city switching, use the [city styles reference](../metro-g
 
 ## Repo-Wide Engineering Rules
 
+### Platform Screen Doors
+
+- City-specific glass vinyl is painted by `PsdDecals.ts` for both Web and the
+  Unity artwork provider. Keep moving glass, frames, arrows, bands and warning
+  stickers attached to their door leaves.
+- Screen doors follow the berthed train through opening, closing, pause and city
+  presentation changes. Unity exploded trays retain independently animated
+  screen leaves and sample the same motion frame as the train.
+
 ### Bilingual URL-Pinned i18n
 
 - Chinese is the default at `/`, `/game/`, `/game/unity/`, and `/stats/`.

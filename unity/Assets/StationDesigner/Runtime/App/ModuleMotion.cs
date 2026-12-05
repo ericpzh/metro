@@ -1247,6 +1247,8 @@ namespace Metro.App {
     public sealed class ModuleMotionFrameSink : IStationFrameSink, IStationActiveDuringExplodedView {
         readonly ModuleMotionDispatch dispatch = new ModuleMotionDispatch { MeasureDisplacement = false };
         StationDocument document;
+        OpeningModuleSet openings;
+        int openingsVersion;
         StationSimulationSession session;
         StationMotionFrame frame;
         long lastTick = long.MinValue;
@@ -1263,13 +1265,17 @@ namespace Metro.App {
         public void Tick(StationDocument stationDocument, StationIndex index, StationFrameClock clock) {
             if (Suspended || stationDocument == null) return;
             try {
-                if (document == null || !ReferenceEquals(stationDocument.ModulePages, document.ModulePages)) {
-                    Rebuild(stationDocument);
-                } else {
-                    document = stationDocument;
-                }
                 var host = StationGameHost.ResolveActive();
                 if (host == null) return;
+                var currentOpenings = StationOpeningRenderers.Current?.ViewsFor(host.Coordinator?.World);
+                int currentVersion = currentOpenings?.Version ?? 0;
+                // City, station name and line artwork edits can replace the leaves while
+                // retaining exactly the same module pages. Bind the new transforms.
+                if (document == null || !ReferenceEquals(stationDocument.ModulePages, document.ModulePages) ||
+                    !ReferenceEquals(currentOpenings, openings) || currentVersion != openingsVersion)
+                    Rebuild(currentOpenings, currentVersion);
+                document = stationDocument;
+
                 var simHost = host.Simulation as StationSimulationHost;
                 var published = simHost?.PublishedFrame;
                 if (published == null) return;
@@ -1296,19 +1302,19 @@ namespace Metro.App {
             }
         }
 
-        void Rebuild(StationDocument stationDocument) {
+        void Rebuild(OpeningModuleSet currentOpenings, int currentVersion) {
             dispatch.Clear();
             session = null;
             lastTick = long.MinValue;
             lastEpoch = long.MinValue;
             hasFrame = false;
             frame = default;
-            document = stationDocument;
+            openings = currentOpenings;
+            openingsVersion = currentVersion;
             var vertical = VerticalModuleRenderer.Current;
             if (vertical != null) foreach (var view in vertical.Views)
                 if (view.Kind == VerticalModuleKind.Lift) dispatch.Bind(view);
-            var openings = StationOpeningRenderers.Current;
-            if (openings != null) foreach (var view in openings.Views.Views) dispatch.Bind(view);
+            if (openings != null) foreach (var view in openings.Views) dispatch.Bind(view);
         }
     }
 

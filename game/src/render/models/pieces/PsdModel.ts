@@ -306,17 +306,32 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
     c.restore()
   })
   const stickerMat = stickerMap ? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: stickerMap, side: THREE.FrontSide })) : null
-  const bandMat = half || housingOnly ? null : ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 128, drawPsdBand), side: THREE.FrontSide }))
-  if (bandMat?.map) bandMat.map.wrapS = THREE.RepeatWrapping
-  const doorBandMat = half || fixedSpan ? null : ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: canvasTexture(640, 128, drawPsdDoorBand), side: THREE.FrontSide }))
-  const warningMat = half || fixedSpan ? null : ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: canvasTexture(640, 480, drawPsdWarning), transparent: true, depthWrite: false, side: THREE.FrontSide }))
-  const arrowMats = half || fixedSpan ? [] : [-1, 1].map((s) => ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: canvasTexture(256, 256, (c) => drawPsdArrow(c, toward < 0 ? -s : s)), transparent: true, depthWrite: false, side: THREE.FrontSide })))
+  const bandMap = housingOnly || (half && fixedSpan) ? null : canvasTexture(1024, 128, c => drawPsdBand(c, psdStyle, colour))
+  if (bandMap) {
+    bandMap.wrapS = THREE.RepeatWrapping
+    bindArtworkTexture(g, bandMap, (c, data) => {
+      const next = data.lines.find(l => l.id === mod.cfg.line) ?? data.lines[0]
+      drawPsdBand(c, psdStyleFor(data.cityStyle), next?.colour)
+    })
+  }
+  const bandMat = bandMap ? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: bandMap, side: THREE.FrontSide })) : null
+  const doorBandMat = fixedSpan ? null : ownedMaterial(ctx, new THREE.MeshBasicMaterial({
+    map: canvasTexture(640, 128, c => drawPsdDoorBand(c, psdStyle)), side: THREE.FrontSide,
+  }))
+  const warningMat = fixedSpan ? null : ownedMaterial(ctx, new THREE.MeshBasicMaterial({
+    map: canvasTexture(640, 480, c => drawPsdWarning(c, psdStyle)), transparent: true, depthWrite: false, side: THREE.FrontSide,
+  }))
+  const arrowMats = fixedSpan ? [] : [-1, 1].map(s => ownedMaterial(ctx, new THREE.MeshBasicMaterial({
+    map: canvasTexture(256, 256, c => drawPsdArrow(c, toward < 0 ? -s : s, psdStyle)),
+    transparent: true, depthWrite: false, side: THREE.FrontSide,
+  })))
   // Safety vinyl follows the glazed height, including compact train profiles.
   const decalScale = Math.min(1, glassH / (2.95 - 0.05 - PSD_HEADER_HEIGHT))
+  const bandMid = z0 + (half ? 0.66 : 1.12) * decalScale
   const band = (a: number, b: number, y: number, door = false): THREE.Mesh | undefined => {
     const mat = door ? doorBandMat : bandMat
     if (!mat) return
-    const stripe = plate(g, mat, b - a, 0.15 * decalScale, (a + b) / 2, y, z0 + 1.12 * decalScale, platYaw)
+    const stripe = plate(g, mat, b - a, 0.15 * decalScale, (a + b) / 2, y, bandMid, platYaw)
     stripe.name = door ? 'psd-door-band' : 'psd-fixed-band'
     // Metre-scaled print: a long fixed pane must not stretch the lettering.
     const uv = stripe.geometry.getAttribute('uv')
@@ -408,21 +423,21 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
         for (const z of [z0 + 0.03, z0 + doorH - 0.03]) {
           registerDoorLeaf(slab(g, frameMat, leafX, leafY, z, leafW, 0.04, 0.06), s, doorW / 2, leaves)
         }
-        const stripe = band(leafX - leafW / 2, leafX + leafW / 2, leafY - toward * 0.001, true)
-        if (stripe) registerDoorLeaf(stripe, s, doorW / 2, leaves)
-        if (warningMat) {
-          const warningW = Math.min(0.52 * decalScale, leafW - 0.1)
-          const warning = plate(g, warningMat, warningW, warningW * 0.75, leafX, leafY - toward * 0.002, z0 + 1.88 * decalScale, platYaw)
-          warning.name = 'psd-door-warning'
-          warning.renderOrder = 3
-          registerDoorLeaf(warning, s, doorW / 2, leaves)
-        }
-        const arrowSize = Math.min(0.24 * decalScale, leafW - 0.1)
-        const arrow = plate(g, arrowMats[s < 0 ? 0 : 1], arrowSize, arrowSize, leafX, leafY - toward * 0.002, z0 + 1.48 * decalScale, platYaw)
-        arrow.name = 'psd-door-arrow'
-        arrow.renderOrder = 3
-        registerDoorLeaf(arrow, s, doorW / 2, leaves)
       }
+      const stripe = band(leafX - leafW / 2, leafX + leafW / 2, leafY - toward * 0.001, true)
+      if (stripe) registerDoorLeaf(stripe, s, doorW / 2, leaves)
+      if (warningMat) {
+        const warningW = Math.min(0.52 * decalScale, leafW - 0.1)
+        const warning = plate(g, warningMat, warningW, warningW * 0.75, leafX, leafY - toward * 0.002, z0 + 1.88 * decalScale, platYaw)
+        warning.name = 'psd-door-warning'
+        warning.renderOrder = 3
+        registerDoorLeaf(warning, s, doorW / 2, leaves)
+      }
+      const arrowSize = Math.min(0.24 * decalScale, leafW - 0.1)
+      const arrow = plate(g, arrowMats[s < 0 ? 0 : 1], arrowSize, arrowSize, leafX, leafY - toward * 0.002, z0 + 1.48 * decalScale, platYaw)
+      arrow.name = 'psd-door-arrow'
+      arrow.renderOrder = 3
+      registerDoorLeaf(arrow, s, doorW / 2, leaves)
     }
     // A raised oval amber lens in a small metal bezel, below the bilingual name.
     if (!half) {
