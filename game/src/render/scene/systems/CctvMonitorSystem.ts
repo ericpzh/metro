@@ -82,10 +82,7 @@ export class CctvMonitorSystem extends SceneSystem {
   roads!: RoadTrafficSystem
 
   private monitors = new Map<string, MonitorRuntime>()
-  private pageOffsets = new Map<string, number>()
   private catalog: CctvCameraPose[] = []
-  private byCameraId = new Map<string, CctvCameraPose>()
-  private assignments = new Map<string, MonitorAssignment>()
 
   private renderTarget: THREE.WebGLRenderTarget | null = null
   private pixelBuf: Uint8Array | null = null
@@ -112,34 +109,6 @@ export class CctvMonitorSystem extends SceneSystem {
     this.enabled = on
   }
 
-  getCameraPose(moduleId: string): CctvCameraPose | null {
-    return this.byCameraId.get(moduleId) ?? null
-  }
-
-  getMonitorAssignment(monitorId: string): MonitorAssignment | null {
-    return this.assignments.get(monitorId) ?? null
-  }
-
-  getMonitorPrimaryCamera(monitorId: string): CctvCameraPose | null {
-    const a = this.assignments.get(monitorId)
-    if (!a) return null
-    for (let i = 0; i < a.slots.length; i++) {
-      if (a.slots[i]) return a.slots[i]!
-    }
-    return null
-  }
-
-  /** Advance or rewind a monitor's camera bank/slot page. Returns true if changed. */
-  cycleMonitorPage(monitorId: string, delta = 1): boolean {
-    const existing = this.assignments.get(monitorId)
-    if (!existing || existing.pageCount <= 1) return false
-    const next = ((existing.page + delta) % existing.pageCount + existing.pageCount) % existing.pageCount
-    this.pageOffsets.set(monitorId, next)
-    const data = this.ctx.stationData
-    if (data) this.recomputeAssignments(data, monitorId)
-    return true
-  }
-
   /** Mark every bound monitor pane dirty so it re-snapshots when next in view. */
   refreshAll(): void {
     for (const mon of this.monitors.values()) {
@@ -157,27 +126,20 @@ export class CctvMonitorSystem extends SceneSystem {
    */
   syncMonitors(data: StationData): void {
     if (typeof document === 'undefined' || !this.enabled) return
-    const { catalog, byMonitor } = assignMonitorCctvs(data, this.pageOffsets)
+    const { catalog, byMonitor } = assignMonitorCctvs(data)
     this.catalog = catalog
-    this.byCameraId.clear()
-    for (const cam of catalog) this.byCameraId.set(cam.moduleId, cam)
-    this.assignments = byMonitor
-
-    // Prune stale page offsets for removed monitors.
-    for (const id of [...this.pageOffsets.keys()]) {
-      if (!byMonitor.has(id)) this.pageOffsets.delete(id)
-    }
 
     const activeIds = new Set<string>()
     const hasCctvs = catalog.length > 0
 
+    let visibilityChanged = false
     for (const root of this.modules.moduleMeshes.children) {
       if (root.userData.moduleType !== 'monitor') continue
       const mod = root.userData.module as Extract<Module, { type: 'monitor' }> | undefined
       if (!mod) continue
       const assignment = byMonitor.get(mod.id)
       if (!assignment || !hasCctvs) {
-        this.restoreDecorativeScreen(root)
+        if (this.restoreDecorativeScreen(root)) visibilityChanged = true
         continue
       }
       activeIds.add(mod.id)
@@ -194,7 +156,7 @@ export class CctvMonitorSystem extends SceneSystem {
       } else {
         runtime.assignment = assignment
       }
-      this.attachScreenToRoot(runtime, root, mod, data)
+      if (this.attachScreenToRoot(runtime, root, mod, data)) visibilityChanged = true
       // Mark slots dirty whenever the station document changed (architecture/edits) or assignment shifted.
       for (let i = 0; i < runtime.dirty.length; i++) {
         runtime.dirty[i] = true
@@ -202,32 +164,12 @@ export class CctvMonitorSystem extends SceneSystem {
       this.paintStandbyPlaceholders(runtime)
     }
 
+    if (visibilityChanged) this.modules.batches.invalidateViews()
+
     for (const [id, runtime] of [...this.monitors]) {
       if (activeIds.has(id)) continue
       this.disposeMonitor(runtime)
       this.monitors.delete(id)
-    }
-  }
-
-  private recomputeAssignments(data: StationData, targetMonitorId?: string): void {
-    const { catalog, byMonitor } = assignMonitorCctvs(data, this.pageOffsets)
-    this.catalog = catalog
-    this.byCameraId.clear()
-    for (const cam of catalog) this.byCameraId.set(cam.moduleId, cam)
-    this.assignments = byMonitor
-    for (const [id, runtime] of this.monitors) {
-      if (targetMonitorId && id !== targetMonitorId) continue
-      const next = byMonitor.get(id)
-      if (!next) continue
-      runtime.assignment = next
-      for (let i = 0; i < runtime.dirty.length; i++) {
-        const wantId = next.slots[i]?.moduleId ?? null
-        if (runtime.capturedIds[i] !== wantId) {
-          runtime.dirty[i] = true
-          runtime.capturedIds[i] = null
-        }
-      }
-      this.paintStandbyPlaceholders(runtime)
     }
   }
 
@@ -277,10 +219,13 @@ export class CctvMonitorSystem extends SceneSystem {
     root: THREE.Object3D,
     mod: Extract<Module, { type: 'monitor' }>,
     data: StationData,
-  ): void {
+  ): boolean {
+    let changed = root.userData.cctvMode !== true
+    root.userData.cctvMode = true
     // Hide the static decorative vector shapes so only the crisp CCTV quad renders (and batches skip them).
     for (const child of root.children) {
       if (child.name.startsWith('monitor-view-') || child.name === 'low-planar-artwork') {
+        if (child.visible) changed = true
         child.visible = false
       }
     }
@@ -304,7 +249,9 @@ export class CctvMonitorSystem extends SceneSystem {
       if (wall) mesh.rotation.z = Math.PI
       mesh.position.set(0, y + (wall ? 0.107 : -0.107), z)
       root.add(mesh)
+      changed = true
     } else {
+      if (!mesh.visible) changed = true
       mesh.visible = true
       mesh.material = runtime.material
       mesh.userData.base = runtime.material
@@ -314,17 +261,23 @@ export class CctvMonitorSystem extends SceneSystem {
     root.updateWorldMatrix(true, false)
     mesh.updateWorldMatrix(true, false)
     mesh.getWorldPosition(runtime.center)
+    return changed
   }
 
-  private restoreDecorativeScreen(root: THREE.Object3D): void {
+  private restoreDecorativeScreen(root: THREE.Object3D): boolean {
+    let changed = root.userData.cctvMode === true
+    root.userData.cctvMode = false
     for (const child of [...root.children]) {
       if (child.name === 'monitor-cctv-screen') {
         if (child instanceof THREE.Mesh) child.geometry.dispose()
         root.remove(child)
+        changed = true
       } else if (child.name.startsWith('monitor-view-') || child.name === 'low-planar-artwork') {
+        if (!child.visible) changed = true
         child.visible = true
       }
     }
+    return changed
   }
 
   /** Draw standby/unassigned tiles and subtle placeholder frames for not-yet-captured panes. */
@@ -734,10 +687,7 @@ export class CctvMonitorSystem extends SceneSystem {
   dispose(): void {
     for (const mon of this.monitors.values()) this.disposeMonitor(mon)
     this.monitors.clear()
-    this.pageOffsets.clear()
     this.catalog = []
-    this.byCameraId.clear()
-    this.assignments.clear()
     this.renderTarget?.dispose()
     this.renderTarget = null
     this.pixelBuf = null

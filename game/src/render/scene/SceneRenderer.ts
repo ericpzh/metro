@@ -55,7 +55,6 @@ import { ClockSystem } from './systems/ClockSystem.ts'
 import { SectionSystem } from './systems/SectionSystem.ts'
 import { SkySystem } from './systems/SkySystem.ts'
 import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
-import type { CctvCameraPose, MonitorAssignment } from '../../sim/monitors.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
 import { crowdSound } from '../audioScene.ts'
 import type { AudioSceneFrame, AudioPoint, AmbientSource } from '../audioScene.ts'
@@ -207,7 +206,6 @@ export class SceneRenderer {
   private sectionSys: SectionSystem
   private sky: SkySystem
   private cctvMonitors: CctvMonitorSystem
-  private activeCctvViewId: string | null = null
   private standalonePresentation = false
   private suspended = false
   private deferredTrains: { buffer: Float32Array; driverRuns?: readonly TrainDriverRun[] } | null = null
@@ -1271,55 +1269,15 @@ export class SceneRenderer {
 
   followPassenger(id: number | null, onLost?: () => void): void {
     this.requestRender()
-    if (id !== null) this.activeCctvViewId = null
     this.crowd.followAgentId = id
     this.crowd.onFollowLost = onLost
     if (id === null) {
       this.crowd.onEyePose = undefined
-      if (this.activeCctvViewId === null) this.cameraSys.endEyeView()
+      this.cameraSys.endEyeView()
     } else {
-      this.cameraSys.beginEyeView(75, 0.05)
+      this.cameraSys.beginEyeView()
       this.crowd.onEyePose = (x, y, z, yaw) => this.cameraSys.setEyePose(x, y, z, yaw)
     }
-  }
-
-  /** Enter or exit first-person security-camera view from a placed CCTV's exact optical lens. */
-  viewCctv(moduleId: string | null): boolean {
-    this.requestRender()
-    if (moduleId === null) {
-      const wasActive = this.activeCctvViewId !== null
-      this.activeCctvViewId = null
-      if (wasActive && this.crowd.followAgentId === null) this.cameraSys.endEyeView()
-      return wasActive
-    }
-    const pose = this.cctvMonitors.getCameraPose(moduleId)
-    if (!pose) return false
-    this.crowd.followAgentId = null
-    this.crowd.onEyePose = undefined
-    this.crowd.onFollowLost = undefined
-    this.activeCctvViewId = moduleId
-    this.cameraSys.beginEyeView(62, 0.22)
-    this.cameraSys.setEyePose(pose.eye[0], pose.eye[1], pose.eye[2], pose.yaw, pose.pitch)
-    return true
-  }
-
-  cycleMonitorPage(monitorId: string, delta = 1): boolean {
-    const changed = this.cctvMonitors.cycleMonitorPage(monitorId, delta)
-    if (changed) this.requestRender()
-    return changed
-  }
-
-  refreshMonitors(): void {
-    this.cctvMonitors.refreshAll()
-    this.requestRender()
-  }
-
-  getMonitorAssignment(monitorId: string): MonitorAssignment | null {
-    return this.cctvMonitors.getMonitorAssignment(monitorId)
-  }
-
-  getCctvPose(moduleId: string): CctvCameraPose | null {
-    return this.cctvMonitors.getCameraPose(moduleId)
   }
 
   private animate = (): void => {

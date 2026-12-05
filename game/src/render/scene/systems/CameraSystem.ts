@@ -134,16 +134,8 @@ export class CameraSystem extends SceneSystem {
   private eyeFacingSet = false
   private eyePointer: [number, number] | null = null
 
-  beginEyeView(fov = 75, near = 0.05): void {
-    if (this.eyeView) {
-      this.eyeFacingSet = false
-      this.eyePointer = null
-      this.eyePitch = 0
-      this.camera.fov = fov
-      this.camera.near = near
-      this.camera.updateProjectionMatrix()
-      return
-    }
+  beginEyeView(): void {
+    if (this.eyeView) return
     // Drain residual orbit input so it cannot disturb the restored view.
     const damping = this.controls.enableDamping
     this.controls.enableDamping = false
@@ -158,19 +150,18 @@ export class CameraSystem extends SceneSystem {
     this.eyePitch = 0
     this.controls.enabled = false
     this.setOrtho(false)
-    this.camera.fov = fov
-    this.camera.near = near
+    this.camera.fov = 75
+    this.camera.near = 0.05
     this.camera.updateProjectionMatrix()
   }
 
-  setEyePose(x: number, y: number, z: number, yaw: number, pitch = 0): void {
+  setEyePose(x: number, y: number, z: number, yaw: number): void {
     if (!this.eyeView) return
     this.camera.position.set(x, y, z)
-    // Face the subject's direction on entry only. Subsequent updates move the eye
-    // position while leaving the player's own look direction.
+    // Face the passenger's direction on entry only. Subsequent route turns
+    // move the eye position while leaving the player's own look direction.
     if (!this.eyeFacingSet) {
       this.eyeYaw = yaw
-      this.eyePitch = THREE.MathUtils.clamp(pitch, -Math.PI / 2 + POLAR_EPS, Math.PI / 2 - POLAR_EPS)
       this.eyeFacingSet = true
     }
     this.aimEyeView()

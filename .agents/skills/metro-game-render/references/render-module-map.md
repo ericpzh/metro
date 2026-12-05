@@ -35,7 +35,7 @@ Complete file-by-file ownership map of the Three.js rendering layer under `game/
 | `GridSystem.ts` | Single-quad analytically anti-aliased procedural editing grid (`createGridMaterial`, 1 m minor / 5 m major box-filtered `dFdx`/`dFdy` with Nyquist & grazing-angle fade) translated on Q/E (quad geometry rebuilt only on horizontal bound changes) and cell cursor ring. |
 | `CameraSystem.ts` | Perspective and orthographic cameras, OrbitControls, wheel/pinch zoom, WASD + edge scrolling, camera-relative `panByScreenFraction` (matching Unity `camera.pan`), vertical pan, eye view, and shared per-event `withPointerPick` raycasting. |
 | `SkySystem.ts` | Procedural 512² Z-up cloud cubemap shown during `hideUI`, driven by `skyIntensity(simTime)` dawn/dusk curve and matching horizon fog. |
-| `CctvMonitorSystem.ts` | Lazy frustum/42 m gated offscreen CCTV-to-monitor snapshot system (`sim/monitors.ts`), replacing decorative `monitor-view-*` / `low-planar-artwork` with crisp per-monitor `CanvasTexture` quads (`userData.monitorScreen`), bounded 12-tile full-opaque bursts + 14-frame opaque strobe, linear→sRGB LUT conversion, HUD badges/clock, bank paging, and CCTV pose lookup for `SceneRenderer.viewCctv`. |
+| `CctvMonitorSystem.ts` | Lazy frustum/42 m gated offscreen CCTV-to-monitor snapshot system (`sim/monitors.ts`), replacing decorative `monitor-view-*` / `low-planar-artwork` with crisp per-monitor `CanvasTexture` quads (`userData.monitorScreen`), bounded 12-tile full-opaque bursts + 14-frame opaque strobe, linear→sRGB LUT conversion, and HUD badges/clock as fixed monitor props. |
 
 ## Meshing, Slicing, Picking & Incremental Edit Retention
 

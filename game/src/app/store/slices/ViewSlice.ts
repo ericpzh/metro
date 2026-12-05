@@ -26,16 +26,9 @@ export interface ViewSlice {
   edgeScrolling: boolean
   setEdgeScrolling: (on: boolean) => void
   followAgentId: number | null
-  cctvViewId: string | null
-  monitorPages: Record<string, number>
-  monitorRefreshSeq: number
   passengerViewBefore: Pick<ViewSlice, 'hideUI' | 'autoCeiling' | 'ortho' | 'cutaway' | 'overlayOn' | 'hideSectionSurface'> & { zoneOverlayOn: boolean } | null
   followPassenger: (id: number) => void
   endPassengerView: () => void
-  viewCctv: (moduleId: string) => void
-  endCctvView: () => void
-  cycleMonitorPage: (monitorId: string, delta?: number) => void
-  refreshMonitors: () => void
   activeZ: number
   /**
    * 显示其他层, on by default: off it draws the edited storey alone at every
@@ -138,9 +131,6 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
   edgeScrolling: readEdgeScrolling(),
   setEdgeScrolling: (on) => { saveEdgeScrolling(on); set({ edgeScrolling: on }) },
   followAgentId: null,
-  cctvViewId: null,
-  monitorPages: {},
-  monitorRefreshSeq: 0,
   passengerViewBefore: null,
   followPassenger: (id) => {
     if (!Number.isFinite(id) || id < 0) return
@@ -149,39 +139,14 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
       hideUI: s.hideUI, autoCeiling: s.autoCeiling, ortho: s.ortho, cutaway: s.cutaway,
       overlayOn: s.overlayOn, hideSectionSurface: s.hideSectionSurface, zoneOverlayOn: s.zoneOverlayOn,
     }
-    set({ followAgentId: id, cctvViewId: null, passengerViewBefore, hideUI: true, autoCeiling: false, ortho: false,
+    set({ followAgentId: id, passengerViewBefore, hideUI: true, autoCeiling: false, ortho: false,
       cutaway: false, overlayOn: false, hideSectionSurface: true, zoneOverlayOn: false })
   },
   endPassengerView: () => {
     const saved = get().passengerViewBefore
     if (!saved) return
-    set({ ...saved, followAgentId: null, cctvViewId: null, passengerViewBefore: null })
+    set({ ...saved, followAgentId: null, passengerViewBefore: null })
   },
-  viewCctv: (moduleId) => {
-    if (!moduleId) return
-    const s = get()
-    const passengerViewBefore = s.passengerViewBefore ?? {
-      hideUI: s.hideUI, autoCeiling: s.autoCeiling, ortho: s.ortho, cutaway: s.cutaway,
-      overlayOn: s.overlayOn, hideSectionSurface: s.hideSectionSurface, zoneOverlayOn: s.zoneOverlayOn,
-    }
-    set({ cctvViewId: moduleId, followAgentId: null, passengerViewBefore, hideUI: true, autoCeiling: false, ortho: false,
-      cutaway: false, overlayOn: false, hideSectionSurface: true, zoneOverlayOn: false })
-  },
-  endCctvView: () => {
-    const saved = get().passengerViewBefore
-    if (!saved) {
-      if (get().cctvViewId !== null) set({ cctvViewId: null })
-      return
-    }
-    set({ ...saved, cctvViewId: null, followAgentId: null, passengerViewBefore: null })
-  },
-  cycleMonitorPage: (monitorId, delta = 1) => {
-    if (!monitorId) return
-    const cur = get().monitorPages
-    const next = (cur[monitorId] ?? 0) + delta
-    set({ monitorPages: { ...cur, [monitorId]: next } })
-  },
-  refreshMonitors: () => set((s) => ({ monitorRefreshSeq: s.monitorRefreshSeq + 1 })),
   activeZ: 0,
   explodedView: false,
   setExplodedView: (on) => set({ explodedView: on }),

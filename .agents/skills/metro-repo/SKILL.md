@@ -316,16 +316,18 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
 - Both Three.js (`CctvMonitorSystem.ts`) and Unity (`StationMonitorCctvArtwork.cs` +
   `StationCctvCapture.cs` + `Resources/StationMonitor{Screen,Copy}.shader`) hide baked
   `monitor-view-*` / `low-planar-artwork` meshes when ≥ 1 CCTV exists (eliminating
-  coplanar Z-fighting while keeping the decorative screen when 0 CCTVs exist), gate all
-  capture strictly to monitors inside the main frustum and within 42 m (0 ms/frame when
-  out of view), run bounded 12-tile/frame full-opaque bursts for initial/edit/paged fills,
+  coplanar Z-fighting while keeping the decorative screen when 0 CCTVs exist; in Web,
+  `CctvMonitorSystem` tags `root.userData.cctvMode` and invalidates `EquipmentBatches`
+  views on mode transitions so staged dense builds never draw stale batched
+  `monitor-view-*` over CCTV quads, and `MonitorModel` defaults missing `mod.w` to
+  `wall ? 3 : 1` so Unity-saved ceiling monitors without `w` never land at `NaN`), gate
+  all capture strictly to monitors inside the main frustum and within 42 m (0 ms/frame
+  when out of view), run bounded 12-tile/frame full-opaque bursts for initial/edit fills,
   and amortize steady-state refreshes to 1 tile every 14 frames on currently opaque
   storeys (0 visibility walks).
-- Selecting a `cctv` or `monitor` in `InfoCard.tsx` exposes live first-person CCTV
-  eye-view (`cctvView`, `fov = 62°`, drag look-around, `Esc` exit), bank/slot paging
-  (`monitorCycle`), and manual snapshot refresh (`monitorRefresh`), synced over Bridge v2
-  `view.set` (`ViewSlice.ts`, `cameraAdapter.ts`, `StationViewCommands.cs`,
-  `StationSectionView.cs`). Verify with Web `cctv-monitors.test.mjs`, Unity EditMode
+- CCTV feeds are fixed props tied automatically to placed `monitor` objects with no
+  user-facing inspector rows, buttons, camera eye-view, paging, or manual refresh
+  controls. Verify with Web `cctv-monitors.test.mjs`, Unity EditMode
   `StationCctvMonitorTests`, and Unity PlayMode `StationCctvMonitorPlayTests`.
 
 ### Performance Reference Workflow

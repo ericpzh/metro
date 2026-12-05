@@ -47,8 +47,6 @@ namespace Metro.View {
             public int Cols;
             public int Rows;
             public CameraPose[] Slots = Array.Empty<CameraPose>();
-            public int Page;
-            public int PageCount = 1;
         }
 
         public sealed class CatalogResult {
@@ -170,7 +168,7 @@ namespace Metro.View {
         }
 
         public static CatalogResult Build(StationDocument document, StationIndex index,
-            IReadOnlyDictionary<string, int> pageOffsets = null, StationCeilingMounts mounts = null) {
+            StationCeilingMounts mounts = null) {
             var result = new CatalogResult();
             if (document == null) return result;
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
@@ -283,17 +281,13 @@ namespace Metro.View {
             });
 
             int totalCams = result.Catalog.Count;
-            int wallPageCount = totalCams > 0 ? Math.Max(1, (totalCams + WallPanes - 1) / WallPanes) : 1;
 
             for (int wallIndex = 0; wallIndex < walls.Count; wallIndex++) {
                 var mon = walls[wallIndex];
-                int rawPage = 0;
-                if (pageOffsets != null && !string.IsNullOrEmpty(mon.Id)) pageOffsets.TryGetValue(mon.Id, out rawPage);
-                int page = ((rawPage % wallPageCount) + wallPageCount) % wallPageCount;
                 var slots = new CameraPose[WallPanes];
                 if (totalCams > 0) {
-                    int start = (wallIndex * WallPanes + page * WallPanes) % totalCams;
-                    int count = (totalCams >= (wallIndex + 1) * WallPanes || page > 0)
+                    int start = (wallIndex * WallPanes) % totalCams;
+                    int count = totalCams >= (wallIndex + 1) * WallPanes
                         ? Math.Min(WallPanes, totalCams)
                         : Math.Max(0, totalCams - wallIndex * WallPanes);
                     var used = new HashSet<string>(StringComparer.Ordinal);
@@ -309,8 +303,6 @@ namespace Metro.View {
                     Cols = WallCols,
                     Rows = WallRows,
                     Slots = slots,
-                    Page = page,
-                    PageCount = wallPageCount,
                 };
             }
 
@@ -334,18 +326,12 @@ namespace Metro.View {
                     int c = da.CompareTo(db);
                     return c != 0 ? c : string.CompareOrdinal(a.ModuleId, b.ModuleId);
                 });
-                int pageCount = Math.Max(1, ranked.Count);
-                int rawPage = 0;
-                if (pageOffsets != null && !string.IsNullOrEmpty(mon.Id)) pageOffsets.TryGetValue(mon.Id, out rawPage);
-                int page = ((rawPage % pageCount) + pageCount) % pageCount;
                 result.ByMonitorId[mon.Id] = new MonitorAssignment {
                     MonitorId = mon.Id,
                     IsWall = false,
                     Cols = 1,
                     Rows = 1,
-                    Slots = new[] { ranked.Count > 0 ? ranked[page] : null },
-                    Page = page,
-                    PageCount = pageCount,
+                    Slots = new[] { ranked.Count > 0 ? ranked[0] : null },
                 };
             }
 

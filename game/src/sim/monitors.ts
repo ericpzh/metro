@@ -48,10 +48,6 @@ export interface MonitorAssignment {
   readonly rows: number
   /** Assigned camera per pane slot (null = standby/telemetry tile). */
   readonly slots: ReadonlyArray<CctvCameraPose | null>
-  /** Active bank/page index (0-based). */
-  readonly page: number
-  /** Total available pages (>= 1). */
-  readonly pageCount: number
 }
 
 /** Short floor badge derived from a storey band elevation (metres). */
@@ -275,11 +271,9 @@ function spreadOrder<T>(items: readonly T[]): T[] {
  *   36 distinct cameras without repetition.
  * - Each `monitor-ceiling` auto-picks the nearest clear same-storey CCTV (falling back to any
  *   CCTV) so driver monitors show their own platform view.
- * - Optional `pageOffsets` map (`monitorId -> page`) supports interactive bank/camera cycling.
  */
 export function assignMonitorCctvs(
   data: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight'>,
-  pageOffsets?: ReadonlyMap<string, number>,
 ): { catalog: CctvCameraPose[]; byMonitor: Map<string, MonitorAssignment> } {
   const catalog = buildCctvCatalog(data)
   const byMonitor = new Map<string, MonitorAssignment>()
@@ -300,16 +294,13 @@ export function assignMonitorCctvs(
   )
 
   const totalCams = catalog.length
-  const wallPageCount = totalCams > 0 ? Math.max(1, Math.ceil(totalCams / MONITOR_WALL_PANES)) : 1
 
   for (let wallIndex = 0; wallIndex < walls.length; wallIndex++) {
     const mon = walls[wallIndex]!
-    const rawPage = pageOffsets?.get(mon.id) ?? 0
-    const page = ((rawPage % wallPageCount) + wallPageCount) % wallPageCount
     const slots: Array<CctvCameraPose | null> = new Array(MONITOR_WALL_PANES).fill(null)
     if (totalCams > 0) {
-      const start = (wallIndex * MONITOR_WALL_PANES + page * MONITOR_WALL_PANES) % totalCams
-      const count = totalCams >= (wallIndex + 1) * MONITOR_WALL_PANES || page > 0
+      const start = (wallIndex * MONITOR_WALL_PANES) % totalCams
+      const count = totalCams >= (wallIndex + 1) * MONITOR_WALL_PANES
         ? Math.min(MONITOR_WALL_PANES, totalCams)
         : Math.max(0, totalCams - wallIndex * MONITOR_WALL_PANES)
       const used = new Set<string>()
@@ -326,8 +317,6 @@ export function assignMonitorCctvs(
       cols: MONITOR_WALL_COLS,
       rows: MONITOR_WALL_ROWS,
       slots,
-      page,
-      pageCount: wallPageCount,
     })
   }
 
@@ -350,17 +339,12 @@ export function assignMonitorCctvs(
       const db = (b.eye[0] - mx) ** 2 + (b.eye[1] - my) ** 2
       return (da - db) || compareStrings(a.moduleId, b.moduleId)
     })
-    const pageCount = Math.max(1, ranked.length)
-    const rawPage = pageOffsets?.get(mon.id) ?? 0
-    const page = ((rawPage % pageCount) + pageCount) % pageCount
     byMonitor.set(mon.id, {
       monitorId: mon.id,
       mount: 'ceiling',
       cols: 1,
       rows: 1,
-      slots: [ranked.length > 0 ? ranked[page]! : null],
-      page,
-      pageCount,
+      slots: [ranked.length > 0 ? ranked[0]! : null],
     })
   }
 

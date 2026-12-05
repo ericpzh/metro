@@ -598,15 +598,6 @@ namespace Metro.App {
                     Sky?.SetTheme(nextTheme);
                     SyncSky();
                 };
-                Commands.MonitorCycleRequested += (monitorId, delta) => {
-                    var host = StationGameHost.ResolveActive();
-                    var scope = Metro.App.Views.StationDisplayModuleRenderer.Active?.Current?.Displays;
-                    Metro.App.Views.StationMonitorCctvArtwork.CyclePage(scope, host?.World, host?.Document, host?.Index, monitorId, delta);
-                };
-                Commands.MonitorRefreshRequested += () => {
-                    var scope = Metro.App.Views.StationDisplayModuleRenderer.Active?.Current?.Displays;
-                    Metro.App.Views.StationMonitorCctvArtwork.RefreshAll(scope);
-                };
                 if (!string.IsNullOrEmpty(pendingTheme)) {
                     Commands.TryApply(new StationViewCommand {
                         Type = StationViewCommandType.ViewSet,
@@ -787,8 +778,7 @@ namespace Metro.App {
         }
 
         bool ExecuteParsed(StationViewCommand command, out string code) {
-            bool inEyeMode = Visibility.State.FollowPassenger >= 0 || !string.IsNullOrEmpty(Visibility.State.CctvView);
-            if (inEyeMode && command.Type == StationViewCommandType.Orbit) {
+            if (Visibility.State.FollowPassenger >= 0 && command.Type == StationViewCommandType.Orbit) {
                 eyeYaw -= command.Dx * .003f;
                 eyePitch = Mathf.Clamp(eyePitch - command.Dy * .003f, -1.56f, 1.56f);
                 code = null;
@@ -827,7 +817,6 @@ namespace Metro.App {
             Visibility.State.HideRoof = false;
             Visibility.State.Cutaway = false;
             Visibility.State.FollowPassenger = -1;
-            Visibility.State.CctvView = "";
             Visibility.State.ActiveLevel = level;
             Commands.Camera.SetActiveLevel(level);
             host?.SetActiveLevel(level);
@@ -954,7 +943,6 @@ namespace Metro.App {
                 },
                 ["sectionSurface"] = Commands.SectionSurfaceVisible,
                 ["followPassenger"] = state.FollowPassenger,
-                ["cctvView"] = state.CctvView ?? "",
                 ["theme"] = Commands.Theme ?? "blueprint",
             };
         }
@@ -983,42 +971,11 @@ namespace Metro.App {
             new JArray(CleanFloat(value.x), CleanFloat(value.y), CleanFloat(value.z));
 
         int eyePassenger = -1;
-        string eyeCctvId = "";
         float eyeYaw, eyePitch, orbitNear;
 
         void ApplyPassengerEye() {
             var camera = Commands.ViewCamera;
             if (!camera) return;
-            string cctvId = Visibility.State.CctvView ?? "";
-            if (cctvId.Length > 0) {
-                if (TryResolveCctvEyePose(cctvId, out var cctvPose)) {
-                    if (!string.Equals(eyeCctvId, cctvId, StringComparison.Ordinal)) {
-                        if (eyePassenger < 0 && eyeCctvId.Length == 0) orbitNear = camera.nearClipPlane;
-                        eyePassenger = -1;
-                        eyeCctvId = cctvId;
-                        eyeYaw = cctvPose.Yaw;
-                        eyePitch = cctvPose.Pitch;
-                        Commands.Camera.ClearHeld();
-                    }
-                    camera.orthographic = false;
-                    camera.fieldOfView = 62f;
-                    camera.nearClipPlane = .22f;
-                    float flat = Mathf.Cos(eyePitch);
-                    var forward = new Vector3(flat * Mathf.Cos(eyeYaw), Mathf.Sin(eyePitch), flat * Mathf.Sin(eyeYaw));
-                    camera.transform.SetPositionAndRotation(cctvPose.WorldEye, Quaternion.LookRotation(forward, Vector3.up));
-                    return;
-                }
-                if (eyeCctvId.Length > 0) camera.nearClipPlane = orbitNear;
-                eyeCctvId = "";
-                Commands.TryApply(new StationViewCommand {
-                    Type = StationViewCommandType.ViewSet, Key = StationViewKey.CctvView, StringValue = "",
-                }, out _);
-                return;
-            }
-            if (eyeCctvId.Length > 0) {
-                camera.nearClipPlane = orbitNear;
-                eyeCctvId = "";
-            }
             int id = Visibility.State.FollowPassenger;
             if (id >= 0 && Metro.App.Views.PassengerCrowdRenderer.Current != null &&
                 Metro.App.Views.PassengerCrowdRenderer.Current.TryGetEyePose(id, out var position, out float heading)) {
@@ -1042,23 +999,6 @@ namespace Metro.App {
             if (id >= 0) Commands.TryApply(new StationViewCommand {
                 Type = StationViewCommandType.ViewSet, Key = StationViewKey.FollowPassenger, IntValue = -1,
             }, out _);
-        }
-
-        static bool TryResolveCctvEyePose(string cctvId, out StationCctvCatalog.CameraPose pose) {
-            pose = null;
-            var scopeData = Metro.App.Views.StationMonitorCctvArtwork.ActiveScopeData();
-            if (scopeData?.Catalog?.ByCameraId != null &&
-                scopeData.Catalog.ByCameraId.TryGetValue(cctvId, out pose) && pose != null) {
-                return true;
-            }
-            var host = StationGameHost.ResolveActive();
-            if (host?.Document == null || host.Index == null) return false;
-            var mod = host.Index.GetModule(cctvId);
-            if (mod?.Facts == null || !string.Equals(mod.Type, "cctv", StringComparison.Ordinal)) return false;
-            var grid = StationLevelGrid.FromDocument(host.Document.LevelBase, host.Document.StoreyHeight);
-            var mounts = StationCeilingMounts.ForIndex(host.Index);
-            pose = StationCctvCatalog.ComputePose(mod.Facts, host.Index, mounts, grid);
-            return pose != null;
         }
 
         public bool TrySectionHit(Ray ray, out Vector3 documentPoint) {

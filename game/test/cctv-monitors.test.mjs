@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
+import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
+import { MonitorModel } from '../src/render/models/pieces/MonitorModel.ts'
 import {
   assignMonitorCctvs,
   buildCctvCatalog,
@@ -9,7 +12,6 @@ import {
   cctvFloorCode,
   MONITOR_WALL_PANES,
 } from '../src/sim/monitors.ts'
-import { useStore } from '../src/app/store.ts'
 
 const loadDemo = (name) => {
   const raw = JSON.parse(readFileSync(new URL(`../src/data/${name}`, import.meta.url), 'utf8'))
@@ -97,7 +99,6 @@ test('Zoo demo maps 35 distinct CCTVs across its 3 side-by-side monitor walls wi
     assert.ok(assignment, `missing wall assignment ${id}`)
     assert.equal(assignment.mount, 'wall')
     assert.equal(assignment.slots.length, MONITOR_WALL_PANES)
-    assert.equal(assignment.pageCount, 3)
     for (const slot of assignment.slots) {
       if (slot === null) standbyCount++
       else {
@@ -118,19 +119,12 @@ test('Zoo demo maps 35 distinct CCTVs across its 3 side-by-side monitor walls wi
   assert.equal(ceil.slots[0].storeyBandZ, -20)
 })
 
-test('Tanwei monitor wall interleaves multiple storeys and cycles cleanly through all camera pages', () => {
+test('Tanwei monitor wall interleaves multiple storeys automatically', () => {
   const tanwei = loadDemo('tanwei-station.json')
-  const page0 = assignMonitorCctvs(tanwei).byMonitor.get('monitor-wall-9637')
-  assert.ok(page0)
-  assert.equal(page0.page, 0)
-  assert.equal(page0.pageCount, 3)
-  const bands = new Set(page0.slots.filter(Boolean).map((s) => s.storeyBandZ))
+  const wall = assignMonitorCctvs(tanwei).byMonitor.get('monitor-wall-9637')
+  assert.ok(wall)
+  const bands = new Set(wall.slots.filter(Boolean).map((s) => s.storeyBandZ))
   assert.ok(bands.size >= 2, `expected multi-storey coverage on single wall, got ${[...bands]}`)
-
-  const page1 = assignMonitorCctvs(tanwei, new Map([['monitor-wall-9637', 1]])).byMonitor.get('monitor-wall-9637')
-  assert.ok(page1)
-  assert.equal(page1.page, 1)
-  assert.notEqual(page1.slots[0]?.moduleId, page0.slots[0]?.moduleId)
 })
 
 test('Tianhe Park assigns 72 unique cameras across its 6 monitor walls', () => {
@@ -159,35 +153,70 @@ test('empty-CCTV station assigns standby slots cleanly without errors', () => {
   assert.equal(catalog.length, 0)
   const a = byMonitor.get('m1')
   assert.ok(a)
-  assert.equal(a.pageCount, 1)
   assert.ok(a.slots.every((s) => s === null))
 })
 
-test('ViewSlice viewCctv / endCctvView / cycleMonitorPage / refreshMonitors preserve view state cleanly', () => {
-  const st = useStore.getState()
-  st.setHideUI(false)
-  st.setAutoCeiling(true)
-  st.setOrtho(true)
+test('EquipmentBatches drops decorative monitor-view meshes when monitor switches to cctvMode', () => {
+  const batches = new EquipmentBatches()
+  const parent = new THREE.Group()
+  const makeMonitor = (id, x) => {
+    const root = new THREE.Group()
+    root.position.set(x, 0, 0)
+    root.userData.moduleId = id
+    root.userData.moduleType = 'monitor'
+    root.userData.levelZs = [-15]
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3, 0.18, 2), new THREE.MeshStandardMaterial({ color: 0x222222 }))
+    const view = new THREE.Group()
+    view.name = 'monitor-view-0'
+    const ink = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), new THREE.MeshBasicMaterial({ color: 0x8bd4dc }))
+    view.add(ink)
+    root.add(body, view)
+    return { root, view, ink }
+  }
+  const m1 = makeMonitor('mon-1', 0)
+  const m2 = makeMonitor('mon-2', 3)
+  parent.add(m1.root, m2.root)
 
-  st.viewCctv('cctv-335')
-  let cur = useStore.getState()
-  assert.equal(cur.cctvViewId, 'cctv-335')
-  assert.equal(cur.followAgentId, null)
-  assert.equal(cur.hideUI, true)
-  assert.equal(cur.autoCeiling, false)
-  assert.equal(cur.ortho, false)
+  // Initial sync (as during dense staged build before CctvMonitorSystem.syncMonitors) batches monitor-view-0.
+  batches.sync(parent, 1, 'view-b3', 'high')
+  assert.ok(batches.sources.has(m1.ink), 'decorative ink is initially batched')
+  assert.ok(batches.sources.has(m2.ink), 'decorative ink is initially batched')
 
-  cur.endCctvView()
-  cur = useStore.getState()
-  assert.equal(cur.cctvViewId, null)
-  assert.equal(cur.hideUI, false)
-  assert.equal(cur.autoCeiling, true)
-  assert.equal(cur.ortho, true)
+  // Switching to CCTV mode hides decorative views and invalidates cached batch sources.
+  for (const m of [m1, m2]) {
+    m.root.userData.cctvMode = true
+    m.view.visible = false
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.96, 1.96), new THREE.MeshBasicMaterial({ color: 0x111111 }))
+    screen.name = 'monitor-cctv-screen'
+    screen.userData.monitorScreen = true
+    m.root.add(screen)
+  }
+  batches.invalidateViews()
+  batches.sync(parent, 1, 'view-b3', 'high')
 
-  const beforeSeq = cur.monitorRefreshSeq
-  cur.cycleMonitorPage('monitor-wall-732', 1)
-  cur.refreshMonitors()
-  cur = useStore.getState()
-  assert.equal(cur.monitorPages['monitor-wall-732'], 1)
-  assert.equal(cur.monitorRefreshSeq, beforeSeq + 1)
+  assert.ok(!batches.sources.has(m1.ink), 'hidden decorative ink must be removed from EquipmentBatches')
+  assert.ok(!batches.sources.has(m2.ink), 'hidden decorative ink must be removed from EquipmentBatches')
+  batches.clear()
+})
+
+test('MonitorModel places ceiling and wall monitors at finite coordinates even when mod.w is omitted', () => {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x222222 })
+  const ctx = {
+    mats: { darkSteel: mat, steel: mat, ledGreen: mat },
+    data: { cells: [], modules: [], levelBase: 0, storeyHeight: 5 },
+    owned: [],
+  }
+  const builder = new MonitorModel(ctx)
+  const ceilNoW = { id: 'monitor-4520', type: 'monitor', x: 117, y: 1, z: -17, rot: 0, ceilingAnchored: true, cfg: { mount: 'ceiling' } }
+  const wallNoW = { id: 'monitor-wall-x', type: 'monitor', x: 83, y: 20, z: -15, rot: 1, cfg: { mount: 'wall' } }
+  const gCeil = builder.build(ceilNoW)
+  const gWall = builder.build(wallNoW)
+  assert.ok(Number.isFinite(gCeil.position.x) && Number.isFinite(gCeil.position.y) && Number.isFinite(gCeil.position.z),
+    `ceiling monitor without w must have finite position, got (${gCeil.position.x}, ${gCeil.position.y}, ${gCeil.position.z})`)
+  assert.equal(gCeil.position.x, 117.5)
+  assert.equal(gCeil.position.y, 1.5)
+  assert.ok(Number.isFinite(gWall.position.x) && Number.isFinite(gWall.position.y) && Number.isFinite(gWall.position.z),
+    `wall monitor without w must have finite position, got (${gWall.position.x}, ${gWall.position.y}, ${gWall.position.z})`)
+  assert.equal(gWall.position.x, 83.5)
+  assert.equal(gWall.position.y, 21.5)
 })

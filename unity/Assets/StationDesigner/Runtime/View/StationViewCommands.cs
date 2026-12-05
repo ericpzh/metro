@@ -43,9 +43,6 @@ namespace Metro.View {
         Density,
         Zones,
         FollowPassenger,
-        CctvView,
-        MonitorCycle,
-        MonitorRefresh,
         Theme,
     }
 
@@ -425,27 +422,6 @@ namespace Metro.View {
                     if (!TryInt(value, out command.IntValue)) { error = "bad-follow-passenger"; return false; }
                     command.Key = StationViewKey.FollowPassenger;
                     return true;
-                case StationViewKey.CctvView:
-                    command.StringValue = value as string ?? "";
-                    command.Key = StationViewKey.CctvView;
-                    return true;
-                case StationViewKey.MonitorCycle: {
-                    string raw = value as string ?? "";
-                    int sep = raw.LastIndexOf(':');
-                    if (sep <= 0) { error = "bad-monitor-cycle"; return false; }
-                    string id = raw.Substring(0, sep);
-                    if (!int.TryParse(raw.Substring(sep + 1), System.Globalization.NumberStyles.Integer,
-                            System.Globalization.CultureInfo.InvariantCulture, out int delta)) {
-                        delta = 1;
-                    }
-                    command.StringValue = id;
-                    command.IntValue = delta;
-                    command.Key = StationViewKey.MonitorCycle;
-                    return true;
-                }
-                case StationViewKey.MonitorRefresh:
-                    command.Key = StationViewKey.MonitorRefresh;
-                    return true;
                 case StationViewKey.Theme:
                     if (!(value is string themeText) || string.IsNullOrWhiteSpace(themeText)) { error = "bad-view-theme"; return false; }
                     command.StringValue = themeText.Trim().ToLowerInvariant();
@@ -503,9 +479,6 @@ namespace Metro.View {
                 case "density": case "densityoverlay": case "density_overlay": return StationViewKey.Density;
                 case "zones": case "zoneoverlay": case "zone_overlay": case "zonemap": case "zone_map": return StationViewKey.Zones;
                 case "followpassenger": case "follow_passenger": case "followagent": case "follow_agent": return StationViewKey.FollowPassenger;
-                case "cctvview": case "cctv_view": return StationViewKey.CctvView;
-                case "monitorcycle": case "monitor_cycle": return StationViewKey.MonitorCycle;
-                case "monitorrefresh": case "monitor_refresh": return StationViewKey.MonitorRefresh;
                 case "theme": case "uitheme": case "ui_theme": return StationViewKey.Theme;
                 default: return StationViewKey.Unknown;
             }
@@ -632,10 +605,6 @@ namespace Metro.View {
         public event Action Changed;
         /// <summary>Raised when <c>view.set { key: "theme" }</c> changes the active UI theme.</summary>
         public event Action<string> ThemeChanged;
-        /// <summary>Raised when <c>view.set { key: "monitorCycle" }</c> advances a monitor's CCTV bank.</summary>
-        public event Action<string, int> MonitorCycleRequested;
-        /// <summary>Raised when <c>view.set { key: "monitorRefresh" }</c> requests a monitor feed refresh.</summary>
-        public event Action MonitorRefreshRequested;
 
         Func<bool, bool> explodedHandler;
 
@@ -816,20 +785,8 @@ namespace Metro.View {
                 case StationViewKey.FollowPassenger:
                     state.FollowPassenger = command.IntValue;
                     FollowPassenger = command.IntValue >= 0;
-                    if (FollowPassenger) state.CctvView = "";
-                    break;
-                case StationViewKey.CctvView:
-                    state.CctvView = command.StringValue ?? "";
-                    if (state.CctvView.Length > 0) {
-                        state.FollowPassenger = -1;
-                        FollowPassenger = false;
-                    }
-                    break;
-                case StationViewKey.MonitorCycle:
-                    MonitorCycleRequested?.Invoke(command.StringValue ?? "", command.IntValue);
-                    break;
-                case StationViewKey.MonitorRefresh:
-                    MonitorRefreshRequested?.Invoke();
+                    // The first-person eye view is not ported; the flag is state only and
+                    // the published capability says so rather than pretending to move.
                     break;
                 case StationViewKey.Theme: {
                     string normalized = NormalizeTheme(command.StringValue);
@@ -915,9 +872,7 @@ namespace Metro.View {
             builder.Append(",\"sectionSurface\":");
             StationCameraJson.AppendBool(builder, SectionSurfaceVisible);
             builder.Append(",\"followPassenger\":").Append(state.FollowPassenger);
-            builder.Append(",\"cctvView\":\"");
-            builder.Append((state.CctvView ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""));
-            builder.Append("\",\"theme\":\"");
+            builder.Append(",\"theme\":\"");
             builder.Append(Theme ?? "blueprint");
             builder.Append("\"}");
         }

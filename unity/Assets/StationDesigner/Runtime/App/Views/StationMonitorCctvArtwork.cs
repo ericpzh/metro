@@ -57,8 +57,6 @@ namespace Metro.App.Views {
             public readonly List<MonitorBinding> Monitors = new List<MonitorBinding>();
             public readonly Dictionary<string, MonitorBinding> ByMonitorId =
                 new Dictionary<string, MonitorBinding>(StringComparer.Ordinal);
-            public readonly Dictionary<string, int> PageOffsets =
-                new Dictionary<string, int>(StringComparer.Ordinal);
             public StationCctvCatalog.CatalogResult Catalog = new StationCctvCatalog.CatalogResult();
             public long LastDocumentToken = long.MinValue;
             public bool CatalogValid;
@@ -146,8 +144,6 @@ namespace Metro.App.Views {
                     Cols = cols,
                     Rows = rows,
                     Slots = new StationCctvCatalog.CameraPose[cols * rows],
-                    Page = 0,
-                    PageCount = 1,
                 };
             }
 
@@ -198,39 +194,6 @@ namespace Metro.App.Views {
             }
         }
 
-        /// <summary>Advance or rewind a monitor's camera bank/slot page. Returns true when changed.</summary>
-        public static bool CyclePage(StationDisplayArtwork.Scope scope, StationWorldView world,
-            StationDocument document, StationIndex index, string monitorId, int delta) {
-            var data = GetScopeData(scope, create: false);
-            if (data == null || string.IsNullOrEmpty(monitorId)) return false;
-            if (!data.ByMonitorId.TryGetValue(monitorId, out var binding) || binding.Assignment == null) return false;
-            int pageCount = Math.Max(1, binding.Assignment.PageCount);
-            if (pageCount <= 1) return false;
-            int next = ((binding.Assignment.Page + delta) % pageCount + pageCount) % pageCount;
-            data.PageOffsets[monitorId] = next;
-            data.CatalogValid = false;
-            EnsureCatalog(data, document, index);
-            if (data.Catalog.ByMonitorId.TryGetValue(monitorId, out var updated)) {
-                binding.Assignment = updated;
-            }
-            ApplyModeAndHud(binding, world, hasCctvs: data.Catalog.Catalog.Count > 0, markDirty: true, resetPopulated: true);
-            return true;
-        }
-
-        /// <summary>Force every active monitor pane in the scope to re-snapshot when next in view.</summary>
-        public static void RefreshAll(StationDisplayArtwork.Scope scope) {
-            var data = GetScopeData(scope, create: false);
-            if (data == null) return;
-            for (int i = 0; i < data.Monitors.Count; i++) {
-                var mon = data.Monitors[i];
-                if (mon == null) continue;
-                for (int s = 0; s < mon.Dirty.Length; s++) {
-                    mon.Dirty[s] = true;
-                    mon.CapturedCameraIds[s] = null;
-                }
-            }
-        }
-
         /// <summary>Mark one tile as populated with a fresh capture and update its shader mask.</summary>
         public static void MarkSlotCaptured(MonitorBinding binding, int slotIndex, string cameraId) {
             if (binding == null || slotIndex < 0 || slotIndex >= binding.Dirty.Length) return;
@@ -277,13 +240,12 @@ namespace Metro.App.Views {
             for (int i = 0; i < data.Monitors.Count; i++) DestroyBinding(data.Monitors[i]);
             data.Monitors.Clear();
             data.ByMonitorId.Clear();
-            data.PageOffsets.Clear();
             byScope.Remove(scope);
         }
 
         static void EnsureCatalog(ScopeData data, StationDocument document, StationIndex index) {
             if (data.CatalogValid && data.Catalog != null) return;
-            data.Catalog = StationCctvCatalog.Build(document, index, data.PageOffsets);
+            data.Catalog = StationCctvCatalog.Build(document, index);
             data.CatalogValid = true;
         }
 

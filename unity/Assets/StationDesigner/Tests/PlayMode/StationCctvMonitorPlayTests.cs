@@ -17,7 +17,7 @@ namespace Metro.PlayModeTests {
     /// End-to-end PlayMode GPU capture and live eye-view test for CCTV-mapped monitors on Zoo.
     /// Exercises real URP <see cref="StationCctvCapture"/>, verifies all 35 Zoo cameras populate
     /// the three adjacent control-room <c>monitor-wall</c> atlases without black/magenta frames,
-    /// verifies <c>cctvView</c> eye-view camera placement, and optionally writes visual snapshots
+    /// and optionally writes visual snapshots
     /// into <c>.preview/unity/cctv-probe/</c> when <c>.dump</c> sentinel exists.
     /// </summary>
     public sealed class StationCctvMonitorPlayTests {
@@ -240,41 +240,6 @@ namespace Metro.PlayModeTests {
                 CaptureCameraPng(editorCamera, 960, 540, Path.Combine(dumpDir, "ceiling-view.png"));
                 SaveRenderTexturePng(ceil730.AtlasTarget, Path.Combine(dumpDir, "ceiling-730-atlas.png"));
             }
-
-            // Test live CCTV eye-view command through view.set.
-            var firstCam = w732.Assignment.Slots[0];
-            Assert.IsNotNull(firstCam);
-            var env = new JObject {
-                ["schemaVersion"] = 2,
-                ["id"] = "cctv-eye-on",
-                ["sessionId"] = "cctv-play-test",
-                ["type"] = "view.set",
-                ["payload"] = new JObject { ["key"] = "cctvView", ["value"] = firstCam.ModuleId },
-            };
-            host.BrowserCommand(env.ToString(Formatting.None));
-            yield return new WaitForEndOfFrame();
-
-            Assert.AreEqual(firstCam.ModuleId, viewRig.Visibility.State.CctvView);
-            Assert.IsFalse(editorCamera.orthographic);
-            Assert.That(editorCamera.fieldOfView, Is.EqualTo(62f).Within(0.1f));
-            Assert.That(Vector3.Distance(editorCamera.transform.position, firstCam.WorldEye), Is.LessThan(0.05f));
-            Assert.Greater(Vector3.Dot(editorCamera.transform.forward.normalized, firstCam.WorldForward.normalized), 0.99f);
-
-            if (dump) {
-                CaptureCameraPng(editorCamera, 960, 540, Path.Combine(dumpDir, "cctv-eye-view.png"));
-            }
-
-            // Exit CCTV eye-view cleanly.
-            var exitEnv = new JObject {
-                ["schemaVersion"] = 2,
-                ["id"] = "cctv-eye-off",
-                ["sessionId"] = "cctv-play-test",
-                ["type"] = "view.set",
-                ["payload"] = new JObject { ["key"] = "cctvView", ["value"] = "" },
-            };
-            host.BrowserCommand(exitEnv.ToString(Formatting.None));
-            yield return new WaitForEndOfFrame();
-            Assert.AreEqual("", viewRig.Visibility.State.CctvView);
         }
     }
 }

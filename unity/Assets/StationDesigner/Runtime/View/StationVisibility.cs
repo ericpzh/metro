@@ -264,7 +264,6 @@ namespace Metro.View {
         public bool Zones;
         public bool Dense;
         public int FollowPassenger = -1;
-        public string CctvView = "";
 
         public StationLevelGrid Grid => StationLevelGrid.FromDocument(LevelBase, StoreyHeight, null);
 

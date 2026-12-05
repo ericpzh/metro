@@ -111,7 +111,6 @@ namespace Metro.Tests {
                 Assert.IsTrue(catalog.ByMonitorId.TryGetValue(id, out var assignment), "missing " + id);
                 Assert.IsTrue(assignment.IsWall);
                 Assert.AreEqual(StationCctvCatalog.WallPanes, assignment.Slots.Length);
-                Assert.AreEqual(3, assignment.PageCount);
                 foreach (var slot in assignment.Slots) {
                     if (slot == null) standby++;
                     else Assert.IsTrue(seen.Add(slot.ModuleId), "duplicate camera " + slot.ModuleId);
@@ -127,7 +126,7 @@ namespace Metro.Tests {
         }
 
         [Test]
-        public void MonitorBindingReplacesDecorativeVectorMeshesWithUprightCctvQuadAndSupportsPaging() {
+        public void MonitorBindingReplacesDecorativeVectorMeshesWithUprightCctvQuad() {
             var modules = new JArray {
                 Module("mon-wall", "monitor", 4, 4, 0, w: 3, rot: 0, cfg: new JObject { ["mount"] = "wall" }),
                 Module("mon-ceil", "monitor", 2, 2, 0, w: 1, rot: 0, cfg: new JObject { ["mount"] = "ceiling" }),
@@ -171,19 +170,6 @@ namespace Metro.Tests {
                 StationMonitorCctvArtwork.MarkSlotCaptured(wall, 0, wall.Assignment.Slots[0].ModuleId);
                 Assert.AreEqual(1, wall.PopulatedMask & 1);
                 Assert.IsFalse(wall.Dirty[0]);
-
-                // Paging advances wall feeds to page 1 and marks slots dirty.
-                string firstBefore = wall.Assignment.Slots[0].ModuleId;
-                bool cycled = StationMonitorCctvArtwork.CyclePage(displays.Current.Displays, world, read.Document, read.Index, "mon-wall", 1);
-                Assert.IsTrue(cycled);
-                Assert.AreEqual(1, wall.Assignment.Page);
-                Assert.AreNotEqual(firstBefore, wall.Assignment.Slots[0].ModuleId);
-                Assert.IsTrue(wall.Dirty[0]);
-
-                // RefreshAll marks all slots dirty.
-                StationMonitorCctvArtwork.MarkSlotCaptured(wall, 0, wall.Assignment.Slots[0].ModuleId);
-                StationMonitorCctvArtwork.RefreshAll(displays.Current.Displays);
-                Assert.IsTrue(wall.Dirty[0]);
             } finally {
                 world.Dispose();
                 UnityEngine.Object.DestroyImmediate(root);
@@ -214,42 +200,6 @@ namespace Metro.Tests {
                 world.Dispose();
                 UnityEngine.Object.DestroyImmediate(root);
             }
-        }
-
-        [Test]
-        public void ViewCommandsSupportCctvViewMonitorCycleAndRefresh() {
-            var grid = StationLevelGrid.FromDocument(0, 5);
-            var camera = new StationCameraController();
-            var visibility = new StationVisibilityRegistry(FindShader());
-            var applier = new StationViewCommandApplier(camera, visibility, grid);
-
-            string cycledId = null;
-            int cycledDelta = 0;
-            int refreshes = 0;
-            applier.MonitorCycleRequested += (id, delta) => { cycledId = id; cycledDelta = delta; };
-            applier.MonitorRefreshRequested += () => refreshes++;
-
-            Assert.IsTrue(StationViewCommandParser.TryParse("{\"type\":\"view.set\",\"payload\":{\"key\":\"cctvView\",\"value\":\"cctv-335\"}}", out var cctvCmd, out _));
-            Assert.IsTrue(applier.TryApply(cctvCmd, out _));
-            Assert.AreEqual("cctv-335", visibility.State.CctvView);
-            Assert.AreEqual(-1, visibility.State.FollowPassenger);
-            StringAssert.Contains("\"cctvView\":\"cctv-335\"", applier.SnapshotJson());
-
-            // Following a passenger clears CctvView cleanly.
-            Assert.IsTrue(StationViewCommandParser.TryParse("{\"type\":\"view.set\",\"payload\":{\"key\":\"followPassenger\",\"value\":42}}", out var followCmd, out _));
-            Assert.IsTrue(applier.TryApply(followCmd, out _));
-            Assert.AreEqual(42, visibility.State.FollowPassenger);
-            Assert.AreEqual("", visibility.State.CctvView);
-
-            // Monitor cycle and refresh events dispatch cleanly.
-            Assert.IsTrue(StationViewCommandParser.TryParse("{\"type\":\"view.set\",\"payload\":{\"key\":\"monitorCycle\",\"value\":\"monitor-wall-732:1\"}}", out var cycleCmd, out _));
-            Assert.IsTrue(applier.TryApply(cycleCmd, out _));
-            Assert.AreEqual("monitor-wall-732", cycledId);
-            Assert.AreEqual(1, cycledDelta);
-
-            Assert.IsTrue(StationViewCommandParser.TryParse("{\"type\":\"view.set\",\"payload\":{\"key\":\"monitorRefresh\",\"value\":true}}", out var refreshCmd, out _));
-            Assert.IsTrue(applier.TryApply(refreshCmd, out _));
-            Assert.AreEqual(1, refreshes);
         }
 
         [Test]

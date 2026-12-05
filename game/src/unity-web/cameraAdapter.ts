@@ -370,14 +370,6 @@ export function attachViewStateBridge(port: CameraPort, options: { forwardExplod
     if (now.overlayOn !== previous.overlayOn) send('density', now.overlayOn)
     if (now.zoneOverlayOn !== previous.zoneOverlayOn) send('zones', now.zoneOverlayOn)
     if (now.followAgentId !== previous.followAgentId) send('followPassenger', now.followAgentId ?? null)
-    if (now.cctvViewId !== previous.cctvViewId) send('cctvView', now.cctvViewId ?? '')
-    if (now.monitorPages !== previous.monitorPages) {
-      for (const [id, page] of Object.entries(now.monitorPages)) {
-        const old = previous.monitorPages[id] ?? 0
-        if (page !== old) send('monitorCycle', `${id}:${page - old}`)
-      }
-    }
-    if (now.monitorRefreshSeq !== previous.monitorRefreshSeq) send('monitorRefresh', true)
     if (now.section !== previous.section) {
       const anchorChanged = now.section.anchor.some((value, axis) => value !== previous.section.anchor[axis])
       const rotated = now.section.orientation.azimuth !== previous.section.orientation.azimuth

@@ -330,7 +330,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `PassengerCrowdView.DrawContactShadowsNow()`, and
   `StationGameHost.Active?.PrepareGlassReflections(cam, true)` before manual
   `Camera.Render()`.
-- **CCTV-mapped security monitors & live CCTV eye-view:** `StationCctvCatalog`
+- **CCTV-mapped security monitors:** `StationCctvCatalog`
   (`Metro.View`, parity mirror of `game/src/sim/monitors.ts`) resolves lens poses,
   sightline clearance, and storey-interleaved wall/ceiling monitor assignments.
   `StationMonitorCctvArtwork` hides coplanar `monitor-view-*` / `low-planar-artwork`
@@ -349,10 +349,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   via `PassengerCrowdView.PrepareForCaptureCamera` / `RestoreAfterCapture`, then blitting
   scratch RTs into persistent per-monitor atlas RTs via `Resources/StationMonitorCopy.shader`
   with `GL.GetGPUProjectionMatrix(Ortho(0, 1, 0, 1, -1, 1), renderIntoTexture: false)` so
-  tiles stay vertically upright across both D3D12/Vulkan/Metal and OpenGL/WebGL.
-  `StationViewCommands` and `StationSectionView` handle `view.set` keys `cctvView`
-  (live `fov = 62°` lens view with drag look-around and `Esc` exit), `monitorCycle`, and
-  `monitorRefresh` (`StationCctvMonitorTests`, `StationCctvMonitorPlayTests`).
+  tiles stay vertically upright across both D3D12/Vulkan/Metal and OpenGL/WebGL
+  (`StationCctvMonitorTests`, `StationCctvMonitorPlayTests`). CCTV feeds are fixed props
+  tied to placed monitors with no user controls.
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of

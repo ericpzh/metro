@@ -372,7 +372,7 @@ export class EquipmentBatches {
 
   private discoverRootRecord(root: THREE.Object3D, batchTileSize: number, sourceView: string | undefined): RootSources {
     root.updateWorldMatrix(false, false)
-    const key = `${sourceView}|${batchTileSize}|${root.visible}|${root.userData.levelZs}|${root.userData.groundBand}`
+    const key = `${sourceView}|${batchTileSize}|${root.visible}|${root.userData.levelZs}|${root.userData.groundBand}|${root.userData.cctvMode === true}`
     const views = this.rootSources.get(root)
     let record = sourceView === undefined ? undefined : views?.get(key)
     if (!record || record.key !== key || !record.matrix.equals(root.matrixWorld)) {
