@@ -1030,6 +1030,61 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
+        /// Local-space viewing-face direction arrow(s) for display previews (<c>clock</c>,
+        /// <c>monitor</c>, <c>tv</c>): compact shaft + 4-sided pyramid head(s) standing proud of
+        /// each viewing face (Unity <c>-z</c> and/or <c>+z</c>) and pointing outward along the
+        /// viewing normal, matching the escalator/lift/metal-detector preview arrow style.
+        /// </summary>
+        public static Mesh BuildDisplayFaceDirectionArrowMesh(
+            float centerX, float centerY, float minFaceZ, float maxFaceZ,
+            bool frontNegZ, bool backPosZ, float scale = 1f) {
+            if (!frontNegZ && !backPosZ) return null;
+            float s = Mathf.Max(0.25f, scale);
+            float gap = 0.06f * s;
+            float shaftLen = 0.28f * s;
+            float shaftWidth = 0.10f * s;
+            float shaftDepth = 0.06f * s;
+            float headLength = 0.26f * s;
+            float headRadius = 0.14f * s;
+            float shaftCenter = gap + shaftLen * 0.5f;
+            float headBase = gap + shaftLen;
+            float headTip = headBase + headLength;
+
+            var normal = new Vector3(0f, 0f, 1f);
+            var part = new PartMesh(Vector3.zero);
+            for (int f = 0; f < 2; f++) {
+                bool emit = f == 0 ? frontNegZ : backPosZ;
+                if (!emit) continue;
+                float dir = f == 0 ? -1f : 1f;
+                var t = new Vector3(0f, dir, 0f);
+                var side = Vector3.Cross(normal, t);
+                var arrowRot = RotationFromBasis(t, side, normal);
+                float faceDocY = f == 0 ? minFaceZ : maxFaceZ;
+                var origin = new Vector3(centerX, faceDocY, centerY);
+
+                part.Box(origin + t * shaftCenter, new Vector3(shaftLen, shaftWidth, shaftDepth), arrowRot);
+
+                var baseCenter = origin + t * headBase;
+                var tip = origin + t * headTip;
+                var c0 = baseCenter + normal * headRadius;
+                var c1 = baseCenter - side * headRadius;
+                var c2 = baseCenter - normal * headRadius;
+                var c3 = baseCenter + side * headRadius;
+                Vector3[] ring = { c0, c1, c2, c3 };
+                for (int i = 0; i < 4; i++) {
+                    var a = ring[i];
+                    var b = ring[(i + 1) & 3];
+                    var mid = (a + b) * 0.5f;
+                    var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                    part.TriDoc(a, b, tip, outward);
+                }
+                part.QuadDoc(c0, c3, c2, c1, -t);
+            }
+
+            return part.BuildMesh("preview-direction-arrow");
+        }
+
+        /// <summary>
         /// Lift-frame local-space door-direction arrow(s) (<c>LiftModel.ts</c>
         /// <c>buildLiftDoorDirectionArrows</c>): one shaft + 4-sided pyramid head just outside
         /// each open doorway (front <c>local -y</c>, back <c>local +y</c>), pointing outward.

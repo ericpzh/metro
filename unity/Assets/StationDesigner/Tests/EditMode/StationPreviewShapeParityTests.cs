@@ -1162,5 +1162,107 @@ namespace Metro.EditModeTests {
                 StationCoordinates.Point(new Vector3(1f, 0f, 0f)), 1f, "exit-attached lift excludes shared hall wall");
             preview.ClearAll();
         }
+
+        [Test]
+        public void DisplayPreviewsShowViewingFaceDirectionArrows() {
+            LoadStation(FloorStationJson(minX: -4, maxX: 12, minY: -4, maxY: 12, floorZ: 0, ceilingZ: 4), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            (MeshFilter Filter, MeshRenderer Renderer, Vector3[] LocalVerts, Vector3[] WorldVerts)[] FindArrows() {
+                return preview.GetComponentsInChildren<MeshFilter>(false)
+                    .Where(f => f != null && f.gameObject.name == "preview-direction-arrow" && f.sharedMesh != null)
+                    .Select(f => {
+                        var mesh = f.sharedMesh;
+                        var local = mesh.vertices;
+                        var world = local.Select(v => f.transform.TransformPoint(v)).ToArray();
+                        return (f, f.GetComponent<MeshRenderer>(), local, world);
+                    })
+                    .ToArray();
+            }
+
+            static float SignedVolume(Mesh mesh) {
+                var v = mesh.vertices;
+                var t = mesh.triangles;
+                double vol = 0;
+                for (int i = 0; i < t.Length; i += 3) {
+                    vol += Vector3.Dot(v[t[i]], Vector3.Cross(v[t[i + 1]], v[t[i + 2]])) / 6.0;
+                }
+                return (float)vol;
+            }
+
+            // 1. Single TV: one arrow pointing outward along local -Z (green when ok, red when blocked).
+            var tvDraft = new StationEditDraft { Id = "g-tv", Type = "tv", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            preview.Show(new StationPlacementPlan { Candidate = tvDraft, Reason = "" });
+            var tvArrows = FindArrows();
+            Assert.AreEqual(1, tvArrows.Length, "Single TV preview must attach one direction arrow");
+            Assert.AreEqual("edit escalator arrow", tvArrows[0].Renderer.sharedMaterial.name);
+            Assert.AreEqual(42, tvArrows[0].Filter.sharedMesh.vertexCount, "One arrow = 24 box + 18 pyramid vertices");
+            Assert.Greater(SignedVolume(tvArrows[0].Filter.sharedMesh), 0f, "TV arrow must be outward-wound");
+            Assert.Less(tvArrows[0].LocalVerts.Min(v => v.z), -0.45f, "Single TV arrow must point out of local -Z");
+            Assert.Less(tvArrows[0].LocalVerts.Max(v => v.z), 0f, "Single TV arrow must stay on the -Z front side");
+
+            preview.Show(new StationPlacementPlan { Candidate = tvDraft, Reason = "blocked" });
+            tvArrows = FindArrows();
+            Assert.AreEqual(1, tvArrows.Length);
+            Assert.AreEqual("edit escalator arrow bad", tvArrows[0].Renderer.sharedMaterial.name);
+
+            // 2. Double-sided TV (OppositeTv): two opposing arrows pointing out of both faces.
+            var tvFront = new StationEditDraft { Id = "g-tv-a", Type = "tv", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            var tvBack = new StationEditDraft { Id = "g-tv-b", Type = "tv", X = 4, Y = 4, Z = 0, Rotation = 2 };
+            preview.Show(new StationPlacementPlan { Candidate = tvFront, OppositeTv = tvBack, Reason = "" });
+            var dblArrows = FindArrows();
+            Assert.AreEqual(2, dblArrows.Length, "Double-sided TV preview must attach arrows on both faces");
+            float cellWorldZ = StationCoordinates.CellCenter(4, 4, 0).z;
+            Assert.IsTrue(dblArrows.Any(a => a.WorldVerts.Min(v => v.z) < cellWorldZ - 0.45f),
+                "Double-sided TV must have an arrow pointing -Z");
+            Assert.IsTrue(dblArrows.Any(a => a.WorldVerts.Max(v => v.z) > cellWorldZ + 0.45f),
+                "Double-sided TV must have an arrow pointing +Z");
+
+            // 3. Ceiling monitor: one arrow pointing outward along local -Z.
+            var monCeil = new StationEditDraft { Id = "g-mon-c", Type = "monitor", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            monCeil.Set("mount", "ceiling");
+            preview.Show(new StationPlacementPlan { Candidate = monCeil, Reason = "" });
+            var monCeilArrows = FindArrows();
+            Assert.AreEqual(1, monCeilArrows.Length, "Ceiling monitor preview must attach one direction arrow");
+            Assert.AreEqual("edit escalator arrow", monCeilArrows[0].Renderer.sharedMaterial.name);
+            Assert.Greater(SignedVolume(monCeilArrows[0].Filter.sharedMesh), 0f);
+            Assert.Less(monCeilArrows[0].LocalVerts.Min(v => v.z), -0.45f, "Ceiling monitor arrow must point out of local -Z");
+            Assert.Less(monCeilArrows[0].LocalVerts.Max(v => v.z), 0f, "Ceiling monitor arrow must stay on -Z side");
+
+            // 4. Wall monitor: one arrow pointing outward along local +Z (into the room).
+            var monWall = new StationEditDraft { Id = "g-mon-w", Type = "monitor", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            monWall.Set("mount", "wall");
+            preview.Show(new StationPlacementPlan { Candidate = monWall, Reason = "" });
+            var monWallArrows = FindArrows();
+            Assert.AreEqual(1, monWallArrows.Length, "Wall monitor preview must attach one direction arrow");
+            Assert.AreEqual("edit escalator arrow", monWallArrows[0].Renderer.sharedMaterial.name);
+            Assert.Greater(SignedVolume(monWallArrows[0].Filter.sharedMesh), 0f);
+            Assert.Greater(monWallArrows[0].LocalVerts.Max(v => v.z), 0.25f, "Wall monitor arrow must point out of local +Z");
+            Assert.Greater(monWallArrows[0].LocalVerts.Min(v => v.z), -0.35f, "Wall monitor arrow must start in front of wall face");
+
+            // 5. Analog clock: double-sided, two opposing arrows pointing out of -Z and +Z.
+            var clockAnalog = new StationEditDraft { Id = "g-clk-a", Type = "clock", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            preview.Show(new StationPlacementPlan { Candidate = clockAnalog, Reason = "" });
+            var clkAnalogArrows = FindArrows();
+            Assert.AreEqual(1, clkAnalogArrows.Length, "Analog clock preview attaches one combined double-sided arrow mesh");
+            Assert.AreEqual(84, clkAnalogArrows[0].Filter.sharedMesh.vertexCount, "Two arrows = 84 vertices");
+            Assert.Greater(SignedVolume(clkAnalogArrows[0].Filter.sharedMesh), 0f);
+            Assert.Less(clkAnalogArrows[0].LocalVerts.Min(v => v.z), -0.40f, "Analog clock must point out of local -Z");
+            Assert.Greater(clkAnalogArrows[0].LocalVerts.Max(v => v.z), 0.40f, "Analog clock must point out of local +Z");
+
+            // 6. Digital clock: double-sided, two opposing arrows pointing out of -Z and +Z.
+            var clockDigital = new StationEditDraft { Id = "g-clk-d", Type = "clock", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            clockDigital.Set("variant", "digital");
+            preview.Show(new StationPlacementPlan { Candidate = clockDigital, Reason = "" });
+            var clkDigitalArrows = FindArrows();
+            Assert.AreEqual(1, clkDigitalArrows.Length, "Digital clock preview attaches one combined double-sided arrow mesh");
+            Assert.AreEqual(84, clkDigitalArrows[0].Filter.sharedMesh.vertexCount, "Two arrows = 84 vertices");
+            Assert.Greater(SignedVolume(clkDigitalArrows[0].Filter.sharedMesh), 0f);
+            Assert.Less(clkDigitalArrows[0].LocalVerts.Min(v => v.z), -0.45f, "Digital clock must point out of local -Z");
+            Assert.Greater(clkDigitalArrows[0].LocalVerts.Max(v => v.z), 0.45f, "Digital clock must point out of local +Z");
+
+            preview.ClearAll();
+            Assert.AreEqual(0, FindArrows().Length, "ClearAll must remove all preview direction arrows");
+        }
     }
 }

@@ -2220,6 +2220,7 @@ namespace Metro.App {
             if (string.Equals(draft.Type, "linemap", StringComparison.Ordinal)) {
                 Views.StationLineMapArtwork.FitPreview(go, index.Document?.City, facts);
             }
+            var displayArrowMesh = TryBuildDisplayDirectionArrowMesh(go, facts, visual.Key);
             Material lineMaterial = null;
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
                 if (renderer == null) continue;
@@ -2237,24 +2238,153 @@ namespace Metro.App {
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
             }
-            if (string.Equals(draft.Type, "metal-detector", StringComparison.Ordinal)) {
-                var arrowMesh = Views.VerticalModuleViews.BuildMetalDetectorDirectionArrowMesh();
-                if (arrowMesh != null) {
-                    var arrowGo = new GameObject("preview-direction-arrow");
-                    arrowGo.transform.SetParent(go.transform, false);
-                    arrowGo.transform.localPosition = Vector3.zero;
-                    arrowGo.transform.localRotation = Quaternion.identity;
-                    arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
-                    var arrowRenderer = arrowGo.AddComponent<MeshRenderer>();
-                    arrowRenderer.sharedMaterial = EscalatorArrowMaterial(ok);
-                    arrowRenderer.forceMeshLod = 0;
-                    arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    arrowRenderer.receiveShadows = false;
-                    TrackOwnedMeshes(new List<Mesh> { arrowMesh }, target);
-                }
+            var directionArrowMesh = string.Equals(draft.Type, "metal-detector", StringComparison.Ordinal)
+                ? Views.VerticalModuleViews.BuildMetalDetectorDirectionArrowMesh()
+                : displayArrowMesh;
+            if (directionArrowMesh != null) {
+                var arrowGo = new GameObject("preview-direction-arrow");
+                arrowGo.transform.SetParent(go.transform, false);
+                arrowGo.transform.localPosition = Vector3.zero;
+                arrowGo.transform.localRotation = Quaternion.identity;
+                arrowGo.AddComponent<MeshFilter>().sharedMesh = directionArrowMesh;
+                var arrowRenderer = arrowGo.AddComponent<MeshRenderer>();
+                arrowRenderer.sharedMaterial = EscalatorArrowMaterial(ok);
+                arrowRenderer.forceMeshLod = 0;
+                arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                arrowRenderer.receiveShadows = false;
+                TrackOwnedMeshes(new List<Mesh> { directionArrowMesh }, target);
             }
             target.Add(go);
             return true;
+        }
+
+        static Mesh TryBuildDisplayDirectionArrowMesh(GameObject root, ModuleFacts facts, string visualKey) {
+            if (root == null || facts == null) return null;
+            bool frontNegZ;
+            bool backPosZ;
+            float scale;
+            float centerX = 0f;
+            float centerY;
+            float minFaceZ;
+            float maxFaceZ;
+
+            if (string.Equals(facts.Type, "tv", StringComparison.Ordinal)) {
+                bool isDouble = string.Equals(visualKey, "tv-double", StringComparison.Ordinal);
+                frontNegZ = true;
+                backPosZ = isDouble;
+                scale = 1f;
+                centerY = 2.15f;
+                minFaceZ = isDouble ? -0.115f : -0.065f;
+                maxFaceZ = isDouble ? 0.115f : 0.065f;
+            } else if (string.Equals(facts.Type, "monitor", StringComparison.Ordinal)) {
+                bool isWall = string.Equals(facts.Config.Text("mount"), "wall", StringComparison.Ordinal);
+                frontNegZ = !isWall;
+                backPosZ = isWall;
+                scale = isWall ? 1.35f : 1f;
+                centerY = isWall ? 1.50f : 2.10f;
+                minFaceZ = isWall ? -0.49f : -0.105f;
+                maxFaceZ = isWall ? -0.295f : 0.09f;
+            } else if (string.Equals(facts.Type, "clock", StringComparison.Ordinal)) {
+                bool isDigital = string.Equals(facts.Config.Text("variant"), "digital", StringComparison.Ordinal);
+                frontNegZ = true;
+                backPosZ = true;
+                scale = isDigital ? 0.90f : 0.85f;
+                centerY = isDigital ? 2.47f : 2.35f;
+                minFaceZ = isDigital ? -0.086f : -0.075f;
+                maxFaceZ = isDigital ? 0.086f : 0.075f;
+            } else {
+                return null;
+            }
+
+            if (TryMeasureDisplayFaceBounds(root, facts.Type, out var faceBounds)) {
+                centerX = faceBounds.center.x;
+                centerY = faceBounds.center.y;
+                minFaceZ = faceBounds.min.z;
+                maxFaceZ = faceBounds.max.z;
+            }
+
+            return Views.VerticalModuleViews.BuildDisplayFaceDirectionArrowMesh(
+                centerX, centerY, minFaceZ, maxFaceZ, frontNegZ, backPosZ, scale);
+        }
+
+        static bool TryMeasureDisplayFaceBounds(GameObject root, string type, out Bounds faceBounds) {
+            faceBounds = default;
+            if (root == null) return false;
+            bool hasBounds = false;
+            var measured = new Bounds();
+            var rootInv = root.transform.worldToLocalMatrix;
+
+            void EncapsulateFilter(MeshFilter mf) {
+                if (mf == null || mf.sharedMesh == null) return;
+                var b = mf.sharedMesh.bounds;
+                var toRoot = rootInv * mf.transform.localToWorldMatrix;
+                var c = toRoot.MultiplyPoint3x4(b.center);
+                var e = b.extents;
+                var rx = Mathf.Abs(toRoot.m00) * e.x + Mathf.Abs(toRoot.m01) * e.y + Mathf.Abs(toRoot.m02) * e.z;
+                var ry = Mathf.Abs(toRoot.m10) * e.x + Mathf.Abs(toRoot.m11) * e.y + Mathf.Abs(toRoot.m12) * e.z;
+                var rz = Mathf.Abs(toRoot.m20) * e.x + Mathf.Abs(toRoot.m21) * e.y + Mathf.Abs(toRoot.m22) * e.z;
+                var tb = new Bounds(c, new Vector3(rx * 2f, ry * 2f, rz * 2f));
+                if (!hasBounds) { measured = tb; hasBounds = true; }
+                else measured.Encapsulate(tb);
+            }
+
+            if (string.Equals(type, "monitor", StringComparison.Ordinal)) {
+                foreach (var tr in root.GetComponentsInChildren<Transform>(true)) {
+                    if (tr == null || tr.name == null) continue;
+                    if (!tr.name.StartsWith("monitor-view-", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(tr.name, "low-planar-artwork", StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (var mf in tr.GetComponentsInChildren<MeshFilter>(true)) EncapsulateFilter(mf);
+                }
+                if (hasBounds) faceBounds = measured;
+                return hasBounds;
+            }
+
+            if (string.Equals(type, "tv", StringComparison.Ordinal)) {
+                foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true)) {
+                    if (mr == null) continue;
+                    bool match = false;
+                    var mats = mr.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++) {
+                        var n = mats[i] != null ? mats[i].name : null;
+                        if (n != null &&
+                            (n.StartsWith(Views.StationDisplayTvArtwork.PlateTag, StringComparison.OrdinalIgnoreCase) ||
+                             n.StartsWith(Views.StationDisplayTvArtwork.WindowTag, StringComparison.OrdinalIgnoreCase))) {
+                            match = true;
+                            break;
+                        }
+                    }
+                    if (match) EncapsulateFilter(mr.GetComponent<MeshFilter>());
+                }
+                if (hasBounds) faceBounds = measured;
+                return hasBounds;
+            }
+
+            if (string.Equals(type, "clock", StringComparison.Ordinal)) {
+                foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true)) {
+                    if (mr == null) continue;
+                    bool match = false;
+                    var mats = mr.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++) {
+                        var n = mats[i] != null ? mats[i].name : null;
+                        if (n != null && n.StartsWith(Views.StationClockArtwork.DigitalPlane, StringComparison.OrdinalIgnoreCase)) {
+                            match = true;
+                            break;
+                        }
+                    }
+                    if (match) EncapsulateFilter(mr.GetComponent<MeshFilter>());
+                }
+                if (hasBounds) { faceBounds = measured; return true; }
+                foreach (var tr in root.GetComponentsInChildren<Transform>(true)) {
+                    if (tr == null || tr.name == null) continue;
+                    if (!string.Equals(tr.name, Views.StationClockArtwork.FrontFace, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(tr.name, Views.StationClockArtwork.BackFace, StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (var mf in tr.GetComponentsInChildren<MeshFilter>(true)) EncapsulateFilter(mf);
+                }
+                if (hasBounds) faceBounds = measured;
+                return hasBounds;
+            }
+
+            return false;
         }
 
         /// <summary>

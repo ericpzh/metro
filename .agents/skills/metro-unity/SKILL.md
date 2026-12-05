@@ -127,6 +127,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   with `_CALLIGRAPHY_TINT` transparent stroke tinting, sharing the world's
   `StationCalligraphyFaceCache` across hover moves and commits via
   `StationDisplayModuleRenderer.EnsureCalligraphyScope` and reference `Unbind`),
+  attaches outward viewing-face direction arrows (`TryBuildDisplayDirectionArrowMesh`
+  + `VerticalModuleViews.BuildDisplayFaceDirectionArrowMesh` with
+  `EscalatorArrowMaterial(ok)`) to `clock`, `monitor`, and `tv` preview ghosts
+  (`StationPreviewShapeParityTests.DisplayPreviewsShowViewingFaceDirectionArrows`),
   and suppresses only the 1 m grid
   cursor ring under `HideUi` (`隐藏UI`) so build previews, hover highlights, and
   `StationPointerRouter` hover/commit flows stay active like Web
