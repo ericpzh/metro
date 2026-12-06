@@ -1103,7 +1103,18 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     const kind = typeof edit.selectionKind === 'string' ? edit.selectionKind : ''
     const key = typeof edit.selectionKey === 'string' ? edit.selectionKey : ''
     const label = typeof edit.selectionLabel === 'string' ? edit.selectionLabel : ''
-    if ((kind === 'module' || kind === 'cell' || kind === 'agent') && key) {
+    if (kind === 'staff' && key) {
+      const rawRole = typeof edit.selectionRole === 'string' ? edit.selectionRole : label
+      const role = (rawRole === 'security' || rawRole === 'ticketing' || rawRole === 'driver' ||
+        rawRole === 'store' || rawRole === 'office' || rawRole === 'mechanic' || rawRole === 'cleaner')
+        ? rawRole : 'security'
+      const moving = Boolean(edit.selectionMoving)
+      const staffSel = `${kind}|${key}|${role}|${moving ? '1' : '0'}`
+      if (staffSel !== lastSelection) {
+        lastSelection = staffSel
+        useStore.getState().select({ kind: 'staff', key, role, moving, label: msg(`staff_role_${role}`) })
+      }
+    } else if ((kind === 'module' || kind === 'cell' || kind === 'agent') && key) {
       if (`${kind}|${key}` !== lastSelection) {
         lastSelection = `${kind}|${key}`
         useStore.getState().select({ kind, key, label: kind === 'agent' ? msg('passenger_value', Number(key)) : label })

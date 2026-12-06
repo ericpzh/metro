@@ -1426,6 +1426,13 @@ namespace Metro.App {
                         if (c != null && c.isActiveAndEnabled) c.DrawContactShadowsNow();
                     }
                 }
+                var staffViews = FindObjectsByType<StationStaffView>(FindObjectsInactive.Exclude);
+                if (staffViews != null) {
+                    for (int i = 0; i < staffViews.Length; i++) {
+                        var sv = staffViews[i];
+                        if (sv != null && sv.isActiveAndEnabled) sv.DrawContactShadowsNow();
+                    }
+                }
             }
         }
 

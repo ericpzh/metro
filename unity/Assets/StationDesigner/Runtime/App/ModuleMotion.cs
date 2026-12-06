@@ -899,14 +899,27 @@ namespace Metro.App {
         /// </summary>
         static float SwingTarget(Binding binding, StationPassengerFrame[] passengers) {
             var holder = binding.Opening != null ? binding.Opening.Holder : null;
-            if (holder == null || passengers == null) return 0f;
+            if (holder == null) return 0f;
+            bool cubicle = binding.Opening.Kind == OpeningKind.Cubicle;
+            if (!cubicle && !string.IsNullOrEmpty(binding.Id)) {
+                var staffDoors = StationStaffRenderer.Current?.OpenDoors;
+                if (staffDoors != null && staffDoors.Count > 0) {
+                    foreach (var openKey in staffDoors) {
+                        if (string.Equals(openKey, binding.Id, StringComparison.Ordinal)) {
+                            binding.LastSwingPassengers = null;
+                            binding.LastSwingTarget = 1f;
+                            return 1f;
+                        }
+                    }
+                }
+            }
+            if (passengers == null) return 0f;
             if (ReferenceEquals(binding.LastSwingPassengers, passengers)) return binding.LastSwingTarget;
             if (!binding.HasSwingCoord) {
                 binding.SwingDocCoord = StationCoordinates.WorldToDocument(holder.position);
                 binding.HasSwingCoord = true;
             }
             var at = binding.SwingDocCoord;
-            bool cubicle = binding.Opening.Kind == OpeningKind.Cubicle;
             bool occupied = false, near = false;
             for (int i = 0; i < passengers.Length; i++) {
                 var passenger = passengers[i];

@@ -1451,6 +1451,7 @@ namespace Metro.App {
                 HasEndpoints = module.HasFrom && module.HasTo,
                 RunLength = 0,
                 ShopKind = module.Type == "shop" ? cfg.Text("kind") : "",
+                RoomDoors = module.Type == "shop" ? ParseRoomDoors(cfg.Json("door")) : null,
                 GlassFloorStanding = module.Type == "glass" && StationFootprints.GlassStandsOnFloor(cfg),
             };
             if ((fact.Type == "checkout" || fact.Type == "shelf" || fact.Type == "glass" ||
@@ -1945,6 +1946,22 @@ namespace Metro.App {
         static JObject SafeLine(string raw) {
             if (string.IsNullOrEmpty(raw)) return null;
             try { return JObject.Parse(raw); } catch (Exception) { return null; }
+        }
+
+        static (int X, int Y)[] ParseRoomDoors(string raw) {
+            if (string.IsNullOrEmpty(raw)) return null;
+            try {
+                if (!(JToken.Parse(raw) is JArray arr) || arr.Count == 0) return null;
+                var list = new List<(int X, int Y)>(arr.Count);
+                for (int i = 0; i < arr.Count; i++) {
+                    if (arr[i] is JArray pair && pair.Count >= 2) {
+                        list.Add(((int)Math.Round((double)pair[0]), (int)Math.Round((double)pair[1])));
+                    }
+                }
+                return list.Count > 0 ? list.ToArray() : null;
+            } catch (Exception) {
+                return null;
+            }
         }
 
         static double Number(JToken token, double fallback) {

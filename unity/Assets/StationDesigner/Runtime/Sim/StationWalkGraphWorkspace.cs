@@ -272,6 +272,7 @@ namespace Metro.Sim {
         Dictionary<long, int> exitFloorCounts;
         Dictionary<long, int> virtualLandingCounts;
         HashSet<(long A, long B)> blockedLandingSeams;
+        Dictionary<(long A, long B), string> staffDoorThresholds;
         Dictionary<long, List<RampWall>> rampWallGrid;
         bool hasAnyRampWalls;
         List<ModuleContribution> rampWallContribs;
@@ -548,6 +549,7 @@ namespace Metro.Sim {
             ws.blockedLandingSeams = StationWalkGraphBuilder.ComputeBlockedLandingSeams(
                 ws.serverModules,
                 (ax, ay, az) => ws.IsAuthoredSolid(ax, ay, az));
+            ws.staffDoorThresholds = StationWalkGraphBuilder.ComputeStaffDoorThresholds(ws.serverModules);
 
             ws.nodeCount = coords.Count;
             ws.nodeCoord = coords.ToArray();
@@ -1004,6 +1006,10 @@ namespace Metro.Sim {
                     next.serverModules,
                     (ax, ay, az) => next.IsAuthoredSolid(ax, ay, az))
                 : blockedLandingSeams;
+            bool recomputeStaffDoors = serverModulesChanged;
+            next.staffDoorThresholds = recomputeStaffDoors
+                ? StationWalkGraphBuilder.ComputeStaffDoorThresholds(next.serverModules)
+                : staffDoorThresholds;
 
             // 3. Expand candidate node coordinates: every dirty cell (x,y,z2) and (x,y,z2-2) underneath it:
             var candidateCoords = new List<long>(dirtyCellCoords.Count * 2);
@@ -1328,6 +1334,33 @@ namespace Metro.Sim {
                     }
                 }
             }
+            if (recomputeStaffDoors) {
+                void TouchDoorCoord(long coord, bool closed) {
+                    planarDirtySeeds.Add(coord);
+                    if (next.nodeShards[ShardOf(coord)].TryGetValue(coord, out int u)) {
+                        int orig = newToOld[u];
+                        if (orig >= 0 && orig < oldCount) oldNodeTouched[orig] = true;
+                        if (closed) AddSplitNeighborsOfCoord(coord, next.walkComponent[u]);
+                    }
+                }
+                if (staffDoorThresholds != null) {
+                    foreach (var kv in staffDoorThresholds) {
+                        if (next.staffDoorThresholds == null || !next.staffDoorThresholds.ContainsKey(kv.Key)) {
+                            TouchDoorCoord(kv.Key.A, closed: false);
+                            TouchDoorCoord(kv.Key.B, closed: false);
+                            connectivityIncreased = true;
+                        }
+                    }
+                }
+                if (next.staffDoorThresholds != null) {
+                    foreach (var kv in next.staffDoorThresholds) {
+                        if (staffDoorThresholds == null || !staffDoorThresholds.ContainsKey(kv.Key)) {
+                            TouchDoorCoord(kv.Key.A, closed: true);
+                            TouchDoorCoord(kv.Key.B, closed: true);
+                        }
+                    }
+                }
+            }
             if (rampWallsChanged && changedRampBuckets.Count > 0) {
                 for (int u = 0; u < currentCount; u++) {
                     int bx = ((int)(next.nodeX[u] - 0.5)) >> RampBucketShift;
@@ -1547,6 +1580,36 @@ namespace Metro.Sim {
                 Unpack3(coord, out int x, out int y, out int z);
                 if (TryGetNode(x, y, z, out int node))
                     graph.ScreeningDirections[node] = StationWalkGraphBuilder.DetectorForward(lane.Rotation);
+            }
+            if (staffDoorThresholds != null && staffDoorThresholds.Count > 0) {
+                foreach (var kv in staffDoorThresholds) {
+                    long pkA = kv.Key.A;
+                    long pkB = kv.Key.B;
+                    if (!nodeShards[ShardOf(pkA)].TryGetValue(pkA, out int fromNode) ||
+                        !nodeShards[ShardOf(pkB)].TryGetValue(pkB, out int toNode)) continue;
+                    if (fixtureAccess != null) {
+                        if (fixtureAccess.TryGetValue(pkA, out long fa) && fa != pkB) continue;
+                        if (fixtureAccess.TryGetValue(pkB, out long fb) && fb != pkA) continue;
+                    }
+                    Unpack3Half(pkA, out int ax, out int ay, out int az2);
+                    Unpack3Half(pkB, out int bx, out int by, out _);
+                    int dx = bx - ax, dy = by - ay;
+                    double z = az2 * 0.5;
+                    bool fromScreen = passageLanes.TryGetValue(pkA, out var fromLane) && !fromLane.FareMode.HasValue;
+                    bool toScreen = passageLanes.TryGetValue(pkB, out var toLane) && !toLane.FareMode.HasValue;
+                    if ((fromScreen && !StationWalkGraphBuilder.AlongDetectorDirection(fromLane.Rotation, dx, dy)) ||
+                        (toScreen && !StationWalkGraphBuilder.AlongDetectorDirection(toLane.Rotation, dx, dy))) continue;
+                    if (!StationWalkGraphBuilder.GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
+                            toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
+                            nodeZone[fromNode], nodeZone[toNode], options.ZoneBarriers)) continue;
+                    if (CrossesRampWall(ax + 0.5, ay + 0.5, bx + 0.5, by + 0.5, z)) continue;
+                    if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkA, pkB))) continue;
+                    if (!graph.StaffDoorLinks.TryGetValue(fromNode, out var links)) {
+                        links = new List<StationStaffDoorLink>(2);
+                        graph.StaffDoorLinks[fromNode] = links;
+                    }
+                    links.Add(new StationStaffDoorLink(toNode, kv.Value));
+                }
             }
 
             // Populate Adj slices directly without allocating duplicate 150k-element List wrappers:
@@ -1790,6 +1853,7 @@ namespace Metro.Sim {
                         toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(), zoneI, nodeZone[j], options.ZoneBarriers)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkI, pkJ))) continue;
+                if (staffDoorThresholds != null && staffDoorThresholds.ContainsKey((pkI, pkJ))) continue;
                 double spd = (speedI + nodeSpeed[j]) * 0.5;
                 to.Add(j);
                 double screeningFactor = fromScreening || toScreening ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
@@ -1826,6 +1890,9 @@ namespace Metro.Sim {
                 if (blockedLandingSeams != null &&
                     (blockedLandingSeams.Contains((nodeCoord[a], pkJ)) ||
                      blockedLandingSeams.Contains((nodeCoord[b], pkJ)))) continue;
+                if (staffDoorThresholds != null &&
+                    (staffDoorThresholds.ContainsKey((nodeCoord[a], pkJ)) ||
+                     staffDoorThresholds.ContainsKey((nodeCoord[b], pkJ)))) continue;
                 if (CrossesRampWall(nx + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (CrossesRampWall(x + 0.5, ny + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
@@ -2520,6 +2587,7 @@ namespace Metro.Sim {
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
                 }
+                case "door":
                 case "retail":
                 case "shop":
                     contrib.IsServerOrPlatformOrExit = true;

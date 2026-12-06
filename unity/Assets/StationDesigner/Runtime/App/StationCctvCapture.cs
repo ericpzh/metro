@@ -49,6 +49,7 @@ namespace Metro.App {
         readonly List<PendingTile> inPlaceDirty = new List<PendingTile>();
         readonly List<PendingTile> fullOpaqueDirty = new List<PendingTile>();
         readonly List<PassengerCrowdActor> unhiddenActors = new List<PassengerCrowdActor>(64);
+        readonly List<SkinnedMeshRenderer> unhiddenStaff = new List<SkinnedMeshRenderer>(32);
 
         Camera captureCamera;
         RenderTexture wallScratch;
@@ -195,6 +196,7 @@ namespace Metro.App {
                 var instancedDrawers = UnityEngine.Object.FindObjectsByType<StationInstancedSurfaceDrawer>(FindObjectsInactive.Exclude);
                 var escalatorDrawers = UnityEngine.Object.FindObjectsByType<EscalatorStepInstancedDrawer>(FindObjectsInactive.Exclude);
                 var crowdViews = UnityEngine.Object.FindObjectsByType<PassengerCrowdView>(FindObjectsInactive.Exclude);
+                var staffViews = UnityEngine.Object.FindObjectsByType<StationStaffView>(FindObjectsInactive.Exclude);
 
                 for (int i = 0; i < count; i++) {
                     var item = tiles[i];
@@ -204,7 +206,7 @@ namespace Metro.App {
                     if (!scratch) continue;
 
                     ConfigureCamera(source, scratch, item.Monitor, item.Camera, hostLevelBase);
-                    SubmitDynamicGeometryForCapture(instancedDrawers, escalatorDrawers, crowdViews);
+                    SubmitDynamicGeometryForCapture(instancedDrawers, escalatorDrawers, crowdViews, staffViews);
                     try {
 #pragma warning disable CS0618
                         UniversalRenderPipeline.RenderSingleCamera(context, captureCamera);
@@ -265,7 +267,8 @@ namespace Metro.App {
         void SubmitDynamicGeometryForCapture(
             StationInstancedSurfaceDrawer[] instancedDrawers,
             EscalatorStepInstancedDrawer[] escalatorDrawers,
-            PassengerCrowdView[] crowdViews) {
+            PassengerCrowdView[] crowdViews,
+            StationStaffView[] staffViews) {
             if (instancedDrawers != null) {
                 for (int i = 0; i < instancedDrawers.Length; i++) {
                     var drawer = instancedDrawers[i];
@@ -291,12 +294,26 @@ namespace Metro.App {
                     }
                 }
             }
+            unhiddenStaff.Clear();
+            if (staffViews != null) {
+                for (int i = 0; i < staffViews.Length; i++) {
+                    var staff = staffViews[i];
+                    if (staff != null && staff.isActiveAndEnabled) {
+                        staff.PrepareForCaptureCamera(captureCamera, CctvFar, unhiddenStaff);
+                    }
+                }
+            }
         }
 
         void RestoreCapturedPassengers(PassengerCrowdView[] crowdViews) {
-            if (unhiddenActors.Count == 0) return;
-            PassengerCrowdView.RestoreAfterCapture(unhiddenActors);
-            unhiddenActors.Clear();
+            if (unhiddenActors.Count > 0) {
+                PassengerCrowdView.RestoreAfterCapture(unhiddenActors);
+                unhiddenActors.Clear();
+            }
+            if (unhiddenStaff.Count > 0) {
+                StationStaffView.RestoreAfterCapture(unhiddenStaff);
+                unhiddenStaff.Clear();
+            }
         }
 
         void BlitScratchIntoAtlas(ScriptableRenderContext context, RenderTexture scratch, RenderTexture atlas,

@@ -589,25 +589,37 @@ namespace Metro.App {
                 RefineDeleteLiftHit(host, world, ray, pickContext, activeLevel, tool,
                     allowDirectEmpty: string.Equals(tool, "delete", StringComparison.Ordinal), ref hit);
             }
-            if (tool == "select" && type == "pointer.down" && pointer.Button == 0 &&
-                PassengerCrowdRenderer.Current != null &&
-                PassengerCrowdRenderer.Current.TryPick(world, ray,
-                    hit == null ? float.PositiveInfinity : Mathf.Min(hit.CellDistance, hit.ModuleDistance),
-                    pickContext, out int passengerId)) {
-                ForgetPress();
-                StationEditSession.Picked = null;
-                StationEditSession.SelectPassenger(passengerId);
-                ClearCellLayer(editHost);
-                editHost.Preview?.ClearGhost();
-                editHost.Preview?.ClearHover();
-                ClearSelectionHighlight(editHost);
-                reply["edit"] = StationEditSession.ToJson();
-                StationEditSession.Trace(type, tool, null, null,
-                    revisionBefore, host.CurrentRevision, StationScenePicker.PickCount - picksBefore);
-                return true;
+            if (tool == "select" && type == "pointer.down" && pointer.Button == 0) {
+                float personBlocker = hit == null ? float.PositiveInfinity : Mathf.Min(hit.CellDistance, hit.ModuleDistance);
+                int passengerId = 0;
+                float passengerDist = float.PositiveInfinity;
+                bool hitPassenger = PassengerCrowdRenderer.Current != null &&
+                    PassengerCrowdRenderer.Current.TryPick(world, ray, personBlocker, pickContext, out passengerId, out passengerDist);
+                float staffBlocker = hitPassenger ? passengerDist : personBlocker;
+                StaffPickHit staffHit = default;
+                bool hitStaff = StationStaffRenderer.Current != null &&
+                    StationStaffRenderer.Current.TryPick(world, ray, staffBlocker, pickContext, out staffHit);
+                if (hitStaff || hitPassenger) {
+                    ForgetPress();
+                    StationEditSession.Picked = null;
+                    if (hitStaff) {
+                        StationEditSession.SelectStaff(staffHit.Id, Metro.Build.StaffRoleNames.Key(staffHit.Role), staffHit.Moving);
+                    } else {
+                        StationEditSession.SelectPassenger(passengerId);
+                    }
+                    ClearCellLayer(editHost);
+                    editHost.Preview?.ClearGhost();
+                    editHost.Preview?.ClearHover();
+                    ClearSelectionHighlight(editHost);
+                    reply["edit"] = StationEditSession.ToJson();
+                    StationEditSession.Trace(type, tool, null, null,
+                        revisionBefore, host.CurrentRevision, StationScenePicker.PickCount - picksBefore);
+                    return true;
+                }
+                if (StationEditSession.SelectionKind == "agent" || StationEditSession.SelectionKind == "staff") {
+                    StationEditSession.ClearSelection();
+                }
             }
-            if (tool == "select" && type == "pointer.down" && pointer.Button == 0 &&
-                StationEditSession.SelectionKind == "agent") StationEditSession.ClearSelection();
             if (hit == null) {
                 // During an active drag gesture, crossing a void gap or skybox pixel must not
                 // drop press ownership or wipe the live drag preview: erase gestures project
@@ -3646,7 +3658,7 @@ namespace Metro.App {
                         : "roof";
                 }
                 case "shelf": return "shelf-" + Fallback(module.Config.Text("variant"), "dark-tall");
-                case "bench": return "bench-" + Fallback(module.Config.Text("variant"), "steel-1");
+                case "bench": return "bench-" + ModuleViews.BenchVariant(module.Config);
                 case "hanger": {
                     var mount = module.Config.Text("mount");
                     return string.IsNullOrEmpty(mount) ? "" : "hanger-" + mount;
@@ -3738,10 +3750,10 @@ namespace Metro.App {
                 case "walkway":
                 case "lift":
                 case "ac-unit":
-                case "electrical-cabinet":
                 case "xray-scanner":
                 case "metal-detector":
                     return module.Type;
+                case "electrical-cabinet": return StationFootprints.ElectricalCabinetPaletteId(module.Config.Text("variant"));
                 case "desk": return module.Config.Text("variant") == "screening" ? "desk-screening" : "desk";
                 default:
                     return "";

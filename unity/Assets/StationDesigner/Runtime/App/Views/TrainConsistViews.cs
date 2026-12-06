@@ -133,6 +133,10 @@ namespace Metro.App.Views {
         /// <summary>The saved track's document band, used for section classification.</summary>
         public StationBox ConsistBounds;
         public bool HasConsistBounds;
+        /// <summary>Leading cab driver seat floor anchor in consist-local Unity coordinates.</summary>
+        public bool HasDriverSeat;
+        public Vector3 DriverSeatLocalPos;
+        public bool DriverExpress;
 
         /// <summary>The service run this consist last showed; a new run never blends from the old.</summary>
         public int ServiceSequence;
@@ -823,6 +827,40 @@ namespace Metro.App.Views {
         static TrainMeshLods LoadTrainLods() =>
             trainMeshLods != null ? trainMeshLods : trainMeshLods = Resources.Load<TrainMeshLods>(TrainMeshLods.ResourceKey);
 
+        static void MeasureDriverSeat(GameObject consist, TrainConsistView view) {
+            if (consist == null || view == null) return;
+            bool express = string.Equals(view.Stock, "D", StringComparison.OrdinalIgnoreCase);
+            view.DriverExpress = express;
+            float bestX = float.NegativeInfinity;
+            Vector3 bestSeat = Vector3.zero;
+            bool found = false;
+            var rootTransform = consist.transform;
+            var filters = consist.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++) {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (!string.Equals(mf.gameObject.name, "driver-cab-seat", StringComparison.Ordinal)) continue;
+                Vector3 worldCenter = mf.transform.TransformPoint(mf.sharedMesh.bounds.center);
+                Vector3 localCenter = rootTransform.InverseTransformPoint(worldCenter);
+                if (localCenter.x > bestX) {
+                    bestX = localCenter.x;
+                    bestSeat = localCenter;
+                    found = true;
+                }
+            }
+            float scale = view.Scale > 0f ? view.Scale : 0.98f;
+            if (found) {
+                view.DriverSeatLocalPos = new Vector3(bestSeat.x, bestSeat.y - 0.427f * scale, bestSeat.z);
+                view.HasDriverSeat = true;
+            } else if (view.Berth != null && view.Berth.HalfLength > 0.5f) {
+                float seatX = view.Berth.HalfLength - (express ? 3.20f : 1.33f) * scale;
+                float seatY = (TrainConsistGeometry.CabinFloorZ + (express ? 0.47f : 0f)) * scale;
+                float seatZ = string.Equals(view.Stock, "C", StringComparison.OrdinalIgnoreCase) ? -2.6f * 0.205f * scale : 0f;
+                view.DriverSeatLocalPos = new Vector3(seatX, seatY, seatZ);
+                view.HasDriverSeat = true;
+            }
+        }
+
         static void ApplyUnbatchedLods(GameObject consist, Dictionary<string, StaticCombinedPart[]> cache, List<Mesh> ownedMeshes) {
             var library = LoadTrainLods();
             if (library == null) return;
@@ -1324,6 +1362,7 @@ namespace Metro.App.Views {
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
+            MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways);
             view.LiveryBinding = TrainLiveryBinder.Capture(instance);
             TrainLiveryBinder.Apply(
@@ -1815,6 +1854,7 @@ namespace Metro.App.Views {
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
+            MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways, workingCache, newMeshes);
             view.LiveryBinding = TrainLiveryBinder.Capture(instance);
             TrainLiveryBinder.Apply(

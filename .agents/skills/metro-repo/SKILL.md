@@ -51,17 +51,22 @@ built-in and standalone wall lamps. Share the mesh mount positions with the pool
 so rotated and shared-wall tunnels place the spill inside the bore. Include
 `StationBulbLightsTests` when changing tunnel lighting.
 
-For web station staffing, use the simulation skill for work posts (with body-clearance
-and floor-support checks via `equipmentIntersectsStaff`), office desk rotations
-(`OFFICE_SHIFT_SECONDS`), mechanic restricted-zone patrols (`MECHANIC_INSPECTION_SECONDS`),
-cleaner bin loops, staggered patrols, and door access. Placed swing doors and office doors
-block public routes and passenger movement even during a staff crossing. Public restroom
-doors and cubicles respond to walkers approaching the opening. For staff work clips,
-`SelectTool` person picking (`pickPerson`) across passengers, station staff, and live
-train drivers (`driverRuns`), and the shared work/rail route overlay (`InfoCard` +
-`CrowdSystem.renderStaffSelection`), use the renderer skill and the
+For station staffing across Web and Unity, use the simulation skill for work posts (with body-clearance
+and floor-support checks via `equipmentIntersectsStaff` / `StationStaffPlanner.StaffBodySpatialIndex`,
+reserving full envelopes for escalators/walkways and multi-box bodies for stairs/canopies/hangers),
+office desk rotations (`OFFICE_SHIFT_SECONDS` / `OfficeShiftSeconds`), mechanic restricted-zone patrols
+(`MECHANIC_INSPECTION_SECONDS` / `MechanicInspectionSeconds`), cleaner bin loops, staggered patrols,
+and door access (`StaffDoorLinks` in both `StationWalkGraphBuilder` and `StationWalkGraphWorkspace`).
+Placed swing doors and office doors block public routes and passenger movement even during a staff
+crossing, while patrolling staff swing standing doors open (`ModuleMotion`). Public restroom doors
+and cubicles respond to walkers approaching the opening. For staff work clips (`StationStaffWorkPoser`
+IK overlays on `Sit`/`Wait`/`Walk`/`Idle`), person picking (`pickPerson` / `StationPointerRouter`)
+across passengers, station staff, and live train cab drivers (`driverRuns` / `TrainConsistView`),
+and the shared work/rail route overlay (`InfoCard` + `CrowdSystem.renderStaffSelection` /
+`StationStaffRenderer`), use the renderer and Unity skills (`StationStaffTests`) and the
 [passenger bake guide](../../../game/src/assets/PASSENGERS.md).
-For uniforms and live city switching, use the [city styles reference](../metro-game/references/city-styles.md).
+For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live city switching, use the
+[city styles reference](../metro-game/references/city-styles.md).
 
 | Path | Role |
 | --- | --- |

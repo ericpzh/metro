@@ -104,6 +104,8 @@ namespace Metro.Sim {
         public readonly List<StationServerFact> Servers = new List<StationServerFact>();
         public readonly Dictionary<int, int> ServerForNode = new Dictionary<int, int>();
         internal readonly Dictionary<int, (int Dx, int Dy)> ScreeningDirections = new Dictionary<int, (int Dx, int Dy)>();
+        public readonly Dictionary<int, List<StationStaffDoorLink>> StaffDoorLinks = new Dictionary<int, List<StationStaffDoorLink>>();
+        public bool IsScreeningNode(int node) => ScreeningDirections.ContainsKey(node);
         internal double ScreeningWalkFactor(int from, int to) =>
             ScreeningDirections.ContainsKey(from) || ScreeningDirections.ContainsKey(to) ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
         public readonly List<StationPlatformFact> Platforms = new List<StationPlatformFact>();
@@ -548,6 +550,7 @@ namespace Metro.Sim {
             var blockedLandingSeams = ComputeBlockedLandingSeams(
                 document.Modules,
                 (ax, ay, az) => authoredSolid.Contains(StationWalkGraph.CellKey(ax, ay, az)));
+            var staffDoorThresholds = ComputeStaffDoorThresholds(document.Modules);
 
             // ---- 4-neighbour walking, same surface height.
             var cardinalWalk = new HashSet<long>();
@@ -557,7 +560,9 @@ namespace Metro.Sim {
                 int z2 = (int)Math.Floor((graph.NodeZ[i] - 1.0) * 2.0 + 0.5);
                 double z = z2 * 0.5;
                 string hereKey = StationWalkGraph.CellKeyHalf(x, y, z2);
-                long pkHere = blockedLandingSeams != null ? StationWalkGraphWorkspace.Pack3Half(x, y, z2) : 0;
+                long pkHere = (blockedLandingSeams != null || staffDoorThresholds != null)
+                    ? StationWalkGraphWorkspace.Pack3Half(x, y, z2)
+                    : 0;
                 foreach (var step in Cardinal) {
                     int nx = x + step.dx, ny = y + step.dy;
                     string thereKey = StationWalkGraph.CellKeyHalf(nx, ny, z2);
@@ -573,8 +578,18 @@ namespace Metro.Sim {
                             graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) continue;
                     if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                     if (CrossesRampWall(rampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
-                    if (blockedLandingSeams != null &&
-                        blockedLandingSeams.Contains((pkHere, StationWalkGraphWorkspace.Pack3Half(nx, ny, z2)))) continue;
+                    long pkThere = (blockedLandingSeams != null || staffDoorThresholds != null)
+                        ? StationWalkGraphWorkspace.Pack3Half(nx, ny, z2)
+                        : 0;
+                    if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkHere, pkThere))) continue;
+                    if (staffDoorThresholds != null && staffDoorThresholds.TryGetValue((pkHere, pkThere), out var staffDoorKey)) {
+                        if (!graph.StaffDoorLinks.TryGetValue(i, out var links)) {
+                            links = new List<StationStaffDoorLink>(2);
+                            graph.StaffDoorLinks[i] = links;
+                        }
+                        links.Add(new StationStaffDoorLink(j, staffDoorKey));
+                        continue;
+                    }
                     double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
                     edges.Add(i, j, 1.0 / (WalkSpeed * speed * graph.ScreeningWalkFactor(i, j)), WalkEdgeKind.Walk, -1);
                     cardinalWalk.Add((long)i * graph.NodeCount + j);
@@ -805,6 +820,37 @@ namespace Metro.Sim {
                     }
                 }
             }
+        }
+
+        internal static Dictionary<(long A, long B), string> ComputeStaffDoorThresholds(IReadOnlyList<StationModuleFact> modules) {
+            Dictionary<(long A, long B), string> thresholds = null;
+            if (modules == null) return null;
+            void AddThreshold(string key, int x, int y, int z, int rot) {
+                var (dx, dy) = StationStaffDoorways.RotateLocal(rot, 0, -1);
+                long inside = StationWalkGraphWorkspace.Pack3(x, y, z);
+                long outside = StationWalkGraphWorkspace.Pack3(x + dx, y + dy, z);
+                thresholds ??= new Dictionary<(long A, long B), string>();
+                thresholds[(inside, outside)] = key;
+                thresholds[(outside, inside)] = key;
+            }
+            for (int i = 0; i < modules.Count; i++) {
+                var mod = modules[i];
+                if (mod.Type == "door") {
+                    var door = StationStaffDoorways.StandingDoorway(mod);
+                    for (int c = 0; c < door.Cells.Length; c++) {
+                        AddThreshold(door.Key, door.Cells[c].X, door.Cells[c].Y, mod.Z, mod.Rot);
+                    }
+                } else if (mod.Type == "shop" && mod.ShopKind == "office") {
+                    var doors = StationStaffDoorways.RoomDoorways(mod);
+                    for (int d = 0; d < doors.Count; d++) {
+                        var door = doors[d];
+                        for (int c = 0; c < door.Cells.Length; c++) {
+                            AddThreshold(door.Key, door.Cells[c].X, door.Cells[c].Y, mod.Z, door.Rot);
+                        }
+                    }
+                }
+            }
+            return thresholds;
         }
 
         internal static HashSet<(long A, long B)> ComputeBlockedLandingSeams(

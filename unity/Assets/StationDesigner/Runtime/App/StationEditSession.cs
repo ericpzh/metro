@@ -53,6 +53,8 @@ namespace Metro.App {
         public static string SelectionKind = "";
         public static string SelectionKey = "";
         public static string SelectionLabel = "";
+        public static string SelectionRole = "";
+        public static bool SelectionMoving;
         /// <summary>
         /// How many edits installed through the local path and how many fell back to the complete
         /// envelope path (plan 30 §3). Session counters, not document facts: a verifier reads them
@@ -196,7 +198,8 @@ namespace Metro.App {
         }
 
         public static void Reset() {
-            SelectionKind = SelectionKey = SelectionLabel = "";
+            SelectionKind = SelectionKey = SelectionLabel = SelectionRole = "";
+            SelectionMoving = false;
             SetCarried(null);
             MoveReason = "";
             Plan = null;
@@ -300,22 +303,44 @@ namespace Metro.App {
             SelectionKind = "module";
             SelectionKey = module?.Id ?? "";
             SelectionLabel = module == null ? "" : module.Type;
+            SelectionRole = "";
+            SelectionMoving = false;
         }
 
         public static void SelectCell(StationCellKey cell) {
             SelectionKind = "cell";
             SelectionKey = cell.ToString();
             SelectionLabel = "(" + cell.X + ", " + cell.Y + ", " + cell.Z + ")";
+            SelectionRole = "";
+            SelectionMoving = false;
         }
 
         public static void SelectPassenger(int simId) {
             SelectionKind = "agent";
             SelectionKey = simId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             SelectionLabel = SelectionKey;
+            SelectionRole = "";
+            SelectionMoving = false;
+        }
+
+        public static void SelectStaff(string id, string role, bool moving) {
+            SelectionKind = "staff";
+            SelectionKey = id ?? "";
+            SelectionLabel = role ?? "";
+            SelectionRole = role ?? "";
+            SelectionMoving = moving;
+        }
+
+        public static void UpdateStaffSelectionMetadata(string role, bool moving) {
+            if (SelectionKind != "staff") return;
+            SelectionRole = role ?? "";
+            SelectionLabel = SelectionRole;
+            SelectionMoving = moving;
         }
 
         public static void ClearSelection() {
-            SelectionKind = SelectionKey = SelectionLabel = "";
+            SelectionKind = SelectionKey = SelectionLabel = SelectionRole = "";
+            SelectionMoving = false;
         }
 
         // --------------------------------------------------------------- transaction
@@ -598,6 +623,8 @@ namespace Metro.App {
                 ["selectionKind"] = SelectionKind,
                 ["selectionKey"] = SelectionKey,
                 ["selectionLabel"] = SelectionLabel,
+                ["selectionRole"] = SelectionRole,
+                ["selectionMoving"] = SelectionMoving,
                 ["carried"] = HasCarried ? CarriedId : "",
                 ["carriedRotation"] = CarriedRotation,
                 ["moveReason"] = MoveReason ?? "",

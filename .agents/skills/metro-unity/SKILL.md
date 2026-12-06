@@ -7,6 +7,8 @@ description: Work on the Station Designer Unity 6 URP C# runtime (unity/Assets/S
 
 `StationClockArtwork` drives both faces of the train countdown clock using the digital clock prefab and the rail signal service selector. Match Web’s digits-only `MM:SS` display and departure-to-arrival transition.
 
+Automatic station staff and live train cab drivers run through `StationStaffDoorways` / `StationWalkGraph.StaffDoorLinks` (`Metro.Sim`), `StationStaffPlanner` (`Metro.Build`), `StationStaffUniforms` + `Resources/StationStaffUniform.shader` (`Metro.View`, 12 cities × 7 roles on the local `soft-male-commuter-none` cohort rig via `PassengerCatalogueAnchor.Resolve()`), and `StationStaffWorkPoser` + `StationStaffView` / `StationStaffRenderer` (`Metro.App`, with `TrainConsistView` cab seats, `ModuleMotion` door opening, `StationPointerRouter` / `StationEditSession` picking & route ribbon, and CCTV/video capture support). Verify with `StationStaffTests`.
+
 C# runtime, Editor automation, test suites, and TypeScript parity oracles for the
 Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
 `GAME-SPEC.md` and `game/src/` remain the behavioral oracle.

@@ -1,0 +1,1136 @@
+using System;
+using System.Collections.Generic;
+using Metro.App;
+using Metro.Build;
+using Metro.Sim;
+using Metro.View;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Metro.App.Views {
+    /// <summary>Result of picking a rendered station staff member or live train driver.</summary>
+    public struct StaffPickHit {
+        public string Id;
+        public StaffRole Role;
+        public bool Moving;
+        public float Distance;
+    }
+
+    /// <summary>
+    /// Renders automatic station staff (security, ticketing/help desk, store, office,
+    /// restricted-zone mechanic, cleaner) and live train cab drivers in Unity 6 URP,
+    /// mirroring <c>game/src/render/stationStaffView.ts</c> + <c>TrainSystem.staffLeadingCab</c>.
+    ///
+    /// Uses the local <see cref="PassengerCatalogue"/> (<c>soft-male-commuter-none</c>) through
+    /// <see cref="PassengerCatalogueAnchor.Resolve"/> so public packs stay free of internal
+    /// review-only character assets while Editor Play Mode, local WebGL, and portable Windows
+    /// builds render full uniformed animated staff.
+    /// </summary>
+    public sealed class StationStaffView : MonoBehaviour {
+        const double BinApproachSeconds = 0.85;
+        const double StaffSpeed = 1.05;
+        const double WalkCycleSeconds = 1.12;
+        const double WalkStride = 1.15 * 1.12;
+        const float FrustumBoundsCenterY = 0.85f;
+        const float FrustumBoundsExtentXZ = 0.45f;
+        const float FrustumBoundsExtentY = 0.95f;
+        const float ContactShadowBaseHalfWidth = 0.28f;
+        const float ContactShadowBaseHalfDepth = 0.22f;
+        const float ContactShadowYOffset = 0.015f;
+
+        internal struct PatrolLeg {
+            public StaffPoint From;
+            public StaffPoint To;
+            public double Starts;
+            public double Leaves;
+            public double Walks;
+            public double Ends;
+            public double Distance;
+        }
+
+        public sealed class StaffActor {
+            public StaffPost Post;
+            internal PatrolLeg[] Legs;
+            public double Duration;
+            public double Stagger;
+            public StaffTask BaseAction;
+            public double BasePhase;
+            public bool Moving;
+
+            public GameObject Root;
+            public Transform RootTransform;
+            public GameObject Rig;
+            public SkinnedMeshRenderer Skin;
+            public StaffRigBones Bones;
+            public StationVisibilityTarget Target;
+            public readonly int[] BandSlot = new int[1];
+            public bool TargetBound;
+            public bool RootActive;
+            public bool Visible;
+            public bool FrustumCulled;
+            public bool ForceRenderingOff;
+            public bool Sampled;
+            public int MeshTier = -1;
+            public int LastBand = int.MinValue;
+            public bool LastGradeOwned;
+            public Vector3 LastPosition = new Vector3(float.NaN, float.NaN, float.NaN);
+            public double LastHeading = double.NaN;
+            public StaffPoint CurrentPoint;
+            public float Height = 1.72f;
+            public double LastAnimTime = double.NaN;
+            public StaffTask LastAnimTask = StaffTask.None;
+            public bool LastAnimWalking;
+        }
+
+        sealed class TrainDriverActor {
+            public string TrainId;
+            public TrainConsistView Consist;
+            public GameObject Root;
+            public GameObject Rig;
+            public SkinnedMeshRenderer Skin;
+            public StaffRigBones Bones;
+            public StationVisibilityTarget Target;
+            public bool Express;
+            public double Phase;
+            public bool Sampled;
+            public double LastAnimTime = double.NaN;
+            public int MeshTier = -1;
+            public bool Active;
+        }
+
+        PassengerCatalogue catalogue;
+        PassengerCatalogueEntry baseEntry;
+        StationWorldView world;
+        PassengerSupportResolver supportResolver;
+
+        Mesh fullStaffMesh;
+        Mesh reducedStaffMesh;
+        Mesh simplifiedStaffMesh;
+        AnimationClip idleClip;
+        AnimationClip waitClip;
+        AnimationClip sitClip;
+        AnimationClip walkClip;
+
+        readonly Material[] roleMaterials = new Material[7];
+        readonly Material[][] roleMaterialArrays = new Material[7][];
+        string currentCity = "";
+
+        readonly List<StaffActor> workers = new List<StaffActor>();
+        readonly Dictionary<string, StaffActor> workersById = new Dictionary<string, StaffActor>(StringComparer.Ordinal);
+        readonly List<StaffActor> doorPatrols = new List<StaffActor>();
+        readonly Dictionary<string, TrainDriverActor> driversByTrainId = new Dictionary<string, TrainDriverActor>(StringComparer.Ordinal);
+        readonly HashSet<string> openDoors = new HashSet<string>(StringComparer.Ordinal);
+        readonly HashSet<string> liveTrainScratch = new HashSet<string>(StringComparer.Ordinal);
+        readonly List<string> staleTrainScratch = new List<string>();
+        readonly Plane[] frustumPlanes = new Plane[6];
+        readonly Plane[] captureFrustumPlanes = new Plane[6];
+        readonly List<Matrix4x4> contactShadowMatrices = new List<Matrix4x4>(64);
+        Material contactShadowMaterial;
+        double lastSimTime;
+
+        public IReadOnlyCollection<string> OpenDoors => openDoors;
+        public int StaffCount => workers.Count;
+        public int ActiveDriverCount {
+            get {
+                int count = 0;
+                foreach (var d in driversByTrainId.Values) if (d.Active) count++;
+                return count;
+            }
+        }
+        public int VisibleStaffCount { get; private set; }
+        public bool HasBaseEntry => baseEntry != null && fullStaffMesh != null;
+
+        public static StationStaffView Build(Transform parent, PassengerCatalogue catalogue, string city) {
+            if (parent == null) throw new ArgumentNullException(nameof(parent));
+            if (catalogue == null) throw new ArgumentNullException(nameof(catalogue));
+            var view = parent.gameObject.AddComponent<StationStaffView>();
+            view.Initialize(catalogue, city);
+            return view;
+        }
+
+        void Initialize(PassengerCatalogue cat, string city) {
+            catalogue = cat;
+            currentCity = StationStaffUniforms.NormalizeCity(city);
+
+            if (!cat.TryGet(StationStaffUniforms.BaseRecipeId, out baseEntry)) {
+                var adults = cat.Pool(false);
+                if (adults != null && adults.Length > 0) cat.TryGetAt(adults[0], out baseEntry);
+            }
+            if (baseEntry == null || baseEntry.prefab == null) return;
+
+            var srcSkin = baseEntry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (srcSkin != null && srcSkin.sharedMesh != null) {
+                fullStaffMesh = StationStaffUniforms.BuildUniformMesh(srcSkin.sharedMesh, srcSkin.sharedMaterials, "staff-lod0");
+            }
+            if (baseEntry.reducedMesh != null && baseEntry.reducedMesh.mesh != null) {
+                reducedStaffMesh = StationStaffUniforms.BuildUniformMesh(baseEntry.reducedMesh.mesh, baseEntry.reducedMesh.materials, "staff-lod1");
+            }
+            if (baseEntry.simplifiedMesh != null && baseEntry.simplifiedMesh.mesh != null) {
+                simplifiedStaffMesh = StationStaffUniforms.BuildUniformMesh(baseEntry.simplifiedMesh.mesh, baseEntry.simplifiedMesh.materials, "staff-lod2");
+            }
+
+            idleClip = cat.Clip("Idle");
+            waitClip = cat.Clip("Wait") ?? idleClip;
+            sitClip = cat.Clip("Sit") ?? waitClip;
+            walkClip = cat.Clip("Walk") ?? cat.Clip("WalkSlow") ?? idleClip;
+
+            for (int r = 0; r < roleMaterials.Length; r++) {
+                var mat = StationStaffUniforms.CreateRoleMaterial(currentCity, (StaffRole)r);
+                roleMaterials[r] = mat;
+                roleMaterialArrays[r] = new[] { mat };
+            }
+        }
+
+        public void BindWorld(StationWorldView stationWorld, PassengerSupportResolver resolver = null) {
+            if (!ReferenceEquals(world, stationWorld)) {
+                if (world != null) world.VisibilityApplied -= RefreshContactShadows;
+                world = stationWorld;
+                if (world != null) world.VisibilityApplied += RefreshContactShadows;
+            }
+            supportResolver = resolver ?? (stationWorld != null && stationWorld.Document != null
+                ? new PassengerSupportResolver(stationWorld.Document, stationWorld.Index)
+                : null);
+        }
+
+        public void SetSupportResolver(PassengerSupportResolver resolver) {
+            supportResolver = resolver;
+        }
+
+        public void SetCity(string city) {
+            string normalized = StationStaffUniforms.NormalizeCity(city);
+            if (string.Equals(currentCity, normalized, StringComparison.Ordinal)) return;
+            currentCity = normalized;
+            for (int r = 0; r < roleMaterials.Length; r++) {
+                var mat = roleMaterials[r];
+                if (mat == null) continue;
+                StationStaffUniforms.ApplyToMaterial(mat, currentCity, (StaffRole)r);
+            }
+            if (world != null) {
+                for (int i = 0; i < workers.Count; i++) {
+                    if (workers[i].Skin != null) world.RecaptureArtwork(workers[i].Skin);
+                }
+                foreach (var d in driversByTrainId.Values) {
+                    if (d.Skin != null) world.RecaptureArtwork(d.Skin);
+                }
+            }
+        }
+
+        public void SetRoster(IReadOnlyList<StaffPost> roster) {
+            ClearWorkers();
+            if (roster == null || roster.Count == 0 || !HasBaseEntry) return;
+            for (int i = 0; i < roster.Count; i++) {
+                var post = roster[i];
+                if (post == null) continue;
+                var actor = SpawnWorker(post);
+                if (actor == null) continue;
+                workers.Add(actor);
+                if (!string.IsNullOrEmpty(post.Id)) workersById[post.Id] = actor;
+                for (int l = 0; l < actor.Legs.Length; l++) {
+                    if (!string.IsNullOrEmpty(actor.Legs[l].From.DoorKey)) {
+                        doorPatrols.Add(actor);
+                        break;
+                    }
+                }
+            }
+        }
+
+        StaffActor SpawnWorker(StaffPost post) {
+            var legs = BuildLegs(post, out double duration);
+            var baseClip = post.Task != StaffTask.None ? post.Task : StaffRoleNames.DefaultClip(post.Role, post.Seated);
+            double dwell = post.Role == StaffRole.Office ? StationStaffPlanner.OfficeShiftSeconds
+                : post.Role == StaffRole.Mechanic ? StationStaffPlanner.MechanicInspectionSeconds
+                : StaffRoleNames.ClipDuration(StaffTask.Bin);
+            double stagger = post.StaggerPatrol
+                ? StationStaffWorkPoser.HashString((post.Id ?? "") + ":shift") / 4294967296.0 *
+                  (post.Role == StaffRole.Office ? 60.0 : dwell * 0.75)
+                : 0.0;
+
+            var root = new GameObject("staff:" + StaffRoleNames.Key(post.Role) + ":" + post.Id);
+            root.transform.SetParent(transform, false);
+            var rig = Instantiate(baseEntry.prefab, root.transform, false);
+            rig.name = baseEntry.recipe;
+            var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (skin == null) {
+                DestroyNow(root);
+                return null;
+            }
+            skin.sharedMesh = fullStaffMesh;
+            skin.sharedMaterials = roleMaterialArrays[(int)post.Role];
+            skin.updateWhenOffscreen = false;
+            skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
+            skin.forceRenderingOff = true;
+
+            var target = root.AddComponent<StationVisibilityTarget>();
+            target.Configure(StationPartRole.Actor, Array.Empty<int>(), isParked: true);
+            target.Refresh();
+            target.Apply(StationDrawMode.Hidden, null);
+
+            var actor = new StaffActor {
+                Post = post,
+                Legs = legs,
+                Duration = duration,
+                Stagger = stagger,
+                BaseAction = baseClip,
+                BasePhase = StationStaffWorkPoser.WorkPhase(post.Id, baseClip),
+                Moving = legs.Length > 1,
+                Root = root,
+                RootTransform = root.transform,
+                Rig = rig,
+                Skin = skin,
+                Bones = StaffRigBones.Bind(rig.transform),
+                Target = target,
+                RootActive = true,
+                ForceRenderingOff = true,
+                MeshTier = 0,
+                CurrentPoint = post.BasePoint,
+                Height = post.Seated ? 1.38f : 1.72f,
+            };
+            target.ModeApplied += mode => {
+                actor.Visible = mode != StationDrawMode.Hidden;
+            };
+            return actor;
+        }
+
+        static PatrolLeg[] BuildLegs(StaffPost post, out double duration) {
+            duration = 0.0;
+            var route = post.Patrol;
+            if (route == null || route.Length == 0) return Array.Empty<PatrolLeg>();
+            double dwell = post.Role == StaffRole.Office ? StationStaffPlanner.OfficeShiftSeconds
+                : post.Role == StaffRole.Mechanic ? StationStaffPlanner.MechanicInspectionSeconds
+                : StaffRoleNames.ClipDuration(StaffTask.Bin);
+            double doorSeconds = StaffRoleNames.ClipDuration(StaffTask.Door);
+            var legs = new PatrolLeg[route.Length];
+            double distance = 0.0;
+            for (int i = 0; i < route.Length; i++) {
+                var from = route[i];
+                var to = route[(i + 1) % route.Length];
+                double starts = duration;
+                double leaves = starts + (!double.IsNaN(from.Yaw) && !double.IsInfinity(from.Yaw) ? dwell : 0.0);
+                double walks = leaves + (!string.IsNullOrEmpty(from.DoorKey) ? doorSeconds : 0.0);
+                double metres = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
+                duration = walks + metres / StaffSpeed;
+                legs[i] = new PatrolLeg {
+                    From = from,
+                    To = to,
+                    Starts = starts,
+                    Leaves = leaves,
+                    Walks = walks,
+                    Ends = duration,
+                    Distance = distance,
+                };
+                distance += metres;
+            }
+            return legs;
+        }
+
+        static int PatrolLegAt(PatrolLeg[] legs, double phase) {
+            int low = 0, high = legs.Length - 1;
+            while (low < high) {
+                int mid = (low + high) >> 1;
+                if (phase < legs[mid].Ends) high = mid;
+                else low = mid + 1;
+            }
+            return low;
+        }
+
+        static float SmoothStep(float edge0, float edge1, float x) {
+            if (Mathf.Approximately(edge1, edge0)) return x >= edge1 ? 1f : 0f;
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
+        public void Render(double simTimeSeconds, bool playing, string city, IReadOnlyList<TrainConsistView> consists) {
+            if (!string.IsNullOrEmpty(city)) SetCity(city);
+            lastSimTime = simTimeSeconds;
+
+            openDoors.Clear();
+            for (int i = 0; i < doorPatrols.Count; i++) {
+                var worker = doorPatrols[i];
+                if (worker.Duration <= 0.0 || worker.Legs.Length == 0) continue;
+                double phase = ModPositive(simTimeSeconds + worker.Stagger, worker.Duration);
+                var leg = worker.Legs[PatrolLegAt(worker.Legs, phase)];
+                if (phase >= leg.Leaves && !string.IsNullOrEmpty(leg.From.DoorKey)) {
+                    openDoors.Add(leg.From.DoorKey);
+                }
+            }
+
+            if (!HasBaseEntry) return;
+
+            var rig = StationViewFeature.Active;
+            var cam = rig != null && rig.viewCamera != null ? rig.viewCamera : Camera.main;
+            var lodCam = StationExplodedView.IsStandaloneActive
+                ? StationViewFeature.ActiveExploded?.ViewerCamera
+                : cam;
+            bool hasCam = Application.isPlaying && lodCam != null;
+            Vector3 camPos = hasCam ? lodCam.transform.position : Vector3.zero;
+            if (hasCam) GeometryUtility.CalculateFrustumPlanes(lodCam, frustumPlanes);
+
+            var vis = world != null ? world.Visibility : null;
+            bool everyStorey = vis == null || vis.State.HideUi || vis.State.Cutaway;
+            int activeLevel = vis != null ? vis.State.ActiveLevel : 0;
+            bool hideGround = vis != null && vis.State.HideGround;
+            bool sectionClip = vis != null && vis.SectionClipping;
+            var grid = vis != null ? vis.State.Grid : (world != null
+                ? StationLevelGrid.FromDocument(world.Document?.LevelBase ?? 0, world.Document?.StoreyHeight ?? 5)
+                : default);
+            float scale = (float)PassengerAppearance.VisualScale;
+            double binServiceSeconds = StaffRoleNames.ClipDuration(StaffTask.Bin);
+
+            contactShadowMatrices.Clear();
+            int visibleCount = 0;
+
+            for (int i = 0; i < workers.Count; i++) {
+                var actor = workers[i];
+                var post = actor.Post;
+
+                StaffPoint point = post.BasePoint;
+                StaffTask task = actor.BaseAction;
+                double clipTime = actor.BasePhase;
+                bool localTime = false;
+                bool walking = false;
+                double walkDistance = 0.0;
+                float gait = 0f;
+                bool seated = post.Seated;
+
+                if (actor.Duration > 0.0 && actor.Legs.Length > 0) {
+                    double phase = ModPositive(simTimeSeconds + actor.Stagger, actor.Duration);
+                    var leg = actor.Legs[PatrolLegAt(actor.Legs, phase)];
+                    seated = post.Role == StaffRole.Office && phase < leg.Leaves;
+                    if (phase < leg.Leaves) {
+                        point = leg.From;
+                        if (post.Role == StaffRole.Cleaner) {
+                            double service = phase - leg.Starts;
+                            double walk = leg.From.HasServiceWalk ? leg.From.ServiceWalk : 0.48;
+                            double reach = walk * Math.Min(1.0, Math.Min(service / BinApproachSeconds, (binServiceSeconds - service) / BinApproachSeconds));
+                            point.X = leg.From.X + Math.Cos(leg.From.Yaw) * reach;
+                            point.Y = leg.From.Y + Math.Sin(leg.From.Yaw) * reach;
+                            point.Z = leg.From.Z;
+                            point.Yaw = leg.From.Yaw;
+                            gait = SmoothStep(0f, 0.1f, (float)reach) * SmoothStep(0f, 0.1f, (float)(walk - reach));
+                            walkDistance = reach;
+                            if (reach < walk - 1e-4) {
+                                walking = true;
+                            } else {
+                                task = StaffTask.Bin;
+                                clipTime = service;
+                                localTime = true;
+                            }
+                        } else if (leg.From.Task != StaffTask.None) {
+                            task = leg.From.Task;
+                            clipTime = StationStaffWorkPoser.WorkPhase(post.Id, task);
+                        }
+                    } else if (phase < leg.Walks) {
+                        point.X = leg.From.X;
+                        point.Y = leg.From.Y;
+                        point.Z = leg.From.Z;
+                        point.Yaw = Math.Atan2(leg.To.Y - leg.From.Y, leg.To.X - leg.From.X);
+                        task = StaffTask.Door;
+                        clipTime = phase - leg.Leaves;
+                        localTime = true;
+                    } else {
+                        double span = Math.Max(1e-6, leg.Ends - leg.Walks);
+                        double t = (phase - leg.Walks) / span;
+                        point.X = leg.From.X + (leg.To.X - leg.From.X) * t;
+                        point.Y = leg.From.Y + (leg.To.Y - leg.From.Y) * t;
+                        point.Z = leg.From.Z;
+                        point.Yaw = Math.Atan2(leg.To.Y - leg.From.Y, leg.To.X - leg.From.X);
+                        walkDistance = leg.Distance + (phase - leg.Walks) * StaffSpeed + actor.Stagger;
+                        float depart = leg.Walks > leg.Starts ? SmoothStep(0f, 0.16f, (float)(phase - leg.Walks)) : 1f;
+                        float arrive = !double.IsNaN(leg.To.Yaw) ? SmoothStep(0f, 0.16f, (float)(leg.Ends - phase)) : 1f;
+                        gait = depart * arrive;
+                        walking = true;
+                    }
+                }
+
+                actor.CurrentPoint = point;
+                actor.Height = (seated ? 1.38f : 1.72f) * scale;
+
+                int band = 0;
+                bool gradeOwned = false;
+                int fx = (int)Math.Floor(point.X);
+                int fy = (int)Math.Floor(point.Y);
+                int supportZ = (int)Math.Floor(point.Z - 1.0 + 1e-3);
+                int rawCellZ = (int)Math.Floor(point.Z + 1e-3);
+                if (supportResolver != null) {
+                    supportResolver.ResolveStatic(fx, fy, supportZ, rawCellZ, in grid, out band, out gradeOwned);
+                } else {
+                    band = StationModuleLevels.Band(grid, supportZ);
+                    gradeOwned = supportZ == StationViewFeature.GroundZ;
+                }
+
+                var worldPos = StationCoordinates.Point(new Vector3((float)point.X, (float)point.Y, (float)point.Z));
+                bool posDirty = float.IsNaN(actor.LastPosition.x) || (worldPos - actor.LastPosition).sqrMagnitude > 1e-8f;
+                bool rotDirty = double.IsNaN(actor.LastHeading) || Math.Abs(point.Yaw - actor.LastHeading) > 1e-5;
+                if (posDirty || rotDirty) {
+                    actor.RootTransform.SetPositionAndRotation(worldPos, PassengerAppearance.Rotation(point.Yaw));
+                    actor.LastPosition = worldPos;
+                    actor.LastHeading = point.Yaw;
+                }
+                if (actor.RootTransform.localScale.x != scale) {
+                    actor.RootTransform.localScale = new Vector3(scale, scale, scale);
+                }
+
+                if (world != null && actor.Target != null) {
+                    bool dirty = !actor.TargetBound || actor.Target.Parked ||
+                        actor.LastBand != band || actor.LastGradeOwned != gradeOwned || sectionClip;
+                    actor.BandSlot[0] = band;
+                    actor.Target.levels = actor.BandSlot;
+                    actor.Target.gradeOwned = gradeOwned;
+                    actor.Target.parked = false;
+                    actor.LastBand = band;
+                    actor.LastGradeOwned = gradeOwned;
+                    if (!actor.TargetBound) {
+                        actor.TargetBound = true;
+                        world.BindRuntimeTarget(actor.Target);
+                    } else if (dirty) {
+                        world.ApplyRuntimeTarget(actor.Target);
+                    }
+                    actor.Visible = actor.Target.LastMode != StationDrawMode.Hidden;
+                } else {
+                    actor.Visible = true;
+                }
+
+                if (!actor.Visible) {
+                    if (!actor.ForceRenderingOff && actor.Skin != null) {
+                        actor.Skin.forceRenderingOff = true;
+                        actor.ForceRenderingOff = true;
+                    }
+                    continue;
+                }
+
+                if (hasCam) {
+                    var bounds = new Bounds(
+                        worldPos + new Vector3(0f, FrustumBoundsCenterY, 0f),
+                        new Vector3(FrustumBoundsExtentXZ * 2f, FrustumBoundsExtentY * 2f, FrustumBoundsExtentXZ * 2f));
+                    bool inFrustum = StationInstancedSurfaceDrawer.IntersectsFrustum(frustumPlanes, in bounds, 0.5f);
+                    if (!inFrustum) {
+                        actor.FrustumCulled = true;
+                        if (!actor.ForceRenderingOff && actor.Skin != null) {
+                            actor.Skin.forceRenderingOff = true;
+                            actor.ForceRenderingOff = true;
+                        }
+                        visibleCount++;
+                        continue;
+                    }
+                }
+                actor.FrustumCulled = false;
+
+                int desiredLod = SelectLodTier(worldPos, hasCam, camPos, band, activeLevel, everyStorey);
+                ApplyMeshTier(actor.Skin, ref actor.MeshTier, desiredLod);
+
+                double animTime = localTime ? clipTime : simTimeSeconds + clipTime;
+                double minDelta = hasCam && (worldPos - camPos).sqrMagnitude > 1600f ? 0.1 : 0.033;
+                bool needsSample = !actor.Sampled || actor.LastAnimWalking != walking ||
+                    (!walking && actor.LastAnimTask != task) ||
+                    double.IsNaN(actor.LastAnimTime) ||
+                    Math.Abs((walking ? walkDistance : animTime) - actor.LastAnimTime) >= minDelta;
+
+                if (needsSample) {
+                    SampleStaffRig(actor.Rig, actor.Bones, walking, walkDistance, gait, task, (float)animTime);
+                    actor.Sampled = true;
+                    actor.LastAnimWalking = walking;
+                    actor.LastAnimTask = task;
+                    actor.LastAnimTime = walking ? walkDistance : animTime;
+                }
+
+                if (actor.ForceRenderingOff && actor.Skin != null) {
+                    actor.Skin.forceRenderingOff = false;
+                    actor.ForceRenderingOff = false;
+                }
+
+                visibleCount++;
+                if (!(hideGround && gradeOwned) &&
+                    (vis == null || StationVisibilityRules.ContactShadowVisible(band, activeLevel, everyStorey, grid)) &&
+                    (!sectionClip || vis.IsPointKept(new Vector3((float)point.X, (float)point.Y, (float)point.Z)))) {
+                    contactShadowMatrices.Add(ContactShadowMatrix(worldPos, scale));
+                }
+            }
+
+            VisibleStaffCount = visibleCount;
+            SyncTrainDrivers(consists, simTimeSeconds, hasCam, camPos, activeLevel, everyStorey);
+        }
+
+        void SampleStaffRig(GameObject rig, StaffRigBones bones, bool walking, double walkDistance, float gait, StaffTask task, float animTime) {
+            if (rig == null) return;
+            if (walking) {
+                if (gait <= 0.05f && idleClip != null) {
+                    idleClip.SampleAnimation(rig, 0f);
+                } else if (walkClip != null) {
+                    double frac = ModPositive(walkDistance / WalkStride, 1.0);
+                    float sampleT = (float)(frac * Math.Min(WalkCycleSeconds, walkClip.length));
+                    walkClip.SampleAnimation(rig, Mathf.Min(sampleT, Mathf.Max(0f, walkClip.length - 0.0001f)));
+                }
+                return;
+            }
+            bool seated = StaffRoleNames.IsSeatedClip(task);
+            var baseClip = seated ? sitClip : waitClip;
+            if (baseClip != null) {
+                float baseT = seated ? Mathf.Min(StationStaffWorkPoser.SeatedBaseTime, Mathf.Max(0f, baseClip.length - 0.0001f)) : 0f;
+                baseClip.SampleAnimation(rig, baseT);
+            }
+            StationStaffWorkPoser.ApplyOverlay(bones, task, animTime);
+        }
+
+        void SyncTrainDrivers(
+            IReadOnlyList<TrainConsistView> consists,
+            double simTimeSeconds,
+            bool hasCam,
+            Vector3 camPos,
+            int activeLevel,
+            bool everyStorey) {
+            liveTrainScratch.Clear();
+            if (consists != null) {
+                for (int i = 0; i < consists.Count; i++) {
+                    var consist = consists[i];
+                    if (consist == null || consist.Root == null || !consist.HasDriverSeat) continue;
+                    string id = consist.TrainId ?? "";
+                    if (string.IsNullOrEmpty(id)) continue;
+                    liveTrainScratch.Add(id);
+
+                    bool active = consist.Visible && consist.Phase != TrainPhase.None;
+                    if (!driversByTrainId.TryGetValue(id, out var driver)) {
+                        if (!active) continue;
+                        driver = SpawnDriver(consist);
+                        if (driver == null) continue;
+                        driversByTrainId[id] = driver;
+                    }
+                    driver.Consist = consist;
+                    driver.Active = active;
+                    if (driver.Root == null) continue;
+                    if (driver.Root.activeSelf != active) driver.Root.SetActive(active);
+                    if (!active) continue;
+
+                    driver.Root.transform.localPosition = consist.DriverSeatLocalPos;
+                    driver.Root.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                    driver.Root.transform.localScale = Vector3.one;
+
+                    if (driver.Target != null && world != null) {
+                        driver.Target.parked = false;
+                        if (consist.LevelBands != null && consist.LevelBands.Length > 0) {
+                            driver.Target.levels = consist.LevelBands;
+                        }
+                        world.ApplyRuntimeTarget(driver.Target);
+                        if (driver.Target.LastMode == StationDrawMode.Hidden) {
+                            if (driver.Skin != null) driver.Skin.forceRenderingOff = true;
+                            continue;
+                        }
+                    }
+
+                    var driverWorldPos = driver.Root.transform.position;
+                    int desiredLod = SelectLodTier(driverWorldPos, hasCam, camPos, consist.LevelMin, activeLevel, everyStorey);
+                    // Drivers sit behind cab glass: cap at reduced/simplified when far.
+                    if (desiredLod < 1 && reducedStaffMesh != null) desiredLod = 1;
+                    ApplyMeshTier(driver.Skin, ref driver.MeshTier, desiredLod);
+
+                    double t = simTimeSeconds + driver.Phase;
+                    if (!driver.Sampled || double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
+                        var task = driver.Express ? StaffTask.ExpressDriver : StaffTask.Driver;
+                        SampleStaffRig(driver.Rig, driver.Bones, walking: false, 0.0, 0f, task, (float)t);
+                        driver.Sampled = true;
+                        driver.LastAnimTime = t;
+                    }
+                    if (driver.Skin != null && driver.Skin.forceRenderingOff) {
+                        driver.Skin.forceRenderingOff = false;
+                    }
+                }
+            }
+
+            staleTrainScratch.Clear();
+            foreach (var kv in driversByTrainId) {
+                if (!liveTrainScratch.Contains(kv.Key)) staleTrainScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < staleTrainScratch.Count; i++) {
+                string staleId = staleTrainScratch[i];
+                if (driversByTrainId.TryGetValue(staleId, out var d)) {
+                    if (d.Target != null) world?.UnbindRuntimeTarget(d.Target);
+                    if (d.Root != null) DestroyNow(d.Root);
+                    driversByTrainId.Remove(staleId);
+                }
+            }
+        }
+
+        TrainDriverActor SpawnDriver(TrainConsistView consist) {
+            if (!HasBaseEntry || consist?.Root == null) return null;
+            var root = new GameObject("staff:driver:" + consist.TrainId);
+            root.transform.SetParent(consist.Root.transform, false);
+            root.transform.localPosition = consist.DriverSeatLocalPos;
+            root.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            root.transform.localScale = Vector3.one;
+
+            var rig = Instantiate(baseEntry.prefab, root.transform, false);
+            rig.name = baseEntry.recipe;
+            var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (skin == null) {
+                DestroyNow(root);
+                return null;
+            }
+            skin.sharedMesh = reducedStaffMesh != null ? reducedStaffMesh : fullStaffMesh;
+            skin.sharedMaterials = roleMaterialArrays[(int)StaffRole.Driver];
+            skin.updateWhenOffscreen = false;
+            skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
+
+            var target = root.AddComponent<StationVisibilityTarget>();
+            target.Configure(
+                StationPartRole.Train,
+                consist.LevelBands != null && consist.LevelBands.Length > 0 ? consist.LevelBands : new[] { consist.LevelMin },
+                isParked: false);
+            target.Refresh();
+            world?.BindRuntimeTarget(target);
+
+            var task = consist.DriverExpress ? StaffTask.ExpressDriver : StaffTask.Driver;
+            return new TrainDriverActor {
+                TrainId = consist.TrainId,
+                Consist = consist,
+                Root = root,
+                Rig = rig,
+                Skin = skin,
+                Bones = StaffRigBones.Bind(rig.transform),
+                Target = target,
+                Express = consist.DriverExpress,
+                Phase = StationStaffWorkPoser.WorkPhase(consist.TrainId, task),
+                MeshTier = reducedStaffMesh != null ? 1 : 0,
+                Active = true,
+            };
+        }
+
+        int SelectLodTier(Vector3 worldPos, bool hasCam, Vector3 camPos, int band, int activeLevel, bool everyStorey) {
+            int minLod = StationGraphicsSettings.MinimumModelLod;
+            int desired = minLod;
+            if (!everyStorey && band != activeLevel) {
+                desired = Math.Max(desired, StationGraphicsSettings.OtherLevelModelLod);
+            }
+            if (hasCam) {
+                float dist = Vector3.Distance(worldPos, camPos);
+                float bias = Math.Max(0.25f, StationGraphicsSettings.ModelLodBias);
+                if (dist > 45f * bias) desired = Math.Max(desired, 2);
+                else if (dist > 22f * bias) desired = Math.Max(desired, 1);
+            }
+            if (desired >= 2 && simplifiedStaffMesh == null) desired = reducedStaffMesh != null ? 1 : 0;
+            if (desired == 1 && reducedStaffMesh == null) desired = 0;
+            return desired;
+        }
+
+        void ApplyMeshTier(SkinnedMeshRenderer skin, ref int currentTier, int desiredTier) {
+            if (skin == null || currentTier == desiredTier) return;
+            Mesh chosen = desiredTier >= 2 && simplifiedStaffMesh != null ? simplifiedStaffMesh
+                : desiredTier == 1 && reducedStaffMesh != null ? reducedStaffMesh
+                : fullStaffMesh;
+            if (chosen == null) return;
+            skin.sharedMesh = chosen;
+            skin.quality = desiredTier >= 1 ? SkinQuality.Bone2 : SkinQuality.Auto;
+            currentTier = desiredTier;
+        }
+
+        public bool TryPick(Ray ray, float blocker, StationPickContext context, out StaffPickHit hit) {
+            hit = default;
+            float best = Mathf.Min(blocker, context.MaxDistance);
+            bool found = false;
+
+            for (int i = 0; i < workers.Count; i++) {
+                var actor = workers[i];
+                if (!actor.Visible || actor.FrustumCulled || actor.Skin == null || !actor.Skin.enabled) continue;
+                if ((context.CullingMask & (1 << actor.Skin.gameObject.layer)) == 0) continue;
+                if (!actor.Skin.bounds.IntersectRay(ray, out float distance) ||
+                    distance < context.MinDistance || distance >= best) continue;
+                var docPt = StationCoordinates.WorldToDocument(ray.GetPoint(distance));
+                if (world?.Visibility != null && !world.Visibility.IsPointKept(docPt)) continue;
+                best = distance;
+                hit = new StaffPickHit {
+                    Id = actor.Post.Id,
+                    Role = actor.Post.Role,
+                    Moving = actor.Moving,
+                    Distance = distance,
+                };
+                found = true;
+            }
+
+            foreach (var d in driversByTrainId.Values) {
+                if (!d.Active || d.Skin == null || !d.Skin.enabled || d.Skin.forceRenderingOff) continue;
+                if (d.Target != null && d.Target.LastMode == StationDrawMode.Hidden) continue;
+                if ((context.CullingMask & (1 << d.Skin.gameObject.layer)) == 0) continue;
+                if (!d.Skin.bounds.IntersectRay(ray, out float distance) ||
+                    distance < context.MinDistance || distance >= best) continue;
+                var docPt = StationCoordinates.WorldToDocument(ray.GetPoint(distance));
+                if (world?.Visibility != null && !world.Visibility.IsPointKept(docPt)) continue;
+                best = distance;
+                hit = new StaffPickHit {
+                    Id = "driver:" + d.TrainId,
+                    Role = StaffRole.Driver,
+                    Moving = true,
+                    Distance = distance,
+                };
+                found = true;
+            }
+
+            return found;
+        }
+
+        public bool TryInspectRoute(string id, List<(double X, double Y, double Z)> points, out StaffRole role, out bool moving) {
+            points.Clear();
+            role = StaffRole.Security;
+            moving = false;
+            if (string.IsNullOrEmpty(id)) return false;
+
+            if (id.StartsWith("driver:", StringComparison.Ordinal)) {
+                string trainId = id.Substring("driver:".Length);
+                if (!driversByTrainId.TryGetValue(trainId, out var driver) || !driver.Active || driver.Consist?.Berth == null) {
+                    return false;
+                }
+                role = StaffRole.Driver;
+                moving = true;
+                var berth = driver.Consist.Berth;
+                var pos = driver.Consist.DocumentPosition;
+                double z = berth.PlatformTopZ;
+                points.Add((pos.x, pos.y, z));
+                if (driver.Consist.Phase == TrainPhase.Approach) {
+                    points.Add((berth.DocumentPosition.x, berth.DocumentPosition.y, z));
+                }
+                float endOffset = berth.DepartRun + berth.HalfLength;
+                points.Add((
+                    berth.DocumentPosition.x + berth.Facing.x * endOffset,
+                    berth.DocumentPosition.y + berth.Facing.y * endOffset,
+                    z));
+                return true;
+            }
+
+            if (!workersById.TryGetValue(id, out var worker) || !worker.Visible) return false;
+            role = worker.Post.Role;
+            moving = worker.Moving;
+            if (worker.Legs.Length > 1 && worker.Duration > 0.0) {
+                points.Add((worker.CurrentPoint.X, worker.CurrentPoint.Y, worker.CurrentPoint.Z));
+                double phase = ModPositive(lastSimTime + worker.Stagger, worker.Duration);
+                int index = PatrolLegAt(worker.Legs, phase);
+                var leg = worker.Legs[index];
+                if (worker.Post.Role == StaffRole.Cleaner && !double.IsNaN(leg.From.Yaw) && phase < leg.Leaves) {
+                    points.Add((leg.From.X, leg.From.Y, leg.From.Z));
+                }
+                for (int i = 0; i < worker.Legs.Length && points.Count < 128; i++) {
+                    var next = worker.Legs[(index + i) % worker.Legs.Length].To;
+                    points.Add((next.X, next.Y, next.Z));
+                    if (!double.IsNaN(next.Yaw)) break;
+                }
+            }
+            return true;
+        }
+
+        public void PrepareForCaptureCamera(Camera camera, float maxDistance, List<SkinnedMeshRenderer> unhidden) {
+            if (camera == null || unhidden == null || workers.Count == 0) return;
+            GeometryUtility.CalculateFrustumPlanes(camera, captureFrustumPlanes);
+            var eye = camera.transform.position;
+            float maxDistSq = maxDistance * maxDistance;
+
+            for (int i = 0; i < workers.Count; i++) {
+                var actor = workers[i];
+                if (actor == null || !actor.ForceRenderingOff || !actor.Sampled || actor.Skin == null) continue;
+                if (actor.Target != null && actor.Target.LastMode == StationDrawMode.Hidden) continue;
+                var pos = actor.LastPosition;
+                if (float.IsNaN(pos.x) || (pos - eye).sqrMagnitude > maxDistSq) continue;
+                var bounds = new Bounds(
+                    pos + new Vector3(0f, FrustumBoundsCenterY, 0f),
+                    new Vector3(FrustumBoundsExtentXZ * 2f, FrustumBoundsExtentY * 2f, FrustumBoundsExtentXZ * 2f));
+                if (!StationInstancedSurfaceDrawer.IntersectsFrustum(captureFrustumPlanes, in bounds, 0.5f)) continue;
+                actor.Skin.forceRenderingOff = false;
+                unhidden.Add(actor.Skin);
+            }
+        }
+
+        public static void RestoreAfterCapture(List<SkinnedMeshRenderer> unhidden) {
+            if (unhidden == null) return;
+            for (int i = 0; i < unhidden.Count; i++) {
+                if (unhidden[i] != null) unhidden[i].forceRenderingOff = true;
+            }
+        }
+
+        void LateUpdate() {
+            DrawContactShadowsNow();
+        }
+
+        readonly Matrix4x4[] contactShadowBatch = new Matrix4x4[1023];
+
+        public void DrawContactShadowsNow() {
+            if (contactShadowMatrices.Count == 0) return;
+            if (contactShadowMaterial == null) {
+                contactShadowMaterial = StationContactShadowAssets.CreateMaterial(
+                    StationContactShadowAssets.PassengerTexture(), "staff contact shadows");
+            }
+            var mesh = StationContactShadowAssets.QuadMesh();
+            if (contactShadowMaterial == null || mesh == null) return;
+            var vis = world != null ? world.Visibility : null;
+            if (vis != null && contactShadowMaterial.HasProperty("_SectionPlane")) {
+                var normal = StationCoordinates.Direction(vis.Section.Normal);
+                var point = StationCoordinates.Point(vis.Section.Point);
+                contactShadowMaterial.SetVector("_SectionPlane",
+                    new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, point)));
+                contactShadowMaterial.SetFloat("_SectionClip", vis.SectionClipping ? 1f : 0f);
+            }
+            int total = contactShadowMatrices.Count;
+            for (int start = 0; start < total; start += 1023) {
+                int count = Math.Min(1023, total - start);
+                contactShadowMatrices.CopyTo(start, contactShadowBatch, 0, count);
+                Graphics.DrawMeshInstanced(mesh, 0, contactShadowMaterial, contactShadowBatch, count,
+                    null, ShadowCastingMode.Off, false, gameObject.layer);
+            }
+        }
+
+        void RefreshContactShadows() {
+            contactShadowMatrices.Clear();
+            var vis = world != null ? world.Visibility : null;
+            bool everyStorey = vis == null || vis.State.HideUi || vis.State.Cutaway;
+            int activeLevel = vis != null ? vis.State.ActiveLevel : 0;
+            bool hideGround = vis != null && vis.State.HideGround;
+            bool sectionClip = vis != null && vis.SectionClipping;
+            var grid = vis != null ? vis.State.Grid : default;
+            float scale = (float)PassengerAppearance.VisualScale;
+
+            for (int i = 0; i < workers.Count; i++) {
+                var actor = workers[i];
+                if (actor == null || !actor.Visible || actor.FrustumCulled || actor.ForceRenderingOff) continue;
+                if (hideGround && actor.LastGradeOwned) continue;
+                if (vis != null && !StationVisibilityRules.ContactShadowVisible(actor.LastBand, activeLevel, everyStorey, grid)) continue;
+                var pos = actor.LastPosition;
+                if (float.IsNaN(pos.x)) continue;
+                if (sectionClip && !vis.IsPointKept(StationCoordinates.WorldToDocument(pos))) continue;
+                contactShadowMatrices.Add(ContactShadowMatrix(pos, scale));
+            }
+        }
+
+        static Matrix4x4 ContactShadowMatrix(in Vector3 worldPos, float scale) =>
+            Matrix4x4.TRS(
+                new Vector3(worldPos.x, worldPos.y + ContactShadowYOffset, worldPos.z),
+                Quaternion.identity,
+                new Vector3(ContactShadowBaseHalfWidth * 2f * scale, 1f, ContactShadowBaseHalfDepth * 2f * scale));
+
+        static double ModPositive(double value, double modulus) {
+            if (modulus <= 0.0) return 0.0;
+            double r = value % modulus;
+            return r < 0.0 ? r + modulus : r;
+        }
+
+        void ClearWorkers() {
+            for (int i = 0; i < workers.Count; i++) {
+                var actor = workers[i];
+                if (actor.TargetBound) {
+                    actor.TargetBound = false;
+                    world?.UnbindRuntimeTarget(actor.Target);
+                }
+                if (actor.Root != null) DestroyNow(actor.Root);
+            }
+            workers.Clear();
+            workersById.Clear();
+            doorPatrols.Clear();
+            openDoors.Clear();
+            contactShadowMatrices.Clear();
+            VisibleStaffCount = 0;
+        }
+
+        public void Release() {
+            ClearWorkers();
+            foreach (var d in driversByTrainId.Values) {
+                if (d.Target != null) world?.UnbindRuntimeTarget(d.Target);
+                if (d.Root != null) DestroyNow(d.Root);
+            }
+            driversByTrainId.Clear();
+            if (world != null) {
+                world.VisibilityApplied -= RefreshContactShadows;
+                world = null;
+            }
+            if (fullStaffMesh != null) { DestroyNow(fullStaffMesh); fullStaffMesh = null; }
+            if (reducedStaffMesh != null) { DestroyNow(reducedStaffMesh); reducedStaffMesh = null; }
+            if (simplifiedStaffMesh != null) { DestroyNow(simplifiedStaffMesh); simplifiedStaffMesh = null; }
+            for (int i = 0; i < roleMaterials.Length; i++) {
+                if (roleMaterials[i] != null) { DestroyNow(roleMaterials[i]); roleMaterials[i] = null; }
+                roleMaterialArrays[i] = null;
+            }
+            if (contactShadowMaterial != null) { DestroyNow(contactShadowMaterial); contactShadowMaterial = null; }
+            supportResolver = null;
+        }
+
+        void OnDestroy() {
+            Release();
+        }
+
+        static void DestroyNow(UnityEngine.Object obj) {
+            if (!obj) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+    }
+
+    /// <summary>
+    /// Station-world renderer for automatic station staff and train cab drivers.
+    /// Registered alongside <see cref="PassengerCrowdRenderer"/> under role <c>staff</c>.
+    /// </summary>
+    public sealed class StationStaffRenderer : IStationViewRenderer, IStationLocalViewRenderer {
+        sealed class State {
+            public StationWorldView World;
+            public StationStaffView View;
+            public StationViewBuildContext Context;
+            public StationDocument CachedDocument;
+            public StationWalkGraph CachedGraph;
+            public PassengerSupportResolver Support;
+            public int Serial;
+            public LineRenderer RouteLine;
+            public Material RouteMaterial;
+            public readonly List<(double X, double Y, double Z)> RoutePoints = new List<(double, double, double)>();
+        }
+
+        readonly Dictionary<StationWorldView, State> states = new Dictionary<StationWorldView, State>();
+        State newest;
+        int serial;
+
+        public string Role => "staff";
+        public StationStaffView View => newest?.View;
+        public static StationStaffRenderer Current { get; private set; }
+        public IReadOnlyCollection<string> OpenDoors => newest?.View != null ? newest.View.OpenDoors : Array.Empty<string>();
+
+        public bool TryStageLocalDelta(
+            StationLocalDeltaContext context,
+            out IStationLocalRendererStage stage,
+            out string fallbackReason) {
+            stage = null;
+            fallbackReason = null;
+            return true;
+        }
+
+        public bool TryPick(StationWorldView world, Ray ray, float blocker, in StationPickContext context, out StaffPickHit hit) {
+            hit = default;
+            return world != null && states.TryGetValue(world, out var state) &&
+                state.View != null && state.View.TryPick(ray, blocker, context, out hit);
+        }
+
+        public void Build(StationViewBuildContext context) {
+            if (StationEditSession.SelectionKind == "staff") {
+                StationEditSession.ClearSelection();
+            }
+            var state = new State {
+                World = context.World,
+                Context = context,
+                CachedDocument = null,
+                CachedGraph = null,
+                Support = context.Document != null ? new PassengerSupportResolver(context.Document, context.Index) : null,
+                Serial = ++serial,
+            };
+            states[context.World] = state;
+            newest = state;
+            Current = this;
+
+            var catalogue = PassengerCatalogueAnchor.Resolve();
+            if (catalogue == null) return;
+            state.View = StationStaffView.Build(context.RoleRoot(Role), catalogue, context.Document?.City);
+            state.View.BindWorld(context.World, state.Support);
+        }
+
+        public void Tick(StationDocument document, StationIndex index, StationFrameClock clock) {
+            var state = newest;
+            if (state == null || (state.World != null && state.World.IsDisposed)) return;
+
+            var view = state.View;
+            if (view == null && state.Context != null) {
+                var catalogue = PassengerCatalogueAnchor.Resolve();
+                if (catalogue != null) {
+                    var doc = document ?? state.Context.Document;
+                    state.Support = doc != null ? new PassengerSupportResolver(doc, index ?? state.Context.Index) : null;
+                    view = state.View = StationStaffView.Build(state.Context.RoleRoot(Role), catalogue, doc?.City);
+                    view.BindWorld(state.World, state.Support);
+                }
+            }
+            if (view == null) return;
+
+            var sessionFeed = PassengerPoseFeeds.Source as SessionPassengerFeed;
+            var walkGraph = sessionFeed?.Session?.WalkGraph;
+
+            if (document != null && walkGraph != null &&
+                (!ReferenceEquals(state.CachedDocument, document) || !ReferenceEquals(state.CachedGraph, walkGraph))) {
+                state.CachedDocument = document;
+                state.CachedGraph = walkGraph;
+                state.Support = state.Support != null
+                    ? state.Support.WithDocument(document, index)
+                    : new PassengerSupportResolver(document, index);
+                view.SetSupportResolver(state.Support);
+                var posts = StationStaffPlanner.Build(document, index, walkGraph);
+                view.SetRoster(posts);
+            }
+
+            var consists = TrainConsistRenderer.Current?.Consists;
+            view.Render(clock.PresentationSeconds, clock.Playing, document?.City, consists);
+            UpdateSelectedRoute(state);
+        }
+
+        static void UpdateSelectedRoute(State state) {
+            if (state.RouteLine != null) state.RouteLine.enabled = false;
+            if (StationViewFeature.Active?.Commands?.FollowPassenger == true ||
+                StationEditSession.SelectionKind != "staff" ||
+                string.IsNullOrEmpty(StationEditSession.SelectionKey) ||
+                state.View == null) {
+                return;
+            }
+            if (!state.View.TryInspectRoute(StationEditSession.SelectionKey, state.RoutePoints, out var role, out bool moving)) {
+                StationEditSession.ClearSelection();
+                return;
+            }
+            StationEditSession.UpdateStaffSelectionMetadata(StaffRoleNames.Key(role), moving);
+            if (state.RoutePoints.Count < 2) return;
+
+            if (!state.RouteLine) {
+                var shader = Shader.Find("Metro/Station Highlight") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (!shader) return;
+                var go = new GameObject("Selected staff route");
+                go.transform.SetParent(state.World.Root, false);
+                state.RouteLine = go.AddComponent<LineRenderer>();
+                state.RouteMaterial = new Material(shader) { color = new Color32(44, 206, 255, 255) };
+                state.RouteLine.sharedMaterial = state.RouteMaterial;
+                state.RouteLine.widthMultiplier = 0.09f;
+                state.RouteLine.numCornerVertices = 3;
+                state.RouteLine.shadowCastingMode = ShadowCastingMode.Off;
+                state.RouteLine.receiveShadows = false;
+            }
+            var route = state.RouteLine;
+            route.positionCount = state.RoutePoints.Count;
+            var visibility = state.World?.Visibility;
+            if (visibility != null && state.RouteMaterial.HasProperty("_SectionPlane")) {
+                var normal = StationCoordinates.Direction(visibility.Section.Normal);
+                var point = StationCoordinates.Point(visibility.Section.Point);
+                state.RouteMaterial.SetVector("_SectionPlane",
+                    new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, point)));
+                state.RouteMaterial.SetFloat("_SectionClip", visibility.SectionClipping ? 1f : 0f);
+            }
+            for (int i = 0; i < state.RoutePoints.Count; i++) {
+                var (x, y, z) = state.RoutePoints[i];
+                route.SetPosition(i, StationCoordinates.Point(new Vector3((float)x, (float)y, (float)z + 0.05f)));
+            }
+            route.enabled = true;
+        }
+
+        public void Release() {
+            var dead = new List<StationWorldView>();
+            foreach (var pair in states) {
+                if (pair.Key == null || pair.Key.IsDisposed) {
+                    pair.Value?.View?.Release();
+                    if (pair.Value.RouteMaterial) {
+                        if (Application.isPlaying) UnityEngine.Object.Destroy(pair.Value.RouteMaterial);
+                        else UnityEngine.Object.DestroyImmediate(pair.Value.RouteMaterial);
+                    }
+                    dead.Add(pair.Key);
+                }
+            }
+            for (int i = 0; i < dead.Count; i++) states.Remove(dead[i]);
+            State next = null;
+            foreach (var s in states.Values) if (next == null || s.Serial > next.Serial) next = s;
+            newest = next;
+            if (newest == null) Current = null;
+        }
+    }
+
+    sealed class StationStaffFrameSink : IStationFrameSink {
+        public void Tick(StationDocument document, StationIndex index, StationFrameClock clock) =>
+            StationStaffRenderer.Current?.Tick(document, index, clock);
+    }
+
+    public static class StationStaffFeature {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Register() {
+            StationRenderers.Add(new StationStaffRenderer());
+            StationFrameSinks.Add(new StationStaffFrameSink());
+        }
+    }
+}

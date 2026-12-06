@@ -683,8 +683,12 @@ namespace Metro.App.Views {
 
         public bool TryGetActor(int simId, out PassengerCrowdActor actor) => actors.TryGetValue(simId, out actor);
 
-        public bool TryPick(Ray ray, float blocker, out int id, StationPickContext context = default) {
+        public bool TryPick(Ray ray, float blocker, out int id, StationPickContext context = default) =>
+            TryPick(ray, blocker, out id, out _, context);
+
+        public bool TryPick(Ray ray, float blocker, out int id, out float hitDistance, StationPickContext context = default) {
             id = 0;
+            hitDistance = float.PositiveInfinity;
             blocker = Mathf.Min(blocker, context.MaxDistance);
             foreach (var pair in actors) {
                 var actor = pair.Value;
@@ -696,6 +700,7 @@ namespace Metro.App.Views {
                 if (world?.Visibility != null && !world.Visibility.IsPointKept(point)) continue;
                 id = pair.Key;
                 blocker = distance;
+                hitDistance = distance;
             }
             return id != 0;
         }
@@ -1958,10 +1963,14 @@ namespace Metro.App.Views {
             return false;
         }
 
-        public bool TryPick(StationWorldView world, Ray ray, float blocker, in StationPickContext context, out int id) {
+        public bool TryPick(StationWorldView world, Ray ray, float blocker, in StationPickContext context, out int id) =>
+            TryPick(world, ray, blocker, in context, out id, out _);
+
+        public bool TryPick(StationWorldView world, Ray ray, float blocker, in StationPickContext context, out int id, out float hitDistance) {
             id = 0;
+            hitDistance = float.PositiveInfinity;
             return world != null && states.TryGetValue(world, out var state) &&
-                state.View != null && state.View.TryPick(ray, blocker, out id, context);
+                state.View != null && state.View.TryPick(ray, blocker, out id, out hitDistance, context);
         }
 
         public void Build(StationViewBuildContext context) {

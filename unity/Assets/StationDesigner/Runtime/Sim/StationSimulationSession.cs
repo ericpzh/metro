@@ -157,6 +157,8 @@ namespace Metro.Sim {
         public StationStairLandingFact[] StairLandingFacts;
         /// <summary>A walled room's kind (<c>cfg.kind</c>: <c>store</c>, <c>toilet</c>, <c>office</c>).</summary>
         public string ShopKind;
+        /// <summary>Doorway cell coordinates for a <c>shop</c> room (<c>cfg.door</c>).</summary>
+        public (int X, int Y)[] RoomDoors;
         /// <summary>True when a <c>glass</c> module stands on the floor (for edge-decor curtain shift).</summary>
         public bool GlassFloorStanding;
         public Dictionary<int, int> LiftDoorMasks;
