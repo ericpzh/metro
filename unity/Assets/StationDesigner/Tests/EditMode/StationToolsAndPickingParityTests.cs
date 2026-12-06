@@ -39,7 +39,7 @@ namespace Metro.EditModeTests {
             camera.fieldOfView = 45f;
             camera.nearClipPlane = 0.2f;
             camera.farClipPlane = 400f;
-            camera.pixelRect = new Rect(0f, 0f, 1280f, 720f);
+            camera.pixelRect = new Rect(0f, 0f, Mathf.Max(1, Screen.width), Mathf.Max(1, Screen.height));
             host = hostObject.AddComponent<StationGameHost>();
             host.catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
             host.trainCatalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);

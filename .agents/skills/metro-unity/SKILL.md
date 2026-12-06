@@ -142,7 +142,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (eyedropper) tool, `StationPointerRouter` resolves visible modules, dug track
   beds (`StationRailPlanner.RailAt`), standing/room fallbacks
   (`StationFootprints.ModuleTarget` / `NeedsSurfaceHit` gated by
-  `StationScenePicker.IsModuleVisible`), and solid block/wall/cut/wedge/ground
+  `StationScenePicker.IsModuleVisible`), suspended-ceiling (`吊顶`) blocks
+  (`StationCellPlanner.SuspendedCeilingTag` → `kind: "ceiling"`, arming `block`
+  in `suspendedCeiling` mode), and solid block/wall/cut/wedge/ground
   face finishes (`StationCellRenderer.TryGetSnapshot` +
   `StationFinishEdits.FacePresent`/`FinishOf`), stamps monotonic `seq` and
   `armable` (`StationModulePick.ArmsTool`) on `StationEditSession.Picked`,
