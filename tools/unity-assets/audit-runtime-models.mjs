@@ -97,6 +97,7 @@ import { counterLength, counterPaletteId, counterVariant } from '../../game/src/
 import { doorSpec } from '../../game/src/sim/doors.ts'
 import { extinguisherVariant } from '../../game/src/sim/extinguishers.ts'
 import { electricalCabinetPaletteId, electricalCabinetVariant } from '../../game/src/sim/electricalCabinets.ts'
+import { trafficLightPaletteId, trafficLightVariant } from '../../game/src/sim/trafficLights.ts'
 import { gateDoorOf } from '../../game/src/sim/gates.ts'
 import { glassSpec } from '../../game/src/sim/glassPanels.ts'
 import { lineMapSpec } from '../../game/src/sim/linemaps.ts'
@@ -458,7 +459,7 @@ const FINGERPRINTS = {
   stair: (mod) => stairFingerprint(mod),
   tactile: (mod) => ({ variant: mod.cfg?.variant ?? 'guide' }),
   track: (mod) => ({ bridge: mod.cfg?.bridge === true }),
-  'traffic-light': () => ({}),
+  'traffic-light': (mod) => ({ variant: trafficLightVariant(mod.cfg?.variant) }),
   tree: (mod) => {
     const v = mod.cfg?.variant
     return v && v !== 'ash' ? { variant: v } : {}
@@ -811,13 +812,14 @@ function resolveVisual(mod, context = {}) {
       const key = palette()
       return key ? prefabResult(key) : prefabResult('calligraphy-kai-h')
     }
+    case 'traffic-light':
+      return prefabResult(trafficLightPaletteId(fingerprint.variant))
     case 'court':
     case 'hanger':
     case 'roof':
     case 'busstop':
     case 'walkway':
-    case 'urinal':
-    case 'traffic-light': {
+    case 'urinal': {
       // RULE 0 only for these types: no family-specific rescue, so a saved
       // configuration that the palette cannot express stays unresolved.
       const key = palette()

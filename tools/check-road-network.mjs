@@ -42,9 +42,10 @@ try {
           turns+=system.traffic.cars.filter(c=>n.edges[c.edge].control).length;
           waits+=system.traffic.cars.filter(c=>prior.get(c.id)===c.distance).length;
         }
-        const versions=[...system.meshes.values()].flat().map(m=>m.instanceMatrix.version);
+        const instMeshes=[...system.meshes.values()].flatMap(v=>Array.isArray(v)?v:Object.values(v).flat());
+        const versions=instMeshes.map(m=>m.instanceMatrix.version);
         system.update(performance.now()+2000,roots);
-        const paused=[...system.meshes.values()].flat().every((m,i)=>m.instanceMatrix.version===versions[i]);
+        const paused=instMeshes.every((m,i)=>m.instanceMatrix.version===versions[i]);
         const phases=new Set(signals.flatMap(s=>s.lenses.map(l=>l.material.color.getHex())));
         const markings={arrows:roots.children.flatMap(r=>r.userData.roadArrows??[]),stops:roots.children.flatMap(r=>r.userData.roadStopLines??[])};
         const rightHand=n.edges.filter(e=>e.junction<0).every(e=>{
@@ -70,9 +71,9 @@ try {
       report.palette=await page.evaluate(`(async()=>{
         const head=document.querySelector('[data-tutorial-folder="street"] .folderHead');
         if(head.getAttribute('aria-expanded')!=='true')head.click();
-        const tile=document.querySelector('[data-tile="traffic-light"]');tile.scrollIntoView({block:'center'});tile.click();
+        const tile=document.querySelector('[data-tile="__traffic-light"]');tile.scrollIntoView({block:'center'});tile.click();
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-        return {armed:window.__metro.getState().moduleType,labels:['road','traffic-light'].map(id=>{
+        return {armed:window.__metro.getState().moduleType,labels:['road','__traffic-light'].map(id=>{
           const label=document.querySelector('[data-tile="'+id+'"] .bpBlockLabel');
           return {id,text:label.textContent,fits:label.scrollWidth<=label.clientWidth+1};
         })};
@@ -81,8 +82,8 @@ try {
       assert.deepEqual(report.palette.labels.map(l=>l.text),language==='en'?['Road','Traffic light']:['道路','交通灯'])
       assert.ok(report.palette.labels.every(l=>l.fits))
       await waitFor(page.evaluate,`document.querySelector('[data-tutorial-folder="street"] .folderBody').getBoundingClientRect().height>120`,{tries:20,every:100,what:'expanded street folder'})
-      await waitFor(page.evaluate,`!!document.querySelector('[data-tile="traffic-light"] img')?.complete`,{what:'traffic light thumbnail'})
-      await page.evaluate(`document.querySelector('[data-tile="traffic-light"]').scrollIntoView({block:'center'})`)
+      await waitFor(page.evaluate,`!!document.querySelector('[data-tile="__traffic-light"] img')?.complete`,{what:'traffic light thumbnail'})
+      await page.evaluate(`document.querySelector('[data-tile="__traffic-light"]').scrollIntoView({block:'center'})`)
       const shot=await page.send('Page.captureScreenshot',{format:'png'})
       writeFileSync(resolve(output,`${language}.png`),Buffer.from(shot.data,'base64'))
       reports.push({language,fixture,...report})

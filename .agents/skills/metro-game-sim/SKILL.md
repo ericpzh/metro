@@ -134,10 +134,16 @@ cuts (`sim/openings.ts`, `sim/rampSurface.ts`), and single-verdict placement rul
 ### 5. Street Road Network and Ambient Traffic
 `sim/roadDocument.ts` models authored node/segment splits, `sim/roadLaneMovements.ts` defines
 turn permissions, `sim/roadNetwork.ts` builds directed lane graphs and crossing/T connectors
-with lane-scaled green timing, `sim/roadDetails.ts` deterministically plans GB 5768.3 urban
+with lane-scaled green timing plus Chinese GB 14886 / GA/T 508 `roadSignalDisplay` phase
+countdowns and 1 Hz flashing green (`绿闪`: 3 s vehicle, 4 s pedestrian, no pedestrian amber;
+`nearestRoadJunction` 24 m sync with `STANDALONE_SIGNAL_JUNCTION` 40 s fallback),
+`sim/trafficLights.ts` defines the 6 Chinese signal variants (`pole` 0 m, `arm-3`/`6`/`9`/`12`
+cantilevers, and `pedestrian` `人行横道灯`) and approach-width cantilever mapping,
+`sim/roadDetails.ts` deterministically plans GB 5768.3 urban
 traffic markings (double/single yellow centerlines, 2 m/4 m white dashes transitioning to solid
 approach `导向车道线`, crosswalks, stop lines, repeat arrows, `◇` warning diamonds, wide-junction
-`路口导向线` guide arcs, and full-box T-junction clipping) plus CJJ 36 / GB/T 23858 municipal
+`路口导向线` guide arcs, stop-line vehicle cantilevers, paired crosswalk pedestrian signals, and
+full-box T-junction clipping) plus CJJ 36 / GB/T 23858 municipal
 street details (granite & yellow-black no-parking curbs, barrier-free crosswalk ramps,
 wheel-track wear, braking pads, concrete/asphalt repair patches, tar cracks, round/rect
 manholes, and gutter drain grates), and `sim/roadTraffic.ts` runs fixed-step (`0.1 s`) metered

@@ -66,6 +66,37 @@ namespace Metro.Build {
             variant == "regulated" || variant == "automation" || variant == "distribution"
                 ? "electrical-cabinet-" + variant : "electrical-cabinet";
 
+        public static string TrafficLightVariant(string variant) =>
+            variant == "arm-3" || variant == "arm-6" || variant == "arm-9" ||
+            variant == "arm-12" || variant == "pedestrian"
+                ? variant : "pole";
+
+        public static string TrafficLightPaletteId(string variant) {
+            var resolved = TrafficLightVariant(variant);
+            return resolved == "pole" ? "traffic-light" : "traffic-light-" + resolved;
+        }
+
+        public static double TrafficLightHeight(string variant) {
+            switch (TrafficLightVariant(variant)) {
+                case "arm-3": return 6.3;
+                case "arm-6": return 6.4;
+                case "arm-9": return 6.6;
+                case "arm-12": return 6.9;
+                case "pedestrian": return 3.1;
+                default: return 3.5;
+            }
+        }
+
+        public static double TrafficLightArmLength(string variant) {
+            switch (TrafficLightVariant(variant)) {
+                case "arm-3": return 3.0;
+                case "arm-6": return 6.0;
+                case "arm-9": return 9.0;
+                case "arm-12": return 12.0;
+                default: return 0.0;
+            }
+        }
+
         public const double StoreyHeight = 5;
         public const double GroundZ = 0;
         public const double OutdoorSurfaceHeight = 0.1;
@@ -1072,7 +1103,7 @@ namespace Metro.Build {
                     return true;
                 }
                 case "traffic-light":
-                    box = new StationBox(m.X + 0.2, m.Y + 0.2, z0, m.X + 0.8, m.Y + 0.8, z0 + 3.5);
+                    box = new StationBox(m.X + 0.2, m.Y + 0.2, z0, m.X + 0.8, m.Y + 0.8, z0 + TrafficLightHeight(m.Config.Text("variant")));
                     return true;
                 case "rail-signal": {
                     double half = 0.38 * RailSignalScale;

@@ -186,11 +186,18 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     `EscalatorCenterShift`, `EscalatorBlockedLowerCells`, and `LiftBlockedCells`;
     `StepRideQueue` spreads queues and enforces `RideApproachRadius = 0.95 m`
     (`StationServiceFrameTests`, `StationMovingVisibilityTests`).
-- **Road traffic & statistics:** `StationRoadTraffic` mirrors web lane-scaled
-  green phases (`12 + (lanes - 2) * 4 s`) and FNV-1a avalanche hashing
-  (`StationRoadTests`). `StationStatistics` computes Fruin `A–F` LOS, all 18
-  metric fields, and 1-minute `StationStatisticsHistory` served via paginated
-  `stats.history` (`StationStatisticsTests`).
+- **Road traffic, Chinese signals & statistics:** `StationRoadTraffic` mirrors web
+  lane-scaled green phases (`12 + (lanes - 2) * 4 s`), FNV-1a avalanche hashing, and
+  GB 14886 / GA/T 508 `RoadTrafficSignals.Display` countdowns + 1 Hz `绿闪` flashing
+  green (3 s vehicle, 4 s pedestrian, no pedestrian amber) plus `ApproachVariant`
+  cantilever sizing (`StationRoadTests`, `StationTrafficLightTests`).
+  `StationTrafficLightArtwork` paints 128×128 CPU LED countdown and standing/walking
+  pedestrian textures and drives both `StationRoadView` intersection cantilevers +
+  paired crosswalk pedestrian signals (keeping `SignalsBuilt` vehicle-only) and
+  standalone `traffic-light` modules bound by `StationStreetModuleRenderer` (synced to
+  `NearestControlledJunction` within 24 m or `StandaloneSignalJunction` 40 s fallback).
+  `StationStatistics` computes Fruin `A–F` LOS, all 18 metric fields, and 1-minute
+  `StationStatisticsHistory` served via paginated `stats.history` (`StationStatisticsTests`).
 
 ## Unity audio architecture
 

@@ -17,7 +17,6 @@ minimum('psd-end', 30, 'Shortened fixed glass, separate housing/trim faces and a
 minimum('tv-double', 28, 'Two back-to-back TV screens with shared housing and suspension.')
 minimum('tv', 22, 'Two suspension rods, bezel, live station board, video window and status light.')
 minimum('noise-barrier noise-barrier-half', 46, 'Posts and separate opaque/glazed bands, keeping all bay cutouts.')
-minimum('traffic-light', 28, 'Pole, base, closed housing and three separate lenses.')
 minimum('sign-ceiling', 18, 'Two suspension rods, backing and readable sign face.')
 minimum('monitor-ceiling', 20, 'Two rods, housing, printed camera view and status light.')
 minimum('tactile-guide', 10, 'Tile top and four continuous raised guide ribs.')

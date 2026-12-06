@@ -12,6 +12,7 @@
 
 import type { Module } from '../sim/types.ts'
 import { electricalCabinetPaletteId } from '../sim/electricalCabinets.ts'
+import { trafficLightPaletteId } from '../sim/trafficLights.ts'
 import { counterVariant, counterLength } from '../sim/counters.ts'
 import { shelfVariant } from '../sim/shelves.ts'
 import { benchSpec } from '../sim/benches.ts'
@@ -89,7 +90,8 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
  */
 export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'monitor') return `monitor:${mod.cfg.mount}`
-  if (mod.type === 'traffic-light' || mod.type === 'rail-signal') return mod.type
+  if (mod.type === 'traffic-light') return trafficLightPaletteId(mod.cfg?.variant)
+  if (mod.type === 'rail-signal') return mod.type
   if (mod.type === 'extinguisher') return mod.cfg.variant === 'compact' || mod.cfg.variant === 'glass' ? `extinguisher-${mod.cfg.variant}` : 'extinguisher'
   if (mod.type === 'gate') return mod.cfg.variant === 'new' ? 'gate-new' : 'gate'
   if (mod.type === 'psd-end') return `psd-end:${mod.cfg.psd}`

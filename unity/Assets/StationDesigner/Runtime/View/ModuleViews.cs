@@ -229,10 +229,10 @@ namespace Metro.View {
                 case "urinal":
                 case "sink":
                 case "rail-signal":
-                case "traffic-light":
                 case "booth":
                 case "shop":
                 case "retail": return Key(type);
+                case "traffic-light": return Key(StationFootprints.TrafficLightPaletteId(cfg.Text("variant")));
                 case "desk": return Key(cfg.Text("variant") == "screening" ? "desk-screening" : "desk");
                 case "escalator": return new ModuleVisual("escalator", ModuleViewKind.Generated, "");
                 case "walkway": return new ModuleVisual("walkway", ModuleViewKind.Generated, "");

@@ -601,7 +601,11 @@ namespace Metro.Build {
                        id == "electrical-cabinet-automation" || id == "electrical-cabinet-distribution") {
                 parsed.Type = "electrical-cabinet";
                 if (id.Length > parsed.Type.Length) parsed.Variant = id.Substring(parsed.Type.Length + 1);
-            } else if (id == "ac-unit" || id == "rail-signal" || id == "traffic-light") {
+            } else if (id == "traffic-light" || id == "traffic-light-arm-3" || id == "traffic-light-arm-6" ||
+                       id == "traffic-light-arm-9" || id == "traffic-light-arm-12" || id == "traffic-light-pedestrian") {
+                parsed.Type = "traffic-light";
+                if (id.Length > parsed.Type.Length) parsed.Variant = id.Substring(parsed.Type.Length + 1);
+            } else if (id == "ac-unit" || id == "rail-signal") {
                 parsed.Type = id;
             } else if (id == "shelf" || id.StartsWith("shelf-", StringComparison.Ordinal)) {
                 // A store shelf: the palette id names the variant, and the variant decides how
@@ -933,6 +937,7 @@ namespace Metro.Build {
                 }
                 case "extinguisher":
                 case "electrical-cabinet":
+                case "traffic-light":
                 case "cubicle":
                 case "tree":
                 case "desk":

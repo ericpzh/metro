@@ -3761,7 +3761,7 @@ namespace Metro.App {
                     var variant = module.Config.Text("variant");
                     return string.IsNullOrEmpty(variant) || variant == "ash" ? "tree" : "tree-" + variant;
                 }
-                case "traffic-light":
+                case "traffic-light": return StationFootprints.TrafficLightPaletteId(module.Config.Text("variant"));
                 case "rail-signal":
                 case "tv":
                 case "escalator":

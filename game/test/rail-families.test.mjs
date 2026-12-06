@@ -59,7 +59,7 @@ test('cut block tile labels follow the selected language', () => {
 })
 
 test('every family is one row: a key, a label, a folder and the ids it owns', () => {
-  assert.equal(MODULE_FAMILIES.length, 35)
+  assert.equal(MODULE_FAMILIES.length, 36)
   assert.deepEqual(
     MODULE_FAMILIES.map((f) => f.key),
     [
@@ -75,7 +75,7 @@ test('every family is one row: a key, a label, a folder and the ids it owns', ()
       'cctv', 'extinguisher', 'electrical-cabinet',
       'shop-convenience', 'shop-cafe', 'shop-clothing', 'shop-food', 'checkout',
       'cubicle',
-      'sidewalk', 'busstop',
+      'sidewalk', 'traffic-light', 'busstop',
       'tree', 'court',
     ],
     'single-concept families in build-rail order',
@@ -192,7 +192,7 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
   ])
   assert.deepEqual(anchors('restroom'), [familyAnchor('cubicle'), 'sink', 'urinal'])
   assert.deepEqual(anchors('office'), ['desk', 'bench-office-1'])
-  assert.deepEqual(anchors('street'), ['road', familyAnchor('sidewalk'), 'traffic-light', familyAnchor('busstop')])
+  assert.deepEqual(anchors('street'), ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), familyAnchor('busstop')])
   assert.deepEqual(anchors('landscape'), ['lawn', familyAnchor('tree'), familyAnchor('court')])
 
   for (const folder of MODULE_FOLDERS) {

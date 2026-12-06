@@ -138,6 +138,8 @@ namespace Metro.App.Views {
             public StationDisplayArtwork.Scope Displays;
             /// <summary>This world's live rail-signal (信号机) aspect bindings and owned green-lens material.</summary>
             public StationRailSignalArtwork.Scope RailSignals;
+            /// <summary>This world's live standalone traffic-light (交通信号灯) aspect and countdown bindings.</summary>
+            public StationTrafficLightArtwork.Scope TrafficLights;
             /// <summary>
             /// This world's station finish library, acquired only when a head-house floor needs
             /// the source's `floor.concrete` finish (18 §6). Owned by this world, so a staged
@@ -722,6 +724,10 @@ namespace Metro.App.Views {
                     state.RailSignals.Dispose();
                     state.RailSignals = null;
                 }
+                if (state.TrafficLights != null) {
+                    state.TrafficLights.Dispose();
+                    state.TrafficLights = null;
+                }
                 state.Meshes.Clear();
                 state.Materials.Clear();
                 state.Textures.Clear();
@@ -758,6 +764,10 @@ namespace Metro.App.Views {
                 if (state.RailSignals != null) {
                     try { state.RailSignals.Dispose(); } catch (Exception) { /* teardown must not block the next station */ }
                     state.RailSignals = null;
+                }
+                if (state.TrafficLights != null) {
+                    try { state.TrafficLights.Dispose(); } catch (Exception) { /* teardown must not block the next station */ }
+                    state.TrafficLights = null;
                 }
             }
             Purge();
@@ -2919,6 +2929,11 @@ namespace Metro.App.Views {
             return state.RailSignals;
         }
 
+        static StationTrafficLightArtwork.Scope TrafficLightsForWorld(WorldState state) {
+            if (state.TrafficLights == null) state.TrafficLights = new StationTrafficLightArtwork.Scope();
+            return state.TrafficLights;
+        }
+
         static void ApplyRailSignalsFromHost(StationWorldView world, WorldState state) {
             if (state?.RailSignals == null || state.RailSignals.Entries.Count == 0) return;
             var host = StationGameHost.ResolveActive();
@@ -2930,21 +2945,36 @@ namespace Metro.App.Views {
             }
         }
 
+        static void ApplyTrafficLightsFromHost(StationWorldView world, WorldState state) {
+            if (state?.TrafficLights == null || state.TrafficLights.Entries.Count == 0) return;
+            var host = StationGameHost.ResolveActive();
+            double simTime = (host?.Simulation as StationSimulationHost)?.SimTimeSeconds ?? 0.0;
+            var network = StationRoadRenderer.Current?.View?.Network;
+            StationTrafficLightArtwork.Apply(state.TrafficLights, world, network, simTime);
+        }
+
         protected override void OnLocalModulesRetired(StationWorldView world, WorldState state, HashSet<string> retiredIds) {
             if (state?.RailSignals != null && retiredIds != null && retiredIds.Count > 0) {
                 StationRailSignalArtwork.Unbind(state.RailSignals, retiredIds);
+            }
+            if (state?.TrafficLights != null && retiredIds != null && retiredIds.Count > 0) {
+                StationTrafficLightArtwork.Unbind(state.TrafficLights, retiredIds);
             }
         }
 
         protected override void OnLocalModuleCommitted(StationWorldView world, ModuleFacts[] station, WorldState state,
             ModuleFacts module, GameObject root) {
-            if (module != null && string.Equals(module.Type, "rail-signal", StringComparison.Ordinal) && root != null) {
+            if (module == null || root == null) return;
+            if (string.Equals(module.Type, "rail-signal", StringComparison.Ordinal)) {
                 StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, root);
+            } else if (string.Equals(module.Type, "traffic-light", StringComparison.Ordinal)) {
+                StationTrafficLightArtwork.Bind(TrafficLightsForWorld(state), module, root);
             }
         }
 
         protected override void OnLocalCommitFinished(StationWorldView world, WorldState state, HashSet<string> committedIds) {
             ApplyRailSignalsFromHost(world, state);
+            ApplyTrafficLightsFromHost(world, state);
         }
 
         static bool IsCustomStreet(string type) =>
@@ -3127,6 +3157,7 @@ namespace Metro.App.Views {
 
                 state.Faces?.Cache?.Pump();
                 ApplyRailSignalsFromHost(world, state);
+                ApplyTrafficLightsFromHost(world, state);
                 state.Count = state.Modules.Count;
             }
 
@@ -3229,14 +3260,19 @@ namespace Metro.App.Views {
                     continue;
                 }
                 var built = Place(context, module, entry, key, state);
-                if (string.Equals(module.Type, "rail-signal", StringComparison.Ordinal) && built?.View != null) {
-                    StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, built.View);
+                if (built?.View != null) {
+                    if (string.Equals(module.Type, "rail-signal", StringComparison.Ordinal)) {
+                        StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, built.View);
+                    } else if (string.Equals(module.Type, "traffic-light", StringComparison.Ordinal)) {
+                        StationTrafficLightArtwork.Bind(TrafficLightsForWorld(state), module, built.View);
+                    }
                 }
             }
             // One bounded request for every plate the street bound; replies arrive as
             // `exit.faceChunk` / `exit.faceReady` and the command handler pumps them in.
             state.Faces?.Cache?.Pump();
             ApplyRailSignalsFromHost(context.World, state);
+            ApplyTrafficLightsFromHost(context.World, state);
         }
 
         static List<StationModuleRecord> CollectRampRecords(StationIndex index, StationDocument document) {

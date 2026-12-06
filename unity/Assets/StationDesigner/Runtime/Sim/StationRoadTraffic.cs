@@ -42,6 +42,21 @@ namespace Metro.Sim {
         public readonly List<int> Entries = new List<int>();
     }
 
+    /// <summary>Live Chinese GB 14886 / GA/T 508 signal phase, flashing green and countdown state.</summary>
+    public readonly struct RoadTrafficSignalDisplay {
+        public readonly RoadTrafficSignalPhase Phase;
+        public readonly bool Lit;
+        public readonly bool Flashing;
+        public readonly int? Countdown;
+
+        public RoadTrafficSignalDisplay(RoadTrafficSignalPhase phase, bool lit, bool flashing, int? countdown) {
+            Phase = phase;
+            Lit = lit;
+            Flashing = flashing;
+            Countdown = countdown;
+        }
+    }
+
     /// <summary>
     /// FNV-1a plus the source's avalanche. Used for traffic choices, appearance
     /// and signal offsets; it must match the JS <c>Math.imul</c> arithmetic bit for
@@ -51,9 +66,19 @@ namespace Metro.Sim {
         public const int GreenSeconds = 12;
         public const int AmberSeconds = 3;
         public const int ClearSeconds = 5;
+        public const int VehicleGreenFlashSeconds = 3;
+        public const int PedestrianGreenFlashSeconds = 4;
 
         // Match the web game's two-lane baseline and per-lane adjustment.
         public static int GreenForLanes(int lanes) => GreenSeconds + (lanes - 2) * 4;
+
+        /// <summary>Port of <c>roadApproachTrafficLightVariant</c>: GB 14886 cantilever outreach by approach width.</summary>
+        public static string ApproachVariant(double approachWidth) {
+            if (approachWidth <= 3.5) return "arm-3";
+            if (approachWidth <= 6.5) return "arm-6";
+            if (approachWidth <= 9.5) return "arm-9";
+            return "arm-12";
+        }
 
         public static uint Hash(string text) {
             unchecked {
@@ -80,6 +105,45 @@ namespace Metro.Sim {
             if (local < 0) return RoadTrafficSignalPhase.Red;
             if (local < green) return RoadTrafficSignalPhase.Green;
             return local < green + AmberSeconds ? RoadTrafficSignalPhase.Amber : RoadTrafficSignalPhase.Red;
+        }
+
+        /// <summary>Port of <c>roadSignalDisplay</c>: active aspect, 1 Hz 绿闪 blink and 1..99 countdown.</summary>
+        public static RoadTrafficSignalDisplay Display(bool uncontrolled, string junctionId,
+            int verticalGreen, int horizontalGreen, bool axis, double time,
+            bool pedestrian = false, bool useHashOffset = true) {
+            if (uncontrolled) {
+                return new RoadTrafficSignalDisplay(
+                    pedestrian ? RoadTrafficSignalPhase.Red : RoadTrafficSignalPhase.Green, true, false, null);
+            }
+            int green = axis ? verticalGreen : horizontalGreen;
+            if (green == 0) return new RoadTrafficSignalDisplay(RoadTrafficSignalPhase.Red, true, false, null);
+            if (verticalGreen == 0 || horizontalGreen == 0) {
+                return new RoadTrafficSignalDisplay(RoadTrafficSignalPhase.Green, true, false, null);
+            }
+            const int changeover = AmberSeconds + ClearSeconds;
+            int verticalPhase = verticalGreen + changeover;
+            int cycle = verticalPhase + horizontalGreen + changeover;
+            double offset = useHashOffset ? (double)(Hash(junctionId) % (uint)verticalPhase) : 0.0;
+            double phase = ((time + offset) % cycle + cycle) % cycle;
+            double local = ((phase - (axis ? 0 : verticalPhase)) % cycle + cycle) % cycle;
+            if (local < green) {
+                double remaining = green - local;
+                int countdown = Math.Min(99, Math.Max(1, (int)Math.Ceiling(remaining)));
+                int flashWindow = pedestrian
+                    ? Math.Min(PedestrianGreenFlashSeconds, Math.Max(2, green / 2))
+                    : Math.Min(VehicleGreenFlashSeconds, Math.Max(1, green / 2));
+                bool flashing = remaining <= flashWindow;
+                bool lit = !flashing || ((long)Math.Floor(local * 2.0) % 2 == 0);
+                return new RoadTrafficSignalDisplay(RoadTrafficSignalPhase.Green, lit, flashing, countdown);
+            }
+            if (!pedestrian && local < green + AmberSeconds) {
+                double remaining = green + AmberSeconds - local;
+                int countdown = Math.Min(99, Math.Max(1, (int)Math.Ceiling(remaining)));
+                return new RoadTrafficSignalDisplay(RoadTrafficSignalPhase.Amber, true, false, countdown);
+            }
+            double redRemaining = cycle - local;
+            int redCountdown = Math.Min(99, Math.Max(1, (int)Math.Ceiling(redRemaining)));
+            return new RoadTrafficSignalDisplay(RoadTrafficSignalPhase.Red, true, false, redCountdown);
         }
 
         public static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);

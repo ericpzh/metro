@@ -746,3 +746,17 @@ test('picking a 吊顶 (suspended-ceiling) block arms block tool in suspendedCei
     assert.equal(cur.halfWall, true)
   } finally { useStore.setState(before, true) }
 })
+
+test('picking each traffic-light variant copies its exact palette id and Esc restores the previous piece', () => {
+  const before = useStore.getState()
+  try {
+    for (const type of ['traffic-light', 'traffic-light-arm-3', 'traffic-light-arm-6', 'traffic-light-arm-9', 'traffic-light-arm-12', 'traffic-light-pedestrian']) {
+      const m = createModule(type, 0, 0, 0, 'picked-tl', 1)
+      useStore.setState({ station: { ...toState(emptyStation()), modules: [m] }, tool: 'module', moduleType: 'tvm' })
+      ctxFor(m.id).onDown(press([0, 0, 0]))
+      assert.equal(useStore.getState().moduleType, type)
+      useStore.getState().cancelPick()
+      assert.equal(useStore.getState().moduleType, 'tvm')
+    }
+  } finally { useStore.setState(before) }
+})

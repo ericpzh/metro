@@ -1,5 +1,6 @@
 import { msg } from '../../sim/i18n.ts'
 import { ELECTRICAL_CABINET_VARIANTS, electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
+import { TRAFFIC_LIGHT_VARIANTS, isTrafficLightType, trafficLightPaletteId, type TrafficLightVariant } from '../../sim/trafficLights.ts'
 // The build-rail catalogue: every placeable piece option, type predicate and
 // label the rail, the viewport ghost and the inspector share. Pure data and
 // predicates — no store wiring — so slices and components import it directly
@@ -120,7 +121,25 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'billboard-4x3-4m', label: msg('billboard_4x3_4m'), type: 'billboard', w: 6, h: 4 },
   { id: 'monitor-ceiling', label: msg('monitor_ceiling'), type: 'monitor', w: 1, h: 1 },
   { id: 'monitor-wall', label: msg('monitor_wall'), type: 'monitor', w: 3, h: 1 },
-  { id: 'traffic-light', label: msg('traffic_light'), type: 'traffic-light', w: 1, h: 1 },
+  ...TRAFFIC_LIGHT_VARIANTS.map((variant: TrafficLightVariant) => ({
+    id: trafficLightPaletteId(variant),
+    label: msg(
+      variant === 'pole'
+        ? 'traffic_light_pole'
+        : variant === 'arm-3'
+          ? 'traffic_light_arm_3'
+          : variant === 'arm-6'
+            ? 'traffic_light_arm_6'
+            : variant === 'arm-9'
+              ? 'traffic_light_arm_9'
+              : variant === 'arm-12'
+                ? 'traffic_light_arm_12'
+                : 'traffic_light_pedestrian',
+    ),
+    type: 'traffic-light',
+    w: 1,
+    h: 1,
+  })),
   { id: 'rail-signal', label: msg('rail_signal'), type: 'rail-signal', w: 1, h: 1 },
   { id: 'tv', label: msg('single_sided'), type: 'tv', w: 1, h: 1 },
   { id: 'tv-double', label: msg('double_sided'), type: 'tv', w: 1, h: 1 },
@@ -255,7 +274,7 @@ export function isDecorType(type: string): boolean {
     isCounterType(type) ||
     (type === 'cubicle' || type === 'cubicle-toilet') ||
     type === 'sink' || type === 'urinal' ||
-    isSidewalkType(type) || type === 'lawn' || type === 'tree' || type.startsWith('tree-') || type === 'traffic-light' || type === 'road' || type === 'guidepost' || type === 'busstop' || type.startsWith('busstop-') ||
+    isSidewalkType(type) || type === 'lawn' || type === 'tree' || type.startsWith('tree-') || isTrafficLightType(type) || type === 'road' || type === 'guidepost' || type === 'busstop' || type.startsWith('busstop-') ||
     type === 'bin' ||
     type === 'extinguisher' || type.startsWith('extinguisher-') ||
     (type === 'light' || type.startsWith('light-')) ||
@@ -493,6 +512,7 @@ export type ModuleFamilyKey =
   | 'checkout'
   | 'cubicle'
   | 'sidewalk'
+  | 'traffic-light'
   | 'busstop'
   | 'tree'
   | 'court'
@@ -629,6 +649,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'checkout', owns: (id) => SHOP_COUNTER_IDS.has(id) },
   { key: 'cubicle', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
   { key: 'sidewalk', owns: isSidewalkType },
+  { key: 'traffic-light', owns: isTrafficLightType },
   { key: 'busstop', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
   { key: 'tree', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'court', owns: (id) => id === 'court' || id.startsWith('court-') },
@@ -677,6 +698,7 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'checkout', label: msg('shop_counters'), folder: 'shops', owns: (id) => SHOP_COUNTER_IDS.has(id) },
   { key: 'cubicle', label: msg('toilet_cubicle'), folder: 'restroom', owns: (id) => id === 'cubicle' || id === 'cubicle-toilet' },
   { key: 'sidewalk', label: msg('sidewalk'), folder: 'street', owns: isSidewalkType },
+  { key: 'traffic-light', label: msg('traffic_light'), folder: 'street', owns: isTrafficLightType },
   { key: 'busstop', label: msg('bus_stop'), folder: 'street', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
   { key: 'tree', label: msg('tree'), folder: 'landscape', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'court', label: msg('ballfield'), folder: 'landscape', owns: (id) => id === 'court' || id.startsWith('court-') },
@@ -748,7 +770,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   restroom: [familyAnchor('cubicle'), 'sink', 'urinal'],
   office: ['desk', 'bench-office-1'],
-  street: ['road', familyAnchor('sidewalk'), 'traffic-light', familyAnchor('busstop')],
+  street: ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), familyAnchor('busstop')],
   landscape: ['lawn', familyAnchor('tree'), familyAnchor('court')],
 }
 
@@ -1020,6 +1042,7 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
   if (typeof type !== 'string') {
     if (type.type === 'tunnel-fixture') return moduleLabel(`tunnel-${type.cfg.variant}`)
     if (type.type === 'clock' && type.cfg?.variant === 'countdown') return msg('countdown_clock')
+    if (type.type === 'traffic-light') return MODULE_OPTIONS.find((m) => m.id === trafficLightPaletteId(type.cfg?.variant))?.label ?? msg('traffic_light')
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'shelf') return shelfSpec(type.cfg.variant).label
     if (type.type === 'checkout') return counterSpec(type.cfg.variant).label

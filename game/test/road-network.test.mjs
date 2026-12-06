@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import {getRoadNetwork,roadEdgePoint,roadSignal,roadLaneSign,roadEdgeMovements,roadJunctionSides} from '../src/sim/roadNetwork.ts'
+import {getRoadNetwork,roadEdgePoint,roadSignal,roadSignalDisplay,nearestRoadJunction,roadLaneSign,roadEdgeMovements,roadJunctionSides,VEHICLE_GREEN_FLASH_SECONDS,PEDESTRIAN_GREEN_FLASH_SECONDS} from '../src/sim/roadNetwork.ts'
+import {TRAFFIC_LIGHT_VARIANTS,trafficLightPaletteId,trafficLightSpec,roadApproachTrafficLightVariant} from '../src/sim/trafficLights.ts'
+import {RoadTrafficSystem} from '../src/render/scene/systems/RoadTrafficSystem.ts'
 import {roadLaneMovements,roadDriverLaneOrder} from '../src/sim/roadLaneMovements.ts'
 import {roadHash,roadLayout,roadPoint} from '../src/sim/roads.ts'
 import {roadArrowMarking} from '../src/render/models/pieces/RoadArrowMarking.ts'
@@ -303,5 +305,111 @@ test('preview arrows show each lane direction without rebuilding topology; stop 
   const normals=arrow.geometry.getAttribute('normal')
   for(let i=0;i<normals.count;i++)assert.ok(normals.getZ(i)>.99,'paint faces upward on every branch')
   arrow.geometry.dispose()
+  for(const material of new Set([white,darkSteel,...owned]))material.dispose()
+})
+
+test('Chinese vehicle and pedestrian signal displays count down every phase and flash green before transition',()=>{
+  const j=getRoadNetwork([{...a,w:12},{...b,d:3,cfg:{direction:'one-way'}}]).junctions[0]
+  const offset=roadHash(j.id)%28
+  // Vehicle N-S (20 s green, 3 s amber, 5 s clear + 8 s cross green + 3 s cross amber + 5 s clear = 21 s red)
+  const sample=(axis,localSec,role='vehicle')=>roadSignalDisplay(j,axis,localSec-offset,role,true)
+  assert.deepEqual(sample(true,0.2,'vehicle'),{phase:'green',countdown:20,flashing:false,lit:true})
+  assert.deepEqual(sample(true,16.8,'vehicle'),{phase:'green',countdown:4,flashing:false,lit:true})
+  assert.deepEqual(sample(true,17.2,'vehicle'),{phase:'green',countdown:3,flashing:true,lit:true})
+  assert.deepEqual(sample(true,17.7,'vehicle'),{phase:'green',countdown:3,flashing:true,lit:false})
+  assert.deepEqual(sample(true,19.2,'vehicle'),{phase:'green',countdown:1,flashing:true,lit:true})
+  assert.deepEqual(sample(true,20.2,'vehicle'),{phase:'amber',countdown:3,flashing:false,lit:true})
+  assert.deepEqual(sample(true,22.2,'vehicle'),{phase:'amber',countdown:1,flashing:false,lit:true})
+  assert.deepEqual(sample(true,23.2,'vehicle'),{phase:'red',countdown:21,flashing:false,lit:true})
+  assert.deepEqual(sample(true,43.2,'vehicle'),{phase:'red',countdown:1,flashing:false,lit:true})
+  assert.equal(VEHICLE_GREEN_FLASH_SECONDS,3)
+  assert.equal(PEDESTRIAN_GREEN_FLASH_SECONDS,4)
+  // Pedestrian signal flashes green for the final 4 s, never shows amber, and turns solid red during vehicle amber + clearance
+  assert.deepEqual(sample(true,15.2,'pedestrian'),{phase:'green',countdown:5,flashing:false,lit:true})
+  assert.deepEqual(sample(true,16.2,'pedestrian'),{phase:'green',countdown:4,flashing:true,lit:true})
+  assert.deepEqual(sample(true,16.7,'pedestrian'),{phase:'green',countdown:4,flashing:true,lit:false})
+  assert.deepEqual(sample(true,20.2,'pedestrian'),{phase:'red',countdown:24,flashing:false,lit:true})
+  assert.deepEqual(sample(true,43.2,'pedestrian'),{phase:'red',countdown:1,flashing:false,lit:true})
+  for(let t=0;t<44;t++) assert.notEqual(sample(true,t+0.2,'pedestrian').phase,'amber')
+  // Approach width -> Chinese cantilever arm mapping
+  assert.equal(roadApproachTrafficLightVariant(3),'arm-3')
+  assert.equal(roadApproachTrafficLightVariant(6),'arm-6')
+  assert.equal(roadApproachTrafficLightVariant(9),'arm-9')
+  assert.equal(roadApproachTrafficLightVariant(12),'arm-12')
+  assert.equal(roadApproachTrafficLightVariant(15),'arm-12')
+})
+
+test('all six Chinese traffic light variants build, round-trip, equip intersections with cantilevers and pedestrian poles, and animate live',()=>{
+  const white=new THREE.MeshStandardMaterial({color:'white'}),darkSteel=new THREE.MeshStandardMaterial()
+  const mats={white,darkSteel,steel:darkSteel,black:darkSteel,ledGreen:darkSteel},owned=[]
+  for(const variant of TRAFFIC_LIGHT_VARIANTS) {
+    const pid=trafficLightPaletteId(variant)
+    const mod=createModule(pid,12,14,0,`tl-${variant}`,0)
+    assert.equal(mod.type,'traffic-light')
+    assert.equal(mod.cfg.variant,variant==='pole'?undefined:variant)
+    assert.equal(equipmentReason([],[],mod),'')
+    const built=new TrafficLightModel({data:{modules:[mod]},mats,owned}).build(mod)
+    const box=new THREE.Box3().setFromObject(built)
+    const spec=trafficLightSpec(variant)
+    assert.ok(Math.abs((box.max.z-box.min.z)-spec.height)<0.05,`${variant} height matches ${spec.height}m`)
+    if(spec.armLength>0) {
+      assert.ok(box.min.x-built.position.x<=-spec.armLength+0.15,`${variant} cantilever extends ${spec.armLength}m over -X`)
+    }
+    assert.ok(built.userData.standaloneTrafficSignal,`${variant} registers standalone signal metadata`)
+    assert.ok(built.userData.standaloneTrafficSignal.countdowns.length>=1,`${variant} carries countdown display mesh`)
+    if(variant==='pedestrian') {
+      assert.ok(built.userData.standaloneTrafficSignal.pedRed,'pedestrian carries standing red icon')
+      assert.ok(built.userData.standaloneTrafficSignal.pedGreen,'pedestrian carries walking green icon')
+    } else {
+      assert.ok(built.userData.standaloneTrafficSignal.lenses.length>=3,`${variant} carries RGB lenses`)
+    }
+    const saved=parse(serialize(addEquipment(toState(emptyStation()),mod)))
+    assert.ok(saved.ok)
+    assert.equal(saved.state.modules[0].cfg.variant,variant==='pole'?undefined:variant)
+    built.traverse(o=>o.geometry?.dispose())
+  }
+
+  // Wide boulevard crossing (12 m N-S x 6 m E-W): cantilever arms + paired pedestrian signals
+  const wideNs={...a,id:'ns12',w:12}, ew6={...b,id:'ew6',d:6}
+  const modules=[wideNs,ew6]
+  const nsModel=new RoadModel({data:{modules},mats,owned}).build(wideNs)
+  assert.equal(nsModel.userData.roadSignals.length,2,'two vehicle approaches on 12 m N-S road')
+  assert.equal(nsModel.userData.roadPedestrianSignals.length,4,'paired pedestrian lights on both crosswalk sides')
+  assert.ok(nsModel.userData.roadPedestrianSignals.every(s=>s.role==='pedestrian'&&s.axis===false&&s.pedRed&&s.pedGreen&&s.countdowns.length===1))
+  const vehLights=nsModel.children.filter(o=>o.name==='road-traffic-light')
+  assert.equal(vehLights.length,2)
+  for(const vl of vehLights) {
+    const box=new THREE.Box3().setFromObject(vl)
+    assert.ok(box.max.z-box.min.z>6.0,'6 m two-lane approach spawns cantilever gantry (> 6 m tall)')
+    assert.equal(vl.userData.standaloneTrafficSignal,undefined,'road signal is not double-registered as standalone')
+  }
+
+  // Live RoadTrafficSystem animates standalone traffic lights even with zero roads, and syncs near controlled junctions
+  const standalonePole=createModule('traffic-light-arm-6',2,2,0,'st-arm6',0)
+  const standalonePed=createModule('traffic-light-pedestrian',3,2,0,'st-ped',1)
+  const poleGroup=new TrafficLightModel({data:{modules:[standalonePole]},mats,owned}).build(standalonePole)
+  const pedGroup=new TrafficLightModel({data:{modules:[standalonePed]},mats,owned}).build(standalonePed)
+  const scene=new THREE.Scene()
+  const trafficSys=new RoadTrafficSystem({
+    scene,stationData:{modules:[standalonePole,standalonePed],seed:7},
+    lastStateTime:0,stateIntervalMs:1000,activeZ:0,ghost:false,hideGround:false,cutaway:false,
+  })
+  const roots=new Set([poleGroup,pedGroup])
+  trafficSys.setSimTime(0.2);trafficSys.update(1000,roots)
+  const lenses=poleGroup.userData.standaloneTrafficSignal.lenses
+  const greenMatAt0=lenses.find(l=>l.name.startsWith('traffic-lens-2')).material
+  const redMatAt0=lenses.find(l=>l.name.startsWith('traffic-lens-0')).material
+  assert.notEqual(greenMatAt0,redMatAt0,'standalone arm-6 lights green at t=0.2s while red stays unlit')
+  trafficSys.setSimTime(10.7);trafficSys.update(1000,roots) // 12 s green -> t=10.7s is flashing-green OFF half-second
+  assert.equal(lenses.find(l=>l.name.startsWith('traffic-lens-2')).material,redMatAt0,'flashing green blinks off on second half-second')
+  trafficSys.setSimTime(13.2);trafficSys.update(1000,roots) // amber phase
+  assert.notEqual(lenses.find(l=>l.name.startsWith('traffic-lens-1')).material,redMatAt0,'amber lens lights during amber phase')
+  // Nearest controlled junction lookup
+  const near=nearestRoadJunction(getRoadNetwork(modules),10,10,0)
+  assert.ok(near,'controlled junction within 24 m is found')
+  assert.equal(nearestRoadJunction(getRoadNetwork(modules),100,100,0),null,'far junction beyond 24 m returns null')
+
+  trafficSys.dispose()
+  for(const root of [nsModel,poleGroup,pedGroup])root.traverse(o=>o.geometry?.dispose())
   for(const material of new Set([white,darkSteel,...owned]))material.dispose()
 })

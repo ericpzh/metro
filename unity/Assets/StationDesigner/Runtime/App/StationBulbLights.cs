@@ -99,7 +99,7 @@ namespace Metro.App {
                 return source;
             }
 
-            if (IsPrefab(prefabName, "RailSignal") || IsPrefab(prefabName, "TrafficLight")) {
+            if (IsPrefab(prefabName, "RailSignal") || prefabName.StartsWith("TrafficLight", StringComparison.OrdinalIgnoreCase)) {
                 if (string.Equals(matName, "ledRed", StringComparison.OrdinalIgnoreCase)) return SignalRed ?? source;
                 if (string.Equals(matName, "ledGreen", StringComparison.OrdinalIgnoreCase)) return SignalGreen ?? source;
                 return source;
@@ -115,7 +115,7 @@ namespace Metro.App {
                 !IsPrefab(prefabName, "XrayScanner") &&
                 !IsPrefab(prefabName, "MetalDetector") &&
                 !IsPrefab(prefabName, "RailSignal") &&
-                !IsPrefab(prefabName, "TrafficLight")) {
+                !prefabName.StartsWith("TrafficLight", StringComparison.OrdinalIgnoreCase)) {
                 return;
             }
 
@@ -465,14 +465,18 @@ namespace Metro.App {
                 }
             }
 
-            // 4. Street traffic lights (active emerald lens, scaling brighter at dusk/night).
+            // 4. Street traffic lights (active signal head lens, scaling brighter at dusk/night).
             var trafficLights = index.ModulesOfType("traffic-light");
             for (int i = 0; i < trafficLights.Count; i++) {
                 var mod = trafficLights[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
                 var rot = ModulePlacement.Rotation(mod.Rotation);
-                var pos = FloorPivot(mod) + rot * new Vector3(0f, 2.64f, -0.30f);
-                emitters.Add(new Emitter(pos, new Color(0.24f, 0.98f, 0.52f), range: 4.6f, intensity: 1.45f,
+                var variant = StationFootprints.TrafficLightVariant(mod.Config.Text("variant"));
+                float arm = (float)StationFootprints.TrafficLightArmLength(variant);
+                float yOffset = variant == "pedestrian" ? 2.12f : arm > 0f ? (float)StationFootprints.TrafficLightHeight(variant) - 0.55f : 2.15f;
+                float xOffset = arm > 0f ? -arm * 0.5f : 0f;
+                var pos = FloorPivot(mod) + rot * new Vector3(xOffset, yOffset, -0.35f);
+                emitters.Add(new Emitter(pos, new Color(0.24f, 0.98f, 0.52f), range: arm > 0f ? 6.2f : 4.6f, intensity: 1.45f,
                     priorityBias: 0.35f, daylightScaled: true));
             }
 

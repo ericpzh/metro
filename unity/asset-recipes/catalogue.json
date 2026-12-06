@@ -13578,16 +13578,18 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/TrafficLightModel.ts",
+        "game/src/render/models/pieces/TrafficLightFace.ts",
+        "game/src/sim/trafficLights.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/render/batchStaticModule.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural roadside traffic light: slim pole, black three-lens head and lit green aspect",
-      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "provenance": "Repository procedural Chinese GB 14886 / GB 14887 single-pole traffic signal: tapered galvanized pole, white-trimmed matte-black modular housing, horseshoe visors, three vertical lenses and top 2-digit LED countdown",
+      "licenseRecord": "Repository-authored procedural geometry and canvas textures; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "single roadside pole with three vertical lenses facing local -y (only the bottom green lens is lit)"
+        "single vertical roadside pole (0 m arm) with three vertical lenses and top 2-digit LED countdown facing local -y"
       ],
       "anchors": {
         "AxisX": [
@@ -13614,37 +13616,41 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.21,
-          -0.36,
+          -0.2,
+          -0.468,
           0
         ],
         "max": [
-          0.21,
-          0.16,
+          0.2,
+          0.18,
           3.5
         ]
       },
-      "triangles": 108,
+      "triangles": 538,
       "materials": [
         "black",
         "darkSteel",
         "ledGreen",
-        "steel"
+        "steel",
+        "trafficCountdown",
+        "white"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
-      "validationScene": "Assets/StationDesigner/Generated/Review/Canopy.unity",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Signals.unity",
       "promoted": {
         "model": "Assets/StationDesigner/Generated/Models/traffic-light.glb",
         "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLight.prefab",
-        "scene": "Assets/StationDesigner/Generated/Review/Canopy.unity"
+        "scene": "Assets/StationDesigner/Generated/Review/Signals.unity"
       },
       "dependency": "com.unity.cloud.gltfast@6.19.0",
-      "exportCommand": "node tools/unity-assets/export-canopy.mjs .preview/unity/canopy-proof/export",
-      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family canopy",
+      "exportCommand": "node tools/unity-assets/export-signals.mjs .preview/unity/signals-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family signals",
       "parameters": {
         "cells": 1,
+        "variant": "pole",
+        "armLengthMetres": 0,
         "heightMetres": 3.5,
         "lensCount": 3,
         "storeyHeightMetres": 5,
@@ -13653,7 +13659,463 @@
           0.5,
           1
         ],
-        "mountFace": "the three lenses face local -y"
+        "mountFace": "the three vertical lenses and top LED countdown face local -y"
+      }
+    },
+    {
+      "id": "station.traffic-light.arm-3",
+      "catalogueId": "traffic-light-arm-3",
+      "family": "street furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TrafficLightModel.ts",
+        "game/src/render/models/pieces/TrafficLightFace.ts",
+        "game/src/sim/trafficLights.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/render/batchStaticModule.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural Chinese GB 14886 / GB 14887 3 m cantilever traffic signal: tapered galvanized L-pole, gusseted collar, horizontal white-trimmed R/Y/G head and 2-digit LED countdown",
+      "licenseRecord": "Repository-authored procedural geometry and canvas textures; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "3 m cantilever arm (1 approach lane) with one horizontal R/Y/G head and LED countdown facing local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -3.028,
+          -0.563,
+          0
+        ],
+        "max": [
+          0.22,
+          0.22,
+          6.3
+        ]
+      },
+      "triangles": 686,
+      "materials": [
+        "black",
+        "darkSteel",
+        "ledGreen",
+        "steel",
+        "trafficCountdown",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Signals.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/traffic-light-arm-3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Signals.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-signals.mjs .preview/unity/signals-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family signals",
+      "parameters": {
+        "cells": 1,
+        "variant": "arm-3",
+        "armLengthMetres": 3,
+        "heightMetres": 6.3,
+        "lensCount": 3,
+        "storeyHeightMetres": 5,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "the 3 m cantilever horizontal signal head and LED countdown face local -y"
+      }
+    },
+    {
+      "id": "station.traffic-light.arm-6",
+      "catalogueId": "traffic-light-arm-6",
+      "family": "street furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TrafficLightModel.ts",
+        "game/src/render/models/pieces/TrafficLightFace.ts",
+        "game/src/sim/trafficLights.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/render/batchStaticModule.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural Chinese GB 14886 / GB 14887 6 m cantilever traffic signal: tapered galvanized L-pole, gusseted collar, dual horizontal white-trimmed R/Y/G heads and central 2-digit LED countdown",
+      "licenseRecord": "Repository-authored procedural geometry and canvas textures; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "6 m cantilever arm (2 approach lanes) with dual horizontal R/Y/G heads and central LED countdown facing local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -6.028,
+          -0.563,
+          0
+        ],
+        "max": [
+          0.22,
+          0.22,
+          6.4
+        ]
+      },
+      "triangles": 1046,
+      "materials": [
+        "black",
+        "darkSteel",
+        "ledGreen",
+        "steel",
+        "trafficCountdown",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Signals.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/traffic-light-arm-6.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm6.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Signals.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-signals.mjs .preview/unity/signals-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family signals",
+      "parameters": {
+        "cells": 1,
+        "variant": "arm-6",
+        "armLengthMetres": 6,
+        "heightMetres": 6.4,
+        "lensCount": 6,
+        "storeyHeightMetres": 5,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "the 6 m cantilever dual horizontal signal heads and central LED countdown face local -y"
+      }
+    },
+    {
+      "id": "station.traffic-light.arm-9",
+      "catalogueId": "traffic-light-arm-9",
+      "family": "street furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TrafficLightModel.ts",
+        "game/src/render/models/pieces/TrafficLightFace.ts",
+        "game/src/sim/trafficLights.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/render/batchStaticModule.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural Chinese GB 14886 / GB 14887 9 m braced cantilever traffic signal: tapered mast, upper truss chord, triple horizontal R/Y/G heads, LED countdown and overhead traffic camera pods",
+      "licenseRecord": "Repository-authored procedural geometry and canvas textures; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "9 m braced cantilever arm (3 approach lanes) with triple horizontal R/Y/G heads, LED countdown and camera pods facing local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -9.028,
+          -0.563,
+          0
+        ],
+        "max": [
+          0.26,
+          0.26,
+          6.6
+        ]
+      },
+      "triangles": 1502,
+      "materials": [
+        "black",
+        "darkSteel",
+        "ledGreen",
+        "steel",
+        "trafficCountdown",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Signals.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/traffic-light-arm-9.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm9.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Signals.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-signals.mjs .preview/unity/signals-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family signals",
+      "parameters": {
+        "cells": 1,
+        "variant": "arm-9",
+        "armLengthMetres": 9,
+        "heightMetres": 6.6,
+        "lensCount": 9,
+        "storeyHeightMetres": 5,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "the 9 m braced cantilever triple horizontal signal heads and LED countdown face local -y"
+      }
+    },
+    {
+      "id": "station.traffic-light.arm-12",
+      "catalogueId": "traffic-light-arm-12",
+      "family": "street furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TrafficLightModel.ts",
+        "game/src/render/models/pieces/TrafficLightFace.ts",
+        "game/src/sim/trafficLights.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/render/batchStaticModule.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural Chinese GB 14886 / GB 14887 12 m boulevard cantilever traffic signal: heavy tapered mast, braced upper chord, triple horizontal R/Y/G heads, dual LED countdowns and overhead traffic cameras",
+      "licenseRecord": "Repository-authored procedural geometry and canvas textures; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "12 m boulevard cantilever arm (4+ approach lanes) with triple horizontal R/Y/G heads, dual LED countdowns and camera pods facing local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -12.028,
+          -0.563,
+          0
+        ],
+        "max": [
+          0.26,
+          0.26,
+          6.9
+        ]
+      },
+      "triangles": 1624,
+      "materials": [
+        "black",
+        "darkSteel",
+        "ledGreen",
+        "steel",
+        "trafficCountdown",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Signals.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/traffic-light-arm-12.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm12.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Signals.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-signals.mjs .preview/unity/signals-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family signals",
+      "parameters": {
+        "cells": 1,
+        "variant": "arm-12",
+        "armLengthMetres": 12,
+        "heightMetres": 6.9,
+        "lensCount": 9,
+        "storeyHeightMetres": 5,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "the 12 m boulevard cantilever triple horizontal signal heads and dual LED countdowns face local -y"
+      }
+    },
+    {
+      "id": "station.traffic-light.pedestrian",
+      "catalogueId": "traffic-light-pedestrian",
+      "family": "street furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/TrafficLightModel.ts",
+        "game/src/render/models/pieces/TrafficLightFace.ts",
+        "game/src/sim/trafficLights.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/render/batchStaticModule.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural Chinese GB 14886 / GB 14887 pedestrian crossing signal (人行横道灯): 3.1 m vertical pole, 3-module vertical housing with top LED countdown, red standing person, green walking person and acoustic blind-assist box",
+      "licenseRecord": "Repository-authored procedural geometry and canvas textures; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "3.1 m pedestrian crossing signal with top 2-digit countdown, red standing man, green walking man and blind-assist acoustic box facing local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.18,
+          -0.401,
+          0
+        ],
+        "max": [
+          0.18,
+          0.15,
+          3.1
+        ]
+      },
+      "triangles": 378,
+      "materials": [
+        "black",
+        "darkSteel",
+        "steel",
+        "trafficCountdown",
+        "trafficPedGreen",
+        "trafficPedRed",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 3,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Signals.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/traffic-light-pedestrian.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightPedestrian.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Signals.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-signals.mjs .preview/unity/signals-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family signals",
+      "parameters": {
+        "cells": 1,
+        "variant": "pedestrian",
+        "armLengthMetres": 0,
+        "heightMetres": 3.1,
+        "lensCount": 2,
+        "storeyHeightMetres": 5,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "the pedestrian LED countdown, red standing man and green walking man face local -y"
       }
     },
     {

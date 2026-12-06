@@ -6,6 +6,7 @@ import { extinguisherVariant } from '../../sim/extinguishers.ts';
 import { counterVariant, counterLength, counterCells } from '../../sim/counters.ts';
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
 import { treeVariant } from '../../sim/trees.ts';
+import { trafficLightVariantFromPaletteId } from '../../sim/trafficLights.ts';
 import { sidewalkVariant } from '../../sim/outdoorSurfaces.ts';
 import { benchSpec } from '../../sim/benches.ts';
 import { BILLBOARD_SPECS, billboardSpec, postersFor } from '../../sim/billboards.ts';
@@ -352,7 +353,15 @@ function createModuleRaw(
       const [ox, oy] = trackOriginForCentre(rot, x, y, w, 1);
       return { id, type: 'monitor', x: ox, y: oy, z, rot, w, cfg: { mount: type === 'monitor-wall' ? 'wall' : 'ceiling' } };
     }
-    case 'traffic-light': return { id, type: 'traffic-light', x, y, z, rot, cfg: {} };
+    case 'traffic-light':
+    case 'traffic-light-arm-3':
+    case 'traffic-light-arm-6':
+    case 'traffic-light-arm-9':
+    case 'traffic-light-arm-12':
+    case 'traffic-light-pedestrian': {
+      const variant = trafficLightVariantFromPaletteId(type);
+      return { id, type: 'traffic-light', x, y, z, rot, cfg: variant && variant !== 'pole' ? { variant } : {} };
+    }
     case 'rail-signal':
       return { id, type: 'rail-signal', x, y, z, rot, cfg: {} };
     case 'tv':

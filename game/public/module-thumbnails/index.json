@@ -841,7 +841,32 @@
     {
       "id": "traffic-light",
       "file": "traffic-light.png",
-      "bytes": 2047
+      "bytes": 2920
+    },
+    {
+      "id": "traffic-light-arm-12",
+      "file": "traffic-light-arm-12.png",
+      "bytes": 3070
+    },
+    {
+      "id": "traffic-light-arm-3",
+      "file": "traffic-light-arm-3.png",
+      "bytes": 2905
+    },
+    {
+      "id": "traffic-light-arm-6",
+      "file": "traffic-light-arm-6.png",
+      "bytes": 2977
+    },
+    {
+      "id": "traffic-light-arm-9",
+      "file": "traffic-light-arm-9.png",
+      "bytes": 3322
+    },
+    {
+      "id": "traffic-light-pedestrian",
+      "file": "traffic-light-pedestrian.png",
+      "bytes": 2717
     },
     {
       "id": "tree",

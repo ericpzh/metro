@@ -1319,7 +1319,7 @@ namespace Metro.Build {
             var cfg = module.Config;
             switch (module.Type) {
                 case "monitor": return "monitor:" + cfg.Text("mount");
-                case "traffic-light":
+                case "traffic-light": return StationFootprints.TrafficLightPaletteId(cfg.Text("variant"));
                 case "rail-signal": return module.Type;
                 case "extinguisher": {
                     var variant = cfg.Text("variant");

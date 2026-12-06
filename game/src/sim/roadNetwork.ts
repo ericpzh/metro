@@ -25,6 +25,25 @@ export function roadLaneSign(r: Road, lane: number): number {
   if(r.cfg.direction==='two-way') return (lane < lanes / 2 ? -1 : 1)*(acrossX?1:-1)
   return (r.rot??0)>=2?-1:1
 }
+export const VEHICLE_GREEN_FLASH_SECONDS = 3
+export const PEDESTRIAN_GREEN_FLASH_SECONDS = 4
+export const STANDALONE_SIGNAL_JUNCTION: RoadJunction = {
+  x0: 0, y0: 0, x1: 0, y1: 0, z: 0, id: 'standalone',
+  verticalGreen: ROAD_SIGNAL_GREEN, horizontalGreen: ROAD_SIGNAL_GREEN,
+}
+
+export type SignalLightColor = 'red' | 'amber' | 'green'
+export interface RoadSignalDisplay {
+  /** Active phase colour (`red`/`amber`/`green` for vehicles; `red`/`green` for pedestrians). */
+  phase: SignalLightColor
+  /** True while the active aspect lamp is lit; toggles at 1 Hz during Chinese 绿闪. */
+  lit: boolean
+  /** True during the final flashing-green warning seconds before phase changeover. */
+  flashing: boolean
+  /** Whole seconds left in the current phase (1..99), or null for steady uncontrolled phases. */
+  countdown: number | null
+}
+
 export function roadSignal(j: RoadJunction, axis: boolean, time: number): 'red' | 'amber' | 'green' {
   if (j.uncontrolled) return 'green'
   const green = axis ? j.verticalGreen : j.horizontalGreen
@@ -38,6 +57,74 @@ export function roadSignal(j: RoadJunction, axis: boolean, time: number): 'red' 
   if (local < 0) return 'red'
   if (local < green) return 'green'
   return local < green + ROAD_SIGNAL_AMBER ? 'amber' : 'red'
+}
+
+/**
+ * Chinese GB 14886 / GA/T 508 signal aspect + countdown state for a junction approach
+ * (`role = 'vehicle'`) or parallel crosswalk (`role = 'pedestrian'`). Vehicle phases count down
+ * green (flashing green during the final 3 s), amber (3 s), and red (until next green);
+ * pedestrian signals have no amber and flash green for the final 4 s before solid red clearance.
+ */
+export function roadSignalDisplay(
+  j: RoadJunction,
+  axis: boolean,
+  time: number,
+  role: 'vehicle' | 'pedestrian' = 'vehicle',
+  useHashOffset = true,
+): RoadSignalDisplay {
+  if (j.uncontrolled) {
+    return { phase: role === 'pedestrian' ? 'red' : 'green', lit: true, flashing: false, countdown: null }
+  }
+  const green = axis ? j.verticalGreen : j.horizontalGreen
+  if (green === 0) return { phase: 'red', lit: true, flashing: false, countdown: null }
+  if (j.verticalGreen === 0 || j.horizontalGreen === 0) {
+    return { phase: 'green', lit: true, flashing: false, countdown: null }
+  }
+  const changeover = ROAD_SIGNAL_AMBER + ROAD_SIGNAL_CLEAR
+  const verticalPhase = j.verticalGreen + changeover
+  const cycle = verticalPhase + j.horizontalGreen + changeover
+  const offset = useHashOffset ? roadHash(j.id) % verticalPhase : 0
+  const phase = ((time + offset) % cycle + cycle) % cycle
+  const local = ((phase - (axis ? 0 : verticalPhase)) % cycle + cycle) % cycle
+  if (local < green) {
+    const remaining = green - local
+    const countdown = Math.min(99, Math.max(1, Math.ceil(remaining)))
+    const flashWindow = role === 'pedestrian'
+      ? Math.min(PEDESTRIAN_GREEN_FLASH_SECONDS, Math.max(2, Math.floor(green / 2)))
+      : Math.min(VEHICLE_GREEN_FLASH_SECONDS, Math.max(1, Math.floor(green / 2)))
+    const flashing = remaining <= flashWindow
+    const lit = !flashing || Math.floor(local * 2) % 2 === 0
+    return { phase: 'green', lit, flashing, countdown }
+  }
+  if (role === 'vehicle' && local < green + ROAD_SIGNAL_AMBER) {
+    const remaining = green + ROAD_SIGNAL_AMBER - local
+    return { phase: 'amber', lit: true, flashing: false, countdown: Math.min(99, Math.max(1, Math.ceil(remaining))) }
+  }
+  const remaining = cycle - local
+  return { phase: 'red', lit: true, flashing: false, countdown: Math.min(99, Math.max(1, Math.ceil(remaining))) }
+}
+
+/** Find the closest controlled road junction on the same elevation within `maxDistance` metres. */
+export function nearestRoadJunction(
+  network: RoadNetwork,
+  x: number,
+  y: number,
+  z: number,
+  maxDistance = 24,
+): RoadJunction | null {
+  let best: RoadJunction | null = null
+  let bestDist = maxDistance
+  for (const j of network.junctions) {
+    if (j.uncontrolled || j.z !== z || j.verticalGreen <= 0 || j.horizontalGreen <= 0) continue
+    const dx = x < j.x0 ? j.x0 - x : x > j.x1 ? x - j.x1 : 0
+    const dy = y < j.y0 ? j.y0 - y : y > j.y1 ? y - j.y1 : 0
+    const d = Math.hypot(dx, dy)
+    if (d <= bestDist) {
+      bestDist = d
+      best = j
+    }
+  }
+  return best
 }
 const near = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]) < .01
 export function getRoadNetwork(modules: readonly Module[]): RoadNetwork {

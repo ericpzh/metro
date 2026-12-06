@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 161,
+    "prefab": 166,
     "live": 105,
     "generated": 19
   },
@@ -3671,6 +3671,76 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.traffic-light.standard",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "traffic-light-arm-12",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm12.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.traffic-light.arm-12",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "traffic-light-arm-3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm3.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.traffic-light.arm-3",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "traffic-light-arm-6",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm6.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.traffic-light.arm-6",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "traffic-light-arm-9",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightArm9.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.traffic-light.arm-9",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "traffic-light-pedestrian",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TrafficLightPedestrian.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.traffic-light.pedestrian",
       "offset": [
         0.5,
         0.5,

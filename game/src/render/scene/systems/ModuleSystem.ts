@@ -1,4 +1,4 @@
-import { gateStyleFor, normalizeCityStyle, psdStyleFor, tvmStyleFor } from '../../../sim/cityStyles.ts'
+import { busstopStyleFor, gateStyleFor, normalizeCityStyle, psdStyleFor, tvmStyleFor } from '../../../sim/cityStyles.ts'
 import { primaryStationLineHex } from '../../../sim/concourseEquipmentStyles.ts'
 import { exitHeaderScale } from '../../exitHeaderResolution.ts'
 // ModuleSystem — the placed equipment: building every module through the
@@ -147,6 +147,7 @@ export class ModuleSystem extends SceneSystem {
       if (root?.userData.tvmLineHex && root.userData.tvmLineHex !== primaryStationLineHex(data)) continue
       if (root?.userData.gateCityStyle && root.userData.gateCityStyle !== gateStyleFor(data.cityStyle)) continue
       if (root?.userData.gateLineHex && root.userData.gateLineHex !== primaryStationLineHex(data)) continue
+      if (root?.userData.busstopCityStyle && root.userData.busstopCityStyle !== busstopStyleFor(data.cityStyle)) continue
       if (root?.userData.exitHeaderScale!==undefined && root.userData.exitHeaderScale !== exitHeaderScale(data.cityStyle)) continue
       if (root && repaintArtwork(root,data)) retained.add(mod.id)
     }
@@ -547,7 +548,7 @@ export class ModuleSystem extends SceneSystem {
   constructor(ctx: SceneContext) {
     super(ctx)
     this.moduleMeshes.addEventListener('childadded', ({ child }) => {
-      if (child.userData.moduleType === 'road' || child.userData.roadSignals?.length) this.roadTrafficRoots.add(child)
+      if (child.userData.moduleType === 'road' || child.userData.roadSignals?.length || child.userData.standaloneTrafficSignal) this.roadTrafficRoots.add(child)
       if (typeof child.userData.moduleId === 'string') this.moduleRootsById.set(child.userData.moduleId, child)
       if (typeof child.userData.contactBlobKey === 'string') {
         this.contactBlobsByKey.set(child.userData.contactBlobKey, child as THREE.InstancedMesh)

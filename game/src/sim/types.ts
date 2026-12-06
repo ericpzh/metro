@@ -3,6 +3,7 @@
 
 import type { CounterVariant } from './counters.ts'
 import type { ElectricalCabinetVariant } from './electricalCabinets.ts'
+import type { TrafficLightVariant } from './trafficLights.ts'
 import type { ShelfVariant } from './shelves.ts'
 import type { TreeVariant } from './trees.ts'
 export type { TreeVariant } from './trees.ts'
@@ -906,7 +907,7 @@ export type Module =
    * rule and `render/models.ts` draws the shared housing once.
    */
   | (ModuleBase & { type: 'monitor'; w: number; cfg: { mount: 'ceiling' | 'wall' } })
-  | (ModuleBase & { type: 'traffic-light'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'traffic-light'; cfg: { variant?: TrafficLightVariant } })
   | (ModuleBase & { type: 'rail-signal'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'tv'; cfg: { poster?: string } })
   /**

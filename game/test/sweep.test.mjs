@@ -225,3 +225,18 @@ test('a swept run is bulldozed in one state, leaving everything else standing', 
   assert.equal(removeSweptModules(state, []), state)
   assert.equal(removeSweptModules(state, ['missing']), state)
 })
+
+test('traffic-light sweeps separate cantilever lengths and pedestrian signals while matching legacy poles', () => {
+  const tl = (variant, id = 'tl-1') => ({ id, type: 'traffic-light', x: 0, y: 0, z: 0, rot: 0, cfg: variant ? { variant } : {} })
+  assert.equal(sweepFamily(tl(undefined)), 'traffic-light')
+  assert.equal(sweepFamily(tl('pole')), 'traffic-light')
+  assert.equal(sweepFamily(tl('arm-3')), 'traffic-light-arm-3')
+  assert.equal(sweepFamily(tl('arm-6')), 'traffic-light-arm-6')
+  assert.equal(sweepFamily(tl('arm-9')), 'traffic-light-arm-9')
+  assert.equal(sweepFamily(tl('arm-12')), 'traffic-light-arm-12')
+  assert.equal(sweepFamily(tl('pedestrian')), 'traffic-light-pedestrian')
+  assert.equal(sameSweepFamily(tl(undefined, 'a'), tl('pole', 'b')), true)
+  assert.equal(sameSweepFamily(tl('arm-6', 'a'), tl('arm-6', 'b')), true)
+  assert.equal(sameSweepFamily(tl('arm-6', 'a'), tl('arm-3', 'b')), false)
+  assert.equal(sameSweepFamily(tl('arm-6', 'a'), tl('pedestrian', 'b')), false)
+})

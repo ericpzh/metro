@@ -17,6 +17,7 @@
 
 import { gateDoorOf } from '../sim/gates.ts'
 import { electricalCabinetVariant } from '../sim/electricalCabinets.ts'
+import { trafficLightVariant } from '../sim/trafficLights.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { trackBedStyle, trackCatenaryStyle } from '../sim/track.ts'
 import type { Module } from '../sim/types.ts'
@@ -33,6 +34,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'tree') return `tree:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'ash'}`
   if (mod.type === 'extinguisher') return `extinguisher:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
   if (mod.type === 'electrical-cabinet') return `electrical-cabinet:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${electricalCabinetVariant(mod.cfg.variant)}`
+  if (mod.type === 'traffic-light') return `traffic-light:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${trafficLightVariant(mod.cfg?.variant)}`
   if (mod.type === 'fence') return `fence:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'glass'}`
   if (mod.type === 'hanger') return `hanger:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
   if (mod.type === 'cctv') return `cctv:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'bullet'}`
@@ -56,7 +58,7 @@ function modelGhostKey(mod: Module): string {
             : mod.type === 'billboard'
               ? `:${mod.w}:${mod.cfg.variant}`
               : mod.type === 'bench'
-                ? `:${mod.w ?? 1}:${mod.cfg.variant}`
+                ? `:${mod.w ?? 1}:${mod.cfg.variant}:${mod.cfg.auto ?? false}:${mod.cfg.seatOffset?.join(',') ?? ''}`
                 : mod.type === 'gate'
                   ? `:${gateDoorOf(mod)}:${mod.cfg.variant ?? 'old'}:${mod.cfg.dir}`
                   : mod.type === 'glass'

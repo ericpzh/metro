@@ -230,6 +230,38 @@ namespace Metro.Build {
             (RoadSignalPhase)(int)RoadTrafficSignals.Phase(junction.Uncontrolled, junction.Id,
                 junction.VerticalGreen, junction.HorizontalGreen, axis, time);
 
+        public static RoadTrafficSignalDisplay SignalDisplay(RoadJunction junction, bool axis, double time,
+            bool pedestrian = false, bool useHashOffset = true) =>
+            RoadTrafficSignals.Display(junction.Uncontrolled, junction.Id,
+                junction.VerticalGreen, junction.HorizontalGreen, axis, time, pedestrian, useHashOffset);
+
+        public static readonly RoadJunction StandaloneSignalJunction = new RoadJunction {
+            Id = "standalone",
+            VerticalGreen = RoadTrafficSignals.GreenSeconds,
+            HorizontalGreen = RoadTrafficSignals.GreenSeconds,
+        };
+
+        /// <summary>Port of <c>nearestRoadJunction</c>: closest controlled junction on the same elevation.</summary>
+        public static RoadJunction NearestControlledJunction(RoadNetwork network, double x, double y, double z,
+            double maxDistance = 24.0) {
+            if (network == null || network.Junctions.Count == 0) return null;
+            RoadJunction best = null;
+            double bestDist = maxDistance;
+            for (int i = 0; i < network.Junctions.Count; i++) {
+                var j = network.Junctions[i];
+                if (j == null || j.Uncontrolled || Math.Abs(j.Z - z) > 0.01 ||
+                    j.VerticalGreen <= 0 || j.HorizontalGreen <= 0) continue;
+                double dx = x < j.X0 ? j.X0 - x : x > j.X1 ? x - j.X1 : 0;
+                double dy = y < j.Y0 ? j.Y0 - y : y > j.Y1 ? y - j.Y1 : 0;
+                double d = Math.Sqrt(dx * dx + dy * dy);
+                if (d <= bestDist) {
+                    bestDist = d;
+                    best = j;
+                }
+            }
+            return best;
+        }
+
         public static RoadNetwork Network(IEnumerable<StationRoadRecord> modules) =>
             Network(StationRoadDocument.Read(modules));
 

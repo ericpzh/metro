@@ -1,6 +1,7 @@
 import { counterPaletteId } from '../../sim/counters.ts'
 import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
+import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -190,7 +191,6 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'bin':
     case 'vent':
     case 'lawn':
-    case 'traffic-light':
     case 'rail-signal':
     case 'tv':
     case 'escalator':
@@ -201,6 +201,9 @@ export function paletteIdForModule(mod: Module): string | null {
       break
     case 'electrical-cabinet':
       id = electricalCabinetPaletteId(mod.cfg.variant)
+      break
+    case 'traffic-light':
+      id = trafficLightPaletteId(mod.cfg?.variant)
       break
     default:
       id = null

@@ -1,5 +1,6 @@
 import { roadSurfaceReason } from './roadPlacement.ts'
-import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT, TRAFFIC_LIGHT_HEIGHT } from './constants.ts'
+import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT } from './constants.ts'
+import { trafficLightSpec } from './trafficLights.ts'
 import { msg } from './i18n.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
@@ -537,7 +538,7 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return m.cfg.mount === 'wall'
         ? wallPanelBox(m, monitorCells(m), z0 + 0.5, z0 + 2.5)
         : { x0: m.x, y0: m.y, z0: z0 + 1.7, x1: m.x + 1, y1: m.y + 1, z1: z0 + 3 }
-    case 'traffic-light': return { x0: m.x + .2, y0: m.y + .2, z0, x1: m.x + .8, y1: m.y + .8, z1: z0 + TRAFFIC_LIGHT_HEIGHT }
+    case 'traffic-light': return { x0: m.x + .2, y0: m.y + .2, z0, x1: m.x + .8, y1: m.y + .8, z1: z0 + trafficLightSpec(m.cfg?.variant).height }
     case 'rail-signal': {
       const half = 0.38 * RAIL_SIGNAL_SCALE
       return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: z0 + RAIL_SIGNAL_HEIGHT }

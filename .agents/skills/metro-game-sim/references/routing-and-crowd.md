@@ -172,11 +172,20 @@ deterministic integer milliseconds (`toMs`, `INF_MS = 0x3fffffff`) mirrored in U
     and uncontrolled width-merge junctions (no signals or crosswalks). `roadJunctionSides`
     emits a zebra side for every street meeting a controlled junction (both arrival and
     departure sides), while stop lines and poles stay on arrivals.
-  - **Signal scaling (`roadSignal`)** — Each controlled axis takes the maximum lane count among
-    roads with legal incoming movements: `green = ROAD_SIGNAL_GREEN + (lanes - 2) * 4` (`8 s`
-    for 1 lane, `12 s` for 2 lanes, `+4 s` per extra lane). Axes alternate with
-    `ROAD_SIGNAL_AMBER = 3 s` and `ROAD_SIGNAL_CLEAR = 5 s` all-red; an axis with zero incoming
-    movements gets no phase and a sole active axis stays green.
+  - **Signal scaling (`roadSignal`) & Chinese countdowns (`roadSignalDisplay`)** — Each controlled
+    axis takes the maximum lane count among roads with legal incoming movements:
+    `green = ROAD_SIGNAL_GREEN + (lanes - 2) * 4` (`8 s` for 1 lane, `12 s` for 2 lanes, `+4 s`
+    per extra lane). Axes alternate with `ROAD_SIGNAL_AMBER = 3 s` and `ROAD_SIGNAL_CLEAR = 5 s`
+    all-red; an axis with zero incoming movements gets no phase and a sole active axis stays
+    green. `roadSignalDisplay` adds GB 14886 / GA/T 508 colour-matched phase countdowns and 1 Hz
+    flashing green (`绿闪`): vehicles flash during the final `3 s` (`VEHICLE_GREEN_FLASH_SECONDS`),
+    then count `3..1` amber and full red wait; pedestrians flash during the final `4 s`
+    (`PEDESTRIAN_GREEN_FLASH_SECONDS`), never show amber, and turn solid red immediately on
+    vehicle amber for `8 s` clearance. Controlled intersections auto-size stop-line vehicle
+    cantilevers via `roadApproachTrafficLightVariant` (`3/6/9/12 m` in `sim/trafficLights.ts`)
+    and place paired pedestrian signals (`!side.axis`) flanking every controlled zebra crossing;
+    standalone placed `traffic-light` modules sync to `nearestRoadJunction` (`≤ 24 m` on same `z`)
+    or fall back to `STANDALONE_SIGNAL_JUNCTION` (`40 s` alternating cycle).
   - **Metered traffic (`RoadTraffic`)** — Fixed `ROAD_STEP = 0.1 s` (`ROAD_TRAFFIC_SPEED =
     6 m/s`, cap `ROAD_TRAFFIC_CAPACITY = 192`, deterministic 10% bus / 60% scooter / 30% car
     mix via `roadHash`). Exclusive per-junction reservation locks hold until a vehicle's rear
