@@ -116,10 +116,26 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     (`0.25 m`, `ExitLanding.ts`).
   * `StairBlockModel` builds 4 treads (or 2 for 0.5 m half-rise) in the block's floor
     finish, omitting internal faces in Low.
-* **Lifts** (`LiftModel`): Glass (default) or steel full-height shaft matching stacked
-  `cfg.rises`, closed by caps only at total shaft ends, with independent moving
-  `userData.liftCabin` and served-floor `userData.liftLandings` (no doors at floorless
-  stops). Shaft meshes register in `liftPickMeshes`.
+* **Lifts** (`LiftModel`, `LiftDetail`): Glass (default) or steel full-height shaft
+  matching stacked `cfg.rises`, closed by caps only at total shaft ends (`0.14 m`
+  roof cap staying inside `1.98·k`, `0.065 m` low foot ring tucked beneath the
+  `0.07 m` doorway sill), with independent moving `userData.liftCabin`, served-floor
+  `userData.liftLandings` (no doors at floorless stops), and `userData.liftAnim`
+  secondary rig (`animateLift` driven by `LiftSystem`: counterweight 1:1 opposite
+  car, dynamically scaled hoist ropes, rotating sheave, travel direction arrows,
+  and nearest-floor LED displays; moving parts excluded from `EquipmentBatches`
+  via `liftMovingParts`). Both finishes share the 1024² sticker/LED atlas (no
+  overhead `无障碍电梯` sign), 1024² polished 4-tile granite car floor, full cabin
+  interior (ceiling diffuser/downlights/CCTV dome, handrails, main COP + tilted
+  accessible panel), car-top kit, and `2.58 m` flush landing portals. Glass shafts
+  draw an internal steel frame with point-fixed spiders and manifestation/caution
+  bands; steel shafts stop corner posts and recessed dark backing beneath the roof
+  cap and piece out walls and the roof cap using dedicated `1×2` (`512×256`) and
+  `1×1` (`256×256`) hairline-brushed stainless panels (`steelPanelBox`, unstretched
+  physical UVs at `~294 px/m`, `14 mm` dark welding seams, `0.87 m` module unit).
+  The builder `玻璃`/`不锈钢` toggle tile uses custom `LiftStyleArt` (`visual:
+  'lift-style'` in `AttributeArt.tsx` / `builderAttributes.ts`). Shaft meshes
+  register in `liftPickMeshes`.
   Covered and uncovered head-houses accept one lift along either side or at the
   rear. `ExitModel` trims its barrier and owns the committed street stone casing
   and canopy (`exit-elevator-bay`, omitted when `ctx.preview` is true so exit

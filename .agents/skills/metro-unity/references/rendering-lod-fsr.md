@@ -723,14 +723,28 @@ and per-model triangle counts, see
   materials, which also convert Three.js roughness to `_Smoothness = 1 - roughness`
   and enable `_ENVIRONMENTREFLECTIONS_OFF`. Never mutate shared imported glTFast asset
   materials directly.
-- **Glazed lift material & detail parity (`VerticalModuleViews.Lift.cs`, `LiftArt.cs`):** Glazed lifts use
-  `PaletteLiftSteel` (`#b7bdc4`, `_Metallic = 0.18`, `_Smoothness = 0.68`,
-  matching `LiftModel.ts` so stainless stays readable with `reflectionIntensity = 0`)
-  for `shaft`, `portals`, `caps`, and `cabin-body`, and `PaletteLiftGlass`
-  (near-neutral `StationGlazing.Pane` on `Metro/Station Finish`, opacity `0.20`,
-  `_GlassOptics.w = 1`) for glazed shaft/portal/cabin panels and leaves;
-  steel lifts keep `PaletteDark` caps. Shared across main world, EditMode
-  defaults, and exploded trays via `VerticalModuleViews.CreatePaletteMaterial`.
+- **Lift procedural model, cladding & lighting parity (`VerticalModuleViews.Lift.cs`, `LiftArt.cs`, `StationBulbLights.cs`):**
+  Both glazed and steel elevators are authored natively in Unity C# (not exported
+  from Three.js). Glazed lifts use `PaletteLiftSteel` (`#b7bdc4`, `_Metallic = 0.18`,
+  `_Smoothness = 0.68`, matching `LiftModel.ts` so stainless stays readable with
+  `reflectionIntensity = 0`) for `shaft`, `portals`, `caps`, and `cabin-body`, and
+  `PaletteLiftGlass` (near-neutral `StationGlazing.Pane` on `Metro/Station Finish`,
+  opacity `0.20`, `_GlassOptics.w = 1`) for glazed shaft/portal/cabin panels and
+  leaves, with an internal steel frame, point-fixed spiders, and glass stickers.
+  Steel lifts stop dark corner posts and recessed dark backing beneath the `0.14 m`
+  roof cap and piece out walls and the `1.98·k` roof cap (`1.74·k` inner bay inside
+  four non-overlapping dark coping bars) using dedicated `512×256` (`1×2`) and
+  `256×256` (`1×1`) hairline-brushed stainless textures (`LiftArt.SteelPanel2x1` /
+  `SteelPanel1x1`, `_Metallic = 0.42`, `_Smoothness = 0.64`) mapped with unstretched
+  physical UVs (`SteelPanelBox`, `~294 px/m`, `0.87 m` module unit, `14 mm` dark
+  welding seams). Both styles share the 1024² CPU-painted sticker/LED atlas (no
+  overhead `无障碍电梯` sign), 512² polished 4-tile granite car floor, `0.065 m` foot
+  ring beneath the `0.07 m` doorway sill, `2.58 m` flush portal header, full car
+  interior + car-top kit, and `LiftAnimRig` (counterweight, ropes, sheave, arrows,
+  and floor displays posed from `ApplyLift`). `StationBulbLights` emits only the
+  warm overhead cabin light inside the shaft (never a green point light in front
+  of the doorway). Shared across main world, EditMode defaults, and exploded trays
+  via `VerticalModuleViews.CreatePaletteMaterial`; verified by `LiftDetailTests`.
 - **Shader variant preservation in player builds:** URP `Lit.shader` declares
   both `_SURFACE_TYPE_TRANSPARENT` and `_ALPHAPREMULTIPLY_ON` as
   `shader_feature_local_fragment`. `Resources/StationGlassRef.mat` MUST keep
