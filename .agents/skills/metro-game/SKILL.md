@@ -165,6 +165,14 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     families, standard/giant `Advertising` billboards, collapsed `.inlineRow`
     expansion stacks, and portal `TileHoverCard` ground/wall/ceiling + snap hints from
     `app/rail/placementInfo.ts`); inspector folders use `Alt+1..4` (`INSPECTOR_FOLDERS`).
+  - Structure folder (`roof`, `pillar`) parent tiles in `TileGrid.tsx` keep blueprint
+    line icons (matching `__tunnel` in `RailFolder.tsx`), while `VariantMenu.tsx` renders
+    real 132 px 3D PNG thumbnails (`moduleThumbnail(m.id, city)`) for every variant
+    family including roof and pillar variants. In `moduleThumbnails.ts`, menu-thumbnail
+    mode (`!elevations`) samples pillars at a compact `3 m` section height (keeping
+    `STOREY_HEIGHT` for concept-art views) and frames roof, pillar, and tunnel-lining
+    thumbnails tightly at `r * 0.99`. Unity inherits these previews automatically via the
+    shared React UI shell and `tools/unity-web/unity-ui-pack.mjs`.
   - Station-name calligraphy (`站名`) exposes 18 hands regardless of city style (6
     classic hands plus 12 bundled SIL OFL 1.1 `.ttf` fonts under
     `src/assets/fonts/calligraphy/` wired via `src/calligraphyFonts.css` and

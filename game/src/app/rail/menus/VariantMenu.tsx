@@ -39,8 +39,7 @@ export function VariantMenu({ family, open }: { family: ModuleFamily; open: bool
           key={m.id}
           label={translate(family.tileLabel ? family.tileLabel(m) : m.label)}
           tile={m.id}
-          thumb={family.folder === 'structure' ? undefined : moduleThumbnail(m.id, city)}
-          icon={family.folder === 'structure' ? m.id : undefined}
+          thumb={moduleThumbnail(m.id, city)}
           active={tool === 'module' && moduleType === m.id}
           onClick={() => {
             const parsed = parseCalligraphyPaletteId(m.id)

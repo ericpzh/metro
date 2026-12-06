@@ -40,6 +40,12 @@ test('palette thumbnails use static lazy-loaded assets instead of runtime WebGL 
   assert.match(vite, /\/en\/module-thumbnails\//, 'Vite development and preview rewrite the English asset path')
 })
 
+test('roof and pillar variant tiles render real object thumbnails', () => {
+  const variants = read('app/rail/menus/VariantMenu.tsx')
+  assert.doesNotMatch(variants, /family\.folder\s*===\s*['"]structure['"]/)
+  assert.match(variants, /thumb=\{moduleThumbnail\(m\.id, city\)\}/)
+})
+
 test('city-branded exits, guideposts, maps, TVMs and turnstiles have distinct cached Shenzhen PNGs', () => {
   const ids = MODULE_OPTIONS.filter(o => o.type === 'exit' || o.id === 'guidepost' || o.type === 'linemap' || o.type === 'tvm' || o.type === 'gate').map(o => o.id)
   for (const id of ids) {

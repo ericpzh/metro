@@ -291,7 +291,7 @@ function syntheticStation(): StationData {
 }
 
 /** One representative instance of each palette entry, placed at the origin. */
-function sampleModule(id: string, station: StationData): Module | null {
+function sampleModule(id: string, station: StationData, thumbnail = false): Module | null {
   const lining = (Object.keys(TUNNEL_LINING_THUMBNAILS) as Array<keyof typeof TUNNEL_LINING_THUMBNAILS>)
     .find(key => TUNNEL_LINING_THUMBNAILS[key] === id)
   if (lining) return { id, type: 'track', x: 1, y: 1, z: 0, w: 4, d: 3,
@@ -309,7 +309,7 @@ function sampleModule(id: string, station: StationData): Module | null {
   switch (id) {
     case 'pillar-slim':
     case 'pillar-thick':
-      return { id, type: 'pillar', x: 0, y: 0, z: 0, cfg: { size: id === 'pillar-thick' ? 'thick' : 'slim', height: STOREY_HEIGHT } }
+      return { id, type: 'pillar', x: 0, y: 0, z: 0, cfg: { size: id === 'pillar-thick' ? 'thick' : 'slim', height: thumbnail ? 3 : STOREY_HEIGHT } }
     case 'roof':
       return { id, type: 'roof', x: 0, y: 0, z: 0, w: 1, d: 1, cfg: {} }
     case 'roof-shell':
@@ -1227,7 +1227,7 @@ export async function renderModulePieces(
       // A `lift-car` is sampled as the lift it is a part of; everything else by its own id.
       const sourceId = views?.[opt.id]?.modelId ?? opt.id
       station.modules = []
-      let mod = sampleModule(sourceId === 'lift-car' || sourceId === 'lift-shaft' ? 'lift' : sourceId, station)
+      let mod = sampleModule(sourceId === 'lift-car' || sourceId === 'lift-shaft' ? 'lift' : sourceId, station, !elevations)
       if (mod?.type === 'checkout') mod = { ...mod, w: counterLength(views?.[opt.id]?.counterLength ?? mod.w) }
       const psdCells = views?.[opt.id]?.psdCells ?? elevations?.psdCells
       if (mod && mod.type === 'platform-edge' && psdCells) mod = { ...mod, w: psdCells }
@@ -1414,7 +1414,7 @@ export async function renderModulePieces(
       const sphere = objectBox(group).getBoundingSphere(new THREE.Sphere())
       const r = Math.max(0.35, sphere.radius)
       const lining = mod.type === 'track' ? mod.cfg.tunnelLining : undefined
-      const half = r * (lining ? .99 : 1.22)
+      const half = r * (lining || mod.type === 'roof' || mod.type === 'pillar' ? .99 : 1.22)
       // The frustum follows the **frame's** shape. A square tile is the same
       // arithmetic either way; a wide frame is then margin around a piece of the
       // same size, rather than the same frustum squeezed into it — which is what

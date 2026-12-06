@@ -531,12 +531,12 @@
     {
       "id": "pillar-slim",
       "file": "pillar-slim.png",
-      "bytes": 1351
+      "bytes": 1831
     },
     {
       "id": "pillar-thick",
       "file": "pillar-thick.png",
-      "bytes": 5389
+      "bytes": 8932
     },
     {
       "id": "psd-end",
@@ -561,27 +561,27 @@
     {
       "id": "roof",
       "file": "roof.png",
-      "bytes": 11258
+      "bytes": 12936
     },
     {
       "id": "roof-canopy",
       "file": "roof-canopy.png",
-      "bytes": 7514
+      "bytes": 9591
     },
     {
       "id": "roof-shell",
       "file": "roof-shell.png",
-      "bytes": 7369
+      "bytes": 9015
     },
     {
       "id": "roof-tapered",
       "file": "roof-tapered.png",
-      "bytes": 9148
+      "bytes": 11820
     },
     {
       "id": "roof-truss",
       "file": "roof-truss.png",
-      "bytes": 9383
+      "bytes": 11805
     },
     {
       "id": "shelf-bags",
