@@ -5,7 +5,7 @@ description: Work in game/ — Station Designer's React 19 + Three.js + Web Work
 
 # Station Designer Game (`game/`)
 
-The train countdown clock (`clock-countdown`) is a standalone tile in 轨行 (`rail`). Its saved module is `clock` with `cfg.variant: countdown`, so it uses the digital clock housing and the same ceiling and hanger placement rules.
+In `轨行` (`rail`), `屏蔽端门` (`psd-end`), `屏蔽门盖板` (`psd-end-cover`), the train countdown clock (`clock-countdown`), and the four tunnel fixtures (`tunnel-wall-light`, `tunnel-cable-rack`, `tunnel-floor-conduit`, `tunnel-junction-box`) are standalone top-level tiles (`RAIL_ORDER.rail`). `clock-countdown` saves as `clock` with `cfg.variant: countdown`, reusing the digital clock housing and ceiling/hanger placement rules.
 
 `game/` is a standalone React 19 + Three.js + Web Worker application with its own
 `package.json`, Vite build, Node test suite, and Cloudflare Worker (`metro-game`).
@@ -173,7 +173,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     family including roof and pillar variants. In `moduleThumbnails.ts`, menu-thumbnail
     mode (`!elevations`) samples pillars at a compact `3 m` section height (keeping
     `STOREY_HEIGHT` for concept-art views) and frames roof, pillar, and tunnel-lining
-    thumbnails tightly at `r * 0.99`. Unity inherits these previews automatically via the
+    thumbnails tightly at `r * 0.99`. Whenever adding new palette variants (e.g.
+    `electrical-cabinet-*`), run `npm --prefix game run build`,
+    `node tools/render-menu-thumbnails.mjs`, `npm --prefix game run build`, and
+    `npm --prefix game run build:unity-ui` so `game/public/module-thumbnails/` and
+    `index.json` stay in sync (verified by `menu-thumbnails.test.mjs` and
+    `unity-preview-pipeline.test.mjs`). Unity inherits these previews automatically via the
     shared React UI shell and `tools/unity-web/unity-ui-pack.mjs`.
   - Station-name calligraphy (`站名`) exposes 18 hands regardless of city style (6
     classic hands plus 12 bundled SIL OFL 1.1 `.ttf` fonts under

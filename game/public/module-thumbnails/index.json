@@ -6,7 +6,7 @@
     {
       "id": "ac-unit",
       "file": "ac-unit.png",
-      "bytes": 8901
+      "bytes": 9147
     },
     {
       "id": "bench-office-1",
@@ -21,7 +21,7 @@
     {
       "id": "bench-steel-1",
       "file": "bench-steel-1.png",
-      "bytes": 6379
+      "bytes": 6207
     },
     {
       "id": "bench-wood-1",
@@ -31,52 +31,52 @@
     {
       "id": "billboard-16x9-3m",
       "file": "billboard-16x9-3m.png",
-      "bytes": 11579
+      "bytes": 11746
     },
     {
       "id": "billboard-16x9-4m",
       "file": "billboard-16x9-4m.png",
-      "bytes": 11585
+      "bytes": 11744
     },
     {
       "id": "billboard-4x3-3m",
       "file": "billboard-4x3-3m.png",
-      "bytes": 12625
+      "bytes": 12770
     },
     {
       "id": "billboard-4x3-4m",
       "file": "billboard-4x3-4m.png",
-      "bytes": 12628
+      "bytes": 12781
     },
     {
       "id": "billboard-large",
       "file": "billboard-large.png",
-      "bytes": 11374
+      "bytes": 11522
     },
     {
       "id": "billboard-panorama",
       "file": "billboard-panorama.png",
-      "bytes": 8468
+      "bytes": 8486
     },
     {
       "id": "billboard-portrait",
       "file": "billboard-portrait.png",
-      "bytes": 11233
+      "bytes": 11408
     },
     {
       "id": "billboard-square",
       "file": "billboard-square.png",
-      "bytes": 11964
+      "bytes": 11984
     },
     {
       "id": "billboard-standard",
       "file": "billboard-standard.png",
-      "bytes": 10799
+      "bytes": 10713
     },
     {
       "id": "billboard-wide",
       "file": "billboard-wide.png",
-      "bytes": 11693
+      "bytes": 11751
     },
     {
       "id": "bin",
@@ -86,17 +86,17 @@
     {
       "id": "bridge",
       "file": "bridge.png",
-      "bytes": 7630
+      "bytes": 7553
     },
     {
       "id": "busstop-long",
       "file": "busstop-long.png",
-      "bytes": 5503
+      "bytes": 5509
     },
     {
       "id": "busstop-short",
       "file": "busstop-short.png",
-      "bytes": 5933
+      "bytes": 5974
     },
     {
       "id": "calligraphy-chenfeng",
@@ -191,57 +191,57 @@
     {
       "id": "cctv",
       "file": "cctv.png",
-      "bytes": 4209
+      "bytes": 4198
     },
     {
       "id": "cctv-dome",
       "file": "cctv-dome.png",
-      "bytes": 5161
+      "bytes": 5186
     },
     {
       "id": "cctv-post",
       "file": "cctv-post.png",
-      "bytes": 2638
+      "bytes": 2618
     },
     {
       "id": "cctv-ptz",
       "file": "cctv-ptz.png",
-      "bytes": 5663
+      "bytes": 5657
     },
     {
       "id": "checkout",
       "file": "checkout.png",
-      "bytes": 5627
+      "bytes": 6869
     },
     {
       "id": "checkout-cafe",
       "file": "checkout-cafe.png",
-      "bytes": 5440
+      "bytes": 5373
     },
     {
       "id": "checkout-cafe-pastry",
       "file": "checkout-cafe-pastry.png",
-      "bytes": 5998
+      "bytes": 5976
     },
     {
       "id": "checkout-generic",
       "file": "checkout-generic.png",
-      "bytes": 3179
+      "bytes": 3200
     },
     {
       "id": "clock",
       "file": "clock.png",
-      "bytes": 4720
+      "bytes": 4722
     },
     {
       "id": "clock-countdown",
       "file": "clock-countdown.png",
-      "bytes": 3890
+      "bytes": 3876
     },
     {
       "id": "clock-digital",
       "file": "clock-digital.png",
-      "bytes": 6524
+      "bytes": 6540
     },
     {
       "id": "court-badminton",
@@ -261,17 +261,17 @@
     {
       "id": "cubicle",
       "file": "cubicle.png",
-      "bytes": 2413
+      "bytes": 2462
     },
     {
       "id": "cubicle-toilet",
       "file": "cubicle-toilet.png",
-      "bytes": 6517
+      "bytes": 6525
     },
     {
       "id": "curtain-wall",
       "file": "curtain-wall.png",
-      "bytes": 1787
+      "bytes": 1807
     },
     {
       "id": "desk",
@@ -281,47 +281,62 @@
     {
       "id": "desk-screening",
       "file": "desk-screening.png",
-      "bytes": 5742
+      "bytes": 5696
     },
     {
       "id": "door-glass-1",
       "file": "door-glass-1.png",
-      "bytes": 2609
+      "bytes": 2570
     },
     {
       "id": "door-steel-1",
       "file": "door-steel-1.png",
-      "bytes": 4873
+      "bytes": 4763
     },
     {
       "id": "door-wood-1",
       "file": "door-wood-1.png",
-      "bytes": 2325
+      "bytes": 2532
     },
     {
       "id": "electrical-cabinet",
       "file": "electrical-cabinet.png",
-      "bytes": 9566
+      "bytes": 7133
+    },
+    {
+      "id": "electrical-cabinet-automation",
+      "file": "electrical-cabinet-automation.png",
+      "bytes": 5299
+    },
+    {
+      "id": "electrical-cabinet-distribution",
+      "file": "electrical-cabinet-distribution.png",
+      "bytes": 7534
+    },
+    {
+      "id": "electrical-cabinet-regulated",
+      "file": "electrical-cabinet-regulated.png",
+      "bytes": 4395
     },
     {
       "id": "escalator",
       "file": "escalator.png",
-      "bytes": 4310
+      "bytes": 5031
     },
     {
       "id": "exit",
       "file": "exit.png",
-      "bytes": 8179
+      "bytes": 8166
     },
     {
       "id": "exit-covered-1",
       "file": "exit-covered-1.png",
-      "bytes": 7940
+      "bytes": 7887
     },
     {
       "id": "exit-covered-3",
       "file": "exit-covered-3.png",
-      "bytes": 8606
+      "bytes": 8407
     },
     {
       "id": "exit-doorway-1",
@@ -346,17 +361,17 @@
     {
       "id": "exit-uncovered-1",
       "file": "exit-uncovered-1.png",
-      "bytes": 7810
+      "bytes": 7829
     },
     {
       "id": "exit-uncovered-2",
       "file": "exit-uncovered-2.png",
-      "bytes": 8614
+      "bytes": 8466
     },
     {
       "id": "exit-uncovered-3",
       "file": "exit-uncovered-3.png",
-      "bytes": 9068
+      "bytes": 8998
     },
     {
       "id": "exit-virtual",
@@ -366,7 +381,7 @@
     {
       "id": "extinguisher",
       "file": "extinguisher.png",
-      "bytes": 4775
+      "bytes": 4781
     },
     {
       "id": "extinguisher-compact",
@@ -376,22 +391,22 @@
     {
       "id": "extinguisher-glass",
       "file": "extinguisher-glass.png",
-      "bytes": 4723
+      "bytes": 4733
     },
     {
       "id": "fence",
       "file": "fence.png",
-      "bytes": 5784
+      "bytes": 5777
     },
     {
       "id": "fence-gate",
       "file": "fence-gate.png",
-      "bytes": 5519
+      "bytes": 5542
     },
     {
       "id": "fence-iron",
       "file": "fence-iron.png",
-      "bytes": 7437
+      "bytes": 7331
     },
     {
       "id": "fence-steel-blue",
@@ -416,42 +431,42 @@
     {
       "id": "gate",
       "file": "gate.png",
-      "bytes": 4274
+      "bytes": 4290
     },
     {
       "id": "gate-new",
       "file": "gate-new.png",
-      "bytes": 6883
+      "bytes": 6956
     },
     {
       "id": "glass-1x1",
       "file": "glass-1x1.png",
-      "bytes": 3612
+      "bytes": 3589
     },
     {
       "id": "glass-1x2",
       "file": "glass-1x2.png",
-      "bytes": 2901
+      "bytes": 2728
     },
     {
       "id": "glass-2x1",
       "file": "glass-2x1.png",
-      "bytes": 2950
+      "bytes": 2833
     },
     {
       "id": "glass-2x2",
       "file": "glass-2x2.png",
-      "bytes": 2744
+      "bytes": 2686
     },
     {
       "id": "glass-3x1",
       "file": "glass-3x1.png",
-      "bytes": 2650
+      "bytes": 2657
     },
     {
       "id": "glass-3x2",
       "file": "glass-3x2.png",
-      "bytes": 2526
+      "bytes": 2441
     },
     {
       "id": "guidepost",
@@ -461,12 +476,12 @@
     {
       "id": "hanger-post",
       "file": "hanger-post.png",
-      "bytes": 2110
+      "bytes": 2146
     },
     {
       "id": "hanger-roof",
       "file": "hanger-roof.png",
-      "bytes": 2264
+      "bytes": 2460
     },
     {
       "id": "lawn",
@@ -476,27 +491,27 @@
     {
       "id": "lift",
       "file": "lift.png",
-      "bytes": 8324
+      "bytes": 9076
     },
     {
       "id": "light-circular",
       "file": "light-circular.png",
-      "bytes": 3219
+      "bytes": 3245
     },
     {
       "id": "light-rectangular",
       "file": "light-rectangular.png",
-      "bytes": 2720
+      "bytes": 2902
     },
     {
       "id": "linemap-stand",
       "file": "linemap-stand.png",
-      "bytes": 8197
+      "bytes": 8192
     },
     {
       "id": "linemap-wall",
       "file": "linemap-wall.png",
-      "bytes": 9862
+      "bytes": 10107
     },
     {
       "id": "metal-detector",
@@ -506,7 +521,7 @@
     {
       "id": "monitor-ceiling",
       "file": "monitor-ceiling.png",
-      "bytes": 2792
+      "bytes": 2814
     },
     {
       "id": "monitor-wall",
@@ -516,32 +531,32 @@
     {
       "id": "noise-barrier",
       "file": "noise-barrier.png",
-      "bytes": 2160
+      "bytes": 2218
     },
     {
       "id": "noise-barrier-half",
       "file": "noise-barrier-half.png",
-      "bytes": 3414
+      "bytes": 3428
     },
     {
       "id": "noise-barrier-railing",
       "file": "noise-barrier-railing.png",
-      "bytes": 2590
+      "bytes": 2674
     },
     {
       "id": "pillar-slim",
       "file": "pillar-slim.png",
-      "bytes": 1831
+      "bytes": 1841
     },
     {
       "id": "pillar-thick",
       "file": "pillar-thick.png",
-      "bytes": 8932
+      "bytes": 8957
     },
     {
       "id": "psd-end",
       "file": "psd-end.png",
-      "bytes": 4860
+      "bytes": 4136
     },
     {
       "id": "psd-end-cover",
@@ -551,7 +566,7 @@
     {
       "id": "rail-signal",
       "file": "rail-signal.png",
-      "bytes": 3572
+      "bytes": 3544
     },
     {
       "id": "road",
@@ -566,7 +581,7 @@
     {
       "id": "roof-canopy",
       "file": "roof-canopy.png",
-      "bytes": 9591
+      "bytes": 9844
     },
     {
       "id": "roof-shell",
@@ -576,12 +591,12 @@
     {
       "id": "roof-tapered",
       "file": "roof-tapered.png",
-      "bytes": 11820
+      "bytes": 12001
     },
     {
       "id": "roof-truss",
       "file": "roof-truss.png",
-      "bytes": 11805
+      "bytes": 12170
     },
     {
       "id": "shelf-bags",
@@ -596,22 +611,22 @@
     {
       "id": "shelf-cafe-backbar",
       "file": "shelf-cafe-backbar.png",
-      "bytes": 4647
+      "bytes": 4659
     },
     {
       "id": "shelf-cafe-backbar-2",
       "file": "shelf-cafe-backbar-2.png",
-      "bytes": 5637
+      "bytes": 5639
     },
     {
       "id": "shelf-cafe-backbar-4",
       "file": "shelf-cafe-backbar-4.png",
-      "bytes": 6829
+      "bytes": 6773
     },
     {
       "id": "shelf-clothing-rail",
       "file": "shelf-clothing-rail.png",
-      "bytes": 4597
+      "bytes": 4603
     },
     {
       "id": "shelf-clothing-shoes",
@@ -631,27 +646,32 @@
     {
       "id": "shelf-cooler",
       "file": "shelf-cooler.png",
-      "bytes": 6690
+      "bytes": 8317
     },
     {
       "id": "shelf-cooler-dark",
       "file": "shelf-cooler-dark.png",
-      "bytes": 6643
+      "bytes": 8149
+    },
+    {
+      "id": "shelf-cooler-open",
+      "file": "shelf-cooler-open.png",
+      "bytes": 9461
     },
     {
       "id": "shelf-dark-tall",
       "file": "shelf-dark-tall.png",
-      "bytes": 11033
+      "bytes": 12827
     },
     {
       "id": "shelf-food-bakery",
       "file": "shelf-food-bakery.png",
-      "bytes": 9738
+      "bytes": 11545
     },
     {
       "id": "shelf-food-snacks",
       "file": "shelf-food-snacks.png",
-      "bytes": 9455
+      "bytes": 13007
     },
     {
       "id": "shelf-fruit-island",
@@ -666,22 +686,32 @@
     {
       "id": "shelf-ice-cream",
       "file": "shelf-ice-cream.png",
-      "bytes": 6134
+      "bytes": 6149
+    },
+    {
+      "id": "shelf-oden-counter",
+      "file": "shelf-oden-counter.png",
+      "bytes": 7476
+    },
+    {
+      "id": "shelf-oven-counter",
+      "file": "shelf-oven-counter.png",
+      "bytes": 9193
     },
     {
       "id": "shelf-white-short",
       "file": "shelf-white-short.png",
-      "bytes": 9495
+      "bytes": 12664
     },
     {
       "id": "shelf-white-tall",
       "file": "shelf-white-tall.png",
-      "bytes": 10121
+      "bytes": 11999
     },
     {
       "id": "shelf-wire",
       "file": "shelf-wire.png",
-      "bytes": 10575
+      "bytes": 12693
     },
     {
       "id": "sidewalk",
@@ -736,7 +766,7 @@
     {
       "id": "sign-ceiling",
       "file": "sign-ceiling.png",
-      "bytes": 4673
+      "bytes": 4679
     },
     {
       "id": "sign-wall",
@@ -746,52 +776,52 @@
     {
       "id": "sink",
       "file": "sink.png",
-      "bytes": 5665
+      "bytes": 5679
     },
     {
       "id": "stair-block",
       "file": "stair-block.png",
-      "bytes": 13475
+      "bytes": 10682
     },
     {
       "id": "stair-centerForward",
       "file": "stair-centerForward.png",
-      "bytes": 5846
+      "bytes": 6233
     },
     {
       "id": "stair-left180",
       "file": "stair-left180.png",
-      "bytes": 7306
+      "bytes": 7959
     },
     {
       "id": "stair-left90",
       "file": "stair-left90.png",
-      "bytes": 6720
+      "bytes": 6986
     },
     {
       "id": "stair-leftForward",
       "file": "stair-leftForward.png",
-      "bytes": 5976
+      "bytes": 6206
     },
     {
       "id": "stair-right180",
       "file": "stair-right180.png",
-      "bytes": 6805
+      "bytes": 7069
     },
     {
       "id": "stair-right90",
       "file": "stair-right90.png",
-      "bytes": 4831
+      "bytes": 5121
     },
     {
       "id": "stair-rightForward",
       "file": "stair-rightForward.png",
-      "bytes": 6109
+      "bytes": 6348
     },
     {
       "id": "stair-straight",
       "file": "stair-straight.png",
-      "bytes": 6001
+      "bytes": 6346
     },
     {
       "id": "tactile-guide",
@@ -811,7 +841,7 @@
     {
       "id": "traffic-light",
       "file": "traffic-light.png",
-      "bytes": 2026
+      "bytes": 2032
     },
     {
       "id": "tree",
@@ -861,12 +891,12 @@
     {
       "id": "tunnel-cable-rack",
       "file": "tunnel-cable-rack.png",
-      "bytes": 5983
+      "bytes": 6064
     },
     {
       "id": "tunnel-floor-conduit",
       "file": "tunnel-floor-conduit.png",
-      "bytes": 4701
+      "bytes": 4738
     },
     {
       "id": "tunnel-junction-box",
@@ -876,37 +906,37 @@
     {
       "id": "tunnel-lining-blocks",
       "file": "tunnel-lining-blocks.png",
-      "bytes": 16174
+      "bytes": 13591
     },
     {
       "id": "tunnel-lining-none",
       "file": "tunnel-lining-none.png",
-      "bytes": 16610
+      "bytes": 15158
     },
     {
       "id": "tunnel-lining-round",
       "file": "tunnel-lining-round.png",
-      "bytes": 8104
+      "bytes": 8011
     },
     {
       "id": "tunnel-wall-light",
       "file": "tunnel-wall-light.png",
-      "bytes": 1901
+      "bytes": 1967
     },
     {
       "id": "tv",
       "file": "tv.png",
-      "bytes": 8881
+      "bytes": 8938
     },
     {
       "id": "tv-double",
       "file": "tv-double.png",
-      "bytes": 8833
+      "bytes": 8886
     },
     {
       "id": "tvm",
       "file": "tvm.png",
-      "bytes": 6456
+      "bytes": 6471
     },
     {
       "id": "urinal",
@@ -921,17 +951,17 @@
     {
       "id": "vent",
       "file": "vent.png",
-      "bytes": 3544
+      "bytes": 3516
     },
     {
       "id": "walkway",
       "file": "walkway.png",
-      "bytes": 4751
+      "bytes": 5050
     },
     {
       "id": "xray-scanner",
       "file": "xray-scanner.png",
-      "bytes": 4130
+      "bytes": 4256
     }
   ]
 }
