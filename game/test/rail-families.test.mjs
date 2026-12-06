@@ -59,12 +59,12 @@ test('cut block tile labels follow the selected language', () => {
 })
 
 test('every family is one row: a key, a label, a folder and the ids it owns', () => {
-  assert.equal(MODULE_FAMILIES.length, 36)
+  assert.equal(MODULE_FAMILIES.length, 35)
   assert.deepEqual(
     MODULE_FAMILIES.map((f) => f.key),
     [
       'roof', 'pillar',
-      'psd-end', 'noise-barrier',
+      'noise-barrier',
       'stair', 'exit',
       'fence', 'door', 'glass',
       'gate', 'bench',
@@ -72,7 +72,7 @@ test('every family is one row: a key, a label, a folder and the ids it owns', ()
       'billboard', 'billboard-giant',
       'tv', 'monitor', 'clock',
       'light',
-      'cctv', 'extinguisher',
+      'cctv', 'extinguisher', 'electrical-cabinet',
       'shop-convenience', 'shop-cafe', 'shop-clothing', 'shop-food', 'checkout',
       'cubicle',
       'sidewalk', 'busstop',
@@ -165,7 +165,13 @@ test('a variant never appears twice across all folders, and every palette option
 test('one order list lays each folder grid out, and every tile a folder owns is drawn exactly once', () => {
   const anchors = (folder) => folderTiles(folder).map((t) => t.anchor)
   assert.deepEqual(anchors('structure'), [familyAnchor('roof'), familyAnchor('pillar')])
-  assert.deepEqual(anchors('rail'), [familyAnchor('psd-end'), familyAnchor('noise-barrier'), 'rail-signal'])
+  assert.equal(familyFor('psd-end'), null, 'screen end door is a standalone tile')
+  assert.equal(familyFor('psd-end-cover'), null, 'screen door cover is a standalone tile')
+  assert.equal(familyFor('clock-countdown'), null, 'the train countdown clock is a standalone tile')
+  assert.deepEqual(anchors('rail'), [
+    'psd-end', 'psd-end-cover', familyAnchor('noise-barrier'), 'rail-signal',
+    'clock-countdown', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-floor-conduit', 'tunnel-junction-box',
+  ])
   assert.deepEqual(anchors('access'), [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')])
   assert.deepEqual(anchors('partitions'), [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'])
   assert.deepEqual(anchors('concourse'), [familyAnchor('gate'), 'tvm', 'vending', familyAnchor('bench'), 'bin'])
@@ -175,9 +181,7 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
   ])
   assert.deepEqual(anchors('advertising'), [familyAnchor('billboard'), familyAnchor('billboard-giant')])
   assert.deepEqual(anchors('screens'), [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')])
-  assert.equal(familyFor('clock-countdown'), null, 'the train countdown clock is a standalone tile')
-  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', 'ac-unit', 'clock-countdown', 'electrical-cabinet',
-    'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-junction-box', 'tunnel-floor-conduit'])
+  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', 'ac-unit', familyAnchor('electrical-cabinet')])
   assert.deepEqual(anchors('security'), [
     familyAnchor('cctv'), familyAnchor('extinguisher'), 'xray-scanner', 'metal-detector', 'desk-screening',
   ])

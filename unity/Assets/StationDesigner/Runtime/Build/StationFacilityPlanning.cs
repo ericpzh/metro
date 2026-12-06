@@ -397,7 +397,7 @@ namespace Metro.Build {
             return plan;
         }
 
-        /// <summary>`boothBenchSpots`: one bench per back-row interior cell, facing the public front.</summary>
+        /// <summary>`boothBenchSpots`: one editable staff chair per back-row interior cell, facing the public front.</summary>
         public static List<StationFurnitureSpot> BoothBenchSpots(StationFacilityRect rect, int front) {
             var spots = new List<StationFurnitureSpot>();
             int side = ((front % 4) + 4) % 4;

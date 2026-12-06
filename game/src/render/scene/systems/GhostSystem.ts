@@ -708,6 +708,7 @@ export class GhostSystem extends SceneSystem {
       ctx.fenceConnections = {
         fencesAt: placed.fencesAt,
         hasRailLanding: (...args) => placed.hasRailLanding(...args) || added.hasRailLanding(...args),
+        railSides: (...args) => placed.railSides(...args) ?? added.railSides(...args),
         connects: (...args) => placed.connects(...args) || added.connects(...args),
       }
     }

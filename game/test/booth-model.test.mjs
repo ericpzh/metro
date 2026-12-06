@@ -62,16 +62,46 @@ test('information counter has a lowered central surface with open space above it
   assert.ok(near(shoulder.point.z, 2.1), 'shoulder remains 1.10 m above floor')
 })
 
-test('ticket glass encloses the sides and leaves a real transfer aperture at each service bay', () => {
+test('ticket glass has window decals and leaves each transfer aperture clear', () => {
   const { boxes, mats } = build(booth('ticket'))
   const screens = boxes.filter(b => b.mat === mats.glass)
   assert.ok(covers(screens, 0.04, 1.5, 2.5), 'west pane')
   assert.ok(covers(screens, 3.96, 1.5, 2.5), 'east pane')
-  assert.ok(covers(screens, 2, 2.96, 2.5), 'back pane')
+  assert.ok(covers(screens, 1, 2.96, 2.5), 'rear pane beside the staff entry')
   for (const x of [1.04, 2.96]) {
     assert.ok(covers(screens, x, 0.04, 2.5), 'front service glazing')
     assert.ok(!covers(boxes, x, 0.04, 2.12), 'clear gap above the countertop')
   }
+  const decals = boxes.filter(({ mesh }) => mesh.name === 'booth-window-notice')
+  assert.equal(decals.length, 2)
+  for (const { box } of decals) assert.ok(box.max.y < 0.04 - 0.025 / 2, 'notice lies on the public face of the pane')
+})
+
+test('both booths have a clear rear staff entry and staff-facing workstations', () => {
+  for (const kind of ['ticket', 'info']) {
+    const { boxes } = build(booth(kind))
+    for (const z of [1.04, 1.75, 2.5, 3]) {
+      assert.ok(!covers(boxes, 2, 2.96, z), `${kind} rear entry is open at ${z - 1} m`)
+    }
+    const worktops = boxes.filter(({ mesh }) => mesh.name === 'booth-worktop')
+    const staffScreens = boxes.filter(({ mesh }) => mesh.name === 'booth-staff-screen')
+    const keyboards = boxes.filter(({ mesh }) => mesh.name === 'booth-keyboard')
+    assert.equal(keyboards.length, kind === 'ticket' ? 2 : 1)
+    assert.equal(keyboards.length, worktops.length)
+    assert.equal(keyboards.length, staffScreens.length)
+    for (let i = 0; i < keyboards.length; i++) {
+      assert.ok(near(keyboards[i].box.min.z, worktops[i].box.max.z))
+      assert.ok(staffScreens[i].box.max.y < keyboards[i].box.min.y, 'keyboard sits on the staff side of the screen')
+    }
+    const fixture = kind === 'ticket' ? 'booth-card-terminal' : 'booth-visitor-display'
+    assert.ok(boxes.some(({ mesh }) => mesh.name === fixture))
+  }
+})
+
+test('a saved automatic booth bench renders a swivel chair while manual benches keep their variants', () => {
+  const bench = { id: 'staff-seat', type: 'bench', x: 1, y: 1, z: 0, rot: 2, cfg: { auto: true } }
+  assert.ok(build(bench).group.getObjectByName('chair-seat'))
+  assert.equal(build({ ...bench, cfg: {} }).group.getObjectByName('chair-seat'), undefined)
 })
 
 test('both overhead frames leave the staff bay open with no built-in banner', () => {

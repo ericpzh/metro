@@ -16,6 +16,7 @@
 // mount is therefore read here as the two words it is, not through `sim/sign.ts`.
 
 import { gateDoorOf } from '../sim/gates.ts'
+import { electricalCabinetVariant } from '../sim/electricalCabinets.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { trackBedStyle, trackCatenaryStyle } from '../sim/track.ts'
 import type { Module } from '../sim/types.ts'
@@ -31,6 +32,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'sidewalk') return `sidewalk:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}:${mod.cfg.flat ? 'flat' : 'raised'}`
   if (mod.type === 'tree') return `tree:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'ash'}`
   if (mod.type === 'extinguisher') return `extinguisher:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
+  if (mod.type === 'electrical-cabinet') return `electrical-cabinet:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${electricalCabinetVariant(mod.cfg.variant)}`
   if (mod.type === 'fence') return `fence:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'glass'}`
   if (mod.type === 'hanger') return `hanger:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
   if (mod.type === 'cctv') return `cctv:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'bullet'}`

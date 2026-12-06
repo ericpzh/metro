@@ -1,4 +1,6 @@
 import { counterPaletteId } from '../../sim/counters.ts'
+import { benchSpec } from '../../sim/benches.ts'
+import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -30,7 +32,7 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 // belong to the piece, so there is no bare face to lift there. The old stair-
 // finish eyedropper moved with it — painting a stair still works from 材质.
 
-import { cellKey, faceFinish, facePresent } from '../../build/model.ts'
+import { cellKey, faceFinish, facePresent, SUSPENDED_CEILING } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
 import { bridgeStopperEnd, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
 import { tunnelLining } from '../../sim/tunnel.ts'
@@ -56,8 +58,8 @@ const OPTION_IDS = new Set(MODULE_OPTIONS.map((m) => m.id))
  * variant can never arm the tool with a tile the rail does not draw.
  *
  * Every id in `MODULE_OPTIONS` must round-trip through here: picking a placed
- * piece arms the tile that placed it (plain pieces by their own type, including
- * the setting-free 空调风机 and 设备柜). `pick-tool.test.mjs` pins the sweep.
+ * piece arms the tile that placed it, including the default cabinet for legacy
+ * saves without a style. `pick-tool.test.mjs` pins the sweep.
  */
 export function paletteIdForModule(mod: Module): string | null {
   let id: string | null = null
@@ -88,7 +90,7 @@ export function paletteIdForModule(mod: Module): string | null {
       id = `shelf-${mod.cfg.variant ?? 'dark-tall'}`
       break
     case 'bench':
-      id = `bench-${mod.cfg.variant ?? 'steel-1'}`
+      id = `bench-${benchSpec(mod.cfg.variant, mod.cfg.auto).variant}`
       break
     case 'hanger':
       id = `hanger-${mod.cfg.mount}`
@@ -195,8 +197,10 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'walkway':
     case 'lift':
     case 'ac-unit':
-    case 'electrical-cabinet':
       id = mod.type
+      break
+    case 'electrical-cabinet':
+      id = electricalCabinetPaletteId(mod.cfg.variant)
       break
     default:
       id = null
@@ -355,6 +359,25 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
 }
 
 /**
+ * Arm the 方块 tool's 吊顶 mode from a picked suspended-ceiling cell and remember
+ * the prior tool state for Esc (`cancelPick`). Shared by the web canvas `PickTool`
+ * and the Unity shell's `pick` adoption.
+ */
+export function adoptPickedSuspendedCeiling(
+  cell: readonly [number, number, number],
+  options?: { select?: boolean; notify?: boolean },
+): void {
+  const st = useStore.getState()
+  const shouldSelect = options?.select !== false
+  const shouldNotify = options?.notify !== false
+  st.beginPick()
+  st.setSuspendedCeiling(true)
+  st.setTool('block')
+  if (shouldSelect) st.select({ kind: 'cell', key: cellKey(cell[0], cell[1], cell[2]), label: `(${cell.join(', ')})` })
+  if (shouldNotify) st.setNotice(msg('picked_value', msg('suspended_ceiling')))
+}
+
+/**
  * Arm the 材质 brush with a picked block/wall face finish and remember the prior tool state
  * for Esc (`cancelPick`). Shared by the web canvas `PickTool` and the Unity shell's `pick`
  * adoption so both preserve `paintBaseMode` (`single` / `surface`), open the 材质 folder
@@ -411,8 +434,13 @@ export class PickTool extends ToolController {
     // drawn whether or not the cell it leans to is solid. Both are picked on that
     // surface — never on the whole block, and never on a face that is not drawn.
     if (hit.solid) {
-      const face = dominantFace(hit.normal)
       const [x, y, z] = hit.cell
+      const solidCell = st.station.cells.find((c) => c.fill === 'solid' && c.x === x && c.y === y && c.z === z)
+      if (solidCell?.tags?.includes(SUSPENDED_CEILING)) {
+        adoptPickedSuspendedCeiling(hit.cell)
+        return
+      }
+      const face = dominantFace(hit.normal)
       if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face)) return
       const finish = faceFinish(st.station.cells, x, y, z, face)
       // A face is a pick like any other — it hands the tool and the brush over —

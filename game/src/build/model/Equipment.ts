@@ -293,6 +293,12 @@ function createModuleRaw(
       return { id, type: 'ac-unit', x, y, z, rot, cfg: {} };
     case 'electrical-cabinet':
       return { id, type: 'electrical-cabinet', x, y, z, rot, cfg: {} };
+    case 'electrical-cabinet-regulated':
+      return { id, type: 'electrical-cabinet', x, y, z, rot, cfg: { variant: 'regulated' } };
+    case 'electrical-cabinet-automation':
+      return { id, type: 'electrical-cabinet', x, y, z, rot, cfg: { variant: 'automation' } };
+    case 'electrical-cabinet-distribution':
+      return { id, type: 'electrical-cabinet', x, y, z, rot, cfg: { variant: 'distribution' } };
     case 'tactile-guide':
     case 'tactile-warning':
     case 'tactile-warning-strip': {

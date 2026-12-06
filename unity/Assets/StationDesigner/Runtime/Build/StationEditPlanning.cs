@@ -597,7 +597,11 @@ namespace Metro.Build {
                 parsed.Variant = id == "busstop-long" ? "long" : "short";
                 parsed.Width = id == "busstop-long" ? 8 : 4;
                 parsed.Centred = true;
-            } else if (id == "ac-unit" || id == "electrical-cabinet" || id == "rail-signal" || id == "traffic-light") {
+            } else if (id == "electrical-cabinet" || id == "electrical-cabinet-regulated" ||
+                       id == "electrical-cabinet-automation" || id == "electrical-cabinet-distribution") {
+                parsed.Type = "electrical-cabinet";
+                if (id.Length > parsed.Type.Length) parsed.Variant = id.Substring(parsed.Type.Length + 1);
+            } else if (id == "ac-unit" || id == "rail-signal" || id == "traffic-light") {
                 parsed.Type = id;
             } else if (id == "shelf" || id.StartsWith("shelf-", StringComparison.Ordinal)) {
                 // A store shelf: the palette id names the variant, and the variant decides how
@@ -928,6 +932,7 @@ namespace Metro.Build {
                     break;
                 }
                 case "extinguisher":
+                case "electrical-cabinet":
                 case "cubicle":
                 case "tree":
                 case "desk":
@@ -1535,7 +1540,7 @@ namespace Metro.Build {
                 var existing = StationExitSnapping.AttachedLift(parent, index.ModulesOfType("lift"), draft.Id);
                 if (existing != null) { colliders.Add(existing.Id); return "occupied"; }
             }
-            if (!StationFootprints.TryClearance(record, out var box, out _)) return "unsupported-family";
+            if (!StationFootprints.TryClearance(record, index, out var box, out _)) return "unsupported-family";
             // A doorway exit is a shallow sign on a block face: it may sit at any height
             // at or above the ground, while a real head-house belongs to the street.
             if (draft.Type == "exit") {
@@ -1644,7 +1649,7 @@ namespace Metro.Build {
             StationEditDraft draft, List<string> colliders, List<string> unverified) {
             if (index == null || draft == null) return "no-document";
             var record = ToRecord(draft);
-            if (!StationFootprints.TryClearance(record, out _, out _)) return "unsupported-family";
+            if (!StationFootprints.TryClearance(record, index, out _, out _)) return "unsupported-family";
             return Validate(index, draft, carried, colliders, unverified);
         }
 
@@ -1765,7 +1770,7 @@ namespace Metro.Build {
                     (placed.Type == "fence" && string.Equals(placed.Config.Text("variant"), "gate", StringComparison.Ordinal)))) continue;
                 if (IsFloorSticker(placed.Type) && (candidate.Type == "platform-edge" ||
                     (candidate.Type == "fence" && string.Equals(candidate.Config.Text("variant"), "gate", StringComparison.Ordinal)))) continue;
-                if (!StationFootprints.TryClearance(placed, out var other, out _)) {
+                if (!StationFootprints.TryClearance(placed, index, out var other, out _)) {
                     unverified.Add(placed.Id);
                     continue;
                 }
@@ -1809,7 +1814,7 @@ namespace Metro.Build {
                         Math.Abs(fence.X - candidate.X) + Math.Abs(fence.Y - candidate.Y) != 1 ||
                         colliders.Contains(fence.Id)) continue;
                     foreach (var glass in index.ModulesOfType("glass")) {
-                        if (FenceSharesCurtain(fence, glass) || !StationFootprints.TryClearance(glass, out var panel, out _) ||
+                        if (FenceSharesCurtain(fence, glass) || !StationFootprints.TryClearance(glass, index, out var panel, out _) ||
                             FenceArmsHitGlass(index, fence, glass, panel, null, candidate.Id) ||
                             !FenceArmsHitGlass(index, fence, glass, panel, candidate)) continue;
                         colliders.Add(fence.Id);

@@ -235,27 +235,44 @@ namespace Metro.Tests {
         }
 
         [Test]
-        public void BoothPaletteExtractsWebMatchedPrefabMaterialsFromRuntimeCatalogue() {
+        public void BoothPaletteSharesArchitecturalFinishesAndReusesCatalogueArtwork() {
             var catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
             Assert.IsNotNull(catalogue, "runtime catalogue missing: " + RuntimeCatalogue.AssetPath);
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
             var owned = new List<Material>();
+            var trim = new Material(shader);
             try {
-                var palette = BoothModuleViews.BoothPalette.FromCatalogue(catalogue, shader, materials, owned);
-                Assert.AreEqual("binSteel", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotBinSteel].name));
-                Assert.AreEqual("steel", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotSteel].name));
-                Assert.AreEqual("darkSteel", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotDarkSteel].name));
-                Assert.AreEqual("glass", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotGlass].name));
+                var glass = materials[StationMaterials.Glass];
+                var palette = BoothModuleViews.BoothPalette.FromCatalogue(catalogue, shader, materials, owned, glass, trim);
+                Assert.AreSame(trim, palette[BoothModuleViews.SlotSteel]);
+                Assert.AreSame(glass, palette[BoothModuleViews.SlotGlass]);
+                Assert.AreEqual(3f, glass.GetVector("_FixtureReflection").z);
+                Assert.AreEqual(4f, palette[BoothModuleViews.SlotBinSteel].GetVector("_FixtureReflection").z);
+                Assert.AreEqual(4f, palette[BoothModuleViews.SlotDarkSteel].GetVector("_FixtureReflection").z);
                 Assert.AreEqual("black", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotBlack].name));
                 Assert.AreEqual("screen", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotScreen].name));
+                Assert.AreEqual("desktopScreen", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotDesktop].name));
                 Assert.AreEqual("white", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotWhite].name));
                 Assert.AreEqual("gateRed", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotGateRed].name));
                 Assert.AreEqual("booth-headlight", palette[BoothModuleViews.SlotHeadlight].name);
-                // Only the minted headlight material should be owned; extracted prefab assets stay asset-owned.
-                Assert.AreEqual(1, owned.Count, "extracted prefab materials must not be added to world-owned disposal list");
-                Assert.AreSame(palette[BoothModuleViews.SlotHeadlight], owned[0]);
+                Assert.IsFalse(owned.Contains(trim));
+                Assert.IsFalse(owned.Contains(glass));
+                Assert.IsFalse(owned.Contains(palette[BoothModuleViews.SlotDesktop]));
+
+                Assert.IsTrue(BoothModuleViews.TryBuild(Booth(4, 3), root.transform, palette, out var ticket, out var note), note);
+                int panes = 0;
+                foreach (var renderer in ticket.GetComponentsInChildren<MeshRenderer>()) {
+                    if (renderer.sharedMaterial != glass) continue;
+                    panes++;
+                    var size = renderer.localBounds.size;
+                    Assert.That(Mathf.Min(size.x, size.z), Is.EqualTo(.025f).Within(.001f), "reflection sees an individual pane plane");
+                }
+                Assert.AreEqual(6, panes, "two side panes, two back panes around the staff opening, and two service panes");
+                Assert.IsTrue(BoothModuleViews.TryBuild(Booth(4, 3, kind: "info"), root.transform, palette, out var info, out note), note);
+                foreach (var renderer in info.GetComponentsInChildren<MeshRenderer>()) Assert.AreNotSame(glass, renderer.sharedMaterial);
             } finally {
                 foreach (var mat in owned) DestroyNow(mat);
+                DestroyNow(trim);
             }
         }
 

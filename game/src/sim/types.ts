@@ -2,6 +2,7 @@
 // the save format (§10.5). Ids stay ASCII per §9.2 even though the UI is Chinese.
 
 import type { CounterVariant } from './counters.ts'
+import type { ElectricalCabinetVariant } from './electricalCabinets.ts'
 import type { ShelfVariant } from './shelves.ts'
 import type { TreeVariant } from './trees.ts'
 export type { TreeVariant } from './trees.ts'
@@ -791,7 +792,7 @@ export type Module =
   | (ModuleBase & { type: 'extinguisher'; cfg: { variant?: ExtinguisherVariant } })
   | (ModuleBase & { type: 'court'; cfg: { variant: 'pickleball' | 'badminton' | 'divider' } })
   | (ModuleBase & { type: 'ac-unit'; cfg: Record<string, never> })
-  | (ModuleBase & { type: 'electrical-cabinet'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'electrical-cabinet'; cfg: { variant?: ElectricalCabinetVariant } })
   | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip'; colour?: TactileColour } })
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })
   | (ModuleBase & { type: 'vent'; cfg: Record<string, never> })

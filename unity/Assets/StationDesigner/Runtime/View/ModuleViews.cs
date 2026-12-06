@@ -38,6 +38,10 @@ namespace Metro.View {
     /// <c>render/models/pieces/*Model.ts</c>.
     /// </summary>
     public static class ModuleViews {
+        public static string BenchVariant(ModuleConfig cfg) {
+            string variant = cfg.Text("variant");
+            return variant.Length > 0 ? variant : cfg.Bool("auto") ? "office-1" : "steel-1";
+        }
         public const string TrackRun = "track-run";
         public const string PillarRun = "pillar-run";
         public const string PlatformEdge = "platform-edge";
@@ -70,11 +74,8 @@ namespace Metro.View {
 
             switch (type) {
                 case "bench": {
-                    // `cfg.auto` marks the room builder's own fit-out; it has no variant and
-                    // is the 1 m stainless piece (`benchSpec(undefined)`).
-                    if (cfg.Bool("auto")) return Key("bench-steel-1", "auto-fitout");
-                    var variant = cfg.Text("variant");
-                    return First(variant.Length > 0 ? "bench-" + variant : "", "bench-steel-1");
+                    // Existing booth fit-out records resolve to staff chairs without a save migration.
+                    return First("bench-" + BenchVariant(cfg), "bench-steel-1");
                 }
                 case "bin": return Key("bin");
                 case "gate": {
@@ -91,7 +92,7 @@ namespace Metro.View {
                     var variant = cfg.Text("variant");
                     return First(variant.Length > 0 && variant != "standard" ? "extinguisher-" + variant : "", "extinguisher");
                 }
-                case "electrical-cabinet": return Key("electrical-cabinet");
+                case "electrical-cabinet": return Key(StationFootprints.ElectricalCabinetPaletteId(cfg.Text("variant")));
                 case "cctv": {
                     var variant = cfg.Text("variant");
                     return First(variant.Length > 0 && variant != "bullet" ? "cctv-" + variant : "", "cctv");

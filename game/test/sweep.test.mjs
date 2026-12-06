@@ -90,9 +90,11 @@ test('a sweep collects the floor equipment by variant, and never the tactile', (
   assert.equal(sweepFamily(mark('boarding')), 'floor-mark:boarding')
   assert.equal(sameSweepFamily(mark('boarding', 'a'), mark('boarding', 'b')), true)
   assert.equal(sameSweepFamily(mark('boarding', 'a'), mark('waiting', 'b')), false)
-  // An 空调风机 and a 设备柜 have no variant: the type alone is the family.
+  // A legacy 设备柜 sweeps as switchgear, separate from the other cabinet styles.
   assert.equal(sweepFamily(unit()), 'ac-unit')
   assert.equal(sweepFamily(cabinet()), 'electrical-cabinet')
+  assert.equal(sameSweepFamily(cabinet('a'), { ...cabinet('b'), cfg: { variant: 'switchgear' } }), true)
+  assert.equal(sameSweepFamily(cabinet('a'), { ...cabinet('b'), cfg: { variant: 'regulated' } }), false)
   assert.equal(sameSweepFamily(unit('a'), unit('b')), true)
   assert.equal(sameSweepFamily(unit('a'), cabinet('b')), false)
   // A 盲道 is deliberately unswept: it is laid (and torn out) as a straight run

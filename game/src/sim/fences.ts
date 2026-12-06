@@ -21,6 +21,12 @@ type Fence = Extract<Module, { type: 'fence' }>
 export interface FenceConnectionIndex {
   fencesAt(x: number, y: number, z: number): readonly Fence[]
   hasRailLanding(x: number, y: number, z: number): boolean
+  /**
+   * The sides of a stair landing cell whose edge carries the flight's own
+   * balustrade (its newel return and glazing stand on that edge). A fence on
+   * such a cell must stop at the rail instead of running through it.
+   */
+  railSides(x: number, y: number, z: number): FenceNeighbours | undefined
   /** Direction from the neighbouring cell back to the fence being drawn. */
   connects(x: number, y: number, z: number, dx: number, dy: number, excludeId?: string): boolean
 }
@@ -34,7 +40,14 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
   const fences = new Map<string, Fence[]>()
   const gates = new Map<string, Extract<Module, { type: 'gate' }>[]>()
   const landings = new Set<string>()
+  const rails = new Map<string, FenceNeighbours>()
   const key = (x: number, y: number, z: number): string => `${x},${y},${z}`
+  const markRail = (x: number, y: number, z: number, side: keyof FenceNeighbours): void => {
+    const k = key(x, y, z)
+    const at = rails.get(k) ?? { e: false, w: false, n: false, s: false }
+    at[side] = true
+    rails.set(k, at)
+  }
   for (const mod of modules) {
     if (mod.type === 'fence') {
       const k = key(mod.x, mod.y, mod.z)
@@ -55,17 +68,24 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
       // stair's returning leg is slid the other way, so one signed step cannot
       // cover both. The band's centre is the end cell centre plus its slide, and
       // the cells it covers are the whole cells across its tread width.
+      // Only the module's own outer ends stand on a floor with newel returns; an
+      // interior turn landing carries its rail round the platform instead.
+      const outer = new Set([mod.from, mod.to].map((p) => key(p.x, p.y, p.z)))
       const addBand = (p: { x: number; y: number; z: number }, slide: { dx: number; dy: number }, acrossX: boolean): void => {
+        const railed = outer.has(key(p.x, p.y, p.z))
         if (acrossX) {
           const centre = p.x + 0.5 + slide.dx
           const lo = Math.floor(centre - width / 2 + 1e-9)
           const hi = Math.ceil(centre + width / 2 - 1e-9) - 1
           for (let x = lo; x <= hi; x++) landings.add(key(x, p.y, p.z))
+          // The balustrades stand on the band's outer edges, flush with its cells.
+          if (railed) { markRail(lo, p.y, p.z, 'w'); markRail(hi, p.y, p.z, 'e') }
         } else {
           const centre = p.y + 0.5 + slide.dy
           const lo = Math.floor(centre - width / 2 + 1e-9)
           const hi = Math.ceil(centre + width / 2 - 1e-9) - 1
           for (let y = lo; y <= hi; y++) landings.add(key(p.x, y, p.z))
+          if (railed) { markRail(p.x, lo, p.z, 's'); markRail(p.x, hi, p.z, 'n') }
         }
       }
       for (const [i, f] of flights.entries()) {
@@ -89,6 +109,7 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
   const index: FenceConnectionIndex = {
     fencesAt: (x, y, z) => fences.get(key(x, y, z)) ?? [],
     hasRailLanding: (x, y, z) => landings.has(key(x, y, z)),
+    railSides: (x, y, z) => rails.get(key(x, y, z)),
     connects: (x, y, z, dx, dy, excludeId) => {
       const k = key(x, y, z)
       // `excludeId` is the caller's own piece (a hover being extended); unset means
@@ -110,6 +131,12 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
  */
 export function railLandingAt(modules: readonly Module[], x: number, y: number, z: number): boolean {
   return fenceConnectionIndex(modules).hasRailLanding(x, y, z)
+}
+
+/** A comparable key of the stair balustrade sides on a cell, for rebuild checks. */
+export function fenceRailKey(index: FenceConnectionIndex, x: number, y: number, z: number): string {
+  const r = index.railSides(x, y, z)
+  return r ? `${+r.e}${+r.w}${+r.n}${+r.s}` : ''
 }
 
 /** Which of a fence cell's four same-level sides hold a fence or a gate. */
@@ -135,6 +162,41 @@ export interface FenceArms {
   capW: boolean
   capN: boolean
   capS: boolean
+  /** Distance of a capped end post from the cell centre; 0.46 m when unset. */
+  postE?: number
+  postW?: number
+  postN?: number
+  postS?: number
+}
+
+/** Thickness of a stair balustrade standing on a landing cell's edge, metres. */
+const STAIR_RAIL_EDGE = 0.07
+/** The gap a fence leaves between its end and a stair balustrade face, metres. */
+const STAIR_RAIL_GAP = 0.005
+/** A capped fence end post stands this far inside the end of its panel, metres. */
+const FENCE_END_POST_SETBACK = 0.055
+
+/**
+ * Pull a fence panel back from the sides of its cell where a stair balustrade
+ * stands (`FenceConnectionIndex.railSides`). A fence standing on a stair landing
+ * would otherwise run its rail, glass and end post straight through the
+ * balustrade's newel return and glazing at the cell edge. The panel now ends
+ * flush against the balustrade's inner face, with its end post seated clear of
+ * the newel, so the fence reads as snapped to the stair rather than overlapping.
+ */
+export function fenceArmsAgainstRails(arms: FenceArms, rails: FenceNeighbours | undefined): FenceArms {
+  if (!rails) return arms
+  const reach = 0.5 - STAIR_RAIL_EDGE - STAIR_RAIL_GAP
+  const out: FenceArms = { ...arms }
+  if (rails.e && out.x1 > reach) out.x1 = reach
+  if (rails.w && out.x0 < -reach) out.x0 = -reach
+  if (rails.n && out.y1 > reach) out.y1 = reach
+  if (rails.s && out.y0 < -reach) out.y0 = -reach
+  if (rails.e && arms.capE) out.postE = reach - FENCE_END_POST_SETBACK
+  if (rails.w && arms.capW) out.postW = reach - FENCE_END_POST_SETBACK
+  if (rails.n && arms.capN) out.postN = reach - FENCE_END_POST_SETBACK
+  if (rails.s && arms.capS) out.postS = reach - FENCE_END_POST_SETBACK
+  return out
 }
 
 export function fenceArms(rot: number | undefined, nb: FenceNeighbours): FenceArms {

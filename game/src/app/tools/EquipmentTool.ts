@@ -170,7 +170,7 @@ export class EquipmentTool extends ToolController {
       if (old && info.button !== 2) {
         const grown = extendedPillar(old, st.pillarLength)
         const others = st.station.modules.filter((m) => m.id !== old.id)
-        const colliders = placementColliders(others, grown)
+        const colliders = placementColliders(others, grown, st.station.cells)
         const refusal = equipmentReason(st.station.cells, others, grown, true)
         if (refusal) {
           st.setNotice(equipmentRefusalNotice(refusal, colliders))
@@ -502,7 +502,7 @@ export class EquipmentTool extends ToolController {
         const refusal = equipmentReason(next.cells, next.modules, mod)
         if (refusal !== '') {
           blocked++
-          why ||= equipmentRefusalNotice(refusal, placementColliders(next.modules, mod))
+          why ||= equipmentRefusalNotice(refusal, placementColliders(next.modules, mod, next.cells))
           continue
         }
         next = addEquipment(next, mod)
@@ -1468,7 +1468,7 @@ export class EquipmentTool extends ToolController {
       if (old) {
         const grown = extendedPillar(old, st.pillarLength)
         const others = st.station.modules.filter((m) => m.id !== old.id)
-        const colliders = placementColliders(others, grown)
+        const colliders = placementColliders(others, grown, st.station.cells)
         const blocked = equipmentReason(st.station.cells, others, grown, true) !== ''
         scene.setModulePreview(grown, blocked)
         scene.setCollisionHighlight(colliders.length > 0 ? colliders.map((m) => m.id) : null)
@@ -1574,7 +1574,7 @@ export class EquipmentTool extends ToolController {
       for (const mod of mods) {
         const refusal = equipmentReason(st.station.cells, st.station.modules, mod, true)
         if (refusal) {
-          st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod)))
+          st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod, st.station.cells)))
           return
         }
       }
@@ -1596,7 +1596,7 @@ export class EquipmentTool extends ToolController {
       }
       const refusal = equipmentReason(st.station.cells, st.station.modules, mod)
       if (refusal !== '') {
-        st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod)))
+        st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod, st.station.cells)))
         return
       }
       st.commit(addEquipment(st.station, mod))
@@ -1613,7 +1613,7 @@ export class EquipmentTool extends ToolController {
       for (const mod of mods) {
         const refusal = equipmentReason(st.station.cells, st.station.modules, mod, true)
         if (refusal !== '') {
-          st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod)))
+          st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod, st.station.cells)))
           return
         }
       }
@@ -1633,7 +1633,7 @@ export class EquipmentTool extends ToolController {
     for (const mod of mods) {
       const refusal = equipmentReason(st.station.cells, st.station.modules, mod, true)
       if (refusal !== '') {
-        st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod)))
+        st.setNotice(equipmentRefusalNotice(refusal, placementColliders(st.station.modules, mod, st.station.cells)))
         return
       }
     }
@@ -1672,7 +1672,7 @@ export class EquipmentTool extends ToolController {
         return
       }
       const grown = up ? liftExtendedUp(shaft, st.liftInterval) : liftExtendedDown(shaft, st.liftInterval)
-      const blockers = placementColliders(st.station.modules, grown)
+      const blockers = placementColliders(st.station.modules, grown, st.station.cells)
       if (blockers.length > 0) {
         st.setNotice(msg('cannot_extend_the_lift_through_this_floor_blocked_by_value', blockerLabels(blockers)))
         return
@@ -1684,7 +1684,7 @@ export class EquipmentTool extends ToolController {
     const lift = this.freshLift(hit, nextModuleId(st.station.modules, 'lift'))
     const reason = hit.solid || lift.cfg.exitId ? equipmentReason(st.station.cells, st.station.modules, lift, true) : 'lift-footprint'
     if (reason) {
-      st.setNotice(equipmentRefusalNotice(reason, placementColliders(st.station.modules, lift)))
+      st.setNotice(equipmentRefusalNotice(reason, placementColliders(st.station.modules, lift, st.station.cells)))
       return
     }
     st.commit(addEquipment(st.station, lift))

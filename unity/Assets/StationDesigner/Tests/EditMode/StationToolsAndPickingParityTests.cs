@@ -1070,6 +1070,61 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void PickToolPicksSuspendedCeilingBlockAndPreservesSelectionAcrossToolSwitch() {
+            var cells = SolidFloorPatch(0, 6, 0, 6, 0);
+            cells.Add(new JObject {
+                ["x"] = 2, ["y"] = 2, ["z"] = 4, ["fill"] = "solid",
+                ["tags"] = new JArray("suspended-ceiling"),
+                ["finish"] = new JObject {
+                    ["top"] = "ceil.baffle", ["bottom"] = "ceil.baffle",
+                    ["n"] = "ceil.baffle", ["s"] = "ceil.baffle",
+                    ["e"] = "ceil.baffle", ["w"] = "ceil.baffle",
+                },
+            });
+
+            OpenSave(MakeSave(0, cells));
+            EnsurePreview();
+            rig.Visibility.State.ActiveLevel = 0;
+            rig.Visibility.State.AutoCeiling = false;
+            rig.Visibility.Apply();
+            int revBefore = host.CurrentRevision;
+
+            SelectTool("pick");
+
+            // Aim at the top of the suspended ceiling block (2, 2, 4).
+            AimCameraAt(new Vector3(2.5f, 2.5f, 5f), new Vector3(2.5f, 2.5f, 10f));
+            StationScenePicker.ResetPickCount();
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.AreEqual(1, StationScenePicker.PickCount, "one scene pick per pointer event");
+            Assert.AreEqual("ceiling", (string)StationEditSession.Picked["kind"]);
+            Assert.AreEqual("suspended-ceiling", (string)StationEditSession.Picked["type"]);
+            Assert.IsTrue((bool)StationEditSession.Picked["armable"]);
+            var pickedCell = StationEditSession.Picked["cell"] as JArray;
+            Assert.IsNotNull(pickedCell);
+            Assert.AreEqual(2, (int)pickedCell[0]);
+            Assert.AreEqual(2, (int)pickedCell[1]);
+            Assert.AreEqual(4, (int)pickedCell[2]);
+            Assert.AreEqual("cell", StationEditSession.SelectionKind);
+            Assert.AreEqual("2,2,4", StationEditSession.SelectionKey);
+            int firstSeq = (int)StationEditSession.Picked["seq"];
+
+            // Repeated pick increments seq.
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.Greater((int)StationEditSession.Picked["seq"], firstSeq, "repeated pick increments seq");
+
+            // Switching pick -> block with suspendedCeiling preserves cell selection.
+            var toolHandler = new StationToolCommandHandler();
+            var toCeiling = new JObject {
+                ["tool"] = "block",
+                ["settings"] = new JObject { ["suspendedCeiling"] = true },
+            };
+            Assert.IsTrue(toolHandler.TryHandle(new StationCommand { Type = "tool.set", Payload = toCeiling }, toCeiling, out _, out _));
+            Assert.AreEqual("cell", StationEditSession.SelectionKind, "pick -> block (suspendedCeiling) keeps picked cell selection");
+            Assert.AreEqual("2,2,4", StationEditSession.SelectionKey);
+            Assert.AreEqual(revBefore, host.CurrentRevision, "picking suspended ceiling never modifies document revision");
+        }
+
+        [Test]
         public void PickToolIgnoresRightClickDrawsCursorRingOnCellsAndClearsHoverOnMiss() {
             var cells = SolidFloorPatch(0, 6, 0, 6, 0);
             cells.Add(new JObject {

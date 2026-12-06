@@ -11,6 +11,7 @@
 // Pure data + `build/model.ts` helpers — no three, no DOM.
 
 import type { Module } from '../sim/types.ts'
+import { electricalCabinetPaletteId } from '../sim/electricalCabinets.ts'
 import { counterVariant, counterLength } from '../sim/counters.ts'
 import { shelfVariant } from '../sim/shelves.ts'
 import { benchSpec } from '../sim/benches.ts'
@@ -94,10 +95,11 @@ export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'psd-end') return `psd-end:${mod.cfg.psd}`
   if (mod.type === 'floor-mark') return `floor-mark:${mod.cfg.variant}`
   if (mod.type === 'busstop') return `busstop:${mod.cfg.variant}`
+  if (mod.type === 'electrical-cabinet') return electricalCabinetPaletteId(mod.cfg.variant)
   if (mod.type === 'light') return `light-${mod.cfg.variant}`
+  if (mod.type === 'clock' && mod.cfg?.variant === 'countdown') return 'clock-countdown'
   if (mod.type === 'clock' && mod.cfg?.variant === 'digital') return 'clock-digital'
   if (mod.type === 'cctv') return `cctv:${mod.cfg.variant ?? 'bullet'}`
-  if (mod.type === 'clock' && mod.cfg?.variant === 'countdown') return 'clock-countdown'
   if (!SWEEP_TYPES.has(mod.type)) return null
   // The variant tables are the one place a variant's width and look are
   // described, so the family key is read from them rather than from the module.

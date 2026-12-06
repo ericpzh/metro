@@ -1778,6 +1778,24 @@ namespace Metro.App {
             }
             if (hit.HasCell && hit.Cell.Solid) {
                 var cell = hit.CellKey;
+                var cellRecord = index?.GetCell(cell);
+                if (cellRecord != null && cellRecord.IsSolid &&
+                    cellRecord.HasTag(StationCellPlanner.SuspendedCeilingTag)) {
+                    StationEditSession.SelectCell(cell);
+                    ClearSelectionHighlight(editHost);
+                    StationEditSession.PreserveNextToolChangeSelection = true;
+                    StationEditSession.Picked = new JObject {
+                        ["seq"] = StationEditSession.NextPickSeq(),
+                        ["kind"] = "ceiling",
+                        ["moduleId"] = "",
+                        ["type"] = StationCellPlanner.SuspendedCeilingTag,
+                        ["cell"] = new JArray(cell.X, cell.Y, cell.Z),
+                        ["finish"] = "",
+                        ["armable"] = true,
+                        ["reason"] = "",
+                    };
+                    return;
+                }
                 var face = ResolvePickFace(hit);
                 StationPaintSnapshot snapshot = null;
                 if (world != null) StationCellRenderer.TryGetSnapshot(world, out snapshot);

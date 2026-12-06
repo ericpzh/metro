@@ -1257,7 +1257,8 @@ test('extra-long stair landing rails meet flight tips and frames fill the landin
             assert.ok(Math.abs(surface.min[axis] - frame.min[axis]) < 1e-6)
             assert.ok(Math.abs(surface.max[axis] - frame.max[axis]) < 1e-6)
           }
-          const rails = landing.children.filter(p => p.material === mats.handrail).map(box)
+          const isStairRail = p => p.material === mats.steel && p.geometry.type === 'CylinderGeometry'
+          const rails = landing.children.filter(isStairRail).map(box)
           for (const [i, flight] of group.children.slice(0, 2).entries()) {
             const f = stairFlights(mod)[i]
             const run = Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y)
@@ -1270,12 +1271,12 @@ test('extra-long stair landing rails meet flight tips and frames fill the landin
               }
               assert.ok(atJoint >= 12, `${style}: all support end corners meet a vertical landing plane`)
             }
-            const tips = flight.children.filter(p => p.material === mats.handrail && Math.abs(p.rotation.y) > 0.01)
+            const tips = flight.children.filter(p => isStairRail(p) && Math.abs(p.rotation.y) > 0.01)
             assert.equal(tips.length, 2)
             for (const rail of tips) {
-              const tip = new THREE.Vector3((i === 0 ? 1 : -1) * rail.geometry.parameters.width / 2, 0, 0)
+              const tip = new THREE.Vector3((i === 0 ? 1 : -1) * rail.geometry.parameters.height / 2, 0, 0)
               rail.localToWorld(tip)
-              const other = group.children[1 - i].children.filter(p => p.material === mats.handrail).map(box)
+              const other = group.children[1 - i].children.filter(isStairRail).map(box)
               assert.ok([...rails, ...other].some(b => b.distanceToPoint(tip) < 0.04), `${style}/${width}/${rot}: rail tip ${tip.toArray()} meets landing (distances ${[...rails, ...other].map(b => b.distanceToPoint(tip))})`)
             }
           }
@@ -1465,11 +1466,12 @@ test('glass lifts expose their frame and moving car; steel keeps its solid enclo
     setDoors(group, 0)
     assert.equal(sizeOf(group), '2.04×2.04×5', `rot ${rot}`)
     const old = build({ ...mod, cfg: { style: 'steel' } })
-    assert.equal(old.meshes, 37, 'the moving cabin includes its floor selector')
+    assert.equal(old.meshes, 135, 'the steel lift carries modular 1x2/1x1 welded cladding panels plus the shared hoistway kit, car top, interior and floor indicators')
     // The steel front wall makes the plan a centimetre asymmetric, so a quarter
     // turn swaps the two horizontal numbers. The foot ring is fitted inside the
-    // 2 × 2 plan, so its 2.02 m bar is the short side now.
-    assert.ok(['2.02×2.04×5', '2.04×2.02×5'].includes(old.size), `steel rot ${rot}: ${old.size}`)
+    // 2 × 2 plan, so its 2.02 m bar is the short side now; the door side reaches
+    // 2.022 m with the hall station's buttons proud of the portal.
+    assert.ok(['2.02×2.022×5', '2.022×2.02×5'].includes(old.size), `steel rot ${rot}: ${old.size}`)
   }
 })
 
@@ -1684,11 +1686,16 @@ test('the 电梯 sinks a centimetre below the floor plane so its top cap clears 
       const { group } = build(mod)
       assert.ok(Math.abs(group.position.z - (z + 1 - 0.01)) < 1e-9, `${style} ${z}: the shaft foot is 1 cm below the floor plane`)
       let cap
+      let top = -Infinity
       group.traverse((o) => {
-        if (o.isMesh && o.name === 'lift-cap-top') cap = o
+        if (!o.isMesh) return
+        if (o.name === 'lift-cap-top') cap = o
+        if (o.name === 'lift-cap-top' || o.name === 'lift-cap-rim' || o.name === 'lift-steel-panel') {
+          const d = o.geometry.parameters?.depth ?? 0
+          top = Math.max(top, group.position.z + o.position.z + d / 2)
+        }
       })
       assert.ok(cap, `${style} ${z}: the top cap exists`)
-      const top = group.position.z + cap.position.z + cap.geometry.parameters.depth / 2
       assert.ok(Math.abs(top - (mod.to.z + 1 - 0.01)) < 1e-6, `${style} ${z}: the cap's top sits 1 cm below the floor above`)
     }
   }
@@ -1707,14 +1714,60 @@ test('a shaft is capped at both ends, and extending moves the caps instead of le
     return z
   }
   for (const style of ['glass', 'steel']) {
+    const topCapZ = (h) => (style === 'steel' ? h - 0.076 : h - 0.07)
+    const footCapZ = 0.0325
     const single = { ...liftModule({ x: 4, y: 4, z: 0 }, 0, 'cap-single', 4), cfg: { rises: [4], style } }
     const singleCaps = caps(build(single).group)
-    assert.ok(singleCaps.some((z) => Math.abs(z - 3.93) < 1e-6), `${style}: a top cap at the interval's end`)
-    assert.ok(singleCaps.every((z) => Math.abs(z - 0.07) < 1e-6 || Math.abs(z - 3.93) < 1e-6), `${style}: only the two end caps`)
+    assert.ok(singleCaps.some((z) => Math.abs(z - topCapZ(4)) < 1e-6), `${style}: a top cap at the interval's end`)
+    assert.ok(singleCaps.every((z) => Math.abs(z - footCapZ) < 1e-6 || Math.abs(z - topCapZ(4)) < 1e-6), `${style}: only the two end caps`)
     const grown = { ...liftExtendedUp({ ...liftModule({ x: 4, y: 4, z: 0 }, 0, 'cap-grown', 4), cfg: { rises: [4] } }, 4), cfg: { rises: [4, 4], style } }
     const grownCaps = caps(build(grown).group)
-    assert.ok(grownCaps.some((z) => Math.abs(z - 7.93) < 1e-6), `${style}: the top cap moved to the new total end`)
-    assert.ok(grownCaps.every((z) => Math.abs(z - 0.07) < 1e-6 || Math.abs(z - 7.93) < 1e-6), `${style}: no cap left at the middle joint`)
+    assert.ok(grownCaps.some((z) => Math.abs(z - topCapZ(8)) < 1e-6), `${style}: the top cap moved to the new total end`)
+    assert.ok(grownCaps.every((z) => Math.abs(z - footCapZ) < 1e-6 || Math.abs(z - topCapZ(8)) < 1e-6), `${style}: no cap left at the middle joint`)
+  }
+})
+
+test('steel lift cladding uses unstretched 1x2 and 1x1 panels with zero roof Z-fighting', () => {
+  for (const size of [2, 3]) {
+    const mod = { ...liftModule({ x: 4, y: 4, z: 0 }, 0, `steel-clad-${size}`, 5, size), cfg: { rises: [5], style: 'steel', size } }
+    const { group } = build(mod)
+    const k = size / 2
+    const halfBay = 0.87 * k
+    const panels = []
+    let darkTopOverlap = 0
+    group.traverse((o) => {
+      if (!o.isMesh) return
+      if (o.name === 'lift-steel-panel') panels.push(o)
+      const p = o.geometry.parameters
+      if (!p) return
+      const zMax = o.position.z + p.depth / 2
+      // Nothing outside the roof rim/roof panels may reach z = 5 (no wall/post Z-fighting with the roof cap).
+      if (Math.abs(zMax - 5) < 1e-4 && o.name !== 'lift-cap-rim' && o.name !== 'lift-steel-panel') {
+        darkTopOverlap++
+      }
+    })
+    assert.equal(darkTopOverlap, 0, `size ${size}: no wall or corner post shares z = H with the roof cap`)
+    assert.ok(panels.length >= 16, `size ${size}: modular cladding emits 1x2 and 1x1 panels`)
+    const roofPanels = panels.filter((m) => Math.abs(m.position.z + m.geometry.parameters.depth / 2 - 5) < 1e-4)
+    const wallPanels = panels.filter((m) => m.position.z + m.geometry.parameters.depth / 2 <= 5 - 0.14 + 1e-4)
+    assert.equal(roofPanels.length + wallPanels.length, panels.length, `size ${size}: every panel is either on the roof or strictly below the roof cap`)
+    assert.ok(roofPanels.length >= (size === 2 ? 3 : 6), `size ${size}: top cap is pieced out into 1x2 + 1x1 roof panels`)
+    for (const rp of roofPanels) {
+      const p = rp.geometry.parameters
+      assert.ok(Math.abs(rp.position.x) + p.width / 2 < halfBay, `size ${size}: roof panel clears coping rim in x`)
+      assert.ok(Math.abs(rp.position.y) + p.height / 2 < halfBay, `size ${size}: roof panel clears coping rim in y`)
+    }
+    // Check both wide (2x1) and square (1x1) panel shapes are present and UVs stay unstretched (<= 1.0).
+    const hasWide = panels.some((m) => Math.max(m.geometry.parameters.width, m.geometry.parameters.height) > 1.2)
+    const hasSquare = panels.some((m) => Math.max(m.geometry.parameters.width, m.geometry.parameters.height) < 1.0)
+    assert.ok(hasWide && hasSquare, `size ${size}: both 1x2 and 1x1 steel sheets are used`)
+    for (const m of panels) {
+      const uv = m.geometry.getAttribute('uv')
+      for (let i = 0; i < uv.count; i++) {
+        assert.ok(uv.getX(i) >= -1e-6 && uv.getX(i) <= 1 + 1e-6, 'u stays inside [0, 1]')
+        assert.ok(uv.getY(i) >= -1e-6 && uv.getY(i) <= 1 + 1e-6, 'v stays inside [0, 1]')
+      }
+    }
   }
 })
 

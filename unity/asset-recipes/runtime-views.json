@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 155,
-    "live": 104,
-    "generated": 15
+    "prefab": 158,
+    "live": 105,
+    "generated": 19
   },
   "problems": [],
   "views": [
@@ -2097,6 +2097,48 @@
       "cells": 3
     },
     {
+      "key": "electrical-cabinet-automation",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ElectricalCabinetAutomation.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.electrical-cabinet.automation",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 3
+    },
+    {
+      "key": "electrical-cabinet-distribution",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ElectricalCabinetDistribution.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.electrical-cabinet.distribution",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 3
+    },
+    {
+      "key": "electrical-cabinet-regulated",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ElectricalCabinetRegulated.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.electrical-cabinet.regulated",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 3
+    },
+    {
       "key": "escalator",
       "kind": "generated",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/Escalator.prefab",
@@ -3708,6 +3750,54 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.tree.pine",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tunnel-cable-rack",
+      "kind": "generated",
+      "generator": "tunnel-fixture",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tunnel-floor-conduit",
+      "kind": "generated",
+      "generator": "tunnel-fixture",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tunnel-junction-box",
+      "kind": "generated",
+      "generator": "tunnel-fixture",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tunnel-wall-light",
+      "kind": "generated",
+      "generator": "tunnel-fixture",
+      "palette": true,
+      "status": "DONE",
       "offset": [
         0.5,
         0.5,

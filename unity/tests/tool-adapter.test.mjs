@@ -18,7 +18,7 @@ import {
   settingsKey,
   shellToolFor,
 } from '../../game/src/unity-web/toolAdapter.ts'
-import { adoptPickedFace, adoptPickedModule } from '../../game/src/app/tools/PickTool.ts'
+import { adoptPickedFace, adoptPickedModule, adoptPickedSuspendedCeiling } from '../../game/src/app/tools/PickTool.ts'
 import { parseHostPick } from '../../game/src/unity-web/pickAdoption.ts'
 import { useStore } from '../../game/src/app/store.ts'
 
@@ -313,6 +313,11 @@ test('parseHostPick parses module, face, custom hex, repeated seq, and empty hos
   assert.equal(nonArmable.kind, 'module')
   assert.equal(nonArmable.armable, false)
 
+  const ceil1 = parseHostPick({ seq: 9, kind: 'ceiling', type: 'suspended-ceiling', cell: [2, 2, 4], armable: true })
+  const ceil2 = parseHostPick({ seq: 10, kind: 'ceiling', type: 'suspended-ceiling', cell: [2, 2, 4], armable: true })
+  assert.deepEqual(ceil1, { kind: 'ceiling', key: 'ceiling|9|2,2,4', cell: [2, 2, 4] })
+  assert.notEqual(ceil2.key, ceil1.key, 'monotonic seq distinguishes repeated picks of the same suspended ceiling')
+
   // Legacy payload without seq still produces a deterministic fallback key.
   const legacyFace = parseHostPick({ cell: [0, 1, 0], face: 'top', finish: 'floor.granite' })
   assert.equal(legacyFace.kind, 'face')
@@ -420,6 +425,38 @@ test('toolAdapter forwards calligraphyAxis and adoptPickedModule restores merged
     assert.equal(st.calligraphyAxis, 'v')
     assert.equal(st.calligraphyEnglish, true)
     assert.equal(settingsFor(st).calligraphyAxis, 'v')
+  } finally {
+    useStore.setState(before)
+  }
+})
+
+test('adoptPickedSuspendedCeiling arms block tool in suspendedCeiling mode, syncs settings, and restores on cancelPick', () => {
+  const before = useStore.getState()
+  try {
+    useStore.setState({
+      tool: 'pick',
+      suspendedCeiling: false,
+      halfWall: true,
+      halfCorner: false,
+      triangles: false,
+      autoWalls: false,
+      pickDraft: null,
+      notice: null,
+    })
+    adoptPickedSuspendedCeiling([2, 2, 4], { select: false })
+    let st = useStore.getState()
+    assert.equal(st.tool, 'block')
+    assert.equal(st.suspendedCeiling, true)
+    assert.equal(st.halfWall, false)
+    assert.equal(settingsFor(st).suspendedCeiling, true)
+    assert.equal(settingsFor(st).halfWall, false)
+    assert.ok(st.notice)
+
+    assert.equal(st.cancelPick(), true)
+    st = useStore.getState()
+    assert.equal(st.tool, 'pick')
+    assert.equal(st.suspendedCeiling, false)
+    assert.equal(st.halfWall, true)
   } finally {
     useStore.setState(before)
   }

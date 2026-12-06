@@ -1,4 +1,5 @@
 import { msg } from '../../sim/i18n.ts'
+import { ELECTRICAL_CABINET_VARIANTS, electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 // The build-rail catalogue: every placeable piece option, type predicate and
 // label the rail, the viewport ghost and the inspector share. Pure data and
 // predicates — no store wiring — so slices and components import it directly
@@ -42,7 +43,9 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'hanger-roof', label: msg('roof_hanger'), type: 'hanger', w: 4, h: 1 },
   { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 4, h: 1 },
   { id: 'ac-unit', label: msg('air_conditioner'), type: 'ac-unit', w: 3, h: 2 },
-  { id: 'electrical-cabinet', label: msg('equipment_cabinet'), type: 'electrical-cabinet', w: 3, h: 1 },
+  ...ELECTRICAL_CABINET_VARIANTS.map(variant => ({
+    id: electricalCabinetPaletteId(variant), label: msg(`electrical_cabinet_${variant}`), type: 'electrical-cabinet', w: 3, h: 1,
+  })),
   { id: 'tactile-guide', label: msg('tactile_guide'), type: 'tactile', w: 1, h: 1 },
   { id: 'tactile-warning', label: msg('tactile_warning'), type: 'tactile', w: 1, h: 1 },
   { id: 'tactile-warning-strip', label: msg('tactile_warning_strip'), type: 'tactile', w: 1, h: 1 },
@@ -244,7 +247,7 @@ export function isDecorType(type: string): boolean {
     type === 'tvm' || type === 'vending' ||
     type === 'hanger' || type.startsWith('hanger-') ||
     type === 'tactile' || type.startsWith('tactile-') || type === 'floor-mark' || type.startsWith('floor-mark-') ||
-    type === 'court' || type.startsWith('court-') || type === 'ac-unit' || type === 'electrical-cabinet' ||
+    type === 'court' || type.startsWith('court-') || type === 'ac-unit' || type === 'electrical-cabinet' || type.startsWith('electrical-cabinet-') ||
     isBenchType(type) ||
     type === 'curtain-wall' || type === 'psd-end' || type === 'psd-end-cover' ||
     isShelfType(type) ||
@@ -460,7 +463,6 @@ export function isRotatableType(type: string): boolean {
 export type ModuleFamilyKey =
   | 'roof'
   | 'pillar'
-  | 'psd-end'
   | 'noise-barrier'
   | 'stair'
   | 'exit'
@@ -483,6 +485,7 @@ export type ModuleFamilyKey =
   | 'light'
   | 'cctv'
   | 'extinguisher'
+  | 'electrical-cabinet'
   | 'shop-convenience'
   | 'shop-cafe'
   | 'shop-clothing'
@@ -595,7 +598,6 @@ const SHOP_COUNTER_IDS: ReadonlySet<string> = new Set([
 const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) => boolean }> = [
   { key: 'roof', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
   { key: 'pillar', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
-  { key: 'psd-end', owns: (id) => id === 'psd-end' || id === 'psd-end-cover' },
   { key: 'noise-barrier', owns: isNoiseBarrierType },
   { key: 'stair', owns: isStairType },
   { key: 'exit', owns: isExitType },
@@ -618,6 +620,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'light', owns: (id) => id === 'light' || id.startsWith('light-') },
   { key: 'cctv', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
   { key: 'extinguisher', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
+  { key: 'electrical-cabinet', owns: (id) => id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-') },
   { key: 'shop-convenience', owns: (id) => SHOP_CONVENIENCE_IDS.has(id) },
   { key: 'shop-cafe', owns: (id) => SHOP_CAFE_IDS.has(id) },
   { key: 'shop-clothing', owns: (id) => SHOP_CLOTHING_IDS.has(id) },
@@ -637,7 +640,6 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
 export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'roof', label: msg('roof'), folder: 'structure', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
   { key: 'pillar', label: msg('pillar'), folder: 'structure', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
-  { key: 'psd-end', label: msg('screen_end_door'), folder: 'rail', owns: (id) => id === 'psd-end' || id === 'psd-end-cover' },
   { key: 'noise-barrier', label: msg('noise_barrier'), folder: 'rail', owns: isNoiseBarrierType },
   { key: 'stair', label: msg('stairs'), folder: 'access', owns: isStairType },
   { key: 'exit', label: msg('entrances'), folder: 'access', owns: isExitType },
@@ -666,6 +668,7 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'light', label: msg('light'), folder: 'utilities', owns: (id) => id === 'light' || id.startsWith('light-') },
   { key: 'cctv', label: msg('cctv'), folder: 'security', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
   { key: 'extinguisher', label: msg('extinguisher'), folder: 'security', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
+  { key: 'electrical-cabinet', label: msg('equipment_cabinet'), folder: 'utilities', owns: (id) => id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-') },
   { key: 'shop-convenience', label: msg('shop_convenience'), folder: 'shops', owns: (id) => SHOP_CONVENIENCE_IDS.has(id) },
   { key: 'shop-cafe', label: msg('shop_cafe'), folder: 'shops', owns: (id) => SHOP_CAFE_IDS.has(id) },
   { key: 'shop-clothing', label: msg('shop_clothing'), folder: 'shops', owns: (id) => SHOP_CLOTHING_IDS.has(id) },
@@ -722,7 +725,10 @@ export type FolderTile =
  */
 const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   structure: [familyAnchor('roof'), familyAnchor('pillar')],
-  rail: [familyAnchor('psd-end'), familyAnchor('noise-barrier'), 'rail-signal'],
+  rail: [
+    'psd-end', 'psd-end-cover', familyAnchor('noise-barrier'), 'rail-signal',
+    'clock-countdown', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-floor-conduit', 'tunnel-junction-box',
+  ],
   access: [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')],
   partitions: [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'],
   concourse: [familyAnchor('gate'), 'tvm', 'vending', familyAnchor('bench'), 'bin'],
@@ -732,7 +738,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   advertising: [familyAnchor('billboard'), familyAnchor('billboard-giant')],
   screens: [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')],
-  utilities: [familyAnchor('light'), 'vent', 'ac-unit', 'clock-countdown', 'electrical-cabinet', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-junction-box', 'tunnel-floor-conduit'],
+  utilities: [familyAnchor('light'), 'vent', 'ac-unit', familyAnchor('electrical-cabinet')],
   security: [familyAnchor('cctv'), familyAnchor('extinguisher'), 'xray-scanner', 'metal-detector', 'desk-screening'],
   shops: [
     familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),

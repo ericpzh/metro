@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { PieceBuilder, drawFence } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { fenceArms, fenceConnectionIndex } from '../../../sim/fences.ts'
+import { fenceArms, fenceArmsAgainstRails, fenceConnectionIndex } from '../../../sim/fences.ts'
 import type { Module } from '../../../sim/types.ts'
 import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { drawBlueSteelFence } from './BlueSteelFence.ts'
@@ -40,8 +40,11 @@ function buildFence(ctx: ModuleContext, mod: Extract<Module, { type: 'fence' }>)
   const w = joined(mod.x - 1, mod.y)
   const n = joined(mod.x, mod.y + 1)
   const s = joined(mod.x, mod.y - 1)
-  if (mod.cfg.variant === 'steel-blue') drawBlueSteelFence(g, ctx, fenceArms(mod.rot, { e, w, n, s }))
-  else drawFence(g, mats, fenceArms(mod.rot, { e, w, n, s }), true, mod.cfg.variant === 'gate' || mod.cfg.variant === 'iron' ? mod.cfg.variant : 'glass')
+  // A fence standing on a stair landing stops against the flight's own balustrade
+  // (`railSides`) instead of running its rail, glass and end post through it.
+  const arms = fenceArmsAgainstRails(fenceArms(mod.rot, { e, w, n, s }), connections.railSides(mod.x, mod.y, mod.z))
+  if (mod.cfg.variant === 'steel-blue') drawBlueSteelFence(g, ctx, arms)
+  else drawFence(g, mats, arms, true, mod.cfg.variant === 'gate' || mod.cfg.variant === 'iron' ? mod.cfg.variant : 'glass')
   // The orientation is baked into the geometry (neighbour arms + caps), so the
   // group is positioned but never rotated — a 180° turn is the same panel.
   g.position.set(mod.x + 0.5, mod.y + 0.5, mod.z + 1)

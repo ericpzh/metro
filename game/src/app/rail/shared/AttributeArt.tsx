@@ -63,6 +63,31 @@ export function LiftSizeArt({ size }: { size: 2 | 3 }): React.ReactElement {
 }
 
 /**
+ * Lift finish, drawn as the shaft front itself so the tile changes with the toggle:
+ * 玻璃 is an open steel frame with see-through panes, glints and the car visible
+ * inside; 不锈钢 is a solid brushed enclosure with closed centre-opening doors.
+ */
+export function LiftStyleArt({ style }: { style: 'glass' | 'steel' }): React.ReactElement {
+  if (style === 'glass') {
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+      <rect x="3" y="1.6" width="14" height="16.8" rx="0.6" />
+      <path d="M3 7.2H17M3 12.8H17M10 1.6V7.2" strokeWidth="0.55" opacity="0.6" />
+      <path d="M5 4.6 7.4 2.6M12.6 5.4 15.2 3.2M4.6 11 6.8 9" strokeWidth="0.5" opacity="0.55" />
+      <rect x="6.2" y="9.4" width="7.6" height="9" rx="0.3" fill="currentColor" fillOpacity="0.18" strokeWidth="0.7" />
+      <path d="M10 9.4V18.4" strokeWidth="0.55" />
+      {[[3, 7.2], [17, 7.2], [3, 12.8], [17, 12.8]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="0.75" fill="currentColor" stroke="none" />)}
+    </svg>
+  }
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+    <rect x="3" y="1.6" width="14" height="16.8" rx="0.6" fill="currentColor" fillOpacity="0.55" />
+    <path d="M4.6 3.4H15.4M4.6 4.6H15.4M4.6 5.8H15.4" strokeWidth="0.4" opacity="0.5" />
+    <rect x="6" y="7.6" width="8" height="10.8" fill="currentColor" fillOpacity="0.9" stroke="none" />
+    <path d="M10 7.6V18.4" stroke="#0b0f16" strokeWidth="0.6" />
+    <rect x="14.8" y="11" width="1.2" height="2.4" rx="0.3" fill="#0b0f16" stroke="none" />
+  </svg>
+}
+
+/**
  * Sidewalk slab thickness: 平铺 (flush/material-like) fills only the top plane over an
  * outlined block; 凸起 (raised) fills the whole 3D slab solid.
  */

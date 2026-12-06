@@ -43,7 +43,7 @@ import { UnityExplodedView } from './UnityExplodedView.tsx'
 import { UnityBenchmarkRoute } from './UnityBenchmarkRoute.tsx'
 import { UnityStartScreen } from './UnityStartScreen.tsx'
 import { resolveUnityEscapeAction, shouldShowStartScreen, writeWebGlSavedLanguage } from './startScreenState.ts'
-import { adoptPickedFace, adoptPickedModule } from '../app/tools/PickTool.ts'
+import { adoptPickedFace, adoptPickedModule, adoptPickedSuspendedCeiling } from '../app/tools/PickTool.ts'
 import { parseHostPick } from './pickAdoption.ts'
 import { createSignFacePort } from './signFaceProvider.ts'
 import { createPsdHeaderPort } from './psdHeaderProvider.ts'
@@ -1135,6 +1135,8 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
           if (picked) {
             adoptPickedModule(picked, { select: false })
           }
+        } else if (parsedPick.kind === 'ceiling') {
+          adoptPickedSuspendedCeiling(parsedPick.cell, { select: false })
         } else if (parsedPick.kind === 'face') {
           adoptPickedFace(parsedPick.cell, parsedPick.finish, { select: false })
         }

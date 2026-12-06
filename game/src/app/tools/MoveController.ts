@@ -186,7 +186,7 @@ export class MoveController extends ToolController {
     // highlight, never a floor cell.
     scene.setCursor(isWallMounted(candidate) || isCeilingHung(candidate) ? null : [at.x, at.y, at.z], reason === '')
     scene.setModulePreview({ ...candidate, id: MOVE_GHOST_ID }, reason !== '')
-    scene.setCollisionHighlight(reason === '' ? null : placementColliders(st.station.modules, candidate).map((m) => m.id))
+    scene.setCollisionHighlight(reason === '' ? null : placementColliders(st.station.modules, candidate, st.station.cells).map((m) => m.id))
     const reportedAt = candidate.type === 'calligraphy' ? { x: candidate.x, y: candidate.y, z: candidate.z } : at
     st.aimMove(reportedAt, candidate, reason)
   }

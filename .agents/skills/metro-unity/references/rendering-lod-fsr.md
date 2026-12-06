@@ -723,7 +723,7 @@ and per-model triangle counts, see
   materials, which also convert Three.js roughness to `_Smoothness = 1 - roughness`
   and enable `_ENVIRONMENTREFLECTIONS_OFF`. Never mutate shared imported glTFast asset
   materials directly.
-- **Glazed lift material parity (`VerticalModuleViews`):** Glazed lifts use
+- **Glazed lift material & detail parity (`VerticalModuleViews.Lift.cs`, `LiftArt.cs`):** Glazed lifts use
   `PaletteLiftSteel` (`#b7bdc4`, `_Metallic = 0.18`, `_Smoothness = 0.68`,
   matching `LiftModel.ts` so stainless stays readable with `reflectionIntensity = 0`)
   for `shaft`, `portals`, `caps`, and `cabin-body`, and `PaletteLiftGlass`

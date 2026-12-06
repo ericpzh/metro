@@ -96,6 +96,7 @@ import { billboardSpec } from '../../game/src/sim/billboards.ts'
 import { counterLength, counterPaletteId, counterVariant } from '../../game/src/sim/counters.ts'
 import { doorSpec } from '../../game/src/sim/doors.ts'
 import { extinguisherVariant } from '../../game/src/sim/extinguishers.ts'
+import { electricalCabinetPaletteId, electricalCabinetVariant } from '../../game/src/sim/electricalCabinets.ts'
 import { gateDoorOf } from '../../game/src/sim/gates.ts'
 import { glassSpec } from '../../game/src/sim/glassPanels.ts'
 import { lineMapSpec } from '../../game/src/sim/linemaps.ts'
@@ -146,6 +147,7 @@ const TYPE_BUILDERS = {
   lawn: 'OutdoorSurfaceModel.ts',
   lift: 'LiftModel.ts',
   light: 'LightModel.ts',
+  'tunnel-fixture': 'TunnelModel.ts',
   linemap: 'LineMapModel.ts',
   monitor: 'MonitorModel.ts',
   pillar: 'PillarModel.ts',
@@ -392,6 +394,7 @@ const tvPairOf = (context) => (context?.pair === 'double' ? 'double' : 'single')
  * `resolveVisual` when a new parameter starts changing geometry.
  */
 const FINGERPRINTS = {
+  'tunnel-fixture': (mod) => ({ variant: mod.cfg?.variant }),
   'ac-unit': () => ({}),
   bench: (mod) => ({ variant: benchSpec(mod.cfg?.variant).variant }),
   billboard: (mod) => ({ variant: billboardSpec(mod.cfg?.variant).variant }),
@@ -406,7 +409,7 @@ const FINGERPRINTS = {
   cubicle: (mod) => ({ variant: mod.cfg?.variant === 'toilet' ? 'toilet' : 'standard' }),
   desk: (mod) => mod.cfg?.variant === 'screening' ? { variant: 'screening' } : {},
   door: (mod) => ({ variant: doorSpec(mod.cfg?.variant).variant }),
-  'electrical-cabinet': () => ({}),
+  'electrical-cabinet': (mod) => ({ variant: electricalCabinetVariant(mod.cfg?.variant) }),
   escalator: (mod) => ({
     incline: mod.cfg?.incline ?? 30,
     dir: mod.cfg?.dir === 'down' ? 'down' : 'up',
@@ -653,7 +656,7 @@ function resolveVisual(mod, context = {}) {
       return key ? prefabResult(key) : unresolvedResult(`extinguisher variant "${fingerprint.variant}" has no palette row`)
     }
     case 'electrical-cabinet':
-      return palette() ? prefabResult(palette()) : unresolvedResult('electrical-cabinet has no palette row')
+      return prefabResult(electricalCabinetPaletteId(fingerprint.variant))
     case 'cctv': {
       const key = palette()
       return key ? prefabResult(key) : unresolvedResult(`cctv variant "${fingerprint.variant}" has no palette row`)
@@ -751,6 +754,10 @@ function resolveVisual(mod, context = {}) {
     case 'light': {
       const key = palette()
       return key ? prefabResult(key) : unresolvedResult(`${mod.type} config ${JSON.stringify(fingerprint)} has no palette row`)
+    }
+    case 'tunnel-fixture': {
+      const key = palette()
+      return key ? generatedResult(key) : unresolvedResult('unknown tunnel fixture')
     }
     case 'desk':
     case 'sink':
@@ -1160,6 +1167,9 @@ const prefabCoverage = (key) => {
     return { covered: true, source: 'catalogue', prefabPath: record.prefab.path, status: 'DONE', rowId: checklistById.get(key)?.id ?? null }
   }
   const viewEntry = runtimeViewsByKey.get(key)
+  if (viewEntry?.kind === 'generated' && viewEntry.generator && !viewEntry.prefab) {
+    return { covered: true, source: 'runtime-views', prefabPath: null, status: viewEntry.status ?? 'DONE', rowId: null }
+  }
   if (viewEntry?.prefabState.path && viewEntry.prefabState.exists && viewEntry.prefabState.metaExists) {
     return { covered: true, source: 'runtime-views', prefabPath: viewEntry.prefabState.path, status: viewEntry.status ?? 'DONE', rowId: null }
   }
@@ -1277,7 +1287,7 @@ for (const row of paletteRows) {
       id: row.option.id,
       checklistStatus: coverageEntry.status,
       checklistPrefab: coverageEntry.prefabPath,
-      reason: row.module ? 'no promoted checklist/catalogue prefab with a readable .meta file' : 'palette id produced no module',
+      reason: row.module ? 'no promoted prefab or registered runtime generator' : 'palette id produced no module',
     })
   }
 }

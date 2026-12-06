@@ -195,5 +195,20 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(blocked.Ok);
             Assert.AreEqual("occupied", blocked.Reason);
         }
+
+        [TestCase("electrical-cabinet", "")]
+        [TestCase("electrical-cabinet-regulated", "regulated")]
+        [TestCase("electrical-cabinet-automation", "automation")]
+        [TestCase("electrical-cabinet-distribution", "distribution")]
+        public void CabinetPlacementKeepsTheStyleAndThreeCellFootprint(string palette, string variant) {
+            var plan = StationModulePlacement.Resolve(host.Index, Request(palette, 4, 4, 0));
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            var record = StationModulePlacement.ToRecord(plan.Candidate);
+            Assert.AreEqual("electrical-cabinet", record.Type);
+            Assert.AreEqual(variant, record.Config.Text("variant"));
+            CollectionAssert.AreEquivalent(new[] {
+                new StationPoint(4, 4, 0), new StationPoint(5, 4, 0), new StationPoint(6, 4, 0),
+            }, StationFootprints.Footprint(record));
+        }
     }
 }

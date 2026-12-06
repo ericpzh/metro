@@ -80,6 +80,11 @@ export interface PickDraft {
   paintMode: PaintMode
   paintFinish: FinishId
   wallSnapCycle: number
+  suspendedCeiling: boolean
+  halfWall: boolean
+  halfCorner: boolean
+  triangles: boolean
+  autoWalls: boolean
   boards: SignBoards
 }
 
@@ -152,6 +157,11 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         paintMode: s.paintMode,
         paintFinish: s.paintFinish,
         wallSnapCycle: s.wallSnapCycle,
+        suspendedCeiling: s.suspendedCeiling,
+        halfWall: s.halfWall,
+        halfCorner: s.halfCorner,
+        triangles: s.triangles,
+        autoWalls: s.autoWalls,
         boards: s.currentBoards,
       },
     })),
@@ -202,6 +212,11 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       zoneBrush: d.zoneBrush,
       paintMode: d.paintMode,
       paintFinish: d.paintFinish,
+      suspendedCeiling: d.suspendedCeiling,
+      halfWall: d.halfWall,
+      halfCorner: d.halfCorner,
+      triangles: d.triangles,
+      autoWalls: d.autoWalls,
       currentBoards: d.boards,
     })
     // The tool through its own setter: it resets the wall-face cycle with the

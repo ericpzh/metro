@@ -99,6 +99,22 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void ACeilingLightUnderASlabReservesItsOwnCellNotTheStoreyTop() {
+            var world = World();
+            // light-1 sits at (10, 0, 1) under the slab at z = 2 and has no saved
+            // `ceilingAnchored`. Its body hangs from the real underside, so a block
+            // may not share its own cell…
+            var own = StationCellPlanner.CheckBlockCells(world, new[] { new StationCellKey(10, 0, 1) });
+            Assert.AreEqual(1, own.Blocked.Count, "the fitting's own cell is equipment");
+            Assert.AreEqual("equipment", own.Reason);
+            CollectionAssert.Contains(own.ColliderIds, "light-1");
+            // …but the top cell of the storey (z = 5) is the next room, not the light.
+            var top = StationCellPlanner.CheckBlockCells(world, new[] { new StationCellKey(10, 0, 5) });
+            Assert.AreEqual(1, top.Accepted.Count, "the storey top is not the fitting's cell");
+            Assert.AreEqual("", top.Reason);
+        }
+
+        [Test]
         public void AnExitHeadHouseLaysAReservedOpening() {
             var world = World();
             Assert.IsTrue(host.Index.TryGetModule("exit-1", out var exit));
@@ -1160,6 +1176,11 @@ namespace Metro.EditModeTests {
                 ["zone"] = "concourse",
                 ["finish"] = new JObject { ["top"] = "floor.vinyl" },
             });
+            // A ceiling light under the slab at z = 2. Its saved record carries no
+            // `ceilingAnchored` (the slab was built after it, as in an older save),
+            // so the collision envelope must read the real underside: its own cell,
+            // not the top cell of the storey five metres up.
+            cells.Add(new JObject { ["x"] = 10, ["y"] = 0, ["z"] = 2, ["fill"] = "solid" });
             var modules = new JArray {
                 new JObject {
                     ["id"] = "bench-1", ["type"] = "bench", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0,
@@ -1168,6 +1189,10 @@ namespace Metro.EditModeTests {
                 new JObject {
                     ["id"] = "exit-1", ["type"] = "exit", ["x"] = 8, ["y"] = 10, ["z"] = 0, ["rot"] = 0,
                     ["cfg"] = new JObject { ["style"] = "covered", ["name"] = "A", ["bays"] = 3 },
+                },
+                new JObject {
+                    ["id"] = "light-1", ["type"] = "light", ["x"] = 10, ["y"] = 0, ["z"] = 1, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "circular" },
                 },
             };
             return new JObject {

@@ -24,7 +24,7 @@ const panel = (rot = 0, psd = 'half') => ({ ...createModule('psd-end', 0, 0, 0, 
 const screen = (rot = 0, side = 'left', psd = 'half') => ({ id: 'screen', type: 'platform-edge', x: 0, y: 0, z: 0, rot, w: 6, storeyHeight: STOREY, cfg: { line: '1', name: '', dir: 'up', side, psd } })
 
 test('one decor tile switches height and refreshes a stationary ghost', () => {
-  assert.ok(folderTiles('rail').some((t) => t.anchor === '__psd-end'))
+  assert.ok(folderTiles('rail').some((t) => t.anchor === 'psd-end'))
   const before = useStore.getState().psdEndHeight
   try {
     useStore.setState({ psdEndHeight: 'half' })
@@ -44,7 +44,7 @@ test('屏蔽门盖板 snaps above full PSDs and stacks in one metre white course
   assert.equal(draft?.type, 'psd-end')
   assert.equal(draft?.cfg.variant, 'cover')
   assert.equal(paletteIdForModule(draft), 'psd-end-cover')
-  assert.ok(folderTiles('rail').some((tile) => tile.anchor === '__psd-end'))
+  assert.ok(folderTiles('rail').some((tile) => tile.anchor === 'psd-end-cover'))
   const first = snapPsdEndCover(draft, [screenMod])
   assert.ok(first)
   assert.equal(first.z, 4)

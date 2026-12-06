@@ -62,6 +62,10 @@ namespace Metro.Build {
     /// stand-in box.
     /// </summary>
     public static class StationFootprints {
+        public static string ElectricalCabinetPaletteId(string variant) =>
+            variant == "regulated" || variant == "automation" || variant == "distribution"
+                ? "electrical-cabinet-" + variant : "electrical-cabinet";
+
         public const double StoreyHeight = 5;
         public const double GroundZ = 0;
         public const double OutdoorSurfaceHeight = 0.1;
@@ -614,14 +618,14 @@ namespace Metro.Build {
             }
         }
 
-        /// <summary>Port of <c>isCeilingHung</c> for the saved module types.</summary>
-        public static bool IsCeilingHung(StationModuleRecord m) => IsCeilingHung(m.Type, m.Config);
-
         public static string ClockPaletteId(ModuleConfig config) => config.Text("variant") switch {
             "digital" => "clock-digital",
             "countdown" => "clock-countdown",
             _ => "clock",
         };
+
+        /// <summary>Port of <c>isCeilingHung</c> for the saved module types.</summary>
+        public static bool IsCeilingHung(StationModuleRecord m) => IsCeilingHung(m.Type, m.Config);
 
         /// <summary>The same rule for a bare <see cref="ModuleFacts"/> (RCA 15 §1).</summary>
         public static bool IsCeilingHung(ModuleFacts m) => m != null && IsCeilingHung(m.Type, m.Config);
@@ -634,11 +638,11 @@ namespace Metro.Build {
                 case "tv-double":
                 case "clock":
                 case "clock-digital":
+                case "clock-countdown":
                 case "light":
                 case "light-circular":
                 case "light-rectangular":
                 case "vent":
-                case "clock-countdown":
                 case "cctv-ptz":
                 case "cctv-dome":
                 case "monitor-ceiling":
@@ -825,6 +829,42 @@ namespace Metro.Build {
         // ----------------------------------------------------------- clearance
 
         /// <summary>
+        /// The clearance of a ceiling fitting, read against the grid. A `light`/`vent`
+        /// hangs from its **real underside** — a block directly over its cell is its
+        /// ceiling, a higher slab the hall's, and only with neither does it fall back
+        /// to the nominal storey line. The saved <c>ceilingAnchored</c> can be stale
+        /// (the block was built after the fitting, or the save predates the field), so
+        /// the collision envelope must not trust it. <see cref="TryClearance(StationModuleRecord,out StationBox,out string)"/>
+        /// stays the document-free box for callers with no index.
+        /// </summary>
+        public static bool TryClearance(StationModuleRecord m, StationIndex index, out StationBox box, out string unsupported) {
+            unsupported = "";
+            if (m != null && index != null && (m.Type == "light" || m.Type == "vent")) {
+                // Port of `hangCeilingLocal` + `ceilingMountHeight`: the lowest real
+                // underside at or above the fitting's own cell top.
+                double ceiling = StationCeilingAim.TryTopBlockZ(index, m.X, m.Y, m.Z + 1, out int top)
+                    ? top
+                    : m.Z + index.StoreyHeight;
+                box = CeilingFittingBox(m, ceiling);
+                return true;
+            }
+            return TryClearance(m, out box, out unsupported);
+        }
+
+        /// <summary>The shallow body of a light or vent hung at <paramref name="ceiling"/> (document Z).</summary>
+        static StationBox CeilingFittingBox(StationModuleRecord m, double ceiling) {
+            if (m.Type == "light") {
+                var light = LightPlan(m.Rotation, m.Config);
+                double x = m.X + 0.5 + light.OffsetX, y = m.Y + 0.5 + light.OffsetY;
+                return new StationBox(x - light.Width / 2, y - light.Depth / 2, ceiling - 0.08,
+                    x + light.Width / 2, y + light.Depth / 2, ceiling);
+            }
+            // `VENT_WIDTH`/`VENT_DEPTH`: a 0.7 m grille, 6 cm deep, under its slab.
+            return new StationBox(m.X + 0.5 - 0.35, m.Y + 0.5 - 0.35, ceiling - 0.06,
+                m.X + 0.5 + 0.35, m.Y + 0.5 + 0.35, ceiling);
+        }
+
+        /// <summary>
         /// The world box a module occupies, in document axes — the port of
         /// <c>moduleEnvelope</c> for the families this packet owns: flat bodies,
         /// platform screens, beds, shafts, rooms, doors and exits.
@@ -900,20 +940,14 @@ namespace Metro.Build {
                     box = StationBox.FromCells(CheckoutCells(m), z0, z0 + CounterHeight(m));
                     return true;
                 case "light": {
-                    // `lightSpec`/`lightCeilingZ`: a shallow fitting hanging from its slab  a
-                    // 0.5 m disc, or a 0.8 × 0.12 bar turned with the piece, 8 cm deep.
-                    var light = LightPlan(m.Rotation, m.Config);
-                    double x = m.X + 0.5 + light.OffsetX, y = m.Y + 0.5 + light.OffsetY;
-                    double ceiling = m.CeilingAnchored ? m.Z + 1 : m.Z + 5;
-                    box = new StationBox(x - light.Width / 2, y - light.Depth / 2, ceiling - 0.08,
-                        x + light.Width / 2, y + light.Depth / 2, ceiling);
+                    // `lightSpec`/`lightCeilingZ`: a shallow fitting hanging from its slab —
+                    // a 0.5 m disc, or a 0.8 × 0.12 bar turned with the piece, 8 cm deep.
+                    box = CeilingFittingBox(m, m.CeilingAnchored ? m.Z + 1 : m.Z + 5);
                     return true;
                 }
                 case "vent": {
                     // `VENT_WIDTH`/`VENT_DEPTH`: a 0.7 m grille, 6 cm deep, under its slab.
-                    double ceiling = m.CeilingAnchored ? m.Z + 1 : m.Z + 5;
-                    box = new StationBox(m.X + 0.5 - 0.35, m.Y + 0.5 - 0.35, ceiling - 0.06,
-                        m.X + 0.5 + 0.35, m.Y + 0.5 + 0.35, ceiling);
+                    box = CeilingFittingBox(m, m.CeilingAnchored ? m.Z + 1 : m.Z + 5);
                     return true;
                 }
                 case "gate": box = Single(m, z0, 1.3); return true;

@@ -290,10 +290,10 @@ function buildStairFlight(
       continue
     }
     // The rail keeps the full incline: it is in the air, so its square ends pass over the
-    // landings harmlessly, and the end posts below it stay under the rail.
-    const rail = slab(g, mats.handrail, midX, s * (half + 0.07), rise / 2 + 0.95, slopeLen, 0.07, 0.07)
+    // landings harmlessly, and the end posts below it stay under the rail. It is a round
+    // stainless tube like the station's steel railings, not a black rubber strip.
+    const rail = stairRailTube(g, mats.steel, midX, s * (half + 0.07), rise / 2 + 0.95, slopeLen, false)
     rail.rotation.y = -theta
-    tubeModelDetail(rail)
     for (let i = 0; i <= 2; i++) {
       const u = inner + (i / 2) * stairRun
       const post = slab(g, mats.steel, u, s * (half + 0.07), ((u - inner) / stairRun) * rise + 0.47, 0.05, 0.05, 0.94)
@@ -340,8 +340,8 @@ function buildStairFlight(
       // The horizontal over-run (overlapping the inclined rail's tip, so the
       // mitre between the two leaves no gap), the quarter turn, and the post it
       // turns into.
-      slab(g, mats.handrail, xEnd + o * (STAIR_LEAD / 2 - 0.02), y, zEnd, STAIR_LEAD, 0.07, 0.07)
-      const turn = new THREE.Mesh(stairReturnGeo(), mats.handrail)
+      stairRailTube(g, mats.steel, xEnd + o * (STAIR_LEAD / 2 - 0.02), y, zEnd, STAIR_LEAD, false)
+      const turn = new THREE.Mesh(stairReturnGeo(), mats.steel)
       turn.position.set(xEnd + o * STAIR_LEAD, y, zEnd - STAIR_RETURN_R)
       if (o < 0) turn.rotation.z = Math.PI // bulge outward at both ends
       g.add(turn)
@@ -353,7 +353,7 @@ function buildStairFlight(
         [xEnd + o * 0.03, floor + 0.09], [xEnd + o * panelEnd, floor + 0.09],
       ]
       // Follow the curved return right up to the newel, with a small clearance
-      // beneath the black rail instead of leaving its landing extension open.
+      // beneath the steel rail instead of leaving its landing extension open.
       for (let i = 8; i >= 0; i--) {
         const u = STAIR_LEAD + (panelEnd - STAIR_LEAD) * i / 8
         const h = STAIR_RAIL_H - STAIR_RETURN_R
@@ -370,8 +370,29 @@ function buildStairFlight(
   return g
 }
 
-/** Handrail height above the walking line — the escalator's black rail height. */
+/** Handrail height above the walking line — matches the escalator's rail height. */
 const STAIR_RAIL_H = 0.95
+/** Radius of a stair's round stainless handrail tube, metres (0.07 m across). */
+const STAIR_RAIL_R = 0.035
+
+/**
+ * A straight round stainless handrail tube centred on `(x, y, z)`, `length` long
+ * along local x (or along y when `alongY`). Matches `fenceTube`'s stainless rail so a
+ * stair and the fences that meet it read as one steel railing family. The 16-sided
+ * section keeps its extremes on the axes, so the tube fills exactly the 0.07 m square
+ * the old rail occupied and still sits flush with the block edge.
+ */
+function stairRailTube(g: THREE.Group, material: THREE.Material, x: number, y: number, z: number, length: number, alongY: boolean, radius = STAIR_RAIL_R): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(radius, radius, length, 16)
+  if (!alongY) geo.rotateZ(Math.PI / 2)
+  const tube = new THREE.Mesh(geo, material)
+  tube.position.set(x, y, z)
+  tube.castShadow = true
+  tube.receiveShadow = true
+  g.add(tube)
+  tubeModelDetail(tube)
+  return tube
+}
 /** How far a stair handrail runs level over its landing, metres. */
 const STAIR_LEAD = 0.34
 /** Radius of the turn that carries it down into the newel, metres. */
@@ -532,12 +553,12 @@ function buildStairLanding(
     const glassMid = (glassLo + glassHi) / 2
     if (edge === 's' || edge === 'n') {
       const y = edge === 's' ? ry0 : ry1
-      slab(g, mats.handrail, mid, y, top + RAIL, length, 0.06, 0.06)
+      stairRailTube(g, mats.steel, mid, y, top + RAIL, length, false, 0.03)
       slab(g, mats.glass, glassMid, y, top + RAIL / 2, glassLen, 0.025, RAIL - 0.16)
       for (const px of [postLo, postHi]) omitModelDetail(slab(g, mats.steel, px, y, top + RAIL / 2, 0.05, 0.05, RAIL))
     } else {
       const x = edge === 'w' ? rx0 : rx1
-      slab(g, mats.handrail, x, mid, top + RAIL, 0.06, length, 0.06)
+      stairRailTube(g, mats.steel, x, mid, top + RAIL, length, true, 0.03)
       slab(g, mats.glass, x, glassMid, top + RAIL / 2, 0.025, glassLen, RAIL - 0.16)
       for (const py of [postLo, postHi]) omitModelDetail(slab(g, mats.steel, x, py, top + RAIL / 2, 0.05, 0.05, RAIL))
     }

@@ -8,7 +8,7 @@ import { COUNTER_VARIANTS, COUNTER_LENGTHS, counterPaletteId } from '../src/sim/
 // tool, so driving `PickTool.onDown` with a stubbed context covers the click.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { toState, addWalls, createModule, paintFace, thinWallSideMap } from '../src/build/model.ts'
+import { toState, addWalls, addSuspendedCeiling, createModule, paintFace, thinWallSideMap } from '../src/build/model.ts'
 import { pickCells } from '../src/render/pickCell.ts'
 import { settleSignBoards, signBoardsOf } from '../src/sim/sign.ts'
 import { useStore } from '../src/app/store.ts'
@@ -653,11 +653,9 @@ test('picking 新/旧 turnstiles copies style, rotation and door, and Esc restor
   } finally { useStore.setState(before) }
 })
 
-test('picking any palette tile arms its placement, including the setting-free 空调风机 and 设备柜', async () => {
+test('picking any palette tile arms its placement, including all 设备柜 styles', async () => {
   // Every id in MODULE_OPTIONS must round-trip through the picker: a click on a
   // placed piece arms the tile that placed it instead of merely selecting it.
-  // The setting-free 空调风机 and 设备柜 regressed here — `paletteIdForModule`
-  // had no arm for them, so a pick only selected the cabinet.
   const { SINGLE_MODEL_OPTIONS: MODULE_OPTIONS } = await import('./support/palette-models.mjs')
   const before = useStore.getState()
   try {
@@ -712,5 +710,39 @@ test('picking every counter copies its style and rotation, with Esc restoring th
       assert.equal(st().moduleType, 'gate')
       assert.equal(st().counterLength, before.counterLength)
     }
+  } finally { useStore.setState(before, true) }
+})
+
+test('picking a 吊顶 (suspended-ceiling) block arms block tool in suspendedCeiling mode and Esc restores prior state', () => {
+  const before = useStore.getState()
+  try {
+    const base = toState(emptyStation())
+    const { state } = addSuspendedCeiling(base, [[2, 2, 4]])
+    useStore.setState({
+      station: state,
+      tool: 'pick',
+      suspendedCeiling: false,
+      halfWall: true,
+      halfCorner: false,
+      triangles: false,
+      autoWalls: false,
+      pickDraft: null,
+      selected: null,
+      notice: null,
+    })
+    ctxFor(null).onDown(press([2, 2, 4], { solid: true, normal: [0, 0, -1] }))
+    let cur = useStore.getState()
+    assert.equal(cur.tool, 'block')
+    assert.equal(cur.suspendedCeiling, true)
+    assert.equal(cur.halfWall, false)
+    assert.equal(cur.selected?.kind, 'cell')
+    assert.equal(cur.selected?.key, '2,2,4')
+    assert.ok(cur.notice)
+
+    assert.equal(cur.cancelPick(), true)
+    cur = useStore.getState()
+    assert.equal(cur.tool, 'pick')
+    assert.equal(cur.suspendedCeiling, false)
+    assert.equal(cur.halfWall, true)
   } finally { useStore.setState(before, true) }
 })

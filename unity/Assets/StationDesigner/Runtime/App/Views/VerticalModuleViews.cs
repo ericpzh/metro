@@ -205,6 +205,8 @@ namespace Metro.App.Views {
         public List<LiftLevelRig> LevelRigs;
         public List<LiftLeaf> CabinFront;
         public List<LiftLeaf> CabinBack;
+        /// <summary>Counterweight, ropes, sheave, lanterns and displays, posed from the car's height.</summary>
+        public LiftAnimRig Anim;
     }
 
     /// <summary>
@@ -1530,6 +1532,9 @@ namespace Metro.App.Views {
                     lift.Cabin.localPosition = position;
                 }
             }
+            // The counterweight runs opposite the car, the ropes and sheave follow it and the
+            // indicators track its floor and heading.
+            if (lift.Anim != null) lift.Anim.Pose((float)(view.CabinFloorZ - lift.PivotZ));
             if (float.IsNaN(door)) return true;
             view.DoorFraction = door;
             int aligned = -1;
@@ -2573,8 +2578,8 @@ namespace Metro.App.Views {
                 var skirtOutline = new List<Vector2>(crown.Length + 2) {
                     new Vector2(0f, -.29f), new Vector2(band.Length, -.29f),
                 };
-                skirt.ExtrudePolygonDoc(skirtOutline, band.Lower + basis.y * (skirtY - skirtWidth * .5f),
                 for (int i = crown.Length - 1; i >= 0; i--) skirtOutline.Add(crown[i]);
+                skirt.ExtrudePolygonDoc(skirtOutline, band.Lower + basis.y * (skirtY - skirtWidth * .5f),
                     basis.x, basis.z, basis.y, skirtWidth);
                 for (int end = -1; end <= 1; end += 2) {
                     float seat = end < 0 ? 0f : band.Length;
@@ -3179,8 +3184,8 @@ namespace Metro.App.Views {
                     if (Vector3.Dot(own.Axis, other.Axis) < .999f ||
                         Mathf.Abs(own.Lower.z - other.Lower.z) > .001f ||
                         Mathf.Abs(own.Upper.z - other.Upper.z) > .001f) continue;
-                    var delta = other.Lower - own.Lower;
                     bool mixed = neighbour.Type == "stair";
+                    var delta = other.Lower - own.Lower;
                     float lowerOffset = Vector3.Dot(delta, own.Axis);
                     float upperOffset = lowerOffset + other.Length - own.Length;
                     // Catalogue stairs can be one cell shorter on the same rise.
@@ -3194,7 +3199,6 @@ namespace Metro.App.Views {
                     int side = distance >= 0f ? 1 : -1;
                     if (other.Blocked(-side)) continue;
 
-                    var first = JoinRail(own, side);
                     if (mixed) {
                         var filler = new PartMesh(band.Lower);
                         if (!AppendMixedSkirtBoard(filler, band, own, other, side)) continue;
@@ -3211,6 +3215,7 @@ namespace Metro.App.Views {
                         }
                         continue;
                     }
+                    var first = JoinRail(own, side);
                     var second = JoinRail(other, -side);
                     float start = Mathf.Max(Vector3.Dot(first.a, own.Axis), Vector3.Dot(second.a, own.Axis));
                     float end = Mathf.Min(Vector3.Dot(first.b, own.Axis), Vector3.Dot(second.b, own.Axis));
@@ -3486,306 +3491,6 @@ namespace Metro.App.Views {
                 }
             }
             return null;
-        }
-
-        /* -------------------------------------------------------- build: lift */
-
-        static bool BuildLift(BuildContext context, VerticalModuleView view) {
-            var request = context.Request;
-            var config = ParseConfig(request.ConfigJson);
-            var rises = ReadNumbers(config, "rises");
-            int baseZ = request.FromZ;
-            int topZ = request.ToZ;
-            if (!request.HasEndpoints && topZ <= baseZ) {
-                float span = 0f;
-                for (int i = 0; i < rises.Count; i++) span += (float)rises[i];
-                if (span <= 0f) span = LiftStep;
-                baseZ = request.Z;
-                topZ = request.Z + Mathf.RoundToInt(span);
-            }
-            if (topZ <= baseZ) return false;
-            int fromZ = Mathf.Min(baseZ, topZ);
-            int toZ = Mathf.Max(baseZ, topZ);
-            float height = toZ - fromZ;
-            int size = Math.Abs(config.Number("size", 2) - 3) < 1e-6 ||
-                string.Equals(config.Text("size"), "large", StringComparison.Ordinal) ? 3 : 2;
-            float k = size * .5f;
-            bool steel = string.Equals(config.Text("style"), "steel", StringComparison.Ordinal);
-            view.OpaqueShaftSidePanels = steel ? 2 : 0;
-            var stops = LiftStops(fromZ, toZ, rises);
-            var levels = LiftLevels(fromZ, rises);
-            var doors = config.Object("doors");
-            var pivot = new Vector3(request.X + k, request.Y + k, fromZ + 1f - LiftFloorSink);
-            view.PivotDocument = pivot;
-            view.RunLength = height;
-            view.LoopSeconds = 0;
-            view.Stops = stops;
-            view.Levels = levels;
-            context.Root.localPosition = StationCoordinates.Point(pivot);
-            context.Root.localRotation = Quaternion.identity;
-            var frame = new GameObject("shaft-frame").transform;
-            frame.SetParent(context.Root, false);
-            frame.localPosition = Vector3.zero;
-            frame.localRotation = Quaternion.Euler(0f, -90f * request.Rotation, 0f);
-            view.Register("pivot", NewAnchor(context.Root, "pivot", pivot, Quaternion.identity), false);
-            view.Register("shaft", frame, false);
-            // The promoted Lift.prefab is one 2 x 2 shaft with a single five-metre
-            // interval; a supplied reference is rejected unless the authored shaft is
-            // exactly that (the two Zoo shafts are 9 m and 13 m).
-            bool liftPrefabExact = request.Prefab != null && Math.Abs(height - CanonicalLiftShaftHeight) < 1e-3f &&
-                size == 2 && levels.Count == 1;
-            if (request.Prefab != null) view.PrefabRejectReason = liftPrefabExact ? "cabin-rig-not-bound" : "dimensions";
-            if (levels.Count > 0) {
-                view.Register("lower-landing", NewAnchor(context.Root, "lower-landing",
-                    LandingAnchor(request, size, request.Rotation, levels[0], false), Quaternion.identity), false);
-                view.Register("upper-landing", NewAnchor(context.Root, "upper-landing",
-                    LandingAnchor(request, size, request.Rotation, levels[levels.Count - 1], false), Quaternion.identity), false);
-            }
-
-            bool anyBack = false;
-            for (int i = 0; i < levels.Count; i++) if (ServesSide(doors, levels[i], true)) anyBack = true;
-            var portalFloors = new bool[levels.Count];
-            var frontServed = new bool[levels.Count];
-            var backServed = new bool[levels.Count];
-            int portalCount = 0;
-            for (int i = 0; i < levels.Count; i++) {
-                int level = levels[i];
-                float local = level - fromZ;
-                int stopIndex = stops.IndexOf(level);
-                float storyTop = stopIndex >= 0 && stopIndex + 1 < stops.Count ? (float)(stops[stopIndex + 1] - fromZ) : height;
-                bool fits = local + LiftDoorwayHeight <= storyTop + 1e-6f;
-                frontServed[i] = fits && ServesSide(doors, level, false);
-                backServed[i] = fits && anyBack && ServesSide(doors, level, true);
-                portalFloors[i] = request.Solid == null || LandingFloor(request.Solid, request.X, request.Y, size, request.Rotation, level, false);
-                if (frontServed[i] && !portalFloors[i]) { frontServed[i] = false; }
-                if (backServed[i] && !(request.Solid == null || LandingFloor(request.Solid, request.X, request.Y, size, request.Rotation, level, true))) backServed[i] = false;
-                if (frontServed[i] || backServed[i]) portalCount++;
-            }
-            view.PortalCount = portalCount;
-
-            var shaft = new PartMesh(Vector3.zero);
-            var shaftGlass = new PartMesh(Vector3.zero);
-            var guides = new PartMesh(Vector3.zero);
-            var caps = new PartMesh(Vector3.zero);
-            var portals = new PartMesh(Vector3.zero);
-            var portalGlass = new PartMesh(Vector3.zero);
-            float outer = LiftOuter * k;
-            float capPlan = LiftCapPlan * k;
-            float ringDepth = .27f * k;
-            float ringOffset = size * .5f - ringDepth * .5f - .005f;
-            float ringWidth = 2f * ringOffset + ringDepth;
-            float ringLength = 2f * ringOffset - ringDepth;
-            for (int sx = -1; sx <= 1; sx += 2) {
-                for (int sy = -1; sy <= 1; sy += 2) {
-                    shaft.Box(new Vector3(sx * outer, sy * outer, height * .5f), new Vector3(.14f * k, .14f * k, height), Quaternion.identity);
-                    shaft.Box(new Vector3(sx * outer, sy * outer, .04f), new Vector3(.16f * k, .16f * k, .08f), Quaternion.identity);
-                }
-            }
-            if (!steel) {
-                for (float bottom = 0f; bottom < height; bottom += 2f) {
-                    float top = Mathf.Min(bottom + 2f, height);
-                    float middle = (bottom + top) * .5f;
-                    for (int s = -1; s <= 1; s += 2) {
-                        shaftGlass.Box(new Vector3(s * outer, 0f, middle), new Vector3(.025f * k, 1.72f * k, top - bottom - .08f), Quaternion.identity);
-                        shaft.Box(new Vector3(s * outer, 0f, bottom + .04f), new Vector3(.12f * k, 1.74f * k, .08f), Quaternion.identity);
-                    }
-                }
-            }
-            for (int i = 0; i + 1 < stops.Count; i++) {
-                float local = (float)(stops[i] - fromZ);
-                float top = (float)(stops[i + 1] - fromZ);
-                float loFront = frontServed[i] ? Mathf.Max(local, local + LiftDoorwayHeight) : local;
-                float loBack = backServed[i] ? Mathf.Max(local, local + LiftDoorwayHeight) : local;
-                if (steel) {
-                    if (top - loFront > .1f)
-                        shaft.Box(new Vector3(0f, -outer, (loFront + top) * .5f), new Vector3(1.74f * k, .12f * k, top - loFront), Quaternion.identity);
-                    if (top - loBack > .1f)
-                        shaft.Box(new Vector3(0f, outer, (loBack + top) * .5f), new Vector3(1.74f * k, .12f * k, top - loBack), Quaternion.identity);
-                } else {
-                    StoryGlass(shaftGlass, shaft, -outer, loFront, top, k);
-                    StoryGlass(shaftGlass, shaft, outer, loBack, top, k);
-                }
-            }
-            for (int s = -1; s <= 1; s += 2) {
-                // The glass housing has **no** full-height side wall: its side faces are the
-                // glazed panel bays above (`shaftGlass`), exactly like `buildGlassLift`. The
-                // old branch put a 0.12 m steel box at the same `s * outer` plane, enclosing
-                // the 0.025 m pane, so a glazed lift read as an opaque shaft. The steel style
-                // keeps its solid side walls and omits glazed walls across its full height.
-                if (steel)
-                    shaft.Box(new Vector3(s * outer, 0f, height * .5f), new Vector3(.12f * k, 1.74f * k, height), Quaternion.identity);
-                float guideHeight = height - LiftCap;
-                guides.Box(new Vector3(s * .84f * k, 0f, guideHeight * .5f), new Vector3(.055f * k, .065f * k, guideHeight), Quaternion.identity);
-                for (float z = .4f; z < height; z += 2f)
-                    shaft.Box(new Vector3(s * .88f * k, 0f, z), new Vector3(.13f * k, .16f * k, .06f), Quaternion.identity);
-            }
-            caps.Box(new Vector3(0f, 0f, height - LiftCap * .5f), new Vector3(capPlan, capPlan, LiftCap), Quaternion.identity);
-            for (int s = -1; s <= 1; s += 2) {
-                caps.Box(new Vector3(0f, s * ringOffset, LiftCap * .5f), new Vector3(ringWidth, ringDepth, LiftCap), Quaternion.identity);
-                caps.Box(new Vector3(s * ringOffset, 0f, LiftCap * .5f), new Vector3(ringDepth, ringLength, LiftCap), Quaternion.identity);
-            }
-
-            var levelRigs = new List<LiftLevelRig>(levels.Count);
-            for (int i = 0; i < levels.Count; i++) {
-                int level = levels[i];
-                float local = level - fromZ;
-                var rig = new LiftLevelRig { LevelZ = level };
-                bool streetBay = level == 0 && request.HasExitLiftBay;
-                bool steelLanding = steel || streetBay;
-                var landingMaterial = context.Material(steelLanding ? PaletteSteel : PaletteLiftGlass);
-                if (frontServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, -1, k, steelLanding, height,
-                    callPanel: !streetBay);
-                if (backServed[i]) BuildLandingPortal(context, view, frame, portals, portalGlass, local, 1, k, steelLanding, height,
-                    callPanel: !streetBay);
-                if (frontServed[i]) {
-                    var group = new GameObject("landing-doors-" + level + "-front").transform;
-                    group.SetParent(frame, false);
-                    group.localPosition = new Vector3(0f, local, -outer);
-                    group.localRotation = Quaternion.identity;
-                    rig.FrontGroup = group;
-                    rig.Front = new List<LiftLeaf>(4);
-                    BuildLiftLeaves(view, group, rig.Front, false, k, landingMaterial, 2.24f, 1.19f, false);
-                    view.Register("landing-doors-" + level + "-front", group, true);
-                }
-                if (backServed[i]) {
-                    var group = new GameObject("landing-doors-" + level + "-back").transform;
-                    group.SetParent(frame, false);
-                    group.localPosition = new Vector3(0f, local, outer);
-                    group.localRotation = Quaternion.identity;
-                    rig.BackGroup = group;
-                    rig.Back = new List<LiftLeaf>(4);
-                    BuildLiftLeaves(view, group, rig.Back, true, k, landingMaterial, 2.24f, 1.19f, false);
-                    view.Register("landing-doors-" + level + "-back", group, true);
-                }
-                levelRigs.Add(rig);
-                view.Register("stop-" + level, NewAnchor(context.Root, "stop-" + level,
-                    LandingAnchor(request, size, request.Rotation, level, false), Quaternion.identity), false);
-            }
-
-            // Every stop the cabin can park at gets a traversal anchor: served levels use
-            // their landing-row cell, the top cap uses the shaft centre at the cabin floor.
-            for (int i = 0; i < stops.Count; i++) {
-                int stop = (int)Math.Round(stops[i]);
-                bool isLevel = false;
-                for (int l = 0; l < levels.Count; l++) if (levels[l] == stop) { isLevel = true; break; }
-                if (isLevel) continue;
-                view.Register("stop-" + stop, NewAnchor(context.Root, "stop-" + stop,
-                    new Vector3(request.X + k, request.Y + k, stop + 1f), Quaternion.identity), false);
-            }
-
-            var cabin = new GameObject("cabin").transform;
-            cabin.SetParent(frame, false);
-            cabin.localPosition = new Vector3(0f, (float)(fromZ + 1f - pivot.z), 0f);
-            cabin.localRotation = Quaternion.identity;
-            view.Register("cabin", cabin, true);
-            BuildCabin(context, view, cabin, k, anyBack, steel);
-            var cabinFrontGroup = new GameObject("cabin-door-front").transform;
-            cabinFrontGroup.SetParent(cabin, false);
-            view.Register("cabin-door-front", cabinFrontGroup, true);
-            var cabinFront = new List<LiftLeaf>(4);
-            BuildLiftLeaves(view, cabinFrontGroup, cabinFront, false, k, context.Material(steel ? PaletteDark : PaletteLiftGlass), 2.15f, 1.24f, true);
-            var cabinBack = new List<LiftLeaf>(4);
-            if (anyBack) {
-                var cabinBackGroup = new GameObject("cabin-door-back").transform;
-                cabinBackGroup.SetParent(cabin, false);
-                view.Register("cabin-door-back", cabinBackGroup, true);
-                BuildLiftLeaves(view, cabinBackGroup, cabinBack, true, k, context.Material(steel ? PaletteDark : PaletteLiftGlass), 2.15f, 1.24f, true);
-            }
-
-            int frameSteel = steel ? PaletteSteel : PaletteLiftSteel;
-            view.Meshes.Add(shaft.Build(frame, context.Material(frameSteel), "shaft"));
-            if (shaftGlass.VertexCount > 0) view.Meshes.Add(shaftGlass.Build(frame, context.Material(PaletteLiftGlass), "shaft-glass"));
-            view.Meshes.Add(guides.Build(frame, context.Material(PaletteDark), "guides"));
-            view.Meshes.Add(caps.Build(frame, context.Material(steel ? PaletteDark : PaletteLiftSteel), "caps"));
-            if (portals.VertexCount > 0) view.Meshes.Add(portals.Build(frame, context.Material(frameSteel), "portals"));
-            if (portalGlass.VertexCount > 0) view.Meshes.Add(portalGlass.Build(frame, context.Material(PaletteLiftGlass), "portal-glass"));
-            view.Lift = new LiftRig {
-                Frame = frame, Cabin = cabin, PivotZ = pivot.z, Height = height,
-                Stops = stops, Levels = levels, LevelRigs = levelRigs,
-                CabinFront = cabinFront, CabinBack = cabinBack,
-                BottomStopZ = fromZ, TopStopZ = toZ,
-            };
-            view.CabinFloorZ = fromZ + 1f;
-            view.AlignedStop = fromZ;
-            context.LevelMin = fromZ;
-            context.LevelMax = toZ;
-            // Seat the parked car and closed doors at the bottom stop.
-            ApplyLift(view, ModuleMotionState.Lift(request.ModuleId, 0f, 0f));
-            return true;
-        }
-
-        static void StoryGlass(PartMesh glass, PartMesh steel, float y, float lo, float top, float k) {
-            for (float bottom = lo; bottom < top; bottom += 2f) {
-                float bayTop = Mathf.Min(bottom + 2f, top);
-                if (bayTop - bottom <= .1f) break;
-                glass.Box(new Vector3(0f, y, (bottom + bayTop) * .5f), new Vector3(1.72f * k, .025f * k, bayTop - bottom - .08f), Quaternion.identity);
-                steel.Box(new Vector3(0f, y, bottom + .04f), new Vector3(1.74f * k, .12f * k, .08f), Quaternion.identity);
-            }
-        }
-
-        static void BuildLandingPortal(BuildContext context, VerticalModuleView view, Transform frame, PartMesh steelMesh,
-            PartMesh glassMesh, float local, int side, float k, bool steel, float shaftHeight, bool callPanel = true) {
-            float y = side * LiftOuter * k;
-            steelMesh.Box(new Vector3(0f, y - side * .04f * k, local + .035f), new Vector3(1.88f * k, .22f * k, .07f), Quaternion.identity);
-            for (int s = -1; s <= 1; s += 2)
-                steelMesh.Box(new Vector3(s * .79f * k, y, local + 1.16f), new Vector3(.18f * k, .16f * k, 2.32f), Quaternion.identity);
-            steelMesh.Box(new Vector3(0f, y, local + 2.43f), new Vector3(1.74f * k, .16f * k, .22f), Quaternion.identity);
-            float top = Mathf.Min(local + LiftStep, shaftHeight);
-            if (!steel && top > local + LiftDoorwayHeight)
-                glassMesh.Box(new Vector3(0f, y, (local + LiftDoorwayHeight + top) * .5f),
-                    new Vector3(1.72f * k, .025f * k, top - local - LiftDoorwayHeight), Quaternion.identity);
-            if (callPanel) steelMesh.Box(new Vector3(.79f * k, y + side * .06f * k, local + 1.12f),
-                new Vector3(.11f * k, .025f * k, .28f), Quaternion.identity);
-        }
-
-        static void BuildLiftLeaves(VerticalModuleView view, Transform parent, List<LiftLeaf> leaves, bool back, float k,
-            Material material, float height, float zCenter, bool cabin) {
-            // Leaf positions are authored in document axes inside a canonical lift
-            // frame: width along doc x, thickness along doc y, height along doc z. The
-            // frame is a Unity transform, so both the mesh and the local positions are
-            // converted with the one document -> Unity mapping (x, z, y).
-            float documentY = cabin ? (back ? .73f * k : -.73f * k) : 0f;
-            float track = (back ? -1f : 1f) * .075f * k;
-            var mesh = BoxMesh("lift door leaf", new Vector3(LiftPanelWidth * k, height, .035f * k));
-            view.Meshes.Add(mesh);
-            for (int sign = -1; sign <= 1; sign += 2) {
-                for (int i = 0; i < 2; i++) {
-                    float x = sign * (.18f + i * .36f) * k;
-                    var leaf = NewMeshObject("lift-door-leaf", parent, mesh, material);
-                    leaf.localPosition = new Vector3(x, zCenter, documentY + i * track);
-                    leaf.localRotation = Quaternion.identity;
-                    leaves.Add(new LiftLeaf { Transform = leaf, ClosedX = x, Sign = sign, Travel = i == 0 ? .5f : .14f });
-                }
-            }
-        }
-
-        static void BuildCabin(BuildContext context, VerticalModuleView view, Transform cabin, float k, bool anyBack, bool steel) {
-            var body = new PartMesh(Vector3.zero);
-            var glass = new PartMesh(Vector3.zero);
-            body.Box(new Vector3(0f, 0f, .05f), new Vector3(1.5f * k, 1.5f * k, .1f), Quaternion.identity);
-            body.Box(new Vector3(0f, 0f, .108f), new Vector3(1.36f * k, 1.36f * k, .015f), Quaternion.identity);
-            body.Box(new Vector3(0f, 0f, 2.42f), new Vector3(1.54f * k, 1.54f * k, .12f), Quaternion.identity);
-            body.Box(new Vector3(0f, 0f, 2.34f), new Vector3(.92f * k, .92f * k, .025f), Quaternion.identity);
-            for (int s = -1; s <= 1; s += 2) {
-                for (int t = -1; t <= 1; t += 2)
-                    body.Box(new Vector3(s * .72f * k, t * .72f * k, 1.24f), new Vector3(.055f * k, .055f * k, 2.32f), Quaternion.identity);
-                if (steel) {
-                    body.Box(new Vector3(s * .72f * k, 0f, 1.3f), new Vector3(.025f * k, 1.38f * k, 2.12f), Quaternion.identity);
-                } else {
-                    glass.Box(new Vector3(s * .72f * k, 0f, 1.3f), new Vector3(.025f * k, 1.38f * k, 2.12f), Quaternion.identity);
-                }
-                body.Box(new Vector3(s * .72f * k, 0f, .2f), new Vector3(.055f * k, 1.44f * k, .2f), Quaternion.identity);
-                body.Box(new Vector3(s * .9f * .72f * k, 0f, 1.02f), new Vector3(.035f * k, 1.16f * k, .035f), Quaternion.identity);
-            }
-            if (anyBack) {
-                // the back face carries doors; no wall
-            } else {
-                if (steel) body.Box(new Vector3(0f, .72f * k, 1.3f), new Vector3(1.38f * k, .055f * k, 2.12f), Quaternion.identity);
-                else glass.Box(new Vector3(0f, .72f * k, 1.3f), new Vector3(1.38f * k, .025f * k, 2.12f), Quaternion.identity);
-                body.Box(new Vector3(0f, .72f * k, .2f), new Vector3(1.44f * k, .055f * k, .2f), Quaternion.identity);
-            }
-            view.Meshes.Add(body.Build(cabin, context.Material(steel ? PaletteSteel : PaletteLiftSteel), "cabin-body"));
-            if (glass.VertexCount > 0) view.Meshes.Add(glass.Build(cabin, context.Material(PaletteLiftGlass), "cabin-glass"));
         }
 
         static Mesh BoxMesh(string name, Vector3 size) {

@@ -21,7 +21,7 @@ import type { Module } from '../../../sim/types.ts'
  * placed at the run's centre, so a two-cell bench spans both of its cells.
  */
 function buildBench(ctx: ModuleContext, mod: Extract<Module, { type: 'bench' }>): THREE.Group {
-  const spec = benchSpec(mod.cfg.variant)
+  const spec = benchSpec(mod.cfg.variant, mod.cfg.auto)
   const g = new THREE.Group()
   const model = spec.style === 'steel' ? steelBench(ctx.mats, spec.w)
     : spec.style === 'wood' ? woodBench(ctx.mats, spec.w)

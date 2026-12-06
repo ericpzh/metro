@@ -25,13 +25,13 @@ namespace Metro.AssetExample
     {
         private const string Folder = "Assets/FixtureProof";
         private const string Scene = Folder + "/Fixture.unity";
-        private const int Count = 13;
+        private const int Count = 16;
         // The chiller and the switchboard are ~3 m wide, so the row needs 3.4 m
         // centres to keep every piece clear of its neighbour.
         private const float Spacing = 3.4f;
 
         /// <summary>The camera looks along +z at the row from the Approach (-z) side.</summary>
-        private static readonly Vector3 CameraPosition = new Vector3(0f, 5.8f, -37f);
+        private static readonly Vector3 CameraPosition = new Vector3(0f, 6.8f, -47f);
         private static readonly Vector3 CameraTarget = new Vector3(0f, 1.4f, 0f);
         private const float CameraFieldOfView = 42f;
         private const float CameraFarPlane = 120f;
@@ -86,7 +86,17 @@ namespace Metro.AssetExample
             public float width, depth, height;
             public string[] materials;
             public bool Bench => paletteId.StartsWith("bench-", StringComparison.Ordinal);
+            public bool Cabinet => paletteId.StartsWith("electrical-cabinet", StringComparison.Ordinal);
         }
+
+        private static Expected Cabinet(string variant, string style, string suffix, float width, float depth, int textures) =>
+            new Expected {
+                paletteId = suffix.Length == 0 ? "electrical-cabinet" : "electrical-cabinet-" + variant,
+                variant = variant, prefab = "ElectricalCabinet" + suffix,
+                id = "station.electrical-cabinet." + variant, style = style,
+                facade = "local -y (doors, meters and breakers on -y)", cells = 3,
+                width = width, depth = depth, height = 2.20f, textures = textures,
+            };
 
         private static readonly Expected[] ExpectedFixtures =
         {
@@ -174,14 +184,10 @@ namespace Metro.AssetExample
                 width = 0.70f, depth = 0.70f, height = 0.06f, textures = 1,
                 materials = new[] { "black", "steel" },
             },
-            new Expected
-            {
-                paletteId = "electrical-cabinet", variant = "standard", prefab = "ElectricalCabinet",
-                id = "station.electrical-cabinet.standard",
-                style = "electrical-cabinet", facade = "local -y (doors, meters and breakers on -y)", cells = 3,
-                width = 2.95f, depth = 0.9475f, height = 2.20f, textures = 1,
-                materials = new[] { "black", "darkSteel", "gateRed", "green", "orange", "steel" },
-            },
+            Cabinet("standard", "switchgear", "", 2.92f, .906f, 4),
+            Cabinet("regulated", "regulated", "Regulated", 2.9385f, .900f, 3),
+            Cabinet("automation", "automation", "Automation", 2.92f, .884f, 5),
+            Cabinet("distribution", "distribution", "Distribution", 2.92f, .880f, 3),
         };
 
         private class ImportedFixture
@@ -281,8 +287,8 @@ namespace Metro.AssetExample
             Require(asset.file == expected.paletteId + ".glb", $"{label}file {asset.file}");
             Require(asset.facade == expected.facade, $"{label}facade {asset.facade}");
             Require(asset.footprintCells == expected.cells, $"{label}footprint {asset.footprintCells} != {expected.cells} cells");
-            Require(asset.materials != null && asset.materials.SequenceEqual(expected.materials),
-                $"{label}palette slots {string.Join(", ", asset.materials ?? new string[0])} != {string.Join(", ", expected.materials)}");
+            Require(asset.materials != null && (expected.Cabinet || asset.materials.SequenceEqual(expected.materials)),
+                $"{label}palette slots {string.Join(", ", asset.materials ?? Array.Empty<string>())} != {string.Join(", ", expected.materials ?? Array.Empty<string>())}");
             Require(asset.textures == expected.textures, $"{label}textures {asset.textures} != {expected.textures}");
 
             Require(asset.size != null && asset.size.Length == 3, $"{label}manifest is missing its bounds");
@@ -378,13 +384,10 @@ namespace Metro.AssetExample
                 .OrderBy(name => name, StringComparer.Ordinal).ToArray();
             Require(materials.SequenceEqual(asset.materials),
                 $"{label}: unexpected materials {string.Join(", ", materials)}");
-            Require(materials.SequenceEqual(expected.materials),
+            Require(expected.Cabinet || materials.SequenceEqual(expected.materials),
                 $"{label}: palette slots drifted to {string.Join(", ", materials)}");
 
-            // Every transparent palette slot keeps the alpha queue glTFast assigns
-            // to a BLEND material; every other slot stays opaque. The 配电柜's red
-            // fascia (gateRed, opacity 0.82, double sided) is the family's only
-            // transparent material — the fixtures carry no glazing.
+            // Fixture surfaces stay opaque in Unity, including the painted cabinet fascias.
             foreach (var material in importedMaterials)
             {
                 bool alpha = asset.alphaMaterials.Contains(material.name);
@@ -397,18 +400,8 @@ namespace Metro.AssetExample
             }
             Require(asset.glassMaterials.Length == 0,
                 $"{label}: the family glazes nothing, but glassMaterials is {string.Join(", ", asset.glassMaterials)}");
-            if (expected.paletteId == "electrical-cabinet")
-            {
-                Require(asset.alphaMaterials.SequenceEqual(new[] { "gateRed" }),
-                    $"{label}: expected the gateRed fascia to be the only alpha slot, got {string.Join(", ", asset.alphaMaterials)}");
-                Require(importedMaterials.Single(material => material.name == "gateRed").renderQueue >= (int)RenderQueue.Transparent,
-                    $"{label}: the red fascia lost its alpha queue");
-            }
-            else
-            {
-                Require(asset.alphaMaterials.Length == 0,
-                    $"{label}: unexpected alpha slot {string.Join(", ", asset.alphaMaterials)}");
-            }
+            Require(asset.alphaMaterials.Length == 0,
+                $"{label}: unexpected alpha slot {string.Join(", ", asset.alphaMaterials)}");
 
             var textures = importedMaterials
                 .SelectMany(material => material.GetTexturePropertyNames().Select(material.GetTexture))
@@ -419,10 +412,17 @@ namespace Metro.AssetExample
             // desk wears its desktop-screen canvas.
             if (expected.textures > 0)
             {
-                Require(importedMaterials.Any(material => material.name == "steel" || material.name == "desktopScreen"),
+                Require(importedMaterials.Any(material => material.name == "steel" || material.name == "desktopScreen" ||
+                    material.name.StartsWith("cabinet-face-", StringComparison.Ordinal)),
                     $"{label}: the canvas-textured slot is missing");
                 Require(textures.All(texture => texture.width >= 64),
                     $"{label}: a canvas texture did not import at its authored size");
+            }
+            if (expected.Cabinet) {
+                Require(materials.Count(name => name.StartsWith("cabinet-face-", StringComparison.Ordinal)) == expected.textures - 1,
+                    $"{label}: every door must retain its own printed face");
+                Require(materials.Count(name => name.StartsWith("cabinet-powder-coat-", StringComparison.Ordinal)) == 1,
+                    $"{label}: the enclosure must use the coated-steel material");
             }
 
             var axisX = FindAnchor(root, "AxisX");

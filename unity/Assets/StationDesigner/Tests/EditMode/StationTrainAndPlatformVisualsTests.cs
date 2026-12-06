@@ -147,7 +147,7 @@ namespace Metro.Tests {
         }
 
         [Test]
-        public void PsdEmitsYellowSafetyLineOnAllModesAndFourPrintedVinylDecalsOnFullHeight() {
+        public void PsdEmitsYellowSafetyLineOnAllModesAndPrintedVinylOnBothDoorHeights() {
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var palette = new OpeningPalette(shader);
             var root = new GameObject("psd-vinyl-test");
@@ -159,9 +159,9 @@ namespace Metro.Tests {
                 OpeningModuleViews.BuildAll(read.Document.Modules, read.Index, null, root.transform, palette, set, null, null);
                 Assert.IsTrue(set.TryGet("edge-" + mode, out var view), "built " + mode);
                 Assert.IsNotNull(view.Part("platform-yellow-line"), mode + " must draw platform-yellow-line");
-                if (mode == "full") {
+                if (mode != "none") {
                     Assert.IsFalse((view.Diagnostic ?? "").Contains("decals-unported"),
-                        "full PSD must no longer report decals-unported: " + view.Diagnostic);
+                        mode + " PSD must not report decals-unported: " + view.Diagnostic);
                     Assert.IsTrue(view.Decals.Any(d => d.Kind == PsdHeaderKind.FixedBand && d.RepeatU > 0f), "fixed-band decal");
                     Assert.IsTrue(view.Decals.Any(d => d.Kind == PsdHeaderKind.DoorBand && d.Node != null), "door-band decal");
                     Assert.IsTrue(view.Decals.Any(d => d.Kind == PsdHeaderKind.DoorWarning && d.Transparent), "door-warning decal");
@@ -172,6 +172,8 @@ namespace Metro.Tests {
                         "door-band must be parented to a moving leaf");
                     Assert.GreaterOrEqual(Mathf.Abs(doorBand.Node.localPosition.z), 0.0105f,
                         "leaf decal sits proud of the 0.02 m glass thickness");
+                } else {
+                    Assert.IsEmpty(view.Decals, "there is no glass on the bare platform edge");
                 }
             }
             palette.Release();

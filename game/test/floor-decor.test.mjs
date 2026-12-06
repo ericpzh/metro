@@ -17,6 +17,8 @@ import { doorRunOffsets } from '../src/sim/stock.ts'
 import { rotateLocal } from '../src/sim/track.ts'
 import * as THREE from 'three'
 import { buildModule } from '../src/render/models.ts'
+import { disposeModelMaterials } from '../src/render/models/PieceBuilder.ts'
+import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
 import { prepareArtwork, repaintArtwork } from '../src/render/artwork.ts'
 import { AcUnitModel } from '../src/render/models/pieces/AcUnitModel.ts'
 import { ElectricalCabinetModel } from '../src/render/models/pieces/ElectricalCabinetModel.ts'
@@ -37,6 +39,42 @@ test('floor decorations preserve variants and rotation through save/load', () =>
   assert.notEqual(moduleGhostKey(createModule('tactile-guide', 0, 0, 0, 'a')), moduleGhostKey(createModule('tactile-warning', 0, 0, 0, 'a')))
   assert.notEqual(moduleGhostKey(createModule('tactile-warning', 0, 0, 0, 'a')), moduleGhostKey(createModule('tactile-warning-strip', 0, 0, 0, 'a')))
   assert.notEqual(moduleGhostKey(createModule('floor-mark-boarding', 0, 0, 0, 'a')), moduleGhostKey(createModule('floor-mark-waiting', 0, 0, 0, 'a')))
+})
+
+test('cabinet styles round-trip and retain their own coated door and hardware layouts', () => {
+  const variants = [
+    ['electrical-cabinet', 3, 'pull-handle-grip'],
+    ['electrical-cabinet-regulated', 2, 'alarm-beacon'],
+    ['electrical-cabinet-automation', 4, 'emergency-stop-red-cap'],
+    ['electrical-cabinet-distribution', 2, 'swing-handle'],
+  ]
+  const data = emptyStation()
+  let state = toState(data)
+  assert.equal(new Set(variants.map(([id]) => moduleGhostKey(createModule(id, 0, 0, 0, id)))).size, 4,
+    'switching cabinet variants at the same cursor position refreshes the ghost')
+  const previous = globalThis.document
+  const mats = new Proxy({}, { get: (target, key) => (target[key] ??= new THREE.MeshStandardMaterial()) })
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas().g }) }
+  try {
+    for (const [index, [id, doors, hardware]] of variants.entries()) {
+      const mod = createModule(id, index * 6, 0, 0, id, index)
+      state = addEquipment(state, mod)
+      assert.equal(moduleFootprint(mod).length, 3)
+      const root = buildModule(mod, { mats, data, owned: [], trackCells: new Set() })
+      assert.equal(root.children.filter(child => child.name.startsWith('printed-door-')).length, doors, id)
+      assert.ok(root.getObjectByName(hardware), id + ' has ' + hardware)
+      const paint = root.getObjectByName('coated-steel-enclosure').material
+      assert.equal(paint.metalness, 0)
+      assert.ok(paint.roughness >= .8)
+      root.traverse(child => child.geometry?.dispose())
+    }
+    const loaded = parse(serialize(state))
+    assert.ok(loaded.ok)
+    assert.deepEqual(loaded.state.modules.map(paletteIdForModule), variants.map(([id]) => id))
+  } finally {
+    globalThis.document = previous
+    disposeModelMaterials(mats)
+  }
 })
 
 test('industrial equipment reserves its whole rotated footprint and requires floor everywhere', () => {

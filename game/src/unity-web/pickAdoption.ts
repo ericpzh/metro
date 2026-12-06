@@ -2,6 +2,7 @@ import type { FinishId } from '../sim/types.ts'
 
 export type ParsedHostPick =
   | { kind: 'module'; key: string; moduleId: string; armable: boolean }
+  | { kind: 'ceiling'; key: string; cell: [number, number, number] }
   | { kind: 'face'; key: string; cell: [number, number, number]; face: string; finish: FinishId }
   | { kind: 'none'; key: '' }
 
@@ -37,8 +38,15 @@ export function parseHostPick(pick: Record<string, unknown> | null | undefined):
       armable,
     }
   }
-  const finish = typeof pick.finish === 'string' ? pick.finish : ''
   const cell = parseCell(pick.cell)
+  if (pick.kind === 'ceiling' && cell) {
+    return {
+      kind: 'ceiling',
+      key: seq !== null ? `ceiling|${seq}|${cell.join(',')}` : `ceiling|${cell.join(',')}`,
+      cell,
+    }
+  }
+  const finish = typeof pick.finish === 'string' ? pick.finish : ''
   if (finish && cell) {
     const face = typeof pick.face === 'string' ? pick.face : ''
     return {

@@ -4042,9 +4042,10 @@ Ceiling lights: 装饰 → 灯具 offers 圆形 and 直条 fittings attached flu
 
 Ceiling vent: 装饰 → 通风口 is a separate square metal grille with recessed dark backing. It sits flush against the ceiling and R turns the blade direction. `vent.test.mjs` checks its tile, ceiling support, model/collision agreement, separated backing and blades, furniture clearance, structural collisions, movement, sweep and save/load.
 
-Floor equipment and vinyl: the final two 装饰 tiles are stainless-steel 空调风机, a 3×2 m industrial central AC unit with twin top fans,
-coil grilles and service panels; 设备柜 is a 3×1 m electrical switchboard with meters, breakers,
-status lamps and red fascia. Both stand on floors, rotate with R, move and block pedestrian access
+Floor equipment and vinyl: under 机电, 空调风机 is a 3×2 m industrial central AC unit with twin top fans,
+coil grilles and service panels. 设备柜 offers four 3×1 m powder-coated steel cabinet banks with
+distinct instrumentation and controls: 高压开关柜, 稳压电源柜, 自动控制柜 and 动力配电柜.
+Both types stand on floors, rotate with R, move and block pedestrian access
 through their footprint. 装饰 → 盲道 offers 条形导向, 圆点提示 and 圆点提示条: thin yellow strips laid by click or
 straight line drag, with the guide ribs following the drag axis. Right drag or 删除 removes a run of
 the pressed variant; each release is one undo step and preserves the floor. 圆点提示 automatically

@@ -21,6 +21,7 @@ public class ModuleViewResolverTests {
         "bench-steel-1", "bench-steel-2", "bench-seat-1", "bench-seat-2", "bench-wood-1", "bench-wood-2", "bench-office-1",
         "bin", "gate", "gate-new", "tvm", "vending", "extinguisher", "extinguisher-compact", "extinguisher-glass",
         "electrical-cabinet", "cctv", "cctv-ptz", "cctv-dome", "cctv-post", "tv", "tv-double",
+        "electrical-cabinet-regulated", "electrical-cabinet-automation", "electrical-cabinet-distribution",
         "clock", "clock-digital", "monitor-ceiling", "monitor-wall", "linemap-wall", "linemap-stand",
         "sign-ceiling", "sign-wall", "hanger-roof", "hanger-post", "glass-1x1", "glass-3x2", "curtain-wall",
         "door-steel-1", "door-steel-2", "door-wood-1", "fence", "fence-gate", "fence-iron", "fence-steel-blue",
@@ -53,9 +54,9 @@ public class ModuleViewResolverTests {
         Assert.AreEqual("bench-steel-1", Key(Module("bench")));
     }
 
-    [Test] public void AutoBenchIsTheRoomFitoutPiece() {
+    [Test] public void AutoBenchUsesTheStaffSwivelChair() {
         var bench = Module("bench", ("auto", "true"));
-        Assert.AreEqual("bench-steel-1", Key(bench));
+        Assert.AreEqual("bench-office-1", Key(bench));
     }
 
     [Test] public void GateDefaultsToTheClassicLaneAndKeepsFenceMachines() {
@@ -75,6 +76,13 @@ public class ModuleViewResolverTests {
         Assert.AreEqual("cctv-post", Key(Module("cctv", ("variant", "post"))));
         Assert.AreEqual("cctv-ptz", Key(Module("cctv", ("variant", "ptz"))));
         Assert.AreEqual("cctv-dome", Key(Module("cctv", ("variant", "dome"))));
+    }
+
+    [Test] public void CabinetsUseTheirSavedStyleAndDefaultToSwitchgear() {
+        Assert.AreEqual("electrical-cabinet", Key(Module("electrical-cabinet")));
+        Assert.AreEqual("electrical-cabinet", Key(Module("electrical-cabinet", ("variant", "unknown"))));
+        foreach (var variant in new[] { "regulated", "automation", "distribution" })
+            Assert.AreEqual("electrical-cabinet-" + variant, Key(Module("electrical-cabinet", ("variant", variant))));
     }
 
     [Test] public void SingleTvAndBackToBackPair() {

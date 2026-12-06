@@ -29,7 +29,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -198,7 +198,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     // The interval is named 超短 / 短 / 中 / 长 / 超长 only: the exact metres a
     // piece spans belong to the mark, not a suffix the player has to parse.
     attrs.push(variant('length', liftIntervalLabel(s.liftInterval), s.cycleLiftInterval))
-    attrs.push(variant('style', msg(s.liftStyle), s.cycleLiftStyle))
+    attrs.push({ ...variant('style', msg(s.liftStyle), s.cycleLiftStyle), visual: 'lift-style' })
   }
   if (type === 'psd-end') attrs.push(variant('height', msg(s.psdEndHeight === 'half' ? 'half_height' : 'full_height'), s.cyclePsdEndHeight))
   if (isGateType(type)) attrs.push(variant('style', msg(s.gateDoor === 'lane' ? 'doors' : 'fence'), s.cycleGateDoor))

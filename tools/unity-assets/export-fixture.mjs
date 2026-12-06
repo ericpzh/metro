@@ -21,7 +21,7 @@ import validator from 'gltf-validator'
 //   metal-detector   walk-through detector arch
 //   ac-unit          floor-standing chiller
 //   vent             flush ceiling grille
-//   electrical-cabinet  three-bay switchboard
+//   electrical-cabinet  switchgear, regulated power, automation and distribution
 //
 // `bench-seat-2` is already shipped as Bench.prefab by the batch-1 bench row;
 // this family deliberately does not redefine it.
@@ -79,6 +79,20 @@ const { buildModule } = await import('../../game/src/render/models.ts')
 const { benchSpec } = await import('../../game/src/sim/benches.ts')
 const { VENT_DEPTH, VENT_WIDTH } = await import('../../game/src/sim/vents.ts')
 const { moduleFootprint } = await import('../../game/src/sim/placement.ts')
+const { ELECTRICAL_CABINET_VARIANTS, electricalCabinetPaletteId } = await import('../../game/src/sim/electricalCabinets.ts')
+
+const cabinetModels = ELECTRICAL_CABINET_VARIANTS.map(style => {
+  const variant = style === 'switchgear' ? null : style
+  return {
+    paletteId: electricalCabinetPaletteId(style),
+    prefab: 'ElectricalCabinet' + (variant ? variant[0].toUpperCase() + variant.slice(1) : ''),
+    id: 'station.electrical-cabinet.' + (variant ?? 'standard'),
+    variant, style, cells: 3, facade: 'local -y (doors, meters and breakers on -y)',
+    size: [2.92, .891, 2.20],
+    source: 'game/src/render/models/pieces/ElectricalCabinetModel.ts',
+    provenance: 'Repository procedural coated-steel cabinet with reference-based controls and printed panel artwork',
+  }
+})
 
 /**
  * The family models, in review-row order. `source` is the builder that draws
@@ -159,12 +173,7 @@ const MODELS = [
     size: [VENT_WIDTH, VENT_WIDTH, VENT_DEPTH], source: 'game/src/render/models/pieces/VentModel.ts',
     provenance: 'Repository procedural ceiling-grille geometry and palette',
   },
-  {
-    paletteId: 'electrical-cabinet', prefab: 'ElectricalCabinet', id: 'station.electrical-cabinet.standard', variant: null,
-    style: 'electrical-cabinet', cells: 3, facade: 'local -y (doors, meters and breakers on -y)',
-    size: [2.95, 0.9475, 2.20], source: 'game/src/render/models/pieces/ElectricalCabinetModel.ts',
-    provenance: 'Repository procedural three-bay switchboard geometry and palette (red fascia, meters, breakers)',
-  },
+  ...cabinetModels,
 ].map(spec => ({ ...spec, file: `${spec.paletteId}.glb` }))
 
 const mats = createModelMaterials()
@@ -183,7 +192,8 @@ const MODULE_TYPE = {
   'bench-office-1': 'bench', 'bench-seat-1': 'bench', 'bench-steel-1': 'bench', 'bench-steel-2': 'bench',
   'bench-wood-1': 'bench', 'bench-wood-2': 'bench',
   desk: 'desk', 'desk-screening': 'desk', 'xray-scanner': 'xray-scanner', 'metal-detector': 'metal-detector',
-  'ac-unit': 'ac-unit', vent: 'vent', 'electrical-cabinet': 'electrical-cabinet',
+  'ac-unit': 'ac-unit', vent: 'vent',
+  ...Object.fromEntries(cabinetModels.map(spec => [spec.paletteId, 'electrical-cabinet'])),
 }
 
 const out = resolve(process.argv[2] ?? '.preview/unity/fixture-proof/export')
@@ -196,7 +206,7 @@ for (const spec of MODELS) {
   assert.equal(mod.type, MODULE_TYPE[spec.paletteId], `${spec.paletteId}: expected ${MODULE_TYPE[spec.paletteId]}, got ${mod.type}`)
   if (spec.variant) assert.equal(mod.cfg.variant, spec.variant, `${spec.paletteId}: builder variant ${mod.cfg.variant}`)
   const bench = mod.type === 'bench' ? benchSpec(spec.variant) : null
-  if (bench || spec.paletteId === 'desk-screening' || spec.paletteId === 'xray-scanner' || spec.paletteId === 'metal-detector') {
+  if (bench || mod.type === 'electrical-cabinet' || spec.paletteId === 'desk-screening' || spec.paletteId === 'xray-scanner' || spec.paletteId === 'metal-detector') {
     assert.equal(moduleFootprint(mod).length, spec.cells, `${spec.paletteId}: footprint size`)
   }
   const root = buildModule(mod, ctx)
@@ -227,9 +237,7 @@ for (const spec of MODELS) {
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       let name = used.get(material)
       if (!name) {
-        // Every material in this family is a palette slot: the builders clone
-        // none and print none of their own.
-        name = paletteNames.get(material)
+        name = paletteNames.get(material) || material.name
         assert.ok(name, `${spec.paletteId}: unnamed material ${material.type} #${material.color?.getHexString()}`)
         assert.ok(!named.has(name), `${spec.paletteId}: duplicate palette material ${name}`)
         used.set(material, name)
@@ -362,6 +370,8 @@ const summary = {
     'game/src/render/models/pieces/AcUnitModel.ts',
     'game/src/render/models/pieces/VentModel.ts',
     'game/src/render/models/pieces/ElectricalCabinetModel.ts',
+    'game/src/render/models/pieces/CabinetFace.ts',
+    'game/src/sim/electricalCabinets.ts',
     'game/src/render/models/PieceBuilder.ts',
     'game/src/build/model/Equipment.ts',
     'game/src/render/models.ts',
@@ -374,7 +384,7 @@ const summary = {
     stationData: 'empty station document: { cells: [], modules: [], lines: [] }',
     placement: 'each builder places its piece with placeLocal (cell corner + 0.5 in x and y, floor at z + 1); the bench run adds (cells - 1) / 2 in x and its 0.075 m edge inset in y. The root offset is recorded and removed, so every GLB is exported at the module-local origin',
     palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, black, rubber, white, wood, woodLight, trainSeat, gateRed (transparent 0.82, double sided), green, orange, desktopScreen (256 x 160 canvas)',
-    textures: 'one 64 px brushed-steel canvas map used by every steel-faced piece (the grain is drawn from a fixed-seed generator so the exported PNG is byte-stable) and the desk’s 256 x 160 desktop-screen canvas; the timber, seat, chair and white-frame pieces are texture-free',
+    textures: 'fixed-seed 64 px brushed steel, the desk’s 256 x 160 desktop screen, and coated cabinet door faces with printed labels and vents',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
     anchors: 'AxisX +X, Front +Y, Up +Z, Approach -Y in source space; each asset records its own usable facade',
     benchFamilies: 'bench variants carry their own cfg from sim/benches.ts: steel (1 or 2 cells), seat (1 or 2 cells), wood (1 or 2 cells) and office (one chair); bench-seat-2 stays with the batch-1 Bench.prefab row',

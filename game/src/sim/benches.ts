@@ -34,7 +34,7 @@ export const BENCH_SPECS: Record<BenchVariant, BenchSpec> = {
 /** Every variant, in palette order. */
 export const BENCH_VARIANTS: readonly BenchVariant[] = ['steel-1', 'steel-2', 'seat-1', 'seat-2', 'wood-1', 'wood-2', 'office-1']
 
-/** The spec for a variant, defaulting to the 1 m steel bench for a legacy value. */
-export function benchSpec(variant: BenchVariant | undefined): BenchSpec {
-  return BENCH_SPECS[variant ?? 'steel-1'] ?? BENCH_SPECS['steel-1']
+/** Unstyled booth fit-out seats are office chairs, including seats in older saves. */
+export function benchSpec(variant: BenchVariant | undefined, auto = false): BenchSpec {
+  return BENCH_SPECS[variant ?? (auto ? 'office-1' : 'steel-1')] ?? BENCH_SPECS['steel-1']
 }

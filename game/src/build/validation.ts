@@ -168,7 +168,7 @@ export function checkModulePlacements(
   const out = newPreview()
   for (const { id, module, layer } of candidates) {
     const reason = equipmentReason(station.cells, station.modules, module, layer)
-    const blockers = reason === '' ? [] : placementColliders(station.modules, module)
+    const blockers = reason === '' ? [] : placementColliders(station.modules, module, station.cells)
     addPreview(out, id, reason === '', reason, [module.x, module.y, module.z], blockers)
   }
   return out

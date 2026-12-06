@@ -401,6 +401,8 @@ export class EquipmentBatches {
     root.traverse(o => {
       if (o.userData.signalAspect || o.userData.monitorScreen) moving.add(o)
       for (const leaf of (o.userData.doors ?? []) as THREE.Object3D[]) moving.add(leaf)
+      // A lift's counterweight, ropes, sheave, lanterns and floor displays (`animateLift`).
+      for (const part of (o.userData.liftMoving ?? []) as THREE.Object3D[]) moving.add(part)
       for (const pivot of [...(o.userData.clockRig?.hour ?? []), ...(o.userData.clockRig?.minute ?? [])]) moving.add(pivot)
       for (const key of ['wing', 'liftCabin', 'activityWater']) if (o.userData[key] instanceof THREE.Object3D) moving.add(o.userData[key])
     })

@@ -5,7 +5,7 @@ description: Work in game/ — Station Designer's React 19 + Three.js + Web Work
 
 # Station Designer Game (`game/`)
 
-The train countdown clock (`clock-countdown`) is a standalone tile in 机电 (`utilities`). Its saved module is `clock` with `cfg.variant: countdown`, so it uses the digital clock housing and the same ceiling and hanger placement rules.
+The train countdown clock (`clock-countdown`) is a standalone tile in 轨行 (`rail`). Its saved module is `clock` with `cfg.variant: countdown`, so it uses the digital clock housing and the same ceiling and hanger placement rules.
 
 `game/` is a standalone React 19 + Three.js + Web Worker application with its own
 `package.json`, Vite build, Node test suite, and Cloudflare Worker (`metro-game`).
@@ -163,8 +163,10 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     directly through `RAIL_SECTION_LABEL_KEYS` / `RAIL_FOLDER_LABEL_KEYS` so dedicated
     `rail_*` keys never collide with zone/room/item labels, with store-grouped `Shops`
     families, standard/giant `Advertising` billboards, collapsed `.inlineRow`
-    expansion stacks, and portal `TileHoverCard` ground/wall/ceiling + snap hints from
-    `app/rail/placementInfo.ts`); inspector folders use `Alt+1..4` (`INSPECTOR_FOLDERS`).
+    expansion stacks, and portal `TileHoverCard` ground/wall/ceiling (`地面`/`墙面`/`天花板`,
+    via `surface_*` keys) + snap hints from `app/rail/placementInfo.ts`); inspector folders use
+    `Alt+1..4` (`INSPECTOR_FOLDERS`). `PickTool` (`adoptPickedSuspendedCeiling`) also arms the
+    `block` tool in `suspendedCeiling` (`吊顶`) mode when picking a suspended-ceiling cell.
   - Structure folder (`roof`, `pillar`) parent tiles in `TileGrid.tsx` keep blueprint
     line icons (matching `__tunnel` in `RailFolder.tsx`), while `VariantMenu.tsx` renders
     real 132 px 3D PNG thumbnails (`moduleThumbnail(m.id, city)`) for every variant

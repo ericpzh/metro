@@ -9,7 +9,7 @@
 // transport, driven by the same simulated time.
 
 import type * as THREE from 'three'
-import { rollEscalator, setDoors, setDoorsSides } from '../../models.ts'
+import { animateLift, rollEscalator, setDoors, setDoorsSides } from '../../models.ts'
 import type { EscalatorRoll } from '../../models.ts'
 import { SceneSystem } from './SceneSystem.ts'
 
@@ -50,7 +50,7 @@ export class LiftSystem extends SceneSystem {
   private liftRigCount = -1
   private liftRigFirst: LiftRig | undefined
   private liftRigLast: LiftRig | undefined
-  private lastLiftPose = new WeakMap<LiftRig, { z: number; door: number; side: number }>()
+  private lastLiftPose = new WeakMap<LiftRig, { z: number; door: number; side: number; dir: number }>()
 
   private rigByKey(key: string): LiftRig | undefined {
     const len = this.liftRigs.length
@@ -108,14 +108,20 @@ export class LiftSystem extends SceneSystem {
       if (!rig.have) continue
       const z = rig.baseFrom + (rig.baseTo - rig.baseFrom) * alpha
       const door = rig.doorFrom + (rig.doorTo - rig.doorFrom) * alpha
+      // Travel direction of the current snapshot pair: lights the hall lanterns
+      // and car arrows while the car runs, and clears them once it parks.
+      const delta = rig.baseTo - rig.baseFrom
+      const dir = delta > 1e-3 ? 1 : delta < -1e-3 ? -1 : 0
       const prev = this.lastLiftPose.get(rig)
-      if (prev && prev.z === z && prev.door === door && prev.side === rig.side) continue
+      if (prev && prev.z === z && prev.door === door && prev.side === rig.side && prev.dir === dir) continue
       if (prev) {
-        prev.z = z; prev.door = door; prev.side = rig.side
+        prev.z = z; prev.door = door; prev.side = rig.side; prev.dir = dir
       } else {
-        this.lastLiftPose.set(rig, { z, door, side: rig.side })
+        this.lastLiftPose.set(rig, { z, door, side: rig.side, dir })
       }
       rig.cabin.position.z = z - rig.originZ
+      // Counterweight, ropes, sheave, lanterns and floor displays follow the car.
+      animateLift(rig.group, rig.cabin.position.z, dir)
       // The cabin carries a door on each face; only the face the stop serves
       // slides open, so a through-floor opens onto the landing it was called to.
       setDoorsSides(rig.group, rig.side & 2 ? door : 0, rig.side & 1 ? door : 0)

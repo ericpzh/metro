@@ -10,7 +10,7 @@ import { serveDir, waitFor, withPage } from '../browser-harness.mjs'
 // timber, and a varied quantised frame; a blank or splash-only capture has none of
 // those and fails.
 //
-// The row is spaced 3.4 m apart, so the camera stands 37 m back: the two
+// The row is spaced 3.4 m apart, so the camera stands 47 m back: the two
 // halves of the canvas each hold several pieces, which is what proves the row
 // rendered rather than one stray object.
 const proof = resolve(process.argv[2])

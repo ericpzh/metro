@@ -4861,11 +4861,11 @@
         ],
         "max": [
           0.5,
-          0.1,
+          0.09,
           1.99
         ]
       },
-      "triangles": 324,
+      "triangles": 720,
       "materials": [
         "binSteel",
         "glass",
@@ -4949,11 +4949,11 @@
         ],
         "max": [
           1,
-          0.1,
+          0.09,
           1.99
         ]
       },
-      "triangles": 564,
+      "triangles": 812,
       "materials": [
         "binSteel",
         "glass",
@@ -5037,11 +5037,11 @@
         ],
         "max": [
           0.5,
-          0.1,
+          0.09,
           1.99
         ]
       },
-      "triangles": 324,
+      "triangles": 720,
       "materials": [
         "binSteel",
         "steel"
@@ -5122,11 +5122,11 @@
         ],
         "max": [
           1,
-          0.1,
+          0.09,
           1.99
         ]
       },
-      "triangles": 564,
+      "triangles": 812,
       "materials": [
         "binSteel",
         "steel"
@@ -5207,15 +5207,14 @@
         ],
         "max": [
           0.5,
-          0.1,
+          0.09,
           1.99
         ]
       },
-      "triangles": 144,
+      "triangles": 732,
       "materials": [
         "steel",
         "wood",
-        "woodDark",
         "woodLight"
       ],
       "alphaMaterials": [],
@@ -5294,15 +5293,14 @@
         ],
         "max": [
           1,
-          0.1,
+          0.09,
           1.99
         ]
       },
-      "triangles": 240,
+      "triangles": 836,
       "materials": [
         "steel",
         "wood",
-        "woodDark",
         "woodLight"
       ],
       "alphaMaterials": [],
@@ -8941,15 +8939,18 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/ElectricalCabinetModel.ts",
+        "game/src/render/models/pieces/CabinetFace.ts",
+        "game/src/sim/electricalCabinets.ts",
+        "game/src/sim/i18n/messages.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural three-bay switchboard geometry and palette (red fascia, meters, breakers)",
+      "provenance": "Repository procedural coated-steel cabinet with reference-based controls and printed panel artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "fixed three-bay 3 m switchboard (red fascia, meters, breakers, status lamps)"
+        "switchgear"
       ],
       "anchors": {
         "AxisX": [
@@ -8976,29 +8977,35 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.4749999940395355,
-          -0.48750000018626455,
+          -0.46000003814697266,
+          -0.4659999998323619,
           1.341104505225843e-9
         ],
         "max": [
-          2.4749999940395355,
-          0.46000000834465027,
+          2.4600000381469727,
+          0.4399999976158142,
           2.1999999618530275
         ]
       },
-      "triangles": 1224,
+      "triangles": 2126,
       "materials": [
+        "binSteel",
         "black",
+        "cabinet-control-red",
+        "cabinet-face-switchgear-0",
+        "cabinet-face-switchgear-1",
+        "cabinet-face-switchgear-2",
+        "cabinet-lcd",
+        "cabinet-powder-coat-cacdca",
+        "cabinet-window-interior",
         "darkSteel",
-        "gateRed",
         "green",
         "orange",
-        "steel"
+        "rubber",
+        "white"
       ],
-      "alphaMaterials": [
-        "gateRed"
-      ],
-      "textures": 1,
+      "alphaMaterials": [],
+      "textures": 4,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {
@@ -9013,7 +9020,8 @@
         "rot": 0,
         "cells": 3,
         "facade": "local -y (doors, meters and breakers on -y)",
-        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1"
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "variant": "standard"
       }
     },
     {
@@ -17521,6 +17529,278 @@
           0.5,
           1
         ]
+      }
+    },
+    {
+      "id": "station.electrical-cabinet.regulated",
+      "catalogueId": "electrical-cabinet-regulated",
+      "family": "plant room equipment",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/ElectricalCabinetModel.ts",
+        "game/src/render/models/pieces/CabinetFace.ts",
+        "game/src/sim/electricalCabinets.ts",
+        "game/src/sim/i18n/messages.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural coated-steel cabinet with reference-based controls and printed panel artwork",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "regulated"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.4784999928474426,
+          -0.46000000004749747,
+          1.341104505225843e-9
+        ],
+        "max": [
+          2.4600000381469727,
+          0.4399999976158142,
+          2.1999999991059305
+        ]
+      },
+      "triangles": 1808,
+      "materials": [
+        "binSteel",
+        "black",
+        "blue",
+        "cabinet-control-red",
+        "cabinet-face-regulated-controls",
+        "cabinet-face-regulated-meter",
+        "cabinet-lcd",
+        "cabinet-powder-coat-bbc5c5",
+        "cabinet-window-interior",
+        "darkSteel",
+        "green",
+        "rubber",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 3,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/electrical-cabinet-regulated.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/ElectricalCabinetRegulated.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 3,
+        "facade": "local -y (doors, meters and breakers on -y)",
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "variant": "regulated"
+      }
+    },
+    {
+      "id": "station.electrical-cabinet.automation",
+      "catalogueId": "electrical-cabinet-automation",
+      "family": "plant room equipment",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/ElectricalCabinetModel.ts",
+        "game/src/render/models/pieces/CabinetFace.ts",
+        "game/src/sim/electricalCabinets.ts",
+        "game/src/sim/i18n/messages.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural coated-steel cabinet with reference-based controls and printed panel artwork",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "automation"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.46000003814697266,
+          -0.4440000001862645,
+          1.341104505225843e-9
+        ],
+        "max": [
+          2.4600000381469727,
+          0.4399999976158142,
+          2.200000001460314
+        ]
+      },
+      "triangles": 2348,
+      "materials": [
+        "binSteel",
+        "black",
+        "cabinet-control-red",
+        "cabinet-face-automation-0",
+        "cabinet-face-automation-1",
+        "cabinet-face-automation-2",
+        "cabinet-face-automation-3",
+        "cabinet-lcd",
+        "cabinet-powder-coat-c6cbc5",
+        "darkSteel",
+        "psu",
+        "rubber",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 5,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/electrical-cabinet-automation.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/ElectricalCabinetAutomation.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 3,
+        "facade": "local -y (doors, meters and breakers on -y)",
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "variant": "automation"
+      }
+    },
+    {
+      "id": "station.electrical-cabinet.distribution",
+      "catalogueId": "electrical-cabinet-distribution",
+      "family": "plant room equipment",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/ElectricalCabinetModel.ts",
+        "game/src/render/models/pieces/CabinetFace.ts",
+        "game/src/sim/electricalCabinets.ts",
+        "game/src/sim/i18n/messages.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural coated-steel cabinet with reference-based controls and printed panel artwork",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "distribution"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.46000003814697266,
+          -0.4399999976158142,
+          1.341104505225843e-9
+        ],
+        "max": [
+          2.4600000381469727,
+          0.4399999976158142,
+          2.1999999618530275
+        ]
+      },
+      "triangles": 4216,
+      "materials": [
+        "binSteel",
+        "black",
+        "cabinet-control-red",
+        "cabinet-face-distribution-0",
+        "cabinet-face-distribution-1",
+        "cabinet-lcd",
+        "cabinet-powder-coat-dddcd4",
+        "darkSteel",
+        "green",
+        "psu",
+        "rubber",
+        "white"
+      ],
+      "alphaMaterials": [],
+      "textures": 3,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/electrical-cabinet-distribution.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/ElectricalCabinetDistribution.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 3,
+        "facade": "local -y (doors, meters and breakers on -y)",
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
+        "variant": "distribution"
       }
     }
   ]

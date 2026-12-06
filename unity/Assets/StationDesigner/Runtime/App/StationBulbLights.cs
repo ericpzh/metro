@@ -72,11 +72,10 @@ namespace Metro.App {
             float maxAxis = Mathf.Max(localBoundsSize.x, Mathf.Max(localBoundsSize.y, localBoundsSize.z));
 
             if (IsPrefab(prefabName, "ElectricalCabinet")) {
-                // Only the 9 small switchboard pilot bulbs (~0.055 m); never the 2.92 m painted red header.
-                if (maxAxis <= 0.10f) {
+                if (nodeName != null && nodeName.StartsWith("pilot-lamp", StringComparison.Ordinal)) {
                     if (string.Equals(matName, "green", StringComparison.OrdinalIgnoreCase)) return PilotGreen ?? source;
                     if (string.Equals(matName, "orange", StringComparison.OrdinalIgnoreCase)) return PilotAmber ?? source;
-                    if (string.Equals(matName, "gateRed", StringComparison.OrdinalIgnoreCase)) return PilotRed ?? source;
+                    if (string.Equals(matName, "cabinet-control-red", StringComparison.OrdinalIgnoreCase)) return PilotRed ?? source;
                 }
                 return source;
             }
@@ -428,17 +427,17 @@ namespace Metro.App {
                     altPosition: greenPos, altColor: new Color(0.22f, 0.98f, 0.50f)));
             }
 
-            // 2. Electrical switchboard cabinets (3 bays of glowing green/amber/red pilot bulbs).
+            // 2. Switchgear pilot lamps. Other cabinet styles have passive controls.
             var cabinets = index.ModulesOfType("electrical-cabinet");
             for (int i = 0; i < cabinets.Count; i++) {
                 var mod = cabinets[i];
-                if (mod == null || !InBand(mod.ExactZ)) continue;
+                if (mod == null || !InBand(mod.ExactZ) ||
+                    StationFootprints.ElectricalCabinetPaletteId(mod.Config.Text("variant")) != "electrical-cabinet") continue;
                 var rot = ModulePlacement.Rotation(mod.Rotation);
                 var pivot = FloorPivot(mod);
                 for (int bay = 0; bay < 3; bay++) {
-                    // Subtle low-wattage pilot LED glow: keeps brushed steel realistic with no
-                    // blown-out white specular spot while gently warming each bay's instrument face.
-                    var pos = pivot + rot * new Vector3(bay, 1.59f, -0.78f);
+                    float x = bay == 0 ? .334f : bay == 1 ? 1f : 2.286f;
+                    var pos = pivot + rot * new Vector3(x, 1.915f, -0.60f);
                     emitters.Add(new Emitter(pos, new Color(1.0f, 0.78f, 0.45f), range: 1.25f, intensity: 0.042f, priorityBias: 0.36f));
                 }
             }
@@ -558,7 +557,7 @@ namespace Metro.App {
                 }
             }
 
-            // 11. Elevator cabins (warm overhead light) & landing call-panel green indicators.
+            // 11. Elevator cabins (warm overhead light).
             var lifts = index.ModulesOfType("lift");
             for (int i = 0; i < lifts.Count; i++) {
                 var mod = lifts[i];
@@ -568,12 +567,9 @@ namespace Metro.App {
                 if (hiZ < level || loZ >= upper) continue;
                 float size = string.Equals(mod.Config.Text("size"), "large", StringComparison.Ordinal) ? 3f : 2f;
                 float k = size * 0.5f;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
                 var centre = new Vector3(mod.X + k, level + 1f, mod.Y + k);
                 emitters.Add(new Emitter(centre + new Vector3(0f, 2.15f, 0f), new Color(1.0f, 0.95f, 0.84f),
                     range: 2.5f, intensity: 0.42f, priorityBias: 0.75f));
-                emitters.Add(new Emitter(centre + rot * new Vector3(0f, 1.38f, -(k + 0.24f)), new Color(0.26f, 0.96f, 0.54f),
-                    range: 1.25f, intensity: 0.14f, priorityBias: 0.88f));
             }
 
             // 12. Fare gate lane indicator LEDs (green entry arrow / red cross).

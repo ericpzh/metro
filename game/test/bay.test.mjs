@@ -10,7 +10,8 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { ESCALATOR_BALUSTRADE, ESCALATOR_BAND } from '../src/sim/constants.ts'
 import { STAIR_BODY_DROP } from '../src/sim/openings.ts'
-import { STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, stairLaneBases, stairLandings } from '../src/sim/stairs.ts'
+import { STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WIDTH_TRIPLE, stairFlights, stairLaneBases, stairLandings } from '../src/sim/stairs.ts'
+import { railLandingAt } from '../src/sim/fences.ts'
 import { rampBlocked, rampBodyHalf, rampCorridorHalf } from '../src/sim/openings.ts'
 import { placementBlocked } from '../src/sim/placement.ts'
 import { buildGraph } from '../src/sim/station.ts'
@@ -160,7 +161,7 @@ function meshBoxes(mod, modules, cells = [], handrailsOnly = false) {
   g.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh) return
     if (o.name.startsWith('ramp-join')) return // shared caps span the seam; each run itself still fits its tile
-    if (handrailsOnly && o.material !== mats.handrail) return
+    if (handrailsOnly && o.material !== (mod.type === 'stair' ? mats.steel : mats.handrail)) return
     o.geometry.computeBoundingBox()
     // Fitted supports are sheared at their landing ends. Detailed finish
     // meshes span the whole flight, so their local AABBs can also overstate their bounds.
@@ -531,4 +532,69 @@ test('a wall that does not hug the whole flight keeps both handrails', () => {
   // stringers are all that is left of its edges.
   const both = [...wallColumn(1), ...wallColumn(-1)]
   assert.equal(newelReturns(meshBoxes(s, [s], both)).length, 0)
+})
+
+
+test('a fence standing on a stair landing stops at the balustrade instead of piercing it', () => {
+  // The landing cell's edge carries the flight's newel return and glazing. A panel run
+  // to the cell edge used to push its rail, glass and end post through them.
+  const railParts = (mod, modules) => {
+    const { g, mats } = stairGroup(mod, modules)
+    const out = []
+    g.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.name) return
+      if (o.material !== mats.steel && o.material !== mats.glass) return
+      out.push(new THREE.Box3().setFromObject(o, true))
+    })
+    return out
+  }
+  const fenceParts = (fence, modules) => {
+    const { g } = stairGroup(fence, modules)
+    const out = []
+    g.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) out.push(new THREE.Box3().setFromObject(o, true)) })
+    return out
+  }
+  const depth = (a, b) => {
+    const s = a.clone().intersect(b).getSize(new THREE.Vector3())
+    return a.intersectsBox(b) ? Math.min(s.x, s.y, s.z) : 0
+  }
+  for (const width of [STAIR_WIDTH_NARROW, STAIR_WIDTH_DOUBLE]) {
+    for (const rot of [0, 1, 2, 3]) {
+      const s = createModule('stair-straight', 10, 10, -5, 's', rot, width)
+      assert.ok(s && s.type === 'stair')
+      const rails = railParts(s, [s])
+      let checked = 0
+      for (const [i, f] of stairFlights(s).entries()) {
+        for (const p of [f.from, f.to]) {
+          const cells = []
+          for (const dx of [-1, 0, 1, 2]) for (const dy of [-1, 0, 1, 2]) cells.push([p.x + dx, p.y + dy])
+          for (const [x, y] of cells) {
+            for (const frot of [0, 1]) {
+              const fence = createModule('fence', x, y, p.z, 'f', frot)
+              const modules = [s, fence]
+              if (placementBlocked([s], fence)) continue
+              if (!railLandingAt(modules, x, y, p.z)) continue // only fences standing on a landing lane
+              checked++
+              for (const part of fenceParts(fence, modules)) {
+                for (const rail of rails) {
+                  assert.ok(depth(part, rail) < 0.003, `width ${width} rot ${rot}: fence ${frot} at ${x},${y},${p.z} pierces the balustrade by ${depth(part, rail).toFixed(3)} m`)
+                }
+              }
+            }
+          }
+        }
+      }
+      assert.ok(checked > 0, `width ${width} rot ${rot}: no landing fence was checked`)
+    }
+  }
+})
+
+test('stair handrails are round stainless steel like the fences beside them', () => {
+  const s = stair('s', 0)
+  const { g, mats } = stairGroup(s, [s])
+  const tubes = []
+  g.traverse((o) => { if (o.isMesh && o.geometry.type === 'CylinderGeometry' && o.name === '') tubes.push(o) })
+  assert.ok(tubes.length >= 4, 'two inclined rails and four landing leads are round tubes')
+  for (const t of tubes) assert.equal(t.material, mats.steel, 'a handrail tube is stainless steel')
+  g.traverse((o) => { if (o.isMesh) assert.notEqual(o.material, mats.handrail, 'no black rubber handrail strip remains on a stair') })
 })

@@ -7,7 +7,7 @@ import { isSimInertDecorModule } from '../sim/decorInert.ts'
 import { stairFlights } from '../sim/stairs.ts'
 import { trackCatenaryStyle, trackCellAt, trackHeadroom } from '../sim/track.ts'
 import { groundWindow } from '../sim/ground.ts'
-import { fenceConnectionIndex } from '../sim/fences.ts'
+import { fenceConnectionIndex, fenceRailKey } from '../sim/fences.ts'
 import { localCellEdit } from './localCellEdit.ts'
 import { changedCellRecords } from './cellChanges.ts'
 import { exitLandingHeight } from '../sim/exitLanding.ts'
@@ -329,8 +329,9 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     if (STANDALONE.has(mod.type)) { retained.add(mod.id); continue }
     if (mod.type === 'tactile' && changes.some(m => m.type === 'tactile' && adjacent(m, mod))) continue
     if ((mod.type === 'fence' || mod.type === 'gate') && changes.some(m => (m.type === 'fence' || m.type === 'gate') && adjacent(m, mod))) continue
-    if (mod.type === 'fence' && fenceBefore && fenceAfter && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
-      fenceBefore.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy) !== fenceAfter.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy))) continue
+    if (mod.type === 'fence' && fenceBefore && fenceAfter && ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
+      fenceBefore.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy) !== fenceAfter.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy)) ||
+      fenceRailKey(fenceBefore, mod.x, mod.y, mod.z) !== fenceRailKey(fenceAfter, mod.x, mod.y, mod.z))) continue
     if (mod.type === 'cubicle' && changes.some(m => m.type === 'cubicle' && adjacent(m, mod))) continue
     if (mod.type === 'tv' && changes.some(m => m.type === 'tv' && m.x === mod.x && m.y === mod.y && m.z === mod.z)) continue
     if (mod.type === 'glass' && changes.some(m => (m.type === 'glass' && curtainCornerJoin(mod, m).length > 0)
@@ -651,7 +652,8 @@ export function moduleEditDelta(
     for (const mod of byType.get('fence') ?? []) {
       if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
-        fenceBefore.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy) !== fenceAfter.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy))) {
+        fenceBefore.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy) !== fenceAfter.connects(mod.x + dx, mod.y + dy, mod.z, -dx, -dy)) ||
+        fenceRailKey(fenceBefore, mod.x, mod.y, mod.z) !== fenceRailKey(fenceAfter, mod.x, mod.y, mod.z)) {
         markRebuild(mod)
       }
     }

@@ -24,7 +24,7 @@ export function blockIndex(cells: readonly Cell[], modules: readonly Module[]): 
   if (!byModules) cache.set(cells, byModules = new WeakMap())
   const held = byModules.get(modules)
   if (held) return held
-  const index = blockedCellsByLevel(modules) as BlockIndex
+  const index = blockedCellsByLevel(modules, cells) as BlockIndex
   index.checks = new Map()
   index.track = trackBedKeys(cells, modules)
   index.solid = new Set(cells.filter(c => c.fill === 'solid').map(c => `${c.x},${c.y},${c.z}`))

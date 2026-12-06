@@ -32,8 +32,8 @@ export function drawBlueSteelFence(g: THREE.Group, ctx: ModuleContext, arms: Fen
     slab(g, blue, x, y, 0.015, 0.08, 0.08, 0.03)
   }
   post(0, 0)
-  if (capE) post(0.46, 0)
-  if (capW) post(-0.46, 0)
-  if (capN) post(0, 0.46)
-  if (capS) post(0, -0.46)
+  if (capE) post(arms.postE ?? 0.46, 0)
+  if (capW) post(-(arms.postW ?? 0.46), 0)
+  if (capN) post(0, arms.postN ?? 0.46)
+  if (capS) post(0, -(arms.postS ?? 0.46))
 }

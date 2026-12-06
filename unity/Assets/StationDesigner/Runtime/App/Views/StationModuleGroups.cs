@@ -5840,8 +5840,10 @@ namespace Metro.App.Views {
             var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
             int band = StationModuleLevels.Band(grid, module.Z);
             var palette = shader != null ? Palette(shader, state) : null;
+            EnsureArchitecturalGlazing(state, palette);
             var boothPalette = state.BoothPalette ?? (palette != null
-                ? (state.BoothPalette = BoothModuleViews.BoothPalette.FromCatalogue(catalogue, shader, palette, state.Materials))
+                ? (state.BoothPalette = BoothModuleViews.BoothPalette.FromCatalogue(catalogue, shader, palette, state.Materials,
+                    state.ArchitecturalGlass, state.GlazingSteel))
                 : null);
             if (boothPalette != null) {
                 GameObject generated = null;
@@ -6087,6 +6089,16 @@ namespace Metro.App.Views {
             joinedCount = joined.Count;
         }
 
+        static void EnsureArchitecturalGlazing(WorldState state, StationMaterials materials) {
+            if (state.ArchitecturalGlass != null || materials == null) return;
+            state.ArchitecturalGlass = StationGlazing.Pane(materials[StationMaterials.Glass].shader,
+                "architectural glass", .26f);
+            state.GlazingSteel = StationGlazing.Steel(materials[StationMaterials.Steel].shader,
+                "glazing posts", StationMaterials.Colours[StationMaterials.Steel]);
+            state.Materials.Add(state.ArchitecturalGlass);
+            state.Materials.Add(state.GlazingSteel);
+        }
+
         StagedProceduralItem BuildWallGlassCore(
             StationDocument document, StationIndex index, Shader shader,
             Transform parent, Transform worldRoot, StationModuleRecord record, WorldState state,
@@ -6094,14 +6106,7 @@ namespace Metro.App.Views {
             ModuleFacts fallbackModule = null) {
             var module = record?.Facts ?? fallbackModule;
             var materials = Palette(shader, state);
-            if (state.ArchitecturalGlass == null && materials != null) {
-                state.ArchitecturalGlass = StationGlazing.Pane(materials[StationMaterials.Glass].shader,
-                    "architectural glass", .26f);
-                state.GlazingSteel = StationGlazing.Steel(materials[StationMaterials.Steel].shader,
-                    "glazing posts", StationMaterials.Colours[StationMaterials.Steel]);
-                state.Materials.Add(state.ArchitecturalGlass);
-                state.Materials.Add(state.GlazingSteel);
-            }
+            EnsureArchitecturalGlazing(state, materials);
             BuildWallGlassGeometry(document, index, record, module, parent,
                 state.GlazingSteel ?? Mat(materials, StationMaterials.Steel), Mat(materials, StationMaterials.Dark),
                 state.ArchitecturalGlass ?? Mat(materials, StationMaterials.Glass),

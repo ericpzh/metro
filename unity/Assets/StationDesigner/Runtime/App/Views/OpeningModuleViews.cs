@@ -2630,8 +2630,10 @@ namespace Metro.App {
             view.PrefabPath = entry.prefabPath ?? "";
             view.OpeningCount = 1;
             paint?.StyleOpeningPrefab(instance, isPsdEnd: false);
+            // glTFast appends a suffix to the second sibling with the same name.
             var pivots = instance.GetComponentsInChildren<Transform>(true)
-                .Where(node => node.name == "passenger-swing-door").ToList();
+                .Where(node => node.name == "passenger-swing-door" ||
+                    node.name.StartsWith("passenger-swing-door_", StringComparison.Ordinal)).ToList();
             if (pivots.Count == 0) {
                 // `doorSpec`'s single/double choice: a doorway without a pivot is a static
                 // frame in this promotion, which would silently stop moving. Report it.

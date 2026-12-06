@@ -329,12 +329,30 @@ function wallPanelBox(m: Module, cells: ReadonlyArray<[number, number, number]>,
 }
 
 /**
+ * The world height a ceiling fitting's body hangs at. A saved `ceilingAnchored`
+ * can be stale — the block over the fitting was built after it, or the save is
+ * older than the field — so the collision box reads the grid exactly as
+ * `LightModel` / `VentModel` do: the real underside over the cell (a top block is
+ * its ceiling), else the nominal storey line. Without cells (a pure module test)
+ * the saved flag is the only answer there is.
+ */
+function ceilingFittingWorldZ(
+  m: Module,
+  cells: readonly Cell[] | undefined,
+  modules: readonly Module[],
+  nominal: number,
+): number {
+  if (!cells) return nominal
+  return m.z + 1 + hangCeilingLocal(m, cells, modules, nominal - m.z - 1)
+}
+
+/**
  * The plan box a flat, floor-standing module occupies. Modules anchor at their
  * cell and rise from its top (`z + 1`), matching `render/models.ts`. The exit's
  * canopy is longer than its enclosure, but the collision box is the head-house
  * proper, so an exit does not swallow the plaza on every side.
  */
-function flatEnvelope(m: Module): ModuleBox | null {
+function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Module[] = []): ModuleBox | null {
   const z0 = m.z + 1
   // A ceiling-hung piece that hangs from the plane directly over its cell (a 吊顶,
   // or any top block the aim found) reserves the room under that plane. A 悬挂架 is
@@ -410,10 +428,8 @@ function flatEnvelope(m: Module): ModuleBox | null {
       return floorDecorBounds(m)
     case 'vent': {
       const half = VENT_WIDTH / 2
-      // The grille's own band under the storey's ceiling line. (A grille hung under a **top block**
-      // draws at that block, one cell over its own; the envelope still reserves the nominal line,
-      // which is the reservation a hanging fitting has always taken.)
-      const ceiling = ventCeilingZ(m)
+      // The grille's own band under the ceiling line it really hangs from.
+      const ceiling = ceilingFittingWorldZ(m, cells, modules, ventCeilingZ(m))
       return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0: ceiling - VENT_DEPTH, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: ceiling }
     }
     case 'light': {
@@ -421,7 +437,7 @@ function flatEnvelope(m: Module): ModuleBox | null {
       const offset = lightOffset(m)
       const cx = m.x + 0.5 + offset.x
       const cy = m.y + 0.5 + offset.y
-      const ceiling = lightCeilingZ(m)
+      const ceiling = ceilingFittingWorldZ(m, cells, modules, lightCeilingZ(m))
       return { x0: cx - width / 2, y0: cy - depth / 2, z0: ceiling - LIGHT_DEPTH, x1: cx + width / 2, y1: cy + depth / 2, z1: ceiling }
     }
     case 'sign': {
@@ -653,18 +669,18 @@ export function outdoorSurfaceLift(modules: readonly Module[], m: Module): numbe
  * is neither: it is a 2 × 2 m shaft rising two storeys, so it gets its own box
  * (the ramp envelope's thin vertical column would not reserve the whole plan).
  */
-export function moduleEnvelope(m: Module, modules: readonly Module[] = []): ModuleBox | null {
+export function moduleEnvelope(m: Module, modules: readonly Module[] = [], cells?: readonly Cell[]): ModuleBox | null {
   if (m.type === 'track' && hasRoundTunnel(m)) return tunnelBounds(m, modules)
-  const box = rawModuleEnvelope(m)
+  const box = rawModuleEnvelope(m, cells, modules)
   const lift = outdoorSurfaceLift(modules, m)
   return box && lift ? { ...box, z0: box.z0 + lift, z1: box.z1 + lift } : box
 }
 
-function rawModuleEnvelope(m: Module): ModuleBox | null {
+function rawModuleEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Module[] = []): ModuleBox | null {
   if (m.type === 'road') return { x0: m.x, y0: m.y, z0: m.z + 1.01, x1: m.x + m.w, y1: m.y + m.d, z1: m.z + 1.07 }
   if (m.type === 'stair' && m.cfg.block) return { x0: m.x, y0: m.y, z0: m.z + 1, x1: m.x + 1, y1: m.y + 1, z1: m.z + 1 + (m.cfg.blockHeight ?? 1) }
   if (m.type === 'lift') return liftEnvelope(m)
-  return rampEnvelope(m) ?? flatEnvelope(m)
+  return rampEnvelope(m) ?? flatEnvelope(m, cells, modules)
 }
 
 /** The shaft box of a lift — the whole 2 × 2 小 or 3 × 3 大 plan — from its lower landing to above its top. */
@@ -1565,12 +1581,27 @@ const RUN_OR_RAIL: ReadonlySet<string> = new Set(['stair', 'escalator', 'lift', 
  * A **run**, a rail and the screen doors beside it are left to `RUN_OR_RAIL`'s own
  * rules; everything else claims its cell and the column above it.
  */
-const blockedLevelCache = new WeakMap<readonly Module[], Map<number, Set<string>>>()
+/**
+ * The envelope a block collision reads. Only a ceiling fitting takes the grid:
+ * its real underside decides which cell its body occupies. Every other family
+ * keeps the cheap document-free box — `moduleEnvelope(m, modules)` would make
+ * `outdoorSurfaceLift` scan the whole module list for every bench.
+ */
+function blockEnvelope(m: Module, modules: readonly Module[], cells?: readonly Cell[]): ModuleBox | null {
+  return m.type === 'light' || m.type === 'vent' ? moduleEnvelope(m, modules, cells) : moduleEnvelope(m)
+}
 
-export function moduleBlockedCells(modules: readonly Module[], z: number): Set<string> {
-  let levels = blockedLevelCache.get(modules)
-  if (!levels) blockedLevelCache.set(modules, levels = new Map())
-  const held = levels.get(z)
+const blockedLevelCache = new WeakMap<readonly Module[], { cells: readonly Cell[] | undefined; levels: Map<number, Set<string>> }>()
+
+export function moduleBlockedCells(modules: readonly Module[], z: number, cells?: readonly Cell[]): Set<string> {
+  let entry = blockedLevelCache.get(modules)
+  // The cell array is part of the answer for a ceiling fitting (its real underside),
+  // so a different grid must not reuse the previous level set.
+  if (!entry || entry.cells !== cells) {
+    entry = { cells, levels: new Map() }
+    blockedLevelCache.set(modules, entry)
+  }
+  const held = entry.levels.get(z)
   // Shared immutable snapshot data: callers must not mutate these sets.
   if (held) return held
   const out = new Set<string>()
@@ -1586,7 +1617,7 @@ export function moduleBlockedCells(modules: readonly Module[], z: number): Set<s
       continue
     }
     for (const [x, y, mz] of occupyingCells(m)) if (mz === z) out.add(`${x},${y},${z}`)
-    const e = moduleEnvelope(m)
+    const e = blockEnvelope(m, modules, cells)
     // A module with no envelope reserves nothing — its own cell is already in the
     // set above, and it lays no block column either.
     if (e && e.z1 > z && e.z0 < z + 1) {
@@ -1595,7 +1626,7 @@ export function moduleBlockedCells(modules: readonly Module[], z: number): Set<s
       }
     }
   }
-  levels.set(z, out)
+  entry.levels.set(z, out)
   return out
 }
 
@@ -1606,12 +1637,12 @@ export function moduleBlockedCells(modules: readonly Module[], z: number): Set<s
  * built once per level asked about rather than once per cell. The returned map is
  * the caller's own scratch space; the sets in it are not to be mutated.
  */
-export function blockedCellsByLevel(modules: readonly Module[]): (z: number) => Set<string> {
+export function blockedCellsByLevel(modules: readonly Module[], cells?: readonly Cell[]): (z: number) => Set<string> {
   const byLevel = new Map<number, Set<string>>()
   return (z: number): Set<string> => {
     let s = byLevel.get(z)
     if (s === undefined) {
-      s = moduleBlockedCells(modules, z)
+      s = moduleBlockedCells(modules, z, cells)
       byLevel.set(z, s)
     }
     return s
@@ -1662,7 +1693,7 @@ export function blockReason(
   const cell: [number, number, number] = [x, y, z]
   let check: BlockCheck
   if (index ? index.opening(x, y, z) : reservedOpening(modules, x, y, z)) check = { cell, ok: false, reason: 'opening', blockers: [] }
-  else if ((level ?? blockedCellsByLevel(modules))(z).has(key)) check = { cell, ok: false, reason: 'equipment', blockers: equipmentBlockingCell(modules, x, y, z) }
+  else if ((level ?? blockedCellsByLevel(modules, cells))(z).has(key)) check = { cell, ok: false, reason: 'equipment', blockers: equipmentBlockingCell(modules, x, y, z, cells) }
   else if ((index ? index.track.has(key) : isTrackCell(cells, modules, x, y, z)) ||
     roundTunnels(modules).some(track => roundTunnelContains(track, x, y, z))) check = { cell, ok: false, reason: 'track', blockers: [] }
   else check = { cell, ok: true, reason: '', blockers: [] }
@@ -1761,11 +1792,12 @@ export function cutCourseReason(
  */
 interface BlockBody { module: Module; boxes: ModuleBox[]; bounds: ModuleBox; order: number }
 const BLOCK_BODY_BUCKET = 16
-const blockBodyCache = new WeakMap<readonly Module[], { bodies: BlockBody[]; levels: Map<number, { buckets: Map<string, BlockBody[]>; broad: BlockBody[] }> }>()
+const blockBodyCache = new WeakMap<readonly Module[], { cells: readonly Cell[] | undefined; bodies: BlockBody[]; levels: Map<number, { buckets: Map<string, BlockBody[]>; broad: BlockBody[] }> }>()
 
 /** Exact block blockers, prepared once per immutable module snapshot (§5/§9.5). */
-function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: number): BlockBody[] {
+function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: number, cells?: readonly Cell[]): BlockBody[] {
   let index = blockBodyCache.get(modules)
+  if (index && index.cells !== cells) index = undefined
   if (!index) {
     const bodies: BlockBody[] = []
     for (const module of modules) {
@@ -1774,13 +1806,13 @@ function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: numb
       else if (module.type === 'roof' && module.cfg.variant === 'canopy') boxes = canopyBodyBoxes(module)
       else if (module.type === 'stair' && !module.cfg.block) boxes = rampBodyBoxes(module)
       else {
-        const envelope = moduleEnvelope(module)
+        const envelope = blockEnvelope(module, modules, cells)
         boxes = envelope ? [envelope] : []
       }
       const bounds = collisionBounds(boxes)
       if (bounds) bodies.push({ module, boxes, bounds, order: bodies.length })
     }
-    index = { bodies, levels: new Map() }
+    index = { cells, bodies, levels: new Map() }
     blockBodyCache.set(modules, index)
   }
   let level = index.levels.get(z)
@@ -1808,11 +1840,11 @@ function blockBodiesAt(modules: readonly Module[], x: number, y: number, z: numb
   return [...bucket, ...level.broad].sort((a, b) => a.order - b.order)
 }
 
-export function equipmentBlockingCell(modules: readonly Module[], x: number, y: number, z: number): Module[] {
-  if (!moduleBlockedCells(modules, z).has(`${x},${y},${z}`)) return []
+export function equipmentBlockingCell(modules: readonly Module[], x: number, y: number, z: number, cells?: readonly Cell[]): Module[] {
+  if (!moduleBlockedCells(modules, z, cells).has(`${x},${y},${z}`)) return []
   const box: ModuleBox = { x0: x, y0: y, z0: z, x1: x + 1, y1: y + 1, z1: z + 1 }
   const out: Module[] = []
-  for (const body of blockBodiesAt(modules, x, y, z)) {
+  for (const body of blockBodiesAt(modules, x, y, z, cells)) {
     if (boxesOverlap(body.bounds, box) && body.boxes.some(part => boxesOverlap(part, box))) out.push(body.module)
   }
   return out
@@ -1883,8 +1915,8 @@ export function equipmentIntersectsStaff(modules: readonly Module[], box: Module
  * to reach the panel still is. The **wall** 指示牌 is measured exactly the same way.
  * Nothing is exempted by hand: the boxes decide.
  */
-export function placementBlocked(modules: readonly Module[], candidate: Module): boolean {
-  return placementColliders(modules, candidate).length > 0
+export function placementBlocked(modules: readonly Module[], candidate: Module, cells?: readonly Cell[]): boolean {
+  return placementColliders(modules, candidate, cells).length > 0
 }
 
 /**
@@ -1915,6 +1947,7 @@ function collisionSearchBounds(module: Module, bounds: ModuleBox): ModuleBox {
 }
 
 interface CollisionIndex {
+  cells: readonly Cell[] | undefined
   entries: PlacedCollision[]
   buckets: Map<string, PlacedCollision[]>
   broad: PlacedCollision[]
@@ -1925,17 +1958,18 @@ const pavingCollisionCache = new WeakMap<readonly Module[], CollisionIndex>()
 
 /** All equipment previews and release checks share this immutable broad phase.
  * Huge imported pieces use a bounded overflow list instead of huge bucket grids. */
-function collisionCandidates(modules: readonly Module[], bounds: ModuleBox, includePaving = false): PlacedCollision[] {
+function collisionCandidates(modules: readonly Module[], bounds: ModuleBox, includePaving = false, cells?: readonly Cell[]): PlacedCollision[] {
   const cache = includePaving ? pavingCollisionCache : collisionSpatialCache
   let index = cache.get(modules)
+  if (index && index.cells !== cells) index = undefined
   if (!index) {
-    index = { entries: [], buckets: new Map(), broad: [], order: new Map() }
+    index = { cells, entries: [], buckets: new Map(), broad: [], order: new Map() }
     for (let order = 0; order < modules.length; order++) {
       const module = modules[order]
       // Ordinary equipment already ignores paving in the narrow phase.
       // Roads and paving tools still get the complete collision index.
       if (!includePaving && isOutdoorSurface(module)) continue
-      const envelope = moduleEnvelope(module, modules)
+      const envelope = moduleEnvelope(module, modules, cells)
       const boxes = envelope ? collisionBoxes(module, envelope) : []
       const entry = { module, boxes, bounds: collisionBounds(boxes), order }
       index.entries.push(entry)
@@ -1965,9 +1999,9 @@ function collisionCandidates(modules: readonly Module[], bounds: ModuleBox, incl
   return [...local].sort((a, b) => a.order - b.order)
 }
 
-export function placementColliders(modules: readonly Module[], candidate: Module): Module[] {
+export function placementColliders(modules: readonly Module[], candidate: Module, cells?: readonly Cell[]): Module[] {
   const out: Module[] = []
-  const c = moduleEnvelope(candidate, modules)
+  const c = moduleEnvelope(candidate, modules, cells)
   if (!c) return out
   const candidateBoxes = collisionBoxes(candidate, c)
   const bounds = collisionBounds(candidateBoxes)
@@ -1980,7 +2014,7 @@ export function placementColliders(modules: readonly Module[], candidate: Module
     }
   }
   const includePaving = isOutdoorSurface(candidate) || candidate.type === 'road'
-  for (const { module: m, boxes, bounds: placedBounds } of collisionCandidates(modules, collisionSearchBounds(candidate, bounds), includePaving)) {
+  for (const { module: m, boxes, bounds: placedBounds } of collisionCandidates(modules, collisionSearchBounds(candidate, bounds), includePaving, cells)) {
     if ((isOutdoorSurface(m) && !isOutdoorSurface(candidate) && candidate.type !== 'road')
       || (isOutdoorSurface(candidate) && !isOutdoorSurface(m) && m.type !== 'road')) continue
     // Portable dividers can stand on the painted court, while its net/posts remain solid.
@@ -1988,13 +2022,13 @@ export function placementColliders(modules: readonly Module[], candidate: Module
       (m.cfg.variant === 'divider') !== (candidate.cfg.variant === 'divider')) {
       const field = m.cfg.variant === 'divider' ? candidate : m
       const divider = m.cfg.variant === 'divider' ? m : candidate
-      const fieldBox = moduleEnvelope(field, modules)!
+      const fieldBox = moduleEnvelope(field, modules, cells)!
       const cx = (fieldBox.x0 + fieldBox.x1) / 2, cy = (fieldBox.y0 + fieldBox.y1) / 2
       const acrossX = (field.rot ?? 0) % 2 === 1
       const net = { ...fieldBox, x0: acrossX ? fieldBox.x0 : cx - 0.2,
         x1: acrossX ? fieldBox.x1 : cx + 0.2, y0: acrossX ? cy - 0.2 : fieldBox.y0,
         y1: acrossX ? cy + 0.2 : fieldBox.y1 }
-      if (!boxesOverlap(net, moduleEnvelope(divider, modules)!)) continue
+      if (!boxesOverlap(net, moduleEnvelope(divider, modules, cells)!)) continue
     }
     if (m.type === 'road' && candidate.type === 'road') continue
     if (m === candidate || (candidate.id && m.id === candidate.id) || m === out[0]) continue
@@ -2535,7 +2569,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   }
   if (candidate.type === 'tree' && candidate.z < 0) return 'outdoor-below-ground'
   if (isOutdoorSurface(candidate) || candidate.type === 'tree') {
-    const box = moduleEnvelope(candidate, modules)!
+    const box = moduleEnvelope(candidate, modules, cells)!
     if (cells.some(c => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, x1: c.x + 1, y0: c.y, y1: c.y + 1, z0: c.z, z1: c.z + 1 }))) return 'occupied'
   }
   if (candidate.type === 'road') {
@@ -2543,7 +2577,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (width < (candidate.cfg.direction === 'two-way' ? ROAD_LANE_WIDTH * 2 : ROAD_LANE_WIDTH)) return 'road-width'
     const surface = roadSurfaceReason(cells, modules, candidate)
     if (surface) return surface
-    return placementColliders(modules, candidate).length ? 'occupied' : ''
+    return placementColliders(modules, candidate, cells).length ? 'occupied' : ''
   }
 
   if (candidate.type === 'hanger') {
@@ -2552,10 +2586,10 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     const boxes = hangerBoxes(candidate)
     if (cells.some((c) => c.fill === 'solid' && boxes.some((box) => boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })))) return 'occupied'
     if (placementOnTrack(cells, candidate, modules)) return 'track'
-    return placementColliders(modules, candidate).length > 0 ? 'occupied' : ''
+    return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
   if (candidate.type === 'traffic-light' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'ac-unit' || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
-    const box = moduleEnvelope(candidate, modules)!
+    const box = moduleEnvelope(candidate, modules, cells)!
     if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
   }
   if (((candidate.type === 'cctv' && candidate.cfg.variant === 'post') || candidate.type === 'traffic-light' || candidate.type === 'guidepost' || candidate.type === 'busstop') && candidate.z < 0) return 'outdoor-below-ground'
@@ -2565,8 +2599,8 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   if (candidate.type === 'roof' && candidate.cfg.variant && candidate.z < 0) return 'exit-on-slab'
   if (candidate.type === 'roof') {
     if (candidate.cfg.variant === 'canopy' && !moduleFloorOk(cells, modules, candidate)) return 'floor'
-    if (placementColliders(modules, candidate).length > 0) return 'occupied'
-    const box = moduleEnvelope(candidate, modules)!
+    if (placementColliders(modules, candidate, cells).length > 0) return 'occupied'
+    const box = moduleEnvelope(candidate, modules, cells)!
     const boxes = collisionBoxes(candidate, box)
     for (const c of solidCellsInBounds(cells, box)) {
       if (c.fill === 'solid' && boxes.some(b => boxesOverlap(b, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
@@ -2574,7 +2608,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     return ''
   }
   if (candidate.type === 'pillar') {
-    const box = moduleEnvelope(candidate, modules)!
+    const box = moduleEnvelope(candidate, modules, cells)!
     for (const c of solidCellsInBounds(cells, box)) {
       if (boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })) return 'occupied'
     }
@@ -2602,13 +2636,13 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
       if (booth && boothHoldsSign(booth, candidate) && !boothSignFits(booth, candidate)) return 'booth-width'
       return 'wall'
     }
-    return placementColliders(modules, candidate).length > 0 ? 'occupied' : ''
+    return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
   // Free-standing equipment occupies space above its supporting floor. Check
   // that space against blocks as well as other modules, for both new pieces
   // and moved ones. Wall and ceiling mounts have their own support rules.
   if (!isCeilingHung(candidate) && FLOOR_EQUIPMENT_BLOCK_CHECK.has(candidate.type)) {
-    const box = moduleEnvelope(candidate, modules)
+    const box = moduleEnvelope(candidate, modules, cells)
     if (box) for (const c of solidCellsInBounds(cells, box)) {
       if (boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })) return 'occupied'
     }
@@ -2626,7 +2660,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     return candidate.type === 'lift' ? 'lift-footprint' : 'floor'
   }
   if (placementOnTrack(cells, candidate, modules)) return 'track'
-  if (placementColliders(modules, candidate).length > 0) return 'occupied'
+  if (placementColliders(modules, candidate, cells).length > 0) return 'occupied'
   if (wallMountMissing(cells, candidate, modules)) return 'wall'
   if (ceilingMountMissing(cells, candidate, modules)) return 'ceiling'
   // A 扶梯 punches through whatever is in its way; only its lower base needs support.
@@ -2805,7 +2839,7 @@ export function moveDropReason(cells: readonly Cell[], modules: readonly Module[
   const reason=cached?.key===key?cached.reason:equipmentReason(cells, modules, candidate)
   if(cached?.key!==key)documents.set(modules,{key,reason})
   if (reason === '') return ''
-  return equipmentRefusalNotice(reason, placementColliders(modules, candidate))
+  return equipmentRefusalNotice(reason, placementColliders(modules, candidate, cells))
 }
 
 /**

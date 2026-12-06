@@ -30,7 +30,13 @@ namespace Metro.App.Views {
         public const int SlotBlack = 6;
         public const int SlotScreen = 7;
         public const int SlotHeadlight = 8;
-        public const int SlotCount = 9;
+        public const int SlotDesktop = 9;
+        public const int SlotRubber = 10;
+        public const int SlotBlue = 11;
+        public const int SlotPanel1x1 = 12;
+        public const int SlotPanel2x1 = 13;
+        public const int SlotWorktop = 14;
+        public const int SlotCount = 15;
 
         const int FallbackBinSteel = 4;
         const int FallbackGateRed = 9;
@@ -43,9 +49,8 @@ namespace Metro.App.Views {
         const double CeilingEps = 1e-6;
 
         /// <summary>
-        /// The nine <c>PieceBuilder.ts</c> material slots used by <c>BoothModel.ts</c>.
-        /// Extracted prefab materials remain asset-owned; only minted fallback or unlit
-        /// materials are appended to the caller's <c>ownedMaterials</c> list.
+        /// The booth's surfaces and imported screen art. Shared and prefab-owned materials
+        /// stay with their owners. Locally created finishes are tracked by the world.
         /// </summary>
         public sealed class BoothPalette {
             readonly Material[] slots;
@@ -71,21 +76,26 @@ namespace Metro.App.Views {
                     materials[FallbackGateRed],
                     materials[StationMaterials.Dark],
                     materials[StationMaterials.Line],
+                    materials[StationMaterials.Steel],
+                    materials[StationMaterials.Steel],
                     materials[StationMaterials.Light],
+                    materials[StationMaterials.Light],
+                    materials[StationMaterials.Line],
+                    materials[StationMaterials.Dark],
+                    materials[StationMaterials.Line],
                 });
             }
 
             /// <summary>
-            /// Resolve the web-matching booth materials from <see cref="RuntimeCatalogue"/>
-            /// prefabs (<c>TicketBooth</c>, <c>BenchSeat1</c>, <c>ElectricalCabinet</c>) plus an
-            /// unlit <c>headlight</c> strip (<c>#fff6e2</c>). Any material minted here is added
-            /// to <paramref name="ownedMaterials"/> so the owning world destroys it on disposal.
+            /// Reuse architectural glazing, brushed steel and the catalogue's screen artwork.
             /// </summary>
             public static BoothPalette FromCatalogue(
                 RuntimeCatalogue catalogue,
                 Shader litShader,
                 StationMaterials fallback,
-                List<Material> ownedMaterials) {
+                List<Material> ownedMaterials,
+                Material sharedPane = null,
+                Material sharedSteel = null) {
                 Material Extract(string materialName, params string[] keys) {
                     if (catalogue == null || keys == null) return null;
                     for (int i = 0; i < keys.Length; i++) {
@@ -125,14 +135,15 @@ namespace Metro.App.Views {
 
                 var white = Extract("white", "bench-seat-1", "cctv", "bridge")
                     ?? MakeLit("booth-white", new Color32(0xee, 0xf1, 0xf4, 255), .05f, .45f, StationMaterials.Light);
-                var binSteel = Extract("binSteel", "booth", "bin", "door-steel-1")
-                    ?? MakeLit("booth-binSteel", new Color32(0xce, 0xce, 0xc6, 255), .23f, .40f, FallbackBinSteel);
-                var steel = Extract("steel", "booth", "ac-unit", "bench-steel-1")
-                    ?? MakeLit("booth-steel", new Color32(0xb7, 0xbd, 0xc4, 255), .72f, .34f, StationMaterials.Steel);
-                var darkSteel = Extract("darkSteel", "booth", "ac-unit", "bench-seat-1")
-                    ?? MakeLit("booth-darkSteel", new Color32(0x3c, 0x43, 0x4c, 255), .40f, .55f, StationMaterials.Dark);
-                var glass = Extract("glass", "booth", "curtain-wall")
-                    ?? (fallback != null ? fallback[StationMaterials.Glass] : null);
+                Material Brushed(string name, Color32 tint) {
+                    var finish = StationGlazing.Steel(litShader, name, tint);
+                    ownedMaterials?.Add(finish);
+                    return finish;
+                }
+                var binSteel = Brushed("booth stainless panels", new Color32(0xce, 0xce, 0xc6, 255));
+                var steel = sharedSteel ?? Brushed("booth stainless trim", new Color32(0xb7, 0xbd, 0xc4, 255));
+                var darkSteel = Brushed("booth dark metal", new Color32(0x3c, 0x43, 0x4c, 255));
+                var glass = sharedPane ?? fallback?[StationMaterials.Glass];
                 var gateRed = Extract("gateRed", "electrical-cabinet", "psd-end")
                     ?? MakeLit("booth-gateRed", new Color32(0xbc, 0x3a, 0x2f, 255), .10f, .35f, FallbackGateRed);
                 var black = Extract("black", "booth", "ac-unit", "bin")
@@ -140,6 +151,16 @@ namespace Metro.App.Views {
                 var screen = Extract("screen", "booth", "tvm", "lift")
                     ?? (fallback != null ? fallback[StationMaterials.Line] : null);
                 var headlight = MakeUnlit("booth-headlight", new Color32(0xff, 0xf6, 0xe2, 255), StationMaterials.Light);
+                var desktop = Extract("desktopScreen", "desk", "desk-screening") ?? screen;
+                var rubber = Extract("rubber", "bench-office-1", "desk") ?? black;
+                var blue = MakeLit("booth-blue-vinyl", new Color32(0x1b, 0x6f, 0xd6, 255), 0f, .53f, StationMaterials.Line);
+                Material PanelFinish(string name, Texture map) {
+                    var panel = Brushed(name, new Color32(255, 255, 255, 255));
+                    if (panel.HasProperty("_BaseMap")) panel.SetTexture("_BaseMap", map);
+                    if (panel.HasProperty("_Metallic")) panel.SetFloat("_Metallic", .24f);
+                    if (panel.HasProperty("_Smoothness")) panel.SetFloat("_Smoothness", .56f);
+                    return panel;
+                }
 
                 return new BoothPalette(new[] {
                     white,
@@ -151,6 +172,12 @@ namespace Metro.App.Views {
                     black,
                     screen,
                     headlight,
+                    desktop,
+                    rubber,
+                    blue,
+                    PanelFinish("booth stainless 1x1", LiftArt.SteelPanel1x1()),
+                    PanelFinish("booth stainless 2x1", LiftArt.SteelPanel2x1()),
+                    MakeLit("booth laminate", new Color32(0xd9, 0xdd, 0xde, 255), 0f, .62f, StationMaterials.Light),
                 });
             }
         }
@@ -163,8 +190,7 @@ namespace Metro.App.Views {
 
         /// <summary>
         /// Shared unit cube with V flipped (<c>1 - v</c>) so <c>glTFast</c>-imported LCD
-        /// textures (<c>screen</c> from <c>ticket-booth.glb</c>) display right-side up on the
-        /// approach (<c>-z</c>) face while keeping outward winding and positive signed volume.
+        /// screen textures display right-side up while keeping outward winding.
         /// </summary>
         public static Mesh ScreenCube() {
             if (!screenCube) screenCube = BuildCube(flipV: true, "booth screen box");
@@ -398,27 +424,39 @@ namespace Metro.App.Views {
             var tempMeshes = new List<Mesh>(1);
             try {
                 var yaw = Quaternion.Euler(0f, -90f * front, 0f);
+                var panes = new List<(Vector3 center, Vector3 size)>();
                 // A canonical-axis box at (lx, planY, elevation) with extents (sx, sy, sz).
                 void Box(float lx, float planY, float elevation, float sx, float sy, float sz, int slot, int lastTier = 2) =>
                     kit.LocalBox(Vector3.zero, yaw, new Vector3(lx, elevation, planY),
                         new Vector3(sx, sz, sy), slot, lastTier);
+                void Pane(float x, float planY, float elevation, float sx, float sy, float sz) =>
+                    panes.Add((new Vector3(x, elevation, planY), new Vector3(sx, sz, sy)));
 
                 float inset = Mathf.Min(.55f, Mathf.Min(w / 3f, h / 3f));
                 const float cap = .08f;
                 float top = info ? 1.02f : .96f;
-                int body = info ? SlotWhite : SlotBinSteel;
-                int rim = info ? SlotWhite : SlotSteel;
                 float a = -w * .5f + inset, b = w * .5f - inset, mid = (a + b) * .5f;
                 float run = Mathf.Max(.1f, b - a);
+                bool staffedBay = w >= 3f && h >= 3f;
+                float entry = staffedBay ? .9f : 0f;
+                float frontInset = staffedBay ? .014f : 0f;
+                (float left, float right)[] RearRuns(float left, float right) => staffedBay
+                    ? new[] { (left, mid - entry * .5f), (mid + entry * .5f, right) }
+                    : new[] { (left, right) };
                 // Side runs own the corners; the back run and counter butt between them.
                 if (info) {
-                    // Info body and rim share `SlotWhite`: merge vertically into one seamless white shell.
-                    float fullH = top + cap - .11f;
-                    float fullZ = (top + cap + .11f) * .5f;
+                    const float laminate = .04f;
+                    float fullH = top + cap - .11f - laminate;
+                    float fullZ = .11f + fullH * .5f;
+                    float worktop = top + cap - laminate * .5f;
                     foreach (float x in new[] { -w * .5f + inset * .5f, w * .5f - inset * .5f }) {
-                        Box(x, 0f, fullZ, inset, h, fullH, body);
+                        Box(x, 0f, fullZ, inset, h, fullH, SlotWhite);
+                        Box(x, 0f, worktop, inset, h, laminate, SlotWorktop);
                     }
-                    Box(mid, h * .5f - inset * .5f, fullZ, run, inset, fullH, body);
+                    foreach (var (left, right) in RearRuns(a, b)) {
+                        Box((left + right) * .5f, h * .5f - inset * .5f, fullZ, right - left, inset, fullH, SlotWhite);
+                        Box((left + right) * .5f, h * .5f - inset * .5f, worktop, right - left, inset, laminate, SlotWorktop);
+                    }
                     float y0 = -h * .5f;
                     float lowWidth = Mathf.Min(.9f, run * .36f);
                     float shoulder = Mathf.Min(.32f, run * .16f);
@@ -432,22 +470,31 @@ namespace Metro.App.Views {
                     };
                     float[] bodyBot = { .11f, .11f, .11f, .11f, .11f, .11f };
                     float[] topLine = { top + cap, top + cap, .72f + cap, .72f + cap, top + cap, top + cap };
-                    var counterPrism = BuildProfilePrism(xs, bodyBot, topLine, y0, y0 + inset, "booth info counter");
+                    float[] laminateBase = Array.ConvertAll(topLine, z => z - laminate);
+                    var counterPrism = BuildProfilePrism(xs, bodyBot, laminateBase, y0 + frontInset, y0 + inset, "booth info counter");
                     tempMeshes.Add(counterPrism);
-                    kit.LocalMesh(Vector3.zero, yaw, counterPrism, body);
+                    kit.LocalMesh(Vector3.zero, yaw, counterPrism, SlotWhite);
+                    var topPrism = BuildProfilePrism(xs, laminateBase, topLine, y0 + frontInset, y0 + inset, "booth info laminate");
+                    tempMeshes.Add(topPrism);
+                    kit.LocalMesh(Vector3.zero, yaw, topPrism, SlotWorktop);
                 } else {
+                    void Clad(float x, float y, float floor, float ceiling, float length, float width, bool alongY = false) =>
+                        CounterPanels(kit, tempMeshes, yaw, x, y, floor, ceiling, length, width, alongY);
                     foreach (float x in new[] { -w * .5f + inset * .5f, w * .5f - inset * .5f }) {
-                        Box(x, 0f, (top + .11f) * .5f, inset, h, top - .11f, body);
-                        Box(x, 0f, top + cap * .5f, inset, h, cap, rim);
+                        Clad(x, 0f, .11f, top, h, inset, true);
+                        Clad(x, 0f, top, top + cap, h, inset, true);
                     }
-                    Box(mid, h * .5f - inset * .5f, (top + .11f) * .5f, run, inset, top - .11f, body);
-                    Box(mid, h * .5f - inset * .5f, top + cap * .5f, run, inset, cap, rim);
-                    Box(mid, -h * .5f + inset * .5f, (top + .11f) * .5f, run, inset, top - .11f, body);
-                    Box(mid, -h * .5f + inset * .5f, top + cap * .5f, run, inset, cap, rim);
+                    foreach (var (left, right) in RearRuns(a, b)) {
+                        Clad((left + right) * .5f, h * .5f - inset * .5f, .11f, top, right - left, inset);
+                        Clad((left + right) * .5f, h * .5f - inset * .5f, top, top + cap, right - left, inset);
+                    }
+                    Clad(mid, -h * .5f + (inset + frontInset) * .5f, .11f, top, run, inset - frontInset);
+                    Clad(mid, -h * .5f + inset * .5f, top, top + cap, run, inset);
                 }
                 int kick = info ? SlotSteel : SlotDarkSteel;
-                foreach (float planY in new[] { -h * .5f + .015f, h * .5f - .015f })
-                    Box(mid, planY, .055f, w, .03f, .11f, kick, lastTier: 1);
+                Box(mid, -h * .5f + .015f, .055f, w, .03f, .11f, kick, lastTier: 1);
+                foreach (var (left, right) in RearRuns(-w * .5f, w * .5f))
+                    Box((left + right) * .5f, h * .5f - .015f, .055f, right - left, .03f, .11f, kick, lastTier: 1);
                 foreach (float x in new[] { -w * .5f + .015f, w * .5f - .015f })
                     Box(x, 0f, .055f, .03f, h, .11f, kick, lastTier: 1);
 
@@ -495,24 +542,21 @@ namespace Metro.App.Views {
                 } else {
                     // Open rectangular overhead frame supported by corner posts and glazing.
                     foreach (float x in new[] { -w * .5f + .09f, w * .5f - .09f })
-                        Box(x, 0f, (HeaderBottom + HeaderTop) * .5f, .18f, h, HeaderTop - HeaderBottom, SlotBinSteel);
+                        Box(x, 0f, (HeaderBottom + HeaderTop) * .5f, .18f, h, HeaderTop - HeaderBottom, SlotDarkSteel);
                     foreach (float planY in new[] { -h * .5f + .098f, h * .5f - .098f })
-                        Box(mid, planY, (HeaderBottom + HeaderTop) * .5f, w - .36f, .18f, HeaderTop - HeaderBottom, SlotBinSteel);
-                    Glaze(Box, w, h, top, cap, mid);
+                        Box(mid, planY, (HeaderBottom + HeaderTop) * .5f, w - .36f, .18f, HeaderTop - HeaderBottom, SlotDarkSteel);
+                    Box(mid, -h * .5f + .135f, HeaderBottom - .009f, w - .4f, .055f, .018f, SlotHeadlight, lastTier: 0);
+                    Glaze(Box, Pane, w, h, top + cap, entry);
                 }
 
-                // Counter fittings: flush on solid flat countertop (`BoothModel.ts`).
-                ComputeScreenLayout(info, w, h, out float screenY, out var screens);
-                var screenBox = ScreenCube();
-                for (int i = 0; i < screens.Length; i++) {
-                    float x = screens[i];
-                    Box(x, screenY, top + cap + .0175f, .28f, .18f, .035f, SlotBlack, lastTier: 1);
-                    Box(x, screenY, top + cap + .10f, .035f, .04f, .15f, SlotDarkSteel, lastTier: 1);
-                    Box(x, screenY, top + cap + .23f, .34f, .045f, .23f, SlotBlack, lastTier: 1);
-                    kit.LocalBoxMesh(Vector3.zero, yaw,
-                        new Vector3(x, top + cap + .23f, screenY - .024f),
-                        new Vector3(.30f, .19f, .002f),
-                        screenBox, SlotScreen, lastTier: 1);
+                CounterFittings(kit, Box, yaw, info, w, h, inset, top + cap, entry);
+                if (panes.Count > 0) {
+                    // Separate bounds let the reflection system select the visible pane.
+                    kit.Combine("booth");
+                    foreach (var (center, size) in panes) {
+                        kit.LocalBox(Vector3.zero, yaw, center, size, SlotGlass);
+                        kit.Combine("booth glazing");
+                    }
                 }
                 view = kit.Finish(string.IsNullOrEmpty(module.Id) ? "booth" : module.Id);
             } catch (Exception error) {
@@ -526,27 +570,122 @@ namespace Metro.App.Views {
             return true;
         }
 
-        static void Glaze(Action<float, float, float, float, float, float, int, int> box,
-            float w, float h, float top, float cap, float mid) {
+        delegate void FittingBox(float x, float planY, float elevation, float width, float depth, float height, int slot, int lastTier = 0);
+
+        static void Glaze(FittingBox box, Action<float, float, float, float, float, float> pane,
+            float w, float h, float glassBottom, float entry) {
             const float post = .08f;
-            float glassBottom = top + cap;
             float glassTop = HeaderBottom;
             float glassHeight = Mathf.Max(.05f, glassTop - glassBottom);
             float glassMid = (glassBottom + glassTop) * .5f;
             foreach (float x in new[] { -w * .5f + post * .5f, w * .5f - post * .5f }) {
                 foreach (float planY in new[] { -h * .5f + post * .5f, h * .5f - post * .5f })
                     box(x, planY, glassMid, post, post, glassHeight, SlotDarkSteel, 1);
-                box(x, 0f, glassMid, .025f, h - 2 * post, glassHeight, SlotGlass, 2);
+                pane(x, 0f, glassMid, .025f, h - 2 * post, glassHeight);
             }
-            box(mid, h * .5f - .04f, glassMid, w - 2 * post, .025f, glassHeight, SlotGlass, 2);
+            float back = h * .5f - .04f;
+            if (entry > 0f) {
+                float wing = w * .5f - post - entry * .5f - .025f;
+                foreach (float side in new[] { -1f, 1f }) {
+                    pane(side * (entry * .5f + .025f + wing * .5f), back, glassMid, wing, .025f, glassHeight);
+                    box(side * (entry * .5f + .025f), back, glassMid, .05f, .08f, glassHeight, SlotSteel, 1);
+                }
+            } else {
+                pane(0f, back, glassMid, w - 2 * post, .025f, glassHeight);
+            }
             int bays = Mathf.Max(1, Mathf.FloorToInt((w - .16f) / 1.6f));
             float bayWidth = (w - 2 * post) / bays;
             for (int i = 0; i < bays; i++) {
                 float x = -w * .5f + post + bayWidth * (i + .5f);
                 float sill = glassBottom + .16f;
-                box(x, -h * .5f + .04f, (sill + glassTop) * .5f, bayWidth - .03f, .025f, glassTop - sill, SlotGlass, 2);
+                pane(x, -h * .5f + .04f, (sill + glassTop) * .5f, bayWidth - .03f, .025f, glassTop - sill);
                 box(x, -h * .5f + .04f, sill, bayWidth - .03f, .045f, .035f, SlotSteel, 1);
                 if (i > 0) box(x - bayWidth * .5f, -h * .5f + .04f, glassMid, .03f, .06f, glassHeight, SlotDarkSteel, 1);
+                WindowNotice(box, x, -h * .5f + .026f, bayWidth, i);
+            }
+        }
+
+        static void WindowNotice(FittingBox box, float x, float y, float width, int bay) {
+            box(x, y, 1.54f, width - .05f, .001f, .037f, SlotWhite);
+            float noticeWidth = Mathf.Min(.26f, width * .4f);
+            float noticeX = x + width * (bay % 2 == 0 ? -.29f : .29f);
+            box(noticeX, y, 1.77f, noticeWidth, .001f, .23f, SlotWhite);
+            box(noticeX, y - .001f, 1.852f, noticeWidth - .004f, .001f, .06f, SlotBlue);
+            foreach (float z in new[] { 1.793f, 1.769f, 1.745f })
+                box(noticeX + noticeWidth * .14f, y - .001f, z, noticeWidth * .58f, .001f, .008f, SlotDarkSteel);
+            box(noticeX - noticeWidth * .32f, y - .001f, 1.769f, noticeWidth * .16f, .001f, .058f, SlotBlue);
+        }
+
+        static void CounterFittings(GeometryKit kit, FittingBox box, Quaternion yaw, bool info,
+            float w, float h, float depth, float top, float entry) {
+            void Screen(float x, float y, float z, float width, float height, int slot) =>
+                kit.LocalBoxMesh(Vector3.zero, yaw, new Vector3(x, z, y), new Vector3(width, height, .002f),
+                    ScreenCube(), slot, lastTier: 1);
+
+            ComputeScreenLayout(info, w, h, out float screenY, out var screens);
+            float y0 = -h * .5f;
+            foreach (float x in screens) {
+                box(x, screenY, top + .0175f, .28f, .18f, .035f, SlotBlack, 1);
+                box(x, screenY, top + .10f, .036f, .04f, .15f, SlotDarkSteel, 1);
+                box(x, screenY, top + .23f, .34f, .045f, .23f, SlotBlack, 1);
+                Screen(x, screenY + .024f, top + .23f, .30f, .19f, SlotDesktop);
+                box(x, screenY - .024f, top + .195f, .18f, .01f, .095f, SlotDarkSteel);
+                if (entry <= 0f) continue;
+
+                float shelfY = y0 + depth + .16f;
+                box(x + .04f, shelfY, .74f, .58f, .32f, .045f, SlotWhite, 1);
+                foreach (float dx in new[] { -.17f, .25f })
+                    box(x + dx, shelfY - .08f, .68f, .04f, .16f, .075f, SlotDarkSteel);
+                float inputY = shelfY + .025f;
+                box(x - .04f, inputY, .773f, .32f, .123f, .021f, SlotRubber);
+                foreach (float dy in new[] { -.039f, -.013f, .013f, .039f })
+                    box(x - .04f, inputY + dy, .786f, .28f, .012f, .005f, SlotDarkSteel);
+                box(x + .19f, inputY, .766f, .12f, .14f, .007f, SlotDarkSteel);
+                box(x + .19f, inputY - .01f, .783f, .046f, .069f, .028f, SlotRubber);
+            }
+            if (entry <= 0f) return;
+
+            float run = w - 2f * depth;
+            box(0f, y0 + .011f, .68f, run, .012f, .032f, info ? SlotBlue : SlotDarkSteel);
+            int panels = Mathf.CeilToInt(run);
+            for (int panel = 1; panel < panels; panel++)
+                box(run * (panel / (float)panels - .5f), y0 + .012f, .375f, .006f, .008f, .49f, SlotDarkSteel);
+
+            float wing = (run - entry) * .5f;
+            float cabinetWidth = Mathf.Min(.66f, wing - .08f);
+            float rearY = h * .5f - depth;
+            float right = (run - wing) * .5f;
+            float left = -right;
+            foreach (float x in new[] { left, right }) {
+                box(x, rearY - .003f, .5f, cabinetWidth + .02f, .012f, .68f, SlotDarkSteel);
+                box(x, rearY - .012f, .5f, cabinetWidth, .012f, .655f, info ? SlotWhite : SlotBinSteel);
+                box(x, rearY - .031f, .743f, .13f, .028f, .019f, SlotSteel);
+            }
+            float trayY = h * .5f - depth * .55f;
+            box(left, trayY, top + .021f, .25f, .32f, .042f, SlotDarkSteel);
+            box(left, trayY - .014f, top + .046f, .207f, .258f, .014f, SlotWhite);
+            foreach (float dy in new[] { -.06f, -.025f, .02f })
+                box(left, trayY + dy, top + .054f, .165f, .008f, .002f, SlotSteel);
+            box(right, trayY, top + .025f, .116f, .092f, .05f, SlotDarkSteel);
+            box(right, trayY + .008f, top + .12f, .072f, .055f, .16f, SlotRubber);
+            box(right + .021f, trayY + .013f, top + .238f, .011f, .011f, .085f, SlotRubber);
+
+            if (info) {
+                float x = w * .5f - .34f;
+                box(x, y0 + .23f, top + .018f, .36f, .24f, .036f, SlotRubber);
+                box(x, y0 + .21f, top + .184f, .42f, .095f, .30f, SlotDarkSteel, 1);
+                Screen(x, y0 + .161f, top + .184f, .375f, .252f, SlotScreen);
+                box(x - .32f, y0 + .39f, top + .025f, .18f, .19f, .05f, SlotSteel);
+                box(x - .32f, y0 + .39f, top + .054f, .15f, .15f, .012f, SlotWhite);
+            } else {
+                float cardX = screens[0] + .29f;
+                box(cardX, y0 + .16f, top + .047f, .19f, .17f, .094f, SlotRubber);
+                box(cardX, y0 + .141f, top + .095f, .14f, .076f, .004f, SlotBlue);
+                foreach (float dx in new[] { -.04f, 0f, .04f })
+                    box(cardX + dx, y0 + .21f, top + .096f, .025f, .017f, .005f, SlotWhite);
+                box(0f, y0 + .419f, top + .059f, .24f, .20f, .118f, SlotBlack);
+                box(0f, y0 + .401f, top + .119f, .17f, .028f, .004f, SlotDarkSteel);
+                box(0f, y0 + .368f, top + .123f, .125f, .079f, .005f, SlotWhite);
             }
         }
 

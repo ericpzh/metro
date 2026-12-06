@@ -943,6 +943,51 @@ public class OpeningModuleViewTests {
 
     /* ------------------------------------------------------- swing doors */
 
+    [TestCase("steel-1", 1)]
+    [TestCase("steel-2", 2)]
+    [TestCase("wood-1", 1)]
+    [TestCase("wood-2", 2)]
+    [TestCase("glass-1", 1)]
+    [TestCase("glass-2", 2)]
+    public void StandingDoorHardwareTravelsWithEveryImportedLeaf(string variant, int leafCount) {
+        Assert.IsTrue(catalogue.TryGet("door-" + variant, out var entry));
+        var hardware = leafCount == 1 ? "door-lever" : "door-pull";
+        var prefabPivots = entry.prefab.GetComponentsInChildren<Transform>(true)
+            .Where(node => node.name.StartsWith("passenger-swing-door", StringComparison.Ordinal)).ToArray();
+        Assert.AreEqual(leafCount, prefabPivots.Length);
+        foreach (var pivot in prefabPivots) {
+            var parts = pivot.GetComponentsInChildren<MeshFilter>(true);
+            Assert.AreEqual(2, parts.Count(part => part.name == hardware ||
+                part.name.StartsWith(hardware + "_", StringComparison.Ordinal)));
+            Assert.AreEqual(3, parts.Count(part => part.name.StartsWith("door-hinge-knuckle", StringComparison.Ordinal)));
+        }
+
+        var save = new JObject {
+            ["format"] = StationDocumentReader.SaveFormat,
+            ["formatVersion"] = StationDocumentReader.SupportedVersion,
+            ["static"] = new JObject {
+                ["cells"] = new JArray(), ["lines"] = new JArray(),
+                ["modules"] = new JArray(new JObject {
+                    ["id"] = "swing", ["type"] = "door", ["x"] = 0, ["y"] = 0, ["z"] = 0,
+                    ["w"] = leafCount, ["h"] = 1, ["cfg"] = new JObject { ["variant"] = variant },
+                }),
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("swing door hardware", ""));
+        var set = new OpeningModuleSet();
+        OpeningModuleViews.BuildAll(read.Document.Modules, read.Index, catalogue, Root("swing door"), null, set,
+            null, (module, diagnostic) => Assert.Fail(module.Id + ": " + diagnostic));
+        Assert.IsTrue(set.TryGet("swing", out var view));
+        Assert.AreEqual(leafCount, view.Leaves.Count);
+        Assert.IsTrue(set.Apply("swing", OpeningState.Uniform(1f)));
+        foreach (var leaf in view.Leaves)
+            AssertNear("open swing angle", 81f, Quaternion.Angle(Quaternion.identity, leaf.Node.localRotation), 1e-3f);
+        if (leafCount == 2) Assert.AreEqual(-view.Leaves[0].Sign, view.Leaves[1].Sign);
+        Assert.IsTrue(set.Apply("swing", OpeningState.Shut));
+        foreach (var leaf in view.Leaves)
+            AssertNear("closed swing angle", 0f, Quaternion.Angle(Quaternion.identity, leaf.Node.localRotation), 1e-3f);
+    }
+
     [Test]
     public void SwingDoorsAndCubiclesTurnTheirExportedPivotToTheSourceLimit() {
         BuildAll(Root("B3 swing"));

@@ -199,6 +199,7 @@ const SILHOUETTE_POSTER: Record<BillboardShape, AdPoster> = {
 
 /** Which way to look at a given piece, so its silhouette is the readable one. */
 function viewDir(id: string): THREE.Vector3 {
+  if (id.startsWith('electrical-cabinet')) return new THREE.Vector3(.36, -1, .33).normalize()
   if (id === 'urinal') return new THREE.Vector3(.65, 1, .45).normalize()
   if (id === 'monitor-wall') return new THREE.Vector3(0.4, 1, 0.45).normalize()
   if (id === 'rail-signal' || id.startsWith('monitor')) return new THREE.Vector3(0.4, -1, 0.45).normalize()
@@ -296,7 +297,8 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     .find(key => TUNNEL_LINING_THUMBNAILS[key] === id)
   if (lining) return { id, type: 'track', x: 1, y: 1, z: 0, w: 4, d: 3,
     cfg: { line: '', power: 'third-rail', tunnel: true, tunnelLining: lining } }
-  if (id === 'shelf' || id === 'checkout' || id.startsWith('shelf-') || id.startsWith('checkout-')) return createModule(id, 0, 0, 0, id)
+  if (id === 'shelf' || id === 'checkout' || id.startsWith('shelf-') || id.startsWith('checkout-') ||
+      id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-')) return createModule(id, 0, 0, 0, id)
   if (id === 'calligraphy' || id.startsWith('calligraphy-')) {
     // Each tile prints the synthetic station's own name in its own hand, so
     // the sub-menu reads as one name written across every calligraphy typeface.

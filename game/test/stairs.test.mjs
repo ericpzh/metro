@@ -1153,7 +1153,7 @@ function landingBoxes(landing, mats) {
   landing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return
     if (o.name === 'stair-landing-surface' || o.name === 'stair-landing-frame') slab.expandByObject(o)
-    else if (o.material === mats.handrail) rails.push(new THREE.Box3().setFromObject(o))
+    else if (o.material === mats.steel && o.geometry.type === 'CylinderGeometry') rails.push(new THREE.Box3().setFromObject(o))
   })
   return { slab, rails }
 }

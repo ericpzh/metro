@@ -23,6 +23,7 @@ import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../lineMapFace.
 import { LINE_MAP_PANEL_H, LINE_MAP_PANEL_W } from '../../sim/linemaps.ts'
 import { TREE_SPECS, TREE_VARIANTS, type TreeLeafKind } from '../../sim/trees.ts'
 import { drawSignPanel } from '../signFace.ts'
+import { drawRetailAtlas, retailAtlasSize } from './pieces/RetailArt.ts'
 
 /* ------------------------------------------------------------------ palette */
 
@@ -192,6 +193,9 @@ export interface ModelMaterials {
   /** The 货架 perforated back panel (dark charcoal pegboard). */
   shelfPanel: THREE.MeshStandardMaterial  /** Base white material for the shelf goods; each instance tints it. */
   shelfGoods: THREE.MeshStandardMaterial
+  retailPrint: THREE.MeshStandardMaterial
+  retailColdLight: THREE.MeshStandardMaterial
+  retailWarmLight: THREE.MeshStandardMaterial
   /**
    * The 垃圾桶's two white sorting stickers and smaller waste-example strips.
    * The transparent space between stickers leaves the cabinet's steel exposed.
@@ -921,6 +925,11 @@ export function createModelMaterials(): ModelMaterials {
     ),
     shelfPanel: new THREE.MeshStandardMaterial({ map: canvasTexture(128, 256, (g) => g.drawImage(shelfPanelCanvas(), 0, 0)), roughness: 0.6, metalness: 0.35 }),
     shelfGoods: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.05 }),
+    retailPrint: new THREE.MeshStandardMaterial({
+      map: canvasTexture(...retailAtlasSize, drawRetailAtlas), roughness: .55,
+    }),
+    retailColdLight: new THREE.MeshStandardMaterial({ color: 0xf0fbff, emissive: 0xb7e7ff, emissiveIntensity: .65 }),
+    retailWarmLight: new THREE.MeshStandardMaterial({ color: 0xffebc3, emissive: 0xffbd64, emissiveIntensity: .65 }),
     // Satin stainless shared by every bin, released with the model material kit.
     binSteel: new THREE.MeshStandardMaterial({
       map: canvasTexture(128, 128, (g) => {
@@ -1432,10 +1441,10 @@ export function drawFence(g: THREE.Group, mats: ModelMaterials, arms: FenceArms,
       [x + (alongY ? 0.18 : 0), y + (alongY ? 0 : 0.18), 0.035], 0.022)
   }
   if (centrePost && !gate) post(0, 0)
-  if (capE || (gate && x1 > 0)) post(0.46, 0)
-  if (capW || (gate && x0 < 0)) post(-0.46, 0)
-  if (capN || (gate && y1 > 0)) post(0, 0.46)
-  if (capS || (gate && y0 < 0)) post(0, -0.46)
+  if (capE || (gate && x1 > 0)) post(arms.postE ?? 0.46, 0)
+  if (capW || (gate && x0 < 0)) post(-(arms.postW ?? 0.46), 0)
+  if (capN || (gate && y1 > 0)) post(0, arms.postN ?? 0.46)
+  if (capS || (gate && y0 < 0)) post(0, -(arms.postS ?? 0.46))
 }
 
 /**

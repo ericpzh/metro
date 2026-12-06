@@ -314,10 +314,8 @@ export function restroomSpots(rect: FacilityRect, doors: ReadonlySet<string> = n
 }
 
 /**
- * The booth's staff seats: one `bench` per back-row interior cell, facing the
- * public counter side. Mirrors the seats the booth model used to draw, so a
- * migrated booth reads exactly as before — except each seat is now its own
- * right-clickable module.
+ * The booth's editable swivel chairs use one `bench` record per back-row
+ * interior cell, facing the public counter side.
  */
 export function boothBenchSpots(rect: FacilityRect, front = 0): FurnitureSpot[] {
   const spots: FurnitureSpot[] = [];
@@ -441,7 +439,7 @@ export function ensureRoomFurniture(state: StationState): StationState {
  *
  * A **booth** is not a walled room at all: just a desk counter around the floor
  * (a thin model, no voxel base) enclosing a staff area the crowd is served from
- * outside. It has no opening and never gets one.
+ * outside. The rendered counter has a staff entrance and creates no door records.
  *
  * Requires open floor under the whole rect; returns the unchanged state when
  * the rect is too small, has no floor, or overlaps another room kind.

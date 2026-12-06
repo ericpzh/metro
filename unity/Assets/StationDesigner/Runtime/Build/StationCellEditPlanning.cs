@@ -575,7 +575,7 @@ namespace Metro.Build {
                 return;
             }
             int zMin = module.Z, zMax = module.Z;
-            if (StationFootprints.TryClearance(module, out var box, out _)) {
+            if (StationFootprints.TryClearance(module, Index, out var box, out _)) {
                 int b0 = (int)Math.Floor(box.Z0), b1 = (int)Math.Ceiling(box.Z1) - 1;
                 if (b0 < zMin) zMin = b0;
                 if (b1 > zMax) zMax = b1;
@@ -681,7 +681,7 @@ namespace Metro.Build {
             }
             int zMin = module.Z;
             int zMax = module.Z;
-            if (StationFootprints.TryClearance(module, out var box, out _)) {
+            if (StationFootprints.TryClearance(module, Index, out var box, out _)) {
                 int b0 = (int)Math.Floor(box.Z0);
                 int b1 = (int)Math.Ceiling(box.Z1) - 1;
                 if (b0 < zMin) zMin = b0;
@@ -829,7 +829,7 @@ namespace Metro.Build {
                             AddOwner(new StationCellKey(cx, cy, z));
                         }
                     }
-                    if (StationFootprints.TryClearance(module, out var box, out _) &&
+                    if (StationFootprints.TryClearance(module, Index, out var box, out _) &&
                         box.Z1 > z && box.Z0 < z + 1) {
                         int x0 = (int)Math.Floor(box.X0), x1 = (int)Math.Ceiling(box.X1);
                         int y0 = (int)Math.Floor(box.Y0), y1 = (int)Math.Ceiling(box.Y1);
@@ -884,7 +884,7 @@ namespace Metro.Build {
                 for (int i = 0; i < candidates.Count; i++) {
                     var module = candidates[i];
                     if (excludedModuleIds != null && excludedModuleIds.Contains(module.Id)) continue;
-                    if (!StationFootprints.TryClearance(module, out var box, out _)) continue;
+                    if (!StationFootprints.TryClearance(module, Index, out var box, out _)) continue;
                     if (!cell.Overlaps(box)) continue;
                     if (!outIds.Contains(module.Id)) outIds.Add(module.Id);
                 }

@@ -145,7 +145,7 @@ export class TactileTool extends ToolController {
       }
       const check = checkModulePlacements(next, [{ id: mod.id, module: mod }])
       if (check.refused.size) {
-        why ||= equipmentRefusalNotice(equipmentReason(next.cells, next.modules, mod), placementColliders(next.modules, mod))
+        why ||= equipmentRefusalNotice(equipmentReason(next.cells, next.modules, mod), placementColliders(next.modules, mod, next.cells))
         continue
       }
       next = addEquipment(next, { ...mod, id: nextModuleId(next.modules, 'tactile') })
