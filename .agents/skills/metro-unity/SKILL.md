@@ -316,7 +316,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `TrackBallastMaterial`, preferring `Metro/Station Finish` with
   `_VertexColorWeight = 0` and `_FixtureReflection.z = 4` on `track rail`,
   including `cfg.trackBed = "ballast"` gravel prisms/sleepers)
-  and road (`StationRoadView`) materials pass authored sRGB directly to `_BaseColor`
+  and road (`StationRoadView`, driven by `Metro.Build.StationRoadDetails` and
+  procedural `StationRoadTextures` with upward `+Y` normals, metric UVs, and
+  `_VertexColorWeight = 0` in parity with Web GB 5768.3 markings and CJJ 36 street details)
+  materials pass authored sRGB directly to `_BaseColor`
   (never `.linear`), map Three.js roughness to `_Smoothness = 1 - roughness`, and
   enable `_ENVIRONMENTREFLECTIONS_OFF`. Station finishes, architectural glazing
   (`StationGlazing` + `Resources/StationGlazing/`), and imported transparent glass

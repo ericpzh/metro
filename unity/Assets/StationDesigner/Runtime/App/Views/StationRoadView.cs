@@ -36,25 +36,161 @@ namespace Metro.App.Views {
             public override string ToString() => $"{Code} {ModuleId}: {Detail}";
         }
 
-        enum Paint { Deck, Curb, White, Yellow, Steel, Dark, Black, SignalRed, SignalAmber, SignalGreen, Unlit }
+        enum Paint {
+            Deck, WheelWear, WheelWearCore, BrakeWear, AsphaltPatch, ConcretePatch, TarCrack,
+            Curb, CurbYellow, CurbBlack, White, Yellow, ManholeRound, ManholeRect, DrainGrate,
+            Steel, Dark, Black, SignalRed, SignalAmber, SignalGreen, Unlit
+        }
 
-        /// <summary>One controlled approach's pole and three switchable lenses.</summary>
+        /// <summary>One controlled approach's vehicle cantilever or pedestrian crossing signal.</summary>
         public sealed class SignalHead {
             public RoadJunction Junction;
             public bool Axis;
+            public bool Pedestrian;
+            public string Variant = "pole";
             public Renderer[] Lenses;
+            public StationTrafficLightArtwork.SignalBinding Binding;
             public RoadSignalPhase Phase = (RoadSignalPhase)(-1);
         }
 
         sealed class MeshData {
             public readonly List<Vector3> Vertices = new List<Vector3>(64);
+            public readonly List<Vector3> Normals = new List<Vector3>(64);
+            public readonly List<Vector2> Uvs = new List<Vector2>(64);
             public readonly List<int> Triangles = new List<int>(128);
 
-            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) {
+            /// <summary>Outward-wound quad (Unity left-handed: Cross(b-a, c-a) aligns with normal).</summary>
+            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal,
+                Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud) {
                 int i = Vertices.Count;
                 Vertices.Add(a); Vertices.Add(b); Vertices.Add(c); Vertices.Add(d);
+                Normals.Add(normal); Normals.Add(normal); Normals.Add(normal); Normals.Add(normal);
+                Uvs.Add(ua); Uvs.Add(ub); Uvs.Add(uc); Uvs.Add(ud);
                 Triangles.Add(i); Triangles.Add(i + 1); Triangles.Add(i + 2);
                 Triangles.Add(i); Triangles.Add(i + 2); Triangles.Add(i + 3);
+            }
+
+            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) {
+                var n = Vector3.Cross(b - a, c - a);
+                if (n.sqrMagnitude < 1e-12f) n = Vector3.up;
+                else n.Normalize();
+                Quad(a, b, c, d, n, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+            }
+
+            /// <summary>Upward-facing (+Y) quad centred at (cx, y, cz) with explicit UVs.</summary>
+            public void TopQuad(float cx, float y, float cz, float sx, float sz,
+                float u0, float v0, float u1, float v1, bool rotatedUv = false) {
+                float hx = sx * 0.5f, hz = sz * 0.5f;
+                // Left-handed +Y winding: (x0,z0) -> (x0,z1) -> (x1,z1) -> (x1,z0).
+                var p00 = new Vector3(cx - hx, y, cz - hz);
+                var p01 = new Vector3(cx - hx, y, cz + hz);
+                var p11 = new Vector3(cx + hx, y, cz + hz);
+                var p10 = new Vector3(cx + hx, y, cz - hz);
+                if (!rotatedUv) {
+                    Quad(p00, p01, p11, p10, Vector3.up,
+                        new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
+                } else {
+                    Quad(p00, p01, p11, p10, Vector3.up,
+                        new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f));
+                }
+            }
+
+            /// <summary>Upward-facing (+Y) quad with continuous world-metre tiling UVs.</summary>
+            public void WorldTopQuad(float cx, float y, float cz, float sx, float sz, float tileMetres) {
+                float hx = sx * 0.5f, hz = sz * 0.5f;
+                TopQuad(cx, y, cz, sx, sz,
+                    (cx - hx) / tileMetres, (cz - hz) / tileMetres,
+                    (cx + hx) / tileMetres, (cz + hz) / tileMetres);
+            }
+
+            /// <summary>Upward-facing (+Y) oriented ribbon from (x0, z0) to (x1, z1) of width w.</summary>
+            public void Ribbon(float x0, float z0, float x1, float z1, float y, float w, float tileMetres) {
+                float dx = x1 - x0, dz = z1 - z0;
+                float len = Mathf.Sqrt(dx * dx + dz * dz);
+                if (len < 1e-4f) return;
+                float nx = (-dz / len) * (w * 0.5f);
+                float nz = (dx / len) * (w * 0.5f);
+                var a = new Vector3(x0 - nx, y, z0 - nz);
+                var b = new Vector3(x0 + nx, y, z0 + nz);
+                var c = new Vector3(x1 + nx, y, z1 + nz);
+                var d = new Vector3(x1 - nx, y, z1 - nz);
+                // Check left-handed upward winding: Cross(b-a, c-a).y > 0.
+                var cross = Vector3.Cross(b - a, c - a);
+                if (cross.y >= 0f) {
+                    Quad(a, b, c, d, Vector3.up,
+                        new Vector2(0f, 0f), new Vector2(0f, w / tileMetres),
+                        new Vector2(len / tileMetres, w / tileMetres), new Vector2(len / tileMetres, 0f));
+                } else {
+                    Quad(a, d, c, b, Vector3.up,
+                        new Vector2(0f, 0f), new Vector2(len / tileMetres, 0f),
+                        new Vector2(len / tileMetres, w / tileMetres), new Vector2(0f, w / tileMetres));
+                }
+            }
+
+            /// <summary>Outward-wound 24-vertex box with metric UVs on top and four sides.</summary>
+            public void CurbBox(float cx, float y0, float y1, float cz, float sx, float sz,
+                bool alongX, float tileAlong, float tileAcross) {
+                float x0 = cx - sx * 0.5f, x1 = cx + sx * 0.5f;
+                float z0 = cz - sz * 0.5f, z1 = cz + sz * 0.5f;
+                float uA0 = (alongX ? x0 : z0) / tileAlong, uA1 = (alongX ? x1 : z1) / tileAlong;
+                float vC0 = (alongX ? z0 : x0) / tileAcross, vC1 = (alongX ? z1 : x1) / tileAcross;
+                // Top (+Y)
+                Quad(new Vector3(x0, y1, z0), new Vector3(x0, y1, z1), new Vector3(x1, y1, z1), new Vector3(x1, y1, z0), Vector3.up,
+                    alongX ? new Vector2(uA0, vC0) : new Vector2(vC0, uA0),
+                    alongX ? new Vector2(uA0, vC1) : new Vector2(vC0, uA1),
+                    alongX ? new Vector2(uA1, vC1) : new Vector2(vC1, uA1),
+                    alongX ? new Vector2(uA1, vC0) : new Vector2(vC1, uA0));
+                // -Z side
+                Quad(new Vector3(x0, y0, z0), new Vector3(x0, y1, z0), new Vector3(x1, y1, z0), new Vector3(x1, y0, z0), Vector3.back,
+                    new Vector2(x0 / tileAlong, 0f), new Vector2(x0 / tileAlong, 1f), new Vector2(x1 / tileAlong, 1f), new Vector2(x1 / tileAlong, 0f));
+                // +Z side
+                Quad(new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1), new Vector3(x0, y0, z1), Vector3.forward,
+                    new Vector2(x1 / tileAlong, 0f), new Vector2(x1 / tileAlong, 1f), new Vector2(x0 / tileAlong, 1f), new Vector2(x0 / tileAlong, 0f));
+                // -X side
+                Quad(new Vector3(x0, y0, z1), new Vector3(x0, y1, z1), new Vector3(x0, y1, z0), new Vector3(x0, y0, z0), Vector3.left,
+                    new Vector2(z1 / tileAlong, 0f), new Vector2(z1 / tileAlong, 1f), new Vector2(z0 / tileAlong, 1f), new Vector2(z0 / tileAlong, 0f));
+                // +X side
+                Quad(new Vector3(x1, y0, z0), new Vector3(x1, y1, z0), new Vector3(x1, y1, z1), new Vector3(x1, y0, z1), Vector3.right,
+                    new Vector2(z0 / tileAlong, 0f), new Vector2(z0 / tileAlong, 1f), new Vector2(z1 / tileAlong, 1f), new Vector2(z1 / tileAlong, 0f));
+            }
+
+            /// <summary>Circular upward-facing (+Y) disc with UV-mapped [0..1] face and thin side rim.</summary>
+            public void Disc(float cx, float cz, float yTop, float yBase, float radius, float rot, int segments = 18) {
+                float cosR = Mathf.Cos(rot), sinR = Mathf.Sin(rot);
+                int center = Vertices.Count;
+                Vertices.Add(new Vector3(cx, yTop, cz));
+                Normals.Add(Vector3.up);
+                Uvs.Add(new Vector2(0.5f, 0.5f));
+                for (int i = 0; i <= segments; i++) {
+                    float a = (i / (float)segments) * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                    Vertices.Add(new Vector3(cx + ca * radius, yTop, cz + sa * radius));
+                    Normals.Add(Vector3.up);
+                    float ux = ca * cosR - sa * sinR;
+                    float uy = ca * sinR + sa * cosR;
+                    Uvs.Add(new Vector2(0.5f + ux * 0.5f, 0.5f + uy * 0.5f));
+                }
+                // Left-handed +Y winding reverses standard CCW angular order.
+                for (int i = 0; i < segments; i++) {
+                    Triangles.Add(center);
+                    Triangles.Add(center + 2 + i);
+                    Triangles.Add(center + 1 + i);
+                }
+                if (yTop > yBase + 1e-4f) {
+                    for (int i = 0; i < segments; i++) {
+                        float a0 = (i / (float)segments) * Mathf.PI * 2f;
+                        float a1 = ((i + 1) / (float)segments) * Mathf.PI * 2f;
+                        float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0);
+                        float c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+                        var n = new Vector3((c0 + c1) * 0.5f, 0f, (s0 + s1) * 0.5f).normalized;
+                        var p00 = new Vector3(cx + c0 * radius, yBase, cz + s0 * radius);
+                        var p01 = new Vector3(cx + c0 * radius, yTop, cz + s0 * radius);
+                        var p11 = new Vector3(cx + c1 * radius, yTop, cz + s1 * radius);
+                        var p10 = new Vector3(cx + c1 * radius, yBase, cz + s1 * radius);
+                        var uvCorner = new Vector2(0.02f, 0.02f);
+                        Quad(p00, p10, p11, p01, n, uvCorner, uvCorner, uvCorner, uvCorner);
+                    }
+                }
             }
 
             public void Box(Vector3 centre, Vector3 size) {
@@ -67,15 +203,15 @@ namespace Metro.App.Views {
                 var p101 = centre + new Vector3(hx, -hy, hz);
                 var p011 = centre + new Vector3(-hx, hy, hz);
                 var p111 = centre + new Vector3(hx, hy, hz);
-                Quad(p000, p100, p110, p010);
-                Quad(p001, p011, p111, p101);
-                Quad(p000, p010, p011, p001);
-                Quad(p100, p101, p111, p110);
-                Quad(p000, p001, p101, p100);
-                Quad(p010, p110, p111, p011);
+                Quad(p000, p010, p110, p100, Vector3.back, Vector2.zero, Vector2.up, Vector2.one, Vector2.right);
+                Quad(p101, p111, p011, p001, Vector3.forward, Vector2.zero, Vector2.up, Vector2.one, Vector2.right);
+                Quad(p001, p011, p010, p000, Vector3.left, Vector2.zero, Vector2.up, Vector2.one, Vector2.right);
+                Quad(p100, p110, p111, p101, Vector3.right, Vector2.zero, Vector2.up, Vector2.one, Vector2.right);
+                Quad(p000, p100, p101, p001, Vector3.down, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                Quad(p010, p011, p111, p110, Vector3.up, Vector2.zero, Vector2.up, Vector2.one, Vector2.right);
             }
 
-            public void Polygon(IReadOnlyList<Vector2> polygon, Func<Vector2, Vector3> map) {
+            public void Polygon(IReadOnlyList<Vector2> polygon, Func<Vector2, Vector3> map, float uvTile = StationRoadTextures.PaintTileMetres) {
                 var points = new List<Vector2>(polygon);
                 if (points.Count < 3) return;
                 if (points[points.Count - 1] == points[0]) points.RemoveAt(points.Count - 1);
@@ -87,7 +223,7 @@ namespace Metro.App.Views {
                 }
                 if (area < 0) points.Reverse();
                 int guard = 0;
-                while (points.Count > 3 && guard++ < 64) {
+                while (points.Count > 3 && guard++ < 128) {
                     bool clipped = false;
                     for (int i = 0; i < points.Count; i++) {
                         var a = points[(i + points.Count - 1) % points.Count];
@@ -101,20 +237,32 @@ namespace Metro.App.Views {
                             if (Inside(a, b, c, p)) { contains = true; break; }
                         }
                         if (contains) continue;
-                        Triangle(a, b, c, map);
+                        TriangleUp(a, b, c, map, uvTile);
                         points.RemoveAt(i);
                         clipped = true;
                         break;
                     }
                     if (!clipped) break;
                 }
-                if (points.Count == 3) Triangle(points[0], points[1], points[2], map);
+                if (points.Count == 3) TriangleUp(points[0], points[1], points[2], map, uvTile);
             }
 
-            void Triangle(Vector2 a, Vector2 b, Vector2 c, Func<Vector2, Vector3> map) {
+            void TriangleUp(Vector2 a, Vector2 b, Vector2 c, Func<Vector2, Vector3> map, float uvTile) {
+                var va = map(a);
+                var vb = map(b);
+                var vc = map(c);
                 int i = Vertices.Count;
-                Vertices.Add(map(a)); Vertices.Add(map(b)); Vertices.Add(map(c));
-                Triangles.Add(i); Triangles.Add(i + 1); Triangles.Add(i + 2);
+                Vertices.Add(va); Vertices.Add(vb); Vertices.Add(vc);
+                Normals.Add(Vector3.up); Normals.Add(Vector3.up); Normals.Add(Vector3.up);
+                Uvs.Add(new Vector2(va.x / uvTile, va.z / uvTile));
+                Uvs.Add(new Vector2(vb.x / uvTile, vb.z / uvTile));
+                Uvs.Add(new Vector2(vc.x / uvTile, vc.z / uvTile));
+                // Ensure upward (+Y) left-handed winding.
+                if (Vector3.Cross(vb - va, vc - va).y >= 0f) {
+                    Triangles.Add(i); Triangles.Add(i + 1); Triangles.Add(i + 2);
+                } else {
+                    Triangles.Add(i); Triangles.Add(i + 2); Triangles.Add(i + 1);
+                }
             }
 
             static bool Inside(Vector2 a, Vector2 b, Vector2 c, Vector2 p) {
@@ -130,8 +278,9 @@ namespace Metro.App.Views {
                 if (Vertices.Count == 0) return null;
                 var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 mesh.SetVertices(Vertices);
+                mesh.SetNormals(Normals);
+                mesh.SetUVs(0, Uvs);
                 mesh.SetTriangles(Triangles, 0);
-                mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
                 return mesh;
             }
@@ -150,6 +299,7 @@ namespace Metro.App.Views {
             public readonly Dictionary<string, GameObject> RoadRoots = new Dictionary<string, GameObject>(StringComparer.Ordinal);
             public readonly List<Mesh> OwnedMeshes = new List<Mesh>();
             public readonly List<SignalHead> Signals = new List<SignalHead>();
+            public readonly List<SignalHead> PedestrianSignals = new List<SignalHead>();
             public readonly List<Diagnostic> Diagnostics = new List<Diagnostic>();
             public int Roads;
             public int Segments;
@@ -162,6 +312,7 @@ namespace Metro.App.Views {
         readonly List<Material> ownedMaterials = new List<Material>();
         readonly List<Mesh> ownedMeshes = new List<Mesh>();
         readonly List<SignalHead> signals = new List<SignalHead>();
+        readonly List<SignalHead> pedestrianSignals = new List<SignalHead>();
         readonly List<Diagnostic> diagnostics = new List<Diagnostic>();
         readonly Dictionary<string, GameObject> roots = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         readonly List<ComponentViewData> activeComponents = new List<ComponentViewData>();
@@ -171,6 +322,8 @@ namespace Metro.App.Views {
         RoadGraph cachedGraph;
         RoadNetwork cachedNetwork;
         Material[] paints;
+        Metro.View.RuntimeCatalogue catalogue;
+        StationTrafficLightArtwork.Scope signalArtwork = new StationTrafficLightArtwork.Scope();
         Transform previewRoot;
         Material previewAdd, previewDelete;
 
@@ -188,10 +341,12 @@ namespace Metro.App.Views {
         }
         public IReadOnlyList<Diagnostic> Diagnostics => diagnostics;
         public IReadOnlyList<SignalHead> Signals => signals;
+        public IReadOnlyList<SignalHead> PedestrianSignals => pedestrianSignals;
         public int Roads { get; private set; }
         public int Segments { get; private set; }
         public int Arrows { get; private set; }
         public int SignalsBuilt => signals.Count;
+        public int PedestrianSignalsBuilt => pedestrianSignals.Count;
         public int Crosswalks { get; private set; }
         public int StopLines { get; private set; }
         public int MarkingSpans { get; private set; }
@@ -210,37 +365,41 @@ namespace Metro.App.Views {
         }
 
         /// <summary>Create an empty persistent road view ready for component-scoped staging/swaps.</summary>
-        public static StationRoadView CreateEmpty(Transform parent, Shader shader, Shader unlitShader = null) {
+        public static StationRoadView CreateEmpty(Transform parent, Shader shader, Shader unlitShader = null,
+            Metro.View.RuntimeCatalogue catalogue = null) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             var view = parent.gameObject.AddComponent<StationRoadView>();
             view.componentMode = true;
             view.aggregatesDirty = true;
+            view.catalogue = catalogue;
             view.paints = view.CreatePaints(shader, unlitShader);
             return view;
         }
 
         /// <summary>Build from the current save projection's module facts.</summary>
         public static StationRoadView Build(Transform parent, IReadOnlyList<ModuleFacts> modules, Shader shader,
-            Shader unlitShader = null) {
+            Shader unlitShader = null, Metro.View.RuntimeCatalogue catalogue = null) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             var records = StationRoadRecord.FromFacts(modules);
-            return BuildRecords(parent, records, shader, unlitShader);
+            return BuildRecords(parent, records, shader, unlitShader, catalogue);
         }
 
         /// <summary>Build from explicit authored road records (editor adapter, tests, previews).</summary>
         public static StationRoadView BuildRecords(Transform parent, IEnumerable<StationRoadRecord> records,
-            Shader shader, Shader unlitShader = null) {
+            Shader shader, Shader unlitShader = null, Metro.View.RuntimeCatalogue catalogue = null) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             var graph = StationRoadDocument.Read(records);
-            return BuildGraph(parent, graph, shader, unlitShader);
+            return BuildGraph(parent, graph, shader, unlitShader, catalogue);
         }
 
-        public static StationRoadView BuildGraph(Transform parent, RoadGraph graph, Shader shader, Shader unlitShader = null) {
+        public static StationRoadView BuildGraph(Transform parent, RoadGraph graph, Shader shader,
+            Shader unlitShader = null, Metro.View.RuntimeCatalogue catalogue = null) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             if (graph == null) throw new ArgumentNullException(nameof(graph));
             var view = parent.gameObject.AddComponent<StationRoadView>();
             view.cachedGraph = graph;
             view.cachedNetwork = StationRoadLayout.Network(graph);
+            view.catalogue = catalogue;
             view.paints = view.CreatePaints(shader, unlitShader);
             view.BuildAll(parent);
             return view;
@@ -255,10 +414,23 @@ namespace Metro.App.Views {
             Shader unlit = unlitShader != null ? unlitShader : Shader.Find("Universal Render Pipeline/Unlit");
             if (!unlit) unlit = lit;
             var result = new Material[Enum.GetValues(typeof(Paint)).Length];
-            result[(int)Paint.Deck] = Owned(lit, new Color(.231f, .247f, .271f), .04f);
-            result[(int)Paint.Curb] = Owned(lit, new Color(.60f, .62f, .64f), .15f);
-            result[(int)Paint.White] = Owned(lit, new Color(0xee / 255f, 0xf1 / 255f, 0xf4 / 255f), .20f);
-            result[(int)Paint.Yellow] = Owned(lit, new Color(0xf7 / 255f, 0xc8 / 255f, 0x3c / 255f), .20f);
+            var asphalt = StationRoadTextures.Asphalt;
+            var paintGrain = StationRoadTextures.PaintGrain;
+            result[(int)Paint.Deck] = Owned(lit, Color.white, .06f, 0f, asphalt);
+            result[(int)Paint.WheelWear] = Owned(lit, new Color(0xe3 / 255f, 0xe6 / 255f, 0xea / 255f), .13f, 0f, asphalt);
+            result[(int)Paint.WheelWearCore] = Owned(lit, new Color(0xd1 / 255f, 0xd5 / 255f, 0xdc / 255f), .20f, 0f, asphalt);
+            result[(int)Paint.BrakeWear] = Owned(lit, new Color(0xc2 / 255f, 0xc7 / 255f, 0xce / 255f), .26f, 0f, asphalt);
+            result[(int)Paint.AsphaltPatch] = Owned(lit, new Color(0xad / 255f, 0xb2 / 255f, 0xb9 / 255f), .12f, 0f, asphalt);
+            result[(int)Paint.ConcretePatch] = Owned(lit, Color.white, .08f, 0f, StationRoadTextures.ConcretePatch);
+            result[(int)Paint.TarCrack] = Owned(lit, new Color(0x16 / 255f, 0x19 / 255f, 0x1e / 255f), .38f);
+            result[(int)Paint.Curb] = Owned(lit, Color.white, .14f, 0f, StationRoadTextures.CurbGranite);
+            result[(int)Paint.CurbYellow] = Owned(lit, new Color(0xe6 / 255f, 0xb4 / 255f, 0x29 / 255f), .18f);
+            result[(int)Paint.CurbBlack] = Owned(lit, new Color(0x26 / 255f, 0x2a / 255f, 0x30 / 255f), .15f);
+            result[(int)Paint.White] = Owned(lit, new Color(0xee / 255f, 0xf1 / 255f, 0xf4 / 255f), .22f, 0f, paintGrain);
+            result[(int)Paint.Yellow] = Owned(lit, new Color(0xf7 / 255f, 0xc8 / 255f, 0x3c / 255f), .22f, 0f, paintGrain);
+            result[(int)Paint.ManholeRound] = Owned(lit, Color.white, .32f, .18f, StationRoadTextures.ManholeRound);
+            result[(int)Paint.ManholeRect] = Owned(lit, Color.white, .30f, .16f, StationRoadTextures.HandholeRect);
+            result[(int)Paint.DrainGrate] = Owned(lit, Color.white, .34f, .22f, StationRoadTextures.DrainGrate);
             result[(int)Paint.Steel] = Owned(lit, new Color(.718f, .741f, .769f), .45f);
             result[(int)Paint.Dark] = Owned(lit, new Color(.235f, .263f, .298f), .45f);
             result[(int)Paint.Black] = Owned(lit, new Color(.106f, .118f, .141f), .50f);
@@ -271,11 +443,17 @@ namespace Metro.App.Views {
             return result;
         }
 
-        Material Owned(Shader shader, Color color, float smoothness) {
+        Material Owned(Shader shader, Color color, float smoothness, float metallic = 0f, Texture2D map = null) {
             var material = new Material(shader) { color = color };
             material.SetInt("_Cull", 0);
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+            if (material.HasProperty("_VertexColorWeight")) material.SetFloat("_VertexColorWeight", 0f);
+            if (map != null) {
+                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", map);
+                if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", map);
+            }
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             ownedMaterials.Add(material);
             return material;
@@ -287,6 +465,7 @@ namespace Metro.App.Views {
             foreach (var pair in comp.RoadRoots) roots[pair.Key] = pair.Value;
             for (int i = 0; i < comp.OwnedMeshes.Count; i++) ownedMeshes.Add(comp.OwnedMeshes[i]);
             for (int i = 0; i < comp.Signals.Count; i++) signals.Add(comp.Signals[i]);
+            for (int i = 0; i < comp.PedestrianSignals.Count; i++) pedestrianSignals.Add(comp.PedestrianSignals[i]);
             Roads = comp.Roads;
             Segments = comp.Segments;
             Arrows = comp.Arrows;
@@ -359,6 +538,7 @@ namespace Metro.App.Views {
             }
 
             signals.Clear();
+            pedestrianSignals.Clear();
             diagnostics.Clear();
             int roads = 0, segments = 0, arrows = 0, crosswalks = 0, stopLines = 0, markingSpans = 0;
             for (int i = 0; i < activeComponents.Count; i++) {
@@ -370,6 +550,7 @@ namespace Metro.App.Views {
                 stopLines += comp.StopLines;
                 markingSpans += comp.MarkingSpans;
                 for (int s = 0; s < comp.Signals.Count; s++) signals.Add(comp.Signals[s]);
+                for (int p = 0; p < comp.PedestrianSignals.Count; p++) pedestrianSignals.Add(comp.PedestrianSignals[p]);
                 for (int d = 0; d < comp.Diagnostics.Count; d++) diagnostics.Add(comp.Diagnostics[d]);
             }
             Roads = roads;
@@ -390,6 +571,9 @@ namespace Metro.App.Views {
         void BuildRoadInto(Transform parent, StationRoadRecord record, IReadOnlyList<StationRoadRecord> componentAuthored,
             RoadNetwork componentNetwork, IReadOnlyList<RoadJunctionSide> junctionSides, ComponentViewData comp) {
             var layout = StationRoadLayout.Layout(record);
+            bool acrossX = layout.AcrossX;
+            var plan = StationRoadDetails.Plan(record, componentAuthored, componentNetwork, junctionSides, preview: false);
+
             // The source draws a full authored rectangle per record; split segments are
             // graph facts for editing/traffic, not extra saved geometry.
             var root = new GameObject("road " + record.Id).transform;
@@ -400,105 +584,184 @@ namespace Metro.App.Views {
             piece.sourceId = record.Id;
             piece.role = "road";
 
-            float surface = (float)record.Z + 1.025f + comp.Roads * .00002f;
+            // Tie-break deck height cleanly by orientation + index so crossings never Z-fight.
+            float surface = (float)record.Z + 1.025f + (acrossX ? 0f : 0.0005f) + comp.Roads * .00002f;
             var deck = new MeshData();
-            double x0 = record.X, x1 = record.X + record.W, y0 = record.Y, y1 = record.Y + record.D;
-            deck.Quad(new Vector3((float)x0, surface, (float)y0), new Vector3((float)x1, surface, (float)y0),
-                new Vector3((float)x1, surface, (float)y1), new Vector3((float)x0, surface, (float)y1));
+            deck.WorldTopQuad(
+                (float)(record.X + record.W * 0.5), surface, (float)(record.Y + record.D * 0.5),
+                record.W, record.D, StationRoadTextures.AsphaltTileMetres);
             AddMesh(root, deck, Paint.Deck, record.Id, "deck", comp.OwnedMeshes);
 
-            // Side curbs follow the same clipping as the paint, so a crossing opens a
-            // real gap in the kerb instead of a wall through the junction.
-            var curbs = new MeshData();
-            foreach (double across in new[] {.06, layout.Width - .06}) {
-                foreach (var span in StationRoadLayout.InkIntervals(record, componentAuthored, across, 0)) {
-                    Slab(curbs, record, across, (span.Lo + span.Hi) / 2, .12, span.Hi - span.Lo, (float)record.Z + .965f, .13f);
+            void WorldBox(double across, double along, double acrossSize, double alongSize,
+                out float cx, out float cz, out float sx, out float sz) {
+                var p = StationRoadLayout.Point(record, across, along);
+                cx = (float)p.X;
+                cz = (float)p.Y;
+                sx = (float)(acrossX ? acrossSize : alongSize);
+                sz = (float)(acrossX ? alongSize : acrossSize);
+            }
+
+            // 1. Segmented granite curbstones, barrier-free crosswalk ramps & yellow-black no-parking approach curbs.
+            var curbsGranite = new MeshData();
+            var curbsYellow = new MeshData();
+            var curbsBlack = new MeshData();
+            for (int i = 0; i < plan.Curbs.Count; i++) {
+                var c = plan.Curbs[i];
+                double len = c.Hi - c.Lo;
+                if (len < 0.02) continue;
+                WorldBox(c.Across, (c.Lo + c.Hi) * 0.5, c.Width, len, out float cx, out float cz, out float sx, out float sz);
+                float y0 = (float)record.Z + 1.0f;
+                float y1 = c.Kind == RoadCurbKind.Ramp ? surface + 0.007f : (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight);
+                var target = c.Kind == RoadCurbKind.NoParkingYellow ? curbsYellow
+                    : c.Kind == RoadCurbKind.NoParkingBlack ? curbsBlack
+                    : curbsGranite;
+                target.CurbBox(cx, y0, y1, cz, sx, sz, !acrossX, StationRoadTextures.CurbTileMetres, 0.25f);
+            }
+            AddMesh(root, curbsGranite, Paint.Curb, record.Id, "curb", comp.OwnedMeshes);
+            AddMesh(root, curbsYellow, Paint.CurbYellow, record.Id, "curb-yellow", comp.OwnedMeshes);
+            AddMesh(root, curbsBlack, Paint.CurbBlack, record.Id, "curb-black", comp.OwnedMeshes);
+
+            // 2. Surface wear (dual wheel-track bands & stop-line braking pads).
+            var wearOuter = new MeshData();
+            var wearCore = new MeshData();
+            for (int i = 0; i < plan.WheelTracks.Count; i++) {
+                var w = plan.WheelTracks[i];
+                double len = w.Hi - w.Lo;
+                WorldBox(w.Across, (w.Lo + w.Hi) * 0.5, w.Width, len, out float cx, out float cz, out float sx, out float sz);
+                wearOuter.WorldTopQuad(cx, surface + 0.0014f, cz, sx, sz, StationRoadTextures.AsphaltTileMetres);
+                WorldBox(w.Across, (w.Lo + w.Hi) * 0.5, w.Width * 0.54, len, out float ccx, out float ccz, out float csx, out float csz);
+                wearCore.WorldTopQuad(ccx, surface + 0.0020f, ccz, csx, csz, StationRoadTextures.AsphaltTileMetres);
+            }
+            AddMesh(root, wearOuter, Paint.WheelWear, record.Id, "road-wheel-wear", comp.OwnedMeshes);
+            AddMesh(root, wearCore, Paint.WheelWearCore, record.Id, "road-wheel-wear-core", comp.OwnedMeshes);
+
+            var brakeWear = new MeshData();
+            for (int i = 0; i < plan.BrakingPads.Count; i++) {
+                var b = plan.BrakingPads[i];
+                WorldBox(b.Across, (b.Lo + b.Hi) * 0.5, b.Width, b.Hi - b.Lo, out float cx, out float cz, out float sx, out float sz);
+                brakeWear.WorldTopQuad(cx, surface + 0.0024f, cz, sx, sz, StationRoadTextures.AsphaltTileMetres);
+            }
+            AddMesh(root, brakeWear, Paint.BrakeWear, record.Id, "road-brake-wear", comp.OwnedMeshes);
+
+            // 3. Concrete utility patches, fresh asphalt mill-and-fill patches, tar cracks, utility covers & storm drains.
+            var concretePatches = new MeshData();
+            var asphaltPatches = new MeshData();
+            var tarSeams = new MeshData();
+            for (int i = 0; i < plan.Patches.Count; i++) {
+                var p = plan.Patches[i];
+                WorldBox(p.Across, p.Along, p.AcrossSize, p.AlongSize, out float cx, out float cz, out float sx, out float sz);
+                float border = p.Kind == RoadPatchKind.Concrete ? 0.036f : 0.045f;
+                tarSeams.WorldTopQuad(cx, surface + 0.0028f, cz, sx + border * 2f, sz + border * 2f, 1f);
+                if (p.Kind == RoadPatchKind.Concrete) {
+                    concretePatches.WorldTopQuad(cx, surface + 0.0035f, cz, sx, sz, StationRoadTextures.ConcreteTileMetres);
+                    if (p.AcrossSize >= 2.2) {
+                        var j0 = StationRoadLayout.Point(record, p.Across, p.Along - p.AlongSize * 0.5);
+                        var j1 = StationRoadLayout.Point(record, p.Across, p.Along + p.AlongSize * 0.5);
+                        tarSeams.Ribbon((float)j0.X, (float)j0.Y, (float)j1.X, (float)j1.Y, surface + 0.0041f, 0.024f, 1f);
+                    }
+                } else {
+                    asphaltPatches.WorldTopQuad(cx, surface + 0.0034f, cz, sx, sz, StationRoadTextures.AsphaltTileMetres);
                 }
             }
-            AddMesh(root, curbs, Paint.Curb, record.Id, "curb", comp.OwnedMeshes);
+            for (int i = 0; i < plan.Cracks.Count; i++) {
+                var cr = plan.Cracks[i];
+                tarSeams.Ribbon((float)cr.X0, (float)cr.Y0, (float)cr.X1, (float)cr.Y1, surface + 0.0040f, (float)cr.Width, 1f);
+            }
 
+            var manholeRound = new MeshData();
+            var manholeRect = new MeshData();
+            for (int i = 0; i < plan.Manholes.Count; i++) {
+                var mh = plan.Manholes[i];
+                if (mh.HasConcreteCollar) {
+                    WorldBox(mh.Across, mh.Along, mh.CollarAcross, mh.CollarAlong, out float ccx, out float ccz, out float csx, out float csz);
+                    tarSeams.WorldTopQuad(ccx, surface + 0.0030f, ccz, csx + 0.055f, csz + 0.055f, 1f);
+                    concretePatches.WorldTopQuad(ccx, surface + 0.0044f, ccz, csx, csz, StationRoadTextures.ConcreteTileMetres);
+                } else {
+                    tarSeams.Disc((float)mh.X, (float)mh.Y, surface + 0.0042f, surface + 0.0042f, (float)(mh.CoverAcross * 0.5 + 0.065), 0f, 18);
+                }
+                if (mh.Kind == RoadManholeKind.Round) {
+                    manholeRound.Disc((float)mh.X, (float)mh.Y, surface + 0.0085f, surface + 0.0042f, (float)(mh.CoverAcross * 0.5), (float)mh.Rot, 18);
+                } else {
+                    WorldBox(mh.Across, mh.Along, mh.CoverAcross, mh.CoverAlong, out float lcx, out float lcz, out float lsx, out float lsz);
+                    manholeRect.TopQuad(lcx, surface + 0.0080f, lcz, lsx, lsz, 0f, 0f, 1f, 1f, rotatedUv: !acrossX);
+                }
+            }
+
+            var drainGrates = new MeshData();
+            for (int i = 0; i < plan.DrainGrates.Count; i++) {
+                var gr = plan.DrainGrates[i];
+                WorldBox(gr.Across, gr.Along, gr.AcrossSize, gr.AlongSize, out float gcx, out float gcz, out float gsx, out float gsz);
+                tarSeams.WorldTopQuad(gcx, surface + 0.0029f, gcz, gsx + 0.05f, gsz + 0.05f, 1f);
+                drainGrates.TopQuad(gcx, surface + 0.0062f, gcz, gsx, gsz, 0f, 0f, 1f, 1f, rotatedUv: !acrossX);
+            }
+
+            AddMesh(root, tarSeams, Paint.TarCrack, record.Id, "road-tar-seams", comp.OwnedMeshes);
+            AddMesh(root, asphaltPatches, Paint.AsphaltPatch, record.Id, "road-asphalt-patches", comp.OwnedMeshes);
+            AddMesh(root, concretePatches, Paint.ConcretePatch, record.Id, "road-concrete-patches", comp.OwnedMeshes);
+            AddMesh(root, manholeRound, Paint.ManholeRound, record.Id, "road-manholes", comp.OwnedMeshes);
+            AddMesh(root, manholeRect, Paint.ManholeRect, record.Id, "road-handholes", comp.OwnedMeshes);
+            AddMesh(root, drainGrates, Paint.DrainGrate, record.Id, "road-drain-grates", comp.OwnedMeshes);
+
+            // 4. GB 5768.3 thermoplastic paint markings (white + yellow), crosswalks, stop lines, arrows & diamonds.
             var white = new MeshData();
             var yellow = new MeshData();
-            void Ink(double across, bool dashed, bool yellowPaint) {
-                var target = yellowPaint ? yellow : white;
-                foreach (var span in StationRoadLayout.InkIntervals(record, componentAuthored, across, StationRoadLayout.CrosswalkDepth + 1.5)) {
-                    for (double from = dashed ? Math.Floor(span.Lo / 6) * 6 : span.Lo; from < span.Hi; from += dashed ? 6 : layout.Length + 1) {
-                        double lo = Math.Max(span.Lo, from);
-                        double hi = Math.Min(span.Hi, dashed ? from + 3 : span.Hi);
-                        if (hi <= lo) continue;
-                        Slab(target, record, across, (lo + hi) / 2, .12, hi - lo, (float)record.Z + 1.035f, .008f);
-                        comp.MarkingSpans++;
-                    }
-                }
+            float whiteY = surface + 0.0105f;
+            float yellowY = surface + 0.0110f;
+
+            for (int i = 0; i < plan.WhiteStrips.Count; i++) {
+                var s = plan.WhiteStrips[i];
+                double len = s.Hi - s.Lo;
+                if (len < 0.04) continue;
+                WorldBox(s.Across, (s.Lo + s.Hi) * 0.5, s.Width, len, out float cx, out float cz, out float sx, out float sz);
+                white.WorldTopQuad(cx, whiteY, cz, sx, sz, StationRoadTextures.PaintTileMetres);
+                comp.MarkingSpans++;
             }
-            Ink(.16, false, false);
-            Ink(layout.Width - .16, false, false);
-            for (int lane = 1; lane < layout.Lanes; lane++) {
-                if (record.TwoWay && lane == layout.Lanes / 2) {
-                    Ink(layout.Width / 2 - .13, false, true);
-                    Ink(layout.Width / 2 + .13, false, true);
-                } else {
-                    Ink(lane * layout.LaneWidth, true, false);
-                }
+            for (int i = 0; i < plan.GuideArcs.Count; i++) {
+                var arc = plan.GuideArcs[i];
+                white.Ribbon((float)arc.X0, (float)arc.Y0, (float)arc.X1, (float)arc.Y1, whiteY + 0.001f, (float)arc.Width, StationRoadTextures.PaintTileMetres);
+            }
+            for (int i = 0; i < plan.YellowStrips.Count; i++) {
+                var s = plan.YellowStrips[i];
+                double len = s.Hi - s.Lo;
+                if (len < 0.04) continue;
+                WorldBox(s.Across, (s.Lo + s.Hi) * 0.5, s.Width, len, out float cx, out float cz, out float sx, out float sz);
+                yellow.WorldTopQuad(cx, yellowY, cz, sx, sz, StationRoadTextures.PaintTileMetres);
+                comp.MarkingSpans++;
             }
 
-            // Arrival arrows, stop lines and signal poles come from the lane network,
-            // not from the arrow-per-lane preview (source RoadModel behaviour).
-            var approaches = new HashSet<string>(StringComparer.Ordinal);
-            for (int sIdx = 0; sIdx < junctionSides.Count; sIdx++) {
-                var side = junctionSides[sIdx];
-                var junction = componentNetwork.Junctions[side.Junction];
-                if (junction.Uncontrolled || junction.Z != record.Z || side.Road != record.Id) continue;
-                double along = side.Boundary + side.Out * (StationRoadLayout.CrosswalkDepth / 2 + .8);
-                double roadWidth = side.Axis ? record.W : record.D;
-                for (double across = .4; across < roadWidth - .3; across += 1) {
-                    Slab(white, record, across,
-                        side.Axis ? along - record.Y : along - record.X,
-                        .5, StationRoadLayout.CrosswalkDepth,
-                        (float)record.Z + 1.045f, .012f);
-                    comp.Crosswalks++;
-                }
+            float crossingY = surface + 0.014f;
+            for (int i = 0; i < plan.CrosswalkStripes.Count; i++) {
+                var st = plan.CrosswalkStripes[i];
+                WorldBox(st.Across, st.AlongLocal, st.Width, st.Depth, out float cx, out float cz, out float sx, out float sz);
+                white.WorldTopQuad(cx, crossingY, cz, sx, sz, StationRoadTextures.PaintTileMetres);
+                comp.Crosswalks++;
             }
-            for (int eIdx = 0; eIdx < componentNetwork.Edges.Count; eIdx++) {
-                var edge = componentNetwork.Edges[eIdx];
-                if (edge.Road.Id != record.Id || edge.Junction >= 0) continue;
-                RoadEdge connector = null;
-                foreach (int next in edge.Next) {
-                    var candidate = componentNetwork.Edges[next];
-                    if (candidate.Junction >= 0) { connector = candidate; break; }
-                }
-                if (connector == null) continue;
-                var junction = componentNetwork.Junctions[connector.Junction];
-                if (junction.Uncontrolled) continue;
-                var turns = StationRoadLayout.EdgeMovements(componentNetwork, edge);
-                if (edge.Length > StationRoadLayout.CrosswalkDepth + 3) {
-                    double setback = Math.Min(7, edge.Length - 1.5);
-                    double distance = Math.Min(setback, (edge.Length + StationRoadLayout.CrosswalkDepth + 1.5) / 2);
-                    double ax = edge.End.X - (edge.Axis ? 0 : edge.Sign * distance);
-                    double ay = edge.End.Y - (edge.Axis ? edge.Sign * distance : 0);
-                    double scale = Math.Min(1, Math.Min(layout.LaneWidth / 3, (edge.Length - StationRoadLayout.CrosswalkDepth - 1.5) / 3.2));
-                    AddArrow(white, record, turns, ax, ay, (float)record.Z + 1.06f, edge.Axis, edge.Sign, scale);
-                    comp.Arrows++;
-                }
-                string key = connector.Junction + ":" + edge.Axis + ":" + edge.Sign;
-                if (!approaches.Add(key)) continue;
-                double approachAlong = (edge.Axis ? edge.End.Y : edge.End.X) - edge.Sign * (StationRoadLayout.CrosswalkDepth / 2 + .8);
-                double stop = approachAlong - edge.Sign * (StationRoadLayout.CrosswalkDepth / 2 + .5);
-                double stopWidth = record.TwoWay ? layout.Width / 2 : layout.Width;
-                double stopAcross = (edge.Axis ? record.X : record.Y) +
-                    (record.TwoWay && edge.Lane >= layout.Lanes / 2 ? layout.Width / 2 : 0) + stopWidth / 2;
-                Slab(white, record,
-                    stopAcross - (edge.Axis ? record.X : record.Y),
-                    stop - (edge.Axis ? record.Y : record.X),
-                    stopWidth, .2,
-                    (float)record.Z + 1.045f, .012f);
+            for (int i = 0; i < plan.StopLines.Count; i++) {
+                var st = plan.StopLines[i];
+                WorldBox(st.DrawAcrossLocal, st.DrawAlongLocal, st.DrawWidth, st.DrawDepth, out float cx, out float cz, out float sx, out float sz);
+                white.WorldTopQuad(cx, crossingY + 0.0005f, cz, sx, sz, StationRoadTextures.PaintTileMetres);
                 comp.StopLines++;
-                double side = (edge.Axis ? record.X : record.Y) +
-                    (edge.Sign * (edge.Axis ? 1 : -1) > 0 ? (edge.Axis ? record.W : record.D) + .5 : -.5);
-                int rot = edge.Axis ? (edge.Sign > 0 ? 0 : 2) : (edge.Sign > 0 ? 3 : 1);
-                BuildSignal(root, junction, edge.Axis, edge.Axis ? side : approachAlong,
-                    edge.Axis ? approachAlong : side, record.Z, rot, comp.OwnedMeshes, comp.Signals);
             }
+            for (int i = 0; i < plan.Arrows.Count; i++) {
+                var a = plan.Arrows[i];
+                AddArrow(white, record, a.Turns, a.X, a.Y, surface + 0.017f, a.Axis, a.Sign, a.Scale);
+                if (a.Primary) comp.Arrows++;
+            }
+            for (int i = 0; i < plan.Diamonds.Count; i++) {
+                var d = plan.Diamonds[i];
+                AddWarningDiamond(white, d.X, d.Y, surface + 0.017f, d.Axis, d.Sign, d.Scale);
+            }
+            for (int i = 0; i < plan.Signals.Count; i++) {
+                var sig = plan.Signals[i];
+                var junction = componentNetwork.Junctions[sig.JunctionIndex];
+                BuildSignal(root, junction, sig.Axis, sig.Variant, sig.X, sig.Y, record.Z, sig.Rot, comp.OwnedMeshes, comp.Signals);
+            }
+            for (int i = 0; i < plan.PedestrianSignals.Count; i++) {
+                var ped = plan.PedestrianSignals[i];
+                var junction = componentNetwork.Junctions[ped.JunctionIndex];
+                BuildPedestrianSignal(root, junction, ped.Axis, ped.Key, ped.X, ped.Y, record.Z, ped.Rot, comp.OwnedMeshes, comp.PedestrianSignals);
+            }
+
             AddMesh(root, white, Paint.White, record.Id, "markings", comp.OwnedMeshes);
             AddMesh(root, yellow, Paint.Yellow, record.Id, "markings-yellow", comp.OwnedMeshes);
 
@@ -507,16 +770,42 @@ namespace Metro.App.Views {
             collider.size = new Vector3(record.W, .08f, record.D);
         }
 
-        void Slab(MeshData mesh, StationRoadRecord record, double across, double along, double acrossSize, double alongSize,
-            float y, float thickness) {
-            bool acrossX = StationRoadLayout.Layout(record).AcrossX;
-            double x = acrossX ? record.X + across : record.X + along;
-            double z = acrossX ? record.Y + along : record.Y + across;
-            var size = acrossX
-                ? new Vector3((float)acrossSize, thickness, (float)alongSize)
-                : new Vector3((float)alongSize, thickness, (float)acrossSize);
-            mesh.Box(new Vector3((float)x, y, (float)z), size);
+        static Vector2[] MirrorPolygon(Vector2[] pts) {
+            var mirrored = new Vector2[pts.Length];
+            for (int i = 0; i < pts.Length; i++) {
+                var p = pts[pts.Length - 1 - i];
+                mirrored[i] = new Vector2(-p.x, p.y);
+            }
+            return mirrored;
         }
+
+        static readonly Vector2[] ArrowStraightFull = {
+            new Vector2(-.12f, -1.45f), new Vector2(.12f, -1.45f), new Vector2(.12f, .48f),
+            new Vector2(.46f, .48f), new Vector2(0f, 1.55f), new Vector2(-.46f, .48f), new Vector2(-.12f, .48f),
+        };
+        static readonly Vector2[] ArrowPureLeft = {
+            new Vector2(.10f, -1.45f), new Vector2(.36f, -1.45f), new Vector2(.36f, .12f), new Vector2(.33f, .42f),
+            new Vector2(.22f, .68f), new Vector2(.02f, .86f), new Vector2(-.24f, .94f), new Vector2(-.44f, .94f),
+            new Vector2(-.44f, 1.24f), new Vector2(-1.14f, .78f), new Vector2(-.44f, .32f), new Vector2(-.44f, .62f),
+            new Vector2(-.22f, .62f), new Vector2(-.04f, .54f), new Vector2(.06f, .38f), new Vector2(.10f, .14f),
+        };
+        static readonly Vector2[] ArrowPureRight = MirrorPolygon(ArrowPureLeft);
+        static readonly Vector2[] ArrowSplitStem = {
+            new Vector2(-.13f, -1.45f), new Vector2(.13f, -1.45f), new Vector2(.13f, -.05f), new Vector2(-.13f, -.05f),
+        };
+        static readonly Vector2[] ArrowSplitLeftArm = {
+            new Vector2(-.13f, -.05f), new Vector2(0f, -.05f), new Vector2(0f, .74f), new Vector2(-.12f, .84f),
+            new Vector2(-.28f, .90f), new Vector2(-.48f, .92f), new Vector2(-.48f, 1.20f), new Vector2(-1.14f, .76f),
+            new Vector2(-.48f, .32f), new Vector2(-.48f, .60f), new Vector2(-.28f, .58f), new Vector2(-.17f, .46f),
+            new Vector2(-.13f, .26f),
+        };
+        static readonly Vector2[] ArrowSplitRightArm = MirrorPolygon(ArrowSplitLeftArm);
+        static readonly Vector2[] ArrowComboLeftArm = {
+            new Vector2(-.12f, -.58f), new Vector2(-.12f, -.06f), new Vector2(-.21f, .16f), new Vector2(-.36f, .28f),
+            new Vector2(-.54f, .32f), new Vector2(-.54f, .56f), new Vector2(-1.14f, .16f), new Vector2(-.54f, -.24f),
+            new Vector2(-.54f, 0f), new Vector2(-.36f, -.02f), new Vector2(-.22f, -.18f),
+        };
+        static readonly Vector2[] ArrowComboRightArm = MirrorPolygon(ArrowComboLeftArm);
 
         void AddArrow(MeshData mesh, StationRoadRecord record, IReadOnlyList<RoadTurn> turns, double x, double y,
             float elevation, bool axis, int sign, double scale) {
@@ -526,23 +815,56 @@ namespace Metro.App.Views {
                 double u = p.x * scale, v = p.y * scale;
                 return new Vector3((float)(x + u * cos - v * sin), elevation, (float)(y + u * sin + v * cos));
             }
-            mesh.Polygon(new[] {
-                new Vector2(-.12f, -1.3f), new Vector2(.12f, -1.3f), new Vector2(.12f, .25f), new Vector2(-.12f, .25f),
-            }, Map);
-            if (Contains(turns, RoadTurn.Straight))
-                mesh.Polygon(new[] {
-                    new Vector2(-.12f, .1f), new Vector2(.12f, .1f), new Vector2(.12f, .8f), new Vector2(.55f, .8f),
-                    new Vector2(0, 1.5f), new Vector2(-.55f, .8f), new Vector2(-.12f, .8f),
-                }, Map);
-            var branch = new[] {
-                new Vector2(0, -.15f), new Vector2(-.85f, .4f), new Vector2(-.85f, .1f), new Vector2(-1.4f, .55f),
-                new Vector2(-.85f, 1f), new Vector2(-.85f, .7f), new Vector2(0, .15f),
-            };
-            if (Contains(turns, RoadTurn.Left)) mesh.Polygon(branch, Map);
-            if (Contains(turns, RoadTurn.Right)) {
-                var mirrored = new Vector2[branch.Length];
-                for (int i = 0; i < branch.Length; i++) mirrored[i] = new Vector2(-branch[i].x, branch[i].y);
-                mesh.Polygon(mirrored, Map);
+            bool hasS = Contains(turns, RoadTurn.Straight);
+            bool hasL = Contains(turns, RoadTurn.Left);
+            bool hasR = Contains(turns, RoadTurn.Right);
+            if (hasS) {
+                mesh.Polygon(ArrowStraightFull, Map);
+                if (hasL) mesh.Polygon(ArrowComboLeftArm, Map);
+                if (hasR) mesh.Polygon(ArrowComboRightArm, Map);
+            } else if (hasL && hasR) {
+                mesh.Polygon(ArrowSplitStem, Map);
+                mesh.Polygon(ArrowSplitLeftArm, Map);
+                mesh.Polygon(ArrowSplitRightArm, Map);
+            } else if (hasL) {
+                mesh.Polygon(ArrowPureLeft, Map);
+            } else if (hasR) {
+                mesh.Polygon(ArrowPureRight, Map);
+            } else {
+                mesh.Polygon(ArrowStraightFull, Map);
+            }
+        }
+
+        static readonly Vector2[] DiamondOuter = {
+            new Vector2(0f, 1.40f), new Vector2(.58f, 0f), new Vector2(0f, -1.40f), new Vector2(-.58f, 0f),
+        };
+        static readonly Vector2[] DiamondInner = {
+            new Vector2(0f, .96f), new Vector2(.39f, 0f), new Vector2(0f, -.96f), new Vector2(-.39f, 0f),
+        };
+
+        void AddWarningDiamond(MeshData mesh, double x, double y, float elevation, bool axis, int sign, double scale) {
+            double theta = axis ? (sign > 0 ? 0 : Math.PI) : (sign > 0 ? -Math.PI / 2 : Math.PI / 2);
+            double cos = Math.Cos(theta), sin = Math.Sin(theta);
+            Vector3 Map(Vector2 p) {
+                double u = p.x * scale, v = p.y * scale;
+                return new Vector3((float)(x + u * cos - v * sin), elevation, (float)(y + u * sin + v * cos));
+            }
+            float tile = StationRoadTextures.PaintTileMetres;
+            for (int i = 0; i < 4; i++) {
+                int n = (i + 1) % 4;
+                var o0 = Map(DiamondOuter[i]);
+                var o1 = Map(DiamondOuter[n]);
+                var i0 = Map(DiamondInner[i]);
+                var i1 = Map(DiamondInner[n]);
+                var uo0 = new Vector2(o0.x / tile, o0.z / tile);
+                var uo1 = new Vector2(o1.x / tile, o1.z / tile);
+                var ui0 = new Vector2(i0.x / tile, i0.z / tile);
+                var ui1 = new Vector2(i1.x / tile, i1.z / tile);
+                if (Vector3.Cross(o1 - o0, i1 - o0).y >= 0f) {
+                    mesh.Quad(o0, o1, i1, i0, Vector3.up, uo0, uo1, ui1, ui0);
+                } else {
+                    mesh.Quad(o0, i0, i1, o1, Vector3.up, uo0, ui0, ui1, uo1);
+                }
             }
         }
 
@@ -551,8 +873,9 @@ namespace Metro.App.Views {
             return false;
         }
 
-        void BuildSignal(Transform parent, RoadJunction junction, bool axis, double x, double y, double z, int rot,
+        void BuildSignal(Transform parent, RoadJunction junction, bool axis, string variant, double x, double y, double z, int rot,
             List<Mesh> meshSink, List<SignalHead> signalSink) {
+            string normVariant = StationFootprints.TrafficLightVariant(variant);
             var root = new GameObject("road-signal " + junction.Id).transform;
             root.SetParent(parent, false);
             root.localPosition = new Vector3((float)x, (float)z + 1f, (float)y);
@@ -561,26 +884,164 @@ namespace Metro.App.Views {
             piece.moduleId = "signal:" + junction.Id;
             piece.role = "signal";
 
-            var body = new MeshData();
-            body.Box(new Vector3(0, .06f, 0), new Vector3(.32f, .12f, .32f));
-            body.Box(new Vector3(0, 1.45f, 0), new Vector3(.09f, 2.9f, .09f));
-            body.Box(new Vector3(0, 2.97f, 0), new Vector3(.42f, 1.06f, .26f));
-            AddMesh(root, body, Paint.Dark, piece.moduleId, "signal-body", meshSink);
-            var lenses = new Renderer[3];
-            for (int i = 0; i < 3; i++) {
-                var lens = new GameObject("traffic-lens-" + i, typeof(MeshFilter), typeof(MeshRenderer));
-                lens.transform.SetParent(root, false);
-                lens.transform.localPosition = new Vector3(0, 3.3f - i * .33f, -.155f);
-                var mesh = new MeshData();
-                mesh.Box(Vector3.zero, new Vector3(.25f, .25f, .05f));
-                var built = mesh.Build("traffic lens");
-                meshSink.Add(built);
-                lens.GetComponent<MeshFilter>().sharedMesh = built;
-                var renderer = lens.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = paints[(int)Paint.Unlit];
-                lenses[i] = renderer;
+            string paletteKey = StationFootprints.TrafficLightPaletteId(normVariant);
+            var prefab = catalogue != null ? catalogue.Prefab(paletteKey) : null;
+            if (prefab != null) {
+                var instance = Instantiate(prefab, root, false);
+                instance.name = paletteKey;
+                instance.transform.localPosition = Vector3.zero;
+                instance.transform.localRotation = Quaternion.identity;
+                var binding = StationTrafficLightArtwork.CreateBinding(
+                    signalArtwork, root.gameObject, piece.moduleId, pedestrian: false, axis, x, y, z, bindUprightFaces: true);
+                signalSink.Add(new SignalHead {
+                    Junction = junction,
+                    Axis = axis,
+                    Pedestrian = false,
+                    Variant = normVariant,
+                    Lenses = OrderedLenses(binding),
+                    Binding = binding,
+                });
+                return;
             }
-            signalSink.Add(new SignalHead { Junction = junction, Axis = axis, Lenses = lenses });
+
+            // Procedural Chinese signal fallback when built without a RuntimeCatalogue (e.g. unit tests).
+            float arm = (float)StationFootprints.TrafficLightArmLength(normVariant);
+            var pole = new MeshData();
+            var housing = new MeshData();
+            var lenses = new Renderer[3];
+            if (arm > 0f) {
+                float poleH = (float)StationFootprints.TrafficLightHeight(normVariant) - 0.1f;
+                float armY = poleH - 0.45f;
+                float headX = -arm * 0.55f;
+                pole.Box(new Vector3(0, .06f, 0), new Vector3(.42f, .12f, .42f));
+                pole.Box(new Vector3(0, poleH * 0.5f, 0), new Vector3(.18f, poleH, .18f));
+                pole.Box(new Vector3(-arm * 0.5f, armY, 0), new Vector3(arm, .14f, .14f));
+                housing.Box(new Vector3(headX, armY - .12f, -.16f), new Vector3(1.12f, .40f, .24f));
+                housing.Box(new Vector3(headX + .82f, armY - .12f, -.16f), new Vector3(.40f, .40f, .24f));
+                for (int i = 0; i < 3; i++) {
+                    lenses[i] = AddSignalFace(root, "traffic-lens-" + i,
+                        new Vector3(headX + (i - 1) * .34f, armY - .12f, -.29f), .24f, .24f, meshSink);
+                }
+                AddSignalFace(root, "traffic-countdown",
+                    new Vector3(headX + .82f, armY - .12f, -.29f), .32f, .32f, meshSink);
+            } else {
+                pole.Box(new Vector3(0, .06f, 0), new Vector3(.36f, .12f, .36f));
+                pole.Box(new Vector3(0, 1.45f, 0), new Vector3(.11f, 2.90f, .11f));
+                housing.Box(new Vector3(0, 2.66f, -.10f), new Vector3(.40f, 1.66f, .24f));
+                for (int i = 0; i < 3; i++) {
+                    lenses[i] = AddSignalFace(root, "traffic-lens-" + i,
+                        new Vector3(0, 2.86f - i * .34f, -.23f), .24f, .24f, meshSink);
+                }
+                AddSignalFace(root, "traffic-countdown",
+                    new Vector3(0, 3.24f, -.23f), .30f, .30f, meshSink);
+            }
+            AddMesh(root, pole, Paint.Steel, piece.moduleId, "signal-pole", meshSink);
+            AddMesh(root, housing, Paint.Black, piece.moduleId, "signal-housing", meshSink);
+            var fallbackBinding = StationTrafficLightArtwork.CreateBinding(
+                signalArtwork, root.gameObject, piece.moduleId, pedestrian: false, axis, x, y, z, bindUprightFaces: false);
+            signalSink.Add(new SignalHead {
+                Junction = junction,
+                Axis = axis,
+                Pedestrian = false,
+                Variant = normVariant,
+                Lenses = lenses,
+                Binding = fallbackBinding,
+            });
+        }
+
+        void BuildPedestrianSignal(Transform parent, RoadJunction junction, bool axis, string key, double x, double y, double z, int rot,
+            List<Mesh> meshSink, List<SignalHead> signalSink) {
+            var root = new GameObject("road-pedestrian-signal " + key).transform;
+            root.SetParent(parent, false);
+            root.localPosition = new Vector3((float)x, (float)z + 1f, (float)y);
+            root.localRotation = Metro.View.ModulePlacement.Rotation(rot);
+            var piece = root.gameObject.AddComponent<RoadPiece>();
+            piece.moduleId = "ped-signal:" + junction.Id;
+            piece.role = "pedestrian-signal";
+
+            var prefab = catalogue != null ? catalogue.Prefab("traffic-light-pedestrian") : null;
+            if (prefab != null) {
+                var instance = Instantiate(prefab, root, false);
+                instance.name = "traffic-light-pedestrian";
+                instance.transform.localPosition = Vector3.zero;
+                instance.transform.localRotation = Quaternion.identity;
+                var binding = StationTrafficLightArtwork.CreateBinding(
+                    signalArtwork, root.gameObject, piece.moduleId, pedestrian: true, axis, x, y, z, bindUprightFaces: true);
+                signalSink.Add(new SignalHead {
+                    Junction = junction,
+                    Axis = axis,
+                    Pedestrian = true,
+                    Variant = "pedestrian",
+                    Lenses = Array.Empty<Renderer>(),
+                    Binding = binding,
+                });
+                return;
+            }
+
+            // Procedural Chinese pedestrian crossing signal (人行横道灯) fallback.
+            var pole = new MeshData();
+            var housing = new MeshData();
+            pole.Box(new Vector3(0, .06f, 0), new Vector3(.32f, .12f, .32f));
+            pole.Box(new Vector3(0, 1.50f, 0), new Vector3(.10f, 3.00f, .10f));
+            housing.Box(new Vector3(0, 2.52f, -.12f), new Vector3(.36f, 1.10f, .22f));
+            AddMesh(root, pole, Paint.Steel, piece.moduleId, "ped-pole", meshSink);
+            AddMesh(root, housing, Paint.Black, piece.moduleId, "ped-housing", meshSink);
+            AddSignalFace(root, "traffic-countdown", new Vector3(0, 2.86f, -.24f), .28f, .28f, meshSink);
+            AddSignalFace(root, "traffic-ped-red", new Vector3(0, 2.52f, -.24f), .24f, .24f, meshSink);
+            AddSignalFace(root, "traffic-ped-green", new Vector3(0, 2.18f, -.24f), .24f, .24f, meshSink);
+            var fallbackBinding = StationTrafficLightArtwork.CreateBinding(
+                signalArtwork, root.gameObject, piece.moduleId, pedestrian: true, axis, x, y, z, bindUprightFaces: false);
+            signalSink.Add(new SignalHead {
+                Junction = junction,
+                Axis = axis,
+                Pedestrian = true,
+                Variant = "pedestrian",
+                Lenses = Array.Empty<Renderer>(),
+                Binding = fallbackBinding,
+            });
+        }
+
+        Renderer AddSignalFace(Transform parent, string name, Vector3 localPos, float width, float height, List<Mesh> meshSink) {
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var mesh = new MeshData();
+            float hx = width * 0.5f, hy = height * 0.5f;
+            // Upright quad facing -Z (toward approaching vehicles/pedestrians), with (0,0) bottom-left and (1,1) top-right.
+            mesh.Quad(
+                new Vector3(-hx, -hy, 0f),
+                new Vector3(-hx, hy, 0f),
+                new Vector3(hx, hy, 0f),
+                new Vector3(hx, -hy, 0f),
+                Vector3.back,
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f));
+            var built = mesh.Build(name);
+            meshSink.Add(built);
+            go.GetComponent<MeshFilter>().sharedMesh = built;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = paints[(int)Paint.Unlit];
+            return renderer;
+        }
+
+        static Renderer[] OrderedLenses(StationTrafficLightArtwork.SignalBinding binding) {
+            if (binding == null || binding.Lenses == null || binding.Lenses.Length == 0) {
+                return Array.Empty<Renderer>();
+            }
+            var result = new List<Renderer>(binding.Lenses.Length);
+            var primary = new Renderer[3];
+            var extras = new List<Renderer>();
+            for (int i = 0; i < binding.Lenses.Length; i++) {
+                var slot = binding.Lenses[i];
+                if (slot.Renderer == null) continue;
+                if (slot.Slot >= 0 && slot.Slot < 3 && primary[slot.Slot] == null) primary[slot.Slot] = slot.Renderer;
+                else extras.Add(slot.Renderer);
+            }
+            for (int s = 0; s < 3; s++) if (primary[s] != null) result.Add(primary[s]);
+            for (int i = 0; i < extras.Count; i++) result.Add(extras[i]);
+            return result.ToArray();
         }
 
         void AddMesh(Transform parent, MeshData data, Paint paint, string moduleId, string role, List<Mesh> meshSink) {
@@ -597,32 +1058,27 @@ namespace Metro.App.Views {
             piece.role = role;
         }
 
-        /// <summary>Updates signal lens materials from C's station clock; not a document edit.</summary>
+        /// <summary>Updates vehicle &amp; pedestrian signal aspects and countdowns from the station clock; not a document edit.</summary>
         public void SetSimTime(double simTimeSeconds) {
             ApplySignalTime(signals, simTimeSeconds);
+            ApplySignalTime(pedestrianSignals, simTimeSeconds);
         }
 
-        /// <summary>Updates signal lens materials for one newly installed road component only.</summary>
+        /// <summary>Updates signal aspects and countdowns for one newly installed road component only.</summary>
         public void SetComponentSimTime(ComponentViewData comp, double simTimeSeconds) {
             if (comp == null) return;
             ApplySignalTime(comp.Signals, simTimeSeconds);
+            ApplySignalTime(comp.PedestrianSignals, simTimeSeconds);
         }
 
         void ApplySignalTime(List<SignalHead> targetSignals, double simTimeSeconds) {
             for (int i = 0; i < targetSignals.Count; i++) {
                 var head = targetSignals[i];
-                var phase = StationRoadLayout.Signal(head.Junction, head.Axis, simTimeSeconds);
-                if (phase == head.Phase) continue;
-                head.Phase = phase;
-                int active = phase == RoadSignalPhase.Red ? 0 : phase == RoadSignalPhase.Amber ? 1 : 2;
-                for (int lens = 0; lens < 3; lens++) {
-                    var lensRenderer = head.Lenses[lens];
-                    if (!lensRenderer) continue;
-                    lensRenderer.sharedMaterial = paints[(int)(lens == active
-                        ? (Paint)((int)Paint.SignalRed + lens)
-                        : Paint.Unlit)];
-                    var target = lensRenderer.GetComponentInParent<Metro.View.StationVisibilityTarget>(true);
-                    if (target != null) target.Recapture(lensRenderer);
+                var display = StationRoadLayout.SignalDisplay(
+                    head.Junction, head.Axis, simTimeSeconds, head.Pedestrian, useHashOffset: true);
+                head.Phase = (RoadSignalPhase)(int)display.Phase;
+                if (head.Binding != null) {
+                    StationTrafficLightArtwork.ApplyBinding(signalArtwork, null, head.Binding, display);
                 }
             }
         }
@@ -706,6 +1162,8 @@ namespace Metro.App.Views {
 
         void OnDestroy() {
             ClearPreview();
+            signalArtwork?.Dispose();
+            signalArtwork = null;
             for (int i = 0; i < activeComponents.Count; i++) {
                 Kill(activeComponents[i].OwnedMeshes);
                 activeComponents[i].OwnedMeshes.Clear();
@@ -1296,7 +1754,7 @@ namespace Metro.App.Views {
                 LevelBase = context.Document != null ? context.Document.LevelBase : 0,
             };
 
-            state.View = StationRoadView.CreateEmpty(contentGo.transform, shader);
+            state.View = StationRoadView.CreateEmpty(contentGo.transform, shader, null, context.Catalogue);
             var groups = StationRoadComponents.Partition(records);
             var allModuleIds = CollectAllModuleIds(context.Document);
             int seed = unchecked((int)(context.Document != null ? context.Document.Seed : 0));

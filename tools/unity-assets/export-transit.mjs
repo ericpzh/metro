@@ -162,6 +162,7 @@ const MODELS = [
 // build and the name is derived from the colour the builder wrote.
 const OWNED_BY_COLOR = new Map([
   [0x3b3f45, 'roadAsphalt_3b3f45'],       // RoadModel: the asphalt deck
+  [0x16191e, 'roadTarCrack_16191e'],      // RoadModel: tar-sealed asphalt cracks & patch seams
   [0xf7c83c, 'roadMarkingYellow_f7c83c'], // RoadModel: the centre-line paint
   [0xa8d8e6, 'liftGlass_a8d8e6'],         // LiftModel: glass clone at opacity 0.2
 ])
@@ -284,6 +285,7 @@ function inspect(root, paletteId) {
         name = paletteNames.get(material)
         if (!name && material === concreteFinish) name = concreteFinish.name
         if (!name && material.map && paletteTextures.has(material.map)) name = STEEL_CLONE
+        if (!name && material.name?.startsWith('road')) name = material.name
         if (!name) {
           const hex = material.color?.getHex() ?? 0
           name = OWNED_BY_COLOR.get(hex) ?? `transitMaterial_${hex.toString(16).padStart(6, '0')}`
@@ -379,7 +381,7 @@ function describe(spec, mod, stats) {
         direction: mod.cfg.direction,
         lanes: layout.lanes,
         laneWidthMetres: layout.laneWidth,
-        surface: 'asphalt plane with white edge/lane paint and a yellow centre pair',
+        surface: 'textured charcoal asphalt with GB 5768.3 white/yellow markings, granite curbs, wheel tracks, concrete/asphalt patches and drain grates',
       }
     }
     case 'sidewalk':

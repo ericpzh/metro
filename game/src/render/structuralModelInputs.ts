@@ -9,8 +9,8 @@ import { boothHeaderHang } from '../sim/booths.ts'
 import { ceilingMountHeight, outdoorSurfaceHidden, moduleEnvelope } from '../sim/placement.ts'
 import { neighboringGantryPosts } from './models/pieces/TrackGantry.ts'
 import { roadInkIntervals, roadLayout } from '../sim/roads.ts'
+import { ROAD_CURB_WIDTH, ROAD_DOUBLE_YELLOW_OFFSET, ROAD_EDGE_INSET, ROAD_JUNCTION_MARGIN } from '../sim/roadDetails.ts'
 import { getRoadNetwork, roadEdgeMovements, roadJunctionSides } from '../sim/roadNetwork.ts'
-import { ROAD_CROSSWALK_DEPTH } from '../sim/constants.ts'
 import { stairFlights, stairFlightSlides, stairTreadWidth, stairWallSides, stairLandingWalls } from '../sim/stairs.ts'
 import { DEFAULT_MATERIAL } from '../sim/finishes.ts'
 import { registerDocumentCache } from '../sim/documentCaches.ts'
@@ -82,13 +82,16 @@ export function nearbyOpening(a: Module, b: Module): boolean {
 
 export function roadModelInputs(data: StationData, mod: Extract<Module, { type: 'road' }>): unknown {
   const { width, lanes, laneWidth } = roadLayout(mod)
-  const across = [.16, width - .16]
+  const across = [ROAD_EDGE_INSET, width - ROAD_EDGE_INSET, width / 2]
   for (let lane = 1; lane < lanes; lane++) {
-    if (mod.cfg.direction === 'two-way' && lane === lanes / 2) across.push(width / 2 - .13, width / 2 + .13)
-    else across.push(lane * laneWidth)
+    if (mod.cfg.direction === 'two-way' && lane === lanes / 2) {
+      if (lanes >= 4) across.push(width / 2 - ROAD_DOUBLE_YELLOW_OFFSET, width / 2 + ROAD_DOUBLE_YELLOW_OFFSET)
+    } else across.push(lane * laneWidth)
   }
+  const curbAcross = [ROAD_CURB_WIDTH / 2, width - ROAD_CURB_WIDTH / 2]
   const network = getRoadNetwork(data.modules)
-  return [across.map(x => roadInkIntervals(mod, data.modules, x, ROAD_CROSSWALK_DEPTH + 1.5)),
+  return [across.map(x => roadInkIntervals(mod, data.modules, x, ROAD_JUNCTION_MARGIN)),
+    curbAcross.map(x => roadInkIntervals(mod, data.modules, x, 0)),
     roadJunctionSides(network).filter(s => s.road === mod.id).map(({ junction, ...side }) => [side, network.junctions[junction]]),
     network.edges.filter(e => e.road.id === mod.id && e.junction < 0).map(e => {
       const connector = e.next.map(n => network.edges[n]).find(n => n.junction >= 0)

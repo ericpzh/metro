@@ -1455,6 +1455,85 @@ public class StationRoadTests {
         }
     }
 
+    [Test]
+    public void ChineseRoadMarkingsDetailsAndUpwardNormalsMatchSpec() {
+        var ns = StationRoadRecord.Create("ns", 0, -45, 0, 12, 102, 0, "two-way");
+        var ew = StationRoadRecord.Create("ew", -45, 0, 0, 102, 12, 1, "two-way");
+        var stem = StationRoadRecord.Create("stem", 28, -40, 0, 6, 46, 0, "two-way");
+        var records = new[] { ns, ew, stem };
+        var graph = StationRoadDocument.Read(records);
+        var net = StationRoadLayout.Network(graph);
+        var sides = StationRoadLayout.JunctionSides(net);
+
+        var nsPlan = StationRoadDetails.Plan(ns, records, net, sides);
+        var ewPlan = StationRoadDetails.Plan(ew, records, net, sides);
+        var stemPlan = StationRoadDetails.Plan(stem, records, net, sides);
+
+        // 1. GB 5768.3 centrelines: 4-lane uses double yellow, 2-lane uses single yellow.
+        var nsYellowX = nsPlan.YellowStrips.Select(s => Math.Round(s.Across, 2)).Distinct().OrderBy(v => v).ToArray();
+        CollectionAssert.AreEqual(new[] { 5.86, 6.14 }, nsYellowX, "4-lane two-way uses double yellow centreline");
+        var stemYellowX = stemPlan.YellowStrips.Select(s => Math.Round(s.Across, 2)).Distinct().ToArray();
+        CollectionAssert.AreEqual(new[] { 3.0 }, stemYellowX, "2-lane two-way uses single yellow centreline");
+
+        // 2. Solid 导向车道线 on approaching multi-lane half + 2m/4m white dashes mid-block.
+        var lane3 = nsPlan.WhiteStrips.Where(s => Math.Abs(s.Across - 9.0) < 0.05).ToList();
+        Assert.IsTrue(lane3.Any(s => s.Hi - s.Lo >= 6.0), "arriving approach switches to solid 导向车道线");
+        Assert.IsTrue(lane3.Any(s => s.Hi - s.Lo <= StationRoadDetails.DashLen + 0.05), "open runs use 2 m dashes");
+
+        // 3. Repeat arrows, ◇ warning diamonds, wide-junction 路口导向线, and full-box T-junction clipping.
+        Assert.IsTrue(nsPlan.Arrows.Any(a => !a.Primary), "long approach includes upstream repeat arrow");
+        Assert.GreaterOrEqual(nsPlan.Diamonds.Count, 4, "long controlled approaches emit ◇ warning diamonds");
+        Assert.GreaterOrEqual(nsPlan.GuideArcs.Count, 16, "wide 12 m × 12 m junction emits curved dashed 路口导向线");
+        Assert.AreEqual(0, ewPlan.GuideArcs.Count, "horizontal road does not duplicate vertical-owned guide arcs");
+        Assert.IsFalse(ewPlan.YellowStrips.Any(s => s.Hi > 73.1 && s.Lo < 78.9),
+            "both double-yellow lines clip across the full T-junction box");
+        Assert.IsTrue(ewPlan.WhiteStrips.Any(s => Math.Abs(s.Across - 11.74) < 0.05 && s.Hi > 74 && s.Lo < 78),
+            "far continuous carriageway edge stays unbroken across T-junction back");
+
+        // 4. Curbs, crosswalk barrier-free ramps, yellow-black approach curbs, wear, patches, cracks, covers & grates.
+        Assert.IsTrue(nsPlan.Curbs.Any(c => c.Kind == RoadCurbKind.Granite));
+        Assert.IsTrue(nsPlan.Curbs.Any(c => c.Kind == RoadCurbKind.Ramp));
+        Assert.IsTrue(nsPlan.Curbs.Any(c => c.Kind == RoadCurbKind.NoParkingYellow));
+        Assert.IsTrue(nsPlan.Curbs.Any(c => c.Kind == RoadCurbKind.NoParkingBlack));
+        Assert.GreaterOrEqual(nsPlan.WheelTracks.Count, 8);
+        Assert.GreaterOrEqual(nsPlan.BrakingPads.Count, 4);
+        Assert.IsTrue(nsPlan.Patches.Any(p => p.Kind == RoadPatchKind.Concrete) || ewPlan.Patches.Any(p => p.Kind == RoadPatchKind.Concrete));
+        Assert.IsTrue(nsPlan.Patches.Any(p => p.Kind == RoadPatchKind.Asphalt) || ewPlan.Patches.Any(p => p.Kind == RoadPatchKind.Asphalt));
+        Assert.Greater(nsPlan.Cracks.Count + ewPlan.Cracks.Count, 0);
+        Assert.GreaterOrEqual(nsPlan.Manholes.Count + ewPlan.Manholes.Count + stemPlan.Manholes.Count, 3);
+        Assert.GreaterOrEqual(nsPlan.DrainGrates.Count, 6);
+
+        // 5. Rendered Unity view carries procedural textures, outward upward normals, UVs and all detail meshes.
+        var root = new GameObject("chinese-road-details-test");
+        try {
+            var view = StationRoadView.BuildRecords(root.transform, records,
+                Shader.Find("Metro/Station Finish") ?? Shader.Find("Universal Render Pipeline/Lit"));
+            var nsRoot = root.transform.Find("road ns");
+            Assert.NotNull(nsRoot);
+            foreach (string part in new[] { "deck", "curb", "curb-yellow", "curb-black", "markings", "markings-yellow",
+                "road-wheel-wear", "road-brake-wear", "road-tar-seams", "road-concrete-patches", "road-drain-grates" }) {
+                var child = nsRoot.Find(part);
+                Assert.NotNull(child, "missing road detail child: " + part);
+                var mesh = child.GetComponent<MeshFilter>().sharedMesh;
+                Assert.NotNull(mesh);
+                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length, part + " must carry UVs");
+                Assert.AreEqual(mesh.vertexCount, mesh.normals.Length, part + " must carry normals");
+                var mat = child.GetComponent<MeshRenderer>().sharedMaterial;
+                if (mat.HasProperty("_VertexColorWeight")) {
+                    Assert.AreEqual(0f, mat.GetFloat("_VertexColorWeight"), 1e-5f, part + " vertex colour weight");
+                }
+            }
+            var deckMesh = nsRoot.Find("deck").GetComponent<MeshFilter>().sharedMesh;
+            foreach (var n in deckMesh.normals) Assert.Greater(n.y, 0.99f, "deck normal must point upward (+Y)");
+            var markMesh = nsRoot.Find("markings").GetComponent<MeshFilter>().sharedMesh;
+            foreach (var n in markMesh.normals) Assert.Greater(n.y, 0.99f, "marking normal must point upward (+Y)");
+            Assert.NotNull(nsRoot.Find("deck").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap"),
+                "asphalt deck must bind procedural asphalt texture");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
     static Color ReadColor(Material material) {
         Assert.IsNotNull(material);
         if (material.HasProperty("_BaseColor")) return material.GetColor("_BaseColor");

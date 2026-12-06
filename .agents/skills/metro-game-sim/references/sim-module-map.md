@@ -73,6 +73,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `roadDocument.ts` | Authored orthogonal node/segment graph (`getRoadDocument`, `roadEndpoints`, `roadBetween`, `roadSnap`, `roadSegmentAt`) with shared square node caps and virtual splits. |
 | `roadLaneMovements.ts` | Per-lane junction turn permissions (`roadLaneMovements`, `roadTurn`, `roadDriverLaneOrder`) shared by lane topology and painted arrows. |
 | `roadNetwork.ts` | Cached directed lane graph (`getRoadNetwork`), collinear coalescing, crossing/T connectors, uncontrolled width merges, lane-scaled `roadSignal`, `roadJunctionSides`, `roadEdgeMovements`, `roadEdgePoint`. |
+| `roadDetails.ts` | Deterministic world-hashed GB 5768.3 traffic marking & CJJ 36 municipal surface planner (`planRoadDetails`): double/single yellow centerlines, solid `导向车道线` approaches, `路口导向线` guide arcs, `◇` warning diamonds, curbs/ramps, wheel wear, concrete/asphalt patches, tar cracks, manholes, and drain grates. |
 | `roadTraffic.ts` | Fixed-step (`0.1 s`) `RoadTraffic` simulation, exclusive junction reservation locks + rear-clearance tails, capacity-metered boundary spawns, and approach seed spacing. |
 | `roadPlacement.ts` | Cached `roadSurfaceReason` validating floor/street support, clearance (`dz = 1..4`), and track conflicts per road footprint. |
 | `outdoorSurfaces.ts` | Cached `outdoorSurfaceIndex` (`isOutdoorSurface`, `surfaceKey`) for `sidewalk` and `lawn` tiles alongside road/glass references. |

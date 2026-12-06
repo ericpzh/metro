@@ -70,11 +70,16 @@ test('ambient traffic is seeded, follows lane directions, stays inside its road 
     assert.ok(bounds.max.z > 1.4 && bounds.max.y-bounds.min.y > 1.5,kind)
   }
 })
-test('road model emits actual asphalt, yellow centre and white ink; saved geometry round trips', () => {
+test('road model emits textured asphalt, GB 5768.3 markings, curbs, wear, patches and utility covers; saved geometry round trips', () => {
   const a = road(12), white = new THREE.MeshStandardMaterial({color:0xffffff}),owned=[]
   const model = new RoadModel({data:{modules:[a]},mats:{white},owned}).build(a)
   assert.ok(model.children.length>5)
-  assert.equal(model.children.filter(m=>m.material.color.getHex()===0xf7c83c).length,2)
+  const yellowMesh = model.children.find(m=>m.material.color.getHex()===0xf7c83c)
+  assert.ok(yellowMesh, 'four-lane two-way road emits double solid yellow centreline')
+  assert.equal(yellowMesh.geometry.index.count / 3, 4, 'double solid yellow emits two parallel bars (4 tris)')
+  assert.ok(model.children.some(m=>m.name==='road-curb'), 'granite curbstones present')
+  assert.ok(model.children.some(m=>m.name==='road-wheel-wear'), 'wheel-track wear present')
+  assert.ok(model.children.some(m=>m.name==='road-drain-grates'), 'roadside storm drain grates present')
   for(const child of model.children) child.geometry.dispose()
   for(const material of owned) material.dispose()
   white.dispose()
@@ -216,4 +221,79 @@ test('the real ghost cache invalidates on road extent, rotation and direction ch
   const {moduleGhostKey}=await import('../src/render/moduleGhostKey.ts')
   const a=road(),key=moduleGhostKey(a)
   for(const b of [{...a,w:12},{...a,d:41},{...a,rot:1},{...a,cfg:{direction:'one-way'}}]) assert.notEqual(key,moduleGhostKey(b))
+})
+
+test('GB 5768.3 road planner generates Chinese lane markings, solid approaches, warning diamonds, guide arcs, T-junction clips and municipal street details', async () => {
+  const { planRoadDetails, ROAD_DASH_LEN, ROAD_STOP_LINE_WIDTH, ROAD_CROSSWALK_BAR_WIDTH } = await import('../src/sim/roadDetails.ts')
+  const { roadArrowPolygons, roadArrowMarking, roadWarningDiamondMarking } = await import('../src/render/models/pieces/RoadArrowMarking.ts')
+
+  // 1. Wide 4-lane × 4-lane crossroads + 2-lane T-stem + long 2-lane straight road.
+  const ns = { id: 'ns', type: 'road', x: 0, y: -45, z: 0, rot: 0, w: 12, d: 102, cfg: { direction: 'two-way' } }
+  const ew = { id: 'ew', type: 'road', x: -45, y: 0, z: 0, rot: 1, w: 102, d: 12, cfg: { direction: 'two-way' } }
+  const stem = { id: 'stem', type: 'road', x: 28, y: -40, z: 0, rot: 0, w: 6, d: 46, cfg: { direction: 'two-way' } }
+  const modules = [ns, ew, stem]
+  const network = getRoadNetwork(modules)
+
+  const nsPlan = planRoadDetails(ns, modules, network)
+  const ewPlan = planRoadDetails(ew, modules, network)
+  const stemPlan = planRoadDetails(stem, modules, network)
+
+  // 4-lane two-way uses double solid yellow centreline (two distinct offsets around width/2 = 6).
+  const nsYellowOffsets = [...new Set(nsPlan.yellowStrips.map(s => +s.across.toFixed(2)))].sort((a, b) => a - b)
+  assert.deepEqual(nsYellowOffsets, [5.86, 6.14], '4-lane road uses GB 5768.3 double yellow centreline')
+
+  // 2-lane two-way stem uses single yellow centreline at width/2 = 3, with solid approach + dashed mid-block on long stretches.
+  const stemYellowOffsets = [...new Set(stemPlan.yellowStrips.map(s => +s.across.toFixed(2)))]
+  assert.deepEqual(stemYellowOffsets, [3], '2-lane road uses single yellow centreline')
+  const longTwoLane = { id: 'long2', type: 'road', x: 0, y: 0, z: 0, rot: 0, w: 6, d: 70, cfg: { direction: 'two-way' } }
+  const long2Plan = planRoadDetails(longTwoLane, [longTwoLane], getRoadNetwork([longTwoLane]))
+  assert.ok(long2Plan.yellowStrips.length >= 8, 'long 2-lane open run emits 2m/4m dashed single yellow line')
+  assert.ok(long2Plan.yellowStrips.every(s => s.hi - s.lo <= ROAD_DASH_LEN + 0.01), 'mid-block dashes match GB 5768.3 2 m dash length')
+
+  // Same-direction lane dividers on ns: arriving halves have solid 导向车道线 (> 5 m), departing halves stay 2 m dashes.
+  const lane3Strips = nsPlan.whiteStrips.filter(s => Math.abs(s.across - 9) < 0.05)
+  assert.ok(lane3Strips.some(s => s.hi - s.lo >= 6), 'arriving half switches to solid white 导向车道线 before stop line')
+  assert.ok(lane3Strips.some(s => s.hi - s.lo <= ROAD_DASH_LEN + 0.05), 'mid-block / departing stretches use 2 m white dashes')
+
+  // Bold stop lines (36 cm), zebra bars (42 cm), repeat arrows, crosswalk warning diamonds ◇, and wide-junction 路口导向线.
+  assert.ok(nsPlan.stopLines.every(s => Math.abs(s.drawDepth - ROAD_STOP_LINE_WIDTH) < 1e-6))
+  assert.ok(nsPlan.crosswalks.every(cw => cw.stripes.every(st => Math.abs(st.width - ROAD_CROSSWALK_BAR_WIDTH) < 1e-6)))
+  assert.ok(nsPlan.arrows.some(a => !a.primary), 'long approaches paint a second upstream repeat directional arrow')
+  assert.ok(nsPlan.diamonds.length >= 4, 'long controlled approaches paint GB 5768.3 ◇ crosswalk advance warning diamonds')
+  assert.ok(nsPlan.guideArcs.length >= 16, 'wide 12 m × 12 m boulevard junction emits curved dashed 路口导向线 guide arcs')
+  assert.equal(ewPlan.guideArcs.length, 0, 'horizontal road does not duplicate junction guide arcs owned by vertical road')
+
+  // Half-depth T-junction clips ALL interior centrelines of `ew` across x = 28..34 (local 73..79), while keeping north edge intact.
+  const ewYellowInT = ewPlan.yellowStrips.filter(s => s.hi > 73.1 && s.lo < 78.9)
+  assert.equal(ewYellowInT.length, 0, 'both double-yellow bars clip cleanly across the full T-junction box')
+  const ewNorthEdgeInT = ewPlan.whiteStrips.filter(s => Math.abs(s.across - 11.74) < 0.05 && s.hi > 74 && s.lo < 78)
+  assert.ok(ewNorthEdgeInT.length > 0, 'continuous far-side carriageway edge line stays unbroken across the back of a T-junction')
+
+  // Curbs, crosswalk barrier-free ramps, approach yellow-black no-parking curbs, wear, patches, cracks, manholes and storm drains.
+  assert.ok(nsPlan.curbs.some(c => c.kind === 'granite'), 'segmented granite curbstones emitted')
+  assert.ok(nsPlan.curbs.some(c => c.kind === 'ramp'), 'barrier-free dropped curb ramps emitted at crosswalk mouths')
+  assert.ok(nsPlan.curbs.some(c => c.kind === 'no-parking-yellow') && nsPlan.curbs.some(c => c.kind === 'no-parking-black'), 'yellow-black no-parking approach curbs emitted')
+  assert.ok(nsPlan.wheelTracks.length >= 8 && nsPlan.brakingPads.length >= 4, 'wheel tracks and stop-line braking wear emitted')
+  assert.ok(nsPlan.patches.some(p => p.kind === 'concrete') || ewPlan.patches.some(p => p.kind === 'concrete'), 'concrete utility repair patches emitted')
+  assert.ok(nsPlan.patches.some(p => p.kind === 'asphalt') || ewPlan.patches.some(p => p.kind === 'asphalt'), 'asphalt mill-and-fill patches emitted')
+  assert.ok(nsPlan.cracks.length + ewPlan.cracks.length > 0, 'tar-sealed cracks (沥青灌缝) emitted')
+  assert.ok(nsPlan.manholes.length + ewPlan.manholes.length + stemPlan.manholes.length >= 3, 'municipal utility covers emitted')
+  assert.ok(nsPlan.drainGrates.length >= 6, 'roadside gutter stormwater drain grates emitted')
+
+  // All 7 GB 5768.3 arrow movement combinations & ◇ diamond produce upward +Z normals.
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff })
+  for (const turns of [['straight'], ['left'], ['right'], ['left', 'right'], ['left', 'straight'], ['right', 'straight'], ['left', 'straight', 'right']]) {
+    assert.ok(roadArrowPolygons(turns).length >= 1)
+    const mesh = roadArrowMarking(white, turns, 0, 0, 0, true, 1, 1)
+    const normals = mesh.geometry.getAttribute('normal')
+    assert.ok(normals.count >= 9)
+    for (let i = 0; i < normals.count; i++) assert.ok(normals.getZ(i) > 0.99, `arrow ${turns.join('+')} faces +Z`)
+    mesh.geometry.dispose()
+  }
+  const diamond = roadWarningDiamondMarking(white, 0, 0, 0, true, 1, 1)
+  const dNorm = diamond.geometry.getAttribute('normal')
+  assert.equal(dNorm.count, 24)
+  for (let i = 0; i < dNorm.count; i++) assert.ok(dNorm.getZ(i) > 0.99, 'warning diamond faces +Z')
+  diamond.geometry.dispose()
+  white.dispose()
 })

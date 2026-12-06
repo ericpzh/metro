@@ -1,0 +1,843 @@
+using System;
+using System.Collections.Generic;
+using Metro.Sim;
+
+namespace Metro.Build {
+    public enum RoadCurbKind { Granite, Ramp, NoParkingYellow, NoParkingBlack }
+    public enum RoadPatchKind { Concrete, Asphalt }
+    public enum RoadManholeKind { Round, Rect }
+
+    public readonly struct RoadStrip {
+        public readonly double Across;
+        public readonly double Lo;
+        public readonly double Hi;
+        public readonly double Width;
+
+        public RoadStrip(double across, double lo, double hi, double width) {
+            Across = across; Lo = lo; Hi = hi; Width = width;
+        }
+    }
+
+    public readonly struct RoadCurbStrip {
+        public readonly double Across;
+        public readonly double Lo;
+        public readonly double Hi;
+        public readonly double Width;
+        public readonly RoadCurbKind Kind;
+
+        public RoadCurbStrip(double across, double lo, double hi, double width, RoadCurbKind kind) {
+            Across = across; Lo = lo; Hi = hi; Width = width; Kind = kind;
+        }
+    }
+
+    public readonly struct RoadArrowPlan {
+        public readonly int Lane;
+        public readonly int Sign;
+        public readonly bool Axis;
+        public readonly List<RoadTurn> Turns;
+        public readonly double X;
+        public readonly double Y;
+        public readonly double Scale;
+        public readonly bool Primary;
+
+        public RoadArrowPlan(int lane, int sign, bool axis, List<RoadTurn> turns, double x, double y, double scale, bool primary) {
+            Lane = lane; Sign = sign; Axis = axis; Turns = turns; X = x; Y = y; Scale = scale; Primary = primary;
+        }
+    }
+
+    public readonly struct RoadDiamondPlan {
+        public readonly int Lane;
+        public readonly int Sign;
+        public readonly bool Axis;
+        public readonly double X;
+        public readonly double Y;
+        public readonly double Scale;
+
+        public RoadDiamondPlan(int lane, int sign, bool axis, double x, double y, double scale) {
+            Lane = lane; Sign = sign; Axis = axis; X = x; Y = y; Scale = scale;
+        }
+    }
+
+    public readonly struct RoadCrosswalkStripePlan {
+        public readonly double Across;
+        public readonly double AlongLocal;
+        public readonly double Width;
+        public readonly double Depth;
+
+        public RoadCrosswalkStripePlan(double across, double alongLocal, double width, double depth) {
+            Across = across; AlongLocal = alongLocal; Width = width; Depth = depth;
+        }
+    }
+
+    public readonly struct RoadStopLinePlan {
+        public readonly bool Axis;
+        public readonly int Sign;
+        public readonly double Across;
+        public readonly double Width;
+        public readonly double Along;
+        public readonly double DrawAcrossLocal;
+        public readonly double DrawAlongLocal;
+        public readonly double DrawWidth;
+        public readonly double DrawDepth;
+
+        public RoadStopLinePlan(bool axis, int sign, double across, double width, double along,
+            double drawAcrossLocal, double drawAlongLocal, double drawWidth, double drawDepth) {
+            Axis = axis; Sign = sign; Across = across; Width = width; Along = along;
+            DrawAcrossLocal = drawAcrossLocal; DrawAlongLocal = drawAlongLocal;
+            DrawWidth = drawWidth; DrawDepth = drawDepth;
+        }
+    }
+
+    public readonly struct RoadSignalPlan {
+        public readonly int JunctionIndex;
+        public readonly bool Axis;
+        public readonly string Key;
+        public readonly string Variant;
+        public readonly double X;
+        public readonly double Y;
+        public readonly int Rot;
+
+        public RoadSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot, string variant = "pole") {
+            JunctionIndex = junctionIndex; Axis = axis; Key = key; Variant = variant ?? "pole"; X = x; Y = y; Rot = rot;
+        }
+    }
+
+    public readonly struct RoadPedestrianSignalPlan {
+        public readonly int JunctionIndex;
+        public readonly bool Axis;
+        public readonly string Key;
+        public readonly double X;
+        public readonly double Y;
+        public readonly int Rot;
+
+        public RoadPedestrianSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot) {
+            JunctionIndex = junctionIndex; Axis = axis; Key = key; X = x; Y = y; Rot = rot;
+        }
+    }
+
+    public readonly struct RoadPatchPlan {
+        public readonly double Across;
+        public readonly double Along;
+        public readonly double AcrossSize;
+        public readonly double AlongSize;
+        public readonly RoadPatchKind Kind;
+        public readonly double Tone;
+
+        public RoadPatchPlan(double across, double along, double acrossSize, double alongSize, RoadPatchKind kind, double tone) {
+            Across = across; Along = along; AcrossSize = acrossSize; AlongSize = alongSize; Kind = kind; Tone = tone;
+        }
+    }
+
+    public readonly struct RoadSegmentRibbon {
+        public readonly double X0;
+        public readonly double Y0;
+        public readonly double X1;
+        public readonly double Y1;
+        public readonly double Width;
+
+        public RoadSegmentRibbon(double x0, double y0, double x1, double y1, double width) {
+            X0 = x0; Y0 = y0; X1 = x1; Y1 = y1; Width = width;
+        }
+    }
+
+    public readonly struct RoadManholePlan {
+        public readonly double Across;
+        public readonly double Along;
+        public readonly double X;
+        public readonly double Y;
+        public readonly RoadManholeKind Kind;
+        public readonly bool HasConcreteCollar;
+        public readonly double CollarAcross;
+        public readonly double CollarAlong;
+        public readonly double CoverAcross;
+        public readonly double CoverAlong;
+        public readonly double Rot;
+
+        public RoadManholePlan(double across, double along, double x, double y, RoadManholeKind kind,
+            bool hasConcreteCollar, double collarAcross, double collarAlong, double coverAcross, double coverAlong, double rot) {
+            Across = across; Along = along; X = x; Y = y; Kind = kind; HasConcreteCollar = hasConcreteCollar;
+            CollarAcross = collarAcross; CollarAlong = collarAlong; CoverAcross = coverAcross; CoverAlong = coverAlong; Rot = rot;
+        }
+    }
+
+    public readonly struct RoadDrainGratePlan {
+        public readonly double Across;
+        public readonly double Along;
+        public readonly double AcrossSize;
+        public readonly double AlongSize;
+
+        public RoadDrainGratePlan(double across, double along, double acrossSize, double alongSize) {
+            Across = across; Along = along; AcrossSize = acrossSize; AlongSize = alongSize;
+        }
+    }
+
+    public readonly struct RoadWearStrip {
+        public readonly double Across;
+        public readonly double Lo;
+        public readonly double Hi;
+        public readonly double Width;
+
+        public RoadWearStrip(double across, double lo, double hi, double width) {
+            Across = across; Lo = lo; Hi = hi; Width = width;
+        }
+    }
+
+    public sealed class RoadDetailPlan {
+        public readonly List<RoadStrip> WhiteStrips = new List<RoadStrip>();
+        public readonly List<RoadStrip> YellowStrips = new List<RoadStrip>();
+        public readonly List<RoadSegmentRibbon> GuideArcs = new List<RoadSegmentRibbon>();
+        public readonly List<RoadCurbStrip> Curbs = new List<RoadCurbStrip>();
+        public readonly List<RoadCrosswalkStripePlan> CrosswalkStripes = new List<RoadCrosswalkStripePlan>();
+        public readonly List<RoadStopLinePlan> StopLines = new List<RoadStopLinePlan>();
+        public readonly List<RoadArrowPlan> Arrows = new List<RoadArrowPlan>();
+        public readonly List<RoadDiamondPlan> Diamonds = new List<RoadDiamondPlan>();
+        public readonly List<RoadSignalPlan> Signals = new List<RoadSignalPlan>();
+        public readonly List<RoadPedestrianSignalPlan> PedestrianSignals = new List<RoadPedestrianSignalPlan>();
+        public readonly List<RoadWearStrip> WheelTracks = new List<RoadWearStrip>();
+        public readonly List<RoadWearStrip> BrakingPads = new List<RoadWearStrip>();
+        public readonly List<RoadPatchPlan> Patches = new List<RoadPatchPlan>();
+        public readonly List<RoadSegmentRibbon> Cracks = new List<RoadSegmentRibbon>();
+        public readonly List<RoadManholePlan> Manholes = new List<RoadManholePlan>();
+        public readonly List<RoadDrainGratePlan> DrainGrates = new List<RoadDrainGratePlan>();
+    }
+
+    /// <summary>
+    /// Engine-free 1:1 port of <c>game/src/sim/roadDetails.ts</c>: GB 5768.3 Chinese urban
+    /// traffic markings (2 m/4 m white dashes, solid 导向车道线 approach channelization, double/single
+    /// yellow centrelines, wide-junction 路口导向线 guide arcs, bold stop lines, zebra crossings,
+    /// repeat directional arrows and ◇ crosswalk warning diamonds) plus CJJ 36 / GB/T 23858 street
+    /// details (granite curbs, crosswalk ramps, yellow-black approach curbs, wheel-track &amp; braking
+    /// wear, concrete/asphalt patches, tar-sealed cracks, utility covers and gutter drain grates).
+    /// </summary>
+    public static class StationRoadDetails {
+        public const double CurbWidth = 0.14;
+        public const double CurbHeight = 0.07;
+        public const double EdgeInset = 0.26;
+        public const double LineWidth = 0.15;
+        public const double DoubleYellowWidth = 0.14;
+        public const double DoubleYellowOffset = 0.14;
+        public const double DashLen = 2.0;
+        public const double DashGap = 4.0;
+        public const double DashPitch = DashLen + DashGap;
+        public const double ApproachSolidMin = 6.0;
+        public const double ApproachSolidMax = 18.0;
+        public const double SingleYellowDashMinSpan = 24.0;
+        public const double CrosswalkBarWidth = 0.42;
+        public const double CrosswalkBarDepth = 2.10;
+        public const double StopLineWidth = 0.36;
+        public const double StopLineOffset = StationRoadLayout.CrosswalkDepth / 2.0 + 0.62;
+        public const double JunctionMargin = StationRoadLayout.CrosswalkDepth + 1.5;
+
+        static List<(double Lo, double Hi)> MergeIntervals(List<(double Lo, double Hi)> raw) {
+            var filtered = new List<(double Lo, double Hi)>();
+            for (int i = 0; i < raw.Count; i++) {
+                if (raw[i].Hi > raw[i].Lo + 1e-4) filtered.Add(raw[i]);
+            }
+            if (filtered.Count <= 1) return filtered;
+            filtered.Sort((a, b) => a.Lo.CompareTo(b.Lo));
+            var merged = new List<(double Lo, double Hi)> { filtered[0] };
+            for (int i = 1; i < filtered.Count; i++) {
+                var prev = merged[merged.Count - 1];
+                if (filtered[i].Lo <= prev.Hi + 1e-4) {
+                    merged[merged.Count - 1] = (prev.Lo, Math.Max(prev.Hi, filtered[i].Hi));
+                } else {
+                    merged.Add(filtered[i]);
+                }
+            }
+            return merged;
+        }
+
+        static List<(double Lo, double Hi)> IntersectIntervals(List<(double Lo, double Hi)> aList, List<(double Lo, double Hi)> bList) {
+            var result = new List<(double Lo, double Hi)>();
+            for (int i = 0; i < aList.Count; i++) {
+                for (int j = 0; j < bList.Count; j++) {
+                    double lo = Math.Max(aList[i].Lo, bList[j].Lo);
+                    double hi = Math.Min(aList[i].Hi, bList[j].Hi);
+                    if (hi > lo + 1e-4) result.Add((lo, hi));
+                }
+            }
+            return result;
+        }
+
+        static List<(double Lo, double Hi)> SubtractIntervals(List<(double Lo, double Hi)> source, List<(double Lo, double Hi)> cuts) {
+            var spans = new List<(double Lo, double Hi)>(source);
+            for (int c = 0; c < cuts.Count; c++) {
+                double c0 = cuts[c].Lo, c1 = cuts[c].Hi;
+                if (c1 <= c0 + 1e-4) continue;
+                var next = new List<(double Lo, double Hi)>(spans.Count);
+                for (int i = 0; i < spans.Count; i++) {
+                    double a = spans[i].Lo, b = spans[i].Hi;
+                    if (c1 <= a || c0 >= b) { next.Add((a, b)); continue; }
+                    if (a < c0 - 1e-4) next.Add((a, c0));
+                    if (c1 < b - 1e-4) next.Add((c1, b));
+                }
+                spans = next;
+            }
+            return spans;
+        }
+
+        static void EmitDashed(List<RoadStrip> sink, double across, double width, List<(double Lo, double Hi)> spans, double worldOrigin) {
+            for (int i = 0; i < spans.Count; i++) {
+                double a = spans[i].Lo, b = spans[i].Hi;
+                double startWorld = Math.Floor((worldOrigin + a) / DashPitch) * DashPitch;
+                for (double w = startWorld; w < worldOrigin + b; w += DashPitch) {
+                    double lo = Math.Max(a, w - worldOrigin);
+                    double hi = Math.Min(b, w + DashLen - worldOrigin);
+                    if (hi - lo > 0.12) sink.Add(new RoadStrip(across, lo, hi, width));
+                }
+            }
+        }
+
+        static double HashFloat(string key) => (StationRoadLayout.Hash(key) & 0xffffffu) / 16777216.0;
+
+        static bool ContainsInIntervals(List<(double Lo, double Hi)> spans, double lo, double hi) {
+            for (int i = 0; i < spans.Count; i++) {
+                if (lo >= spans[i].Lo && hi <= spans[i].Hi) return true;
+            }
+            return false;
+        }
+
+        public static RoadDetailPlan Plan(
+            StationRoadRecord r,
+            IReadOnlyList<StationRoadRecord> neighbours,
+            RoadNetwork network,
+            IReadOnlyList<RoadJunctionSide> junctionSides = null,
+            bool preview = false) {
+            var plan = new RoadDetailPlan();
+            var layout = StationRoadLayout.Layout(r);
+            bool acrossX = layout.AcrossX;
+            double width = layout.Width;
+            double length = layout.Length;
+            int lanes = layout.Lanes;
+            double laneWidth = layout.LaneWidth;
+            double worldOrigin = acrossX ? r.Y : r.X;
+            double worldCross = acrossX ? r.X : r.Y;
+            string zStr = StationRoadLayout.Number(r.Z);
+
+            List<(double Lo, double Hi)> ControlledJunctionCuts(double margin) {
+                var cuts = new List<(double Lo, double Hi)>();
+                if (network == null) return cuts;
+                for (int i = 0; i < network.Junctions.Count; i++) {
+                    var j = network.Junctions[i];
+                    if (j.Uncontrolled || j.Z != r.Z) continue;
+                    double c0 = acrossX ? j.X0 : j.Y0;
+                    double c1 = acrossX ? j.X1 : j.Y1;
+                    if (c1 <= worldCross + 0.01 || c0 >= worldCross + width - 0.01) continue;
+                    double a0 = (acrossX ? j.Y0 : j.X0) - worldOrigin - margin;
+                    double a1 = (acrossX ? j.Y1 : j.X1) - worldOrigin + margin;
+                    if (a1 > 0 && a0 < length) cuts.Add((Math.Max(0, a0), Math.Min(length, a1)));
+                }
+                return MergeIntervals(cuts);
+            }
+
+            var interiorJunctionCuts = ControlledJunctionCuts(JunctionMargin);
+            var interiorJunctionTightCuts = ControlledJunctionCuts(0.25);
+            var interiorDetailCuts = ControlledJunctionCuts(JunctionMargin + 1.2);
+
+            var solidApproachLow = new List<(double Lo, double Hi)>();
+            var solidApproachHigh = new List<(double Lo, double Hi)>();
+            var solidApproachAll = new List<(double Lo, double Hi)>();
+            var noParkingLowCurb = new List<(double Lo, double Hi)>();
+            var noParkingHighCurb = new List<(double Lo, double Hi)>();
+            var crosswalkMouths = new List<(double Lo, double Hi)>();
+            var arrowKeepouts = new List<(int Lane, double Lo, double Hi)>();
+
+            if (!preview && network != null) {
+                var sides = junctionSides ?? StationRoadLayout.JunctionSides(network);
+                for (int sIdx = 0; sIdx < sides.Count; sIdx++) {
+                    var side = sides[sIdx];
+                    var junction = network.Junctions[side.Junction];
+                    if (junction.Uncontrolled || junction.Z != r.Z || side.Road != r.Id) continue;
+                    double along = side.Boundary + side.Out * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8);
+                    double localAlong = along - worldOrigin;
+                    crosswalkMouths.Add((localAlong - 1.25, localAlong + 1.25));
+                    double roadAcross = side.Axis ? r.X : r.Y;
+                    double roadWidth = side.Axis ? r.W : r.D;
+                    for (double across = 0.4; across < roadWidth - 0.3; across += 1.0) {
+                        plan.CrosswalkStripes.Add(new RoadCrosswalkStripePlan(across, localAlong, CrosswalkBarWidth, CrosswalkBarDepth));
+                    }
+                    for (int end = 0; end < 2; end++) {
+                        double pedSide = end == 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5;
+                        int pedRot = side.Axis ? (end == 0 ? 1 : 3) : (end == 0 ? 2 : 0);
+                        plan.PedestrianSignals.Add(new RoadPedestrianSignalPlan(
+                            side.Junction,
+                            !side.Axis,
+                            "ped-" + side.Junction + ":" + (side.Axis ? 1 : 0) + ":" + side.Out + ":" + end,
+                            side.Axis ? pedSide : along,
+                            side.Axis ? along : pedSide,
+                            pedRot));
+                    }
+                }
+
+                var approaches = new HashSet<string>(StringComparer.Ordinal);
+                for (int eIdx = 0; eIdx < network.Edges.Count; eIdx++) {
+                    var edge = network.Edges[eIdx];
+                    if (edge.Road.Id != r.Id || edge.Junction >= 0) continue;
+                    RoadEdge connector = null;
+                    for (int nIdx = 0; nIdx < edge.Next.Count; nIdx++) {
+                        var candidate = network.Edges[edge.Next[nIdx]];
+                        if (candidate.Junction >= 0) { connector = candidate; break; }
+                    }
+                    if (connector == null) continue;
+                    var junction = network.Junctions[connector.Junction];
+                    if (junction.Uncontrolled) continue;
+
+                    double junctionAlong = (edge.Axis ? edge.End.Y : edge.End.X) - worldOrigin;
+                    double stopEdgeAlong = junctionAlong - edge.Sign * JunctionMargin;
+                    double usableLen = edge.Length - JunctionMargin;
+
+                    if (usableLen > 3.0) {
+                        double solidLen = Math.Min(
+                            ApproachSolidMax,
+                            Math.Min(Math.Max(ApproachSolidMin, usableLen * 0.45), Math.Max(0, usableLen - 0.8)));
+                        if (solidLen > 1.0) {
+                            double a = stopEdgeAlong;
+                            double b = stopEdgeAlong - edge.Sign * solidLen;
+                            var iv = (Math.Min(a, b), Math.Max(a, b));
+                            solidApproachAll.Add(iv);
+                            if (r.TwoWay) {
+                                if (edge.Lane < lanes / 2) solidApproachLow.Add(iv);
+                                else solidApproachHigh.Add(iv);
+                            } else {
+                                solidApproachLow.Add(iv);
+                                solidApproachHigh.Add(iv);
+                            }
+                        }
+                        double brakeLen = Math.Min(4.5, Math.Max(1.8, usableLen - 0.8));
+                        double b0 = stopEdgeAlong - edge.Sign * 0.35;
+                        double b1 = b0 - edge.Sign * brakeLen;
+                        plan.BrakingPads.Add(new RoadWearStrip(
+                            (edge.Lane + 0.5) * laneWidth,
+                            Math.Min(b0, b1),
+                            Math.Max(b0, b1),
+                            Math.Min(1.75, laneWidth * 0.58)));
+                    }
+
+                    var turns = StationRoadLayout.EdgeMovements(network, edge);
+                    if (edge.Length > StationRoadLayout.CrosswalkDepth + 3.0) {
+                        double setback = Math.Min(7.2, edge.Length - 1.5);
+                        double distance = Math.Min(setback, (edge.Length + StationRoadLayout.CrosswalkDepth + 1.5) / 2.0);
+                        double ax = edge.End.X - (edge.Axis ? 0 : edge.Sign * distance);
+                        double ay = edge.End.Y - (edge.Axis ? edge.Sign * distance : 0);
+                        double scale = Math.Min(1.0, Math.Min(laneWidth / 3.0, (edge.Length - StationRoadLayout.CrosswalkDepth - 1.5) / 3.2));
+                        plan.Arrows.Add(new RoadArrowPlan(edge.Lane, edge.Sign, edge.Axis, turns, ax, ay, scale, true));
+                        double arrowLocal = junctionAlong - edge.Sign * distance;
+                        arrowKeepouts.Add((edge.Lane, arrowLocal - 2.4, arrowLocal + 2.4));
+
+                        double lastArrowDist = distance;
+                        if (edge.Length > 26.0 && distance + 10.5 <= edge.Length - 6.0) {
+                            double repeatDist = distance + 10.5;
+                            double rx = edge.End.X - (edge.Axis ? 0 : edge.Sign * repeatDist);
+                            double ry = edge.End.Y - (edge.Axis ? edge.Sign * repeatDist : 0);
+                            double rScale = Math.Min(1.0, laneWidth / 3.0);
+                            plan.Arrows.Add(new RoadArrowPlan(edge.Lane, edge.Sign, edge.Axis, turns, rx, ry, rScale, false));
+                            double rLocal = junctionAlong - edge.Sign * repeatDist;
+                            arrowKeepouts.Add((edge.Lane, rLocal - 2.4, rLocal + 2.4));
+                            lastArrowDist = repeatDist;
+                        }
+
+                        if (edge.Length > 20.0) {
+                            double diamondDist = Math.Min(edge.Length - 4.8, Math.Max(15.5, lastArrowDist + 6.8));
+                            if (diamondDist >= lastArrowDist + 5.2 && diamondDist <= edge.Length - 4.2) {
+                                double dx = edge.End.X - (edge.Axis ? 0 : edge.Sign * diamondDist);
+                                double dy = edge.End.Y - (edge.Axis ? edge.Sign * diamondDist : 0);
+                                double dScale = Math.Min(1.0, laneWidth / 3.0);
+                                plan.Diamonds.Add(new RoadDiamondPlan(edge.Lane, edge.Sign, edge.Axis, dx, dy, dScale));
+                                double dLocal = junctionAlong - edge.Sign * diamondDist;
+                                arrowKeepouts.Add((edge.Lane, dLocal - 2.2, dLocal + 2.2));
+                            }
+                        }
+                    }
+
+                    string key = connector.Junction + ":" + edge.Axis + ":" + edge.Sign;
+                    if (!approaches.Add(key)) continue;
+
+                    double approachAlong = (edge.Axis ? edge.End.Y : edge.End.X) - edge.Sign * (StationRoadLayout.CrosswalkDepth / 2.0 + 0.8);
+                    double roadAcross = edge.Axis ? r.X : r.Y;
+                    double roadWidth = edge.Axis ? r.W : r.D;
+                    double stop = approachAlong - edge.Sign * StopLineOffset;
+                    double stopWidth = r.TwoWay ? roadWidth / 2.0 : roadWidth;
+                    bool isHighHalf = r.TwoWay && edge.Lane >= lanes / 2;
+                    double stopAcross = roadAcross + (isHighHalf ? roadWidth / 2.0 : 0) + stopWidth / 2.0;
+                    double curbTrim = EdgeInset - LineWidth / 2.0;
+                    double centreTrim = r.TwoWay
+                        ? (lanes >= 4 ? DoubleYellowOffset + DoubleYellowWidth / 2.0 : LineWidth / 2.0)
+                        : curbTrim;
+                    double barLo = isHighHalf ? roadWidth / 2.0 + centreTrim : curbTrim;
+                    double barHi = r.TwoWay && !isHighHalf ? roadWidth / 2.0 - centreTrim : roadWidth - curbTrim;
+                    plan.StopLines.Add(new RoadStopLinePlan(
+                        edge.Axis, edge.Sign, stopAcross, stopWidth, stop,
+                        (barLo + barHi) / 2.0, stop - worldOrigin, Math.Max(0.5, barHi - barLo), StopLineWidth));
+
+                    if (usableLen > 3.0) {
+                        double curbLen = Math.Min(9.0, Math.Max(3.0, usableLen * 0.35));
+                        double c0 = junctionAlong - edge.Sign * 3.05;
+                        double c1 = c0 - edge.Sign * curbLen;
+                        var iv = (Math.Min(c0, c1), Math.Max(c0, c1));
+                        if (edge.Sign * (edge.Axis ? 1 : -1) > 0) noParkingHighCurb.Add(iv);
+                        else noParkingLowCurb.Add(iv);
+                    }
+
+                    double sigSide = roadAcross + (edge.Sign * (edge.Axis ? 1 : -1) > 0 ? roadWidth + 0.5 : -0.5);
+                    int sigRot = edge.Axis ? (edge.Sign > 0 ? 0 : 2) : (edge.Sign > 0 ? 3 : 1);
+                    plan.Signals.Add(new RoadSignalPlan(
+                        connector.Junction, edge.Axis, key,
+                        edge.Axis ? sigSide : stop,
+                        edge.Axis ? stop : sigSide,
+                        sigRot,
+                        RoadTrafficSignals.ApproachVariant(stopWidth)));
+                }
+
+                // GB 5768.3 路口导向线 (intersection curved dashed left-turn guide arcs) on wide
+                // controlled boulevards (>= 12 m x 12 m), emitted once by the vertical (AcrossX) road.
+                if (acrossX) {
+                    var ownedJunctions = new HashSet<int>();
+                    for (int sIdx = 0; sIdx < sides.Count; sIdx++) {
+                        var side = sides[sIdx];
+                        if (side.Road != r.Id) continue;
+                        var j = network.Junctions[side.Junction];
+                        if (!j.Uncontrolled && j.Z == r.Z && (j.X1 - j.X0) >= 11.9 && (j.Y1 - j.Y0) >= 11.9) {
+                            ownedJunctions.Add(side.Junction);
+                        }
+                    }
+                    foreach (int jIdx in ownedJunctions) {
+                        var seenConnectors = new HashSet<string>(StringComparer.Ordinal);
+                        for (int eIdx = 0; eIdx < network.Edges.Count; eIdx++) {
+                            var edge = network.Edges[eIdx];
+                            if (edge.Junction != jIdx || !edge.HasControl) continue;
+                            var exit = edge.Next.Count > 0 ? network.Edges[edge.Next[0]] : null;
+                            if (exit == null || edge.Axis == exit.Axis) continue;
+                            int cross = (edge.Axis ? -1 : 1) * edge.Sign * exit.Sign;
+                            if (cross <= 0) continue;
+                            string cKey = $"{edge.Start.X:F2},{edge.Start.Y:F2}->{edge.End.X:F2},{edge.End.Y:F2}";
+                            if (!seenConnectors.Add(cKey)) continue;
+
+                            double shiftRight = laneWidth * 0.5;
+                            const int samples = 32;
+                            var pxArr = new double[samples + 1];
+                            var pyArr = new double[samples + 1];
+                            var cum = new double[samples + 1];
+                            for (int s = 0; s <= samples; s++) {
+                                double t = (double)s / samples;
+                                double u = 1.0 - t;
+                                double px = u * u * edge.Start.X + 2 * u * t * edge.Control.X + t * t * edge.End.X;
+                                double py = u * u * edge.Start.Y + 2 * u * t * edge.Control.Y + t * t * edge.End.Y;
+                                double tx = 2 * (u * (edge.Control.X - edge.Start.X) + t * (edge.End.X - edge.Control.X));
+                                double ty = 2 * (u * (edge.Control.Y - edge.Start.Y) + t * (edge.End.Y - edge.Control.Y));
+                                double tLen = Math.Sqrt(tx * tx + ty * ty);
+                                if (tLen < 1e-6) tLen = 1.0;
+                                double gx = px + (ty / tLen) * shiftRight;
+                                double gy = py + (-tx / tLen) * shiftRight;
+                                pxArr[s] = gx;
+                                pyArr[s] = gy;
+                                if (s > 0) {
+                                    double dx = gx - pxArr[s - 1], dy = gy - pyArr[s - 1];
+                                    cum[s] = cum[s - 1] + Math.Sqrt(dx * dx + dy * dy);
+                                }
+                            }
+                            double total = cum[samples];
+                            const double dash = 0.90, gap = 0.90, pitch = dash + gap;
+                            (double X, double Y) SampleAt(double dist) {
+                                for (int s = 1; s <= samples; s++) {
+                                    if (cum[s] >= dist) {
+                                        double seg = cum[s] - cum[s - 1];
+                                        double f = seg > 1e-5 ? (dist - cum[s - 1]) / seg : 0;
+                                        return (
+                                            pxArr[s - 1] + (pxArr[s] - pxArr[s - 1]) * f,
+                                            pyArr[s - 1] + (pyArr[s] - pyArr[s - 1]) * f);
+                                    }
+                                }
+                                return (pxArr[samples], pyArr[samples]);
+                            }
+                            for (double d = 1.0; d < total - 1.0; d += pitch) {
+                                double d0 = d, d1 = Math.Min(total - 1.0, d + dash);
+                                if (d1 - d0 < 0.35) continue;
+                                double dm = (d0 + d1) * 0.5;
+                                var p0 = SampleAt(d0);
+                                var pm = SampleAt(dm);
+                                var p1 = SampleAt(d1);
+                                plan.GuideArcs.Add(new RoadSegmentRibbon(p0.X, p0.Y, pm.X, pm.Y, 0.13));
+                                plan.GuideArcs.Add(new RoadSegmentRibbon(pm.X, pm.Y, p1.X, p1.Y, 0.13));
+                            }
+                        }
+                    }
+                }
+            }
+
+            var mergedSolidLow = MergeIntervals(solidApproachLow);
+            var mergedSolidHigh = MergeIntervals(solidApproachHigh);
+            var mergedSolidAll = MergeIntervals(solidApproachAll);
+            var mergedMouths = MergeIntervals(crosswalkMouths);
+            var mergedNoParkLow = MergeIntervals(noParkingLowCurb);
+            var mergedNoParkHigh = MergeIntervals(noParkingHighCurb);
+
+            List<(double Lo, double Hi)> EdgeIntervals(double across) =>
+                StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin);
+            List<(double Lo, double Hi)> InteriorIntervals(double across) =>
+                SubtractIntervals(EdgeIntervals(across), interiorJunctionCuts);
+
+            // 1. Longitudinal road markings (GB 5768.3).
+            foreach (double edgeAcross in new[] { EdgeInset, width - EdgeInset }) {
+                foreach (var sp in EdgeIntervals(edgeAcross)) {
+                    if (sp.Hi - sp.Lo > 0.05) plan.WhiteStrips.Add(new RoadStrip(edgeAcross, sp.Lo, sp.Hi, LineWidth));
+                }
+            }
+
+            for (int lane = 1; lane < lanes; lane++) {
+                if (r.TwoWay && lane == lanes / 2) {
+                    if (lanes >= 4) {
+                        foreach (double offset in new[] { -DoubleYellowOffset, DoubleYellowOffset }) {
+                            double across = width / 2.0 + offset;
+                            foreach (var sp in InteriorIntervals(across)) {
+                                if (sp.Hi - sp.Lo > 0.05) plan.YellowStrips.Add(new RoadStrip(across, sp.Lo, sp.Hi, DoubleYellowWidth));
+                            }
+                        }
+                    } else {
+                        double across = width / 2.0;
+                        var baseSpans = InteriorIntervals(across);
+                        foreach (var sp in IntersectIntervals(baseSpans, mergedSolidAll)) {
+                            plan.YellowStrips.Add(new RoadStrip(across, sp.Lo, sp.Hi, LineWidth));
+                        }
+                        var dashedSpans = new List<(double Lo, double Hi)>();
+                        foreach (var sp in SubtractIntervals(baseSpans, mergedSolidAll)) {
+                            if (sp.Hi - sp.Lo < SingleYellowDashMinSpan) {
+                                plan.YellowStrips.Add(new RoadStrip(across, sp.Lo, sp.Hi, LineWidth));
+                            } else {
+                                dashedSpans.Add(sp);
+                            }
+                        }
+                        EmitDashed(plan.YellowStrips, across, LineWidth, dashedSpans, worldOrigin);
+                    }
+                } else {
+                    double across = lane * laneWidth;
+                    var baseSpans = InteriorIntervals(across);
+                    var solidMask = r.TwoWay ? (lane < lanes / 2 ? mergedSolidLow : mergedSolidHigh) : mergedSolidAll;
+                    foreach (var sp in IntersectIntervals(baseSpans, solidMask)) {
+                        plan.WhiteStrips.Add(new RoadStrip(across, sp.Lo, sp.Hi, LineWidth));
+                    }
+                    var dashedSpans = SubtractIntervals(baseSpans, solidMask);
+                    EmitDashed(plan.WhiteStrips, across, LineWidth, dashedSpans, worldOrigin);
+                }
+            }
+
+            // 2. Granite curbstones, barrier-free crosswalk ramps, and approach no-parking stripes.
+            for (int s = 0; s < 2; s++) {
+                double across = s == 0 ? CurbWidth / 2.0 : width - CurbWidth / 2.0;
+                var noPark = s == 0 ? mergedNoParkLow : mergedNoParkHigh;
+                var rawSpans = StationRoadLayout.InkIntervals(r, neighbours, across, 0);
+                foreach (var sp in IntersectIntervals(rawSpans, mergedMouths)) {
+                    plan.Curbs.Add(new RoadCurbStrip(across, sp.Lo, sp.Hi, CurbWidth, RoadCurbKind.Ramp));
+                }
+                var raisedSpans = SubtractIntervals(rawSpans, mergedMouths);
+                foreach (var sp in IntersectIntervals(raisedSpans, noPark)) {
+                    const double step = 0.75;
+                    double cursor = sp.Lo;
+                    int index = (int)Math.Floor((worldOrigin + sp.Lo) / step);
+                    while (cursor < sp.Hi - 0.02) {
+                        double next = Math.Min(sp.Hi, cursor + step);
+                        plan.Curbs.Add(new RoadCurbStrip(
+                            across, cursor, next, CurbWidth,
+                            (index & 1) == 0 ? RoadCurbKind.NoParkingYellow : RoadCurbKind.NoParkingBlack));
+                        cursor = next;
+                        index++;
+                    }
+                }
+                foreach (var sp in SubtractIntervals(raisedSpans, noPark)) {
+                    plan.Curbs.Add(new RoadCurbStrip(across, sp.Lo, sp.Hi, CurbWidth, RoadCurbKind.Granite));
+                }
+            }
+
+            if (preview) return plan;
+
+            // 3. Lane-aligned tire wheel tracks (车辙轮迹).
+            for (int lane = 0; lane < lanes; lane++) {
+                double centre = (lane + 0.5) * laneWidth;
+                double trackOffset = Math.Min(0.74, laneWidth * 0.25);
+                double trackWidth = Math.Min(0.50, laneWidth * 0.17);
+                var spans = SubtractIntervals(StationRoadLayout.InkIntervals(r, neighbours, centre, 0.25), interiorJunctionTightCuts);
+                for (int i = 0; i < spans.Count; i++) {
+                    if (spans[i].Hi - spans[i].Lo < 1.5) continue;
+                    plan.WheelTracks.Add(new RoadWearStrip(centre - trackOffset, spans[i].Lo, spans[i].Hi, trackWidth));
+                    plan.WheelTracks.Add(new RoadWearStrip(centre + trackOffset, spans[i].Lo, spans[i].Hi, trackWidth));
+                }
+            }
+
+            // 4. Roadside gutter stormwater drain grates (路边雨水篦子).
+            const int grateSpacing = 16;
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
+                double across = sideIdx == 0 ? CurbWidth + 0.22 : width - CurbWidth - 0.22;
+                var spans = StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 0.8);
+                int firstBucket = (int)Math.Floor((worldOrigin - 4) / grateSpacing);
+                int lastBucket = (int)Math.Ceiling((worldOrigin + length + 4) / grateSpacing);
+                for (int b = firstBucket; b <= lastBucket; b++) {
+                    double along = b * grateSpacing + (sideIdx == 0 ? 4.5 : 8.5) - worldOrigin;
+                    if (along < 1.2 || along > length - 1.2) continue;
+                    if (!ContainsInIntervals(spans, along - 0.5, along + 0.5)) continue;
+                    plan.DrainGrates.Add(new RoadDrainGratePlan(across, along, 0.36, 0.68));
+                }
+            }
+
+            var openMidSpans = SubtractIntervals(
+                StationRoadLayout.InkIntervals(r, neighbours, width / 2.0, JunctionMargin + 1.2),
+                interiorDetailCuts);
+            int crossBucket = (int)Math.Round((worldCross + width / 2.0) / 4.0, MidpointRounding.AwayFromZero);
+            string orientStr = acrossX ? "1" : "0";
+
+            // 5. Concrete utility patches & dark fresh-asphalt mill-and-fill patches (CJJ 36 方补).
+            const int patchStep = 15;
+            int firstPatch = (int)Math.Floor((worldOrigin - 6) / patchStep);
+            int lastPatch = (int)Math.Ceiling((worldOrigin + length + 6) / patchStep);
+            for (int b = firstPatch; b <= lastPatch; b++) {
+                string key = $"patch:{zStr}:{orientStr}:{crossBucket}:{b}";
+                double roll = HashFloat(key);
+                if (roll > 0.66) continue;
+                bool isConcrete = roll < 0.34;
+                bool isTrench = isConcrete && roll < 0.14 && width >= 6;
+                int laneIdx = (int)Math.Floor(HashFloat(key + ":lane") * Math.Max(1, lanes));
+                double laneCentre = (laneIdx + 0.5) * laneWidth;
+                double alongWorld = b * patchStep + 3.0 + HashFloat(key + ":al") * (patchStep - 6.0);
+                double along = alongWorld - worldOrigin;
+                double acrossSize = isTrench
+                    ? Math.Min(width - 1.2, Math.Max(2.6, laneWidth * (lanes >= 4 ? 1.8 : 1.35)))
+                    : isConcrete
+                        ? Math.Min(width - 1.4, 1.25 + HashFloat(key + ":aw") * 1.05)
+                        : Math.Min(laneWidth - 0.35, 1.45 + HashFloat(key + ":aw") * 1.15);
+                double alongSize = isTrench
+                    ? 0.95 + HashFloat(key + ":ah") * 0.45
+                    : isConcrete
+                        ? 1.35 + HashFloat(key + ":ah") * 1.65
+                        : 2.0 + HashFloat(key + ":ah") * 2.1;
+                double jitter = (HashFloat(key + ":ac") - 0.5) * Math.Max(0, laneWidth - acrossSize - 0.2);
+                double across = Math.Max(0.55 + acrossSize / 2.0, Math.Min(width - 0.55 - acrossSize / 2.0, laneCentre + jitter));
+                if (along - alongSize / 2.0 < 1.0 || along + alongSize / 2.0 > length - 1.0) continue;
+                var laneSpans = SubtractIntervals(
+                    StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 1.4),
+                    interiorDetailCuts);
+                if (!ContainsInIntervals(laneSpans, along - alongSize / 2.0, along + alongSize / 2.0)) continue;
+                plan.Patches.Add(new RoadPatchPlan(
+                    across, along, acrossSize, alongSize,
+                    isConcrete ? RoadPatchKind.Concrete : RoadPatchKind.Asphalt,
+                    HashFloat(key + ":tone")));
+            }
+
+            // 6. Tar-sealed asphalt cracks (沥青灌缝).
+            const int crackStep = 14;
+            int firstCrack = (int)Math.Floor((worldOrigin - 4) / crackStep);
+            int lastCrack = (int)Math.Ceiling((worldOrigin + length + 4) / crackStep);
+            for (int b = firstCrack; b <= lastCrack; b++) {
+                string key = $"crack:{zStr}:{orientStr}:{crossBucket}:{b}";
+                if (HashFloat(key) > 0.56) continue;
+                double startAlong = b * crackStep + 2.5 + HashFloat(key + ":y") * (crackStep - 5.0) - worldOrigin;
+                if (!ContainsInIntervals(openMidSpans, startAlong - 1.2, startAlong + 2.8)) continue;
+                double startAcross = 0.75 + HashFloat(key + ":x") * Math.Max(0.5, width - 1.5);
+                bool insideAsphaltPatch = false;
+                for (int p = 0; p < plan.Patches.Count; p++) {
+                    var patch = plan.Patches[p];
+                    if (patch.Kind == RoadPatchKind.Asphalt &&
+                        Math.Abs(patch.Across - startAcross) < patch.AcrossSize / 2.0 + 0.3 &&
+                        Math.Abs(patch.Along - startAlong) < patch.AlongSize / 2.0 + 0.3) {
+                        insideAsphaltPatch = true;
+                        break;
+                    }
+                }
+                if (insideAsphaltPatch) continue;
+                double dirAcross = HashFloat(key + ":dir") < 0.5 ? 1.0 : -1.0;
+                int segs = 3 + (int)(StationRoadLayout.Hash(key + ":n") % 3u);
+                double curA = startAcross;
+                double curL = startAlong;
+                for (int s = 0; s < segs; s++) {
+                    double nextA = Math.Max(0.45, Math.Min(width - 0.45, curA + dirAcross * (0.45 + HashFloat($"{key}:da:{s}") * 0.75)));
+                    double nextL = curL + (HashFloat($"{key}:dl:{s}") - 0.35) * 0.95;
+                    if (!ContainsInIntervals(openMidSpans, Math.Min(curL, nextL), Math.Max(curL, nextL))) break;
+                    double dA = nextA - curA, dL = nextL - curL;
+                    if (Math.Sqrt(dA * dA + dL * dL) > 0.15) {
+                        var p0 = StationRoadLayout.Point(r, curA, curL);
+                        var p1 = StationRoadLayout.Point(r, nextA, nextL);
+                        plan.Cracks.Add(new RoadSegmentRibbon(p0.X, p0.Y, p1.X, p1.Y, 0.042));
+                    }
+                    curA = nextA;
+                    curL = nextL;
+                }
+            }
+
+            bool HitsArrowKeepout(double across, double along, double pad) {
+                int lane = Math.Min(lanes - 1, Math.Max(0, (int)Math.Floor(across / laneWidth)));
+                for (int i = 0; i < arrowKeepouts.Count; i++) {
+                    var k = arrowKeepouts[i];
+                    if (k.Lane == lane && along + pad >= k.Lo && along - pad <= k.Hi) return true;
+                }
+                return false;
+            }
+
+            // 7. Circular cast-iron manhole covers (市政井盖) and rectangular telecom/power handholes.
+            const int manholeStep = 20;
+            int firstManhole = (int)Math.Floor((worldOrigin - 4) / manholeStep);
+            int lastManhole = (int)Math.Ceiling((worldOrigin + length + 4) / manholeStep);
+            for (int b = firstManhole; b <= lastManhole; b++) {
+                string key = $"manhole:{zStr}:{orientStr}:{crossBucket}:{b}";
+                if (HashFloat(key) > 0.72) continue;
+                double along = b * manholeStep + 5.5 + HashFloat(key + ":al") * (manholeStep - 11.0) - worldOrigin;
+                if (along < 2.0 || along > length - 2.0) continue;
+                int laneIdx = (int)(StationRoadLayout.Hash(key + ":lane") % (uint)Math.Max(1, lanes));
+                double sideOffset = (StationRoadLayout.Hash(key + ":side") & 1u) == 0u ? -0.55 : 0.55;
+                double across = (laneIdx + 0.5) * laneWidth + sideOffset;
+                across = Math.Max(1.05, Math.Min(width - 1.05, across));
+                if (r.TwoWay && Math.Abs(across - width / 2.0) < 0.78) {
+                    across = across < width / 2.0 ? width / 2.0 - 0.85 : width / 2.0 + 0.85;
+                }
+                if (across < 0.9 || across > width - 0.9) continue;
+                if (HitsArrowKeepout(across, along, 0.85)) continue;
+                bool hitsPatch = false;
+                for (int p = 0; p < plan.Patches.Count; p++) {
+                    var patch = plan.Patches[p];
+                    if (Math.Abs(patch.Across - across) < patch.AcrossSize / 2.0 + 0.65 &&
+                        Math.Abs(patch.Along - along) < patch.AlongSize / 2.0 + 0.65) {
+                        hitsPatch = true;
+                        break;
+                    }
+                }
+                if (hitsPatch) continue;
+                var spans = SubtractIntervals(
+                    StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 1.4),
+                    interiorDetailCuts);
+                if (!ContainsInIntervals(spans, along - 0.8, along + 0.8)) continue;
+                var pt = StationRoadLayout.Point(r, across, along);
+                bool hasCollar = HashFloat(key + ":collar") < 0.58;
+                plan.Manholes.Add(new RoadManholePlan(
+                    across, along, pt.X, pt.Y, RoadManholeKind.Round,
+                    hasCollar, 1.12, 1.12, 0.74, 0.74, HashFloat(key + ":rot") * Math.PI * 2.0));
+            }
+
+            const int rectStep = 34;
+            int firstRect = (int)Math.Floor((worldOrigin - 6) / rectStep);
+            int lastRect = (int)Math.Ceiling((worldOrigin + length + 6) / rectStep);
+            for (int b = firstRect; b <= lastRect; b++) {
+                string key = $"handhole:{zStr}:{orientStr}:{crossBucket}:{b}";
+                if (HashFloat(key) > 0.50) continue;
+                double along = b * rectStep + 14.0 + HashFloat(key + ":al") * (rectStep - 20.0) - worldOrigin;
+                if (along < 2.2 || along > length - 2.2) continue;
+                bool side = (StationRoadLayout.Hash(key + ":s") & 1u) == 0u;
+                double across = side ? 0.96 : width - 0.96;
+                if (across < 0.75 || across > width - 0.75) continue;
+                if (HitsArrowKeepout(across, along, 0.9)) continue;
+                bool nearManhole = false;
+                for (int m = 0; m < plan.Manholes.Count; m++) {
+                    double da = plan.Manholes[m].Across - across;
+                    double dl = plan.Manholes[m].Along - along;
+                    if (Math.Sqrt(da * da + dl * dl) < 1.9) { nearManhole = true; break; }
+                }
+                if (nearManhole) continue;
+                var spans = SubtractIntervals(
+                    StationRoadLayout.InkIntervals(r, neighbours, across, JunctionMargin + 1.4),
+                    interiorDetailCuts);
+                if (!ContainsInIntervals(spans, along - 0.9, along + 0.9)) continue;
+                var pt = StationRoadLayout.Point(r, across, along);
+                plan.Manholes.Add(new RoadManholePlan(
+                    across, along, pt.X, pt.Y, RoadManholeKind.Rect,
+                    true, 0.88, 1.24, 0.64, 0.98, 0));
+            }
+
+            return plan;
+        }
+    }
+}

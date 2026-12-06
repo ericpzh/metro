@@ -98,6 +98,12 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   tactile paving supports 3 colours — default grey-green `#505b4b`, yellow `#e5b822`,
   and matte concrete grey `#b6babd` — via `cfg.colour` and a `Tab`-cycled swatch tile;
   tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`;
+  `RoadModel.ts` + `RoadSurfaceTextures.ts` + `RoadArrowMarking.ts` render `sim/roadDetails.ts`
+  plans with 7 shared procedural textures (`RoadMaterialKit`, WeakMap-cached per
+  `ModelMaterials` so per-road disposal never frees shared maps), opaque wheel-track wear,
+  CJJ 36 concrete/asphalt patches, tar seams/cracks, manholes/handholes, storm grates,
+  granite/yellow-black curbs, GB 5768.3 curved arrows, `◇` diamonds, and distant Low LOD
+  omission keeping `road` within its 10-triangle budget;
   multi-run `StairModel` landings query `stairLandingJoins` per platform independently to drop
   separating railings across exact-height aligned spans, bridge the `STAIR_RAIL_PROUD` slab gap
   flush to the grid seam (full and partial overlaps), and extend perpendicular outer rails to the
