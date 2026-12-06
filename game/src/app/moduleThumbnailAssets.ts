@@ -11,7 +11,7 @@ export const TUNNEL_LINING_THUMBNAILS = {
 
 export function isCitySpecificThumbnailId(id: string): boolean {
   return id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-')
-    || id === 'tvm' || id === 'gate' || id === 'gate-new'
+    || id === 'tvm' || id === 'gate' || id === 'gate-new' || id === 'busstop-short' || id === 'busstop-long'
 }
 
 export function moduleThumbnail(id: string, city: CityStyle = 'guangzhou'): string {

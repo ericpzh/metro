@@ -47,22 +47,24 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
     and height uniformly to each plate's physical aspect); full/half PSD roots tag
     `userData.psdCityStyle` (`psdStyleFor(cityStyle)`); TVM roots tag
     `userData.tvmCityStyle` + `userData.tvmLineHex`; gate roots tag
-    `userData.gateCityStyle` + `userData.gateLineHex`.
+    `userData.gateCityStyle` + `userData.gateLineHex`; bus stop roots tag
+    `userData.busstopCityStyle` (`busstopStyleFor(cityStyle)`).
   - `ModuleSystem.repaintPresentation` skips in-place `repaintArtwork` and rebuilds
     the module root whenever any of those tags disagrees with the active city (or
     active primary line hex for line-coupled TVMs/gates), while retaining all
     unaffected equipment. This is mandatory for any module that registers
     `bindArtworkTexture` **and** changes 3D child geometry across cities (e.g.
-    Chongqing's PSD door-number badges or covered entrance shells); otherwise
-    `repaintArtwork` would re-add the stale 3D root to `retained`.
+    Chongqing's PSD door-number badges, covered entrance shells, or city bus stops);
+    otherwise `repaintArtwork` would re-add the stale 3D root to `retained`.
   - `presentationEdit.ts` (`presentationKeepIds`) replaces `sign` when
     `signStyleFor(before) !== signStyleFor(after)`, `tv` when
     `tvStyleFor(before) !== tvStyleFor(after)`, `platform-edge` when
     `psdStyleFor(before) !== psdStyleFor(after)`, `tvm` when
     `tvmStyleFor(before) !== tvmStyleFor(after)` (or when the station's primary line
-    colour `lines[0]` changes on a line-coupled TVM city), and `gate` when
+    colour `lines[0]` changes on a line-coupled TVM city), `gate` when
     `gateStyleFor(before) !== gateStyleFor(after)` (or when `lines[0]` changes on a
-    line-coupled gate city/variant).
+    line-coupled gate city/variant), and `busstop` when
+    `busstopStyleFor(before) !== busstopStyleFor(after)`.
   - Virtual exits participate in presentation invalidation alongside decor guideposts.
 - **Train branding & retained consists:**
   - `render/cityBranding.ts` owns `drawMetroMark`, `drawCityTrainAtlas`,
@@ -106,8 +108,9 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
   `blueprint`, `site`, and `studio` selectors.
 - **Pre-rendered LHS PNGs (`game/public/module-thumbnails/`):** Menu thumbnails are
   checked-in `132 × 132` PNGs, never startup WebGL renders. `moduleThumbnailAssets.ts`
-  routes `exit`, `exit-*`, `guidepost`, `linemap-*`, `tvm`, `gate`, and `gate-new`
-  (17 assets per non-Guangzhou city) to `module-thumbnails/<city>/<id>.png`.
+  routes `exit`, `exit-*`, `guidepost`, `linemap-*`, `tvm`, `gate`, `gate-new`,
+  `busstop-short`, and `busstop-long` (19 assets per non-Guangzhou city) to
+  `module-thumbnails/<city>/<id>.png`.
   `TileGrid` and `VariantMenu` subscribe to `station.cityStyle`.
 - **Regeneration workflow (`tools/render-menu-thumbnails.mjs`):**
   1. `npm --prefix game run build`
@@ -191,11 +194,12 @@ refer to the `exit-*` and `guidepost-*` files in that city's folder under
   with `node tools/unity-assets/export-city-train-marks.mjs` whenever their logos or
   colours change.
 
-## City-Specific Wayfinding Signs, TVs (PIDS), PSD Panels, TVMs, and Turnstiles
+## City-Specific Wayfinding Signs, TVs (PIDS), PSD Panels, TVMs, Turnstiles, and Bus Stops
 
 All **12 cities** (`CITY_STYLE_IDS`) ship distinct photo-verified **wayfinding signs
 (`指示牌`)**, **platform TVs (PIDS)**, **PSD panels (`站台门`)**, **TVMs (`售票机`)**,
-and **turnstiles / fare gates (`闸机` — classic `gate` + modern `gate-new`)** (unknown
+**turnstiles / fare gates (`闸机` — classic `gate` + modern `gate-new`)**, and
+**street bus stops (`公交站` — `busstop-short` 4×2 m + `busstop-long` 8×2 m)** (unknown
 or omitted save values default to `guangzhou`). **Every feature must stay in sync
 across Web (Three.js + React) and Unity 6 URP, and `guangzhou` must stay byte-identical
 so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
@@ -388,6 +392,71 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
     `StationGateStyle.StyleTag(city, modern, lineHex)` as the compaction cache tag so
     compacted meshes never collide across cities or primary line colours.
 
+### 5. Street Bus Stops (`公交站` — `busstop-short` 4×2 m & `busstop-long` 8×2 m)
+
+- **Pure registry (`sim/cityStyles.ts` `busstopStyleFor`, `sim/busstopStyles.ts`):**
+  - `CITY_BUSSTOP_STYLES` maps all 12 `CityStyle` IDs (`busstopStyleSpec(city)`) to
+    distinct photo-verified canopy archetypes, palettes, bench proportions, and 6-route
+    local route-board layouts (photo references archived in
+    `.preview/city-busstop-refs/README.md`):
+    - `guangzhou`: unchanged classic dark-green/cream/orange shelter + lime-green route
+      board (`StreetDecorModel.ts`, `userData.busstopCityStyle = 'guangzhou'`).
+    - `shenzhen`: curved vaulted ribbed teal-emerald canopy + elevated royal-blue rooftop
+      station box + blue/white route board.
+    - `shanghai`: upward-pitched dark bronze-charcoal roof + brushed-silver cylindrical
+      columns + hanging transom w/ crimson stripe + red/green route board.
+    - `beijing`: palace-wall crimson columns + stepped charcoal roof + raised crimson
+      attic cornice signboard w/ gold moulding + red/black/white Beijing bus totem +
+      redwood bench.
+    - `chengdu`: satin-silver wraparound monolithic shell + flush stepped end wings w/
+      wind-screen glass + Park-City emerald-green LED strip + white/emerald route totem.
+    - `chongqing`: brushed-silver forward-sloping chamfered C-portal + crimson rooftop
+      station crest + royal-blue arched-cap route board + terracotta bench.
+    - `wuhan`: thick beveled double-tier gunmetal roof + wraparound Yangtze river-blue
+      fascia + gunmetal H-columns + extra-wide contoured bench w/ armrests + red-column
+      route board.
+    - `nanjing`: translucent teal curved glass barrel vault w/ exposed arched silver ribs
+      + Minguo dark-bronze collared columns + silver arched-cap royal-blue route board.
+    - `tianjin`: titanium-grey canopy + deep navy-teal fascia w/ silver beading & crimson
+      corner marks + navy/cream-yellow route board + cedar bench.
+    - `hangzhou`: CAA "Silk Ribbon" curved-corner warm bronze-charcoal portal + tinted
+      skylight + champagne-bronze/jade trim + rounded-arch blue/orange/teal totem.
+    - `xian`: Tang upturned pitched dark-slate eaves + dougong corbel brackets + gold
+      ridge crest + jade soffit + vermilion-red twin pillars framing silver route cabinet.
+    - `zhengzhou`: monolithic cool-grey C-canopy wrapping into a thick solid dark-slate
+      right end pier + elevated white/emerald/orange rooftop logo cube + teal-header
+      route totem + golden-yellow bench.
+- **Web 3D model (`CityBusstopModel.ts`, `StreetDecorModel.ts`):**
+  - `StreetDecorModel.ts` keeps `guangzhou` byte-identical (25/36 meshes) and dispatches
+    the 11 non-Guangzhou cities to `buildCityBusstop`. Every shelter strictly honours the
+    `4×2 m` / `8×2 m` × `3.0 m` reservation envelope, preserves double-sided `adPoster`
+    lightboxes (1 short / 2 long, 2 flanks each), mounts proportion-locked text plates
+    (`cityHeaderCanvasSize` matching exact `w / h` on rooftop signs, `306×768` matching
+    `0.76×1.91 m` on route boards, and uniform `fitFontPx` scaling — guarded `< 2%`
+    distortion), avoids coplanar distinct-material overlaps (disjoint Zhengzhou C-portal
+    shadow reveals and raised transom beams clearing all cabinets), merges High-only steel
+    fabrication details (`FabricationDetails`: bolted anchor baseplates + 4 hex nuts,
+    segmented transom beams with bolted splice fishplates & mid-span flanges, cabinet
+    clamping brackets, panel expansion seams, and soffit LED bars) with `omitModelDetail`
+    while keeping route boards, rooftop headers, and simplified bench legs visible in Low
+    detail (`≤ 50%` of High triangles), and tags `g.userData.busstopCityStyle`.
+  - Menu thumbnails (`busstop-short`, `busstop-long`) are regenerated with
+    `MENU_IDS=busstop-short,busstop-long node tools/render-menu-thumbnails.mjs`.
+- **Unity 6 URP parity (`export-city-busstops.mjs`, `CityBusstopImporter.cs`, `ModuleViews.cs`, `StationModuleGroups.cs`):**
+  - `node tools/unity-assets/export-city-busstops.mjs` deterministically exports and
+    `gltf-validator`-verifies all 22 non-Guangzhou GLBs (`city-busstop-<city>-<short|long>.glb`),
+    while Guangzhou stays on `BusstopShort.prefab` / `BusstopLong.prefab`.
+  - `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`)
+    imports all 22 GLBs into `Generated/Models/`, creates 180°-Y basis prefabs
+    `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds parity, and bakes
+    `Resources/ModelLods/Rigid/CityBusstop*.asset` sidecars.
+  - `tools/unity-assets/build-runtime-views.mjs` registers `city:<city>:busstop-{short,long}`
+    (`cells: 4 / 8`, `offset: [0.5, 0.5, 1]`) and aliases Guangzhou to `busstop-{short,long}`.
+  - `ModuleViews.cs` resolves `busstop` through `CityPart(baseKey)` with Guangzhou fallback;
+    `StationModuleGroups.cs` passes `context.NextDocument?.City` in
+    `TryStagePrefabGroupDeltaExcluding` and overrides `ExpandLocalDirtyIds` on
+    `StationStreetModuleRenderer` to rebuild `"busstop"` modules on `context.CityChanged`.
+
 ### Adding Another City's Sign / TV / PSD / TVM / Gate Style (Checklist)
 
 1. **Declare style IDs in `sim/`:** Add specs in `sim/signStyles.ts` and
@@ -431,6 +500,7 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
 | City TV (PIDS) layout polarity, ticker/sidebar rendering, 3D window/rods & Unity `RenderTexture` painter | `station-display`, `tv-screen`, `tv-double`, `tv-pair`, Unity `StationPerfLockFreeAndTvTests` |
 | City PSD doorway/route headers, roundel/ribbon/terminal rules, door badges & Unity header plan keys | `psd-header`, `psd-decals`, Unity `StationPerfLockFreeAndTvTests` |
 | City TVM & classic/modern turnstile palettes, primary-line coupling, marquees, translucent wings, bounded accents & Unity parity | `tvm-gate-city-styles`, `gate-door`, Unity `OpeningModuleViewTests`, Unity `StationEquipmentParityTests` |
+| City street bus stops (`busstop-short`/`long`) across all 12 cities, envelopes, route boards, High/Low LODs, live city switch & Unity prefabs | `busstop-city-styles`, `street-decor`, `menu-thumbnails`, `unity/tests/runtime-views.test.mjs`, Unity `ModuleViewResolverTests` |
 | City High/Low triangle budgets, geometry restoration & batching | `model-detail` |
 | Canopy bay counts × 4 rotations, glazing/plinth/column fit, guidepost & virtual-exit geometry | `module-build` |
 | City poster routing, lazy decode/coalescing/disposal/retry, retained map cache, mounts | `line-map` |

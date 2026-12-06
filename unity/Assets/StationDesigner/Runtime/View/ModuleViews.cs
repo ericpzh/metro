@@ -202,7 +202,9 @@ namespace Metro.View {
                 }
                 case "busstop": {
                     var variant = cfg.Text("variant");
-                    return Key(variant == "long" || (variant.Length == 0 && module.Width >= 8) ? "busstop-long" : "busstop-short");
+                    var baseKey = variant == "long" || (variant.Length == 0 && module.Width >= 8) ? "busstop-long" : "busstop-short";
+                    var cityKey = CityPart(baseKey);
+                    return views.Has(cityKey) ? Key(cityKey) : Key(baseKey);
                 }
                 case "cubicle": return Key(string.Equals(cfg.Text("variant"), "toilet", StringComparison.Ordinal) ? "cubicle-toilet" : "cubicle");
                 case "psd-end": return Key(string.Equals(cfg.Text("variant"), "cover", StringComparison.Ordinal) ? "psd-end-cover" : "psd-end");

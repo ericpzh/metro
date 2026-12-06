@@ -258,6 +258,31 @@ export async function build() {
         ...(live ? { binding: part === 'guidepost' ? 'guidepost-plates' : 'exit-header' } : {}) })
     }
   }
+  for (const id of CITY_VIEWS) {
+    if (id === 'guangzhou') {
+      city[id]['busstop-short'] = 'busstop-short'
+      city[id]['busstop-long'] = 'busstop-long'
+      continue
+    }
+    const title = id[0].toUpperCase() + id.slice(1)
+    const prefabRoot = 'Assets/StationDesigner/Generated/Prefabs'
+    for (const [variant, cells, suffix] of [['short', 4, 'Short'], ['long', 8, 'Long']]) {
+      const part = `busstop-${variant}`
+      const key = `city:${id}:${part}`
+      city[id][part] = key
+      add({
+        key,
+        kind: 'prefab',
+        prefab: `${prefabRoot}/CityBusstop${title}${suffix}.prefab`,
+        palette: false,
+        status: 'DONE',
+        city: id,
+        part,
+        offset: DEFAULT_OFFSET,
+        cells,
+      })
+    }
+  }
 
   const problems = []
   for (const option of MODULE_OPTIONS) if (!views.has(option.id)) problems.push('palette id missing from mapping: ' + option.id)

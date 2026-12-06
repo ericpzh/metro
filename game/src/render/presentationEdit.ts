@@ -2,7 +2,7 @@ import type { Module, StationData } from '../sim/types.ts'
 import type { PopulationEdit } from '../sim/populationEdit.ts'
 import { signStyleFor, type SignLayout } from '../sim/sign.ts'
 import { floorMarkLine } from '../sim/floorDecor.ts'
-import { cityStyleFor, gateStyleFor, psdStyleFor, tvStyleFor, tvmStyleFor } from '../sim/cityStyles.ts'
+import { busstopStyleFor, cityStyleFor, gateStyleFor, psdStyleFor, tvStyleFor, tvmStyleFor } from '../sim/cityStyles.ts'
 import { gateUsesPrimaryLine, tvmUsesPrimaryLine } from '../sim/concourseEquipmentStyles.ts'
 
 // Authored metadata-independent geometry plus plates managed by PlateSystem.
@@ -55,7 +55,7 @@ export function presentationKeepIds(before: StationData, after: StationData, edi
       replace = gateStyleFor(before.cityStyle) !== gateStyleFor(after.cityStyle)
         || (gateUsesPrimaryLine(after.cityStyle, variant) && !!edit.labels?.some(l => l.id === first && l.colour !== undefined))
     } else if (m.type === 'guidepost') replace = station || exitNames.has(m.cfg.exitId ?? '')
-    else if (m.type === 'busstop') replace = before.name !== after.name
+    else if (m.type === 'busstop') replace = before.name !== after.name || busstopStyleFor(before.cityStyle) !== busstopStyleFor(after.cityStyle)
     else replace = !RETAINED.has(m.type)
     if (!replace) keep.add(m.id)
   }

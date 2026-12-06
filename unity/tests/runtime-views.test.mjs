@@ -67,8 +67,18 @@ test('non-palette supplemental variants and city pieces are mapped', () => {
     assert.ok(byKey.has(key), `missing supplemental view ${key}`)
   }
   assert.equal(mapping.city.guangzhou['exit-canopy'], 'city:guangzhou:exit-canopy')
+  assert.equal(mapping.city.guangzhou['busstop-short'], 'busstop-short')
+  assert.equal(mapping.city.guangzhou['busstop-long'], 'busstop-long')
   for (const city of Object.keys(mapping.city)) {
     assert.ok(byKey.has(mapping.city[city]['exit-canopy']), `${city} exit canopy is not mapped`)
+    assert.ok(byKey.has(mapping.city[city]['busstop-short']), `${city} short bus stop is not mapped`)
+    assert.ok(byKey.has(mapping.city[city]['busstop-long']), `${city} long bus stop is not mapped`)
+    if (city !== 'guangzhou') {
+      assert.equal(mapping.city[city]['busstop-short'], `city:${city}:busstop-short`)
+      assert.equal(mapping.city[city]['busstop-long'], `city:${city}:busstop-long`)
+      assert.equal(byKey.get(`city:${city}:busstop-short`).cells, 4)
+      assert.equal(byKey.get(`city:${city}:busstop-long`).cells, 8)
+    }
   }
 })
 

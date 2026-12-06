@@ -136,6 +136,14 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
 - **Reference-city canopies & guideposts (`ImportCityWayfinding.cs`):** Imports per-bay
   `city-exit-<city>-<1..4>.glb` and `city-guidepost-<city>.glb` exports into `Generated/{Models,Prefabs}/`
   and bakes their rigid Mesh LOD sidecars via `StationMeshLodImporter.BakeRigidPrefab`.
+- **12-city street bus stops (`export-city-busstops.mjs` + `CityBusstopImporter.cs`):**
+  Deterministically exports and `gltf-validator`-verifies the 22 non-Guangzhou shelters
+  (`city-busstop-<city>-<short|long>.glb`; Guangzhou stays on `BusstopShort`/`BusstopLong`).
+  Run `node tools/unity-assets/export-city-busstops.mjs`, then in the live Unity Editor run
+  `metro import_city_busstops --export-path "$PWD/.preview/unity/city-busstops"` (imports GLBs,
+  creates 180°-Y `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds checks, and bakes
+  `Resources/ModelLods/Rigid/CityBusstop*.asset`), refresh `runtime-views.json` via
+  `node tools/unity-assets/build-runtime-views.mjs`, and run `metro generate_runtime_catalogue`.
 
 Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity to pair each
 image with a `TextureImporter` `.meta`. Color artwork uses sRGB. Packed finish surface maps use

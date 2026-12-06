@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MODULE_OPTIONS } from '../src/app/store/catalog.ts'
 import { REFERENCE_CITY_STYLES } from '../src/sim/cityStyles.ts'
-import { TUNNEL_LINING_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
+import { isCitySpecificThumbnailId, TUNNEL_LINING_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
 
 const assetDir = new URL('../public/module-thumbnails/', import.meta.url)
 const index = JSON.parse(readFileSync(new URL('index.json', assetDir), 'utf8'))
@@ -46,8 +46,8 @@ test('roof and pillar variant tiles render real object thumbnails', () => {
   assert.match(variants, /thumb=\{moduleThumbnail\(m\.id, city\)\}/)
 })
 
-test('city-branded exits, guideposts, maps, TVMs and turnstiles have distinct cached Shenzhen PNGs', () => {
-  const ids = MODULE_OPTIONS.filter(o => o.type === 'exit' || o.id === 'guidepost' || o.type === 'linemap' || o.type === 'tvm' || o.type === 'gate').map(o => o.id)
+test('city-branded exits, guideposts, maps, TVMs, turnstiles and bus stops have distinct cached Shenzhen PNGs', () => {
+  const ids = MODULE_OPTIONS.filter(o => isCitySpecificThumbnailId(o.id)).map(o => o.id)
   for (const id of ids) {
     const png = readFileSync(new URL(`shenzhen/${id}.png`, assetDir))
     const original = readFileSync(new URL(`${id}.png`, assetDir))
@@ -62,14 +62,14 @@ test('city-branded exits, guideposts, maps, TVMs and turnstiles have distinct ca
 })
 
 test('Shanghai city models have cached 132px PNG previews',()=>{
-  for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap','tvm','gate'].includes(o.type))) {
+  for(const opt of MODULE_OPTIONS.filter(o => isCitySpecificThumbnailId(o.id))) {
     const png=readFileSync(new URL(`shanghai/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
   }
 })
 
-for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFERENCE_CITY_STYLES])test(`${city} exits, guideposts, maps, TVMs and turnstiles have distinct cached 132px PNG previews`,()=>{
-  for(const opt of MODULE_OPTIONS.filter(o=>['exit','guidepost','linemap','tvm','gate'].includes(o.type))) {
+for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFERENCE_CITY_STYLES])test(`${city} exits, guideposts, maps, TVMs, turnstiles and bus stops have distinct cached 132px PNG previews`,()=>{
+  for(const opt of MODULE_OPTIONS.filter(o => isCitySpecificThumbnailId(o.id))) {
     const png=readFileSync(new URL(`${city}/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
     assert.ok(!png.equals(readFileSync(new URL(`${opt.id}.png`,assetDir))),opt.id)

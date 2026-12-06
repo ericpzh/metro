@@ -51,7 +51,7 @@ try {
     index.push({ id, file, bytes: png.byteLength })
   }
   if(!cityOnly)writeFileSync(join(outDir, 'index.json'), `${JSON.stringify({ width: 132, height: 132, pixelRatio: 1, thumbnails: index }, null, 2)}\n`)
-  const allCityIds = ids.filter(id => id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-') || id === 'tvm' || id === 'gate' || id === 'gate-new')
+  const allCityIds = ids.filter(id => id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-') || id === 'tvm' || id === 'gate' || id === 'gate-new' || id === 'busstop-short' || id === 'busstop-long')
   const cityIds = selectedIds ? allCityIds.filter(id => selectedIds.includes(id)) : allCityIds
   for (const city of CITY_STYLE_IDS.filter(city=>city!=='guangzhou'&&(!selectedCity||city===selectedCity))) {
   const cityImages = await page.evaluate(`window.__menuThumbnails.renderModuleThumbnails(132, null, {

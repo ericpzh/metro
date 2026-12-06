@@ -348,11 +348,35 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   (`StationModuleGroups.cs`, `OpeningModuleViews.cs` with `StationGateStyle.StyleTag` cache
   isolation) in sync for primary-line coupling (`chengdu`/`chongqing`/`wuhan` TVMs;
   `chengdu`/`chongqing`/`zhengzhou` gates), translucent wings, cabinet-bounded accents
-  (`z ≤ 1.298 m`), and the 17 per-city build-rail thumbnails (`MENU_IDS` in
+  (`z ≤ 1.298 m`), and the 19 per-city build-rail thumbnails (`MENU_IDS` in
   `tools/render-menu-thumbnails.mjs`). See
   [city-styles.md](../metro-game/references/city-styles.md) and verify with Web
   `tvm-gate-city-styles`, `menu-thumbnails`, `tools/check-city-styles.mjs`, and Unity
   `OpeningModuleViewTests` / `StationEquipmentParityTests`.
+
+### Per-City Street Bus Stops (`busstop-short`, `busstop-long`)
+
+- All 12 city styles (`CITY_STYLE_IDS`) render distinct photo-verified street bus shelters
+  (`busstop-short` 4×2 m and `busstop-long` 8×2 m) from the pure Three-free registry
+  `game/src/sim/busstopStyles.ts` (`busstopStyleFor` in `sim/cityStyles.ts`), keeping
+  `guangzhou` unchanged in `StreetDecorModel.ts` (`BusstopShort`/`BusstopLong` prefabs)
+  and building the 11 non-Guangzhou cities in `game/src/render/models/pieces/CityBusstopModel.ts`
+  with exact-aspect text canvases (`cityHeaderCanvasSize` for rooftop headers, `306×768` for
+  `0.76×1.91 m` route boards, uniform `fitFontPx` scaling), zero coplanar overlaps, and merged
+  Low-detail-omitted steel fabrication hardware (`FabricationDetails`: bolted anchor baseplates,
+  segmented bolted transom beams, cabinet clamps, cladding seams, and soffit LED strips).
+- Promote the 22 non-Guangzhou GLBs deterministically with
+  `node tools/unity-assets/export-city-busstops.mjs`, import prefabs + rigid Mesh LOD sidecars
+  (`CityBusstop<City><Short|Long>.prefab` and `Resources/ModelLods/Rigid/CityBusstop*.asset`)
+  via `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`),
+  and keep `tools/unity-assets/build-runtime-views.mjs`, `ModuleViews.cs` (`city:<city>:busstop-*`),
+  `StationModuleGroups.cs` (`TryStagePrefabGroupDeltaExcluding` passing `NextDocument?.City` and
+  `StationStreetModuleRenderer.ExpandLocalDirtyIds` marking `"busstop"` dirty on `CityChanged`),
+  and the per-city `busstop-{short,long}.png` menu thumbnails in sync.
+- Verify with Web `busstop-city-styles`, `street-decor`, `menu-thumbnails`,
+  `tools/check-city-styles.mjs`, `unity/tests/runtime-views.test.mjs`, and Unity EditMode
+  `ModuleViewResolverTests` (`CityBusStops*`), `RuntimeCatalogueAssetTests`, and
+  `StationModelLodTests`. See [city-styles.md](../metro-game/references/city-styles.md).
 
 ### Per-City Network Maps (`linemap`)
 

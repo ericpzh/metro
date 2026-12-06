@@ -469,7 +469,7 @@ namespace Metro.App.Views {
                     retiredIds.Add(id);
                     if (!context.NextIndex.TryGetModule(id, out var modRecord) || modRecord == null || !Owns(modRecord.Type)) continue;
                     var module = modRecord.Facts;
-                    var visual = ModuleViews.Resolve(module, station, catalogue);
+                    var visual = ModuleViews.Resolve(module, station, catalogue, context.NextDocument?.City);
                     if (visual.Kind == ModuleViewKind.None) continue;
                     if (!visual.HasModel) {
                         context.ReportUnresolved("module-group", module.Type, module.Id,
@@ -3206,6 +3206,18 @@ namespace Metro.App.Views {
         public override void Release() {
             base.Release();
             PurgeStreetCaches();
+        }
+
+        protected override void ExpandLocalDirtyIds(
+            StationLocalDeltaContext context, WorldState state,
+            HashSet<string> removedIds, HashSet<string> dirtyIds) {
+            if (!context.CityChanged || context.NextIndex == null) return;
+            var busstops = context.NextIndex.ModulesOfType("busstop");
+            for (int i = 0; i < busstops.Count; i++) {
+                var stop = busstops[i];
+                if (stop == null || string.IsNullOrEmpty(stop.Id) || removedIds.Contains(stop.Id)) continue;
+                dirtyIds.Add(stop.Id);
+            }
         }
 
         protected override void BuildGroup(StationViewBuildContext context, ModuleFacts[] station, WorldState state) {

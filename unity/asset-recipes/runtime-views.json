@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 166,
+    "prefab": 188,
     "live": 105,
     "generated": 19
   },
@@ -1029,6 +1029,36 @@
       "cells": 4
     },
     {
+      "key": "city:beijing:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopBeijingLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "beijing",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:beijing:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopBeijingShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "beijing",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:beijing:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayBeijing.prefab",
@@ -1102,6 +1132,36 @@
       ]
     },
     {
+      "key": "city:chengdu:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopChengduLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "chengdu",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:chengdu:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopChengduShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "chengdu",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:chengdu:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayChengdu.prefab",
@@ -1159,6 +1219,36 @@
         0.5,
         1
       ]
+    },
+    {
+      "key": "city:chongqing:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopChongqingLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "chongqing",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:chongqing:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopChongqingShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "chongqing",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
     },
     {
       "key": "city:chongqing:doorway-entrance",
@@ -1307,6 +1397,36 @@
       ]
     },
     {
+      "key": "city:hangzhou:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopHangzhouLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:hangzhou:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopHangzhouShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "hangzhou",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:hangzhou:exit-canopy",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityExitHangzhou2.prefab",
@@ -1382,6 +1502,36 @@
       ]
     },
     {
+      "key": "city:nanjing:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopNanjingLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "nanjing",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:nanjing:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopNanjingShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "nanjing",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:nanjing:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayNanjing.prefab",
@@ -1455,6 +1605,36 @@
       ]
     },
     {
+      "key": "city:shanghai:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopShanghaiLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "shanghai",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:shanghai:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopShanghaiShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "shanghai",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:shanghai:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayShanghai.prefab",
@@ -1514,6 +1694,36 @@
       ]
     },
     {
+      "key": "city:shenzhen:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopShenzhenLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "shenzhen",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:shenzhen:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopShenzhenShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "shenzhen",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:shenzhen:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayShenzhen.prefab",
@@ -1571,6 +1781,36 @@
         0.5,
         1
       ]
+    },
+    {
+      "key": "city:tianjin:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopTianjinLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:tianjin:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopTianjinShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "tianjin",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
     },
     {
       "key": "city:tianjin:exit-canopy",
@@ -1648,6 +1888,36 @@
       ]
     },
     {
+      "key": "city:wuhan:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopWuhanLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "wuhan",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:wuhan:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopWuhanShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "wuhan",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "city:wuhan:doorway-entrance",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/CityDoorwayWuhan.prefab",
@@ -1705,6 +1975,36 @@
         0.5,
         1
       ]
+    },
+    {
+      "key": "city:xian:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopXianLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:xian:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopXianShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "xian",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
     },
     {
       "key": "city:xian:exit-canopy",
@@ -1780,6 +2080,36 @@
         0.5,
         1
       ]
+    },
+    {
+      "key": "city:zhengzhou:busstop-long",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopZhengzhouLong.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
+      "part": "busstop-long",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 8
+    },
+    {
+      "key": "city:zhengzhou:busstop-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/CityBusstopZhengzhouShort.prefab",
+      "palette": false,
+      "status": "DONE",
+      "city": "zhengzhou",
+      "part": "busstop-short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
     },
     {
       "key": "city:zhengzhou:exit-canopy",
@@ -4030,56 +4360,72 @@
       "exit-header": "city:guangzhou:exit-header",
       "doorway-entrance": "city:guangzhou:doorway-entrance",
       "guidepost": "city:guangzhou:guidepost",
-      "train-mark": "city:guangzhou:train-mark"
+      "train-mark": "city:guangzhou:train-mark",
+      "busstop-short": "busstop-short",
+      "busstop-long": "busstop-long"
     },
     "shenzhen": {
       "exit-canopy": "city:shenzhen:exit-canopy",
       "exit-header": "city:shenzhen:exit-header",
       "doorway-entrance": "city:shenzhen:doorway-entrance",
       "guidepost": "city:shenzhen:guidepost",
-      "train-mark": null
+      "train-mark": null,
+      "busstop-short": "city:shenzhen:busstop-short",
+      "busstop-long": "city:shenzhen:busstop-long"
     },
     "shanghai": {
       "exit-canopy": "city:shanghai:exit-canopy",
       "exit-header": "city:shanghai:exit-header",
       "doorway-entrance": "city:shanghai:doorway-entrance",
       "guidepost": "city:shanghai:guidepost",
-      "train-mark": null
+      "train-mark": null,
+      "busstop-short": "city:shanghai:busstop-short",
+      "busstop-long": "city:shanghai:busstop-long"
     },
     "beijing": {
       "exit-canopy": "city:beijing:exit-canopy",
       "exit-header": "city:beijing:exit-header",
       "doorway-entrance": "city:beijing:doorway-entrance",
       "guidepost": "city:beijing:guidepost",
-      "train-mark": "city:beijing:train-mark"
+      "train-mark": "city:beijing:train-mark",
+      "busstop-short": "city:beijing:busstop-short",
+      "busstop-long": "city:beijing:busstop-long"
     },
     "chengdu": {
       "exit-canopy": "city:chengdu:exit-canopy",
       "exit-header": "city:chengdu:exit-header",
       "doorway-entrance": "city:chengdu:doorway-entrance",
       "guidepost": "city:chengdu:guidepost",
-      "train-mark": null
+      "train-mark": null,
+      "busstop-short": "city:chengdu:busstop-short",
+      "busstop-long": "city:chengdu:busstop-long"
     },
     "chongqing": {
       "exit-canopy": "city:chongqing:exit-canopy",
       "exit-header": "city:chongqing:exit-header",
       "doorway-entrance": "city:chongqing:doorway-entrance",
       "guidepost": "city:chongqing:guidepost",
-      "train-mark": "city:chongqing:train-mark"
+      "train-mark": "city:chongqing:train-mark",
+      "busstop-short": "city:chongqing:busstop-short",
+      "busstop-long": "city:chongqing:busstop-long"
     },
     "wuhan": {
       "exit-canopy": "city:wuhan:exit-canopy",
       "exit-header": "city:wuhan:exit-header",
       "doorway-entrance": "city:wuhan:doorway-entrance",
       "guidepost": "city:wuhan:guidepost",
-      "train-mark": null
+      "train-mark": null,
+      "busstop-short": "city:wuhan:busstop-short",
+      "busstop-long": "city:wuhan:busstop-long"
     },
     "nanjing": {
       "exit-canopy": "city:nanjing:exit-canopy",
       "exit-header": "city:nanjing:exit-header",
       "doorway-entrance": "city:nanjing:doorway-entrance",
       "guidepost": "city:nanjing:guidepost",
-      "train-mark": "city:nanjing:train-mark"
+      "train-mark": "city:nanjing:train-mark",
+      "busstop-short": "city:nanjing:busstop-short",
+      "busstop-long": "city:nanjing:busstop-long"
     },
     "tianjin": {
       "exit-canopy-1": "city:tianjin:exit-canopy-1",
@@ -4089,7 +4435,9 @@
       "guidepost": "city:tianjin:guidepost",
       "exit-header": "city:tianjin:exit-canopy",
       "train-mark": "city:guangzhou:train-mark",
-      "doorway-entrance": "exit-doorway-1"
+      "doorway-entrance": "exit-doorway-1",
+      "busstop-short": "city:tianjin:busstop-short",
+      "busstop-long": "city:tianjin:busstop-long"
     },
     "hangzhou": {
       "exit-canopy-1": "city:hangzhou:exit-canopy-1",
@@ -4099,7 +4447,9 @@
       "guidepost": "city:hangzhou:guidepost",
       "exit-header": "city:hangzhou:exit-canopy",
       "train-mark": "city:guangzhou:train-mark",
-      "doorway-entrance": "exit-doorway-1"
+      "doorway-entrance": "exit-doorway-1",
+      "busstop-short": "city:hangzhou:busstop-short",
+      "busstop-long": "city:hangzhou:busstop-long"
     },
     "xian": {
       "exit-canopy-1": "city:xian:exit-canopy-1",
@@ -4109,7 +4459,9 @@
       "guidepost": "city:xian:guidepost",
       "exit-header": "city:xian:exit-canopy",
       "train-mark": "city:guangzhou:train-mark",
-      "doorway-entrance": "exit-doorway-1"
+      "doorway-entrance": "exit-doorway-1",
+      "busstop-short": "city:xian:busstop-short",
+      "busstop-long": "city:xian:busstop-long"
     },
     "zhengzhou": {
       "exit-canopy-1": "city:zhengzhou:exit-canopy-1",
@@ -4119,7 +4471,9 @@
       "guidepost": "city:zhengzhou:guidepost",
       "exit-header": "city:zhengzhou:exit-canopy",
       "train-mark": "city:guangzhou:train-mark",
-      "doorway-entrance": "exit-doorway-1"
+      "doorway-entrance": "exit-doorway-1",
+      "busstop-short": "city:zhengzhou:busstop-short",
+      "busstop-long": "city:zhengzhou:busstop-long"
     }
   }
 }

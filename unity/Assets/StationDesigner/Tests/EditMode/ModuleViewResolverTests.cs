@@ -242,4 +242,108 @@ public class ModuleViewResolverTests {
         Assert.AreEqual(1.79, cfg.Number("width"), 1e-9);
         Assert.AreEqual("[{\"from\":{}}]", cfg.Json("flights"));
     }
+
+    [Test]
+    public void CityBusStopsResolveAcrossAllTwelveCities() {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+        var shortStop = Module("busstop", ("variant", "short"));
+        var longStop = Module("busstop", ("variant", "long"));
+        var legacyLong = new ModuleFacts { Id = "busstop-legacy", Type = "busstop", Width = 8, Depth = 2, Config = ModuleConfig.Empty };
+
+        Assert.AreEqual("busstop-short", ModuleViews.Resolve(shortStop, System.Array.Empty<ModuleFacts>(), catalogue, "guangzhou").Key);
+        Assert.AreEqual("busstop-long", ModuleViews.Resolve(longStop, System.Array.Empty<ModuleFacts>(), catalogue, "guangzhou").Key);
+        Assert.AreEqual("busstop-long", ModuleViews.Resolve(legacyLong, System.Array.Empty<ModuleFacts>(), catalogue, "guangzhou").Key);
+        Assert.AreEqual("busstop-short", ModuleViews.Resolve(shortStop, System.Array.Empty<ModuleFacts>(), catalogue, null).Key);
+        Assert.AreEqual("busstop-short", ModuleViews.Resolve(shortStop, System.Array.Empty<ModuleFacts>(), catalogue, "unknown-city").Key);
+
+        foreach (var city in StationCityStyles.CityIds) {
+            if (city == "guangzhou") continue;
+            string expectedShort = "city:" + city + ":busstop-short";
+            string expectedLong = "city:" + city + ":busstop-long";
+            Assert.AreEqual(expectedShort, ModuleViews.Resolve(shortStop, System.Array.Empty<ModuleFacts>(), catalogue, city).Key, city);
+            Assert.AreEqual(expectedLong, ModuleViews.Resolve(longStop, System.Array.Empty<ModuleFacts>(), catalogue, city).Key, city);
+            Assert.AreEqual(expectedLong, ModuleViews.Resolve(legacyLong, System.Array.Empty<ModuleFacts>(), catalogue, city).Key, city);
+
+            Assert.IsTrue(catalogue.TryGet(expectedShort, out var shortEntry) && shortEntry.prefab != null, expectedShort);
+            Assert.IsTrue(catalogue.TryGet(expectedLong, out var longEntry) && longEntry.prefab != null, expectedLong);
+            Assert.AreEqual(4, shortEntry.cells, expectedShort);
+            Assert.AreEqual(8, longEntry.cells, expectedLong);
+
+            var shortLod = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + shortEntry.prefab.name);
+            var longLod = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + longEntry.prefab.name);
+            Assert.IsNotNull(shortLod, "missing rigid LOD sidecar for " + shortEntry.prefab.name);
+            Assert.IsNotNull(longLod, "missing rigid LOD sidecar for " + longEntry.prefab.name);
+        }
+    }
+
+    [Test]
+    public void CityBusStopsInstantiateAndSwitchLiveAcrossAllTwelveCities() {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+        var save = JObject.Parse(StationCellFixture.Save);
+        save["city"] = "guangzhou";
+        save["static"]["modules"] = new JArray {
+            new JObject {
+                ["id"] = "stop-short", ["type"] = "busstop",
+                ["x"] = 4, ["y"] = 10, ["z"] = 0, ["rot"] = 0, ["w"] = 4, ["d"] = 2,
+                ["cfg"] = new JObject { ["variant"] = "short" },
+            },
+            new JObject {
+                ["id"] = "stop-long", ["type"] = "busstop",
+                ["x"] = 16, ["y"] = 10, ["z"] = 0, ["rot"] = 1, ["w"] = 8, ["d"] = 2,
+                ["cfg"] = new JObject { ["variant"] = "long" },
+            },
+        };
+
+        var current = StationDocumentReader.Read(save.ToString(), new StationSource("city-busstops", ""));
+        var root = new GameObject("city busstop live switch");
+        try {
+            var street = new StationStreetModuleRenderer();
+            using var world = new StationWorldView(root.transform, "city-busstops",
+                new IStationViewRenderer[] { street },
+                new StationViewAssets { Catalogue = catalogue, Shader = Shader.Find("Universal Render Pipeline/Lit") });
+            world.Build(current.Document, current.Index);
+
+            void AssertCityBusStops(string city) {
+                Assert.IsEmpty(world.Unresolved, "unresolved views for " + city);
+                string title = char.ToUpperInvariant(city[0]) + city.Substring(1);
+                foreach (var module in current.Document.Modules) {
+                    var record = world.Records.Single(r => r.ModuleId == module.Id);
+                    Assert.IsNotNull(record.View, city + ":" + module.Id);
+                    var view = record.View.transform;
+                    Assert.AreEqual(new Vector3(module.X + .5f, 1, module.Y + .5f), view.position, city + ":" + module.Id);
+                    var renderers = view.GetComponentsInChildren<MeshRenderer>();
+                    Assert.IsNotEmpty(renderers, city + ":" + module.Id);
+                    var bounds = renderers[0].bounds;
+                    foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+                    var axis = view.right;
+                    Assert.AreEqual(module.Width, Mathf.Abs(Vector3.Dot(bounds.size, axis)), .3f, city + ":" + module.Id + " length");
+                    Assert.AreEqual((module.Width - 1) / 2f, Vector3.Dot(bounds.center - view.position, axis), .08f,
+                        city + ":" + module.Id + " centre");
+                    bool isLong = module.Config.Text("variant") == "long";
+                    string expectedNode = city == "guangzhou"
+                        ? (isLong ? "busstop-long" : "busstop-short")
+                        : "CityBusstop" + title + (isLong ? "Long" : "Short");
+                    var names = view.GetComponentsInChildren<Transform>(true).Select(t => t.name).ToArray();
+                    Assert.IsTrue(names.Any(n => n.StartsWith(expectedNode, System.StringComparison.Ordinal)),
+                        $"{city}:{module.Id} expected node prefix {expectedNode}, found [{string.Join(", ", names.Take(6))}]");
+                }
+            }
+
+            AssertCityBusStops("guangzhou");
+            var sequence = StationCityStyles.CityIds.Where(c => c != "guangzhou").Concat(new[] { "guangzhou" }).ToArray();
+            foreach (var nextCity in sequence) {
+                var next = StationHostEdits.TryPlanCity(current, nextCity, "test", out var err);
+                Assert.IsNotNull(next, $"TryPlanCity({nextCity}) failed: {err}");
+                using var stage = world.StageLocalWorld(next.Document, next.Index, next.LocalDelta);
+                Assert.IsNotNull(stage, $"StageLocalWorld({nextCity}) fell back instead of staging local city switch");
+                world.CommitLocalWorld(stage);
+                current = next;
+                AssertCityBusStops(nextCity);
+            }
+        } finally {
+            Object.DestroyImmediate(root);
+        }
+    }
 }

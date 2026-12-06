@@ -8,7 +8,8 @@ import { buildChongqingGuidepost } from './ChongqingGuidepost.ts'
 import { buildBeijingGuidepost } from './BeijingGuidepost.ts'
 import { buildShanghaiGuidepost } from './ShanghaiGuidepost.ts'
 import { buildShenzhenGuidepost } from './ShenzhenGuidepost.ts'
-import { cityStyleFor, isReferenceCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
+import { buildCityBusstop } from './CityBusstopModel.ts'
+import { busstopStyleFor, cityStyleFor, isReferenceCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import { drawModelText } from '../../modelLabels.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import * as THREE from 'three'
@@ -208,7 +209,10 @@ function routeFace(name: string): HTMLCanvasElement {
 export class BusstopModel extends PieceBuilder {
   readonly kind = 'busstop'
   build(mod: Extract<Module, { type: 'busstop' }>): THREE.Group {
+    const city = busstopStyleFor(this.ctx.data.cityStyle)
+    if (city !== 'guangzhou') return buildCityBusstop(this.ctx, mod, city)
     const g = new THREE.Group(), ctx = this.ctx
+    g.userData.busstopCityStyle = 'guangzhou'
     const green = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: 0x18574d, roughness: .65, side: THREE.DoubleSide }))
     const cream = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: 0xd8d9c5 }))
     const cx = (mod.w - 1) / 2, cy = .5, width = mod.w - .12

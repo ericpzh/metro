@@ -205,6 +205,8 @@ export type CityPsdStyle = CityStyle
 export type CityTvmStyle = CityStyle
 /** Fare gate / turnstile (闸机) visual style family for a city. */
 export type CityGateStyle = CityStyle
+/** Street bus stop shelter (公交站) visual style family for a city. */
+export type CityBusstopStyle = CityStyle
 
 export function tvStyleFor(value?: CityStyle): CityTvStyle {
   return normalizeCityStyle(value)
@@ -219,6 +221,10 @@ export function tvmStyleFor(value?: CityStyle): CityTvmStyle {
 }
 
 export function gateStyleFor(value?: CityStyle): CityGateStyle {
+  return normalizeCityStyle(value)
+}
+
+export function busstopStyleFor(value?: CityStyle): CityBusstopStyle {
   return normalizeCityStyle(value)
 }
 export function lineColourFor(id: string, city?: CityStyle): string {
