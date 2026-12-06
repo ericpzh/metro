@@ -109,7 +109,7 @@ namespace Metro.Sim {
         }
 
         public static bool IsEdgeDecorType(string type) =>
-            type == "tvm" || type == "vending" || type == "shelf";
+            type == "tvm" || type == "vending" || type == "shelf" || type == "sink";
 
         public static bool IsFixtureAccessType(string type) =>
             type == "bench" || type == "cubicle" || type == "sink";
@@ -145,7 +145,7 @@ namespace Metro.Sim {
             cx = 0;
             cy = 0;
             if (modules == null || !IsEdgeDecorType(decor.Type)) return;
-            RotateLocalInt(decor.Rot, 0, -1, out int wdx, out int wdy);
+            RotateLocalInt(decor.Rot, 0, decor.Type == "sink" ? 1 : -1, out int wdx, out int wdy);
             int decorSpan = decor.Type == "shelf" ? Math.Max(1, decor.Width) : 1;
             for (int i = 0; i < modules.Count; i++) {
                 var g = modules[i];
@@ -226,8 +226,9 @@ namespace Metro.Sim {
                 case "sink":
                     activity = StationPassengerActivity.Wash;
                     duration = 16.0;
-                    localY = 0.38;
+                    localY = 0.22;
                     facing = -Math.PI * 0.5;
+                    usesCurtain = true;
                     break;
                 default:
                     return;

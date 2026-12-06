@@ -11118,7 +11118,7 @@
         "variant": "sink",
         "placementOffset": [
           0.5,
-          0.5,
+          0.34,
           1
         ],
         "facade": "local +y",

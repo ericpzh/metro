@@ -1912,9 +1912,21 @@ namespace Metro.Build {
 
         static bool IsFloorSticker(string type) => type == "tactile" || type == "floor-mark";
 
-        /// <summary>`isEdgeDecor`: floor decor drawn against its tile's trailing edge.</summary>
+        /// <summary>`isEdgeDecor`: floor decor drawn against its tile's wall edge.</summary>
         public static bool IsEdgeDecor(string type) =>
-            type == "bin" || type == "extinguisher" || type == "shelf" || type == "tvm" || type == "vending";
+            type == "bin" || type == "extinguisher" || type == "shelf" || type == "sink" || type == "tvm" || type == "vending";
+
+        /// <summary>
+        /// `edgeDecorClearanceDir`: unit step from an edge-decor piece's wall edge toward its tile centre.
+        /// Most edge decor faces local -y (`WallSide`), whereas `sink` faces local +y (back on local -y).
+        /// </summary>
+        public static void EdgeDecorClearanceDir(string type, int rotation, out int dx, out int dy) {
+            StationFootprints.WallSide(rotation, out dx, out dy);
+            if (string.Equals(type, "sink", StringComparison.Ordinal)) {
+                dx = -dx;
+                dy = -dy;
+            }
+        }
 
         /// <summary>`curtainDoorShare`: a 门 fitted into a floor-standing 玻璃幕墙.</summary>
         static bool GlassDoorShare(StationModuleRecord a, StationModuleRecord b) {
@@ -1946,7 +1958,7 @@ namespace Metro.Build {
             if (glass.Z != decor.Z) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
             StationFootprints.WallSide(glass.Rotation, out var gx, out var gy);
-            StationFootprints.WallSide(decor.Rotation, out var dx, out var dy);
+            EdgeDecorClearanceDir(decor.Type, decor.Rotation, out var dx, out var dy);
             if (dx != -gx || dy != -gy) return false;
             var curtain = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cell in RunCells(glass)) curtain.Add(cell.X + "," + cell.Y);

@@ -117,6 +117,7 @@ export interface ModelMaterials {
   tactileYellow: THREE.MeshStandardMaterial
   tactileGrey: THREE.MeshStandardMaterial
   white: THREE.MeshStandardMaterial
+  boothWorktop: THREE.MeshStandardMaterial
   exitRed: THREE.MeshStandardMaterial
   stopperRed: THREE.MeshStandardMaterial
   glass: THREE.MeshStandardMaterial
@@ -865,6 +866,7 @@ export function createModelMaterials(): ModelMaterials {
     tactileYellow: new THREE.MeshStandardMaterial({ color: C.tactileYellow, roughness: 0.72, metalness: 0.04 }),
     tactileGrey: new THREE.MeshStandardMaterial({ color: C.tactileGrey, roughness: 0.92, metalness: 0.02 }),
     white: new THREE.MeshStandardMaterial({ color: C.white, roughness: 0.45, metalness: 0.05 }),
+    boothWorktop: new THREE.MeshStandardMaterial({ color: 0xd9ddde, roughness: 0.62 }),
     exitRed: new THREE.MeshStandardMaterial({ color: C.exitRed, roughness: 0.4, metalness: 0.35 }),
     stopperRed: new THREE.MeshStandardMaterial({ color: C.stopperRed, roughness: 0.58, metalness: 0.05 }),
     glass,
@@ -1327,9 +1329,8 @@ export function placeLocal(group: THREE.Group, mod: Module): THREE.Group {
   return group
 }
 
-/** Place a floor-standing model with its local +y back on the tile's trailing edge. */
-export function placeLocalAtEdge(group: THREE.Group, mod: Module, depth: number, modules?: readonly Module[]): THREE.Group {
-  const inset = 0.5 - depth / 2
+/** Place a floor-standing model shifted by a signed local-y edge inset (+y trailing or −y wall edge). */
+export function placeLocalWithEdgeInset(group: THREE.Group, mod: Module, inset: number, modules?: readonly Module[]): THREE.Group {
   const rot = ((mod.rot ?? 0) % 4 + 4) % 4
   const offsets: Array<[number, number]> = [[0, inset], [-inset, 0], [0, -inset], [inset, 0]]
   const [dx, dy] = offsets[rot]!
@@ -1345,6 +1346,11 @@ export function placeLocalAtEdge(group: THREE.Group, mod: Module, depth: number,
   group.position.set(mod.x + 0.5 + dx + sx, mod.y + 0.5 + dy + sy, mod.z + 1)
   if (mod.rot) group.rotation.z = (mod.rot * Math.PI) / 2
   return group
+}
+
+/** Place a floor-standing model with its local +y back on the tile's trailing edge. */
+export function placeLocalAtEdge(group: THREE.Group, mod: Module, depth: number, modules?: readonly Module[]): THREE.Group {
+  return placeLocalWithEdgeInset(group, mod, 0.5 - depth / 2, modules)
 }
 
 /**

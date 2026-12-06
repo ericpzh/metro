@@ -53,7 +53,7 @@ namespace Metro.View {
             for (int i = 0; i < glass.Count; i++) {
                 var other = glass[i];
                 if (other == null || other.Id == module.Id || !StationModulePlacement.EdgeDecorGlassShare(module, other)) continue;
-                StationFootprints.WallSide(module.Rotation, out var x, out var y);
+                StationModulePlacement.EdgeDecorClearanceDir(module.Type, module.Rotation, out var x, out var y);
                 return position + new Vector3(x * .15f, 0, y * .15f);
             }
             return position;

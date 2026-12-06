@@ -241,15 +241,25 @@ export function curtainDoorShare(a: Module, b: Module): boolean {
 
 /**
  * Floor decor drawn offset against a wall edge (§5.7): the bin, the extinguisher
- * cabinet, the shelf, the TVM and the vending machine. Each is built with its
- * back on its tile's trailing edge (`placeLocalAtEdge`), so it reads as furniture
- * pushed against a wall.
+ * cabinet, the shelf, the sink, the TVM and the vending machine. Each is built
+ * with its back on a tile edge (`placeLocalAtEdge` / `placeLocalWithEdgeInset`),
+ * so it reads as furniture pushed against a wall.
  */
-const EDGE_DECOR_TYPES: ReadonlySet<string> = new Set(['bin', 'extinguisher', 'shelf', 'tvm', 'vending'])
+const EDGE_DECOR_TYPES: ReadonlySet<string> = new Set(['bin', 'extinguisher', 'shelf', 'sink', 'tvm', 'vending'])
 
-/** True for floor decor whose model sits against its tile's trailing edge. */
+/** True for floor decor whose model sits against its tile's wall edge. */
 export function isEdgeDecor(m: { type: string }): boolean {
   return EDGE_DECOR_TYPES.has(m.type)
+}
+
+/**
+ * Unit step from an edge-decor piece's wall edge toward its tile centre.
+ * Most edge decor faces local −y (`wallSide`), whereas `sink` faces local +y
+ * (back on local −y, the same edge a glass curtain occupies at equal `rot`).
+ */
+export function edgeDecorClearanceDir(decor: { type: string; rot?: number }): [number, number] {
+  const [sx, sy] = wallSide(decor.rot)
+  return decor.type === 'sink' ? [sx === 0 ? 0 : -sx, sy === 0 ? 0 : -sy] : [sx, sy]
 }
 
 /**
@@ -263,8 +273,9 @@ export const EDGE_DECOR_CURTAIN_SHIFT = 0.15
 /**
  * An edge-decor piece backed against a floor-standing 玻璃幕墙 in the same tile:
  * same storey, the decor footprint overlaps the curtain run, and the decor back
- * faces the curtain edge — `wallSide` opposite, so the two backs coincide on one
- * tile edge. Either side of the pair may be the candidate.
+ * faces the curtain edge — `edgeDecorClearanceDir` opposite `wallSide(glass.rot)`,
+ * so the two backs coincide on one tile edge. Either side of the pair may be the
+ * candidate.
  */
 export function edgeDecorCurtainShare(a: Module, b: Module): boolean {
   const glass = a.type === 'glass' ? a : b.type === 'glass' ? b : undefined
@@ -272,7 +283,7 @@ export function edgeDecorCurtainShare(a: Module, b: Module): boolean {
   if (!glass || !decor || glass.z !== decor.z) return false
   if (!glassStandsOnFloor(glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight))) return false
   const [gx, gy] = wallSide(glass.rot)
-  const [dx, dy] = wallSide(decor.rot)
+  const [dx, dy] = edgeDecorClearanceDir(decor)
   if (dx !== -gx || dy !== -gy) return false
   const curtainCells = new Set(glassCells(glass).map(([x, y]) => `${x},${y}`))
   return moduleFootprint(decor).some(([x, y]) => curtainCells.has(`${x},${y}`))
@@ -281,15 +292,15 @@ export function edgeDecorCurtainShare(a: Module, b: Module): boolean {
 /**
  * The plan shift an edge-decor piece takes towards its tile centre when backed
  * against a curtain in `modules` — `[0, 0]` when it stands alone. Read by the
- * piece models (`placeLocalAtEdge`), so what is drawn is what the placement
- * verdict allows.
+ * piece models (`placeLocalAtEdge` / `placeLocalWithEdgeInset`), so what is drawn
+ * is what the placement verdict allows.
  */
 export function edgeDecorCurtainOffset(modules: readonly Module[], decor: Module): [number, number] {
   if (!isEdgeDecor(decor)) return [0, 0]
   for (const m of outdoorSurfaceIndex(modules).glass) {
     if (m.id === decor.id || m.type !== 'glass') continue
     if (edgeDecorCurtainShare(m, decor)) {
-      const [sx, sy] = wallSide(decor.rot)
+      const [sx, sy] = edgeDecorClearanceDir(decor)
       return [sx * EDGE_DECOR_CURTAIN_SHIFT, sy * EDGE_DECOR_CURTAIN_SHIFT]
     }
   }

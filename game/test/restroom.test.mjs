@@ -5,7 +5,10 @@
 // hand-placed unit is an individually bulldozable module.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { moduleAt, placementBlocked } from '../src/sim/placement.ts'
+import * as THREE from 'three'
+import { edgeDecorCurtainOffset, edgeDecorCurtainShare, moduleAt, placementBlocked } from '../src/sim/placement.ts'
+import { activityStopPlaces } from '../src/sim/activityStops.ts'
+import { buildModule } from '../src/render/models.ts'
 import {
   addEquipment,
   createModule,
@@ -153,4 +156,39 @@ test('a stocked restroom and its fixtures survive the save round trip', () => {
   assert.equal(r.ok, true)
   assert.deepEqual(r.state.modules, placed.modules)
   assert.deepEqual(r.state.cells, placed.cells)
+})
+
+test('sinks sit flush against their wall edge across rotations and clear floor-standing glass curtains', () => {
+  const mat = new THREE.MeshStandardMaterial()
+  const mats = { darkSteel: mat, steel: mat }
+  const baseCtx = { mats, ads: {}, data: { name: 't', seed: 1, cells: [], modules: [], lines: [] }, finish: () => mat }
+  for (let rot = 0; rot < 4; rot++) {
+    const mod = { id: `sink-${rot}`, type: 'sink', x: 4, y: 6, z: 0, rot, cfg: {} }
+    const group = buildModule(mod, baseCtx)
+    assert.ok(group)
+    group.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(group)
+    if (rot === 0) assert.ok(Math.abs(box.min.y - mod.y) < 1e-4, `rot 0 back flush on -y wall: ${box.min.y}`)
+    if (rot === 1) assert.ok(Math.abs(box.max.x - (mod.x + 1)) < 1e-4, `rot 1 back flush on +x wall: ${box.max.x}`)
+    if (rot === 2) assert.ok(Math.abs(box.max.y - (mod.y + 1)) < 1e-4, `rot 2 back flush on +y wall: ${box.max.y}`)
+    if (rot === 3) assert.ok(Math.abs(box.min.x - mod.x) < 1e-4, `rot 3 back flush on -x wall: ${box.min.x}`)
+    assert.ok(box.min.x >= mod.x - 1e-4 && box.max.x <= mod.x + 1 + 1e-4, `rot ${rot} stays inside tile x`)
+    assert.ok(box.min.y >= mod.y - 1e-4 && box.max.y <= mod.y + 1 + 1e-4, `rot ${rot} stays inside tile y`)
+  }
+
+  // Backed against a floor-standing glass curtain on the same edge (same rot): allowed and shifted +0.15 m into the tile.
+  const curtain = { id: 'glass-1', type: 'glass', x: 3, y: 6, z: 0, rot: 0, w: 3, cfg: { variant: '3x4' } }
+  const aligned = { id: 'sink-a', type: 'sink', x: 4, y: 6, z: 0, rot: 0, cfg: {} }
+  const reversed = { id: 'sink-b', type: 'sink', x: 4, y: 6, z: 0, rot: 2, cfg: {} }
+  assert.equal(edgeDecorCurtainShare(curtain, aligned), true)
+  assert.equal(edgeDecorCurtainShare(curtain, reversed), false)
+  assert.equal(placementBlocked([curtain], aligned), false)
+  assert.deepEqual(edgeDecorCurtainOffset([curtain, aligned], aligned), [0, 0.15])
+  const alone = buildModule(aligned, baseCtx)
+  const withCurtain = buildModule(aligned, { ...baseCtx, data: { name: 't', seed: 1, cells: [], modules: [curtain, aligned], lines: [] } })
+  assert.ok(Math.abs((withCurtain.position.y - alone.position.y) - 0.15) < 1e-6)
+  const stopAlone = activityStopPlaces(aligned, [aligned])[0]
+  const stopWithCurtain = activityStopPlaces(aligned, [curtain, aligned])[0]
+  assert.ok(Math.abs(stopAlone.y - (aligned.y + 0.72)) < 1e-6)
+  assert.ok(Math.abs((stopWithCurtain.y - stopAlone.y) - 0.15) < 1e-6)
 })

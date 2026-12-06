@@ -29,10 +29,10 @@ export function activityStopPlaces(mod: Module, modules: readonly Module[]): Omi
     case 'shelf': kind = mod.type; activity = 2; duration = 18; y = .5 - shelfSpec(mod.cfg.variant).depth / 2 - .8; facing = Math.PI / 2; break
     case 'bench': kind = mod.type; activity = 1; duration = 45; y = .075 + .13; facing = Math.PI / 2; slots = benchSpec(mod.cfg.variant).w; break
     case 'cubicle': kind = mod.type; activity = 9; duration = 55; y = -.03; break
-    case 'sink': kind = mod.type; activity = 10; duration = 16; y = .38; break
+    case 'sink': kind = mod.type; activity = 10; duration = 16; y = .22; break
     default: return []
   }
-  const [cx, cy] = ['tvm', 'vending', 'shelf'].includes(mod.type) ? edgeDecorCurtainOffset(modules, mod) : [0, 0]
+  const [cx, cy] = ['tvm', 'vending', 'shelf', 'sink'].includes(mod.type) ? edgeDecorCurtainOffset(modules, mod) : [0, 0]
   return Array.from({ length: slots }, (_, slot) => {
     const [dx, dy] = rotateLocal(mod.rot, slot, y)
     return { id: slot ? `${mod.id}:seat${slot}` : mod.id, moduleId: mod.id, kind, activity, duration,

@@ -1460,6 +1460,22 @@ namespace Metro.EditModeTests {
                 Assert.IsFalse(StationModulePlacement.EdgeDecorGlassShare(sameRotRec, curtainRec));
             }
 
+            // Sink faces local +y (back on local -y, same wall edge as glass), so same rotation (rot = 0)
+            // shares the curtain and shifts +0.15 m along +y into the tile, while opposite rot (rot = 2) does not.
+            var sinkPlan = StationModulePlacement.Resolve(read.Index, FloorHit("sink", 4, 3, 0, rot: 0));
+            Assert.IsTrue(sinkPlan.Ok, "sink backed against curtain failed: " + sinkPlan.Reason);
+            Assert.IsEmpty(sinkPlan.ColliderIds);
+            var sinkRec = StationModulePlacement.ToRecord(sinkPlan.Candidate);
+            Assert.IsTrue(StationModulePlacement.EdgeDecorGlassShare(sinkRec, curtainRec));
+            var sinkBare = ReadStation(cells);
+            var sinkEntry = new RuntimeCatalogue.Entry { offset = new Vector3(0.5f, 0.34f, 1f) };
+            var sinkWithCurtain = ModulePlacement.Resolve(sinkRec, sinkEntry, read.Index);
+            var sinkAlone = ModulePlacement.Resolve(sinkRec, sinkEntry, sinkBare.Index);
+            Assert.AreEqual(0f, sinkWithCurtain.x - sinkAlone.x, 1e-5f, "sink curtain shift x");
+            Assert.AreEqual(0f, sinkWithCurtain.y - sinkAlone.y, 1e-5f, "sink curtain shift y");
+            Assert.AreEqual(0.15f, sinkWithCurtain.z - sinkAlone.z, 1e-5f, "sink curtain shift z");
+            Assert.IsFalse(StationModulePlacement.EdgeDecorGlassShare(RecordOf("sink-opp", "sink", 4, 3, 0, rot: 2), curtainRec));
+
             // GlassCrossTile: perpendicular curtain (rot = 1) crossing curtain-1 at (4, 3) succeeds;
             // same rotation (rot = 0) on the same tile collides.
             var crossPlan = StationModulePlacement.Resolve(read.Index, FloorHit("curtain-wall", 4, 3, 0, rot: 1, width: 3));

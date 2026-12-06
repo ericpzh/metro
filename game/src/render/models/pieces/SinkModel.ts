@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PieceBuilder, slab, placeLocal, ownedMaterial } from '../PieceBuilder.ts'
+import { PieceBuilder, slab, placeLocalWithEdgeInset, ownedMaterial } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { ceramicMaterial, roundedFixture, turnedFixture, fixtureRing } from './RestroomFixtures.ts'
 import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
@@ -45,6 +45,7 @@ export class SinkModel extends PieceBuilder {
         setModelDetail(mesh, new THREE.TubeGeometry(path, 4, 0.018, 4, false))
       } else omitModelDetail(mesh)
     }
-    return placeLocal(g, mod)
+    // Porcelain back sits at local y = -0.34; shift -0.16 so it stands flush against the -y wall edge.
+    return placeLocalWithEdgeInset(g, mod, -0.16, this.ctx.data?.modules)
   }
 }

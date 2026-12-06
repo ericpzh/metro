@@ -678,7 +678,7 @@ export class ModuleSystem extends SceneSystem {
         bounds = group.userData.contactShadowBounds = new THREE.Box3().setFromObject(group)
       }
       const width = bounds.max.x - bounds.min.x, depth = bounds.max.y - bounds.min.y
-      const tightFootprint = mod.type === 'gate' || mod.type === 'shelf' || mod.type === 'bin' || mod.type === 'extinguisher'
+      const tightFootprint = mod.type === 'gate' || mod.type === 'shelf' || mod.type === 'bin' || mod.type === 'extinguisher' || mod.type === 'sink'
       if (Number.isFinite(width + depth) && (tightFootprint || group.userData.contactShadowBase || Math.max(width, depth) > 1.1)) {
         const padding = tightFootprint ? 0.12 : 0.35
         blob = [(bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, mod.z + 1 + 0.012, (width + padding) / 1.24, (depth + padding) / 1.24]
