@@ -891,17 +891,17 @@
     {
       "id": "tunnel-cable-rack",
       "file": "tunnel-cable-rack.png",
-      "bytes": 6064
+      "bytes": 6335
     },
     {
       "id": "tunnel-floor-conduit",
       "file": "tunnel-floor-conduit.png",
-      "bytes": 4738
+      "bytes": 5525
     },
     {
       "id": "tunnel-junction-box",
       "file": "tunnel-junction-box.png",
-      "bytes": 1527
+      "bytes": 5941
     },
     {
       "id": "tunnel-lining-blocks",
@@ -921,7 +921,7 @@
     {
       "id": "tunnel-wall-light",
       "file": "tunnel-wall-light.png",
-      "bytes": 1967
+      "bytes": 2559
     },
     {
       "id": "tv",

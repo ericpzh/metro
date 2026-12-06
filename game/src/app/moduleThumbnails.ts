@@ -548,6 +548,13 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
       return sampleStair('right180')
     case 'stair-left180':
       return sampleStair('left180')
+    case 'tunnel-wall-light':
+    case 'tunnel-cable-rack':
+    case 'tunnel-floor-conduit':
+    case 'tunnel-junction-box':
+      // Tunnel fixtures build their fronts on local +y, away from the ISO camera
+      // at (1, -1.2, 0.85), so rot 2 turns them 180° about Z to face forwards.
+      return createModule(id, 0, 0, 0, id, 2)
     default:
       return createModule(id, 0, 0, 0, id, 0)
   }
