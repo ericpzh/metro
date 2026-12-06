@@ -34,6 +34,19 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For ticket booths and information desks, keep Web and Unity placement capped at
+6 m per side, including merges. Preserve legacy footprints and derive the editable
+staff chairs from each workstation's monitor position and facing. In Unity, use
+the shared reflective materials and keep glazing shoes and steel panel backing
+recessed away from exposed panel faces.
+
+The shared concourse rail uses baked 3D previews for both booth tiles.
+`game/src/app/moduleThumbnails.ts` draws the actual booth and staff chairs.
+Refresh `ticket.png`, `info.png`, and their entries in
+`game/public/module-thumbnails/index.json` through the menu thumbnail pipeline.
+Check both tile images and their placement brushes in the rail, and verify the
+PNGs are staged with the Unity UI when packaging a Windows preview.
+
 For metro tunnels, keep the Web `sim/tunnel.ts` and Unity `StationTunnelRules`
 in sync. Derive placement bounds, the casing mesh, and the bottom of the rail
 bed from the same casing dimensions so a stacked track clears the lower bore

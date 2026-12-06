@@ -105,7 +105,7 @@ namespace Metro.Persistence {
             int droppedCells = 0;
             int droppedModules = 0;
             var repairs = new StationRepairReport();
-            bool hasUnstockedRoom = false;
+            bool needsRoomFurnitureRepair = false;
             bool hasBridgeTrack = false;
             bool hasBridgePillar = false;
 
@@ -172,7 +172,7 @@ namespace Metro.Persistence {
                                     if (reader.TokenType != JsonToken.StartObject)
                                         throw Reject("parse-failed", StationRecordKind.Module, "module", "#" + (modules.Count + droppedModules), "Invalid module");
                                     var record = ReadModuleStreaming(reader, interner, scratchSb, repairs,
-                                        ref droppedModules, ref hasUnstockedRoom, ref hasBridgeTrack, ref hasBridgePillar);
+                                        ref droppedModules, ref needsRoomFurnitureRepair, ref hasBridgeTrack, ref hasBridgePillar);
                                     if (record != null) modules.Add(record);
                                 }
                             } else if (string.Equals(staticKey, "lines", StringComparison.Ordinal)) {
@@ -232,7 +232,7 @@ namespace Metro.Persistence {
                 rawCells.Clear();
                 rawCells = null;
 
-                if (hasUnstockedRoom) EnsureRoomFurnitureOnRecords(modules, repairs);
+                if (needsRoomFurnitureRepair) EnsureRoomFurnitureOnRecords(modules, repairs);
                 if (hasBridgeTrack || hasBridgePillar) SyncBridgePillarsOnRecords(cells, modules, repairs);
             } catch (StationRejectedException) {
                 throw;
@@ -743,7 +743,7 @@ namespace Metro.Persistence {
             StringBuilder sb,
             StationRepairReport repairs,
             ref int droppedModules,
-            ref bool hasUnstockedRoom,
+            ref bool needsRoomFurnitureRepair,
             ref bool hasBridgeTrack,
             ref bool hasBridgePillar) {
             // Fast path for canonical simple paving modules (91.4% of Tianhe's 76,438 modules):
@@ -868,8 +868,12 @@ namespace Metro.Persistence {
                     : string.IsNullOrEmpty(StationDocumentReader.Str(cfg?["kind"])) ? "store" : StationDocumentReader.Str(cfg?["kind"]);
                 if ((fitOut == "store" || fitOut == "office" || fitOut == "toilet" || fitOut == "ticket") &&
                     (cfg == null || cfg["stocked"] == null || cfg["stocked"].Type != JTokenType.Boolean || !(bool)cfg["stocked"])) {
-                    hasUnstockedRoom = true;
+                    needsRoomFurnitureRepair = true;
                 }
+            }
+            if (modType == "bench" && obj["cfg"] is JObject benchCfg &&
+                benchCfg["auto"]?.Type == JTokenType.Boolean && (bool)benchCfg["auto"] && benchCfg["seatOffset"] == null) {
+                needsRoomFurnitureRepair = true;
             }
             if (modType == "track") {
                 var cfg = obj["cfg"] as JObject;
@@ -895,59 +899,65 @@ namespace Metro.Persistence {
         // ------------------------------------------------------------- record-level repairs
 
         static void EnsureRoomFurnitureOnRecords(List<StationModuleRecord> modules, StationRepairReport report) {
-            var roomIndices = new List<int>();
-            for (int i = 0; i < modules.Count; i++) {
-                var t = modules[i].Type;
-                if (t == "shop" || t == "retail" || t == "booth") roomIndices.Add(i);
-            }
-            for (int r = 0; r < roomIndices.Count; r++) {
-                int idx = roomIndices[r];
-                var room = modules[idx];
-                var obj = JObject.Parse(room.RawJson);
-                var cfg = obj["cfg"] as JObject;
-                if (cfg == null) { cfg = new JObject(); obj["cfg"] = cfg; }
-                string fitOut = room.Type == "retail" ? "store"
-                    : room.Type == "booth" ? "ticket"
-                    : string.IsNullOrEmpty(StationDocumentReader.Str(cfg["kind"])) ? "store" : StationDocumentReader.Str(cfg["kind"]);
-                if (fitOut != "store" && fitOut != "office" && fitOut != "toilet" && fitOut != "ticket") continue;
-                if (cfg["stocked"] != null && cfg["stocked"].Type == JTokenType.Boolean && (bool)cfg["stocked"]) continue;
-                if (fitOut == "ticket") {
-                    int w = Math.Max(1, StationDocumentReader.Int(obj["w"], 1));
-                    int h = Math.Max(1, StationDocumentReader.Int(obj["h"], 1));
-                    int x0 = room.X, y0 = room.Y, x1 = x0 + w - 1, y1 = y0 + h - 1;
-                    if (y1 - 1 > y0) {
-                        var taken = new HashSet<long>();
-                        var takenIds = new HashSet<string>(StringComparer.Ordinal);
-                        for (int i = 0; i < modules.Count; i++) {
-                            var m = modules[i];
-                            takenIds.Add(m.Id);
-                            if (m.Z != room.Z) continue;
-                            if (m.Type == "shelf" || m.Type == "desk" || m.Type == "cubicle" || m.Type == "sink" || m.Type == "bench") {
-                                taken.Add(((long)(m.X + 32768) << 20) | (uint)(m.Y + 32768));
-                            }
-                        }
-                        int y = y1 - 1;
-                        for (int bx = x0 + 1; bx <= x1 - 1; bx++) {
-                            long k = ((long)(bx + 32768) << 20) | (uint)(y + 32768);
-                            if (!taken.Add(k)) continue;
-                            int n = modules.Count + 1;
-                            while (takenIds.Contains("bench-" + n)) n++;
-                            string benchId = "bench-" + n;
-                            takenIds.Add(benchId);
-                            var benchObj = new JObject {
-                                ["id"] = benchId, ["type"] = "bench",
-                                ["x"] = bx, ["y"] = y, ["z"] = room.Z, ["rot"] = 2,
-                                ["cfg"] = new JObject { ["auto"] = true },
-                            };
-                            modules.Add(StationDocumentReader.BuildModule(benchObj, "", benchObj.ToString(Formatting.None)));
-                            report.RoomFurnitureModules++;
-                        }
-                    }
+            var rooms = modules.FindAll(module => StationFacilityRules.IsFacility(module.Type));
+            foreach (var room in rooms) {
+                var cfg = room.Config;
+                bool stocked = cfg.Bool("stocked");
+                if (room.Type == "booth") {
+                    if (!FitBoothSeatsOnRecords(modules, room, stocked, report)) continue;
+                } else {
+                    string kind = cfg.Text("kind");
+                    if (stocked || (room.Type == "shop" && kind.Length > 0 && kind != "store" && kind != "office" && kind != "toilet"))
+                        continue;
                 }
-                cfg["stocked"] = true;
-                modules[idx] = StationDocumentReader.BuildModule(obj, "", obj.ToString(Formatting.None));
+                if (!stocked) {
+                    var obj = JObject.Parse(room.RawJson);
+                    if (!(obj["cfg"] is JObject roomCfg)) { roomCfg = new JObject(); obj["cfg"] = roomCfg; }
+                    roomCfg["stocked"] = true;
+                    modules[modules.IndexOf(room)] = StationDocumentReader.BuildModule(obj, "", obj.ToString(Formatting.None));
+                }
                 report.RoomFurnitureRooms++;
             }
+        }
+
+        static bool FitBoothSeatsOnRecords(List<StationModuleRecord> modules, StationModuleRecord room, bool stocked, StationRepairReport report) {
+            var rect = StationFacilityRules.RectOf(room);
+            var legacy = new List<StationModuleRecord>();
+            var taken = new HashSet<(int, int)>();
+            foreach (var mod in modules) {
+                if (mod.Z != rect.Z || !StationFacilityRules.IsFurniture(mod.Type)) continue;
+                if (mod.Type == "bench" && mod.Config.Bool("auto") && !mod.Config.Has("seatOffset") &&
+                    mod.X >= rect.X0 && mod.X <= rect.X1 && mod.Y >= rect.Y0 && mod.Y <= rect.Y1) {
+                    legacy.Add(mod);
+                } else {
+                    taken.Add((mod.X, mod.Y));
+                }
+            }
+            if (stocked && legacy.Count == 0) return false;
+            foreach (var chair in legacy) modules.Remove(chair);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var mod in modules) ids.Add(mod.Id);
+            int front = StationFootprints.NormRot(room.Config.Int("front"));
+            int oldCount = Math.Max(0, (front % 2 == 0 ? rect.Width : rect.Height) - 2);
+            var spots = StationFacilityPlanner.BoothBenchSpots(rect, front, room.Config.Text("kind") == "info");
+            int keep = stocked && legacy.Count < oldCount ? Math.Min(legacy.Count, spots.Count) : spots.Count;
+            int added = 0;
+            for (int i = 0; i < keep; i++) {
+                var spot = spots[i];
+                if (!taken.Add((spot.X, spot.Y))) continue;
+                int n = modules.Count + 1;
+                while (ids.Contains("bench-" + n)) n++;
+                string id = added < legacy.Count ? legacy[added].Id : "bench-" + n;
+                ids.Add(id);
+                var bench = new JObject {
+                    ["id"] = id, ["type"] = "bench", ["x"] = spot.X, ["y"] = spot.Y, ["z"] = rect.Z, ["rot"] = spot.Rotation,
+                    ["cfg"] = new JObject { ["auto"] = true, ["seatOffset"] = new JArray(spot.SeatX, spot.SeatY) },
+                };
+                modules.Add(StationDocumentReader.BuildModule(bench, "", bench.ToString(Formatting.None)));
+                added++;
+            }
+            report.RoomFurnitureModules += added;
+            return true;
         }
 
         static void SyncBridgePillarsOnRecords(StationCellRecord[] cells, List<StationModuleRecord> modules, StationRepairReport report) {

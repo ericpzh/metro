@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { BOOTH_HEADER_MAX_HANG, BOOTH_HEADER_TOP, boothHeaderHang } from '../src/sim/booths.ts'
 import { equipmentReason, moduleEnvelope } from '../src/sim/placement.ts'
 import { buildModule } from '../src/render/models.ts'
+import { boothBenchSpots } from '../src/build/model/Facilities.ts'
 import { cellEditInvalidatedModules, moduleEditDelta, retainedModuleIds } from '../src/render/moduleDependencies.ts'
 const EPS = 1e-6
 const near = (a, b) => Math.abs(a - b) < EPS
@@ -130,6 +131,27 @@ test('a saved automatic booth bench renders a swivel chair while manual benches 
   const bench = { id: 'staff-seat', type: 'bench', x: 1, y: 1, z: 0, rot: 2, cfg: { auto: true } }
   assert.ok(build(bench).group.getObjectByName('chair-seat'))
   assert.equal(build({ ...bench, cfg: {} }).group.getObjectByName('chair-seat'), undefined)
+})
+
+test('each furnished front or side station has a chair facing its monitor in every orientation', () => {
+  for (const kind of ['ticket', 'info']) for (const front of [0, 1, 2, 3]) {
+    const mod = booth(kind, 6, 5, 3, 7, 0, front)
+    const { group } = build(mod)
+    const stations = []
+    group.traverse(node => { if (node.name === 'booth-staff-desk') stations.push(node) })
+    const spots = boothBenchSpots({ x0: 3, y0: 7, x1: 8, y1: 11, z: 0 }, front, kind === 'info')
+    assert.equal(stations.length, kind === 'ticket' ? 4 : 3)
+    assert.equal(stations.length, spots.length)
+    for (let i = 0; i < stations.length; i++) {
+      const spot = spots[i]
+      const chair = build({ ...spot, id: 'chair', z: 0, cfg: { auto: true, seatOffset: spot.seatOffset } }).group
+      const monitor = stations[i].getObjectByName('booth-staff-screen').getWorldPosition(new THREE.Vector3())
+      const delta = monitor.sub(chair.position).setZ(0)
+      assert.ok(delta.length() >= 0.65 && delta.length() <= 0.85, 'chair is close to the screen')
+      const facing = new THREE.Vector3(0, 1, 0).applyQuaternion(chair.quaternion)
+      assert.ok(delta.normalize().dot(facing) > 0.999, 'chair faces the center of its monitor')
+    }
+  }
 })
 
 test('both overhead frames leave the staff bay open with no built-in banner', () => {

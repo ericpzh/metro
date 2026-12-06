@@ -3,6 +3,7 @@ import { useLanguage } from '../../i18n.ts'
 // The 站厅 folder: fare gates, service booths (ticket & info counters), machines, benches, and bins.
 
 import { FACILITY_OPTIONS, useStore } from '../../store.ts'
+import { moduleThumbnail } from '../../moduleThumbnailAssets.ts'
 import type { SubMenuKey } from '../helpers.ts'
 import { Block } from '../shared/Block.tsx'
 import { InlineExpand, interleaveRows } from '../shared/InlinePanel.tsx'
@@ -30,7 +31,7 @@ export function ConcourseFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenu
                 key={f.id}
                 label={translate(f.label)}
                 tile={f.id}
-                icon={f.icon}
+                thumb={moduleThumbnail(f.id)}
                 active={tool === 'zone' && zoneBrush === f.id}
                 onClick={() => {
                   st().setZoneBrush(f.id)

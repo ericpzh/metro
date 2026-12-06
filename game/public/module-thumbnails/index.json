@@ -484,6 +484,11 @@
       "bytes": 2354
     },
     {
+      "id": "info",
+      "file": "info.png",
+      "bytes": 8204
+    },
+    {
       "id": "lawn",
       "file": "lawn.png",
       "bytes": 3226
@@ -837,6 +842,11 @@
       "id": "tactile-warning-strip",
       "file": "tactile-warning-strip.png",
       "bytes": 3450
+    },
+    {
+      "id": "ticket",
+      "file": "ticket.png",
+      "bytes": 13167
     },
     {
       "id": "traffic-light",

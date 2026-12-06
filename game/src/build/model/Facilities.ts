@@ -400,11 +400,9 @@ function markRoomStocked(state: StationState, id: string): StationState {
  * Bring legacy rooms up to the furniture-module model. Rooms drawn before
  * furniture became individually placed pieces keep nothing generated: a
  * store / office / toilet room is only marked `stocked` (its old auto
- * fit-out is never recreated), while a booth keeps its staff benches via
- * `boothBenchSpots`. A room the player already cleared (the old `cfg.bare`)
- * gains nothing either — the flag is simply tolerated. Rooms that already
- * went through this carry `cfg.stocked` and are left alone, so re-running
- * never duplicates a unit.
+ * fit-out is never recreated). Booth chairs use editable bench records. Old
+ * generated back-row seats move to the individual workstations once, and a
+ * booth with all its chairs manually removed stays empty.
  * Returns the same state when nothing changed.
  */
 export function ensureRoomFurniture(state: StationState): StationState {
@@ -419,7 +417,7 @@ export function ensureRoomFurniture(state: StationState): StationState {
       if (m.cfg.stocked && legacy.length === 0) continue;
       const ids = new Set(legacy.map(seat => seat.id));
       if (ids.size) next = { ...next, modules: next.modules.filter(other => !ids.has(other.id)) };
-      const front = m.cfg.front ?? 0;
+      const front = normRot(m.cfg.front ?? 0);
       const spots = boothBenchSpots(rect, front, m.cfg.kind === 'info');
       const oldCount = Math.max(0, (front % 2 ? m.h : m.w) - 2);
       const keep = m.cfg.stocked && legacy.length < oldCount ? spots.slice(0, legacy.length) : spots;

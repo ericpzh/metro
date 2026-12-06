@@ -46,6 +46,7 @@ import { BILLBOARD_SPECS, posterFor, type AdPoster } from '../sim/billboards.ts'
 import { counterLength } from '../sim/counters.ts'
 import { benchSpec } from '../sim/benches.ts'
 import { createModule, toState } from '../build/model.ts'
+import { boothBenchSpots } from '../build/model/Facilities.ts'
 import { boreTunnel } from '../build/model/TunnelShell.ts'
 import { meshChunk } from '../render/chunkMesher.ts'
 import { packKey } from '../sim/types.ts'
@@ -199,6 +200,8 @@ const SILHOUETTE_POSTER: Record<BillboardShape, AdPoster> = {
 
 /** Which way to look at a given piece, so its silhouette is the readable one. */
 function viewDir(id: string): THREE.Vector3 {
+  if (id === 'ticket') return new THREE.Vector3(.72, -1, .65).normalize()
+  if (id === 'info') return new THREE.Vector3(.78, -1, 1.16).normalize()
   if (id.startsWith('electrical-cabinet')) return new THREE.Vector3(.36, -1, .33).normalize()
   if (id === 'urinal') return new THREE.Vector3(.65, 1, .45).normalize()
   if (id === 'monitor-wall') return new THREE.Vector3(0.4, 1, 0.45).normalize()
@@ -311,6 +314,10 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     return { id, type: 'calligraphy', x: 0, y: 0, z: 0, rot: 0, w: geo.cells, panelH: geo.panelH, cfg: { style: parsed.style, axis } }
   }
   switch (id) {
+    case 'ticket':
+    case 'info':
+      // Use the top floor of the sample station so the open desk has no ceiling canopy.
+      return { id, type: 'booth', x: 0, y: 0, z: 2 * STOREY_HEIGHT, w: 4, h: 4, cfg: { kind: id, front: 0 } }
     case 'pillar-slim':
     case 'pillar-thick':
       return { id, type: 'pillar', x: 0, y: 0, z: 0, cfg: { size: id === 'pillar-thick' ? 'thick' : 'slim', height: thumbnail ? 3 : STOREY_HEIGHT } }
@@ -1220,6 +1227,8 @@ export async function renderModulePieces(
         'lift-car': msg('lift_cabin'),
         'lift-shaft': msg('lift_shaft'),
         'platform-edge': msg('screen_doors'),
+        ticket: msg('ticket_booth'),
+        info: msg('information_desk'),
         [TUNNEL_LINING_THUMBNAILS.round]: msg('tunnel_lining_round'),
         [TUNNEL_LINING_THUMBNAILS.blocks]: msg('tunnel_lining_blocks'),
         [TUNNEL_LINING_THUMBNAILS.none]: msg('tunnel_lining_none'),
@@ -1238,7 +1247,7 @@ export async function renderModulePieces(
     }
     const wanted = elevations
       ? rowsFor([...elevations.ids, ...Object.keys(elevations.views ?? {})])
-      : rowsFor(options.ids ?? [...MODULE_OPTIONS.map((o) => o.id), ...Object.values(TUNNEL_LINING_THUMBNAILS)])
+      : rowsFor(options.ids ?? [...MODULE_OPTIONS.map((o) => o.id), 'ticket', 'info', ...Object.values(TUNNEL_LINING_THUMBNAILS)])
     for (const opt of wanted) {
       // A `lift-car` is sampled as the lift it is a part of; everything else by its own id.
       const sourceId = views?.[opt.id]?.modelId ?? opt.id
@@ -1281,6 +1290,17 @@ export async function renderModulePieces(
         group = buildModule(mod, ctx)
       }
       if (!group) continue
+      if (mod.type === 'booth') {
+        const { x, y, z, w, h, cfg } = mod
+        const seats = boothBenchSpots({ x0: x, y0: y, x1: x + w - 1, y1: y + h - 1, z }, cfg.front, cfg.kind === 'info')
+        for (const [i, seat] of seats.entries()) {
+          const chair = buildModule({
+            id: `${opt.id}-chair-${i}`, type: 'bench', x: seat.x, y: seat.y, z, rot: seat.rot,
+            cfg: { auto: true, seatOffset: seat.seatOffset },
+          }, ctx)
+          if (chair) group.add(chair)
+        }
+      }
       if (mod.type === 'track' && mod.cfg.tunnelLining === 'blocks') {
         const { cells } = boreTunnel({ ...toState(station), cells: [] }, mod)
         const solid = new Set(cells.map(c => packKey(c.x, c.y, c.z)))
@@ -1430,7 +1450,7 @@ export async function renderModulePieces(
       const sphere = objectBox(group).getBoundingSphere(new THREE.Sphere())
       const r = Math.max(0.35, sphere.radius)
       const lining = mod.type === 'track' ? mod.cfg.tunnelLining : undefined
-      const half = r * (lining || mod.type === 'roof' || mod.type === 'pillar' ? .99 : 1.22)
+      const half = r * (lining || mod.type === 'roof' || mod.type === 'pillar' ? .99 : mod.type === 'booth' ? 1.06 : 1.22)
       // The frustum follows the **frame's** shape. A square tile is the same
       // arithmetic either way; a wide frame is then margin around a piece of the
       // same size, rather than the same frustum squeezed into it — which is what
