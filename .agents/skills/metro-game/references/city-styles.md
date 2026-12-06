@@ -427,25 +427,30 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
       right end pier + elevated white/emerald/orange rooftop logo cube + teal-header
       route totem + golden-yellow bench.
 - **Web 3D model (`CityBusstopModel.ts`, `StreetDecorModel.ts`):**
-  - `StreetDecorModel.ts` keeps `guangzhou` byte-identical (25/36 meshes) and dispatches
-    the 11 non-Guangzhou cities to `buildCityBusstop`. Every shelter strictly honours the
-    `4×2 m` / `8×2 m` × `3.0 m` reservation envelope, preserves double-sided `adPoster`
-    lightboxes (1 short / 2 long, 2 flanks each), mounts proportion-locked text plates
-    (`cityHeaderCanvasSize` matching exact `w / h` on rooftop signs, `306×768` matching
+  - `StreetDecorModel.ts` dispatches all 12 cities (including `guangzhou`, 38/54 meshes with
+    exact `3.88×1.88×3` / `7.88×1.88×3` bounds) to `buildCityBusstop`. Every shelter strictly
+    honours the `4×2 m` / `8×2 m` × `3.0 m` reservation envelope, preserves double-sided
+    `adPoster` lightboxes (1 short / 2 long, 2 flanks each), mounts proportion-locked text
+    plates (`cityHeaderCanvasSize` matching exact `w / h` on rooftop signs, `306×768` matching
     `0.76×1.91 m` on route boards, and uniform `fitFontPx` scaling — guarded `< 2%`
     distortion), avoids coplanar distinct-material overlaps (disjoint Zhengzhou C-portal
-    shadow reveals and raised transom beams clearing all cabinets), merges High-only steel
-    fabrication details (`FabricationDetails`: bolted anchor baseplates + 4 hex nuts,
-    segmented transom beams with bolted splice fishplates & mid-span flanges, cabinet
-    clamping brackets, panel expansion seams, and soffit LED bars) with `omitModelDetail`
-    while keeping route boards, rooftop headers, and simplified bench legs visible in Low
-    detail (`≤ 50%` of High triangles), and tags `g.userData.busstopCityStyle`.
+    shadow reveals, recessed Guangzhou orange fascia channel, and raised transom beams
+    clearing all cabinets), merges High-only steel fabrication details (`FabricationDetails`:
+    bolted anchor baseplates + 4 hex nuts, segmented transom beams with bolted splice
+    fishplates & mid-span flanges, cabinet clamping brackets, panel expansion seams, and
+    soffit LED bars) with `omitModelDetail` while keeping route boards, rooftop headers, and
+    simplified bench legs visible in Low detail (`≤ 50%` of High triangles), and tags
+    `g.userData.busstopCityStyle`.
   - Menu thumbnails (`busstop-short`, `busstop-long`) are regenerated with
-    `MENU_IDS=busstop-short,busstop-long node tools/render-menu-thumbnails.mjs`.
-- **Unity 6 URP parity (`export-city-busstops.mjs`, `CityBusstopImporter.cs`, `ModuleViews.cs`, `StationModuleGroups.cs`):**
+    `MENU_IDS=busstop-short,busstop-long node tools/render-menu-thumbnails.mjs` (plus
+    Guangzhou's base `busstop-{short,long}.png` & `index.json` byte sizes).
+- **Unity 6 URP parity (`export-canopy.mjs`, `export-city-busstops.mjs`, `CityBusstopImporter.cs`, `ModuleViews.cs`, `StationModuleGroups.cs`):**
+  - `node tools/unity-assets/export-canopy.mjs` exports Guangzhou's canonical
+    `busstop-short.glb` (3,100 tris) and `busstop-long.glb` (4,800 tris) preserving existing
+    `.glb.meta` and `BusstopShort.prefab` / `BusstopLong.prefab` GUIDs, with rigid LODs
+    re-baked via `metro bake_rigid_model_lod --prefab BusstopShort` & `BusstopLong`.
   - `node tools/unity-assets/export-city-busstops.mjs` deterministically exports and
-    `gltf-validator`-verifies all 22 non-Guangzhou GLBs (`city-busstop-<city>-<short|long>.glb`),
-    while Guangzhou stays on `BusstopShort.prefab` / `BusstopLong.prefab`.
+    `gltf-validator`-verifies all 22 non-Guangzhou GLBs (`city-busstop-<city>-<short|long>.glb`).
   - `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`)
     imports all 22 GLBs into `Generated/Models/`, creates 180°-Y basis prefabs
     `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds parity, and bakes

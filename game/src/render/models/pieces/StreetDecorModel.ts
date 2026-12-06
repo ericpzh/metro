@@ -13,10 +13,8 @@ import { busstopStyleFor, cityStyleFor, isReferenceCityStyle, type CityStyle } f
 import { drawModelText } from '../../modelLabels.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import * as THREE from 'three'
-import { omitModelDetail, setModelDetail, surfaceModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, slab, plate, plateOf, placeLocal, ownedMaterial, canvasTexture, drawMetroMark } from '../PieceBuilder.ts'
+import { PieceBuilder, plate, placeLocal, ownedMaterial, canvasTexture, drawMetroMark } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
-import { panelPosters } from '../../../sim/billboards.ts'
 
 /** Resolve from the live document so station and exit renames repaint the pillar. */
 export function guideLabels(data: { name: string; modules: readonly Module[] }, mod: Extract<Module, { type: 'guidepost' }>) {
@@ -185,96 +183,10 @@ export class GuidepostModel extends PieceBuilder {
   }
 }
 
-function routeFace(name: string): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 768
-  const g = c.getContext('2d')!
-  g.fillStyle = '#9bd058'; g.fillRect(0, 0, 256, 768)
-  g.fillStyle = '#f4f3e9'; g.fillRect(0, 0, 256, 120)
-  g.fillStyle = '#173f35'; g.font = 'bold 30px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'
-  g.fillText(name, 128, 50, 236); g.font = '24px sans-serif'; drawModelText(g, t('bus_stop'), 128, 92, 236)
-  for (let row = 0; row < 6; row++) {
-    const y = 155 + row * 86
-    g.fillStyle = '#216549'; g.fillRect(8, y, 46, 56)
-    g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.fillText(String([24, 79, 288, 303, 309, 964][row]), 31, y + 32)
-    g.strokeStyle = '#397f42'; g.lineWidth = 2
-    g.beginPath(); g.moveTo(64, y + 22); g.lineTo(240, y + 22); g.stroke()
-    for (let x = 72; x < 240; x += 21) { g.beginPath(); g.arc(x, y + 22, 3, 0, Math.PI * 2); g.stroke() }
-    g.fillStyle = '#427339'; g.fillRect(65, y + 40, 173, 3)
-  }
-  g.fillStyle = '#173f35'; g.fillRect(0, 692, 256, 76)
-  g.fillStyle = '#fff'; g.font = '23px "Microsoft YaHei", sans-serif'; drawModelText(g, t('waiting_area_travel_courteously'), 128, 738, 236)
-  return c
-}
-
 export class BusstopModel extends PieceBuilder {
   readonly kind = 'busstop'
   build(mod: Extract<Module, { type: 'busstop' }>): THREE.Group {
-    const city = busstopStyleFor(this.ctx.data.cityStyle)
-    if (city !== 'guangzhou') return buildCityBusstop(this.ctx, mod, city)
-    const g = new THREE.Group(), ctx = this.ctx
-    g.userData.busstopCityStyle = 'guangzhou'
-    const green = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: 0x18574d, roughness: .65, side: THREE.DoubleSide }))
-    const cream = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ color: 0xd8d9c5 }))
-    const cx = (mod.w - 1) / 2, cy = .5, width = mod.w - .12
-    // Canopy stays inside the reserved 4×2 / 8×2 footprint.
-    const roof = slab(g, green, cx, cy, 2.94, width, 1.88, .12)
-    setModelDetail(roof, new THREE.PlaneGeometry(width, 1.88))
-    const keep = new Set<THREE.Mesh>([roof])
-    slab(g, cream, cx, cy, 2.865, width - .12, 1.72, .03)
-    slab(g, ctx.mats.orange, cx, -.425, 2.96, width, .025, .065)
-    const posts = mod.cfg.variant === 'long' ? [0, 1.15, 4.4, mod.w - 1] : [0, 1.15, mod.w - 1]
-    for (const x of posts) {
-      const post = slab(g, green, x, 1.12, 1.45, .14, .14, 2.9)
-      if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
-      slab(g, ctx.mats.darkSteel, x, 1.12, .035, .25, .25, .07)
-      const brace = slab(g, green, x, .77, 2.62, .075, .8, .075)
-      brace.rotation.x = -.4
-    }
-    slab(g, green, cx, 1.12, 2.38, width, .14, .15)
-    // Slim route information cabinet at one end.
-    slab(g, green, .53, 1.10, 1.35, .95, .18, 2.2)
-    if (typeof document !== 'undefined') {
-      const mat = ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map: canvasTexture(256, 768, (c) => c.drawImage(routeFace(ctx.data.name || t('metro_station')), 0, 0)) }))
-      bindArtworkTexture(g,mat.map!,(c,data)=>c.drawImage(routeFace(data.name || t('metro_station')),0,0))
-      plate(g, mat, .76, 1.91, .53, .998, 1.35, 0)
-    } else slab(g, ctx.mats.green, .53, .995, 1.35, .76, .02, 1.91)
-    // Centre the end lightbox between the last two posts, including its outer frame.
-    const panels = mod.cfg.variant === 'long' ? [[2.75, 2.8], [5.7, 2.25]] : [[2.13, 1.63]]
-    // Every display the shelter prints, in panel order: the landscape lightboxes down the
-    // shelter, then the upright panel on the route cabinet. Each one advertises its **own**
-    // campaign (`panelPosters`), so a long shelter shows three different ads rather than one
-    // printed six times, and each lightbox is a **double-sided** display — a walker meets the
-    // same ad from the street and from the pavement. The upright panel mounts on the
-    // cabinet's back alone: its approach face is the 线路信息板 the piece stands for.
-    const displays = [
-      ...panels.map(([x, w]) => ({ x, w, h: 1.45, z: 1.53, shape: 'landscape' as const, faces: [0, 1] as const })),
-      { x: .53, w: .76, h: 1.91, z: 1.35, shape: 'portrait' as const, faces: [1] as const },
-    ]
-    const posters = panelPosters(mod.cfg.poster, displays.map((d) => d.shape))
-    // The cabinet's own centre: each face's frame and poster mirror about it, so the
-    // approach side keeps the front it always had (yaw 0 faces local −y, π faces +y).
-    const CABINET_Y = 1.1
-    const FRAME_OFFSET = .18 / 2 + .012
-    const POSTER_OFFSET = FRAME_OFFSET + .02
-    for (const [x, w] of panels) {
-      slab(g, green, x, CABINET_Y, 1.53, w + .14, .18, 1.65)
-      const seat = slab(g, ctx.mats.steel, x, .35, .48, w * .8, .36, .065)
-      keep.add(seat); surfaceModelDetail(seat, 'z', 1)
-      for (const dx of [-w * .28, w * .28]) slab(g, green, x + dx, .35, .23, .1, .28, .46)
-    }
-    for (const [index, display] of displays.entries()) {
-      const ad = posters[index]
-      for (const face of display.faces) {
-        const side = face === 0 ? -1 : 1
-        slab(g, ctx.mats.black, display.x, CABINET_Y + side * FRAME_OFFSET, display.z, display.w + .04, .025, display.h + .1)
-        if (!ctx.ads || !ad) continue
-        const lit = ctx.ads.adFace(ad.slug, display.w, display.h)
-        const plate = plateOf(g, lit.geometry, lit.material, display.x, CABINET_Y + side * POSTER_OFFSET, display.z, face === 0 ? 0 : Math.PI)
-        plate.userData.adPoster = ad.slug
-      }
-    }
-    for (const mesh of g.children) if (mesh instanceof THREE.Mesh && mesh.geometry instanceof THREE.BoxGeometry && !keep.has(mesh)) omitModelDetail(mesh)
-    return placeLocal(g, mod)
+    return buildCityBusstop(this.ctx, mod, busstopStyleFor(this.ctx.data.cityStyle))
   }
 }
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'

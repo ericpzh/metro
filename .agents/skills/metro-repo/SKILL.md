@@ -356,23 +356,24 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
 
 ### Per-City Street Bus Stops (`busstop-short`, `busstop-long`)
 
-- All 12 city styles (`CITY_STYLE_IDS`) render distinct photo-verified street bus shelters
-  (`busstop-short` 4×2 m and `busstop-long` 8×2 m) from the pure Three-free registry
-  `game/src/sim/busstopStyles.ts` (`busstopStyleFor` in `sim/cityStyles.ts`), keeping
-  `guangzhou` unchanged in `StreetDecorModel.ts` (`BusstopShort`/`BusstopLong` prefabs)
-  and building the 11 non-Guangzhou cities in `game/src/render/models/pieces/CityBusstopModel.ts`
-  with exact-aspect text canvases (`cityHeaderCanvasSize` for rooftop headers, `306×768` for
-  `0.76×1.91 m` route boards, uniform `fitFontPx` scaling), zero coplanar overlaps, and merged
-  Low-detail-omitted steel fabrication hardware (`FabricationDetails`: bolted anchor baseplates,
-  segmented bolted transom beams, cabinet clamps, cladding seams, and soffit LED strips).
-- Promote the 22 non-Guangzhou GLBs deterministically with
-  `node tools/unity-assets/export-city-busstops.mjs`, import prefabs + rigid Mesh LOD sidecars
-  (`CityBusstop<City><Short|Long>.prefab` and `Resources/ModelLods/Rigid/CityBusstop*.asset`)
-  via `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`),
-  and keep `tools/unity-assets/build-runtime-views.mjs`, `ModuleViews.cs` (`city:<city>:busstop-*`),
+- All 12 city styles (`CITY_STYLE_IDS`, including `guangzhou`) render distinct photo-verified
+  street bus shelters (`busstop-short` 4×2 m and `busstop-long` 8×2 m) from the pure Three-free
+  registry `game/src/sim/busstopStyles.ts` (`busstopStyleFor` in `sim/cityStyles.ts`) through
+  the unified builder `game/src/render/models/pieces/CityBusstopModel.ts` (dispatched by
+  `StreetDecorModel.ts`) with exact-aspect text canvases (`cityHeaderCanvasSize` for rooftop
+  headers, `306×768` for `0.76×1.91 m` route boards, uniform `fitFontPx` scaling), zero
+  coplanar overlaps, and merged Low-detail-omitted steel fabrication hardware
+  (`FabricationDetails`: bolted anchor baseplates + hex nuts, segmented bolted transom beams,
+  cabinet clamps, cladding seams, and soffit LED strips).
+- Promote Guangzhou's canonical `busstop-short.glb` / `busstop-long.glb` (`BusstopShort` /
+  `BusstopLong` prefabs, preserving `.glb.meta` & `.prefab` GUIDs) via
+  `node tools/unity-assets/export-canopy.mjs` + `metro bake_rigid_model_lod`, and the 22
+  non-Guangzhou GLBs deterministically with `node tools/unity-assets/export-city-busstops.mjs`
+  + `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`),
+  keeping `tools/unity-assets/build-runtime-views.mjs`, `ModuleViews.cs` (`city:<city>:busstop-*`),
   `StationModuleGroups.cs` (`TryStagePrefabGroupDeltaExcluding` passing `NextDocument?.City` and
   `StationStreetModuleRenderer.ExpandLocalDirtyIds` marking `"busstop"` dirty on `CityChanged`),
-  and the per-city `busstop-{short,long}.png` menu thumbnails in sync.
+  and the `busstop-{short,long}.png` menu thumbnails in sync.
 - Verify with Web `busstop-city-styles`, `street-decor`, `menu-thumbnails`,
   `tools/check-city-styles.mjs`, `unity/tests/runtime-views.test.mjs`, and Unity EditMode
   `ModuleViewResolverTests` (`CityBusStops*`), `RuntimeCatalogueAssetTests`, and

@@ -141,7 +141,6 @@ test('city bus stop text plates preserve 1:1 canvas-to-mesh aspect ratio and emi
       },
     }
     for (const city of CITY_STYLE_IDS) {
-      if (city === 'guangzhou') continue
       const data = { name: '坦尾', cityStyle: city, seed: 1, cells: [], modules: [], lines: [] }
       for (const type of ['busstop-short', 'busstop-long']) {
         const mod = createModule(type, 0, 0, 0, `${city}-${type}`)

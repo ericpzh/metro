@@ -12696,6 +12696,8 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/StreetDecorModel.ts",
+        "game/src/render/models/pieces/CityBusstopModel.ts",
+        "game/src/sim/busstopStyles.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -12743,16 +12745,22 @@
           3
         ]
       },
-      "triangles": 372,
+      "triangles": 4800,
       "materials": [
-        "black",
-        "busstopCream",
-        "busstopGreen",
         "busstopPoster",
         "busstopRouteBoard",
-        "darkSteel",
-        "orange",
-        "steel"
+        "busstop_guangzhou_accent",
+        "busstop_guangzhou_benchLeg",
+        "busstop_guangzhou_benchSeat",
+        "busstop_guangzhou_bolt",
+        "busstop_guangzhou_frame",
+        "busstop_guangzhou_hardware",
+        "busstop_guangzhou_led",
+        "busstop_guangzhou_lightbox",
+        "busstop_guangzhou_plinth",
+        "busstop_guangzhou_roof",
+        "busstop_guangzhou_seam",
+        "busstop_guangzhou_soffit"
       ],
       "alphaMaterials": [],
       "textures": 2,
@@ -12791,6 +12799,8 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/StreetDecorModel.ts",
+        "game/src/render/models/pieces/CityBusstopModel.ts",
+        "game/src/sim/busstopStyles.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -12838,16 +12848,22 @@
           3
         ]
       },
-      "triangles": 260,
+      "triangles": 3100,
       "materials": [
-        "black",
-        "busstopCream",
-        "busstopGreen",
         "busstopPoster",
         "busstopRouteBoard",
-        "darkSteel",
-        "orange",
-        "steel"
+        "busstop_guangzhou_accent",
+        "busstop_guangzhou_benchLeg",
+        "busstop_guangzhou_benchSeat",
+        "busstop_guangzhou_bolt",
+        "busstop_guangzhou_frame",
+        "busstop_guangzhou_hardware",
+        "busstop_guangzhou_led",
+        "busstop_guangzhou_lightbox",
+        "busstop_guangzhou_plinth",
+        "busstop_guangzhou_roof",
+        "busstop_guangzhou_seam",
+        "busstop_guangzhou_soffit"
       ],
       "alphaMaterials": [],
       "textures": 2,

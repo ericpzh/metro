@@ -202,7 +202,7 @@ const MODELS = [
     cover: false,
     size: [7.88, 1.88, 3.0],
     minZ: 0,
-    triangles: 372,
+    triangles: 4800,
     anchorFace: 'the shelter opens on local -y and backs onto the 2 m deep verge',
   },
   {
@@ -217,7 +217,7 @@ const MODELS = [
     cover: false,
     size: [3.88, 1.88, 3.0],
     minZ: 0,
-    triangles: 260,
+    triangles: 3100,
     anchorFace: 'the shelter opens on local -y and backs onto the 2 m deep verge',
   },
   {
@@ -367,13 +367,18 @@ for (const spec of MODELS) {
   const root = buildModule(mod, ctx)
   assert.ok(root, `${spec.paletteId}: buildModule returned null`)
 
-  // The builders own the shelter's two materials and the route-board print. Name
-  // them by authored colour / map so the material set is deterministic and Unity
-  // can assert each queue by name.
+  // The builders own the shelter materials and the route-board print. Preserve
+  // semantic names emitted by `CityBusstopModel.ts`, aliasing the Guangzhou route
+  // board to `busstopRouteBoard` so `ReviewCanopy.cs` keeps checking both printed
+  // canvases by name.
   for (const material of owned) {
-    if (material.map) material.name = 'busstopRouteBoard'
-    else if (material.color?.getHex() === 0x18574d) material.name = 'busstopGreen'
-    else if (material.color?.getHex() === 0xd8d9c5) material.name = 'busstopCream'
+    if (!material.name) {
+      if (material.map) material.name = 'busstopRouteBoard'
+      else if (material.color?.getHex() === 0x18574d) material.name = 'busstopGreen'
+      else if (material.color?.getHex() === 0xd8d9c5) material.name = 'busstopCream'
+    } else if (material.map && material.name === 'busstop_guangzhou_routeBoard') {
+      material.name = 'busstopRouteBoard'
+    }
     assert.ok(material.name, `${spec.paletteId}: unnamed builder material ${material.type}`)
   }
 
@@ -546,6 +551,8 @@ const summary = {
     'game/src/render/models/pieces/PsdHousing.ts',
     'game/src/render/models/pieces/PsdHeader.ts',
     'game/src/render/models/pieces/StreetDecorModel.ts',
+    'game/src/render/models/pieces/CityBusstopModel.ts',
+    'game/src/sim/busstopStyles.ts',
     'game/src/render/models/pieces/TrafficLightModel.ts',
     'game/src/render/models/pieces/RailSignalModel.ts',
     'game/src/render/models/PieceBuilder.ts',
@@ -591,7 +598,7 @@ const summary = {
       heightMetres: spec.size[2],
     })),
     palette: 'createModelMaterials() slots these builders read: steel (exported as the authored 0xb7bdc4 solid, no grain map), darkSteel, black, gateRed, white, orange, green, psdFixedGlass (transparent 0.26, depthWrite off), psdMovingGlass, ledRed, ledGreen, glow; plus the floor.concrete finish (0x8d9299) the roof sheets, PSD foundation and signal plinth wear',
-    textures: 'two canvas maps per 公交站, both printed by the builder: its 256 x 768 线路信息板 route board and the frozen campaign on its lightboxes (one shared plate cropped per panel). Every roof, screen and signal is texture-free.',
+    textures: 'two canvas maps per 公交站, both printed by the builder: its 306 x 768 线路信息板 route board and the frozen campaign on its lightboxes (one shared plate cropped per panel). Every roof, screen and signal is texture-free.',
     posters: [poster.slug],
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },

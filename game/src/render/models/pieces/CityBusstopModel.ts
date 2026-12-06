@@ -735,13 +735,14 @@ function addSlattedBench(
 }
 
 /**
- * Build a photo-verified city-styled bus stop shelter for any of the 11 non-Guangzhou cities.
- * Guangzhou stays on the canonical `BusstopModel` builder in `StreetDecorModel.ts`.
+ * Build a photo-verified city-styled bus stop shelter for any of the 12 Station Designer
+ * cities (including Guangzhou's classic dark-green & cream shelter) with bolted steel
+ * fabrication details, segmented transom beams, and aspect-matched signage.
  */
 export function buildCityBusstop(
   ctx: ModuleContext,
   mod: Extract<Module, { type: 'busstop' }>,
-  city: Exclude<CityStyle, 'guangzhou'>,
+  city: CityStyle,
 ): THREE.Group {
   const spec = busstopStyleSpec(city)
   const m = createShelterMats(ctx, spec)
@@ -769,6 +770,33 @@ export function buildCityBusstop(
 
   // 1. City-specific canopy, columns, segmented structural beams, and architectural header/accent.
   switch (spec.canopyKind) {
+    case 'guangzhou-flat': {
+      postHalfW = 0.07
+      for (const x of posts) {
+        slab(g, m.plinth, x, 1.12, 0.035, 0.25, 0.25, 0.07)
+        details.baseplate(x, 1.12, 0.07, 0.22, 0.22)
+        const post = slab(g, m.frame, x, 1.12, 1.464, 0.14, 0.14, 2.752)
+        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        details.columnHeadJoint(x, 1.12, 2.840, 0.14, 0.14)
+        const brace = slab(g, m.frame, x, 0.72, 2.58, 0.075, 0.78, 0.075)
+        brace.rotation.x = -0.34
+      }
+      details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.41, 0.125, 0.130, postHalfW)
+      // Classic Guangzhou flat deep-green roof (exact 3.88/7.88 x 1.88 x 3.00 m envelope)
+      // with recessed warm-orange front fascia channel and warm-cream underside soffit.
+      const roof = slab(g, m.roof, cx, 0.514, 2.940, width, 1.852, 0.120)
+      registerRoofProxy(roof, width, 1.88)
+      // Top & bottom green eave drip lips reach y = -0.440; recessed orange band sits strictly
+      // between them with 2 mm shadow grooves (zero coplanar faces or volume interpenetration).
+      slab(g, m.roof, cx, -0.426, 2.988, width, 0.028, 0.024)
+      slab(g, m.roof, cx, -0.426, 2.892, width, 0.028, 0.024)
+      slab(g, m.accent, cx, -0.4235, 2.940, width - 0.008, 0.023, 0.068)
+      slab(g, m.soffit, cx, cy, 2.860, width - 0.14, 1.72, 0.036)
+      // Modular cladding panel expansion seams stay cleanly within y >= -0.440 + recessed linear soffit LEDs.
+      details.roofCladdingAndLights(cx, width, -0.435, 2.940, 0.072, 2.842, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
+      break
+    }
+
     case 'shenzhen-vault': {
       postHalfW = 0.065
       for (const x of posts) {

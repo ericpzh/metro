@@ -172,17 +172,17 @@ namespace Metro.AssetExample
             new Expected
             {
                 paletteId = "busstop-long", prefab = "BusstopLong", id = "station.busstop.long", type = "busstop", variant = "long",
-                psd = "", cover = false, cells = 8, triangles = 372, textures = 2,
+                psd = "", cover = false, cells = 8, triangles = 4800, textures = 2,
                 width = 7.88f, depth = 1.88f, height = 3f, minZ = 0f, placementOffset = new[] { -2.5f, 0.5f, 1f },
-                materials = new[] { "black", "busstopCream", "busstopGreen", "busstopPoster", "busstopRouteBoard", "darkSteel", "orange", "steel" },
+                materials = new[] { "busstopPoster", "busstopRouteBoard", "busstop_guangzhou_accent", "busstop_guangzhou_benchLeg", "busstop_guangzhou_benchSeat", "busstop_guangzhou_bolt", "busstop_guangzhou_frame", "busstop_guangzhou_hardware", "busstop_guangzhou_led", "busstop_guangzhou_lightbox", "busstop_guangzhou_plinth", "busstop_guangzhou_roof", "busstop_guangzhou_seam", "busstop_guangzhou_soffit" },
                 alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "busstop-short", prefab = "BusstopShort", id = "station.busstop.short", type = "busstop", variant = "short",
-                psd = "", cover = false, cells = 4, triangles = 260, textures = 2,
+                psd = "", cover = false, cells = 4, triangles = 3100, textures = 2,
                 width = 3.88f, depth = 1.88f, height = 3f, minZ = 0f, placementOffset = new[] { -0.5f, 0.5f, 1f },
-                materials = new[] { "black", "busstopCream", "busstopGreen", "busstopPoster", "busstopRouteBoard", "darkSteel", "orange", "steel" },
+                materials = new[] { "busstopPoster", "busstopRouteBoard", "busstop_guangzhou_accent", "busstop_guangzhou_benchLeg", "busstop_guangzhou_benchSeat", "busstop_guangzhou_bolt", "busstop_guangzhou_frame", "busstop_guangzhou_hardware", "busstop_guangzhou_led", "busstop_guangzhou_lightbox", "busstop_guangzhou_plinth", "busstop_guangzhou_roof", "busstop_guangzhou_seam", "busstop_guangzhou_soffit" },
                 alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
