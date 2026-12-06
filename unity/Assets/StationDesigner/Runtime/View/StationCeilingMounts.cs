@@ -162,22 +162,23 @@ namespace Metro.View {
         }
 
         /// <summary>
-        /// Port of <c>isCeilingTrack</c>: a 站台 or 轨道桥 bed can ceiling a fitting. A tunnel
-        /// raises its own shell ceiling, so it is left to the solid-cell rule.
+        /// True for any track whose recessed bed or round-tunnel casing presents a solid
+        /// underside at <c>track.Z - 1</c> to the room below.
         /// </summary>
         public static bool IsCeilingTrack(ModuleFacts module) =>
-            module != null && string.Equals(module.Type, "track", StringComparison.Ordinal) &&
-            !module.Config.Bool("tunnel");
+            module != null && string.Equals(module.Type, "track", StringComparison.Ordinal);
 
         /// <summary>The underside a ceiling track hangs a fitting from (port of `trackCeilingUnderside`).</summary>
         public static double TrackCeilingUnderside(ModuleFacts module) => module.Z - BridgeDeckDepth;
 
-        /// <summary>Port of `trackCellAt`: is `(x, y, z)` one of this track's bed cells?</summary>
+        /// <summary>Port of `trackUndersideCovers`: is `(x, y, z)` covered by this track's bed or round-tunnel casing?</summary>
         public static bool TrackCellAt(ModuleFacts track, double x, double y, double z) {
             if (track == null || Math.Abs(z - track.Z) > Epsilon) return false;
             RotateLocal(-track.Rotation, x - track.X, y - track.Y, out var i, out var j);
-            double depth = Math.Max(1, track.Depth);
-            return i >= -Epsilon && i < track.Width - Epsilon && j >= -Epsilon && j < depth - Epsilon;
+            int depth = Math.Max(1, track.Depth);
+            int shoulder = StationTunnelRules.IsRound(track.Config) ? StationTunnelRules.Shoulder(depth) : 0;
+            return i >= -Epsilon && i < track.Width - Epsilon &&
+                   j >= -shoulder - Epsilon && j < depth + shoulder - Epsilon;
         }
 
         /// <summary>Port of `rotateLocal`: a local offset turned counter-clockwise by `rot`.</summary>
@@ -288,14 +289,15 @@ namespace Metro.View {
         }
 
         /// <summary>
-        /// Port of <c>hangCeilingLocal</c> + <c>ceilingMountHeight</c> + <c>hangerLiftFor</c>: the
-        /// height of the surface a hung piece attaches to, measured above the cell's own floor top.
+        /// Port of <c>resolveCeilingMount</c> + <c>hangCeilingLocal</c> + <c>hangerLiftFor</c>:
+        /// real grid support (top block, hanger crossbar, nearest higher backing) always wins
+        /// over a stale <c>ceilingAnchored</c> flag; <c>AuthoredAnchor</c> applies only when
+        /// no real grid support exists (or on an empty-cell probe).
         /// For a roof hanger, the 1 m crossbar uplift (`3 + 1 = 4 m`) is included once here so both
         /// `StationSignView` and `PlaceCeilingFixture` share the exact beam datum without a second lift.
         /// </summary>
         public Mount Resolve(ModuleFacts module, double fallback) {
             if (module == null) return new Mount(SupportKind.Fallback, fallback, 0);
-            if (module.CeilingAnchored) return new Mount(SupportKind.AuthoredAnchor, 0, module.Z);
             if (TopBlockOver(module, out var kind)) return new Mount(kind, 0, module.Z);
             if (StationFootprints.IsCeilingHung(module)) {
                 bool anyHanger = false;
@@ -314,10 +316,17 @@ namespace Metro.View {
                         ? new Mount(SupportKind.HangerRoof, 4, module.Z)
                         : new Mount(SupportKind.HangerPost, 3, module.Z);
                 }
+                bool emptyCells = backingIndex != null
+                    ? (backingIndex.Document != null && backingIndex.Document.CellCount == 0)
+                    : (solids.Count == 0 && groundVoids.Count == 0);
+                if (emptyCells && module.CeilingAnchored) {
+                    return new Mount(SupportKind.AuthoredAnchor, 0, module.Z);
+                }
                 if (TryNearestBacking(module, out double local, out var ceilingKind)) {
                     return new Mount(ceilingKind, local, module.Z);
                 }
             }
+            if (module.CeilingAnchored) return new Mount(SupportKind.AuthoredAnchor, 0, module.Z);
             return new Mount(SupportKind.Fallback, fallback, module.Z);
         }
 

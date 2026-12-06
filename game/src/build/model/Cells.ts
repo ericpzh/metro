@@ -5,6 +5,7 @@ import { levelSteps, STOREY_HEIGHT, storeyBand } from '../../sim/constants.ts';
 import { GROUND_Z, groundHoleAt } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
 import { clearSupportedOpeningCeilings } from '../../sim/openingCeilings.ts';
+import { reconcileCeilingAfterEdit } from '../../sim/placement.ts';
 import { blockReason } from '../validation.ts';
 import type { Cell, Module } from '../../sim/types.ts';
 import type { StationState } from './State.ts';
@@ -172,6 +173,8 @@ export function removeCells(state: StationState, remove: Array<[number, number, 
     if (groundHoleAt(cells, state.modules, x, y)) continue;
     cells.push({ x, y, z, fill: 'void' });
   }
-  const modules = state.modules.filter((m) => !kill.has(cellKey(m.x, m.y, m.z)));
-  return { ...state, cells, modules: modules.length === state.modules.length ? state.modules : modules };
+  const kept = state.modules.filter((m) => !kill.has(cellKey(m.x, m.y, m.z)));
+  const baseModules = kept.length === state.modules.length ? state.modules : kept;
+  const modules = reconcileCeilingAfterEdit(state.cells, cells, state.modules, baseModules);
+  return { ...state, cells, modules };
 }

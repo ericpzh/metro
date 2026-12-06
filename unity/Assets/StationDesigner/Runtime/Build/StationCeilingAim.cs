@@ -93,6 +93,14 @@ namespace Metro.Build {
             return false;
         }
 
+        /// <summary>True when a track's bed or round-tunnel casing underside covers <c>(x, y)</c>.</summary>
+        public static bool TrackUndersideCovers(StationModuleRecord track, int x, int y) {
+            if (track == null || !string.Equals(track.Type, "track", StringComparison.Ordinal)) return false;
+            if (StationTunnelRules.IsRound(track.Config))
+                return StationTunnelRules.Contains(track, x, y, track.Z);
+            return StationRailRules.Covers(track, x, y, track.Z);
+        }
+
         /// <summary>Port of <c>sim/placement.ts:topBlockOver</c>.</summary>
         public static bool TopBlockOver(StationIndex index, int x, int y, int z) {
             if (index == null) return false;
@@ -101,10 +109,104 @@ namespace Metro.Build {
             var tracks = index.ModulesOfType("track");
             for (int i = 0; i < tracks.Count; i++) {
                 var track = tracks[i];
-                if (track == null || track.Config.Bool("tunnel") || track.Z - 1 != over) continue;
-                if (StationRailRules.Covers(track, x, y, track.Z)) return true;
+                if (track == null || track.Z - 1 != over) continue;
+                if (TrackUndersideCovers(track, x, y)) return true;
             }
             return false;
+        }
+
+        public enum CeilingMountKind {
+            TopBlock = 0,
+            HangerRoof = 1,
+            HangerPost = 2,
+            Ceiling = 3,
+            AuthoredAnchor = 4,
+            Fallback = 5,
+        }
+
+        /// <summary>
+        /// Port of <c>sim/placement.ts:resolveCeilingMount</c>: the single canonical world Z
+        /// of the ceiling underside a hung piece attaches to. Real grid support always wins
+        /// over a stale <c>ceilingAnchored</c> flag.
+        /// </summary>
+        public static double ResolveCeilingZ(StationIndex index, StationModuleRecord module,
+            double fallbackCeiling, out CeilingMountKind kind) {
+            if (module == null) { kind = CeilingMountKind.Fallback; return fallbackCeiling; }
+            if (index != null) {
+                if (TopBlockOver(index, module.X, module.Y, module.Z)) {
+                    kind = CeilingMountKind.TopBlock;
+                    return module.Z + 1;
+                }
+                bool isHanger = string.Equals(module.Type, "hanger", StringComparison.Ordinal);
+                bool anyHanger = false;
+                bool roofHanger = false;
+                if (!isHanger && StationFootprints.IsCeilingHung(module)) {
+                    var hangers = index.ModulesOfType("hanger");
+                    for (int i = 0; i < hangers.Count; i++) {
+                        var h = hangers[i];
+                        if (!StationModulePlacement.HangerSupports(h, module)) continue;
+                        anyHanger = true;
+                        if (string.Equals(h.Config.Text("mount"), "roof", StringComparison.Ordinal)) {
+                            roofHanger = true;
+                            break;
+                        }
+                    }
+                }
+                if (anyHanger) {
+                    kind = roofHanger ? CeilingMountKind.HangerRoof : CeilingMountKind.HangerPost;
+                    return module.Z + 1 + (roofHanger ? 4 : 3);
+                }
+                if (index.Document != null && index.Document.CellCount == 0 && module.CeilingAnchored) {
+                    kind = CeilingMountKind.AuthoredAnchor;
+                    return module.Z + 1;
+                }
+                if (StationFootprints.IsCeilingHung(module) &&
+                    TryTopBlockZ(index, module.X, module.Y, module.Z + 2, out int above)) {
+                    kind = CeilingMountKind.Ceiling;
+                    return above;
+                }
+            }
+            if (module.CeilingAnchored) {
+                kind = CeilingMountKind.AuthoredAnchor;
+                return module.Z + 1;
+            }
+            kind = CeilingMountKind.Fallback;
+            return fallbackCeiling;
+        }
+
+        /// <summary>
+        /// Port of <c>sim/placement.ts:reconcileCeilingModule</c>: compute the canonical saved
+        /// <c>z</c> and <c>ceilingAnchored</c> for a non-hanger ceiling-hung module against
+        /// the current grid. Returns true when either field needs updating.
+        /// </summary>
+        public static bool TryReconcile(StationIndex index, StationModuleRecord module,
+            out int nextZ, out bool nextCeilingAnchored) {
+            nextZ = module?.Z ?? 0;
+            nextCeilingAnchored = module?.CeilingAnchored ?? false;
+            if (index == null || module == null ||
+                string.Equals(module.Type, "hanger", StringComparison.Ordinal) ||
+                !StationFootprints.IsCeilingHung(module)) {
+                return false;
+            }
+            double ceiling = ResolveCeilingZ(index, module, module.Z + index.StoreyHeight, out var kind);
+            switch (kind) {
+                case CeilingMountKind.TopBlock:
+                    nextZ = module.Z;
+                    nextCeilingAnchored = true;
+                    break;
+                case CeilingMountKind.Ceiling:
+                    nextZ = (int)Math.Round(ceiling) - 1;
+                    nextCeilingAnchored = true;
+                    break;
+                case CeilingMountKind.HangerRoof:
+                case CeilingMountKind.HangerPost:
+                    nextZ = module.Z;
+                    nextCeilingAnchored = false;
+                    break;
+                default:
+                    return false;
+            }
+            return nextZ != module.Z || nextCeilingAnchored != module.CeilingAnchored;
         }
 
         /// <summary>`ceilingMountStandCell`: the three fallbacks an aim with no ceiling above reads.</summary>
@@ -140,10 +242,10 @@ namespace Metro.Build {
             var tracks = index.ModulesOfType("track");
             for (int i = 0; i < tracks.Count; i++) {
                 var module = tracks[i];
-                if (module == null || module.Config.Bool("tunnel")) continue;
+                if (module == null) continue;
                 int underside = module.Z - 1;
                 if (underside < from || (found && underside >= top)) continue;
-                if (!StationRailRules.Covers(module, x, y, module.Z)) continue;
+                if (!TrackUndersideCovers(module, x, y)) continue;
                 var below = index.GetCell(x, y, underside - 1);
                 if (below != null && below.IsSolid) continue;
                 top = underside;

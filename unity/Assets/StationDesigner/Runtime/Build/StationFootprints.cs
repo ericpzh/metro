@@ -829,23 +829,26 @@ namespace Metro.Build {
         // ----------------------------------------------------------- clearance
 
         /// <summary>
-        /// The clearance of a ceiling fitting, read against the grid. A `light`/`vent`
-        /// hangs from its **real underside** — a block directly over its cell is its
-        /// ceiling, a higher slab the hall's, and only with neither does it fall back
-        /// to the nominal storey line. The saved <c>ceilingAnchored</c> can be stale
-        /// (the block was built after the fitting, or the save predates the field), so
-        /// the collision envelope must not trust it. <see cref="TryClearance(StationModuleRecord,out StationBox,out string)"/>
-        /// stays the document-free box for callers with no index.
+        /// The clearance of a module read against the grid. Every non-hanger ceiling-hung
+        /// family (`light`, `vent`, hanging `sign`, `clock`, `tv`, non-post `cctv`, and
+        /// ceiling `monitor`) resolves its real ceiling underside through
+        /// <see cref="StationCeilingAim.ResolveCeilingZ"/> so collision, block occupancy and
+        /// rendering never disagree when <c>ceilingAnchored</c> is stale.
+        /// <see cref="TryClearance(StationModuleRecord,out StationBox,out string)"/> stays the
+        /// document-free box for callers with no index.
         /// </summary>
         public static bool TryClearance(StationModuleRecord m, StationIndex index, out StationBox box, out string unsupported) {
             unsupported = "";
-            if (m != null && index != null && (m.Type == "light" || m.Type == "vent")) {
-                // Port of `hangCeilingLocal` + `ceilingMountHeight`: the lowest real
-                // underside at or above the fitting's own cell top.
-                double ceiling = StationCeilingAim.TryTopBlockZ(index, m.X, m.Y, m.Z + 1, out int top)
-                    ? top
-                    : m.Z + index.StoreyHeight;
-                box = CeilingFittingBox(m, ceiling);
+            if (m != null && index != null && !string.Equals(m.Type, "hanger", StringComparison.Ordinal) && IsCeilingHung(m)) {
+                if (m.Type == "light" || m.Type == "vent") {
+                    double nominal = m.CeilingAnchored ? m.Z + 1 : m.Z + index.StoreyHeight;
+                    double ceiling = StationCeilingAim.ResolveCeilingZ(index, m, nominal, out _);
+                    box = CeilingFittingBox(m, ceiling);
+                    return true;
+                }
+                double nominalHung = m.CeilingAnchored ? m.Z + 1 : m.Z + 1 + (m.Type == "monitor" ? 3 : 4);
+                double hungCeiling = StationCeilingAim.ResolveCeilingZ(index, m, nominalHung, out _);
+                box = new StationBox(m.X, m.Y, hungCeiling - 3, m.X + 1, m.Y + 1, hungCeiling);
                 return true;
             }
             return TryClearance(m, out box, out unsupported);

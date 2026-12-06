@@ -6,7 +6,7 @@ import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './n
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
 import { isFlatSidewalk, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
-import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelBounds, TUNNEL_FIXTURE_SIZE } from './tunnel.ts'
+import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelBounds, tunnelCellAt, tunnelCells, TUNNEL_FIXTURE_SIZE } from './tunnel.ts'
 export { isOutdoorSurface } from './outdoorSurfaces.ts'
 // Equipment footprints and collision, GAME-SPEC §5.
 //
@@ -29,7 +29,7 @@ import { counterSpec, counterCells } from './counters.ts'
 import { shelfSpec, shelfCells } from './shelves.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
-import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports } from './hangers.ts'
+import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
 import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.ts'
 import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
@@ -340,24 +340,6 @@ function wallPanelBox(m: Module, cells: ReadonlyArray<[number, number, number]>,
 }
 
 /**
- * The world height a ceiling fitting's body hangs at. A saved `ceilingAnchored`
- * can be stale — the block over the fitting was built after it, or the save is
- * older than the field — so the collision box reads the grid exactly as
- * `LightModel` / `VentModel` do: the real underside over the cell (a top block is
- * its ceiling), else the nominal storey line. Without cells (a pure module test)
- * the saved flag is the only answer there is.
- */
-function ceilingFittingWorldZ(
-  m: Module,
-  cells: readonly Cell[] | undefined,
-  modules: readonly Module[],
-  nominal: number,
-): number {
-  if (!cells) return nominal
-  return m.z + 1 + hangCeilingLocal(m, cells, modules, nominal - m.z - 1)
-}
-
-/**
  * The plan box a flat, floor-standing module occupies. Modules anchor at their
  * cell and rise from its top (`z + 1`), matching `render/models.ts`. The exit's
  * canopy is longer than its enclosure, but the collision box is the head-house
@@ -365,12 +347,36 @@ function ceilingFittingWorldZ(
  */
 function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Module[] = []): ModuleBox | null {
   const z0 = m.z + 1
-  // A ceiling-hung piece that hangs from the plane directly over its cell (a 吊顶,
-  // or any top block the aim found) reserves the room under that plane. A 悬挂架 is
-  // not that shape: it is steel carried by a roof a whole storey up (`hangerRoofZ`),
-  // and its own box is the truth, whether or not it hangs under a 吊顶.
-  if (m.ceilingAnchored && m.type !== 'hanger' && isCeilingHung(m) && m.type !== 'light' && m.type !== 'vent') {
-    return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: z0 - 3, z1: z0 }
+  // Every ceiling-hung piece (except steel `hanger` beams, whose own `hangerBoxes`
+  // are their truth) resolves its ceiling through one canonical mount rule when a
+  // grid is supplied: real grid support always beats a stale `ceilingAnchored` flag,
+  // so rendering, collision and block occupancy never disagree.
+  if (m.type !== 'hanger' && isCeilingHung(m)) {
+    if (m.type === 'light') {
+      const { width, depth } = lightSpec(m)
+      const offset = lightOffset(m)
+      const cx = m.x + 0.5 + offset.x
+      const cy = m.y + 0.5 + offset.y
+      const ceiling = cells
+        ? resolveCeilingMount(m, cells, modules, lightCeilingZ(m) - z0).ceiling
+        : lightCeilingZ(m)
+      return { x0: cx - width / 2, y0: cy - depth / 2, z0: ceiling - LIGHT_DEPTH, x1: cx + width / 2, y1: cy + depth / 2, z1: ceiling }
+    }
+    if (m.type === 'vent') {
+      const half = VENT_WIDTH / 2
+      const ceiling = cells
+        ? resolveCeilingMount(m, cells, modules, ventCeilingZ(m) - z0).ceiling
+        : ventCeilingZ(m)
+      return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0: ceiling - VENT_DEPTH, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: ceiling }
+    }
+    if (cells) {
+      const nominalLocal = m.type === 'monitor' ? 3 : FLAT_HEIGHT[m.type as 'sign' | 'clock' | 'tv' | 'cctv']
+      const ceiling = resolveCeilingMount(m, cells, modules, nominalLocal).ceiling
+      return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: ceiling - 3, z1: ceiling }
+    }
+    if (m.ceilingAnchored) {
+      return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: z0 - 3, z1: z0 }
+    }
   }
   switch (m.type) {
     case 'tunnel-fixture': {
@@ -439,8 +445,7 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return floorDecorBounds(m)
     case 'vent': {
       const half = VENT_WIDTH / 2
-      // The grille's own band under the ceiling line it really hangs from.
-      const ceiling = ceilingFittingWorldZ(m, cells, modules, ventCeilingZ(m))
+      const ceiling = ventCeilingZ(m)
       return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0: ceiling - VENT_DEPTH, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: ceiling }
     }
     case 'light': {
@@ -448,7 +453,7 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       const offset = lightOffset(m)
       const cx = m.x + 0.5 + offset.x
       const cy = m.y + 0.5 + offset.y
-      const ceiling = ceilingFittingWorldZ(m, cells, modules, lightCeilingZ(m))
+      const ceiling = lightCeilingZ(m)
       return { x0: cx - width / 2, y0: cy - depth / 2, z0: ceiling - LIGHT_DEPTH, x1: cx + width / 2, y1: cy + depth / 2, z1: ceiling }
     }
     case 'sign': {
@@ -989,13 +994,14 @@ export function wallMountCourses(m: Module): number[] {
  * board itself — answers no.
  */
 export function isCeilingHung(m: { type: string; cfg?: object }): boolean {
-  if (m.type === 'tv-double') return true
-  if (m.type === 'cctv-post' || (m.type === 'cctv' && (m.cfg as { variant?: string } | undefined)?.variant === 'post')) return false
-  if (m.type === 'monitor-ceiling' || m.type === 'monitor') return (m.cfg as { mount?: string } | undefined)?.mount !== 'wall'
-  if (m.type === 'hanger-roof' || m.type.startsWith('hanger-roof-')) return true
-  if (m.type === 'hanger') return (m.cfg as { mount?: string } | undefined)?.mount === 'roof'
-  if (m.type === 'sign' || m.type === 'sign-ceiling') return signMountSpec(signMountOf(m.cfg)).hung
-  return CEILING_MOUNTED.has(m.type)
+  const { type } = m
+  if (type === 'tv-double') return true
+  if (type === 'cctv-post' || (type === 'cctv' && (m.cfg as { variant?: string } | undefined)?.variant === 'post')) return false
+  if (type === 'monitor-ceiling' || type === 'monitor') return (m.cfg as { mount?: string } | undefined)?.mount !== 'wall'
+  if (type === 'hanger-roof' || type.startsWith('hanger-roof-')) return true
+  if (type === 'hanger') return (m.cfg as { mount?: string } | undefined)?.mount === 'roof'
+  if (type === 'sign' || type === 'sign-ceiling') return signMountSpec(signMountOf(m.cfg)).hung
+  return CEILING_MOUNTED.has(type)
 }
 
 /**
@@ -1131,30 +1137,33 @@ export function ceilingMountStandCell(
 }
 
 /**
- * A rail bed that can ceiling a hung fitting: a 站台 (platform) or an 轨道桥
- * (bridge). A tunnel already raises its own shell ceiling, so it is left to
- * the solid rule. The bed is dug where a platform sits, so no solid cell marks
- * the deck — the module itself is the slab overhead.
+ * A non-tunnel rail bed (站台 or 轨道桥) whose open deck envelope exempts ceiling
+ * fittings from track-box collisions when hanging over or under it.
  */
 export function isCeilingTrack(m: Module): boolean {
   return m.type === 'track' && !(m.cfg as { tunnel?: boolean }).tunnel
 }
 
 /**
- * The underside a ceiling track hangs a fitting from. The platform bed fills
- * the excavated course below its anchor; a bridge carries the same one-metre
- * deck below its anchor (`BRIDGE_DECK_DEPTH`).
+ * The concrete underside a track presents to a room below it (`m.z - 1`).
+ * Every track (platform, bridge, rectangular tunnel, and round tunnel casing)
+ * digs its `z - 1` trench and supplies its own solid underside at `m.z - 1`.
  */
 export function trackCeilingUnderside(m: Module): number | null {
-  if (!isCeilingTrack(m)) return null
+  if (m.type !== 'track') return null
   return m.z - BRIDGE_DECK_DEPTH
 }
 
-/** True when a ceiling track's bed covers `(x, y)` with its underside at `z`. */
-function trackCeilingAt(modules: readonly Module[], x: number, y: number, z: number): boolean {
-  for (const m of modules) {
-    if (trackCeilingUnderside(m) !== z) continue
-    if (m.type === 'track' && trackCellAt(m as Extract<Module, { type: 'track' }>, x, y, m.z)) return true
+function trackUndersideCovers(track: Extract<Module, { type: 'track' }>, x: number, y: number): boolean {
+  return hasRoundTunnel(track) ? tunnelCellAt(track, x, y) : trackCellAt(track, x, y, track.z)
+}
+
+/** True when any track bed/casing in `tracks` covers `(x, y)` with its underside at `z`. */
+function trackCeilingAt(tracks: readonly Extract<Module, { type: 'track' }>[] | undefined, x: number, y: number, z: number): boolean {
+  if (!tracks) return false
+  for (const m of tracks) {
+    if (m.z - BRIDGE_DECK_DEPTH !== z) continue
+    if (trackUndersideCovers(m, x, y)) return true
   }
   return false
 }
@@ -1185,59 +1194,211 @@ export function hungCeilingAim(
  * courses are skipped, each sitting on another course, so aiming anywhere on a wall that reaches
  * the slab still finds the slab; a column with nothing overhead reads `null`.
  *
- * A 站台 or 轨道桥 bed counts as a top block too: a platform digs its bed course,
- * so no solid cell marks the deck, and a bridge hangs over void. The deck's
- * underside is the ceiling there, with the same open-air-below rule as a slab.
+ * A track bed / tunnel casing counts as a top block too: every track excavates its bed course
+ * (`z` and `z - 1`), so no solid cell marks the deck, and a bridge hangs over void. The deck's
+ * underside (`track.z - 1`) is the ceiling there, with the same open-air-below rule as a slab.
  */
 export function topBlockZ(cells: readonly Cell[], x: number, y: number, from: number, modules: readonly Module[] = []): number | null {
+  const index = ceilingCellIndex(cells)
+  const supports = ceilingModuleSupports(modules)
   let top: number | null = null
-  for (const c of cells) {
-    if (c.fill !== 'solid' || c.x !== x || c.y !== y || c.z < from) continue
-    if (top !== null && c.z >= top) continue
-    if (cells.some((b) => b.fill === 'solid' && b.x === x && b.y === y && b.z === c.z - 1)) continue
-    top = c.z
+  const col = index.undersides.get(`${x},${y}`)
+  if (col) {
+    for (const z of col) {
+      if (z >= from && (top === null || z < top)) top = z
+    }
   }
-  for (const m of modules) {
-    const underside = trackCeilingUnderside(m)
-    if (underside === null || underside < from) continue
-    if (m.type !== 'track' || !trackCellAt(m as Extract<Module, { type: 'track' }>, x, y, m.z)) continue
-    if (top !== null && underside >= top) continue
-    if (cells.some((b) => b.fill === 'solid' && b.x === x && b.y === y && b.z === underside - 1)) continue
+  for (const m of supports.tracks) {
+    const underside = m.z - BRIDGE_DECK_DEPTH
+    if (underside < from || (top !== null && underside >= top)) continue
+    if (!trackUndersideCovers(m, x, y)) continue
+    if (index.solid.has(surfaceKey(x, y, underside - 1))) continue
     top = underside
   }
-  if (GROUND_Z >= from && (top === null || GROUND_Z < top) && virtualSolidAt(cells, modules, x, y, GROUND_Z)
-    && !cells.some(c => c.fill === 'solid' && c.x === x && c.y === y && c.z === GROUND_Z - 1)) top = GROUND_Z
+  if (GROUND_Z >= from && (top === null || GROUND_Z < top) && !index.solid.has(surfaceKey(x, y, GROUND_Z - 1))) {
+    const isGround = Number.isInteger(x) && Number.isInteger(y)
+      ? blockIndex(cells, modules).ground(x, y, GROUND_Z)
+      : virtualSolidAt(cells, modules, x, y, GROUND_Z)
+    if (isGround) top = GROUND_Z
+  }
   return top
 }
 
 /**
- * True when a solid cell sits **directly over** the piece's own cell — the top block a hung piece
- * hangs from when it was aimed at a column (`hungCeilingAim`). Such a piece needs no storey slab:
- * the block over it *is* its ceiling. A 站台 or 轨道桥 bed directly over the cell
- * counts the same way: the deck over the cell is its ceiling.
+ * True when a solid cell, virtual street, or track underside sits **directly over**
+ * the piece's own cell (`m.z + 1`). Such a piece hangs directly from that plane.
  */
 export function topBlockOver(cells: readonly Cell[], m: { x: number; y: number; z: number }, modules: readonly Module[] = []): boolean {
-  if (cells.some((c) => c.fill === 'solid' && c.x === m.x && c.y === m.y && c.z === m.z + 1)) return true
-  return virtualSolidAt(cells, modules, m.x, m.y, m.z + 1) || trackCeilingAt(modules, m.x, m.y, m.z + 1)
+  const over = m.z + 1
+  if (ceilingCellIndex(cells).solid.has(surfaceKey(m.x, m.y, over))) return true
+  if (over === GROUND_Z) {
+    const isGround = Number.isInteger(m.x) && Number.isInteger(m.y)
+      ? blockIndex(cells, modules).ground(m.x, m.y, over)
+      : virtualSolidAt(cells, modules, m.x, m.y, over)
+    if (isGround) return true
+  }
+  return trackCeilingAt(ceilingModuleSupports(modules).tracksByUnderside.get(over), m.x, m.y, over)
+}
+
+export type CeilingSupportKind = 'top-block' | 'hanger-roof' | 'hanger-post' | 'ceiling' | 'authored-anchor' | 'fallback'
+
+export interface CeilingMount {
+  /** World document Z of the surface the piece hangs from. */
+  ceiling: number
+  /** Local height above `m.z + 1` (excluding `models.ts`'s roof-hanger lift). */
+  local: number
+  /** Which rule supplied the mount. */
+  support: CeilingSupportKind
+}
+
+/**
+ * The single canonical ceiling-mount resolver shared by rendering, collision,
+ * block occupancy and edit reconciliation.
+ *
+ * Real grid support always takes precedence over a saved `ceilingAnchored` flag:
+ * 1. `topBlockOver` — solid cell, unexcavated street, or track/tunnel underside at `m.z + 1`;
+ * 2. authored `hanger` beam supporting `m`;
+ * 3. `ceilingMountHeight` — nearest exposed underside strictly above `m.z + 1`;
+ * 4. legacy `ceilingAnchored` fallback when no real support exists in the grid;
+ * 5. nominal storey fallback.
+ */
+export function resolveCeilingMount(
+  m: Module,
+  cells: readonly Cell[] | undefined,
+  modules: readonly Module[] = [],
+  fallbackLocal?: number,
+): CeilingMount {
+  const defaultLocal = fallbackLocal ?? ((m as { storeyHeight?: number }).storeyHeight ?? STOREY_HEIGHT) - 1
+  if (cells) {
+    if (topBlockOver(cells, m, modules)) return { ceiling: m.z + 1, local: 0, support: 'top-block' }
+    // An empty cell array with an explicit anchor is a cell-less unit/preview
+    // probe: do not pull an underground anchor up to the default virtual street.
+    if (cells.length === 0 && m.ceilingAnchored && !modules.some((h) => h.type === 'hanger' && hangerSupports(h, m))) {
+      return { ceiling: m.z + 1, local: 0, support: 'authored-anchor' }
+    }
+    if (isCeilingHung(m)) {
+      if (m.type !== 'hanger') {
+        const { hangers } = ceilingModuleSupports(modules)
+        let anyHanger = false
+        let roofHanger = false
+        for (const h of hangers) {
+          if (!hangerSupports(h, m)) continue
+          anyHanger = true
+          if (h.cfg.mount === 'roof') { roofHanger = true; break }
+        }
+        if (anyHanger) {
+          return roofHanger
+            ? { ceiling: m.z + 1 + HANGER_BAR_TOP, local: HANGER_POST_BAR_TOP, support: 'hanger-roof' }
+            : { ceiling: m.z + 1 + HANGER_POST_BAR_TOP, local: HANGER_POST_BAR_TOP, support: 'hanger-post' }
+        }
+      }
+      const mount = ceilingMountHeight(cells, m, modules)
+      if (mount !== null) return { ceiling: m.z + 1 + mount, local: mount, support: 'ceiling' }
+    }
+  }
+  if (m.ceilingAnchored) return { ceiling: m.z + 1, local: 0, support: 'authored-anchor' }
+  return { ceiling: m.z + 1 + defaultLocal, local: defaultLocal, support: 'fallback' }
 }
 
 /**
  * The local height — above the cell's own floor top — of the surface a **hung** piece hangs from.
- *
- * A piece aimed at a column takes the free cell under that column's **top block**
- * (`hungCeilingAim`), so the block over it *is* its ceiling and the mount sits at the cell's own
- * top: local zero, with the body hanging the short drop the piece's model gives it — which is what
- * puts a 指示牌's board just under the slab and lets it hug a taller room.
- *
- * A piece anchored on a floor instead — an older save, a hall whose only ceiling is the street
- * plane — reads the real slab overhead (`ceilingMountHeight`), and `fallback` covers a build with
- * no slab to read at all (a ghost in an empty station).
  */
 export function hangCeilingLocal(m: Module, cells: readonly Cell[], modules: readonly Module[] = [], fallback?: number): number {
-  if (m.ceilingAnchored) return 0
-  if (topBlockOver(cells, m, modules)) return 0
-  const resolvedFallback = fallback ?? ((m as { storeyHeight?: number }).storeyHeight ?? STOREY_HEIGHT) - 1
-  return ceilingMountHeight(cells, m, modules) ?? resolvedFallback
+  return resolveCeilingMount(m, cells, modules, fallback).local
+}
+
+/**
+ * Reconcile a ceiling-hung module's saved `z` and `ceilingAnchored` against real
+ * grid support so saves never accumulate stale flags or floor-level anchors.
+ */
+export function reconcileCeilingModule(m: Module, cells: readonly Cell[], modules: readonly Module[]): Module {
+  if (m.type === 'hanger' || !isCeilingHung(m)) return m
+  const mount = resolveCeilingMount(m, cells, modules)
+  if (mount.support === 'top-block') {
+    return m.ceilingAnchored ? m : { ...m, ceilingAnchored: true }
+  }
+  if (mount.support === 'ceiling') {
+    const nextZ = mount.ceiling - 1
+    if (m.z === nextZ && m.ceilingAnchored) return m
+    return { ...m, z: nextZ, ceilingAnchored: true }
+  }
+  if (mount.support === 'hanger-roof' || mount.support === 'hanger-post') {
+    if (!m.ceilingAnchored) return m
+    const { ceilingAnchored: _drop, ...rest } = m
+    return rest as Module
+  }
+  return m
+}
+
+/**
+ * Reconcile ceiling-hung modules against the current grid. When `columns` is
+ * supplied (`${x},${y}`), only modules in those columns are checked, and if none
+ * sit there the cell index is never touched. Returns the original array reference
+ * when nothing changed.
+ */
+export function reconcileCeilingModules(
+  cells: readonly Cell[],
+  modules: readonly Module[],
+  columns?: ReadonlySet<string>,
+): Module[] {
+  if (columns && columns.size === 0) return modules as Module[]
+  let out: Module[] | null = null
+  for (let i = 0; i < modules.length; i++) {
+    const m = modules[i]
+    if (m.type === 'hanger' || !isCeilingHung(m)) continue
+    if (columns && !columns.has(`${m.x},${m.y}`)) continue
+    const next = reconcileCeilingModule(m, cells, modules)
+    if (next !== m) {
+      if (!out) out = modules.slice()
+      out[i] = next
+    }
+  }
+  return out ?? (modules as Module[])
+}
+
+/**
+ * Collect `(x, y)` columns whose ceiling support changed between two immutable
+ * snapshots (solid/void cell edits, track edits, or hanger edits) and reconcile
+ * any ceiling-hung modules in those columns. Returns `nextModules` unchanged when
+ * nothing moved or flipped.
+ */
+export function reconcileCeilingAfterEdit(
+  prevCells: readonly Cell[],
+  nextCells: readonly Cell[],
+  prevModules: readonly Module[],
+  nextModules: readonly Module[],
+): Module[] {
+  const columns = new Set<string>()
+  if (prevCells !== nextCells) {
+    const common = Math.min(prevCells.length, nextCells.length)
+    let prefix = 0
+    let suffix = 0
+    while (prefix < common && prevCells[prefix] === nextCells[prefix]) prefix++
+    while (suffix < common - prefix && prevCells[prevCells.length - 1 - suffix] === nextCells[nextCells.length - 1 - suffix]) suffix++
+    for (let i = prefix; i < prevCells.length - suffix; i++) columns.add(`${prevCells[i].x},${prevCells[i].y}`)
+    for (let i = prefix; i < nextCells.length - suffix; i++) columns.add(`${nextCells[i].x},${nextCells[i].y}`)
+  }
+  if (prevModules !== nextModules) {
+    const addSupportColumns = (m: Module): void => {
+      if (m.type === 'track') {
+        for (const [x, y] of tunnelCells(m)) columns.add(`${x},${y}`)
+      } else if (m.type === 'hanger') {
+        for (const [x, y] of hangerCells(m)) columns.add(`${x},${y}`)
+      }
+    }
+    const prevById = new Map<string, Module>()
+    for (const m of prevModules) if (m.type === 'track' || m.type === 'hanger') prevById.set(m.id, m)
+    const seen = new Set<string>()
+    for (const m of nextModules) {
+      if (m.type !== 'track' && m.type !== 'hanger') continue
+      seen.add(m.id)
+      const old = prevById.get(m.id)
+      if (!old) { addSupportColumns(m); continue }
+      if (old !== m) { addSupportColumns(old); addSupportColumns(m) }
+    }
+    for (const [id, old] of prevById) if (!seen.has(id)) addSupportColumns(old)
+  }
+  return reconcileCeilingModules(nextCells, nextModules, columns)
 }
 
 /** Snap a vertical inscription to one cardinal side of a thick pillar. */
@@ -1418,7 +1579,30 @@ export function ceilingMountMissing(cells: readonly Cell[], candidate: Module, m
  * below it for a bridge's 1 m deck.
  */
 const ceilingCells = new WeakMap<readonly Cell[], { solid: Set<string>; undersides: Map<string, number[]> }>()
-const ceilingModules = new WeakMap<readonly Module[], { hangers: Module[]; tracks: Module[] }>()
+type TrackMod = Extract<Module, { type: 'track' }>
+type HangerMod = Extract<Module, { type: 'hanger' }>
+const ceilingModules = new WeakMap<readonly Module[], { hangers: HangerMod[]; tracks: TrackMod[]; tracksByUnderside: Map<number, TrackMod[]> }>()
+
+function ceilingModuleSupports(modules: readonly Module[]) {
+  let supports = ceilingModules.get(modules)
+  if (supports) return supports
+  const hangers: HangerMod[] = []
+  const tracks: TrackMod[] = []
+  const tracksByUnderside = new Map<number, TrackMod[]>()
+  for (const m of modules) {
+    if (m.type === 'hanger') hangers.push(m)
+    else if (m.type === 'track') {
+      tracks.push(m)
+      const u = m.z - BRIDGE_DECK_DEPTH
+      let list = tracksByUnderside.get(u)
+      if (!list) tracksByUnderside.set(u, list = [])
+      list.push(m)
+    }
+  }
+  supports = { hangers, tracks, tracksByUnderside }
+  ceilingModules.set(modules, supports)
+  return supports
+}
 
 /** Immutable document arrays share support discovery across all hanging fixtures.
  * Keep the full occupied set: a lower course can hide the underside above it. */
@@ -1442,11 +1626,7 @@ function ceilingCellIndex(cells: readonly Cell[]) {
 
 export function ceilingMountHeight(cells: readonly Cell[], candidate: Module, modules: readonly Module[] = []): number | null {
   if (!isCeilingHung(candidate)) return null
-  let supports = ceilingModules.get(modules)
-  if (!supports) {
-    supports = { hangers: modules.filter(m => m.type === 'hanger'), tracks: modules.filter(isCeilingTrack) }
-    ceilingModules.set(modules, supports)
-  }
+  const supports = ceilingModuleSupports(modules)
   if (supports.hangers.some((m) => hangerSupports(m, candidate))) return 3
   const index = ceilingCellIndex(cells)
   const ground = (x: number, y: number, z: number): boolean => z === GROUND_Z &&
@@ -1454,13 +1634,12 @@ export function ceilingMountHeight(cells: readonly Cell[], candidate: Module, mo
   const footprint = baseCells(candidate)
   const [firstX, firstY] = footprint[0] ?? [candidate.x, candidate.y]
   const candidates = new Set((index.undersides.get(`${firstX},${firstY}`) ?? []).filter(z => z > candidate.z + 1))
-  // A rail deck is horizontal cladding, never a wall course: any underside with
-  // headroom counts, even at wall height. Both the platform bed and bridge deck
-  // extend one metre below their anchor.
+  // A rail bed or tunnel casing is horizontal cladding, never a wall course:
+  // any underside with headroom counts, even at wall height.
   for (const m of supports.tracks) {
-    const underside = trackCeilingUnderside(m)
-    if (underside === null || underside < candidate.z + 2) continue
-    if (m.type !== 'track' || !trackCellAt(m as Extract<Module, { type: 'track' }>, firstX, firstY, m.z)) continue
+    const underside = m.z - BRIDGE_DECK_DEPTH
+    if (underside < candidate.z + 2) continue
+    if (!trackUndersideCovers(m, firstX, firstY)) continue
     candidates.add(underside)
   }
   // The real street underside is valid at any room height unless excavated.
@@ -1469,7 +1648,7 @@ export function ceilingMountHeight(cells: readonly Cell[], candidate: Module, mo
     footprint.every(([x, y]) =>
       index.solid.has(surfaceKey(x, y, z)) ||
       ground(x, y, z) ||
-      trackCeilingAt(supports.tracks, x, y, z),
+      trackCeilingAt(supports.tracksByUnderside.get(z), x, y, z),
     ),
   )
   return ceilingZ === undefined ? null : ceilingZ - candidate.z - 1
@@ -1593,20 +1772,20 @@ const RUN_OR_RAIL: ReadonlySet<string> = new Set(['stair', 'escalator', 'lift', 
  * rules; everything else claims its cell and the column above it.
  */
 /**
- * The envelope a block collision reads. Only a ceiling fitting takes the grid:
- * its real underside decides which cell its body occupies. Every other family
- * keeps the cheap document-free box — `moduleEnvelope(m, modules)` would make
- * `outdoorSurfaceLift` scan the whole module list for every bench.
+ * The envelope a block collision reads. Every non-hanger ceiling-hung family
+ * takes the grid so its real underside decides which cells its body occupies.
+ * Every other family keeps the cheap document-free box — `moduleEnvelope(m, modules)`
+ * would make `outdoorSurfaceLift` scan the whole module list for every bench.
  */
 function blockEnvelope(m: Module, modules: readonly Module[], cells?: readonly Cell[]): ModuleBox | null {
-  return m.type === 'light' || m.type === 'vent' ? moduleEnvelope(m, modules, cells) : moduleEnvelope(m)
+  return m.type !== 'hanger' && isCeilingHung(m) ? moduleEnvelope(m, modules, cells) : moduleEnvelope(m)
 }
 
 const blockedLevelCache = new WeakMap<readonly Module[], { cells: readonly Cell[] | undefined; levels: Map<number, Set<string>> }>()
 
 export function moduleBlockedCells(modules: readonly Module[], z: number, cells?: readonly Cell[]): Set<string> {
   let entry = blockedLevelCache.get(modules)
-  // The cell array is part of the answer for a ceiling fitting (its real underside),
+  // The cell array is part of the answer for ceiling-hung pieces (their real underside),
   // so a different grid must not reuse the previous level set.
   if (!entry || entry.cells !== cells) {
     entry = { cells, levels: new Map() }
@@ -1627,8 +1806,14 @@ export function moduleBlockedCells(modules: readonly Module[], z: number, cells?
       }
       continue
     }
-    for (const [x, y, mz] of occupyingCells(m)) if (mz === z) out.add(`${x},${y},${z}`)
-    const e = blockEnvelope(m, modules, cells)
+    // Ceiling-hung pieces reserve only the cells their resolved body occupies:
+    // adding raw `occupyingCells(m)` at a floor/hanger anchor `m.z` creates a
+    // phantom blocked cell with no visible blocker.
+    const hung = isCeilingHung(m)
+    if (!hung) {
+      for (const [x, y, mz] of occupyingCells(m)) if (mz === z) out.add(`${x},${y},${z}`)
+    }
+    const e = hung ? moduleEnvelope(m, modules, cells) : moduleEnvelope(m)
     // A module with no envelope reserves nothing — its own cell is already in the
     // set above, and it lays no block column either.
     if (e && e.z1 > z && e.z0 < z + 1) {
@@ -2876,8 +3061,9 @@ export function moveCandidate(
   lines: readonly LineDef[] = [],
 ): { module: Module; reason: string } {
   let moved = movedModule(mod, at, rot)
-  if (moved.type !== 'hanger' && isCeilingHung(moved)) moved = {
-    ...moved, ceilingAnchored: topBlockOver(cells, moved, modules) || undefined,
+  if (moved.type !== 'hanger' && isCeilingHung(moved)) {
+    const { ceilingAnchored: _drop, ...bare } = moved
+    moved = reconcileCeilingModule(bare as Module, cells, modules)
   }
   if (moved.type === 'sign' && moved.cfg.mount === 'wall') {
     moved = snapSignToBooth(modules, moved, near ?? [at.x + 0.5, at.y + 0.5], at.z)

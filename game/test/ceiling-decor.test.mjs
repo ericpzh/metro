@@ -271,9 +271,12 @@ test('a hung fitting hangs under a 站台 or 轨道桥 deck', () => {
   // Standing on the bed itself is still refused as track, not hung from it.
   assert.equal(placementOnTrack(floor, clock(2, 2, 4), [platform]), true)
   assert.equal(equipmentReason(floor, [platform], clock(2, 2, 4), true), 'track')
-  // A tunnel keeps its own shell ceiling: its bed is not a deck to hang from.
+  // Every track (including a tunnel) digs its z - 1 trench and presents its concrete
+  // bed/casing underside at z - 1 to the room below; standing on the bed is still refused.
   const tunnel = { ...platform, id: 't3', cfg: { ...platform.cfg, tunnel: true } }
-  assert.equal(ceilingMountMissing(floor, clock(2, 2), [tunnel]), true)
+  assert.equal(ceilingMountMissing(floor, clock(2, 2), [tunnel]), false)
+  assert.equal(ceilingMountHeight(floor, clock(2, 2), [tunnel]), 2)
+  assert.equal(equipmentReason(floor, [tunnel], clock(2, 2, 4), true), 'track')
 })
 
 test('both are movable decorations, and both round-trip the save', () => {

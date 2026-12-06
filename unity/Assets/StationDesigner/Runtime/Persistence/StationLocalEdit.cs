@@ -817,11 +817,109 @@ namespace Metro.Persistence {
                 return null;
             }
 
+            if (TryReconcileCeilingModules(committed.Index, index, previous.City, modulePages, delta,
+                    out var reconciledModulePages, out var reconciledCount) && reconciledCount > 0) {
+                modulePages = reconciledModulePages;
+                document = new StationDocument(
+                    previous.Name, previous.NameEn, previous.City, previous.Seed,
+                    previous.LevelBase, previous.StoreyHeight, previous.Day,
+                    cellPages, modulePages, previous.Lines,
+                    previous.DroppedCells, previous.DroppedModules,
+                    new StationSource(sourceId ?? "", ""), savedAt,
+                    null,
+                    doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
+                    doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
+                    rawRootJson, savedLevel: previous.SavedLevel);
+                StationDocumentReader.RegisterRootHeader(document, rootHeader);
+                if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
+                    code = rejection?.Code ?? "local-index-failed";
+                    return null;
+                }
+            }
+
             StationEditTrace.NoteLocalDocument();
             var result = StationReadResult.FromLocalEdit(document, index, committed.ReaderDiagnostics, committed.Repairs, rootHeader);
             result.LocalParent = committed;
             result.LocalDelta = delta;
             return result;
+        }
+
+        static readonly string[] CeilingHungModuleTypes = { "light", "vent", "sign", "clock", "tv", "cctv", "monitor" };
+
+        /// <summary>
+        /// Port of <c>sim/placement.ts:reconcileCeilingAfterEdit</c>: whenever solid/void
+        /// cells, tracks or hangers change, reconcile any ceiling-hung modules in the
+        /// touched <c>(x, y)</c> columns so saved <c>z</c> and <c>ceilingAnchored</c> never
+        /// drift from real grid support.
+        /// </summary>
+        static bool TryReconcileCeilingModules(StationIndex previousIndex, StationIndex nextIndex, string city,
+            StationRecordPages<StationModuleRecord> modulePages, StationIndexDelta delta,
+            out StationRecordPages<StationModuleRecord> updatedPages, out int reconciledCount) {
+            updatedPages = modulePages;
+            reconciledCount = 0;
+            if (previousIndex == null || nextIndex == null || delta == null) return false;
+            HashSet<(int X, int Y)> columns = null;
+            void Touch(int x, int y) => (columns ??= new HashSet<(int, int)>()).Add((x, y));
+            void TouchSupport(StationModuleRecord m) {
+                if (m == null) return;
+                if (string.Equals(m.Type, "track", StringComparison.Ordinal)) {
+                    foreach (var p in StationTunnelRules.Footprint(m)) Touch((int)Math.Round(p.X), (int)Math.Round(p.Y));
+                } else if (string.Equals(m.Type, "hanger", StringComparison.Ordinal)) {
+                    int width = Math.Max(1, m.Width);
+                    for (int i = 0; i < width; i++) {
+                        StationFootprints.RotateLocal(m.Rotation, i, 0, out var dx, out var dy);
+                        Touch(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy));
+                    }
+                }
+            }
+            for (int i = 0; i < delta.RemovedCells.Count; i++) Touch(delta.RemovedCells[i].X, delta.RemovedCells[i].Y);
+            for (int i = 0; i < delta.ChangedCells.Count; i++) Touch(delta.ChangedCells[i].X, delta.ChangedCells[i].Y);
+            for (int i = 0; i < delta.RemovedModules.Count; i++) TouchSupport(previousIndex.GetModule(delta.RemovedModules[i]));
+            for (int i = 0; i < delta.ChangedModules.Count; i++) {
+                var nextMod = delta.ChangedModules[i];
+                var oldMod = previousIndex.GetModule(nextMod.Id);
+                TouchSupport(oldMod);
+                TouchSupport(nextMod);
+            }
+            if (columns == null || columns.Count == 0) return false;
+
+            List<(StationModuleRecord Record, int PageId, int NextZ, bool NextAnchored)> updates = null;
+            for (int t = 0; t < CeilingHungModuleTypes.Length; t++) {
+                var list = nextIndex.ModulesOfType(CeilingHungModuleTypes[t]);
+                for (int i = 0; i < list.Count; i++) {
+                    var mod = list[i];
+                    if (mod == null || !columns.Contains((mod.X, mod.Y))) continue;
+                    if (!StationCeilingAim.TryReconcile(nextIndex, mod, out int nextZ, out bool nextAnchored)) continue;
+                    if (!nextIndex.TryGetModulePage(mod.Id, out _, out int pageId)) continue;
+                    (updates ??= new List<(StationModuleRecord, int, int, bool)>()).Add((mod, pageId, nextZ, nextAnchored));
+                }
+            }
+            if (updates == null || updates.Count == 0) return false;
+
+            var builder = modulePages.ToBuilder();
+            for (int i = 0; i < updates.Count; i++) {
+                var item = updates[i];
+                var json = JObject.Parse(item.Record.RawJson);
+                json["z"] = item.NextZ;
+                if (item.NextAnchored) json["ceilingAnchored"] = true;
+                else json.Remove("ceilingAnchored");
+                if (!TryBuildProjectedModule(json, city, out var rebuilt, out _)) continue;
+                if (!builder.ReplaceInPage(item.PageId, m => string.Equals(m.Id, item.Record.Id, StringComparison.Ordinal), rebuilt)) continue;
+                bool replacedInDelta = false;
+                for (int d = 0; d < delta.ChangedModules.Count; d++) {
+                    if (string.Equals(delta.ChangedModules[d].Id, rebuilt.Id, StringComparison.Ordinal)) {
+                        delta.ChangedModules[d] = rebuilt;
+                        replacedInDelta = true;
+                        break;
+                    }
+                }
+                if (!replacedInDelta) delta.ChangedModules.Add(rebuilt);
+                delta.ModulePageIds[rebuilt.Id] = item.PageId;
+                reconciledCount++;
+            }
+            if (reconciledCount == 0) return false;
+            updatedPages = builder.Build(modulePages);
+            return true;
         }
 
         static bool TryCloneRootHeader(StationReadResult committed, out JObject rootHeader, out string savedAt, out string code,

@@ -63,14 +63,23 @@ namespace Metro.Tests {
             var document = Document(new JArray {
                 Module("light-rectangular-401", "light", 4, 4, -1, ceilingAnchored: true,
                     cfg: new JObject { ["variant"] = "rectangular", ["position"] = 0 }),
+                Module("light-floating-anchor", "light", 4, 4, 4, ceilingAnchored: true,
+                    cfg: new JObject { ["variant"] = "rectangular", ["position"] = 0 }),
             });
             var mounts = StationCeilingMounts.For(document);
-            var facts = Facts(document, "light-rectangular-401");
-            var mount = mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, 5));
-            Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, mount.Support,
-                "`ceilingAnchored` is the first branch: the block over the cell is the ceiling");
-            Assert.AreEqual(0d, mount.Local, 1e-9, "local height is the cell's own top");
-            Assert.AreEqual(0d, mount.Underside, 1e-9, "z = −1 hangs under the street plane at elevation 0");
+            var streetFacts = Facts(document, "light-rectangular-401");
+            var streetMount = mounts.Resolve(streetFacts, StationCeilingMounts.FallbackFor(streetFacts, 5));
+            Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadGround, streetMount.Support,
+                "real street plane directly overhead answers before the legacy flag");
+            Assert.AreEqual(0d, streetMount.Local, 1e-9, "local height is the cell's own top");
+            Assert.AreEqual(0d, streetMount.Underside, 1e-9, "z = −1 hangs under the street plane at elevation 0");
+
+            var floatingFacts = Facts(document, "light-floating-anchor");
+            var floatingMount = mounts.Resolve(floatingFacts, StationCeilingMounts.FallbackFor(floatingFacts, 5));
+            Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, floatingMount.Support,
+                "without real grid support, ceilingAnchored keeps the anchor at the cell top");
+            Assert.AreEqual(0d, floatingMount.Local, 1e-9);
+            Assert.AreEqual(5d, floatingMount.Underside, 1e-9);
         }
 
         [Test]
@@ -88,8 +97,9 @@ namespace Metro.Tests {
                 Module("cctv-362", "cctv", 6, 6, -1, ceilingAnchored: true, cfg: new JObject { ["variant"] = "bullet" }),
             });
             var streetMount = StationCeilingMounts.For(street).Resolve(Facts(street, "cctv-362"), 4);
-            Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, streetMount.Support,
-                "the authored anchor answers before the street does");
+            Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadGround, streetMount.Support,
+                "real street plane directly overhead resolves as OverheadGround");
+            Assert.AreEqual(0d, streetMount.Local, 1e-9);
 
             // A dug ground hole is not street, so the street cannot be the ceiling over it.
             var hole = Document(new JArray {
@@ -345,11 +355,17 @@ namespace Metro.Tests {
                     var facts = ZooFacts(built.document, id);
                     var mount = StationCeilingMounts.For(built.document)
                         .Resolve(facts, StationCeilingMounts.FallbackFor(facts, built.document.StoreyHeight));
-                    Assert.AreEqual(0d, mount.Local, 1e-9, id + " has a top block over its cell");
+                    if (id == "monitor-ceiling-729") {
+                        Assert.AreEqual(StationCeilingMounts.SupportKind.CeilingSolid, mount.Support,
+                            "stale ceilingAnchored=true with no block at z+1 follows the real z=-11 slab");
+                        Assert.AreEqual(-11d, mount.Underside, 1e-9);
+                    } else {
+                        Assert.AreEqual(0d, mount.Local, 1e-9, id + " has a top block over its cell");
+                    }
                     var measured = MeasuredBounds(record.View);
-                    Assert.AreEqual(facts.Z + 1, measured.Z1, .02,
+                    Assert.AreEqual(mount.Underside, measured.Z1, .02,
                         id + " top meets the resolved underside (" + mount.SupportName + ")");
-                    Assert.Less(measured.Z0, facts.Z + 1, id + " hangs below its support, not above it");
+                    Assert.Less(measured.Z0, mount.Underside, id + " hangs below its support, not above it");
                     checkedHangs++;
                 }
                 Assert.GreaterOrEqual(checkedHangs, 3);
@@ -543,6 +559,90 @@ namespace Metro.Tests {
             var hangerSpan = mounts.Resolve(Facts(document, "hanger-span"), 4);
             Assert.AreEqual(StationCeilingMounts.SupportKind.CeilingSolid, hangerSpan.Support);
             Assert.AreEqual(7d, hangerSpan.Local, 1e-9, "partial slab at z = 14 skipped; full slab at z = 16 gives 16 - 8 - 1 = 7 m");
+        }
+
+        [Test]
+        public void AllCeilingFamiliesResolveRealUndersideInClearanceOccupancyAndCellEdits() {
+            var read = StationDocumentReader.Read(new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "ceiling registration",
+                ["city"] = "guangzhou",
+                ["seed"] = 7,
+                ["levelBase"] = 1,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        Cell(14, -15, 1), Cell(14, -15, 6),
+                        Cell(21, -2, 1), Cell(21, -2, 6),
+                        Cell(118, 1, -20), Cell(118, 1, -16), Cell(118, 1, -15),
+                        Cell(15, -107, -15), Cell(15, -107, -6),
+                    },
+                    ["modules"] = new JArray {
+                        // 1. Stale ceilingAnchored=false with block directly overhead (sign-ceiling-587 pattern).
+                        Module("sign-stale-false", "sign", 14, -15, 5, ceilingAnchored: false,
+                            cfg: new JObject { ["mount"] = "ceiling" }),
+                        // 2. Floor-saved sign 5 m below real ceiling (sign-ceiling-582 pattern).
+                        Module("sign-floor-anchor", "sign", 21, -2, 1, ceilingAnchored: false,
+                            cfg: new JObject { ["mount"] = "ceiling" }),
+                        // 3. Inverse stale ceilingAnchored=true with real higher slab (monitor-ceiling-730 pattern).
+                        Module("monitor-stale-true", "monitor", 118, 1, -20, ceilingAnchored: true,
+                            cfg: new JObject { ["mount"] = "ceiling" }),
+                        // 4. Tunnel underside directly overhead (Tianhe pattern).
+                        new JObject {
+                            ["id"] = "track-tunnel", ["type"] = "track", ["x"] = 14, ["y"] = -98, ["z"] = -10,
+                            ["w"] = 16, ["d"] = 3, ["rot"] = 3,
+                            ["cfg"] = new JObject { ["line"] = "11", ["dir"] = "down", ["power"] = "catenary", ["tunnel"] = true },
+                        },
+                        Module("cctv-under-tunnel", "cctv", 15, -107, -12, ceilingAnchored: true,
+                            cfg: new JObject { ["variant"] = "bullet" }),
+                    },
+                    ["lines"] = new JArray(),
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None), new StationSource("ceiling registration", ""));
+
+            var world = StationCellEditWorld.Build(read.Index);
+
+            // 1. Stale false sign reserves below z=6 (3..6), NOT the storey above (6..9).
+            Assert.IsTrue(StationFootprints.TryClearance(read.Index.GetModule("sign-stale-false"), read.Index, out var staleBox, out _));
+            Assert.AreEqual(3d, staleBox.Z0, 1e-9);
+            Assert.AreEqual(6d, staleBox.Z1, 1e-9);
+            Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(14, -15, 6)), "storey above z=6 must be free");
+            Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(14, -15, 8)), "storey above z=8 must be free");
+            Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(14, -15, 5)), "cell under ceiling is reserved");
+            CollectionAssert.Contains(world.EquipmentBlockersAt(14, -15, 5), "sign-stale-false");
+
+            // 2. Floor-saved sign creates NO phantom occupied floor cell at z=1.
+            Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(21, -2, 1)), "raw floor anchor must not be phantom-blocked");
+            Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(21, -2, 5)));
+            CollectionAssert.Contains(world.EquipmentBlockersAt(21, -2, 5), "sign-floor-anchor");
+
+            // 3. Inverse stale true follows the real z=-16 slab in both mount resolver and clearance.
+            var mounts = StationCeilingMounts.ForIndex(read.Index);
+            var monMount = mounts.Resolve(Facts(read.Document, "monitor-stale-true"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.CeilingSolid, monMount.Support);
+            Assert.AreEqual(-16d, monMount.Underside, 1e-9);
+            Assert.IsTrue(StationFootprints.TryClearance(read.Index.GetModule("monitor-stale-true"), read.Index, out var monBox, out _));
+            Assert.AreEqual(-19d, monBox.Z0, 1e-9);
+            Assert.AreEqual(-16d, monBox.Z1, 1e-9);
+            Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(118, 1, -20)));
+            Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(118, 1, -17)));
+
+            // 4. Tunnel underside keeps cctv-under-tunnel at z=-11, never jumping into the tunnel bore.
+            Assert.IsTrue(StationCeilingAim.TopBlockOver(read.Index, 15, -107, -12));
+            var tunnelMount = mounts.Resolve(Facts(read.Document, "cctv-under-tunnel"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadTrackDeck, tunnelMount.Support);
+            Assert.AreEqual(-11d, tunnelMount.Underside, 1e-9);
+
+            // 5. Local cell edit reconciles affected ceiling modules automatically.
+            var patch = new StationCellPatch();
+            patch.Add(StationCellWrite.Set(new StationCellKey(21, -2, 11), isVoid: false));
+            var edited = StationLocalEdit.TryApplyCells(read, patch, "ceiling-edit", out var code);
+            Assert.IsNotNull(edited, code);
+            var reconciledSign = edited.Index.GetModule("sign-floor-anchor");
+            Assert.AreEqual(5, reconciledSign.Z, "sign-floor-anchor re-anchored to z=5 under z=6 slab");
+            Assert.IsTrue(reconciledSign.CeilingAnchored);
         }
     }
 }

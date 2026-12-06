@@ -1138,8 +1138,13 @@ namespace Metro.Build {
             }
             if (!string.Equals(candidate.Type, "hanger", StringComparison.Ordinal) &&
                 StationFootprints.IsCeilingHung(candidate.Type, new ModuleConfig(candidate.Config))) {
-                candidate.CeilingAnchored = index == null ||
-                    StationCeilingAim.TopBlockOver(index, candidate.X, candidate.Y, candidate.Z);
+                candidate.CeilingAnchored = false;
+                if (index == null) {
+                    candidate.CeilingAnchored = true;
+                } else if (StationCeilingAim.TryReconcile(index, StationModulePlacement.ToRecord(candidate), out int recZ, out bool recAnchored)) {
+                    candidate.Z = recZ;
+                    candidate.CeilingAnchored = recAnchored;
+                }
             }
             draft = candidate;
             return true;
@@ -1421,10 +1426,6 @@ namespace Metro.Build {
                 draft.Set(request.LightPosition.Value, "position");
             draft.Id = source.Id;
             draft.SourceId = source.Id;
-            if (StationFootprints.IsCeilingHung(source) &&
-                !string.Equals(source.Type, "hanger", StringComparison.Ordinal)) {
-                draft.CeilingAnchored = topOver;
-            }
             // A run's own endpoints (and saved multi-flight segments) are world cells: re-lay them
             // about the carried anchor using the exact `movedModule` rotation convention (stair blocks
             // turn CCW; straight/turning stairs, escalators and walkways turn CW).
@@ -1469,6 +1470,16 @@ namespace Metro.Build {
             draft.Y = y;
             draft.Z = z;
             draft.Rotation = rot;
+            if (StationFootprints.IsCeilingHung(source) &&
+                !string.Equals(source.Type, "hanger", StringComparison.Ordinal)) {
+                draft.CeilingAnchored = false;
+                if (index != null && StationCeilingAim.TryReconcile(index, ToRecord(draft), out int recZ, out bool recAnchored)) {
+                    draft.Z = recZ;
+                    draft.CeilingAnchored = recAnchored;
+                } else {
+                    draft.CeilingAnchored = topOver;
+                }
+            }
             draft.ExactZ = source.ExactZ == source.Z ? (double?)null : z + source.ExactZ - source.Z;
             StationWallAim.AlignDecor(draft, request.Hit);
             if (index != null) StationWallAim.SnapFixture(index, draft, request);
@@ -2067,7 +2078,7 @@ namespace Metro.Build {
             if (StationHangerRules.IsHanger(record.Type))
                 return !StationHangerRules.RoofMissing(index, record, draft.SourceId);
             if (StationCeilingAim.TopBlockOver(index, draft.X, draft.Y, draft.Z)) return true;
-            if (StationFootprints.IsSolidAt(index, draft.X, draft.Y, draft.Z + 4)) return true;
+            if (StationCeilingAim.TryTopBlockZ(index, draft.X, draft.Y, draft.Z + 2, out _)) return true;
             foreach (var module in index.Document.Modules) {
                 if (string.Equals(module.Id, draft.SourceId, StringComparison.Ordinal)) continue;
                 if (HangerSupports(module, record)) return true;

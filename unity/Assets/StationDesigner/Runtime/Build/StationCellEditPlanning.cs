@@ -408,6 +408,8 @@ namespace Metro.Build {
             reverseWallColumnOwners = new Dictionary<(int X, int Y), HashSet<int>>();
 
             bool rebuildStructural = false;
+            HashSet<StationCellKey> clonedAnchors = null;
+            HashSet<int> clonedEquipZ = null;
             if (!hasModuleChanges) {
                 trackGroundAtGrade = previous.trackGroundAtGrade;
                 exitFloors = previous.exitFloors;
@@ -421,23 +423,23 @@ namespace Metro.Build {
                 equipmentCandidatesByZ = new Dictionary<int, List<StationModuleRecord>>(previous.equipmentCandidatesByZ);
                 equipmentOwnersByLevel = new Dictionary<int, Dictionary<StationCellKey, List<string>>>(previous.equipmentOwnersByLevel);
 
-                var clonedAnchors = new HashSet<StationCellKey>();
-                var clonedEquipZ = new HashSet<int>();
+                clonedAnchors = new HashSet<StationCellKey>();
+                clonedEquipZ = new HashSet<int>();
 
                 for (int i = 0; i < delta.RemovedModules.Count; i++) {
                     var oldMod = previous.Index.GetModule(delta.RemovedModules[i]);
                     if (oldMod == null) continue;
-                    UpdateModuleCopyOnWrite(oldMod, add: false, clonedAnchors, clonedEquipZ, out bool s);
+                    UpdateModuleCopyOnWrite(oldMod, add: false, previous.Index, clonedAnchors, clonedEquipZ, out bool s);
                     if (s) rebuildStructural = true;
                 }
                 for (int i = 0; i < delta.ChangedModules.Count; i++) {
                     var nextMod = delta.ChangedModules[i];
                     var oldMod = previous.Index.GetModule(nextMod.Id);
                     if (oldMod != null) {
-                        UpdateModuleCopyOnWrite(oldMod, add: false, clonedAnchors, clonedEquipZ, out bool sOld);
+                        UpdateModuleCopyOnWrite(oldMod, add: false, previous.Index, clonedAnchors, clonedEquipZ, out bool sOld);
                         if (sOld) rebuildStructural = true;
                     }
-                    UpdateModuleCopyOnWrite(nextMod, add: true, clonedAnchors, clonedEquipZ, out bool sNew);
+                    UpdateModuleCopyOnWrite(nextMod, add: true, nextIndex, clonedAnchors, clonedEquipZ, out bool sNew);
                     if (sNew) rebuildStructural = true;
                 }
 
@@ -461,10 +463,13 @@ namespace Metro.Build {
             var clonedWallSets = new HashSet<int>();
             var clonedCovSets = new HashSet<int>();
             var dirtyFloorLevels = new Dictionary<int, HashSet<(int X, int Y)>>();
+            HashSet<(int X, int Y)> touchedCellColumns = null;
 
             void MarkFloorPoint(int z, int x, int y) {
                 if (!dirtyFloorLevels.TryGetValue(z, out var pts)) dirtyFloorLevels[z] = pts = new HashSet<(int, int)>();
                 pts.Add((x, y));
+                if (touchedCellColumns == null) touchedCellColumns = new HashSet<(int, int)>();
+                touchedCellColumns.Add((x, y));
             }
 
             for (int i = 0; i < delta.RemovedCells.Count; i++) {
@@ -483,6 +488,22 @@ namespace Metro.Build {
                 }
                 UpdateCellSetsCopyOnWrite(nextCell, add: true, clonedFloorSets, clonedWallSets, clonedCovSets);
                 MarkFloorPoint(nextCell.Z, nextCell.X, nextCell.Y);
+            }
+
+            if (touchedCellColumns != null && touchedCellColumns.Count > 0) {
+                var staleCeilingMods = CollectChangedCeilingModulesInColumns(previous.Index, nextIndex, touchedCellColumns, delta);
+                if (staleCeilingMods != null && staleCeilingMods.Count > 0) {
+                    if (clonedEquipZ == null) {
+                        equipmentCandidatesByZ = new Dictionary<int, List<StationModuleRecord>>(equipmentCandidatesByZ);
+                        equipmentOwnersByLevel = new Dictionary<int, Dictionary<StationCellKey, List<string>>>(equipmentOwnersByLevel);
+                        clonedEquipZ = new HashSet<int>();
+                    }
+                    for (int i = 0; i < staleCeilingMods.Count; i++) {
+                        var mod = staleCeilingMods[i];
+                        UpdateEquipmentCandidateRange(mod, add: false, previous.Index, clonedEquipZ);
+                        UpdateEquipmentCandidateRange(mod, add: true, nextIndex, clonedEquipZ);
+                    }
+                }
             }
 
             if (!rebuildStructural) {
@@ -550,7 +571,69 @@ namespace Metro.Build {
             }
         }
 
-        void UpdateModuleCopyOnWrite(StationModuleRecord module, bool add,
+        static readonly string[] CeilingHungModuleTypes = { "light", "vent", "sign", "clock", "tv", "cctv", "monitor" };
+
+        static List<StationModuleRecord> CollectChangedCeilingModulesInColumns(StationIndex previousIndex, StationIndex nextIndex,
+            HashSet<(int X, int Y)> columns, StationIndexDelta delta) {
+            HashSet<string> alreadyHandled = null;
+            if (delta.ChangedModules.Count > 0 || delta.RemovedModules.Count > 0) {
+                alreadyHandled = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < delta.ChangedModules.Count; i++) alreadyHandled.Add(delta.ChangedModules[i].Id);
+                for (int i = 0; i < delta.RemovedModules.Count; i++) alreadyHandled.Add(delta.RemovedModules[i]);
+            }
+            List<StationModuleRecord> changed = null;
+            for (int t = 0; t < CeilingHungModuleTypes.Length; t++) {
+                var list = nextIndex.ModulesOfType(CeilingHungModuleTypes[t]);
+                for (int i = 0; i < list.Count; i++) {
+                    var mod = list[i];
+                    if (mod == null || !columns.Contains((mod.X, mod.Y))) continue;
+                    if (alreadyHandled != null && alreadyHandled.Contains(mod.Id)) continue;
+                    if (!StationFootprints.IsCeilingHung(mod)) continue;
+                    if (!StationFootprints.TryClearance(mod, previousIndex, out var oldBox, out _)) continue;
+                    if (!StationFootprints.TryClearance(mod, nextIndex, out var newBox, out _)) continue;
+                    if (Math.Abs(oldBox.Z0 - newBox.Z0) <= 1e-9 && Math.Abs(oldBox.Z1 - newBox.Z1) <= 1e-9) continue;
+                    (changed ??= new List<StationModuleRecord>()).Add(mod);
+                }
+            }
+            return changed;
+        }
+
+        void UpdateEquipmentCandidateRange(StationModuleRecord module, bool add, StationIndex rangeIndex,
+            HashSet<int> clonedEquipZ) {
+            bool hung = !string.Equals(module.Type, "hanger", StringComparison.Ordinal) && StationFootprints.IsCeilingHung(module);
+            int zMin = module.Z, zMax = module.Z;
+            if (StationFootprints.TryClearance(module, rangeIndex, out var box, out _)) {
+                int b0 = (int)Math.Floor(box.Z0), b1 = (int)Math.Ceiling(box.Z1) - 1;
+                if (hung) {
+                    zMin = b0;
+                    zMax = b1;
+                } else {
+                    if (b0 < zMin) zMin = b0;
+                    if (b1 > zMax) zMax = b1;
+                }
+            }
+            for (int z = zMin; z <= zMax; z++) {
+                if (add) {
+                    if (!equipmentCandidatesByZ.TryGetValue(z, out var list)) {
+                        equipmentCandidatesByZ[z] = list = new List<StationModuleRecord>(4);
+                        clonedEquipZ.Add(z);
+                    } else if (clonedEquipZ.Add(z)) {
+                        equipmentCandidatesByZ[z] = list = new List<StationModuleRecord>(list);
+                    }
+                    list.Add(module);
+                } else if (equipmentCandidatesByZ.TryGetValue(z, out var list)) {
+                    if (clonedEquipZ.Add(z)) equipmentCandidatesByZ[z] = list = new List<StationModuleRecord>(list);
+                    for (int i = list.Count - 1; i >= 0; i--) {
+                        if (string.Equals(list[i].Id, module.Id, StringComparison.Ordinal)) { list.RemoveAt(i); break; }
+                    }
+                    if (list.Count == 0) equipmentCandidatesByZ.Remove(z);
+                }
+                equipmentOwnersByLevel.Remove(z);
+                equipmentByLevel.Remove(z);
+            }
+        }
+
+        void UpdateModuleCopyOnWrite(StationModuleRecord module, bool add, StationIndex rangeIndex,
             HashSet<StationCellKey> clonedAnchors, HashSet<int> clonedEquipZ, out bool structural) {
             structural = module.Type == "exit" || module.Type == "track" || module.Type == "platform-edge";
             var anchor = new StationCellKey(module.X, module.Y, module.Z);
@@ -574,31 +657,7 @@ namespace Metro.Build {
                 else if (!add) Unverified.Remove(module.Id);
                 return;
             }
-            int zMin = module.Z, zMax = module.Z;
-            if (StationFootprints.TryClearance(module, Index, out var box, out _)) {
-                int b0 = (int)Math.Floor(box.Z0), b1 = (int)Math.Ceiling(box.Z1) - 1;
-                if (b0 < zMin) zMin = b0;
-                if (b1 > zMax) zMax = b1;
-            }
-            for (int z = zMin; z <= zMax; z++) {
-                if (add) {
-                    if (!equipmentCandidatesByZ.TryGetValue(z, out var list)) {
-                        equipmentCandidatesByZ[z] = list = new List<StationModuleRecord>(4);
-                        clonedEquipZ.Add(z);
-                    } else if (clonedEquipZ.Add(z)) {
-                        equipmentCandidatesByZ[z] = list = new List<StationModuleRecord>(list);
-                    }
-                    list.Add(module);
-                } else if (equipmentCandidatesByZ.TryGetValue(z, out var list)) {
-                    if (clonedEquipZ.Add(z)) equipmentCandidatesByZ[z] = list = new List<StationModuleRecord>(list);
-                    for (int i = list.Count - 1; i >= 0; i--) {
-                        if (string.Equals(list[i].Id, module.Id, StringComparison.Ordinal)) { list.RemoveAt(i); break; }
-                    }
-                    if (list.Count == 0) equipmentCandidatesByZ.Remove(z);
-                }
-                equipmentOwnersByLevel.Remove(z);
-                equipmentByLevel.Remove(z);
-            }
+            UpdateEquipmentCandidateRange(module, add, rangeIndex, clonedEquipZ);
         }
 
         void AddModuleFact(StationModuleRecord module) => AddModuleFact(module, out _);
@@ -679,13 +738,19 @@ namespace Metro.Build {
                 else if (!add) Unverified.Remove(module.Id);
                 return;
             }
+            bool hung = !string.Equals(module.Type, "hanger", StringComparison.Ordinal) && StationFootprints.IsCeilingHung(module);
             int zMin = module.Z;
             int zMax = module.Z;
             if (StationFootprints.TryClearance(module, Index, out var box, out _)) {
                 int b0 = (int)Math.Floor(box.Z0);
                 int b1 = (int)Math.Ceiling(box.Z1) - 1;
-                if (b0 < zMin) zMin = b0;
-                if (b1 > zMax) zMax = b1;
+                if (hung) {
+                    zMin = b0;
+                    zMax = b1;
+                } else {
+                    if (b0 < zMin) zMin = b0;
+                    if (b1 > zMax) zMax = b1;
+                }
             }
             for (int z = zMin; z <= zMax; z++) {
                 if (add) {
@@ -822,7 +887,7 @@ namespace Metro.Build {
                         if (!owners.TryGetValue(k, out var list)) owners[k] = list = new List<string>(1);
                         if (!list.Contains(module.Id)) list.Add(module.Id);
                     }
-                    if (module.Z == z) {
+                    if (!StationFootprints.IsCeilingHung(module) && module.Z == z) {
                         AddOwner(new StationCellKey(module.X, module.Y, module.Z));
                         foreach (var cell in OccupyingCells(module)) {
                             int cx = (int)Math.Round(cell.X), cy = (int)Math.Round(cell.Y);

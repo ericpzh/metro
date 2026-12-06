@@ -169,10 +169,26 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   shell renders as 此处没有可拆除的物品 and belongs to **erase** no-ops only.
   Keep `unity/Assets/StationDesigner/Runtime/App/StationCellTool.cs:Finish`
   and `game/src/unity-web/editNotices.ts` aligned with the Web block table
-  (`game/src/build/validation.ts:blockRefusalNotice`); note that a ceiling
-  light/fitting reserves the **top cell of its storey** through its ceiling
-  envelope, so an apparently empty cell can still refuse a block. Verify with
+  (`game/src/build/validation.ts:blockRefusalNotice`). Verify with
   `unity/tests/edit-notices.test.mjs` and `StationCellToolTests`.
+- **Ceiling-hung object registration**: Resolve every non-hanger `isCeilingHung`
+  family (`light`, `vent`, ceiling `sign`, `clock`, `tv`, non-post `cctv`,
+  ceiling `monitor`) through one canonical ceiling-mount resolver in both
+  runtimes — Web `resolveCeilingMount` / `hangCeilingLocal` in
+  `game/src/sim/placement.ts` and Unity `StationCeilingAim.ResolveCeilingZ` +
+  `StationCeilingMounts.Resolve` — where real grid support (`topBlockOver`
+  including all track/tunnel undersides at `track.z - 1` and round-tunnel
+  shoulders → `hangerSupports` → nearest real ceiling underside) always takes
+  precedence over a legacy `ceilingAnchored` flag. Use the resolved ceiling for
+  both rendering and collision (`flatEnvelope` / `blockEnvelope` and
+  `StationFootprints.TryClearance(m, index)`), never add raw `occupyingCells`
+  at `m.z` for ceiling-hung modules in `moduleBlockedCells` or
+  `StationCellEditPlanning.EnsureEquipmentOwnersAt` (preventing phantom
+  floor-anchor refusals), and reconcile affected `(x, y)` columns on placement,
+  move, and cell/track/hanger commits (`reconcileCeilingAfterEdit` in
+  `StationSlice.ts` / `Cells.ts`; `StationCeilingAim.TryReconcile` in
+  `StationEditPlanning.cs` / `StationLocalEdit.cs`). Verify with Web
+  `ceiling-fitting-clearance.test.mjs` and Unity `StationCeilingMountTests`.
 - **Deterministic regressions & diff audit**: Pair every behavior change with
   deterministic regressions in its owning suite, run the full owning suite
   (plus targeted browser checks for UI/render changes), and review

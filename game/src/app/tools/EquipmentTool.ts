@@ -45,7 +45,7 @@ import {
   glassCells,
   moduleFootprint,
   snapDoorToCurtain,
-  topBlockOver,
+  reconcileCeilingModule,
   wallSide,
   type EquipmentRefusal,
 } from '../../sim/placement.ts'
@@ -1230,8 +1230,9 @@ export class EquipmentTool extends ToolController {
         ? (nextExitLetter(st.station.modules) ?? msg('unnamed_exit'))
         : nextExitName(st.station.modules)
     }
-    if (mod && mod.type !== 'hanger' && isCeilingHung(mod)) mod = {
-      ...mod, ceilingAnchored: topBlockOver(st.station.cells, mod, st.station.modules) || undefined,
+    if (mod && mod.type !== 'hanger' && isCeilingHung(mod)) {
+      const { ceilingAnchored: _drop, ...bare } = mod
+      mod = reconcileCeilingModule(bare as Module, st.station.cells, st.station.modules)
     }
     return mod
   }

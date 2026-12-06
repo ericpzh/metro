@@ -687,11 +687,13 @@ test('a block may not be built through a piece of equipment', () => {
   const corridor = addCells([], [[4, 3, 3]], [esc])
   assert.equal(corridor.changed, 0, 'the carved corridor took a block')
   assert.equal(corridor.blocked, 1, 'and reported it as a reserved opening')
-  // A hung 指示牌 hangs in its own column over the cell it was dropped on, and that
-  // column is reserved for it — the sign's rods really are in the way of a slab there.
+  // A hung 指示牌 hangs in its own column under its ceiling (z = 2..4 for a floor
+  // anchor at z = 0, nominal ceiling z = 5) — the sign's rods and board really are
+  // in the way of a slab there, without reserving a phantom floor anchor at z = 0.
   const hung = createModule('sign', 9, 0, 0, 's1', 0)
-  assert.equal(moduleBlockedCells([hung], 1).has('9,0,1'), true, 'the sign wants the column it hangs in')
-  assert.equal(addCells([], [[9, 0, 1]], [hung]).blocked, 1, 'a block in the sign’s own column is refused')
+  assert.equal(moduleBlockedCells([hung], 4, []).has('9,0,4'), true, 'the sign wants the column it hangs in')
+  assert.equal(addCells([], [[9, 0, 4]], [hung]).blocked, 1, 'a block in the sign’s own column is refused')
+  assert.equal(moduleBlockedCells([hung], 0, []).has('9,0,0'), false, 'no phantom anchor cell at the floor')
   // The floor cell its rods pass through is already the street, so the brush skips
   // it rather than reporting a refusal.
   assert.equal(addCells([], [[9, 0, 0]], [hung]).changed, 0, 'the street already holds the cell under the sign')
