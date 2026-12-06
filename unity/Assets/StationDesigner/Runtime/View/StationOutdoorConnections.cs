@@ -701,6 +701,9 @@ namespace Metro.View {
     /// uncommitted hover piece, so the edit-time preview keeps its own small index over this one.
     /// </summary>
     public sealed class StationFenceConnections {
+        [Flags]
+        public enum RailSides : byte { East = 1, West = 2, North = 4, South = 8 }
+
         public static readonly StationFenceConnections Empty = new StationFenceConnections(null);
 
         static readonly ConditionalWeakTable<object, StationFenceConnections> Cache =
@@ -710,6 +713,7 @@ namespace Metro.View {
         readonly Dictionary<long, List<ModuleFacts>> gates;
         readonly HashSet<long> landings;
         readonly Dictionary<long, byte> pillarSides;
+        readonly Dictionary<long, RailSides> stairRails;
 
         const byte PillarPosX = 1, PillarNegX = 2, PillarPosY = 4, PillarNegY = 8;
 
@@ -718,6 +722,7 @@ namespace Metro.View {
             gates = new Dictionary<long, List<ModuleFacts>>();
             landings = new HashSet<long>();
             pillarSides = new Dictionary<long, byte>();
+            stairRails = new Dictionary<long, RailSides>();
             if (modules == null) return;
             for (int i = 0; i < modules.Count; i++) {
                 var m = modules[i];
@@ -790,6 +795,10 @@ namespace Metro.View {
 
         /// <summary>`railLandingAt`: a stair/escalator/walkway landing stands on the cell.</summary>
         public bool HasRailLanding(int x, int y, int z) => landings.Contains(Key(x, y, z));
+
+        /// <summary>Balustrades on the edges of this landing cell itself.</summary>
+        public RailSides StairRailsAt(int x, int y, int z) =>
+            stairRails.TryGetValue(Key(x, y, z), out var sides) ? sides : 0;
 
         /// <summary>
         /// `connects`: whether the neighbour cell `(x,y,z)` holds something a panel may meet, read
@@ -903,6 +912,7 @@ namespace Metro.View {
             gates = baseIndex.gates;
             landings = baseIndex.landings;
             pillarSides = baseIndex.pillarSides;
+            stairRails = baseIndex.stairRails;
             for (int i = 0; i < extraFences.Count; i++) {
                 var m = extraFences[i];
                 if (m != null && string.Equals(m.Type, "fence", StringComparison.Ordinal)) Add(fences, m);
@@ -947,6 +957,9 @@ namespace Metro.View {
             var flights = StationRunGeometry.StairFlights(stair);
             if (flights.Count == 0) return;
             var slides = StationRunGeometry.StairFlightSlides(stair, flights);
+            bool IsOuter(StationRunPoint p) =>
+                (stair.From.HasValue && p.X == stair.From.X && p.Y == stair.From.Y && p.Z == stair.From.Z) ||
+                (stair.To.HasValue && p.X == stair.To.X && p.Y == stair.To.Y && p.Z == stair.To.Z);
             for (int i = 0; i < flights.Count; i++) {
                 var flight = flights[i];
                 double runDx = flight.To.X - flight.From.X;
@@ -957,8 +970,8 @@ namespace Metro.View {
                 }
                 var slide = i < slides.Count ? slides[i] : default;
                 bool acrossX = Math.Abs(runDx) < Math.Abs(runDy);
-                AddBand(flight.From, slide, acrossX, width);
-                AddBand(flight.To, slide, acrossX, width);
+                AddBand(flight.From, slide, acrossX, width, IsOuter(flight.From));
+                AddBand(flight.To, slide, acrossX, width, IsOuter(flight.To));
             }
         }
 
@@ -998,40 +1011,26 @@ namespace Metro.View {
             }
         }
 
-        void AddBand(StationRunPoint point, StationRunPoint slide, bool acrossX, double width) {
-            if (acrossX) {
-                double centre = point.X + .5 + slide.X;
-                int lo = (int)Math.Floor(centre - width / 2 + 1e-9);
-                int hi = (int)Math.Ceiling(centre + width / 2 - 1e-9) - 1;
-                for (int x = lo; x <= hi; x++) {
-                    var cell = new StationRunPoint(x, point.Y, point.Z);
-                    AddLanding(cell);
-                    if (!cell.IsCell) continue;
-                    byte mask = 0;
-                    if (x == lo) mask |= PillarNegX;
-                    if (x == hi) mask |= PillarPosX;
-                    if (mask != 0) {
-                        long k = Key((int)Math.Round(cell.X), (int)Math.Round(cell.Y), (int)Math.Round(cell.Z));
-                        pillarSides.TryGetValue(k, out var existing);
-                        pillarSides[k] = (byte)(existing | mask);
-                    }
-                }
-            } else {
-                double centre = point.Y + .5 + slide.Y;
-                int lo = (int)Math.Floor(centre - width / 2 + 1e-9);
-                int hi = (int)Math.Ceiling(centre + width / 2 - 1e-9) - 1;
-                for (int y = lo; y <= hi; y++) {
-                    var cell = new StationRunPoint(point.X, y, point.Z);
-                    AddLanding(cell);
-                    if (!cell.IsCell) continue;
-                    byte mask = 0;
-                    if (y == lo) mask |= PillarNegY;
-                    if (y == hi) mask |= PillarPosY;
-                    if (mask != 0) {
-                        long k = Key((int)Math.Round(cell.X), (int)Math.Round(cell.Y), (int)Math.Round(cell.Z));
-                        pillarSides.TryGetValue(k, out var existing);
-                        pillarSides[k] = (byte)(existing | mask);
-                    }
+        void AddBand(StationRunPoint point, StationRunPoint slide, bool acrossX, double width, bool outer) {
+            double centre = (acrossX ? point.X + slide.X : point.Y + slide.Y) + .5;
+            int lo = (int)Math.Floor(centre - width / 2 + 1e-9);
+            int hi = (int)Math.Ceiling(centre + width / 2 - 1e-9) - 1;
+            var negative = acrossX ? RailSides.West : RailSides.South;
+            var positive = acrossX ? RailSides.East : RailSides.North;
+            for (int across = lo; across <= hi; across++) {
+                var cell = acrossX ? new StationRunPoint(across, point.Y, point.Z) : new StationRunPoint(point.X, across, point.Z);
+                if (!cell.IsCell) continue;
+                long k = Key((int)Math.Round(cell.X), (int)Math.Round(cell.Y), (int)Math.Round(cell.Z));
+                landings.Add(k);
+                RailSides sides = 0;
+                if (across == lo) sides |= negative;
+                if (across == hi) sides |= positive;
+                if (sides == 0) continue;
+                pillarSides.TryGetValue(k, out var existing);
+                pillarSides[k] = (byte)(existing | (byte)sides);
+                if (outer) {
+                    stairRails.TryGetValue(k, out var rails);
+                    stairRails[k] = rails | sides;
                 }
             }
         }

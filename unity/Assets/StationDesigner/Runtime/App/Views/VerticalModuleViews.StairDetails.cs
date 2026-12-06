@@ -99,16 +99,15 @@ namespace Metro.App.Views {
             view.Meshes.Add(brackets.Build(mount, steel, "wall-brackets"));
         }
 
-        static void StairTube(PartMesh mesh, Vector3 from, Vector3 to, float radius) {
+        static void StairTube(PartMesh mesh, Vector3 from, Vector3 to, float radius, int sides = 10) {
             var axis = (to - from).normalized;
             var u = Vector3.Cross(axis, Mathf.Abs(axis.z) > .9f ? Vector3.right : Vector3.forward).normalized;
             var v = Vector3.Cross(axis, u);
-            const int sides = 10;
             var prev = u * radius;
             for (int i = 1; i <= sides; i++) {
                 float angle = i * 2f * Mathf.PI / sides;
                 var next = radius * (Mathf.Cos(angle) * u + Mathf.Sin(angle) * v);
-                mesh.QuadDoc(from + prev, from + next, to + next, to + prev, prev + next);
+                mesh.SmoothQuadDoc(from + prev, from + next, to + next, to + prev, prev.normalized, next.normalized);
                 mesh.TriDoc(from, from + prev, from + next, -axis);
                 mesh.TriDoc(to, to + prev, to + next, axis);
                 prev = next;

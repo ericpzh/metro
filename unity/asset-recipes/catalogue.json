@@ -4603,11 +4603,12 @@
           6.985
         ]
       },
-      "triangles": 1940,
+      "triangles": 2580,
       "materials": [
         "darkSteel",
         "glass",
-        "handrail",
+        "green",
+        "rubber",
         "stairFinish",
         "steel"
       ],

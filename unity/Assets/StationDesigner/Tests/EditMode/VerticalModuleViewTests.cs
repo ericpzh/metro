@@ -434,6 +434,10 @@ public class VerticalModuleViewTests {
                 renderer.name.StartsWith("stair-riser", StringComparison.Ordinal)).ToArray();
         Assert.IsNotEmpty(stairSurfaces);
         Assert.IsTrue(stairSurfaces.All(renderer => renderer.sharedMaterial == concrete));
+        var materialNames = view.Root.GetComponentsInChildren<MeshRenderer>(true)
+            .SelectMany(renderer => renderer.sharedMaterials).Select(material => material.name).ToArray();
+        CollectionAssert.Contains(materialNames, "steel");
+        CollectionAssert.DoesNotContain(materialNames, "handrail");
         Assert.AreEqual(new Vector3(81.5f, 16.5f, -4f), Document(view, "lower-landing"), "anchor from the authored cells");
         Assert.AreEqual(new Vector3(89.5f, 16.5f, 1f), Document(view, "upper-landing"), "anchor from the authored cells");
         var size = new Vector3((float)(view.DocumentBounds.X1 - view.DocumentBounds.X0),
@@ -462,6 +466,20 @@ public class VerticalModuleViewTests {
             Assert.GreaterOrEqual(size.z, 5.9f, id + " measured height reaches the handrail");
             Assert.LessOrEqual(size.z, 6.5f, id + " measured height");
         }
+    }
+
+    [Test]
+    public void ProceduralStairFlightAndLandingRailsUseThePostSteel() {
+        var save = Zoo();
+        var view = Build(save, Module(save, "stair-right180-4075"), (x, y, z) => false);
+        Assert.IsFalse(view.UsedPrefab);
+        var renderers = view.Root.GetComponentsInChildren<MeshRenderer>();
+        var steel = renderers.First(renderer => renderer.name == "posts").sharedMaterial;
+        var flightRails = renderers.Where(renderer => renderer.name == "handrails").ToArray();
+        var landingRails = renderers.Where(renderer => renderer.name == "landing-rails").ToArray();
+        Assert.IsNotEmpty(flightRails);
+        Assert.IsNotEmpty(landingRails);
+        Assert.IsTrue(flightRails.Concat(landingRails).All(renderer => renderer.sharedMaterial == steel));
     }
 
     /* ------------------------------------------------------------------ lift */

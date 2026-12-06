@@ -35,6 +35,62 @@ namespace Metro.EditModeTests {
         Camera camera;
         RuntimeCatalogue catalogue;
 
+        [TestCase("glass")]
+        [TestCase("iron")]
+        [TestCase("steel-blue")]
+        [TestCase("gate")]
+        public void FenceOnAnOuterStairLandingClearsBothNewelsInPreviewAndPlacedView(string variant) {
+            var stair = Run("stair", "stairs", 4, 2, 0, 4, 10, 5, width: StationRunGeometry.EscalatorBand, style: "straight");
+            var fence = Fence("landing-fence", 4, 10, 5, 0, variant);
+            var facts = new[] { stair, fence };
+            var index = StationFenceConnections.For(new[] { stair }).WithPreviewFences(new[] { fence });
+            var neighbours = OutdoorModuleViews.Neighbours(fence, index);
+            Assert.AreEqual(0, neighbours.Degree, "clipping applies even to an isolated fence");
+            CollectionAssert.Contains(StationConnectionDependencies.Affected(new[] { fence }, facts), fence.Id);
+            var view = BuildFenceView(fence, facts, out var holder);
+            try {
+                var placed = WorldBoundsOf(view.Instance.transform);
+                Assert.AreEqual(4.075f, placed.min.x, .002f);
+                Assert.AreEqual(4.925f, placed.max.x, .002f);
+
+                var material = view.Instance.GetComponentInChildren<MeshRenderer>().sharedMaterial;
+                Assert.IsTrue(OutdoorModuleViews.TryBuildFencePreview(fence.Id, variant, fence.Rotation,
+                    neighbours, holder.transform, material, out var preview));
+                var previewBounds = WorldBoundsOf(preview.transform);
+                Assert.AreEqual(placed.min.x, previewBounds.min.x, .002f);
+                Assert.AreEqual(placed.max.x, previewBounds.max.x, .002f);
+            } finally {
+                foreach (var filter in holder.GetComponentsInChildren<MeshFilter>())
+                    if (filter.sharedMesh && !EditorUtility.IsPersistent(filter.sharedMesh))
+                        UnityEngine.Object.DestroyImmediate(filter.sharedMesh);
+                UnityEngine.Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void FenceBesideAStairLandingSharesTheReceiverWithTheStairHandrail() {
+            var stair = Run("stair", "stairs", 4, 2, 0, 4, 10, 5, width: StationRunGeometry.EscalatorBand, style: "straight");
+            var fence = Fence("landing-fence", 3, 10, 5, 0, "glass");
+            var view = BuildVerticalView(stair, new[] { stair, fence }, out var holder);
+            try {
+                Assert.IsFalse(view.UsedPrefab, "the return geometry is fitted to the receiver");
+                Assert.IsTrue(view.TryGetPart("fence-pillar", out var pillar));
+                var flight = view.Root.Find("flight-0");
+                var rail = flight.Find("handrails").GetComponent<MeshFilter>().sharedMesh.vertices;
+                var posts = flight.Find("posts").GetComponent<MeshFilter>().sharedMesh.vertices;
+                float railEnd = rail.Where(v => v.z > 0f).Max(v => v.x);
+                float postEnd = posts.Where(v => v.z > 0f).Max(v => v.x);
+                var joinWorld = flight.TransformPoint(new Vector3(railEnd, 0f, 0f));
+                Assert.AreEqual(WorldBoundsOf(pillar).center.z - .046f, joinWorld.z, .005f,
+                    "the top rail stops at the near face of the landing receiver");
+                Assert.Less(postEnd, 7.54f, "the joined side has no second newel past the treads");
+                Assert.Greater(posts.Where(v => v.z < 0f).Max(v => v.x), 8f, "the opposite side keeps its return");
+            } finally {
+                view.Dispose();
+                UnityEngine.Object.DestroyImmediate(holder);
+            }
+        }
+
         [SetUp]
         public void SetUp() {
             StationEditSession.Reset();

@@ -204,6 +204,8 @@ namespace Metro.View {
 
         static bool JoinMaskChanged(StationFenceConnections before, StationFenceConnections after, ModuleFacts fence) {
             if (before == null || after == null) return false;
+            if (before.StairRailsAt(fence.X, fence.Y, fence.Z) != after.StairRailsAt(fence.X, fence.Y, fence.Z))
+                return true;
             for (int step = 0; step < Steps.GetLength(0); step++) {
                 int dx = Steps[step, 0], dy = Steps[step, 1];
                 // The index reads the step from the neighbour back to the fence.

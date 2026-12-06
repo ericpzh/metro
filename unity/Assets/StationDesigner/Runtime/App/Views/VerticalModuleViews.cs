@@ -520,6 +520,8 @@ namespace Metro.App.Views {
         const float StairSoffitThickness = .06f;
         const float StairLandingThickness = .5f;
         const float StairRailHeight = .95f;
+        const float StairRailRadius = .035f;
+        const float StairFencePillarShaftWidth = .092f;
         const float StairLead = .34f;
         const float StairReturnRadius = .25f;
         const float StairTransitionLength = .3f;
@@ -1652,6 +1654,8 @@ namespace Metro.App.Views {
             public float YawDegrees;
             public int Index;
             public bool OuterLower, OuterUpper;
+            // Bit 0 is the lower landing, bit 1 is the upper landing.
+            public int FenceLeft, FenceRight;
         }
 
         /// <summary>
@@ -1857,20 +1861,23 @@ namespace Metro.App.Views {
             bool anyExitLift = maxExitLift > 1e-4f;
             string finish = StairFinishId(request, config);
             bool hasCustomFinish = config.Text("finish").Length > 0 || finish != StationFinishIds.DefaultMaterial;
+            var modulePivot = new Vector3(request.X, request.Y, request.Z);
+            var fencePillars = FitStairFencePillars(context, flights, specs, treadWidth, modulePivot);
 
             // The promoted straight stair is an exact reference only when the authored
-            // piece has the same one-flight run, no wall side, no lane mate and no exit lift.
+            // piece has the same one-flight run and needs no fitted landing or side details.
             bool prefabExact = request.Prefab != null && straight && specs.Count == 1 &&
                 string.Equals(request.PrefabKey ?? "stair-straight", "stair-straight", StringComparison.Ordinal) &&
                 Math.Abs(specs[0].Run - CanonicalStairRunCells) < 1e-3f &&
                 Math.Abs(specs[0].Rise - CanonicalStairRise) < 1e-3f &&
                 Math.Abs(specs[0].TreadWidth - CanonicalStairTreadWidth) < 1e-3f &&
-                !anyWall && !anyMate && !anyExitLift && !hasCustomFinish;
+                !anyWall && !anyMate && !anyExitLift && !hasCustomFinish && fencePillars == null;
             if (request.Prefab != null && !prefabExact) {
                 if (anyWall) view.PrefabRejectReason = "wall-sides";
                 else if (anyMate) view.PrefabRejectReason = "lane-mates";
                 else if (anyExitLift) view.PrefabRejectReason = "exit-landing";
                 else if (hasCustomFinish) view.PrefabRejectReason = "finish";
+                else if (fencePillars != null) view.PrefabRejectReason = "fence-landing";
                 else view.PrefabRejectReason = "dimensions";
             }
 
@@ -1905,9 +1912,6 @@ namespace Metro.App.Views {
                     var detailFrame = StairFlightFrame(context.Root, first, pivot, "stair-finish-detail");
                     AddStairFlightDetails(context, view, detailFrame, first, liftSign, hasBakedFinish);
                 }
-                if (request.Neighbours != null) {
-                    BuildStairFencePillars(context, view, flights, specs, treadWidth, pivot, instance);
-                }
                 RegisterStairAnchors(view, specs, flights, pivot);
                 context.LevelMin = Mathf.FloorToInt(Mathf.Min(flights[0].From.z, flights[0].To.z));
                 context.LevelMax = Mathf.CeilToInt(Mathf.Max(flights[0].From.z, flights[0].To.z));
@@ -1915,15 +1919,16 @@ namespace Metro.App.Views {
             }
 
             var surfaceMaterial = StairSurfaceMaterial(context, finish);
-            pivot = new Vector3(request.X, request.Y, request.Z);
+            pivot = modulePivot;
             view.PivotDocument = pivot;
             context.Root.localPosition = StationCoordinates.Point(pivot);
             context.Root.localRotation = Quaternion.identity;
             for (int i = 0; i < specs.Count; i++)
                 BuildStairFlight(context, view, specs[i], surfaceMaterial, pivot, i == bottomFlight ? liftSign : 0);
             BuildStairLandings(context, view, flights, slides, style, savedWidth, treadWidth, surfaceMaterial, request, pivot);
-            if (request.Neighbours != null) {
-                BuildStairFencePillars(context, view, flights, specs, treadWidth, pivot, null);
+            if (fencePillars != null) {
+                view.Meshes.Add(fencePillars.Build(context.Root, context.Material(PaletteSteel), "fence-pillar"));
+                view.Register("fence-pillar", context.Root.Find("fence-pillar"), false);
             }
             RegisterStairAnchors(view, specs, flights, pivot);
             view.RunLength = specs[0].Run;
@@ -1992,7 +1997,6 @@ namespace Metro.App.Views {
             float stepRise = spec.Rise / steps;
             float going = stairRun / steps;
             float theta = Mathf.Atan2(spec.Rise, stairRun);
-            float slopeLength = Mathf.Sqrt(stairRun * stairRun + spec.Rise * spec.Rise);
             float underside = spec.Rise * .5f - StairBodyDrop;
 
             var risers = new PartMesh(Vector3.zero);
@@ -2003,7 +2007,6 @@ namespace Metro.App.Views {
             // Each side is a separate plane for the station glass reflection pass.
             var leftGlass = new PartMesh(Vector3.zero);
             var rightGlass = new PartMesh(Vector3.zero);
-            var beamRotation = Quaternion.Euler(0f, -theta * Mathf.Rad2Deg, 0f);
 
             for (int i = 0; i < spec.Steps; i++) {
                 treads.Box(new Vector3(inner + i * going + going * .5f, yMid, (i + 1) * stepRise - StairTreadThickness * .5f),
@@ -2035,8 +2038,8 @@ namespace Metro.App.Views {
                 }
                 float railY = sign * (half + .07f);
                 var glass = side == 0 ? leftGlass : rightGlass;
-                handrails.Box(new Vector3(midX, railY, spec.Rise * .5f + StairRailHeight),
-                    new Vector3(slopeLength, .07f, .07f), beamRotation);
+                StairTube(handrails, new Vector3(inner, railY, StairRailHeight),
+                    new Vector3(inner + stairRun, railY, spec.Rise + StairRailHeight), StairRailRadius, 16);
                 view.Register(railName, NewAnchor(context.Root, railName,
                     spec.Origin + RotateDoc(spec.YawDegrees, new Vector3(midX, railY, spec.Rise * .5f + StairRailHeight)), Quaternion.identity), false);
                 for (int i = 0; i <= 2; i++) {
@@ -2076,10 +2079,24 @@ namespace Metro.App.Views {
                     float xEnd = o < 0 ? inner : inner + stairRun;
                     float floor = o < 0 ? 0f : spec.Rise;
                     float zEnd = floor + StairRailHeight;
-                    handrails.Box(new Vector3(xEnd + o * (StairLead * .5f - .02f), y, zEnd), new Vector3(StairLead, .07f, .07f), Quaternion.identity);
+                    int fenceEnds = sign > 0 ? spec.FenceLeft : spec.FenceRight;
+                    if ((fenceEnds & (1 << end)) != 0) {
+                        // The fence receiver is centred on the landing cell. End the tube
+                        // at its near face and seat a flat pane just short of the post.
+                        float lead = inner - StairFencePillarShaftWidth * .5f;
+                        float start = xEnd - o * .02f;
+                        float stop = xEnd + o * (lead + .003f);
+                        StairTube(handrails, new Vector3(start, y, zEnd), new Vector3(stop, y, zEnd), StairRailRadius, 16);
+                        float glassStart = xEnd + o * .03f, glassEnd = xEnd + o * (lead - .01f);
+                        glass.Box(new Vector3((glassStart + glassEnd) * .5f, y, floor + StairRailHeight * .5f + .015f),
+                            new Vector3(Mathf.Abs(glassEnd - glassStart), .025f, StairRailHeight - .15f), Quaternion.identity);
+                        continue;
+                    }
+                    StairTube(handrails, new Vector3(xEnd - o * .02f, y, zEnd),
+                        new Vector3(xEnd + o * StairLead, y, zEnd), StairRailRadius, 16);
                     handrails.TorusArcDoc(new Vector3(xEnd + o * StairLead, y, zEnd - StairReturnRadius),
                         new Vector3(o, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 0f),
-                        StairReturnRadius, .035f, 0f, Mathf.PI * .5f, 12, 8);
+                        StairReturnRadius, StairRailRadius, 0f, Mathf.PI * .5f, 12, 16);
                     float post = zEnd - StairReturnRadius - floor;
                     posts.Box(new Vector3(xEnd + o * (StairLead + StairReturnRadius), y, floor + post * .5f), new Vector3(.07f, .07f, post), Quaternion.identity);
 
@@ -2105,7 +2122,7 @@ namespace Metro.App.Views {
             if (risers.VertexCount > 0) view.Meshes.Add(risers.Build(frame, surfaceMaterial, "risers"));
             if (stringers.VertexCount > 0) view.Meshes.Add(stringers.Build(frame, context.Material(paletteDark), "stringers"));
             if (soffit.VertexCount > 0) view.Meshes.Add(soffit.Build(frame, context.Material(paletteDark), "soffit"));
-            if (handrails.VertexCount > 0) view.Meshes.Add(handrails.Build(frame, context.Material(paletteDark), "handrails"));
+            if (handrails.VertexCount > 0) view.Meshes.Add(handrails.Build(frame, context.Material(paletteSteel), "handrails"));
             if (posts.VertexCount > 0) view.Meshes.Add(posts.Build(frame, context.Material(paletteSteel), "posts"));
             if (leftGlass.VertexCount > 0) view.Meshes.Add(leftGlass.Build(frame, context.Material(PaletteGlass), "stair-glass-left"));
             if (rightGlass.VertexCount > 0) view.Meshes.Add(rightGlass.Build(frame, context.Material(PaletteGlass), "stair-glass-right"));
@@ -2310,7 +2327,6 @@ namespace Metro.App.Views {
                 bool horizontal = edge == "s" || edge == "n";
                 float length = end - start;
                 if (length <= .01f) return;
-                float mid = (start + end) * .5f;
                 float postLo = start + (flushLo ? .025f : .07f);
                 float postHi = end - (flushHi ? .025f : .07f);
                 float glassLo = start + (flushLo ? .05f : .1f);
@@ -2319,13 +2335,15 @@ namespace Metro.App.Views {
                 float glassMid = (glassLo + glassHi) * .5f;
                 if (horizontal) {
                     float y = edge == "s" ? ry0 : ry1;
-                    rail.Box(new Vector3(mid, y, top + StairRailHeight), new Vector3(length, .06f, .06f), Quaternion.identity);
+                    StairTube(rail, new Vector3(start, y, top + StairRailHeight),
+                        new Vector3(end, y, top + StairRailHeight), .03f, 16);
                     glass.Box(new Vector3(glassMid, y, top + StairRailHeight * .5f), new Vector3(glassLen, .025f, StairRailHeight - .16f), Quaternion.identity);
                     steel.Box(new Vector3(postLo, y, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
                     steel.Box(new Vector3(postHi, y, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
                 } else {
                     float x = edge == "w" ? rx0 : rx1;
-                    rail.Box(new Vector3(x, mid, top + StairRailHeight), new Vector3(.06f, length, .06f), Quaternion.identity);
+                    StairTube(rail, new Vector3(x, start, top + StairRailHeight),
+                        new Vector3(x, end, top + StairRailHeight), .03f, 16);
                     glass.Box(new Vector3(x, glassMid, top + StairRailHeight * .5f), new Vector3(.025f, glassLen, StairRailHeight - .16f), Quaternion.identity);
                     steel.Box(new Vector3(x, postLo, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
                     steel.Box(new Vector3(x, postHi, top + StairRailHeight * .5f), new Vector3(.05f, .05f, StairRailHeight), Quaternion.identity);
@@ -2383,7 +2401,7 @@ namespace Metro.App.Views {
                 if (glass.VertexCount > 0)
                     view.Meshes.Add(glass.Build(landing, context.Material(PaletteGlass), "landing-glass-" + edge));
             }
-            if (rail.VertexCount > 0) view.Meshes.Add(rail.Build(landing, context.Material(PaletteDark), "landing-rails"));
+            if (rail.VertexCount > 0) view.Meshes.Add(rail.Build(landing, context.Material(PaletteSteel), "landing-rails"));
             if (steel.VertexCount > 0) view.Meshes.Add(steel.Build(landing, context.Material(PaletteSteel), "landing-posts"));
         }
 
@@ -3344,18 +3362,16 @@ namespace Metro.App.Views {
         /// below-floor wall suppresses the stair's flight handrail), seating the fence's rail,
         /// glass, and clamps flush at the cell seam without blocking stair treads.
         /// </summary>
-        static void BuildStairFencePillars(
+        static PartMesh FitStairFencePillars(
             BuildContext context,
-            VerticalModuleView view,
             List<StairFlight> flights,
             List<StairFlightSpec> specs,
             float treadWidth,
-            Vector3 pivot,
-            GameObject prefabInstance) {
+            Vector3 pivot) {
             var neighbours = context.Request.Neighbours;
-            if (neighbours == null || neighbours.Count == 0 || specs == null || specs.Count == 0) return;
+            if (neighbours == null || neighbours.Count == 0) return null;
 
-            var pillarMesh = new PartMesh(pivot);
+            PartMesh pillarMesh = null;
             var seen = new HashSet<(int X, int Y, int Z, int Side)>();
             for (int s = 0; s < specs.Count; s++) {
                 var spec = specs[s];
@@ -3423,6 +3439,14 @@ namespace Metro.App.Views {
                         float proud = hasHandrail && marginToTread >= .05f && marginToTread <= .106f ? .002f : 0f;
                         float outerPos = cellEdge + side * proud;
                         float innerPos = cellEdge - side * inwardDepth;
+                        int end = pt.z == low.z ? 0 : 1;
+                        float railAcross = treadEdge + side * .07f;
+                        if (hasHandrail && (end == 0 ? spec.OuterLower : spec.OuterUpper) &&
+                            (railAcross - outerPos) * side <= StairRailRadius &&
+                            (innerPos - railAcross) * side <= StairRailRadius) {
+                            if (isLeft) spec.FenceLeft |= 1 << end;
+                            else spec.FenceRight |= 1 << end;
+                        }
                         float pillarW = Mathf.Abs(outerPos - innerPos);
                         float acrossCentre = (outerPos + innerPos) * .5f;
                         float pillarHeight = tallFence ? 2.015f : 1.015f;
@@ -3437,17 +3461,14 @@ namespace Metro.App.Views {
                             ? new Vector3(pillarW, alongLen, h)
                             : new Vector3(alongLen, pillarW, h);
 
+                        pillarMesh ??= new PartMesh(pivot);
                         pillarMesh.Box(BaseCenter(baseHeight * .5f), BoxSize(.108f, baseHeight), Quaternion.identity);
-                        pillarMesh.Box(BaseCenter(baseHeight + shaftHeight * .5f), BoxSize(.092f, shaftHeight), Quaternion.identity);
+                        pillarMesh.Box(BaseCenter(baseHeight + shaftHeight * .5f), BoxSize(StairFencePillarShaftWidth, shaftHeight), Quaternion.identity);
                         pillarMesh.Box(BaseCenter(pillarHeight - capHeight * .5f), BoxSize(.102f, capHeight), Quaternion.identity);
                     }
                 }
             }
-            if (pillarMesh.VertexCount == 0) return;
-            var material = ExtractPrefabSteelMaterial(prefabInstance) ?? context.Material(PaletteSteel);
-            view.Meshes.Add(pillarMesh.Build(context.Root, material, "fence-pillar"));
-            var pillarNode = context.Root.Find("fence-pillar");
-            if (pillarNode != null) view.Register("fence-pillar", pillarNode, false);
+            return pillarMesh;
         }
 
         static Material ExtractPrefabSteelMaterial(GameObject prefabInstance) {
