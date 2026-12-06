@@ -11,20 +11,20 @@ using UnityEngine.Rendering;
 namespace Metro.AssetExample
 {
     /// <summary>
-    /// Import the ten 货架 (shelf) GLBs exported by export-shelf.mjs, wrap each in a
+    /// Import the 货架 (shelf) GLBs exported by export-shelf.mjs, wrap each in a
     /// prefab under the Unity gameplay basis, verify the family parameters, the
     /// per-colour stock materials, the glass queues and the basis anchors, and save
-    /// one review scene with all ten stocked fixtures in a row.
+    /// one review scene with all stocked fixtures in a row.
     /// </summary>
     public static class ReviewShelf
     {
         private const string Folder = "Assets/ShelfProof";
         private const string Scene = Folder + "/Shelf.unity";
-        private const int Count = 10;
+        private static int Count => ExpectedShelves.Length;
         private const float Spacing = 1.3f;
 
         /// <summary>The camera looks along +z at the row, standing a little above the stock.</summary>
-        private static readonly Vector3 CameraPosition = new Vector3(0f, 2.45f, -11.8f);
+        private static readonly Vector3 CameraPosition = new Vector3(0f, 2.45f, -15.35f);
         private static readonly Vector3 CameraTarget = new Vector3(0f, 1.1f, 0f);
         private const float CameraFieldOfView = 44f;
         private static readonly Color Slate = new Color(0.22f, 0.30f, 0.38f);
@@ -79,10 +79,11 @@ namespace Metro.AssetExample
             public string paletteId, variant, prefab, id, frame;
             public float height, depth;
             public int levels;
-            public float EdgeDepth => depth + (paletteId == "shelf-cooler" || paletteId == "shelf-cooler-dark" ? 0.12f : 0f);
+            public float EdgeDepth => variant == "oden-counter" || variant == "oven-counter" ? 1f
+                : depth + (variant == "cooler" || variant == "cooler-dark" ? 0.12f : variant == "cooler-open" ? 0.04f : 0f);
         }
 
-        // SHELF_SPECS (game/src/sim/shelves.ts) for the ten family variants; the
+        // SHELF_SPECS (game/src/sim/shelves.ts) for the family variants; the
         // builder reads the same numbers, so a mismatch means the recipe drifted.
         private static readonly Expected[] ExpectedShelves =
         {
@@ -96,6 +97,9 @@ namespace Metro.AssetExample
             new Expected { paletteId = "shelf-food-bakery", variant = "food-bakery", prefab = "ShelfFoodBakery", id = "station.shelf.food-bakery", height = 1.55f, depth = 0.65f, levels = 0, frame = "darkSteel" },
             new Expected { paletteId = "shelf-ice-cream", variant = "ice-cream", prefab = "ShelfIceCream", id = "station.shelf.ice-cream", height = 0.98f, depth = 0.80f, levels = 0, frame = "white" },
             new Expected { paletteId = "shelf-fruit-island", variant = "fruit-island", prefab = "ShelfFruitIsland", id = "station.shelf.fruit-island", height = 1.05f, depth = 0.90f, levels = 0, frame = "woodDark" },
+            new Expected { paletteId = "shelf-cooler-open", variant = "cooler-open", prefab = "ShelfCoolerOpen", id = "station.shelf.cooler-open", height = 2.05f, depth = 0.72f, levels = 5, frame = "darkSteel" },
+            new Expected { paletteId = "shelf-oden-counter", variant = "oden-counter", prefab = "ShelfOdenCounter", id = "station.shelf.oden-counter", height = 1.38f, depth = 0.80f, levels = 0, frame = "darkSteel" },
+            new Expected { paletteId = "shelf-oven-counter", variant = "oven-counter", prefab = "ShelfOvenCounter", id = "station.shelf.oven-counter", height = 1.78f, depth = 0.80f, levels = 0, frame = "darkSteel" },
         };
 
         private class ImportedShelf
@@ -317,7 +321,7 @@ namespace Metro.AssetExample
         }
 
         /// <summary>
-        /// One review scene: all ten wrapper prefabs in a row on 1.3 m centres,
+        /// One review scene: all wrapper prefabs in a row on 1.3 m centres,
         /// framed by a slate-clearing camera roughly 2.5 m above the floor so the
         /// stock on every deck is visible. Only called when the scene is missing.
         /// </summary>
@@ -359,7 +363,7 @@ namespace Metro.AssetExample
         }
 
         /// <summary>
-        /// Reopen the saved scene and check what it actually contains: ten prefab
+        /// Reopen the saved scene and check what it actually contains: the prefab
         /// instances linked to the wrapper prefabs at their row positions, the slate
         /// camera and the key light the Web check depends on.
         /// </summary>

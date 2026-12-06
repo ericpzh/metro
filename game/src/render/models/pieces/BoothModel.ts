@@ -70,13 +70,18 @@ function buildBoothCanonical(
   const rear: [number, number][] = staffEntry ? [[a, mid - staffEntry / 2], [mid + staffEntry / 2, b]] : [[a, b]]
   // Side runs own the corners; the back and service face butt between them.
   if (info) {
-    // Info body and rim share `mats.white`: merge each run vertically to avoid coplanar seams.
-    const fullH = top + cap - 0.11
-    const fullZ = z + (top + cap + 0.11) / 2
+    const laminate = staffEntry ? 0.04 : 0
+    const fullH = top + cap - 0.11 - laminate
+    const fullZ = z + 0.11 + fullH / 2
+    const topZ = z + top + cap - laminate / 2
     for (const x of [x0 + depth / 2, x1 - depth / 2]) {
       slab(g, mats.white, x, (y0 + y1) / 2, fullZ, depth, mod.h, fullH)
+      if (laminate) slab(g, mats.boothWorktop, x, (y0 + y1) / 2, topZ, depth, mod.h, laminate)
     }
-    for (const [left, right] of rear) slab(g, mats.white, (left + right) / 2, y1 - depth / 2, fullZ, right - left, depth, fullH)
+    for (const [left, right] of rear) {
+      slab(g, mats.white, (left + right) / 2, y1 - depth / 2, fullZ, right - left, depth, fullH)
+      if (laminate) slab(g, mats.boothWorktop, (left + right) / 2, y1 - depth / 2, topZ, right - left, depth, laminate)
+    }
     const lowWidth = Math.min(0.9, (b - a) * 0.36)
     const shoulder = Math.min(0.32, (b - a) * 0.16)
     const topLine: Array<[number, number]> = [
@@ -84,7 +89,9 @@ function buildBoothCanonical(
       [mid - lowWidth / 2, z + 0.72 + cap], [mid + lowWidth / 2, z + 0.72 + cap],
       [mid + lowWidth / 2 + shoulder, z + top + cap], [b, z + top + cap],
     ]
-    profile(g, mats.white, [[a, z + 0.11], [b, z + 0.11], ...[...topLine].reverse()], y0 + counterInset, depth - counterInset)
+    const lowered: Array<[number, number]> = topLine.map(([x, h]) => [x, h - laminate])
+    profile(g, mats.white, [[a, z + 0.11], [b, z + 0.11], ...[...lowered].reverse()], y0 + counterInset, depth - counterInset)
+    if (laminate) profile(g, mats.boothWorktop, [...lowered, ...[...topLine].reverse()], y0 + counterInset, depth - counterInset)
   } else {
     const panels = boothCounterPanels(ctx)
     const clad = (x: number, y: number, bottom: number, fullTop: number, span: number, inset: number, alongY = false) =>
@@ -102,13 +109,14 @@ function buildBoothCanonical(
   }
   // Recessed stainless kick strips sit below the cabinet panels, avoiding coplanar faces.
   const kick = info ? mats.steel : mats.darkSteel
-  slab(g, kick, mid, y0 + 0.015, z + 0.055, mod.w, 0.03, 0.11)
+  const kickDepth = 0.03
+  slab(g, kick, mid, y0 + kickDepth / 2, z + 0.055, mod.w, kickDepth, 0.11)
   const rearKick: [number, number][] = staffEntry ? [[x0, mid - staffEntry / 2], [mid + staffEntry / 2, x1]] : [[x0, x1]]
   for (const [left, right] of rearKick) {
-    slab(g, kick, (left + right) / 2, y1 - 0.015, z + 0.055, right - left, 0.03, 0.11)
+    slab(g, kick, (left + right) / 2, y1 - kickDepth / 2, z + 0.055, right - left, kickDepth, 0.11)
   }
-  for (const x of [x0 + 0.015, x1 - 0.015]) {
-    slab(g, info ? mats.steel : mats.darkSteel, x, (y0 + y1) / 2, z + 0.055, 0.03, mod.h, 0.11)
+  for (const x of [x0 + kickDepth / 2, x1 - kickDepth / 2]) {
+    slab(g, kick, x, (y0 + y1) / 2, z + 0.055, kickDepth, mod.h - 2 * kickDepth, 0.11)
   }
   const headerBottom = BOOTH_HEADER_BOTTOM
   const headerTop = BOOTH_HEADER_TOP

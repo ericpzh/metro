@@ -67,6 +67,8 @@ namespace Metro.Sim {
                 case "cooler":
                 case "cooler-dark":
                     return 0.66;
+                case "cooler-open":
+                    return 0.72;
                 case "clothing-rail":
                 case "cafe-backbar":
                 case "cafe-backbar-2":
@@ -74,6 +76,8 @@ namespace Metro.Sim {
                     return 0.60;
                 case "clothing-table":
                 case "ice-cream":
+                case "oden-counter":
+                case "oven-counter":
                     return 0.80;
                 case "clothing-shoes":
                 case "food-snacks":
@@ -90,6 +94,8 @@ namespace Metro.Sim {
                     return 0.50;
             }
         }
+
+        public static bool IsHotFoodCounter(string variant) => variant == "oden-counter" || variant == "oven-counter";
 
         public static bool IsStopModuleType(string type) {
             switch (type) {
@@ -206,9 +212,9 @@ namespace Metro.Sim {
                 case "shelf":
                     activity = StationPassengerActivity.Shop;
                     duration = 18.0;
-                    localY = 0.5 - ShelfDepth(module.Variant) * 0.5 - 0.8;
+                    usesCurtain = !IsHotFoodCounter(module.Variant);
+                    localY = usesCurtain ? 0.5 - ShelfDepth(module.Variant) * 0.5 - 0.8 : -0.8;
                     facing = Math.PI * 0.5;
-                    usesCurtain = true;
                     break;
                 case "bench":
                     activity = StationPassengerActivity.Sit;

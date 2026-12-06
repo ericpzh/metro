@@ -217,7 +217,8 @@ test('every shelf draws inside its tile and agrees with its clearance height', a
     const stock = []; group.traverse(c => { if(c.name.startsWith('stock-')) stock.push(c) })
     assert.ok(stock.length >= 1, `${v}: visible merchandise`)
     if (shelfSpec(v).levels.length) {
-      const goods = group.getObjectByName('stock-bottles').count + (group.getObjectByName('stock-packages')?.count ?? 0)
+      const goods = ['stock-bottles', 'stock-cans', 'stock-bags', 'stock-packages', 'stock-meals']
+        .reduce((count, name) => count + (group.getObjectByName(name)?.count ?? 0), 0)
       assert.equal(goods, shelfSpec(v).levels.length * 16, 'each deck stocks two rows of eight products')
     }
     for (const child of group.children) {
@@ -231,6 +232,32 @@ test('every shelf draws inside its tile and agrees with its clearance height', a
   // A 2 m ceiling clears the gondola but blocks the taller cooler.
   assert.equal(equipmentReason([ceiling], [], tall), '')
   assert.ok(equipmentReason([ceiling], [], cooler))
+  mat.dispose()
+})
+
+test('convenience fixtures have distinct merchandise, doors and food displays', async () => {
+  const THREE = await import('three')
+  const { ShelfModel } = await import('../src/render/models/pieces/ShelfModel.ts')
+  const mat = new THREE.MeshStandardMaterial()
+  const model = new ShelfModel({ mats: new Proxy({}, { get: () => mat }) })
+  const build = variant => model.build(createModule('shelf-' + variant, 0, 0, 0, variant))
+  const cooler = build('cooler')
+  const open = build('cooler-open')
+  assert.ok(cooler.getObjectByName('cooler-door-hinge'))
+  assert.ok(cooler.getObjectByName('cooler-pull-handle'))
+  assert.equal(open.getObjectByName('cooler-door-glass'), undefined)
+  assert.ok(open.getObjectByName('cooler-deck-light'))
+  assert.ok(open.getObjectByName('stock-cans'))
+  assert.ok(open.getObjectByName('stock-bottles'))
+  assert.ok(open.getObjectByName('stock-meals'))
+  assert.ok(build('food-snacks').getObjectByName('stock-bags'))
+  assert.ok(build('food-bakery').getObjectByName('stock-bread'))
+  assert.ok(build('oden-counter').getObjectByName('oden-pan-divider'))
+  assert.ok(build('oden-counter').getObjectByName('stock-oden-skewers'))
+  assert.ok(build('oven-counter').getObjectByName('oven-service-door'))
+  assert.ok(build('oven-counter').getObjectByName('oven-warm-light'))
+  const decal = open.getObjectByName('stock-printed-labels')
+  assert.ok(decal.geometry.getAttribute('uv').count > 100)
   mat.dispose()
 })
 
@@ -278,6 +305,20 @@ test('tall and short gondolas keep their toe strip in front of the plinth', asyn
     for (const name of ['shelf-back', 'shelf-post-left', 'shelf-post-right']) {
       assert.ok(bounds(name).min.z >= base.max.z - 1e-6, `${variant}: frame must start above the plinth`)
     }
+    const disjoint = (a, b, label) => {
+      const overlap = a.clone().intersect(b).getSize(new THREE.Vector3())
+      assert.ok(Math.min(overlap.x, overlap.y, overlap.z) < 1e-6, `${variant}: ${label}`)
+    }
+    const back = bounds('shelf-back'), header = bounds('shelf-header')
+    disjoint(back, header, 'header sits cleanly in front of back panel')
+    for (const postName of ['shelf-post-left', 'shelf-post-right']) {
+      const post = bounds(postName)
+      disjoint(back, post, `back panel clears ${postName}`)
+      disjoint(header, post, `header clears ${postName}`)
+      for (const child of group.children) {
+        if (child.name.startsWith('shelf-deck-')) disjoint(new THREE.Box3().setFromObject(child), post, `${child.name} clears ${postName}`)
+      }
+    }
     for (const child of group.children) {
       child.geometry?.dispose()
       if (child.isInstancedMesh) child.dispose()
@@ -321,14 +362,28 @@ test('fixture shell joints butt cleanly without overlapping freezer rims, fruit 
         for (const rim of parts(freezer, 'freezer-red-rim')) disjoint(wall, rim, 'white shell ends below the red rim')
       }
       const fruit = model.build(createModule('shelf-fruit-island', 0, 0, 0, 'fruit', rot))
-      for (const panel of [...parts(fruit, 'fruit-side'), ...parts(fruit, 'fruit-island-slat')]) {
-        for (const post of [...parts(fruit, 'fruit-end-post'), ...parts(fruit, 'fruit-front-post')]) disjoint(panel, post, 'fruit cladding ends at the corner post')
+      for (const panel of [...parts(fruit, 'fruit-side'), ...parts(fruit, 'fruit-island-slat'), ...parts(fruit, 'fruit-bin-floor'), ...parts(fruit, 'fruit-bin-side'), ...parts(fruit, 'fruit-bin-lip')]) {
+        for (const post of [...parts(fruit, 'fruit-end-post'), ...parts(fruit, 'fruit-front-post')]) disjoint(panel, post, 'fruit cladding and crates clear corner posts')
+      }
+      const rail = parts(fruit, 'fruit-centre-rail')[0], divider = parts(fruit, 'fruit-centre-divider')[0]
+      assert.ok(rail && divider, 'fruit island has centre wood rail under glass divider')
+      disjoint(rail, divider, 'glass divider rises cleanly above centre wood rail')
+      for (const post of [...parts(fruit, 'fruit-end-post'), ...parts(fruit, 'fruit-front-post')]) {
+        assert.ok(post.max.z <= rail.max.z + 1e-6, 'fruit island corner posts do not poke above crate rim')
+      }
+      const tiered = model.build(createModule('shelf-fruit-tiered', 0, 0, 0, 'fruit-tiered', rot))
+      for (const piece of [...parts(tiered, 'fruit-bin-floor'), ...parts(tiered, 'fruit-bin-side'), ...parts(tiered, 'fruit-bin-lip'), ...parts(tiered, 'fruit-tier-bracket')]) {
+        for (const post of parts(tiered, 'fruit-end-post')) disjoint(piece, post, 'tiered fruit crates and brackets clear rear posts')
       }
       for (const variant of ['food-snacks', 'food-bakery']) {
         const root = model.build(createModule('shelf-' + variant, 0, 0, 0, variant, rot))
         const header = parts(root, 'food-header')[0]
+        const topGuardZ = Math.max(...parts(root, 'food-shelf-guard').map(b => b.max.z))
         disjoint(header, parts(root, 'food-back')[0], 'rear panel ends below its header')
-        for (const post of parts(root, 'fixture-upright')) disjoint(header, post, 'header fits between the posts')
+        const uprights = parts(root, 'fixture-upright')
+        for (const post of uprights) disjoint(header, post, 'header fits between the posts')
+        assert.equal(uprights.filter(p => p.max.z <= topGuardZ + 1e-6).length, 2, `${variant}: front posts end flush at top shelf guard`)
+        assert.equal(uprights.filter(p => p.max.z > header.min.z).length, 2, `${variant}: only rear posts rise to frame header`)
       }
       for (const [variant, deck] of [['clothing-wall', 'clothing-top-deck'], ['clothing-shoes', 'shoe-display-deck']]) {
         const root = model.build(createModule('shelf-' + variant, 0, 0, 0, variant, rot))
@@ -412,15 +467,114 @@ test('wooden bookcase and bag cubbies have their own stocked organization', asyn
     assert.equal(books.children.filter(o=>o.name==='display-deck').length,7)
     assert.equal(books.children.filter(o=>o.name==='display-divider').length,6)
     assert.equal(books.getObjectByName('stock-books').count,180)
+    assert.ok(books.getObjectByName('stock-pages').count>100)
+    assert.ok(books.getObjectByName('stock-printed-labels').geometry.getAttribute('uv').count>30)
     assert.equal(bags.children.filter(o=>o.name==='display-divider').length,20)
-    assert.equal(bags.getObjectByName('stock-bags').count,25)
+    const bagBatches=['stock-bags','stock-flap-bags','stock-bucket-bags','stock-saddle-bags']
+    for(const name of bagBatches) assert.ok(bags.getObjectByName(name)?.count>0,`${name} silhouette present`)
+    assert.equal(bagBatches.reduce((sum,name)=>sum+bags.getObjectByName(name).count,0),25)
     assert.equal(bags.getObjectByName('stock-bag-handles').count,25)
     for(const root of [books,bags]) {
       const goods=new THREE.Box3().setFromObject(root.getObjectByName(root===books?'stock-books':'stock-bags'))
       const back=new THREE.Box3().setFromObject(root.getObjectByName('display-back'))
       assert.ok(goods.max.y<back.min.y,'stock is in front of the backing')
+      assert.ok(root.getObjectByName('display-shelf-light'),'warm shelf lighting present')
+      assert.ok(root.getObjectByName('retail-printed-labels'),'section fascia plaque present')
     }
   } finally {disposeObject(books);disposeObject(bags);mat.dispose()}
+})
+
+test('other retail shelves have sculpted merchandise, lighting and printed signage', async () => {
+  const THREE = await import('three')
+  const { ShelfModel } = await import('../src/render/models/pieces/ShelfModel.ts')
+  const { disposeObject } = await import('../src/render/models.ts')
+  const mat = new THREE.MeshStandardMaterial()
+  const model = new ShelfModel({ mats: new Proxy({}, { get: () => mat }) })
+  const built = []
+  const build = (variant) => {
+    const root = model.build(createModule('shelf-' + variant, 0, 0, 0, variant))
+    built.push(root)
+    return root
+  }
+  try {
+    const freezer = build('ice-cream')
+    assert.equal(freezer.getObjectByName('stock-packages').count, 24)
+    assert.ok(freezer.getObjectByName('stock-tubs').count >= 6)
+    assert.ok(freezer.getObjectByName('stock-sticks'))
+    assert.ok(freezer.getObjectByName('freezer-cold-light'))
+    assert.ok(freezer.getObjectByName('retail-printed-labels'))
+    assert.ok(freezer.getObjectByName('stock-printed-labels'))
+
+    const island = build('fruit-island')
+    const tiered = build('fruit-tiered')
+    for (const produce of [island, tiered]) {
+      for (const name of ['stock-apples', 'stock-pears', 'stock-produce', 'stock-bananas', 'retail-printed-labels', 'retail-price-labels']) {
+        assert.ok(produce.getObjectByName(name), `${name} present on fruit display`)
+      }
+    }
+    assert.ok(tiered.getObjectByName('stock-grapes'))
+    assert.ok(tiered.getObjectByName('stock-berries'))
+    assert.ok(tiered.getObjectByName('fruit-header-light'))
+
+    const rail = build('clothing-rail')
+    const wall = build('clothing-wall')
+    const table = build('clothing-table')
+    const shoes = build('clothing-shoes')
+    for (const rack of [rail, wall]) {
+      for (const name of ['stock-garments', 'stock-jackets', 'stock-sweaters', 'retail-printed-labels']) {
+        assert.ok(rack.getObjectByName(name), `${name} present on clothing rack`)
+      }
+    }
+    assert.ok(rail.getObjectByName('stock-sneakers'), 'clothing rail merchandises its lower deck')
+    assert.ok(table.getObjectByName('table-sign-stand'), 'folding table styles its top riser')
+    assert.ok(table.getObjectByName('retail-printed-labels'))
+    for (const name of ['stock-sneakers', 'stock-loafers', 'stock-boots', 'stock-totes', 'clothing-led-strip', 'retail-printed-labels']) {
+      assert.ok(shoes.getObjectByName(name), `${name} present on shoe rack`)
+    }
+
+    for (const variant of ['cafe-backbar', 'cafe-backbar-2', 'cafe-backbar-4']) {
+      const bar = build(variant)
+      for (const name of ['stock-bottles', 'stock-bean-bags', 'stock-cups', 'backbar-task-light', 'retail-printed-labels', 'stock-printed-labels']) {
+        assert.ok(bar.getObjectByName(name), `${variant}: ${name} present`)
+      }
+    }
+  } finally {
+    built.forEach(disposeObject)
+    mat.dispose()
+  }
+})
+
+
+test('freezer rim and snack header stay opaque and flared cups recess coffee below the rim', async () => {
+  const THREE = await import('three')
+  const { ShelfModel } = await import('../src/render/models/pieces/ShelfModel.ts')
+  const { flaredCupGeometry } = await import('../src/render/models/pieces/ShopStock.ts')
+  const { disposeObject } = await import('../src/render/models.ts')
+  const opaque = new THREE.MeshStandardMaterial({ color: 0xc22f28 })
+  const alpha = new THREE.MeshStandardMaterial({ color: 0xbc3a2f, transparent: true, opacity: 0.82 })
+  const base = new THREE.MeshStandardMaterial()
+  const mats = new Proxy({ exitRed: opaque, gateRed: alpha }, { get: (m, key) => m[key] ?? base })
+  const model = new ShelfModel({ mats })
+  const freezer = model.build(createModule('shelf-ice-cream', 0, 0, 0, 'ice-cream'))
+  const snacks = model.build(createModule('shelf-food-snacks', 0, 0, 0, 'food-snacks'))
+  const cupGeo = flaredCupGeometry()
+  try {
+    freezer.traverse(o => { if (o.name === 'freezer-red-rim') assert.equal(o.material.transparent, false, 'freezer red rim must be opaque') })
+    assert.equal(snacks.getObjectByName('food-header').material.transparent, false, 'snack shelf header must be opaque')
+    const pos = cupGeo.getAttribute('position')
+    let centerZ = Infinity
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.hypot(pos.getX(i), pos.getY(i)) < 1e-4 && pos.getZ(i) > 0) centerZ = Math.min(centerZ, pos.getZ(i))
+    }
+    assert.ok(centerZ < 0.35 && centerZ > 0.2, `flared cup inner bowl should sit recessed below the +0.5 rim, got ${centerZ}`)
+  } finally {
+    cupGeo.dispose()
+    disposeObject(freezer)
+    disposeObject(snacks)
+    opaque.dispose()
+    alpha.dispose()
+    base.dispose()
+  }
 })
 
 

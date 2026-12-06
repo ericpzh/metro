@@ -737,7 +737,7 @@ export type Module =
    * bench with neither field is the 1 m stainless piece. `cfg.auto` marks a staff
    * bench the room builder laid out itself.
    */
-  | (ModuleBase & { type: 'bench'; w?: number; cfg: { auto?: boolean; variant?: BenchVariant } })
+  | (ModuleBase & { type: 'bench'; w?: number; cfg: { auto?: boolean; variant?: BenchVariant; seatOffset?: readonly [number, number] } })
   /**
    * A goods shelf (货架, 装饰): the same unit the 商店 fit-out stocks along its
    * island rows and wall runs (§5.7), as a free-standing floor piece. It turns

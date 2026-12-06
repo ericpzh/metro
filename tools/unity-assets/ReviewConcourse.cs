@@ -358,14 +358,14 @@ namespace Metro.AssetExample
             switch (asset.paletteId)
             {
                 case "checkout":
-                    Near(size, new Vector3(0.98f, 1.393f, 0.878f), "checkout size", 0.01f);
+                    Near(size, new Vector3(1f, 1.393f, 0.881f), "checkout size", 0.01f);
                     break;
                 case "checkout-cafe":
                 case "checkout-cafe-pastry":
-                    Near(size, new Vector3(0.99f, 1.5f, 0.86f), $"{asset.paletteId} size", 0.01f);
+                    Near(size, new Vector3(1f, 1.5f, 0.861f), $"{asset.paletteId} size", 0.01f);
                     break;
                 case "checkout-generic":
-                    Near(size, new Vector3(0.99f, 1.4f, 0.86f), "generic counter size", 0.01f);
+                    Near(size, new Vector3(1f, 1.4f, 0.861f), "generic counter size", 0.01f);
                     break;
                 case "sink":
                     Near(size, new Vector3(0.689f, 1.042f, 0.585f), "sink size", 0.01f);

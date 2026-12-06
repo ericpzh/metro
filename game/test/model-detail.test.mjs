@@ -507,7 +507,7 @@ test('Low clock keeps both readable animated faces, exact picking and full resto
   } finally { detail.restore() }
 }))
 
-for (const [id, name] of [['shelf-cooler', 'stock-bottles'], ['checkout', 'checkout-stock']]) test(`${id} Low removes every product instance but keeps exact stock picks and GPU matrices`, () => fixture(id, root => {
+for (const [id, name] of [['shelf-cooler', 'stock-bottles'], ['checkout', 'stock-bags']]) test(`${id} Low removes every product instance but keeps exact stock picks and GPU matrices`, () => fixture(id, root => {
   const stock = root.children.find(m => m.name === name)
   root.updateMatrixWorld(true)
   const matrix = new THREE.Matrix4(); stock.getMatrixAt(0, matrix)
@@ -520,6 +520,8 @@ for (const [id, name] of [['shelf-cooler', 'stock-bottles'], ['checkout', 'check
     detail.apply(root, true)
     assert.equal(triangles(stock.geometry), 0)
     assert.equal(stock.layers.isEnabled(0), false, 'omitted stock does not submit an empty draw')
+    assert.equal(triangles(root.getObjectByName('stock-printed-labels').geometry), 0)
+    assert.ok(triangles(root.getObjectByName('retail-printed-labels').geometry) > 0, 'fixture graphics remain visible')
     assert.equal(stock.instanceMatrix, matrices)
     ray.layers.enable(BATCH_SOURCE_LAYER)
     assert.deepEqual(ray.intersectObject(stock).map(hit => [hit.instanceId, hit.distance]), before)

@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { serveDir, waitFor, withPage } from '../browser-harness.mjs'
 
-// Headless Web review for the 货架 (shelf) family. The scene holds all ten
+// Headless Web review for the 货架 (shelf) family. The scene holds all
 // stocked fixtures in one row on a slate clear colour. The predicate requires
 // the light retail frames, a dark-framed gondola, saturated stock across the
 // greens/oranges/reds/blues and stock in essentially every shelf band.
@@ -48,10 +48,10 @@ try {
     const data = ctx.getImageData(x0, y0, width, height).data;
     let background = 0, light = 0, mid = 0, nearBlack = 0, dark = 0, green = 0, orange = 0, red = 0, blue = 0, saturated = 0, other = 0;
     const colors = new Set();
-    // The ten shelves sit on 1.3 m centres, so ten equal bands across the row
+    // The shelves sit on 1.3 m centres, so equal bands across the row
     // each contain one fixture. Bands are computed after the row crops out to
     // 12%..88% of the canvas: the camera frames the row symmetrically.
-    const bands = Array.from({ length: 10 }, () => ({ model: 0, stock: 0, dark: 0, luma: 0 }));
+    const bands = Array.from({ length: 13 }, () => ({ model: 0, stock: 0, dark: 0, luma: 0 }));
     const left = Math.round(width * 0.12), right = Math.round(width * 0.88);
     const bandWidth = Math.max(1, (right - left) / bands.length);
     for (let py = 0; py < height; py++) {
@@ -108,7 +108,7 @@ try {
     return pixels.background > pixels.sampled * 0.45 && pixels.light > 3000 && pixels.dark > 1200 &&
       pixels.saturated > 4000 && pixels.green > 400 && pixels.orange > 300 &&
       pixels.red > 300 && pixels.blue > 250 && pixels.uniqueColors > 60 &&
-      pixels.bands.every(band => band.model > 200) && stockBands >= 9 &&
+      pixels.bands.every(band => band.model > 200) && stockBands >= pixels.bands.length - 1 &&
       pixels.bands[0].luma + 9 < pixels.bands[1].luma
   }, '', { tries: 80, every: 500, what: 'shelf pixels after the Unity splash' }).finally(async () => {
     if (data) await writeFile(join(proof, 'shelf-web.png'), Buffer.from(data, 'base64'))
@@ -125,11 +125,11 @@ try {
   assert.ok(pixels.orange > 300, `Orange stock missing: ${pixels.orange}`)
   assert.ok(pixels.red > 300, `Red stock missing: ${pixels.red}`)
   assert.ok(pixels.blue > 250, `Blue stock missing: ${pixels.blue}`)
-  assert.ok(stockBands >= 9, `Stock is missing from some shelves: ${stockBands}/10 bands have stock`)
+  assert.ok(stockBands >= pixels.bands.length - 1, `Stock is missing from some shelves: ${stockBands}/${pixels.bands.length} bands have stock`)
   assert.ok(pixels.bands.every(band => band.model > 200), `A shelf is missing from the row: ${pixels.bands.map(band => band.model).join(',')}`)
   assert.ok(pixels.uniqueColors > 60, `Frame looks uniform or splash-only (${pixels.uniqueColors} colours)`)
-  console.log(`Unity Web rendered the ten-shelf row (${pixels.light} light, ${pixels.dark} dark, ${pixels.saturated} saturated: ` +
-    `${pixels.green} green, ${pixels.orange} orange, ${pixels.red} red, ${pixels.blue} blue; ${stockBands}/10 stocked bands; ` +
+  console.log(`Unity Web rendered the shelf row (${pixels.light} light, ${pixels.dark} dark, ${pixels.saturated} saturated: ` +
+    `${pixels.green} green, ${pixels.orange} orange, ${pixels.red} red, ${pixels.blue} blue; ${stockBands}/${pixels.bands.length} stocked bands; ` +
     `${pixels.uniqueColors} colours). See shelf-web.png and web-pixels.json.`)
 } finally {
   await page?.close()

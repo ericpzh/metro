@@ -1,5 +1,5 @@
-import type { Group, Material } from 'three'
-import { boothScreenPositions } from '../../../sim/booths.ts'
+import { Group, type Material } from 'three'
+import { boothWorkstations } from '../../../sim/booths.ts'
 import { omitModelDetail } from '../../modelDetail.ts'
 import { plate, slab, type ModelMaterials } from '../PieceBuilder.ts'
 
@@ -28,25 +28,34 @@ export function boothCounterFittings(
   g: Group, mats: ModelMaterials, info: boolean, x0: number, y0: number, floor: number,
   w: number, h: number, depth: number, top: number, staffEntry: number,
 ): void {
-  const detail = (name: string, mat: Material, x: number, y: number, z: number, sx: number, sy: number, height: number): void => {
-    const mesh = slab(g, mat, x, y, floor + z, sx, sy, height)
+  const place = (parent: Group, elevation: number) => (name: string, mat: Material, x: number, y: number, z: number, sx: number, sy: number, height: number): void => {
+    const mesh = slab(parent, mat, x, y, elevation + z, sx, sy, height)
     mesh.name = name
     omitModelDetail(mesh)
   }
-  const { y: screenY, xs: screenXs } = boothScreenPositions(info, w, h, x0, x0 + w, y0)
-  for (const x of screenXs) {
-    detail('booth-monitor-foot', mats.black, x, screenY, top + 0.0175, 0.28, 0.18, 0.035)
+  const detail = place(g, floor)
+  const desks = boothWorkstations(info, w, h)
+  for (const desk of desks) {
+    const staffDesk = new Group()
+    staffDesk.position.set(x0 + w / 2 + desk.x, y0 + h / 2 + desk.y, floor)
+    staffDesk.rotation.z = desk.turn * Math.PI / 2
+    staffDesk.name = 'booth-staff-desk'
+    g.add(staffDesk)
+    const detail = place(staffDesk, 0)
+    const x = 0, screenY = desk.screenDepth
+    const casing = desk.turn ? mats.rubber : mats.black
+    detail('booth-monitor-foot', casing, x, screenY, top + 0.0175, 0.28, 0.18, 0.035)
     detail('booth-monitor-neck', mats.darkSteel, x, screenY, top + 0.1, 0.036, 0.04, 0.15)
-    detail('booth-monitor', mats.black, x, screenY, top + 0.23, 0.34, 0.045, 0.23)
-    const screen = plate(g, mats.desktopScreen, 0.30, 0.19, x, screenY + 0.024, floor + top + 0.23, Math.PI)
+    detail('booth-monitor', casing, x, screenY, top + 0.23, 0.34, 0.045, 0.23)
+    const screen = plate(staffDesk, mats.desktopScreen, 0.30, 0.19, x, screenY + 0.024, top + 0.23, Math.PI)
     screen.name = 'booth-staff-screen'
     omitModelDetail(screen)
     detail('booth-monitor-rear-panel', mats.darkSteel, x, screenY - 0.024, top + 0.195, 0.18, 0.01, 0.095)
     if (!staffEntry) continue
 
     // Staff-height worktop joins the counter from inside and leaves knee room below.
-    const shelfY = y0 + depth + 0.16
-    detail('booth-worktop', mats.white, x + 0.04, shelfY, 0.74, 0.58, 0.32, 0.045)
+    const shelfY = depth + 0.16
+    detail('booth-worktop', mats.boothWorktop, x + 0.04, shelfY, 0.74, 0.58, 0.32, 0.045)
     for (const dx of [-0.17, 0.25]) {
       detail('booth-worktop-bracket', mats.darkSteel, x + dx, shelfY - 0.08, 0.68, 0.04, 0.16, 0.075)
     }
@@ -55,17 +64,40 @@ export function boothCounterFittings(
     for (const dy of [-0.039, -0.013, 0.013, 0.039]) {
       detail('booth-keyboard-keys', mats.darkSteel, x - 0.04, inputY + dy, 0.786, 0.28, 0.012, 0.005)
     }
-    detail('booth-mouse-mat', mats.darkSteel, x + 0.19, inputY, 0.766, 0.12, 0.14, 0.007)
-    detail('booth-mouse', mats.rubber, x + 0.19, inputY - 0.01, 0.783, 0.046, 0.069, 0.028)
+    detail('booth-mouse-mat-edging', mats.blue, x + 0.19, inputY, 0.765, 0.13, 0.15, 0.005)
+    detail('booth-mouse-mat', mats.darkSteel, x + 0.19, inputY, 0.769, 0.122, 0.142, 0.004)
+    detail('booth-mouse', mats.rubber, x + 0.19, inputY - 0.009, 0.782, 0.058, 0.093, 0.022)
+    detail('booth-mouse-shell', mats.darkSteel, x + 0.19, inputY - 0.006, 0.796, 0.047, 0.08, 0.012)
+    detail('booth-mouse-wheel', mats.steel, x + 0.19, inputY - 0.035, 0.803, 0.008, 0.02, 0.008)
+    if (desk.turn === 3) {
+      detail('booth-phone-base', mats.darkSteel, -0.44, screenY, top + 0.026, 0.19, 0.19, 0.052)
+      detail('booth-phone-handset', mats.rubber, -0.49, screenY, top + 0.065, 0.044, 0.17, 0.03)
+      for (const dy of [-0.045, 0, 0.045]) detail('booth-phone-keypad', mats.white, -0.414, screenY + dy, top + 0.054, 0.052, 0.016, 0.007)
+    } else if (desk.turn === 1) {
+      detail('booth-document-tray', mats.darkSteel, -0.42, screenY, top + 0.017, 0.24, 0.23, 0.034)
+      detail('booth-document-stack', mats.white, -0.42, screenY, top + 0.041, 0.21, 0.19, 0.017)
+      detail('booth-document-tab', mats.blue, -0.47, screenY + 0.067, top + 0.051, 0.08, 0.024, 0.004)
+    }
   }
   if (!staffEntry) return
 
-  // Low stainless/painted panels, with a coloured reveal across the concourse side.
+  // A front reveal and joints on the painted shell. Stainless has real butt seams.
   detail('booth-counter-reveal', info ? mats.blue : mats.darkSteel, x0 + w / 2, y0 + 0.011, 0.68, w - 2 * depth, 0.012, 0.032)
   const panels = Math.ceil(w - 2 * depth)
-  for (let panel = 1; panel < panels; panel++) {
+  for (let panel = 1; info && panel < panels; panel++) {
     detail('booth-cladding-joint', mats.darkSteel, x0 + depth + (w - 2 * depth) * panel / panels, y0 + 0.012, 0.375, 0.006, 0.008, 0.49)
   }
+
+  const clipboardX = x0 + depth * 0.6
+  const clipboardY = y0 + h * 0.47
+  detail('booth-clipboard', mats.blue, clipboardX, clipboardY, top + 0.006, 0.193, 0.263, 0.012)
+  detail('booth-clipboard-paper', mats.white, clipboardX, clipboardY + 0.005, top + 0.013, 0.169, 0.217, 0.004)
+  detail('booth-clipboard-clip', mats.steel, clipboardX, clipboardY + 0.107, top + 0.021, 0.069, 0.028, 0.012)
+  for (const dy of [-0.064, -0.04, -0.016]) {
+    detail('booth-clipboard-print', mats.darkSteel, clipboardX, clipboardY + dy, top + 0.0155, 0.121, 0.003, 0.001)
+  }
+  detail('booth-pen', mats.darkSteel, clipboardX + 0.116, clipboardY - 0.03, top + 0.007, 0.012, 0.13, 0.014)
+  detail('booth-pen-cap', mats.blue, clipboardX + 0.116, clipboardY + 0.035, top + 0.009, 0.016, 0.038, 0.018)
 
   const wing = w / 2 - depth - staffEntry / 2
   const cabinetWidth = Math.min(0.66, wing - 0.08)
@@ -98,7 +130,7 @@ export function boothCounterFittings(
     detail('booth-leaflets', mats.white, x - 0.32, y0 + 0.39, top + 0.054, 0.15, 0.15, 0.012)
   } else {
     const x = x0 + w / 2
-    const cardX = screenXs[0]! + 0.29
+    const cardX = x + desks[0]!.x + 0.29
     detail('booth-card-terminal', mats.rubber, cardX, y0 + 0.16, top + 0.047, 0.19, 0.17, 0.094)
     detail('booth-card-terminal-display', mats.blue, cardX, y0 + 0.141, top + 0.095, 0.14, 0.076, 0.004)
     for (const dx of [-0.04, 0, 0.04]) {

@@ -1,12 +1,15 @@
 // Stocked shop fixtures, GAME-SPEC §5.7. The shopping face is local −y.
 import * as THREE from 'three'
-import { PieceBuilder, C, slab, placeLocalAtEdge } from '../PieceBuilder.ts'
-import { shelfSpec, shelfVariant, shelfWidth } from '../../../sim/shelves.ts'
+import { PieceBuilder, C, slab, placeLocal, placeLocalAtEdge } from '../PieceBuilder.ts'
+import { isHotFoodCounter, shelfEdgeDepth, shelfSpec, shelfVariant, shelfWidth } from '../../../sim/shelves.ts'
 import type { Module } from '../../../sim/types.ts'
 import { omitModelDetail } from '../../modelDetail.ts'
 import { buildDisplayShelves } from './DisplayShelves.ts'
 import { buildWideBackbar } from './WideBackbar.ts'
 import { buildShopShelf } from './ShopShelves.ts'
+import { ConvenienceStock } from './ConvenienceStock.ts'
+import { retailPrint } from './RetailArt.ts'
+import { buildHotFoodCounter } from './HotFoodCounter.ts'
 
 type Part = { x: number; y: number; z: number; w: number; d: number; h: number; color: number }
 
@@ -32,6 +35,10 @@ export class ShelfModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'shelf' }>): THREE.Group {
     const g = new THREE.Group(), mats = this.ctx.mats
     const variant = shelfVariant(mod.cfg.variant), spec = shelfSpec(variant)
+    if (isHotFoodCounter(variant)) {
+      buildHotFoodCounter(g, mats, variant)
+      return placeLocal(g, mod)
+    }
     if (variant === 'books' || variant === 'bags') {
       buildDisplayShelves(g, mats, variant)
       return placeLocalAtEdge(g, mod, spec.depth, this.ctx.data?.modules)
@@ -41,13 +48,14 @@ export class ShelfModel extends PieceBuilder {
       return placeLocalAtEdge(g, mod, spec.depth, this.ctx.data?.modules)
     }
     if (buildShopShelf(g, mats, variant)) return placeLocalAtEdge(g, mod, spec.depth, this.ctx.data?.modules)
-    const cooler = variant === 'cooler' || variant === 'cooler-dark', wire = variant === 'wire'
+    const openCooler = variant === 'cooler-open'
+    const cooler = openCooler || variant === 'cooler' || variant === 'cooler-dark', wire = variant === 'wire'
     const white = variant.startsWith('white') || variant === 'cooler'
     const frame = white ? mats.white : mats.darkSteel
     const height = spec.height, depth = spec.depth, front = -depth / 2, back = depth / 2 - 0.035
-    const coolerBaseTop = 0.23, coolerTopBottom = height - 0.06
+    const coolerBaseTop = openCooler ? .28 : .23, coolerTopBottom = height - 0.06
     const shellH = coolerTopBottom - coolerBaseTop, shellZ = (coolerBaseTop + coolerTopBottom) / 2
-    const boxes: Part[] = [], bottles: Part[] = [], labels: Part[] = [], caps: Part[] = [], fittings: Part[] = []
+    const stock = new ConvenienceStock(), fittings: Part[] = []
     const add = (list: Part[], x: number, y: number, z: number, w: number, d: number, h: number, color: number): void => {
       list.push({ x, y, z, w, d, h, color })
     }
@@ -64,14 +72,14 @@ export class ShelfModel extends PieceBuilder {
     } else {
       // Recess the gondola's plinth behind its black toe strip while retaining
       // the tile-edge silhouette. Its old flush front faces fought for depth.
-      slab(g, frame, 0, cooler ? 0 : 0.006, cooler ? 0.115 : 0.085, 0.96, cooler ? depth : depth - 0.012, cooler ? coolerBaseTop : 0.17).name = 'shelf-base'
+      slab(g, frame, 0, cooler ? 0 : 0.006, cooler ? coolerBaseTop / 2 : 0.085, 0.96, cooler ? depth : depth - 0.012, cooler ? coolerBaseTop : 0.17).name = 'shelf-base'
       // Stand the trim proud of the plinth: a flush front face flickers against it.
-      slab(g, mats.rubber, 0, front + (cooler ? -0.006 : 0.006), 0.04, 0.88, 0.012, 0.045).name = 'shelf-base-trim'
+      slab(g, mats.rubber, 0, front + (openCooler ? .005 : cooler ? -.006 : .006), 0.04, 0.88, 0.012, 0.045).name = 'shelf-base-trim'
     }
     if (!wire) {
       const backBottom = cooler ? coolerBaseTop : 0.17
       const backTop = cooler ? coolerTopBottom : height - 0.02
-      slab(g, cooler ? mats.white : white ? mats.white : mats.shelfPanel, 0, back, (backBottom + backTop) / 2, cooler ? 0.86 : 0.88, 0.035, backTop - backBottom).name = 'shelf-back'
+      slab(g, cooler ? mats.white : white ? mats.white : mats.shelfPanel, 0, back, (backBottom + backTop) / 2, cooler ? 0.86 : 0.855, 0.035, backTop - backBottom).name = 'shelf-back'
       if (white && !cooler) for (let z = 0.27; z < height - 0.2; z += 0.11) for (const x of [-0.39, 0.39]) {
         add(fittings, x, back - 0.02, z, 0.008, 0.006, 0.023, C.darkSteel)
       }
@@ -80,7 +88,8 @@ export class ShelfModel extends PieceBuilder {
     for (const x of [-0.45, 0.45]) {
       if (cooler) {
         // Panels butt into the base and lid; no coplanar full-height posts beneath them.
-        slab(g, frame, x < 0 ? -0.455 : 0.455, 0, shellZ, 0.05, depth, shellH).name = x < 0 ? 'cooler-side-left' : 'cooler-side-right'
+        // The open merchandiser keeps its jambs behind the shelf-front air curtain.
+        slab(g, frame, x < 0 ? -0.455 : 0.455, openCooler ? .08 : 0, shellZ, 0.05, openCooler ? depth - .16 : depth, shellH).name = x < 0 ? 'cooler-side-left' : 'cooler-side-right'
         continue
       }
       const postBottom = wire ? 0 : 0.17
@@ -97,13 +106,14 @@ export class ShelfModel extends PieceBuilder {
     }
     spec.levels.forEach((level, row) => {
       const deck = level + 0.015
-      slab(g, cooler || white ? mats.white : mats.steel, 0, -0.015, level, cooler ? 0.84 : 0.87, depth - 0.07, 0.03).name = `shelf-deck-${row}`
-      slab(g, cooler ? mats.gateRed : white ? mats.blue : mats.darkSteel, 0, front + 0.033, level, 0.87, 0.028, 0.043)
-      for (let i = 0; i < 4; i++) {
-        const x = -0.31 + i * 0.205
-        add(labels, x, front + 0.015, level, 0.068, 0.008, 0.027, C.white)
-        add(fittings, x - 0.006, front + 0.009, level + 0.004, 0.03, 0.003, 0.004, C.black)
-        add(fittings, x + 0.018, front + 0.009, level - 0.005, 0.012, 0.003, 0.006, C.orange)
+      slab(g, cooler || white ? mats.white : mats.steel, 0, cooler ? -0.015 : -0.01875, level, cooler ? 0.84 : 0.855, cooler ? depth - 0.07 : depth - 0.0775, 0.03).name = `shelf-deck-${row}`
+      slab(g, cooler ? mats.darkSteel : white ? mats.blue : mats.darkSteel, 0, front + 0.013, level, cooler ? 0.87 : 0.855, 0.026, 0.047).name = 'shelf-price-rail'
+      stock.prices(front - .001, level, .83, 8, row)
+      if (row % 3 === 1) stock.prints.face(retailPrint.offer, .277, front - .003, level + .038, .20, .062)
+      if (cooler) {
+        slab(g, mats.retailColdLight, 0, front + .076, level - .018, .78, .021, .007).name = 'cooler-deck-light'
+        for (let i = 0; i < 7; i++) add(fittings, -.31 + i * .103, .025, deck + .004, .004, depth - .19, .008, C.steel)
+        if (openCooler) slab(g, mats.glass, 0, front + .038, deck + .022, .82, .009, .044).name = 'cooler-deck-guard'
       }
       const guardH = wire ? 0.105 : 0.052
       if (!cooler) {
@@ -118,52 +128,54 @@ export class ShelfModel extends PieceBuilder {
       }
       const bottleRow = cooler || row % 3 === 1
       for (let lane = 0; lane < 2; lane++) for (let i = 0; i < 8; i++) {
-        const x = -0.357 + i * 0.102, y = front + 0.12 + lane * 0.14
-        const palette = [C.green, C.orange, C.gateRed, C.blue, 0xe6c543, 0x8ccaca]
+        const x = -.357 + i * .102 + lane * .009, y = front + .124 + lane * .146
         // Paired product facings, with a second row of stock behind them.
-        const color = palette[(Math.floor(i / 2) + row) % palette.length]!
-        if (bottleRow) {
-          const h = row % 2 ? 0.19 : 0.21
-          add(bottles, x, y, deck + h / 2, 0.067, 0.067, h, color)
-          add(caps, x, y, deck + h + 0.016, 0.03, 0.03, 0.032, C.white)
-          add(labels, x, y - 0.036, deck + h * 0.5, 0.044, 0.008, 0.069, C.white)
-          add(fittings, x, y - 0.042, deck + h * 0.51, 0.025, 0.004, 0.019, color)
+        const facing = Math.floor(i / 2)
+        if (openCooler && row === 0) {
+          stock.readyMeal(18 + facing % 2, x, y, deck)
+        } else if (bottleRow) {
+          const tile = 8 + (facing + row * 3) % 8
+          const h = tile === 13 || tile === 14 ? .149 : tile === 15 ? .168 : .205
+          stock.drink(tile, x, y, deck, .066 + (tile % 3) * .005, h)
         } else {
-          const h = row % 3 === 0 ? 0.215 : 0.165
-          add(boxes, x, y, deck + h / 2, 0.085, 0.08, h, color)
-          add(labels, x, y - 0.043, deck + h * 0.53, 0.066, 0.008, h * 0.49, C.white)
-          add(fittings, x, y - 0.049, deck + h * 0.66, 0.045, 0.004, 0.011, color)
-          add(fittings, x, y - 0.049, deck + h * 0.4, 0.027, 0.004, 0.022, color)
-          if (row % 3 === 0) add(labels, x, y, deck + h - 0.008, 0.086, 0.083, 0.009, color)
+          const tile = (facing + row * 3) % 8
+          stock.snack(tile, x, y, deck, .091, .077, .145 + (tile % 4) * .025)
         }
       }
     })
-    const headerH = wire ? 0.23 : cooler ? 0.1 : 0.18
-    const headerZ = (cooler ? coolerTopBottom : height) - headerH / 2, headerY = wire ? back : cooler ? front + 0.04 : back - 0.035
-    slab(g, cooler ? (white ? mats.blue : mats.darkSteel) : frame, 0, headerY, headerZ, cooler ? 0.86 : 0.94, 0.055, headerH).name = 'shelf-header'
-    if (wire) slab(g, mats.shelfPanel, 0, headerY - 0.032, headerZ, 0.83, 0.012, headerH - 0.055)
-    else {
-      slab(g, cooler ? mats.white : mats.blue, 0, headerY - 0.032, headerZ, 0.65, 0.012, 0.075)
-      for (let i = 0; i < 3; i++) slab(g, cooler ? mats.blue : mats.white, -0.18 + i * 0.18, headerY - 0.04, headerZ, 0.1, 0.005, 0.015)
-    }
+    const headerH = wire ? 0.23 : cooler ? 0.14 : 0.18
+    const headerZ = (cooler ? coolerTopBottom : height) - headerH / 2, headerY = wire ? back : cooler ? front + 0.04 : back - 0.045
+    slab(g, cooler ? (white ? mats.blue : mats.darkSteel) : frame, 0, headerY, headerZ, cooler ? 0.86 : 0.855, 0.055, headerH).name = 'shelf-header'
+    stock.prints.face(cooler ? retailPrint.chilled : retailPrint.snacks, 0, headerY - .028, headerZ, .80, headerH - .031)
     if (cooler) {
       slab(g, frame, 0, 0, height - 0.03, 0.96, depth, 0.06).name = 'cooler-top'
-      for (const x of [-0.217, 0.217]) {
-        slab(g, mats.glass, x, front + 0.016, 1.02, 0.398, 0.012, 1.6)
-        for (const edge of [-0.207, 0.207]) slab(g, mats.steel, x + edge, front, 1.02, 0.018, 0.03, 1.64)
-        for (const z of [0.2, 1.84]) slab(g, mats.steel, x, front, z, 0.434, 0.03, 0.023)
-        slab(g, mats.darkSteel, x < 0 ? x + 0.17 : x - 0.17, front - 0.043, 1.06, 0.018, 0.027, 0.27)
+      slab(g, mats.retailColdLight, 0, front + .078, coolerTopBottom - headerH - .005, .80, .025, .011).name = 'cooler-canopy-light'
+      for (const x of [-.411, .411]) {
+        slab(g, mats.retailColdLight, x, front + .058, 1.05, .014, .016, 1.45).name = 'cooler-jamb-light'
+        if (openCooler) {
+          slab(g, mats.glass, x > 0 ? .425 : -.425, front + .066, 1.06, .012, .125, 1.50).name = 'cooler-end-glass'
+        }
       }
-      for (let i = 0; i < 10; i++) add(fittings, -0.36 + i * 0.08, front - 0.003, 0.1, 0.044, 0.007, 0.007, C.darkSteel)
+      if (!openCooler) for (const side of [-1, 1]) {
+        const x = side * .217, handle = x - side * .162
+        slab(g, mats.glass, x, front + .005, 1.034, .398, .012, 1.6).name = 'cooler-door-glass'
+        for (const edge of [-.207, .207]) {
+          slab(g, mats.steel, x + edge, front, 1.034, .018, .03, 1.64).name = 'cooler-door-stile'
+          slab(g, mats.rubber, x + edge - Math.sign(edge) * .013, front + .007, 1.034, .007, .012, 1.59).name = 'cooler-door-gasket'
+        }
+        for (const z of [.214, 1.854]) slab(g, mats.steel, x, front, z, .434, .03, .023).name = 'cooler-door-rail'
+        for (const z of [.3, 1.76]) slab(g, mats.darkSteel, x + side * .213, front - .019, z, .039, .021, .064).name = 'cooler-door-hinge'
+        for (const z of [.94, 1.18]) slab(g, mats.steel, handle, front - .026, z, .022, .042, .023).name = 'cooler-handle-mount'
+        slab(g, mats.darkSteel, handle, front - .051, 1.06, .019, .023, .262).name = 'cooler-pull-handle'
+      }
+      const ventY = openCooler ? front + .004 : front - .004
+      for (let i = 0; i < 24; i++) add(fittings, -.395 + i * .033, ventY, .141, .019, .014, .066, C.black)
+      slab(g, mats.retailColdLight, .36, ventY - .009, .066, .052, .011, .018).name = 'cooler-temperature-display'
     }
-    batch(g, new THREE.BoxGeometry(1, 1, 1), mats.shelfGoods, boxes, 'stock-packages')
-    const cylinders = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateX(Math.PI / 2)
-    batch(g, cylinders(), mats.shelfGoods, bottles, 'stock-bottles')
-    batch(g, cylinders(), mats.shelfGoods, caps, 'stock-caps')
-    batch(g, new THREE.BoxGeometry(1, 1, 1), mats.shelfGoods, labels, 'stock-labels')
+    stock.addTo(g, mats)
     batch(g, new THREE.BoxGeometry(1, 1, 1), mats.shelfGoods, fittings, 'shelf-details')
     for (const part of g.children) if (part.name.startsWith('stock-') || part.name === 'shelf-details') omitModelDetail(part)
     // The cooler's handles also stay inside its reserved tile.
-    return placeLocalAtEdge(g, mod, depth + (cooler ? 0.12 : 0), this.ctx.data?.modules)
+    return placeLocalAtEdge(g, mod, shelfEdgeDepth(variant), this.ctx.data?.modules)
   }
 }

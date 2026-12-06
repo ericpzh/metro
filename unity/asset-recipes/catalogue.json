@@ -1921,10 +1921,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 cooler fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -1956,7 +1958,7 @@
         "units": "metres",
         "min": [
           -0.48,
-          -0.3865,
+          -0.3925,
           0
         ],
         "max": [
@@ -1965,30 +1967,36 @@
           2.05
         ]
       },
-      "triangles": 9852,
+      "triangles": 19410,
       "materials": [
         "blue",
         "darkSteel",
-        "gateRed",
         "glass",
+        "retailColdLight",
+        "retailPrint",
         "rubber",
         "shelfGoods_1b1e24",
-        "shelfGoods_1b6fd6",
-        "shelfGoods_1f9c63",
-        "shelfGoods_3c434c",
-        "shelfGoods_8ccaca",
-        "shelfGoods_bc3a2f",
-        "shelfGoods_e6c543",
-        "shelfGoods_eef1f4",
-        "shelfGoods_f0a128",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_3d7134",
+        "shelfGoods_462e29",
+        "shelfGoods_55347f",
+        "shelfGoods_597248",
+        "shelfGoods_643b1e",
+        "shelfGoods_7c8787",
+        "shelfGoods_b7bdc4",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_f4871c",
+        "shelfGoods_f4f4eb",
         "steel",
         "white"
       ],
       "alphaMaterials": [
-        "gateRed",
         "glass"
       ],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2008,7 +2016,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.78,
         "shoppingFace": "local -y",
-        "instanceExpansion": "466 instances baked into 9 per-colour materials"
+        "instanceExpansion": "290 instances baked into 15 per-colour materials"
       }
     },
     {
@@ -2022,10 +2030,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 cooler-dark fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2057,7 +2067,7 @@
         "units": "metres",
         "min": [
           -0.48,
-          -0.3865,
+          -0.3925,
           0
         ],
         "max": [
@@ -2066,30 +2076,35 @@
           2.05
         ]
       },
-      "triangles": 9852,
+      "triangles": 19410,
       "materials": [
-        "blue",
         "darkSteel",
-        "gateRed",
         "glass",
+        "retailColdLight",
+        "retailPrint",
         "rubber",
         "shelfGoods_1b1e24",
-        "shelfGoods_1b6fd6",
-        "shelfGoods_1f9c63",
-        "shelfGoods_3c434c",
-        "shelfGoods_8ccaca",
-        "shelfGoods_bc3a2f",
-        "shelfGoods_e6c543",
-        "shelfGoods_eef1f4",
-        "shelfGoods_f0a128",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_3d7134",
+        "shelfGoods_462e29",
+        "shelfGoods_55347f",
+        "shelfGoods_597248",
+        "shelfGoods_643b1e",
+        "shelfGoods_7c8787",
+        "shelfGoods_b7bdc4",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_f4871c",
+        "shelfGoods_f4f4eb",
         "steel",
         "white"
       ],
       "alphaMaterials": [
-        "gateRed",
         "glass"
       ],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2109,7 +2124,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.78,
         "shoppingFace": "local -y",
-        "instanceExpansion": "466 instances baked into 9 per-colour materials"
+        "instanceExpansion": "290 instances baked into 15 per-colour materials"
       }
     },
     {
@@ -2123,10 +2138,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 dark-tall fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2158,7 +2175,7 @@
         "units": "metres",
         "min": [
           -0.48,
-          -0.25,
+          -0.253,
           0
         ],
         "max": [
@@ -2167,26 +2184,33 @@
           1.9
         ]
       },
-      "triangles": 7244,
+      "triangles": 11698,
       "materials": [
-        "blue",
         "darkSteel",
+        "retailPrint",
         "rubber",
-        "shelfGoods_1b1e24",
-        "shelfGoods_1b6fd6",
-        "shelfGoods_1f9c63",
+        "shelfGoods_1379ae",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_29764a",
         "shelfGoods_3c434c",
-        "shelfGoods_8ccaca",
-        "shelfGoods_bc3a2f",
-        "shelfGoods_e6c543",
-        "shelfGoods_eef1f4",
-        "shelfGoods_f0a128",
+        "shelfGoods_462e29",
+        "shelfGoods_512d27",
+        "shelfGoods_55347f",
+        "shelfGoods_7c8787",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_d95632",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_edb422",
+        "shelfGoods_f4f4eb",
         "shelfPanel",
-        "steel",
-        "white"
+        "steel"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2206,7 +2230,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.5,
         "shoppingFace": "local -y",
-        "instanceExpansion": "477 instances baked into 9 per-colour materials"
+        "instanceExpansion": "289 instances baked into 17 per-colour materials"
       }
     },
     {
@@ -2220,10 +2244,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 food-bakery fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2255,7 +2281,7 @@
         "units": "metres",
         "min": [
           -0.456,
-          -0.328,
+          -0.324,
           0
         ],
         "max": [
@@ -2264,20 +2290,23 @@
           1.55
         ]
       },
-      "triangles": 5884,
+      "triangles": 4898,
       "materials": [
         "darkSteel",
-        "shelfGoods_c88a42",
-        "shelfGoods_e7b368",
-        "shelfGoods_f6d79e",
-        "shelfGoods_f6e6bb",
-        "shelfGoods_f6f0dc",
+        "glass",
+        "retailPrint",
+        "shelfGoods_c5843c",
+        "shelfGoods_e5b575",
+        "shelfGoods_ead0a7",
+        "shelfGoods_f0dcc4",
         "wood",
         "woodDark",
         "woodLight"
       ],
-      "alphaMaterials": [],
-      "textures": 0,
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2297,7 +2326,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.65,
         "shoppingFace": "local -y",
-        "instanceExpansion": "183 instances baked into 5 per-colour materials"
+        "instanceExpansion": "80 instances baked into 4 per-colour materials"
       }
     },
     {
@@ -2311,10 +2340,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 food-snacks fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2346,7 +2377,7 @@
         "units": "metres",
         "min": [
           -0.456,
-          -0.278,
+          -0.274,
           0
         ],
         "max": [
@@ -2355,28 +2386,28 @@
           1.65
         ]
       },
-      "triangles": 1884,
+      "triangles": 4658,
       "materials": [
         "blue",
         "darkSteel",
-        "gateRed",
-        "shelfGoods_694936",
-        "shelfGoods_699c6a",
-        "shelfGoods_73b5bf",
-        "shelfGoods_b67856",
-        "shelfGoods_d45c3f",
-        "shelfGoods_e5d4a7",
-        "shelfGoods_e8bb4f",
-        "shelfGoods_f6e6bb",
-        "shelfGoods_f6f0dc",
-        "shelfGoods_ffedcc",
+        "exitRed",
+        "glass",
+        "retailPrint",
+        "shelfGoods_1379ae",
+        "shelfGoods_29764a",
+        "shelfGoods_512d27",
+        "shelfGoods_843d9c",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_d95632",
+        "shelfGoods_edb422",
         "shelfPanel",
         "white"
       ],
       "alphaMaterials": [
-        "gateRed"
+        "glass"
       ],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2396,7 +2427,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.55,
         "shoppingFace": "local -y",
-        "instanceExpansion": "143 instances baked into 10 per-colour materials"
+        "instanceExpansion": "100 instances baked into 8 per-colour materials"
       }
     },
     {
@@ -2410,7 +2441,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ProduceDisplay.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 fruit-island fixture geometry, palette and canvas back panel",
@@ -2445,31 +2478,45 @@
         "units": "metres",
         "min": [
           -0.4775,
-          -0.449,
+          -0.45,
           0
         ],
         "max": [
           0.4775,
-          0.4425,
+          0.45,
           1.05
         ]
       },
-      "triangles": 7100,
+      "triangles": 12612,
       "materials": [
         "glass",
-        "shelfGoods_343d39",
-        "shelfGoods_5c7138",
-        "shelfGoods_a5c94e",
-        "shelfGoods_c64732",
-        "shelfGoods_eac64e",
-        "shelfGoods_f0a13a",
+        "retailPrint",
+        "shelfGoods_262d29",
+        "shelfGoods_4b7733",
+        "shelfGoods_5b3f27",
+        "shelfGoods_5c3e26",
+        "shelfGoods_5d8d3b",
+        "shelfGoods_62492b",
+        "shelfGoods_8fb53f",
+        "shelfGoods_9dc248",
+        "shelfGoods_b1ce55",
+        "shelfGoods_b83024",
+        "shelfGoods_c8392b",
+        "shelfGoods_d24330",
+        "shelfGoods_d84e38",
+        "shelfGoods_e4841c",
+        "shelfGoods_e5be40",
+        "shelfGoods_ee9226",
+        "shelfGoods_f0cc4b",
+        "shelfGoods_f0e4c8",
+        "shelfGoods_f4a534",
         "woodDark",
         "woodLight"
       ],
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2489,7 +2536,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.9,
         "shoppingFace": "local -y",
-        "instanceExpansion": "116 instances baked into 6 per-colour materials"
+        "instanceExpansion": "198 instances baked into 19 per-colour materials"
       }
     },
     {
@@ -2503,7 +2550,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/IceCreamFreezer.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 ice-cream fixture geometry, palette and canvas back panel",
@@ -2538,7 +2587,7 @@
         "units": "metres",
         "min": [
           -0.48,
-          -0.408,
+          -0.413,
           0
         ],
         "max": [
@@ -2547,26 +2596,36 @@
           0.98
         ]
       },
-      "triangles": 900,
+      "triangles": 4902,
       "materials": [
         "blue",
         "darkSteel",
-        "gateRed",
+        "exitRed",
         "glass",
-        "shelfGoods_699c6a",
-        "shelfGoods_73b5bf",
-        "shelfGoods_a5adb2",
-        "shelfGoods_d45c3f",
-        "shelfGoods_e8bb4f",
-        "shelfGoods_ffecd2",
+        "retailColdLight",
+        "retailPrint",
+        "shelfGoods_2f88bc",
+        "shelfGoods_3b4348",
+        "shelfGoods_3b96c8",
+        "shelfGoods_4f844e",
+        "shelfGoods_52884f",
+        "shelfGoods_673a25",
+        "shelfGoods_b8bec2",
+        "shelfGoods_c95278",
+        "shelfGoods_c9d1d6",
+        "shelfGoods_d45a82",
+        "shelfGoods_d8dfe3",
+        "shelfGoods_dfb982",
+        "shelfGoods_eff2d4",
+        "shelfGoods_f7f4e4",
+        "shelfGoods_ffe6ee",
         "steel",
         "white"
       ],
       "alphaMaterials": [
-        "gateRed",
         "glass"
       ],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2586,7 +2645,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.8,
         "shoppingFace": "local -y",
-        "instanceExpansion": "54 instances baked into 6 per-colour materials"
+        "instanceExpansion": "99 instances baked into 15 per-colour materials"
       }
     },
     {
@@ -2600,10 +2659,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 white-short fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2635,7 +2696,7 @@
         "units": "metres",
         "min": [
           -0.48,
-          -0.25,
+          -0.253,
           0
         ],
         "max": [
@@ -2644,24 +2705,31 @@
           1.25
         ]
       },
-      "triangles": 4420,
+      "triangles": 7056,
       "materials": [
         "blue",
+        "retailPrint",
         "rubber",
-        "shelfGoods_1b1e24",
-        "shelfGoods_1b6fd6",
-        "shelfGoods_1f9c63",
+        "shelfGoods_1379ae",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_29764a",
         "shelfGoods_3c434c",
-        "shelfGoods_8ccaca",
+        "shelfGoods_462e29",
+        "shelfGoods_512d27",
+        "shelfGoods_55347f",
+        "shelfGoods_7c8787",
+        "shelfGoods_9d2b23",
         "shelfGoods_b7bdc4",
-        "shelfGoods_bc3a2f",
-        "shelfGoods_e6c543",
-        "shelfGoods_eef1f4",
-        "shelfGoods_f0a128",
+        "shelfGoods_be386e",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_ecebef",
+        "shelfGoods_edb422",
+        "shelfGoods_f4f4eb",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2681,7 +2749,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.5,
         "shoppingFace": "local -y",
-        "instanceExpansion": "299 instances baked into 10 per-colour materials"
+        "instanceExpansion": "187 instances baked into 16 per-colour materials"
       }
     },
     {
@@ -2695,10 +2763,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 white-tall fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2730,7 +2800,7 @@
         "units": "metres",
         "min": [
           -0.48,
-          -0.25,
+          -0.253,
           0
         ],
         "max": [
@@ -2739,24 +2809,33 @@
           1.9
         ]
       },
-      "triangles": 7556,
+      "triangles": 12010,
       "materials": [
         "blue",
+        "retailPrint",
         "rubber",
-        "shelfGoods_1b1e24",
-        "shelfGoods_1b6fd6",
-        "shelfGoods_1f9c63",
+        "shelfGoods_1379ae",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_29764a",
         "shelfGoods_3c434c",
-        "shelfGoods_8ccaca",
+        "shelfGoods_462e29",
+        "shelfGoods_512d27",
+        "shelfGoods_55347f",
+        "shelfGoods_7c8787",
+        "shelfGoods_9d2b23",
         "shelfGoods_b7bdc4",
-        "shelfGoods_bc3a2f",
-        "shelfGoods_e6c543",
-        "shelfGoods_eef1f4",
-        "shelfGoods_f0a128",
+        "shelfGoods_be386e",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_d95632",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_edb422",
+        "shelfGoods_f4f4eb",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
       "promoted": {
@@ -2776,7 +2855,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.5,
         "shoppingFace": "local -y",
-        "instanceExpansion": "503 instances baked into 10 per-colour materials"
+        "instanceExpansion": "315 instances baked into 18 per-colour materials"
       }
     },
     {
@@ -2790,10 +2869,12 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 货架 wire fixture geometry, palette and canvas back panel",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -2825,7 +2906,7 @@
         "units": "metres",
         "min": [
           -0.4725,
-          -0.2475,
+          -0.253,
           0
         ],
         "max": [
@@ -2834,20 +2915,27 @@
           1.6
         ]
       },
-      "triangles": 6524,
+      "triangles": 10380,
       "materials": [
         "darkSteel",
+        "retailPrint",
         "rubber",
-        "shelfGoods_1b1e24",
-        "shelfGoods_1b6fd6",
-        "shelfGoods_1f9c63",
+        "shelfGoods_1379ae",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_29764a",
         "shelfGoods_3c434c",
-        "shelfGoods_8ccaca",
-        "shelfGoods_bc3a2f",
-        "shelfGoods_e6c543",
-        "shelfGoods_eef1f4",
-        "shelfGoods_f0a128",
-        "shelfPanel",
+        "shelfGoods_462e29",
+        "shelfGoods_512d27",
+        "shelfGoods_55347f",
+        "shelfGoods_7c8787",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_d95632",
+        "shelfGoods_ecebef",
+        "shelfGoods_edb422",
+        "shelfGoods_f4f4eb",
         "steel"
       ],
       "alphaMaterials": [],
@@ -2871,7 +2959,7 @@
         "widthMetres": 1,
         "edgeDepthMetres": 0.5,
         "shoppingFace": "local -y",
-        "instanceExpansion": "456 instances baked into 9 per-colour materials"
+        "instanceExpansion": "300 instances baked into 16 per-colour materials"
       }
     },
     {
@@ -5534,7 +5622,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 bags retail fixture geometry, palette and canvas maps",
@@ -5569,7 +5658,7 @@
         "units": "metres",
         "min": [
           -0.47,
-          -0.2,
+          -0.201,
           0
         ],
         "max": [
@@ -5578,20 +5667,33 @@
           2.05
         ]
       },
-      "triangles": 5048,
+      "triangles": 7308,
       "materials": [
-        "shelfGoods_40566b",
-        "shelfGoods_665044",
-        "shelfGoods_718878",
-        "shelfGoods_9a5353",
-        "shelfGoods_ad7652",
-        "shelfGoods_c5aa6a",
-        "shelfGoods_c8b99c",
-        "shelfGoods_d9d1ba",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_282b30",
+        "shelfGoods_2b3c4d",
+        "shelfGoods_2f3439",
+        "shelfGoods_3b594b",
+        "shelfGoods_4b382e",
+        "shelfGoods_4d3a30",
+        "shelfGoods_5c4334",
+        "shelfGoods_624d42",
+        "shelfGoods_7b333a",
+        "shelfGoods_9b6240",
+        "shelfGoods_b78b56",
+        "shelfGoods_c4b092",
+        "shelfGoods_cab06a",
+        "shelfGoods_cfb068",
+        "shelfGoods_d0b068",
+        "shelfGoods_d5b56b",
+        "shelfGoods_d7b76c",
+        "shelfGoods_d9cfbe",
+        "shelfGoods_ebe4d6",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -5616,7 +5718,7 @@
           0.8,
           1
         ],
-        "instanceExpansion": "100 instances baked into 8 per-colour materials"
+        "instanceExpansion": "145 instances baked into 19 per-colour materials"
       }
     },
     {
@@ -5630,7 +5732,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 books retail fixture geometry, palette and canvas maps",
@@ -5665,7 +5768,7 @@
         "units": "metres",
         "min": [
           -0.47,
-          -0.2,
+          -0.201,
           0
         ],
         "max": [
@@ -5674,19 +5777,29 @@
           2.05
         ]
       },
-      "triangles": 5808,
+      "triangles": 7242,
       "materials": [
-        "shelfGoods_40566b",
-        "shelfGoods_718878",
-        "shelfGoods_9a5353",
-        "shelfGoods_ad7652",
-        "shelfGoods_c8b99c",
-        "shelfGoods_d9d1ba",
-        "shelfGoods_e6dac1",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_262b30",
+        "shelfGoods_2f3842",
+        "shelfGoods_30363c",
+        "shelfGoods_32383e",
+        "shelfGoods_354d66",
+        "shelfGoods_567461",
+        "shelfGoods_7d3d45",
+        "shelfGoods_a85842",
+        "shelfGoods_b98563",
+        "shelfGoods_c7a455",
+        "shelfGoods_d8d0be",
+        "shelfGoods_d9c28b",
+        "shelfGoods_e7d8b4",
+        "shelfGoods_f1e8d3",
+        "shelfGoods_f2ead5",
         "wood"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -5711,7 +5824,7 @@
           0.8,
           1
         ],
-        "instanceExpansion": "468 instances baked into 7 per-colour materials"
+        "instanceExpansion": "570 instances baked into 15 per-colour materials"
       }
     },
     {
@@ -5725,7 +5838,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/CafeBackbarStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 cafe-backbar-2 retail fixture geometry, palette and canvas maps",
@@ -5769,32 +5884,50 @@
           2.15
         ]
       },
-      "triangles": 3712,
+      "triangles": 5738,
       "materials": [
         "darkSteel",
-        "shelfGoods_343f3a",
-        "shelfGoods_3d4848",
-        "shelfGoods_427d98",
-        "shelfGoods_54796b",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_262b2e",
+        "shelfGoods_29686b",
+        "shelfGoods_2b2f33",
+        "shelfGoods_2b3033",
+        "shelfGoods_2d3236",
+        "shelfGoods_2d5a49",
+        "shelfGoods_383e3e",
+        "shelfGoods_3b4247",
+        "shelfGoods_3b6e5c",
+        "shelfGoods_3c342e",
+        "shelfGoods_454b50",
+        "shelfGoods_454d52",
+        "shelfGoods_4e3525",
+        "shelfGoods_62432f",
         "shelfGoods_626d72",
-        "shelfGoods_655044",
-        "shelfGoods_819667",
-        "shelfGoods_967551",
+        "shelfGoods_67815d",
+        "shelfGoods_7c3e32",
+        "shelfGoods_8d5224",
+        "shelfGoods_8f6b4b",
+        "shelfGoods_9b6d43",
+        "shelfGoods_9b744d",
         "shelfGoods_9da5a4",
-        "shelfGoods_a88a59",
-        "shelfGoods_b7a17a",
-        "shelfGoods_e5d5b4",
-        "shelfGoods_e9e7dd",
-        "shelfGoods_ece9df",
-        "shelfGoods_f0e4ca",
-        "shelfGoods_f1e8d4",
+        "shelfGoods_b7c0c4",
+        "shelfGoods_b8c1c5",
+        "shelfGoods_bfa172",
+        "shelfGoods_c29c6e",
+        "shelfGoods_d0d7da",
+        "shelfGoods_d9dfe0",
+        "shelfGoods_ebe6db",
+        "shelfGoods_efece4",
         "shelfGoods_f2ece0",
+        "shelfGoods_f4f1e8",
         "steel",
         "white",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -5819,7 +5952,7 @@
           0.7,
           1
         ],
-        "instanceExpansion": "94 instances baked into 17 per-colour materials"
+        "instanceExpansion": "99 instances baked into 32 per-colour materials"
       }
     },
     {
@@ -5833,7 +5966,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/CafeBackbarStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 cafe-backbar-4 retail fixture geometry, palette and canvas maps",
@@ -5877,33 +6012,53 @@
           2.15
         ]
       },
-      "triangles": 8488,
+      "triangles": 12648,
       "materials": [
         "darkSteel",
-        "shelfGoods_343f3a",
-        "shelfGoods_3d4848",
-        "shelfGoods_427d98",
-        "shelfGoods_607b54",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_262b2e",
+        "shelfGoods_2b2f33",
+        "shelfGoods_2b3033",
+        "shelfGoods_2c696b",
+        "shelfGoods_2d3236",
+        "shelfGoods_2d5a49",
+        "shelfGoods_383e3e",
+        "shelfGoods_3b4247",
+        "shelfGoods_3c342e",
+        "shelfGoods_454b50",
+        "shelfGoods_454d52",
+        "shelfGoods_4e3525",
+        "shelfGoods_58764e",
+        "shelfGoods_5c7755",
+        "shelfGoods_62432f",
         "shelfGoods_626d72",
-        "shelfGoods_655044",
-        "shelfGoods_927052",
-        "shelfGoods_9c603e",
-        "shelfGoods_a88a59",
-        "shelfGoods_b7a17a",
-        "shelfGoods_b89a59",
+        "shelfGoods_7b3d30",
+        "shelfGoods_906c4d",
+        "shelfGoods_955832",
+        "shelfGoods_9b6d43",
+        "shelfGoods_9b744d",
+        "shelfGoods_b18e4d",
+        "shelfGoods_b7c0c4",
         "shelfGoods_b8bfc1",
+        "shelfGoods_b8c1c5",
         "shelfGoods_bca578",
-        "shelfGoods_d5bd87",
-        "shelfGoods_e9e7dd",
-        "shelfGoods_ece9df",
-        "shelfGoods_f0e4ca",
-        "shelfGoods_f1e8d4",
+        "shelfGoods_bfa172",
+        "shelfGoods_c29c6e",
+        "shelfGoods_d0d7da",
+        "shelfGoods_d9dfe0",
+        "shelfGoods_e8e0cf",
+        "shelfGoods_ebe6db",
+        "shelfGoods_efece4",
+        "shelfGoods_f2ece0",
+        "shelfGoods_f4f1e8",
         "steel",
         "white",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -5928,7 +6083,7 @@
           0.7,
           1
         ],
-        "instanceExpansion": "197 instances baked into 18 per-colour materials"
+        "instanceExpansion": "215 instances baked into 35 per-colour materials"
       }
     },
     {
@@ -5942,7 +6097,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/CafeBackbarStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 cafe-backbar retail fixture geometry, palette and canvas maps",
@@ -5986,30 +6143,49 @@
           2.15
         ]
       },
-      "triangles": 2944,
+      "triangles": 5050,
       "materials": [
         "darkSteel",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_262b2e",
+        "shelfGoods_2b3033",
+        "shelfGoods_2b686a",
+        "shelfGoods_2d3236",
+        "shelfGoods_2d5a49",
         "shelfGoods_383e3e",
-        "shelfGoods_3f4545",
-        "shelfGoods_407b9d",
+        "shelfGoods_3b4247",
+        "shelfGoods_3c342e",
+        "shelfGoods_3f6e5c",
+        "shelfGoods_454b50",
+        "shelfGoods_454d52",
+        "shelfGoods_45585f",
+        "shelfGoods_4e3525",
+        "shelfGoods_62432f",
         "shelfGoods_626d72",
-        "shelfGoods_72503d",
-        "shelfGoods_815c3e",
-        "shelfGoods_85965f",
-        "shelfGoods_9c8656",
-        "shelfGoods_b5a178",
-        "shelfGoods_c1a578",
-        "shelfGoods_e5e6de",
-        "shelfGoods_e7dfc5",
-        "shelfGoods_e8e6de",
-        "shelfGoods_e9e1cf",
-        "shelfGoods_eee6cf",
+        "shelfGoods_627c5a",
+        "shelfGoods_7a3d2f",
+        "shelfGoods_865d41",
+        "shelfGoods_8d5224",
+        "shelfGoods_9b6d43",
+        "shelfGoods_9b744d",
+        "shelfGoods_b7c0c4",
+        "shelfGoods_b89668",
+        "shelfGoods_b8c1c5",
+        "shelfGoods_bfa172",
+        "shelfGoods_d0d7da",
+        "shelfGoods_d9dfe0",
+        "shelfGoods_e7dfd0",
+        "shelfGoods_ebe6db",
+        "shelfGoods_efece4",
+        "shelfGoods_f4f1e8",
         "steel",
         "white",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6034,7 +6210,7 @@
           0.7,
           1
         ],
-        "instanceExpansion": "67 instances baked into 15 per-colour materials"
+        "instanceExpansion": "86 instances baked into 31 per-colour materials"
       }
     },
     {
@@ -6048,7 +6224,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ClothingFixtures.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-rail retail fixture geometry, palette and canvas maps",
@@ -6092,21 +6270,33 @@
           1.65
         ]
       },
-      "triangles": 680,
+      "triangles": 1794,
       "materials": [
-        "shelfGoods_404e64",
-        "shelfGoods_7e89a4",
-        "shelfGoods_9aafaa",
+        "darkSteel",
+        "retailPrint",
+        "shelfGoods_2a2f36",
+        "shelfGoods_35455c",
+        "shelfGoods_384a62",
+        "shelfGoods_5c697f",
+        "shelfGoods_7b928b",
+        "shelfGoods_8f755d",
+        "shelfGoods_b8665e",
+        "shelfGoods_b88f62",
         "shelfGoods_b8bdbe",
-        "shelfGoods_c17b73",
-        "shelfGoods_e6d8be",
-        "shelfGoods_f1e8d8",
+        "shelfGoods_d8c7a9",
+        "shelfGoods_e8ddc6",
+        "shelfGoods_ebe3d3",
+        "shelfGoods_f2eee4",
+        "shelfGoods_f3ead8",
+        "shelfGoods_f6f0df",
+        "shelfGoods_f7f2e5",
+        "shelfGoods_faf7ee",
         "steel",
         "white",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6131,7 +6321,7 @@
           0.7,
           1
         ],
-        "instanceExpansion": "14 instances baked into 7 per-colour materials"
+        "instanceExpansion": "45 instances baked into 17 per-colour materials"
       }
     },
     {
@@ -6145,7 +6335,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ClothingFixtures.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-shoes retail fixture geometry, palette and canvas maps",
@@ -6180,7 +6372,7 @@
         "units": "metres",
         "min": [
           -0.47,
-          -0.275,
+          -0.276,
           0
         ],
         "max": [
@@ -6189,21 +6381,35 @@
           1.35
         ]
       },
-      "triangles": 2724,
+      "triangles": 3116,
       "materials": [
         "darkSteel",
-        "shelfGoods_3f5051",
-        "shelfGoods_404e64",
-        "shelfGoods_a66e4d",
-        "shelfGoods_c17b73",
-        "shelfGoods_e9dfcc",
-        "shelfGoods_f1e8d8",
-        "shelfGoods_f5f0e3",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_26292d",
+        "shelfGoods_2a1f18",
+        "shelfGoods_2c3239",
+        "shelfGoods_2f4346",
+        "shelfGoods_384a62",
+        "shelfGoods_3b2c23",
+        "shelfGoods_3b5356",
+        "shelfGoods_556c5d",
+        "shelfGoods_5c363e",
+        "shelfGoods_6f4b36",
+        "shelfGoods_9c6240",
+        "shelfGoods_9e5348",
+        "shelfGoods_b99866",
+        "shelfGoods_c9a568",
+        "shelfGoods_cfb06c",
+        "shelfGoods_d8cbb6",
+        "shelfGoods_e8ddc6",
+        "shelfGoods_f2eee4",
+        "shelfGoods_faf7ee",
         "woodDark",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6228,7 +6434,7 @@
           0.725,
           1
         ],
-        "instanceExpansion": "57 instances baked into 7 per-colour materials"
+        "instanceExpansion": "85 instances baked into 19 per-colour materials"
       }
     },
     {
@@ -6242,7 +6448,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ClothingFixtures.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-table retail fixture geometry, palette and canvas maps",
@@ -6277,7 +6485,7 @@
         "units": "metres",
         "min": [
           -0.47,
-          -0.4,
+          -0.401,
           0
         ],
         "max": [
@@ -6286,19 +6494,27 @@
           1.05
         ]
       },
-      "triangles": 732,
+      "triangles": 1644,
       "materials": [
-        "shelfGoods_404e64",
-        "shelfGoods_7e89a4",
-        "shelfGoods_9aafaa",
-        "shelfGoods_c17b73",
-        "shelfGoods_e6d8be",
-        "shelfGoods_f1e8d8",
-        "shelfGoods_f4ead9",
+        "darkSteel",
+        "retailPrint",
+        "shelfGoods_32383e",
+        "shelfGoods_353b42",
+        "shelfGoods_35455c",
+        "shelfGoods_3b312a",
+        "shelfGoods_5c697f",
+        "shelfGoods_7b928b",
+        "shelfGoods_b8665e",
+        "shelfGoods_cfa962",
+        "shelfGoods_d8c7a9",
+        "shelfGoods_e7dcc6",
+        "shelfGoods_ebe3d3",
+        "shelfGoods_f3ead8",
+        "shelfGoods_f7f2e5",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6323,7 +6539,7 @@
           0.6,
           1
         ],
-        "instanceExpansion": "52 instances baked into 7 per-colour materials"
+        "instanceExpansion": "60 instances baked into 13 per-colour materials"
       }
     },
     {
@@ -6337,7 +6553,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ClothingFixtures.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-wall retail fixture geometry, palette and canvas maps",
@@ -6372,7 +6590,7 @@
         "units": "metres",
         "min": [
           -0.47,
-          -0.25,
+          -0.251,
           0
         ],
         "max": [
@@ -6381,21 +6599,31 @@
           1.95
         ]
       },
-      "triangles": 1372,
+      "triangles": 2786,
       "materials": [
         "darkSteel",
-        "shelfGoods_404e64",
-        "shelfGoods_7e89a4",
-        "shelfGoods_9aafaa",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_2a2f36",
+        "shelfGoods_353b42",
+        "shelfGoods_35455c",
+        "shelfGoods_5c697f",
+        "shelfGoods_7b928b",
+        "shelfGoods_8f755d",
+        "shelfGoods_b8665e",
+        "shelfGoods_b88f62",
         "shelfGoods_b8bdbe",
-        "shelfGoods_c17b73",
-        "shelfGoods_e6d8be",
-        "shelfGoods_f1e8d8",
-        "shelfGoods_f4ead9",
+        "shelfGoods_c39a5b",
+        "shelfGoods_d8c7a9",
+        "shelfGoods_ebe3d3",
+        "shelfGoods_efe7d6",
+        "shelfGoods_f3ead8",
+        "shelfGoods_f6f0df",
+        "shelfGoods_f7f2e5",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6420,7 +6648,7 @@
           0.75,
           1
         ],
-        "instanceExpansion": "40 instances baked into 8 per-colour materials"
+        "instanceExpansion": "68 instances baked into 16 per-colour materials"
       }
     },
     {
@@ -6434,7 +6662,9 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/shelves.ts"
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ProduceDisplay.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 fruit-tiered retail fixture geometry, palette and canvas maps",
@@ -6469,29 +6699,53 @@
         "units": "metres",
         "min": [
           -0.4775,
-          -0.3175,
+          -0.324,
           0
         ],
         "max": [
           0.4775,
-          0.32,
+          0.3175,
           1.5
         ]
       },
-      "triangles": 5672,
+      "triangles": 11774,
       "materials": [
         "darkSteel",
-        "shelfGoods_343d39",
-        "shelfGoods_5c7138",
-        "shelfGoods_a5c94e",
-        "shelfGoods_c64732",
-        "shelfGoods_eac64e",
-        "shelfGoods_f0a13a",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_262d29",
+        "shelfGoods_4b7733",
+        "shelfGoods_4b8036",
+        "shelfGoods_542966",
+        "shelfGoods_557b4a",
+        "shelfGoods_5b3f27",
+        "shelfGoods_5c3e26",
+        "shelfGoods_5c7c37",
+        "shelfGoods_5d8d3b",
+        "shelfGoods_613275",
+        "shelfGoods_62492b",
+        "shelfGoods_723d89",
+        "shelfGoods_8fb53f",
+        "shelfGoods_9dc248",
+        "shelfGoods_b1ce55",
+        "shelfGoods_b83024",
+        "shelfGoods_c22a3c",
+        "shelfGoods_c8392b",
+        "shelfGoods_d24330",
+        "shelfGoods_d43547",
+        "shelfGoods_d84e38",
+        "shelfGoods_e24554",
+        "shelfGoods_e4841c",
+        "shelfGoods_e5be40",
+        "shelfGoods_ee9226",
+        "shelfGoods_f0cc4b",
+        "shelfGoods_f0e4c8",
+        "shelfGoods_f4a534",
         "woodDark",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6516,7 +6770,7 @@
           0.675,
           1
         ],
-        "instanceExpansion": "94 instances baked into 6 per-colour materials"
+        "instanceExpansion": "181 instances baked into 28 per-colour materials"
       }
     },
     {
@@ -9113,10 +9367,12 @@
         "game/src/render/models/pieces/CheckoutModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 收银台 checkout geometry, palette and canvas POS/label artwork",
+      "provenance": "Repository procedural convenience-store checkout with original printed impulse merchandise",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -9147,32 +9403,37 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.49,
-          -0.498,
+          -0.5,
+          -0.499,
           0
         ],
         "max": [
-          0.49,
-          0.38,
+          0.5,
+          0.3815,
           1.39265
         ]
       },
-      "triangles": 750,
+      "triangles": 2402,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "green",
         "psu",
+        "retailPrint",
         "rubber",
-        "shelfGoods_41a85d",
-        "shelfGoods_58b9ce",
-        "shelfGoods_d85145",
-        "shelfGoods_f6cd41",
+        "shelfGoods_1379ae",
+        "shelfGoods_29764a",
+        "shelfGoods_512d27",
+        "shelfGoods_843d9c",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_d95632",
+        "shelfGoods_edb422",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9195,13 +9456,17 @@
         ],
         "facade": "local -y",
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
-        "instanceExpansion": "16 instances baked into 4 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_41a85d",
-          "shelfGoods_58b9ce",
-          "shelfGoods_d85145",
-          "shelfGoods_f6cd41"
-        ]
+          "shelfGoods_1379ae",
+          "shelfGoods_29764a",
+          "shelfGoods_512d27",
+          "shelfGoods_843d9c",
+          "shelfGoods_9d2b23",
+          "shelfGoods_be386e",
+          "shelfGoods_d95632",
+          "shelfGoods_edb422"
+        ],
+        "sha256": "d80b4cba0b9e8e92cb09fe5ba8539f91bb0053d65279e7a1b25a69d59a3639c6"
       }
     },
     {
@@ -9214,7 +9479,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 cafe counter geometry, palette and canvas POS artwork",
@@ -9248,24 +9514,32 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          0.495,
+          0.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 928,
+      "triangles": 2066,
       "materials": [
         "blue",
         "darkSteel",
         "desktopScreen",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
-        "shelfGoods_563c2b",
-        "shelfGoods_f2eee1",
+        "shelfGoods_5c3c28",
+        "shelfGoods_62412a",
+        "shelfGoods_7b4c2e",
+        "shelfGoods_b7bfc4",
+        "shelfGoods_c2c8cb",
+        "shelfGoods_cfd6da",
+        "shelfGoods_efebe0",
+        "shelfGoods_f4f0e4",
         "steel",
         "white",
         "wood",
@@ -9273,7 +9547,7 @@
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9298,8 +9572,14 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "8 instances baked into 2 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_563c2b",
-          "shelfGoods_f2eee1"
+          "shelfGoods_5c3c28",
+          "shelfGoods_62412a",
+          "shelfGoods_7b4c2e",
+          "shelfGoods_b7bfc4",
+          "shelfGoods_c2c8cb",
+          "shelfGoods_cfd6da",
+          "shelfGoods_efebe0",
+          "shelfGoods_f4f0e4"
         ]
       }
     },
@@ -9313,7 +9593,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 pastry counter geometry, palette and canvas POS artwork",
@@ -9347,25 +9628,41 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          0.495,
+          0.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 1756,
+      "triangles": 3536,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "glass",
-        "shelfGoods_88503c",
-        "shelfGoods_e3ae67",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_302925",
+        "shelfGoods_3b4d7c",
+        "shelfGoods_456b38",
+        "shelfGoods_563225",
+        "shelfGoods_6f9852",
+        "shelfGoods_c88642",
+        "shelfGoods_c99654",
+        "shelfGoods_d43547",
+        "shelfGoods_d63649",
+        "shelfGoods_d64152",
+        "shelfGoods_d89342",
+        "shelfGoods_d99c52",
+        "shelfGoods_e4a855",
+        "shelfGoods_eef2dc",
+        "shelfGoods_f4f0e6",
+        "shelfGoods_f5ede0",
         "steel",
-        "white",
         "wood",
         "woodDark",
         "woodLight"
@@ -9373,7 +9670,7 @@
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9398,8 +9695,22 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "12 instances baked into 2 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_88503c",
-          "shelfGoods_e3ae67"
+          "shelfGoods_302925",
+          "shelfGoods_3b4d7c",
+          "shelfGoods_456b38",
+          "shelfGoods_563225",
+          "shelfGoods_6f9852",
+          "shelfGoods_c88642",
+          "shelfGoods_c99654",
+          "shelfGoods_d43547",
+          "shelfGoods_d63649",
+          "shelfGoods_d64152",
+          "shelfGoods_d89342",
+          "shelfGoods_d99c52",
+          "shelfGoods_e4a855",
+          "shelfGoods_eef2dc",
+          "shelfGoods_f4f0e6",
+          "shelfGoods_f5ede0"
         ]
       }
     },
@@ -9413,7 +9724,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural store counter geometry, palette and canvas POS artwork",
@@ -9447,26 +9759,32 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          0.495,
+          0.5,
           0.43,
           1.4
         ]
       },
-      "triangles": 208,
+      "triangles": 368,
       "materials": [
         "darkSteel",
         "desktopScreen",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
+        "shelfGoods_353c42",
+        "shelfGoods_365269",
+        "shelfGoods_c9a36f",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9500,10 +9818,12 @@
         "game/src/render/models/pieces/CheckoutModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 收银台 checkout geometry, palette and canvas POS/label artwork",
+      "provenance": "Repository procedural convenience-store checkout with original printed impulse merchandise",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -9534,32 +9854,37 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.49,
-          -0.498,
+          -0.5,
+          -0.499,
           0
         ],
         "max": [
-          1.49,
-          0.38,
+          1.5,
+          0.3815,
           1.39265
         ]
       },
-      "triangles": 762,
+      "triangles": 2414,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "green",
         "psu",
+        "retailPrint",
         "rubber",
-        "shelfGoods_41a85d",
-        "shelfGoods_58b9ce",
-        "shelfGoods_d85145",
-        "shelfGoods_f6cd41",
+        "shelfGoods_1379ae",
+        "shelfGoods_29764a",
+        "shelfGoods_512d27",
+        "shelfGoods_843d9c",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_d95632",
+        "shelfGoods_edb422",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9581,14 +9906,18 @@
         ],
         "facade": "local -y",
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
-        "instanceExpansion": "16 instances baked into 4 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_41a85d",
-          "shelfGoods_58b9ce",
-          "shelfGoods_d85145",
-          "shelfGoods_f6cd41"
+          "shelfGoods_1379ae",
+          "shelfGoods_29764a",
+          "shelfGoods_512d27",
+          "shelfGoods_843d9c",
+          "shelfGoods_9d2b23",
+          "shelfGoods_be386e",
+          "shelfGoods_d95632",
+          "shelfGoods_edb422"
         ],
-        "cells": 2
+        "cells": 2,
+        "sha256": "b95ec25459e4c0d294cb1dc7d989df0d0af126b71598196c74b2e594f7fe8276"
       }
     },
     {
@@ -9600,10 +9929,12 @@
         "game/src/render/models/pieces/CheckoutModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 收银台 checkout geometry, palette and canvas POS/label artwork",
+      "provenance": "Repository procedural convenience-store checkout with original printed impulse merchandise",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -9634,32 +9965,37 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.49,
-          -0.498,
+          -0.5,
+          -0.499,
           0
         ],
         "max": [
-          2.49,
-          0.38,
+          2.5,
+          0.3815,
           1.39265
         ]
       },
-      "triangles": 762,
+      "triangles": 2414,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "green",
         "psu",
+        "retailPrint",
         "rubber",
-        "shelfGoods_41a85d",
-        "shelfGoods_58b9ce",
-        "shelfGoods_d85145",
-        "shelfGoods_f6cd41",
+        "shelfGoods_1379ae",
+        "shelfGoods_29764a",
+        "shelfGoods_512d27",
+        "shelfGoods_843d9c",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_d95632",
+        "shelfGoods_edb422",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9681,14 +10017,18 @@
         ],
         "facade": "local -y",
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
-        "instanceExpansion": "16 instances baked into 4 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_41a85d",
-          "shelfGoods_58b9ce",
-          "shelfGoods_d85145",
-          "shelfGoods_f6cd41"
+          "shelfGoods_1379ae",
+          "shelfGoods_29764a",
+          "shelfGoods_512d27",
+          "shelfGoods_843d9c",
+          "shelfGoods_9d2b23",
+          "shelfGoods_be386e",
+          "shelfGoods_d95632",
+          "shelfGoods_edb422"
         ],
-        "cells": 3
+        "cells": 3,
+        "sha256": "c1cc7707c19d27a0c5065117dc1fc447414354ec571fdfaaf245970dfa01945b"
       }
     },
     {
@@ -9700,10 +10040,12 @@
         "game/src/render/models/pieces/CheckoutModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 收银台 checkout geometry, palette and canvas POS/label artwork",
+      "provenance": "Repository procedural convenience-store checkout with original printed impulse merchandise",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -9734,32 +10076,37 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.49,
-          -0.498,
+          -0.5,
+          -0.499,
           0
         ],
         "max": [
-          3.49,
-          0.38,
+          3.5,
+          0.3815,
           1.39265
         ]
       },
-      "triangles": 762,
+      "triangles": 2414,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "green",
         "psu",
+        "retailPrint",
         "rubber",
-        "shelfGoods_41a85d",
-        "shelfGoods_58b9ce",
-        "shelfGoods_d85145",
-        "shelfGoods_f6cd41",
+        "shelfGoods_1379ae",
+        "shelfGoods_29764a",
+        "shelfGoods_512d27",
+        "shelfGoods_843d9c",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_d95632",
+        "shelfGoods_edb422",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9781,14 +10128,18 @@
         ],
         "facade": "local -y",
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
-        "instanceExpansion": "16 instances baked into 4 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_41a85d",
-          "shelfGoods_58b9ce",
-          "shelfGoods_d85145",
-          "shelfGoods_f6cd41"
+          "shelfGoods_1379ae",
+          "shelfGoods_29764a",
+          "shelfGoods_512d27",
+          "shelfGoods_843d9c",
+          "shelfGoods_9d2b23",
+          "shelfGoods_be386e",
+          "shelfGoods_d95632",
+          "shelfGoods_edb422"
         ],
-        "cells": 4
+        "cells": 4,
+        "sha256": "3284e89fc61c929924edc5143f7753d802dd0c5625fb39f0b81634f02f755435"
       }
     },
     {
@@ -9801,7 +10152,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 cafe counter geometry, palette and canvas POS artwork",
@@ -9835,25 +10187,38 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          1.495,
+          1.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 1396,
+      "triangles": 3182,
       "materials": [
         "blue",
         "darkSteel",
         "desktopScreen",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
-        "shelfGoods_563c2b",
-        "shelfGoods_e4d9bb",
-        "shelfGoods_f2eee1",
+        "shelfGoods_2a2e32",
+        "shelfGoods_2c5948",
+        "shelfGoods_452b1b",
+        "shelfGoods_5c3c28",
+        "shelfGoods_62412a",
+        "shelfGoods_7b4c2e",
+        "shelfGoods_9b744d",
+        "shelfGoods_b7bfc4",
+        "shelfGoods_c29a6b",
+        "shelfGoods_c2c8cb",
+        "shelfGoods_cfd6da",
+        "shelfGoods_efebe0",
+        "shelfGoods_f1ebe0",
+        "shelfGoods_f4f0e4",
         "steel",
         "tintedGlass",
         "white",
@@ -9864,7 +10229,7 @@
       "alphaMaterials": [
         "tintedGlass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9888,9 +10253,20 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "11 instances baked into 3 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_563c2b",
-          "shelfGoods_e4d9bb",
-          "shelfGoods_f2eee1"
+          "shelfGoods_2a2e32",
+          "shelfGoods_2c5948",
+          "shelfGoods_452b1b",
+          "shelfGoods_5c3c28",
+          "shelfGoods_62412a",
+          "shelfGoods_7b4c2e",
+          "shelfGoods_9b744d",
+          "shelfGoods_b7bfc4",
+          "shelfGoods_c29a6b",
+          "shelfGoods_c2c8cb",
+          "shelfGoods_cfd6da",
+          "shelfGoods_efebe0",
+          "shelfGoods_f1ebe0",
+          "shelfGoods_f4f0e4"
         ],
         "cells": 2
       }
@@ -9905,7 +10281,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 cafe counter geometry, palette and canvas POS artwork",
@@ -9939,25 +10316,38 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          2.495,
+          2.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 1684,
+      "triangles": 3500,
       "materials": [
         "blue",
         "darkSteel",
         "desktopScreen",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
-        "shelfGoods_563c2b",
-        "shelfGoods_e4d9bb",
-        "shelfGoods_f2eee1",
+        "shelfGoods_2a2e32",
+        "shelfGoods_2c5948",
+        "shelfGoods_452b1b",
+        "shelfGoods_5c3c28",
+        "shelfGoods_62412a",
+        "shelfGoods_7b4c2e",
+        "shelfGoods_9b744d",
+        "shelfGoods_b7bfc4",
+        "shelfGoods_c29a6b",
+        "shelfGoods_c2c8cb",
+        "shelfGoods_cfd6da",
+        "shelfGoods_efebe0",
+        "shelfGoods_f1ebe0",
+        "shelfGoods_f4f0e4",
         "steel",
         "tintedGlass",
         "white",
@@ -9968,7 +10358,7 @@
       "alphaMaterials": [
         "tintedGlass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -9992,9 +10382,20 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "11 instances baked into 3 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_563c2b",
-          "shelfGoods_e4d9bb",
-          "shelfGoods_f2eee1"
+          "shelfGoods_2a2e32",
+          "shelfGoods_2c5948",
+          "shelfGoods_452b1b",
+          "shelfGoods_5c3c28",
+          "shelfGoods_62412a",
+          "shelfGoods_7b4c2e",
+          "shelfGoods_9b744d",
+          "shelfGoods_b7bfc4",
+          "shelfGoods_c29a6b",
+          "shelfGoods_c2c8cb",
+          "shelfGoods_cfd6da",
+          "shelfGoods_efebe0",
+          "shelfGoods_f1ebe0",
+          "shelfGoods_f4f0e4"
         ],
         "cells": 3
       }
@@ -10009,7 +10410,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 cafe counter geometry, palette and canvas POS artwork",
@@ -10043,25 +10445,38 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          3.495,
+          3.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 1972,
+      "triangles": 3818,
       "materials": [
         "blue",
         "darkSteel",
         "desktopScreen",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
-        "shelfGoods_563c2b",
-        "shelfGoods_e4d9bb",
-        "shelfGoods_f2eee1",
+        "shelfGoods_2a2e32",
+        "shelfGoods_2c5948",
+        "shelfGoods_452b1b",
+        "shelfGoods_5c3c28",
+        "shelfGoods_62412a",
+        "shelfGoods_7b4c2e",
+        "shelfGoods_9b744d",
+        "shelfGoods_b7bfc4",
+        "shelfGoods_c29a6b",
+        "shelfGoods_c2c8cb",
+        "shelfGoods_cfd6da",
+        "shelfGoods_efebe0",
+        "shelfGoods_f1ebe0",
+        "shelfGoods_f4f0e4",
         "steel",
         "tintedGlass",
         "white",
@@ -10072,7 +10487,7 @@
       "alphaMaterials": [
         "tintedGlass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10096,9 +10511,20 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "11 instances baked into 3 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_563c2b",
-          "shelfGoods_e4d9bb",
-          "shelfGoods_f2eee1"
+          "shelfGoods_2a2e32",
+          "shelfGoods_2c5948",
+          "shelfGoods_452b1b",
+          "shelfGoods_5c3c28",
+          "shelfGoods_62412a",
+          "shelfGoods_7b4c2e",
+          "shelfGoods_9b744d",
+          "shelfGoods_b7bfc4",
+          "shelfGoods_c29a6b",
+          "shelfGoods_c2c8cb",
+          "shelfGoods_cfd6da",
+          "shelfGoods_efebe0",
+          "shelfGoods_f1ebe0",
+          "shelfGoods_f4f0e4"
         ],
         "cells": 4
       }
@@ -10113,7 +10539,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 pastry counter geometry, palette and canvas POS artwork",
@@ -10147,25 +10574,41 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          1.495,
+          1.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 4044,
+      "triangles": 8424,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "glass",
-        "shelfGoods_88503c",
-        "shelfGoods_e3ae67",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_302925",
+        "shelfGoods_3b4d7c",
+        "shelfGoods_456b38",
+        "shelfGoods_563225",
+        "shelfGoods_6f9852",
+        "shelfGoods_c88642",
+        "shelfGoods_c99654",
+        "shelfGoods_d43547",
+        "shelfGoods_d63649",
+        "shelfGoods_d64152",
+        "shelfGoods_d89342",
+        "shelfGoods_d99c52",
+        "shelfGoods_e4a855",
+        "shelfGoods_eef2dc",
+        "shelfGoods_f4f0e6",
+        "shelfGoods_f5ede0",
         "steel",
-        "white",
         "wood",
         "woodDark",
         "woodLight"
@@ -10173,7 +10616,7 @@
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10197,8 +10640,22 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "32 instances baked into 2 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_88503c",
-          "shelfGoods_e3ae67"
+          "shelfGoods_302925",
+          "shelfGoods_3b4d7c",
+          "shelfGoods_456b38",
+          "shelfGoods_563225",
+          "shelfGoods_6f9852",
+          "shelfGoods_c88642",
+          "shelfGoods_c99654",
+          "shelfGoods_d43547",
+          "shelfGoods_d63649",
+          "shelfGoods_d64152",
+          "shelfGoods_d89342",
+          "shelfGoods_d99c52",
+          "shelfGoods_e4a855",
+          "shelfGoods_eef2dc",
+          "shelfGoods_f4f0e6",
+          "shelfGoods_f5ede0"
         ],
         "cells": 2
       }
@@ -10213,7 +10670,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 pastry counter geometry, palette and canvas POS artwork",
@@ -10247,25 +10705,41 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          2.495,
+          2.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 6332,
+      "triangles": 13684,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "glass",
-        "shelfGoods_88503c",
-        "shelfGoods_e3ae67",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_302925",
+        "shelfGoods_3b4d7c",
+        "shelfGoods_456b38",
+        "shelfGoods_563225",
+        "shelfGoods_6f9852",
+        "shelfGoods_c88642",
+        "shelfGoods_c99654",
+        "shelfGoods_d43547",
+        "shelfGoods_d63649",
+        "shelfGoods_d64152",
+        "shelfGoods_d89342",
+        "shelfGoods_d99c52",
+        "shelfGoods_e4a855",
+        "shelfGoods_eef2dc",
+        "shelfGoods_f4f0e6",
+        "shelfGoods_f5ede0",
         "steel",
-        "white",
         "wood",
         "woodDark",
         "woodLight"
@@ -10273,7 +10747,7 @@
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10297,8 +10771,22 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "52 instances baked into 2 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_88503c",
-          "shelfGoods_e3ae67"
+          "shelfGoods_302925",
+          "shelfGoods_3b4d7c",
+          "shelfGoods_456b38",
+          "shelfGoods_563225",
+          "shelfGoods_6f9852",
+          "shelfGoods_c88642",
+          "shelfGoods_c99654",
+          "shelfGoods_d43547",
+          "shelfGoods_d63649",
+          "shelfGoods_d64152",
+          "shelfGoods_d89342",
+          "shelfGoods_d99c52",
+          "shelfGoods_e4a855",
+          "shelfGoods_eef2dc",
+          "shelfGoods_f4f0e6",
+          "shelfGoods_f5ede0"
         ],
         "cells": 3
       }
@@ -10313,7 +10801,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 咖啡台 pastry counter geometry, palette and canvas POS artwork",
@@ -10347,25 +10836,41 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          3.495,
+          3.5,
           0.43,
           1.5
         ]
       },
-      "triangles": 8620,
+      "triangles": 18956,
       "materials": [
         "darkSteel",
         "desktopScreen",
         "glass",
-        "shelfGoods_88503c",
-        "shelfGoods_e3ae67",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
+        "shelfGoods_302925",
+        "shelfGoods_3b4d7c",
+        "shelfGoods_456b38",
+        "shelfGoods_563225",
+        "shelfGoods_6f9852",
+        "shelfGoods_c88642",
+        "shelfGoods_c99654",
+        "shelfGoods_d43547",
+        "shelfGoods_d63649",
+        "shelfGoods_d64152",
+        "shelfGoods_d89342",
+        "shelfGoods_d99c52",
+        "shelfGoods_e4a855",
+        "shelfGoods_eef2dc",
+        "shelfGoods_f4f0e6",
+        "shelfGoods_f5ede0",
         "steel",
-        "white",
         "wood",
         "woodDark",
         "woodLight"
@@ -10373,7 +10878,7 @@
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10397,8 +10902,22 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "instanceExpansion": "72 instances baked into 2 per-colour materials",
         "stockMaterials": [
-          "shelfGoods_88503c",
-          "shelfGoods_e3ae67"
+          "shelfGoods_302925",
+          "shelfGoods_3b4d7c",
+          "shelfGoods_456b38",
+          "shelfGoods_563225",
+          "shelfGoods_6f9852",
+          "shelfGoods_c88642",
+          "shelfGoods_c99654",
+          "shelfGoods_d43547",
+          "shelfGoods_d63649",
+          "shelfGoods_d64152",
+          "shelfGoods_d89342",
+          "shelfGoods_d99c52",
+          "shelfGoods_e4a855",
+          "shelfGoods_eef2dc",
+          "shelfGoods_f4f0e6",
+          "shelfGoods_f5ede0"
         ],
         "cells": 4
       }
@@ -10413,7 +10932,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural store counter geometry, palette and canvas POS artwork",
@@ -10447,26 +10967,36 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          1.495,
+          1.5,
           0.43,
           1.4
         ]
       },
-      "triangles": 256,
+      "triangles": 730,
       "materials": [
         "darkSteel",
         "desktopScreen",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
+        "shelfGoods_2c4b68",
+        "shelfGoods_2e455c",
+        "shelfGoods_32383e",
+        "shelfGoods_7b3d45",
+        "shelfGoods_7b5c3a",
+        "shelfGoods_c5a274",
+        "shelfGoods_c8a468",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10490,7 +11020,15 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "cells": 2,
         "instanceExpansion": "0 instances baked into 0 per-colour materials",
-        "stockMaterials": []
+        "stockMaterials": [
+          "shelfGoods_2c4b68",
+          "shelfGoods_2e455c",
+          "shelfGoods_32383e",
+          "shelfGoods_7b3d45",
+          "shelfGoods_7b5c3a",
+          "shelfGoods_c5a274",
+          "shelfGoods_c8a468"
+        ]
       }
     },
     {
@@ -10503,7 +11041,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural store counter geometry, palette and canvas POS artwork",
@@ -10537,26 +11076,36 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          2.495,
+          2.5,
           0.43,
           1.4
         ]
       },
-      "triangles": 304,
+      "triangles": 922,
       "materials": [
         "darkSteel",
         "desktopScreen",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
+        "shelfGoods_2c4b68",
+        "shelfGoods_2e455c",
+        "shelfGoods_32383e",
+        "shelfGoods_7b3d45",
+        "shelfGoods_7b5c3a",
+        "shelfGoods_c5a274",
+        "shelfGoods_c8a468",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10580,7 +11129,15 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "cells": 3,
         "instanceExpansion": "0 instances baked into 0 per-colour materials",
-        "stockMaterials": []
+        "stockMaterials": [
+          "shelfGoods_2c4b68",
+          "shelfGoods_2e455c",
+          "shelfGoods_32383e",
+          "shelfGoods_7b3d45",
+          "shelfGoods_7b5c3a",
+          "shelfGoods_c5a274",
+          "shelfGoods_c8a468"
+        ]
       }
     },
     {
@@ -10593,7 +11150,8 @@
         "game/src/render/models/pieces/ShopStock.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/counters.ts"
+        "game/src/sim/counters.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural store counter geometry, palette and canvas POS artwork",
@@ -10627,26 +11185,37 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.495,
-          -0.43,
+          -0.5,
+          -0.431,
           0
         ],
         "max": [
-          3.495,
+          3.5,
           0.43,
           1.4
         ]
       },
-      "triangles": 352,
+      "triangles": 1114,
       "materials": [
         "darkSteel",
         "desktopScreen",
+        "retailColdLight",
+        "retailPrint",
+        "retailWarmLight",
         "rubber",
+        "shelfGoods_2c4b68",
+        "shelfGoods_2e455c",
+        "shelfGoods_32383e",
+        "shelfGoods_45584e",
+        "shelfGoods_7b3d45",
+        "shelfGoods_7b5c3a",
+        "shelfGoods_c5a274",
+        "shelfGoods_c8a468",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -10670,7 +11239,16 @@
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)",
         "cells": 4,
         "instanceExpansion": "0 instances baked into 0 per-colour materials",
-        "stockMaterials": []
+        "stockMaterials": [
+          "shelfGoods_2c4b68",
+          "shelfGoods_2e455c",
+          "shelfGoods_32383e",
+          "shelfGoods_45584e",
+          "shelfGoods_7b3d45",
+          "shelfGoods_7b5c3a",
+          "shelfGoods_c5a274",
+          "shelfGoods_c8a468"
+        ]
       }
     },
     {
@@ -17801,6 +18379,316 @@
         "facade": "local -y (doors, meters and breakers on -y)",
         "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1",
         "variant": "distribution"
+      }
+    },
+    {
+      "id": "station.shelf.cooler-open",
+      "catalogueId": "shelf-cooler-open",
+      "family": "shop fixtures",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/ShelfModel.ts",
+        "game/src/render/models/pieces/ShopShelves.ts",
+        "game/src/render/models/pieces/ShopStock.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"cooler-open\""
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.48,
+          -0.3705,
+          0
+        ],
+        "max": [
+          0.48,
+          0.36,
+          2.05
+        ]
+      },
+      "triangles": 12318,
+      "materials": [
+        "darkSteel",
+        "glass",
+        "retailColdLight",
+        "retailPrint",
+        "rubber",
+        "shelfGoods_1b1e24",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_293f33",
+        "shelfGoods_3d7134",
+        "shelfGoods_462e29",
+        "shelfGoods_55347f",
+        "shelfGoods_597248",
+        "shelfGoods_643b1e",
+        "shelfGoods_7c8787",
+        "shelfGoods_b7bdc4",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_e3a334",
+        "shelfGoods_e7e8df",
+        "shelfGoods_e8d19e",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_f4871c",
+        "shelfGoods_f4f4eb",
+        "white"
+      ],
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/shelf-cooler-open.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfCoolerOpen.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Shelf.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-shelf.mjs .preview/unity/shelf-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family shelf",
+      "parameters": {
+        "variant": "cooler-open",
+        "heightMetres": 2.05,
+        "depthMetres": 0.72,
+        "shelfLevels": 5,
+        "frameMaterial": "darkSteel",
+        "widthMetres": 1,
+        "edgeDepthMetres": 0.76,
+        "shoppingFace": "local -y",
+        "instanceExpansion": "251 instances baked into 19 per-colour materials"
+      }
+    },
+    {
+      "id": "station.shelf.oden-counter",
+      "catalogueId": "shelf-oden-counter",
+      "family": "shop fixtures",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/ShelfModel.ts",
+        "game/src/render/models/pieces/ShopShelves.ts",
+        "game/src/render/models/pieces/ShopStock.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/HotFoodCounter.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"oden-counter\""
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.416,
+          0
+        ],
+        "max": [
+          0.5,
+          0.39,
+          1.38
+        ]
+      },
+      "triangles": 2284,
+      "materials": [
+        "darkSteel",
+        "glass",
+        "retailPrint",
+        "retailWarmLight",
+        "rubber",
+        "shelfGoods_a0836b",
+        "shelfGoods_d89a58",
+        "shelfGoods_dab77c",
+        "shelfGoods_e8be7e",
+        "shelfGoods_f3dfb4",
+        "steel",
+        "white",
+        "woodDark"
+      ],
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 2,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/shelf-oden-counter.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfOdenCounter.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Shelf.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-shelf.mjs .preview/unity/shelf-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family shelf",
+      "parameters": {
+        "variant": "oden-counter",
+        "heightMetres": 1.38,
+        "depthMetres": 0.8,
+        "shelfLevels": 0,
+        "frameMaterial": "darkSteel",
+        "widthMetres": 1,
+        "edgeDepthMetres": 1,
+        "shoppingFace": "local -y",
+        "instanceExpansion": "42 instances baked into 5 per-colour materials"
+      }
+    },
+    {
+      "id": "station.shelf.oven-counter",
+      "catalogueId": "shelf-oven-counter",
+      "family": "shop fixtures",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/ShelfModel.ts",
+        "game/src/render/models/pieces/ShopShelves.ts",
+        "game/src/render/models/pieces/ShopStock.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/shelves.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/HotFoodCounter.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural shelf, cooler and food counter geometry with original print artwork",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"oven-counter\""
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.416,
+          0
+        ],
+        "max": [
+          0.5,
+          0.39,
+          1.78
+        ]
+      },
+      "triangles": 7930,
+      "materials": [
+        "darkSteel",
+        "glass",
+        "retailPrint",
+        "retailWarmLight",
+        "rubber",
+        "shelfGoods_ae5e24",
+        "shelfGoods_bd6228",
+        "shelfGoods_d28736",
+        "shelfGoods_e1a150",
+        "shelfGoods_f7c174",
+        "steel",
+        "white"
+      ],
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 2,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Shelf.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/shelf-oven-counter.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfOvenCounter.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Shelf.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-shelf.mjs .preview/unity/shelf-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family shelf",
+      "parameters": {
+        "variant": "oven-counter",
+        "heightMetres": 1.78,
+        "depthMetres": 0.8,
+        "shelfLevels": 0,
+        "frameMaterial": "darkSteel",
+        "widthMetres": 1,
+        "edgeDepthMetres": 1,
+        "shoppingFace": "local -y",
+        "instanceExpansion": "144 instances baked into 5 per-colour materials"
       }
     }
   ]

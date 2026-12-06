@@ -486,13 +486,15 @@ namespace Metro.App.Views {
 
         static Texture2D panel2x1Texture;
         static Texture2D panel1x1Texture;
+        static Texture2D satin2x1Texture;
+        static Texture2D satin1x1Texture;
 
         /// <summary>
         /// Hairline-brushed 304 stainless steel sheet for modular 1×2 (512×256) and 1×1
         /// (256×256) shaft cladding panels. Both sizes share the same physical grain pitch
         /// (~294 px/m) so pieced panels never stretch or shift brush density across seams.
         /// </summary>
-        static void PaintBrushedSteel(Painter p, int seed) {
+        static void PaintBrushedSteel(Painter p, int seed, float strength = 1f) {
             int w = p.W, h = p.H;
             var rng = new System.Random(seed);
             for (int y = 0; y < h; y++) {
@@ -505,7 +507,7 @@ namespace Metro.App.Views {
                     float edge = 0f;
                     if (x < 10) edge = -(1f - x / 10f) * 14f;
                     else if (x >= w - 10) edge = -(1f - (w - 1 - x) / 10f) * 14f;
-                    float d = band + sheen + edge;
+                    float d = (band + sheen + edge) * strength;
                     byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(188f + d), 0, 255);
                     byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(194f + d), 0, 255);
                     byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(200f + d), 0, 255);
@@ -518,7 +520,7 @@ namespace Metro.App.Views {
                 int len = 32 + rng.Next(140);
                 int x0 = rng.Next(w + len / 2) - len / 4;
                 bool bright = rng.NextDouble() < .52;
-                float alpha = .045f + (float)rng.NextDouble() * .09f;
+                float alpha = (.045f + (float)rng.NextDouble() * .09f) * strength;
                 var c = bright ? new Color32(244, 248, 252, 255) : new Color32(82, 90, 98, 255);
                 int from = Mathf.Max(0, x0), to = Mathf.Min(w, x0 + len);
                 for (int x = from; x < to; x++) p.Blend(x, y, c, alpha);
@@ -541,6 +543,19 @@ namespace Metro.App.Views {
             PaintBrushedSteel(p, 67129);
             panel1x1Texture = Upload(p, "lift-steel-panel-1x1", 8);
             return panel1x1Texture;
+        }
+
+        /// <summary>The same sheet pitch with softer brush marks for counters and worktops.</summary>
+        public static Texture2D SatinSteelPanel(bool wide) {
+            var cached = wide ? satin2x1Texture : satin1x1Texture;
+            if (cached) return cached;
+            var p = new Painter(wide ? 512 : 256, 256, new Color32(188, 194, 200, 255));
+            p.Unclip();
+            PaintBrushedSteel(p, wide ? 31847 : 67129, .30f);
+            var texture = Upload(p, wide ? "satin-steel-panel-2x1" : "satin-steel-panel-1x1", 8);
+            if (wide) satin2x1Texture = texture;
+            else satin1x1Texture = texture;
+            return texture;
         }
 
         /* ----------------------------------------------------------- materials */

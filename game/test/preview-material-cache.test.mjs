@@ -11,6 +11,8 @@ test('preview materials retain shader identity, preserve base ownership and sepa
   assert.equal(cache.get(base,good,0.72),a)
   assert.notEqual(a,base)
   assert.equal(a.transparent,true);assert.equal(a.depthWrite,false);assert.equal(a.side,THREE.DoubleSide)
+  assert.equal(a.polygonOffset,true);assert.equal(a.polygonOffsetFactor,-2);assert.equal(a.polygonOffsetUnits,-2)
+  assert.equal(base.polygonOffset,false,'polygonOffset stays on the preview clone, never the base material')
   assert.deepEqual(base.color,color)
   assert.equal(base.side,THREE.BackSide)
   base.clippingPlanes=[new THREE.Plane(new THREE.Vector3(1,0,0),2)]

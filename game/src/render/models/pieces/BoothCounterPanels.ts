@@ -4,25 +4,23 @@ import { brushedPanelTexture, steelPanelBox } from './LiftDetail.ts'
 
 export function boothCounterPanels(ctx: ModuleContext) {
   return [false, true].map(wide => {
-    const map = brushedPanelTexture(wide)
+    // A preview owns its texture wrapper and leaves the shared painted sheet available.
+    const map = brushedPanelTexture(wide, true)?.clone()
     return map
       ? ownedMaterial(ctx, new MeshStandardMaterial({ map, roughness: 0.44, metalness: 0.24 }))
       : ctx.mats.steel
   })
 }
 
-/** Folded skins over a recessed core, running along either plan axis. */
+/** Folded skins with recessed joint backing, running along either plan axis. */
 export function cladBoothCounter(
   g: Group, ctx: ModuleContext, panels: ReturnType<typeof boothCounterPanels>,
   x: number, y: number, bottom: number, top: number, length: number, depth: number, alongY = false,
 ): void {
   const seam = 0.004
   const recess = 0.005
-  const coreDepth = depth - 2 * recess
   const height = top - bottom
-  const core = slab(g, ctx.mats.darkSteel, x, y, (bottom + top - recess) / 2,
-    alongY ? coreDepth : length, alongY ? length : coreDepth, height - recess)
-  core.name = 'booth-counter-panel-backing'
+  const elevation = (bottom + top) / 2
   for (let cursor = 0; cursor < length - 1e-6;) {
     const left = length - cursor
     // Avoid leaving a thin offcut at the end of a run just over two metres long.
@@ -32,9 +30,15 @@ export function cladBoothCounter(
     const offset = (start + end - length) / 2
     const wide = span > 1
     const panel = steelPanelBox(g, panels[Number(wide)]!, x + (alongY ? 0 : offset), y + (alongY ? offset : 0),
-      (bottom + top) / 2, end - start, depth, height, wide ? 2 : 1, 1)
+      elevation, end - start, depth, height, wide ? 2 : 1, 1)
     panel.name = height < 0.1 ? 'booth-countertop-sheet' : 'booth-cabinet-sheet'
     if (alongY) panel.rotation.z = Math.PI / 2
+    if (left > span) {
+      const joint = cursor + span - length / 2
+      const backingDepth = depth - 2 * recess
+      slab(g, ctx.mats.darkSteel, x + (alongY ? 0 : joint), y + (alongY ? joint : 0), elevation,
+        alongY ? backingDepth : seam * 2, alongY ? seam * 2 : backingDepth, height - 2 * recess).name = 'booth-counter-panel-backing'
+    }
     cursor += span
   }
 }

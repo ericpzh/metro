@@ -5403,6 +5403,1806 @@
     },
     {
       "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 0,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.62,
+        -9
+      ],
+      "back": [
+        -2.5,
+        8,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 0,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.47,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.85,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 0,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.47,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.85,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 1,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.62,
+        7.5,
+        -9
+      ],
+      "back": [
+        -3,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 1,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.47,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.85,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 1,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.47,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.85,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 2,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.38,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 2,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.53,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.15,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 2,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.53,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.15,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 3,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.38,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 3,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        }
+      ],
+      "position": [
+        -2.53,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.15,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "cooler-open",
+      "rot": 3,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "cooler-open"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "cooler-open"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.53,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.15,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 0,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.9,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 0,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.9,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 0,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.9,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 1,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.9,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 1,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.9,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 1,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.9,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 2,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.1,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 2,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.1,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 2,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.1,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 3,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.1,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 3,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.1,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oden-counter",
+      "rot": 3,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "oden-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "oden-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.1,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 0,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.9,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 0,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.9,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 0,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 0,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.9,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 1,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.9,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 1,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.9,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 1,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 1,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.9,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 2,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.1,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 2,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.1,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 2,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 2,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 0,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.5,
+        7.1,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 3,
+      "backing": "free",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.1,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 3,
+      "backing": "curtain-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        },
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.1,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
+      "variant": "oven-counter",
+      "rot": 3,
+      "backing": "decor-first",
+      "module": {
+        "id": "decor",
+        "type": "shelf",
+        "x": -3,
+        "y": 7,
+        "z": -10,
+        "rot": 3,
+        "w": 1,
+        "cfg": {
+          "variant": "oven-counter"
+        }
+      },
+      "modules": [
+        {
+          "id": "decor",
+          "type": "shelf",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "oven-counter"
+          }
+        },
+        {
+          "id": "backing",
+          "type": "glass",
+          "x": -3,
+          "y": 7,
+          "z": -10,
+          "rot": 1,
+          "w": 2,
+          "cfg": {
+            "variant": "2x4"
+          }
+        }
+      ],
+      "position": [
+        -2.5,
+        7.5,
+        -9
+      ],
+      "back": [
+        -2.1,
+        7.5,
+        -9
+      ]
+    },
+    {
+      "type": "shelf",
       "variant": "clothing-rail",
       "rot": 0,
       "backing": "free",

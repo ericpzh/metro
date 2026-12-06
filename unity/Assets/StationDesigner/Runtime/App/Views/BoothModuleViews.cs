@@ -76,13 +76,13 @@ namespace Metro.App.Views {
                     materials[FallbackGateRed],
                     materials[StationMaterials.Dark],
                     materials[StationMaterials.Line],
-                    materials[StationMaterials.Steel],
-                    materials[StationMaterials.Steel],
-                    materials[StationMaterials.Light],
                     materials[StationMaterials.Light],
                     materials[StationMaterials.Line],
                     materials[StationMaterials.Dark],
                     materials[StationMaterials.Line],
+                    materials[StationMaterials.Steel],
+                    materials[StationMaterials.Steel],
+                    materials[StationMaterials.Light],
                 });
             }
 
@@ -175,8 +175,8 @@ namespace Metro.App.Views {
                     desktop,
                     rubber,
                     blue,
-                    PanelFinish("booth stainless 1x1", LiftArt.SteelPanel1x1()),
-                    PanelFinish("booth stainless 2x1", LiftArt.SteelPanel2x1()),
+                    PanelFinish("booth stainless 1x1", LiftArt.SatinSteelPanel(false)),
+                    PanelFinish("booth stainless 2x1", LiftArt.SatinSteelPanel(true)),
                     MakeLit("booth laminate", new Color32(0xd9, 0xdd, 0xde, 255), 0f, .62f, StationMaterials.Light),
                 });
             }
@@ -205,53 +205,8 @@ namespace Metro.App.Views {
         /// (<c>x ∈ [-w/2, w/2]</c>, <c>planY ∈ [-h/2, h/2]</c>). Keeps every monitor base and bezel
         /// fully supported on flat full-height counter surface without overhanging the info slope or edges.
         /// </summary>
-        public static void ComputeScreenLayout(bool info, float w, float h, out float screenY, out float[] screenXs) {
-            float x0 = -w * .5f;
-            float x1 = w * .5f;
-            float y0 = -h * .5f;
-            float inset = Mathf.Min(.55f, Mathf.Min(w / 3f, h / 3f));
-            float a = x0 + inset;
-            float b = x1 - inset;
-            float mid = (a + b) * .5f;
-            float run = Mathf.Max(.1f, b - a);
-
-            float minY = y0 + (info ? .04f : .07f) + .09f;
-            float maxY = y0 + inset - .09f - .02f;
-            screenY = minY <= maxY ? Mathf.Clamp(y0 + inset * .67f, minY, maxY) : y0 + inset * .55f;
-
-            if (info) {
-                float lowWidth = Mathf.Min(.9f, run * .36f);
-                float shoulder = Mathf.Min(.32f, run * .16f);
-                float shoulderLeft = mid - lowWidth * .5f - shoulder;
-                float minX = x0 + .23f;
-                float maxX = shoulderLeft - .21f;
-                float preferred = a + run * .16f;
-                if (minX <= maxX) {
-                    screenXs = new[] { Mathf.Clamp(preferred, minX, maxX) };
-                    return;
-                }
-                if (shoulderLeft - x0 >= .32f) {
-                    screenXs = new[] { (x0 + shoulderLeft) * .5f };
-                    return;
-                }
-                screenXs = Array.Empty<float>();
-                return;
-            }
-
-            float safeMin = x0 + .29f;
-            float safeMax = x1 - .29f;
-            float leftX = Mathf.Max(safeMin, a + run * .2f);
-            float rightX = Mathf.Min(safeMax, b - run * .2f);
-            if (rightX - leftX >= .44f) {
-                screenXs = new[] { leftX, rightX };
-                return;
-            }
-            if (safeMin <= safeMax) {
-                screenXs = new[] { mid };
-                return;
-            }
-            screenXs = Array.Empty<float>();
-        }
+        public static void ComputeScreenLayout(bool info, float w, float h, out float screenY, out float[] screenXs) =>
+            StationBoothLayout.FrontScreens(info, w, h, out screenY, out screenXs);
 
         /// <summary>
         /// Port of <c>sim/booths.ts:boothHeaderHang</c>: resolves the lowest real ceiling underside
@@ -445,17 +400,17 @@ namespace Metro.App.Views {
                     : new[] { (left, right) };
                 // Side runs own the corners; the back run and counter butt between them.
                 if (info) {
-                    const float laminate = .04f;
+                    float laminate = staffedBay ? .04f : 0f;
                     float fullH = top + cap - .11f - laminate;
                     float fullZ = .11f + fullH * .5f;
                     float worktop = top + cap - laminate * .5f;
                     foreach (float x in new[] { -w * .5f + inset * .5f, w * .5f - inset * .5f }) {
                         Box(x, 0f, fullZ, inset, h, fullH, SlotWhite);
-                        Box(x, 0f, worktop, inset, h, laminate, SlotWorktop);
+                        if (staffedBay) Box(x, 0f, worktop, inset, h, laminate, SlotWorktop);
                     }
                     foreach (var (left, right) in RearRuns(a, b)) {
                         Box((left + right) * .5f, h * .5f - inset * .5f, fullZ, right - left, inset, fullH, SlotWhite);
-                        Box((left + right) * .5f, h * .5f - inset * .5f, worktop, right - left, inset, laminate, SlotWorktop);
+                        if (staffedBay) Box((left + right) * .5f, h * .5f - inset * .5f, worktop, right - left, inset, laminate, SlotWorktop);
                     }
                     float y0 = -h * .5f;
                     float lowWidth = Mathf.Min(.9f, run * .36f);
@@ -474,9 +429,11 @@ namespace Metro.App.Views {
                     var counterPrism = BuildProfilePrism(xs, bodyBot, laminateBase, y0 + frontInset, y0 + inset, "booth info counter");
                     tempMeshes.Add(counterPrism);
                     kit.LocalMesh(Vector3.zero, yaw, counterPrism, SlotWhite);
-                    var topPrism = BuildProfilePrism(xs, laminateBase, topLine, y0 + frontInset, y0 + inset, "booth info laminate");
-                    tempMeshes.Add(topPrism);
-                    kit.LocalMesh(Vector3.zero, yaw, topPrism, SlotWorktop);
+                    if (staffedBay) {
+                        var topPrism = BuildProfilePrism(xs, laminateBase, topLine, y0 + frontInset, y0 + inset, "booth info laminate");
+                        tempMeshes.Add(topPrism);
+                        kit.LocalMesh(Vector3.zero, yaw, topPrism, SlotWorktop);
+                    }
                 } else {
                     void Clad(float x, float y, float floor, float ceiling, float length, float width, bool alongY = false) =>
                         CounterPanels(kit, tempMeshes, yaw, x, y, floor, ceiling, length, width, alongY);
@@ -492,11 +449,12 @@ namespace Metro.App.Views {
                     Clad(mid, -h * .5f + inset * .5f, top, top + cap, run, inset);
                 }
                 int kick = info ? SlotSteel : SlotDarkSteel;
-                Box(mid, -h * .5f + .015f, .055f, w, .03f, .11f, kick, lastTier: 1);
+                const float kickDepth = .03f;
+                Box(mid, -h * .5f + kickDepth * .5f, .055f, w, kickDepth, .11f, kick, lastTier: 1);
                 foreach (var (left, right) in RearRuns(-w * .5f, w * .5f))
-                    Box((left + right) * .5f, h * .5f - .015f, .055f, right - left, .03f, .11f, kick, lastTier: 1);
-                foreach (float x in new[] { -w * .5f + .015f, w * .5f - .015f })
-                    Box(x, 0f, .055f, .03f, h, .11f, kick, lastTier: 1);
+                    Box((left + right) * .5f, h * .5f - kickDepth * .5f, .055f, right - left, kickDepth, .11f, kick, lastTier: 1);
+                foreach (float x in new[] { -w * .5f + kickDepth * .5f, w * .5f - kickDepth * .5f })
+                    Box(x, 0f, .055f, kickDepth, h - 2f * kickDepth, .11f, kick, lastTier: 1);
 
                 if (info) {
                     // Only generate the info overhead canopy when a real ceiling sits within 3 m
@@ -570,6 +528,51 @@ namespace Metro.App.Views {
             return true;
         }
 
+        static void CounterPanels(GeometryKit kit, List<Mesh> meshes, Quaternion yaw, float x, float y,
+            float bottom, float top, float length, float width, bool alongY) {
+            const float seam = .004f;
+            const float recess = .005f;
+            var heading = alongY ? yaw * Quaternion.Euler(0f, -90f, 0f) : yaw;
+            float height = top - bottom;
+            float elevation = (bottom + top) * .5f;
+            Vector3 Center(float offset) => yaw * new Vector3(x + (alongY ? 0f : offset), elevation, y + (alongY ? offset : 0f));
+            for (float cursor = 0f; cursor < length - 1e-6f;) {
+                float left = length - cursor;
+                // Keep the last cutout wide enough to be a plausible fabricated panel.
+                float span = left > 2f && left < 2.25f ? left - .5f : Mathf.Min(left, 2f);
+                float start = cursor + (cursor > 0f ? seam * .5f : 0f);
+                float end = cursor + span - (left > span ? seam * .5f : 0f);
+                float offset = (start + end - length) * .5f;
+                bool wide = span > 1f;
+                var size = new Vector3(end - start, height, width);
+                var panel = CounterPanelMesh(size, wide ? 2f : 1f);
+                meshes.Add(panel);
+                kit.LocalBoxMesh(Center(offset), heading, Vector3.zero, size, panel, wide ? SlotPanel2x1 : SlotPanel1x1);
+                if (left > span) {
+                    // Only back the joint. The folded steel owns the visible ends of each run.
+                    var backing = new Vector3(seam * 2f, height - 2f * recess, width - 2f * recess);
+                    kit.Box(Center(cursor + span - length * .5f), backing, SlotDarkSteel, heading, lastTier: 1);
+                }
+                cursor += span;
+            }
+        }
+
+        static Mesh CounterPanelMesh(Vector3 size, float nominalWidth) {
+            var mesh = UnityEngine.Object.Instantiate(Cube());
+            var vertices = mesh.vertices;
+            var normals = mesh.normals;
+            var uv = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++) {
+                var point = vertices[i] + Vector3.one * .5f;
+                // X follows the length of the run, including on the top face and along the folded edge.
+                float u = Mathf.Abs(normals[i].x) > .5f ? point.z * size.z : point.x * size.x;
+                float v = Mathf.Abs(normals[i].y) > .5f ? point.z * size.z : point.y * size.y;
+                uv[i] = new Vector2(u / nominalWidth, v);
+            }
+            mesh.uv = uv;
+            return mesh;
+        }
+
         delegate void FittingBox(float x, float planY, float elevation, float width, float depth, float height, int slot, int lastTier = 0);
 
         static void Glaze(FittingBox box, Action<float, float, float, float, float, float> pane,
@@ -578,28 +581,39 @@ namespace Metro.App.Views {
             float glassTop = HeaderBottom;
             float glassHeight = Mathf.Max(.05f, glassTop - glassBottom);
             float glassMid = (glassBottom + glassTop) * .5f;
+            void Glazed(float x, float y, float seat, float span, bool alongY = false) {
+                float bottom = seat + .022f;
+                pane(x, y, (bottom + glassTop) * .5f,
+                    alongY ? .025f : span, alongY ? span : .025f, glassTop - bottom);
+                // Two lips cover the glass edge. The pane stays clear of the countertop and base of the shoe.
+                void Shoe(float offset, float start, float width, float height) =>
+                    box(x + (alongY ? offset : 0f), y + (alongY ? 0f : offset), seat + start + height * .5f,
+                        alongY ? width : span, alongY ? span : width, height, SlotRubber, 1);
+                Shoe(0f, .001f, .045f, .019f);
+                Shoe(-.0175f, .02f, .008f, .013f);
+                Shoe(.0175f, .02f, .008f, .013f);
+            }
             foreach (float x in new[] { -w * .5f + post * .5f, w * .5f - post * .5f }) {
                 foreach (float planY in new[] { -h * .5f + post * .5f, h * .5f - post * .5f })
                     box(x, planY, glassMid, post, post, glassHeight, SlotDarkSteel, 1);
-                pane(x, 0f, glassMid, .025f, h - 2 * post, glassHeight);
+                Glazed(x, 0f, glassBottom, h - 2 * post, true);
             }
             float back = h * .5f - .04f;
             if (entry > 0f) {
                 float wing = w * .5f - post - entry * .5f - .025f;
                 foreach (float side in new[] { -1f, 1f }) {
-                    pane(side * (entry * .5f + .025f + wing * .5f), back, glassMid, wing, .025f, glassHeight);
+                    Glazed(side * (entry * .5f + .025f + wing * .5f), back, glassBottom, wing);
                     box(side * (entry * .5f + .025f), back, glassMid, .05f, .08f, glassHeight, SlotSteel, 1);
                 }
             } else {
-                pane(0f, back, glassMid, w - 2 * post, .025f, glassHeight);
+                Glazed(0f, back, glassBottom, w - 2 * post);
             }
             int bays = Mathf.Max(1, Mathf.FloorToInt((w - .16f) / 1.6f));
             float bayWidth = (w - 2 * post) / bays;
             for (int i = 0; i < bays; i++) {
                 float x = -w * .5f + post + bayWidth * (i + .5f);
                 float sill = glassBottom + .16f;
-                pane(x, -h * .5f + .04f, (sill + glassTop) * .5f, bayWidth - .03f, .025f, glassTop - sill);
-                box(x, -h * .5f + .04f, sill, bayWidth - .03f, .045f, .035f, SlotSteel, 1);
+                Glazed(x, -h * .5f + .04f, sill - .016f, bayWidth - .03f);
                 if (i > 0) box(x - bayWidth * .5f, -h * .5f + .04f, glassMid, .03f, .06f, glassHeight, SlotDarkSteel, 1);
                 WindowNotice(box, x, -h * .5f + .026f, bayWidth, i);
             }
@@ -622,34 +636,65 @@ namespace Metro.App.Views {
                 kit.LocalBoxMesh(Vector3.zero, yaw, new Vector3(x, z, y), new Vector3(width, height, .002f),
                     ScreenCube(), slot, lastTier: 1);
 
-            ComputeScreenLayout(info, w, h, out float screenY, out var screens);
+            var desks = StationBoothLayout.Workstations(info, w, h);
             float y0 = -h * .5f;
-            foreach (float x in screens) {
-                box(x, screenY, top + .0175f, .28f, .18f, .035f, SlotBlack, 1);
-                box(x, screenY, top + .10f, .036f, .04f, .15f, SlotDarkSteel, 1);
-                box(x, screenY, top + .23f, .34f, .045f, .23f, SlotBlack, 1);
-                Screen(x, screenY + .024f, top + .23f, .30f, .19f, SlotDesktop);
-                box(x, screenY - .024f, top + .195f, .18f, .01f, .095f, SlotDarkSteel);
+            foreach (var desk in desks) {
+                var origin = yaw * new Vector3(desk.X, 0f, desk.Y);
+                var facing = yaw * Quaternion.Euler(0f, -90f * desk.Turn, 0f);
+                void DeskBox(float x0, float y, float z, float width, float length, float height, int slot, int lastTier = 0) =>
+                    kit.LocalBox(origin, facing, new Vector3(x0, z, y), new Vector3(width, height, length), slot, lastTier);
+                const float x = 0f;
+                float screenY = desk.ScreenDepth;
+                int casing = desk.Turn == 0 ? SlotBlack : SlotRubber;
+                DeskBox(x, screenY, top + .0175f, .28f, .18f, .035f, casing, 1);
+                DeskBox(x, screenY, top + .10f, .036f, .04f, .15f, SlotDarkSteel, 1);
+                DeskBox(x, screenY, top + .23f, .34f, .045f, .23f, casing, 1);
+                kit.LocalBoxMesh(origin, facing, new Vector3(x, top + .23f, screenY + .024f),
+                    new Vector3(.30f, .19f, .002f), ScreenCube(), SlotDesktop, lastTier: 1);
+                DeskBox(x, screenY - .024f, top + .195f, .18f, .01f, .095f, SlotDarkSteel);
                 if (entry <= 0f) continue;
 
-                float shelfY = y0 + depth + .16f;
-                box(x + .04f, shelfY, .74f, .58f, .32f, .045f, SlotWhite, 1);
+                float shelfY = depth + .16f;
+                DeskBox(x + .04f, shelfY, .74f, .58f, .32f, .045f, SlotWorktop, 1);
                 foreach (float dx in new[] { -.17f, .25f })
-                    box(x + dx, shelfY - .08f, .68f, .04f, .16f, .075f, SlotDarkSteel);
+                    DeskBox(x + dx, shelfY - .08f, .68f, .04f, .16f, .075f, SlotDarkSteel);
                 float inputY = shelfY + .025f;
-                box(x - .04f, inputY, .773f, .32f, .123f, .021f, SlotRubber);
+                DeskBox(x - .04f, inputY, .773f, .32f, .123f, .021f, SlotRubber);
                 foreach (float dy in new[] { -.039f, -.013f, .013f, .039f })
-                    box(x - .04f, inputY + dy, .786f, .28f, .012f, .005f, SlotDarkSteel);
-                box(x + .19f, inputY, .766f, .12f, .14f, .007f, SlotDarkSteel);
-                box(x + .19f, inputY - .01f, .783f, .046f, .069f, .028f, SlotRubber);
+                    DeskBox(x - .04f, inputY + dy, .786f, .28f, .012f, .005f, SlotDarkSteel);
+                DeskBox(x + .19f, inputY, .765f, .13f, .15f, .005f, SlotBlue);
+                DeskBox(x + .19f, inputY, .769f, .122f, .142f, .004f, SlotDarkSteel);
+                DeskBox(x + .19f, inputY - .009f, .782f, .058f, .093f, .022f, SlotRubber);
+                DeskBox(x + .19f, inputY - .006f, .796f, .047f, .08f, .012f, SlotDarkSteel);
+                DeskBox(x + .19f, inputY - .035f, .803f, .008f, .02f, .008f, SlotSteel);
+                if (desk.Turn == 3) {
+                    DeskBox(-.44f, screenY, top + .026f, .19f, .19f, .052f, SlotDarkSteel);
+                    DeskBox(-.49f, screenY, top + .065f, .044f, .17f, .03f, SlotRubber);
+                    foreach (float dy in new[] { -.045f, 0f, .045f })
+                        DeskBox(-.414f, screenY + dy, top + .054f, .052f, .016f, .007f, SlotWhite);
+                } else if (desk.Turn == 1) {
+                    DeskBox(-.42f, screenY, top + .017f, .24f, .23f, .034f, SlotDarkSteel);
+                    DeskBox(-.42f, screenY, top + .041f, .21f, .19f, .017f, SlotWhite);
+                    DeskBox(-.47f, screenY + .067f, top + .051f, .08f, .024f, .004f, SlotBlue);
+                }
             }
             if (entry <= 0f) return;
 
             float run = w - 2f * depth;
             box(0f, y0 + .011f, .68f, run, .012f, .032f, info ? SlotBlue : SlotDarkSteel);
             int panels = Mathf.CeilToInt(run);
-            for (int panel = 1; panel < panels; panel++)
+            for (int panel = 1; info && panel < panels; panel++)
                 box(run * (panel / (float)panels - .5f), y0 + .012f, .375f, .006f, .008f, .49f, SlotDarkSteel);
+
+            float clipboardX = -w * .5f + depth * .6f;
+            float clipboardY = y0 + h * .47f;
+            box(clipboardX, clipboardY, top + .006f, .193f, .263f, .012f, SlotBlue);
+            box(clipboardX, clipboardY + .005f, top + .013f, .169f, .217f, .004f, SlotWhite);
+            box(clipboardX, clipboardY + .107f, top + .021f, .069f, .028f, .012f, SlotSteel);
+            foreach (float dy in new[] { -.064f, -.04f, -.016f })
+                box(clipboardX, clipboardY + dy, top + .0155f, .121f, .003f, .001f, SlotDarkSteel);
+            box(clipboardX + .116f, clipboardY - .03f, top + .007f, .012f, .13f, .014f, SlotDarkSteel);
+            box(clipboardX + .116f, clipboardY + .035f, top + .009f, .016f, .038f, .018f, SlotBlue);
 
             float wing = (run - entry) * .5f;
             float cabinetWidth = Mathf.Min(.66f, wing - .08f);
@@ -678,7 +723,7 @@ namespace Metro.App.Views {
                 box(x - .32f, y0 + .39f, top + .025f, .18f, .19f, .05f, SlotSteel);
                 box(x - .32f, y0 + .39f, top + .054f, .15f, .15f, .012f, SlotWhite);
             } else {
-                float cardX = screens[0] + .29f;
+                float cardX = desks[0].X + .29f;
                 box(cardX, y0 + .16f, top + .047f, .19f, .17f, .094f, SlotRubber);
                 box(cardX, y0 + .141f, top + .095f, .14f, .076f, .004f, SlotBlue);
                 foreach (float dx in new[] { -.04f, 0f, .04f })

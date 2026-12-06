@@ -23,7 +23,13 @@ export class PreviewMaterialCache {
     material.opacity = opacity
     material.depthWrite = depthWrite
     material.depthTest = depthTest
-    if (!depthWrite && material.side !== THREE.FrontSide) material.side = THREE.DoubleSide
+    if (!depthWrite) {
+      if (material.side !== THREE.FrontSide) material.side = THREE.DoubleSide
+      // Pull translucent hover/selection overlays ahead of coincident placed meshes so they never z-fight.
+      material.polygonOffset = true
+      material.polygonOffsetFactor = -2
+      material.polygonOffsetUnits = -2
+    }
     const lit = material as THREE.MeshStandardMaterial
     if (lit.color && tintStrength > 0) lit.color.lerp(tint, tintStrength)
     material.clippingPlanes = base.clippingPlanes?.map(plane => plane.clone()) ?? null

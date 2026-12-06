@@ -574,7 +574,8 @@ function isStandardBillboardType(id: string): boolean {
 
 const SHOP_CONVENIENCE_IDS: ReadonlySet<string> = new Set([
   'shelf', 'shelf-dark-tall', 'shelf-white-tall', 'shelf-white-short', 'shelf-wire',
-  'shelf-cooler', 'shelf-cooler-dark', 'shelf-ice-cream',
+  'shelf-cooler', 'shelf-cooler-dark', 'shelf-cooler-open', 'shelf-ice-cream',
+  'shelf-oden-counter', 'shelf-oven-counter',
 ])
 
 const SHOP_CAFE_IDS: ReadonlySet<string> = new Set([

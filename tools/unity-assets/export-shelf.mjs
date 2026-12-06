@@ -6,8 +6,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
+import './register-retail-font.mjs'
 
-// The 货架 (shelf) family: the ten stocked shop fixtures the station palette
+// The 货架 (shelf) family: the stocked shop fixtures the station palette
 // offers. Each asset is the game's own ShelfModel output for one placed module
 // at a stable local origin: retail gondolas (dark/white tall, white low, wire
 // basket), two-door coolers, and the four authored food fixtures.
@@ -32,14 +33,17 @@ Math.random = seeded(0x9e3779b9)
 // a DataTexture and writes transparent black.
 globalThis.HTMLCanvasElement = Canvas
 globalThis.ImageData = ImageData
+let imageEncodes = Promise.resolve()
+let imageReads = Promise.resolve()
 globalThis.document = {
   createElement(name) {
     assert.equal(name, 'canvas')
     const canvas = createCanvas(1, 1)
     Object.defineProperty(canvas, 'data', { value: undefined })
-    canvas.toBlob = async (callback, mime) => {
-      const bytes = await canvas.encode(mime === 'image/jpeg' ? 'jpeg' : 'png')
-      callback(new Blob([bytes], { type: mime }))
+    canvas.toBlob = (callback, mime) => {
+      const encode = imageEncodes.then(() => canvas.encode(mime === 'image/jpeg' ? 'jpeg' : 'png'))
+      imageEncodes = encode.catch(() => {})
+      encode.then(bytes => callback(new Blob([bytes], { type: mime })))
     }
     return canvas
   },
@@ -47,7 +51,10 @@ globalThis.document = {
 
 globalThis.FileReader ??= class {
   readAsArrayBuffer(blob) {
-    blob.arrayBuffer().then(result => {
+    // Buffer view order follows encode/read completion in GLTFExporter.
+    const read = imageReads.then(() => blob.arrayBuffer())
+    imageReads = read.catch(() => {})
+    read.then(result => {
       this.result = result
       this.onloadend?.()
     })
@@ -65,7 +72,7 @@ const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
 const { shelfSpec, shelfWidth } = await import('../../game/src/sim/shelves.ts')
 
-/** The ten family models, in review-row order. */
+/** Family models in review-row order. */
 const MODELS = [
   { paletteId: 'shelf-dark-tall', variant: 'dark-tall', prefab: 'ShelfDarkTall', id: 'station.shelf.dark-tall' },
   { paletteId: 'shelf-white-tall', variant: 'white-tall', prefab: 'ShelfWhiteTall', id: 'station.shelf.white-tall' },
@@ -77,6 +84,9 @@ const MODELS = [
   { paletteId: 'shelf-food-bakery', variant: 'food-bakery', prefab: 'ShelfFoodBakery', id: 'station.shelf.food-bakery' },
   { paletteId: 'shelf-ice-cream', variant: 'ice-cream', prefab: 'ShelfIceCream', id: 'station.shelf.ice-cream' },
   { paletteId: 'shelf-fruit-island', variant: 'fruit-island', prefab: 'ShelfFruitIsland', id: 'station.shelf.fruit-island' },
+  { paletteId: 'shelf-cooler-open', variant: 'cooler-open', prefab: 'ShelfCoolerOpen', id: 'station.shelf.cooler-open' },
+  { paletteId: 'shelf-oden-counter', variant: 'oden-counter', prefab: 'ShelfOdenCounter', id: 'station.shelf.oden-counter' },
+  { paletteId: 'shelf-oven-counter', variant: 'oven-counter', prefab: 'ShelfOvenCounter', id: 'station.shelf.oven-counter' },
 ].map(spec => ({ ...spec, file: `${spec.paletteId}.glb` }))
 
 /** The carcass colour each variant is built with (ShelfModel / ShopShelves). */
@@ -91,6 +101,9 @@ const FRAME = {
   'food-bakery': 'darkSteel',
   'ice-cream': 'white',
   'fruit-island': 'woodDark',
+  'cooler-open': 'darkSteel',
+  'oden-counter': 'darkSteel',
+  'oven-counter': 'darkSteel',
 }
 
 const mats = createModelMaterials()
@@ -269,7 +282,7 @@ for (const spec of MODELS) {
     root.add(anchor)
   }
 
-  const edgeDepth = specValues.depth + (spec.variant === 'cooler' || spec.variant === 'cooler-dark' ? 0.12 : 0)
+  const edgeDepth = 2 * (1 - placementOffset[1])
   const parameters = {
     placementOffset,
     variant: spec.variant,
@@ -310,7 +323,7 @@ for (const spec of MODELS) {
     file: spec.file,
     sha256: createHash('sha256').update(bytes).digest('hex'),
     source: 'game/src/render/models/pieces/ShelfModel.ts',
-    provenance: 'Repository procedural 货架 gondola, cooler and market fixture geometry, palette and canvas back panel',
+    provenance: 'Repository procedural shelf, cooler and food counter geometry with original print artwork',
     licenseRecord: 'Repository-authored procedural geometry; no third-party assets',
     units: 'metres',
     placementOffset,
@@ -351,6 +364,11 @@ const summary = {
     'game/src/render/models/pieces/ShelfModel.ts',
     'game/src/render/models/pieces/ShopShelves.ts',
     'game/src/render/models/pieces/ShopStock.ts',
+    'game/src/render/models/pieces/ConvenienceStock.ts',
+    'game/src/render/models/pieces/RetailArt.ts',
+    'game/src/render/models/pieces/HotFoodCounter.ts',
+    'game/src/render/models/pieces/IceCreamFreezer.ts',
+    'game/src/render/models/pieces/ProduceDisplay.ts',
     'game/src/render/models/PieceBuilder.ts',
     'game/src/build/model/Equipment.ts',
     'game/src/sim/shelves.ts',
@@ -359,7 +377,7 @@ const summary = {
     models: MODELS.length,
     rot: 0,
     stationData: 'empty station document: { cells: [], modules: [], lines: [] }',
-    placement: 'placeLocalAtEdge(..., spec.depth, no modules): standalone offset [0.5, 1 - edgeDepth/2, 1]; coolers add 0.12 m for their handles',
+    placement: 'placeLocalAtEdge: standalone offset [0.5, 1 - edgeDepth/2, 1], including cooler door hardware or grille clearance',
     // Arrays, not a map: Unity's JsonUtility cannot deserialize dictionaries.
     shelfSpecs: MODELS.map(spec => {
       const values = shelfSpec(spec.variant)
@@ -374,8 +392,8 @@ const summary = {
     instanceExpansion: 'every THREE.InstancedMesh is expanded before export: instances grouped by authored colour, transformed, merged with BufferGeometryUtils.mergeGeometries, and carried by a cloned per-colour material named shelfGoods_<lowercase hex>',
     instanceCount: assets.reduce((sum, asset) => sum + asset.instanceColors.reduce((n, record) => n + record.instances, 0), 0),
     stockColours: assets.reduce((sum, asset) => sum + asset.instanceColors.length, 0),
-    palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, white, rubber, glass (transparent 0.26, double sided), gateRed (transparent 0.82), blue, wood, woodLight, woodDark, shelfPanel (128 x 256 pegboard canvas), shelfGoods (white base tinted per instance)',
-    textures: 'one 64 px brushed-steel canvas map and one 128 x 256 perforated back-panel canvas; the steel grain is drawn from a fixed-seed generator so the exported PNG is byte-stable',
+    palette: 'createModelMaterials(): painted and brushed metal, glass, wood, textured pegboard and print atlas, emissive light strips, and tinted goods',
+    textures: 'canvas steel grain, pegboard and retail print atlas, exported deterministically',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },
   assets,

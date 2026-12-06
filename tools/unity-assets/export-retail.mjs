@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
+import './register-retail-font.mjs'
 
 // The retail family: the ten remaining 货架 shop fittings the station palette
 // offers after the batch-2 shelf run. Two display runs (books, handbags), the
@@ -39,25 +40,27 @@ globalThis.ImageData = ImageData
 // race in both content and order. Serialise every canvas encode on one chain;
 // this family currently prints at most the brushed-steel map per build (one
 // `steel` user each), but the chain keeps a two-map build byte-stable too.
-let encodeQueue = Promise.resolve()
+let imageEncodes = Promise.resolve()
+let imageReads = Promise.resolve()
 globalThis.document = {
   createElement(name) {
     assert.equal(name, 'canvas')
     const canvas = createCanvas(1, 1)
     Object.defineProperty(canvas, 'data', { value: undefined })
     canvas.toBlob = (callback, mime) => {
-      encodeQueue = encodeQueue.then(async () => {
-        const bytes = await canvas.encode(mime === 'image/jpeg' ? 'jpeg' : 'png')
-        callback(new Blob([bytes], { type: mime }))
-      })
+      const encode = imageEncodes.then(() => canvas.encode(mime === 'image/jpeg' ? 'jpeg' : 'png'))
+      imageEncodes = encode.catch(() => {})
+      encode.then(bytes => callback(new Blob([bytes], { type: mime })))
     }
     return canvas
   },
 }
 
-globalThis.FileReader ??= class {
+globalThis.FileReader = class {
   readAsArrayBuffer(blob) {
-    blob.arrayBuffer().then(result => {
+    const read = imageReads.then(() => blob.arrayBuffer())
+    imageReads = read.catch(() => {})
+    read.then(result => {
       this.result = result
       this.onloadend?.()
     })
@@ -388,6 +391,10 @@ const summary = {
     'game/src/render/models/pieces/WideBackbar.ts',
     'game/src/render/models/pieces/ShopShelves.ts',
     'game/src/render/models/pieces/ShopStock.ts',
+    'game/src/render/models/pieces/CafeBackbarStock.ts',
+    'game/src/render/models/pieces/ClothingFixtures.ts',
+    'game/src/render/models/pieces/ProduceDisplay.ts',
+    'game/src/render/models/pieces/RetailArt.ts',
     'game/src/render/models/PieceBuilder.ts',
     'game/src/build/model/Equipment.ts',
     'game/src/sim/shelves.ts',
@@ -413,8 +420,8 @@ const summary = {
     instanceExpansion: 'every THREE.InstancedMesh is expanded before export: instances grouped by authored colour, transformed, merged with BufferGeometryUtils.mergeGeometries inside their batch, and carried by a cloned per-colour material named shelfGoods_<lowercase hex>',
     instanceCount: assets.reduce((sum, asset) => sum + asset.instanceColors.reduce((n, record) => n + record.instances, 0), 0),
     stockColours: assets.reduce((sum, asset) => sum + asset.instanceColors.length, 0),
-    palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, white, rubber, glass (transparent 0.26, double sided), gateRed (transparent 0.82), blue, wood, woodLight, woodDark, shelfPanel (128 x 256 pegboard canvas), shelfGoods (white base tinted per instance)',
-    textures: 'the 64 px brushed-steel canvas map is the only map these fixtures reference (café backbars and the clothing rail use `steel`); it is drawn from a fixed-seed generator and its encode is serialised so the exported PNG is byte-stable',
+    palette: 'createModelMaterials(): painted and brushed metal, wood, retail print atlas, warm/cold emissive light strips, and tinted shelf goods',
+    textures: 'canvas brushed-steel grain and retail print atlas, exported deterministically',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },
   assets,

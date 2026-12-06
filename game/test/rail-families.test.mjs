@@ -221,7 +221,8 @@ test('shops group shelves and counters cleanly by store variation', () => {
   const ids = (key) => familyOptions(MODULE_FAMILIES.find((f) => f.key === key)).map((o) => o.id)
   assert.deepEqual(ids('shop-convenience'), [
     'shelf-dark-tall', 'shelf-white-tall', 'shelf-white-short', 'shelf-wire',
-    'shelf-cooler', 'shelf-cooler-dark', 'shelf-ice-cream',
+    'shelf-cooler', 'shelf-cooler-dark', 'shelf-cooler-open',
+    'shelf-oden-counter', 'shelf-oven-counter', 'shelf-ice-cream',
   ])
   assert.deepEqual(ids('shop-cafe'), [
     'shelf-cafe-backbar', 'shelf-cafe-backbar-2', 'shelf-cafe-backbar-4',

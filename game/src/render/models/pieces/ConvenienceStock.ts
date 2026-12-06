@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { stockBatch, stockCylinder, stockSphere, type StockPart } from './ShopStock.ts'
 import { RetailDecals, retailPrint, retailProducts } from './RetailArt.ts'
+import { omitModelDetail } from '../../modelDetail.ts'
 
 const colorOf = (tile: number) => Number.parseInt(retailProducts[tile]![1].slice(1), 16)
 
@@ -18,27 +19,40 @@ function pillowBag(): THREE.BufferGeometry {
 }
 
 function bottle(): THREE.BufferGeometry {
-  const profile = [[0, -.5], [.36, -.5], [.48, -.46], [.5, -.39], [.48, -.33], [.5, -.29],
-    [.5, .17], [.48, .24], [.4, .31], [.24, .39], [.22, .42], [.22, .5], [0, .5]]
+  const profile = [[0, -.5], [.38, -.5], [.5, -.43], [.5, .17], [.45, .26], [.23, .41], [.22, .5], [0, .5]]
   return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), 12).rotateX(Math.PI / 2)
+}
+
+function sandwich(): THREE.BufferGeometry {
+  const outline = new THREE.Shape()
+  outline.moveTo(-.48, -.48)
+  outline.lineTo(.48, -.48)
+  outline.lineTo(0, .48)
+  return new THREE.ExtrudeGeometry(outline, {
+    depth: .9, bevelThickness: .05, bevelSize: .012, bevelSegments: 1,
+  }).rotateX(Math.PI / 2).translate(0, .45, 0)
 }
 
 /** Stock is batched by package silhouette, with a shared print mesh for all labels. */
 export class ConvenienceStock {
   readonly prints = new RetailDecals()
+  private readonly packagePrints = new RetailDecals()
+  private readonly pricePrints = new RetailDecals()
   private readonly bags: StockPart[] = []
   private readonly boxes: StockPart[] = []
   private readonly bottles: StockPart[] = []
   private readonly cans: StockPart[] = []
   private readonly bread: StockPart[] = []
+  private readonly meals: StockPart[] = []
   private readonly seals: StockPart[] = []
   private readonly tops: StockPart[] = []
 
   snack(tile: number, x: number, y: number, base: number, w: number, d: number, h: number): void {
     const box = tile === 5 || tile === 6
     const color = colorOf(tile)
-    ;(box ? this.boxes : this.bags).push({ x, y, z: base + h / 2, w, d, h, color })
-    this.prints.face(tile, x, y - d * (box ? .5 : .292) - .0008, base + h * .50, w * (box ? .92 : .79), h * .87)
+    const batch = box ? this.boxes : this.bags
+    batch.push({ x, y, z: base + h / 2, w, d, h, color })
+    this.packagePrints.face(tile, x, y - d * .5 - .0008, base + h * .50, w * (box ? .92 : .75), h * .87)
     if (!box) for (const end of [.022, .978]) {
       this.seals.push({ x, y: y - d * .07, z: base + h * end, w: w * .93, d: d * .59, h: .006, color })
     }
@@ -49,13 +63,13 @@ export class ConvenienceStock {
     const carton = tile === 12, can = tile === 13 || tile === 14
     if (carton) {
       this.boxes.push({ x, y, z: base + h * .5, w, d: w, h, color: 0xecebef })
-      this.prints.face(tile, x, y - w * .5 - .0008, base + h * .45, w * .94, h * .78)
+      this.packagePrints.face(tile, x, y - w * .5 - .0008, base + h * .45, w * .94, h * .78)
       this.seals.push({ x, y, z: base + h, w: w * .88, d: .008, h: .012, color })
     } else {
       const body = { x, y, z: base + h / 2, w, d: w, h, color }
       if (can) this.cans.push(body)
       else this.bottles.push({ ...body, color: tile === 15 ? 0xece5db : color })
-      this.prints.wrap(tile, x, y, base + h * .46, w + .002, w + .002, h * (can ? .87 : .5))
+      this.packagePrints.wrap(tile, x, y, base + h * .46, w + .002, w + .002, h * (can ? .87 : .5))
     }
     this.tops.push({ x, y, z: base + h + .006, w: w * (can ? .96 : .47), d: w * (can ? .96 : .47), h: can ? .009 : .016,
       color: can ? 0xc9d2d3 : tile === 9 ? 0x597248 : 0xf4f4eb })
@@ -65,13 +79,19 @@ export class ConvenienceStock {
   bakery(tile: number, x: number, y: number, base: number, w: number, d: number, h: number): void {
     this.bread.push({ x, y, z: base + h / 2, w, d, h, color: tile === 16 ? 0xe5b575 : 0xc5843c })
     this.seals.push({ x, y, z: base + h + .006, w: w * .24, d: .022, h: .017, color: tile === 16 ? 0xf0dcc4 : 0xead0a7 })
-    this.prints.wrap(tile, x, y, base + .5 * h, w * 1.025, d * 1.025, h * .43)
+    this.packagePrints.wrap(tile, x, y, base + .5 * h, w * 1.025, d * 1.025, h * .43)
+  }
+
+  readyMeal(tile: number, x: number, y: number, base: number): void {
+    this.meals.push({ x, y, z: base + .09, w: .094, d: .097, h: .18, color: tile === 18 ? 0xe8d19e : 0xe7e8df })
+    this.seals.push({ x, y, z: base + .04, w: .05, d: .101, h: .022, color: tile === 18 ? 0xe3a334 : 0x293f33 })
+    this.packagePrints.face(tile, x, y - .051, base + .103, .035, .052)
   }
 
   prices(y: number, z: number, width: number, facings: number, row = 0): void {
     const pitch = width / facings
     for (let i = 0; i < facings; i++) {
-      this.prints.face(retailPrint.price + (i + row * 2) % 6, -width / 2 + pitch * (i + .5), y, z, pitch * .72, .029)
+      this.pricePrints.face(retailPrint.price + (i + row * 2) % 6, -width / 2 + pitch * (i + .5), y, z, pitch * .72, .029)
     }
   }
 
@@ -81,8 +101,11 @@ export class ConvenienceStock {
     stockBatch(group, mats.shelfGoods, 'stock-bottles', this.bottles, bottle())
     stockBatch(group, mats.shelfGoods, 'stock-cans', this.cans, stockCylinder())
     stockBatch(group, mats.shelfGoods, 'stock-bread', this.bread, stockSphere())
+    stockBatch(group, mats.shelfGoods, 'stock-meals', this.meals, sandwich())
     stockBatch(group, mats.shelfGoods, 'stock-seals', this.seals)
     stockBatch(group, mats.shelfGoods, 'stock-caps', this.tops, stockCylinder())
     this.prints.addTo(group, mats.retailPrint)
+    omitModelDetail(this.pricePrints.addTo(group, mats.retailPrint, 'retail-price-labels'))
+    omitModelDetail(this.packagePrints.addTo(group, mats.retailPrint, 'stock-printed-labels'))
   }
 }

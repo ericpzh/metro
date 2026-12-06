@@ -26,6 +26,7 @@ public class ModuleViewResolverTests {
         "sign-ceiling", "sign-wall", "hanger-roof", "hanger-post", "glass-1x1", "glass-3x2", "curtain-wall",
         "door-steel-1", "door-steel-2", "door-wood-1", "fence", "fence-gate", "fence-iron", "fence-steel-blue",
         "noise-barrier", "billboard-wide", "billboard-large", "shelf-dark-tall", "shelf-cooler-dark", "checkout",
+        "shelf-cooler-open", "shelf-oden-counter", "shelf-oven-counter",
         "checkout-cafe", "exit", "exit-covered-1", "exit-covered-3", "exit-uncovered-1", "exit-uncovered-2",
         "exit-uncovered-3", "exit-doorway-1", "exit-doorway-2", "exit-doorway-3", "exit-doorway-4", "exit-virtual",
         "guidepost", "calligraphy-kai-h", "calligraphy-wei-h", "tactile-guide", "tactile-warning", "floor-mark-boarding",
@@ -218,6 +219,13 @@ public class ModuleViewResolverTests {
         } finally {
             Object.DestroyImmediate(root);
         }
+    }
+
+    [TestCase("cooler-open")]
+    [TestCase("oden-counter")]
+    [TestCase("oven-counter")]
+    public void ConvenienceFixtureUsesItsOwnPrefab(string variant) {
+        Assert.AreEqual("shelf-" + variant, Key(Module("shelf", ("variant", variant))));
     }
 
     [Test] public void ConfigFactsReadLegacyAndMissingValues() {

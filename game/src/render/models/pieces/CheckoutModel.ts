@@ -5,6 +5,9 @@ import { CHECKOUT_HEIGHT } from '../../../sim/constants.ts'
 import { omitModelDetail, panelModelDetail } from '../../modelDetail.ts'
 import { buildShopCounter } from './ShopCounter.ts'
 import { counterLength } from '../../../sim/counters.ts'
+import { ConvenienceStock } from './ConvenienceStock.ts'
+import { retailPrint } from './RetailArt.ts'
+import { convenienceWorktop } from './ConvenienceWorktop.ts'
 
 /** White convenience-store checkout with a stocked impulse display (§5.7). */
 export class CheckoutModel extends PieceBuilder {
@@ -13,9 +16,9 @@ export class CheckoutModel extends PieceBuilder {
     const g = new THREE.Group(), mats = this.ctx.mats
     if (buildShopCounter(g, mats, mod.cfg.variant, mod.w)) return placeLocal(g, mod)
     const extension = counterLength(mod.w) - 1, centre = extension / 2
-    slab(g, mats.darkSteel, centre, 0, 0.055, 0.92 + extension, 0.72, 0.11).name = 'checkout-plinth'
-    slab(g, mats.white, centre, 0.02, 0.515, 0.92 + extension, 0.68, 0.83).name = 'checkout-cabinet'
-    slab(g, mats.white, centre, -0.015, 0.96, 0.98 + extension, 0.79, 0.06).name = 'checkout-worktop'
+    slab(g, mats.darkSteel, centre, 0, 0.055, 1 + extension, 0.72, 0.11).name = 'checkout-plinth'
+    slab(g, mats.white, centre, 0.02, 0.515, 1 + extension, 0.68, 0.83).name = 'checkout-cabinet'
+    convenienceWorktop(g, mats, 1 + extension, centre, 'checkout-worktop')
     if (extension) slab(g, mats.white, .49 + centre, -.348, .53, extension - .02, .045, .8).name = 'checkout-fascia'
     // Split white fascia flanks a recessed four-tier merchandise rack.
     for (const x of [-0.33, 0.33]) {
@@ -23,24 +26,21 @@ export class CheckoutModel extends PieceBuilder {
       slab(g, mats.psu, x, -0.375, 0.18, 0.25, 0.012, 0.065)
     }
     slab(g, mats.darkSteel, 0, -0.35, 0.5, 0.36, 0.035, 0.78).name = 'display-back'
+    const stock = new ConvenienceStock()
     for (const x of [-0.2, 0.2]) slab(g, mats.white, x, -0.395, 0.51, 0.028, 0.19, 0.84)
     for (let row = 0; row < 4; row++) {
       const z = 0.18 + row * 0.185
       slab(g, mats.white, 0, -0.405, z, 0.38, 0.18, 0.022).name = 'display-shelf'
       slab(g, mats.psu, 0, -0.492, z + 0.015, 0.38, 0.012, 0.03)
+      stock.prices(-.499, z + .015, .35, 4, row)
+      for (let col = 0; col < 4; col++) {
+        stock.snack((col + row * 2) % 8, -.135 + col * .09, -.423, z + .011, .07, .066, .104 + .009 * (col % 3))
+      }
     }
-    // Batch colourful packages and white labels into two draw calls.
-    const stock = new THREE.InstancedMesh(new THREE.BoxGeometry(0.066, 0.075, 0.12), mats.shelfGoods, 16)
-    const labels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.047, 0.004, 0.05), mats.white, 16)
-    const matrix = new THREE.Matrix4(), colours = [0x41a85d, 0xf6cd41, 0x58b9ce, 0xd85145]
-    for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
-      const i = row * 4 + col, x = -0.135 + col * 0.09, z = 0.251 + row * 0.185
-      stock.setMatrixAt(i, matrix.makeTranslation(x, -0.42, z))
-      stock.setColorAt(i, new THREE.Color(colours[(col + row) % colours.length]))
-      labels.setMatrixAt(i, matrix.makeTranslation(x, -0.46, z))
-    }
-    stock.name = 'checkout-stock'; labels.name = 'checkout-stock-labels'
-    g.add(stock, labels)
+    slab(g, mats.darkSteel, .329, -.23, 1.009, .252, .205, .038).name = 'checkout-impulse-tray'
+    for (let i = 0; i < 3; i++) stock.snack(i + 5, .253 + i * .076, -.237, 1.028, .064, .043, .105)
+    stock.prints.face(retailPrint.offer, -.326, -.371, .634, .199, .215)
+    stock.addTo(g, mats)
     // Cash drawer and tall POS screen face the cashier behind the counter.
     slab(g, mats.rubber, 0.08, 0.04, 1.025, 0.38, 0.29, 0.07).name = 'cash-drawer'
     slab(g, mats.steel, 0.08, 0.19, 1.03, 0.2, 0.008, 0.018)
@@ -61,7 +61,11 @@ export class CheckoutModel extends PieceBuilder {
     slab(g, mats.green, 0.33, 0.03, 1.04, 0.1, 0.1, 0.006)
     slab(g, mats.darkSteel, -0.25, -0.245, 1.075, 0.105, 0.055, 0.17).name = 'payment-reader'
     plate(g, mats.desktopScreen, 0.08, 0.12, -0.25, -0.274, 1.08, 0)
-    const keep = new Set(['checkout-plinth', 'checkout-cabinet', 'checkout-worktop', 'checkout-fascia', 'display-back', 'display-shelf', 'cash-drawer', 'pos-stem', 'pos-housing', 'pos-screen', 'customer-display'])
+    for (const x of [centre - .28, centre + .28]) {
+      slab(g, mats.darkSteel, x, .365, .62, .232, .024, .398).name = 'checkout-service-door'
+      slab(g, mats.steel, x, .372, .765, .094, .019, .022).name = 'checkout-service-pull'
+    }
+    const keep = new Set(['checkout-plinth', 'checkout-cabinet', 'checkout-worktop', 'checkout-fascia', 'display-back', 'display-shelf', 'cash-drawer', 'pos-stem', 'pos-housing', 'pos-screen', 'customer-display', 'retail-printed-labels'])
     g.traverse(mesh => {
       if (!(mesh instanceof THREE.Mesh)) return
       if (!keep.has(mesh.name)) omitModelDetail(mesh)

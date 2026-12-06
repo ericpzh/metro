@@ -980,7 +980,8 @@ namespace Metro.Build {
                 }
                 case "shelf": {
                     var variant = m.Config.Text("variant");
-                    double height = variant == "white-short" ? 1.25 : variant == "wire" ? 1.6 : variant == "cooler" || variant == "cooler-dark" ? 2.05
+                    double height = variant == "white-short" ? 1.25 : variant == "wire" ? 1.6 : variant == "cooler" || variant == "cooler-dark" || variant == "cooler-open" ? 2.05
+                        : variant == "oden-counter" ? 1.38 : variant == "oven-counter" ? 1.78
                         : variant == "books" || variant == "bags" ? 2.05
                         : variant == "clothing-rail" ? 1.65 : variant == "clothing-wall" ? 1.95 : variant == "clothing-table" ? 1.05
                         : variant == "clothing-shoes" ? 1.35 : variant == "food-snacks" ? 1.65 : variant == "food-bakery" ? 1.55

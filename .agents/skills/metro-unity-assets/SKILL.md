@@ -62,8 +62,13 @@ Each production model family under `tools/unity-assets/` (`advert`, `barrier`, `
 
 `prove-model.ps1` invokes `promote-family.ps1` to copy verified `.glb`, `.prefab`, review `.unity`,
 and paired `.meta` files into `unity/Assets/StationDesigner/Generated/{Models,Prefabs,Review}/`
-while refusing GUID conflicts or silent overwrites. Upsert recipe rows into
-`unity/asset-recipes/catalogue.json` via `node tools/unity-assets/catalogue-add.mjs <row.json>`.
+while refusing GUID conflicts or silent overwrites. When updating already-promoted GLBs (such as
+`shelf`, `retail`, or `concourse` families sharing `RetailArt.ts` via `register-retail-font.mjs`
+and sequential canvas encode/read queues), run `prove-model.ps1 -Family <family> -SkipPromote`,
+copy only the changed `.glb` files over `Generated/Models/` without touching existing `.glb.meta`
+or `.prefab`/`.prefab.meta` GUIDs, update matching rows in `unity/asset-recipes/catalogue.json`
+(or via `node tools/unity-assets/catalogue-add.mjs <row.json>`), refresh the live Editor, and bake
+only the modified prefabs via `metro bake_rigid_model_lod --prefab <PrefabName>`.
 Delete `-SkipPromote` or `-KeepEvidence` scratch folders before finishing.
 
 After promoting prefabs or changing recipes, refresh and verify catalogues:

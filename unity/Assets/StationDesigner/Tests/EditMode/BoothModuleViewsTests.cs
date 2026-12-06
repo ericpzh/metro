@@ -104,12 +104,14 @@ namespace Metro.Tests {
             return cells;
         }
 
-        [TestCase("ticket", false)]
-        [TestCase("info", false)]
-        [TestCase("info", true)]
-        public void LowKeepsTheBoothWithinHalfTheHighTriangleCount(string kind, bool withCeiling) {
-            var index = withCeiling ? BuildIndex(CeilingSlab(63, 33, 2, 4, 5)) : null;
-            Assert.IsTrue(BoothModuleViews.TryBuild(Booth(2, 4, kind: kind), root.transform, materials, out var view, out var note, 0f, index), note);
+        [TestCase("ticket", false, 2, 4)]
+        [TestCase("info", false, 2, 4)]
+        [TestCase("info", true, 2, 4)]
+        [TestCase("ticket", false, 4, 3)]
+        [TestCase("info", false, 4, 3)]
+        public void LowKeepsTheBoothWithinHalfTheHighTriangleCount(string kind, bool withCeiling, int w, int h) {
+            var index = withCeiling ? BuildIndex(CeilingSlab(63, 33, w, h, 5)) : null;
+            Assert.IsTrue(BoothModuleViews.TryBuild(Booth(w, h, kind: kind), root.transform, materials, out var view, out var note, 0f, index), note);
             uint full = 0, simplified = 0;
             foreach (var filter in view.GetComponentsInChildren<MeshFilter>(true)) {
                 var mesh = filter.sharedMesh;
@@ -249,6 +251,8 @@ namespace Metro.Tests {
                 Assert.AreEqual(3f, glass.GetVector("_FixtureReflection").z);
                 Assert.AreEqual(4f, palette[BoothModuleViews.SlotBinSteel].GetVector("_FixtureReflection").z);
                 Assert.AreEqual(4f, palette[BoothModuleViews.SlotDarkSteel].GetVector("_FixtureReflection").z);
+                Assert.AreEqual(4f, palette[BoothModuleViews.SlotPanel1x1].GetVector("_FixtureReflection").z);
+                Assert.AreEqual(4f, palette[BoothModuleViews.SlotPanel2x1].GetVector("_FixtureReflection").z);
                 Assert.AreEqual("black", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotBlack].name));
                 Assert.AreEqual("screen", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotScreen].name));
                 Assert.AreEqual("desktopScreen", OutdoorModuleViews.MaterialBaseName(palette[BoothModuleViews.SlotDesktop].name));
@@ -266,6 +270,7 @@ namespace Metro.Tests {
                     panes++;
                     var size = renderer.localBounds.size;
                     Assert.That(Mathf.Min(size.x, size.z), Is.EqualTo(.025f).Within(.001f), "reflection sees an individual pane plane");
+                    Assert.GreaterOrEqual(renderer.localBounds.min.y, 1.0619f, "each pane clears the 1.04 m countertop");
                 }
                 Assert.AreEqual(6, panes, "two side panes, two back panes around the staff opening, and two service panes");
                 Assert.IsTrue(BoothModuleViews.TryBuild(Booth(4, 3, kind: "info"), root.transform, palette, out var info, out note), note);
@@ -273,6 +278,65 @@ namespace Metro.Tests {
             } finally {
                 foreach (var mat in owned) DestroyNow(mat);
                 DestroyNow(trim);
+            }
+        }
+
+        [Test]
+        public void StainlessCounterUsesConstantTexelPitchAcrossBothSheetSizes() {
+            var owned = new List<Material>();
+            try {
+                var palette = BoothModuleViews.BoothPalette.FromCatalogue(null, materials[StationMaterials.Steel].shader, materials, owned);
+                Assert.IsTrue(BoothModuleViews.TryBuild(Booth(4, 3), root.transform, palette, out var ticket, out var note), note);
+                foreach (int slot in new[] { BoothModuleViews.SlotPanel1x1, BoothModuleViews.SlotPanel2x1 }) {
+                    var finish = palette[slot];
+                    var texture = finish.GetTexture("_BaseMap");
+                    Assert.AreEqual(slot == BoothModuleViews.SlotPanel1x1 ? 256 : 512, texture.width);
+                    Assert.AreEqual(256, texture.height);
+                    int faces = 0;
+                    foreach (var renderer in ticket.GetComponentsInChildren<MeshRenderer>()) {
+                        if (renderer.sharedMaterial != finish) continue;
+                        var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                        var verts = mesh.vertices;
+                        var normals = mesh.normals;
+                        var uv = mesh.uv;
+                        for (int i = 0; i < verts.Length; i += 4) {
+                            if (normals[i].y < .99f || Mathf.Abs(verts[i].y - 1.04f) > 1e-4f) continue;
+                            faces++;
+                            for (int corner = 0; corner < 4; corner++) {
+                                int from = i + corner, to = i + (corner + 1) % 4;
+                                var texelSpan = Vector2.Scale(uv[to] - uv[from], new Vector2(texture.width, texture.height));
+                                Assert.AreEqual(Vector3.Distance(verts[from], verts[to]) * 256f, texelSpan.magnitude, .01f);
+                            }
+                        }
+                    }
+                    Assert.Greater(faces, 0, "both stock sizes are used on the counters");
+                }
+            } finally {
+                foreach (var mat in owned) DestroyNow(mat);
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void DarkJointBackingStaysOffTheExposedEndsOfTheSteelReturns(int front) {
+            Assert.IsTrue(BoothModuleViews.TryBuild(Booth(4, 3, front: front), root.transform, materials, out var view, out var note), note);
+            float halfDepth = front == 0 ? 1.5f : 2f;
+            var unturn = Quaternion.Euler(0f, 90f * front, 0f);
+            var dark = materials[StationMaterials.Dark];
+            foreach (var renderer in view.GetComponentsInChildren<MeshRenderer>()) {
+                if (renderer.sharedMaterial != dark) continue;
+                var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                var verts = mesh.vertices;
+                var triangles = mesh.GetTriangles(0);
+                for (int i = 0; i < triangles.Length; i += 3) {
+                    var a = unturn * verts[triangles[i]];
+                    var b = unturn * verts[triangles[i + 1]];
+                    var c = unturn * verts[triangles[i + 2]];
+                    if (Mathf.Max(a.y, Mathf.Max(b.y, c.y)) <= .111f || Mathf.Min(a.y, Mathf.Min(b.y, c.y)) >= .959f) continue;
+                    bool onEnd = Mathf.Abs(Mathf.Abs(a.z) - halfDepth) < .0001f
+                        && Mathf.Abs(b.z - a.z) < .0001f && Mathf.Abs(c.z - a.z) < .0001f;
+                    Assert.IsFalse(onEnd, "the stainless end face and its backing must not share a plane");
+                }
             }
         }
 
@@ -313,19 +377,21 @@ namespace Metro.Tests {
                     Assert.IsTrue(BoothModuleViews.TryBuild(mod, root.transform, materials, out var view, out _));
                     float counterTopZ = 1f + (info ? 1.02f : .96f) + .08f;
                     var darkMat = materials[StationMaterials.Dark];
-                    float minMonitorBaseZ = float.MaxValue;
+                    int monitorBases = 0;
                     foreach (var renderer in view.GetComponentsInChildren<MeshRenderer>(true)) {
                         if (renderer.sharedMaterial != darkMat) continue;
-                        var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
-                        foreach (var v in mesh.vertices) {
-                            var doc = StationCoordinates.WorldToDocument(renderer.transform.TransformPoint(v));
-                            if (doc.z > counterTopZ - .02f && doc.z < counterTopZ + .05f &&
-                                doc.y > 33.1f && doc.y < 33.6f && doc.x > 63.05f && doc.x < 63f + w - .05f) {
-                                minMonitorBaseZ = Mathf.Min(minMonitorBaseZ, doc.z);
-                            }
+                        var verts = renderer.GetComponent<MeshFilter>().sharedMesh.vertices;
+                        for (int i = 0; i + 23 < verts.Length; i += 24) {
+                            var bounds = new Bounds(verts[i], Vector3.zero);
+                            for (int j = 1; j < 24; j++) bounds.Encapsulate(verts[i + j]);
+                            var size = bounds.size;
+                            if ((size - new Vector3(.28f, .035f, .18f)).sqrMagnitude > 1e-6f) continue;
+                            monitorBases++;
+                            Assert.AreEqual(counterTopZ, renderer.transform.TransformPoint(bounds.min).y, .001f,
+                                $"{kind} {w}x{h} monitor base rests flush on countertop");
                         }
                     }
-                    Assert.AreEqual(counterTopZ, minMonitorBaseZ, 0.005f, $"{kind} {w}x{h} monitor base rests flush on countertop");
+                    Assert.AreEqual(xs.Length, monitorBases);
                 }
             }
         }

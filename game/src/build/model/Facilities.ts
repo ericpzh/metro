@@ -2,6 +2,8 @@
 
 import { isWallBlock, type Cell, type Module, type RoomKind } from '../../sim/types.ts';
 import { virtualSolidAt } from '../../sim/ground.ts';
+import { BOOTH_CHAIR_FROM_INNER_EDGE, BOOTH_MAX_SIDE, boothWorkstations } from '../../sim/booths.ts';
+import { normRot, rotateLocal } from '../../sim/track.ts';
 import { cellKey } from './Cells.ts';
 import { nextModuleId } from './Equipment.ts';
 import type { StationState } from './State.ts';
@@ -187,6 +189,7 @@ export interface FacilityPlan {
   merge: Module[];
   /** A different-type room the drag overlaps, if any. */
   blockedBy: Module | null;
+  boothTooLarge: boolean;
 }
 
 /**
@@ -207,7 +210,7 @@ export function facilityPlan(state: StationState, kind: FacilityKind, r: Facilit
   for (;;) {
     const overlapping = facilitiesOverlapping(state, rect);
     const blockedBy = overlapping.find((m) => facilitySignature(m.type, roomKindOf(m)) !== want) ?? null;
-    if (blockedBy) return { rect, merge, blockedBy };
+    if (blockedBy) return { rect, merge, blockedBy, boothTooLarge: false };
     let grew = false;
     for (const m of overlapping) {
       if (seen.has(m.id)) continue;
@@ -226,7 +229,9 @@ export function facilityPlan(state: StationState, kind: FacilityKind, r: Facilit
     }
     if (!grew) break;
   }
-  return { rect, merge, blockedBy: null };
+  const boothTooLarge = !isWalledRoomKind(kind) &&
+    (rect.x1 - rect.x0 + 1 > BOOTH_MAX_SIDE || rect.y1 - rect.y0 + 1 > BOOTH_MAX_SIDE);
+  return { rect, merge, blockedBy: null, boothTooLarge };
 }
 
 /** One furniture unit's floor cell and quarter-turn, for the room layouts below. */
@@ -241,6 +246,7 @@ export interface FurnitureSpot {
    * benches use their own facing.
    */
   rot: number;
+  seatOffset?: readonly [number, number];
 }
 
 /**
@@ -314,22 +320,20 @@ export function restroomSpots(rect: FacilityRect, doors: ReadonlySet<string> = n
 }
 
 /**
- * The booth's editable swivel chairs use one `bench` record per back-row
- * interior cell, facing the public counter side.
+ * One editable swivel chair behind each staff monitor, with an in-cell offset.
  */
-export function boothBenchSpots(rect: FacilityRect, front = 0): FurnitureSpot[] {
-  const spots: FurnitureSpot[] = [];
-  const side = ((front % 4) + 4) % 4;
-  if (side % 2 === 0) {
-    if (rect.y1 - 1 <= rect.y0) return spots;
-    const y = side === 0 ? rect.y1 - 1 : rect.y0;
-    for (let x = rect.x0 + 1; x <= rect.x1 - 1; x++) spots.push({ type: 'bench', x, y, rot: (2 + side) % 4 });
-  } else {
-    if (rect.x1 - 1 <= rect.x0) return spots;
-    const x = side === 1 ? rect.x0 : rect.x1 - 1;
-    for (let y = rect.y0 + 1; y <= rect.y1 - 1; y++) spots.push({ type: 'bench', x, y, rot: (2 + side) % 4 });
-  }
-  return spots;
+export function boothBenchSpots(rect: FacilityRect, front = 0, info = false): FurnitureSpot[] {
+  const side = normRot(front);
+  const width = rect.x1 - rect.x0 + 1, height = rect.y1 - rect.y0 + 1;
+  if (width < FACILITY_MIN || height < FACILITY_MIN) return [];
+  const [w, h] = side % 2 ? [height, width] : [width, height];
+  const cx = rect.x0 + width / 2, cy = rect.y0 + height / 2;
+  return boothWorkstations(info, w, h).map(desk => {
+    const [dx, dy] = rotateLocal(desk.turn, 0, desk.inset + BOOTH_CHAIR_FROM_INNER_EDGE);
+    const [rx, ry] = rotateLocal(side, desk.x + dx, desk.y + dy);
+    const px = cx + rx, py = cy + ry, x = Math.floor(px + 1e-8), y = Math.floor(py + 1e-8);
+    return { type: 'bench', x, y, rot: normRot(side + desk.turn + 2), seatOffset: [px - x - 0.5, py - y - 0.5] };
+  });
 }
 
 /**
@@ -337,7 +341,7 @@ export function boothBenchSpots(rect: FacilityRect, front = 0): FurnitureSpot[] 
  * already hold a shelf or desk — a hand-placed 货架/办公桌 keeps its cell, and
  * a merge never stacks two units on each other.
  */
-function addAutoFurniture(state: StationState, z: number, spots: readonly FurnitureSpot[]): StationState {
+function addAutoFurniture(state: StationState, z: number, spots: readonly FurnitureSpot[], oldChairIds: string[] = []): StationState {
   const taken = new Set<string>();
   for (const m of state.modules) {
     if ((m.type === 'shelf' || m.type === 'desk' || m.type === 'cubicle' || m.type === 'sink' || m.type === 'bench') && m.z === z) {
@@ -358,7 +362,7 @@ function addAutoFurniture(state: StationState, z: number, spots: readonly Furnit
     } else if (s.type === 'sink') {
       modules.push({ id: nextModuleId(modules, 'sink'), type: 'sink', x: s.x, y: s.y, z, rot: s.rot, cfg: { auto: true } });
     } else {
-      modules.push({ id: nextModuleId(modules, 'bench'), type: 'bench', x: s.x, y: s.y, z, rot: s.rot, cfg: { auto: true } });
+      modules.push({ id: oldChairIds.shift() ?? nextModuleId(modules, 'bench'), type: 'bench', x: s.x, y: s.y, z, rot: s.rot, cfg: { auto: true, seatOffset: s.seatOffset } });
     }
   }
   return modules.length === state.modules.length ? state : { ...state, modules };
@@ -408,18 +412,26 @@ export function ensureRoomFurniture(state: StationState): StationState {
   let changed = false;
   for (const m of state.modules) {
     if (m.type !== 'shop' && m.type !== 'retail' && m.type !== 'booth') continue;
+    if (m.type === 'booth') {
+      const rect = facilityRectOf(m);
+      const legacy = next.modules.filter(other => other.type === 'bench' && other.cfg.auto && !other.cfg.seatOffset &&
+        other.z === m.z && other.x >= rect.x0 && other.x <= rect.x1 && other.y >= rect.y0 && other.y <= rect.y1);
+      if (m.cfg.stocked && legacy.length === 0) continue;
+      const ids = new Set(legacy.map(seat => seat.id));
+      if (ids.size) next = { ...next, modules: next.modules.filter(other => !ids.has(other.id)) };
+      const front = m.cfg.front ?? 0;
+      const spots = boothBenchSpots(rect, front, m.cfg.kind === 'info');
+      const oldCount = Math.max(0, (front % 2 ? m.h : m.w) - 2);
+      const keep = m.cfg.stocked && legacy.length < oldCount ? spots.slice(0, legacy.length) : spots;
+      next = markRoomStocked(addAutoFurniture(next, m.z, keep, [...ids]), m.id);
+      changed = true;
+      continue;
+    }
     // What the room stocks: a retail shell is a store, a booth is a ticket desk,
     // and a walled room says so itself in `cfg.kind`.
-    const fitOut = m.type === 'retail' ? 'store' : m.type === 'booth' ? 'ticket' : (m.cfg.kind ?? 'store');
-    if ((fitOut !== 'store' && fitOut !== 'office' && fitOut !== 'toilet' && fitOut !== 'ticket') || m.cfg.stocked) continue;
-    if (fitOut === 'store' || fitOut === 'office' || fitOut === 'toilet') {
-      // Loading or editing a legacy room must not silently recreate its
-      // generated wallside fit-out after this change.
-      next = markRoomStocked(next, m.id);
-    } else {
-      next = addAutoFurniture(next, m.z, boothBenchSpots(facilityRectOf(m)));
-      next = markRoomStocked(next, m.id);
-    }
+    const fitOut = m.type === 'retail' ? 'store' : (m.cfg.kind ?? 'store');
+    if ((fitOut !== 'store' && fitOut !== 'office' && fitOut !== 'toilet') || m.cfg.stocked) continue;
+    next = markRoomStocked(next, m.id);
     changed = true;
   }
   return changed ? next : state;
@@ -452,7 +464,7 @@ export function placeFacility(
   front = 0,
 ): StationState {
   const plan = facilityPlan(state, kind, r);
-  if (plan.blockedBy) return state;
+  if (plan.blockedBy || plan.boothTooLarge) return state;
   const rect = plan.rect;
   // Absorbed same-type rooms go first, so an interior wall between the old
   // and new ground does not split the union — but the union's own perimeter
@@ -517,7 +529,7 @@ export function placeFacility(
   ) as StationState['modules'][number];
   let next = { ...base, cells: add.length ? [...base.cells, ...add] : base.cells, modules: [...base.modules, module] };
   if (stocksBooth) {
-    next = addAutoFurniture(next, rect.z, boothBenchSpots(rect, front));
+    next = addAutoFurniture(next, rect.z, boothBenchSpots(rect, front, kind === 'info'));
   }
   return next;
 }

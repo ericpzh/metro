@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
+import './register-retail-font.mjs'
 
 // The guidepost prints seven canvas plates, the fire cabinets print their labels
 // and the palette's brushed stainless is a canvas map: this recipe needs a real 2D
@@ -97,10 +98,10 @@ const RUNS = MODELS.filter(spec => spec.width === 1).flatMap(spec =>
 
 /** The measured size each recipe must reproduce, in metres (source X, Y, Z). */
 const EXPECTED = {
-  checkout: { size: [0.98, 0.878, 1.393], tolerance: 0.02 },
-  'checkout-cafe': { size: [0.99, 0.86, 1.5], tolerance: 0.02 },
-  'checkout-cafe-pastry': { size: [0.99, 0.86, 1.5], tolerance: 0.02 },
-  'checkout-generic': { size: [0.99, 0.86, 1.4], tolerance: 0.02 },
+  checkout: { size: [1, 0.881, 1.393], tolerance: 0.02 },
+  'checkout-cafe': { size: [1, 0.861, 1.5], tolerance: 0.02 },
+  'checkout-cafe-pastry': { size: [1, 0.861, 1.5], tolerance: 0.02 },
+  'checkout-generic': { size: [1, 0.861, 1.4], tolerance: 0.02 },
   sink: { size: [0.69, 0.59, 1.04], tolerance: 0.02 },
   urinal: { size: [0.52, 0.45, 1.45], tolerance: 0.02 },
   extinguisher: { size: [0.74, 0.49, 1.1], tolerance: 0.02 },
@@ -430,6 +431,7 @@ const summary = {
     'game/src/render/models/pieces/CheckoutModel.ts',
     'game/src/render/models/pieces/ShopCounter.ts',
     'game/src/render/models/pieces/ShopStock.ts',
+    'game/src/render/models/pieces/RetailArt.ts',
     'game/src/render/models/pieces/SinkModel.ts',
     'game/src/render/models/pieces/UrinalModel.ts',
     'game/src/render/models/pieces/RestroomFixtures.ts',

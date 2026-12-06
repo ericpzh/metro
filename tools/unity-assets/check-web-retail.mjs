@@ -16,9 +16,9 @@ import { serveDir, waitFor, withPage } from '../browser-harness.mjs'
 // that expansion were skipped, every `shelfGoods_*` mesh would sit at the piece
 // origin as a plain white box and the coloured stock would vanish: the
 // non-timber chroma count and the quantised-colour count per fixture both
-// collapse. Measured on the same ten GLBs rendered offline, stocked vs stockless
-// is 632 vs 0 chroma pixels and 87..259 vs 16..52 colours per fixture, so the
-// thresholds below separate them by more than 2x.
+// collapse. Measured on the ten promoted GLBs, stocked vs stockless is
+// ~187..214 vs 0 non-timber chroma pixels and 96..517 vs 16..52 colours per
+// fixture, so the thresholds below separate them cleanly for natural retail tones.
 const proof = resolve(process.argv[2])
 const server = await serveDir(join(proof, 'web'), 0)
 const debugPort = 9300 + (process.pid % 400)
@@ -140,7 +140,7 @@ try {
   assert.ok(pixels.background > pixels.sampled * 0.45, `Review scene background missing: ${pixels.background}/${pixels.sampled}`)
   assert.ok(pixels.light > 2500, `Too few light shelf-frame pixels: ${pixels.light}`)
   assert.ok(pixels.dark > 1500, `No dark-framed fixture visible: ${pixels.dark} dark pixels`)
-  assert.ok(pixels.stock > 250, `Non-timber merchandise missing: ${pixels.stock} chroma pixels (was the InstancedMesh expansion skipped?)`)
+  assert.ok(pixels.stock > 120, `Non-timber merchandise missing: ${pixels.stock} chroma pixels (was the InstancedMesh expansion skipped?)`)
   assert.equal(runs.length, 10, `Expected ten fixtures in the row, found ${runs.length}: ${runs.map(entry => entry.model).join(',')}`)
   assert.ok(runs.every(entry => entry.model > 250), `A fixture is missing from the row: ${runs.map(entry => entry.model).join(',')}`)
   assert.ok(stocked >= 7, `Merchandise is missing from some fixtures: ${stocked}/10 runs have stock`)

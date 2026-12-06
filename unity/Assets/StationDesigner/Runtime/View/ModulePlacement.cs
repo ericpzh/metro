@@ -1,5 +1,6 @@
 using System;
 using Metro.Build;
+using Metro.Sim;
 using UnityEngine;
 
 namespace Metro.View {
@@ -35,6 +36,8 @@ namespace Metro.View {
         /// </summary>
         public static Vector3 Position(ModuleFacts module, Vector3 offset) {
             var local = Rotation(module) * new Vector3(offset.x - .5f, 0, offset.y - .5f);
+            if (module.Type == "bench" && module.Config.TryNumbers("seatOffset", out var seat) && seat.Length == 2)
+                local = new Vector3((float)seat[0], 0f, (float)seat[1]);
             if (module.Type == "light") {
                 var light = StationFootprints.LightPlan(module.Rotation, module.Config);
                 local += new Vector3((float)light.OffsetX, 0, (float)light.OffsetY);
@@ -49,6 +52,7 @@ namespace Metro.View {
             if (index == null) return position;
             position.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module);
             if (!StationModulePlacement.IsEdgeDecor(module.Type)) return position;
+            if (module.Type == "shelf" && StationActivityStops.IsHotFoodCounter(module.Config.Text("variant"))) return position;
             var glass = index.ModulesOfType("glass");
             for (int i = 0; i < glass.Count; i++) {
                 var other = glass[i];

@@ -199,11 +199,22 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     cell-independent. `CubicleModel` and `SinkModel` share `RestroomFixtures`
     ceramic/turned helpers; swing doors and sink water streams remain independent rigs
     outside equipment batching.
-  * `ShelfModel` / `DisplayShelves` / `ShopShelves` / `ShopStock`: 20 shelf variants
-    with `InstancedMesh` merchandise (`stockBatch`, omitted in Low); `WideBackbar`
-    builds continuous 2 m / 4 m café prep cabinets rather than tiled 1 m units.
-    `CheckoutModel` / `ShopCounter` build 1–4 m counters. `OfficeChair.ts` is shared by
-    `DeskModel` and `BenchModel` (`office-1`).
+  * `ShelfModel` / `DisplayShelves` / `ShopShelves` / `ShopStock` / `ConvenienceStock` /
+    `HotFoodCounter` / `IceCreamFreezer` / `ProduceDisplay` / `CafeBackbarStock` /
+    `ClothingFixtures` / `RetailArt`: 23 shelf variants (including `cooler-open`,
+    `oden-counter`, `oven-counter`) with sculpted `InstancedMesh` merchandise
+    (`stockBatch`, omitted in Low), integrated LED strips (`retailColdLight` /
+    `retailWarmLight`), and a shared `8×8` (`1024×1024`) bilingual print atlas
+    (`RetailDecals`: fixture signage kept in Low; price and package labels omitted in
+    Low). Gondola backs/headers/decks, freezer rims (opaque `exitRed`), fruit
+    crates/brackets, and front uprights butt cleanly with zero overlapping volumes or
+    protruding posts, and `flaredCupGeometry` recesses coffee crema below the rim.
+    `WideBackbar` builds continuous 2 m / 4 m café prep cabinets rather than tiled 1 m
+    units. `CheckoutModel` / `ShopCounter` (`ConvenienceWorktop`) build flush
+    metre-wide 1–4 m counters. Translucent hover/selection previews apply
+    `polygonOffset: true` (`factor: -2, units: -2`) in `PreviewMaterialCache` and
+    `GhostSystem` so overlays never z-fight coincident placed models. `OfficeChair.ts`
+    is shared by `DeskModel` and `BenchModel` (`office-1`).
   * `BoothModel` builds a closed box inward from outer edges with corner mullions
     (`ticket`) or a single-shell white counter with a sloped accessible front dip
     (`info`). Monitors use `sim/booths.ts` (`boothScreenPositions`) to seat flush on

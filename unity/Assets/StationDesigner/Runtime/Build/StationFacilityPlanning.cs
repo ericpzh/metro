@@ -23,12 +23,82 @@ namespace Metro.Build {
         public override string ToString() => "(" + X0 + "," + Y0 + ")-(" + X1 + "," + Y1 + ") z" + Z;
     }
 
+
+    /// <summary>Counter-edge workstations shared by booth meshes, previews and saved seats.</summary>
+    public static class StationBoothLayout {
+        public const int MaxSide = 6;
+        public const float ChairFromInnerEdge = .60f;
+
+        public static List<(float X, float Y, int Turn, float ScreenDepth)> Workstations(bool info, float w, float h) {
+            FrontScreens(info, w, h, out float frontY, out var frontXs);
+            float screenDepth = frontY + h * .5f;
+            var desks = new List<(float, float, int, float)>();
+            foreach (float x in frontXs) desks.Add((x, -h * .5f, 0, screenDepth));
+            if (w >= 4f && h >= 4f) {
+                float sideY = h * .08f;
+                desks.Add((-w * .5f, sideY, 3, screenDepth));
+                desks.Add((w * .5f, sideY, 1, screenDepth));
+            }
+            return desks;
+        }
+
+        public static void FrontScreens(bool info, float w, float h, out float screenY, out float[] screenXs) {
+            float x0 = -w * .5f;
+            float x1 = w * .5f;
+            float y0 = -h * .5f;
+            float inset = Math.Min(.55f, Math.Min(w / 3f, h / 3f));
+            float a = x0 + inset;
+            float b = x1 - inset;
+            float mid = (a + b) * .5f;
+            float run = Math.Max(.1f, b - a);
+
+            float minY = y0 + (info ? .04f : .07f) + .09f;
+            float maxY = y0 + inset - .09f - .02f;
+            screenY = minY <= maxY ? Math.Clamp(y0 + inset * .67f, minY, maxY) : y0 + inset * .55f;
+
+            if (info) {
+                float lowWidth = Math.Min(.9f, run * .36f);
+                float shoulder = Math.Min(.32f, run * .16f);
+                float shoulderLeft = mid - lowWidth * .5f - shoulder;
+                float minX = x0 + .23f;
+                float maxX = shoulderLeft - .21f;
+                float preferred = a + run * .16f;
+                if (minX <= maxX) {
+                    screenXs = new[] { Math.Clamp(preferred, minX, maxX) };
+                    return;
+                }
+                if (shoulderLeft - x0 >= .32f) {
+                    screenXs = new[] { (x0 + shoulderLeft) * .5f };
+                    return;
+                }
+                screenXs = Array.Empty<float>();
+                return;
+            }
+
+            float safeMin = x0 + .29f;
+            float safeMax = x1 - .29f;
+            float leftX = Math.Max(safeMin, a + run * .2f);
+            float rightX = Math.Min(safeMax, b - run * .2f);
+            if (rightX - leftX >= .44f) {
+                screenXs = new[] { leftX, rightX };
+                return;
+            }
+            if (safeMin <= safeMax) {
+                screenXs = new[] { mid };
+                return;
+            }
+            screenXs = Array.Empty<float>();
+        }
+    }
+
     /// <summary>One auto-furniture unit's floor cell and quarter-turn (`FurnitureSpot`).</summary>
     public sealed class StationFurnitureSpot {
         public string Type = "bench";
         public int X;
         public int Y;
         public int Rotation;
+        public double SeatX, SeatY;
+        public string SeatOffsetJson => FormattableString.Invariant($"[{SeatX:R},{SeatY:R}]");
     }
 
     /// <summary>
@@ -231,6 +301,10 @@ namespace Metro.Build {
                 plan.Reason = "min-size";
                 return plan;
             }
+            if (!walled && (current.Width > StationBoothLayout.MaxSide || current.Height > StationBoothLayout.MaxSide)) {
+                plan.Reason = "booth_maximum_size";
+                return plan;
+            }
             if (current.CellCount > StationFacilityRules.MaxCells) { plan.Reason = "too-large"; return plan; }
             // A room may not straddle the rails: its floor must not be a track bed (`ZoneTool.ts`).
             HashSet<(int X, int Y)> trackAtZ = null;
@@ -334,14 +408,16 @@ namespace Metro.Build {
             // second room appended (`placeFacility` keeps `plan.merge[0].id`).
             plan.Room = booth;
             plan.RoomReplaces = plan.Merge.Count > 0;
-            // `addAutoFurniture`: one bench per back-row interior cell, skipping a cell that
-            // already holds furniture on that level (a hand-placed 货架 keeps its cell).
+            // Absorbed chairs give up their cells before the union is restocked.
+            var absorbed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var merged in plan.Merge)
+                foreach (string id in AutoFurnitureIn(index, StationFacilityRules.RectOf(merged))) absorbed.Add(id);
             var taken = new HashSet<(int, int)>();
             foreach (var module in index.Document.Modules) {
-                if (module == null || !StationFacilityRules.IsFurniture(module.Type) || module.Z != current.Z) continue;
+                if (module == null || !StationFacilityRules.IsFurniture(module.Type) || module.Z != current.Z || absorbed.Contains(module.Id)) continue;
                 taken.Add((module.X, module.Y));
             }
-            foreach (var spot in BoothBenchSpots(current, front)) {
+            foreach (var spot in BoothBenchSpots(current, front, plan.Kind == "info")) {
                 if (!taken.Add((spot.X, spot.Y))) continue;
                 var bench = new StationEditDraft {
                     Id = NextFreeId(index, "bench", reserved),
@@ -352,6 +428,7 @@ namespace Metro.Build {
                     Rotation = spot.Rotation,
                 };
                 bench.Set(true, "auto");
+                bench.SetJson("seatOffset", spot.SeatOffsetJson);
                 plan.Adds.Add(bench);
             }
             // Absorbed rooms go first, with the auto furniture they had stocked — including the
@@ -397,20 +474,21 @@ namespace Metro.Build {
             return plan;
         }
 
-        /// <summary>`boothBenchSpots`: one editable staff chair per back-row interior cell, facing the public front.</summary>
-        public static List<StationFurnitureSpot> BoothBenchSpots(StationFacilityRect rect, int front) {
+        /// <summary>`boothBenchSpots`: one editable staff chair facing each monitor.</summary>
+        public static List<StationFurnitureSpot> BoothBenchSpots(StationFacilityRect rect, int front, bool info = false) {
             var spots = new List<StationFurnitureSpot>();
-            int side = ((front % 4) + 4) % 4;
-            if (side % 2 == 0) {
-                if (rect.Y1 - 1 <= rect.Y0) return spots;
-                int y = side == 0 ? rect.Y1 - 1 : rect.Y0;
-                for (int x = rect.X0 + 1; x <= rect.X1 - 1; x++)
-                    spots.Add(new StationFurnitureSpot { Type = "bench", X = x, Y = y, Rotation = (2 + side) % 4 });
-            } else {
-                if (rect.X1 - 1 <= rect.X0) return spots;
-                int x = side == 1 ? rect.X0 : rect.X1 - 1;
-                for (int y = rect.Y0 + 1; y <= rect.Y1 - 1; y++)
-                    spots.Add(new StationFurnitureSpot { Type = "bench", X = x, Y = y, Rotation = (2 + side) % 4 });
+            if (rect.Width < StationFacilityRules.Min || rect.Height < StationFacilityRules.Min) return spots;
+            int side = StationFootprints.NormRot(front);
+            int w = side % 2 == 0 ? rect.Width : rect.Height;
+            int h = side % 2 == 0 ? rect.Height : rect.Width;
+            float inset = Math.Min(.55f, Math.Min(w / 3f, h / 3f));
+            foreach (var desk in StationBoothLayout.Workstations(info, w, h)) {
+                StationFootprints.RotateLocal(desk.Turn, 0, inset + StationBoothLayout.ChairFromInnerEdge, out double dx, out double dy);
+                StationFootprints.RotateLocal(side, desk.X + dx, desk.Y + dy, out double rx, out double ry);
+                double px = rect.X0 + rect.Width * .5 + rx, py = rect.Y0 + rect.Height * .5 + ry;
+                int x = (int)Math.Floor(px + 1e-8), y = (int)Math.Floor(py + 1e-8);
+                spots.Add(new StationFurnitureSpot { Type = "bench", X = x, Y = y, Rotation = (side + desk.Turn + 2) % 4,
+                    SeatX = px - x - .5, SeatY = py - y - .5 });
             }
             return spots;
         }

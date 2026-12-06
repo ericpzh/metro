@@ -15,6 +15,8 @@ export type BoothModule = Extract<Module, { type: 'booth' }>
 
 export const BOOTH_HEADER_BOTTOM = 2.08
 export const BOOTH_HEADER_TOP = 2.4
+export const BOOTH_MAX_SIDE = 6
+export const BOOTH_CHAIR_FROM_INNER_EDGE = 0.60
 /** Maximum vertical suspension distance from the top of the info canopy to a ceiling, metres. */
 export const BOOTH_HEADER_MAX_HANG = 3
 
@@ -87,6 +89,20 @@ export function boothScreenPositions(
   if (rightX - leftX >= 0.44) return { y, xs: [leftX, rightX] }
   if (safeMin <= safeMax) return { y, xs: [mid] }
   return { y, xs: [] }
+}
+
+/** Each workstation faces inward from its own counter edge in canonical centred space. */
+export function boothWorkstations(info: boolean, w: number, h: number) {
+  const inset = Math.min(0.55, w / 3, h / 3)
+  const screen = boothScreenPositions(info, w, h, -w / 2, w / 2, -h / 2)
+  const screenDepth = screen.y + h / 2
+  const desks = screen.xs.map(x => ({ x, y: -h / 2, turn: 0, inset, screenDepth }))
+  if (w >= 4 && h >= 4) {
+    const sideY = h * 0.08
+    desks.push({ x: -w / 2, y: sideY, turn: 3, inset, screenDepth })
+    desks.push({ x: w / 2, y: sideY, turn: 1, inset, screenDepth })
+  }
+  return desks
 }
 
 /**

@@ -493,11 +493,12 @@ function liftFloorTexture(): THREE.CanvasTexture | null {
  * across both sizes (~294 px/m) so piecing panels together never stretches the
  * grain. Seeded, so every build paints the same sheets.
  */
-function drawBrushedSteelPanel(g: CanvasRenderingContext2D, w: number, h: number, seed0: number): void {
+function drawBrushedSteelPanel(g: CanvasRenderingContext2D, w: number, h: number, seed0: number, strength: number): void {
   let seed = seed0
   const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647
   g.fillStyle = '#bcc2c8'
   g.fillRect(0, 0, w, h)
+  g.globalAlpha = strength
   // Soft directional satin sheen roll-off across the sheet.
   const sheen = g.createLinearGradient(0, 0, w, h)
   sheen?.addColorStop(0, 'rgba(255,255,255,0.065)')
@@ -535,13 +536,14 @@ function drawBrushedSteelPanel(g: CanvasRenderingContext2D, w: number, h: number
   rightEdge?.addColorStop(0, 'rgba(20,24,30,0)')
   rightEdge?.addColorStop(1, 'rgba(20,24,30,0.14)')
   if (rightEdge) { g.fillStyle = rightEdge; g.fillRect(w - 10, 0, 10, h) }
+  g.globalAlpha = 1
 }
 
-let panel2x1Texture: THREE.CanvasTexture | null = null
-let panel1x1Texture: THREE.CanvasTexture | null = null
+const brushedSheets = new Map<string, THREE.CanvasTexture>()
 
-export function brushedPanelTexture(wide: boolean): THREE.CanvasTexture | null {
-  const cached = wide ? panel2x1Texture : panel1x1Texture
+export function brushedPanelTexture(wide: boolean, subtle = false): THREE.CanvasTexture | null {
+  const key = `${wide}:${subtle}`
+  const cached = brushedSheets.get(key)
   if (cached) return cached
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null
   const w = wide ? 512 : 256
@@ -551,14 +553,13 @@ export function brushedPanelTexture(wide: boolean): THREE.CanvasTexture | null {
   canvas.height = h
   const g = canvas.getContext('2d') as CanvasRenderingContext2D | null
   if (!g) return null
-  drawBrushedSteelPanel(g, w, h, wide ? 31847 : 67129)
+  drawBrushedSteelPanel(g, w, h, wide ? 31847 : 67129, subtle ? 0.3 : 1)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.anisotropy = 8
-  if (wide) panel2x1Texture = texture
-  else panel1x1Texture = texture
+  brushedSheets.set(key, texture)
   return texture
 }
 

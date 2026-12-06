@@ -13,6 +13,8 @@ import { buildModule } from '../src/render/models.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { sameSweepFamily } from '../src/app/sweep.ts'
 import { MODULE_OPTIONS, isDecorType, moduleLabel } from '../src/app/store/catalog.ts'
+import { RetailDecals, retailAtlasSize, retailPrint } from '../src/render/models/pieces/RetailArt.ts'
+import { rotateLocal } from '../src/sim/track.ts'
 
 const build = (mod) => {
   const mats = new Proxy({}, { get: (t, k) => t[k] ??= new THREE.MeshStandardMaterial({ name: String(k) }) })
@@ -20,6 +22,42 @@ const build = (mod) => {
   group.updateMatrixWorld(true)
   return group
 }
+
+test('convenience counters share an exact metre-wide white worktop profile in every rotation', () => {
+  for (const rot of [0, 1, 2, 3]) {
+    const [dx, dy] = rotateLocal(rot, 1, 0)
+    const bounds = ['checkout', 'shelf-oden-counter', 'shelf-oven-counter'].map((id, i) => {
+      const group = build(createModule(id, 2 + i * dx, 2 + i * dy, 0, id, rot))
+      const top = group.getObjectByName(i ? 'hot-counter-worktop' : 'checkout-worktop')
+      assert.equal(top.material.name, 'white')
+      return new THREE.Box3().setFromObject(top)
+    })
+    const run = dx ? 'x' : 'y', depth = dx ? 'y' : 'x'
+    bounds.sort((a, b) => a.min[run] - b.min[run])
+    for (const [i, box] of bounds.entries()) {
+      assert.ok(Math.abs(box.max[run] - box.min[run] - 1) < 1e-6)
+      for (const axis of [depth, 'z']) for (const edge of ['min', 'max']) {
+        assert.ok(Math.abs(box[edge][axis] - bounds[0][edge][axis]) < 1e-6)
+      }
+      if (i) assert.ok(Math.abs(box.min[run] - bounds[i - 1].max[run]) < 1e-6)
+    }
+  }
+})
+
+test('flat retail decals preserve texel proportions in wide and narrow frames', () => {
+  const group = new THREE.Group()
+  for (const [tile, width, height] of [[retailPrint.hot, .65, .071], [retailPrint.offer, .199, .215], [retailPrint.price, .08, .029], [0, .06, .17]]) {
+    const decals = new RetailDecals()
+    decals.face(tile, 0, 0, 0, width, height)
+    const mesh = decals.addTo(group, new THREE.MeshStandardMaterial())
+    const box = new THREE.Box3().setFromObject(mesh)
+    const uv = mesh.geometry.getAttribute('uv')
+    const aspect = (uv.getX(2) - uv.getX(0)) * retailAtlasSize[0] / ((uv.getY(1) - uv.getY(0)) * retailAtlasSize[1])
+    const drawn = box.getSize(new THREE.Vector3())
+    assert.ok(Math.abs(drawn.x / drawn.z - aspect) < 1e-5)
+    assert.ok(drawn.x <= width + 1e-6 && drawn.z <= height + 1e-6)
+  }
+})
 
 test('收银台 can be placed inside a shop, moved, swept and saved with its rotation', () => {
   const counter = createModule('checkout', 2, 2, 0, 'counter', 3)
@@ -56,11 +94,16 @@ test('both models fit their rotated reservations and refuse a low solid ceiling'
 
 test('the checkout stock and payment equipment are visible outside their cabinet', () => {
   const g = build(createModule('checkout', 0, 0, 0, 'c'))
-  const stock = g.getObjectByName('checkout-stock')
-  assert.equal(stock.count, 16, 'four packages on each of four decks')
-  const stockBox = new THREE.Box3().setFromObject(stock)
+  const bags = g.getObjectByName('stock-bags')
+  const boxes = g.getObjectByName('stock-packages')
+  assert.equal(bags.count + boxes.count, 19, 'four packages per deck plus three on the impulse tray')
   const cabinetBox = new THREE.Box3().setFromObject(g.getObjectByName('checkout-cabinet'))
-  assert.ok(stockBox.max.y < cabinetBox.min.y, 'the cabinet does not bury the goods')
+  const labels = g.getObjectByName('stock-printed-labels')
+  const positions = labels.geometry.getAttribute('position')
+  for (let i = 0; i < positions.count; i++) {
+    const position = labels.localToWorld(new THREE.Vector3().fromBufferAttribute(positions, i))
+    assert.ok(position.z > cabinetBox.max.z || position.y < cabinetBox.min.y, 'the cabinet does not bury the goods')
+  }
   for (const name of ['pos-screen', 'receipt-printer', 'barcode-scanner', 'payment-reader']) assert.ok(g.getObjectByName(name), name)
   const screen = new THREE.Box3().setFromObject(g.getObjectByName('pos-screen'))
   assert.ok(screen.min.z > cabinetBox.max.z, 'POS is above the cabinet')
@@ -118,7 +161,7 @@ test('every counter reserves its complete screens or display case at every rotat
       assert.ok(box.max[axis] <= env[axis + '1'] + 1e-6, `${variant}/${rot}: maximum ${axis}`)
     }
     assert.equal(env.z1, -4 + counterSpec(variant).height)
-    assert.equal(Math.max(box.max.x - box.min.x, box.max.y - box.min.y).toFixed(2), (length - (variant === 'checkout' ? .02 : .01)).toFixed(2), 'continuous worktop follows the full length')
+    assert.equal(Math.max(box.max.x - box.min.x, box.max.y - box.min.y).toFixed(2), length.toFixed(2), 'continuous worktop follows the full length')
     assert.equal(equipmentReason([{ x: 2, y: 3, z: -3, fill: 'solid' }], [], mod), 'occupied')
     const floor = counterCells(mod).map(([x, y, z]) => ({ x, y, z, fill: 'solid' }))
     assert.equal(moduleFootprint(mod).length, length)
@@ -130,21 +173,60 @@ test('every counter reserves its complete screens or display case at every rotat
   }
 })
 
-test('café bays expose their espresso machine and stock inside a hollow pastry case', () => {
-  const coffee = build(createModule('checkout-cafe', 0, 0, 0, 'coffee'))
-  const top = new THREE.Box3().setFromObject(coffee.getObjectByName('counter-worktop'))
-  for (const name of ['espresso-machine', 'espresso-brew-group', 'counter-cups']) {
-    assert.ok(new THREE.Box3().setFromObject(coffee.getObjectByName(name)).min.z >= top.max.z)
+test('café and pastry counters share an exact metre-wide worktop profile in every rotation', () => {
+  for (const rot of [0, 1, 2, 3]) {
+    const [dx, dy] = rotateLocal(rot, 1, 0)
+    const bounds = ['checkout-cafe', 'checkout-cafe-pastry'].map((id, i) => {
+      const group = build(createModule(id, 2 + i * dx, 2 + i * dy, 0, id, rot))
+      return new THREE.Box3().setFromObject(group.getObjectByName('counter-worktop'))
+    })
+    const run = dx ? 'x' : 'y', depth = dx ? 'y' : 'x'
+    bounds.sort((a, b) => a.min[run] - b.min[run])
+    assert.ok(Math.abs(bounds[0].max[run] - bounds[0].min[run] - 1) < 1e-6)
+    assert.ok(Math.abs(bounds[1].min[run] - bounds[0].max[run]) < 1e-6)
+    for (const axis of [depth, 'z']) for (const edge of ['min', 'max']) {
+      assert.ok(Math.abs(bounds[1][edge][axis] - bounds[0][edge][axis]) < 1e-6)
+    }
   }
+})
+
+test('café and store bays expose printed signage, barista gear, and sculpted pastries inside a lit case', () => {
+  const generic1 = build(createModule('checkout-generic', 0, 0, 0, 'generic-1', 0, 1))
+  const generic2 = build(createModule('checkout-generic', 0, 0, 0, 'generic-2', 0, 2))
+  for (const name of ['counter-qr-stand', 'counter-scanner-head', 'counter-receipt', 'retail-price-labels']) {
+    assert.ok(generic1.getObjectByName(name), `checkout-generic: ${name}`)
+  }
+  assert.ok(generic2.getObjectByName('counter-shopping-bags').count >= 2)
+
+  const coffee = build(createModule('checkout-cafe', 0, 0, 0, 'coffee'))
+  const coffee2 = build(createModule('checkout-cafe', 0, 0, 0, 'coffee-2', 0, 2))
+  const top = new THREE.Box3().setFromObject(coffee.getObjectByName('counter-worktop'))
+  for (const name of ['espresso-machine', 'espresso-brew-group', 'counter-cups', 'counter-pitchers', 'espresso-gauge-left', 'cafe-menu-stand']) {
+    assert.ok(new THREE.Box3().setFromObject(coffee.getObjectByName(name)).min.z >= top.max.z - 1e-6, name)
+  }
+  assert.ok(coffee.getObjectByName('retail-printed-labels'))
+  assert.ok(coffee2.getObjectByName('counter-bean-bags').count >= 2)
+  assert.ok(coffee2.getObjectByName('stock-printed-labels'))
+
   const pastry = build(createModule('checkout-cafe-pastry', 0, 0, 0, 'pastry'))
-  const stock = pastry.getObjectByName('counter-pastries')
-  assert.equal(stock.count, 12)
-  const stockBounds = new THREE.Box3().setFromObject(stock)
+  const pastryNames = ['counter-pastries', 'counter-cake-slices', 'counter-tarts']
+  const totalPastries = pastryNames.reduce((sum, name) => {
+    const batch = pastry.getObjectByName(name)
+    assert.ok(batch?.count > 0, `${name} stocked`)
+    return sum + batch.count
+  }, 0)
+  assert.equal(totalPastries, 12)
   const glass = new THREE.Box3().setFromObject(pastry.getObjectByName('pastry-case-glass-front'))
   const lid = new THREE.Box3().setFromObject(pastry.getObjectByName('pastry-case-glass-top'))
   assert.equal(pastry.getObjectByName('pastry-case-glass-front').material.name, 'glass')
-  assert.ok(stockBounds.min.y > glass.max.y, 'pastries are behind the glass')
-  assert.ok(stockBounds.max.z < lid.min.z, 'lid clears the merchandise')
+  for (const name of pastryNames) {
+    const stockBounds = new THREE.Box3().setFromObject(pastry.getObjectByName(name))
+    assert.ok(stockBounds.min.y > glass.max.y, `${name} behind the glass`)
+    assert.ok(stockBounds.max.z < lid.min.z, `${name} clears the lid`)
+  }
+  assert.ok(pastry.getObjectByName('pastry-case-led'))
+  assert.ok(pastry.getObjectByName('retail-printed-labels'))
+  assert.ok(pastry.getObjectByName('retail-price-labels'))
 })
 
 

@@ -66,6 +66,7 @@ const MESSAGES: Record<string, MessageKey> = {
   'stale-revision': 'cannot_place_equipment_here_choose_another_location',
   clash: 'different_room_types_cannot_overlap',
   'min-size': 'room_minimum_is_value_value_current_size_is_value_value_draw_a_l',
+  booth_maximum_size: 'booth_maximum_size',
   'no-floor': 'lay_a_complete_floor_before_drawing_a_room_here',
   'too-large': 'drag_area_too_large',
 }

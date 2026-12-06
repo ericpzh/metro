@@ -11,6 +11,9 @@ export const SHELF_SPECS = {
   wire: { label: msg('mobile_wire_basket'), height: 1.6, depth: 0.5, levels: [0.16, 0.46, 0.76, 1.06] },
   cooler: { label: msg('white_cooler'), height: 2.05, depth: 0.66, levels: [0.25, 0.51, 0.8, 1.09, 1.38, 1.62] },
   'cooler-dark': { label: msg('dark_cooler'), height: 2.05, depth: 0.66, levels: [0.25, 0.51, 0.8, 1.09, 1.38, 1.62] },
+  'cooler-open': { label: msg('open_cooler'), height: 2.05, depth: 0.72, levels: [0.31, 0.60, 0.91, 1.22, 1.54] },
+  'oden-counter': { label: msg('oden_counter'), height: 1.38, depth: 0.8, levels: [] },
+  'oven-counter': { label: msg('hot_food_counter'), height: 1.78, depth: 0.8, levels: [] },
   'clothing-rail': { label: msg('clothing_rail'), height: 1.65, depth: 0.6, levels: [] },
   'clothing-wall': { label: msg('clothing_wall'), height: 1.95, depth: 0.5, levels: [] },
   'clothing-table': { label: msg('clothing_table'), height: 1.05, depth: 0.8, levels: [] },
@@ -36,6 +39,16 @@ export function shelfVariant(value?: string): ShelfVariant {
 
 export function shelfSpec(value?: string) {
   return SHELF_SPECS[shelfVariant(value)]
+}
+
+export function isHotFoodCounter(variant?: string): variant is 'oden-counter' | 'oven-counter' {
+  return variant === 'oden-counter' || variant === 'oven-counter'
+}
+
+/** Extra front clearance keeps cooler hardware within the reserved tile. */
+export function shelfEdgeDepth(variant: ShelfVariant): number {
+  const extra = variant === 'cooler' || variant === 'cooler-dark' ? .12 : variant === 'cooler-open' ? .04 : 0
+  return SHELF_SPECS[variant].depth + extra
 }
 
 export const shelfWidth = (variant?: string): number => variant === 'books' || variant === 'bags' || variant === 'cafe-backbar-2' ? 2 : variant === 'cafe-backbar-4' ? 4 : 1

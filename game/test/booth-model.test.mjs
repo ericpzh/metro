@@ -77,6 +77,32 @@ test('ticket glass has window decals and leaves each transfer aperture clear', (
   for (const { box } of decals) assert.ok(box.max.y < 0.04 - 0.025 / 2, 'notice lies on the public face of the pane')
 })
 
+test('steel countertop sheets crop their UVs and the glass is supported above the steel', () => {
+  const { boxes, mats } = build(booth('ticket', 4, 3))
+  const westTop = boxes.filter(({ mesh, box }) => mesh.name === 'booth-countertop-sheet' && box.max.x < .56)
+  assert.equal(westTop.length, 2, 'the long return uses a 2 m sheet and a 1 m sheet')
+  assert.ok(near(westTop[1].box.min.y - westTop[0].box.max.y, 0.004), 'the joint is a real 4 mm gap')
+  for (const { mesh, box } of westTop) {
+    const span = box.max.y - box.min.y
+    const geometry = mesh.geometry
+    const uv = geometry.getAttribute('uv')
+    const normal = geometry.getAttribute('normal')
+    const texels = span > 1 ? 512 : 256
+    const us = [], vs = []
+    for (let i = 0; i < uv.count; i++) {
+      if (normal.getZ(i) < .9) continue
+      us.push(uv.getX(i) * texels)
+      vs.push(uv.getY(i) * 256)
+    }
+    assert.ok(Math.abs(Math.max(...us) - span * 256) < .001, 'texel pitch is constant along the return')
+    assert.ok(Math.abs(Math.max(...vs) - .55 * 256) < .001, 'the narrow face crops the sheet texture')
+  }
+  const westPane = boxes.find(({ mat, box }) => mat === mats.glass && box.max.x < .08)
+  assert.ok(near(westPane.box.min.z - westTop[0].box.max.z, .022), 'the glass bottom clears the worktop')
+  assert.ok(boxes.some(({ mesh, box }) => mesh.name === 'booth-glazing-shoe'
+    && box.max.x < .08 && box.max.z > westPane.box.min.z && box.max.x < westPane.box.min.x), 'the shoe covers the bottom of the glass from the outside')
+})
+
 test('both booths have a clear rear staff entry and staff-facing workstations', () => {
   for (const kind of ['ticket', 'info']) {
     const { boxes } = build(booth(kind))
@@ -95,6 +121,8 @@ test('both booths have a clear rear staff entry and staff-facing workstations', 
     }
     const fixture = kind === 'ticket' ? 'booth-card-terminal' : 'booth-visitor-display'
     assert.ok(boxes.some(({ mesh }) => mesh.name === fixture))
+    assert.ok(boxes.some(({ mesh }) => mesh.name === 'booth-mouse-wheel'))
+    assert.ok(boxes.some(({ mesh }) => mesh.name === 'booth-clipboard-clip'))
   }
 })
 
@@ -166,7 +194,7 @@ test('every monitor base sits flush on solid flat counter surface across all boo
       const bases = boxes.filter(({ mat, box }) => mat === mats.black && near(box.max.z - box.min.z, 0.035))
       assert.ok(bases.length > 0, `${kind} ${w}x${h} places a monitor`)
       const counterMeshes = boxes
-        .filter(({ mat }) => mat === (kind === 'info' ? mats.white : mats.steel))
+        .filter(({ mesh, mat }) => kind === 'info' ? mat === mats.boothWorktop || mat === mats.white : mesh.name === 'booth-countertop-sheet')
         .map(({ mesh }) => mesh)
       for (const { box } of bases) {
         assert.ok(near(box.min.z, counterZ), `${kind} ${w}x${h} monitor base rests flush on countertop (min.z=${box.min.z}, counterZ=${counterZ})`)

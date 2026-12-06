@@ -901,12 +901,12 @@ namespace Metro.App {
             ClearGhost();
             ClearCells();
             if (!bound || preview == null) return;
-            if (preview.Facility.Length > 0 && preview.Width > 0 && preview.Height > 0) {
+            if (preview.Facility.Length > 0 && preview.Width > 0 && preview.Height > 0 && preview.Notice != "booth_maximum_size") {
                 bool ok = string.IsNullOrEmpty(preview.Notice);
                 var tint = ok ? new Color(0x16 / 255f, 0x8c / 255f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
                 var area = preview.FacilityRect;
                 BuildBoothGhost(preview.Facility, area, preview.Front, ok, tint);
-                var benches = StationFacilityPlanner.BoothBenchSpots(area, preview.Front);
+                var benches = StationFacilityPlanner.BoothBenchSpots(area, preview.Front, preview.Facility == "info");
                 for (int i = 0; i < benches.Count; i++) {
                     var spot = benches[i];
                     var benchDraft = new StationEditDraft {
@@ -918,6 +918,7 @@ namespace Metro.App {
                         Rotation = spot.Rotation,
                     };
                     benchDraft.Set(true, "auto");
+                    benchDraft.SetJson("seatOffset", spot.SeatOffsetJson);
                     if (!TryBuildPrefabGhost(benchDraft, tint)) BuildBoxGhost(benchDraft, tint);
                 }
                 if (!string.IsNullOrEmpty(preview.BlockedBy) && TryBlockerBounds(preview.BlockedBy, out var blocker)) {

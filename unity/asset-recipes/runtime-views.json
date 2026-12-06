@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 158,
+    "prefab": 161,
     "live": 105,
     "generated": 19
   },
@@ -3147,6 +3147,19 @@
       ]
     },
     {
+      "key": "shelf-cooler-open",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfCoolerOpen.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.shelf.cooler-open",
+      "offset": [
+        0.5,
+        0.62,
+        1
+      ]
+    },
+    {
       "key": "shelf-dark-tall",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfDarkTall.prefab",
@@ -3222,6 +3235,32 @@
       "offset": [
         0.5,
         0.6,
+        1
+      ]
+    },
+    {
+      "key": "shelf-oden-counter",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfOdenCounter.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.shelf.oden-counter",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "shelf-oven-counter",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/ShelfOvenCounter.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.shelf.oven-counter",
+      "offset": [
+        0.5,
+        0.5,
         1
       ]
     },

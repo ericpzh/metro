@@ -166,15 +166,15 @@ export class ZoneTool extends ToolController {
     const front = st.facilityRot as 0 | 1 | 2 | 3
     const width = area.x1 - area.x0 + 1
     const height = area.y1 - area.y0 + 1
-    const modules: Module[] = zd.brush === 'ticket' || zd.brush === 'info'
+    const modules: Module[] = !plan.boothTooLarge && (zd.brush === 'ticket' || zd.brush === 'info')
       ? [
           { id: 'facility-preview', type: 'booth', x: area.x0, y: area.y0, z: area.z, w: width, h: height, cfg: { kind: zd.brush, stocked: true, front } },
-          ...boothBenchSpots(area, front).map((spot, i): Module => ({ id: `facility-preview-bench-${i}`, type: 'bench', x: spot.x, y: spot.y, z: area.z, rot: spot.rot, cfg: { auto: true } })),
+          ...boothBenchSpots(area, front, zd.brush === 'info').map((spot, i): Module => ({ id: `facility-preview-bench-${i}`, type: 'bench', x: spot.x, y: spot.y, z: area.z, rot: spot.rot, cfg: { auto: true, seatOffset: spot.seatOffset } })),
         ]
       : []
     scene.setGhost([], 'remove')
     scene.setModulePreview(modules.length ? modules : null, plan.blockedBy !== null)
-    if (!modules.length) scene.setFaceGhost(cells, 'top', plan.blockedBy ? 0xff7a7a : facilityColour(kind))
+    if (!modules.length) scene.setFaceGhost(cells, 'top', plan.blockedBy || plan.boothTooLarge ? 0xff7a7a : facilityColour(kind))
     scene.setCursor(target, true)
   }
 
@@ -219,6 +219,10 @@ export class ZoneTool extends ToolController {
       const plan = facilityPlan(st.station, zd.brush, r)
       if (plan.blockedBy) {
         st.setNotice(msg('different_room_types_cannot_overlap'))
+        return
+      }
+      if (plan.boothTooLarge) {
+        st.setNotice(msg('booth_maximum_size'))
         return
       }
       const area = plan.rect

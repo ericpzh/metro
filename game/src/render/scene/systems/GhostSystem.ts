@@ -790,7 +790,13 @@ export class GhostSystem extends SceneSystem {
         any.transparent = true
         any.opacity = meshOpacity
         any.depthWrite = depthWrite
-        if (!depthWrite && any.side !== THREE.FrontSide) any.side = THREE.DoubleSide
+        if (!depthWrite) {
+          if (any.side !== THREE.FrontSide) any.side = THREE.DoubleSide
+          // Pull translucent hover/selection overlays ahead of coincident placed meshes so they never z-fight.
+          any.polygonOffset = true
+          any.polygonOffsetFactor = -2
+          any.polygonOffsetUnits = -2
+        }
         // Bored tunnels pass through solid rock/walls, so their ghost ignores depth;
         // surface platforms and bridges stay depth-tested to avoid parallax misalignment.
         if (xray) any.depthTest = false

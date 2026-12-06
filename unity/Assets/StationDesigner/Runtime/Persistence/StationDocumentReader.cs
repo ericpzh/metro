@@ -804,14 +804,6 @@ namespace Metro.Persistence {
 
         // --------------------------------------------------------- room furniture
 
-        readonly struct FurnitureSpot {
-            public FurnitureSpot(string type, int x, int y, int rot) { Type = type; X = x; Y = y; Rot = rot; }
-            public string Type { get; }
-            public int X { get; }
-            public int Y { get; }
-            public int Rot { get; }
-        }
-
         static void EnsureRoomFurniture(JObject state, JArray modules, StationRepairReport report) {
             var rooms = new List<JObject>();
             foreach (var token in modules) {
@@ -823,76 +815,63 @@ namespace Metro.Persistence {
             foreach (var room in rooms) {
                 var type = StationDocumentReader.Str(room["type"]);
                 var cfg = EnsureCfg(room);
-                var fitOut = type == "retail" ? "store" : type == "booth" ? "ticket" : DefaultIfEmpty(StationDocumentReader.Str(cfg["kind"]), "store");
-                if (fitOut != "store" && fitOut != "office" && fitOut != "toilet" && fitOut != "ticket") continue;
-                if (cfg["stocked"] != null && cfg["stocked"].Type == JTokenType.Boolean && (bool)cfg["stocked"]) continue;
-                if (fitOut == "ticket") {
-                    var rect = RectOf(room);
-                    report.RoomFurnitureModules += AddAutoFurniture(modules, StationDocumentReader.Int(room["z"]), BoothBenchSpots(rect));
+                var fitOut = type == "retail" ? "store" : DefaultIfEmpty(StationDocumentReader.Str(cfg["kind"]), "store");
+                bool stocked = cfg["stocked"]?.Type == JTokenType.Boolean && (bool)cfg["stocked"];
+                if (type == "booth") {
+                    if (!FitBoothSeats(modules, room, cfg, stocked, report)) continue;
+                } else if (stocked || (fitOut != "store" && fitOut != "office" && fitOut != "toilet")) {
+                    continue;
                 }
                 cfg["stocked"] = true;
                 report.RoomFurnitureRooms++;
             }
         }
 
-        readonly struct Rect {
-            public Rect(int x0, int y0, int x1, int y1, int z) { X0 = x0; Y0 = y0; X1 = x1; Y1 = y1; Z = z; }
-            public int X0 { get; }
-            public int Y0 { get; }
-            public int X1 { get; }
-            public int Y1 { get; }
-            public int Z { get; }
-        }
-
-        static Rect RectOf(JObject module) {
-            int w = Math.Max(1, StationDocumentReader.Int(module["w"], 1));
-            int h = Math.Max(1, StationDocumentReader.Int(module["h"], 1));
-            int x = StationDocumentReader.Int(module["x"]);
-            int y = StationDocumentReader.Int(module["y"]);
-            return new Rect(x, y, x + w - 1, y + h - 1, StationDocumentReader.Int(module["z"]));
-        }
-
-        static List<FurnitureSpot> BoothBenchSpots(Rect rect) {
-            var spots = new List<FurnitureSpot>();
-            const int front = 0;
-            int side = ((front % 4) + 4) % 4;
-            if (side % 2 == 0) {
-                if (rect.Y1 - 1 <= rect.Y0) return spots;
-                int y = side == 0 ? rect.Y1 - 1 : rect.Y0;
-                for (int x = rect.X0 + 1; x <= rect.X1 - 1; x++) spots.Add(new FurnitureSpot("bench", x, y, (2 + side) % 4));
-            } else {
-                if (rect.X1 - 1 <= rect.X0) return spots;
-                int x = side == 1 ? rect.X0 : rect.X1 - 1;
-                for (int y = rect.Y0 + 1; y <= rect.Y1 - 1; y++) spots.Add(new FurnitureSpot("bench", x, y, (2 + side) % 4));
-            }
-            return spots;
-        }
-
-        static int AddAutoFurniture(JArray modules, int z, List<FurnitureSpot> spots) {
-            var taken = new HashSet<string>(StringComparer.Ordinal);
+        static bool FitBoothSeats(JArray modules, JObject room, JObject cfg, bool stocked, StationRepairReport report) {
+            int w = Math.Max(1, StationDocumentReader.Int(room["w"], 1));
+            int h = Math.Max(1, StationDocumentReader.Int(room["h"], 1));
+            int x = StationDocumentReader.Int(room["x"]), y = StationDocumentReader.Int(room["y"]);
+            int z = StationDocumentReader.Int(room["z"]);
+            var rect = new StationFacilityRect(x, y, x + w - 1, y + h - 1, z);
+            var legacy = new List<JObject>();
+            var taken = new HashSet<(int, int)>();
             foreach (var token in modules) {
-                if (!(token is JObject module)) continue;
+                if (!(token is JObject module) || StationDocumentReader.Int(module["z"]) != z) continue;
                 var type = StationDocumentReader.Str(module["type"]);
-                if (type != "shelf" && type != "desk" && type != "cubicle" && type != "sink" && type != "bench") continue;
-                if (StationDocumentReader.Int(module["z"]) != z) continue;
-                taken.Add(StationDocumentReader.Int(module["x"]) + "," + StationDocumentReader.Int(module["y"]));
+                if (!StationFacilityRules.IsFurniture(type)) continue;
+                int px = StationDocumentReader.Int(module["x"]), py = StationDocumentReader.Int(module["y"]);
+                var oldCfg = module["cfg"] as JObject;
+                if (type == "bench" && oldCfg?["seatOffset"] == null &&
+                    oldCfg?["auto"]?.Type == JTokenType.Boolean && (bool)oldCfg["auto"] &&
+                    px >= rect.X0 && px <= rect.X1 && py >= rect.Y0 && py <= rect.Y1) {
+                    legacy.Add(module);
+                } else {
+                    taken.Add((px, py));
+                }
             }
+            if (stocked && legacy.Count == 0) return false;
+            foreach (var seat in legacy) seat.Remove();
+            int front = StationFootprints.NormRot(StationDocumentReader.Int(cfg["front"]));
+            int oldCount = Math.Max(0, (front % 2 == 0 ? w : h) - 2);
+            var spots = StationFacilityPlanner.BoothBenchSpots(rect, front, StationDocumentReader.Str(cfg["kind"]) == "info");
+            int keep = stocked && legacy.Count < oldCount ? Math.Min(legacy.Count, spots.Count) : spots.Count;
             int added = 0;
-            foreach (var spot in spots) {
-                var key = spot.X + "," + spot.Y;
-                if (!taken.Add(key)) continue;
+            for (int i = 0; i < keep; i++) {
+                var spot = spots[i];
+                if (!taken.Add((spot.X, spot.Y))) continue;
                 modules.Add(new JObject {
-                    ["id"] = NextModuleId(modules, "bench"),
+                    ["id"] = added < legacy.Count ? StationDocumentReader.Str(legacy[added]["id"]) : NextModuleId(modules, "bench"),
                     ["type"] = "bench",
                     ["x"] = spot.X,
                     ["y"] = spot.Y,
                     ["z"] = z,
-                    ["rot"] = spot.Rot,
-                    ["cfg"] = new JObject { ["auto"] = true },
+                    ["rot"] = spot.Rotation,
+                    ["cfg"] = new JObject { ["auto"] = true, ["seatOffset"] = new JArray(spot.SeatX, spot.SeatY) },
                 });
                 added++;
             }
-            return added;
+            report.RoomFurnitureModules += added;
+            return true;
         }
 
         /// <summary>Port of <c>nextModuleId</c>: first <c>&lt;type&gt;-N</c> free from N = count + 1.</summary>
