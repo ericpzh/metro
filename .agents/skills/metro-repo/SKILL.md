@@ -217,6 +217,7 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 
 - For concrete and granite grain, use the [shared finish bake workflow](../metro-unity-assets/SKILL.md#finishes-posters-city-line-maps--train-marks). Check a close stair and wall view plus a floor at a shallow viewing angle.
 - Keep Three.js `StairModel` / `StairDetails` and Unity `VerticalModuleViews` aligned for tread and landing joints, anti-slip strips, riser markers, and bracketed handrails where blocks replace balustrades.
+- Keep stair glass handrails round stainless steel. Fences on outer landing cells stop at the balustrade face, including preview and retained rebuilds. A fence beside a landing shares its steel receiver with the stair rail.
 - In Unity, use the shared `StationGlazing` surface for stair glass. Keep each flight side and landing edge in its own coplanar renderer so the reflection pass can resolve the pane's thin axis.
 - Full stairs save the optional `cfg.stairLift` side relative to looking uphill from the lower landing. The folded model is decorative. The builder tile shows 升降椅（无）/（左）/（右） with two outlined bars and fills the selected side. Keep placement previews, eyedropper settings, and the Unity tool bridge in sync.
 - Verify with Web `bay`, `builder-attributes`, and `module-build`, and Unity `VerticalModuleViewTests` and `StationGlassPanelTests`.
@@ -233,6 +234,19 @@ for the shared Glass / Steel finish, fitted connectors, landing plates and kick
 plates. Keep the upper-landing slab recess synchronized in Web and Unity.
 
 ### Station Security Screening
+
+### Equipment Cabinets
+
+- The 设备柜 family provides switchgear, regulated power, automation and power
+  distribution variants. Legacy records without `cfg.variant` use switchgear.
+  All variants reserve a 3 × 1 m footprint and use matte painted steel, printed
+  door artwork, scaled controls and distinct handles.
+- Keep Web's `electricalCabinets.ts`, `ElectricalCabinetModel.ts`, palette,
+  picker, sweep and preview identity aligned with Unity's placement and view
+  resolver. Export the fixture family with `tools/unity-assets/export-fixture.mjs`
+  and update its prefabs, rigid LODs, recipes and menu thumbnails together.
+- Verify `floor-decor`, `pick-tool`, `sweep`, `rail-families`,
+  `menu-thumbnails`, Unity cabinet placement and view resolution.
 
 - Keep the Web and Unity placement footprints in sync for `xray-scanner`, `metal-detector`, and
   the existing `desk` type with `cfg.variant: 'screening'`. Use
