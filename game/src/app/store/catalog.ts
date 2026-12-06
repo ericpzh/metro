@@ -856,7 +856,7 @@ export function actionRowOpen(anchor: string, pieceAnchor: string | null, openFa
  * The order is the order the tiles are drawn in. Each piece is armed on its own tile —
  * the row the player clicks — and no key walks the list: **Tab** is the 生成墙壁 ring's.
  */
-export type CutMode = 'half' | 'corner' | 'upper' | 'lower'
+export type CutMode = 'half' | 'corner' | 'triangle'
 
 export interface CutModeSpec {
   id: CutMode
@@ -868,8 +868,7 @@ export interface CutModeSpec {
 export const CUT_MODES: readonly CutModeSpec[] = [
   { id: 'half', label: msg('half_wall'), icon: 'halfwall' },
   { id: 'corner', label: msg('half_wall_corner'), icon: 'halfcorner' },
-  { id: 'upper', label: msg('upper_wedge'), icon: 'triUpper' },
-  { id: 'lower', label: msg('lower_wedge'), icon: 'triLower' },
+  { id: 'triangle', label: msg('wedge'), icon: 'triUpper' },
 ]
 
 /** One cut piece's row, defaulting to 半墙 for an id the table does not carry. */
@@ -882,8 +881,8 @@ export function cutSpec(cut: CutMode): CutModeSpec {
  * keeps the mode as the two fields the click reads (`halfWall` / `triangles` +
  * `triKind`); this is the one place they are read as the single thing they mean.
  */
-export function cutModeOf(halfWall: boolean, triangles: boolean, triKind: TriangleKind, halfCorner = false): CutMode | null {
-  return halfWall ? (halfCorner ? 'corner' : 'half') : triangles ? triKind : null
+export function cutModeOf(halfWall: boolean, triangles: boolean, _triKind?: TriangleKind, halfCorner = false): CutMode | null {
+  return halfWall ? (halfCorner ? 'corner' : 'half') : triangles ? 'triangle' : null
 }
 
 /**

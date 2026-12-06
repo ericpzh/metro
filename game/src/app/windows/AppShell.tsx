@@ -190,6 +190,7 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
           else if (st.tool === 'module') activateModuleBuilderShortcut(st.moduleType, st, e.shiftKey ? 'Shift+Tab' : 'Tab')
           else if (st.tool === 'block') {
             if (st.halfCorner && !e.shiftKey) st.rotateWallSnap()
+            else if (st.triangles && !e.shiftKey) st.toggleTriKind()
             else if (e.shiftKey) st.setAutoWalls(!st.autoWalls)
           } else if (st.tool === 'rail') st.cycleRailDir()
           else if (st.tool === 'tunnel') st.cycleTunnelLength()

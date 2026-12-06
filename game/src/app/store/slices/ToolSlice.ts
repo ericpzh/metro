@@ -251,7 +251,10 @@ export interface ToolSlice {
   /** Flip the 三角 mode on/off without changing its shape — **R**'s neighbour. */
   toggleTriangles: () => void
   /** Pick 三角上 or 三角下 while 三角 mode is on. */
+  /** Switch between upper and lower wedge while placing 三角块. */
   setTriKind: (kind: TriangleKind) => void
+  /** Flip between upper and lower wedge (action-row toggle and Tab shortcut). */
+  toggleTriKind: () => void
   /** Cycle the stair width one → two → three lanes (Tab). */
   cycleStairWidth: () => void
   toggleDoorWidth: () => void
@@ -424,13 +427,13 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
       suspendedCeiling: false,
       halfWall: cut === 'half' || cut === 'corner',
       halfCorner: cut === 'corner',
-      triangles: cut === 'upper' || cut === 'lower',
-      ...(cut === 'upper' || cut === 'lower' ? { triKind: cut } : {}),
+      triangles: cut === 'triangle',
       autoWalls: false,
       wallSnapCycle: 0,
     }),
   toggleTriangles: () => get().setTriangles(!get().triangles),
   setTriKind: (kind) => set({ triKind: kind }),
+  toggleTriKind: () => set((s) => ({ triKind: s.triKind === 'lower' ? 'upper' : 'lower' })),
   cycleStairWidth: () => set((s) => s.moduleType === 'stair-block'
     ? { stairBlockHeight: s.stairBlockHeight === 1 ? 0.5 : 1 }
     : { stairWidth: nextStairWidth(s.stairWidth) }),

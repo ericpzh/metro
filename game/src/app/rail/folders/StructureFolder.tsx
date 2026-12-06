@@ -17,6 +17,7 @@ export function StructureFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenu
   const autoWalls = useStore((s) => s.autoWalls)
   const suspendedCeiling = useStore((s) => s.suspendedCeiling)
   const cut = useStore(armedCut)
+  const triKind = useStore((s) => s.triKind)
   const pieceAnchor = useStore(armedActionsAnchor)
   const st = useStore.getState
   const structureModules = useTileGridEntries('structure', subMenu, onToggleSubMenu)
@@ -33,7 +34,7 @@ export function StructureFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenu
           { anchor: '__ceiling', node: <Block key="__ceiling" label={t('suspended_ceiling')} icon="ceiling" tile="__ceiling" active={tool === 'block' && suspendedCeiling} onClick={() => { st().setSuspendedCeiling(true); setTool('block') }} /> },
           ...CUT_MODES.map((c) => ({
             anchor: cutAnchor(c.id),
-            node: <Block key={cutAnchor(c.id)} label={translate(c.label)} icon={c.icon} tile={cutAnchor(c.id)} active={tool === 'block' && cut === c.id} onClick={() => { setTool('block'); st().setCutMode(c.id) }} />,
+            node: <Block key={cutAnchor(c.id)} label={translate(c.label)} icon={c.id === 'triangle' && triKind === 'lower' ? 'triLower' : c.icon} tile={cutAnchor(c.id)} active={tool === 'block' && cut === c.id} onClick={() => { setTool('block'); st().setCutMode(c.id) }} />,
           })),
           ...structureModules.items,
         ],

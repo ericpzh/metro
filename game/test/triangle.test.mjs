@@ -570,13 +570,10 @@ test('a 三角 click lays the tagged wedge its ghost previewed', () => {
   assert.equal(seen.size, 8, `the tool lays all eight wedges, saw ${seen.size}`)
 })
 
-test('the 方块 tool carries the 三角 mode, and each cut piece has its own tile', () => {
-  // The 工具 folder's three cut tiles each arm one piece through the one `setCutMode`
-  // call — the piece the player wants is one click away, not a step through a cycle.
-  // **Tab** belongs to the 生成墙壁 ring instead (`AppShell.tsx`), which is the one
-  // control that raises it. The three cut modes are exclusive with each other and
-  // with the ring: any of them holds the ring off, and the ring is never switched on
-  // behind the player's back by leaving a cut mode.
+test('the 方块 tool carries the 三角 mode as one tile with an upper/lower toggle', () => {
+  // The 结构 folder's three cut tiles (薄墙 / 薄墙角 / 三角块) each arm one piece
+  // through `setCutMode`. Upper vs lower wedge is toggled by `toggleTriKind` (bound
+  // to the action-row tile and Tab) and preserved across re-selecting the 三角块 tile.
   useStore.setState({ tool: 'block', halfWall: false, triangles: false, triKind: 'upper', autoWalls: false, wallSnapCycle: 0 })
   const st = () => useStore.getState()
   st().setCutMode('half')
@@ -584,21 +581,25 @@ test('the 方块 tool carries the 三角 mode, and each cut piece has its own ti
   assert.equal(st().triangles, false)
   assert.equal(st().autoWalls, false, 'a cut mode holds the generated ring off')
   assert.equal(st().wallSnapCycle, 0, 'the side cycle starts fresh with the mode')
-  st().setCutMode('upper')
-  assert.equal(st().triangles, true, 'then 三角上')
+  st().setCutMode('triangle')
+  assert.equal(st().triangles, true, 'then 三角块')
   assert.equal(st().halfWall, false, 'the two cut modes are exclusive')
   assert.equal(st().triKind, 'upper')
   assert.equal(st().autoWalls, false)
-  st().setCutMode('lower')
-  assert.equal(st().triangles, true, 'then 三角下')
+  st().toggleTriKind()
+  assert.equal(st().triangles, true, 'toggle flips to 下三角块 without disarming')
   assert.equal(st().triKind, 'lower')
+  st().setCutMode('half')
+  st().setCutMode('triangle')
+  assert.equal(st().triKind, 'lower', 're-arming 三角块 preserves the last toggled kind')
+  st().toggleTriKind()
+  assert.equal(st().triKind, 'upper', 'toggle flips back to 上三角块')
   st().setCutMode(null)
   assert.equal(st().triangles, false, 'and off')
   assert.equal(st().halfWall, false)
   assert.equal(st().autoWalls, false, 'leaving a cut mode does not raise the ring')
-  // The ring is refused while either cut mode owns the tool — which is also what makes
-  // **Tab** a no-op there, since the key is `setAutoWalls(!autoWalls)` — and with no cut
-  // mode on it is the tile (and the key) that opens it.
+  // The ring is refused while either cut mode owns the tool, and with no cut mode on
+  // it is the tile (and Shift+Tab) that opens it.
   st().setTriangles(true)
   st().setAutoWalls(true)
   assert.equal(st().autoWalls, false, 'the ring is refused while 三角 owns the tool')

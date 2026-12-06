@@ -114,6 +114,14 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
       {cut !== null ? (
         cut === 'corner' ? <PositionTile position={state.wallSnapCycle} corners shortcut="Tab" onClick={() => st().rotateWallSnap()} /> : <RotateTile rotation={state.wallSnapCycle} label={t('rotate')} onClick={() => st().rotateWallSnap()} />
       ) : null}
+      {cut === 'triangle' ? (
+        <Block
+          label={t(state.triKind === 'lower' ? 'lower_wedge' : 'upper_wedge')}
+          icon={state.triKind === 'lower' ? 'triLower' : 'triUpper'}
+          shortcut="Tab"
+          onClick={() => st().toggleTriKind()}
+        />
+      ) : null}
       {piece !== null ? moduleBuilderAttributes(piece, state).map((attribute, index) => <BuilderAttributeTile key={`${attribute.kind}-${index}`} attribute={attribute} moduleType={piece} state={state} />) : null}
       {piece !== null && supportsLinePlacement(piece) ? <SpacingTile spacing={state.lineSpacing} onCycle={state.cycleLineSpacing} /> : null}
       {piece?.startsWith('calligraphy') && state.station.nameEn?.trim() ? (

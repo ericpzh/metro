@@ -48,18 +48,18 @@ import {
   zoneFolderTiles,
 } from '../src/app/rail/helpers.ts'
 
-test('thin wall tile labels follow the selected language', () => {
-  const labels = ['half', 'corner'].map(id => CUT_MODES.find(c => c.id === id).label)
-  assert.deepEqual(labels, ['薄墙', '薄墙角'])
+test('cut block tile labels follow the selected language', () => {
+  const labels = ['half', 'corner', 'triangle'].map(id => CUT_MODES.find(c => c.id === id).label)
+  assert.deepEqual(labels, ['薄墙', '薄墙角', '三角块'])
   const original = getLanguage()
   try {
     setLanguage('en')
-    assert.deepEqual(labels.map(translate), ['Thin wall', 'Thin wall corner'])
+    assert.deepEqual(labels.map(translate), ['Thin wall', 'Thin wall corner', 'Wedge'])
   } finally { setLanguage(original) }
 })
 
 test('every family is one row: a key, a label, a folder and the ids it owns', () => {
-  assert.equal(MODULE_FAMILIES.length, 35)
+  assert.equal(MODULE_FAMILIES.length, 36)
   assert.deepEqual(
     MODULE_FAMILIES.map((f) => f.key),
     [
@@ -334,14 +334,14 @@ test('生成墙壁 is not drawn while a cut piece owns the 方块 tool', () => {
   // among the ones they can. It is absent instead, and back with the plain tile.
   assert.equal(cutModeOf(false, false, 'upper'), null)
   assert.equal(cutModeOf(true, false, 'upper'), 'half')
-  assert.equal(cutModeOf(false, true, 'upper'), 'upper')
-  assert.equal(cutModeOf(false, true, 'lower'), 'lower')
+  assert.equal(cutModeOf(false, true, 'upper'), 'triangle')
+  assert.equal(cutModeOf(false, true, 'lower'), 'triangle')
   assert.equal(cutModeOf(true, true, 'lower'), 'half', 'the two cut modes are exclusive, and 半墙 wins')
-  assert.equal(armedCut(armedState({ triangles: true, triKind: 'lower' })), 'lower', 'the rail asks the same question one way')
+  assert.equal(armedCut(armedState({ triangles: true, triKind: 'lower' })), 'triangle', 'the rail asks the same question one way')
   const corner = armedState({ tool: 'block', halfWall: true, halfCorner: true })
   assert.deepEqual(armedTiles(corner), { tile: cutAnchor('corner'), actions: cutAnchor('corner') })
   assert.deepEqual(armedTiles(armedState({ tool: 'block', suspendedCeiling: true })), { tile: '__ceiling', actions: null })
-  assert.deepEqual(CUT_MODES.map(c => c.id), ['half', 'corner', 'upper', 'lower'])
+  assert.deepEqual(CUT_MODES.map(c => c.id), ['half', 'corner', 'triangle'])
 
   for (const cut of CUT_MODES) {
     assert.equal(showsAutoWalls('block', cut.id), false, `${cut.id}: the ring's tile is not in the folder`)
@@ -362,7 +362,7 @@ test('a cut piece owns a 旋转 row, anchored to its own tile — the same row a
   // piece is its own tile and its own anchor (`cutAnchor`), its 旋转 arrives through the
   // one `ActionRow` a 座椅's does, and nothing in the folder asks whether a cut is on.
   for (const cut of CUT_MODES) {
-    const armed = armedState({ tool: 'block', halfWall: cut.id === 'half' || cut.id === 'corner', halfCorner: cut.id === 'corner', triangles: cut.id === 'upper' || cut.id === 'lower', triKind: cut.id === 'lower' ? 'lower' : 'upper' })
+    const armed = armedState({ tool: 'block', halfWall: cut.id === 'half' || cut.id === 'corner', halfCorner: cut.id === 'corner', triangles: cut.id === 'triangle', triKind: 'upper' })
     const { tile, actions } = armedTiles(armed)
     assert.equal(tile, cutAnchor(cut.id), `${cut.id}: the armed cut is its own tile`)
     assert.equal(actions, cutAnchor(cut.id), `${cut.id}: and its row folds out under it`)
@@ -411,7 +411,7 @@ test('the armed thing names the tile the rail scrolls to', () => {
   // A cut piece is a tile too — the same derivation answers for it, which is why
   // **Tab**-ing to another cut scrolls its tile into view like any other pick.
   assert.equal(armed({ tool: 'block', halfWall: true }), cutAnchor('half'))
-  assert.equal(armed({ tool: 'block', triangles: true, triKind: 'lower' }), cutAnchor('lower'))
+  assert.equal(armed({ tool: 'block', triangles: true, triKind: 'lower' }), cutAnchor('triangle'))
   assert.equal(armed({ tool: 'block' }), 'block', 'a plain 方块 reveals its structure tile')
   assert.equal(armed({ tool: 'wall' }), 'wall')
   // Tools whose subject is a face, or a selection: nothing of their own to show.

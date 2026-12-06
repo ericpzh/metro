@@ -173,6 +173,11 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     (`calligraphyAxis`, `CalligraphyAxisArt` cross-bar glyph) in `ActionRow.tsx`;
     `parseCalligraphyPaletteId` preserves legacy `calligraphy-<style>-<h|v>` IDs and
     saved `cfg.style`/`cfg.axis`.
+  - Wedge blocks (`三角块`) are merged into a single `CUT_MODES` tile (`triangle`,
+    icon tracking `triKind`) in `StructureFolder.tsx` with a single `Tab`-toggled
+    `上三角块`/`下三角块` tile (`toggleTriKind`) in `ActionRow.tsx`; `triangles` and
+    `triKind` stay unchanged in `ToolSlice`, `toolAdapter.ts`, saves
+    (`tri-upper:<side>`/`tri-lower:<side>`), and Unity `StationCellTool.cs`.
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared
