@@ -6,7 +6,7 @@ import { msg } from './i18n.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
-import { isFlatSidewalk, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
+import { isFlatOutdoorSurface, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 import { hasRoundTunnel, roundTunnelContains, roundTunnels, tunnelBounds, tunnelCellAt, tunnelCells, TUNNEL_FIXTURE_SIZE } from './tunnel.ts'
 export { isOutdoorSurface } from './outdoorSurfaces.ts'
@@ -169,6 +169,100 @@ function runCells(m: { x: number; y: number; z: number; w: number; rot?: number 
 /** Every cell a 玻璃板's run covers (`w` cells along local +x). */
 export function glassCells(m: Extract<Module, { type: 'glass' }>): Array<[number, number, number]> {
   return runCells({ x: m.x, y: m.y, z: m.z, w: m.w, rot: m.rot })
+}
+
+/** True when `m` is a floor-standing 玻璃幕墙 (as opposed to a wall-mounted 玻璃板). */
+export function isFloorCurtain(m: Module | undefined | null): m is Extract<Module, { type: 'glass' }> {
+  return !!m && m.type === 'glass' && glassStandsOnFloor(glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight))
+}
+
+/**
+ * The run cell of a floor-standing curtain `host` closest to world `point`, projected
+ * onto `host`'s own local run axis so ray hits on the exterior leading edge never
+ * round off into the neighbouring tile.
+ */
+export function curtainStackCell(
+  host: Extract<Module, { type: 'glass' }>,
+  point?: readonly [number, number, number?],
+): [number, number] {
+  const run = glassCells(host)
+  if (!point || run.length <= 1) return [run[0][0], run[0][1]]
+  const [along] = rotateLocal(-normRot(host.rot), point[0] - (host.x + 0.5), point[1] - (host.y + 0.5))
+  const idx = Math.max(0, Math.min(run.length - 1, Math.round(along)))
+  return [run[idx][0], run[idx][1]]
+}
+
+/**
+ * True when a floor-standing curtain cell `(bx, by)` at elevation `z` with facing `rot`
+ * rests directly on top of a coplanar lower floor-standing curtain wall whose top meets `z`.
+ */
+export function curtainStackSupportedCell(
+  modules: readonly Module[],
+  bx: number,
+  by: number,
+  z: number,
+  rot: number,
+  excludeId?: string,
+): boolean {
+  const wantRot = normRot(rot)
+  for (const other of modules) {
+    if (!isFloorCurtain(other) || (excludeId !== undefined && other.id === excludeId)) continue
+    if (normRot(other.rot) !== wantRot) continue
+    const spec = glassModuleSpec(other.cfg?.variant, other.cfg?.curtainHeight)
+    if (other.z + spec.h !== z) continue
+    if (glassCells(other).some(([cx, cy]) => cx === bx && cy === by)) return true
+  }
+  return false
+}
+
+/**
+ * Snap a floor-standing 玻璃幕墙 onto the top of a lower curtain `host` (or any
+ * coplanar lower curtain whose top matches `curtain.z`). Aligns elevation and facing
+ * edge with `host` and clamps multi-cell widths inward into the contiguous supported
+ * row along `host`'s run axis so full curtain-wall grids stack cleanly.
+ */
+export function snapCurtainToStack(
+  curtain: Extract<Module, { type: 'glass' }>,
+  host: Extract<Module, { type: 'glass' }>,
+  nearCell: readonly [number, number],
+  modules: readonly Module[],
+  cells: readonly Cell[],
+): Extract<Module, { type: 'glass' }> {
+  if (!isFloorCurtain(curtain) || !isFloorCurtain(host) || host.id === curtain.id) return curtain
+  const hostSpec = glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight)
+  const hostW = host.w > 0 ? host.w : hostSpec.w
+  const stackZ = host.z + hostSpec.h
+  const rot = normRot(host.rot)
+  const w = curtain.w > 0 ? curtain.w : glassModuleSpec(curtain.cfg?.variant, curtain.cfg?.curtainHeight).w
+  // Same-width curtain aimed directly at a lower curtain aligns column-for-column on its grid bay.
+  if (w === hostW) {
+    return { ...curtain, x: host.x, y: host.y, z: stackZ, rot }
+  }
+  const [ux, uy] = rotateLocal(rot, 1, 0)
+  const isCellSupported = (cx: number, cy: number): boolean =>
+    hasAuthoredSolid(cells, cx, cy, stackZ) ||
+    exitFloorAt(modules, cx, cy, stackZ) ||
+    (stackZ === GROUND_Z && virtualSolidAt(cells, modules, cx, cy, stackZ)) ||
+    curtainStackSupportedCell(modules, cx, cy, stackZ, rot, curtain.id)
+
+  // Measure the contiguous supported span around `nearCell` along `host`'s run axis.
+  let minOff = 0
+  let maxOff = 0
+  if (isCellSupported(nearCell[0], nearCell[1])) {
+    while (minOff > -w && isCellSupported(nearCell[0] + (minOff - 1) * ux, nearCell[1] + (minOff - 1) * uy)) minOff--
+    while (maxOff < w && isCellSupported(nearCell[0] + (maxOff + 1) * ux, nearCell[1] + (maxOff + 1) * uy)) maxOff++
+  }
+  let startOff = -Math.floor((w - 1) / 2)
+  if (maxOff - minOff + 1 >= w) {
+    startOff = Math.max(minOff, Math.min(maxOff - w + 1, startOff))
+  }
+  return {
+    ...curtain,
+    x: nearCell[0] + startOff * ux,
+    y: nearCell[1] + startOff * uy,
+    z: stackZ,
+    rot,
+  }
 }
 
 /**
@@ -688,9 +782,43 @@ export function outdoorSurfaceLift(modules: readonly Module[], m: Module): numbe
   const box = flatEnvelope(m)
   if (!box || Math.abs(box.z0 - m.z - 1) > .01) return 0
   const { tiles } = outdoorSurfaceIndex(modules)
-  for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) {
-    const tile = tiles.get(surfaceKey(x, y, m.z))
-    if (tile && !isFlatSidewalk(tile) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, m.z)) return OUTDOOR_SURFACE_HEIGHT
+  if (tiles.size === 0) return 0
+  const hasRaisedSurfaceUnder = (target: Module, env: ModuleBox): boolean => {
+    for (let x = Math.floor(env.x0); x < Math.ceil(env.x1); x++) {
+      for (let y = Math.floor(env.y0); y < Math.ceil(env.y1); y++) {
+        const tile = tiles.get(surfaceKey(x, y, target.z))
+        if (tile && !isFlatOutdoorSurface(tile) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, target.z)) return true
+      }
+    }
+    return false
+  }
+  if (hasRaisedSurfaceUnder(m, box)) return OUTDOOR_SURFACE_HEIGHT
+  // A stacked floor-standing 玻璃幕墙 inherits the raised sidewalk/lawn lift of the
+  // supporting lower curtain column beneath it so upper rows sit flush on the lifted
+  // head rail without sinking 10 cm into the lower panel.
+  if (isFloorCurtain(m)) {
+    const rot = normRot(m.rot)
+    const visited = new Set<string>()
+    if (m.id) visited.add(m.id)
+    const queue: Array<Extract<Module, { type: 'glass' }>> = [m]
+    let steps = 0
+    while (queue.length > 0 && steps < 64) {
+      const cur = queue.shift()!
+      steps++
+      const cells = glassCells(cur)
+      for (const other of modules) {
+        if (!isFloorCurtain(other) || (other.id && visited.has(other.id))) continue
+        if (normRot(other.rot) !== rot) continue
+        const spec = glassModuleSpec(other.cfg?.variant, other.cfg?.curtainHeight)
+        if (other.z + spec.h !== cur.z) continue
+        const otherCells = glassCells(other)
+        if (!otherCells.some(([ox, oy]) => cells.some(([cx, cy]) => cx === ox && cy === oy))) continue
+        const otherBox = flatEnvelope(other)
+        if (otherBox && hasRaisedSurfaceUnder(other, otherBox)) return OUTDOOR_SURFACE_HEIGHT
+        if (other.id) visited.add(other.id)
+        queue.push(other)
+      }
+    }
   }
   return 0
 }
@@ -2707,13 +2835,15 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
       : candidate.type === 'walkway'
         ? [...walkwayLandings(candidate), ...walkwayCoveredCells(candidate)].map((p) => [p.x, p.y] as [number, number])
         : moduleFootprint(candidate)
+  const floorCurtain = isFloorCurtain(candidate)
   for (const [bx, by] of footprint) {
     const floor =
       hasAuthoredSolid(cells, bx, by, candidate.z) ||
       exitFloorAt(modules, bx, by, candidate.z) ||
       (candidate.z === GROUND_Z && (candidate.type === 'pillar'
         ? !groundHoleReader(cells, modules)(bx, by)
-        : virtualSolidAt(cells, modules, bx, by, candidate.z)))
+        : virtualSolidAt(cells, modules, bx, by, candidate.z))) ||
+      (floorCurtain && curtainStackSupportedCell(modules, bx, by, candidate.z, candidate.rot ?? 0, candidate.id))
     if (!floor) return false
   }
   return true
@@ -3100,6 +3230,16 @@ export function moveCandidate(
   if (moved.type === 'psd-end') moved = moved.cfg.variant === 'cover'
     ? snapPsdEndCover(moved, modules) ?? moved
     : snapPsdEnd(moved, modules)
+  if (isFloorCurtain(moved) && !moduleFloorOk(cells, modules, moved)) {
+    // When moving a floor-standing curtain wall onto the top of another curtain wall,
+    // snap its facing edge and run alignment to the supporting lower curtain.
+    const host = modules.find((m) => isFloorCurtain(m) && m.id !== moved.id
+      && m.z + glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h === at.z
+      && glassCells(m).some(([cx, cy]) => cx === at.x && cy === at.y))
+    if (host && isFloorCurtain(host)) {
+      moved = snapCurtainToStack(moved, host, [at.x, at.y], modules, cells)
+    }
+  }
   return { module: moved, reason: moveDropReason(cells, modules, moved) }
 }
 

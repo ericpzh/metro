@@ -832,7 +832,7 @@ namespace Metro.App {
             if (!configured || Commands == null || Visibility == null) return;
             Visibility.State.HideUi = false;
             Visibility.State.HideGround = false;
-            Visibility.State.AutoCeiling = true;
+            Visibility.State.AutoCeiling = false;
             Visibility.State.ShowLevels = true;
             Visibility.Apply();
             SyncSky(force: true);

@@ -4,6 +4,7 @@ import { IoLanguageSharp } from 'react-icons/io5'
 import type { ExampleStationId } from '../data/reference-station.ts'
 import { EXAMPLE_STATIONS } from '../app/windows/topbar/exampleStations.ts'
 import { getLanguage, setLanguage, useLanguage } from '../app/i18n.ts'
+import { useStore } from '../app/store.ts'
 import { dismissUnityLoadingSoon, showUnityLoading } from './unityLoading.ts'
 import { parse } from '../persistence/save.ts'
 import { t, tForLanguage, translate, type Language } from '../sim/i18n.ts'
@@ -332,6 +333,14 @@ export function UnityStartScreen({
     stationBridge.send('sim.play', { playing: false })
     stationBridge.send('sim.speed', { speed: 1 })
     stationBridge.send('startScreen.set', { active: false })
+    const view = useStore.getState()
+    stationBridge.send('view.set', { key: 'showLevels', value: view.ghostOtherLevels })
+    stationBridge.send('view.set', { key: 'ceiling', value: view.autoCeiling })
+    stationBridge.send('view.set', { key: 'walls', value: view.hideWalls })
+    stationBridge.send('view.set', { key: 'ground', value: view.hideGround })
+    stationBridge.send('view.set', { key: 'roof', value: view.hideRoof })
+    stationBridge.send('view.set', { key: 'hideUi', value: view.hideUI })
+    stationBridge.send('view.set', { key: 'cutaway', value: view.cutaway })
     action()
   }
 

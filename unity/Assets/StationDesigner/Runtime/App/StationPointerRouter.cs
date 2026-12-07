@@ -2152,6 +2152,18 @@ namespace Metro.App {
                     placementHit = new StationPlacementHit(
                         cx, cy, host.Z, cx, cy, host.Z,
                         true, hit.ModulePoint, host.Z + 1, placementHit.Normal);
+                } else if (string.Equals(host.Type, "glass", StringComparison.Ordinal) &&
+                           StationFootprints.GlassStandsOnFloor(host.Config) &&
+                           ((carried == null && string.Equals(toolType, "curtain-wall", StringComparison.Ordinal)) ||
+                            (carried != null && StationFootprints.IsFloorCurtain(carried) &&
+                             !string.Equals(carried.Id, host.Id, StringComparison.Ordinal)))) {
+                    // `placementSurface.ts`: aiming a floor-standing 玻璃幕墙 at an existing curtain
+                    // stacks the next curtain directly on top of its head rail.
+                    StationFootprints.CurtainStackCell(host, hit.ModulePoint, out int cx, out int cy);
+                    int stackZ = host.Z + StationFootprints.GlassSpec(host.Config).H;
+                    placementHit = new StationPlacementHit(
+                        cx, cy, stackZ, cx, cy, stackZ,
+                        true, hit.ModulePoint, stackZ + 1, placementHit.Normal);
                 } else if ((string.Equals(host.Type, "platform-edge", StringComparison.Ordinal) ||
                             string.Equals(host.Type, "psd-end", StringComparison.Ordinal)) &&
                            string.Equals(pieceType, "psd-end", StringComparison.Ordinal) &&

@@ -63,7 +63,7 @@ namespace Metro.View {
             }
             for (int i = 0; i < lawns.Count; i++) {
                 var m = lawns[i];
-                if (m != null) set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
             }
             var built = set.Count == 0 ? Empty : new StationOutdoorSurfaceLift(set, index, null);
             ByIndex.Add(index, built);
@@ -130,7 +130,19 @@ namespace Metro.View {
         /// <summary>Vertical lift in metres (<c>0</c> or <see cref="Height"/>) for one module.</summary>
         public float LiftOf(ModuleFacts module, StationModuleRecord record = null) {
             if (!HasTiles || module == null || !IsEligible(module)) return 0f;
-            if (!TryPlanBounds(module, record, out double x0, out double y0, out double x1, out double y1)) return 0f;
+            if (HasDirectRaisedSurface(module, record)) return Height;
+            // A stacked floor-standing 玻璃幕墙 inherits the raised sidewalk/lawn lift of the
+            // supporting lower curtain column beneath it so upper rows sit flush on the lifted
+            // head rail without sinking 10 cm into the lower panel.
+            if (string.Equals(module.Type, "glass", StringComparison.Ordinal) &&
+                StationFootprints.GlassStandsOnFloor(module.Config)) {
+                return CurtainStackInheritedLift(module);
+            }
+            return 0f;
+        }
+
+        bool HasDirectRaisedSurface(ModuleFacts module, StationModuleRecord record) {
+            if (!TryPlanBounds(module, record, out double x0, out double y0, out double x1, out double y1)) return false;
             int minX = (int)Math.Floor(x0);
             int maxX = (int)Math.Ceiling(x1);
             int minY = (int)Math.Floor(y0);
@@ -139,11 +151,72 @@ namespace Metro.View {
             for (int x = minX; x < maxX; x++) {
                 for (int y = minY; y < maxY; y++) {
                     if (tiles.Contains(new StationCellKey(x, y, z)) && !IsOpening(x, y, z)) {
-                        return Height;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        float CurtainStackInheritedLift(ModuleFacts top) {
+            if (sourceIndex == null && sourceFacts == null) return 0f;
+            int rot = StationFootprints.NormRot(top.Rotation);
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            if (!string.IsNullOrEmpty(top.Id)) visited.Add(top.Id);
+            var queue = new Queue<ModuleFacts>();
+            queue.Enqueue(top);
+            var glasses = sourceIndex != null ? sourceIndex.ModulesOfType("glass") : null;
+            int steps = 0;
+            while (queue.Count > 0 && steps < 64) {
+                var cur = queue.Dequeue();
+                steps++;
+                if (glasses != null) {
+                    for (int i = 0; i < glasses.Count; i++) {
+                        var otherRec = glasses[i];
+                        var other = otherRec?.Facts;
+                        if (other == null) continue;
+                        if (!string.IsNullOrEmpty(other.Id) && visited.Contains(other.Id)) continue;
+                        if (!StationFootprints.GlassStandsOnFloor(other.Config)) continue;
+                        if (StationFootprints.NormRot(other.Rotation) != rot) continue;
+                        var spec = StationFootprints.GlassSpec(other.Config);
+                        if (other.Z + spec.H != cur.Z) continue;
+                        if (!CurtainRunsOverlapXY(cur, other)) continue;
+                        if (HasDirectRaisedSurface(other, otherRec)) return Height;
+                        if (!string.IsNullOrEmpty(other.Id)) visited.Add(other.Id);
+                        queue.Enqueue(other);
+                    }
+                } else if (sourceFacts != null) {
+                    for (int i = 0; i < sourceFacts.Count; i++) {
+                        var other = sourceFacts[i];
+                        if (other == null || !string.Equals(other.Type, "glass", StringComparison.Ordinal)) continue;
+                        if (!string.IsNullOrEmpty(other.Id) && visited.Contains(other.Id)) continue;
+                        if (!StationFootprints.GlassStandsOnFloor(other.Config)) continue;
+                        if (StationFootprints.NormRot(other.Rotation) != rot) continue;
+                        var spec = StationFootprints.GlassSpec(other.Config);
+                        if (other.Z + spec.H != cur.Z) continue;
+                        if (!CurtainRunsOverlapXY(cur, other)) continue;
+                        if (HasDirectRaisedSurface(other, null)) return Height;
+                        if (!string.IsNullOrEmpty(other.Id)) visited.Add(other.Id);
+                        queue.Enqueue(other);
                     }
                 }
             }
             return 0f;
+        }
+
+        static bool CurtainRunsOverlapXY(ModuleFacts a, ModuleFacts b) {
+            int aw = a.Width > 0 ? a.Width : StationFootprints.GlassSpec(a.Config).W;
+            int bw = b.Width > 0 ? b.Width : StationFootprints.GlassSpec(b.Config).W;
+            for (int i = 0; i < aw; i++) {
+                StationFootprints.RotateLocal(a.Rotation, i, 0, out var ax, out var ay);
+                int cx = a.X + (int)Math.Round(ax);
+                int cy = a.Y + (int)Math.Round(ay);
+                for (int j = 0; j < bw; j++) {
+                    StationFootprints.RotateLocal(b.Rotation, j, 0, out var bx, out var by);
+                    if (b.X + (int)Math.Round(bx) == cx && b.Y + (int)Math.Round(by) == cy) return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

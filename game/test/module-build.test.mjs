@@ -76,6 +76,7 @@ const { STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WID
 const { LIFT_STEP, LIFT_RISE, liftExtendedUp, liftLandingRows, liftModule, liftWithDoorSide } = await import('../src/sim/lifts.ts')
 const { ESCALATOR_SPEED, ESCALATOR_BALUSTRADE, ESCALATOR_SURFACE_CLEARANCE, ESCALATOR_BASE_BURY, HALF_WALL_T, PSD_FULL_HEIGHT, PSD_HALF_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE, STAIR_RAIL_PROUD } = await import('../src/sim/constants.ts')
 const { RAMP_FOOT } = await import('../src/sim/openings.ts')
+
 const { DOOR_SPECS } = await import('../src/sim/doors.ts')
 const { TrainSystem } = await import('../src/render/scene/systems/TrainSystem.ts')
 const { LiftSystem } = await import('../src/render/scene/systems/LiftSystem.ts')
@@ -1018,9 +1019,9 @@ const PIECES = [
   // "no inner frame" means as a number. A 站名 is its single ink plane, cut to the
   // panel the name asked for. A 线网图 is a framed board, or a totem with a plinth, a
   // post and a lit face on each side — the **same two-cell board** on both mounts.
-  ['玻璃板 1×1', palette('glass-1x1'), 5, '1×0.1×1'],
-  ['玻璃板 3×1', palette('glass-3x1'), 5, '3×0.1×1'],
-  ['玻璃板 3×2', palette('glass-3x2'), 5, '3×0.1×2'],
+  ['玻璃板 1×1', palette('glass-1x1'), 30, '1×0.14×1'],
+  ['玻璃板 3×1', palette('glass-3x1'), 46, '3×0.14×1'],
+  ['玻璃板 3×2', palette('glass-3x2'), 54, '3×0.14×2'],
   // The 门 (§5.7) is a free-standing doorway. Stainless now includes exposed hardware;
   // wood retains its simpler pull and kick plate.
   ['门 不锈钢 窄', palette('door-steel-1'), 20, '1×0.19×1.99'],

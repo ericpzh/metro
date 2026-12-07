@@ -19,17 +19,24 @@ import {
   autofaceWallMount,
   curtainCornerJoin,
   curtainShareCrossTile,
+  curtainStackCell,
+  curtainStackSupportedCell,
   edgeDecorCurtainOffset,
   edgeDecorCurtainShare,
   isEdgeDecor,
+  isFloorCurtain,
   glassCells,
   doorCells,
   curtainDoorShare,
+  snapCurtainToStack,
   snapDoorToCurtain,
   isWallMounted,
   moduleAt,
   moduleEnvelope,
+  moduleFloorOk,
   moduleFootprint,
+  moveCandidate,
+  outdoorSurfaceLift,
   placementBlocked,
   placementColliders,
   wallMountCourses,
@@ -41,9 +48,13 @@ import { createModule, toState } from '../src/build/model.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { MODULE_OPTIONS, isDecorType, isGlassType, isWallMountedType, moduleLabel, useStore } from '../src/app/store.ts'
 import { EquipmentTool } from '../src/app/tools/EquipmentTool.ts'
+import { placementSurface } from '../src/app/tools/placementSurface.ts'
 import { sameSweepFamily, sweepFamily } from '../src/app/sweep.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { buildModule } from '../src/render/models.ts'
+import { moduleLevels } from '../src/render/scene/systems/SceneSystem.ts'
+import { moduleEditDelta } from '../src/render/moduleDependencies.ts'
+import { splitWeldedBeamSpans } from '../src/render/models/pieces/GlassModel.ts'
 
 const glass = (x, y, z = 0, rot = 0, id = 'glass-1', variant = '1x1') => ({
   id,
@@ -226,11 +237,14 @@ test('a corner join drops the intersecting end post and shortens both rails', ()
   assert.deepEqual(curtainCornerJoin(vertical, horizontal), ['start'], 'the vertical start post enters the horizontal frame')
 
   const { mats, meshes } = build(vertical, [horizontal, vertical])
-  assert.equal(meshes.filter((mesh) => mesh.material === mats.steel).length, 1, 'one of the two intersecting end posts is removed')
-  const rails = meshes.filter((mesh) => mesh.material === mats.darkSteel)
-  assert.equal(rails.length, 2, 'the sill and head remain')
-  for (const rail of rails) {
-    assert.ok(Math.abs(rail.geometry.parameters.width - 0.9) < 1e-9, 'both rails stop at the joined edge')
+  const verticalBeams = meshes.filter((mesh) => mesh.userData.glassPart === 'beam' && mesh.material === mats.curtainSteel && mesh.geometry.parameters.depth > GLASS_FRAME.rail * 2)
+  const uniqueMullionXs = [...new Set(verticalBeams.map((m) => Math.round(m.position.x * 1000) / 1000))]
+  assert.equal(uniqueMullionXs.length, 1, 'one of the two intersecting end mullions is removed')
+  const horizontalBeams = meshes.filter((mesh) => mesh.userData.glassPart === 'beam' && mesh.material === mats.curtainSteel && Math.abs(mesh.geometry.parameters.depth - GLASS_FRAME.rail) < 1e-6)
+  assert.equal(horizontalBeams.length, 2, 'the sill and head transoms remain')
+  const expectedTrimmed = 1 - GLASS_FRAME.depth - GLASS_FRAME.post
+  for (const rail of horizontalBeams) {
+    assert.ok(Math.abs(rail.geometry.parameters.width - expectedTrimmed) < 1e-6, `both transoms stop flush at the joined curtain depth (${rail.geometry.parameters.width} vs ${expectedTrimmed})`)
   }
 })
 
@@ -414,71 +428,192 @@ function build(mod, modules = [mod]) {
   return { mats, meshes, box }
 }
 
-test('the frame is an outer frame only, around one pane', () => {
+test('the 3D outer frame wraps double-layer IGU glass with unstretched metric UVs and welding gaps', () => {
   for (const variant of GLASS_VARIANTS) {
     const spec = glassSpec(variant)
     const { mats, meshes, box } = build(glass(0, 0, 0, 0, 'g', variant))
-    // Five meshes at every size: a sill, a head, two end posts and the pane. A
-    // mullion at a cell seam would make a 3-cell panel draw seven.
-    assert.equal(meshes.length, 5, `${variant}: one outer frame and one pane`)
-    const panes = meshes.filter((m) => m.material === mats.glass)
-    assert.equal(panes.length, 1, `${variant}: one pane, not one per cell`)
-    assert.equal(meshes.filter((m) => m.material === mats.darkSteel).length, 2, `${variant}: the sill and the head`)
-    assert.equal(meshes.filter((m) => m.material === mats.steel).length, 2, `${variant}: the two end posts`)
+    const outerPanes = meshes.filter((m) => m.userData.glassPart === 'glass-outer')
+    const innerPanes = meshes.filter((m) => m.userData.glassPart === 'glass-inner')
+    assert.equal(outerPanes.length, 1, `${variant}: one continuous outer glass pane across the run`)
+    assert.equal(innerPanes.length, 1, `${variant}: one matching inner glass pane for double-layer IGU`)
+    assert.equal(outerPanes[0].material, mats.curtainGlass, `${variant}: outer pane uses curtainGlass`)
+    assert.equal(innerPanes[0].material, mats.curtainGlassInner, `${variant}: inner pane uses curtainGlassInner`)
+    assert.equal(outerPanes[0].userData.glassPane, true, `${variant}: primary outer pane is marked for glass queries`)
+    // Verify clear air cavity separating the two glass layers.
+    const paneGap = Math.abs(outerPanes[0].position.y - innerPanes[0].position.y) - GLASS_FRAME.glassSheet
+    assert.ok(Math.abs(paneGap - GLASS_FRAME.glassGap) < 1e-6, `${variant}: double-layer glass maintains ${GLASS_FRAME.glassGap} m air gap (${paneGap})`)
+    // Verify warm-edge spacer and EPDM gaskets exist around the opening.
+    assert.equal(meshes.filter((m) => m.userData.glassPart === 'spacer').length, 4, `${variant}: 4-sided warm-edge IGU spacer`)
+    assert.equal(meshes.filter((m) => m.userData.glassPart === 'gasket').length, 8, `${variant}: interior & exterior EPDM glazing gaskets`)
 
-    const { depth, rail, post } = GLASS_FRAME
-    // The pane spans the run between the posts, and the frame wraps it: the panel is
-    // the size the envelope reserves, so what is drawn is what the wall must carry.
+    const { depth, rail, post, uvScale } = GLASS_FRAME
     assert.ok(Math.abs(box.max.z - spec.h) < 1e-6, `${variant}: drawn ${spec.h} m tall, as reserved`)
     assert.ok(Math.abs(box.min.z) < 1e-6, `${variant}: the sill stands on the floor`)
     assert.ok(Math.abs(box.max.x - box.min.x - spec.w) < 1e-6, `${variant}: the run is ${spec.w} cells of ${spec.w} m`)
-    assert.ok(Math.abs(box.max.y - box.min.y - depth) < 1e-6, `${variant}: the assembly is one frame deep`)
+    assert.ok(Math.abs(box.max.y - box.min.y - depth) < 1e-6, `${variant}: the 3D assembly is ${depth} m deep`)
     if (glassStandsOnFloor(spec)) {
-      assert.ok(box.min.y < -0.5 && box.max.y < 0, `${variant}: frame sits along the tile's leading edge`)
+      assert.ok(box.min.y <= -0.49 && box.max.y < 0, `${variant}: frame sits along the tile's leading edge`)
     } else {
-      // Short panels hang in the half-cell nearest the backing wall.
-      assert.ok(box.min.y < -0.4 && box.max.y < -0.3, `${variant}: bolted flat to the −y wall (y ${box.min.y}..${box.max.y})`)
+      assert.ok(box.min.y <= -0.49 && box.max.y < -0.3, `${variant}: bolted flat to the −y wall (y ${box.min.y}..${box.max.y})`)
     }
-    // The pane is inset by the posts at each end and by the rails top and bottom.
-    const pane = panes[0]
-    assert.ok(Math.abs(pane.geometry.parameters.width - (spec.w - post * 2)) < 1e-6, `${variant}: the pane stops at the posts`)
-    assert.ok(pane.geometry.parameters.height < spec.h - rail, `${variant}: and the rails clear it`)
-    assert.equal(pane.userData.glassPane, true, `${variant}: the pane is marked, so a test can find it`)
-    // The posts stand at the two ends — nothing anywhere in between.
-    const posts = meshes.filter((m) => m.material === mats.steel)
+
+    // Outer frame only: vertical mullions stand strictly at the two run ends, nothing in between.
+    const mullionBeams = meshes.filter((m) => m.userData.glassPart === 'beam' && Math.abs(m.geometry.parameters.width - post) < 1e-6 && Math.abs(m.geometry.parameters.depth - rail) > 1e-4)
+    const uniqueMullionXs = [...new Set(mullionBeams.map((m) => Math.round(m.position.x * 1000) / 1000))].sort((a, b) => a - b)
     assert.deepEqual(
-      posts.map((m) => Math.round(m.position.x * 1000) / 1000).sort((a, b) => a - b),
+      uniqueMullionXs,
       [-(spec.w / 2 - post / 2), spec.w / 2 - post / 2].map((n) => Math.round(n * 1000) / 1000),
-      `${variant}: the posts are the run's two ends`,
+      `${variant}: mullions stand only at the run's two ends`,
     )
+
+    // Unstretched metric UVs on every steel beam and anodized exterior cover cap.
+    for (const m of meshes.filter((mesh) => mesh.userData.glassPart === 'beam' || mesh.userData.glassPart === 'cap')) {
+      const uv = m.geometry.getAttribute('uv')
+      let maxU = 0
+      let maxV = 0
+      for (let i = 0; i < uv.count; i++) {
+        maxU = Math.max(maxU, uv.getX(i))
+        maxV = Math.max(maxV, uv.getY(i))
+      }
+      const longestDim = Math.max(m.geometry.parameters.width, m.geometry.parameters.height, m.geometry.parameters.depth)
+      assert.ok(Math.abs(maxV - longestDim / uvScale) < 1e-4, `${variant}: grain UV V (${maxV}) matches physical length / uvScale (${longestDim / uvScale}) with zero stretching`)
+      assert.ok(maxU > 0 && maxU <= longestDim / uvScale + 1e-4, `${variant}: cross-section UV U stays metric (${maxU})`)
+    }
+
+    // Welding gaps on long beams (> weldMaxSpan): split into multiple segments with recessed weld-backing.
+    const expectedVerticalSegs = splitWeldedBeamSpans(0, spec.h).spans.length
+    const expectedHorizontalSegs = splitWeldedBeamSpans(-(spec.w / 2 - post), spec.w / 2 - post).spans.length
+    const weldBackings = meshes.filter((m) => m.userData.glassPart === 'weld-backing')
+    const expectedTotalGaps = 2 * (expectedVerticalSegs - 1) + 2 * (expectedHorizontalSegs - 1)
+    assert.equal(weldBackings.length, expectedTotalGaps, `${variant}: recessed welding gaps match long steel spans (${expectedTotalGaps})`)
   }
 })
 
-test('a fitted door replaces the lower glass only across its own tiles', () => {
-  const curtain = glass(0, 0, 0, 0, 'curtain', '2x4')
+test('a fitted door replaces the lower double-layer glass only across its own tiles', () => {
+  const curtainMod = glass(0, 0, 0, 0, 'curtain', '2x4')
   const entry = door(0, 0, 0, 0, 'entry')
-  assert.equal(curtainDoorShare(curtain, entry), true)
-  const { mats, meshes } = build(curtain, [curtain, entry])
-  const panes = meshes.filter((m) => m.material === mats.glass)
-  assert.equal(panes.length, 2, 'the upper curtain pane and the uncovered lower pane remain')
-  const heights = panes.map((m) => m.geometry.parameters.depth).sort((a, b) => a - b)
-  assert.ok(Math.abs(heights[0] - 1.79) < 1e-9 && Math.abs(heights[1] - 1.81) < 1e-9, 'the upper glass begins above the 1.99 m door and the remaining lower bay stays glazed')
-  assert.ok(panes.some((m) => m.position.x > 0), 'the uncovered bay retains its lower glass')
+  assert.equal(curtainDoorShare(curtainMod, entry), true)
+  const { meshes } = build(curtainMod, [curtainMod, entry])
+  const outerPanes = meshes.filter((m) => m.userData.glassPart === 'glass-outer')
+  const innerPanes = meshes.filter((m) => m.userData.glassPart === 'glass-inner')
+  assert.equal(outerPanes.length, 2, 'the upper curtain outer pane and uncovered lower outer pane remain')
+  assert.equal(innerPanes.length, 2, 'both openings remain double-layer glazed')
+  assert.ok(outerPanes.every((m) => m.userData.glassPane === true))
+  assert.ok(outerPanes.some((m) => m.position.z > 2.5), 'upper glass spans above the 1.99 m door')
+  assert.ok(outerPanes.some((m) => m.position.x > 0 && m.position.z < 1.5), 'the uncovered bay retains its lower glass')
 })
 
-test('a fence of the same length is a row of frames; a glass panel is one', () => {
-  // The distinction the piece exists for, as a number: three 1 m fences are three
-  // posts and three pairs of rails (27 meshes), where one 3-cell glass panel is five.
-  const fence = buildModule(
-    { id: 'f', type: 'fence', x: 0, y: 0, z: 0, rot: 0, cfg: {} },
-    { mats: new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshStandardMaterial({ name: String(k) })) }), data: { name: 't', seed: 1, cells: [], modules: [], lines: [] }, trackCells: new Set(), finish: () => null },
-  )
-  let fences = 0
-  fence.traverse((o) => {
-    if (o.isMesh) fences++
-  })
+test('a multi-cell glass panel has no intermediate mullions unlike a row of fences', () => {
   const { meshes } = build(glass(0, 0, 0, 0, 'g', '3x1'))
-  assert.ok(meshes.length < fences, `one window (${meshes.length} meshes) against one panel of fence (${fences})`)
+  const mullions = meshes.filter((m) => m.userData.glassPart === 'beam' && Math.abs(m.geometry.parameters.width - GLASS_FRAME.post) < 1e-6 && m.geometry.parameters.depth > GLASS_FRAME.rail * 2)
+  const xs = [...new Set(mullions.map((m) => Math.round(m.position.x * 1000) / 1000))]
+  assert.equal(xs.length, 2, 'a 3-cell glass panel has only two outer end mullions, never cell-seam posts')
+  assert.equal(meshes.filter((m) => m.userData.glassPart === 'glass-outer').length, 1, 'one continuous outer pane spans all 3 cells')
+})
+
+test('floor-standing 玻璃幕墙 stacks vertically into full multi-row facade grids', () => {
+  const floor = [
+    { x: 0, y: 0, z: 0, fill: 'solid' },
+    { x: 1, y: 0, z: 0, fill: 'solid' },
+    { x: 2, y: 0, z: 0, fill: 'solid' },
+    { x: 3, y: 0, z: 0, fill: 'solid' },
+  ]
+  const row0Left = curtain(0, 0, 0, 0, 'c-0-0', '2x4', 4)
+  const row0Right = curtain(2, 0, 0, 0, 'c-0-1', '2x4', 4)
+  const floating = curtain(0, 0, 4, 0, 'c-float', '2x4', 4)
+  assert.equal(isFloorCurtain(row0Left), true)
+  assert.equal(moduleFloorOk(floor, [], floating), false, 'a floating curtain wall without lower support is refused')
+  assert.equal(equipmentReason(floor, [], floating), 'floor')
+
+  // Stacking directly on top of coplanar lower curtains is allowed across multiple rows.
+  const row1Left = curtain(0, 0, 4, 0, 'c-1-0', '2x4', 4)
+  const row1Right = curtain(2, 0, 4, 0, 'c-1-1', '2x4', 4)
+  assert.equal(curtainStackSupportedCell([row0Left, row0Right], 0, 0, 4, 0), true)
+  assert.equal(moduleFloorOk(floor, [row0Left, row0Right], row1Left), true, 'row 2 rests on row 1 head rail')
+  assert.equal(equipmentReason(floor, [row0Left, row0Right], row1Left), '')
+  assert.equal(equipmentReason(floor, [row0Left, row0Right, row1Left], row1Right), '')
+
+  // A 3rd stacked row rests on row 2, and a wide 4 m curtain spans across two 2 m lower curtains.
+  const row2Span = curtain(0, 0, 8, 0, 'c-2-span', '4x4', 4)
+  assert.equal(equipmentReason(floor, [row0Left, row0Right, row1Left, row1Right], row2Span), '', 'mixed-width curtain spans two coplanar lower curtains')
+
+  // Misaligned rotation or floating gap remains refused.
+  assert.equal(equipmentReason(floor, [row0Left, row0Right], curtain(0, 0, 4, 1, 'c-rot', '2x4', 4)), 'floor', 'perpendicular rotation without floor is refused')
+  assert.equal(equipmentReason(floor, [row0Left, row0Right], curtain(0, 0, 5, 0, 'c-gap', '2x4', 4)), 'floor', 'vertical gap above lower curtain is refused')
+
+  // 2 m stacked on 2 m also works cleanly and stays on storey 0 while 4 m stacked at z=4 belongs to storey 1.
+  const short0 = curtain(0, 0, 0, 0, 's-0', '2x4', 2)
+  const short1 = curtain(0, 0, 2, 0, 's-1', '2x4', 2)
+  assert.equal(equipmentReason(floor, [short0], short1), '', '2 m curtain stacks on 2 m curtain')
+  assert.deepEqual(moduleLevels(short1, 0, 5), [0], 'stacked 2 m curtain (3..5 m) stays on storey 0')
+  assert.deepEqual(moduleLevels(row1Left, 0, 5), [5], 'stacked 4 m curtain (5..9 m) belongs to storey 1')
+
+  // Stacked corner joins at z = 4 share the corner cleanly.
+  const cornerFloor = [...floor, { x: 0, y: 1, z: 0, fill: 'solid' }]
+  const basePerp = curtain(0, 0, 0, 1, 'c-perp-0', '2x4', 4)
+  const stackedPerp = curtain(0, 0, 4, 1, 'c-perp-1', '2x4', 4)
+  assert.equal(equipmentReason(cornerFloor, [row0Left, basePerp, row1Left], stackedPerp), '', 'stacked corner curtain joins cleanly at z=4')
+  assert.deepEqual(curtainCornerJoin(stackedPerp, row1Left), ['start'], 'stacked corner trims the intersecting end mullion')
+
+  // Surface snapping & run clamping: exterior-edge hit points project cleanly onto host run cells.
+  assert.deepEqual(curtainStackCell(row0Left, [1.4, -0.0001, 2.5]), [1, 0], 'exterior edge float epsilon stays on host cell')
+  const snappedHit = placementSurface(
+    { modules: [row0Left] },
+    'curtain-wall',
+    { cell: [1, -1, 2], place: [1, -1, 2], solid: true, normal: [0, -1, 0], point: [1.4, -0.0001, 2.5], moduleId: row0Left.id },
+  )
+  assert.deepEqual(snappedHit.cell, [1, 0, 4], 'placementSurface snaps directly onto host head rail elevation')
+  const snappedMod = snapCurtainToStack(curtain(1, 0, 4, 2, 'c-new', '2x4', 4), row0Left, [1, 0], [row0Left], floor)
+  assert.deepEqual([snappedMod.x, snappedMod.y, snappedMod.z, snappedMod.rot], [0, 0, 4, 0], 'clamps inside host run and aligns facing edge')
+
+  // Moving a curtain onto another curtain snaps cleanly, and a curtain cannot support itself.
+  const carried = curtain(2, 0, 0, 2, 'c-move', '2x4', 4)
+  const moved = moveCandidate(floor, [row0Left, carried], carried, { x: 1, y: 0, z: 4 }, 2)
+  assert.equal(moved.reason, '', 'moving a curtain onto another lower curtain succeeds')
+  assert.deepEqual([moved.module.x, moved.module.y, moved.module.z, moved.module.rot], [0, 0, 4, 0])
+  const selfFloat = moveCandidate(floor, [carried], carried, { x: 2, y: 0, z: 4 }, 2)
+  assert.notEqual(selfFloat.reason, '', 'a lifted curtain cannot use itself as lower stack support')
+
+  // Save/load round-trip keeps the full stacked grid intact.
+  const saved = parse(serialize({ name: 'grid', seed: 1, cells: floor, modules: [row0Left, row0Right, row1Left, row1Right, row2Span], lines: [] }))
+  assert.equal(saved.ok, true)
+  assert.deepEqual(saved.state.modules.map((m) => [m.id, m.z]), [['c-0-0', 0], ['c-0-1', 0], ['c-1-0', 4], ['c-1-1', 4], ['c-2-span', 8]])
+})
+
+test('stacked 玻璃幕墙 on a raised sidewalk inherits surface lift with zero overlap across all rotations', () => {
+  for (const rot of [0, 1, 2, 3]) {
+    const sidewalk = []
+    for (let x = -4; x <= 4; x++) {
+      for (let y = -4; y <= 4; y++) {
+        sidewalk.push({ id: `sw-${x}-${y}`, type: 'sidewalk', x, y, z: 0, cfg: { variant: 'standard' } })
+      }
+    }
+    const row0 = curtain(0, 0, 0, rot, 'c-0', '2x4', 4)
+    const row1 = curtain(0, 0, 4, rot, 'c-1', '2x4', 4)
+    const row2 = curtain(0, 0, 8, rot, 'c-2', '2x4', 4)
+    const baseModules = [...sidewalk, row0]
+    assert.equal(outdoorSurfaceLift(baseModules, row0), 0.1, `rot=${rot}: row 1 lifted on sidewalk`)
+    assert.equal(outdoorSurfaceLift(baseModules, row1), 0.1, `rot=${rot}: row 2 inherits row 1 sidewalk lift`)
+    assert.equal(equipmentReason([], baseModules, row1), '', `rot=${rot}: row 2 stacks cleanly above sidewalk-lifted row 1`)
+    assert.deepEqual(placementColliders(baseModules, row1), [], `rot=${rot}: zero collision between lifted row 1 and stacked row 2`)
+    const env0 = moduleEnvelope(row0, baseModules)
+    const env1 = moduleEnvelope(row1, [...baseModules, row1])
+    const env2 = moduleEnvelope(row2, [...baseModules, row1, row2])
+    assert.ok(Math.abs(env1.z0 - env0.z1) < 1e-9, `rot=${rot}: row 2 envelope z0 (${env1.z0}) flush with row 1 z1 (${env0.z1})`)
+    assert.ok(Math.abs(env2.z0 - env1.z1) < 1e-9, `rot=${rot}: row 3 envelope z0 (${env2.z0}) flush with row 2 z1 (${env1.z1})`)
+    assert.equal(equipmentReason([], [...baseModules, row1], row2), '', `rot=${rot}: row 3 stacks cleanly above row 2`)
+  }
+
+  // Removing the sidewalk under row 1 invalidates stacked upper curtain rows in moduleEditDelta.
+  const emptyCells = []
+  const sw = { id: 'sw-0-0', type: 'sidewalk', x: 0, y: 0, z: 0, cfg: { variant: 'standard' } }
+  const row0 = curtain(0, 0, 0, 0, 'c-0', '2x4', 4)
+  const row1 = curtain(0, 0, 4, 0, 'c-1', '2x4', 4)
+  const before = { name: 'sw', seed: 1, cells: emptyCells, modules: [sw, row0, row1], lines: [] }
+  const after = { name: 'sw', seed: 1, cells: emptyCells, modules: [row0, row1], lines: [] }
+  const byType = new Map([['glass', [row0, row1]]])
+  const delta = moduleEditDelta(before, after, byType, [row0, row1])
+  assert.ok(delta && delta.rebuild.some((m) => m.id === 'c-1'), 'removing sidewalk under row 1 marks stacked row 2 for rebuild')
 })
 
 test('the 幕墙 height tile reaches the piece the tool builds', () => {

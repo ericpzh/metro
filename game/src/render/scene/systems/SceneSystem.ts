@@ -302,9 +302,10 @@ export abstract class SceneSystem {
  * come out of `stairLevels` already on the grid.
  */
 export function moduleLevels(mod: Module, base = 0, height = STOREY_HEIGHT): number[] {
-  // Wall artwork can have an anchor below its visible panel. Slice it by the
-  // pointed panel height, so low-mounted signs do not disappear into the floor below.
-  if (isWallMounted(mod) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor'].includes(mod.type)) {
+  // Wall artwork and stacked floor-standing 玻璃幕墙 can have an anchor below their
+  // visible panel. Slice by the vertical envelope midpoint so both low-mounted wall
+  // signs and upper stacked curtain walls live on the storey their glazing occupies.
+  if (mod.type === 'glass' || (isWallMounted(mod) && ['sign', 'billboard', 'calligraphy', 'linemap', 'monitor'].includes(mod.type))) {
     const box = moduleEnvelope(mod)
     if (box) return [storeyBand((box.z0 + box.z1) / 2, base, height)]
   }

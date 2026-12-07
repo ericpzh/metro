@@ -334,8 +334,9 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
       fenceRailKey(fenceBefore, mod.x, mod.y, mod.z) !== fenceRailKey(fenceAfter, mod.x, mod.y, mod.z))) continue
     if (mod.type === 'cubicle' && changes.some(m => m.type === 'cubicle' && adjacent(m, mod))) continue
     if (mod.type === 'tv' && changes.some(m => m.type === 'tv' && m.x === mod.x && m.y === mod.y && m.z === mod.z)) continue
-    if (mod.type === 'glass' && changes.some(m => (m.type === 'glass' && curtainCornerJoin(mod, m).length > 0)
-      || (m.type === 'door' && curtainDoorShare(mod, m)))) continue
+    if (mod.type === 'glass' && (changes.some(m => (m.type === 'glass' && curtainCornerJoin(mod, m).length > 0)
+      || (m.type === 'door' && curtainDoorShare(mod, m)))
+      || (types.has('glass') && outdoorSurfaceLift(before.modules, mod) !== outdoorSurfaceLift(after.modules, mod)))) continue
     if (mod.type === 'road' && types.has('road') && !equal(roadModelInputs(before, mod), roadModelInputs(after, mod))) continue
     if (mod.type === 'track' && (types.has('track') || types.has('platform-edge')) && !equal(trackModelInputs(before, mod), trackModelInputs(after, mod))) continue
     if (mod.type === 'platform-edge' && changes.some(m => m.id === mod.cfg.from)) continue
@@ -557,7 +558,8 @@ export function moduleEditDelta(
       }
       for (const mod of byType.get('glass') ?? []) {
         if (mod.type !== 'glass' || changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
-        if (changes.some(c => c.type === 'glass' && curtainCornerJoin(mod, c).length > 0)) markRebuild(mod)
+        if (changes.some(c => c.type === 'glass' && curtainCornerJoin(mod, c).length > 0)
+          || outdoorSurfaceLift(before.modules, mod) !== outdoorSurfaceLift(after.modules, mod)) markRebuild(mod)
       }
     }
     if (types.has('door')) {

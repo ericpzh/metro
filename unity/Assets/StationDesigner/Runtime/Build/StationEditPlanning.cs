@@ -285,6 +285,10 @@ namespace Metro.Build {
         public string PsdEndHeight = "";
         /// <summary>When true, a dragged <c>psd-end</c> row lays plain grid panels instead of folding onto one corner.</summary>
         public bool SkipPsdCornerSnap;
+        /// <summary>When true, a dragged stacked 玻璃幕墙 row keeps the lower curtain's facing rotation.</summary>
+        public bool LockStackRotation;
+        /// <summary>When true, multi-cell dragged run slots skip single-click curtain stack clamping.</summary>
+        public bool SkipCurtainStackSnap;
         /// <summary>Wall-line press metadata captured when dragging a wall-mounted run along a wall face.</summary>
         public bool HasWallLine;
         public int WallCourse;
@@ -1260,6 +1264,10 @@ namespace Metro.Build {
                             if (TrySnapDoorToCurtain(index, candidate, curtain, null, request.Hit)) break;
                     }
                 }
+                if (candidate.Type == "glass" && !request.SkipCurtainStackSnap &&
+                    StationFootprints.GlassStandsOnFloor(new ModuleConfig(candidate.Config))) {
+                    TrySnapCurtainToStack(index, candidate, request.TargetModuleId, request.Hit);
+                }
                 if (candidate.Type == "lift") StationExitSnapping.TrySnapLift(index, candidate, request.TargetModuleId, request.ModulePoint);
                 // §5.2(a): a fresh head-house dropped on a picked ramp wraps that ramp's upper
                 // landing (`snapExitToRamp`). The source falls back to the unsnapped candidate
@@ -1331,6 +1339,82 @@ namespace Metro.Build {
             door.X = (int)Math.Round(run[first].X);
             door.Y = (int)Math.Round(run[first].Y);
             door.Rotation = StationFootprints.NormRot(host.Rotation);
+            return true;
+        }
+
+        /// <summary>
+        /// Port of <c>sim/placement.ts:snapCurtainToStack</c>: snap a floor-standing 玻璃幕墙 onto
+        /// the top of a lower curtain wall so players can build full multi-row curtain-wall grids.
+        /// Aligns elevation and facing edge with the lower curtain and clamps multi-cell widths
+        /// inward into the contiguous supported row along its run axis.
+        /// </summary>
+        static bool TrySnapCurtainToStack(StationIndex index, StationEditDraft curtain, string targetModuleId,
+            StationPlacementHit hit) {
+            if (index == null || curtain == null || !hit.HasCell) return false;
+            int nearX = hit.Solid ? hit.X : hit.PlaceX;
+            int nearY = hit.Solid ? hit.Y : hit.PlaceY;
+            int nearZ = hit.Solid ? hit.Z : hit.PlaceZ;
+
+            StationModuleRecord host = null;
+            if (!string.IsNullOrEmpty(targetModuleId) && index.TryGetModule(targetModuleId, out var direct) &&
+                StationFootprints.IsFloorCurtain(direct) &&
+                !string.Equals(direct.Id, curtain.Id, StringComparison.Ordinal) &&
+                direct.Z + StationFootprints.GlassSpec(direct.Config).H == nearZ) {
+                host = direct;
+            } else if (!StationFootprints.ModuleFloorOk(ToRecord(curtain), index)) {
+                int wantRot = StationFootprints.NormRot(curtain.Rotation);
+                var list = index.ModulesOfType("glass");
+                StationModuleRecord fallback = null;
+                for (int i = 0; i < list.Count; i++) {
+                    var candidateHost = list[i];
+                    if (!StationFootprints.IsFloorCurtain(candidateHost)) continue;
+                    if (!string.IsNullOrEmpty(curtain.Id) &&
+                        string.Equals(candidateHost.Id, curtain.Id, StringComparison.Ordinal)) continue;
+                    if (candidateHost.Z + StationFootprints.GlassSpec(candidateHost.Config).H != nearZ) continue;
+                    var run = RunCells(candidateHost);
+                    if (!run.Exists(cell => (int)Math.Round(cell.X) == nearX && (int)Math.Round(cell.Y) == nearY)) continue;
+                    if (StationFootprints.NormRot(candidateHost.Rotation) == wantRot) { host = candidateHost; break; }
+                    if (fallback == null) fallback = candidateHost;
+                }
+                if (host == null) host = fallback;
+            }
+            if (host == null) return false;
+
+            var hostSpec = StationFootprints.GlassSpec(host.Config);
+            int hostW = Math.Max(1, host.Width > 0 ? host.Width : hostSpec.W);
+            int stackZ = host.Z + hostSpec.H;
+            int rot = StationFootprints.NormRot(host.Rotation);
+            int w = Math.Max(1, curtain.Width > 0 ? curtain.Width : StationFootprints.GlassSpec(new ModuleConfig(curtain.Config)).W);
+            // Same-width curtain aimed directly at a lower curtain aligns column-for-column on its grid bay.
+            if (w == hostW) {
+                curtain.X = host.X;
+                curtain.Y = host.Y;
+                curtain.Z = stackZ;
+                curtain.Rotation = rot;
+                return true;
+            }
+            StationFootprints.RotateLocal(rot, 1, 0, out var uxD, out var uyD);
+            int ux = (int)Math.Round(uxD), uy = (int)Math.Round(uyD);
+
+            bool Supported(int cx, int cy) =>
+                StationFootprints.IsSolidAt(index, cx, cy, stackZ) ||
+                StationFootprints.IsExitFloorAt(index, cx, cy, stackZ) ||
+                (stackZ == 0 && !StationFootprints.IsGroundHole(index, cx, cy)) ||
+                StationFootprints.CurtainStackSupportedCell(index, cx, cy, stackZ, rot, curtain.Id);
+
+            int minOff = 0, maxOff = 0;
+            if (Supported(nearX, nearY)) {
+                while (minOff > -w && Supported(nearX + (minOff - 1) * ux, nearY + (minOff - 1) * uy)) minOff--;
+                while (maxOff < w && Supported(nearX + (maxOff + 1) * ux, nearY + (maxOff + 1) * uy)) maxOff++;
+            }
+            int startOff = -((w - 1) / 2);
+            if (maxOff - minOff + 1 >= w) {
+                startOff = Math.Max(minOff, Math.Min(maxOff - w + 1, startOff));
+            }
+            curtain.X = nearX + startOff * ux;
+            curtain.Y = nearY + startOff * uy;
+            curtain.Z = stackZ;
+            curtain.Rotation = rot;
             return true;
         }
 
@@ -1506,6 +1590,9 @@ namespace Metro.Build {
                 } else {
                     StationPsdEndRules.TrySnap(index, draft);
                 }
+            }
+            if (draft.Type == "glass" && StationFootprints.GlassStandsOnFloor(new ModuleConfig(draft.Config))) {
+                TrySnapCurtainToStack(index, draft, request.TargetModuleId, request.Hit);
             }
             return draft;
         }

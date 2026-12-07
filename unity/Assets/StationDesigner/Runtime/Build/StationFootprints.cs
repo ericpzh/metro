@@ -503,6 +503,54 @@ namespace Metro.Build {
         /// them), and a walkway at its covered cells  the same rule as the source's
         /// footprint list.
         /// </summary>
+        /// <summary>True when <paramref name="module"/> is a floor-standing 玻璃幕墙 (not wall cladding).</summary>
+        public static bool IsFloorCurtain(StationModuleRecord module) =>
+            module != null && string.Equals(module.Type, "glass", StringComparison.Ordinal) &&
+            GlassStandsOnFloor(module.Config);
+
+        /// <summary>
+        /// The run cell of a floor-standing curtain <paramref name="host"/> closest to world
+        /// <paramref name="point"/>, projected onto <paramref name="host"/>'s local run axis so
+        /// hits right on the exterior leading edge never round into the neighbouring tile.
+        /// </summary>
+        public static void CurtainStackCell(StationModuleRecord host, StationPoint? point, out int cellX, out int cellY) {
+            int run = Math.Max(1, host.Width > 0 ? host.Width : GlassSpec(host.Config).W);
+            int idx = 0;
+            if (point.HasValue && run > 1) {
+                RotateLocal(-NormRot(host.Rotation), point.Value.X - (host.X + 0.5), point.Value.Y - (host.Y + 0.5),
+                    out var along, out _);
+                idx = Math.Max(0, Math.Min(run - 1, (int)Math.Round(along)));
+            }
+            RotateLocal(host.Rotation, idx, 0, out var dx, out var dy);
+            cellX = host.X + (int)Math.Round(dx);
+            cellY = host.Y + (int)Math.Round(dy);
+        }
+
+        /// <summary>
+        /// True when a floor-standing curtain cell (<paramref name="bx"/>, <paramref name="by"/>)
+        /// at elevation <paramref name="z"/> and facing <paramref name="rot"/> rests directly on
+        /// top of a coplanar lower floor-standing curtain wall whose top meets <paramref name="z"/>.
+        /// </summary>
+        public static bool CurtainStackSupportedCell(StationIndex index, int bx, int by, int z, int rot, string excludeId = null) {
+            if (index == null) return false;
+            int wantRot = NormRot(rot);
+            var list = index.ModulesOfType("glass");
+            for (int i = 0; i < list.Count; i++) {
+                var other = list[i];
+                if (!IsFloorCurtain(other)) continue;
+                if (!string.IsNullOrEmpty(excludeId) && string.Equals(other.Id, excludeId, StringComparison.Ordinal)) continue;
+                if (NormRot(other.Rotation) != wantRot) continue;
+                var spec = GlassSpec(other.Config);
+                if (other.Z + spec.H != z) continue;
+                int run = Math.Max(1, other.Width > 0 ? other.Width : spec.W);
+                for (int j = 0; j < run; j++) {
+                    RotateLocal(other.Rotation, j, 0, out var dx, out var dy);
+                    if (other.X + (int)Math.Round(dx) == bx && other.Y + (int)Math.Round(dy) == by) return true;
+                }
+            }
+            return false;
+        }
+
         public static bool ModuleFloorOk(StationModuleRecord module, StationIndex index) {
             if (module == null || index == null) return false;
             var footprint = module.Type == "roof" || module.Type == "hanger"
@@ -510,11 +558,13 @@ namespace Metro.Build {
                 : module.Type == "stair" && !module.Config.Bool("block")
                     ? new[] { module.Point }
                     : Footprint(module);
+            bool floorCurtain = IsFloorCurtain(module);
             foreach (var cell in footprint) {
                 int x = (int)Math.Round(cell.X), y = (int)Math.Round(cell.Y);
                 bool floor = IsSolidAt(index, x, y, module.Z) ||
                              IsExitFloorAt(index, x, y, module.Z) ||
-                             (module.Z == 0 && !IsGroundHole(index, x, y));
+                             (module.Z == 0 && !IsGroundHole(index, x, y)) ||
+                             (floorCurtain && CurtainStackSupportedCell(index, x, y, module.Z, module.Rotation, module.Id));
                 if (!floor) return false;
             }
             return true;
@@ -971,10 +1021,8 @@ namespace Metro.Build {
             }
             switch (m.Type) {
                 case "sidewalk":
-                    box = new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + (m.Config.Bool("flat") ? OutdoorSurfaceFlatHeight : OutdoorSurfaceHeight));
-                    return true;
                 case "lawn":
-                    box = new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + OutdoorSurfaceHeight);
+                    box = new StationBox(m.X, m.Y, z0, m.X + 1, m.Y + 1, z0 + (m.Config.Bool("flat") ? OutdoorSurfaceFlatHeight : OutdoorSurfaceHeight));
                     return true;
                 case "tree":
                     box = new StationBox(m.X + 0.3, m.Y + 0.3, z0, m.X + 0.7, m.Y + 0.7, z0 + TreeHeight(m.Config.Text("variant")));
@@ -1478,7 +1526,7 @@ namespace Metro.Build {
         }
 
         /// <summary>`GLASS_FRAME.depth`  every curtain member's stand-off from the wall.</summary>
-        const double GlassFrameDepth = .1;
+        const double GlassFrameDepth = .14;
 
         /// <summary>Port of <c>treeSpec(variant).height</c>.</summary>
         public static double TreeHeight(string variant) {

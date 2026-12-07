@@ -20,7 +20,7 @@ import {
 } from '../../build/model.ts'
 import { railModuleAtPlatform, makeBridge, freeTunnelEnd, trackBlockNotice, trackBlockReason, trackColliders, commitTrack } from '../../build/rail.ts'
 import { bridgePillarCandidates } from '../../build/model/BridgePillars.ts'
-import { edgeCells, rotateLocal } from '../../sim/track.ts'
+import { edgeCells, normRot, rotateLocal } from '../../sim/track.ts'
 import { snapPsdEnd, snapPsdEndCover } from '../../sim/psdEnds.ts'
 import { extendedPillar } from '../../sim/structures.ts'
 import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
@@ -37,12 +37,15 @@ import {
   equipmentReason,
   equipmentRefusalNotice,
   isCeilingHung,
+  isFloorCurtain,
   isWallMounted,
   wallDecorAnchorZ,
   liftAt,
+  moduleFloorOk,
   pillarAt,
   placementColliders,
   glassCells,
+  snapCurtainToStack,
   moduleFootprint,
   snapDoorToCurtain,
   reconcileCeilingModule,
@@ -552,15 +555,26 @@ export class EquipmentTool extends ToolController {
   private beginLineAdd(info: PointerInfo, hit: NonNullable<PointerInfo['hit']>): void {
     const st = useStore.getState()
     if (info.pointerType === 'touch') {
-      this.placeModule(hit.cell, hit.place, hit.solid, st.moduleType, [hit.point[0], hit.point[1], hit.point[2]])
+      this.placeModule(hit.cell, hit.place, hit.solid, st.moduleType, [hit.point[0], hit.point[1], hit.point[2]], undefined, st.station.modules.find((mod) => mod.id === hit.moduleId))
       return
     }
-    const anchor = moduleAim(st.station, st.moduleType, {
+    let anchor = moduleAim(st.station, st.moduleType, {
       cell: hit.cell,
       place: hit.place,
       solid: hit.solid,
       point: [hit.point[0], hit.point[1], hit.point[2]],
     }, { calligraphyAxis: st.calligraphyAxis })
+    const directHost = hit.moduleId ? st.station.modules.find((m) => m.id === hit.moduleId) : undefined
+    let lineStackRot: number | undefined
+    if (st.moduleType === 'curtain-wall' && isFloorCurtain(directHost)) {
+      const probe = this.buildPlacementModule(st.moduleType, anchor, 'line-stack-probe', undefined, directHost)
+      if (probe && isFloorCurtain(probe)) {
+        lineStackRot = normRot(probe.rot)
+        const pw = probe.w > 0 ? probe.w : st.curtainWidth
+        const [ox, oy] = rotateLocal(probe.rot, Math.floor((pw - 1) / 2), 0)
+        anchor = [probe.x + ox, probe.y + oy, probe.z]
+      }
+    }
     // A press on a wall **face** carries a course to keep along the row. A floor
     // cell in front of the wall does not: the panel keeps its authored height,
     // exactly as the same click does.
@@ -580,6 +594,7 @@ export class EquipmentTool extends ToolController {
       lineType: st.moduleType,
       lineDrag: false,
       lineWall,
+      lineStackRot,
       linePress: [hit.cell[0], hit.cell[1], hit.cell[2]],
       lineTarget: anchor,
       lineHit: {
@@ -722,12 +737,14 @@ export class EquipmentTool extends ToolController {
    * one tile turns so that long axis follows the drag, and the pitch is that
    * footprint plus the 间隔 (never less than one cell).
    */
-  private lineRunSpec(type: string, anchor: LineCell, target: LineCell, wall?: AreaDrag['lineWall']): { rot: number; step: number } {
+  private lineRunSpec(type: string, anchor: LineCell, target: LineCell, wall?: AreaDrag['lineWall'], stackRot?: number): { rot: number; step: number } {
     const st = useStore.getState()
     const axis = lineAxis(anchor, target)
-    const baseRot = wall?.rot ?? st.moduleRot
+    const baseRot = wall?.rot ?? stackRot ?? st.moduleRot
     const base = this.buildLineModules(type, anchor, 'line-probe', baseRot, wall)
-    const rotated = isWallMountedType(type) ? baseRot : lineRunRotation(baseRot, axis, lineSpan(base, 0), lineSpan(base, 1))
+    const rotated = isWallMountedType(type) || stackRot !== undefined
+      ? baseRot
+      : lineRunRotation(baseRot, axis, lineSpan(base, 0), lineSpan(base, 1))
     const first = rotated === baseRot ? base : this.buildLineModules(type, anchor, 'line-probe-aligned', rotated, wall)
     return { rot: rotated, step: lineStep(first, axis, st.lineSpacing) }
   }
@@ -797,9 +814,9 @@ export class EquipmentTool extends ToolController {
     const st = useStore.getState()
     const type = drag.lineType ?? st.moduleType
     let anchors: LineCell[] = [drag.anchor]
-    let rot = st.moduleRot
+    let rot = drag.lineStackRot ?? st.moduleRot
     if (dragging && (target[0] !== drag.anchor[0] || target[1] !== drag.anchor[1])) {
-      const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall)
+      const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
       rot = spec.rot
       anchors = lineAnchors(drag.anchor, target, spec.step)
     }
@@ -877,9 +894,9 @@ export class EquipmentTool extends ToolController {
       this.refreshHover()
       return
     }
-    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall)
+    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
     const count = lineAnchorCount(drag.anchor, target, spec.step)
-    const key = [...drag.anchor, ...target, type, st.moduleRot, st.lineSpacing, spec.step, spec.rot, st.stationEpoch].join(':')
+    const key = [...drag.anchor, ...target, type, drag.lineStackRot ?? st.moduleRot, st.lineSpacing, spec.step, spec.rot, st.stationEpoch].join(':')
     if (this.multiPlace.check(count)) {
       scene.setCursor(target, false)
       this.multiPlace.deferRefusal(scene, key, () => {
@@ -956,7 +973,7 @@ export class EquipmentTool extends ToolController {
       )
       return
     }
-    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall)
+    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
     const anchors = lineAnchors(drag.anchor, target, spec.step)
     const rot = spec.rot
     this.multiPlace.setNotice(anchors.length > this.multiPlace.limit)
@@ -1114,7 +1131,7 @@ export class EquipmentTool extends ToolController {
    * the pointer positions the run on the top floor the exit opens onto rather
    * than the floor it climbs from. Everywhere else the cell is the base.
    */
-  private buildPlacementModule(type: string, cell: [number, number, number], id: string, targetRamp?: Module, psdCoverSupport?: Module, rot?: number): Module | null {
+  private buildPlacementModule(type: string, cell: [number, number, number], id: string, targetRamp?: Module, directTarget?: Module, rot?: number): Module | null {
     const st = useStore.getState()
     // A line drag asks for the piece at its own run rotation; a click keeps the
     // R setting. Nothing else in the build reads this instead of `st.moduleRot`.
@@ -1194,13 +1211,31 @@ export class EquipmentTool extends ToolController {
         && glassCells(placed).some(([x, y]) => x === cell[0] && y === cell[1]))
       if (curtain?.type === 'glass') mod = snapDoorToCurtain(mod, curtain, [cell[0], cell[1]])
     }
+    if (mod?.type === 'glass' && isFloorCurtain(mod) && rot === undefined) {
+      const curtain = mod
+      const host = isFloorCurtain(directTarget)
+        && directTarget.z + glassModuleSpec(directTarget.cfg?.variant, directTarget.cfg?.curtainHeight).h === cell[2]
+        ? directTarget
+        : !moduleFloorOk(st.station.cells, st.station.modules, curtain)
+          ? st.station.modules.find((placed) => isFloorCurtain(placed)
+            && placed.z + glassModuleSpec(placed.cfg?.variant, placed.cfg?.curtainHeight).h === cell[2]
+            && normRot(placed.rot) === normRot(curtain.rot)
+            && glassCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
+            ?? st.station.modules.find((placed) => isFloorCurtain(placed)
+              && placed.z + glassModuleSpec(placed.cfg?.variant, placed.cfg?.curtainHeight).h === cell[2]
+              && glassCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
+          : undefined
+      if (host && isFloorCurtain(host)) {
+        mod = snapCurtainToStack(curtain, host, [cell[0], cell[1]], st.station.modules, st.station.cells)
+      }
+    }
     if (mod?.type === 'guidepost') {
       const exit = st.station.modules.find((m) => m.type === 'exit' && m.id === st.guideExitId) ?? st.station.modules.find((m) => m.type === 'exit');
       mod.cfg.exitId = exit?.id;
     }
     if (mod?.type === 'psd-end') {
       if (mod.cfg.variant === 'cover') {
-        mod = snapPsdEndCover(mod, st.station.modules, st.station.lines, psdCoverSupport?.id)
+        mod = snapPsdEndCover(mod, st.station.modules, st.station.lines, directTarget?.id)
       } else {
         mod.cfg.psd = st.psdEndHeight
         mod = snapPsdEnd(mod, st.station.modules, st.station.lines)
@@ -1274,17 +1309,17 @@ export class EquipmentTool extends ToolController {
   }
 
   /** Preview and commit both place one complete module at every stair width. */
-  private buildPlacementModules(type: string, cell: [number, number, number], id: string, targetRamp?: Module, rot?: number): Module[] {
+  private buildPlacementModules(type: string, cell: [number, number, number], id: string, targetRamp?: Module, rot?: number, directTarget?: Module): Module[] {
     if (type === 'tv-double') {
-      const first = this.buildPlacementModule('tv-double', cell, id, targetRamp, undefined, rot)
+      const first = this.buildPlacementModule('tv-double', cell, id, targetRamp, directTarget, rot)
       if (first?.type !== 'tv') return []
       const secondId = nextModuleId([...useStore.getState().station.modules, first], 'tv-double')
-      const second = this.buildPlacementModule('tv-double', cell, secondId, targetRamp, undefined, rot)
+      const second = this.buildPlacementModule('tv-double', cell, secondId, targetRamp, directTarget, rot)
       if (second?.type !== 'tv') return []
       second.rot = ((first.rot ?? 0) + 2) % 4
       return [first, second]
     }
-    const one = this.buildPlacementModule(type, cell, id, targetRamp, undefined, rot)
+    const one = this.buildPlacementModule(type, cell, id, targetRamp, directTarget, rot)
     return one ? [one] : []
   }
 
@@ -1537,7 +1572,7 @@ export class EquipmentTool extends ToolController {
     } else if (placeable) {
       mods = st.moduleType === 'psd-end-cover'
         ? this.buildPsdEndCoverModules(h.cell, directCoverTarget ? pointed : undefined)
-        : this.buildPlacementModules(st.moduleType, h.cell, nextModuleId(st.station.modules, st.moduleType))
+        : this.buildPlacementModules(st.moduleType, h.cell, nextModuleId(st.station.modules, st.moduleType), undefined, undefined, pointed)
     }
     // **One verdict, one display.** The rules are `build/validation.ts`'s (the same
     // ones the release asks), so a piece is refused here for exactly the reason it
@@ -1622,7 +1657,7 @@ export class EquipmentTool extends ToolController {
       return
     }
     const at = moduleAim(st.station, type, { cell, place, solid })
-    const mods = this.buildPlacementModules(type, at, nextModuleId(st.station.modules, type), targetRamp)
+    const mods = this.buildPlacementModules(type, at, nextModuleId(st.station.modules, type), targetRamp, undefined, directTarget)
     if (mods.length === 0) {
       st.setNotice(msg('cannot_place_equipment_here_choose_another_location'))
       return

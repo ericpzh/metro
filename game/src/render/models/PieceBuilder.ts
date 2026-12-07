@@ -124,6 +124,18 @@ export interface ModelMaterials {
   stopperRed: THREE.MeshStandardMaterial
   glass: THREE.MeshStandardMaterial
   tintedGlass: THREE.MeshStandardMaterial
+  /** Seamless brushed silver-grey structural box-section steel for 玻璃幕墙 / 玻璃板. */
+  curtainSteel: THREE.MeshStandardMaterial
+  /** Anodized charcoal-slate exterior pressure plate & stepped cover cap. */
+  curtainCap: THREE.MeshStandardMaterial
+  /** Matte dark EPDM thermal-break core, glazing gasket & weld-gap backing. */
+  curtainGasket: THREE.MeshStandardMaterial
+  /** Satin dark warm-edge spacer bar inside the double-pane IGU air cavity. */
+  curtainSpacer: THREE.MeshStandardMaterial
+  /** Outer pane of double-layer architectural IGU glass. */
+  curtainGlass: THREE.MeshStandardMaterial
+  /** Inner pane of double-layer architectural IGU glass. */
+  curtainGlassInner: THREE.MeshStandardMaterial
   lightDiffuser: THREE.MeshStandardMaterial
   courtDivider: THREE.MeshStandardMaterial
   badmintonCourt: THREE.MeshStandardMaterial
@@ -258,6 +270,47 @@ function brushedCanvas(): HTMLCanvasElement {
     g.fillRect(0, Math.floor(Math.random() * 64), 64, 1)
   }
   return c
+}
+
+/**
+ * Seamless deterministic brushed architectural metal grain oriented along the V axis
+ * (vertical in texture space) so metric beam UVs map hairline streaks strictly along
+ * each mullion or transom without stretching or seam edges.
+ */
+function drawCurtainBrushed(g: CanvasRenderingContext2D): void {
+  const size = 128
+  g.fillStyle = '#d4d9df'
+  g.fillRect(0, 0, size, size)
+  // Subtle cross-section tonal banding (tiles seamlessly at x = 0 and x = size).
+  for (let x = 0; x < size; x++) {
+    const h = Math.imul(x + 17, 0x45d9f3b) ^ Math.imul(x + 53, 0x27d4eb2d)
+    const band = ((h >>> 16) & 0xff) / 255 - 0.5
+    const wave = Math.sin((x / size) * Math.PI * 4) * 3.5 + band * 14
+    const v = Math.max(185, Math.min(240, Math.round(212 + wave)))
+    g.fillStyle = `rgb(${v},${v + 2},${v + 5})`
+    g.fillRect(x, 0, 1, size)
+  }
+  // Fine hairline extrusion streaks running continuously along V (wrapped seamlessly).
+  let s = 0x51c3a917
+  const next = () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  for (let i = 0; i < 520; i++) {
+    const x = Math.floor(next() * size)
+    const y = Math.floor(next() * size)
+    const len = 18 + Math.floor(next() * 76)
+    const bright = next() > 0.48
+    const tone = bright ? 236 + Math.floor(next() * 18) : 162 + Math.floor(next() * 28)
+    const alpha = 0.08 + next() * 0.14
+    g.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},${alpha.toFixed(3)})`
+    const first = Math.min(len, size - y)
+    g.fillRect(x, y, 1, first)
+    if (first < len) g.fillRect(x, 0, 1, len - first)
+  }
 }
 
 /** The blue ticketing UI on the TVM's LCD. */
@@ -685,6 +738,9 @@ export function createModelMaterials(): ModelMaterials {
   })
   brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping
 
+  const curtainBrushed = canvasTexture(128, 128, drawCurtainBrushed)
+  curtainBrushed.wrapS = curtainBrushed.wrapT = THREE.RepeatWrapping
+
   const ballastMap = canvasTexture(256, 256, drawBallastTexture)
   ballastMap.wrapS = ballastMap.wrapT = THREE.RepeatWrapping
   ballastMap.repeat.set(1.35, 1.35)
@@ -785,6 +841,62 @@ export function createModelMaterials(): ModelMaterials {
     stopperRed: new THREE.MeshStandardMaterial({ color: C.stopperRed, roughness: 0.58, metalness: 0.05 }),
     glass,
     tintedGlass,
+    curtainSteel: new THREE.MeshStandardMaterial({
+      name: 'curtainSteel',
+      map: curtainBrushed,
+      color: 0xc8ced6,
+      roughness: 0.34,
+      metalness: 0.72,
+      envMap: rampReflection,
+      envMapIntensity: 1.35,
+    }),
+    curtainCap: new THREE.MeshStandardMaterial({
+      name: 'curtainCap',
+      map: curtainBrushed,
+      color: 0x5c6675,
+      roughness: 0.28,
+      metalness: 0.64,
+      envMap: rampReflection,
+      envMapIntensity: 1.45,
+    }),
+    curtainGasket: new THREE.MeshStandardMaterial({
+      name: 'curtainGasket',
+      color: 0x171a1f,
+      roughness: 0.84,
+      metalness: 0.06,
+    }),
+    curtainSpacer: new THREE.MeshStandardMaterial({
+      name: 'curtainSpacer',
+      color: 0x2b323b,
+      roughness: 0.44,
+      metalness: 0.48,
+      envMap: rampReflection,
+      envMapIntensity: 0.7,
+    }),
+    curtainGlass: new THREE.MeshStandardMaterial({
+      name: 'curtainGlass',
+      color: 0xc2e2ec,
+      roughness: 0.05,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      envMap: rampReflection,
+      envMapIntensity: 1.55,
+    }),
+    curtainGlassInner: new THREE.MeshStandardMaterial({
+      name: 'curtainGlassInner',
+      color: 0xaad4de,
+      roughness: 0.08,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.13,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      envMap: rampReflection,
+      envMapIntensity: 0.85,
+    }),
     lightDiffuser: new THREE.MeshStandardMaterial({ color: 0xfff8e8, emissive: 0xfff4d8, emissiveIntensity: 1.5, roughness: 0.4, side: THREE.DoubleSide }),
     courtDivider: new THREE.MeshStandardMaterial({ color: '#343344', roughness: 0.96 }),
     badmintonCourt: new THREE.MeshStandardMaterial({ color: '#237d59', roughness: 0.92 }),

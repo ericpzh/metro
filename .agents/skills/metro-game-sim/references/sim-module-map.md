@@ -115,7 +115,7 @@ TypeScript with zero external dependencies and zero DOM/Three/React imports (enf
 | `shelves.ts` | `SHELF_SPECS` (store/cooler/clothing/bakery/fruit/cafe/book/bag variants), `shelfWidth`, and `shelfCells`. |
 | `extinguishers.ts` | `EXTINGUISHER_SPECS` (`standard`/`compact`/`glass`, 1–2 cells) and `extinguisherCells`. |
 | `doors.ts` | Free-standing & room `DOOR_SPECS` (single/double × steel/wood/glass, 1.99 m height) and shared `DOOR_FRAME` hardware metrics. |
-| `glassPanels.ts` | Wall-mounted glass panels and floor-edge curtain walls (`GLASS_SPECS`, `glassWallCourses`, `GLASS_FRAME`). |
+| `glassPanels.ts` | Wall-mounted glass panels and floor-edge curtain walls (`GLASS_SPECS`, `glassWallCourses`, `GLASS_FRAME` 0.14 m depth, double-layer IGU metrics, and `weldMaxSpan = 1.35 m` / `weldGap = 0.012 m`); `placement.ts` adds vertical stacking (`isFloorCurtain`, `curtainStackCell`, `curtainStackSupportedCell`, `snapCurtainToStack`) and inherited `outdoorSurfaceLift`. |
 | `noiseBarriers.ts` | Fence-based acoustic barrier and bridge railing variants (`sound-barrier`, `sound-barrier-half`, `bridge-railing`), offset, and heights. |
 | `lights.ts` | Ceiling light specs (circular / 9-position rectangular batten) and ceiling mount height. |
 | `vents.ts` | Ceiling vent grille dimensions (`VENT_WIDTH`, `VENT_DEPTH`) and `ventCeilingZ`. |

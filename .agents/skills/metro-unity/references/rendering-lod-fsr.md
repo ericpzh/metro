@@ -86,7 +86,8 @@ and per-model triangle counts, see
     - `StationOutdoorSurfaceLift` (`Height = 0.10 m`, `ConditionalWeakTable`-cached
       per `StationIndex` / module list, ignoring exit head-house & ramp openings,
       skipping flush `cfg.flat: true` sidewalks via `StationSurfaceRules.IsFlat`,
-      and reading `hangerBoxes` for `hanger-post`) lifts eligible floor-standing
+      inheriting raised surface lift up stacked floor-standing `glass` curtain
+      chains, and reading `hangerBoxes` for `hanger-post`) lifts eligible floor-standing
       equipment, booths, fences, doors, gates, pillars, post hangers, virtual
       exits, trees, and floor marks resting on intact raised `sidewalk`/`lawn` tiles
       across `ModulePlacement`, `OpeningModuleViews`, `BoothModuleViews`,
@@ -94,7 +95,8 @@ and per-model triangle counts, see
       `StationModuleGroups`, and `StationPlacementPreview`; `SurfaceModuleGroup`
       scales flush sidewalk prefabs vertically by `0.04` (`0.004 m` / `0.10 m`) in
       place without extra prefabs, and local-delta edits that add, remove, or alter
-      `sidewalk`/`lawn` tiles invalidate affected renderers.
+      `sidewalk`/`lawn` tiles (or lower floor-standing `glass` curtains) invalidate
+      affected renderers.
     - **Doors & PSD returns (`OpeningModuleViews`, `PsdReturnTrim`, `PsdHeaderArtwork`, `StationPointerRouter`):**
       2-cell standing doors (`door-{steel,wood,glass}-2`, implicit width resolved
       via `StationModuleFamilies.DoorWidth`) apply `(run - 1) * 0.5 m` local X
@@ -580,9 +582,19 @@ and per-model triangle counts, see
   generated thin boxes) and brushed steel (`StationGlazing.Steel`,
   `_FixtureReflection.z = 4`, preserving baked door `baseColorTexture` when
   wrapping prefabs) drive `StationMaterials.Glass`, curtain walls
-  (`StationModuleGroups.BuildWallGlassCore`), lift/escalator glass
-  (`VerticalModuleViews.CreatePaletteMaterial`), full-height PSD jambs/posts/panes,
-  and swing doors (`OpeningPalette.StyleOpeningPrefab`).
+  (`StationModuleGroups.BuildWallGlassCore`, which builds 0.14 m 3D structural
+  steel beams with unstretched metric UVs and recessed welding gaps on spans
+  `> 1.35 m`, anodized cover caps, EPDM gaskets, warm-edge spacers, and
+  double-layer IGU panes using `StationGlazing.Curtain{PaneOuter,PaneInner,Steel,Cap,Gasket,Spacer}`),
+  lift/escalator glass (`VerticalModuleViews.CreatePaletteMaterial`), full-height
+  PSD jambs/posts/panes, and swing doors (`OpeningPalette.StyleOpeningPrefab`).
+  `StationGlassReflections` excludes `glass-inner` panes from `SelectPlane` and
+  uses `ProbeExtents.y = 10f` so multi-row stacked curtain walls share crisp
+  unified planar reflections. `StationViewRig.RestoreEditorView()` keeps
+  `AutoCeiling = false` (matching React defaults, re-synced by
+  `UnityStartScreen.leaveStartScreen`) and `StationModuleLevels.Of` slices all
+  `glass` modules by vertical envelope midpoint so stacked upper curtain rows
+  stay visible and pickable on grade (`StationGlassPanelTests`).
 - **Planar glass reflections (`StationGlassScene`, `StationGlassReflections`,
   `StationGlassReflection.hlsl`):** `StationWorldView.Add` registers glazing
   records (and `trains`) with `StationGlassScene`, converting transparent

@@ -101,7 +101,7 @@ namespace Metro.App {
     internal sealed class StationGlassReflections : IDisposable {
         const float PlaneTolerance = .17f;
         const int ProbeSize = 32;
-        static readonly Vector3 ProbeExtents = new Vector3(17f, 3f, 17f);
+        static readonly Vector3 ProbeExtents = new Vector3(17f, 10f, 17f);
         static readonly int ActiveId = Shader.PropertyToID("_StationGlassPlaneActive");
         static readonly int CaptureId = Shader.PropertyToID("_StationGlassCapture");
         static readonly int MapId = Shader.PropertyToID("_StationGlassReflection");
@@ -172,6 +172,7 @@ namespace Metro.App {
             Vector3 eye = camera.transform.position;
             foreach (var pane in glazing.Panes) {
                 if (!pane.enabled || pane.forceRenderingOff || !pane.gameObject.activeInHierarchy ||
+                    string.Equals(pane.name, "glass-inner", StringComparison.Ordinal) ||
                     (camera.cullingMask & (1 << pane.gameObject.layer)) == 0) continue;
                 var bounds = pane.bounds;
                 float distance = (bounds.ClosestPoint(eye) - eye).sqrMagnitude;

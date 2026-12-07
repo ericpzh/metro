@@ -223,9 +223,18 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     ceiling plates only when all 4 corners find a ceiling within `3 m` above the
     header (`boothHeaderHang`), and are omitted otherwise (`boothModelInputs` in
     `structuralModelInputs.ts` + `moduleDependencies.ts` invalidate affected `info`
-    booths on cell/roof/opening edits). `DoorModel` builds 1.99 m single/double
-    steel/wood/glass doorways reused by `RoomModel` and snapped into 4 m `GlassModel`
-    curtain walls (leaving the lower doorway section unglazed).
+    booths on cell/roof/opening edits). `GlassModel` builds 3D structural box-section
+    steel mullions/transoms (`GLASS_FRAME.depth = 0.14 m`, metric unstretched UVs via
+    `uvScale = 0.5`, recessed dark welding/expansion gaps on spans `> 1.35 m`),
+    double-layer IGU glass (`glassSheet = 0.008 m`, `glassGap = 0.018 m` air cavity,
+    warm-edge spacer, EPDM glazing gaskets), and proud anodized exterior cover caps,
+    with an explicit 18-tri Low LOD. `DoorModel` builds 1.99 m single/double
+    steel/wood/glass doorways reused by `RoomModel` and snapped into floor-standing
+    `GlassModel` curtain walls (leaving the lower doorway section unglazed).
+    Floor-standing `玻璃幕墙` panels also stack vertically onto coplanar lower curtains
+    into full multi-row grids (`snapCurtainToStack`, `curtainStackSupportedCell`),
+    inherit the lower stack's `outdoorSurfaceLift` over raised `sidewalk`/`lawn` tiles,
+    and slice by vertical envelope midpoint in `SceneSystem.moduleLevels`.
     Hardware is real-scale: a single leaf carries a 125 mm lever set (54 mm rose, 1.0 m high)
     plus a 28 mm lock cylinder, a pair carries slim 280 mm pulls, and every leaf has three butt
     hinges (36 x 100 mm plates round a 22 mm `door-hinge-knuckle`). Posts and head carry a
@@ -235,6 +244,19 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     `floor.concrete` plinth/post with mutable Y/G/R aspects (top-to-bottom `+z` to `-z`,
     red/green driven by nearest service in `PlateSystem`); `MonitorModel` builds 1 m
     ceiling-hung and 3 m 12-screen wall cabinets.
+  * **HVAC outdoor unit (`AcUnitModel`, `AcUnitArt`):** `3 × 2 × 2.7 m` floor-standing
+    chiller clad in unstretched physical-UV welded steel plates (`ac-panel-2x1` 512×256
+    and `ac-panel-1x1` 256×256 via `weldedPlateGeometry`) separated by 10 mm recessed
+    dark seams over a `darkSteel` core, paired with a WeakMap-cached Z-up rooftop sky
+    reflection `envMap` (`acUnitMaterials`, disposed via `onDisposeModelMaterials`).
+    Combines a galvanized I-beam skid base with rubber isolator pads, multi-layer
+    condenser coil bays (`ac-coil-fins` + 3D angled dark/light louvers + protective wire
+    mesh + corner wraparound vents), twin Venturi axial fans (swept blades, inward dark
+    plenum barrels, chrome rims, domed wire guards, roof lifting lugs), insulated &
+    copper refrigerant pipes with brass valves/pressure gauges, a front-right
+    weatherproof disconnect box with grey/orange/blue conduits & wires, and an opaque
+    512×256 decal atlas (`ac-decal`). Retains outward welded-plate quads, coil faces,
+    skid rails, and 8-sided fan shells in Low (`240` tris, `1.2%` of High).
   * **TVMs & Turnstiles (`TvmModel`, `GateModel`):** Driven across all 12 cities by
     `sim/concourseEquipmentStyles.ts` while keeping `guangzhou` byte-identical.
     `TvmModel` tints cabinets/plinths/consoles/instructions/hoppers via `ownedMaterial`,

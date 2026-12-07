@@ -252,8 +252,11 @@ namespace Metro.Build {
             }
             int spanX = probe != null ? LineSpan(probe, 0) : 1;
             int spanY = probe != null ? LineSpan(probe, 1) : 1;
-            // Wall-mounted pieces keep their wall-facing rotation; slim pillars keep their 0..8 spot.
-            effectiveRotation = StationModuleFamilies.IsWallPalette(paletteId) || IsSlimPillarPalette(paletteId)
+            // Wall-mounted pieces keep their wall-facing rotation; slim pillars keep their 0..8 spot;
+            // stacked curtain-wall rows keep the supporting lower curtain's edge orientation.
+            effectiveRotation = StationModuleFamilies.IsWallPalette(paletteId) ||
+                                IsSlimPillarPalette(paletteId) ||
+                                (template != null && template.LockStackRotation)
                 ? baseRot
                 : LineRunRotation(baseRot, axis, spanX, spanY);
             if (effectiveRotation != baseRot && index != null && template != null) {
@@ -529,6 +532,8 @@ namespace Metro.Build {
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap || skipPsdCornerSnap,
+                LockStackRotation = template.LockStackRotation,
+                SkipCurtainStackSnap = template.SkipCurtainStackSnap || skipPsdCornerSnap,
                 HasWallLine = template.HasWallLine,
                 WallCourse = template.WallCourse,
                 WallNormalX = template.WallNormalX,
@@ -580,6 +585,8 @@ namespace Metro.Build {
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
+                LockStackRotation = template.LockStackRotation,
+                SkipCurtainStackSnap = true,
                 HasWallLine = template.HasWallLine,
                 WallCourse = template.WallCourse,
                 WallNormalX = template.WallNormalX,

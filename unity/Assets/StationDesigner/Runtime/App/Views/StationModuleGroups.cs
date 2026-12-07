@@ -153,6 +153,7 @@ namespace Metro.App.Views {
             /// </summary>
             public StationMaterials Palette;
             public Material ArchitecturalGlass, GlazingSteel;
+            public Material CurtainGlassOuter, CurtainGlassInner, CurtainSteel, CurtainCap, CurtainGasket, CurtainSpacer;
             /// <summary>
             /// Web-matched booth material set extracted from <see cref="RuntimeCatalogue"/> prefabs
             /// plus owned fallback/unlit slots, cached once per world.
@@ -483,6 +484,7 @@ namespace Metro.App.Views {
 
                     var go = UnityEngine.Object.Instantiate(entry.prefab, context.StagingRoot, false);
                     StationRigidModelLods.Apply(go, entry.prefab.name);
+                    StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
                     go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
                     StationEditTrace.AddInstantiatedPrefab();
 
@@ -5800,12 +5802,24 @@ namespace Metro.App.Views {
                     if (g == null || proceduralRemovedIds.Contains(g.Id) || proceduralDirtyIds.Contains(g.Id)) continue;
                     if (!StationFootprints.GlassStandsOnFloor(g.Config)) continue;
                     var cells = GlassCells(g.Facts, GlassRun(g));
-                    for (int c = 0; c < cells.Count; c++) {
-                        if (touchedGlassCells.Contains((g.Z, (int)Math.Round(cells[c].X), (int)Math.Round(cells[c].Y)))) {
-                            proceduralDirtyIds.Add(g.Id);
-                            batchedAffectedIds.Add(g.Id);
-                            break;
+                    bool hit = false;
+                    for (int c = 0; c < cells.Count && !hit; c++) {
+                        int cx = (int)Math.Round(cells[c].X);
+                        int cy = (int)Math.Round(cells[c].Y);
+                        if (touchedGlassCells.Contains((g.Z, cx, cy))) {
+                            hit = true;
+                        } else {
+                            foreach (var tc in touchedGlassCells) {
+                                if (tc.X == cx && tc.Y == cy && g.Z > tc.Z) {
+                                    hit = true;
+                                    break;
+                                }
+                            }
                         }
+                    }
+                    if (hit) {
+                        proceduralDirtyIds.Add(g.Id);
+                        batchedAffectedIds.Add(g.Id);
                     }
                 }
             }
@@ -5867,7 +5881,22 @@ namespace Metro.App.Views {
                     for (int i = 0; i < list.Count; i++) {
                         var rec = list[i];
                         if (rec == null || batchedAffectedIds.Contains(rec.Id)) continue;
-                        if (!StationOutdoorSurfaceLift.OverlapsAnyCell(rec.Facts, rec, touchedSurfaceCells)) continue;
+                        bool surfaceAffected = StationOutdoorSurfaceLift.OverlapsAnyCell(rec.Facts, rec, touchedSurfaceCells);
+                        if (!surfaceAffected && string.Equals(rec.Type, "glass", StringComparison.Ordinal) &&
+                            StationFootprints.GlassStandsOnFloor(rec.Config)) {
+                            var cells = GlassCells(rec.Facts, GlassRun(rec));
+                            for (int c = 0; c < cells.Count && !surfaceAffected; c++) {
+                                int cx = (int)Math.Round(cells[c].X);
+                                int cy = (int)Math.Round(cells[c].Y);
+                                foreach (var sc in touchedSurfaceCells) {
+                                    if (sc.X == cx && sc.Y == cy && rec.Z > sc.Z) {
+                                        surfaceAffected = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (!surfaceAffected) continue;
                         if (!IsBatchableEquipment(rec.Type)) {
                             proceduralDirtyIds.Add(rec.Id);
                             batchedAffectedIds.Add(rec.Id);
@@ -6247,7 +6276,7 @@ namespace Metro.App.Views {
             meshes = null;
             if (record?.Facts == null || parent == null || ghostMaterial == null) return false;
             BuildWallGlassGeometry(index?.Document, index, record, record.Facts, parent,
-                ghostMaterial, ghostMaterial, ghostMaterial,
+                ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial,
                 out root, out meshes, out _, out _, out _, out _, out _);
             if (root == null || meshes == null || meshes.Count == 0) return false;
             root.name = "ghost " + (string.IsNullOrEmpty(record.Id) ? "glass" : record.Id) + " glass";
@@ -6262,7 +6291,8 @@ namespace Metro.App.Views {
 
         static void BuildWallGlassGeometry(
             StationDocument document, StationIndex index, StationModuleRecord record, ModuleFacts module,
-            Transform parent, Material steelMat, Material darkMat, Material glassMat,
+            Transform parent, Material steelMat, Material capMat, Material gasketMat, Material spacerMat,
+            Material outerGlassMat, Material innerGlassMat,
             out GameObject root, out List<Mesh> glassMeshes,
             out int run, out float h, out bool floorStanding, out int doorCount, out int joinedCount) {
             var spec = StationFootprints.GlassSpec(module.Config);
@@ -6279,17 +6309,141 @@ namespace Metro.App.Views {
                 StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f + lift)),
                 ModulePlacement.Rotation(module.Rotation));
 
-            var posts = new GlassParts();
-            var frame = new GlassParts();
-            var panes = new GlassParts();
+            var beams = new GlassParts();
+            var caps = new GlassParts();
+            var gaskets = new GlassParts();
+            var spacers = new GlassParts();
+            var outerPanes = new GlassParts();
+            var innerPanes = new GlassParts();
 
             float w = run;
             h = spec.H;
-            // A short 玻璃板 is cladding bolted to the wall on its local −y face, 0.44 m off the
-            // cell centre; a curtain stands on the tile edge, so its plane is the group origin.
+            // A short 玻璃板 sits flush against the −y wall; a floor-standing curtain sits on the leading edge.
             float across = floorStanding ? 0f : -GlassWallOffset;
+            float dir = floorStanding ? -1f : 1f;
             float span = w * .5f;
-            const float rail = GlassRail, post = GlassPost, depth = GlassDepth, pane = GlassPane;
+            const float rail = GlassRail, post = GlassPost, depth = GlassDepth;
+
+            (float cy, float sy) BandAcross(float t0, float t1) =>
+                (across + dir * ((t0 + t1) * .5f), Mathf.Abs(t1 - t0));
+
+            void AddVerticalMullion(float cx, float z0, float z1) {
+                float length = z1 - z0;
+                if (length <= 1e-4f) return;
+                float cz = (z0 + z1) * .5f;
+                int count = length > GlassWeldMaxSpan ? Mathf.CeilToInt(length / GlassWeldMaxSpan) : 1;
+                float seg = count > 1 ? (length - GlassWeldGap * (count - 1)) / count : length;
+                var beamBand = BandAcross(SecBeamBack, SecBeamFront);
+                var coreBand = BandAcross(SecCoreBack, SecCoreFront);
+                var plateBand = BandAcross(SecPlateBack, SecPlateFront);
+                var capBand = BandAcross(SecCapBack, SecCapMullionFront);
+                var weldBand = BandAcross(SecBeamBack + SecWeldBackingInset, SecCapMullionFront - SecWeldBackingInset);
+
+                float cursor = z0;
+                for (int i = 0; i < count; i++) {
+                    float end = i == count - 1 ? z1 : cursor + seg;
+                    float segH = end - cursor;
+                    float segZ = (cursor + end) * .5f;
+                    beams.AddBeam(cx, beamBand.cy, segZ, post, beamBand.sy, segH, verticalGrain: true);
+                    caps.AddBeam(cx, plateBand.cy, segZ, SecPlateWidth, plateBand.sy, segH, verticalGrain: true);
+                    caps.AddBeam(cx, capBand.cy, segZ, SecMullionCapWidth, capBand.sy, segH, verticalGrain: true);
+                    if (i < count - 1) {
+                        float gapZ = end + GlassWeldGap * .5f;
+                        gaskets.AddBeam(cx, weldBand.cy, gapZ, post - SecWeldBackingInset * 2f, weldBand.sy, GlassWeldGap + .004f, verticalGrain: true);
+                        cursor = end + GlassWeldGap;
+                    }
+                }
+                gaskets.AddBeam(cx, coreBand.cy, cz, SecCoreWidth, coreBand.sy, length, verticalGrain: true);
+            }
+
+            void AddHorizontalTransom(float x0, float x1, float cz) {
+                float length = x1 - x0;
+                if (length <= 1e-4f) return;
+                float cx = (x0 + x1) * .5f;
+                int count = length > GlassWeldMaxSpan ? Mathf.CeilToInt(length / GlassWeldMaxSpan) : 1;
+                float seg = count > 1 ? (length - GlassWeldGap * (count - 1)) / count : length;
+                var beamBand = BandAcross(SecBeamBack, SecBeamFront);
+                var coreBand = BandAcross(SecCoreBack, SecCoreFront);
+                var plateBand = BandAcross(SecPlateBack, SecPlateFront);
+                var capBand = BandAcross(SecCapBack, SecCapTransomFront);
+                var weldBand = BandAcross(SecBeamBack + SecWeldBackingInset, SecCapTransomFront - SecWeldBackingInset);
+
+                float cursor = x0;
+                for (int i = 0; i < count; i++) {
+                    float end = i == count - 1 ? x1 : cursor + seg;
+                    float segW = end - cursor;
+                    float segX = (cursor + end) * .5f;
+                    beams.AddBeam(segX, beamBand.cy, cz, segW, beamBand.sy, rail, verticalGrain: false);
+                    caps.AddBeam(segX, plateBand.cy, cz, segW, plateBand.sy, SecPlateWidth, verticalGrain: false);
+                    caps.AddBeam(segX, capBand.cy, cz, segW, capBand.sy, SecTransomCapWidth, verticalGrain: false);
+                    if (i < count - 1) {
+                        float gapX = end + GlassWeldGap * .5f;
+                        gaskets.AddBeam(gapX, weldBand.cy, cz, GlassWeldGap + .004f, weldBand.sy, rail - SecWeldBackingInset * 2f, verticalGrain: false);
+                        cursor = end + GlassWeldGap;
+                    }
+                }
+                gaskets.AddBeam(cx, coreBand.cy, cz, length, coreBand.sy, SecCoreWidth, verticalGrain: false);
+            }
+
+            void AddPerimeter(GlassParts target, float x0, float x1, float z0, float z1, float py, float psy, float lip) {
+                float openW = x1 - x0;
+                float openH = z1 - z0;
+                float cx = (x0 + x1) * .5f;
+                float cz = (z0 + z1) * .5f;
+                float innerH = Mathf.Max(.005f, openH - lip * 2f);
+                target.AddBeam(cx, py, z0 + lip * .5f, openW, psy, lip, verticalGrain: false);
+                target.AddBeam(cx, py, z1 - lip * .5f, openW, psy, lip, verticalGrain: false);
+                target.AddBeam(x0 + lip * .5f, py, cz, lip, psy, innerH, verticalGrain: true);
+                target.AddBeam(x1 - lip * .5f, py, cz, lip, psy, innerH, verticalGrain: true);
+            }
+
+            void AddGlazedOpening(float x0, float x1, float z0, float z1) {
+                float openW = x1 - x0;
+                float openH = z1 - z0;
+                if (openW <= .02f || openH <= .02f) return;
+                float cx = (x0 + x1) * .5f;
+                float cz = (z0 + z1) * .5f;
+                float bite = Mathf.Min(SecGlassBite, Mathf.Min(openW * .1f, openH * .1f));
+                float glassW = openW + bite * 2f;
+                float glassH = openH + bite * 2f;
+
+                // Double-layer IGU:
+                // 1) `glass-pane` gets only the two outward-facing broad faces (+dir on outer sheet,
+                //    -dir on inner sheet) with normalized [0..1] UVs so planar mirror reflection
+                //    renders crisply from either side with zero double-vision ghosting.
+                // 2) `glass-inner` gets the two inward cavity faces + all 4 cut-glass perimeter edges
+                //    of both glass panes, giving visible double-glazing thickness and green edge depth.
+                float outerOutZ = across + dir * SecOuterGlassFront;
+                float outerInZ = across + dir * SecOuterGlassBack;
+                float innerOutZ = across + dir * SecInnerGlassFront;
+                float innerInZ = across + dir * SecInnerGlassBack;
+                var ex = new Vector3(glassW, 0f, 0f);
+                var ey = new Vector3(0f, glassH, 0f);
+                var dirVec = new Vector3(0f, 0f, dir);
+
+                outerPanes.AddQuadUnitUv(new Vector3(cx, cz, outerOutZ), dirVec, ex, ey);
+                outerPanes.AddQuadUnitUv(new Vector3(cx, cz, innerInZ), -dirVec, ex, ey);
+
+                innerPanes.AddQuadUnitUv(new Vector3(cx, cz, outerInZ), -dirVec, ex, ey);
+                innerPanes.AddQuadUnitUv(new Vector3(cx, cz, innerOutZ), dirVec, ex, ey);
+                // Perimeter cut-glass edges of both panes.
+                var outerBand = BandAcross(SecOuterGlassBack, SecOuterGlassFront);
+                var innerBand = BandAcross(SecInnerGlassBack, SecInnerGlassFront);
+                innerPanes.AddPaneEdges(cx, outerBand.cy, cz, glassW, outerBand.sy, glassH);
+                innerPanes.AddPaneEdges(cx, innerBand.cy, cz, glassW, innerBand.sy, glassH);
+
+                // Warm-edge spacer bar inside the 18 mm air gap.
+                float sw = Mathf.Min(SecSpacerWidth, Mathf.Min(openW * .25f, openH * .25f));
+                var spBand = BandAcross(SecInnerGlassFront, SecOuterGlassBack);
+                AddPerimeter(spacers, x0, x1, z0, z1, spBand.cy, spBand.sy, sw);
+
+                // Interior & exterior EPDM rubber glazing gaskets.
+                float lip = Mathf.Min(SecGasketLip, Mathf.Min(openW * .2f, openH * .2f));
+                var gInBand = BandAcross(SecGasketInBack, SecGasketInFront);
+                var gOutBand = BandAcross(SecGasketOutBack, SecGasketOutFront);
+                AddPerimeter(gaskets, x0, x1, z0, z1, gInBand.cy, gInBand.sy, lip);
+                AddPerimeter(gaskets, x0, x1, z0, z1, gOutBand.cy, gOutBand.sy, lip);
+            }
 
             var joined = new HashSet<string>(StringComparer.Ordinal);
             if (floorStanding && record != null) {
@@ -6305,10 +6459,8 @@ namespace Metro.App.Views {
                     }
                 }
             }
-            float left = -span + (joined.Contains("start") ? post : 0f);
-            float right = span - (joined.Contains("end") ? post : 0f);
-            float frameX = (left + right) * .5f;
-            float frameW = right - left;
+            float leftEndX = -span + (joined.Contains("start") ? depth : post);
+            float rightEndX = span - (joined.Contains("end") ? depth : post);
 
             // A 门 fitted into a curtain replaces the lower doorway-sized section of that
             // panel: keep the upper glazing continuous and retain lower glazing only in the run
@@ -6332,65 +6484,64 @@ namespace Metro.App.Views {
                 }
             }
             if (covered.Count > 0 && cut > 0f) {
-                float paneH = Mathf.Max(.05f, h - cut - rail * 2f);
-                float upperPostH = Mathf.Max(0f, h - cut - rail * 2f);
-                // The transom over the door and the run's head rail.
-                frame.Add(frameX, across, cut + rail * .5f, frameW, depth, rail);
-                frame.Add(frameX, across, h - rail * .5f, frameW, depth, rail);
-                if (!joined.Contains("start")) posts.Add(-(span - post * .5f), across, cut + rail + upperPostH * .5f, post, depth, upperPostH);
-                if (!joined.Contains("end")) posts.Add(span - post * .5f, across, cut + rail + upperPostH * .5f, post, depth, upperPostH);
-                panes.Add(0f, across + pane, cut + rail + paneH * .5f, Mathf.Max(.05f, w - post * 2f), pane, paneH);
-                // Lower sections, one uninterrupted span at a time: door jambs replace the inner
-                // end posts wherever the door occupies a cell.
+                if (!joined.Contains("start")) AddVerticalMullion(-(span - post * .5f), covered.Contains(0) ? cut : 0f, h);
+                if (!joined.Contains("end")) AddVerticalMullion(span - post * .5f, covered.Contains(run - 1) ? cut : 0f, h);
+                AddHorizontalTransom(leftEndX, rightEndX, cut + rail * .5f);
+                AddHorizontalTransom(leftEndX, rightEndX, h - rail * .5f);
+                AddGlazedOpening(leftEndX, rightEndX, cut + rail, h - rail);
+
                 int cellIndex = 0;
-                while (cellIndex < w) {
+                while (cellIndex < run) {
                     if (covered.Contains(cellIndex)) { cellIndex++; continue; }
                     int first = cellIndex;
-                    while (cellIndex + 1 < w && !covered.Contains(cellIndex + 1)) cellIndex++;
+                    while (cellIndex + 1 < run && !covered.Contains(cellIndex + 1)) cellIndex++;
                     int last = cellIndex;
-                    float lo = first - (w - 1) * .5f - .5f + (first == 0 && joined.Contains("start") ? post : 0f);
-                    float hi = last - (w - 1) * .5f + .5f - (last == w - 1 && joined.Contains("end") ? post : 0f);
-                    float sectionW = hi - lo;
-                    float sectionX = (lo + hi) * .5f;
-                    frame.Add(sectionX, across, rail * .5f, sectionW, depth, rail);
-                    frame.Add(sectionX, across, cut - rail * .5f, sectionW, depth, rail);
-                    panes.Add(sectionX, across + pane, cut * .5f,
-                        sectionW - (first == 0 ? post * .5f : 0f) - (last == w - 1 ? post * .5f : 0f),
-                        pane, Mathf.Max(.05f, cut - rail * 2f));
-                    if (first == 0 && !joined.Contains("start"))
-                        posts.Add(-span + post * .5f, across, cut * .5f, post, depth, cut - rail * 2f);
-                    if (last == w - 1 && !joined.Contains("end"))
-                        posts.Add(span - post * .5f, across, cut * .5f, post, depth, cut - rail * 2f);
+                    float lo = first == 0 ? leftEndX : first - (w - 1) * .5f - .5f;
+                    float hi = last == run - 1 ? rightEndX : last - (w - 1) * .5f + .5f;
+                    AddHorizontalTransom(lo, hi, rail * .5f);
+                    AddHorizontalTransom(lo, hi, cut - rail * .5f);
+                    AddGlazedOpening(lo, hi, rail, cut - rail);
                     cellIndex++;
                 }
             } else {
-                // The outer frame: a sill on the floor, a head at the top and one post at each
-                // end of the run, with nothing between them.
-                frame.Add(frameX, across, rail * .5f, frameW, depth, rail);
-                frame.Add(frameX, across, h - rail * .5f, frameW, depth, rail);
-                float postH = Mathf.Max(0f, h - rail * 2f);
-                if (!joined.Contains("start")) posts.Add(-(span - post * .5f), across, h * .5f, post, depth, postH);
-                if (!joined.Contains("end")) posts.Add(span - post * .5f, across, h * .5f, post, depth, postH);
-                panes.Add(0f, across + pane, h * .5f, Mathf.Max(.05f, w - post * 2f), pane,
-                    Mathf.Max(.05f, h - rail * 2f));
+                if (!joined.Contains("start")) AddVerticalMullion(-(span - post * .5f), 0f, h);
+                if (!joined.Contains("end")) AddVerticalMullion(span - post * .5f, 0f, h);
+                AddHorizontalTransom(leftEndX, rightEndX, rail * .5f);
+                AddHorizontalTransom(leftEndX, rightEndX, h - rail * .5f);
+                AddGlazedOpening(leftEndX, rightEndX, rail, h - rail);
             }
 
-            glassMeshes = new List<Mesh>(3);
-            posts.Emit(root.transform, glassMeshes, "glass-posts", steelMat);
-            frame.Emit(root.transform, glassMeshes, "glass-frame", darkMat);
-            panes.Emit(root.transform, glassMeshes, "glass-pane", glassMat);
+            glassMeshes = new List<Mesh>(6);
+            beams.Emit(root.transform, glassMeshes, "glass-posts", steelMat);
+            caps.Emit(root.transform, glassMeshes, "glass-frame", capMat);
+            gaskets.Emit(root.transform, glassMeshes, "glass-gasket", gasketMat);
+            spacers.Emit(root.transform, glassMeshes, "glass-spacer", spacerMat);
+            outerPanes.Emit(root.transform, glassMeshes, "glass-pane", outerGlassMat);
+            innerPanes.Emit(root.transform, glassMeshes, "glass-inner", innerGlassMat);
             doorCount = covered.Count;
             joinedCount = joined.Count;
         }
 
         static void EnsureArchitecturalGlazing(WorldState state, StationMaterials materials) {
             if (state.ArchitecturalGlass != null || materials == null) return;
-            state.ArchitecturalGlass = StationGlazing.Pane(materials[StationMaterials.Glass].shader,
-                "architectural glass", .26f);
-            state.GlazingSteel = StationGlazing.Steel(materials[StationMaterials.Steel].shader,
-                "glazing posts", StationMaterials.Colours[StationMaterials.Steel]);
+            var fallbackGlass = materials[StationMaterials.Glass].shader;
+            var fallbackSteel = materials[StationMaterials.Steel].shader;
+            state.ArchitecturalGlass = StationGlazing.Pane(fallbackGlass, "architectural glass", .26f);
+            state.GlazingSteel = StationGlazing.Steel(fallbackSteel, "glazing posts", StationMaterials.Colours[StationMaterials.Steel]);
+            state.CurtainGlassOuter = StationGlazing.CurtainPaneOuter(fallbackGlass, "curtain glass outer");
+            state.CurtainGlassInner = StationGlazing.CurtainPaneInner(fallbackGlass, "curtain glass inner");
+            state.CurtainSteel = StationGlazing.CurtainSteel(fallbackSteel, "curtain structural steel");
+            state.CurtainCap = StationGlazing.CurtainCap(fallbackSteel, "curtain anodized cap");
+            state.CurtainGasket = StationGlazing.CurtainGasket(fallbackSteel, "curtain epdm gasket");
+            state.CurtainSpacer = StationGlazing.CurtainSpacer(fallbackSteel, "curtain igu spacer");
             state.Materials.Add(state.ArchitecturalGlass);
             state.Materials.Add(state.GlazingSteel);
+            state.Materials.Add(state.CurtainGlassOuter);
+            state.Materials.Add(state.CurtainGlassInner);
+            state.Materials.Add(state.CurtainSteel);
+            state.Materials.Add(state.CurtainCap);
+            state.Materials.Add(state.CurtainGasket);
+            state.Materials.Add(state.CurtainSpacer);
         }
 
         StagedProceduralItem BuildWallGlassCore(
@@ -6402,8 +6553,12 @@ namespace Metro.App.Views {
             var materials = Palette(shader, state);
             EnsureArchitecturalGlazing(state, materials);
             BuildWallGlassGeometry(document, index, record, module, parent,
-                state.GlazingSteel ?? Mat(materials, StationMaterials.Steel), Mat(materials, StationMaterials.Dark),
-                state.ArchitecturalGlass ?? Mat(materials, StationMaterials.Glass),
+                state.CurtainSteel ?? Mat(materials, StationMaterials.Steel),
+                state.CurtainCap ?? Mat(materials, StationMaterials.Dark),
+                state.CurtainGasket ?? Mat(materials, StationMaterials.Dark),
+                state.CurtainSpacer ?? Mat(materials, StationMaterials.Dark),
+                state.CurtainGlassOuter ?? Mat(materials, StationMaterials.Glass),
+                state.CurtainGlassInner ?? Mat(materials, StationMaterials.Glass),
                 out var root, out var glassMeshes, out int run, out float h, out bool floorStanding, out int doorCount, out int joinedCount);
 
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:glass" };
@@ -6441,18 +6596,33 @@ namespace Metro.App.Views {
 
         /* ---------------------------------------------------------- curtain kit */
 
-        /// <summary>`GLASS_FRAME.depth` — every member's stand-off from the wall.</summary>
-        const float GlassDepth = .1f;
-        /// <summary>`GLASS_FRAME.rail` — the sill's and head's height.</summary>
-        const float GlassRail = .1f;
-        /// <summary>`GLASS_FRAME.post` — an end post's width.</summary>
-        const float GlassPost = .1f;
-        /// <summary>`GLASS_FRAME.pane` — how proud of the frame the pane's face sits.</summary>
-        const float GlassPane = .02f;
-        /// <summary>`GlassModel.ts`'s `WALL_OFFSET`.</summary>
-        const float GlassWallOffset = .44f;
+        /// <summary>`GLASS_FRAME.depth` — total 3D structural frame + IGU + cap depth.</summary>
+        const float GlassDepth = .14f;
+        /// <summary>`GLASS_FRAME.rail` — structural transom height.</summary>
+        const float GlassRail = .096f;
+        /// <summary>`GLASS_FRAME.post` — structural vertical mullion width.</summary>
+        const float GlassPost = .096f;
+        /// <summary>`GLASS_FRAME.weldMaxSpan` — maximum beam length before inserting a weld gap.</summary>
+        const float GlassWeldMaxSpan = 1.35f;
+        /// <summary>`GLASS_FRAME.weldGap` — recessed dark welding/expansion seam width.</summary>
+        const float GlassWeldGap = .012f;
+        /// <summary>`GlassModel.ts`'s `WALL_OFFSET` (`0.5 - depth / 2`).</summary>
+        const float GlassWallOffset = .5f - GlassDepth * .5f;
         /// <summary>`GLASS_FRAME.depth / 2 − 0.5`: a floor-standing panel's tile edge.</summary>
         const float GlassEdgeIn = GlassDepth * .5f - .5f;
+
+        // Cross-section constants matching `GlassModel.ts:SECTION` 1:1.
+        const float SecBeamBack = -.070f, SecBeamFront = -.002f;
+        const float SecCoreBack = -.002f, SecCoreFront = .044f;
+        const float SecGasketInBack = -.004f, SecGasketInFront = .003f;
+        const float SecInnerGlassBack = .003f, SecInnerGlassFront = .011f;
+        const float SecOuterGlassBack = .029f, SecOuterGlassFront = .037f;
+        const float SecGasketOutBack = .037f, SecGasketOutFront = .044f;
+        const float SecPlateBack = .044f, SecPlateFront = .054f;
+        const float SecCapBack = .054f, SecCapMullionFront = .070f, SecCapTransomFront = .068f;
+        const float SecCoreWidth = .078f, SecPlateWidth = .084f;
+        const float SecMullionCapWidth = .070f, SecTransomCapWidth = .068f;
+        const float SecGasketLip = .014f, SecSpacerWidth = .016f, SecGlassBite = .012f, SecWeldBackingInset = .006f;
 
         /// <summary>Accumulated curtain members in the module's own local frame.</summary>
         sealed class GlassParts {
@@ -6460,13 +6630,71 @@ namespace Metro.App.Views {
             public readonly List<int> Triangles = new List<int>();
             public readonly List<Vector2> Uvs = new List<Vector2>();
 
-            /// <summary>One member: along the run, across the plane, up from the floor top.</summary>
-            public void Add(float x, float across, float up, float sx, float sy, float sz) {
-                if (sx <= 0f || sy <= 0f || sz <= 0f) return;
+            /// <summary>
+            /// One 3D beam/member box with physical metric UVs oriented strictly along the
+            /// extrusion axis (`V` along `up` for vertical mullions, `V` along `x` for horizontal
+            /// transoms) so repeating brushed textures never stretch at any size.
+            /// </summary>
+            public void AddBeam(float x, float across, float up, float sx, float sy, float sz, bool verticalGrain) {
+                if (sx <= 1e-5f || sy <= 1e-5f || sz <= 1e-5f) return;
                 // Source (along, across, up) → Unity local (along, up, across).
-                BoxFaces.AppendUv(Vertices, Triangles, Uvs,
-                    new Vector3(x, up, across),
-                    new Vector3(sx, 0f, 0f), new Vector3(0f, sz, 0f), new Vector3(0f, 0f, sy));
+                var centre = new Vector3(x, up, across);
+                var ex = new Vector3(sx, 0f, 0f);
+                var ey = new Vector3(0f, sz, 0f);
+                var ez = new Vector3(0f, 0f, sy);
+                if (verticalGrain) {
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, ex, ez, ey);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, -ex, ez, ey);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, ez, ex, ey);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, -ez, ex, ey);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, ey, ex, ez);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, -ey, ex, ez);
+                } else {
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, ez, ey, ex);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, -ez, ey, ex);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, ey, ez, ex);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, -ey, ez, ex);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, ex, ez, ey);
+                    BoxFaces.AppendFaceUv(Vertices, Triangles, Uvs, centre, -ex, ez, ey);
+                }
+            }
+
+            /// <summary>One outward-wound glass face with normalized [0..1]×[0..1] per-pane UVs.</summary>
+            public void AddQuadUnitUv(Vector3 centre, Vector3 outwardNormal, Vector3 a, Vector3 b) {
+                var p0 = centre - a * .5f - b * .5f;
+                var p1 = centre + a * .5f - b * .5f;
+                var p2 = centre + a * .5f + b * .5f;
+                var p3 = centre - a * .5f + b * .5f;
+                int start = Vertices.Count;
+                Vertices.Add(p0);
+                Vertices.Add(p1);
+                Vertices.Add(p2);
+                Vertices.Add(p3);
+                Uvs.Add(new Vector2(0f, 0f));
+                Uvs.Add(new Vector2(1f, 0f));
+                Uvs.Add(new Vector2(1f, 1f));
+                Uvs.Add(new Vector2(0f, 1f));
+                bool flipped = Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), outwardNormal) < 0f;
+                if (flipped) {
+                    Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 1);
+                    Triangles.Add(start); Triangles.Add(start + 3); Triangles.Add(start + 2);
+                } else {
+                    Triangles.Add(start); Triangles.Add(start + 1); Triangles.Add(start + 2);
+                    Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 3);
+                }
+            }
+
+            /// <summary>The four narrow perimeter cut-glass edges of one glass sheet.</summary>
+            public void AddPaneEdges(float x, float across, float up, float sx, float sy, float sz) {
+                if (sx <= 1e-5f || sy <= 1e-5f || sz <= 1e-5f) return;
+                var centre = new Vector3(x, up, across);
+                var ex = new Vector3(sx, 0f, 0f);
+                var ey = new Vector3(0f, sz, 0f);
+                var ez = new Vector3(0f, 0f, sy);
+                AddQuadUnitUv(centre + ex * .5f, ex, ez, ey);
+                AddQuadUnitUv(centre - ex * .5f, -ex, ez, ey);
+                AddQuadUnitUv(centre + ey * .5f, ey, ex, ez);
+                AddQuadUnitUv(centre - ey * .5f, -ey, ex, ez);
             }
 
             public void Emit(Transform parent, List<Mesh> owned, string name, Material material) {

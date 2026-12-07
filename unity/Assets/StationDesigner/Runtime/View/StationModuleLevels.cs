@@ -24,10 +24,11 @@ namespace Metro.View {
         /// <summary>The source bands for one module, ascending and distinct.</summary>
         public static int[] Of(StationModuleRecord module, StationLevelGrid grid) {
             if (module == null) return Array.Empty<int>();
-            // Wall artwork can have an anchor below its visible panel. Slice it by the
-            // pointed panel height, so a low-mounted board does not disappear into the
-            // floor below and a two-metre pane belongs to the storey its glazing is on.
-            if (WallArtwork.Contains(module.Type) && StationFootprints.IsWallMounted(module) &&
+            // Wall artwork and stacked floor-standing 玻璃幕墙 can have an anchor below their
+            // visible panel. Slice by the vertical envelope midpoint so both low-mounted wall
+            // boards and upper stacked curtain walls live on the storey their glazing occupies.
+            if ((string.Equals(module.Type, "glass", StringComparison.Ordinal) ||
+                 (WallArtwork.Contains(module.Type) && StationFootprints.IsWallMounted(module))) &&
                 StationFootprints.TryClearance(module, out var box, out _) && box.Z1 > box.Z0) {
                 return new[] { Band(grid, (box.Z0 + box.Z1) * .5) };
             }

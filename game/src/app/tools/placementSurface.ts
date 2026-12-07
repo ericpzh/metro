@@ -1,13 +1,14 @@
-import { isCeilingHung, isOutdoorSurface } from '../../sim/placement.ts'
+import { glassModuleSpec } from '../../sim/glassPanels.ts'
+import { curtainStackCell, isCeilingHung, isFloorCurtain, isOutdoorSurface } from '../../sim/placement.ts'
 import type { Module, StationData } from '../../sim/types.ts'
 import type { PickResult } from '../../render/scene.ts'
 
 /** Preserve the visible surface's column instead of the terrain behind it.
  * A hanger's attachment anchor is its base, not the air cell inside its beam,
- * and a street finish is a tile 0.1 m thick whose drawn top face steps one
- * cell above its own anchor — a decor aimed at the pavement stands in the
- * tile's column, not on the air cell over it. Support, rod alignment and
- * collision remain the equipment validator's job. */
+ * a street finish is a tile 0.1 m thick whose drawn top face steps one cell
+ * above its own anchor, and a floor-standing 玻璃幕墙 stacks the next curtain
+ * directly on top of its head rail so players can build full facade grids.
+ * Support, rod alignment and collision remain the equipment validator's job. */
 export function placementSurface(
   station: Pick<StationData, 'modules'>,
   piece: Module | string,
@@ -21,6 +22,13 @@ export function placementSurface(
   if (isOutdoorSurface(host) && hit.normal?.[2] === 1) {
     const cell: [number, number, number] = [hit.cell[0], hit.cell[1], host.z]
     return { ...hit, cell, place: cell }
+  }
+  const wantsCurtain = piece === 'curtain-wall' || (typeof piece !== 'string' && isFloorCurtain(piece))
+  if (wantsCurtain && isFloorCurtain(host) && (typeof piece === 'string' || piece.id !== host.id)) {
+    const [cx, cy] = curtainStackCell(host, hit.point)
+    const stackZ = host.z + glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight).h
+    const cell: [number, number, number] = [cx, cy, stackZ]
+    return { ...hit, cell, place: cell, solid: true }
   }
   const type = typeof piece === 'string' ? piece : piece.type
   if (host.type !== 'hanger' || !isCeilingHung(typeof piece === 'string' ? { type } : piece)

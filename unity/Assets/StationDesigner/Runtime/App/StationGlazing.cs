@@ -1,13 +1,21 @@
+using System;
 using Metro.App.Views;
 using UnityEngine;
 
 namespace Metro.App {
-    /// <summary>The UV-space finish shared by station glazing and its stainless fittings.</summary>
+    /// <summary>The UV-space finish shared by station glazing and its structural fittings.</summary>
     internal static class StationGlazing {
         const string BaseMap = "_BaseMap";
         public const float ScreenOpacity = .64f;
         static readonly Color32 ClearTint = new Color32(214, 220, 217, 255);
         static readonly Color32 ScreenTint = new Color32(111, 117, 114, 255);
+        static readonly Color32 CurtainOuterTint = new Color32(204, 224, 226, 255);
+        static readonly Color32 CurtainInnerTint = new Color32(160, 204, 196, 255);
+        static readonly Color32 CurtainSteelTint = new Color32(202, 208, 216, 255);
+        static readonly Color32 CurtainCapTint = new Color32(92, 102, 117, 255);
+        static readonly Color32 CurtainGasketTint = new Color32(23, 26, 31, 255);
+        static readonly Color32 CurtainSpacerTint = new Color32(43, 50, 59, 255);
+        static Texture2D curtainBrushedTexture;
 
         public static Material Pane(Shader fallback, string name, float opacity, bool platformScreen = false, Color? authoredTint = null) {
             var shader = StationFinishLibrary.FindShader() ?? fallback;
@@ -26,6 +34,85 @@ namespace Metro.App {
             }
             pane.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             return pane;
+        }
+
+        /// <summary>
+        /// Outward faces of a double-layer architectural IGU (玻璃幕墙 / 玻璃板). Uses crisp
+        /// planar mirror + local cubemap + ceiling fixture reflections with single-sided culling
+        /// so only the viewer-facing outer glass sheet draws — zero double-vision ghosting.
+        /// </summary>
+        public static Material CurtainPaneOuter(Shader fallback, string name) {
+            var pane = Pane(fallback, name, .21f, platformScreen: false, authoredTint: CurtainOuterTint);
+            if (pane.HasProperty("_FixtureReflection"))
+                pane.SetVector("_FixtureReflection", new Vector4(.95f, .32f, 3f, 0f));
+            if (pane.HasProperty("_GlassOptics"))
+                pane.SetVector("_GlassOptics", new Vector4(.085f, .84f, .16f, 1f));
+            if (pane.HasProperty("_Cull")) pane.SetFloat("_Cull", 2f);
+            return pane;
+        }
+
+        /// <summary>
+        /// Inner cavity faces and cut-glass perimeter edges of the double-layer architectural IGU.
+        /// Keeps `_GlassOptics.w = 1` so it clips cleanly during reflection capture while adding
+        /// subtle cool-green tempered glass depth without double-image ghosting.
+        /// </summary>
+        public static Material CurtainPaneInner(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var inner = StationGlass.Create(shader, name, CurtainInnerTint, .14f, .92f);
+            SetMap(inner, "pane");
+            if (inner.HasProperty("_VertexColorWeight")) inner.SetFloat("_VertexColorWeight", 0f);
+            if (inner.HasProperty("_FixtureReflection"))
+                inner.SetVector("_FixtureReflection", new Vector4(.28f, .55f, 3f, 0f));
+            if (inner.HasProperty("_GlassOptics")) {
+                inner.SetVector("_GlassOptics", new Vector4(.014f, .18f, .28f, 1f));
+                if (inner.HasProperty("_Cull")) inner.SetFloat("_Cull", 2f);
+            }
+            inner.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            return inner;
+        }
+
+        /// <summary>
+        /// Seamless repeating brushed silver-grey structural steel for 3D curtain mullions and transoms.
+        /// Uses metric UVs (`2 repeats / m`) so grain density is identical across every panel size.
+        /// </summary>
+        public static Material CurtainSteel(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var mat = new Material(shader) { name = name, color = CurtainSteelTint };
+            ApplyCurtainMetal(mat, CurtainBrushedMap(), metallic: .44f, smoothness: .68f,
+                reflection: new Vector4(.90f, .48f, 4f, 0f), tiling: 2f);
+            return mat;
+        }
+
+        /// <summary>
+        /// Anodized charcoal-slate exterior pressure plate and stepped cover cap for 玻璃幕墙 / 玻璃板.
+        /// </summary>
+        public static Material CurtainCap(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var mat = new Material(shader) { name = name, color = CurtainCapTint };
+            ApplyCurtainMetal(mat, CurtainBrushedMap(), metallic: .38f, smoothness: .76f,
+                reflection: new Vector4(.92f, .40f, 4f, 0f), tiling: 2f);
+            return mat;
+        }
+
+        /// <summary>Matte dark EPDM thermal-break core, perimeter glazing gaskets and weld-gap backing.</summary>
+        public static Material CurtainGasket(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var mat = new Material(shader) { name = name, color = CurtainGasketTint };
+            if (mat.HasProperty("_VertexColorWeight")) mat.SetFloat("_VertexColorWeight", 0f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", .04f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", .18f);
+            if (mat.HasProperty("_FixtureReflection")) mat.SetVector("_FixtureReflection", Vector4.zero);
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            return mat;
+        }
+
+        /// <summary>Satin dark warm-edge spacer bar seated inside the double-layer IGU air cavity.</summary>
+        public static Material CurtainSpacer(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var mat = new Material(shader) { name = name, color = CurtainSpacerTint };
+            ApplyCurtainMetal(mat, CurtainBrushedMap(), metallic: .34f, smoothness: .56f,
+                reflection: new Vector4(.55f, .65f, 4f, 0f), tiling: 2f);
+            return mat;
         }
 
         public static bool IsPane(Material material) => material && material.HasProperty("_GlassOptics") &&
@@ -51,6 +138,74 @@ namespace Metro.App {
                 steel.SetVector("_FixtureReflection", new Vector4(.85f, .6f, 4f, 0f));
             steel.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             return steel;
+        }
+
+        /// <summary>
+        /// Shared deterministic seamless brushed architectural metal texture oriented along V
+        /// (matches `PieceBuilder.ts:drawCurtainBrushed`). Uses `Repeat` wrap so metric UVs
+        /// tile indefinitely along long steel beams without clamping or stretching.
+        /// </summary>
+        public static Texture2D CurtainBrushedMap() {
+            if (curtainBrushedTexture) return curtainBrushedTexture;
+            const int size = 128;
+            var pixels = new Color32[size * size];
+            for (int x = 0; x < size; x++) {
+                uint h = unchecked((uint)(x + 17) * 0x45d9f3bu) ^ unchecked((uint)(x + 53) * 0x27d4eb2du);
+                float band = ((h >> 16) & 0xffu) / 255f - .5f;
+                float wave = Mathf.Sin((x / (float)size) * Mathf.PI * 4f) * 3.5f + band * 14f;
+                byte v = (byte)Mathf.Clamp(Mathf.RoundToInt(212f + wave), 185, 240);
+                var col = new Color32(v, (byte)Mathf.Min(255, v + 2), (byte)Mathf.Min(255, v + 5), 255);
+                for (int y = 0; y < size; y++) pixels[y * size + x] = col;
+            }
+            uint s = 0x51c3a917u;
+            float Next() {
+                s = unchecked(s + 0x6d2b79f5u);
+                uint t = s;
+                t = unchecked((t ^ (t >> 15)) * (t | 1u));
+                t ^= unchecked(t + ((t ^ (t >> 7)) * (t | 61u)));
+                return ((t ^ (t >> 14)) >> 0) / 4294967296f;
+            }
+            for (int i = 0; i < 520; i++) {
+                int x = Mathf.FloorToInt(Next() * size) & (size - 1);
+                int y0 = Mathf.FloorToInt(Next() * size) & (size - 1);
+                int len = 18 + Mathf.FloorToInt(Next() * 76f);
+                bool bright = Next() > .48f;
+                float tone = bright ? 236f + Mathf.Floor(Next() * 18f) : 162f + Mathf.Floor(Next() * 28f);
+                float alpha = .08f + Next() * .14f;
+                float inv = 1f - alpha;
+                for (int dy = 0; dy < len; dy++) {
+                    int y = (y0 + dy) & (size - 1);
+                    int idx = y * size + x;
+                    var dst = pixels[idx];
+                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(dst.r * inv + tone * alpha), 0, 255);
+                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(dst.g * inv + Mathf.Min(255f, tone + 2f) * alpha), 0, 255);
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(dst.b * inv + Mathf.Min(255f, tone + 5f) * alpha), 0, 255);
+                    pixels[idx] = new Color32(r, g, b, 255);
+                }
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: true, linear: false) {
+                name = "curtain-brushed-steel",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            curtainBrushedTexture = tex;
+            return tex;
+        }
+
+        static void ApplyCurtainMetal(Material mat, Texture2D map, float metallic, float smoothness, Vector4 reflection, float tiling) {
+            if (map && mat.HasProperty(BaseMap)) {
+                mat.SetTexture(BaseMap, map);
+                mat.SetTextureScale(BaseMap, new Vector2(tiling, tiling));
+            }
+            if (mat.HasProperty("_VertexColorWeight")) mat.SetFloat("_VertexColorWeight", 0f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_FixtureReflection")) mat.SetVector("_FixtureReflection", reflection);
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
         }
 
         static void SetMap(Material material, string name) {

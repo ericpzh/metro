@@ -2,7 +2,8 @@
 // it on the next. An already-carried piece owns the pointer from either this tool
 // or the 信息 card flow (GAME-SPEC §9.5).
 
-import { calligraphyOnPillar, isCeilingHung, isWallMounted, moveCandidate, moveDropReason, placementColliders } from '../../sim/placement.ts'
+import { glassModuleSpec } from '../../sim/glassPanels.ts'
+import { calligraphyOnPillar, isCeilingHung, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack } from '../../sim/placement.ts'
 import type { Vec3i } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { ToolController } from './ToolController.ts'
@@ -174,8 +175,17 @@ export class MoveController extends ToolController {
       current = { ...current, cfg }
     }
     const pillarCandidate = h ? calligraphyOnPillar(current, st.station.modules.find(m => m.id === h.moduleId), h.point) : null
+    const stackHost = h && isFloorCurtain(current)
+      ? st.station.modules.find(m => m.id === h.moduleId && m.id !== current.id && isFloorCurtain(m)
+        && m.z + glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h === at.z)
+      : undefined
+    const stackCandidate = stackHost && isFloorCurtain(current) && isFloorCurtain(stackHost)
+      ? snapCurtainToStack(current, stackHost, [at.x, at.y], st.station.modules, st.station.cells)
+      : null
     const { module: candidate, reason } = pillarCandidate
       ? { module: pillarCandidate, reason: moveDropReason(st.station.cells, st.station.modules, pillarCandidate) }
+      : stackCandidate
+      ? { module: stackCandidate, reason: moveDropReason(st.station.cells, st.station.modules, stackCandidate) }
       : h || !d.candidate
       ? moveCandidate(st.station.cells, st.station.modules, current, at, rot, h?.point ? [h.point[0], h.point[1]] : undefined, aimedAtBlock ? undefined : this.facing(), st.station.lines)
       : { module: d.candidate, reason: d.reason }

@@ -96,12 +96,22 @@ export function glassWallCourses(spec: GlassSpec): number[] {
  * whole difference from a 围栏, which stands one of these frames up per cell.
  */
 export const GLASS_FRAME = {
-  /** Depth of every member off the wall, metres. */
-  depth: 0.1,
-  /** The sill's and head's height (in z), metres. */
-  rail: 0.1,
-  /** The end posts' width (in x), metres. */
-  post: 0.1,
-  /** How proud of the frame the pane's own face sits, metres. */
-  pane: 0.02,
+  /** Total front-to-back assembly depth (structural beam + IGU + exterior cap), metres. */
+  depth: 0.14,
+  /** Structural horizontal transom (sill / head) height (in z), metres. */
+  rail: 0.096,
+  /** Structural vertical mullion (end post) width (in x), metres. */
+  post: 0.096,
+  /** Nominal glazing thickness / proud offset kept for legacy callers, metres. */
+  pane: 0.034,
+  /** Individual glass sheet thickness in the double-pane IGU, metres. */
+  glassSheet: 0.008,
+  /** Clear air cavity between the two IGU glass sheets, metres. */
+  glassGap: 0.018,
+  /** Maximum uninterrupted steel beam length before inserting a welding gap, metres. */
+  weldMaxSpan: 1.35,
+  /** Recessed dark welding / expansion seam width on long steel beams, metres. */
+  weldGap: 0.012,
+  /** Physical texture repeat pitch along beam extrusion axis, metres. */
+  uvScale: 0.5,
 } as const

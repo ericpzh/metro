@@ -452,6 +452,27 @@ namespace Metro.App {
             bool ceiling = StationCeilingAim.IsCeilingPiece(paletteId);
             var aim = StationModulePlacement.AimCell(host.Index, template);
             int ax = (int)Math.Round(aim.X), ay = (int)Math.Round(aim.Y), az = (int)Math.Round(aim.Z);
+            // When pressing on a lower floor-standing 玻璃幕墙 to drag out a stacked upper row,
+            // lock the run's rotation and align the anchor with the snapped first panel.
+            bool hasStackPressCell = false;
+            StationCellKey stackPressCell = default;
+            if (string.Equals(paletteId, "curtain-wall", StringComparison.Ordinal) &&
+                singleClickPlan?.Candidate != null &&
+                !string.IsNullOrEmpty(template.TargetModuleId) &&
+                host.Index.TryGetModule(template.TargetModuleId, out var stackHost) &&
+                StationFootprints.IsFloorCurtain(stackHost)) {
+                var snapped = singleClickPlan.Candidate;
+                template.Rotation = StationFootprints.NormRot(snapped.Rotation);
+                template.LockStackRotation = true;
+                int pw = Math.Max(1, snapped.Width > 0 ? snapped.Width : template.Width);
+                StationFootprints.RotateLocal(snapped.Rotation, (pw - 1) / 2, 0, out var ox, out var oy);
+                ax = snapped.X + (int)Math.Round(ox);
+                ay = snapped.Y + (int)Math.Round(oy);
+                az = snapped.Z;
+                StationFootprints.CurtainStackCell(stackHost, template.ModulePoint, out int scx, out int scy);
+                stackPressCell = new StationCellKey(scx, scy, az);
+                hasStackPressCell = true;
+            }
             // Capture wall course and backing normal when pressing directly on a wall face.
             if (wall && (template.Hit.X != template.Hit.PlaceX || template.Hit.Y != template.Hit.PlaceY)) {
                 template.HasWallLine = true;
@@ -460,10 +481,12 @@ namespace Metro.App {
                 template.WallNormalY = template.Hit.Y - template.Hit.PlaceY;
             }
             var addAnchor = new StationCellKey(ax, ay, az + 1);
-            var rawPress = CellOf(hit, !remove && WantsWorkPlane("module"));
-            var pressHit = rawPress.HasValue
-                ? new StationCellKey(rawPress.Value.X, rawPress.Value.Y, rawPress.Value.Z)
-                : new StationCellKey(template.Hit.X, template.Hit.Y, template.Hit.Z);
+            var rawPress = hasStackPressCell ? (StationPlacementHit?)null : CellOf(hit, !remove && WantsWorkPlane("module"));
+            var pressHit = hasStackPressCell
+                ? stackPressCell
+                : rawPress.HasValue
+                    ? new StationCellKey(rawPress.Value.X, rawPress.Value.Y, rawPress.Value.Z)
+                    : new StationCellKey(template.Hit.X, template.Hit.Y, template.Hit.Z);
             gesture = new StationCellGesture {
                 Kind = StationCellGestureKind.ModuleRun,
                 Tool = "module",
@@ -564,6 +587,21 @@ namespace Metro.App {
 
         static StationCellKey? ModuleRunTargetFor(StationCellGesture current, StationSceneHit hit, Ray ray = default) {
             if (current.HasPressCell) {
+                if (!current.Remove && current.Run != null && current.Run.LockStackRotation) {
+                    if (hit != null && hit.TargetKind == StationSceneTargetKind.Module && hit.ModuleExact &&
+                        StationFootprints.IsFloorCurtain(hit.Module)) {
+                        StationFootprints.CurtainStackCell(hit.Module, hit.ModulePoint, out int cx, out int cy);
+                        int dx = cx - current.PressCell.X;
+                        int dy = cy - current.PressCell.Y;
+                        return new StationCellKey(current.Anchor.X + dx, current.Anchor.Y + dy, current.Anchor.Z);
+                    }
+                    if (TryRayHorizontalCell(ray, current.Anchor.Z, current.Anchor.Z, out var stackProjected)) {
+                        int dx = stackProjected.X - current.PressCell.X;
+                        int dy = stackProjected.Y - current.PressCell.Y;
+                        return new StationCellKey(current.Anchor.X + dx, current.Anchor.Y + dy, current.Anchor.Z);
+                    }
+                    return null;
+                }
                 var raw = hit != null ? CellOf(hit, !current.Remove && WantsWorkPlane(current.Tool)) : null;
                 if (raw.HasValue) {
                     // When erasing elevated/ceiling pieces (pressed directly on the piece at e.g. z = -1)
@@ -1378,9 +1416,9 @@ namespace Metro.App {
         static StationPlacementRequest ResolveRunTemplate(StationCellGesture current) {
             if (current.Remove && current.Run != null) return current.Run;
             if (current.Run != null) {
-                // Keep wall-face anchor metadata from press while following live R / lineSpacing edits.
+                // Keep wall-face and stacked-curtain orientation metadata from press while following live R / lineSpacing edits.
                 var live = current.Run;
-                if (!live.HasWallLine) live.Rotation = StationToolSelection.SettingInt("rotation", live.Rotation);
+                if (!live.HasWallLine && !live.LockStackRotation) live.Rotation = StationToolSelection.SettingInt("rotation", live.Rotation);
                 live.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");
                 live.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));
