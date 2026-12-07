@@ -195,7 +195,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `CheckoutGeneric` | checkout-generic | 0 / 19 | 208 | 208 | 208 | 100.0% | Miss |
 | `Lawn` | lawn | 1 / 1 | 64 | 124 | 204 | 31.4% | Pass |
 | `CityGuidepostShenzhen` | — | 0 / 11 | 200 | 200 | 200 | 100.0% | Miss |
-| `Bin` | bin | 0 / 28 | 196 | 196 | 196 | 100.0% | Miss |
+| `Bin` | bin | 0 / 32 | 204 | 204 | 204 | 100.0% | Miss |
 | `CourtPickleball` | court-pickleball | 0 / 17 | 192 | 192 | 192 (+1 line) | 100.0% | Miss |
 | `RetailRoom` | — | 0 / 16 | 192 | 192 | 192 | 100.0% | Miss |
 | `BenchWood1` | bench-wood-1 | 0 / 15 | 180 | 180 | 180 | 100.0% | Miss |

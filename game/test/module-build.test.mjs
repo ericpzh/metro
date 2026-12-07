@@ -987,7 +987,7 @@ const PIECES = [
   ['收银台', palette('checkout'), 45, '1×0.881×1.393'],
   ['厕所隔间', palette('cubicle'), 31, '1.07×1.064×1.978'],
   ['洗手池', palette('sink'), 16, '0.689×0.585×1.042'],
-  ['垃圾桶', palette('bin'), 28, '0.88×0.42×0.95'],
+  ['垃圾桶', palette('bin'), 32, '0.88×0.42×0.95'],
   ['灭火器', palette('extinguisher'), 13, '0.743×0.487×1.1'],
   ['时钟', palette('clock'), 131, '0.8×0.236×1.05'],
   ['监控 枪机', palette('cctv'), 24, '0.31×0.369×0.48'],
@@ -1485,10 +1485,10 @@ test('straight stairs fill their block edges with outer rails in every size and 
   }
 })
 
-test('the bin has an enclosed front and both hoppers face into their openings in every rotation', () => {
+test('the bin has an enclosed front, back, crown sides and inward hoppers in every rotation', () => {
   for (let rot = 0; rot < 4; rot++) {
     const { group, meshes, size } = build(palette('bin', rot))
-    assert.equal(meshes, 28)
+    assert.equal(meshes, 32)
     assert.equal(size, rot % 2 ? '0.42×0.88×0.95' : '0.88×0.42×0.95')
     const ray = new THREE.Raycaster()
     const cast = (origin, direction) => {
@@ -1496,6 +1496,20 @@ test('the bin has an enclosed front and both hoppers face into their openings in
       return ray.intersectObject(group, true)[0]
     }
     assert.ok(cast([0, -0.5, 0.3], [0, 1, 0]), 'the lower front is a closed cabinet')
+    // Full back wall and upper cabinet sides must stay solid from the cabinet body up to the top lip (0.95 m).
+    for (const [x, z] of [[-0.35, 0.86], [0, 0.86], [0.35, 0.86], [0, 0.5]]) {
+      const hit = cast([x, 0.5, z], [0, -1, 0])
+      assert.ok(hit && hit.object.material === mats.binSteel, `rot ${rot}: back at (${x}, ${z}) hits solid steel`)
+      assert.ok(hit.distance < 0.31, `rot ${rot}: back at (${x}, ${z}) hits the outer rear face instead of the interior`)
+    }
+    for (const side of [-1, 1]) {
+      for (const [y, z] of [[0.18, 0.86], [0.05, 0.84], [0.0, 0.88]]) {
+        const hit = cast([side * 0.7, y, z], [-side, 0, 0])
+        assert.ok(hit && hit.object.material === mats.binSteel && hit.distance < 0.29, `rot ${rot}: upper side ${side} at (${y}, ${z}) is closed`)
+      }
+      const under = cast([side * 0.43, 0, 0.5], [0, 0, 1])
+      assert.ok(under && under.object.material === mats.binSteel && under.distance > 0.35 && under.distance < 0.4, `rot ${rot}: sloped rim overhang ${side} is closed underneath`)
+    }
     for (const cx of [-0.2085, 0.2085]) {
       for (const [x, y] of [[cx, 0.12], [cx, -0.15], [cx - 0.17, 0], [cx + 0.17, 0]]) {
         const hit = cast([x, y, 1.1], [0, 0, -1])

@@ -50,7 +50,7 @@
           0.95
         ]
       },
-      "triangles": 196,
+      "triangles": 204,
       "materials": [
         "binLabels",
         "binSteel",
@@ -60,7 +60,7 @@
       "alphaMaterials": [
         "binLabels"
       ],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Bin.unity",
       "promoted": {

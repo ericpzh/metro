@@ -25,8 +25,9 @@ function buildBin(mats: ModelMaterials): THREE.Group {
   omitModelDetail(slab(g, mats.darkSteel, 0, 0, 0.025, 0.79, 0.34, 0.05))
   surfaceModelDetail(slab(g, steel, 0, 0, 0.065, w, d, 0.03), 'z', 1)
   omitModelDetail(slab(g, steel, 0, 0, 0.09, 0.84, 0.39, 0.02))
-  surfaceModelDetail(slab(g, steel, 0, 0.187, 0.45, 0.82, 0.026, 0.7), 'y', 1)
-  for (const x of [-0.407, 0.407]) surfaceModelDetail(slab(g, steel, x, 0, 0.45, 0.026, 0.4, 0.7), 'x', x < 0 ? -1 : 1)
+  // Back wall runs full height up to the underside of the top back lip (z = 0.916).
+  surfaceModelDetail(slab(g, steel, 0, 0.187, 0.508, 0.84, 0.026, 0.816), 'y', 1)
+  for (const x of [-0.407, 0.407]) surfaceModelDetail(slab(g, steel, x, -0.013, 0.45, 0.026, 0.374, 0.7), 'x', x < 0 ? -1 : 1)
   surfaceModelDetail(slab(g, steel, 0, -0.187, 0.45, 0.79, 0.026, 0.7), 'y', -1)
   // A folded perimeter around the removable front, with the print clear of it.
   for (const x of [-0.39, 0.39]) omitModelDetail(slab(g, mats.darkSteel, x, -0.201, 0.448, 0.002, 0.002, 0.674))
@@ -46,13 +47,20 @@ function buildBin(mats: ModelMaterials): THREE.Group {
     geo.computeVertexNormals()
     const mesh = new THREE.Mesh(geo, steel); g.add(mesh)
     if (inward) omitModelDetail(mesh)
+    return mesh
   }
   // Sloped side caps and centre bridge frame two open trapezoidal mouths.
   for (const [left, right] of [[-0.44, -0.395], [-0.022, 0.022], [0.395, 0.44]]) {
     face([left, -0.176, 0.836], [right, -0.176, 0.836], [right, 0.15, 0.95], [left, 0.15, 0.95])
   }
-  face([-0.44, -0.176, 0.8], [-0.44, -0.176, 0.836], [-0.44, 0.15, 0.95], [-0.44, 0.15, 0.8])
-  face([0.44, 0.15, 0.8], [0.44, 0.15, 0.95], [0.44, -0.176, 0.836], [0.44, -0.176, 0.8])
+  // Upper cabinet side trapezoids close the sloped sides flush at x = ±0.42 up to the lip underside.
+  face([-0.42, -0.176, 0.8], [-0.42, 0.15, 0.916], [-0.42, 0.174, 0.916], [-0.42, 0.174, 0.8])
+  face([0.42, 0.174, 0.8], [0.42, 0.174, 0.916], [0.42, 0.15, 0.916], [0.42, -0.176, 0.8])
+  // Sloped outer rim bands and underside returns connect the front and back overhanging lips.
+  omitModelDetail(face([-0.44, -0.176, 0.8], [-0.44, -0.176, 0.836], [-0.44, 0.15, 0.95], [-0.44, 0.15, 0.916]))
+  omitModelDetail(face([0.44, 0.15, 0.916], [0.44, 0.15, 0.95], [0.44, -0.176, 0.836], [0.44, -0.176, 0.8]))
+  omitModelDetail(face([-0.44, -0.176, 0.8], [-0.44, 0.15, 0.916], [-0.42, 0.15, 0.916], [-0.42, -0.176, 0.8]))
+  omitModelDetail(face([0.42, -0.176, 0.8], [0.42, 0.15, 0.916], [0.44, 0.15, 0.916], [0.44, -0.176, 0.8]))
   for (const x of [-0.2085, 0.2085]) {
     const l = x - 0.1865, r = x + 0.1865
     const bl = x - 0.125, br = x + 0.125

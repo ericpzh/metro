@@ -96,7 +96,7 @@ project under `.preview/unity/<asset>-*/` and exercises the three core conversio
 | `-Asset` | Files | Verified contract | Promoted target (`Generated/`) |
 | --- | --- | --- | --- |
 | `bench` | `export-bench.mjs`, `ReviewBench.cs` | Static `station.bench.seat-2`, 252 tris, 3 materials (`darkSteel`, `trainSeat`, `white`), `AxisX`/`Front`/`Up` anchors at 4 facings, `BENCH_IMPORT_OK` | `Models/bench.glb`, `Prefabs/Bench.prefab`, `Review/Bench.unity` |
-| `bin` | `export-bin.mjs`, `ReviewBin.cs` | Canvas-textured `station.bin.double-stream`, 196 tris, 4 materials, 2 embedded canvases (`1024×768` stickers at queue `>= 3000`, `128×128` steel), `Approach` on `-y`, `BIN_IMPORT_OK` | `Models/bin.glb`, `Prefabs/Bin.prefab`, `Review/Bin.unity` |
+| `bin` | `export-bin.mjs`, `ReviewBin.cs` | Canvas-textured `station.bin.double-stream`, 204 tris, 4 materials, 1 embedded canvas (`1024×768` stickers at queue `>= 3000`; opaque `binSteel` upgraded by `StationCommonMaterials`), `Approach` on `-y`, `BIN_IMPORT_OK` | `Models/bin.glb`, `Prefabs/Bin.prefab`, `Review/Bin.unity` |
 | `train` | `export-train.mjs`, `ReviewTrain.cs` | 2-car Type A catenary fixture, 40 door leaves (`TypeADoor00`–`39`), 4 textures, `OpenPlus`/`OpenMinus` 1 s clips within 1 mm of `setDoorsSides`, transparent `glass`, `TRAIN_IMPORT_OK` | Shipped consists use `export-rolling.mjs` / `export-formations.mjs`; manifests in `unity/asset-recipes/{fixture-manifest,train-A-motion}.json` |
 
 Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` via

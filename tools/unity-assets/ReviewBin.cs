@@ -77,8 +77,8 @@ namespace Metro.AssetExample
             Require(labelTexture != null && labelTexture.width == 1024 && labelTexture.height == 768,
                 "Sorting sticker canvas did not import at 1024 x 768");
             var steel = importedMaterials.Single(material => material.name == "binSteel");
-            Require(steel.mainTexture != null && steel.mainTexture.width == 128 && steel.mainTexture.height == 128,
-                "Brushed steel canvas did not import at 128 x 128");
+            Require(steel.renderQueue < (int)RenderQueue.Transparent,
+                "binSteel must remain opaque for StationCommonMaterials stainless upgrade");
             var textures = importedMaterials.SelectMany(material => material.GetTexturePropertyNames().Select(material.GetTexture))
                 .Where(texture => texture != null).Distinct().ToArray();
             Require(textures.Length >= manifest.textures, $"Expected at least {manifest.textures} textures, got {textures.Length}");

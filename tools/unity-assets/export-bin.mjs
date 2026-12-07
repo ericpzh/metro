@@ -7,9 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
-// The bin prints two canvas textures (brushed steel and the sorting stickers),
-// so the export needs a real 2D rasterizer instead of a stub. Pin the same
-// adapter the train recipe uses so both fixtures agree on PNG encoding.
+// The bin prints its sorting-sticker canvas texture (brushed stainless comes
+// from StationCommonMaterials), so the export needs a real 2D rasterizer. Pin
+// the same adapter the train recipe uses so fixtures agree on PNG encoding.
 globalThis.HTMLCanvasElement = Canvas
 globalThis.ImageData = ImageData
 globalThis.document = {
