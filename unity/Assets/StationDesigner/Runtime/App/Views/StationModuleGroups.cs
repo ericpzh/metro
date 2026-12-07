@@ -790,6 +790,11 @@ namespace Metro.App.Views {
         internal const int MaxInstancesPerDraw = 1023;
 
         public Mesh SharedMesh;
+        public Mesh MidDetailMesh;
+        public float MidDetailDistance;
+        public float MaxDrawDistance;
+        public bool SkipWhenOtherLevel;
+        public bool SkipOnLowDetail;
         public int SubmeshIndex;
         public MeshRenderer ProxyRenderer;
         public UnityEngine.Rendering.ShadowCastingMode ShadowCasting = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -881,6 +886,44 @@ namespace Metro.App.Views {
             } else {
                 WorldBounds = default;
             }
+            RefreshCachedHandles();
+            RebuildDrawSlices();
+        }
+
+        /// <summary>
+        /// Configure a visual-only distance-culled 3D lawn grass chunk with Close/Mid LOD meshes.
+        /// </summary>
+        public void ConfigureGrass(
+            Mesh closeMesh,
+            Mesh midMesh,
+            MeshRenderer proxyRenderer,
+            Bounds worldBounds,
+            List<Matrix4x4> matrices) {
+            SharedMesh = closeMesh;
+            MidDetailMesh = midMesh;
+            MidDetailDistance = StationLawnGrass.CloseLodDistance;
+            MaxDrawDistance = StationLawnGrass.HighMaxDrawDistance;
+            SkipWhenOtherLevel = true;
+            SkipOnLowDetail = true;
+            LastMeshLod = LastLodViewVersion = -1;
+            LastLodOtherLevel = false;
+            SubmeshIndex = 0;
+            ProxyRenderer = proxyRenderer;
+            FollowTransformOffset = false;
+            WorldBounds = worldBounds;
+            hiddenSources = null;
+            offsetSlices = null;
+            hasAppliedOffset = false;
+            SourceStart = Array.Empty<int>();
+            SourceCount = Array.Empty<int>();
+            int n = matrices != null ? matrices.Count : 0;
+            if (n == 0) {
+                Matrices = Array.Empty<Matrix4x4>();
+                DrawSlices = Array.Empty<Matrix4x4[]>();
+                RefreshCachedHandles();
+                return;
+            }
+            Matrices = matrices.ToArray();
             RefreshCachedHandles();
             RebuildDrawSlices();
         }
@@ -1089,6 +1132,7 @@ namespace Metro.App.Views {
         }
 
         readonly List<StationInstancedSurfaceBatch> batches = new List<StationInstancedSurfaceBatch>();
+        static readonly int GrassFadeId = Shader.PropertyToID("_StationGrassFade");
         readonly Plane[] frustumPlanes = new Plane[6];
         readonly Dictionary<DrawBucketKey, DrawBucket> coalesceMap = new Dictionary<DrawBucketKey, DrawBucket>(256);
         readonly List<DrawBucket> activeBuckets = new List<DrawBucket>(256);
@@ -1193,6 +1237,14 @@ namespace Metro.App.Views {
             bool sectionClipActive = activeVisibility != null && activeVisibility.SectionClipping;
             StationSectionPlane sectionPlane = sectionClipActive ? activeVisibility.Section : default;
 
+            bool grassSkipLow = StationGraphicsSettings.MinimumModelLod >= 1;
+            bool grassBalanced = !grassSkipLow && StationGraphicsSettings.ModelLodBias < 0.99f;
+            bool isOrthoCam = activeCamera != null && activeCamera.orthographic;
+            float orthoGrassDist = isOrthoCam ? activeCamera.orthographicSize * 1.4f : 0f;
+            float grassFadeStart = grassBalanced ? StationLawnGrass.BalancedFadeStartDistance : StationLawnGrass.HighFadeStartDistance;
+            float grassFadeEnd = grassBalanced ? StationLawnGrass.BalancedMaxDrawDistance : StationLawnGrass.HighMaxDrawDistance;
+            Shader.SetGlobalVector(GrassFadeId, new Vector4(grassFadeStart, grassFadeEnd, isOrthoCam ? 1f : 0f, orthoGrassDist));
+
             for (int i = 0; i < batchCount; i++) {
                 var batch = batches[i];
                 if (batch == null) continue;
@@ -1204,6 +1256,18 @@ namespace Metro.App.Views {
                 var go = batch.CachedGameObject;
                 if (go == null) go = batch.CachedGameObject = batch.gameObject;
                 if (!go.activeInHierarchy) continue;
+
+                if (batch.SkipOnLowDetail && grassSkipLow) {
+                    LastFrustumCulledBatches++;
+                    continue;
+                }
+                if (batch.SkipWhenOtherLevel) {
+                    var visTarget = batch.ResolveVisibilityTarget();
+                    if (visTarget != null && visTarget.OtherLevelLod) {
+                        LastFrustumCulledBatches++;
+                        continue;
+                    }
+                }
 
                 var bounds = batch.WorldBounds;
                 var offset = Vector3.zero;
@@ -1217,6 +1281,22 @@ namespace Metro.App.Views {
                     !IntersectsFrustum(frustumPlanes, in bounds, FrustumCullMargin)) {
                     LastFrustumCulledBatches++;
                     continue;
+                }
+                if (batch.MaxDrawDistance > 0f && activeCamera != null) {
+                    float camDist = isOrthoCam
+                        ? orthoGrassDist
+                        : Mathf.Sqrt(bounds.SqrDistance(activeCamera.transform.position));
+                    float maxDist = grassBalanced
+                        ? Mathf.Min(batch.MaxDrawDistance, StationLawnGrass.BalancedMaxDrawDistance)
+                        : batch.MaxDrawDistance;
+                    if (camDist > maxDist + 2f) {
+                        LastFrustumCulledBatches++;
+                        continue;
+                    }
+                    if (batch.MidDetailMesh != null &&
+                        (grassBalanced || (batch.MidDetailDistance > 0f && camDist > batch.MidDetailDistance))) {
+                        mesh = batch.MidDetailMesh;
+                    }
                 }
 
                 var mat = renderer.sharedMaterial;
@@ -1821,6 +1901,67 @@ namespace Metro.App.Views {
             public bool SkipSpans;
         }
 
+        readonly struct GrassBucketKey : IEquatable<GrassBucketKey> {
+            public readonly int ChunkX, ChunkY, Level;
+            public readonly string Variant;
+
+            public GrassBucketKey(int chunkX, int chunkY, int level, string variant) {
+                ChunkX = chunkX; ChunkY = chunkY; Level = level;
+                Variant = string.IsNullOrEmpty(variant) ? "standard" : variant;
+            }
+
+            public bool Equals(GrassBucketKey other) =>
+                ChunkX == other.ChunkX && ChunkY == other.ChunkY && Level == other.Level &&
+                string.Equals(Variant, other.Variant, StringComparison.Ordinal);
+
+            public override bool Equals(object obj) => obj is GrassBucketKey other && Equals(other);
+
+            public override int GetHashCode() {
+                unchecked {
+                    int h = ChunkX;
+                    h = (h * 397) ^ ChunkY;
+                    h = (h * 397) ^ Level;
+                    h = (h * 397) ^ StringComparer.Ordinal.GetHashCode(Variant);
+                    return h;
+                }
+            }
+
+            public string Label() => ChunkX + "," + ChunkY + "|" + Level + "|" + Variant;
+        }
+
+        sealed class GrassBucket {
+            public readonly List<Matrix4x4> Matrices = new List<Matrix4x4>();
+            public Bounds Bounds;
+            public bool HasBounds;
+        }
+
+        static void AddGrassInstance(
+            Dictionary<GrassBucketKey, GrassBucket> grassBuckets,
+            int chunkX,
+            int chunkY,
+            ModuleFacts module,
+            Vector3 pivot) {
+            var variant = StationSurfaceRules.NormalizeLawnVariant(module.Config.Text("variant"));
+            var gk = new GrassBucketKey(chunkX, chunkY, module.Z, variant);
+            if (!grassBuckets.TryGetValue(gk, out var gb)) {
+                grassBuckets[gk] = gb = new GrassBucket();
+            }
+            var rootPos = new Vector3(
+                pivot.x,
+                pivot.y + StationLawnGrass.GrassRootOffsetY(StationSurfaceRules.IsFlat(module), variant),
+                pivot.z);
+            var mtx = Matrix4x4.TRS(rootPos, ModulePlacement.Rotation(module.Rotation), Vector3.one);
+            gb.Matrices.Add(mtx);
+            float height = StationLawnGrass.MaxRenderedHeight;
+            var tileBounds = new Bounds(rootPos + Vector3.up * (height * 0.5f), new Vector3(1f, height, 1f));
+            if (!gb.HasBounds) {
+                gb.Bounds = tileBounds;
+                gb.HasBounds = true;
+            } else {
+                gb.Bounds.Encapsulate(tileBounds);
+            }
+        }
+
         protected override void BuildGroup(StationViewBuildContext context, ModuleFacts[] station, WorldState state) {
             PurgeSurfaceCaches();
             var roleRoot = context.RoleRoot(Role);
@@ -1831,6 +1972,8 @@ namespace Metro.App.Views {
 
             bool supportsInstancing = SystemInfo.supportsInstancing;
             var buckets = new Dictionary<SurfaceBucketKey, SurfaceBucket>();
+            var grassMaterial = supportsInstancing ? StationLawnGrass.SharedMaterial() : null;
+            Dictionary<GrassBucketKey, GrassBucket> grassBuckets = null;
             var prefabPartsCache = new Dictionary<GameObject, (SurfacePart[] Parts, bool Readable)>();
             var fallback = new List<(ModuleFacts module, RuntimeCatalogue.Entry entry, string key)>();
             var parts = new List<SurfacePart>(8);
@@ -1920,6 +2063,10 @@ namespace Metro.App.Views {
                     : Pivot(module, entry);
                 pivot.y += StationOutdoorSurfaceLift.ForIndex(context.Index).LiftOf(module);
                 var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
+                if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
+                    grassBuckets ??= new Dictionary<GrassBucketKey, GrassBucket>();
+                    AddGrassInstance(grassBuckets, chunkX, chunkY, module, pivot);
+                }
                 StationBox tileBox = default;
                 bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
                 bool isGrade = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
@@ -2063,6 +2210,40 @@ namespace Metro.App.Views {
                     bucket.IsGrade,
                     "batch z=" + bk.Level.ToString(CultureInfo.InvariantCulture),
                     bucket.Spans != null ? bucket.Spans.ToArray() : Array.Empty<StationBatchSpan>());
+            }
+
+            if (grassBuckets != null && grassMaterial != null) {
+                foreach (var pair in grassBuckets) {
+                    var gk = pair.Key;
+                    var gb = pair.Value;
+                    if (gb.Matrices.Count == 0) continue;
+                    var (closeMesh, midMesh) = StationLawnGrass.GetMeshes(gk.Variant);
+                    if (closeMesh == null) continue;
+                    var label = gk.Label();
+                    var bounds = gb.Bounds;
+                    var boundsMesh = new Mesh { name = "grass " + label + " (bounds)", bounds = bounds };
+                    var go = new GameObject("grass " + label);
+                    go.transform.SetParent(roleRoot, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = boundsMesh;
+                    var renderer = go.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = grassMaterial;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    var batch = go.AddComponent<StationInstancedSurfaceBatch>();
+                    batch.ConfigureGrass(closeMesh, midMesh, renderer, bounds, gb.Matrices);
+                    var cb = EnsureChunkBucket(surfaceCache.Chunks, gk.ChunkX, gk.ChunkY);
+                    cb.InstancedBatches.Add(batch);
+                    cb.Meshes.Add(boundsMesh);
+                    cb.Views.Add(go);
+                    state.Meshes.Add(boundsMesh);
+                    surfaceCache.Drawer.Add(batch);
+                    int band = StationModuleLevels.Band(levelGrid, gk.Level);
+                    context.World.RegisterModule(Role, "", go, "grass",
+                        new StationBox(bounds.min.x, bounds.min.z, bounds.min.y, bounds.max.x, bounds.max.z, bounds.max.y),
+                        band, band, new[] { band }, Array.Empty<string>(), Array.Empty<StationBox>(),
+                        true,
+                        "grass z=" + gk.Level.ToString(CultureInfo.InvariantCulture),
+                        Array.Empty<StationBatchSpan>());
+                }
             }
 
             state.Count += gradeBatchedCount + (multiPartBatchedIds != null ? multiPartBatchedIds.Count : 0);
@@ -2291,6 +2472,8 @@ namespace Metro.App.Views {
             }
 
             var prefabPartsCache = new Dictionary<GameObject, (SurfacePart[] Parts, bool Readable)>();
+            var grassMaterial = SystemInfo.supportsInstancing ? StationLawnGrass.SharedMaterial() : null;
+            Dictionary<GrassBucketKey, GrassBucket> grassBuckets = null;
             var buckets = new Dictionary<string, List<CombineInstance>>(StringComparer.Ordinal);
             var bucketChunk = new Dictionary<string, (int CX, int CY)>(StringComparer.Ordinal);
             var bucketMaterial = new Dictionary<string, Material>(StringComparer.Ordinal);
@@ -2382,6 +2565,10 @@ namespace Metro.App.Views {
                         : Pivot(module, entry);
                     pivot.y += StationOutdoorSurfaceLift.ForIndex(context.NextIndex).LiftOf(module);
                     var placement = Matrix4x4.TRS(pivot, ModulePlacement.Rotation(module.Rotation), SurfaceScale(module));
+                    if (grassMaterial != null && string.Equals(module.Type, "lawn", StringComparison.Ordinal)) {
+                        grassBuckets ??= new Dictionary<GrassBucketKey, GrassBucket>();
+                        AddGrassInstance(grassBuckets, chunkX, chunkY, module, pivot);
+                    }
                     StationBox tileBox = default;
                     bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
                     for (int p = 0; p < parts.Count; p++) {
@@ -2512,6 +2699,42 @@ namespace Metro.App.Views {
                         GradeOwned = isGrade,
                         GradeNote = "batch z=" + bucketLevel[pair.Key].ToString(CultureInfo.InvariantCulture),
                     });
+                }
+
+                if (grassBuckets != null && grassMaterial != null) {
+                    foreach (var pair in grassBuckets) {
+                        var gk = pair.Key;
+                        var gb = pair.Value;
+                        if (gb.Matrices.Count == 0) continue;
+                        var (closeMesh, midMesh) = StationLawnGrass.GetMeshes(gk.Variant);
+                        if (closeMesh == null) continue;
+                        var label = gk.Label();
+                        var bounds = gb.Bounds;
+                        var boundsMesh = new Mesh { name = "grass " + label + " (bounds)", bounds = bounds };
+                        var go = new GameObject("grass " + label);
+                        go.transform.SetParent(context.StagingRoot, false);
+                        go.AddComponent<MeshFilter>().sharedMesh = boundsMesh;
+                        var renderer = go.AddComponent<MeshRenderer>();
+                        renderer.sharedMaterial = grassMaterial;
+                        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        var batch = go.AddComponent<StationInstancedSurfaceBatch>();
+                        batch.ConfigureGrass(closeMesh, midMesh, renderer, bounds, gb.Matrices);
+                        var cb = EnsureChunkBucket(stagedChunks, gk.ChunkX, gk.ChunkY);
+                        cb.InstancedBatches.Add(batch);
+                        cb.Meshes.Add(boundsMesh);
+                        cb.Views.Add(go);
+                        int band = StationModuleLevels.Band(grid, gk.Level);
+                        cb.Records.Add(new StationViewRecord {
+                            Role = Role, ModuleId = "", Part = "grass", View = go,
+                            Bounds = new StationBox(bounds.min.x, bounds.min.z, bounds.min.y, bounds.max.x, bounds.max.z, bounds.max.y),
+                            HasBounds = true, LevelMin = band, LevelMax = band, LevelBands = new[] { band },
+                            SourceIds = Array.Empty<string>(),
+                            SourceBounds = Array.Empty<StationBox>(),
+                            SourceSpans = Array.Empty<StationBatchSpan>(),
+                            GradeOwned = true,
+                            GradeNote = "grass z=" + gk.Level.ToString(CultureInfo.InvariantCulture),
+                        });
+                    }
                 }
 
                 for (int i = 0; i < fallback.Count; i++) {

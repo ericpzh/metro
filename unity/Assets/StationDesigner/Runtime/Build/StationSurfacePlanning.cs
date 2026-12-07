@@ -14,6 +14,10 @@ namespace Metro.Build {
             "basketweave", "cobble", "checker", "stripe",
         };
 
+        static readonly HashSet<string> LawnVariants = new HashSet<string>(StringComparer.Ordinal) {
+            "striped", "clover", "meadow", "dry", "stepping-stone", "grass-paver",
+        };
+
         /// <summary>The two surface families a tile brush lays (`isOutdoorSurface`).</summary>
         public static bool IsSurface(string type) =>
             string.Equals(type, "sidewalk", StringComparison.Ordinal) ||
@@ -51,6 +55,10 @@ namespace Metro.Build {
             var normalized = NormalizeSidewalkVariant(variant);
             return normalized.Length > 0 ? "sidewalk-" + normalized : "sidewalk";
         }
+
+        /// <summary>Canonical non-default lawn variant string, or "" for classic standard.</summary>
+        public static string NormalizeLawnVariant(string variant) =>
+            !string.IsNullOrEmpty(variant) && LawnVariants.Contains(variant) ? variant : "";
 
         /// <summary>True when a sidewalk tile is laid flush/material-like (zero extra curb lift).</summary>
         public static bool IsFlat(StationModuleRecord m) =>

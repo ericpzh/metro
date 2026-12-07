@@ -4,6 +4,7 @@ import { isFlatSidewalk, sidewalkVariant } from '../sim/outdoorSurfaces.ts'
 import { OUTDOOR_TILE_DETAIL_PX } from '../sim/constants.ts'
 import type { Module, SidewalkVariant, StationData } from '../sim/types.ts'
 import { StaticInstances } from './staticInstances.ts'
+import { outdoorGrassGeometry } from './models/pieces/OutdoorGrassGeometry.ts'
 import { outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from './models/pieces/OutdoorSurfaceModel.ts'
 
 // Outdoor paving (草坪 / 人行道) used to be one `Group` + `Mesh` per tile — one
@@ -143,14 +144,33 @@ export class SurfaceBatches {
         reused.add(old)
         continue
       }
+      const { type, variant, flat } = sources[0]
+      const slab = outdoorSurfaceGeometry(type, variant, flat)
+      const coarse = outdoorSurfaceCoarseGeometry(type, variant, flat)
+      const lawn = type === 'lawn'
       const mesh = new StaticInstances(
-        outdoorSurfaceGeometry(sources[0].type, sources[0].variant, sources[0].flat),
+        lawn ? outdoorGrassGeometry(slab, variant) : slab,
         bucketMaterial,
         sources.map(source => source.matrix),
-        outdoorSurfaceCoarseGeometry(sources[0].type, sources[0].variant, sources[0].flat),
+        lawn ? slab : coarse,
         1,
+        lawn ? 28 : OUTDOOR_TILE_DETAIL_PX,
+        lawn ? coarse : undefined,
         OUTDOOR_TILE_DETAIL_PX,
       )
+      if (lawn) {
+        const bladeGeometry = mesh.geometry
+        const raycast = mesh.raycast.bind(mesh)
+        mesh.raycast = (raycaster, hits) => {
+          const drawn = mesh.geometry
+          if (drawn === bladeGeometry) mesh.geometry = slab
+          try {
+            raycast(raycaster, hits)
+          } finally {
+            mesh.geometry = drawn
+          }
+        }
+      }
       mesh.name = `raised-surface:${bucketKey}`
       mesh.userData.surfaceInstance = true
       mesh.userData.surfaceModuleType = sources[0].type
