@@ -224,14 +224,20 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
   // Sill and head run the full length; the glass itself is broken at the doors.
   // Keep the platform-side edge fixed, and extend the flush sill beneath the
   // full slide lane so neither bank exposes the trench under its moving doors.
+  // Fixed end panels (`psd-end`) stand directly on a solid floor block with no
+  // platform-edge inset cut, so emitting a track-edge threshold (`z <= 1`) or
+  // buried concrete plinth would z-fight the floor top and slab underside.
+  const isEndPanel = Boolean(fixedSpan) && !housingOnly
   const fixedFrameDepth = half ? 0.10 : 0.14
   const slideOffset = fixedFrameDepth / 2
   const sillTrackReach = slideOffset + (half ? 0.10 : 0.12) + 0.01
   const sillDepth = PSD_BASE_DEPTH / 2 + sillTrackReach
   const sillY = yWall + toward * (sillTrackReach - PSD_BASE_DEPTH / 2) / 2
-  slab(g, mats.black, cx, sillY, z0 - 0.01, len, sillDepth, 0.02).name = 'psd-threshold'
-  const foundationBottom = z0 - 1, foundationTop = z0 - .02
-  finishSlab(g, ctx.finish('floor.concrete'), cx, sillY, (foundationTop + foundationBottom) / 2, len, sillDepth, foundationTop - foundationBottom).name = 'psd-concrete-foundation'
+  if (!isEndPanel) {
+    slab(g, mats.black, cx, sillY, z0 - 0.01, len, sillDepth, 0.02).name = 'psd-threshold'
+    const foundationBottom = z0 - 1, foundationTop = z0 - .02
+    finishSlab(g, ctx.finish('floor.concrete'), cx, sillY, (foundationTop + foundationBottom) / 2, len, sillDepth, foundationTop - foundationBottom).name = 'psd-concrete-foundation'
+  }
   const cityStyle = ctx.data.cityStyle
   const psdStyle = psdStyleFor(cityStyle)
   const badgeSpec = psdDoorBadgeSpec(psdStyle)
@@ -283,9 +289,12 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
     slab(g, lineBand, cx, yWall - toward * 0.13, z0 + headerBottom + 0.012, len, 0.03, 0.025).name='psd-line-colour-band'
 
   }
-  // The red "mind the gap" threshold, just under the doors so it never crosses
-  // an opening.
-  slab(g, mats.gateRed, cx, yWall, z0 + 0.003, len, 0.03, 0.006)
+  // The red "mind the gap" threshold strip belongs only across train doorways
+  // (between the 8 cm jambs), never under fixed glass panes or end returns.
+  for (const dx of openings) {
+    const stripW = widthAt(dx) - 0.08
+    if (stripW > 0.05) slab(g, mats.gateRed, dx, yWall, z0 + 0.003, stripW, 0.03, 0.006).name = 'psd-warning-strip'
+  }
 
   // Fixed glass infill: everything except the door openings, so an open door
   // actually shows the track instead of a wall of glass. A half screen prints
@@ -344,6 +353,7 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
     if (w <= 0.05) return
     if (!housingOnly) plate(g, fixedGlass, w, glassH, a + w / 2, yWall, glassMid, 0).name = 'psd-fixed-glass'
     if (half) {
+      slab(g, mats.black, a + w / 2, yWall, z0 + 0.03, w, 0.08, 0.06).name = 'psd-fixed-bottom-rail'
       slab(g, mats.black, a + w / 2, yWall, z0 + halfRailTop - 0.06, w, 0.08, 0.12).name = 'psd-fixed-rail'
       slab(g, mats.black, a + w / 2, yWall, z0 + PSD_HALF_HEIGHT - 0.025, w, 0.1, 0.05).name = 'psd-fixed-cap'
     }
@@ -412,6 +422,9 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       meetingFrame.name = 'psd-door-meeting-frame'
       registerDoorLeaf(meetingFrame, s, doorW / 2, leaves)
       if (half) {
+        const bottomRail = slab(g, mats.black, leafX, leafY, z0 + 0.03, leafW, 0.04, 0.06)
+        bottomRail.name = 'half-door-bottom-rail'
+        registerDoorLeaf(bottomRail, s, doorW / 2, leaves)
         const rail = slab(g, mats.black, leafX, leafY, z0 + halfRailTop - 0.06, leafW, 0.05, 0.12)
         rail.name = 'half-door-rail'
         registerDoorLeaf(rail, s, doorW / 2, leaves)

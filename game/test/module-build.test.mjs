@@ -2763,6 +2763,15 @@ test('PSD thresholds are flush, meeting stiles are black and fixed pillars meet 
   }
   if(height==='half')for(const sticker of group.children.filter(p=>p.name==='psd-fixed-sticker'))assert.ok((panes[0].position.y-sticker.position.y)*toward>0.10,'stickers stay outside the pillar face without coplanar flicker')
   if(height==='half')for(const part of group.children.filter(p=>['psd-fixed-rail','psd-fixed-cap','half-door-rail','half-door-cap','psd-fixed-post','psd-section-pillar'].includes(p.name)))assert.equal(part.material,mats.black)
+  const strips=group.children.filter(p=>p.name==='psd-warning-strip')
+  assert.equal(strips.length,panes.length/2,'red warning strips span only the clear train doorways')
+  for(const strip of strips){
+   const sb=box(strip)
+   for(const fixed of group.children.filter(p=>p.name==='psd-fixed-glass'||p.name==='psd-fixed-post'||p.name==='psd-section-pillar')){
+    const fb=box(fixed)
+    assert.ok(!['x','y','z'].every(axis=>Math.min(sb.max[axis],fb.max[axis])-Math.max(sb.min[axis],fb.min[axis])>1e-6),'red warning strip must clear fixed glass, jambs and pillars')
+   }
+  }
   disposeObject(group)
  }
  for(const rot of [0,1,2,3]) {

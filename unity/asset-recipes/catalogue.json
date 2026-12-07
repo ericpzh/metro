@@ -13157,7 +13157,7 @@
         "game/src/sim/constants.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural platform-screen end infill: fixed glass panel, black sill/rail/cap and concrete foundation",
+      "provenance": "Repository procedural platform-screen end infill: fixed glass panel, black top/bottom rails, cap and section pillars",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -13189,24 +13189,21 @@
         "units": "metres",
         "min": [
           -0.5,
-          -0.4987,
-          0
+          -0.39,
+          1
         ],
         "max": [
           0.5,
-          -0.25,
+          -0.29,
           2.45
         ]
       },
-      "triangles": 114,
+      "triangles": 78,
       "materials": [
         "black",
-        "concrete",
-        "gateRed",
         "psdFixedGlass"
       ],
       "alphaMaterials": [
-        "gateRed",
         "psdFixedGlass"
       ],
       "textures": 0,

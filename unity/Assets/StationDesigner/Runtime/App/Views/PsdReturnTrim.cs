@@ -165,10 +165,10 @@ namespace Metro.App.Views {
                 Add(OpeningModuleViews.Local(cx, wall, z0 + OpeningModuleViews.PsdHalfHeight - .025f),
                     OpeningModuleViews.LocalSize(len, .10f, .05f));
             }
-            Add(OpeningModuleViews.Local(cx, wall, z0 + .003f), OpeningModuleViews.LocalSize(len, .03f, .006f));
             // The fixed rails: one at the foot and one under the head (the half screen has a
             // single cap instead, on the same plane).
             if (half) {
+                Add(OpeningModuleViews.Local(cx, wall, z0 + .03f), OpeningModuleViews.LocalSize(len, .08f, .06f));
                 Add(OpeningModuleViews.Local(cx, wall, z0 + OpeningModuleViews.PsdHalfHeight - .05f - .06f),
                     OpeningModuleViews.LocalSize(len, .08f, .12f));
             } else {

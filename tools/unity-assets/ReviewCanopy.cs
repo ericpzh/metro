@@ -157,10 +157,10 @@ namespace Metro.AssetExample
             new Expected
             {
                 paletteId = "psd-end", prefab = "PsdEnd", id = "station.psd-end.standard", type = "psd-end", variant = null,
-                psd = "half", cover = false, cells = 1, triangles = 114, textures = 0,
-                width = 1f, depth = 0.2487f, height = 2.45f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 0f },
-                materials = new[] { "black", "concrete", "gateRed", "psdFixedGlass" },
-                alphaMaterials = new[] { "gateRed", "psdFixedGlass" }, glassMaterials = new[] { "psdFixedGlass" },
+                psd = "half", cover = false, cells = 1, triangles = 78, textures = 0,
+                width = 1f, depth = 0.10f, height = 1.45f, minZ = 1f, placementOffset = new[] { 0.5f, 0.5f, 0f },
+                materials = new[] { "black", "psdFixedGlass" },
+                alphaMaterials = new[] { "psdFixedGlass" }, glassMaterials = new[] { "psdFixedGlass" },
             },
             new Expected
             {

@@ -170,9 +170,9 @@ const MODELS = [
     width: 1,
     psd: 'half',
     cover: false,
-    size: [1, 0.249, 2.45],
-    minZ: 0,
-    triangles: 114,
+    size: [1, 0.10, 1.45],
+    minZ: 1,
+    triangles: 78,
     anchorFace: 'the screen glass faces the track on local -y; the platform is local +y',
   },
   {

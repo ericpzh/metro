@@ -149,6 +149,17 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - Screen doors follow the berthed train through opening, closing, pause and city
   presentation changes. Unity exploded trays retain independently animated
   screen leaves and sample the same motion frame as the train.
+- Keep `psd-end` panels (`PsdModel.ts` `fixedSpan && !housingOnly`, Unity
+  `OpeningModuleViews.BuildEnd`, and the promoted `PsdEnd` prefab/rigid LOD)
+  free of track-edge `psd-threshold`, `psd-concrete-foundation`, and
+  `psd-warning-strip` boxes so they never Z-fight solid floor blocks (`z <= 1`).
+  Half-height fixed panels (`psd-end` and `platform-edge`) keep a `0.08 × 0.06 m`
+  black bottom rail (`psd-fixed-bottom-rail`, `z = 1.00..1.06`, spanned between
+  the 16 cm pillars in `BuildEnd` and included in `PsdReturnTrim.ProfileFromRun`),
+  half-height sliding leaves keep a `0.04 × 0.06 m` bottom rail
+  (`half-door-bottom-rail`), and `platform-edge` emits `psd-warning-strip` only
+  across clear train doorways (`doorW - 0.08`). Verify with `psd-end.test.mjs`,
+  `module-build.test.mjs`, and Unity `OpeningModuleViewTests`.
 
 ### Bilingual URL-Pinned i18n
 

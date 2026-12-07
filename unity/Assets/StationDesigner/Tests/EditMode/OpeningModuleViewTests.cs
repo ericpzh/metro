@@ -477,23 +477,32 @@ public class OpeningModuleViewTests {
                         endId + " " + box.Part + " crosses the parent housing face");
                 }
             }
-            var threshold = end.Boxes.Where(box => box.Part == "psd-threshold").ToList();
-            Assert.IsNotEmpty(threshold, endId + " drew no threshold");
-            var thresholdFace = FaceFor(threshold[0]);
-            Assert.IsTrue(thresholdFace.HasValue, endId + " threshold meets no housing");
-            if (ox > 0) Assert.Less(glassLo, thresholdFace.Value, endId + " the glass must reach past the opaque face");
-            else Assert.Greater(glassHi, thresholdFace.Value, endId + " the glass must reach past the opaque face");
-            // The threshold floors the return from the tile edge to the parent face: no hole.
+            Assert.IsEmpty(end.Boxes.Where(box => box.Part == "psd-threshold"),
+                endId + " must not emit a floor-coplanar threshold");
+            Assert.IsEmpty(end.Boxes.Where(box => box.Part == "psd-concrete-foundation"),
+                endId + " must not emit a buried concrete foundation");
+            Assert.IsEmpty(end.Boxes.Where(box => box.Part == "psd-warning-strip"),
+                endId + " must not emit a doorway red warning strip");
+            foreach (var box in end.Boxes) {
+                Assert.GreaterOrEqual(box.Min.y, 1f - 1e-4f, endId + " " + box.Part + " must not sink into the floor slab");
+            }
+            var fasciaCap = end.Boxes.Where(box => box.Part == "psd-fascia-cap").ToList();
+            Assert.IsNotEmpty(fasciaCap, endId + " drew no fascia cap");
+            var capFace = FaceFor(fasciaCap[0]);
+            Assert.IsTrue(capFace.HasValue, endId + " fascia cap meets no housing");
+            if (ox > 0) Assert.Less(glassLo, capFace.Value, endId + " the glass must reach past the opaque face");
+            else Assert.Greater(glassHi, capFace.Value, endId + " the glass must reach past the opaque face");
+            // The fascia cap spans the return from the tile edge to the parent face: no hole.
             if (ox > 0) {
-                Assert.AreEqual(thresholdFace.Value, threshold.Min(box => box.Min.x), 1e-3f,
-                    endId + " the threshold stops at the parent face");
-                Assert.AreEqual(.5f, threshold.Max(box => box.Max.x), .02f,
-                    endId + " the threshold reaches the tile edge");
+                Assert.AreEqual(capFace.Value, fasciaCap.Min(box => box.Min.x), 1e-3f,
+                    endId + " the fascia cap stops at the parent face");
+                Assert.AreEqual(.5f, fasciaCap.Max(box => box.Max.x), .02f,
+                    endId + " the fascia cap reaches the tile edge");
             } else {
-                Assert.AreEqual(thresholdFace.Value, threshold.Max(box => box.Max.x), 1e-3f,
-                    endId + " the threshold stops at the parent face");
-                Assert.AreEqual(-.5f, threshold.Min(box => box.Min.x), .02f,
-                    endId + " the threshold reaches the tile edge");
+                Assert.AreEqual(capFace.Value, fasciaCap.Max(box => box.Max.x), 1e-3f,
+                    endId + " the fascia cap stops at the parent face");
+                Assert.AreEqual(-.5f, fasciaCap.Min(box => box.Min.x), .02f,
+                    endId + " the fascia cap reaches the tile edge");
             }
         }
         CollectionAssert.AreEquivalent(new[] { -1, 1 }, signs,
@@ -587,11 +596,14 @@ public class OpeningModuleViewTests {
         StringAssert.Contains("psd-end-housing-missing:no-corner", end.Diagnostic);
         var record = zoo.Document.Modules.First(module => module.Id == "psd-end-655");
         var span = OpeningModuleViews.PsdEndSpan(0f);
-        var threshold = end.Boxes.Where(box => box.Part == "psd-threshold").ToList();
-        Assert.AreEqual(1, threshold.Count, "an untrimmed threshold is one box, not a slice");
-        var box = threshold[0];
-        Assert.AreEqual(span.y - span.x, box.Max.x - box.Min.x, 1e-3f, "the authored threshold length is kept");
-        Assert.AreEqual(.02f, box.Max.y - box.Min.y, 1e-3f, "the authored threshold thickness is kept");
+        Assert.IsEmpty(end.Boxes.Where(box => box.Part == "psd-threshold"), "a continuation omits the track-edge threshold");
+        Assert.IsEmpty(end.Boxes.Where(box => box.Part == "psd-concrete-foundation"), "a continuation omits the buried foundation");
+        Assert.IsEmpty(end.Boxes.Where(box => box.Part == "psd-warning-strip"), "a continuation omits the doorway warning strip");
+        var fasciaCap = end.Boxes.Where(box => box.Part == "psd-fascia-cap").ToList();
+        Assert.AreEqual(1, fasciaCap.Count, "an untrimmed fascia cap is one box, not a slice");
+        var box = fasciaCap[0];
+        Assert.AreEqual(span.y - span.x, box.Max.x - box.Min.x, 1e-3f, "the authored fascia cap length is kept");
+        Assert.AreEqual(.05f, box.Max.y - box.Min.y, 1e-3f, "the authored fascia cap thickness is kept");
         // A continuation may still carry a saved offset; `psdEndOffset` ignores it without a
         // corner, so the geometry is the unshifted span.
         Assert.AreEqual(span.y, box.Max.x, 1e-3f, "no corner means no length offset in the geometry");
@@ -3361,6 +3373,94 @@ public class OpeningModuleViewTests {
             foreach (var rail in rails) {
                 Assert.Less(rail.Min.z, glassBack - 0.0007f,
                     id + " rail back face must sit proud of fixed glass at the snapped tile edge");
+            }
+        }
+    }
+
+    [Test]
+    public void HalfHeightPsdEndAndPlatformEdgeAvoidFloorLevelConflicts() {
+        var save = new JObject {
+            ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+            ["savedAt"] = "2026-01-01T00:00:00.000Z",
+            ["name"] = "Tanwei", ["nameEn"] = "Tanwei", ["city"] = "guangzhou", ["seed"] = 1,
+            ["levelBase"] = 1, ["storeyHeight"] = 5,
+            ["static"] = new JObject {
+                ["cells"] = new JArray {
+                    new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 11, ["fill"] = "solid" },
+                    new JObject { ["x"] = 0, ["y"] = 1, ["z"] = 11, ["fill"] = "solid" },
+                },
+                ["lines"] = new JArray {
+                    new JObject { ["id"] = "5", ["name"] = "5号线", ["colour"] = "#c5003e", ["psd"] = "half", ["stock"] = "B", ["cars"] = 2 },
+                },
+                ["modules"] = new JArray {
+                    new JObject {
+                        ["id"] = "edge-half", ["type"] = "platform-edge",
+                        ["x"] = 0, ["y"] = 0, ["z"] = 11, ["rot"] = 0, ["w"] = 20, ["d"] = 1,
+                        ["cfg"] = new JObject { ["psd"] = "half", ["side"] = "left", ["line"] = "5", ["dir"] = "up" },
+                    },
+                    new JObject {
+                        ["id"] = "end-half-corner", ["type"] = "psd-end",
+                        ["x"] = 0, ["y"] = 0, ["z"] = 11, ["rot"] = 1, ["w"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject { ["psd"] = "half", ["corner"] = "edge-half", ["offset"] = new JArray(0.16, -0.16) },
+                    },
+                    new JObject {
+                        ["id"] = "end-half-cont", ["type"] = "psd-end",
+                        ["x"] = 0, ["y"] = 1, ["z"] = 11, ["rot"] = 1, ["w"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject { ["psd"] = "half", ["offset"] = new JArray(0.0, -0.16) },
+                    },
+                },
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        Assert.IsTrue(StationIndex.TryCreate(read.Document, out var halfIndex, out var rejection), rejection?.ToString() ?? "");
+        var station = read.Document.Modules.Select(m => m.Facts).ToArray();
+        var parent = Root("half-height psd floor conflicts");
+        var palette = new OpeningPalette(shader);
+        palettes.Add(palette);
+
+        var edgeRecord = halfIndex.GetModule("edge-half");
+        var edgeReq = OpeningModuleViews.RequestFor(edgeRecord, halfIndex);
+        Assert.IsTrue(OpeningModuleViews.TryBuild(edgeReq, edgeRecord.Facts, station, catalogue, parent, palette, out var edgeView),
+            edgeView.Diagnostic);
+        var edgeStrips = edgeView.Boxes.Where(b => b.Part == "psd-warning-strip").ToList();
+        Assert.AreEqual(edgeView.Run.Openings.Count, edgeStrips.Count,
+            "half-height platform-edge emits one red warning strip per doorway");
+        var edgeFixed = edgeView.Boxes.Where(b => b.Part == "psd-fixed-glass" || b.Part == "psd-fixed-post" || b.Part == "psd-section-pillar").ToList();
+        foreach (var strip in edgeStrips) {
+            foreach (var fixedBox in edgeFixed) {
+                bool overlaps = Math.Min(strip.Max.x, fixedBox.Max.x) - Math.Max(strip.Min.x, fixedBox.Min.x) > 1e-4f &&
+                    Math.Min(strip.Max.y, fixedBox.Max.y) - Math.Max(strip.Min.y, fixedBox.Min.y) > 1e-4f &&
+                    Math.Min(strip.Max.z, fixedBox.Max.z) - Math.Max(strip.Min.z, fixedBox.Min.z) > 1e-4f;
+                Assert.IsFalse(overlaps, "platform-edge warning strip must not intersect " + fixedBox.Part);
+            }
+        }
+
+        foreach (var id in new[] { "end-half-corner", "end-half-cont" }) {
+            var endRecord = halfIndex.GetModule(id);
+            var endReq = OpeningModuleViews.RequestFor(endRecord, halfIndex);
+            Assert.IsTrue(OpeningModuleViews.TryBuild(endReq, endRecord.Facts, station, catalogue, parent, palette, out var endView),
+                endView.Diagnostic);
+            Assert.IsEmpty(endView.Boxes.Where(b => b.Part == "psd-threshold"),
+                id + " must not emit a floor-coplanar threshold");
+            Assert.IsEmpty(endView.Boxes.Where(b => b.Part == "psd-concrete-foundation"),
+                id + " must not emit a buried foundation");
+            Assert.IsEmpty(endView.Boxes.Where(b => b.Part == "psd-warning-strip"),
+                id + " must not emit a red warning strip");
+            var bottomRails = endView.Boxes.Where(b => b.Part == "psd-fixed-bottom-rail").ToList();
+            Assert.IsNotEmpty(bottomRails, id + " must keep a black bottom frame rail on the floor");
+            var pillars = endView.Boxes.Where(b => b.Part == "psd-section-pillar").ToList();
+            foreach (var rail in bottomRails) {
+                Assert.AreEqual(1f, rail.Min.y, 1e-4f, id + " bottom rail rests on floor top");
+                Assert.AreEqual(1.06f, rail.Max.y, 1e-4f, id + " bottom rail rises 6 cm above floor top");
+                foreach (var pillar in pillars) {
+                    float overlapX = Math.Min(pillar.Max.x, rail.Max.x) - Math.Max(pillar.Min.x, rail.Min.x);
+                    Assert.LessOrEqual(overlapX, 1e-4f, id + " bottom rail must span between pillars without overlapping them");
+                }
+            }
+            Assert.IsNotEmpty(endView.Boxes, id + " still draws glass, pillars, rail and cap");
+            foreach (var b in endView.Boxes) {
+                Assert.GreaterOrEqual(b.Min.y, 1f - 1e-4f,
+                    id + " " + b.Part + " must sit on or above the floor top (y >= 1)");
             }
         }
     }

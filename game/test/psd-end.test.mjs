@@ -372,9 +372,20 @@ test('model reuses screen fixed glass, matches its cap height, and has no slidin
       const paneH = psd === 'half' ? 1.28 : 2.35
       assert.ok(Math.abs(glass[0].geometry.parameters.height - paneH) < 1e-9)
       assert.deepEqual(g.userData.doors, [])
-      assert.ok(g.children.filter(c=>c.name!=='psd-concrete-foundation').every((c) => c.userData.wall))
+      assert.equal(g.getObjectByName('psd-threshold'), undefined, `${psd} psd-end must not emit a floor-coplanar threshold`)
+      assert.equal(g.getObjectByName('psd-concrete-foundation'), undefined, `${psd} psd-end must not emit a buried concrete foundation`)
+      assert.equal(g.getObjectByName('psd-warning-strip'), undefined, `${psd} psd-end must not emit a doorway red warning strip`)
+      if (psd === 'half') {
+        const bottomRail = g.getObjectByName('psd-fixed-bottom-rail')
+        assert.ok(bottomRail, 'half-height psd-end retains a black bottom frame rail on the floor')
+        const railBounds = new THREE.Box3().setFromObject(bottomRail)
+        assert.ok(Math.abs(railBounds.min.z - 1) < 1e-6 && Math.abs(railBounds.max.z - 1.06) < 1e-6, 'half-height bottom rail sits cleanly on top of the floor (z 1.00..1.06)')
+      }
+      const endBounds = new THREE.Box3().setFromObject(g)
+      assert.ok(endBounds.min.z >= 1 - 1e-6, `${psd} psd-end geometry stays at or above the floor plane (z >= 1)`)
+      assert.ok(g.children.every((c) => c.userData.wall))
       const reference = buildModule({ ...screen(0, 'left', psd), w: 1 }, ctx)
-      assert.ok(Math.abs(new THREE.Box3().setFromObject(g).max.z - new THREE.Box3().setFromObject(reference).max.z) < 1e-6)
+      assert.ok(Math.abs(endBounds.max.z - new THREE.Box3().setFromObject(reference).max.z) < 1e-6)
     }
   } finally { if (old === undefined) delete globalThis.document; else globalThis.document = old }
 })
@@ -460,7 +471,7 @@ test('trimmed extension fittings have no competing coplanar faces', () => {
           const span = psdEndSpan(p)
           for (const [height, material, depth] of psd === 'full'
             ? [[3.8, mats.white, 0.12], [3.975, mats.black, 0.14]]
-            : [[0.99, mats.black, 0.09], [2.425, mats.black, 0.05]]) {
+            : [[2.34, mats.black, 0.04], [2.425, mats.black, 0.05]]) {
             const fitting = g.children.find((c) => {
               if (c.material !== material || !(c.geometry instanceof THREE.BoxGeometry)) return false
               c.updateMatrix()

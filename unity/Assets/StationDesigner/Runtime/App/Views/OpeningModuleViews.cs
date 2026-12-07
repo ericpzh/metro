@@ -1528,8 +1528,15 @@ namespace Metro.App {
                 cavity.Box(lineColourSlot, Local(cx, wall - toward * .13f, z0 + headerBottom + .012f),
                     LocalSize(len, .03f, .025f));
             }
-            cavity.Part("psd-warning-strip", OpeningPartRole.Warning);
-            cavity.Box(OpeningColour.Red, Local(cx, wall, z0 + .003f), LocalSize(len, .03f, .006f));
+            if (layout.Openings.Count > 0) {
+                cavity.Part("psd-warning-strip", OpeningPartRole.Warning);
+                foreach (var opening in layout.Openings) {
+                    float stripW = opening.Width - .08f;
+                    if (stripW > .05f) {
+                        cavity.Box(OpeningColour.Red, Local(opening.Centre, wall, z0 + .003f), LocalSize(stripW, .03f, .006f));
+                    }
+                }
+            }
 
             cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
             foreach (var panel in layout.Panels) {
@@ -1554,6 +1561,13 @@ namespace Metro.App {
                 }
             }
             if (half) {
+                cavity.Part("psd-fixed-bottom-rail", OpeningPartRole.Frame);
+                foreach (var panel in layout.Panels) {
+                    float width = panel.y - panel.x;
+                    if (width <= .05f) continue;
+                    float mid = (panel.x + panel.y) * .5f;
+                    cavity.Box(OpeningColour.Black, Local(mid, wall, z0 + .03f), LocalSize(width, .08f, .06f));
+                }
                 cavity.Part("psd-fixed-cap", OpeningPartRole.Frame);
                 foreach (var panel in layout.Panels) {
                     float width = panel.y - panel.x;
@@ -1629,6 +1643,9 @@ namespace Metro.App {
                         parts.Box(OpeningColour.Black, Local(0f, toward * (frameDepth * .5f), z0 + layout.DoorHeight - .03f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, frameDepth, .06f));
                     } else {
+                        parts.Part("half-door-bottom-rail", OpeningPartRole.Frame);
+                        parts.Box(OpeningColour.Black, Local(0f, toward * (frameDepth * .5f), z0 + .03f - layout.LeafMid),
+                            LocalSize(opening.LeafWidth, frameDepth, .06f));
                         parts.Part("half-door-rail", OpeningPartRole.Frame);
                         parts.Box(OpeningColour.Black, Local(0f, toward * .025f, z0 + halfRailTop - .06f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, .05f, .12f));
@@ -1940,20 +1957,13 @@ namespace Metro.App {
             float glassMid = z0 + doorH * .5f;
             float cx = x0 + len * .5f;
             float fixedFrameDepth = half ? .10f : .14f;
-            float slideOffset = fixedFrameDepth * .5f;
-            float sillReach = slideOffset + (half ? .10f : .12f) + .01f;
-            float sillDepth = PsdBaseDepth * .5f + sillReach;
-            float sillY = wall + toward * (sillReach - PsdBaseDepth * .5f) * .5f;
 
             var cavity = new OpeningBuilder(holder, paint);
             float shiftX = ox;
             float shiftY = oy;
-            // The same named parts the run records, so an end can be compared with the run it
-            // continues (RCA 15 §5).
-            cavity.Part("psd-threshold", OpeningPartRole.Threshold);
-            cavity.Box(OpeningColour.Black, Local(cx + shiftX, sillY + shiftY, z0 - .01f), LocalSize(len, sillDepth, .02f));
-            cavity.Part("psd-concrete-foundation", OpeningPartRole.Foundation);
-            cavity.Box(OpeningColour.Concrete, Local(cx + shiftX, sillY + shiftY, z0 - .51f), LocalSize(len, sillDepth, .98f));
+            // End panels stand on solid floor cells with no platform-edge block inset, so they
+            // omit the track-edge threshold/foundation (`z <= 1`) and doorway red warning strip
+            // that would otherwise z-fight the floor top and intersect half-height fixed glass.
             if (!half) {
                 int lineColourSlot = PsdBottomTrimSlot(request.CityStyle, request.LineColour, paint);
                 cavity.Part("psd-info-housing", OpeningPartRole.Fascia);
@@ -1966,11 +1976,17 @@ namespace Metro.App {
                 cavity.Box(lineColourSlot, Local(cx + shiftX, wall - toward * .13f + shiftY, z0 + doorH + .012f),
                     LocalSize(len, .03f, .025f));
             }
-            cavity.Part("psd-warning-strip", OpeningPartRole.Warning);
-            cavity.Box(OpeningColour.Red, Local(cx + shiftX, wall + shiftY, z0 + .003f), LocalSize(len, .03f, .006f));
             cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
             cavity.Box(OpeningColour.PsdGlass, Local(cx + shiftX, wall + shiftY, glassMid), LocalSize(len, .012f, doorH));
             if (half) {
+                float railLo = x0 + .16f;
+                float railHi = x0 + len - .16f;
+                float railLen = railHi - railLo;
+                if (railLen > .01f) {
+                    float railCx = (railLo + railHi) * .5f;
+                    cavity.Part("psd-fixed-bottom-rail", OpeningPartRole.Frame);
+                    cavity.Box(OpeningColour.Black, Local(railCx + shiftX, wall + shiftY, z0 + .03f), LocalSize(railLen, .08f, .06f));
+                }
                 cavity.Part("psd-fixed-rail", OpeningPartRole.Frame);
                 cavity.Box(OpeningColour.Black, Local(cx + shiftX, wall + shiftY, z0 + halfRailTop - .06f),
                     LocalSize(len, .08f, .12f));
@@ -2044,7 +2060,6 @@ namespace Metro.App {
             view.Instance = holder.gameObject;
             view.ViewKey = PsdEndGeneratedKey;
             view.Movable = false;
-            view.FoundationFinish = paint != null ? paint.FoundationFinish : "";
             view.Diagnostic = half ? "half-prefab-missing:generated" : "prefab-half-height:generated-full";
             view.Diagnostic = Append(view.Diagnostic, (trimmed ? "psd-end-housing:" : "psd-end-housing-missing:") +
                 housingNote);
