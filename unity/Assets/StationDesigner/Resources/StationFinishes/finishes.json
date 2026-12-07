@@ -337,7 +337,7 @@
     {
       "id": "floor.track",
       "baseId": "floor.track",
-      "label": "轨道床",
+      "label": "道床",
       "family": "track",
       "look": "track",
       "tint": "2c313a",

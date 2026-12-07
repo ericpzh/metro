@@ -6,7 +6,7 @@ export type GraphicsQuality = 'high' | 'low'
  * Above this many modules, 显示其他层 ghosts only the storeys next to the active
  * one. The ghost slice had no bound on document size at all, so a five-storey,
  * 76k-module station drew four extra storeys of structure and furniture by
- * default. The distant storeys keep nothing in the edit view; 隐藏UI still shows
+ * default. The distant storeys keep nothing in the edit view; 隐藏界面 still shows
  * the station whole.
  */
 export const DENSE_STATION_MODULES = 20_000

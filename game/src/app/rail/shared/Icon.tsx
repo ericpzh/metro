@@ -297,7 +297,7 @@ export function Icon({ name }: { name: string }): React.ReactElement {
           <path {...s} d="M3 13.8l7 3.6 7-3.6" />
         </>,
       )
-    // 隐藏UI: the 1 m editing lattice, dashed, because what it stands for is the
+    // 隐藏界面: the 1 m editing lattice, dashed, because what it stands for is the
     // lattice taken away rather than a plane of the station.
     case 'gridOff':
       return svg(

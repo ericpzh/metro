@@ -31,7 +31,7 @@ namespace Metro.App.Views {
     /// retained until the floors, the active level, the locale or the overlay visibility
     /// (Hide UI, the section plane) changes. Everything is registered under the `overlay`
     /// role, which `StationScenePicker` already excludes from picking and
-    /// `StationVisibilityRules` treats as editing furniture (hidden by 隐藏UI), and none of
+    /// `StationVisibilityRules` treats as editing furniture (hidden by 隐藏界面), and none of
     /// it is ever written into the station document.
     /// </summary>
     public sealed class StationOverlayRenderer : IStationViewRenderer, IStationLocalViewRenderer {
@@ -181,7 +181,7 @@ namespace Metro.App.Views {
             public string Locale = "";
             public bool ZoneDirty;
             public bool Hidden;
-            /// <summary>An explicit 隐藏UI push from the host; the rig's state is OR-ed in.</summary>
+            /// <summary>An explicit 隐藏界面 push from the host; the rig's state is OR-ed in.</summary>
             public bool HiddenOverride;
             public bool SectionClipping;
             public float SectionOffset;
@@ -233,7 +233,7 @@ namespace Metro.App.Views {
             };
             // The zone tint, its labels and the heat map are three layers with three
             // lifecycles: a density refresh rebuilds and shows only its own root, and a
-            // 隐藏UI pass switches the roots off without touching the built map.
+            // 隐藏界面 pass switches the roots off without touching the built map.
             state.ZoneRoot = LayerRoot(state.Root, "zone tint");
             state.LabelRoot = LayerRoot(state.Root, "zone labels");
             state.DensityRoot = LayerRoot(state.Root, "density");
@@ -316,7 +316,7 @@ namespace Metro.App.Views {
         /// <summary>
         /// Advance the overlay. The density layer refreshes on its own 0.25 s clock; the
         /// zone layer is only rebuilt when its own state changed (level, floors, locale,
-        /// section) or when 隐藏UI / the storey moved its visibility gate.
+        /// section) or when 隐藏界面 / the storey moved its visibility gate.
         /// </summary>
         public void Tick(float deltaSeconds) {
             var state = Current;
@@ -342,7 +342,7 @@ namespace Metro.App.Views {
 
         /// <summary>
         /// Follow the parts of the view state the overlay does not receive as arguments:
-        /// 隐藏UI (the registry maps the `overlay` role to editing furniture, but the
+        /// 隐藏界面 (the registry maps the `overlay` role to editing furniture, but the
         /// renderer owns the objects it created), the section plane (the tint and its
         /// labels follow their owning floor) and, indirectly, the locale.
         /// </summary>
@@ -381,7 +381,7 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Explicit 隐藏UI gate for a host (or a test) that pushes the flag itself; the
+        /// Explicit 隐藏界面 gate for a host (or a test) that pushes the flag itself; the
         /// view rig's own state is still read every tick and OR-ed with this. Hiding only
         /// switches the built objects off — the meshes, the plate materials and every
         /// label anchor are retained for the moment the UI comes back.

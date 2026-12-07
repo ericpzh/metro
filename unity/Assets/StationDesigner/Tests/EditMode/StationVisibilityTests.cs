@@ -55,7 +55,7 @@ public class StationVisibilityTests {
 
         registry.State.HideUi = true;
         Assert.AreNotEqual(StationDrawMode.Hidden, registry.DecidePart(StationPartRole.Ground, new[] { -20 }),
-            "隐藏UI draws every storey as itself");
+            "隐藏界面 draws every storey as itself");
     }
 
     /// <summary>
@@ -298,7 +298,7 @@ public class StationVisibilityTests {
     public void SetHideUiPutsTheCeilingToggleBack() {
         var state = new StationVisibilityState { AutoCeiling = true };
         state.SetHideUi(true);
-        Assert.IsFalse(state.AutoCeiling, "隐藏UI draws every storey with no ceiling lifted");
+        Assert.IsFalse(state.AutoCeiling, "隐藏界面 draws every storey with no ceiling lifted");
         state.SetHideUi(false);
         Assert.IsFalse(state.AutoCeiling, "and does not restore a toggle the player had turned off");
     }
@@ -650,7 +650,7 @@ public class StationVisibilityTests {
         Assert.AreEqual(StationDrawMode.Hidden, below.LastMode);
         registry.State.HideUi = true;
         registry.Apply();
-        Assert.AreEqual(StationDrawMode.Base, below.LastMode, "隐藏UI draws every storey, shadows included");
+        Assert.AreEqual(StationDrawMode.Base, below.LastMode, "隐藏界面 draws every storey, shadows included");
     }
 
     // ---------------------------------------------------------------- exploded
@@ -1235,7 +1235,7 @@ public class StationVisibilityTests {
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         try {
             go.transform.position = StationCameraSpace.ToWorld(new Vector3(0, 0, 0));
-            // 隐藏UI's subject is the drawing furniture (grid/cursor), not a wall.
+            // 隐藏界面's subject is the drawing furniture (grid/cursor), not a wall.
             var target = registry.Register(go.transform, StationPartRole.Grid, new[] { 0 });
             var renderer = go.GetComponent<MeshRenderer>();
             var collider = go.GetComponent<Collider>();

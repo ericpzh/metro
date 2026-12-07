@@ -156,13 +156,13 @@ export interface SceneContext {
    * (`sim/ground.ts`) — is not drawn at all. It is meshed as its own pass
    * (`ChunkSystem.meshStation`) and tagged `ground`, so the toggle is a
    * `visible` flag rather than a rebuild; like 隐藏墙壁 it hides in **every**
-   * mode, cut and 隐藏UI included, because it is a surface the player asked to
+   * mode, cut and 隐藏界面 included, because it is a surface the player asked to
    * be rid of rather than a way of drawing a storey.
    */
   hideGround: boolean
   hideRoof: boolean
   /**
-   * 隐藏UI: the picture is the station rather than the storey being edited, so
+   * 隐藏界面: the picture is the station rather than the storey being edited, so
    * the slice is put away (`levelSlicing.sliceOptions`) and every storey draws
    * as itself. It owns the editing lattice as well, but that flag lives with the
    * lattice (`GridSystem`), not here.
@@ -172,7 +172,7 @@ export interface SceneContext {
   detailEnabled: boolean
   /**
    * 剖切: a surface is cutting the station. While it is on the slice is put away as
-   * well (`levelSlicing.sliceOptions` takes the cut alongside 隐藏UI), so Q/E stop
+   * well (`levelSlicing.sliceOptions` takes the cut alongside 隐藏界面), so Q/E stop
    * choosing a storey to ghost and the only thing that hides any of the station is
    * the plane.
    */

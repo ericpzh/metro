@@ -401,7 +401,7 @@ export function Viewport(): React.ReactElement {
     sceneRef.current?.setHideGround(hideGround)
   }, [hideGround, exploded])
 
-  // 隐藏UI: the drawing lattice, its cell cursor, and the storey slice that puts
+  // 隐藏界面: the drawing lattice, its cell cursor, and the storey slice that puts
   // the ghost sheet over the floor under the camera. One flag, one effect: the
   // renderer hands it to the two systems that own those drawings
   // (`SceneRenderer.setHideUI`).

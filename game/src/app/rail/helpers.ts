@@ -132,7 +132,7 @@ export const RAIL_FOLDERS: ReadonlyArray<{ key: RailFolderKey; section: RailSect
  * table in this order; `folderForAltKey` is how the app's listener names one).
  *
  * 视图 sits between 信息 and 出入口: it moved out of the build rail because its tiles
- * (显示其他层 / 剖切 / 隐藏UI / 隐藏天花板 / 隐藏墙壁 / 隐藏地面 / 分区图 / 热力图) are controls over
+ * (显示其他层 / 剖切 / 隐藏界面 / 隐藏天花板 / 隐藏墙壁 / 隐藏地面 / 分区图 / 热力图) are controls over
  * how the station is *drawn* rather than pieces of it. A fifth folder would take
  * **Alt+5**, the next number on this ladder.
  */

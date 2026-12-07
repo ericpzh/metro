@@ -51,7 +51,7 @@ test('the rail groups single-concept folders under non-clickable section headers
   )
   assert.deepEqual(RAIL_FOLDERS[0], { key: 'tools', section: 'build', title: '工具', shift: '1' })
   assert.deepEqual(RAIL_FOLDERS[1], { key: 'structure', section: 'build', title: '结构', shift: '2' })
-  assert.deepEqual(RAIL_FOLDERS[2], { key: 'rail', section: 'build', title: '轨行', shift: '3' })
+  assert.deepEqual(RAIL_FOLDERS[2], { key: 'rail', section: 'build', title: '轨行区', shift: '3' })
   assert.equal(RAIL_FOLDERS.at(-1).key, 'zones', '分区 ends the column')
   for (const folder of RAIL_FOLDERS) {
     assert.ok(RAIL_SECTIONS.some((s) => s.key === folder.section), `${folder.key} belongs to a declared rail section`)
@@ -67,9 +67,9 @@ test('the rail groups single-concept folders under non-clickable section headers
   assert.deepEqual(
     RAIL_FOLDERS.map((f) => f.title),
     [
-      '工具', '结构', '轨行', '通道', '围护',
-      '客运', '导向', '广告', '屏显', '机电', '安全',
-      '商铺', '公厕', '办公',
+      '工具', '结构', '轨行区', '通道', '隔断',
+      '客运', '导向', '广告', '显示屏', '机电', '安全',
+      '商铺', '卫生间', '办公',
       '街道', '景观',
       '材质', '分区',
     ],
@@ -194,7 +194,7 @@ test('视图 draws twelve tiles, with explosion, statistics and demand on the la
   // surfaces taken away under them, and the overlays that paint the station.
   assert.deepEqual(
     labels,
-    ['显示其他层', '剖切', '隐藏UI', '隐藏天花板', '隐藏墙壁', '隐藏地面', '隐藏屋顶', '分区图', '热力图', '爆炸视图', '统计图', '客流'],
+    ['显示其他层', '剖切', '隐藏界面', '隐藏天花板', '隐藏墙壁', '隐藏地面', '隐藏屋顶', '分区图', '热力图', '分层视图', '统计图', '客流'],
     'the 视图 folder’s tiles moved',
   )
   // The header's count is the tiles the folder can show — the one number that would

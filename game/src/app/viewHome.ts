@@ -3,7 +3,7 @@
 //
 // **It owns three things and nothing else.** The iso preset, the 透视/正交 flag (a preset
 // and the projection the rail shows have to agree — `Viewport.onPreset` writes the same
-// pair), and the **lens**, because 视场角 is the one camera setting a player can leave the
+// pair), and the **lens**, because 视野角度 is the one camera setting a player can leave the
 // view in: a home that kept a 120° wide-angle would be "wherever I was", not home. 显示其他层,
 // 隐藏天花板 和 the 剖切 surface are the player's own settings instead; a "home" that
 // quietly rewrote one of them is exactly what made the old button read as broken.

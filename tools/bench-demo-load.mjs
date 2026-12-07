@@ -4,7 +4,7 @@
 //   1. save    — open the demo's station document into the live editor, from the
 //                `loadReference` call (what an example-station card runs once its
 //                loading shell has painted) to the first frame that draws it.
-//   2. explode — open 爆炸视图 from that station, to the structural frame
+//   2. explode — open 分层视图 from that station, to the structural frame
 //                (`data-ready`) and to the last equipment batch (`data-equipped`).
 //
 // Timing boundary: API-to-first-renderer-submission. It excludes compositor

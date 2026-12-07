@@ -1,11 +1,11 @@
 // LevelSystem — storey slicing: which storeys draw, ghost or hide the rest,
-// fade walls, hold 隐藏UI (moved verbatim from `render/scene.ts`:
+// fade walls, hold 隐藏界面 (moved verbatim from `render/scene.ts`:
 // `setLevel`, `setAutoCeiling`, `applyLevel`, `applyGroupLevel`, `baseOf`,
 // `dimOf`, `clearOf`, `setHideWalls`).
 //
 // The rule itself is `render/levelSlicing.ts`; this is only the walk over the
 // scene. 显示其他层 off is absolute; on, the other storeys draw as 35% ghosts;
-// 隐藏UI draws everything crisp, because it is asking to see the station rather
+// 隐藏界面 draws everything crisp, because it is asking to see the station rather
 // than the storey being edited. The dim/clear caches are keyed by live materials
 // and are dropped with the chunk rebuild (`releaseChunks`), or they would pin
 // dead materials forever. The 剖切 clip is not here any more: `SectionSystem`
@@ -106,7 +106,7 @@ export class LevelSystem extends SceneSystem {
    * being worked on. 隐藏天花板 is the one thing above the active storey that
    * still draws, and only for the plates that are not that room's ceiling.
    *
-   * **隐藏UI draws everything opaque.** All of that is drawing furniture — a
+   * **隐藏界面 draws everything opaque.** All of that is drawing furniture — a
    * sheet of 35% dark laid over the station so the storey being edited reads —
    * and it is exactly the lie the mode exists to avoid: the slab a storey up
    * ghosts *through* the floor under the eye, and what should be a granite
@@ -155,7 +155,7 @@ export class LevelSystem extends SceneSystem {
     this.slice.ghost = slice.ghost
     this.slice.autoCeiling = slice.autoCeiling
     this.slice.hideAbove = slice.hideAbove
-    // **隐藏UI and 剖切 draw everything opaque**: they put the slice away, which is
+    // **隐藏界面 and 剖切 draw everything opaque**: they put the slice away, which is
     // the one thing a visibility flag could not do on its own — the 35% ghost
     // *material* the slice assigned a piece has to be undone. While a cut is on
     // this also settles which half of the station is invisible: the only thing
@@ -201,7 +201,7 @@ export class LevelSystem extends SceneSystem {
           // false and leaves the mesh wearing whatever the slice gave it — which is
           // the 35% ghost of the storey below. So the floors, ceilings and slabs this
           // mode is about kept their ghost, and the storey under the camera showed
-          // through them: 隐藏UI drew every storey as itself except the ones it was
+          // through them: 隐藏界面 drew every storey as itself except the ones it was
           // for. Walls were the one piece that came back, because `dressWall`
           // restored them — which is why the leak read as "the lower floors are
           // transparent" rather than "everything is".
@@ -284,7 +284,7 @@ export class LevelSystem extends SceneSystem {
     // are hidden by 隐藏天花板. A fitting that hangs from the current room's
     // ceiling stays on screen so the player can still see what was mounted.
     if (straight) {
-      // 隐藏UI / 剖切: drawn, and drawn as itself — a 售票机, a 屏蔽门 or a consist
+      // 隐藏界面 / 剖切: drawn, and drawn as itself — a 售票机, a 屏蔽门 or a consist
       // does not become a 35% ghost because it stands on another storey.
       root.visible = kind === 'train' ? root.userData.parked !== true : true
     } else if (kind === 'train') {
@@ -453,7 +453,7 @@ export class LevelSystem extends SceneSystem {
   }
 
   /**
-   * 隐藏UI. The slice stops being a slice: the station as it is, with every
+   * 隐藏界面. The slice stops being a slice: the station as it is, with every
    * storey drawn as itself and no ceiling lifted, and with the editing lattice
    * gone as well (`GridSystem`). One slice, one owner, so the pieces and the
    * fixtures cannot disagree about it (`sliceOptions`).

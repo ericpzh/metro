@@ -47,7 +47,7 @@ namespace Metro.App {
         Views.StationCalligraphyArtwork.Scope fallbackCalligraphyScope;
         /// <summary>The cell tool's own ghost objects, cleared independently of a module ghost.</summary>
         readonly List<GameObject> cellOwned = new List<GameObject>();
-        /// <summary>The 1 m grid cell cursor ring, hidden alongside the lattice under 隐藏UI.</summary>
+        /// <summary>The 1 m grid cell cursor ring, hidden alongside the lattice under 隐藏界面.</summary>
         readonly List<GameObject> cursorOwned = new List<GameObject>();
         readonly List<Restorable> hidden = new List<Restorable>();
         readonly List<RestorableInstanced> hiddenInstanced = new List<RestorableInstanced>();
@@ -137,7 +137,7 @@ namespace Metro.App {
         /// <summary>True while a committed document is bound; a draw before this is a no-op.</summary>
         public bool Bound => bound;
 
-        /// <summary>True while 隐藏UI is active on the bound station's visibility registry.</summary>
+        /// <summary>True while 隐藏界面 is active on the bound station's visibility registry.</summary>
         public bool UiHidden => IsUiHidden();
 
         bool IsUiHidden() {
@@ -766,7 +766,7 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// Draw the 1 m grid cell cursor ring into its own layer so <c>隐藏UI</c> hides only
+        /// Draw the 1 m grid cell cursor ring into its own layer so <c>隐藏界面</c> hides only
         /// the grid cursor ring (matching Web's <c>GridSystem.setCursor</c>) without suppressing
         /// build ghosts.
         /// </summary>

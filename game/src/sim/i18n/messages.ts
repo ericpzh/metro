@@ -19,17 +19,17 @@ export const messages = {
   rail_section_interiors: { zh: '房间', en: 'Rooms' },
   rail_section_exterior: { zh: '站外', en: 'Exterior' },
   rail_section_finishing: { zh: '笔刷', en: 'Brushes' },
-  rail_trackway: { zh: '轨行', en: 'Rail' },
+  rail_trackway: { zh: '轨行区', en: 'Rail' },
   rail_access: { zh: '通道', en: 'Access' },
-  rail_partitions: { zh: '围护', en: 'Enclosures' },
+  rail_partitions: { zh: '隔断', en: 'Enclosures' },
   rail_concourse: { zh: '客运', en: 'Service' },
   rail_wayfinding: { zh: '导向', en: 'Wayfinding' },
   rail_advertising: { zh: '广告', en: 'Advertising' },
-  rail_screens: { zh: '屏显', en: 'Displays' },
+  rail_screens: { zh: '显示屏', en: 'Displays' },
   rail_utilities: { zh: '机电', en: 'Utilities' },
   rail_security: { zh: '安全', en: 'Safety' },
   rail_shops: { zh: '商铺', en: 'Shops' },
-  rail_restroom: { zh: '公厕', en: 'Restroom' },
+  rail_restroom: { zh: '卫生间', en: 'Restroom' },
   rail_office: { zh: '办公', en: 'Office' },
   rail_street: { zh: '街道', en: 'Street' },
   rail_landscape: { zh: '景观', en: 'Landscape' },
@@ -45,7 +45,7 @@ export const messages = {
   surface_ceiling: { zh: '天花板', en: 'Ceiling' },
   snap_booths: { zh: '售票亭、问讯处', en: 'Ticket booth, information desk' },
   snap_curtain_wall: { zh: '玻璃幕墙', en: 'Curtain wall' },
-  snap_curtain_and_doors: { zh: '垂直玻璃幕墙、门', en: 'Crossing curtain walls, doors' },
+  snap_curtain_and_doors: { zh: '转角玻璃幕墙、门', en: 'Crossing curtain walls, doors' },
   snap_psd_end: { zh: '屏蔽门端部', en: 'Platform screen door ends' },
   snap_psd_cover: { zh: '屏蔽门、屏蔽端门', en: 'Platform screen doors, screen end door' },
   snap_psd_openings: { zh: '屏蔽门门洞', en: 'Platform screen door openings' },
@@ -214,7 +214,7 @@ export const messages = {
   graphics_high: { zh: '高画质', en: 'High quality' },
   graphics_low_short: { zh: '低', en: 'Low' },
   graphics_high_short: { zh: '高', en: 'High' },
-  upscaling: { zh: 'FSR 设置', en: 'FSR settings' },
+  upscaling: { zh: '画质增强（FSR）', en: 'FSR settings' },
   upscaling_ultra: { zh: '超高', en: 'Ultra' },
   upscaling_quality: { zh: '质量', en: 'Quality' },
   upscaling_balanced: { zh: '平衡', en: 'Balanced' },
@@ -223,7 +223,7 @@ export const messages = {
   share_stats: { zh: '分享匿名统计', en: 'Share anonymous stats' },
   share_stats_on: { zh: '开启', en: 'On' },
   share_stats_off: { zh: '关闭', en: 'Off' },
-  share_stats_note: { zh: '只发送车站与客流汇总，不含布局或身份', en: 'Sends station and passenger totals only — no layouts or identity' },
+  share_stats_note: { zh: '只发送车站和客流的汇总数据，不含车站布局和个人信息', en: 'Sends station and passenger totals only — no layouts or identity' },
   model_detail: { zh: '模型细节', en: 'Model detail' },
   model_detail_high: { zh: '高', en: 'High' },
   model_detail_balanced: { zh: '均衡', en: 'Balanced' },
@@ -527,15 +527,15 @@ export const messages = {
     "en": "{0} tickets/min; queue here"
   },
   "no_service_attracts_passengers": {
-    "zh": "无服务，被动吸引客流",
+    "zh": "不提供服务，但能吸引客流",
     "en": "No service; attracts passengers"
   },
   "seating_for_1_person": {
-    "zh": "舒适度，可坐 1 人",
+    "zh": "可坐 1 人",
     "en": "Seating for 1 person"
   },
   "seating_for_2_people": {
-    "zh": "舒适度，可坐 2 人",
+    "zh": "可坐 2 人",
     "en": "Seating for 2 people"
   },
   "seating_for_3_people": { "zh": "可坐 3 人", "en": "Seating for 3 people" },
@@ -656,7 +656,7 @@ export const messages = {
     "en": "Streamlined D cab"
   },
   "the_cab_is_the_last_2_m_of_the_end_car_with_different_front_and_": {
-    "zh": "车头并非单独一节：由末节车厢最后 2 米重新蒙皮而成，仅前后车灯不同",
+    "zh": "车头不是单独一节车厢：由末节车厢最后 2 米改装而成，只是前后车灯不同",
     "en": "The cab is the last 2 m of the end car, with different front and rear lights"
   },
   "full_train": {
@@ -688,7 +688,7 @@ export const messages = {
     "en": "Type {0}, isometric"
   },
   "isometric_projection_uses_the_scene_s_axes": {
-    "zh": "轴测投影，与场景坐标一致",
+    "zh": "轴测投影，方向与车站一致",
     "en": "Isometric projection uses the scene's axes"
   },
   "type_b_isometric_one_car": {
@@ -737,7 +737,7 @@ export const messages = {
     "en": "Material lab"
   },
   "an_8_8_slab_with_a_hole_and_steps_at_the_far_side_try_materials_": {
-    "zh": "一块 8×8 的板，中间开洞，远侧设台阶。先在此确认观感，再用于游戏本体。",
+    "zh": "一块 8×8 的板，中间开洞，远端有台阶。可以在这里先看看材质的实际效果。",
     "en": "An 8×8 slab with a hole and steps at the far side. Try materials here before using them in the game."
   },
   "auto_tiling": {
@@ -745,7 +745,7 @@ export const messages = {
     "en": "Auto tiling"
   },
   "eight_neighbour_masks_shared_faces_are_hidden_blocks_are_right_a": {
-    "zh": "：8 邻域掩码，相邻面不绘制，方块为直角立方体。",
+    "zh": "：相邻方块之间的面不绘制，方块都是直角立方体。",
     "en": ": eight-neighbour masks; shared faces are hidden; blocks are right-angled cubes."
   },
   "outlines": {
@@ -753,7 +753,7 @@ export const messages = {
     "en": "Outlines"
   },
   "inverted_hull_about_0_05_m_0_8_px_at_design_scale": {
-    "zh": "：反向外壳，约 0.05 m（设计尺度约 0.8 px）。",
+    "zh": "：沿物体边缘描一圈细线，线宽约 0.05 米。",
     "en": ": inverted hull, about 0.05 m (≈ 0.8 px at design scale)."
   },
   "contact_shadows": {
@@ -761,7 +761,7 @@ export const messages = {
     "en": "Contact shadows"
   },
   "soft_shadow_beneath_every_piece_and_passenger": {
-    "zh": "：每个设备与行人下方一张软阴影贴片。",
+    "zh": "：每个设备和行人脚下都有一层柔和的阴影。",
     "en": ": soft shadow beneath every piece and passenger."
   },
   "ambient_occlusion_lighting": {
@@ -769,7 +769,7 @@ export const messages = {
     "en": "Ambient occlusion + lighting"
   },
   "baked_vertex_ao_key_sky_fill_lights": {
-    "zh": "：顶点 AO 烘焙 + 主光 / 天光 / 补光。",
+    "zh": "：预先算好的环境阴影，加上主光、天光和补光。",
     "en": ": baked vertex AO + key / sky / fill lights."
   },
   "procedural_materials": {
@@ -777,19 +777,19 @@ export const messages = {
     "en": "Procedural materials"
   },
   "granite_speckles_enamel_seams_white_ceiling_grilles_brushed_stee": {
-    "zh": "：花岗岩斑点、搪瓷板缝、白色格栅天花、拉丝不锈钢。",
+    "zh": "：花岗岩的斑点、搪瓷板的接缝、白色格栅吊顶和拉丝不锈钢质感。",
     "en": ": granite speckles, enamel seams, white ceiling grilles, brushed steel."
   },
   "chunk_meshing": {
-    "zh": "区块网格构建",
+    "zh": "分块构建",
     "en": "Chunk meshing"
   },
   "budget": {
-    "zh": "预算",
+    "zh": "耗时预算",
     "en": "Budget"
   },
   "lt_4_ms_chunk": {
-    "zh": "&lt; 4 ms / 区块",
+    "zh": "每区块 &lt; 4 毫秒",
     "en": "&lt; 4 ms / chunk"
   },
   "back_to_game": {
@@ -1090,7 +1090,7 @@ export const messages = {
     "en": "Section View"
   },
   "hide_ui": {
-    "zh": "隐藏UI",
+    "zh": "隐藏界面",
     "en": "Hide UI"
   },
   "hide_ceilings": {
@@ -1109,7 +1109,7 @@ export const messages = {
     "zh": "隐藏屋顶",
     "en": "Hide roofs"
   },
-  "exploded_view": { "zh": "爆炸视图", "en": "Exploded view" },
+  "exploded_view": { "zh": "分层视图", "en": "Exploded view" },
   "exploded_arrange": { "zh": "移动楼层", "en": "Arrange floors" },
   "exploded_reset": { "zh": "重置位置", "en": "Reset positions" },
   "exploded_layers": { "zh": "楼层显示", "en": "Floor visibility" },
@@ -1120,9 +1120,9 @@ export const messages = {
   "exploded_arrange_hint": { "zh": "点击楼层选中并拖动 · 点击空白处取消选择 · 中键旋转 · 右键平移", "en": "Click a floor to select and drag · Click empty space to deselect · Middle-drag to orbit · Right-drag to pan" },
   "statistics_charts": { "zh": "统计图", "en": "Statistics charts" },
   "exploded_hint": { "zh": "拖动旋转 · 滚轮缩放 · 右键拖动平移 · Esc 返回", "en": "Drag to orbit · Scroll to zoom · Right-drag to pan · Esc to return" },
-  "exploded_empty": { "zh": "建造车站后即可查看楼层爆炸图", "en": "Build a station to see its exploded view" },
+  "exploded_empty": { "zh": "建造车站后即可查看楼层分层图", "en": "Build a station to see its exploded view" },
   "exploded_loading_detail": { "zh": "正在构建并排列楼层，请稍候。", "en": "Building and arranging the floors. Please wait." },
-  "exploded_loading": { "zh": "正在准备楼层爆炸图…", "en": "Preparing exploded view…" },
+  "exploded_loading": { "zh": "正在准备楼层分层图…", "en": "Preparing exploded view…" },
   "zoom_in": { "zh": "放大", "en": "Zoom in" },
   "zoom_out": { "zh": "缩小", "en": "Zoom out" },
   "zone_map": {
@@ -1226,7 +1226,7 @@ export const messages = {
   "printed_cabinet_incoming": { "zh": "进线柜", "en": "INCOMING" },
   "printed_cabinet_metering": { "zh": "计量柜", "en": "METERING" },
   "printed_cabinet_outgoing": { "zh": "出线柜", "en": "OUTGOING" },
-  "printed_cabinet_regulated": { "zh": "稳调电源", "en": "REGULATED POWER" },
+  "printed_cabinet_regulated": { "zh": "稳压电源", "en": "REGULATED POWER" },
   "printed_cabinet_power": { "zh": "动力柜", "en": "POWER CABINET" },
   "printed_cabinet_fault": { "zh": "故障指示", "en": "FAULT" },
   "printed_cabinet_start": { "zh": "启动", "en": "START" },
@@ -1335,7 +1335,7 @@ export const messages = {
     "en": "Card Recharge Kiosk"
   },
   "wall_card_recharge_machine": {
-    "zh": "壁挂式增值机",
+    "zh": "壁挂式充值机",
     "en": "Wall-Mounted Card Top-Up"
   },
   "ticket_machine": {
@@ -1793,7 +1793,7 @@ export const messages = {
     "en": "Returned to the original position"
   },
   "move_the_pointer_to_the_new_location_before_confirming": {
-    "zh": "先把指针移到要放的位置，再点「确认」",
+    "zh": "先把鼠标移到要放的位置，再点「确认」",
     "en": "Move the pointer to the new location before confirming"
   },
   "the_picked_up_item_no_longer_exists": {
@@ -1857,7 +1857,7 @@ export const messages = {
     "en": "Saved"
   },
   "opened_save_vvalue_repair_removed_value_blocks_outside_the_grid": {
-    "zh": "已打开（存档 v{0}）：修复时移除 {1} 个网格外方块",
+    "zh": "已打开（存档 v{0}）：修复时移除了 {1} 个超出边界的方块",
     "en": "Opened save v{0}; repair removed {1} blocks outside the grid"
   },
   "opened_save_vvalue": {
@@ -1869,7 +1869,7 @@ export const messages = {
     "en": "Unnamed station"
   },
   "example_station_repair_removed_value_blocks_outside_the_grid": {
-    "zh": "示例车站修复时移除 {0} 个网格外方块",
+    "zh": "修复示例车站时移除了 {0} 个超出边界的方块",
     "en": "Example station repair removed {0} blocks outside the grid"
   },
   "length_1_m_width_1_m": {
@@ -1957,7 +1957,7 @@ export const messages = {
     "en": "Unnamed exit"
   },
   "ground_exits_need_a_solid_block_behind_their_wall_facing_side": {
-    "zh": "地面出入口须贴实心方块侧面：背后需有实心方块",
+    "zh": "地面出入口要贴着实心方块安装，背后必须有实心方块",
     "en": "Ground exits need a solid block behind their wall-facing side"
   },
   "cannot_place_equipment_here_choose_another_location": {
@@ -1965,7 +1965,7 @@ export const messages = {
     "en": "Cannot place equipment here: choose another location"
   },
   "cannot_extend_the_lift_through_this_floor_blocked_by_value": {
-    "zh": "该层有设备阻挡，电梯无法延伸：被{0}阻挡",
+    "zh": "该层被{0}阻挡，电梯无法延伸",
     "en": "Cannot extend the lift through this floor: blocked by {0}"
   },
   "lift_extended_up_one_floor": {
@@ -2121,11 +2121,11 @@ export const messages = {
     "en": "Lower view"
   },
   "field_of_view": {
-    "zh": "视场角",
+    "zh": "视野角度",
     "en": "Field of view"
   },
   "orthographic_view": {
-    "zh": "正交投影",
+    "zh": "平行投影",
     "en": "Orthographic projection"
   },
   "height": {
@@ -2177,7 +2177,7 @@ export const messages = {
     "en": "Name"
   },
   "exit_name": {
-    "zh": "出入口名",
+    "zh": "出入口名称",
     "en": "Exit name"
   },
   "exit_name_377": {
@@ -2317,7 +2317,7 @@ export const messages = {
     "en": "{0} line colours"
   },
   "colour_hex": {
-    "zh": "十六进制色值",
+    "zh": "颜色代码",
     "en": "Hex colour"
   },
   "colour_saturation_brightness": {
@@ -2403,7 +2403,7 @@ export const messages = {
     "en": "Arrow {0}°"
   },
   "drop_content_here_to_delete_or_click_to_clear_both_sides": {
-    "zh": "删除拖入的内容，或点击清空正反面",
+    "zh": "把内容拖到这里即可删除，或点击清空正反面",
     "en": "Drop content here to delete, or click to clear both sides"
   },
   "done": {
@@ -2839,11 +2839,11 @@ export const messages = {
     "en": "{0}× speed"
   },
   "restart_simulation_ctrl_r": {
-    "zh": "重启仿真（Ctrl+R）",
+    "zh": "重新开始模拟（Ctrl+R）",
     "en": "Restart simulation (Ctrl+R)"
   },
   "restart": {
-    "zh": "重启仿真",
+    "zh": "重新开始模拟",
     "en": "Restart simulation"
   },
   "report_issue": {
@@ -2915,7 +2915,7 @@ export const messages = {
     "en": "Advertisement"
   },
   "unknown": {
-    "zh": "未",
+    "zh": "未知",
     "en": "?"
   },
   "line_5": {
@@ -3167,11 +3167,11 @@ export const messages = {
     "en": "First train"
   },
   "tv_next_short": {
-    "zh": "下次列车",
+    "zh": "下一趟列车",
     "en": "Next train"
   },
   "tv_third_short": {
-    "zh": "第三列车",
+    "zh": "第三趟列车",
     "en": "Third train"
   },
   "tv_terminus_label": {
@@ -3463,7 +3463,7 @@ export const messages = {
     "en": "Free flow"
   },
   "comfortable": {
-    "zh": "顺畅",
+    "zh": "舒适",
     "en": "Comfortable"
   },
   "busy": {
@@ -3507,7 +3507,7 @@ export const messages = {
     "en": "Floor tiles"
   },
   "track_bed": {
-    "zh": "轨道床",
+    "zh": "道床",
     "en": "Track bed"
   },
   "earth_cover": {
@@ -3603,7 +3603,7 @@ export const messages = {
     "en": "The escalator bottom needs a solid floor"
   },
   "a_lift_needs_a_floor_under_its_whole_footprint": {
-    "zh": "电梯的整个占地都需要地板",
+    "zh": "电梯下方每一格都要有地板",
     "en": "A lift needs a floor under every cell of its footprint"
   },
   "lift_footprint_cells": {
@@ -3615,11 +3615,11 @@ export const messages = {
     "en": "{0} and {1} items"
   },
   "dark_tall_shelf": {
-    "zh": "深色高架",
+    "zh": "深色高货架",
     "en": "Dark tall shelf"
   },
   "white_tall_shelf": {
-    "zh": "白色高架",
+    "zh": "白色高货架",
     "en": "White tall shelf"
   },
   "white_low_shelf": {
@@ -3783,7 +3783,7 @@ export const messages = {
     "en": "STATION / INSPECTOR"
   },
   "fov_label": {
-    "zh": "视场角：",
+    "zh": "视野角度：",
     "en": "FOV:"
   },
   "fps": {

@@ -34,7 +34,7 @@ export interface SurfaceSource {
 /** The slice the paving layer dresses its buckets for. */
 export interface SurfaceSlice {
   activeZ: number
-  /** 显示其他层, as the slice resolved it; 隐藏UI/剖切 pass `straight`. */
+  /** 显示其他层, as the slice resolved it; 隐藏界面/剖切 pass `straight`. */
   ghost: boolean
   straight: boolean
   /** The 35% ghost of a base material, cached by the scene's material set. */

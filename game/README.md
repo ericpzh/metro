@@ -1112,7 +1112,7 @@ into a row — from the shared `sim/benches.ts` table, with **Tab** cycling each
 and a 2 m run. A 2 m bench is a real
 two-cell run: its `w` fixes the collision envelope and its base cells (`benchCells`), the renderer
 draws the whole run from the run's centre, and a legacy bench with neither `w` nor a variant is the
-1 m stainless piece. 货架 retains its six original supermarket variants: 深色高架 / 白色高架 (1.9 m), 白色矮架 (1.25 m), 移动网篮架 (1.6 m), and 白色冷柜 / 深色冷柜 (2.05 m). The shared `sim/shelves.ts` table sets their deck heights and placement clearance; legacy shelves remain tall dark gondolas. Stock is batched across decks, with paired product facings, bottle caps, package labels and price tickets. It also offers clothing rails, two-tier garment racks, folded-clothing tables, shoe/bag displays, snack and bakery shelves, glass-top ice-cream freezers, island/tiered fruit bins, and a café back-bar hutch with lower cabinets, prep worktop, dishes and jar/bottle cubbies. 商店柜台 includes the original checkout plus generic white, espresso and glazed pastry counters. Every counter has a continuous 1–4 m cabinet selected with **Tab**, labeled **短 / 中 / 长 / 超长** without numeric dimensions. Picking copies both style and length; sweeping keeps other styles and lengths. Room furniture (shelf / desk / cubicle / sink / bench, and the floor vinyl with them) may
+1 m stainless piece. 货架 retains its six original supermarket variants: 深色高货架 / 白色高货架 (1.9 m), 白色矮架 (1.25 m), 移动网篮架 (1.6 m), and 白色冷柜 / 深色冷柜 (2.05 m). The shared `sim/shelves.ts` table sets their deck heights and placement clearance; legacy shelves remain tall dark gondolas. Stock is batched across decks, with paired product facings, bottle caps, package labels and price tickets. It also offers clothing rails, two-tier garment racks, folded-clothing tables, shoe/bag displays, snack and bakery shelves, glass-top ice-cream freezers, island/tiered fruit bins, and a café back-bar hutch with lower cabinets, prep worktop, dishes and jar/bottle cubbies. 商店柜台 includes the original checkout plus generic white, espresso and glazed pastry counters. Every counter has a continuous 1–4 m cabinet selected with **Tab**, labeled **短 / 中 / 长 / 超长** without numeric dimensions. Picking copies both style and length; sweeping keeps other styles and lengths. Room furniture (shelf / desk / cubicle / sink / bench, and the floor vinyl with them) may
 stand inside a room footprint or booth (`placementBlocked` exempts the furniture ↔ room pair, and
 `moduleAt` prefers the furniture over the room around it). A room brush marks a footprint only —
 
@@ -1225,7 +1225,7 @@ hiding suspended ceilings on any storey). On a **dense** document
 (20,000+ modules) the ghost slice is bounded to the storey next to the active one —
 `boundedLevelVisible` in that module — because a five-storey, 76k-module station otherwise drew
 four extra storeys by default (see the performance reference's dense-station ghost budget).
-隐藏UI and 剖切 still draw the station whole. The instanced 草坪 / 人行道 layer follows the same
+隐藏界面 and 剖切 still draw the station whole. The instanced 草坪 / 人行道 layer follows the same
 slice: `SurfaceBatches` keys each bucket by its storey and gives a ghosted storey's paving the
 35% ghost material, because those tiles are bare roots and the per-mesh material walk never reached
 their instanced mesh (the level-0 street used to cover a −5 m concourse as opaque grass).
@@ -1246,8 +1246,8 @@ berthed at the platform disappears when its floor is hidden and ghosts transpare
 alongside its elevated viaduct. The nav cube only ever moves the camera: no face, corner, **Home** click, arrow or slider
 drag rewrites the slice behind the player's back.
 
-**隐藏UI shows the station whole: no lattice, no ghost sheet, every storey as itself.** The 视图
-folder's **隐藏UI** tile (**U**) does two things, and they are the same idea — the picture is the
+**隐藏界面 shows the station whole: no lattice, no ghost sheet, every storey as itself.** The 视图
+folder's **隐藏界面** tile (**U**) does two things, and they are the same idea — the picture is the
 building, not the storey being edited:
 
 * **The drawing furniture goes.** The 1 m editing grid and its cell cursor
@@ -1269,7 +1269,7 @@ holds, and one plane the whole station stands under is nobody's ceiling — so �
 every storey, cut and mode.
 
 The tile order is the folder's own reading order, and the three rows say what they are:
-**显示其他层 · 剖切 · 隐藏UI** — the modes that decide how the station is drawn; then
+**显示其他层 · 剖切 · 隐藏界面** — the modes that decide how the station is drawn; then
 **隐藏天花板 · 隐藏墙壁 · 隐藏地面** — the surfaces taken away (剖切 folding its own **旋转** tile out
 at the foot of the row it sits in); then **分区图 · 热力图**, the overlays that paint the station
 rather than hide it. **The folder itself lives in the 信息栏** — between 信息 and 出入口 — because
@@ -1277,7 +1277,7 @@ these are controls over how the station is drawn rather than pieces of it: it is
 on **Alt+W** (`INSPECTOR_FOLDERS`), and it **opens with the app** rather than folded, because the
 view toggles are the row a build starts from. **The panel is the wider column** (`.main` gives the build rail 232px
 and the inspector 300px), so its tile grid fits **three** to a row where the rail's fits two — 显示其他层 /
-剖切 / 隐藏UI, 隐藏天花板 / 隐藏墙壁 / 隐藏地面, 分区图 / 热力图 — and the 剖切 row that folds out under it is the same
+剖切 / 隐藏界面, 隐藏天花板 / 隐藏墙壁 / 隐藏地面, 分区图 / 热力图 — and the 剖切 row that folds out under it is the same
 three-wide grid (`styles.css` `.panel .blockGrid`). A folded-out row spans the grid
 (`grid-column: 1 / -1`) and can only be inserted *between* rows, so 剖切's row is placed **after the whole
 row that holds 剖切** (`ViewFolder.tsx`'s `<CutControls>`): back beside the tile it would break the first
@@ -1343,9 +1343,9 @@ step, the untouched angle, the shared token and every end of the wire.
 
 **回到默认视角 owns three things, and `Ctrl+H` is the same button.** The nav cube's ⌂ gets back to the
 isometric build view in perspective — `scene.setPreset('iso')`, the 透视/正交 flag, so the picture and the
-rail agree, and **the lens**: 视场角 goes back to `DEFAULT_FOV` (45°), because it is the one camera
+rail agree, and **the lens**: 视野角度 goes back to `DEFAULT_FOV` (45°), because it is the one camera
 setting a player can leave the view in, and a home that kept a 120° wide-angle would be "wherever I was"
-rather than home. It touches nothing else: 显示其他层, 隐藏天花板, 剖切, 隐藏UI and 隐藏墙壁 are the player's
+rather than home. It touches nothing else: 显示其他层, 隐藏天花板, 剖切, 隐藏界面 and 隐藏墙壁 are the player's
 own settings, and a "home" that quietly rewrote one of them is exactly what made the old button read as
 broken. The action lives once, in `app/viewHome.ts`, because there are three ways
 in and none of them may keep a copy: the ⌂ button, `Ctrl+H` in the shell (handed over as `metro:home`, the
@@ -1354,7 +1354,7 @@ owns the scene), and any later caller. A plain `H` is still 隐藏天花板 — 
 two readings of the letter, as it is for Q/E. `test/view-home.test.mjs` pins the untouched settings, the
 lens actually moving back through the real camera rig, and the one definition.
 
-**The slider under the cube is 视场角: the camera's lens, in the camera's own degrees.** The number on
+**The slider under the cube is 视野角度: the camera's lens, in the camera's own degrees.** The number on
 it is `PerspectiveCamera.fov` itself (`CameraSystem.fov` / `setFov`), so it can be compared with the lens
 anyone else quotes — a shooter's 90, a wide-angle's 100 — with no conversion in between. Degrees rather
 than a percentage of the default, which is what it was first: a lens *is* quoted in degrees, the
@@ -1388,7 +1388,7 @@ with the lattice because the pointer re-sets it every frame
 (`test/grid-visibility.test.mjs`, `test/level-slicing.test.mjs`).
 
 **The clock pauses and restarts.** **Space** toggles play/pause (the top bar's 暂停 / 播放 button does
-the same), and 重启仿真 empties the crowd, trains and queues while keeping the built station and the clock
+the same), and 重新开始模拟 empties the crowd, trains and queues while keeping the built station and the clock
 (`World.restart`, sent as a `restart` worker message).
 
 Two faults found while the view toggles were being built are worth keeping in mind.
@@ -1429,7 +1429,7 @@ mid-drag. A cut that slides straight at the camera has no line to drag along, an
 rather than left to divide by nothing.
 
 **While a cut is on, the cut is the only thing that hides anything.** That one sentence is the whole
-rule, and it is why `levelSlicing.sliceOptions` takes 剖切 alongside 隐藏UI: the slice is put away, so
+rule, and it is why `levelSlicing.sliceOptions` takes 剖切 alongside 隐藏界面: the slice is put away, so
 **Q/E stop choosing a storey to ghost and 显示其他层 / 隐藏天花板 stop lifting anything** — every storey
 draws, opaque, ceilings and all. Cut through a ghosted storey and the cut reads as a cut through
 coloured glass; leave the slice on and the half that should be gone comes back the moment the active
@@ -3637,11 +3637,11 @@ handrail returns with one continuous pane, in every width and every rotation/tra
   显示其他层 off drawing the edited storey alone at every camera angle, ghost mode keeping the
   neighbours at 35% while a storey above keeps only its unsupported plates (a room never wears
   its own ceiling), and the crowd and the trains following the same slice. It also pins that
-  **隐藏UI is not a slice flag**: its slice is a different one (`sliceOptions`), because a flag
+  **隐藏界面 is not a slice flag**: its slice is a different one (`sliceOptions`), because a flag
   could turn a piece on but could not undo the ghost material that put a storey through the floor
   under the camera, so the mode skips the walk (`LevelSystem.applyLevel`) and the only per-agent
   flag that remains is `crowdVisible`'s.
-* `grid-visibility.test.mjs` — 隐藏UI's drawing furniture
+* `grid-visibility.test.mjs` — 隐藏界面's drawing furniture
   (`render/scene/systems/GridSystem.ts`): the tile hides the 1 m lattice and its cell cursor, and a
   pick under the pointer cannot put the cursor ring back on a hidden grid; the lattice is still
   rebuilt at the active storey while hidden, so showing it again never flashes an empty grid.
@@ -3683,7 +3683,7 @@ handrail returns with one continuous pane, in every width and every rotation/tra
   view exactly where it is, which is why the key set carries the modifier in its token.
   It also pins the frame loop's active-storey aim: the camera follows the selected floor at `activeZ + 1 m`
   across a baseline shift while preserving orbit and zoom.
-* `camera-fov.test.mjs` — 视场角, the lens slider under the nav cube (`CameraSystem.fov` / `setFov`): a
+* `camera-fov.test.mjs` — 视野角度, the lens slider under the nav cube (`CameraSystem.fov` / `setFov`): a
   degree count reads back as itself, which is what stops the thumb creeping, since the slider follows the
   camera rather than leading it; the **30° end genuinely magnifies and the 120° end genuinely opens the
   frame**, both measured by the projection's y scale rather than by the number, since "seeing more" is a
@@ -3697,7 +3697,7 @@ handrail returns with one continuous pane, in every width and every rotation/tra
   and leaves the bearing alone, and a drag pitched far past the pole stops short of it at `POLAR_EPS`
   rather than flipping the view.
 * `view-home.test.mjs` — 回到默认视角 (`app/viewHome.ts`): the iso preset, the perspective flag and the
-  **lens** — and **nothing else**: every display setting (显示其他层, 隐藏天花板, 剖切, 隐藏UI, 隐藏墙壁) is
+  **lens** — and **nothing else**: every display setting (显示其他层, 隐藏天花板, 剖切, 隐藏界面, 隐藏墙壁) is
   checked to come back untouched, because a home that quietly flipped one is what made the old button read
   as broken; a widened lens is driven back to 100% **through the real camera rig**, so the reset is the
   lens moving and not a call that happened to be made; a missing scene is a no-op; and `Ctrl+H`, the ⌂
@@ -3762,7 +3762,7 @@ handrail returns with one continuous pane, in every width and every rotation/tra
   covers both segment ends it joins, and the index buffer walks the quads in order so the draw range can
   pick the used part. And the scene half runs with no GPU (`CrowdSystem`): the ribbon and its destination
   ring are drawn for a real route and put away for a spent one, the ring and the line follow the passenger
-  and go with the storey that hides them (隐藏UI being the exception), hiding the crowd takes the preview
+  and go with the storey that hides them (隐藏界面 being the exception), hiding the crowd takes the preview
   with it, and the pick answers with the passenger under the pointer — inside the radius, behind a nearer
   solid face (no), on a hidden storey (no), and the nearer of two bodies that overlap.
 
@@ -4038,7 +4038,7 @@ Truss roof finishes: both roof styles use neutral white vertex colours and metre
 
 `structures-gaps.test.mjs` pins the repair-shaped edges the feature suites use but never assert: `normalizeLevelBase` clamping/rounding, the roof width cycle/clamp/labels and ridge formula, the three ways a pillar refuses a bridge, and the roof-paint no-ops.
 
-Roof visibility: 隐藏天花板 leaves actual roof modules visible. 隐藏屋顶 is a separate view toggle, off by default, hiding all roof styles even in 隐藏UI / 剖切. It sits below 隐藏天花板 with 分区图 to its right. `ground-visibility.test.mjs` pins independent ceiling/roof visibility; `rail-folders.test.mjs` pins the nine-tile order and header count.
+Roof visibility: 隐藏天花板 leaves actual roof modules visible. 隐藏屋顶 is a separate view toggle, off by default, hiding all roof styles even in 隐藏界面 / 剖切. It sits below 隐藏天花板 with 分区图 to its right. `ground-visibility.test.mjs` pins independent ceiling/roof visibility; `rail-folders.test.mjs` pins the nine-tile order and header count.
 
 Ceiling lights: 装饰 → 灯具 offers 圆形 and 直条 fittings attached flush to the ceiling slab. Tab cycles rectangular light positions; R toggles their 0°/90° orientation. Thin pillars cycle positions with R. Both position cycles run through centre, top-left, top-middle, top-right, middle-left, middle-right, bottom-left, bottom-middle and bottom-right. Each fitting remains inside its tile. `lights.test.mjs` checks ceiling contact, drawn/collision bounds, position order, ceiling support, structural clashes, ghost refresh and save/load.
 
@@ -4100,7 +4100,7 @@ In English mode, station fields are labelled Primary name / Secondary name and s
 
 `sim-pause.test.mjs` pins the rest of the pause: an escalator's step band holds its phase while paused and rolls on from it on resume, a 闸机 leaf never starts its cycle (the crossing stays queued), train poses and train/screen doors hold mid-travel and train interpolation resumes from the held pose, and the orchestrator forwards pause to the crowd, the lifts and the trains.
 
-Passengers use 232 reviewed grey, faceless model-library templates, with ten hairstyles per sex. The variations change crown volume, fringe, sweep and length. Eighteen backpack-compatible hairstyles support all four pack sizes; both long female styles support bagless and side-bag templates. Adults choose equally from 212 templates and children from 114 templates with hair. Left/right shoulder bags are adult-only, adult crossbody bags male-only, and purses adult female-only. Children may carry small backpacks or crossbody bags; girls’ crossbody templates are child-only. A stable identity hash assigns 20% children and 80% adults without consuming the journey RNG. Each passenger varies independently from 80–120% in height; adults vary 90–110% in width and depth, while children vary 80–90% on both axes. Children start at 65% height and 70% width/depth before that variation. Ink tone and slow/medium/fast gait remain independent of the age-appropriate model choice. Arms swing and feet step according to distance travelled; waiting passengers settle into a standing pose. All models share one instanced draw, including the closed coats and fitted backpack straps from the reviewed exports. Source attribution and regeneration instructions are in `src/assets/PASSENGERS.md`. Select a passenger and press the eye icon in the inspector to follow their eye position in 隐藏UI mode. The view starts facing the passenger's direction; holding a mouse button and dragging then controls yaw/pitch independently while the position follows them. Space continues to toggle play/pause; Esc restores the previous camera, projection, lens and display settings. The view also ends when that passenger leaves the simulation.
+Passengers use 232 reviewed grey, faceless model-library templates, with ten hairstyles per sex. The variations change crown volume, fringe, sweep and length. Eighteen backpack-compatible hairstyles support all four pack sizes; both long female styles support bagless and side-bag templates. Adults choose equally from 212 templates and children from 114 templates with hair. Left/right shoulder bags are adult-only, adult crossbody bags male-only, and purses adult female-only. Children may carry small backpacks or crossbody bags; girls’ crossbody templates are child-only. A stable identity hash assigns 20% children and 80% adults without consuming the journey RNG. Each passenger varies independently from 80–120% in height; adults vary 90–110% in width and depth, while children vary 80–90% on both axes. Children start at 65% height and 70% width/depth before that variation. Ink tone and slow/medium/fast gait remain independent of the age-appropriate model choice. Arms swing and feet step according to distance travelled; waiting passengers settle into a standing pose. All models share one instanced draw, including the closed coats and fitted backpack straps from the reviewed exports. Source attribution and regeneration instructions are in `src/assets/PASSENGERS.md`. Select a passenger and press the eye icon in the inspector to follow their eye position in 隐藏界面 mode. The view starts facing the passenger's direction; holding a mouse button and dragging then controls yaw/pitch independently while the position follows them. Space continues to toggle play/pause; Esc restores the previous camera, projection, lens and display settings. The view also ends when that passenger leaves the simulation.
 
 The build palette, inspector and view cube each have an independent hide/show button with a short animation; their settings stay mounted while hidden. Reduced-motion preferences disable these transitions. Two-finger pinch on the viewport zooms both perspective and orthographic views. Single-finger taps select or place on release, so the first contact of a pinch cannot edit the station.
 

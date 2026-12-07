@@ -43,7 +43,7 @@ interface BlockProps {
    * A tile another mode of the same tool has taken over: still drawn, so the rule
    * is discoverable, but plainly out of play (the 方块 tool's 生成墙壁 while a cut piece
    * owns the tool — though there the tile is not drawn at all, since the cut *is* the
-   * wall a patch would grow; the 显示其他层 / 隐藏天花板 pair while **隐藏UI** is on is
+   * wall a patch would grow; the 显示其他层 / 隐藏天花板 pair while **隐藏界面** is on is
    * the state this wears).
    */
   disabled?: boolean

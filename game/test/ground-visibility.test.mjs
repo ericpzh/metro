@@ -17,7 +17,7 @@
 //     uploaded to draw nothing. A surface a toggle has to be able to hide whole
 //     cannot be smeared across the storey's own chunks either.
 //   * **隐藏地面 is one flag on those meshes** (`LevelSystem.applyLevel`), holding
-//     in every mode — 显示其他层, 隐藏天花板, 隐藏UI and 剖切 alike — and touching
+//     in every mode — 显示其他层, 隐藏天花板, 隐藏界面 and 剖切 alike — and touching
 //     nothing that is not the street: the blocks the document owns at z = 0 stay
 //     exactly where they were, and the sim goes on walking the same window.
 import test from 'node:test'
@@ -198,12 +198,12 @@ test('隐藏地面 takes the street away, in every mode, and gives it back', () 
     '隐藏地面 took a block the document owns with it: it is not the street',
   )
 
-  // **Every mode**, one at a time: the slice toggles, 隐藏UI and the cut are all
+  // **Every mode**, one at a time: the slice toggles, 隐藏界面 and the cut are all
   // ways of drawing a storey, and the street is not a storey.
   for (const [label, move] of [
     ['显示其他层 off', () => level.setLevel(0, false)],
     ['隐藏天花板 off', () => level.setAutoCeiling(false)],
-    ['隐藏UI on', () => level.setHideUI(true)],
+    ['隐藏界面 on', () => level.setHideUI(true)],
     ['剖切 on', () => level.setCutaway(true)],
   ]) {
     move()

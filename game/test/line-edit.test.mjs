@@ -730,7 +730,7 @@ test('loadReference says so when the demo it opened had to be repaired', () => {
   try {
     load({ name: '线路测试', seed: 7, cells: [], modules: [], lines: [] })
     st().loadReference()
-    assert.equal(st().notice, '示例车站修复时移除 2 个网格外方块', 'cells and modules are counted together')
+    assert.equal(st().notice, '修复示例车站时移除了 2 个超出边界的方块', 'cells and modules are counted together')
     assert.equal(st().station.name, '动物园', 'the demo still opens')
     assert.equal(st().station.cells.some((c) => !Number.isInteger(c.x)), false, 'the off-grid block is not in the document')
     assert.equal(st().station.modules.some((m) => m.id === 'off-grid'), false, 'and neither is the off-grid module')
@@ -837,7 +837,7 @@ test('a save carrying blocks off the 1 m grid is repaired on open, and the notic
   doc.static.modules.push({ id: 'off-grid', type: 'gate', x: 2.5, y: 3, z: 0, cfg: { dir: 'both' } })
   load({ name: '别的车站', seed: 1, cells: [], modules: [], lines: [] })
   st().loadFromText(JSON.stringify(doc))
-  assert.equal(st().notice, '已打开（存档 v1）：修复时移除 2 个网格外方块', 'cells and modules are counted together')
+  assert.equal(st().notice, '已打开（存档 v1）：修复时移除了 2 个超出边界的方块', 'cells and modules are counted together')
   assert.equal(st().station.name, '存档测试', 'the rest of the save still opens')
   assert.equal(st().station.cells.length, 2, 'the off-grid cell is gone')
   assert.equal(st().station.modules.length, 0, 'and so is the off-grid module')

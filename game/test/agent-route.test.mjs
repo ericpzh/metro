@@ -383,7 +383,7 @@ test('the route and its ring follow the passenger, and go with the storey that h
   assert.equal(crowd.route.visible, false, 'the route belongs to the passenger')
   assert.equal(crowd.destRing.visible, false)
 
-  // And 隐藏UI is the exception: it draws every storey, so it draws the crowd on it.
+  // And 隐藏界面 is the exception: it draws every storey, so it draws the crowd on it.
   crowd.ctx.hideUI = true
   crowd.renderAgents(performance.now())
   assert.equal(crowd.agentRing.visible, true)

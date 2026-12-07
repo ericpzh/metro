@@ -214,7 +214,7 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
           if (st.hideUI) break
           st.setAutoCeiling(!st.autoCeiling)
           break
-        // 隐藏UI: the editing lattice and the storey slice, off the picture
+        // 隐藏界面: the editing lattice and the storey slice, off the picture
         // (`render/scene/systems/GridSystem.ts`, `render/levelSlicing.ts`).
         case 'u':
           st.setHideUI(!st.hideUI)

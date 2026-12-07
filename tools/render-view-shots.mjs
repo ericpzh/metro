@@ -11,7 +11,7 @@
 // Nothing about a view is stated here or on the sheet. The directions are the game's
 // (`setPreset`), the projection is whatever the preset sets (iso is perspective, the
 // flat views are orthographic), the cut is the game's own 剖切 and the view with no
-// lattice is the game's own 隐藏UI — so a change to any of them moves the pictures.
+// lattice is the game's own 隐藏界面 — so a change to any of them moves the pictures.
 // The one thing this does is take the page's **chrome** (the rail, the panels, the
 // bars, the 视图 widget) out of a view's frame, because a picture of a station is not a
 // picture of its own toolbars (`setChrome`); the widget is put back for its own card.
@@ -56,7 +56,7 @@ const HEIGHT = 1000
  *
  * `preset` is the game's own name for the camera direction — the one `1`/`2`/`4`/`5`
  * dispatch, and `custom` means "leave the camera where the last state put it". `cut`
- * turns the game's 剖切 on and turns it a quarter; `bare` turns 隐藏UI on, which is
+ * turns the game's 剖切 on and turns it a quarter; `bare` turns 隐藏界面 on, which is
  * the station with the lattice, the slice and the chrome off it. `ground` **keeps**
  * the street plane, which every view here hides (`隐藏地面`) — a station is mostly
  * underground, and the plane is a lid over it.
@@ -100,7 +100,7 @@ const VIEWS = [
   { id: 'section', label: '剖切 · 收起剖切面', preset: 'iso', cut: 0, surface: false, sectionAt: [62, 15, -12], aimAt: [62.5, 15.5, -11], tilt: 0.3, zoom: 4, pan: 12 },
   // The exploded viewer is its own presentation renderer. Frame the whole station there,
   // then zoom in by 30% so the floor separation and vertical links read in the tile.
-  { id: 'exploded', label: '楼层爆炸视图', preset: 'custom', exploded: true, zoomPct: 30 },
+  { id: 'exploded', label: '楼层分层图', preset: 'custom', exploded: true, zoomPct: 30 },
   { id: 'eye', label: '站厅 · 平视', preset: 'custom', bare: true, eye: true, fov: 74 },
   // The control itself, photographed from the page instead of redrawn on the sheet. It
   // comes last so its depth rail shows the storey the last view stood on, and it is
@@ -563,7 +563,7 @@ try {
    * The widget sits over the canvas at the top right, so a tile that kept it carries the
    * game's UI in the corner of a picture of a station (and the ink scan then measures the
    * widget as part of the model, which is how the elevation tiles came back mostly empty
-   * black). 隐藏UI is not the answer: the game's own 隐藏UI takes the 1 m lattice away and
+   * black). 隐藏界面 is not the answer: the game's own 隐藏界面 takes the 1 m lattice away and
    * deliberately leaves every panel and tool standing, and the widget has a tile of its
    * own further down the sheet. So the chrome goes `visibility:hidden` — **not**
    * `display:none` — because the canvas must keep the box it was framed in.

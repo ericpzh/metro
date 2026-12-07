@@ -610,7 +610,7 @@ namespace Metro.EditModeTests {
             bool hasPlates = state.LabelPlates.Count > 0;
 
             overlay.SetHidden(true);
-            Assert.IsTrue(state.Hidden, "the overlay did not adopt 隐藏UI");
+            Assert.IsTrue(state.Hidden, "the overlay did not adopt 隐藏界面");
             Assert.IsFalse(state.ZoneRoot.gameObject.activeSelf, "the tint root stayed on screen with Hide UI");
             if (hasPlates) Assert.IsFalse(state.LabelRoot.gameObject.activeSelf, "the label root stayed on screen with Hide UI");
             Assert.IsTrue(state.ZoneObjects.All(go => go == null || !go.activeInHierarchy), "a tint object stayed on screen with Hide UI");

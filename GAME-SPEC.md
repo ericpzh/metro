@@ -1422,12 +1422,12 @@ pauses the sim and contains:
 |---|---|---|---|
 | 画质 graphics quality | **低画质 / 高画质** | 高画质 | two levels, not three; saved in `localStorage["metro-game.graphics-quality"]` |
 | 分享匿名统计 | 开 / 关 | 开 | anonymous station/passenger counts (§10.6); turning it off clears the queue |
-| 重启仿真 (restart simulation) | — | — | `Ctrl+R`; keeps the geometry, resets the crowd |
+| 重新开始模拟 (restart simulation) | — | — | `Ctrl+R`; keeps the geometry, resets the crowd |
 | 反馈问题 | — | — | opens the GitHub issue tracker |
 | 语言 | 中文 / English | route default | switches in place; saved per route in `metro-game.language.<route>` |
 
 Everything else the early draft put on a settings page is either a **视图 folder** toggle
-(显示其他层 `X`, 隐藏天花板 `H`, 隐藏墙壁, 隐藏地面, 剖切 `C`, 隐藏UI `U`, 热力图, 分区图), a
+(显示其他层 `X`, 隐藏天花板 `H`, 隐藏墙壁, 隐藏地面, 剖切 `C`, 隐藏界面 `U`, 热力图, 分区图), a
 camera control (`O`, `1–5`, lens slider, `Ctrl+H`), or not in the build at all: a crowd-cap
 setting (the engine's own `MAX_AGENTS = 6000` is fixed), colour-blind palette, orbit sensitivity,
 inverted zoom, autosave interval, operation confirms, default speed, build-pause and peak

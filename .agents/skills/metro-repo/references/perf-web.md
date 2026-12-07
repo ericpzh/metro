@@ -113,10 +113,10 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
     plates and roofs.
   - On dense stations (`DENSE_STATION_MODULES = 20,000`), non-active ghosting
     is bounded to immediate neighbouring storeys (`boundedLevelVisible`).
-  - `隐藏UI` and `剖切` bypass slicing and draw all storeys with base materials.
+  - `隐藏界面` and `剖切` bypass slicing and draw all storeys with base materials.
 - **Geometry detail** (`detailHeight` in `game/src/render/detailPolicy.ts`):
   Low quality renders authored Low geometry everywhere; High renders full detail
-  on the active storey (and everywhere under `隐藏UI`) and steps non-active
+  on the active storey (and everywhere under `隐藏界面`) and steps non-active
   storeys down to Low. Trains share one prepared near/far swap per piece and
   keep moving door banks and sorted glass intact (`train-lod.test.mjs`). On
   dense Low stations with `KHR_parallel_shader_compile`, compile at most one

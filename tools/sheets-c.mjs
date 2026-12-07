@@ -2,7 +2,7 @@
 //
 // Every tile on this sheet is a capture, and the sheet draws none of them: the view
 // tiles are the stage, driven through the game's own calls by
-// `tools/render-view-shots.mjs` (`CameraSystem.setPreset`, the 剖切 and 隐藏UI flags),
+// `tools/render-view-shots.mjs` (`CameraSystem.setPreset`, the 剖切 and 隐藏界面 flags),
 // and the 视图控件 tile is the game's own DOM (`.viewNav`), photographed element and
 // all. Nothing about a view or a control is stated here — not the geometry, not the
 // framing, not the projection, not the widget's labels or its slider range.
@@ -43,7 +43,7 @@ const CARDS = [
   ['iso', '1', '建造视角', '转着看，安排设备与通路。'],
   ['plan', '2', '平面俯视', '从上往下看，检查布局。'],
   ['section', 'C', '剖切', '打开外壳，看清车站内部。'],
-  ['exploded', '爆炸视图', '楼层爆炸视图', '拉开楼层，查看竖向交通。'],
+  ['exploded', '分层视图', '楼层分层图', '拉开楼层，查看竖向交通。'],
   ['eye', '平视', '站厅平视', '靠近乘客，看看空间的样子。'],
 ]
 
@@ -136,7 +136,7 @@ export function artViews({ language = 'zh-CN' } = {}) {
   // The sixth tile is the control itself — **photographed, not drawn**. It is the
   // game's own DOM (`.viewNav`), captured by the same pass that takes the views, so the
   // card cannot drift from the widget the player has: the cube's face labels, the ⌂
-  // button, the two pan arrows, the depth rail and the 视场角 slider are all the
+  // button, the two pan arrows, the depth rail and the 视野角度 slider are all the
   // shipping ones, and the sheet states nothing about them it did not photograph.
   {
     const col = COLS - 1

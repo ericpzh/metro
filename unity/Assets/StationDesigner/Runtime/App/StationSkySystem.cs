@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace Metro.App {
     /// <summary>
-    /// Presentation background skybox and horizon fog for <c>隐藏UI</c> (<c>hideUi</c>) mode,
+    /// Presentation background skybox and horizon fog for <c>隐藏界面</c> (<c>hideUi</c>) mode,
     /// ported from <c>game/src/render/scene/systems/SkySystem.ts</c> (GAME-SPEC §11).
     ///
     /// Normal editor mode clears to <see cref="StationRenderRig.VoidColor"/> (or

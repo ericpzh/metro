@@ -199,7 +199,7 @@ export class SectionSystem extends SceneSystem {
    * highlight (with its direction arrow) is moved and turned to lie on it.
    *
    * While a cut is on, the slice is off (`render/levelSlicing.ts` `sliceOptions`,
-   * which takes the cut as well as 隐藏UI): Q/E stop choosing a storey to ghost, so
+   * which takes the cut as well as 隐藏界面): Q/E stop choosing a storey to ghost, so
    * the only thing that hides any of the station is this plane. That is one more
    * reason the planes have to be re-stated rather than set once: every walk over
    * the storeys dresses the meshes again, and it comes through `applyClip` after.

@@ -108,7 +108,7 @@ export class CrowdSystem extends SceneSystem {
    * each passenger into the one its storey asks for — the storey being edited
    * draws full, a ghosted storey draws the reduced topology — so 高画质 gets
    * per-level detail instead of one crowd-wide switch. 低画质 puts the whole crowd
-   * on this draw and 隐藏UI restores the full one.
+   * on this draw and 隐藏界面 restores the full one.
    */
   agentsLow: THREE.InstancedMesh
   private drawFull!: CrowdDraw
@@ -253,7 +253,7 @@ export class CrowdSystem extends SceneSystem {
   /**
    * Which prepared topology a passenger on storey band `level` is drawn with.
    *
-   * 低画质 draws the whole crowd reduced, including in 隐藏UI. In 高画质 the
+   * 低画质 draws the whole crowd reduced, including in 隐藏界面. In 高画质 the
    * crowd follows the same rule as the
    * fixtures and consists beside it: the storey being edited is drawn full, and a
    * ghosted storey (显示其他层) is drawn with the reduced topology. `level` is the

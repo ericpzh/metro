@@ -10,11 +10,11 @@ import { useLanguage } from '../../i18n.ts'
 // **The grid is three wide**, not two: the inspector is the wider column (`.main` gives
 // the build rail 232px and the panel 300px), so `styles.css`'s `.panel .blockGrid` rule —
 // which this body and the 剖切 row it folds out both inherit — lays the eight tiles out
-// three to a row (显示其他层 / 剖切 / 隐藏UI, 隐藏天花板 / 隐藏墙壁 / 隐藏地面, 隐藏屋顶 / 分区图 / 热力图).
+// three to a row (显示其他层 / 剖切 / 隐藏界面, 隐藏天花板 / 隐藏墙壁 / 隐藏地面, 隐藏屋顶 / 分区图 / 热力图).
 //
 // **The tile order is the menu order**, one row of the grid at a time, and it says what
 // the three rows are: the **modes** that decide how the station is drawn (显示其他层, 剖切,
-// and 隐藏UI — the station whole) on top, the 隐藏 row that takes a *surface* away
+// and 隐藏界面 — the station whole) on top, the 隐藏 row that takes a *surface* away
 // underneath it (隐藏天花板, 隐藏墙壁, 隐藏地面), and last the two overlays that paint the
 // station rather than hide it (分区图, 热力图).
 //
@@ -22,14 +22,14 @@ import { useLanguage } from '../../i18n.ts'
 // window, which the document does not own and which is the one thing between a top-down
 // camera and an underground station. It is meshed as its own pass
 // (`ChunkSystem.meshStation`), so the tile is a `visible` flag and not a rebuild — and it
-// is **absolute** like 隐藏墙壁 rather than silenced by 隐藏UI like the two slice toggles
+// is **absolute** like 隐藏墙壁 rather than silenced by 隐藏界面 like the two slice toggles
 // in the row above it: taking the pavement away is not a way of drawing a storey.
 //
 // 剖切 has exactly one control besides its toggle — **旋转**, one quarter turn a
 // press — and it folds out in the sub-menu row a folder already has for a tool's own
 // settings (`InlineExpand`), **at the foot of the row 剖切 sits in** rather than right
 // after the tile itself: a full-width row is inserted between grid rows, so at three
-// tiles a row that means after 隐藏UI (see the note on `<CutControls>` below).
+// tiles a row that means after 隐藏界面 (see the note on `<CutControls>` below).
 // Everything else the cut used to
 // carry (a position slider and its box, 方位角, 倾角, the readout, the hint and
 // the 复位 / 翻转 pair) is gone: the surface is dragged in the viewport
@@ -59,7 +59,7 @@ export function ViewFolder(): React.ReactElement {
   const st = useStore.getState
   return (
     <div className="blockGrid viewGrid">
-      {/* Both slice toggles are shown but plainly out of play while 隐藏UI is on —
+      {/* Both slice toggles are shown but plainly out of play while 隐藏界面 is on —
           it draws every storey with no ceiling lifted — so the rule is
           discoverable. */}
       <Block

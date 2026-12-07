@@ -106,7 +106,7 @@ export class GridSystem extends SceneSystem {
   private gridKey = ''
   private readonly gridMaterial: THREE.ShaderMaterial = createGridMaterial()
   cursor: THREE.Mesh
-  /** 隐藏UI: the lattice and its cell cursor are put away. */
+  /** 隐藏界面: the lattice and its cell cursor are put away. */
   private hideUI = false
 
   constructor(ctx: SceneContext) {
@@ -175,7 +175,7 @@ export class GridSystem extends SceneSystem {
     return this.grid.visible
   }
 
-  /** 隐藏UI: take the drawing lattice and its cell cursor away, or put them back. */
+  /** 隐藏界面: take the drawing lattice and its cell cursor away, or put them back. */
   setHideUI(on: boolean): void {
     this.hideUI = on
     this.setGridVisible(!on)
@@ -183,7 +183,7 @@ export class GridSystem extends SceneSystem {
 
   setCursor(cell: [number, number, number] | null, valid = true, matchShape = false): void {
     // Nothing to aim at while the lattice is hidden, so a pick under the pointer
-    // does not put the ring back: 隐藏UI draws no editing furniture at all.
+    // does not put the ring back: 隐藏界面 draws no editing furniture at all.
     if (!cell || this.hideUI) {
       this.cursor.visible = false
       return

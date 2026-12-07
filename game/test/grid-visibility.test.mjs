@@ -1,4 +1,4 @@
-// 隐藏UI: the editing lattice off the picture, and the storey slice put away
+// 隐藏界面: the editing lattice off the picture, and the storey slice put away
 // with it.
 //
 // Two rules make the mode: `GridSystem` owns the lattice and its cell cursor,
@@ -24,7 +24,7 @@ function gridSystem() {
   return new GridSystem(ctx)
 }
 
-test('the lattice is drawn until 隐藏UI takes it away', () => {
+test('the lattice is drawn until 隐藏界面 takes it away', () => {
   const grid = gridSystem()
   assert.equal(grid.gridVisible, true, 'a fresh station draws the lattice')
 
@@ -35,7 +35,7 @@ test('the lattice is drawn until 隐藏UI takes it away', () => {
   assert.equal(grid.gridVisible, true, 'and the tile gives it back')
 })
 
-test('隐藏UI takes away the lattice and the cell cursor that goes with it', () => {
+test('隐藏界面 takes away the lattice and the cell cursor that goes with it', () => {
   const grid = gridSystem()
   grid.setCursor([2, 3, -8], true)
   assert.equal(grid.cursor.visible, true, 'the ring is up while the lattice is drawn')
@@ -55,7 +55,7 @@ test('隐藏UI takes away the lattice and the cell cursor that goes with it', ()
   assert.equal(grid.cursor.visible, true, 'and it comes back with the lattice')
 })
 
-test('the lattice is rebuilt at the active storey whatever 隐藏UI says', () => {
+test('the lattice is rebuilt at the active storey whatever 隐藏界面 says', () => {
   const grid = gridSystem()
   grid.setHideUI(true)
   grid.buildGrid()

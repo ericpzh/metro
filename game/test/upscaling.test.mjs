@@ -53,7 +53,7 @@ test('both game views route the shared setting to the renderer', () => {
   assert.match(menu, /className="settingsToggleGrid"/)
   assert.doesNotMatch(menu, /<select/)
   const messages = source('../src/sim/i18n/messages.ts')
-  for (const [key, label] of Object.entries({ upscaling: 'FSR 设置', upscaling_ultra: '超高', upscaling_quality: '质量', upscaling_balanced: '平衡', upscaling_performance: '性能' })) {
+  for (const [key, label] of Object.entries({ upscaling: '画质增强（FSR）', upscaling_ultra: '超高', upscaling_quality: '质量', upscaling_balanced: '平衡', upscaling_performance: '性能' })) {
     assert.match(messages, new RegExp(`${key}: \\{ zh: '${label}'`))
   }
   assert.match(menu, /upscalingMode === 'native' \? t\('share_stats_off'\)/)

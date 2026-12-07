@@ -184,7 +184,7 @@ namespace Metro.View {
             return high < activeZ ? StationLevelSide.Below : StationLevelSide.Above;
         }
 
-        /// <summary>隐藏UI and 剖切 put the slice away: every storey, no ceiling lifted.</summary>
+        /// <summary>隐藏界面 and 剖切 put the slice away: every storey, no ceiling lifted.</summary>
         public static StationSliceOptions SliceOptions(bool showLevels, bool autoCeiling, bool hideUI, bool cutaway, bool built, int activeLevel = 0) {
             if (hideUI || cutaway) return new StationSliceOptions { Ghost = true, AutoCeiling = false, HideAbove = false };
             return new StationSliceOptions {
@@ -267,7 +267,7 @@ namespace Metro.View {
 
         public StationLevelGrid Grid => StationLevelGrid.FromDocument(LevelBase, StoreyHeight, null);
 
-        /// <summary>隐藏UI also puts 隐藏天花板 back: the mode draws every storey whole.</summary>
+        /// <summary>隐藏界面 also puts 隐藏天花板 back: the mode draws every storey whole.</summary>
         public void SetHideUi(bool on) {
             HideUi = on;
             if (on) AutoCeiling = false;

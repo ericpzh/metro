@@ -3,7 +3,7 @@
 // The action is small and the promises around it are the whole point, so they are
 // what the test pins:
 //
-// * **Home is a camera move and one store write.** 显示其他层, 隐藏天花板, 剖切, 隐藏UI
+// * **Home is a camera move and one store write.** 显示其他层, 隐藏天花板, 剖切, 隐藏界面
 //   and 隐藏墙壁 are the player's own settings; a home view that quietly rewrote one
 //   is what once made the ⌂ button read as broken, so the test drives the action over
 //   a store with those flags flipped and checks they come back untouched.
@@ -85,7 +85,7 @@ test('the home view is the iso preset in perspective, and it touches nothing els
 })
 
 test('home puts a lens the player widened back to the default', () => {
-  // The point of resetting 视场角 is that it is the one camera setting a player can leave
+  // The point of resetting 视野角度 is that it is the one camera setting a player can leave
   // the view in: a home that kept a 120° wide-angle would be "wherever I was". Driven
   // through the **real** camera rig rather than a recorder, so the reset is the lens
   // actually moving and not a call that happened to be made.

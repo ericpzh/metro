@@ -488,7 +488,7 @@ export function ViewCube({ sceneRef, adapter }: {
   }
 
   /**
-   * 视场角: the slider under the cube is the camera's **lens**, in the camera's own
+   * 视野角度: the slider under the cube is the camera's **lens**, in the camera's own
    * degrees. Sliding left is a longer lens — 30° fills the frame with one platform and
    * hides everything around it; sliding right opens the view up to 120°, where most of the
    * station is in frame at once and the perspective leans into the fisheye. It **reads the

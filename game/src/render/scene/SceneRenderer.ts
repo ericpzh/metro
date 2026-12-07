@@ -948,7 +948,7 @@ export class SceneRenderer {
   }
 
   /**
-   * 隐藏UI: the drawing lattice and its cell cursor off the picture, and the
+   * 隐藏界面: the drawing lattice and its cell cursor off the picture, and the
    * storey slice put away with them.
    *
    * One flag per system that owns a drawing, rather than a hard

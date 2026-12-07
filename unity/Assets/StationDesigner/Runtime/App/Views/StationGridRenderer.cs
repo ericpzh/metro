@@ -8,7 +8,7 @@ namespace Metro.App.Views {
     /// <summary>
     /// The editing lattice (plan 13 §4). `game/src/render/scene/systems/GridSystem.ts`
     /// draws a 1 m grid over the station bounds rounded out to 5 m (+5 m margin), moved to
-    /// the active storey at `level + 1.002` and hidden with 隐藏UI; the Unity port had no
+    /// the active storey at `level + 1.002` and hidden with 隐藏界面; the Unity port had no
     /// lattice at all, which is most of why the street read as an empty void next to a
     /// Three.js frame that shows the same dark ground *with* its grid.
     ///

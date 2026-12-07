@@ -1,4 +1,4 @@
-// 视场角 — the FOV slider's arithmetic (`CameraSystem.fov` / `setFov`).
+// 视野角度 — the FOV slider's arithmetic (`CameraSystem.fov` / `setFov`).
 //
 // The slider is the camera's **lens, in the camera's own degrees**: the number on it is
 // the vertical field of view, so it can be compared with the lens anyone else quotes

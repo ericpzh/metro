@@ -5,7 +5,7 @@ description: Work in game/ — Station Designer's React 19 + Three.js + Web Work
 
 # Station Designer Game (`game/`)
 
-In `轨行` (`rail`), `屏蔽端门` (`psd-end`), `屏蔽门盖板` (`psd-end-cover`), the train countdown clock (`clock-countdown`), and the four tunnel fixtures (`tunnel-wall-light`, `tunnel-cable-rack`, `tunnel-floor-conduit`, `tunnel-junction-box`) are standalone top-level tiles (`RAIL_ORDER.rail`). `clock-countdown` saves as `clock` with `cfg.variant: countdown`, reusing the digital clock housing and ceiling/hanger placement rules.
+In `轨行区` (`rail`), `屏蔽端门` (`psd-end`), `屏蔽门盖板` (`psd-end-cover`), the Train countdown (`clock-countdown`), and the four tunnel fixtures (`tunnel-wall-light`, `tunnel-cable-rack`, `tunnel-floor-conduit`, `tunnel-junction-box`) are standalone top-level tiles (`RAIL_ORDER.rail`). `clock-countdown` saves as `clock` with `cfg.variant: countdown`, reusing the digital clock housing and ceiling/hanger placement rules.
 
 `game/` is a standalone React 19 + Three.js + Web Worker application with its own
 `package.json`, Vite build, Node test suite, and Cloudflare Worker (`metro-game`).

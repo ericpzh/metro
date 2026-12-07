@@ -85,7 +85,7 @@ test('only an occupied underground storey asks the slice to hide what is above i
   assert.equal(sliceOptions({ ...base, built: false, activeZ: -5 }).hideAbove, false, 'empty underground storey still ghosts above')
   assert.equal(sliceOptions({ ...base, built: undefined, activeZ: -5 }).hideAbove, false)
   assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, ghost: false }).hideAbove, false, '显示其他层 off hides them anyway')
-  assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, hideUI: true }).hideAbove, false, '隐藏UI draws every storey')
+  assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, hideUI: true }).hideAbove, false, '隐藏界面 draws every storey')
   assert.equal(sliceOptions({ ...base, built: true, activeZ: -5, cutaway: true }).hideAbove, false, '剖切 only lets the plane hide')
 })
 
@@ -223,11 +223,11 @@ test('the crowd follows the same storeys as the floor under it', () => {
   assert.equal(crowdVisible(1, -5, true), false, 'the 0 storey is above -5: never its crowd')
 })
 
-test('隐藏UI is an asker, not a slice flag', () => {
+test('隐藏界面 is an asker, not a slice flag', () => {
   // The mode used to be a flag *in* the slice, and that was the bug behind the
   // dark shadow grid: a flag can turn a piece on, but it cannot undo the 35%
   // translucency the slice assigned it, so the slab a storey up ghosted *through*
-  // the floor under the eye. 隐藏UI therefore asks for a different slice
+  // the floor under the eye. 隐藏界面 therefore asks for a different slice
   // (`sliceOptions`) and `LevelSystem.applyLevel` hands each mesh its **base**
   // material back (see `cut-clipping.test.mjs`, which walks the real scene for it);
   // what is pinned here is that the slice never claims to answer for it on its own
@@ -242,7 +242,7 @@ test('隐藏UI is an asker, not a slice flag', () => {
   assert.equal(crowdVisible(-19, 0, false, true), true, 'a mode that draws every storey draws its crowd too')
 })
 
-test('隐藏UI and 剖切 ask for a slice with every storey drawn, no ceiling lifted', () => {
+test('隐藏界面 and 剖切 ask for a slice with every storey drawn, no ceiling lifted', () => {
   // Every storey, not the active one alone: with the slice left off there would be
   // one storey left to look at, which is the opposite of what a player who turned
   // the storey slice off asked for. The ceiling comes back too, because the slab

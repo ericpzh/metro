@@ -261,7 +261,7 @@ and per-model triangle counts, see
   `RestorableInstanced`), cell/module ghosts, and the 1 m grid cursor ring
   (`cursorOwned` / `BuildCursorRing`) have separate ownership outside
   document commits and the pick registry.
-  - **Hide UI (`隐藏UI`) building parity:** Matching Web's
+  - **Hide UI (`隐藏界面`) building parity:** Matching Web's
     `GridSystem.setHideUI`, `HideUi` suppresses only the grid lattice and the
     1 m grid cell cursor ring (`ShowCursor` and embedded cursor rings in
     `cursorOwned`, cleared alone by `SyncVisibility()`). All build previews and

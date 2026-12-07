@@ -339,8 +339,8 @@ namespace Metro.App.Views {
             CrtBadge = "CRT",
             ThisStation = zh ? "本站" : "Station",
             FirstShort = zh ? "本次列车" : "First train",
-            NextShort = zh ? "下次列车" : "Next train",
-            ThirdShort = zh ? "第三列车" : "Third train",
+            NextShort = zh ? "下一趟列车" : "Next train",
+            ThirdShort = zh ? "第三趟列车" : "Third train",
             TerminusLabel = zh ? "终点站" : "Terminus",
         };
 

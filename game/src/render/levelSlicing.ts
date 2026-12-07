@@ -84,7 +84,7 @@ export interface SliceToggles {
   ghost: boolean
   /** 隐藏天花板: the slab over the active room is lifted away. */
   autoCeiling: boolean
-  /** 隐藏UI: the picture is the station as it is, not the storey being edited. */
+  /** 隐藏界面: the picture is the station as it is, not the storey being edited. */
   hideUI: boolean
   /** 剖切: a surface is cutting the station, so nothing else may hide anything. */
   cutaway: boolean
@@ -101,7 +101,7 @@ export interface SliceToggles {
 /**
  * The slice one frame of the scene asks for.
  *
- * **隐藏UI and 剖切 put the slice away, and the slice they ask for is
+ * **隐藏界面 and 剖切 put the slice away, and the slice they ask for is
  * `ghost: true, autoCeiling: false`.**
  *
  * `ghost: true` does not mean "ghost the others" here — it is what `levelVisible`
@@ -135,7 +135,7 @@ export function sliceOptions(toggles: SliceToggles): SliceOptions {
 /**
  * Whether the level slicing draws a piece on `side`.
  *
- * 隐藏UI does not arrive here as a flag: `sliceOptions` clears `ghost` and
+ * 隐藏界面 does not arrive here as a flag: `sliceOptions` clears `ghost` and
  * `autoCeiling` for it, and `LevelSystem` hands every mesh its base material back
  * rather than the 35% ghost. The material, and not only the visibility, has to be
  * the mode's business: a flag here could turn a piece on, but it could not undo
@@ -211,7 +211,7 @@ export function trainVisible(side: LevelSide, ghost: boolean, parked: boolean, h
  * it); a storey above the active one never shows its crowd, because a floor that
  * is not drawn would leave the people standing on nothing.
  *
- * `showEveryStorey` is 隐藏UI's doing (`CrowdSystem` asks per agent): the mode
+ * `showEveryStorey` is 隐藏界面's doing (`CrowdSystem` asks per agent): the mode
  * draws every storey, so it draws everyone on them — the people on the floor
  * above are exactly what a station drawn whole shows.
  */

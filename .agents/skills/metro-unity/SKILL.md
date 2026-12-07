@@ -5,7 +5,7 @@ description: Work on the Station Designer Unity 6 URP C# runtime (unity/Assets/S
 
 # Station Designer Unity 6 URP runtime (`metro-unity`)
 
-`StationClockArtwork` drives both faces of the train countdown clock using the digital clock prefab and the rail signal service selector. Match Web’s digits-only `MM:SS` display and departure-to-arrival transition.
+`StationClockArtwork` drives both faces of the Train countdown using the digital clock prefab and the rail signal service selector. Match Web’s digits-only `MM:SS` display and departure-to-arrival transition.
 
 Automatic station staff and live train cab drivers run through `StationStaffDoorways` / `StationWalkGraph.StaffDoorLinks` (`Metro.Sim`), `StationStaffPlanner` (`Metro.Build`), `StationStaffUniforms` + `Resources/StationStaffUniform.shader` (`Metro.View`, 12 cities × 7 roles on the local `soft-male-commuter-none` cohort rig via `PassengerCatalogueAnchor.Resolve()`), and `StationStaffWorkPoser` + `StationStaffView` / `StationStaffRenderer` (`Metro.App`, with `TrainConsistView` cab seats, `ModuleMotion` door opening, `StationPointerRouter` / `StationEditSession` picking & route ribbon, and CCTV/video capture support). Verify with `StationStaffTests`.
 
@@ -136,7 +136,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `EscalatorArrowMaterial(ok)`) to `clock`, `monitor`, and `tv` preview ghosts
   (`StationPreviewShapeParityTests.DisplayPreviewsShowViewingFaceDirectionArrows`),
   and suppresses only the 1 m grid
-  cursor ring under `HideUi` (`隐藏UI`) so build previews, hover highlights, and
+  cursor ring under `HideUi` (`隐藏界面`) so build previews, hover highlights, and
   `StationPointerRouter` hover/commit flows stay active like Web
   (`StationToolsAndPickingParityTests`). In the `pick`
   (eyedropper) tool, `StationPointerRouter` resolves visible modules, dug track
