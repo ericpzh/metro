@@ -28,8 +28,14 @@ import { drawChengduGuideLabels } from '../render/models/pieces/ChengduGuidepost
 import { drawWuhanGuideLabels } from '../render/models/pieces/WuhanGuidepost.ts'
 import { drawNanjingGuideFace } from '../render/models/pieces/NanjingGuidepost.ts'
 import { drawNanjingPortalLabel } from '../render/models/pieces/NanjingExitCanopy.ts'
-import { isReferenceCityStyle, normalizeCityStyle } from '../sim/cityStyles.ts'
+import { busstopStyleFor, isReferenceCityStyle, normalizeCityStyle } from '../sim/cityStyles.ts'
 import { paintReferenceCityGuide } from '../render/models/pieces/ReferenceCityWayfinding.ts'
+import {
+  cityBusstopRouteFace,
+  cityHeaderCanvasSize,
+  cityHeaderSignAppearance,
+  cityHeaderSignFace,
+} from '../render/models/pieces/CityBusstopModel.ts'
 import { getLanguage, setLanguage, subscribeLanguage, t, type Language } from '../sim/i18n.ts'
 import type { Module, StationData } from '../sim/types.ts'
 import { defaultEnsureFonts, SIGN_FACE_CHUNK_CHARS } from './signFaceProvider.ts'
@@ -44,6 +50,8 @@ export type ExitFacePainter =
   | 'guideExitLetter'
   | 'guideCityFace'
   | 'exitPortalLabel'
+  | 'busstopRouteBoard'
+  | 'busstopHeaderSign'
 
 /** One line fact an exit fascia prints. Only what the per-city headers read. */
 export interface ExitFaceLineFacts {
@@ -59,8 +67,8 @@ export interface ExitFaceFacts {
   key: string
   /** The saved street module that carries the plate, for diagnostics. */
   moduleId: string
-  /** `exit` for a head-house fascia; `guidepost` for the pillar's plates. */
-  recordType?: 'exit' | 'guidepost'
+  /** `exit` for a head-house fascia; `guidepost` for the pillar's plates; `busstop` for shelter signage. */
+  recordType?: 'exit' | 'guidepost' | 'busstop'
   /** Saved exit style for the asset and diagnostic records. */
   style?: string
   painter: ExitFacePainter
@@ -255,7 +263,9 @@ function painterOf(value: unknown): ExitFacePainter {
     value === 'guideStationRear' ||
     value === 'guideExitLetter' ||
     value === 'guideCityFace' ||
-    value === 'exitPortalLabel'
+    value === 'exitPortalLabel' ||
+    value === 'busstopRouteBoard' ||
+    value === 'busstopHeaderSign'
     ? value
     : 'exitHeader'
 }
@@ -293,6 +303,13 @@ export function paintExitFace(
     if (layout) {
       width = layout.width
       height = layout.height
+    } else if (painter === 'busstopHeaderSign' && !(facts.pixels > 0 && facts.pixelsHigh > 0)) {
+      const sized = cityHeaderCanvasSize(facts.width > 0 ? facts.width : 1.8, facts.height > 0 ? facts.height : 0.15)
+      width = sized.width
+      height = sized.height
+    } else if (painter === 'busstopRouteBoard' && !(facts.pixels > 0 && facts.pixelsHigh > 0)) {
+      width = 306
+      height = 768
     } else {
       if (!(facts.pixels > 0) || !(facts.pixelsHigh > 0)) {
         return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'pixels' }
@@ -313,6 +330,20 @@ export function paintExitFace(
       context.scale(surface.width / 384, surface.height / 960)
       drawNanjingPortalLabel(context, facts.station || '', facts.stationEn || '', facts.exitName || '')
       context.restore()
+    } else if (painter === 'busstopRouteBoard') {
+      const busCity = busstopStyleFor(city)
+      const stationName = facts.station.trim() || t('metro_station')
+      const ink = cityBusstopRouteFace(stationName, busCity)
+      context.drawImage(ink, 0, 0, ink.width, ink.height, 0, 0, surface.width, surface.height)
+    } else if (painter === 'busstopHeaderSign') {
+      const busCity = busstopStyleFor(city)
+      const appearance = cityHeaderSignAppearance(busCity)
+      if (!appearance) return { key: facts.key, moduleId: facts.moduleId, painter, reason: 'unsupported', detail: 'city' }
+      const stationName = facts.station.trim() || t('metro_station')
+      const plateW = facts.width > 0 ? facts.width : surface.width / Math.max(1, surface.height) * 0.15
+      const plateH = facts.height > 0 ? facts.height : 0.15
+      const ink = cityHeaderSignFace(stationName, plateW, plateH, appearance.bg, appearance.ink, appearance.border)
+      context.drawImage(ink, 0, 0, ink.width, ink.height, 0, 0, surface.width, surface.height)
     } else {
       const label = guideExitLabel(facts)
       if (painter === 'guideCityFace') {
@@ -411,7 +442,7 @@ function factsOf(value: unknown): ExitFaceFacts | null {
   return {
     key: facts.key,
     moduleId: typeof facts.moduleId === 'string' ? facts.moduleId : '',
-    recordType: facts.recordType === 'guidepost' ? 'guidepost' : 'exit',
+    recordType: facts.recordType === 'guidepost' ? 'guidepost' : facts.recordType === 'busstop' ? 'busstop' : 'exit',
     ...(typeof facts.style === 'string' && facts.style.length > 0 ? { style: facts.style } : {}),
     painter: painterOf(facts.painter),
     pixels: Number.isFinite(pixels) ? Math.round(pixels) : 0,

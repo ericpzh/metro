@@ -409,6 +409,86 @@ test('the port reports the shell language to C# once per change', async () => {
   })
 })
 
+test('busstopRouteBoard and busstopHeaderSign paint the live station name, city routes, fallback, and locale', () => {
+  withCanvas((shim) => {
+    const words = () => shim.lastOps().words.map(w => w.text)
+    const surface = fakeSurface()
+    const gzBoard = paintExitFace({
+      ...FACTS,
+      key: 'bus-gz-board',
+      moduleId: 'bus-1',
+      recordType: 'busstop',
+      painter: 'busstopRouteBoard',
+      pixels: 306,
+      pixelsHigh: 768,
+      width: 0.76,
+      height: 1.91,
+      station: '坦尾',
+      city: 'guangzhou',
+      locale: 'zh-CN',
+    }, { createSurface: surface })
+    assert.ok('pngBase64' in gzBoard, 'guangzhou route board paints')
+    assert.equal(gzBoard.width, 306)
+    assert.equal(gzBoard.height, 768)
+    assert.ok(words().includes('坦尾'), 'route board prints the live station name')
+    assert.ok(words().includes('公交站'), 'route board prints localized bus_stop subtitle')
+    assert.ok(words().includes('24'), 'guangzhou route board prints local route numbers')
+
+    const bjHeader = paintExitFace({
+      ...FACTS,
+      key: 'bus-bj-header',
+      moduleId: 'bus-1',
+      recordType: 'busstop',
+      painter: 'busstopHeaderSign',
+      pixels: 0,
+      pixelsHigh: 0,
+      width: 2.79,
+      height: 0.126,
+      station: '坦尾',
+      city: 'beijing',
+      locale: 'zh-CN',
+    }, { createSurface: surface })
+    assert.ok('pngBase64' in bjHeader, 'beijing header sign paints')
+    assert.equal(bjHeader.width, 2048, 'wide header canvas clamps to <= 2048 px preserving aspect')
+    assert.ok(bjHeader.height >= 80 && bjHeader.height <= 96, `aspect-matched height (${bjHeader.height})`)
+    assert.ok(words().includes('坦尾'), 'header sign prints the live station name, not a static sample')
+
+    const fallbackEn = paintExitFace({
+      ...FACTS,
+      key: 'bus-sz-empty-en',
+      moduleId: 'bus-2',
+      recordType: 'busstop',
+      painter: 'busstopRouteBoard',
+      pixels: 306,
+      pixelsHigh: 768,
+      width: 0.76,
+      height: 1.91,
+      station: '',
+      city: 'shenzhen',
+      locale: 'en',
+    }, { createSurface: surface })
+    assert.ok('pngBase64' in fallbackEn, 'empty station falls back to localized metro_station')
+    assert.ok(words().includes('Metro station'), 'English empty station fallback matches web')
+    assert.ok(words().includes('Bus stop'), 'English route board subtitle matches web')
+    assert.ok(words().includes('M191'), 'shenzhen route board prints local routes')
+
+    const noHeaderCity = paintExitFace({
+      ...FACTS,
+      key: 'bus-gz-noheader',
+      moduleId: 'bus-1',
+      recordType: 'busstop',
+      painter: 'busstopHeaderSign',
+      pixels: 512,
+      pixelsHigh: 96,
+      width: 1.8,
+      height: 0.15,
+      station: '坦尾',
+      city: 'guangzhou',
+    }, { createSurface: surface })
+    assert.equal(noHeaderCity.reason, 'unsupported', 'cities without a rooftop header sign reject busstopHeaderSign')
+  })
+})
+
 async function withCanvasAsync(run) {
   const shim = installCanvasDocument()
   try {

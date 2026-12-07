@@ -103,9 +103,23 @@ function fitFontPx(g: CanvasRenderingContext2D, text: string, basePx: number, ma
 
 /** Compute exact-aspect pixel dimensions for a rooftop header plate so text is never stretched. */
 export function cityHeaderCanvasSize(w: number, h: number): { width: number; height: number } {
-  const height = HEADER_PX_H
-  const width = Math.max(128, Math.round(height * (w / h)))
+  let height = HEADER_PX_H
+  let width = Math.max(128, Math.round(height * (w / h)))
+  if (width > 2048) {
+    width = 2048
+    height = Math.max(32, Math.round(width * (h / w)))
+  }
   return { width, height }
+}
+
+/** Shared colour & border styling for the rooftop station-name header sign on Shenzhen, Beijing, and Chongqing shelters. */
+export function cityHeaderSignAppearance(city?: CityStyle): { bg: string; ink: string; border?: string } | null {
+  const id = busstopStyleFor(city)
+  const spec = busstopStyleSpec(id)
+  if (id === 'shenzhen') return { bg: spec.accentHex, ink: '#ffffff', border: '#b8dcff' }
+  if (id === 'beijing') return { bg: spec.accentHex, ink: '#fff6e0' }
+  if (id === 'chongqing') return { bg: spec.accentHex, ink: '#ffffff' }
+  return null
 }
 
 /** Paint a proportion-locked rooftop station-name header plaque for Shenzhen, Beijing, and Chongqing shelters. */
@@ -244,7 +258,7 @@ function paintCityRouteBoard(g: CanvasRenderingContext2D, name: string, rb: Buss
   g.fillText(name, titleX, titleY)
   g.fillStyle = rb.subInk
   const subText = t('bus_stop')
-  fitFontPx(g, subText, 22, titleMaxW, 'sans-serif', false)
+  fitFontPx(g, subText, 22, titleMaxW, '"Microsoft YaHei", sans-serif', false)
   drawModelText(g, subText, titleX, subY, titleMaxW)
 
   const startY = rb.layout === 'hangzhou' ? 186 : 148
@@ -265,7 +279,7 @@ function paintCityRouteBoard(g: CanvasRenderingContext2D, name: string, rb: Buss
       g.fillRect(padX, y, cardW, 24)
       g.fillStyle = rb.badgeInk
       g.textAlign = 'left'
-      fitFontPx(g, route, 17, 90, 'sans-serif', true)
+      fitFontPx(g, route, 17, 90, '"Microsoft YaHei", sans-serif', true)
       g.fillText(route, padX + 10, y + 18)
       g.fillStyle = '#ffffff'
       g.fillRect(padX + 98, y + 9, cardW - 114, 5)
@@ -288,7 +302,7 @@ function paintCityRouteBoard(g: CanvasRenderingContext2D, name: string, rb: Buss
       g.fillRect(padX, y, 66, rowH)
       g.fillStyle = rb.badgeInk
       g.textAlign = 'center'
-      fitFontPx(g, route, 19, 56, 'sans-serif', true)
+      fitFontPx(g, route, 19, 56, '"Microsoft YaHei", sans-serif', true)
       g.fillText(route, padX + 33, y + 42)
       g.strokeStyle = rb.lineInk
       g.lineWidth = 2
@@ -310,7 +324,7 @@ function paintCityRouteBoard(g: CanvasRenderingContext2D, name: string, rb: Buss
       g.fillRect(padX + 5, y + 8, 62, rowH - 16)
       g.fillStyle = rb.badgeInk
       g.textAlign = 'center'
-      fitFontPx(g, route, 18, 54, 'sans-serif', true)
+      fitFontPx(g, route, 18, 54, '"Microsoft YaHei", sans-serif', true)
       g.fillText(route, padX + 36, y + rowH / 2 + 6)
       g.strokeStyle = rb.lineInk
       g.lineWidth = 2
@@ -813,7 +827,8 @@ export function buildCityBusstop(
       const signW = Math.min(width * 0.50, 2.4)
       const signBox = slab(g, m.accent, cx, -0.30, 2.865, signW, 0.088, 0.21)
       keep.add(signBox)
-      mountHeaderSignPlate(g, ctx, city, signW - 0.08, 0.17, cx, -0.348, 2.865, spec.accentHex, '#ffffff', keep, '#b8dcff')
+      const szHeader = cityHeaderSignAppearance('shenzhen')!
+      mountHeaderSignPlate(g, ctx, city, signW - 0.08, 0.17, cx, -0.348, 2.865, szHeader.bg, szHeader.ink, keep, szHeader.border)
       for (const sx of [cx - signW * 0.36, cx + signW * 0.36]) {
         slab(g, m.frame, sx, -0.30, 2.675, 0.052, 0.052, 0.17)
         details.box('hardware', sx, -0.30, 2.60, 0.082, 0.082, 0.016)
@@ -889,17 +904,17 @@ export function buildCityBusstop(
       slab(g, m.roof, cx, cy, 2.785, width - 0.18, 1.70, 0.060)
       details.roofCladdingAndLights(cx, width, -0.44, 2.70, 0.105, 2.614, -0.35, 1.35, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
       // Raised palace-wall crimson attic cornice signboard along the front eave (z = 2.818..2.988).
-      const crestW = width * 0.74
+      const crestW = Math.min(width * 0.74, 3.6)
       const crestBox = slab(g, m.accent, cx, -0.34, 2.903, crestW, 0.092, 0.168)
       keep.add(crestBox)
-      // Full-width 3D gold moulding frame cleanly proud of y = -0.386; centered text plate uses exact-aspect pixels.
+      // Full-width 3D gold moulding frame cleanly proud of y = -0.386; text plate fills the inner gold frame edge-to-edge.
       slab(g, m.secondary, cx, -0.398, 2.976, crestW + 0.04, 0.020, 0.022)
       slab(g, m.secondary, cx, -0.398, 2.828, width, 0.020, 0.022)
       for (const ex of [cx - crestW / 2 + 0.028, cx + crestW / 2 - 0.028]) {
         slab(g, m.secondary, ex, -0.398, 2.902, 0.028, 0.020, 0.130)
       }
-      const plaqueW = Math.min(crestW - 0.18, 1.8)
-      mountHeaderSignPlate(g, ctx, city, plaqueW, 0.122, cx, -0.391, 2.903, spec.accentHex, '#fff6e0', keep)
+      const bjHeader = cityHeaderSignAppearance('beijing')!
+      mountHeaderSignPlate(g, ctx, city, crestW - 0.084, 0.126, cx, -0.391, 2.902, bjHeader.bg, bjHeader.ink, keep)
       break
     }
 
@@ -975,7 +990,8 @@ export function buildCityBusstop(
       const crestW = Math.min(width * 0.54, 2.7)
       const cqCrest = slab(g, m.accent, cx, -0.32, 2.885, crestW, 0.064, 0.185)
       keep.add(cqCrest)
-      mountHeaderSignPlate(g, ctx, city, crestW - 0.08, 0.145, cx, -0.355, 2.885, spec.accentHex, '#ffffff', keep)
+      const cqHeader = cityHeaderSignAppearance('chongqing')!
+      mountHeaderSignPlate(g, ctx, city, crestW - 0.08, 0.145, cx, -0.355, 2.885, cqHeader.bg, cqHeader.ink, keep)
       for (const sx of [cx - crestW * 0.36, cx + crestW * 0.36]) {
         slab(g, m.frame, sx, -0.32, 2.775, 0.045, 0.045, 0.055)
         details.box('hardware', sx, -0.32, 2.752, 0.075, 0.075, 0.014)

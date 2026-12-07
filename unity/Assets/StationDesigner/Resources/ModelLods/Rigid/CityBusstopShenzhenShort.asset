@@ -402,7 +402,7 @@ MonoBehaviour:
   - Source: {fileID: 4231101498738105293, guid: 363ec226047ca854cbd48f63d9e76af6, type: 3}
     Baked: {fileID: 0}
     ReuseReason: Unity produced no simpler index buffer.
-  PrefabDependencyHash: d6571643cb85e9317154c45dcc1b1d1b
+  PrefabDependencyHash: 61056035a1f0ee755d460dedf3bb613d
 --- !u!43 &4914999116051695900
 Mesh:
   m_ObjectHideFlags: 0

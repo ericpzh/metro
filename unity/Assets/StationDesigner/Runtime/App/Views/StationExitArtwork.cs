@@ -30,6 +30,8 @@ namespace Metro.App {
         GuideExitLetter = 3,
         GuideCityFace = 4,
         ExitPortalLabel = 5,
+        BusstopRouteBoard = 6,
+        BusstopHeaderSign = 7,
     }
 
     public static class ExitFaceVocabulary {
@@ -40,6 +42,8 @@ namespace Metro.App {
                 case ExitFacePainter.GuideExitLetter: return "guideExitLetter";
                 case ExitFacePainter.GuideCityFace: return "guideCityFace";
                 case ExitFacePainter.ExitPortalLabel: return "exitPortalLabel";
+                case ExitFacePainter.BusstopRouteBoard: return "busstopRouteBoard";
+                case ExitFacePainter.BusstopHeaderSign: return "busstopHeaderSign";
                 default: return "exitHeader";
             }
         }
@@ -51,13 +55,17 @@ namespace Metro.App {
                 case "guideExitLetter": return ExitFacePainter.GuideExitLetter;
                 case "guideCityFace": return ExitFacePainter.GuideCityFace;
                 case "exitPortalLabel": return ExitFacePainter.ExitPortalLabel;
+                case "busstopRouteBoard": return ExitFacePainter.BusstopRouteBoard;
+                case "busstopHeaderSign": return ExitFacePainter.BusstopHeaderSign;
                 default: return ExitFacePainter.ExitHeader;
             }
         }
 
-        /// <summary>The saved family the plate belongs to (`exit` or `guidepost`).</summary>
+        /// <summary>The saved family the plate belongs to (`exit`, `guidepost`, or `busstop`).</summary>
         public static string RecordType(ExitFacePainter painter) =>
-            painter == ExitFacePainter.ExitHeader || painter == ExitFacePainter.ExitPortalLabel ? "exit" : "guidepost";
+            painter == ExitFacePainter.ExitHeader || painter == ExitFacePainter.ExitPortalLabel ? "exit" :
+            painter == ExitFacePainter.BusstopRouteBoard || painter == ExitFacePainter.BusstopHeaderSign ? "busstop" :
+            "guidepost";
     }
 
     /// <summary>One live line fact an exit fascia prints (`id`, `name`, `colour`).</summary>
@@ -1192,6 +1200,13 @@ namespace Metro.App {
                 facts.ExitName = exit != null && exit.Config != null ? exit.Config.Text("name") : "";
                 facts.ExitFound = exit != null;
                 if (exit != null && string.IsNullOrEmpty(facts.ExitId)) facts.ExitId = exit.Id ?? "";
+            } else if (string.Equals(module.Type, "busstop", StringComparison.Ordinal)) {
+                // Bus stop route boards and rooftop header signs depend only on station name,
+                // city, locale, and physical plate dimensions — never on individual module IDs —
+                // so multiple shelters in one station share one cached texture per plate size.
+                facts.ExitId = "";
+                facts.ExitName = "";
+                facts.ExitFound = true;
             } else {
                 facts.ExitId = module.Id ?? "";
                 facts.ExitName = module.Config != null ? module.Config.Text("name") : "";
@@ -1226,16 +1241,27 @@ namespace Metro.App {
         public static List<FaceNode> Discover(GameObject root, ModuleFacts module) {
             var nodes = new List<FaceNode>(4);
             if (!root || module == null) return nodes;
-            bool guidePlates = string.Equals(module.Type, "guidepost", StringComparison.Ordinal) ||
+            bool busstopPlates = string.Equals(module.Type, "busstop", StringComparison.Ordinal);
+            bool guidePlates = !busstopPlates && (string.Equals(module.Type, "guidepost", StringComparison.Ordinal) ||
                 (string.Equals(module.Type, "exit", StringComparison.Ordinal) &&
-                 string.Equals(module.Config != null ? module.Config.Text("style") : "", "virtual", StringComparison.Ordinal));
+                 string.Equals(module.Config != null ? module.Config.Text("style") : "", "virtual", StringComparison.Ordinal)));
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
                 if (!renderer) continue;
                 var material = renderer.sharedMaterial;
                 var materialName = material != null ? material.name : "";
                 var nodeName = renderer.transform != null ? renderer.transform.name : "";
                 ExitFacePainter painter;
-                if (!guidePlates) {
+                if (busstopPlates) {
+                    var baseMat = MaterialBaseName(materialName);
+                    if (string.Equals(baseMat, "busstopRouteBoard", StringComparison.Ordinal) ||
+                        baseMat.EndsWith("_routeBoard", StringComparison.Ordinal)) {
+                        painter = ExitFacePainter.BusstopRouteBoard;
+                    } else if (baseMat.EndsWith("_headerSign", StringComparison.Ordinal)) {
+                        painter = ExitFacePainter.BusstopHeaderSign;
+                    } else {
+                        continue;
+                    }
+                } else if (!guidePlates) {
                     if (nodeName.StartsWith("nanjing-portal-live-label", StringComparison.Ordinal) &&
                         materialName.StartsWith("cityExitPlate_", StringComparison.Ordinal)) {
                         painter = ExitFacePainter.ExitPortalLabel;
@@ -1380,6 +1406,7 @@ namespace Metro.App {
                 case ExitFacePainter.GuideExitLetter: width = 256; height = 256; return true;
                 case ExitFacePainter.GuideCityFace: width = 256; height = 1500; return true;
                 case ExitFacePainter.ExitPortalLabel: width = 384; height = 960; return true;
+                case ExitFacePainter.BusstopRouteBoard: width = 306; height = 768; return true;
                 default: return false;
             }
         }
@@ -1492,7 +1519,9 @@ namespace Metro.App {
             scope.Cache.Pump();
             if (!string.IsNullOrEmpty(baseFacts.City) &&
                 !string.Equals(baseFacts.City, "guangzhou", StringComparison.OrdinalIgnoreCase) &&
-                !(prefabPath?.Contains("/CityExit") == true || prefabPath?.Contains("/CityGuidepost") == true) &&
+                !(prefabPath?.Contains("/CityExit") == true ||
+                  prefabPath?.Contains("/CityGuidepost") == true ||
+                  prefabPath?.Contains("/CityBusstop") == true) &&
                 !string.Equals(baseFacts.Style, "doorway", StringComparison.Ordinal)) {
                 // The promoted street prefabs are the Guangzhou exports; a per-city canopy or
                 // pillar shape is a separate asset gap, named rather than silently drawn.

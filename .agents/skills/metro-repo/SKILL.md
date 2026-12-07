@@ -379,15 +379,19 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `BusstopLong` prefabs, preserving `.glb.meta` & `.prefab` GUIDs) via
   `node tools/unity-assets/export-canopy.mjs` + `metro bake_rigid_model_lod`, and the 22
   non-Guangzhou GLBs deterministically with `node tools/unity-assets/export-city-busstops.mjs`
-  + `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`),
-  keeping `tools/unity-assets/build-runtime-views.mjs`, `ModuleViews.cs` (`city:<city>:busstop-*`),
-  `StationModuleGroups.cs` (`TryStagePrefabGroupDeltaExcluding` passing `NextDocument?.City` and
-  `StationStreetModuleRenderer.ExpandLocalDirtyIds` marking `"busstop"` dirty on `CityChanged`),
-  and the `busstop-{short,long}.png` menu thumbnails in sync.
+  + `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`).
+  Keep `tools/unity-assets/build-runtime-views.mjs`, `ModuleViews.cs` (`city:<city>:busstop-*`),
+  `StationModuleGroups.cs` (`TryStagePrefabGroupDeltaExcluding` passing `NextDocument?.City`,
+  `StationStreetModuleRenderer.ExpandLocalDirtyIds` marking `"busstop"` dirty on `CityChanged`,
+  and `StationExitArtwork.Bind`/`Unbind` + `NameChanged` rebinding), `StationExitArtwork.cs` /
+  `game/src/unity-web/exitFaceProvider.ts` (`busstopRouteBoard` on all 12 cities and
+  `busstopHeaderSign` on Shenzhen/Beijing/Chongqing repainting live on load, rename, city switch,
+  and locale change), and the `busstop-{short,long}.png` menu thumbnails in sync.
 - Verify with Web `busstop-city-styles`, `street-decor`, `menu-thumbnails`,
-  `tools/check-city-styles.mjs`, `unity/tests/runtime-views.test.mjs`, and Unity EditMode
-  `ModuleViewResolverTests` (`CityBusStops*`), `RuntimeCatalogueAssetTests`, and
-  `StationModelLodTests`. See [city-styles.md](../metro-game/references/city-styles.md).
+  `tools/check-city-styles.mjs`, `unity/tests/runtime-views.test.mjs`,
+  `unity/tests/exit-face.test.mjs`, and Unity EditMode `ModuleViewResolverTests` (`CityBusStops*`),
+  `StationExitArtworkTests`, `RuntimeCatalogueAssetTests`, and `StationModelLodTests`. See
+  [city-styles.md](../metro-game/references/city-styles.md).
 
 ### Per-City Network Maps (`linemap`)
 

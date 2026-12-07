@@ -829,6 +829,121 @@ public class StationExitArtworkTests {
         }
     }
 
+    [Test]
+    public void BusStopsBindDynamicRouteBoardAndHeaderSignAcrossCitiesRenamesAndLocales() {
+        StationExitArtwork.SendHook = json => requests.Add(JObject.Parse(json));
+
+        StationDocument MakeBusstopDoc(string city, string stationName) {
+            var docJson = JObject.Parse(zoo.NormalizedJson);
+            docJson["city"] = city;
+            docJson["name"] = stationName;
+            docJson["nameEn"] = "Tanwei";
+            var stat = (JObject)docJson["static"];
+            stat["cells"] = new JArray();
+            stat["modules"] = new JArray {
+                new JObject {
+                    ["id"] = "busstop-short-1",
+                    ["type"] = "busstop",
+                    ["x"] = 2, ["y"] = 2, ["z"] = 0,
+                    ["w"] = 4, ["d"] = 2, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "short" },
+                },
+                new JObject {
+                    ["id"] = "busstop-long-2",
+                    ["type"] = "busstop",
+                    ["x"] = 8, ["y"] = 2, ["z"] = 0,
+                    ["w"] = 8, ["d"] = 2, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "long" },
+                },
+            };
+            var read = StationDocumentReader.Read(docJson.ToString(Formatting.None), new StationSource("busstop-artwork", ""));
+            Assert.IsNotNull(read?.Document);
+            return read.Document;
+        }
+
+        // 1. Verify all 12 cities bind upright BusstopRouteBoard (all 12) + BusstopHeaderSign (shenzhen, beijing, chongqing).
+        var headerCities = new HashSet<string>(StringComparer.Ordinal) { "shenzhen", "beijing", "chongqing" };
+        foreach (var city in StationCityStyles.CityIds) {
+            requests.Clear();
+            var doc = MakeBusstopDoc(city, "坦尾");
+            var street = Build(doc);
+            var world = worlds[worlds.Count - 1];
+            var scope = street.Current.Faces;
+            Assert.IsNotNull(scope, city + ": bus stop must initialize street artwork scope");
+
+            var diagnostics = world.Unresolved.Where(n =>
+                n.Code.StartsWith("exit-face", StringComparison.Ordinal) ||
+                n.Code == "exit-city-shape").ToArray();
+            Assert.AreEqual(0, diagnostics.Length, city + ": unexpected diagnostics: " +
+                string.Join("; ", diagnostics.Select(d => d.Code + ":" + d.Message)));
+
+            var routeBindings = scope.Bindings.Where(b => b.Painter == ExitFacePainter.BusstopRouteBoard).ToArray();
+            var headerBindings = scope.Bindings.Where(b => b.Painter == ExitFacePainter.BusstopHeaderSign).ToArray();
+            Assert.AreEqual(2, routeBindings.Length, city + ": short + long each bind a route board");
+            Assert.AreEqual(headerCities.Contains(city) ? 2 : 0, headerBindings.Length,
+                city + ": expected header sign binding count");
+            Assert.AreEqual(routeBindings[0].Key, routeBindings[1].Key,
+                city + ": identical station route boards deduplicate to one content key");
+
+            foreach (var b in scope.Bindings) {
+                Assert.IsFalse(b.Baked.enabled, city + ": baked plate must be disabled");
+                Assert.AreEqual("坦尾", b.Facts.Station, city + ": live station name reaches painter");
+                Assert.AreEqual("busstop", b.Facts.RecordType, city + ": recordType is busstop");
+                AssertPlateIsUpright(b);
+            }
+        }
+
+        // 2. Live station rename (`NameChanged`) and live city switch (`CityChanged`) via local delta.
+        requests.Clear();
+        var initialDoc = MakeBusstopDoc("beijing", "坦尾");
+        var liveStreet = Build(initialDoc);
+        var liveWorld = worlds[worlds.Count - 1];
+        var liveScope = liveStreet.Current.Faces;
+        var beforeBoardKey = Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopRouteBoard).Key;
+        var beforeHeaderKey = Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopHeaderSign).Key;
+
+        // Rename station to "体育西路" — must re-key & re-request both route board and rooftop header sign.
+        requests.Clear();
+        var renamedDoc = MakeBusstopDoc("beijing", "体育西路");
+        var renamedIndex = new StationIndex(renamedDoc);
+        var renameStage = liveWorld.StageLocalWorld(renamedDoc, renamedIndex, new StationIndexDelta());
+        Assert.IsNotNull(renameStage, "rename stages locally");
+        liveWorld.CommitLocalWorld(renameStage);
+
+        Assert.AreEqual(4, liveScope.Bindings.Count, "beijing short+long keep 4 bindings after rename (zero leaks)");
+        var afterBoard = Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopRouteBoard);
+        var afterHeader = Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopHeaderSign);
+        Assert.AreEqual("体育西路", afterBoard.Facts.Station);
+        Assert.AreEqual("体育西路", afterHeader.Facts.Station);
+        Assert.AreNotEqual(beforeBoardKey, afterBoard.Key, "rename changes route board content key");
+        Assert.AreNotEqual(beforeHeaderKey, afterHeader.Key, "rename changes header sign content key");
+        Assert.IsTrue(Faces().Any(f => (string)f["painter"] == "busstopHeaderSign" && (string)f["station"] == "体育西路"),
+            "rename submits updated station name for header sign");
+        Assert.IsTrue(Faces().Any(f => (string)f["painter"] == "busstopRouteBoard" && (string)f["station"] == "体育西路"),
+            "rename submits updated station name for route board");
+
+        // Switch city from Beijing -> Guangzhou — swaps prefabs, unbinds header sign, keeps route board with "体育西路".
+        requests.Clear();
+        var gzDoc = MakeBusstopDoc("guangzhou", "体育西路");
+        var gzIndex = new StationIndex(gzDoc);
+        var cityStage = liveWorld.StageLocalWorld(gzDoc, gzIndex, new StationIndexDelta());
+        Assert.IsNotNull(cityStage, "city switch stages locally");
+        liveWorld.CommitLocalWorld(cityStage);
+
+        Assert.AreEqual(2, liveScope.Bindings.Count, "guangzhou short+long bind 2 route boards and 0 headers");
+        Assert.AreEqual(0, StationExitArtwork.Count(liveScope, ExitFacePainter.BusstopHeaderSign));
+        Assert.AreEqual("体育西路", Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopRouteBoard).Facts.Station);
+
+        // Switch locale zh-CN -> en — re-keys and requests localized route board.
+        requests.Clear();
+        var zhKey = Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopRouteBoard).Key;
+        StationExitArtwork.ApplyLocale("en");
+        Assert.AreNotEqual(zhKey, Binding(liveScope, "busstop-short-1", ExitFacePainter.BusstopRouteBoard).Key,
+            "locale change re-keys bus stop route board");
+        Assert.IsTrue(Faces().Any(f => (string)f["painter"] == "busstopRouteBoard" && (string)f["locale"] == "en"),
+            "locale change requests English route board");
+    }
+
     static JObject Reply(JObject request, string sessionId, int revision) {
         var requestId = (string)request["id"];
         return new JObject {

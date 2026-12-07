@@ -3177,6 +3177,9 @@ namespace Metro.App.Views {
         }
 
         protected override void OnLocalModulesRetired(StationWorldView world, WorldState state, HashSet<string> retiredIds) {
+            if (state?.Faces != null && retiredIds != null && retiredIds.Count > 0) {
+                StationExitArtwork.Unbind(state.Faces, retiredIds);
+            }
             if (state?.RailSignals != null && retiredIds != null && retiredIds.Count > 0) {
                 StationRailSignalArtwork.Unbind(state.RailSignals, retiredIds);
             }
@@ -3192,10 +3195,18 @@ namespace Metro.App.Views {
                 StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, root);
             } else if (string.Equals(module.Type, "traffic-light", StringComparison.Ordinal)) {
                 StationTrafficLightArtwork.Bind(TrafficLightsForWorld(state), module, root);
+            } else if (string.Equals(module.Type, "busstop", StringComparison.Ordinal)) {
+                string prefabPath = "";
+                if (world?.Catalogue != null && state.ById.TryGetValue(module.Id ?? "", out var built) &&
+                    !string.IsNullOrEmpty(built?.Key) && world.Catalogue.TryGet(built.Key, out var entry) && entry != null) {
+                    prefabPath = entry.prefabPath ?? "";
+                }
+                StationExitArtwork.Bind(world?.Document, null, () => FacesForWorld(world, state), root, module, station, prefabPath);
             }
         }
 
         protected override void OnLocalCommitFinished(StationWorldView world, WorldState state, HashSet<string> committedIds) {
+            state?.Faces?.Cache?.Pump();
             ApplyRailSignalsFromHost(world, state);
             ApplyTrafficLightsFromHost(world, state);
         }
@@ -3500,6 +3511,8 @@ namespace Metro.App.Views {
                         StationRailSignalArtwork.Bind(RailSignalsForWorld(state), module, built.View);
                     } else if (string.Equals(module.Type, "traffic-light", StringComparison.Ordinal)) {
                         StationTrafficLightArtwork.Bind(TrafficLightsForWorld(state), module, built.View);
+                    } else if (string.Equals(module.Type, "busstop", StringComparison.Ordinal)) {
+                        StationExitArtwork.Bind(context, () => FacesFor(context, state), built.View, module, station, entry.prefabPath);
                     }
                 }
             }
@@ -3845,6 +3858,15 @@ namespace Metro.App.Views {
                         } else {
                             rebindArtworkIds.Add(gp.Id);
                         }
+                    }
+                }
+                if (context.NameChanged && !context.CityChanged) {
+                    var allBusstops = context.NextIndex.ModulesOfType("busstop");
+                    for (int i = 0; i < allBusstops.Count; i++) {
+                        var stop = allBusstops[i];
+                        if (stop == null || string.IsNullOrEmpty(stop.Id) ||
+                            customRemovedIds.Contains(stop.Id) || customDirtyIds.Contains(stop.Id)) continue;
+                        rebindArtworkIds.Add(stop.Id);
                     }
                 }
             }

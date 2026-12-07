@@ -459,8 +459,12 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
     (`cells: 4 / 8`, `offset: [0.5, 0.5, 1]`) and aliases Guangzhou to `busstop-{short,long}`.
   - `ModuleViews.cs` resolves `busstop` through `CityPart(baseKey)` with Guangzhou fallback;
     `StationModuleGroups.cs` passes `context.NextDocument?.City` in
-    `TryStagePrefabGroupDeltaExcluding` and overrides `ExpandLocalDirtyIds` on
-    `StationStreetModuleRenderer` to rebuild `"busstop"` modules on `context.CityChanged`.
+    `TryStagePrefabGroupDeltaExcluding`, overrides `ExpandLocalDirtyIds` on
+    `StationStreetModuleRenderer` to rebuild `"busstop"` modules on `context.CityChanged`,
+    and binds/rebinds `StationExitArtwork` (`busstopRouteBoard` on all 12 cities +
+    `busstopHeaderSign` on Shenzhen/Beijing/Chongqing via `game/src/unity-web/exitFaceProvider.ts`)
+    so bus stop station names and bilingual labels repaint live on load, station rename
+    (`NameChanged`), city switch, and locale change (`exit.locale`) using the exact Web painters.
 
 ### Adding Another City's Sign / TV / PSD / TVM / Gate Style (Checklist)
 
