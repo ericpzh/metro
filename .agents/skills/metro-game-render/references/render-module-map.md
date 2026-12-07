@@ -62,6 +62,7 @@ Complete file-by-file ownership map of the Three.js rendering layer under `game/
 | --- | --- |
 | `batchGeometry.ts` | Winding-correct `bakedGeometry`, content-based `geometryKey` / `equalGeometry`, `attributeKey`, and `BATCH_SOURCE_LAYER = 31`. |
 | `batchStaticModule.ts` | Per-module opaque sibling merging (`batchStaticModule`, `batchStaticParts`) preserving Low variants, protected rigs, and reflected winding. |
+| `contactShadowManager.ts` | Centralized build-time contact-shadow manager (`ContactShadowManager`, `blobRadius`, `isContactShadowEligible`, `contactShadowPadding`, `footSubmeshNamesFor`): captures exact top-down XY footprints before compaction/batching across all variants, sizes, rotations, and city styles, and resolves world-space contact shadow matrices. |
 | `equipmentBatches.ts` | Cross-module `EquipmentBatches` (16/64/256 m spatial buckets, value-canonicalized untextured materials resolved from live surviving sources, instancing vs merging vs sorted transparent batches, 4-view LRU cache, `translateRoots`, `setHiddenModules`, idle retirement). |
 | `materialCanonical.ts` | `isOpaqueCanonicalSurface` and `canonicalUntexturedMaterialKey` for value-based untextured material consolidation (opaque-only by default for unsorted callers like `ExplodedLayout`; sorted transparent opt-in for `EquipmentBatches`). |
 | `sortedEquipmentGeometry.ts` | Single-draw indexed per-surface depth sorting for dense Low transparent equipment buckets. |

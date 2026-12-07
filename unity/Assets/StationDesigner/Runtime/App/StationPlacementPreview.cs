@@ -1572,9 +1572,14 @@ namespace Metro.App {
                     record.View.SetActive(false);
                 } else if (record.SourceIds != null && record.SourceIds.Length > 0) {
                     int sourceIndex = Array.IndexOf(record.SourceIds, moduleId);
-                    if (sourceIndex >= 0 && record.View.TryGetComponent<Views.StationInstancedSurfaceBatch>(out var batch)) {
-                        batch.HideSource(sourceIndex);
-                        hiddenInstanced.Add(new RestorableInstanced(batch, sourceIndex));
+                    if (sourceIndex >= 0) {
+                        var batches = record.View.GetComponentsInChildren<Views.StationInstancedSurfaceBatch>(true);
+                        for (int b = 0; b < batches.Length; b++) {
+                            var batch = batches[b];
+                            if (batch == null) continue;
+                            batch.HideSource(sourceIndex);
+                            hiddenInstanced.Add(new RestorableInstanced(batch, sourceIndex));
+                        }
                     }
                 }
             }

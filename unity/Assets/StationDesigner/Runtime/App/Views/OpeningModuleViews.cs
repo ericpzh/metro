@@ -2186,6 +2186,8 @@ namespace Metro.App {
             if (holder == null) return Fail(view, "no-holder");
             var instance = UnityEngine.Object.Instantiate(entry.prefab, holder, false);
             instance.name = request.ModuleId;
+            // Capture the gate-plinth contact shadow footprint from the prefab before compaction merges child meshes.
+            StationContactShadowManager.CaptureAndAttachPrefabFoot(facts.Type, instance, entry.prefab);
             view.Holder = holder;
             view.Instance = instance;
             view.ViewKey = visual.Key;

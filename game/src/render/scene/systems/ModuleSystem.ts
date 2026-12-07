@@ -49,11 +49,12 @@ import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecuritySc
 import { attachedExitLift, exitLiftBay, exitLiftBayHeight, type ExitModule } from '../../../sim/exits.ts'
 import type { LiftModule } from '../../../sim/lifts.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
-import { isCeilingHung, isOutdoorSurface, isWallMounted, outdoorSurfaceHidden, outdoorSurfaceLift, trackBedKeys } from '../../../sim/placement.ts'
+import { isOutdoorSurface, outdoorSurfaceHidden, outdoorSurfaceLift, trackBedKeys } from '../../../sim/placement.ts'
 import { outdoorSurfaceHeightOf } from '../../../sim/outdoorSurfaces.ts'
 import { rotateLocal, trackFacing } from '../../../sim/track.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
-import { blobRadius, moduleLevels, SceneSystem } from './SceneSystem.ts'
+import { ContactShadowManager } from '../../contactShadowManager.ts'
+import { moduleLevels, SceneSystem } from './SceneSystem.ts'
 import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { SurfaceBatches, SURFACE_BUCKET_SIZE } from '../../surfaceBatches.ts'
 import type { SceneContext } from './SceneSystem.ts'
@@ -65,21 +66,6 @@ import type { PlateSystem } from './PlateSystem.ts'
 import type { ClockSystem } from './ClockSystem.ts'
 import { TV_FIRST_SWAP_MS, TV_SWAP_JITTER_MS } from './PlateSystem.ts'
 import type { GhostSystem } from './GhostSystem.ts'
-
-const GUIDEPOST_FOOT_NAMES = [
-  'guide-triangular-base',
-  'beijing-guide-base',
-  'shanghai-guide-mast',
-  'shenzhen-guide-grey-column',
-  'chengdu-guide-triangular-base',
-  'chongqing-guide-round-shaft',
-  'wuhan-guide-square-shaft',
-  'nanjing-guide-white-pylon',
-  'hangzhou-guide-plinth',
-  'tianjin-guide-plinth',
-  'xian-guide-plinth',
-  'zhengzhou-guide-plinth',
-] as const
 
 class ModuleRenderGroup extends THREE.Group {
   withVisibleRoots(draw: () => void): void {
@@ -232,6 +218,7 @@ export class ModuleSystem extends SceneSystem {
   /** When non-null after a delta build, only these roots need level/clip updates on the same view. */
   dirtyLevelRoots: Set<THREE.Object3D> | null = null
   readonly batches = new EquipmentBatches()
+  readonly contactShadows = new ContactShadowManager()
   private readonly sourceDetail = new SourceGeometryDetail(true)
   private retainedBatches = false
   private batchView = ''
@@ -633,59 +620,11 @@ export class ModuleSystem extends SceneSystem {
   }
 
   private captureContactShadowFoot(mod: Module, group: THREE.Object3D): void {
-    const footNames = mod.type === 'gate' ? ['gate-plinth']
-      : mod.type === 'hanger' ? ['hanger-base']
-      : mod.type === 'cctv' ? ['cctv-post-base']
-      : mod.type === 'traffic-light' ? ['traffic-light-base']
-      : mod.type === 'rail-signal' ? ['signal-concrete-base']
-      : mod.type === 'guidepost' || (mod.type === 'exit' && mod.cfg.style === 'virtual') ? GUIDEPOST_FOOT_NAMES
-      : undefined
-    if (!footNames) return
-    let foot: THREE.Object3D | undefined
-    for (const name of footNames) {
-      const found = group.getObjectByName(name)
-      if (found) { foot = found; break }
-    }
-    if (!foot) return
-    group.updateWorldMatrix(true, true)
-    const worldBox = new THREE.Box3().setFromObject(foot)
-    group.userData.contactShadowBounds = worldBox
-    group.userData.contactShadowLocalBounds = worldBox.clone().applyMatrix4(group.matrixWorld.clone().invert())
-    group.userData.contactShadowBase = true
+    this.contactShadows.captureModelProjection(mod, group)
   }
 
-  private computeContactBlob(mod: Module, group: THREE.Object3D): {
-    key: string
-    levelZ: number
-    ground: number | undefined
-    blob: [number, number, number, number, number?]
-  } | null {
-    if (group.userData.surfaceTile === true) return null
-    const r = isCeilingHung(mod) || isWallMounted(mod) ? 0 : blobRadius(mod)
-    if (r <= 0) return null
-    const ground = this.ctx.groundOf.get(`${mod.x},${mod.y}`)
-    // Match the model's foot plane. A blob sunk into the block becomes visible
-    // through a triangular block's cut face instead of grounding the equipment.
-    // Follow the rendered footprint, including edge offsets and rotation.
-    let blob: [number, number, number, number, number?] = [mod.x + 0.5, mod.y + 0.5, mod.z + 1 + 0.012, r]
-    if (mod.type !== 'tree') {
-      const localBounds = group.userData.contactShadowLocalBounds as THREE.Box3 | undefined
-      let bounds = group.userData.contactShadowBounds as THREE.Box3 | undefined
-      if (localBounds) {
-        group.updateWorldMatrix(true, false)
-        bounds = group.userData.contactShadowBounds = localBounds.clone().applyMatrix4(group.matrixWorld)
-      } else if (!bounds) {
-        group.updateWorldMatrix(true, true)
-        bounds = group.userData.contactShadowBounds = new THREE.Box3().setFromObject(group)
-      }
-      const width = bounds.max.x - bounds.min.x, depth = bounds.max.y - bounds.min.y
-      const tightFootprint = mod.type === 'gate' || mod.type === 'shelf' || mod.type === 'bin' || mod.type === 'extinguisher' || mod.type === 'sink'
-      if (Number.isFinite(width + depth) && (tightFootprint || group.userData.contactShadowBase || Math.max(width, depth) > 1.1)) {
-        const padding = tightFootprint ? 0.12 : 0.35
-        blob = [(bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, mod.z + 1 + 0.012, (width + padding) / 1.24, (depth + padding) / 1.24]
-      }
-    }
-    return { key: `${mod.z}|${ground ?? 'x'}`, levelZ: mod.z, ground, blob }
+  private computeContactBlob(mod: Module, group: THREE.Object3D) {
+    return this.contactShadows.computeContactBlob(mod, group, this.ctx.groundOf.get(`${mod.x},${mod.y}`))
   }
 
   private applyIncrementalDelta(

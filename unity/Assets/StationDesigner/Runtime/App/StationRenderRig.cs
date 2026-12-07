@@ -31,7 +31,7 @@ namespace Metro.App {
         public const float FogStart = 120f;
         public const float FogEnd = 320f;
 
-        static readonly Vector3 KeyDirection = new Vector3(-0.3841f, -0.7682f, 0.5122f);
+        public static readonly Vector3 KeyDirection = new Vector3(-0.3841f, -0.7682f, 0.5122f);
         static readonly Vector3 FillDirection = new Vector3(0.6965f, -0.3980f, -0.5970f);
         static readonly Color KeyColor = new Color32(255, 243, 224, 255);
         static readonly Color FillColor = new Color32(188, 210, 255, 255);
@@ -99,6 +99,7 @@ namespace Metro.App {
             // Camera background is a gamma colour in a Linear project: the player writes
             // the byte value through unchanged, so the sRGB bytes are what is set here.
             camera.backgroundColor = voidColor;
+            StationAntiAliasing.ApplyToCamera(camera);
         }
 
         static Light Configure(string name, Color color, float intensity, Vector3 direction) {

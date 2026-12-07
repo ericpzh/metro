@@ -360,6 +360,325 @@ namespace Metro.Tests {
             liveShadows.Release();
         }
 
+        [Test]
+        public void PillarAndEquipmentShadowsUseExactBuildTimeTopDownProjection() {
+            var catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue, "RuntimeCatalogue asset must load in EditMode");
+            var shader = StationFinishLibrary.FindShader();
+
+            StationBox FindShadowBox(StationWorldView world, string moduleId) {
+                foreach (var rec in world.Records) {
+                    if (rec == null || rec.Role != StationContactShadowRenderer.RoleName ||
+                        rec.SourceIds == null || rec.SourceBounds == null) continue;
+                    int idx = Array.IndexOf(rec.SourceIds, moduleId);
+                    if (idx >= 0 && idx < rec.SourceBounds.Length) return rec.SourceBounds[idx];
+                }
+                Assert.Fail("missing contact shadow for " + moduleId);
+                return default;
+            }
+
+            string MakeSave(JArray modules) {
+                var cells = new JArray();
+                for (int x = 0; x < 24; x++) {
+                    for (int y = 0; y < 12; y++) {
+                        cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid" });
+                    }
+                }
+                return new JObject {
+                    ["format"] = "metro-save",
+                    ["formatVersion"] = 1,
+                    ["name"] = "Centralized Shadow Projection Test",
+                    ["cityStyle"] = "guangzhou",
+                    ["levelBase"] = 0,
+                    ["storeyHeight"] = 5,
+                    ["static"] = new JObject { ["cells"] = cells, ["modules"] = modules, ["lines"] = new JArray() },
+                }.ToString(Newtonsoft.Json.Formatting.None);
+            }
+
+            var modules = new JArray();
+            // All 9 slim pillar in-cell positions + thick pillar.
+            for (int rot = 0; rot < 9; rot++) {
+                modules.Add(new JObject {
+                    ["id"] = "slim-" + rot, ["type"] = "pillar", ["x"] = rot * 2, ["y"] = 2, ["z"] = 0, ["rot"] = rot,
+                    ["cfg"] = new JObject { ["size"] = "slim", ["height"] = rot % 2 == 0 ? 5 : 3 },
+                });
+            }
+            modules.Add(new JObject {
+                ["id"] = "thick-0", ["type"] = "pillar", ["x"] = 20, ["y"] = 2, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 5 },
+            });
+            // Post-mounted hanger (wide 6 m overhead bar, compact 0.36 m base).
+            modules.Add(new JObject {
+                ["id"] = "hanger-post", ["type"] = "hanger", ["x"] = 2, ["y"] = 6, ["z"] = 0, ["w"] = 6, ["rot"] = 0,
+                ["cfg"] = new JObject { ["mount"] = "post" },
+            });
+            // Compacted fare gates across rotations.
+            for (int rot = 0; rot < 4; rot++) {
+                modules.Add(new JObject {
+                    ["id"] = "gate-" + rot, ["type"] = "gate", ["x"] = 2 + rot * 2, ["y"] = 8, ["z"] = 0, ["rot"] = rot,
+                    ["cfg"] = new JObject { ["dir"] = "in", ["door"] = "lane", ["variant"] = rot % 2 == 0 ? "old" : "new" },
+                });
+            }
+            // Compact unbatched furniture (< 3 of each): office chair, bin, compact extinguisher, metal detector.
+            modules.Add(new JObject {
+                ["id"] = "office-chair", ["type"] = "bench", ["x"] = 12, ["y"] = 8, ["z"] = 0, ["w"] = 1, ["rot"] = 0,
+                ["cfg"] = new JObject { ["variant"] = "office-1" },
+            });
+            modules.Add(new JObject {
+                ["id"] = "ext-compact", ["type"] = "extinguisher", ["x"] = 14, ["y"] = 8, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["variant"] = "compact" },
+            });
+            // Batched (>= 3) cctv-post instances must use their 0.38 m base foot, not the overhanging camera arm.
+            for (int i = 0; i < 4; i++) {
+                modules.Add(new JObject {
+                    ["id"] = "cctv-post-" + i, ["type"] = "cctv", ["x"] = 16 + i, ["y"] = 8, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["variant"] = "post" },
+                });
+            }
+
+            var read = StationDocumentReader.Read(MakeSave(modules), StationSource.None);
+            var worldRoot = new GameObject("centralized-shadow-world");
+            cleanup.Add(worldRoot);
+            var openings = new OpeningModuleRenderer();
+            var equip = new StationEquipmentModuleRenderer();
+            var structures = new StationStructureModuleRenderer();
+            var shadows = new StationContactShadowRenderer();
+            var world = new StationWorldView(worldRoot.transform, "centralized-shadows",
+                new IStationViewRenderer[] { openings, equip, structures, shadows },
+                new StationViewAssets { Catalogue = catalogue, Shader = shader });
+            world.Build(read.Document, read.Index);
+
+            // Verify all 9 slim pillar spots project exact 0.30 + 0.12 = 0.42 m centered on pillarOffset.
+            for (int rot = 0; rot < 9; rot++) {
+                var mod = read.Index.GetModule("slim-" + rot);
+                var offset = StationStructureGeometry.PillarOffset(mod.Facts);
+                var box = FindShadowBox(world, "slim-" + rot);
+                Assert.AreEqual(mod.X + .5f + offset.x, (float)(box.X0 + box.X1) * .5f, 1e-3f, $"slim-{rot} cx");
+                Assert.AreEqual(mod.Y + .5f + offset.y, (float)(box.Y0 + box.Y1) * .5f, 1e-3f, $"slim-{rot} cy");
+                Assert.AreEqual(.42f, (float)(box.X1 - box.X0), 1e-3f, $"slim-{rot} width");
+                Assert.AreEqual(.42f, (float)(box.Y1 - box.Y0), 1e-3f, $"slim-{rot} depth");
+            }
+
+            // Thick pillar: 1.00 + 0.12 = 1.12 m centered in cell.
+            var thickBox = FindShadowBox(world, "thick-0");
+            Assert.AreEqual(20.5f, (float)(thickBox.X0 + thickBox.X1) * .5f, 1e-3f, "thick cx");
+            Assert.AreEqual(2.5f, (float)(thickBox.Y0 + thickBox.Y1) * .5f, 1e-3f, "thick cy");
+            Assert.AreEqual(1.12f, (float)(thickBox.X1 - thickBox.X0), .01f, "thick width");
+            Assert.AreEqual(1.12f, (float)(thickBox.Y1 - thickBox.Y0), .01f, "thick depth");
+
+            // Post-mounted hanger (6 m bar) uses compact 0.36 + 0.35 = 0.71 m post base, never 6 m bar.
+            var hangerBox = FindShadowBox(world, "hanger-post");
+            Assert.AreEqual(.71f, (float)(hangerBox.X1 - hangerBox.X0), .02f, "hanger-post base width");
+            Assert.AreEqual(.71f, (float)(hangerBox.Y1 - hangerBox.Y0), .02f, "hanger-post base depth");
+            Assert.AreEqual(2.5f + 2.5f, (float)(hangerBox.X0 + hangerBox.X1) * .5f, .02f, "hanger-post base cx");
+            Assert.AreEqual(6.5f + StationStructureGeometry.HangerPostOffset, (float)(hangerBox.Y0 + hangerBox.Y1) * .5f, .02f, "hanger-post base cy");
+
+            // Compacted gates retain their offset plinth projection across rotations.
+            var gateOffsets = new (float dx, float dy, float w, float d)[] {
+                (-.35f, 0f, .404f, 1.556f),
+                (0f, -.35f, 1.556f, .404f),
+                (.35f, 0f, .404f, 1.556f),
+                (0f, .35f, 1.556f, .404f),
+            };
+            for (int rot = 0; rot < 4; rot++) {
+                var mod = read.Index.GetModule("gate-" + rot);
+                var box = FindShadowBox(world, "gate-" + rot);
+                Assert.AreEqual(mod.X + .5f + gateOffsets[rot].dx, (float)(box.X0 + box.X1) * .5f, .03f, $"gate-{rot} cx");
+                Assert.AreEqual(mod.Y + .5f + gateOffsets[rot].dy, (float)(box.Y0 + box.Y1) * .5f, .03f, $"gate-{rot} cy");
+                Assert.AreEqual(gateOffsets[rot].w, (float)(box.X1 - box.X0), .04f, $"gate-{rot} width");
+                Assert.AreEqual(gateOffsets[rot].d, (float)(box.Y1 - box.Y0), .04f, $"gate-{rot} depth");
+            }
+
+            // Compact unbatched chair & extinguisher use exact tight top-down projection (not 0.992 m fallback).
+            var chairBox = FindShadowBox(world, "office-chair");
+            Assert.Less((float)(chairBox.X1 - chairBox.X0), .65f, "office chair shadow fits ~0.42 m chair, not 1 m fallback");
+            Assert.Less((float)(chairBox.Y1 - chairBox.Y0), .65f, "office chair shadow depth fits ~0.40 m chair");
+            var extBox = FindShadowBox(world, "ext-compact");
+            Assert.AreEqual(.62f, (float)(extBox.X1 - extBox.X0), .04f, "compact extinguisher width = 0.50 + 0.12");
+            Assert.AreEqual(.46f, (float)(extBox.Y1 - extBox.Y0), .04f, "compact extinguisher depth = 0.34 + 0.12");
+
+            // GPU-instanced cctv-post batch uses its 0.38 + 0.35 = 0.73 m post base foot.
+            var cctvBox = FindShadowBox(world, "cctv-post-0");
+            Assert.AreEqual(.73f, (float)(cctvBox.X1 - cctvBox.X0), .03f, "batched cctv-post base width");
+            Assert.AreEqual(.73f, (float)(cctvBox.Y1 - cctvBox.Y0), .03f, "batched cctv-post base depth");
+
+            world.Dispose();
+            openings.Release();
+            equip.Release();
+            structures.Release();
+            shadows.Release();
+        }
+
+        [Test]
+        public void LightSourceAwareShadowsAlignWithSunAndCeilingFixturesAndReactToLocalEdits() {
+            // 1. Boosted Linear-calibrated shadow textures & light-aware shader wiring.
+            var eqTex = StationContactShadowAssets.EquipmentTexture();
+            var eqPixels = eqTex.GetPixels32();
+            byte eqPeak = 0;
+            for (int i = 0; i < eqPixels.Length; i++) if (eqPixels[i].a > eqPeak) eqPeak = eqPixels[i].a;
+            Assert.GreaterOrEqual(eqPeak, (byte)165, "contact shadow peak alpha boosted for Unity Linear blending");
+            Assert.AreEqual((byte)0, eqPixels[0].a, "contact shadow quad corners stay fully transparent");
+
+            var castTex = StationContactShadowAssets.DirectionalCastTexture();
+            var castPixels = castTex.GetPixels32();
+            byte castPeak = 0;
+            for (int i = 0; i < castPixels.Length; i++) if (castPixels[i].a > castPeak) castPeak = castPixels[i].a;
+            Assert.GreaterOrEqual(castPeak, (byte)115, "directional cast penumbra texture has visible base intensity");
+            Assert.Less(castPixels[63 * 64 + 32].a, (byte)12, "directional cast fades smoothly to zero at its far tip");
+
+            var shadowShader = StationContactShadowAssets.FindContactShadowShader();
+            Assert.IsNotNull(shadowShader, "Metro/Station Contact Shadow shader must load from Resources");
+            Assert.AreEqual(StationContactShadowAssets.ContactShadowShaderName, shadowShader.name);
+
+            var contactMat = StationContactShadowAssets.CreateMaterial(eqTex, "test-contact", isCastPass: false);
+            var castMat = StationContactShadowAssets.CreateMaterial(castTex, "test-cast", isCastPass: true);
+            Assert.IsNotNull(contactMat);
+            Assert.IsNotNull(castMat);
+            Assert.AreEqual(shadowShader, contactMat.shader, "contact pass uses light-aware shader");
+            Assert.AreEqual(shadowShader, castMat.shader, "cast pass uses light-aware shader");
+            Assert.AreEqual(0f, contactMat.GetVector("_LightResponse").z, 1e-3f, "contact pass marks isCast=0");
+            Assert.AreEqual(1f, castMat.GetVector("_LightResponse").z, 1e-3f, "cast pass marks isCast=1");
+            Assert.GreaterOrEqual(contactMat.GetColor("_BaseColor").a, .92f, "contact opacity boosted");
+            UnityEngine.Object.DestroyImmediate(contactMat);
+            UnityEngine.Object.DestroyImmediate(castMat);
+
+            // 2. Build test document with outdoor (z=0) and underground (z=-5) slim pillars + roof cover.
+            string MakeLightSave(JArray modules) {
+                var cells = new JArray();
+                for (int x = 0; x < 24; x++) {
+                    for (int y = 0; y < 12; y++) {
+                        cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid" });
+                        cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid" });
+                    }
+                }
+                return new JObject {
+                    ["format"] = "metro-save",
+                    ["formatVersion"] = 1,
+                    ["name"] = "Light-Aware Shadow Test",
+                    ["cityStyle"] = "guangzhou",
+                    ["levelBase"] = 0,
+                    ["storeyHeight"] = 5,
+                    ["static"] = new JObject { ["cells"] = cells, ["modules"] = modules, ["lines"] = new JArray() },
+                }.ToString(Newtonsoft.Json.Formatting.None);
+            }
+
+            JObject MakeSlimPillar(string id, int x, int y, int z) => new JObject {
+                ["id"] = id, ["type"] = "pillar", ["x"] = x, ["y"] = y, ["z"] = z, ["rot"] = 0,
+                ["cfg"] = new JObject { ["size"] = "slim", ["height"] = 5 },
+            };
+            JObject MakeLight(string id, int x, int y, int z) => new JObject {
+                ["id"] = id, ["type"] = "light", ["x"] = x, ["y"] = y, ["z"] = z, ["rot"] = 0,
+                ["cfg"] = new JObject { ["variant"] = "round" },
+            };
+
+            var catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue, "RuntimeCatalogue asset must load in EditMode");
+            var shader = StationFinishLibrary.FindShader();
+
+            var baseModules = new JArray {
+                MakeSlimPillar("out-pillar", 4, 4, 0),
+                MakeSlimPillar("ug-pillar", 10, 5, -5),
+            };
+            var baseRead = StationDocumentReader.Read(MakeLightSave(baseModules), StationSource.None);
+            Assert.IsNotNull(baseRead.Document);
+
+            var root = new GameObject("light-shadow-test-root");
+            cleanup.Add(root);
+            var structures = new StationStructureModuleRenderer();
+            var shadows = new StationContactShadowRenderer();
+            var world = new StationWorldView(root.transform, "light-shadow-test",
+                new IStationViewRenderer[] { structures, shadows },
+                new StationViewAssets { Catalogue = catalogue, Shader = shader });
+            world.Build(baseRead.Document, baseRead.Index);
+            world.Activate();
+
+            // 2a. Explicit sun direction test: outdoor pillar aligns with KeyDirection, then rotates when sun moves.
+            var keyField = StationContactShadowLightField.Build(
+                baseRead.Index,
+                sunWorldForwardOverride: StationRenderRig.KeyDirection,
+                sunIntensityOverride: StationRenderRig.KeyIntensity);
+            var outMod = baseRead.Index.GetModule("out-pillar");
+            var keyRes = StationContactShadowManager.ComputeShadow(outMod, world, keyField);
+            Assert.IsTrue(keyRes.HasCast, "open-sky outdoor pillar casts a directional sun shadow");
+            Assert.IsFalse(keyRes.LightSample.Covered, "open-sky pillar is uncovered");
+            var expectedKeyDocDir = new Vector2(StationRenderRig.KeyDirection.x, StationRenderRig.KeyDirection.z).normalized;
+            Assert.Greater(Vector2.Dot(keyRes.LightSample.CastDirection, expectedKeyDocDir), .99f,
+                "outdoor cast direction matches KeyDirection horizontal projection");
+
+            var keyContactDoc = StationCoordinates.WorldToDocument(keyRes.ContactMatrix.MultiplyPoint3x4(Vector3.zero));
+            var keyCastDoc = StationCoordinates.WorldToDocument(keyRes.CastMatrix.MultiplyPoint3x4(Vector3.zero));
+            var keyOffsetDir = new Vector2(keyCastDoc.x - keyContactDoc.x, keyCastDoc.y - keyContactDoc.y).normalized;
+            Assert.Greater(Vector2.Dot(keyOffsetDir, expectedKeyDocDir), .99f,
+                "cast quad center shifts away from sun along CastDirection");
+
+            var eastSunField = StationContactShadowLightField.Build(
+                baseRead.Index,
+                sunWorldForwardOverride: new Vector3(.6f, -.8f, 0f),
+                sunIntensityOverride: StationRenderRig.KeyIntensity);
+            var eastSunRes = StationContactShadowManager.ComputeShadow(outMod, world, eastSunField);
+            Assert.IsTrue(eastSunRes.HasCast);
+            Assert.Greater(Vector2.Dot(eastSunRes.LightSample.CastDirection, Vector2.right), .99f,
+                "rotating directional sun rotates cast shadow immediately");
+
+            // 2b. Underground unlit pillar has no directional cast and zero fixture illumination.
+            var ugMod = baseRead.Index.GetModule("ug-pillar");
+            var ugUnlitRes = StationContactShadowManager.ComputeShadow(ugMod, world, keyField);
+            Assert.IsTrue(ugUnlitRes.LightSample.Covered, "underground pillar is covered");
+            Assert.AreEqual(0f, ugUnlitRes.LightSample.Illumination, 1e-4f, "unlit underground pillar has 0 fixture light");
+            Assert.IsFalse(ugUnlitRes.HasCast, "unlit underground pillar casts no fake outdoor sun shadow");
+
+            // 2c. Live renderer initially emits dual contact+cast batches for outdoor bucket, single record per bucket.
+            var shadowRecords = world.Records.Where(r => r.Role == StationContactShadowRenderer.RoleName).ToList();
+            Assert.AreEqual(2, shadowRecords.Count, "1 StationViewRecord per (band, grade) bucket even with cast child batch");
+            var outdoorBucket = shadowRecords.First(r => r.GradeOwned);
+            var outdoorBatches = outdoorBucket.View.GetComponentsInChildren<StationInstancedSurfaceBatch>(true);
+            Assert.AreEqual(2, outdoorBatches.Length, "outdoor bucket has both contact AO and directional cast batches");
+            Assert.IsTrue(shadows.TryGetShadowEntry(world, "ug-pillar", out var ugContact0, out bool ugHasCast0, out _));
+            Assert.IsFalse(ugHasCast0, "unlit underground pillar starts without directional cast");
+
+            // 3. Local delta: adding a ceiling light to the east (+x) of the underground pillar immediately
+            // updates its shadow to cast west (-x).
+            var eastLightModules = (JArray)baseModules.DeepClone();
+            eastLightModules.Add(MakeLight("ug-light-east", 13, 5, -5));
+            var eastRead = StationDocumentReader.Read(MakeLightSave(eastLightModules), StationSource.None);
+            Assert.IsNotNull(eastRead.Document);
+            var addLightDelta = new StationIndexDelta();
+            addLightDelta.ChangedModules.Add(eastRead.Index.GetModule("ug-light-east"));
+            var addLightStage = world.StageLocalWorld(eastRead.Document, eastRead.Index, addLightDelta);
+            Assert.IsNotNull(addLightStage, "adding a ceiling light updates shadows via local delta");
+            world.CommitLocalWorld(addLightStage);
+
+            Assert.IsTrue(shadows.TryGetShadowEntry(world, "ug-pillar", out var ugContactEast, out bool ugHasCastEast, out var ugCastEast));
+            Assert.IsTrue(ugHasCastEast, "east ceiling light creates a directional cast on nearby underground pillar");
+            var ugContactDoc = StationCoordinates.WorldToDocument(ugContactEast.MultiplyPoint3x4(Vector3.zero));
+            var ugCastDoc = StationCoordinates.WorldToDocument(ugCastEast.MultiplyPoint3x4(Vector3.zero));
+            Assert.Less(ugCastDoc.x, ugContactDoc.x - .08f, "east ceiling light casts shadow toward -X (west)");
+            Assert.Less(Mathf.Abs(ugCastDoc.y - ugContactDoc.y), .05f, "aligned east lamp has zero Y skew");
+
+            // 4. Adding a symmetric ceiling light to the west (-x) cancels horizontal directional bias while staying lit.
+            var symModules = (JArray)eastLightModules.DeepClone();
+            symModules.Add(MakeLight("ug-light-west", 7, 5, -5));
+            var symRead = StationDocumentReader.Read(MakeLightSave(symModules), StationSource.None);
+            Assert.IsNotNull(symRead.Document);
+            var symField = StationContactShadowLightField.Build(symRead.Index);
+            var symRes = StationContactShadowManager.ComputeShadow(symRead.Index.GetModule("ug-pillar"), world, symField);
+            Assert.Greater(symRes.LightSample.Illumination, .5f, "pillar between symmetric lamps stays well-lit");
+            Assert.IsFalse(symRes.HasCast, "symmetric east+west lamps cancel directional cast cleanly");
+
+            // 5. Local delta: removing the east ceiling light clears the underground pillar's directional cast.
+            var removeLightDelta = new StationIndexDelta();
+            removeLightDelta.RemovedModules.Add("ug-light-east");
+            var removeLightStage = world.StageLocalWorld(baseRead.Document, baseRead.Index, removeLightDelta);
+            Assert.IsNotNull(removeLightStage, "removing a ceiling light updates shadows via local delta");
+            world.CommitLocalWorld(removeLightStage);
+            Assert.IsTrue(shadows.TryGetShadowEntry(world, "ug-pillar", out _, out bool ugHasCastRemoved, out _));
+            Assert.IsFalse(ugHasCastRemoved, "removing the ceiling light clears the directional cast");
+
+            world.Dispose();
+            structures.Release();
+            shadows.Release();
+        }
+
         /* ---------------------------------------- 5D: equipment lineSpacing */
 
         [Test]

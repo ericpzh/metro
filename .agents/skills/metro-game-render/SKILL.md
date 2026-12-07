@@ -161,14 +161,19 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   partitioned ramp undersides (`rampSurfaceMesh.ts`). `ceilingCells.ts` classifies
   explicit/inferred overhead slabs into chunk pass `c` without modifying document cells
   (blocks < 3 m above storey base stay floor geometry).
-* **Contact shadows**: Floor-standing equipment only (`blobRadius` in `SceneSystem.ts`,
-  excluding ceiling-hung, wall-mounted, flush decals, doorway exits, paving, roads, and
-  `psd-end`), shown on the active storey only unless `hideUI` or `cutaway` is on.
-  Virtual exits (`cfg.style === 'virtual'`) use the `guidepost` fallback radius (`0.5`,
-  never the `1.5` head-house radius), and `ModuleSystem.captureContactShadowFoot`
-  captures local-space foot bounds (`contactShadowLocalBounds`) for thin fixtures and
-  all 12 city guidepost/virtual-exit pylons so shadows fit each pylon's base across
-  rotations and retained guidepost moves (`equipment-retention.test.mjs`).
+* **Contact shadows**: Centralized in `ContactShadowManager` (`contactShadowManager.ts`,
+  `blobRadius` re-exported from `SceneSystem.ts`, delegated from `ModuleSystem.ts`).
+  Floor-standing equipment only (excluding ceiling-hung, wall-mounted, flush decals,
+  doorway exits, paving, roads, and `psd-end`), shown on the active storey only unless
+  `hideUI` or `cutaway` is on. `captureModelFootprint` captures each model's exact
+  build-time local-space top-down XY projection (`contactShadowLocalBounds` /
+  `contactShadowFromFoot`) before static compaction/batching merges child meshes across
+  all variants, sizes, and rotations (including slim/thick pillars, thin-fixture feet,
+  all 12 city guidepost/virtual-exit pylons, and `exit-elevator-bay` exclusion on
+  covered head-houses), applying tight `0.12 m` padding to compact/pillar/furniture
+  footprints and `0.35 m` standard padding to larger/base-only projections over the
+  boosted `equipmentBlob` texture in `materials.ts` (`contact-shadow-manager.test.mjs`,
+  `equipment-retention.test.mjs`).
 * **Signage, displays & artwork**:
   * `adArt.ts` decodes `assets/posters/*.webp` before material creation and crops via
     `panelUv.ts`.

@@ -434,14 +434,37 @@ and per-model triangle counts, see
   `cfg.removedPsdSides`, preserving the boarding edge and yellow safety line,
   restoring platform floor insets, and supporting undo/redo
   (`StationCellToolTests`, `OpeningModuleViewTests`).
-  `StationContactShadowRenderer` / `PassengerCrowdView` draw unpickable
-  GPU-instanced contact shadows: `StationContactShadowRules` routes virtual exits
-  (`IsVirtualExit`) to the `guidepost` fallback radius (`0.5f`) rather than `1.5f`,
-  measures thin-fixture and all 12 city guidepost/virtual-exit foot submeshes via
-  `MeshFilter.sharedMesh.bounds` (valid on inactive staged builds), and resolves
-  local-delta shadow matrices inside `StagedShadowDelta.Commit` after module views
-  commit (including `context.CityChanged` pylon refreshes)
-  (`StationTrainAndPlatformVisualsTests`).
+  `StationContactShadowManager` (`StationContactShadows.cs`, with
+  `StationContactShadowRules` as delegating facade), `StationContactShadowRenderer`,
+  `PassengerCrowdView`, and `StationStaffView` draw unpickable GPU-instanced
+  light-source-aware shadows via `Resources/StationContactShadow.shader`
+  (`Metro/Station Contact Shadow`, cutaway-aware via `ClipStationSection`,
+  fog-attenuated, and real-time light-responsive to `_StationFixtureLightField`
+  underground and `_MainLightColor` outdoors, with boosted Linear-calibrated
+  alpha peaks):
+  - **Build-time exact top-down projection:** Captures exact local-space XY
+    footprints before static compaction or GPU-instanced batching merges child
+    meshes across `StationPrefabMeshTemplate` (`FootLocalBounds` +
+    `TryInstantiateCompacted` + `StationInstancedPrefabChunk` foot overrides),
+    `OpeningModuleViews.BuildGate` (`CaptureAndAttachPrefabFoot` for
+    `gate-plinth`), and `StationStructureModuleViews` (`AttachHangerPostShadowFoot`
+    for `0.36 × 0.36 m` hanger post bases), routes virtual exits (`IsVirtualExit`)
+    to the `guidepost` radius (`0.5f`), excludes `exit-elevator-bay` on covered
+    exits, and applies tight `0.12 m` vs standard `0.35 m` padding with zero
+    arbitrary size cutoffs (exact `0.42 m` slim pillars across all 9 spots and
+    all heights, `1.12 m` thick pillars, compact furniture).
+  - **Light-source-aware directional cast pass:** `StationContactShadowLightField`
+    indexes directional sunlight (`RenderSettings.sun` / `StationRenderRig.KeyDirection`),
+    spatial-hashed 16 m buckets of ceiling `light` diffusers and illuminated `sign`
+    lightboxes, and `roof`/solid-ceiling overhead coverage; `ComputeShadow` emits
+    both the exact top-down Contact AO quad and an oriented penumbra Cast quad
+    (on a child `"cast"` `StationInstancedSurfaceBatch`, keeping 1
+    `StationViewRecord` per `(Band, GradeOwned, ChunkX, ChunkY)` bucket while
+    `StationPlacementPreview.HideCarried` hides all child batches via
+    `GetComponentsInChildren<StationInstancedSurfaceBatch>`). `StagedShadowDelta`
+    resolves updated matrices after module views commit and reacts locally to
+    `light`, `sign`, and `roof` edits, `context.CeilingSupportChanged`, and
+    `context.CityChanged` (`StationTrainAndPlatformVisualsTests`).
 - **Unified ground plane & editing grid window (`StationIndex.GetPaddedGroundWindow`, `StationCellView`, `StationCellMeshWorkspace`, `StationPaintSnapshot`, `StationWalkGraphBuilder`, `StationGridRenderer`):**
   Matches web `sim/ground.ts` (`groundWindow(..., GROUND_MARGIN = 16)`) across every
   consumer: `StationIndex` maintains O(1) incremental `SortedAxisCounter`s (with

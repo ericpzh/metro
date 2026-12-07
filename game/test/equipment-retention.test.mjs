@@ -566,7 +566,7 @@ test('fare gate shadows follow the offset plinth through every rotation', () => 
     const [x, y] = centers[rot]
     assert.ok(Math.abs(transform.elements[12] - x) < 1e-5)
     assert.ok(Math.abs(transform.elements[13] - y) < 1e-5)
-    const [width, depth] = rot % 2 ? [.99, .4] : [.4, .99]
+    const [width, depth] = rot % 2 ? [1.556, .404] : [.404, 1.556]
     assert.ok(Math.abs(transform.elements[0] * 1.24 - width) < 1e-5)
     assert.ok(Math.abs(transform.elements[5] * 1.24 - depth) < 1e-5)
   }

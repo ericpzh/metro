@@ -222,6 +222,7 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | `threejs-tianhe-perf.test.mjs` | Canonical untextured keys, exploded deferred instancing, budgeted TV repaints & O(1) visibility, escalator phase resync, stamped sim replay |
 | `render-regressions.test.mjs` | Label fit, thick-pillar collars, obsidian pixels, rough |
 | `performance-policy.test.mjs` [P] | Placement caches, fail-closed policies, RAF, culling |
+| `contact-shadow-manager.test.mjs` | Build-time top-down shadow projection across pillars, palette variants/sizes/rotations, and covered exits |
 | `equipment-retention.test.mjs` [P] | Remote retention, dependencies, contact shadows, hovers |
 | `level-slicing.test.mjs` | Storey slicing, ghosts, occupied-storey rule, dense cap |
 | `level-view-cache.test.mjs` [P] | Q/E view reuse, 4-view eviction, 5 m prewarm, grid reuse |

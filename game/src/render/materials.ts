@@ -470,15 +470,15 @@ export function createMaterials(): MaterialSet {
   // A feathered rectangular footprint for equipment; passengers keep the radial texture.
   const pixels = new Uint8Array(64 * 64 * 4)
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    const edge = Math.min(x, y, 63 - x, 63 - y) / 12
+    const edge = Math.min(x, y, 63 - x, 63 - y) / 10
     const alpha = Math.max(0, Math.min(1, edge))
-    pixels[(y * 64 + x) * 4 + 3] = Math.round(115 * alpha * alpha * (3 - 2 * alpha))
+    pixels[(y * 64 + x) * 4 + 3] = Math.round(148 * alpha * alpha * (3 - 2 * alpha))
   }
   const equipmentTexture = new THREE.DataTexture(pixels, 64, 64, THREE.RGBAFormat)
   equipmentTexture.magFilter = THREE.LinearFilter
   equipmentTexture.minFilter = THREE.LinearFilter
   equipmentTexture.needsUpdate = true
-  const equipmentBlob = new THREE.MeshBasicMaterial({ map: equipmentTexture, transparent: true, depthWrite: false, opacity: 0.9 })
+  const equipmentBlob = new THREE.MeshBasicMaterial({ map: equipmentTexture, transparent: true, depthWrite: false, opacity: 0.92 })
   const tactile = new THREE.MeshBasicMaterial({
     map: tex(tactileCanvas(), 1, false),
     transparent: true,

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Metro.Build;
 using Metro.View;
 using UnityEngine;
@@ -7,18 +8,30 @@ using UnityEngine.Rendering;
 
 namespace Metro.App.Views {
     /// <summary>
-    /// Shared procedural assets for floor contact-shadow blobs (`render/materials.ts` &
-    /// `ModuleSystem.ts` / `CrowdSystem.ts`): a 1.24 m unit XZ quad, a 64×64 feathered rectangular
-    /// texture for floor-standing equipment, and a 64×64 radial gradient texture for passengers.
+    /// Shared procedural assets for light-source-aware floor contact shadows (`render/materials.ts` &
+    /// `ModuleSystem.ts` / `CrowdSystem.ts`): a 1.24 m unit XZ quad, a crisp 64×64 feathered
+    /// rectangular contact AO texture, a 64×64 directional penumbra cast texture, and a 64×64
+    /// radial gradient texture for passengers.
     /// </summary>
     public static class StationContactShadowAssets {
         public const float BaseQuadSize = 1.24f;
-        public const float BlobOpacity = .9f;
+        public const float BlobOpacity = .94f;
+        public const float CastOpacity = .88f;
         public const float EquipmentLiftZ = 1.012f;
+        public const float CastLiftZ = 1.010f;
         public const float PassengerLiftY = .03f;
+        public const string ContactShadowShaderResource = "StationContactShadow";
+        public const string ContactShadowShaderName = "Metro/Station Contact Shadow";
+
+        static readonly int LightResponseId = Shader.PropertyToID("_LightResponse");
+        static readonly Color ContactShadowTint = new Color(.015f, .022f, .035f, BlobOpacity);
+        static readonly Color CastShadowTint = new Color(.015f, .022f, .035f, CastOpacity);
+        static readonly Vector4 ContactLightResponse = new Vector4(.42f, .52f, 0f, 1f);
+        static readonly Vector4 CastLightResponse = new Vector4(.06f, .14f, 1f, 1f);
 
         static Mesh quadMesh;
         static Texture2D equipmentTexture;
+        static Texture2D castTexture;
         static Texture2D passengerTexture;
 
         public static Mesh QuadMesh() {
@@ -41,7 +54,7 @@ namespace Metro.App.Views {
             return quadMesh;
         }
 
-        /// <summary>Feathered 64×64 rectangular footprint (`render/materials.ts:455-464`).</summary>
+        /// <summary>Feathered 64×64 rectangular contact AO footprint calibrated for Linear blending.</summary>
         public static Texture2D EquipmentTexture() {
             if (equipmentTexture != null) return equipmentTexture;
             var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false) {
@@ -53,9 +66,9 @@ namespace Metro.App.Views {
             var pixels = new Color32[64 * 64];
             for (int y = 0; y < 64; y++) {
                 for (int x = 0; x < 64; x++) {
-                    float edge = Mathf.Min(Mathf.Min(x, y), Mathf.Min(63 - x, 63 - y)) / 12f;
+                    float edge = Mathf.Min(Mathf.Min(x, y), Mathf.Min(63 - x, 63 - y)) / 10f;
                     float alpha = Mathf.Clamp01(edge);
-                    byte a = (byte)Mathf.RoundToInt(115f * alpha * alpha * (3f - 2f * alpha));
+                    byte a = (byte)Mathf.RoundToInt(174f * alpha * alpha * (3f - 2f * alpha));
                     pixels[y * 64 + x] = new Color32(0, 0, 0, a);
                 }
             }
@@ -63,6 +76,42 @@ namespace Metro.App.Views {
             tex.Apply(false, false);
             equipmentTexture = tex;
             return equipmentTexture;
+        }
+
+        /// <summary>
+        /// Directional 64×64 cast shadow penumbra along +V (local +Z, pointing away from light):
+        /// crisp lateral edges near the object base that soften and fade smoothly toward the tip.
+        /// </summary>
+        public static Texture2D DirectionalCastTexture() {
+            if (castTexture != null) return castTexture;
+            var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false) {
+                name = "contact-shadow-directional-cast",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            var pixels = new Color32[64 * 64];
+            for (int y = 0; y < 64; y++) {
+                float v = (y + .5f) / 64f;
+                float enterT = Mathf.Clamp01(v / .18f);
+                float enter = enterT * enterT * (3f - 2f * enterT);
+                float tailT = Mathf.Clamp01((v - .14f) / .86f);
+                float tailSmooth = 1f - tailT * tailT * (3f - 2f * tailT);
+                float along = enter * Mathf.Pow(Mathf.Max(0f, tailSmooth), 1.45f);
+                float edgeWidth = Mathf.Lerp(.14f, .32f, v);
+                for (int x = 0; x < 64; x++) {
+                    float u = (x + .5f) / 64f;
+                    float sideDist = Mathf.Min(u, 1f - u);
+                    float sideT = Mathf.Clamp01(sideDist / edgeWidth);
+                    float across = sideT * sideT * (3f - 2f * sideT);
+                    byte a = (byte)Mathf.RoundToInt(132f * along * across);
+                    pixels[y * 64 + x] = new Color32(0, 0, 0, a);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            castTexture = tex;
+            return castTexture;
         }
 
         /// <summary>Soft 64×64 radial gradient blob for passengers (`render/materials.ts:contactShadowTexture`).</summary>
@@ -82,8 +131,8 @@ namespace Metro.App.Views {
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
                     float t = Mathf.Clamp01((dist - 2f) / 28f);
                     float alpha = t <= .6f
-                        ? Mathf.Lerp(.55f, .22f, t / .6f)
-                        : Mathf.Lerp(.22f, 0f, (t - .6f) / .4f);
+                        ? Mathf.Lerp(.68f, .28f, t / .6f)
+                        : Mathf.Lerp(.28f, 0f, (t - .6f) / .4f);
                     pixels[y * 64 + x] = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(alpha * 255f));
                 }
             }
@@ -93,22 +142,37 @@ namespace Metro.App.Views {
             return passengerTexture;
         }
 
-        public static Material CreateMaterial(Texture2D texture, string name) {
-            var shader = Shader.Find("Metro/Station Section Unlit")
+        public static Shader FindContactShadowShader() =>
+            Resources.Load<Shader>(ContactShadowShaderResource)
+            ?? Shader.Find(ContactShadowShaderName);
+
+        public static Material CreateMaterial(Texture2D texture, string name) =>
+            CreateMaterial(texture, name, isCastPass: false);
+
+        public static Material CreateMaterial(Texture2D texture, string name, bool isCastPass) {
+            var lightAwareShader = FindContactShadowShader();
+            var shader = lightAwareShader
+                ?? Shader.Find("Metro/Station Section Unlit")
                 ?? Shader.Find("Universal Render Pipeline/Unlit")
                 ?? Shader.Find("Unlit/Transparent");
             if (shader == null) return null;
             var material = new Material(shader) {
-                name = name ?? "contact-shadow",
+                name = name ?? (isCastPass ? "contact-shadow-cast" : "contact-shadow"),
                 enableInstancing = true,
-                renderQueue = (int)RenderQueue.Transparent + 2,
+                renderQueue = (int)RenderQueue.Transparent + (isCastPass ? 1 : 2),
             };
-            var tint = new Color(1f, 1f, 1f, BlobOpacity);
+            bool isLightAware = ReferenceEquals(shader, lightAwareShader) && lightAwareShader != null;
+            var tint = isLightAware
+                ? (isCastPass ? CastShadowTint : ContactShadowTint)
+                : new Color(1f, 1f, 1f, isCastPass ? CastOpacity : BlobOpacity);
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", tint);
             if (material.HasProperty("_Color")) material.color = tint;
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
             if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
             material.mainTexture = texture;
+            if (material.HasProperty(LightResponseId)) {
+                material.SetVector(LightResponseId, isCastPass ? CastLightResponse : ContactLightResponse);
+            }
             if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
             if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
             if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
@@ -119,11 +183,327 @@ namespace Metro.App.Views {
         }
     }
 
+    /// <summary>Evaluated local lighting vector and illumination level for one floor-standing shadow.</summary>
+    public readonly struct StationContactShadowLightSample {
+        /// <summary>Unit horizontal shadow-cast direction in document XY (points away from dominant light).</summary>
+        public readonly Vector2 CastDirection;
+        /// <summary>Horizontal cast length per metre of effective object height.</summary>
+        public readonly float Slope;
+        /// <summary>Directional contrast in [0, 1] (0 = symmetric/ambient only, 1 = strong single-sided light).</summary>
+        public readonly float DirectionalStrength;
+        /// <summary>Local illumination in [0, 1] from sun and/or indoor fixtures.</summary>
+        public readonly float Illumination;
+        /// <summary>True when below grade or sheltered under a solid ceiling/roof.</summary>
+        public readonly bool Covered;
+
+        public StationContactShadowLightSample(
+            Vector2 castDirection, float slope, float directionalStrength, float illumination, bool covered) {
+            CastDirection = castDirection;
+            Slope = slope;
+            DirectionalStrength = directionalStrength;
+            Illumination = illumination;
+            Covered = covered;
+        }
+    }
+
     /// <summary>
-    /// Eligibility and footprint sizing for equipment contact shadows (`SceneSystem.ts:blobRadius`
-    /// and `ModuleSystem.ts:addBlob`).
+    /// Spatial index of active scene light sources (directional daylight sun, ceiling <c>light</c>
+    /// diffusers, illuminated <c>sign</c> lightboxes, and overhead ceiling/roof coverage) queried
+    /// during shadow build time so equipment shadows align with real light sources.
     /// </summary>
-    public static class StationContactShadowRules {
+    public sealed class StationContactShadowLightField {
+        public const float LampReach = 7f;
+        public const float SignReach = 4.8f;
+        public const float MaxHorizontalSlope = 1.35f;
+        const int CellBucketSize = 16;
+
+        readonly struct LocalEmitter {
+            public readonly float X;
+            public readonly float Y;
+            public readonly float Z;
+            public readonly float Reach;
+            public readonly float Strength;
+            public LocalEmitter(float x, float y, float z, float reach, float strength) {
+                X = x; Y = y; Z = z; Reach = reach; Strength = strength;
+            }
+        }
+
+        readonly struct SpatialKey : IEquatable<SpatialKey> {
+            public readonly int Band;
+            public readonly int Bx;
+            public readonly int By;
+            public SpatialKey(int band, int bx, int by) { Band = band; Bx = bx; By = by; }
+            public bool Equals(SpatialKey other) => Band == other.Band && Bx == other.Bx && By == other.By;
+            public override bool Equals(object obj) => obj is SpatialKey other && Equals(other);
+            public override int GetHashCode() {
+                unchecked { return (((Band * 397) ^ Bx) * 397) ^ By; }
+            }
+        }
+
+        static int BucketCoord(float v) {
+            int iv = Mathf.FloorToInt(v);
+            return iv >= 0 ? iv / CellBucketSize : (iv - (CellBucketSize - 1)) / CellBucketSize;
+        }
+
+        readonly StationIndex index;
+        readonly StationLevelGrid grid;
+        readonly int storeyHeight;
+        readonly Vector2 sunSlopeVec;
+        readonly float sunStrength;
+        readonly Dictionary<SpatialKey, List<LocalEmitter>> emittersByCell =
+            new Dictionary<SpatialKey, List<LocalEmitter>>();
+        readonly HashSet<(int Band, int X, int Y)> roofCoveredCells =
+            new HashSet<(int Band, int X, int Y)>();
+
+        public Vector2 SunSlopeVector => sunSlopeVec;
+        public float SunStrength => sunStrength;
+
+        StationContactShadowLightField(
+            StationIndex index,
+            Vector3 sunWorldForward,
+            float sunIntensity) {
+            this.index = index;
+            var doc = index?.Document;
+            storeyHeight = doc != null && doc.StoreyHeight > 0 ? doc.StoreyHeight : StationLevelGrid.LadderStep;
+            grid = doc != null
+                ? StationLevelGrid.FromDocument(doc.LevelBase, storeyHeight)
+                : StationLevelGrid.FromDocument(0, StationLevelGrid.LadderStep);
+
+            // Convert Unity world forward (x, y, z) -> document forward (x, z, y).
+            var fwd = sunWorldForward.sqrMagnitude > 1e-6f
+                ? sunWorldForward.normalized
+                : StationRenderRig.KeyDirection.normalized;
+            float docFx = fwd.x;
+            float docFy = fwd.z;
+            float docFz = fwd.y;
+            sunStrength = Mathf.Clamp01(sunIntensity / Mathf.Max(1e-4f, StationRenderRig.KeyIntensity));
+            if (docFz < -.08f && sunStrength > 1e-4f) {
+                var slope = new Vector2(docFx / -docFz, docFy / -docFz);
+                float mag = slope.magnitude;
+                if (mag > MaxHorizontalSlope) slope *= MaxHorizontalSlope / mag;
+                sunSlopeVec = slope;
+            } else {
+                sunSlopeVec = Vector2.zero;
+            }
+
+            if (index == null) return;
+            var lights = index.ModulesOfType("light");
+            var signs = index.ModulesOfType("sign");
+            var mounts = (lights.Count > 0 || signs.Count > 0) ? StationCeilingMounts.ForIndex(index) : null;
+
+            for (int i = 0; i < lights.Count; i++) {
+                var light = lights[i]?.Facts;
+                if (light == null) continue;
+                var plan = StationFootprints.LightPlan(light.Rotation, light.Config);
+                float lx = light.X + .5f + (float)plan.OffsetX;
+                float ly = light.Y + .5f + (float)plan.OffsetY;
+                float lz = mounts != null
+                    ? (float)mounts.Resolve(light, StationCeilingMounts.FallbackFor(light, storeyHeight)).Underside - .08f
+                    : light.Z + storeyHeight - .08f;
+                int band = StationModuleLevels.Band(grid, light.Z);
+                bool round = light.Config.Text("variant") != "rectangular";
+                AddEmitter(band, new LocalEmitter(lx, ly, lz, LampReach, round ? 1f : 1.3f));
+            }
+
+            for (int i = 0; i < signs.Count; i++) {
+                var rec = signs[i];
+                var facts = rec?.Facts;
+                if (facts == null) continue;
+                var mount = StationSignMounts.Of(rec.Config.Text("mount"));
+                bool hung = StationSignMounts.Hung(mount);
+                float sz;
+                if (hung && mounts != null) {
+                    sz = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside - StationSignMounts.HangDrop;
+                } else {
+                    sz = (float)(facts.ExactZ + 1d) + 2.2f;
+                }
+                int band = StationModuleLevels.Band(grid, facts.Z);
+                AddEmitter(band, new LocalEmitter(facts.X + .5f, facts.Y + .5f, sz, SignReach, .52f));
+            }
+
+            var roofs = index.ModulesOfType("roof");
+            for (int i = 0; i < roofs.Count; i++) {
+                var roof = roofs[i];
+                if (roof == null) continue;
+                int band = StationModuleLevels.Band(grid, roof.Z);
+                var cells = StationFootprints.Footprint(roof);
+                if (cells == null) continue;
+                for (int c = 0; c < cells.Length; c++) {
+                    roofCoveredCells.Add((band, (int)Math.Round(cells[c].X), (int)Math.Round(cells[c].Y)));
+                }
+            }
+        }
+
+        void AddEmitter(int band, LocalEmitter emitter) {
+            var key = new SpatialKey(band, BucketCoord(emitter.X), BucketCoord(emitter.Y));
+            if (!emittersByCell.TryGetValue(key, out var list)) {
+                emittersByCell[key] = list = new List<LocalEmitter>(4);
+            }
+            list.Add(emitter);
+        }
+
+        public static StationContactShadowLightField Build(
+            StationIndex index,
+            Vector3? sunWorldForwardOverride = null,
+            float? sunIntensityOverride = null) {
+            Vector3 fwd;
+            float intensity;
+            if (sunWorldForwardOverride.HasValue || sunIntensityOverride.HasValue) {
+                var liveSun = RenderSettings.sun;
+                fwd = sunWorldForwardOverride ?? (liveSun != null ? liveSun.transform.forward : StationRenderRig.KeyDirection);
+                intensity = sunIntensityOverride ?? (liveSun != null ? liveSun.intensity : StationRenderRig.KeyIntensity);
+            } else {
+                var liveSun = RenderSettings.sun;
+                bool activeSun = liveSun != null && liveSun.enabled && liveSun.gameObject.activeInHierarchy;
+                fwd = activeSun ? liveSun.transform.forward : StationRenderRig.KeyDirection;
+                intensity = activeSun ? liveSun.intensity : StationRenderRig.KeyIntensity;
+            }
+            return new StationContactShadowLightField(index, fwd, intensity);
+        }
+
+        bool IsCoveredAbove(int band, int cellX, int cellY, int moduleZ) {
+            if (roofCoveredCells.Contains((band, cellX, cellY))) return true;
+            if (index == null) return false;
+            int minZ = moduleZ + 2;
+            int maxZ = moduleZ + storeyHeight;
+            for (int z = minZ; z <= maxZ; z++) {
+                var cell = index.GetCell(cellX, cellY, z);
+                if (cell != null && cell.IsSolid) return true;
+            }
+            return false;
+        }
+
+        public StationContactShadowLightSample SampleAt(int moduleZ, float cx, float cy, float floorZ) {
+            int band = StationModuleLevels.Band(grid, moduleZ);
+            bool underground = moduleZ < 0;
+            bool covered = underground || IsCoveredAbove(band, Mathf.FloorToInt(cx), Mathf.FloorToInt(cy), moduleZ);
+
+            float totalWeight = 0f;
+            var weightedSlope = Vector2.zero;
+            if (emittersByCell.Count > 0) {
+                int bx = BucketCoord(cx);
+                int by = BucketCoord(cy);
+                for (int dyB = -1; dyB <= 1; dyB++) {
+                    for (int dxB = -1; dxB <= 1; dxB++) {
+                        if (!emittersByCell.TryGetValue(new SpatialKey(band, bx + dxB, by + dyB), out var list)) continue;
+                        for (int i = 0; i < list.Count; i++) {
+                            var e = list[i];
+                            float dx = cx - e.X;
+                            float dy = cy - e.Y;
+                            float distSq = dx * dx + dy * dy;
+                            float reachSq = e.Reach * e.Reach;
+                            if (distSq >= reachSq) continue;
+                            float t = 1f - distSq / reachSq;
+                            float w = e.Strength * t * t * t;
+                            float dz = Mathf.Max(1.25f, e.Z - floorZ);
+                            var slope = new Vector2(dx / dz, dy / dz);
+                            float mag = slope.magnitude;
+                            if (mag > MaxHorizontalSlope) slope *= MaxHorizontalSlope / mag;
+                            totalWeight += w;
+                            weightedSlope += slope * w;
+                        }
+                    }
+                }
+            }
+
+            if (underground) {
+                float illum = Mathf.Clamp01(totalWeight);
+                if (totalWeight <= 1e-4f) {
+                    return new StationContactShadowLightSample(Vector2.zero, 0f, 0f, 0f, covered: true);
+                }
+                var resultant = weightedSlope / Mathf.Max(totalWeight, .35f);
+                float slopeMag = resultant.magnitude;
+                var dir = slopeMag > 1e-4f ? resultant / slopeMag : Vector2.zero;
+                float dirStrength = Mathf.Clamp01(slopeMag / .55f) * Mathf.Clamp01(illum * 1.15f);
+                return new StationContactShadowLightSample(dir, slopeMag, dirStrength, illum, covered: true);
+            }
+
+            if (covered) {
+                // Above-grade covered concourse / canopy platform: combine placed ceiling lights
+                // with soft open-side daylight spill.
+                float sideSun = .35f * sunStrength;
+                var combinedSlope = weightedSlope + sunSlopeVec * sideSun;
+                float combinedWeight = totalWeight + sideSun;
+                float illum = Mathf.Clamp01(Mathf.Max(.75f * sunStrength, totalWeight));
+                if (combinedWeight <= 1e-4f) {
+                    return new StationContactShadowLightSample(Vector2.zero, 0f, 0f, illum, covered: true);
+                }
+                var resultant = combinedSlope / Mathf.Max(combinedWeight, .45f);
+                float slopeMag = resultant.magnitude;
+                var dir = slopeMag > 1e-4f ? resultant / slopeMag : Vector2.zero;
+                float dirStrength = Mathf.Clamp01(slopeMag / .55f) * Mathf.Clamp01(combinedWeight);
+                return new StationContactShadowLightSample(dir, slopeMag, dirStrength, illum, covered: true);
+            }
+
+            // Open-sky above-grade: dominated by directional sunlight plus any local fixtures.
+            var openSlope = sunSlopeVec * sunStrength + weightedSlope * .4f;
+            float openWeight = sunStrength + totalWeight * .4f;
+            float openIllum = Mathf.Clamp01(Mathf.Max(sunStrength, totalWeight));
+            if (openWeight <= 1e-4f) {
+                return new StationContactShadowLightSample(Vector2.zero, 0f, 0f, openIllum, covered: false);
+            }
+            var openResultant = openSlope / Mathf.Max(openWeight, .35f);
+            float openSlopeMag = openResultant.magnitude;
+            var openDir = openSlopeMag > 1e-4f ? openResultant / openSlopeMag : Vector2.zero;
+            float openDirStrength = Mathf.Clamp01(openSlopeMag / .50f) * Mathf.Clamp01(openWeight);
+            return new StationContactShadowLightSample(openDir, openSlopeMag, openDirStrength, openIllum, covered: false);
+        }
+    }
+
+    /// <summary>Result of centralized build-time contact + directional cast shadow calculation.</summary>
+    public readonly struct StationContactShadowResult {
+        public readonly Matrix4x4 ContactMatrix;
+        public readonly StationBox DocumentBox;
+        public readonly bool HasCast;
+        public readonly Matrix4x4 CastMatrix;
+        public readonly StationContactShadowLightSample LightSample;
+
+        public StationContactShadowResult(
+            Matrix4x4 contactMatrix,
+            StationBox documentBox,
+            bool hasCast,
+            Matrix4x4 castMatrix,
+            StationContactShadowLightSample lightSample) {
+            ContactMatrix = contactMatrix;
+            DocumentBox = documentBox;
+            HasCast = hasCast;
+            CastMatrix = castMatrix;
+            LightSample = lightSample;
+        }
+    }
+
+    /// <summary>
+    /// Centralized manager for build-time equipment contact-shadow calculation across all models,
+    /// variants, sizes, rotations, and city styles (`render/contactShadowManager.ts`).
+    /// Captures exact local-space top-down XY projections during model/template build time (before
+    /// static compaction/batching merges child meshes) and resolves world-space shadow quads
+    /// without arbitrary size cutoffs.
+    /// </summary>
+    public static class StationContactShadowManager {
+        public const float TightPadding = .12f;
+        public const float StandardPadding = .35f;
+        public const float CompactMaxSpan = 1.1f;
+
+        sealed class AttachedFootprint {
+            public readonly Bounds LocalBounds;
+            public readonly bool FromFoot;
+            public AttachedFootprint(Bounds localBounds, bool fromFoot) {
+                LocalBounds = localBounds;
+                FromFoot = fromFoot;
+            }
+        }
+
+        sealed class PrefabFootCacheEntry {
+            public readonly Dictionary<string, Bounds?> ByKey = new Dictionary<string, Bounds?>(StringComparer.Ordinal);
+        }
+
+        static readonly ConditionalWeakTable<GameObject, AttachedFootprint> AttachedFootprints =
+            new ConditionalWeakTable<GameObject, AttachedFootprint>();
+        static readonly ConditionalWeakTable<GameObject, Dictionary<string, StationBox>> BatchedFootOverrides =
+            new ConditionalWeakTable<GameObject, Dictionary<string, StationBox>>();
+        static readonly ConditionalWeakTable<GameObject, PrefabFootCacheEntry> PrefabFootCache =
+            new ConditionalWeakTable<GameObject, PrefabFootCacheEntry>();
+
         static readonly string[] GuidepostFootSubmeshNames = {
             "guide-triangular-base",
             "beijing-guide-base",
@@ -138,6 +518,54 @@ namespace Metro.App.Views {
             "xian-guide-plinth",
             "zhengzhou-guide-plinth",
         };
+
+        static readonly HashSet<string> AllFootSubmeshNames = new HashSet<string>(StringComparer.Ordinal) {
+            "gate-plinth",
+            "hanger-base",
+            "cctv-post-base",
+            "traffic-light-base",
+            "signal-concrete-base",
+            "guide-triangular-base",
+            "beijing-guide-base",
+            "shanghai-guide-mast",
+            "shenzhen-guide-grey-column",
+            "chengdu-guide-triangular-base",
+            "chongqing-guide-round-shaft",
+            "wuhan-guide-square-shaft",
+            "nanjing-guide-white-pylon",
+            "hangzhou-guide-plinth",
+            "tianjin-guide-plinth",
+            "xian-guide-plinth",
+            "zhengzhou-guide-plinth",
+        };
+
+        static readonly HashSet<string> TightPaddingTypes = new HashSet<string>(StringComparer.Ordinal) {
+            "pillar",
+            "gate",
+            "bench",
+            "shelf",
+            "bin",
+            "extinguisher",
+            "sink",
+            "tvm",
+            "vending",
+            "desk",
+            "metal-detector",
+            "checkout",
+            "cubicle",
+            "tunnel-fixture",
+        };
+
+        public static bool IsKnownFootSubmeshName(string name) =>
+            !string.IsNullOrEmpty(name) && AllFootSubmeshNames.Contains(name);
+
+        public static bool IsWithinFootSubtree(Transform node, Transform stopAt) {
+            for (var cur = node; cur != null; cur = cur.parent) {
+                if (IsKnownFootSubmeshName(cur.name)) return true;
+                if (cur == stopAt) break;
+            }
+            return false;
+        }
 
         public static bool IsVirtualExit(StationModuleRecord module) =>
             module != null &&
@@ -208,6 +636,151 @@ namespace Metro.App.Views {
             }
         }
 
+        public static bool IsTightFootprint(string type) =>
+            !string.IsNullOrEmpty(type) && TightPaddingTypes.Contains(type);
+
+        public static float PaddingFor(string type, float width, float depth, bool usedFootBase) {
+            if (IsTightFootprint(type)) return TightPadding;
+            if (usedFootBase) return StandardPadding;
+            return Mathf.Max(width, depth) <= CompactMaxSpan ? TightPadding : StandardPadding;
+        }
+
+        /// <summary>Attach a build-time local-space top-down shadow footprint to a module root GameObject.</summary>
+        public static void AttachLocalFootprint(GameObject root, Bounds localBounds, bool fromFoot) {
+            if (root == null) return;
+            AttachedFootprints.Remove(root);
+            AttachedFootprints.Add(root, new AttachedFootprint(localBounds, fromFoot));
+        }
+
+        /// <summary>Attach per-module foot-base document bounds to a GPU-instanced chunk batch GameObject.</summary>
+        public static void AttachBatchedFootOverrides(GameObject batchGo, Dictionary<string, StationBox> overrides) {
+            if (batchGo == null || overrides == null || overrides.Count == 0) return;
+            BatchedFootOverrides.Remove(batchGo);
+            BatchedFootOverrides.Add(batchGo, overrides);
+        }
+
+        /// <summary>
+        /// Measure the exact local-space bounds of a foot submesh on <paramref name="prefab"/>
+        /// (cached once per prefab/type) and attach it to <paramref name="targetRoot"/> before
+        /// static compaction discards child submesh names.
+        /// </summary>
+        public static bool CaptureAndAttachPrefabFoot(string moduleType, GameObject targetRoot, GameObject prefab) {
+            if (targetRoot == null || prefab == null) return false;
+            if (!TryMeasurePrefabLocalFoot(prefab, moduleType, out var localBounds)) return false;
+            AttachLocalFootprint(targetRoot, localBounds, fromFoot: true);
+            return true;
+        }
+
+        public static bool TryMeasurePrefabLocalFoot(GameObject prefab, string moduleType, out Bounds localBounds) {
+            localBounds = default;
+            if (prefab == null || string.IsNullOrEmpty(moduleType)) return false;
+            var cache = PrefabFootCache.GetOrCreateValue(prefab);
+            if (cache.ByKey.TryGetValue(moduleType, out var cached)) {
+                if (cached.HasValue) {
+                    localBounds = cached.Value;
+                    return true;
+                }
+                return false;
+            }
+            Transform foot = null;
+            if (string.Equals(moduleType, "guidepost", StringComparison.Ordinal) ||
+                string.Equals(moduleType, "exit", StringComparison.Ordinal)) {
+                for (int i = 0; i < GuidepostFootSubmeshNames.Length; i++) {
+                    foot = FindDescendant(prefab.transform, GuidepostFootSubmeshNames[i]);
+                    if (foot != null) break;
+                }
+            } else {
+                var footName = FootSubmeshName(moduleType);
+                if (!string.IsNullOrEmpty(footName)) foot = FindDescendant(prefab.transform, footName);
+            }
+            if (foot != null && TryMeasureRelativeLocalBounds(prefab.transform, foot, out localBounds)) {
+                cache.ByKey[moduleType] = localBounds;
+                return true;
+            }
+            cache.ByKey[moduleType] = null;
+            return false;
+        }
+
+        static bool IsAxisAligned3x3(Matrix4x4 m) {
+            for (int col = 0; col < 3; col++) {
+                var c = m.GetColumn(col);
+                int nonZero = 0;
+                if (Mathf.Abs(c.x) > 1e-4f) nonZero++;
+                if (Mathf.Abs(c.y) > 1e-4f) nonZero++;
+                if (Mathf.Abs(c.z) > 1e-4f) nonZero++;
+                if (nonZero > 1) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Measure the exact bounds of <paramref name="mesh"/> transformed by <paramref name="matrix"/>:
+        /// uses O(1) 8-corner bounds projection when axis-aligned, and exact vertex projection when rotated.
+        /// </summary>
+        public static Bounds MeasureTransformedBounds(Mesh mesh, Matrix4x4 matrix) {
+            if (mesh == null) return default;
+            if (IsAxisAligned3x3(matrix) || !mesh.isReadable) {
+                return StationPrefabMeshTemplate.TransformBounds(mesh.bounds, matrix);
+            }
+            var verts = mesh.vertices;
+            if (verts == null || verts.Length == 0) {
+                return StationPrefabMeshTemplate.TransformBounds(mesh.bounds, matrix);
+            }
+            var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            var max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            for (int i = 0; i < verts.Length; i++) {
+                var p = matrix.MultiplyPoint3x4(verts[i]);
+                min = Vector3.Min(min, p);
+                max = Vector3.Max(max, p);
+            }
+            return new Bounds((min + max) * .5f, max - min);
+        }
+
+        static bool TryMeasureRelativeLocalBounds(Transform root, Transform subtree, out Bounds localBounds) {
+            localBounds = default;
+            if (root == null || subtree == null) return false;
+            var filters = subtree.GetComponentsInChildren<MeshFilter>(true);
+            if (filters == null || filters.Length == 0) return false;
+            var rootInv = root.worldToLocalMatrix;
+            bool any = false;
+            for (int i = 0; i < filters.Length; i++) {
+                var filter = filters[i];
+                if (filter == null) continue;
+                var mesh = filter.sharedMesh;
+                if (mesh == null || mesh.vertexCount == 0) continue;
+                var renderer = filter.GetComponent<Renderer>();
+                if (renderer != null && !renderer.enabled) continue;
+                var rel = rootInv * filter.transform.localToWorldMatrix;
+                var b = MeasureTransformedBounds(mesh, rel);
+                if (!any) { localBounds = b; any = true; }
+                else localBounds.Encapsulate(b);
+            }
+            return any;
+        }
+
+        static bool TryTransformLocalBoundsToDocument(Transform root, Bounds localBounds, out StationBox box) {
+            box = default;
+            if (root == null) return false;
+            var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            var max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            for (int c = 0; c < 8; c++) {
+                var local = new Vector3(
+                    (c & 1) == 0 ? localBounds.min.x : localBounds.max.x,
+                    (c & 2) == 0 ? localBounds.min.y : localBounds.max.y,
+                    (c & 4) == 0 ? localBounds.min.z : localBounds.max.z);
+                var doc = StationCoordinates.WorldToDocument(root.TransformPoint(local));
+                min = Vector3.Min(min, doc);
+                max = Vector3.Max(max, doc);
+            }
+            box = new StationBox(min.x, min.y, min.z, max.x, max.y, max.z);
+            return !box.IsEmpty;
+        }
+
+        internal static bool TryGetBatchedFootOverrides(GameObject batchGo, out Dictionary<string, StationBox> overrides) {
+            overrides = null;
+            return batchGo != null && BatchedFootOverrides.TryGetValue(batchGo, out overrides) && overrides != null;
+        }
+
         static Transform FindFootDescendant(StationModuleRecord module, Transform root) {
             if (module == null || root == null) return null;
             if (string.Equals(module.Type, "guidepost", StringComparison.Ordinal) || IsVirtualExit(module)) {
@@ -221,49 +794,131 @@ namespace Metro.App.Views {
             return string.IsNullOrEmpty(footName) ? null : FindDescendant(root, footName);
         }
 
-        public static bool IsTightFootprint(string type) =>
-            type == "gate" || type == "shelf" || type == "bin" || type == "extinguisher";
-
         /// <summary>Compute the world-space TRS matrix and document-space box for one module's shadow blob.</summary>
         public static Matrix4x4 ComputeBlobMatrix(StationModuleRecord module, StationWorldView world,
-            out StationBox documentBox) =>
-            ComputeBlobMatrix(module, world, null, null, out documentBox);
+            out StationBox documentBox) {
+            var result = ComputeShadow(module, world, null, null, null, null);
+            documentBox = result.DocumentBox;
+            return result.ContactMatrix;
+        }
+
+        /// <summary>Compute both the exact top-down contact AO matrix and the light-source-aware directional cast matrix.</summary>
+        public static StationContactShadowResult ComputeShadow(
+            StationModuleRecord module,
+            StationWorldView world,
+            StationContactShadowLightField lightField) =>
+            ComputeShadow(module, world, null, null, null, lightField);
 
         internal static Matrix4x4 ComputeBlobMatrix(
             StationModuleRecord module,
             StationWorldView world,
             Dictionary<string, StationViewRecord> singleById,
             Dictionary<string, StationBox> batchedBoundsById,
+            Dictionary<string, StationBox> batchedFootById,
             out StationBox documentBox) {
+            var result = ComputeShadow(module, world, singleById, batchedBoundsById, batchedFootById, null);
+            documentBox = result.DocumentBox;
+            return result.ContactMatrix;
+        }
+
+        internal static StationContactShadowResult ComputeShadow(
+            StationModuleRecord module,
+            StationWorldView world,
+            Dictionary<string, StationViewRecord> singleById,
+            Dictionary<string, StationBox> batchedBoundsById,
+            Dictionary<string, StationBox> batchedFootById,
+            StationContactShadowLightField lightField) {
             float r = BlobRadius(module);
             float cx = module.X + .5f;
             float cy = module.Y + .5f;
+            float floorZ = module.Z + 1f;
             float z = module.Z + StationContactShadowAssets.EquipmentLiftZ;
             float rx = r;
             float ry = r;
+            float footWidth = r * StationContactShadowAssets.BaseQuadSize;
+            float footDepth = r * StationContactShadowAssets.BaseQuadSize;
+            float effectiveHeight = 1.45f;
+            bool isTree = string.Equals(module.Type, "tree", StringComparison.Ordinal);
+            bool isRoundPillar = string.Equals(module.Type, "pillar", StringComparison.Ordinal) &&
+                string.Equals(module.Config?.Text("size"), "thick", StringComparison.Ordinal);
 
-            if (!string.Equals(module.Type, "tree", StringComparison.Ordinal)) {
-                bool hasFoot = TryResolveFootOrBounds(module, world, singleById, batchedBoundsById, out var bounds, out bool usedFootBase);
+            if (!isTree) {
+                bool hasFoot = TryResolveFootOrBounds(
+                    module, world, singleById, batchedBoundsById, batchedFootById,
+                    out var bounds, out bool usedFootBase);
                 if (hasFoot) {
                     float width = (float)(bounds.X1 - bounds.X0);
                     float depth = (float)(bounds.Y1 - bounds.Y0);
-                    bool tight = IsTightFootprint(module.Type);
-                    if (width > 1e-4f && depth > 1e-4f &&
-                        (tight || usedFootBase || Mathf.Max(width, depth) > 1.1f)) {
-                        float pad = tight ? .12f : .35f;
+                    if (width > 1e-4f && depth > 1e-4f) {
+                        float pad = PaddingFor(module.Type, width, depth, usedFootBase);
                         cx = (float)(bounds.X0 + bounds.X1) * .5f;
                         cy = (float)(bounds.Y0 + bounds.Y1) * .5f;
                         rx = (width + pad) / StationContactShadowAssets.BaseQuadSize;
                         ry = (depth + pad) / StationContactShadowAssets.BaseQuadSize;
+                        footWidth = width;
+                        footDepth = depth;
+                        float rawHeight = (float)(bounds.Z1 - bounds.Z0);
+                        effectiveHeight = usedFootBase
+                            ? Mathf.Min(1.6f, Mathf.Max(width, depth) * 3.2f + .55f)
+                            : Mathf.Max(.15f, rawHeight);
                     }
                 }
+            } else {
+                footWidth = .65f;
+                footDepth = .65f;
+                effectiveHeight = 1.45f;
             }
 
             float halfX = rx * StationContactShadowAssets.BaseQuadSize * .5f;
             float halfY = ry * StationContactShadowAssets.BaseQuadSize * .5f;
-            documentBox = new StationBox(cx - halfX, cy - halfY, z - .005, cx + halfX, cy + halfY, z + .005);
+            var documentBox = new StationBox(cx - halfX, cy - halfY, z - .005, cx + halfX, cy + halfY, z + .005);
             var pos = StationCoordinates.Point(new Vector3(cx, cy, z));
-            return Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(rx, 1f, ry));
+            var contactMatrix = Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(rx, 1f, ry));
+
+            // Evaluate light-source-aware directional cast projection from the exact top-down footprint.
+            var sample = lightField != null
+                ? lightField.SampleAt(module.Z, cx, cy, floorZ)
+                : default;
+            bool hasCast = false;
+            Matrix4x4 castMatrix = Matrix4x4.identity;
+            if (lightField != null &&
+                sample.DirectionalStrength >= .12f &&
+                sample.Slope >= .08f &&
+                effectiveHeight >= .22f &&
+                sample.CastDirection.sqrMagnitude > .5f) {
+                float compressedH = effectiveHeight <= 1.4f
+                    ? effectiveHeight
+                    : 1.4f + .35f * (effectiveHeight - 1.4f);
+                compressedH = Mathf.Min(compressedH, 2.6f);
+                float castLength = Mathf.Clamp(
+                    compressedH * sample.Slope * .45f * sample.DirectionalStrength, 0f, 1.15f);
+                if (castLength >= .08f) {
+                    float ux = sample.CastDirection.x;
+                    float uy = sample.CastDirection.y;
+                    float projW = isRoundPillar
+                        ? footWidth
+                        : Mathf.Abs(uy) * footWidth + Mathf.Abs(ux) * footDepth;
+                    float projAlong = isRoundPillar
+                        ? footWidth
+                        : Mathf.Abs(ux) * footWidth + Mathf.Abs(uy) * footDepth;
+                    float quadW = projW + .14f;
+                    float quadL = projAlong * .45f + castLength;
+                    float shift = castLength * .5f + projAlong * .10f;
+                    float castCx = cx + ux * shift;
+                    float castCy = cy + uy * shift;
+                    float castZ = module.Z + StationContactShadowAssets.CastLiftZ;
+                    var castPos = StationCoordinates.Point(new Vector3(castCx, castCy, castZ));
+                    var castRot = Quaternion.LookRotation(new Vector3(ux, 0f, uy), Vector3.up);
+                    var castScale = new Vector3(
+                        quadW / StationContactShadowAssets.BaseQuadSize,
+                        1f,
+                        quadL / StationContactShadowAssets.BaseQuadSize);
+                    castMatrix = Matrix4x4.TRS(castPos, castRot, castScale);
+                    hasCast = true;
+                }
+            }
+
+            return new StationContactShadowResult(contactMatrix, documentBox, hasCast, castMatrix, sample);
         }
 
         static bool TryResolveFootOrBounds(
@@ -271,6 +926,7 @@ namespace Metro.App.Views {
             StationWorldView world,
             Dictionary<string, StationViewRecord> singleById,
             Dictionary<string, StationBox> batchedBoundsById,
+            Dictionary<string, StationBox> batchedFootById,
             out StationBox bounds,
             out bool usedFootBase) {
             usedFootBase = false;
@@ -283,18 +939,36 @@ namespace Metro.App.Views {
             }
             if (rec != null) {
                 if (rec.View != null) {
+                    if (AttachedFootprints.TryGetValue(rec.View, out var attached) &&
+                        TryTransformLocalBoundsToDocument(rec.View.transform, attached.LocalBounds, out bounds)) {
+                        usedFootBase = attached.FromFoot;
+                        return true;
+                    }
                     var foot = FindFootDescendant(module, rec.View.transform);
                     if (foot != null && TryMeasureDocumentBounds(foot, out bounds)) {
                         usedFootBase = true;
                         return true;
+                    }
+                    if (string.Equals(module.Type, "exit", StringComparison.Ordinal) && !IsVirtualExit(module)) {
+                        if (TryMeasureDocumentBounds(rec.View.transform, out bounds, excludeSubtreeName: "exit-elevator-bay")) {
+                            return true;
+                        }
                     }
                 }
                 if (rec.HasBounds && !rec.Bounds.IsEmpty) {
                     bounds = rec.Bounds;
                     return true;
                 }
+                if (rec.View != null && TryMeasureDocumentBounds(rec.View.transform, out bounds)) {
+                    return true;
+                }
             }
-            // Check batched instanced records (SourceIds + SourceBounds).
+            // Check batched instanced records: foot overrides first (e.g. cctv-post), then exact template bounds.
+            if (batchedFootById != null && batchedFootById.TryGetValue(module.Id, out var footBox) && !footBox.IsEmpty) {
+                bounds = footBox;
+                usedFootBase = true;
+                return true;
+            }
             if (batchedBoundsById != null) {
                 if (batchedBoundsById.TryGetValue(module.Id, out var bb) && !bb.IsEmpty) {
                     bounds = bb;
@@ -306,6 +980,12 @@ namespace Metro.App.Views {
                     var rec2 = records[i];
                     if (rec2 == null || rec2.SourceIds == null || rec2.SourceBounds == null) continue;
                     if (string.Equals(rec2.Role, StationContactShadowRenderer.RoleName, StringComparison.Ordinal)) continue;
+                    if (rec2.View != null && TryGetBatchedFootOverrides(rec2.View, out var ov) &&
+                        ov.TryGetValue(module.Id, out var ovBox) && !ovBox.IsEmpty) {
+                        bounds = ovBox;
+                        usedFootBase = true;
+                        return true;
+                    }
                     int idx = Array.IndexOf(rec2.SourceIds, module.Id);
                     if (idx >= 0 && idx < rec2.SourceBounds.Length && !rec2.SourceBounds[idx].IsEmpty) {
                         bounds = rec2.SourceBounds[idx];
@@ -313,7 +993,7 @@ namespace Metro.App.Views {
                     }
                 }
             }
-            // Fallback to authored cell footprint.
+            // Fallback to authored cell footprint only when no rendered geometry exists (e.g. standalone shadow tests).
             var cells = StationFootprints.Footprint(module);
             if (cells == null || cells.Length == 0) return false;
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
@@ -339,7 +1019,17 @@ namespace Metro.App.Views {
             return null;
         }
 
-        static bool TryMeasureDocumentBounds(Transform root, out StationBox box) {
+        static bool HasExcludedAncestor(Transform node, Transform stopAt, string excludeSubtreeName) {
+            for (var cur = node; cur != null; cur = cur.parent) {
+                if (string.Equals(cur.name, "preview-direction-arrow", StringComparison.Ordinal)) return true;
+                if (!string.IsNullOrEmpty(excludeSubtreeName) &&
+                    string.Equals(cur.name, excludeSubtreeName, StringComparison.Ordinal)) return true;
+                if (cur == stopAt) break;
+            }
+            return false;
+        }
+
+        static bool TryMeasureDocumentBounds(Transform root, out StationBox box, string excludeSubtreeName = null) {
             box = default;
             if (root == null) return false;
             var filters = root.GetComponentsInChildren<MeshFilter>(true);
@@ -349,26 +1039,64 @@ namespace Metro.App.Views {
             for (int i = 0; i < filters.Length; i++) {
                 var filter = filters[i];
                 if (filter == null) continue;
+                if (HasExcludedAncestor(filter.transform, root, excludeSubtreeName)) continue;
                 var mesh = filter.sharedMesh;
                 if (mesh == null) continue;
                 var renderer = filter.GetComponent<Renderer>();
                 if (renderer != null && !renderer.enabled) continue;
-                var b = mesh.bounds;
-                for (int c = 0; c < 8; c++) {
-                    var local = new Vector3(
-                        (c & 1) == 0 ? b.min.x : b.max.x,
-                        (c & 2) == 0 ? b.min.y : b.max.y,
-                        (c & 4) == 0 ? b.min.z : b.max.z);
-                    var doc = StationCoordinates.WorldToDocument(filter.transform.TransformPoint(local));
-                    min = Vector3.Min(min, doc);
-                    max = Vector3.Max(max, doc);
-                    any = true;
+                var worldMatrix = filter.transform.localToWorldMatrix;
+                if (IsAxisAligned3x3(worldMatrix) || !mesh.isReadable) {
+                    var b = mesh.bounds;
+                    for (int c = 0; c < 8; c++) {
+                        var local = new Vector3(
+                            (c & 1) == 0 ? b.min.x : b.max.x,
+                            (c & 2) == 0 ? b.min.y : b.max.y,
+                            (c & 4) == 0 ? b.min.z : b.max.z);
+                        var doc = StationCoordinates.WorldToDocument(worldMatrix.MultiplyPoint3x4(local));
+                        min = Vector3.Min(min, doc);
+                        max = Vector3.Max(max, doc);
+                        any = true;
+                    }
+                } else {
+                    var verts = mesh.vertices;
+                    for (int v = 0; v < verts.Length; v++) {
+                        var doc = StationCoordinates.WorldToDocument(worldMatrix.MultiplyPoint3x4(verts[v]));
+                        min = Vector3.Min(min, doc);
+                        max = Vector3.Max(max, doc);
+                        any = true;
+                    }
                 }
             }
             if (!any) return false;
             box = new StationBox(min.x, min.y, min.z, max.x, max.y, max.z);
             return !box.IsEmpty;
         }
+    }
+
+    /// <summary>
+    /// Compatibility facade delegating to <see cref="StationContactShadowManager"/>.
+    /// </summary>
+    public static class StationContactShadowRules {
+        public static bool IsVirtualExit(StationModuleRecord module) => StationContactShadowManager.IsVirtualExit(module);
+        public static float BlobRadius(StationModuleRecord module) => StationContactShadowManager.BlobRadius(module);
+        public static float BlobRadius(string type) => StationContactShadowManager.BlobRadius(type);
+        public static bool IsEligible(StationModuleRecord module) => StationContactShadowManager.IsEligible(module);
+        public static string FootSubmeshName(string type) => StationContactShadowManager.FootSubmeshName(type);
+        public static bool IsTightFootprint(string type) => StationContactShadowManager.IsTightFootprint(type);
+
+        public static Matrix4x4 ComputeBlobMatrix(StationModuleRecord module, StationWorldView world,
+            out StationBox documentBox) =>
+            StationContactShadowManager.ComputeBlobMatrix(module, world, out documentBox);
+
+        internal static Matrix4x4 ComputeBlobMatrix(
+            StationModuleRecord module,
+            StationWorldView world,
+            Dictionary<string, StationViewRecord> singleById,
+            Dictionary<string, StationBox> batchedBoundsById,
+            Dictionary<string, StationBox> batchedFootById,
+            out StationBox documentBox) =>
+            StationContactShadowManager.ComputeBlobMatrix(
+                module, world, singleById, batchedBoundsById, batchedFootById, out documentBox);
     }
 
     /// <summary>
@@ -408,15 +1136,24 @@ namespace Metro.App.Views {
 
         readonly struct ShadowEntry {
             public readonly Matrix4x4 Matrix;
+            public readonly bool HasCast;
+            public readonly Matrix4x4 CastMatrix;
             public readonly StationBox DocBox;
-            public ShadowEntry(Matrix4x4 matrix, StationBox docBox) { Matrix = matrix; DocBox = docBox; }
+            public ShadowEntry(Matrix4x4 matrix, bool hasCast, Matrix4x4 castMatrix, StationBox docBox) {
+                Matrix = matrix;
+                HasCast = hasCast;
+                CastMatrix = castMatrix;
+                DocBox = docBox;
+            }
         }
 
         sealed class BuiltBucket {
             public BucketKey Key;
             public GameObject View;
             public StationInstancedSurfaceBatch Batch;
+            public StationInstancedSurfaceBatch CastBatch;
             public Mesh ProxyMesh;
+            public Mesh CastProxyMesh;
             public StationViewRecord Record;
             public readonly HashSet<string> ModuleIds = new HashSet<string>(StringComparer.Ordinal);
             public Dictionary<string, ShadowEntry> Entries;
@@ -424,6 +1161,7 @@ namespace Metro.App.Views {
 
         sealed class WorldState {
             public Material Material;
+            public Material CastMaterial;
             public StationInstancedSurfaceDrawer Drawer;
             public Transform RoleRoot;
             public readonly Dictionary<BucketKey, BuiltBucket> Buckets = new Dictionary<BucketKey, BuiltBucket>();
@@ -437,16 +1175,19 @@ namespace Metro.App.Views {
 
         sealed class StagedShadowDelta : IStationLocalRendererStage {
             readonly WorldState state;
+            readonly StationContactShadowLightField lightField;
             readonly HashSet<BucketKey> dirtyKeys;
             readonly HashSet<string> removedOrReplacedIds;
             readonly Dictionary<BucketKey, List<StationModuleRecord>> addedOrUpdatedByBucket;
 
             public StagedShadowDelta(
                 WorldState state,
+                StationContactShadowLightField lightField,
                 HashSet<BucketKey> dirtyKeys,
                 HashSet<string> removedOrReplacedIds,
                 Dictionary<BucketKey, List<StationModuleRecord>> addedOrUpdatedByBucket) {
                 this.state = state;
+                this.lightField = lightField;
                 this.dirtyKeys = dirtyKeys;
                 this.removedOrReplacedIds = removedOrReplacedIds;
                 this.addedOrUpdatedByBucket = addedOrUpdatedByBucket;
@@ -455,12 +1196,13 @@ namespace Metro.App.Views {
             public void Commit(StationWorldView world, StationLocalViewCommit commit) {
                 Dictionary<string, StationViewRecord> singleById = null;
                 Dictionary<string, StationBox> batchedBoundsById = null;
+                Dictionary<string, StationBox> batchedFootById = null;
                 if (addedOrUpdatedByBucket.Count > 0) {
                     var neededIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var list in addedOrUpdatedByBucket.Values) {
                         for (int i = 0; i < list.Count; i++) neededIds.Add(list[i].Id);
                     }
-                    BuildRecordLookupsForDelta(world, commit, neededIds, out singleById, out batchedBoundsById);
+                    BuildRecordLookupsForDelta(world, commit, neededIds, out singleById, out batchedBoundsById, out batchedFootById);
                 }
 
                 foreach (var key in dirtyKeys) {
@@ -471,26 +1213,30 @@ namespace Metro.App.Views {
                     if (addedOrUpdatedByBucket.TryGetValue(key, out var updates)) {
                         for (int i = 0; i < updates.Count; i++) {
                             var mod = updates[i];
-                            var matrix = StationContactShadowRules.ComputeBlobMatrix(
-                                mod, world, singleById, batchedBoundsById, out var docBox);
-                            nextEntries[mod.Id] = new ShadowEntry(matrix, docBox);
+                            var res = StationContactShadowManager.ComputeShadow(
+                                mod, world, singleById, batchedBoundsById, batchedFootById, lightField);
+                            nextEntries[mod.Id] = new ShadowEntry(res.ContactMatrix, res.HasCast, res.CastMatrix, res.DocumentBox);
                         }
                     }
 
                     if (oldBucket != null) {
                         if (state.Drawer != null && oldBucket.Batch != null) state.Drawer.Remove(oldBucket.Batch);
+                        if (state.Drawer != null && oldBucket.CastBatch != null) state.Drawer.Remove(oldBucket.CastBatch);
                         if (oldBucket.View != null) {
                             var oldView = oldBucket.View;
                             world.RetireRecordsWhere(r => r != null && ReferenceEquals(r.View, oldView), commit, true);
                         }
                         if (oldBucket.ProxyMesh != null) commit.RetiredMeshes.Add(oldBucket.ProxyMesh);
+                        if (oldBucket.CastProxyMesh != null) commit.RetiredMeshes.Add(oldBucket.CastProxyMesh);
                         foreach (var id in oldBucket.ModuleIds) state.ModuleBuckets.Remove(id);
                         state.Buckets.Remove(key);
                     }
                     if (nextEntries.Count > 0) {
-                        var nextBucket = BuildBucketFromEntries(key, nextEntries, state.Material, state.RoleRoot, active: true);
+                        var nextBucket = BuildBucketFromEntries(
+                            key, nextEntries, state.Material, state.CastMaterial, state.RoleRoot, active: true);
                         if (nextBucket != null) {
                             state.Drawer?.Add(nextBucket.Batch);
+                            if (nextBucket.CastBatch != null) state.Drawer?.Add(nextBucket.CastBatch);
                             var r = nextBucket.Record;
                             world.RegisterModule(r.Role, r.ModuleId, r.View, r.Part,
                                 r.HasBounds ? r.Bounds : (StationBox?)null,
@@ -511,30 +1257,60 @@ namespace Metro.App.Views {
         public string Role => RoleName;
         public bool Claims(string moduleType) => false;
 
+        /// <summary>Inspect the built contact and directional-cast matrices for a module (diagnostics & tests).</summary>
+        public bool TryGetShadowEntry(
+            StationWorldView world,
+            string moduleId,
+            out Matrix4x4 contactMatrix,
+            out bool hasCast,
+            out Matrix4x4 castMatrix) {
+            contactMatrix = Matrix4x4.identity;
+            hasCast = false;
+            castMatrix = Matrix4x4.identity;
+            if (world == null || string.IsNullOrEmpty(moduleId)) return false;
+            if (!states.TryGetValue(world, out var state)) return false;
+            if (!state.ModuleBuckets.TryGetValue(moduleId, out var key)) return false;
+            if (!state.Buckets.TryGetValue(key, out var bucket) || bucket.Entries == null) return false;
+            if (!bucket.Entries.TryGetValue(moduleId, out var entry)) return false;
+            contactMatrix = entry.Matrix;
+            hasCast = entry.HasCast;
+            castMatrix = entry.CastMatrix;
+            return true;
+        }
+
         public void Build(StationViewBuildContext context) {
             if (context?.World == null || context.Document == null) return;
             var material = StationContactShadowAssets.CreateMaterial(
-                StationContactShadowAssets.EquipmentTexture(), "station contact shadows");
+                StationContactShadowAssets.EquipmentTexture(), "station contact shadows", isCastPass: false);
             if (material == null) return;
+            var castMaterial = StationContactShadowAssets.CreateMaterial(
+                StationContactShadowAssets.DirectionalCastTexture(), "station directional shadows", isCastPass: true);
             var roleRoot = context.RoleRoot(RoleName);
             var drawer = StationInstancedSurfaceDrawer.EnsureFor(context.Root);
-            var state = new WorldState { Material = material, Drawer = drawer, RoleRoot = roleRoot };
+            var state = new WorldState {
+                Material = material,
+                CastMaterial = castMaterial,
+                Drawer = drawer,
+                RoleRoot = roleRoot,
+            };
             states[context.World] = state;
 
-            BuildRecordLookups(context.World, out var singleById, out var batchedBoundsById);
+            BuildRecordLookups(context.World, out var singleById, out var batchedBoundsById, out var batchedFootById);
+            var lightField = StationContactShadowLightField.Build(context.Index);
             var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
             var grouped = GroupModules(context.Document.Modules, grid);
             foreach (var pair in grouped) {
                 var entries = new Dictionary<string, ShadowEntry>(pair.Value.Count, StringComparer.Ordinal);
                 for (int i = 0; i < pair.Value.Count; i++) {
                     var mod = pair.Value[i];
-                    var matrix = StationContactShadowRules.ComputeBlobMatrix(
-                        mod, context.World, singleById, batchedBoundsById, out var docBox);
-                    entries[mod.Id] = new ShadowEntry(matrix, docBox);
+                    var res = StationContactShadowManager.ComputeShadow(
+                        mod, context.World, singleById, batchedBoundsById, batchedFootById, lightField);
+                    entries[mod.Id] = new ShadowEntry(res.ContactMatrix, res.HasCast, res.CastMatrix, res.DocumentBox);
                 }
-                var bucket = BuildBucketFromEntries(pair.Key, entries, material, roleRoot, active: true);
+                var bucket = BuildBucketFromEntries(pair.Key, entries, material, castMaterial, roleRoot, active: true);
                 if (bucket == null) continue;
                 drawer?.Add(bucket.Batch);
+                if (bucket.CastBatch != null) drawer?.Add(bucket.CastBatch);
                 var r = bucket.Record;
                 context.World.RegisterModule(r.Role, r.ModuleId, r.View, r.Part,
                     r.HasBounds ? r.Bounds : (StationBox?)null,
@@ -548,7 +1324,8 @@ namespace Metro.App.Views {
             IReadOnlyList<StationViewRecord> records,
             HashSet<string> filterIds,
             Dictionary<string, StationViewRecord> singleById,
-            Dictionary<string, StationBox> batchedBoundsById) {
+            Dictionary<string, StationBox> batchedBoundsById,
+            Dictionary<string, StationBox> batchedFootById) {
             if (records == null) return;
             for (int i = 0; i < records.Count; i++) {
                 var rec = records[i];
@@ -561,6 +1338,16 @@ namespace Metro.App.Views {
                         }
                     } else if (!singleById.ContainsKey(rec.ModuleId)) {
                         singleById[rec.ModuleId] = rec;
+                    }
+                }
+                if (rec.View != null && StationContactShadowManager.TryGetBatchedFootOverrides(rec.View, out var footOverrides)) {
+                    foreach (var kv in footOverrides) {
+                        if (!string.IsNullOrEmpty(kv.Key) &&
+                            (filterIds == null || filterIds.Contains(kv.Key)) &&
+                            !kv.Value.IsEmpty &&
+                            !batchedFootById.ContainsKey(kv.Key)) {
+                            batchedFootById[kv.Key] = kv.Value;
+                        }
                     }
                 }
                 if (rec.SourceIds != null && rec.SourceBounds != null) {
@@ -581,12 +1368,14 @@ namespace Metro.App.Views {
         static void BuildRecordLookups(
             StationWorldView world,
             out Dictionary<string, StationViewRecord> singleById,
-            out Dictionary<string, StationBox> batchedBoundsById) {
+            out Dictionary<string, StationBox> batchedBoundsById,
+            out Dictionary<string, StationBox> batchedFootById) {
             var records = world?.Records;
             int count = records?.Count ?? 0;
             singleById = new Dictionary<string, StationViewRecord>(count, StringComparer.Ordinal);
             batchedBoundsById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
-            IndexRecords(records, null, singleById, batchedBoundsById);
+            batchedFootById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
+            IndexRecords(records, null, singleById, batchedBoundsById, batchedFootById);
         }
 
         static void BuildRecordLookupsForDelta(
@@ -594,12 +1383,14 @@ namespace Metro.App.Views {
             StationLocalViewCommit commit,
             HashSet<string> neededIds,
             out Dictionary<string, StationViewRecord> singleById,
-            out Dictionary<string, StationBox> batchedBoundsById) {
+            out Dictionary<string, StationBox> batchedBoundsById,
+            out Dictionary<string, StationBox> batchedFootById) {
             singleById = new Dictionary<string, StationViewRecord>(neededIds.Count, StringComparer.Ordinal);
             batchedBoundsById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
+            batchedFootById = new Dictionary<string, StationBox>(StringComparer.Ordinal);
             if (commit != null) {
-                IndexRecords(commit.AddedRecords, neededIds, singleById, batchedBoundsById);
-                IndexRecords(commit.UpdatedRecords, neededIds, singleById, batchedBoundsById);
+                IndexRecords(commit.AddedRecords, neededIds, singleById, batchedBoundsById, batchedFootById);
+                IndexRecords(commit.UpdatedRecords, neededIds, singleById, batchedBoundsById, batchedFootById);
             }
             if (singleById.Count + batchedBoundsById.Count < neededIds.Count) {
                 bool anyMissing = false;
@@ -609,9 +1400,14 @@ namespace Metro.App.Views {
                         break;
                     }
                 }
-                if (anyMissing) IndexRecords(world?.Records, neededIds, singleById, batchedBoundsById);
+                if (anyMissing) IndexRecords(world?.Records, neededIds, singleById, batchedBoundsById, batchedFootById);
             }
         }
+
+        static bool IsLightOrCoverModule(string type) =>
+            string.Equals(type, "light", StringComparison.Ordinal) ||
+            string.Equals(type, "sign", StringComparison.Ordinal) ||
+            string.Equals(type, "roof", StringComparison.Ordinal);
 
         public bool TryStageLocalDelta(StationLocalDeltaContext context, out IStationLocalRendererStage stage,
             out string fallbackReason) {
@@ -627,6 +1423,18 @@ namespace Metro.App.Views {
             var removedOrReplacedIds = new HashSet<string>(StringComparer.Ordinal);
             var addedOrUpdatedByBucket = new Dictionary<BucketKey, List<StationModuleRecord>>();
             var addedOrUpdatedIds = new HashSet<string>(StringComparer.Ordinal);
+            List<(int Band, float X0, float Y0, float X1, float Y1)> lightDirtyBoxes = null;
+
+            void AddLightDirtyRegion(StationModuleRecord src) {
+                if (src == null) return;
+                int band = StationModuleLevels.Band(grid, src.Z);
+                float pad = string.Equals(src.Type, "roof", StringComparison.Ordinal)
+                    ? 1f
+                    : StationContactShadowLightField.LampReach + 1f;
+                int w = Math.Max(1, Math.Max(src.Width, src.Depth));
+                (lightDirtyBoxes ??= new List<(int, float, float, float, float)>(4)).Add(
+                    (band, src.X - pad, src.Y - pad, src.X + w + pad, src.Y + w + pad));
+            }
 
             void MarkUpdated(StationModuleRecord mod) {
                 if (mod == null || !addedOrUpdatedIds.Add(mod.Id)) return;
@@ -650,16 +1458,49 @@ namespace Metro.App.Views {
                     dirtyKeys.Add(oldKey);
                     removedOrReplacedIds.Add(id);
                 }
+                var prevMod = context.PrevIndex?.GetModule(id);
+                if (prevMod != null && IsLightOrCoverModule(prevMod.Type)) AddLightDirtyRegion(prevMod);
             }
             for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                MarkUpdated(delta.ChangedModules[i]);
+                var mod = delta.ChangedModules[i];
+                MarkUpdated(mod);
+                if (mod != null && IsLightOrCoverModule(mod.Type)) {
+                    AddLightDirtyRegion(mod);
+                    var prevMod = context.PrevIndex?.GetModule(mod.Id);
+                    if (prevMod != null) AddLightDirtyRegion(prevMod);
+                }
+            }
+            if (lightDirtyBoxes != null && context.NextDocument.Modules != null) {
+                var allModules = context.NextDocument.Modules;
+                for (int i = 0; i < allModules.Count; i++) {
+                    var mod = allModules[i];
+                    if (mod == null || !StationContactShadowManager.IsEligible(mod)) continue;
+                    int band = StationModuleLevels.Band(grid, mod.Z);
+                    float mx = mod.X + .5f;
+                    float my = mod.Y + .5f;
+                    for (int r = 0; r < lightDirtyBoxes.Count; r++) {
+                        var box = lightDirtyBoxes[r];
+                        if (box.Band == band && mx >= box.X0 && mx <= box.X1 && my >= box.Y0 && my <= box.Y1) {
+                            MarkUpdated(mod);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (context.CeilingSupportChanged && context.TouchedCeilingColumns.Count > 0 && context.NextDocument.Modules != null) {
+                var allModules = context.NextDocument.Modules;
+                for (int i = 0; i < allModules.Count; i++) {
+                    var mod = allModules[i];
+                    if (mod == null || mod.Z < 0 || !StationContactShadowManager.IsEligible(mod)) continue;
+                    if (context.TouchedCeilingColumns.Contains(StationLocalDeltaContext.PackColumn(mod.X, mod.Y))) {
+                        MarkUpdated(mod);
+                    }
+                }
             }
             if (context.CityChanged && context.NextIndex != null) {
-                var guideposts = context.NextIndex.ModulesOfType("guidepost");
-                for (int i = 0; i < guideposts.Count; i++) MarkUpdated(guideposts[i]);
-                var exits = context.NextIndex.ModulesOfType("exit");
-                for (int i = 0; i < exits.Count; i++) {
-                    if (StationContactShadowRules.IsVirtualExit(exits[i])) MarkUpdated(exits[i]);
+                foreach (var cityType in new[] { "guidepost", "exit", "busstop", "tvm", "gate" }) {
+                    var list = context.NextIndex.ModulesOfType(cityType);
+                    for (int i = 0; i < list.Count; i++) MarkUpdated(list[i]);
                 }
             }
             if (dirtyKeys.Count == 0) {
@@ -667,7 +1508,8 @@ namespace Metro.App.Views {
                 return true;
             }
 
-            stage = new StagedShadowDelta(state, dirtyKeys, removedOrReplacedIds, addedOrUpdatedByBucket);
+            var lightField = StationContactShadowLightField.Build(context.NextIndex);
+            stage = new StagedShadowDelta(state, lightField, dirtyKeys, removedOrReplacedIds, addedOrUpdatedByBucket);
             return true;
         }
 
@@ -679,9 +1521,12 @@ namespace Metro.App.Views {
                 if (st != null) {
                     foreach (var bucket in st.Buckets.Values) {
                         if (st.Drawer != null && bucket.Batch != null) st.Drawer.Remove(bucket.Batch);
+                        if (st.Drawer != null && bucket.CastBatch != null) st.Drawer.Remove(bucket.CastBatch);
                         if (bucket.ProxyMesh != null) DestroyAsset(bucket.ProxyMesh);
+                        if (bucket.CastProxyMesh != null) DestroyAsset(bucket.CastProxyMesh);
                     }
                     if (st.Material != null) DestroyAsset(st.Material);
+                    if (st.CastMaterial != null) DestroyAsset(st.CastMaterial);
                 }
                 dead.Add(pair.Key);
             }
@@ -711,18 +1556,22 @@ namespace Metro.App.Views {
         }
 
         static BuiltBucket BuildBucketFromEntries(BucketKey key, Dictionary<string, ShadowEntry> entries,
-            Material material, Transform parent, bool active) {
+            Material material, Material castMaterial, Transform parent, bool active) {
             if (entries == null || entries.Count == 0) return null;
             var quad = StationContactShadowAssets.QuadMesh();
             int count = entries.Count;
             var instances = new List<CombineInstance>(count);
             var instanceSources = new List<int>(count);
+            var castInstances = new List<CombineInstance>(count);
+            var castInstanceSources = new List<int>(count);
             var sourceIds = new string[count];
             var sourceBounds = new StationBox[count];
             var docMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
             var docMax = new Vector3(float.MinValue, float.MinValue, float.MinValue);
             var worldBounds = new Bounds();
             bool hasWorldBounds = false;
+            var castWorldBounds = new Bounds();
+            bool hasCastWorldBounds = false;
 
             int i = 0;
             foreach (var kv in entries) {
@@ -737,6 +1586,13 @@ namespace Metro.App.Views {
                 var wb = StationPrefabMeshTemplate.TransformBounds(quad.bounds, entry.Matrix);
                 if (!hasWorldBounds) { worldBounds = wb; hasWorldBounds = true; }
                 else worldBounds.Encapsulate(wb);
+                if (entry.HasCast && castMaterial != null) {
+                    castInstances.Add(new CombineInstance { mesh = quad, subMeshIndex = 0, transform = entry.CastMatrix });
+                    castInstanceSources.Add(i);
+                    var cwb = StationPrefabMeshTemplate.TransformBounds(quad.bounds, entry.CastMatrix);
+                    if (!hasCastWorldBounds) { castWorldBounds = cwb; hasCastWorldBounds = true; }
+                    else castWorldBounds.Encapsulate(cwb);
+                }
                 i++;
             }
 
@@ -757,12 +1613,33 @@ namespace Metro.App.Views {
             batch.ShadowCasting = ShadowCastingMode.Off;
             batch.Configure(quad, 0, renderer, worldBounds, instances, count, instanceSources);
 
+            StationInstancedSurfaceBatch castBatch = null;
+            Mesh castProxyMesh = null;
+            if (castInstances.Count > 0 && castMaterial != null) {
+                var castGo = new GameObject("cast");
+                castGo.transform.SetParent(go.transform, false);
+                castProxyMesh = new Mesh { name = "contact-shadow-cast-proxy" };
+                castProxyMesh.bounds = castWorldBounds;
+                var castFilter = castGo.AddComponent<MeshFilter>();
+                castFilter.sharedMesh = castProxyMesh;
+                var castRenderer = castGo.AddComponent<MeshRenderer>();
+                castRenderer.sharedMaterial = castMaterial;
+                castRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                castRenderer.receiveShadows = false;
+
+                castBatch = castGo.AddComponent<StationInstancedSurfaceBatch>();
+                castBatch.ShadowCasting = ShadowCastingMode.Off;
+                castBatch.Configure(quad, 0, castRenderer, castWorldBounds, castInstances, count, castInstanceSources);
+            }
+
             var aggregateBox = new StationBox(docMin.x, docMin.y, docMin.z, docMax.x, docMax.y, docMax.z);
             var bucket = new BuiltBucket {
                 Key = key,
                 View = go,
                 Batch = batch,
+                CastBatch = castBatch,
                 ProxyMesh = proxyMesh,
+                CastProxyMesh = castProxyMesh,
                 Entries = entries,
                 Record = new StationViewRecord {
                     Role = RoleName,

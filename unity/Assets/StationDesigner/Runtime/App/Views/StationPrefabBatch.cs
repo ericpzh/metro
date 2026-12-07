@@ -43,6 +43,8 @@ namespace Metro.App.Views {
         public readonly Part[] Parts;
         public readonly Bounds LocalBounds;
         public readonly bool HasBounds;
+        public readonly Bounds FootLocalBounds;
+        public readonly bool HasFootBounds;
         public readonly Vector3 PrefabLocalScale;
         public readonly Quaternion PrefabLocalRotation;
 
@@ -50,22 +52,32 @@ namespace Metro.App.Views {
             Part[] parts,
             Bounds localBounds,
             bool hasBounds,
+            Bounds footLocalBounds,
+            bool hasFootBounds,
             Vector3 prefabLocalScale,
             Quaternion prefabLocalRotation) {
             Parts = parts;
             LocalBounds = localBounds;
             HasBounds = hasBounds;
+            FootLocalBounds = footLocalBounds;
+            HasFootBounds = hasFootBounds;
             PrefabLocalScale = prefabLocalScale;
             PrefabLocalRotation = prefabLocalRotation;
         }
 
         /// <summary>Transform the prefab's local bounds into a document-space <see cref="StationBox"/>.</summary>
-        public bool TryDocumentBounds(Matrix4x4 instanceWorldMatrix, out StationBox box) {
+        public bool TryDocumentBounds(Matrix4x4 instanceWorldMatrix, out StationBox box) =>
+            TryTransformLocalBoundsToDocument(LocalBounds, HasBounds, instanceWorldMatrix, out box);
+
+        /// <summary>Transform the prefab's captured ground-contact foot bounds into document space.</summary>
+        public bool TryFootDocumentBounds(Matrix4x4 instanceWorldMatrix, out StationBox box) =>
+            TryTransformLocalBoundsToDocument(FootLocalBounds, HasFootBounds, instanceWorldMatrix, out box);
+
+        static bool TryTransformLocalBoundsToDocument(Bounds lb, bool valid, Matrix4x4 instanceWorldMatrix, out StationBox box) {
             box = default;
-            if (!HasBounds) return false;
+            if (!valid) return false;
             var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
             var max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
-            var lb = LocalBounds;
             for (int c = 0; c < 8; c++) {
                 var p = instanceWorldMatrix.MultiplyPoint3x4(new Vector3(
                     (c & 1) == 0 ? lb.min.x : lb.max.x,
@@ -442,6 +454,11 @@ namespace Metro.App.Views {
                 mr.shadowCastingMode = part.ShadowCasting;
                 mr.receiveShadows = true;
             }
+            if (HasFootBounds) {
+                StationContactShadowManager.AttachLocalFootprint(go, FootLocalBounds, fromFoot: true);
+            } else if (HasBounds) {
+                StationContactShadowManager.AttachLocalFootprint(go, LocalBounds, fromFoot: false);
+            }
             root = go;
             return true;
         }
@@ -462,6 +479,8 @@ namespace Metro.App.Views {
 
             bool anyBounds = false;
             Bounds combinedLocal = default;
+            bool anyFootBounds = false;
+            Bounds combinedFootLocal = default;
 
             for (int i = 0; i < filters.Length; i++) {
                 var filter = filters[i];
@@ -475,9 +494,13 @@ namespace Metro.App.Views {
                 if (mats == null || mats.Length == 0) continue;
 
                 var localToRoot = rootInv * filter.transform.localToWorldMatrix;
-                var partBounds = TransformBounds(mesh.bounds, localToRoot);
+                var partBounds = StationContactShadowManager.MeasureTransformedBounds(mesh, localToRoot);
                 if (!anyBounds) { combinedLocal = partBounds; anyBounds = true; }
                 else combinedLocal.Encapsulate(partBounds);
+                if (StationContactShadowManager.IsWithinFootSubtree(filter.transform, prefab.transform)) {
+                    if (!anyFootBounds) { combinedFootLocal = partBounds; anyFootBounds = true; }
+                    else combinedFootLocal.Encapsulate(partBounds);
+                }
 
                 int subCount = Math.Max(1, mesh.subMeshCount);
                 int meshLodCount = Math.Max(1, mesh.lodCount);
@@ -567,6 +590,8 @@ namespace Metro.App.Views {
                 parts.ToArray(),
                 combinedLocal,
                 anyBounds,
+                combinedFootLocal,
+                anyFootBounds,
                 prefab.transform.localScale,
                 prefab.transform.localRotation);
             return true;
@@ -750,6 +775,18 @@ namespace Metro.App.Views {
             var parts = template.Parts;
             var combines = new List<CombineInstance>(count);
             var instanceSources = new List<int>(count);
+            Dictionary<string, StationBox> footOverrides = null;
+            if (template.HasFootBounds) {
+                footOverrides = new Dictionary<string, StationBox>(count, StringComparer.Ordinal);
+                for (int i = 0; i < count; i++) {
+                    var item = items[i];
+                    if (!string.IsNullOrEmpty(item.ModuleId) &&
+                        template.TryFootDocumentBounds(item.WorldMatrix, out var footDoc)) {
+                        footOverrides[item.ModuleId] = footDoc;
+                    }
+                }
+            }
+            bool footOverridesAttached = false;
 
             for (int p = 0; p < parts.Length; p++) {
                 var part = parts[p];
@@ -780,6 +817,10 @@ namespace Metro.App.Views {
                 chunk.ProxyMeshes.Add(proxyMesh);
 
                 var go = new GameObject(label + " p" + p);
+                if (!footOverridesAttached && footOverrides != null && footOverrides.Count > 0) {
+                    StationContactShadowManager.AttachBatchedFootOverrides(go, footOverrides);
+                    footOverridesAttached = true;
+                }
                 go.transform.SetParent(parent, false);
                 var mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = proxyMesh;

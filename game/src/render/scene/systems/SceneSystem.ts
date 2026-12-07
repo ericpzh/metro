@@ -341,55 +341,7 @@ export function moduleLevels(mod: Module, base = 0, height = STOREY_HEIGHT): num
   }
 }
 
-/** Contact-blob radius per module; long runs and ramps sit their own way. */
-export function blobRadius(target: Module['type'] | Module): number {
-  if (typeof target !== 'string') {
-    if (target.type === 'exit' && target.cfg.style === 'virtual') return blobRadius('guidepost')
-    return blobRadius(target.type)
-  }
-  switch (target) {
-    case 'roof': return 0
-    // Fence panels are thin or open; a filled footprint darkens the whole aisle.
-    case 'fence':
-    case 'door':
-    case 'court': return 0
-    // Flush floor decoration must not cast an equipment contact blob over itself.
-    case 'tactile':
-    case 'floor-mark':
-    case 'track':
-    case 'platform-edge':
-    case 'psd-end': // Fixed infill and elevated covers belong to the PSD, without floor blobs.
-    case 'escalator':
-    case 'walkway':
-    case 'stair':
-    case 'sidewalk': // Raised paving is a floor finish, never equipment.
-    case 'lawn':
-    case 'road':
-      return 0
-    case 'tree': return 0.4
-    case 'guidepost': return 0.5
-    case 'exit':
-    case 'lift':
-      return 1.5
-    case 'shop':
-    case 'booth':
-    case 'retail':
-    case 'billboard':
-    // The wall pieces are bolted to a wall or, for the 线网图 totem, stand on a
-    // plinth; a room and a booth are their own walls and counter, and the hung 电视 and
-    // both 指示牌 mounts (the board on its rods, the board on the wall) hang or bolt
-    // rather than stand: none of them wants a floor contact blob under it.
-    case 'glass':
-    case 'mirror':
-    case 'calligraphy':
-    case 'linemap':
-    case 'sign':
-    case 'tv':
-      return 0
-    default:
-      return 0.8
-  }
-}
+export { blobRadius } from '../../contactShadowManager.ts'
 
 /**
  * The key set's vocabulary for the camera's vertical pan: the view rises while
