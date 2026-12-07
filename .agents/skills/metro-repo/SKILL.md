@@ -308,6 +308,16 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   export via `tools/unity-assets/export-fixture.mjs` (`prove-model.ps1 -Family fixture`),
   promote `ac-unit.glb` GUID-safely, rebake `AcUnit` rigid LODs, and verify with
   `floor-decor`, `model-detail`, and Unity `StationModelLodTests` / `StationDecorTests`.
+- The fire cabinet family (`ExtinguisherModel.ts` + `ExtinguisherArt.ts`, footprints in
+  `extinguishers.ts` and `StationFootprints.cs`) provides native steel `compact`
+  (`0.50 × 0.35 × 0.50 m`) and `standard` (`0.60 × 0.38 × 0.80 m`) cabinets plus the
+  double-glazed `glass` (`1.50 × 0.50 × 2.00 m`, 微型消防站) cabinet with frame
+  fasteners/counterbores, miter seams, barrel hinges, louvers, `fire-chrome` hardware
+  (`StationCommonMaterials.cs`), and sculpted interior firefighting gear (`512×512`
+  gear atlas, opaque helmet visors); export via `tools/unity-assets/export-concourse.mjs`
+  (`prove-model.ps1 -Family concourse`), promote `extinguisher*.glb` GUID-safely, rebake
+  `Extinguisher*` rigid LODs + `RuntimeCatalogue.asset`, refresh Web menu thumbnails, and
+  verify with `decor`, `model-detail`, `module-build`, and `npm run test:unity`.
 
 - Keep the Web and Unity placement footprints in sync for `xray-scanner`, `metal-detector`, and
   the existing `desk` type with `cfg.variant: 'screening'`. Use

@@ -96,7 +96,7 @@ namespace Metro.AssetExample
                 $"Expected seven guidepost plate textures, got {parameters.guidepostPlateTextures}");
             Require(parameters.extinguisherSpecs != null && parameters.extinguisherSpecs.Length == 3,
                 "Expected three extinguisher specs");
-            CheckSpec(parameters, "standard", 0.743f, 0.534f, 1.1f, 1);
+            CheckSpec(parameters, "standard", 0.6f, 0.38f, 0.8f, 1);
             CheckSpec(parameters, "compact", 0.5f, 0.35f, 0.5f, 1);
             CheckSpec(parameters, "glass", 1.5f, 0.5f, 2f, 2);
 
@@ -333,7 +333,7 @@ namespace Metro.AssetExample
             }
             if (asset.paletteId.StartsWith("extinguisher"))
             {
-                var spec = parameters.variant == "standard" ? new[] { 0.743f, 0.534f, 1.1f, 1f }
+                var spec = parameters.variant == "standard" ? new[] { 0.6f, 0.38f, 0.8f, 1f }
                     : parameters.variant == "compact" ? new[] { 0.5f, 0.35f, 0.5f, 1f }
                         : new[] { 1.5f, 0.5f, 2f, 2f };
                 Require(Mathf.Approximately(parameters.widthMetres, spec[0]) &&
@@ -374,10 +374,10 @@ namespace Metro.AssetExample
                     Near(size, new Vector3(0.522f, 1.448f, 0.447f), "urinal size", 0.01f);
                     break;
                 case "extinguisher":
-                    Near(size, new Vector3(0.743f, 1.1f, 0.487f), "extinguisher size", 0.01f);
+                    Near(size, new Vector3(0.6f, 0.8f, 0.374f), "extinguisher size", 0.01f);
                     break;
                 case "extinguisher-compact":
-                    Near(size, new Vector3(0.5f, 0.5f, 0.319f), "compact cabinet size", 0.01f);
+                    Near(size, new Vector3(0.5f, 0.5f, 0.341f), "compact cabinet size", 0.01f);
                     break;
                 case "extinguisher-glass":
                     Near(size, new Vector3(1.5f, 2f, 0.5f), "glass cabinet size", 0.01f);

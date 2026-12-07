@@ -4,7 +4,7 @@ import type { Module } from './types.ts'
 
 // Floor-standing fire cabinets (§5.7). Drawing and clearance share these sizes.
 export const EXTINGUISHER_SPECS = {
-  standard: { label: msg('fire_cabinet_medium'), width: 0.743, depth: 0.534, height: 1.1, cells: 1 },
+  standard: { label: msg('fire_cabinet_medium'), width: 0.6, depth: 0.38, height: 0.8, cells: 1 },
   compact: { label: msg('fire_cabinet_small'), width: 0.5, depth: 0.35, height: 0.5, cells: 1 },
   glass: { label: msg('fire_cabinet_large'), width: 1.5, depth: 0.5, height: 2, cells: 2 },
 } as const

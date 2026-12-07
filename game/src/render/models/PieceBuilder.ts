@@ -1,7 +1,7 @@
 import { drawMetroMark } from '../cityBranding.ts'
 export { drawMetroMark } from '../cityBranding.ts'
 import { drawModelText } from '../modelLabels.ts'
-import { getLanguage, t } from '../../sim/i18n.ts'
+import { t } from '../../sim/i18n.ts'
 // Shared procedural-model kit behind render/models.ts (Lane E, step 0).
 // Palette, material printers, canvas/ink helpers, the slab/plate/prism kit,
 // ModuleContext, and the PieceBuilder abstract base every piece extends.
@@ -28,6 +28,7 @@ import { TREE_SPECS, TREE_VARIANTS, type TreeLeafKind } from '../../sim/trees.ts
 import { drawSignPanel } from '../signFace.ts'
 import { drawRetailAtlas, retailAtlasSize } from './pieces/RetailArt.ts'
 import { createBenchFinishes } from './pieces/BenchFinishes.ts'
+import { drawFireBoxLabel, drawFireStationGlassLabel } from './pieces/ExtinguisherArt.ts'
 import { drawTextileAtlas, textileAtlasSize } from './pieces/ClothingStock.ts'
 
 /* ------------------------------------------------------------------ palette */
@@ -219,6 +220,8 @@ export interface ModelMaterials extends ReturnType<typeof createBenchFinishes> {
   shelfPanel: THREE.MeshStandardMaterial  /** Base white material for the shelf goods; each instance tints it. */
   shelfGoods: THREE.MeshStandardMaterial
   shelfGoodsTextile: THREE.MeshStandardMaterial
+  shelfGoodsLeather: THREE.MeshStandardMaterial
+  shelfGoodsMatte: THREE.MeshStandardMaterial
   retailPrint: THREE.MeshStandardMaterial
   retailColdLight: THREE.MeshStandardMaterial
   retailWarmLight: THREE.MeshStandardMaterial
@@ -527,39 +530,10 @@ function binLabelCanvas(): HTMLCanvasElement {
  */
 function fireLabelCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas')
-  c.width = 320
-  c.height = 400
+  c.width = 512
+  c.height = 576
   const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillStyle = '#ffffff'
-  g.font = 'bold 62px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('fire_extinguisher_box'), 160, 60, 288)
-  g.font = '19px "Arial Narrow", "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('printed_extinguisher'), 160, 122, 288)
-  if (getLanguage() === 'en') {
-    g.font = 'bold 32px sans-serif'
-    drawModelText(g, t('fire'), 160, 224, 288)
-    g.font = 'bold 74px sans-serif'
-    drawModelText(g, '119', 160, 286, 288)
-    return c
-  }
-  // 火119警: the small 火 and 警 flank the number, as the reference prints it.
-  const parts: Array<[string, number]> = [
-    [t('fire'), 40],
-    ['119', 74],
-    [t('alarm'), 40],
-  ]
-  const widths = parts.map(([text, size]) => {
-    g.font = `bold ${size}px "Microsoft YaHei", sans-serif`
-    return g.measureText(text).width
-  })
-  let x = 160 - widths.reduce((a, b) => a + b, 0) / 2
-  for (let i = 0; i < parts.length; i++) {
-    g.font = `bold ${parts[i][1]}px "Microsoft YaHei", sans-serif`
-    g.fillText(parts[i][0], x + widths[i] / 2, 286)
-    x += widths[i]
-  }
+  drawFireBoxLabel(g, c.width, c.height, false)
   return c
 }
 
@@ -933,6 +907,8 @@ export function createModelMaterials(): ModelMaterials {
     ),
     shelfPanel: new THREE.MeshStandardMaterial({ map: canvasTexture(128, 256, (g) => g.drawImage(shelfPanelCanvas(), 0, 0)), roughness: 0.6, metalness: 0.35 }),
     shelfGoods: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.05 }),
+    shelfGoodsLeather: new THREE.MeshStandardMaterial({ roughness: .53, metalness: 0, vertexColors: true }),
+    shelfGoodsMatte: new THREE.MeshStandardMaterial({ roughness: .88, metalness: 0, vertexColors: true }),
     shelfGoodsTextile: new THREE.MeshStandardMaterial({
       map: canvasTexture(...textileAtlasSize, g => drawTextileAtlas(g, false)),
       normalMap: canvasTexture(...textileAtlasSize, g => drawTextileAtlas(g, true), false),
@@ -947,16 +923,9 @@ export function createModelMaterials(): ModelMaterials {
     binSteel: createCommonStainless('satinSheet', { name: 'binSteel', color: 0xcecec6 }),
     // Clear decal backgrounds preserve the cabinet shading between the stickers.
     binLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 768, (g) => g.drawImage(binLabelCanvas(), 0, 0)), transparent: true }),
-    fireLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(320, 400, (g) => g.drawImage(fireLabelCanvas(), 0, 0)), transparent: true, side: THREE.DoubleSide }),
+    fireLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(512, 576, (g) => g.drawImage(fireLabelCanvas(), 0, 0)), transparent: true, side: THREE.DoubleSide }),
     fireStationLabels: new THREE.MeshBasicMaterial({
-      map: canvasTexture(640, 800, (g) => {
-        g.fillStyle = '#ffdf50'
-        g.textAlign = 'center'
-        g.textBaseline = 'middle'
-        g.font = 'bold 46px "Microsoft YaHei", sans-serif'
-        drawModelText(g, t('fire_station'), 160, 150, 220)
-        drawModelText(g, t('fire_alarm_119'), 480, 520, 220)
-      }),
+      map: canvasTexture(768, 960, (g) => drawFireStationGlassLabel(g, 768, 960)),
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,

@@ -1094,7 +1094,7 @@ namespace Metro.Build {
                         z0 + 1.72);
                     return true;
                 case "extinguisher": {
-                    var height = m.Config.Text("variant") == "glass" ? 2.0 : m.Config.Text("variant") == "compact" ? 0.5 : 1.1;
+                    var height = m.Config.Text("variant") == "glass" ? 2.0 : m.Config.Text("variant") == "compact" ? 0.5 : 0.8;
                     box = StationBox.FromCells(ExtinguisherRun(m), z0, z0 + height);
                     return true;
                 }

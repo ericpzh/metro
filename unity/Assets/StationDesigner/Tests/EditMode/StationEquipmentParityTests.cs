@@ -1342,7 +1342,7 @@ namespace Metro.EditModeTests {
             CheckHeight("tvm", 1, 1, 1.9);
             CheckHeight("tvm-recharge", 1, 1, 2.02);
             CheckHeight("extinguisher-compact", 1, 1, 0.5);
-            CheckHeight("extinguisher", 1, 1, 1.1);
+            CheckHeight("extinguisher", 1, 1, 0.8);
             CheckHeight("extinguisher-glass", 2, 1, 2.0, rot: 0);
             CheckHeight("extinguisher-glass", 1, 2, 2.0, rot: 1);
             CheckHeight("cubicle", 1, 1, 1.8);

@@ -391,17 +391,17 @@
     {
       "id": "extinguisher",
       "file": "extinguisher.png",
-      "bytes": 4776
+      "bytes": 6672
     },
     {
       "id": "extinguisher-compact",
       "file": "extinguisher-compact.png",
-      "bytes": 4975
+      "bytes": 6778
     },
     {
       "id": "extinguisher-glass",
       "file": "extinguisher-glass.png",
-      "bytes": 4722
+      "bytes": 8234
     },
     {
       "id": "fence",

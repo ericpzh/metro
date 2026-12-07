@@ -21,7 +21,7 @@ import { tForLanguage } from '../src/sim/i18n.ts'
 
 /** The drawn height of each piece, which its collision envelope must reserve. */
 const BIN_H = 0.95
-const FIRE_H = 1.1
+const FIRE_H = 0.8
 
 const bin = (x, y, z = 0, id = 'bin-1', rot = 0) => ({ id, type: 'bin', x, y, z, rot, cfg: {} })
 const fire = (x, y, z = 0, id = 'fire-1', rot = 0) => ({ id, type: 'extinguisher', x, y, z, rot, cfg: {} })
@@ -72,7 +72,7 @@ test('fire cabinet size names stay 小 / 中 / 大 in both catalogues', () => {
   )
   assert.deepEqual(
     ['compact', 'standard', 'glass'].map((variant) => EXTINGUISHER_SPECS[variant].height),
-    [0.5, 1.1, 2],
+    [0.5, 0.8, 2],
   )
 })
 
@@ -224,9 +224,12 @@ test('the 灭火器箱 is a red steel box on four legs, lettered in white', () =
   assert.ok(letters[0].position.y <= box.min.y + 1e-9, 'the decal is proud of the doors')
   // One plate spans both doors and the seam between them, so 灭火器箱 and 火119警
   // are printed on one piece of glass-clear decal, not two that could drift.
-  assert.ok(letters[0].geometry.parameters.height >= 0.7, 'the plate covers both doors')
+  assert.ok(letters[0].geometry.parameters.height >= 0.5, 'the plate covers both doors')
   // The recessed handle is on the +x side, outside the carcass.
-  assert.ok(meshes.some((m) => m.position.x > 0.35), 'the handle is on the side')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-side-handle-grip' && m.position.x > 0.28), 'the handle is on the side')
+  // Built-in frame fabrication hardware: chrome screws/hinges/cam-lock and side louvers.
+  assert.ok(meshes.some((m) => m.name === 'cabinet-hardware-chrome'), 'frame carries chrome screws, hinges and cam-lock')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-louver-blade'), 'side panels carry stamped ventilation louvers')
 })
 
 test('compact and glazed cabinets preserve size, save, move and preview identity', () => {
@@ -269,12 +272,17 @@ test('the large cabinet needs both floor cells and blocks equipment under its fu
   assert.equal(placementOnTrack([{ ...floor[1], finish: { top: 'floor.track' } }], mod, []), true)
 })
 
-test('the glass cabinet has two clear door apertures with equipment behind them', () => {
+test('the glass cabinet has two clear door apertures with detailed frame hardware and equipment behind them', () => {
   const { mats, meshes } = build(createModule('extinguisher-glass', 0, 0, 0, 'glass'))
   const panes = meshes.filter((m) => m.material === mats.glass)
   assert.equal(panes.length, 2)
   assert.ok(panes.every((m) => m.geometry.type === 'PlaneGeometry'), 'one glass surface per aperture')
-  assert.ok(meshes.some((m) => m.material === mats.exitRed && m.geometry.type === 'CylinderGeometry'), 'visible extinguishers inside')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-extinguishers' && m.material === mats.exitRed), 'sculpted fire extinguishers inside')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-gear-atlas'), 'printed labels, respirator boxes, fire blankets, hose bands and pressure gauges inside')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-gear-helmet'), 'sculpted firefighter helmets inside')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-gear-hose'), 'coiled white fire hoses inside')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-hardware-chrome'), 'frame screws, barrel hinges, recessed pulls, lock cylinder and nozzles')
+  assert.ok(meshes.some((m) => m.name === 'cabinet-hardware-brass'), 'brass extinguisher valves and hanging key')
   const ray = new THREE.Raycaster(new THREE.Vector3(1.1, -1, 2.6), new THREE.Vector3(0, 1, 0))
   const front = Math.min(...panes.map((m) => meshBox(m).min.y)) + 0.5
   const blocking = meshes.filter((m) => m.material !== mats.glass && m.material !== mats.fireStationLabels)

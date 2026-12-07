@@ -360,8 +360,9 @@ namespace Metro.App {
                 return true;
             }
 
-            // Polished stainless / chrome fittings (faucets, flush pipes, AC chrome, busstop spider bolts).
+            // Polished stainless / chrome fittings (faucets, flush pipes, AC chrome, gate hardware, fire cabinet hardware, busstop spider bolts).
             if (string.Equals(name, "ac-chrome", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "fire-chrome", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "gateChrome", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "fixture_cbd4d9", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "fixture_d1d8df", StringComparison.OrdinalIgnoreCase) ||

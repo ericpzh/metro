@@ -11460,6 +11460,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/ExtinguisherModel.ts",
+        "game/src/render/models/pieces/ExtinguisherArt.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/extinguishers.ts"
@@ -11469,7 +11470,7 @@
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "cfg.variant = undefined / \"standard\" (中型): 0.743 x 0.534 x 1.10 m red 灭火器箱, one cell"
+        "cfg.variant = undefined / \"standard\" (中型): 0.60 x 0.38 x 0.80 m red 灭火器箱 with screws, hinges, louvers and cam-lock, one cell"
       ],
       "anchors": {
         "AxisX": [
@@ -11496,28 +11497,31 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.37,
-          -0.247,
+          -0.3,
+          -0.1895,
           0
         ],
         "max": [
-          0.3725,
-          0.24,
-          1.1
+          0.3,
+          0.184,
+          0.8
         ]
       },
-      "triangles": 146,
+      "triangles": 2234,
       "materials": [
         "black",
         "darkSteel",
         "exitRed",
+        "fire-chrome",
+        "fire-door-trim-red",
+        "fire-rubber",
         "fireLabels",
         "steel"
       ],
       "alphaMaterials": [
         "fireLabels"
       ],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -11530,13 +11534,13 @@
       "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family concourse",
       "parameters": {
         "variant": "standard",
-        "widthMetres": 0.743,
-        "depthMetres": 0.534,
-        "heightMetres": 1.1,
+        "widthMetres": 0.6,
+        "depthMetres": 0.38,
+        "heightMetres": 0.8,
         "cells": 1,
         "placementOffset": [
           0.5,
-          0.733,
+          0.81,
           1
         ],
         "facade": "local -y",
@@ -11550,6 +11554,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/ExtinguisherModel.ts",
+        "game/src/render/models/pieces/ExtinguisherArt.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/extinguishers.ts"
@@ -11559,7 +11564,7 @@
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "cfg.variant = \"compact\" (小型): the standard carcass scaled to the 0.5 x 0.35 x 0.5 m small spec, one cell"
+        "cfg.variant = \"compact\" (小型): native 0.50 x 0.35 x 0.50 m red 灭火器箱 with screws, hinges, louvers and un-squished label, one cell"
       ],
       "anchors": {
         "AxisX": [
@@ -11586,28 +11591,31 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.248991,
-          -0.161891,
+          -0.25,
+          -0.1725,
           0
         ],
         "max": [
-          0.250673,
-          0.157303,
+          0.25,
+          0.168,
           0.5
         ]
       },
-      "triangles": 146,
+      "triangles": 2210,
       "materials": [
         "black",
         "darkSteel",
         "exitRed",
-        "fireLabels",
+        "fire-chrome",
+        "fire-door-trim-red",
+        "fire-rubber",
+        "fireCompactLabels",
         "steel"
       ],
       "alphaMaterials": [
-        "fireLabels"
+        "fireCompactLabels"
       ],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Concourse.unity",
       "promoted": {
@@ -11640,6 +11648,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/ExtinguisherModel.ts",
+        "game/src/render/models/pieces/ExtinguisherArt.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/extinguishers.ts"
@@ -11649,7 +11658,7 @@
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "cfg.variant = \"glass\" (大型): 1.5 x 0.5 x 2.0 m glazed two-cell cabinet with bottles, helmet and blankets; geometry spans +0.5 m in x across its reserved run"
+        "cfg.variant = \"glass\" (大型): 1.5 x 0.5 x 2.0 m glazed two-cell 微型消防站 cabinet with detailed frame hardware and sculpted firefighting equipment; geometry spans +0.5 m in x across its reserved run"
       ],
       "anchors": {
         "AxisX": [
@@ -11677,7 +11686,7 @@
         "units": "metres",
         "min": [
           -0.25,
-          -0.25,
+          -0.2496,
           0
         ],
         "max": [
@@ -11686,16 +11695,24 @@
           2
         ]
       },
-      "triangles": 918,
+      "triangles": 10472,
       "materials": [
-        "black",
         "darkSteel",
         "exitRed",
+        "fire-brass",
+        "fire-chrome",
+        "fire-door-trim-red",
+        "fire-gear-atlas",
+        "fire-helmet-red",
+        "fire-hose-white",
+        "fire-interior-red",
+        "fire-reflective-yellow",
+        "fire-rubber",
+        "fire-suit-orange",
+        "fire-visor-dark",
         "fireStationLabels",
         "glass",
-        "psu",
-        "steel",
-        "white"
+        "woodLight"
       ],
       "alphaMaterials": [
         "fireStationLabels",
