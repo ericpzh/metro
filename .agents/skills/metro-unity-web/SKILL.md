@@ -149,9 +149,11 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `StationWebBridge.Publish` — so both WebGL and WebView2 receive them. `main.tsx` intercepts
   all five streams before `stationBridge.receive` so PNG chunks never enter the state reducer.
   `exitFaceProvider.ts` (`exitHeader`, `exitPortalLabel`, `guideCityFace`, `guideStationUpper`,
-  `guideStationRear`, `guideExitLetter`) and `StationExitArtwork.cs` paint live canopy/portal
-  and guidepost artwork across all 12 city styles (including Shenzhen, Beijing, Chengdu, Wuhan,
-  Nanjing, and the reference-wayfinding cities). `calligraphyFaceProvider.ts` awaits
+  `guideStationRear`, `guideExitLetter`, `busstopRouteBoard`, `busstopHeaderSign`) and
+  `StationExitArtwork.cs` paint live canopy/portal, guidepost, and bus-stop shelter artwork
+  across all 12 city styles (including Shenzhen, Beijing, Chengdu, Wuhan, Nanjing, the
+  reference-wayfinding cities, and live bus-stop route boards + rooftop station-name headers
+  on load, station rename, city switch, and locale change). `calligraphyFaceProvider.ts` awaits
   `loadCalligraphyFont` across all 18 hands (`calligraphy-fonts/2`, including the 12 bundled
   SIL OFL `.ttf` fonts emitted to `UI/assets/*.ttf`, verified `< 25 MiB` with `font/ttf` MIME
   in `unity-preview-pipeline.test.mjs`), `toolAdapter.ts` forwards `calligraphyAxis`, and

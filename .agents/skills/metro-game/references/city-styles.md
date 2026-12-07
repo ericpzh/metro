@@ -509,7 +509,7 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
 | City TV (PIDS) layout polarity, ticker/sidebar rendering, 3D window/rods & Unity `RenderTexture` painter | `station-display`, `tv-screen`, `tv-double`, `tv-pair`, Unity `StationPerfLockFreeAndTvTests` |
 | City PSD doorway/route headers, roundel/ribbon/terminal rules, door badges & Unity header plan keys | `psd-header`, `psd-decals`, Unity `StationPerfLockFreeAndTvTests` |
 | City TVM & classic/modern turnstile palettes, primary-line coupling, marquees, translucent wings, bounded accents & Unity parity | `tvm-gate-city-styles`, `gate-door`, Unity `OpeningModuleViewTests`, Unity `StationEquipmentParityTests` |
-| City street bus stops (`busstop-short`/`long`) across all 12 cities, envelopes, route boards, High/Low LODs, live city switch & Unity prefabs | `busstop-city-styles`, `street-decor`, `menu-thumbnails`, `unity/tests/runtime-views.test.mjs`, Unity `ModuleViewResolverTests` |
+| City street bus stops (`busstop-short`/`long`) across all 12 cities, envelopes, route boards, High/Low LODs, live station name/city/locale repaint & Unity prefabs | `busstop-city-styles`, `street-decor`, `menu-thumbnails`, `unity/tests/runtime-views.test.mjs`, `unity/tests/exit-face.test.mjs`, Unity `ModuleViewResolverTests`, `StationExitArtworkTests` |
 | City High/Low triangle budgets, geometry restoration & batching | `model-detail` |
 | Canopy bay counts × 4 rotations, glazing/plinth/column fit, guidepost & virtual-exit geometry | `module-build` |
 | City poster routing, lazy decode/coalescing/disposal/retry, retained map cache, mounts | `line-map` |
