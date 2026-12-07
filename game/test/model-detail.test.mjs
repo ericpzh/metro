@@ -408,7 +408,7 @@ for (const kind of ['instanced', 'merged', 'transparent']) test(`${kind} equipme
 })
 
 test('Low rail signal retains three unobstructed aspects, their materials, exact picks and full restoration', () => fixture('rail-signal', root => {
-  assert.equal(totals(root), 708)
+  assert.equal(totals(root), 9544)
   const lamps = [0, 1, 2].map(i => root.getObjectByName(`signal-lamp-${i}`))
   const original = new Map(), detail = new SourceGeometryDetail()
   root.traverse(mesh => { if (mesh.isMesh) original.set(mesh, { geometry: mesh.geometry, material: mesh.material, position: mesh.position.clone() }) })

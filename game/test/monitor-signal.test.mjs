@@ -68,12 +68,30 @@ test('small hanging monitor fits one tile and suspension reaches a taller slab',
   assert.ok(Math.abs(box.max.z - 6) < 1e-6, 'rods touch the actual ceiling underside')
 })
 
+test('ceiling and wall monitors include merged frame hardware that drops cleanly at Low detail', () => {
+  for (const [paletteId, prefix] of [['monitor-ceiling', 'monitor-ceiling-frame'], ['monitor-wall', 'monitor-wall-frame']]) {
+    const m = createModule(paletteId, 0, 0, 0, paletteId)
+    const model = buildModule(m, context([{ x: 0, y: 0, z: 4, fill: 'solid' }]))
+    for (const suffix of ['darkSteel', 'steel', 'black']) {
+      const mesh = model.getObjectByName(`${prefix}-${suffix}`)
+      assert.ok(mesh && mesh.isMesh, `${paletteId} includes ${prefix}-${suffix}`)
+      assert.ok(mesh.geometry.index.count > 0, `${paletteId} ${prefix}-${suffix} has frame detail geometry`)
+      assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, `${paletteId} ${prefix}-${suffix} omits Low tris`)
+    }
+  }
+})
+
 test('rail signal has yellow, green and red lamps from top to bottom', () => {
   const mod = createModule('rail-signal', 0, 0, 0, 'signal')
   const ctx = context()
   const model = buildModule(mod, ctx)
   assert.equal(model.getObjectByName('signal-concrete-base').material, ctx.finish('floor.concrete'))
   assert.equal(model.getObjectByName('signal-concrete-post').material, ctx.finish('floor.concrete'))
+  assert.ok(model.getObjectByName('signal-concrete-base').geometry.getAttribute('color'), 'concrete base carries vertex colors for finish shaders')
+  assert.ok(model.getObjectByName('signal-concrete-post').geometry.getAttribute('color'), 'concrete post carries vertex colors for finish shaders')
+  for (const part of ['signal-body-black', 'signal-structure-dark', 'signal-hardware-steel', 'signal-gaskets-rubber', 'signal-plate-blue', 'signal-conduit-white', 'signal-accent-yellow', 'signal-wire-orange']) {
+    assert.ok(model.getObjectByName(part), `detailed rail signal includes ${part}`)
+  }
   const box = new THREE.Box3().setFromObject(model)
   assert.ok(Math.abs(box.max.z - box.min.z - 1) < 1e-6, 'complete signal is exactly 1 m tall')
   const envelope = moduleEnvelope(mod)

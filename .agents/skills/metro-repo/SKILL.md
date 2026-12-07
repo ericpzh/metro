@@ -318,6 +318,20 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   (`prove-model.ps1 -Family concourse`), promote `extinguisher*.glb` GUID-safely, rebake
   `Extinguisher*` rigid LODs + `RuntimeCatalogue.asset`, refresh Web menu thumbnails, and
   verify with `decor`, `model-detail`, `module-build`, and `npm run test:unity`.
+- The trackside `rail-signal` (信号机, `RailSignalModel.ts`, `0.293 × 0.293 × 1.000 m` at
+  `RAIL_SIGNAL_SCALE = 1 / 2.59`) builds `signal-concrete-base`/`signal-concrete-post`
+  with `finishSlab` (carrying finish vertex colors) and material-merged static hardware
+  buckets for stacked cast lamp modules with inter-module gasket gaps, hinged rear access
+  hatches with twin stainless barrel hinges and quick-release clasps, rain-shedding side
+  and rear louvers, bolted lens bezels with thick tapered 3D visors, an anchor-bolted base
+  flange, blue enamel `S901` ID badge, trackside terminal and yellow-capped transponder
+  boxes, and corrugated armored conduits/color-coded wires, while keeping `signal-lamp-0/1/2`
+  unobstructed for live red/green aspect swapping (`setRailSignal` / `StationRailSignalArtwork`)
+  and `64`-tri Web Low detail. Export via `tools/unity-assets/export-canopy.mjs`
+  (`prove-model.ps1 -Family canopy`), promote `rail-signal.glb` GUID-safely, rebake
+  `RailSignal` rigid LODs (`LOD0` 9,544 → `LOD2` 1,268 tris), refresh `rail-signal.png`
+  menu thumbnail, and verify with `monitor-signal`, `model-detail`, and Unity
+  `StationRailSignalTests` / `StationModelLodTests` / `StationBulbLightsTests`.
 
 - Keep the Web and Unity placement footprints in sync for `xray-scanner`, `metal-detector`, and
   the existing `desk` type with `cfg.variant: 'screening'`. Use

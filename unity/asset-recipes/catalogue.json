@@ -13304,7 +13304,7 @@
         "game/src/sim/constants.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural rail-side signal: concrete plinth and post, three hooded aspects with a lit red lens",
+      "provenance": "Repository procedural rail-side signal: concrete plinth and post, blue ID plate, anchor-bolted flange, three stacked hooded modules with gasket gaps, hinged rear access hatches, louver vents, terminal and transponder boxes, and armored conduits/wires",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -13345,13 +13345,18 @@
           1
         ]
       },
-      "triangles": 708,
+      "triangles": 9544,
       "materials": [
         "black",
+        "blue",
         "concrete",
         "darkSteel",
         "ledRed",
-        "steel"
+        "orange",
+        "psu",
+        "rubber",
+        "steel",
+        "white"
       ],
       "alphaMaterials": [],
       "textures": 0,

@@ -173,7 +173,7 @@ namespace Metro.AssetExample
             {
                 paletteId = "busstop-long", prefab = "BusstopLong", id = "station.busstop.long", type = "busstop", variant = "long",
                 psd = "", cover = false, cells = 8, triangles = 4800, textures = 2,
-                width = 7.88f, depth = 1.88f, height = 3f, minZ = 0f, placementOffset = new[] { -2.5f, 0.5f, 1f },
+                width = 7.88f, depth = 1.88f, height = 3f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 1f },
                 materials = new[] { "busstopPoster", "busstopRouteBoard", "busstop_guangzhou_accent", "busstop_guangzhou_benchLeg", "busstop_guangzhou_benchSeat", "busstop_guangzhou_bolt", "busstop_guangzhou_frame", "busstop_guangzhou_hardware", "busstop_guangzhou_led", "busstop_guangzhou_lightbox", "busstop_guangzhou_plinth", "busstop_guangzhou_roof", "busstop_guangzhou_seam", "busstop_guangzhou_soffit" },
                 alphaMaterials = new string[0], glassMaterials = new string[0],
             },
@@ -181,24 +181,24 @@ namespace Metro.AssetExample
             {
                 paletteId = "busstop-short", prefab = "BusstopShort", id = "station.busstop.short", type = "busstop", variant = "short",
                 psd = "", cover = false, cells = 4, triangles = 3100, textures = 2,
-                width = 3.88f, depth = 1.88f, height = 3f, minZ = 0f, placementOffset = new[] { -0.5f, 0.5f, 1f },
+                width = 3.88f, depth = 1.88f, height = 3f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 1f },
                 materials = new[] { "busstopPoster", "busstopRouteBoard", "busstop_guangzhou_accent", "busstop_guangzhou_benchLeg", "busstop_guangzhou_benchSeat", "busstop_guangzhou_bolt", "busstop_guangzhou_frame", "busstop_guangzhou_hardware", "busstop_guangzhou_led", "busstop_guangzhou_lightbox", "busstop_guangzhou_plinth", "busstop_guangzhou_roof", "busstop_guangzhou_seam", "busstop_guangzhou_soffit" },
                 alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "traffic-light", prefab = "TrafficLight", id = "station.traffic-light.standard", type = "traffic-light", variant = null,
-                psd = "", cover = false, cells = 1, triangles = 108, textures = 0,
-                width = 0.42f, depth = 0.52f, height = 3.5f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "black", "darkSteel", "ledGreen", "steel" },
+                psd = "", cover = false, cells = 1, triangles = 538, textures = 1,
+                width = 0.40f, depth = 0.648f, height = 3.5f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 1f },
+                materials = new[] { "black", "darkSteel", "ledGreen", "steel", "trafficCountdown", "white" },
                 alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "rail-signal", prefab = "RailSignal", id = "station.rail-signal.standard", type = "rail-signal", variant = null,
-                psd = "", cover = false, cells = 1, triangles = 708, textures = 0,
+                psd = "", cover = false, cells = 1, triangles = 9544, textures = 0,
                 width = 0.293f, depth = 0.293f, height = 1f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "black", "concrete", "darkSteel", "ledRed", "steel" },
+                materials = new[] { "black", "blue", "concrete", "darkSteel", "ledRed", "orange", "psu", "rubber", "steel", "white" },
                 alphaMaterials = new string[0], glassMaterials = new string[0],
             },
         };
