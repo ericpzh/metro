@@ -360,8 +360,9 @@ namespace Metro.Tests {
                 var probeRecord = ModuleOf(world, "hanger-roof-249");
                 Assert.AreEqual(4.4, probeRecord.Bounds.X0, .06, "clamp/bar X0 centred on x = 4.5");
                 Assert.AreEqual(4.6, probeRecord.Bounds.X1, .06);
-                Assert.AreEqual(-4.0, probeRecord.Bounds.Y0, .02, "8 m crossbar reaches y = -4.0");
-                Assert.AreEqual(4.0, probeRecord.Bounds.Y1, .02, "8 m crossbar starts at y = +4.0");
+                // Bolted end-cap closure plates extend 36 mm beyond ±4.0 m so end-cell TV plates seat cleanly underneath.
+                Assert.AreEqual(-4.036, probeRecord.Bounds.Y0, .01, "8 m crossbar + end-cap reaches y = -4.036");
+                Assert.AreEqual(4.036, probeRecord.Bounds.Y1, .01, "8 m crossbar + end-cap starts at y = +4.036");
 
                 var vertices = DocumentVertices(probeRecord.View);
                 // Crossbar end-cap vertices at y = ±4.0 m (beyond the rods/clamps at y = ±3.5 m) span 15.8..16.0 m.
@@ -474,11 +475,11 @@ namespace Metro.Tests {
                 var record = ModuleOf(world, "hanger-post-1");
                 Assert.AreEqual(1d, record.Bounds.Z0, .01, "post base stands on floor top z + 1");
                 Assert.AreEqual(4d, record.Bounds.Z1, .01, "post crossbar tops out at 3 m above floor top");
-                Assert.AreEqual(2d, record.Bounds.X0, .01);
-                Assert.AreEqual(6d, record.Bounds.X1, .01, "4 m crossbar span");
-                // Base extends to y = 5.5 + 0.17 + 0.18 = 5.85, bar back to y = 5.5 - 0.10 = 5.40.
-                Assert.AreEqual(5.4d, record.Bounds.Y0, .01);
-                Assert.AreEqual(5.85d, record.Bounds.Y1, .01);
+                Assert.AreEqual(1.964d, record.Bounds.X0, .01, "4 m crossbar + bolted end-cap");
+                Assert.AreEqual(6.036d, record.Bounds.X1, .01, "4 m crossbar + bolted end-cap");
+                // Base extends to y = 5.5 + 0.17 + 0.18 = 5.85, bar + flange back to y = 5.5 - 0.11 = 5.39.
+                Assert.AreEqual(5.39d, record.Bounds.Y0, .015);
+                Assert.AreEqual(5.85d, record.Bounds.Y1, .015);
 
                 var modules = world.Document.Modules.ToDictionary(m => m.Id, StringComparer.Ordinal);
                 Assert.AreEqual(StationPartRole.Prop, StationViewFeature.RoleOf(record, modules),

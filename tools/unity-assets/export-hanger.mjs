@@ -23,8 +23,14 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 // metalness drop lets the review's studio lights read the faces without an IBL;
 // it is recorded as a known deviation in the manifest and family report.
 const STEEL = { color: C.steel, roughness: 0.4, metalness: 0.35 }
+const DARK_STEEL = { color: C.darkSteel, roughness: 0.48, metalness: 0.32 }
+const BLACK = { color: 0x1b1e24, roughness: 0.65, metalness: 0.08 }
 function createPalette() {
-  return { steel: new THREE.MeshStandardMaterial({ ...STEEL, name: 'steel' }) }
+  return {
+    steel: new THREE.MeshStandardMaterial({ ...STEEL, name: 'steel' }),
+    darkSteel: new THREE.MeshStandardMaterial({ ...DARK_STEEL, name: 'darkSteel' }),
+    black: new THREE.MeshStandardMaterial({ ...BLACK, name: 'black' }),
+  }
 }
 
 const W = 4
@@ -65,6 +71,7 @@ const variants = [
 
 const sourcePaths = [
   'game/src/render/models/pieces/HangerModel.ts',
+  'game/src/render/models/pieces/DisplayFrameHardware.ts',
   'game/src/render/models/PieceBuilder.ts',
   'game/src/sim/hangers.ts',
 ]
@@ -142,8 +149,7 @@ for (const spec of variants) {
     }
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.key} triangle count is not an integer`)
-  assert.equal(used.size, 1, `${spec.key}: expected the single steel material`)
-  assert.deepEqual([...used.values()], ['steel'], `${spec.key}: unexpected material slot`)
+  assert.deepEqual([...used.values()].sort(), ['black', 'darkSteel', 'steel'], `${spec.key}: unexpected material slots`)
 
   // Record the parameters that fixed the roof suspension so the review can
   // assert the document's intended length instead of an empty-station fallback.
@@ -212,6 +218,20 @@ for (const spec of variants) {
         sourceMetalness: 0.72,
         note: 'The game steel carries a random brushed canvas map; this recipe exports a solid satin base colour so two exports are byte-identical. Metalness is lowered to read under studio diffuse light without an environment probe.',
       },
+      darkSteel: {
+        source: 'PieceBuilder.createModelMaterials().darkSteel',
+        baseColor: C.darkSteel,
+        baseColorCss: `#${C.darkSteel.toString(16).padStart(6, '0')}`,
+        roughness: DARK_STEEL.roughness,
+        metalness: DARK_STEEL.metalness,
+      },
+      black: {
+        source: 'PieceBuilder.createModelMaterials().black',
+        baseColor: BLACK.color,
+        baseColorCss: `#${BLACK.color.toString(16).padStart(6, '0')}`,
+        roughness: BLACK.roughness,
+        metalness: BLACK.metalness,
+      },
     },
     stationContext: {
       note: spec.stationNote,
@@ -262,8 +282,8 @@ const summary = {
     roofVariantStationData: 'fixed hall: 4 solid floor cells at z=0 plus one 4 x 4 plate roof module at z=0 (underside 6 m)',
     roofVariantSuspensionMetres: assets.find(a => a.variant === 'roof')?.suspensionLength ?? null,
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); the Unity wrapper applies the 180-degree Y correction so Unity axes read (x, z, y)',
-    palette: 'steel only',
-    textures: 'none: solid satin steel material, no canvas maps',
+    palette: 'steel, darkSteel, black',
+    textures: 'none: solid satin steel/darkSteel/black materials, no canvas maps',
   },
   assets,
   validation: {

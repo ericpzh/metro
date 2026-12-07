@@ -130,10 +130,10 @@ namespace Metro.AssetExample
             new Expected { paletteId = "floor-mark-boarding", prefab = "FloorMarkBoarding", id = "station.floor-mark.boarding", kind = "floor-mark", variant = "boarding", width = 3f, depth = 0.25f, height = 0f, x = 19f, textures = 1, linePrimitives = 0, vinyl = true },
             new Expected { paletteId = "floor-mark-direction", prefab = "FloorMarkDirection", id = "station.floor-mark.direction", kind = "floor-mark", variant = "direction", width = 1f, depth = 2f, height = 0f, x = 22f, textures = 1, linePrimitives = 0, vinyl = true },
             new Expected { paletteId = "floor-mark-waiting", prefab = "FloorMarkWaiting", id = "station.floor-mark.waiting", kind = "floor-mark", variant = "waiting", width = 3f, depth = 2f, height = 0f, x = 25f, textures = 1, linePrimitives = 0, vinyl = true },
-            new Expected { paletteId = "sign-ceiling", prefab = "SignCeiling", id = "station.sign.ceiling", kind = "sign", variant = "ceiling", width = 1.9f, depth = 0.16f, height = 0.85f, x = 28f, textures = 2, linePrimitives = 0 },
+            new Expected { paletteId = "sign-ceiling", prefab = "SignCeiling", id = "station.sign.ceiling", kind = "sign", variant = "ceiling", width = 1.908f, depth = 0.16f, height = 0.854f, x = 28f, textures = 1, linePrimitives = 0 },
             new Expected { paletteId = "sign-wall", prefab = "SignWall", id = "station.sign.wall", kind = "sign", variant = "wall", width = 1.9f, depth = 0f, height = 0.4f, x = 31f, textures = 1, linePrimitives = 0 },
-            new Expected { paletteId = "linemap-stand", prefab = "LinemapStand", id = "station.linemap.stand", kind = "linemap", variant = "stand", width = 1.86f, depth = 0.62f, height = 2.28f, x = 34f, textures = 2, linePrimitives = 0 },
-            new Expected { paletteId = "linemap-wall", prefab = "LinemapWall", id = "station.linemap.wall", kind = "linemap", variant = "wall", width = 1.92f, depth = 0.185f, height = 1.94f, x = 37f, textures = 2, linePrimitives = 0 },
+            new Expected { paletteId = "linemap-stand", prefab = "LinemapStand", id = "station.linemap.stand", kind = "linemap", variant = "stand", width = 1.86f, depth = 0.62f, height = 2.28f, x = 34f, textures = 1, linePrimitives = 0 },
+            new Expected { paletteId = "linemap-wall", prefab = "LinemapWall", id = "station.linemap.wall", kind = "linemap", variant = "wall", width = 1.92f, depth = 0.185f, height = 1.94f, x = 37f, textures = 1, linePrimitives = 0 },
         };
 
         private class Imported

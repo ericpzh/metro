@@ -462,7 +462,7 @@ namespace Metro.App.Views {
         static Texture2D CountdownTexture(StationDisplayArtwork.Scope scope, Texture2D texture, string digits) {
             if (!texture) {
                 texture = new Texture2D(DigitalWidth, DigitalHeight, TextureFormat.RGBA32, false) {
-                    name = "train countdown clock",
+                    name = "Train countdown",
                     wrapMode = TextureWrapMode.Clamp,
                 };
                 scope.Textures.Add(texture);

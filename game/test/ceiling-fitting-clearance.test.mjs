@@ -124,9 +124,9 @@ test('a hanger-mounted ceiling piece reserves beneath its crossbar and never cre
   const hanger = { id: 'hanger-roof-249', type: 'hanger', x: 4, y: 3, z: 11, rot: 3, w: 8, cfg: { mount: 'roof' } }
   const sign = { id: 'sign-ceiling-254', type: 'sign', x: 4, y: -1, z: 11, rot: 3, cfg: { mount: 'ceiling', front: [], back: [] } }
   const modules = [hanger, sign]
-  assert.equal(resolveCeilingMount(sign, cells, modules).ceiling, 16)
+  assert.equal(resolveCeilingMount(sign, cells, modules).ceiling, 15.8)
   const box = moduleEnvelope(sign, modules, cells)
-  assert.deepEqual([box.z0, box.z1], [13, 16])
+  assert.deepEqual([box.z0, box.z1], [12.8, 15.8])
   assert.equal(moduleBlockedCells(modules, 11, cells).has('4,-1,11'), false, 'no phantom anchor cell at hanger.z=11')
   assert.equal(blockReason(cells, modules, 4, -1, 15).reason, 'equipment')
   assert.deepEqual(equipmentBlockingCell(modules, 4, -1, 15, cells).map((b) => b.id), ['hanger-roof-249', 'sign-ceiling-254'])

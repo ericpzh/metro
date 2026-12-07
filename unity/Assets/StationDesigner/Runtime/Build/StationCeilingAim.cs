@@ -154,7 +154,7 @@ namespace Metro.Build {
                 }
                 if (anyHanger) {
                     kind = roofHanger ? CeilingMountKind.HangerRoof : CeilingMountKind.HangerPost;
-                    return module.Z + 1 + (roofHanger ? 4 : 3);
+                    return module.Z + 1 + (roofHanger ? 3.8 : 2.8);
                 }
                 if (index.Document != null && index.Document.CellCount == 0 && module.CeilingAnchored) {
                     kind = CeilingMountKind.AuthoredAnchor;

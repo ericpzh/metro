@@ -728,6 +728,8 @@ namespace Metro.App {
         CeilingPlate = 4,
         /// <summary>The holder's own baked printed sheet, and the only part a view may hide.</summary>
         Plate = 5,
+        /// <summary>Machined frame or pole-mount hardware detail (never crosses the printed face).</summary>
+        Hardware = 6,
     }
 
     /// <summary>
@@ -975,6 +977,7 @@ namespace Metro.App {
         static Mesh quadMesh;
 
         readonly List<Material> ownedMaterials = new List<Material>();
+        readonly List<Mesh> ownedMeshes = new List<Mesh>();
         StationSignFaceSlot front;
         StationSignFaceSlot back;
         GameObject holderInstance;
@@ -1104,6 +1107,7 @@ namespace Metro.App {
                 holderInstance = Instantiate(holder, transform, false);
                 holderInstance.name = "holder " + holder.name;
                 StationCommonMaterials.UpgradePrefabHierarchy(holderInstance, holder.name);
+                if (hung) ApplyHolderRodFinish(holderInstance, materials);
                 holderInstance.transform.localPosition = Vector3.zero;
                 holderInstance.transform.localRotation = Quaternion.identity;
                 // Only a part the contract identified as a replaceable sheet may be hidden;
@@ -1185,15 +1189,21 @@ namespace Metro.App {
             float rodBottom = zc + height / 2f;
             float rodTop = ceiling - 0.04f;
             float rodLength = rodTop - rodBottom;
+            float rodX = Mathf.Max(0.22f, width / 2f - 0.35f);
+            var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
             if (rodLength > 0.001f) {
-                float rodX = Mathf.Max(0.22f, width / 2f - 0.35f);
                 float centre = (rodBottom + rodTop) / 2f;
-                var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
                 for (int side = -1; side <= 1; side += 2) {
                     Box("rod", rodMat, new Vector3(side * rodX, centre, 0f),
                         new Vector3(0.05f, rodLength, 0.05f));
                     Box("ceiling plate", materials.DarkSteel, new Vector3(side * rodX, ceiling - 0.02f, 0f),
                         new Vector3(0.16f, 0.04f, 0.16f));
+                }
+                if (rodLength > 0.06f) {
+                    var rodHw = new SignFrameHardwareBuilder();
+                    rodHw.CeilingMountHardware(-rodX, 0f, ceiling, 0.16f, 0.16f, 0.04f, 0.05f, rodBottom, HardwareBucket.Rod);
+                    rodHw.CeilingMountHardware(rodX, 0f, ceiling, 0.16f, 0.16f, 0.04f, 0.05f, rodBottom, HardwareBucket.Rod);
+                    EmitHardware(rodHw, materials, rodMat, "sign-rod-bolts", "sign-rod-hardware");
                 }
             } else if (string.IsNullOrEmpty(Issue)) {
                 Issue = "no headroom for suspension rods";
@@ -1207,6 +1217,144 @@ namespace Metro.App {
                 new Vector3(width, height, StationSignMounts.BoardThickness));
             Box("lightbox", materials.Black, new Vector3(0f, zc, 0f),
                 new Vector3(width - 0.03f, height - 0.03f, StationSignMounts.BoardThickness + 0.012f));
+
+            BuildSignFrameHardware(materials, rodMat, width, height, zc, rodX);
+        }
+
+        void ApplyHolderRodFinish(GameObject instance, StationSignMaterials materials) {
+            if (instance == null) return;
+            var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
+            if (rodMat == null) return;
+            foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
+                if (renderer == null) continue;
+                string partName = renderer.gameObject.name;
+                if (!IsCityStyledRodName(partName)) continue;
+                renderer.sharedMaterial = rodMat;
+            }
+        }
+
+        static bool IsCityStyledRodName(string name) {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (name.StartsWith("sign-rod-bolts", StringComparison.Ordinal)) return false;
+            return name.StartsWith("sign-rod-", StringComparison.Ordinal);
+        }
+
+        static bool IsHardwarePartName(string name) {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.StartsWith("sign-frame-", StringComparison.Ordinal) ||
+                   name.StartsWith("sign-rod-hardware", StringComparison.Ordinal) ||
+                   name.StartsWith("sign-rod-bolts", StringComparison.Ordinal);
+        }
+
+        void BuildSignFrameHardware(StationSignMaterials materials, Material rodMat, float width, float height, float zc, float rodX) {
+            // Mirrors `SignModel.ts` industrial lightbox frame hardware 1:1 while keeping |z| <= 0.0459
+            // (strictly behind the ±0.052 printed face planes) and total X growth <= 8.1 mm.
+            var hw = new SignFrameHardwareBuilder();
+            float halfW = width * 0.5f;
+            float halfH = height * 0.5f;
+            float halfT = StationSignMounts.BoardThickness * 0.5f; // 0.040
+            float plateW = width - 0.06f;
+            float plateH = height - 0.06f;
+            const float bezelProud = 0.0026f;
+
+            // 1. Front (+y) and back (-y) stepped outer bezel rails, dark inner gasket, miters & screws.
+            foreach (var face in new[] { FaceDir.NegY, FaceDir.PosY }) {
+                float sign = face == FaceDir.NegY ? -1f : 1f;
+                float faceY = sign * halfT;
+                hw.FrameBezelWithMiters(face, 0f, faceY, zc, plateW, plateH, 0.03f, 0.03f, bezelProud,
+                    HardwareBucket.DarkSteel, 0.0055f, 0.0018f, 0.002f, 0.0036f);
+                hw.FaceBox(HardwareBucket.Steel, face, 0f, faceY, zc + halfH - 0.001f, 0f, 0f, 0.0014f, width - 0.008f, 0.002f, 0.0028f);
+                hw.FaceBox(HardwareBucket.Steel, face, 0f, faceY, zc - halfH + 0.001f, 0f, 0f, 0.0014f, width - 0.008f, 0.002f, 0.0028f);
+                float screwY = faceY + sign * bezelProud;
+                int spans = Mathf.Max(2, Mathf.RoundToInt(width / 0.85f));
+                for (int i = 1; i < spans; i++) {
+                    float sx = -halfW + (i * width) / spans;
+                    hw.Screw(face, sx, screwY, zc + halfH - 0.014f, 0.0034f, 0.0018f);
+                    hw.Screw(face, sx, screwY, zc - halfH + 0.014f, 0.0034f, 0.0018f);
+                }
+                if (width >= 2.1f) {
+                    var spliceXs = width >= 3.0f ? new[] { -width * 0.25f, 0f, width * 0.25f } : new[] { 0f };
+                    foreach (float sx in spliceXs) {
+                        hw.FaceBox(HardwareBucket.Black, face, sx, faceY, zc + halfH - 0.014f, 0f, 0f, bezelProud + 0.0005f, 0.0024f, 0.020f, 0.0010f);
+                        hw.FaceBox(HardwareBucket.Black, face, sx, faceY, zc - halfH + 0.014f, 0f, 0f, bezelProud + 0.0005f, 0.0024f, 0.020f, 0.0010f);
+                    }
+                }
+            }
+
+            // 2. Continuous center clamshell parting seam around top, bottom, left, and right walls.
+            hw.Seam(FaceDir.PosZ, 0f, 0f, zc + halfH, width - 0.012f, 0.0040f);
+            hw.Seam(FaceDir.NegZ, 0f, 0f, zc - halfH, width - 0.012f, 0.0040f);
+            hw.Seam(FaceDir.NegX, -halfW, 0f, zc, 0.0040f, height - 0.012f);
+            hw.Seam(FaceDir.PosX, halfW, 0f, zc, 0.0040f, height - 0.012f);
+
+            // 3. Top exhaust cooling louvers (between & outboard of the rods) + power conduit gland.
+            float centerClear = rodX * 2f - 0.18f;
+            if (centerClear >= 0.24f) {
+                int centerBanks = centerClear >= 1.45f ? 2 : 1;
+                float bankW = Mathf.Min(0.46f, (centerClear - 0.14f) / centerBanks);
+                for (int i = 0; i < centerBanks; i++) {
+                    float bx = centerBanks == 1 ? 0f : (-0.5f + (i + 0.5f) / centerBanks) * (centerClear * 0.72f);
+                    hw.LouverBank(FaceDir.PosZ, bx, 0f, zc + halfH, bankW, 0.052f, 4, true, 0.0040f);
+                }
+            }
+            float outerClear = halfW - rodX - 0.10f;
+            if (outerClear >= 0.14f) {
+                float obW = Mathf.Min(0.22f, outerClear - 0.04f);
+                float obX = rodX + 0.08f + obW * 0.5f;
+                hw.LouverBank(FaceDir.PosZ, -obX, 0f, zc + halfH, obW, 0.052f, 4, true, 0.0040f);
+                hw.LouverBank(FaceDir.PosZ, obX, 0f, zc + halfH, obW, 0.052f, 4, true, 0.0040f);
+            }
+            hw.CableGland(FaceDir.PosZ, Mathf.Max(0.08f, rodX - 0.11f), 0f, zc + halfH, 0.009f, 0.011f);
+
+            // 4. Bottom intake cooling louvers + underside quarter-turn release cam locks + weep slots.
+            int botBanks = width >= 2.6f ? 3 : width >= 1.55f ? 2 : 1;
+            float botBankW = Mathf.Min(0.44f, (width * 0.56f) / botBanks);
+            for (int i = 0; i < botBanks; i++) {
+                float bx = botBanks == 1 ? 0f : (-0.5f + (i + 0.5f) / botBanks) * (width * 0.66f);
+                hw.LouverBank(FaceDir.NegZ, bx, 0f, zc - halfH, botBankW, 0.052f, 4, true, 0.0040f);
+                hw.FaceBox(HardwareBucket.Black, FaceDir.NegZ, bx, 0.026f, zc - halfH, 0f, 0f, 0.0012f, 0.018f, 0.005f, 0.0024f);
+            }
+            var lockXs = width >= 2.4f
+                ? new[] { -width * 0.36f, 0f, width * 0.36f }
+                : new[] { -Mathf.Min(0.32f, width * 0.28f), Mathf.Min(0.32f, width * 0.28f) };
+            foreach (float lx in lockXs) {
+                hw.CamLock(FaceDir.NegZ, lx, 0f, zc - halfH, 0.0075f, 0.0028f);
+            }
+
+            // 5. End caps (total X growth <= 8.1 mm).
+            hw.AccessHatch(FaceDir.NegX, -halfW, 0f, zc + 0.015f, 0.052f, 0.21f, 2, 1, 0.0018f);
+            hw.Screw(FaceDir.NegX, -halfW, 0f, zc - 0.145f, 0.0036f, 0.0016f);
+            hw.LouverBank(FaceDir.PosX, halfW, 0f, zc + 0.065f, 0.052f, 0.16f, 6, true, 0.0026f);
+            hw.Nameplate(FaceDir.PosX, halfW, 0f, zc - 0.085f, 0.048f, 0.062f, 0.0016f);
+            hw.Screw(FaceDir.PosX, halfW, 0f, zc - 0.150f, 0.0036f, 0.0016f);
+
+            EmitHardware(hw, materials, rodMat, "sign-frame", null);
+        }
+
+        void EmitHardware(
+            SignFrameHardwareBuilder builder, StationSignMaterials materials, Material rodMat,
+            string prefix, string rodMeshName) {
+            var specs = new[] {
+                (HardwareBucket.DarkSteel, materials.DarkSteel, prefix + "-darkSteel"),
+                (HardwareBucket.Steel, materials.Steel, prefix + "-steel"),
+                (HardwareBucket.Black, materials.Black ?? materials.DarkSteel, prefix + "-black"),
+                (HardwareBucket.Rod, rodMat ?? materials.DarkSteel, string.IsNullOrEmpty(rodMeshName) ? prefix + "-rod" : rodMeshName),
+            };
+            foreach (var (bucket, material, meshName) in specs) {
+                var mesh = builder.BuildMesh(bucket, meshName);
+                if (mesh == null) continue;
+                ownedMeshes.Add(mesh);
+                var part = new GameObject(meshName, typeof(MeshFilter), typeof(MeshRenderer));
+                part.transform.SetParent(transform, false);
+                part.transform.localPosition = Vector3.zero;
+                part.transform.localRotation = Quaternion.identity;
+                part.transform.localScale = Vector3.one;
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = part.GetComponent<MeshRenderer>();
+                if (material != null) renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+                renderer.receiveShadows = true;
+            }
         }
 
         /// <summary>
@@ -1691,6 +1839,10 @@ namespace Metro.App {
             float panelTop = zc + panel.y / 2f;
             foreach (var part in clearance.Parts) {
                 if (!part.Enabled) { part.Kind = StationSignHolderPartKind.Unknown; continue; }
+                if (IsHardwarePartName(part.Name)) {
+                    part.Kind = StationSignHolderPartKind.Hardware;
+                    continue;
+                }
                 var size = part.Bounds.size;
                 float min = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
                 // The holder's own baked sheet: zero-thickness, flat in z, the exact plate.
@@ -1823,6 +1975,8 @@ namespace Metro.App {
         void OnDestroy() {
             foreach (var material in ownedMaterials) DestroyObjectNow(material);
             ownedMaterials.Clear();
+            foreach (var mesh in ownedMeshes) DestroyObjectNow(mesh);
+            ownedMeshes.Clear();
         }
 
         static void DestroyObjectNow(UnityEngine.Object value) {
@@ -1930,6 +2084,411 @@ namespace Metro.App {
                     (corner & 4) == 0 ? -1f : 1f))));
             }
             return bounds;
+        }
+
+        enum HardwareBucket { DarkSteel = 0, Steel = 1, Black = 2, Rod = 3 }
+        enum FaceDir { NegY, PosY, NegX, PosX, NegZ, PosZ }
+
+        /// <summary>
+        /// Port of `game/src/render/models/pieces/DisplayFrameHardware.ts` for procedural
+        /// hanging signs. Accepts Three.js sign-local `(x, y_depth, z_height)` coordinates
+        /// and maps `(x, y, z) -> (x, z, y)` into Unity sign-local space on emit so every
+        /// feature matches `SignModel.ts` and promoted `SignCeiling.prefab` 1:1.
+        /// </summary>
+        sealed class SignFrameHardwareBuilder {
+            const float Eps = 1e-4f;
+
+            sealed class MeshBucket {
+                public readonly List<Vector3> Verts = new List<Vector3>(512);
+                public readonly List<Vector3> Normals = new List<Vector3>(512);
+                public readonly List<Vector2> Uvs = new List<Vector2>(512);
+                public readonly List<int> Tris = new List<int>(768);
+            }
+
+            readonly MeshBucket[] buckets = {
+                new MeshBucket(), new MeshBucket(), new MeshBucket(), new MeshBucket(),
+            };
+
+            public Mesh BuildMesh(HardwareBucket bucket, string name) {
+                var b = buckets[(int)bucket];
+                if (b.Verts.Count == 0) return null;
+                var mesh = new Mesh { name = name };
+                if (b.Verts.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
+                mesh.SetVertices(b.Verts);
+                mesh.SetNormals(b.Normals);
+                mesh.SetUVs(0, b.Uvs);
+                mesh.SetTriangles(b.Tris, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+
+            public void Box(HardwareBucket bucket, float x, float y, float z, float sx, float sy, float sz) {
+                if (sx <= Eps || sy <= Eps || sz <= Eps) return;
+                AddUnityBox(buckets[(int)bucket], x, z, y, sx, sz, sy);
+            }
+
+            public void Cyl(HardwareBucket bucket, float x, float y, float z, float radius, float height, char threeAxis, int segs = 8) {
+                if (radius <= Eps || height <= Eps) return;
+                char unityAxis = threeAxis == 'x' ? 'x' : threeAxis == 'y' ? 'z' : 'y';
+                AddUnityCyl(buckets[(int)bucket], x, z, y, radius, height, unityAxis, segs);
+            }
+
+            public void FaceBox(
+                HardwareBucket bucket, FaceDir face, float ox, float oy, float oz,
+                float a, float b, float nCenter, float sa, float sb, float sn) {
+                FacePoint(face, ox, oy, oz, a, b, nCenter, out float px, out float py, out float pz);
+                FaceSizes(face, sa, sb, sn, out float sx, out float sy, out float sz);
+                Box(bucket, px, py, pz, sx, sy, sz);
+            }
+
+            public void FaceCyl(
+                HardwareBucket bucket, FaceDir face, float ox, float oy, float oz,
+                float a, float b, float nCenter, float radius, float height, int segs = 8) {
+                FacePoint(face, ox, oy, oz, a, b, nCenter, out float px, out float py, out float pz);
+                Cyl(bucket, px, py, pz, radius, height, FaceAxis(face), segs);
+            }
+
+            public void Screw(
+                FaceDir face, float x, float y, float z,
+                float radius = 0.0055f, float proud = 0.0036f, HardwareBucket bucket = HardwareBucket.Steel) {
+                float ringH = Mathf.Min(0.0020f, proud * 0.52f);
+                FaceCyl(HardwareBucket.Black, face, x, y, z, 0f, 0f, ringH * 0.5f, radius * 1.42f, ringH, 8);
+                FaceCyl(bucket, face, x, y, z, 0f, 0f, proud * 0.5f, radius, proud, 6);
+                const float socketH = 0.0012f;
+                FaceCyl(HardwareBucket.Black, face, x, y, z, 0f, 0f, proud + socketH * 0.35f, radius * 0.44f, socketH, 6);
+            }
+
+            public void Seam(FaceDir face, float x, float y, float z, float spanA, float spanB, float depth = 0.0026f) {
+                FaceBox(HardwareBucket.Black, face, x, y, z, 0f, 0f, depth * 0.5f, spanA, spanB, depth);
+            }
+
+            public void LouverBank(
+                FaceDir face, float x, float y, float z, float spanA, float spanB,
+                int slots, bool horizontal, float proud = 0.0052f,
+                HardwareBucket bucket = HardwareBucket.DarkSteel, bool framed = true) {
+                int count = Mathf.Max(2, slots);
+                float trim = framed ? Mathf.Min(0.008f, Mathf.Min(spanA, spanB) * 0.12f) : 0f;
+                float innerA = spanA - trim * 2f;
+                float innerB = spanB - trim * 2f;
+                if (innerA <= 0.01f || innerB <= 0.01f) return;
+
+                float plenumD = proud * 0.42f;
+                FaceBox(HardwareBucket.Black, face, x, y, z, 0f, 0f, plenumD * 0.5f, innerA + trim * 0.4f, innerB + trim * 0.4f, plenumD);
+
+                if (framed && trim > Eps) {
+                    float frameD = proud * 0.85f;
+                    FaceBox(bucket, face, x, y, z, 0f, (spanB - trim) * 0.5f, frameD * 0.5f, spanA, trim, frameD);
+                    FaceBox(bucket, face, x, y, z, 0f, -(spanB - trim) * 0.5f, frameD * 0.5f, spanA, trim, frameD);
+                    FaceBox(bucket, face, x, y, z, -(spanA - trim) * 0.5f, 0f, frameD * 0.5f, trim, innerB, frameD);
+                    FaceBox(bucket, face, x, y, z, (spanA - trim) * 0.5f, 0f, frameD * 0.5f, trim, innerB, frameD);
+                }
+
+                float slatD = proud - plenumD + 0.0006f;
+                float slatN = plenumD + slatD * 0.5f - 0.0003f;
+                if (horizontal) {
+                    float pitch = innerB / (count + 0.5f);
+                    float slatH = Mathf.Max(0.0032f, pitch * 0.44f);
+                    for (int i = 0; i < count; i++) {
+                        float b = -innerB * 0.5f + pitch * (i + 0.75f);
+                        FaceBox(bucket, face, x, y, z, 0f, b, slatN, innerA - 0.004f, slatH, slatD);
+                    }
+                } else {
+                    float pitch = innerA / (count + 0.5f);
+                    float slatW = Mathf.Max(0.0032f, pitch * 0.44f);
+                    for (int i = 0; i < count; i++) {
+                        float a = -innerA * 0.5f + pitch * (i + 0.75f);
+                        FaceBox(bucket, face, x, y, z, a, 0f, slatN, slatW, innerB - 0.004f, slatD);
+                    }
+                }
+            }
+
+            public void AccessHatch(
+                FaceDir face, float x, float y, float z, float widthA, float heightB,
+                int hinges, int locks, float proud) {
+                if (widthA <= 0.03f || heightB <= 0.03f) return;
+                float gap = Mathf.Min(0.0045f, Mathf.Min(widthA, heightB) * 0.045f);
+                float gapD = proud * 0.48f;
+                FaceBox(HardwareBucket.Black, face, x, y, z, 0f, 0f, gapD * 0.5f, widthA + gap * 2f, heightB + gap * 2f, gapD);
+                FaceBox(HardwareBucket.DarkSteel, face, x, y, z, 0f, 0f, proud * 0.5f, widthA, heightB, proud);
+
+                FaceAxesAB(face, out _, out char axisB);
+                float hingeLen = Mathf.Min(0.036f, heightB * 0.22f);
+                float hingeR = Mathf.Min(0.0045f, proud * 0.95f);
+                float hingeN = proud + hingeR * 0.45f;
+                for (int i = 0; i < hinges; i++) {
+                    float frac = hinges == 1 ? 0f : (i / (float)(hinges - 1) - 0.5f) * 0.62f;
+                    float ha = widthA * 0.5f + gap * 0.35f;
+                    float hb = frac * heightB;
+                    FacePoint(face, x, y, z, ha, hb, hingeN, out float hx, out float hy, out float hz);
+                    Cyl(HardwareBucket.DarkSteel, hx, hy, hz, hingeR * 1.15f, hingeLen * 0.62f, axisB, 8);
+                    Cyl(HardwareBucket.Steel, hx, hy, hz, hingeR * 0.72f, hingeLen, axisB, 8);
+                }
+
+                float lockR = Mathf.Min(0.0085f, Mathf.Min(widthA, heightB) * 0.09f);
+                float lockInset = Mathf.Min(0.028f, Mathf.Min(widthA, heightB) * 0.22f);
+                float lockProud = Mathf.Min(0.0028f, proud * 1.15f);
+                for (int i = 0; i < locks; i++) {
+                    float frac = locks == 1 ? 0f : (i / (float)(locks - 1) - 0.5f) * 0.52f;
+                    float la = -widthA * 0.5f + lockInset;
+                    float lb = frac * heightB;
+                    FacePoint(face, x, y, z, la, lb, proud, out float lx, out float ly, out float lz);
+                    CamLock(face, lx, ly, lz, lockR, lockProud);
+                }
+            }
+
+            public void CamLock(FaceDir face, float x, float y, float z, float radius = 0.008f, float proud = 0.0032f) {
+                FaceCyl(HardwareBucket.Black, face, x, y, z, 0f, 0f, proud * 0.35f, radius * 1.24f, proud * 0.7f, 8);
+                FaceCyl(HardwareBucket.Steel, face, x, y, z, 0f, 0f, proud * 0.55f, radius, proud * 1.1f, 10);
+                FaceBox(HardwareBucket.Black, face, x, y, z, 0f, 0f, proud + 0.0005f, radius * 1.05f, Mathf.Max(0.0018f, radius * 0.26f), 0.0012f);
+            }
+
+            public void CableGland(FaceDir face, float x, float y, float z, float radius = 0.010f, float length = 0.012f) {
+                float flH = length * 0.24f;
+                float nutH = length * 0.42f;
+                float bootH = length * 0.34f;
+                FaceCyl(HardwareBucket.Black, face, x, y, z, 0f, 0f, flH * 0.5f, radius * 1.38f, flH, 10);
+                FaceCyl(HardwareBucket.Steel, face, x, y, z, 0f, 0f, flH + nutH * 0.5f, radius * 1.08f, nutH, 6);
+                FaceCyl(HardwareBucket.DarkSteel, face, x, y, z, 0f, 0f, flH + nutH + bootH * 0.5f, radius * 0.72f, bootH, 8);
+            }
+
+            public void Nameplate(FaceDir face, float x, float y, float z, float widthA, float heightB, float proud = 0.0028f) {
+                FaceBox(HardwareBucket.Black, face, x, y, z, 0f, 0f, proud * 0.35f, widthA + 0.004f, heightB + 0.004f, proud * 0.7f);
+                FaceBox(HardwareBucket.Steel, face, x, y, z, 0f, 0f, proud * 0.55f, widthA, heightB, proud * 1.1f);
+                FaceBox(HardwareBucket.DarkSteel, face, x, y, z, 0f, heightB * 0.24f, proud + 0.0005f, widthA * 0.74f, heightB * 0.14f, 0.0008f);
+                FaceBox(HardwareBucket.Black, face, x, y, z, -widthA * 0.10f, -heightB * 0.08f, proud + 0.0005f, widthA * 0.54f, heightB * 0.08f, 0.0008f);
+                FaceBox(HardwareBucket.Black, face, x, y, z, -widthA * 0.16f, -heightB * 0.26f, proud + 0.0005f, widthA * 0.42f, heightB * 0.08f, 0.0008f);
+                float rx = widthA * 0.5f - 0.007f;
+                float rz = heightB * 0.5f - 0.007f;
+                if (rx > 0.004f && rz > 0.004f) {
+                    foreach (float sa in new[] { -rx, rx }) {
+                        foreach (float sb in new[] { -rz, rz }) {
+                            FaceCyl(HardwareBucket.DarkSteel, face, x, y, z, sa, sb, proud + 0.0008f, 0.0020f, 0.0014f, 6);
+                        }
+                    }
+                }
+            }
+
+            public void FrameBezelWithMiters(
+                FaceDir face, float cx, float faceY, float cz,
+                float innerW, float innerH, float borderW, float borderH, float proud,
+                HardwareBucket railBucket, float gasketWidth, float gasketProud, float outerInset, float screwRadius) {
+                float gw = Mathf.Min(gasketWidth, Mathf.Min(borderW, borderH) * 0.42f);
+                float railW = borderW - gw - outerInset;
+                float railH = borderH - gw - outerInset;
+                if (railW <= 0.004f || railH <= 0.004f) return;
+
+                float halfInnerW = innerW * 0.5f;
+                float halfInnerH = innerH * 0.5f;
+                float outerHalfW = halfInnerW + borderW - outerInset;
+                float outerHalfH = halfInnerH + borderH - outerInset;
+                float outerW = outerHalfW * 2f;
+
+                if (gw > Eps) {
+                    float gTopZ = cz + halfInnerH + gw * 0.5f;
+                    float gBotZ = cz - halfInnerH - gw * 0.5f;
+                    float gSpanW = innerW + gw * 2f;
+                    FaceBox(HardwareBucket.Black, face, cx, faceY, gTopZ, 0f, 0f, gasketProud * 0.5f, gSpanW, gw, gasketProud);
+                    FaceBox(HardwareBucket.Black, face, cx, faceY, gBotZ, 0f, 0f, gasketProud * 0.5f, gSpanW, gw, gasketProud);
+                    for (int sx = -1; sx <= 1; sx += 2) {
+                        FaceBox(HardwareBucket.Black, face, cx + sx * (halfInnerW + gw * 0.5f), faceY, cz, 0f, 0f, gasketProud * 0.5f, gw, innerH, gasketProud);
+                    }
+                }
+
+                float topZ = cz + outerHalfH - railH * 0.5f;
+                float botZ = cz - outerHalfH + railH * 0.5f;
+                FaceBox(railBucket, face, cx, faceY, topZ, 0f, 0f, proud * 0.5f, outerW, railH, proud);
+                FaceBox(railBucket, face, cx, faceY, botZ, 0f, 0f, proud * 0.5f, outerW, railH, proud);
+                float sideSpanH = (outerHalfH - railH) * 2f;
+                for (int sx = -1; sx <= 1; sx += 2) {
+                    FaceBox(railBucket, face, cx + sx * (outerHalfW - railW * 0.5f), faceY, cz, 0f, 0f, proud * 0.5f, railW, sideSpanH, proud);
+                }
+
+                float seamN = proud + 0.0007f;
+                const float seamThick = 0.0024f;
+                for (int sx = -1; sx <= 1; sx += 2) {
+                    float jx = cx + sx * (outerHalfW - railW);
+                    FaceBox(HardwareBucket.Black, face, jx, faceY, topZ, 0f, 0f, seamN, seamThick, railH - 0.002f, 0.0014f);
+                    FaceBox(HardwareBucket.Black, face, jx, faceY, botZ, 0f, 0f, seamN, seamThick, railH - 0.002f, 0.0014f);
+                }
+
+                float screwX = outerHalfW - Mathf.Max(railW * 0.52f, screwRadius * 2.2f);
+                float screwFaceY = face == FaceDir.NegY ? faceY - proud : faceY + proud;
+                for (int sx = -1; sx <= 1; sx += 2) {
+                    float px = cx + sx * screwX;
+                    Screw(face, px, screwFaceY, topZ, screwRadius, 0.0024f, HardwareBucket.Steel);
+                    Screw(face, px, screwFaceY, botZ, screwRadius, 0.0024f, HardwareBucket.Steel);
+                }
+            }
+
+            public void CeilingMountHardware(
+                float x, float y, float ceilingZ,
+                float flangeW, float flangeD, float flangeH,
+                float rodSize, float housingTopZ, HardwareBucket rodBucket) {
+                float flangeBotZ = ceilingZ - flangeH;
+                float bx = flangeW * 0.34f;
+                float by = flangeD * 0.34f;
+                float boltR = Mathf.Max(0.0045f, Mathf.Min(0.0075f, flangeW * 0.048f));
+                foreach (float sx in new[] { -bx, bx }) {
+                    foreach (float sy in new[] { -by, by }) {
+                        Cyl(HardwareBucket.Steel, x + sx, y + sy, flangeBotZ - 0.002f, boltR * 1.45f, 0.004f, 'z', 8);
+                        Cyl(HardwareBucket.Steel, x + sx, y + sy, flangeBotZ - 0.007f, boltR, 0.008f, 'z', 6);
+                    }
+                }
+
+                float collarR = rodSize * 0.92f;
+                Cyl(rodBucket, x, y, flangeBotZ - 0.008f, collarR * 1.12f, 0.014f, 'z', 8);
+                Cyl(HardwareBucket.Steel, x, y, flangeBotZ - 0.020f, collarR * 0.95f, 0.010f, 'z', 6);
+
+                float yokeW = Mathf.Max(rodSize * 1.95f, 0.072f);
+                float yokeD = Mathf.Max(rodSize * 1.85f, 0.068f);
+                const float saddleH = 0.014f;
+                Box(rodBucket, x, y, housingTopZ + saddleH * 0.5f, yokeW, yokeD, saddleH);
+                foreach (float sx in new[] { -yokeW * 0.34f, yokeW * 0.34f }) {
+                    Cyl(HardwareBucket.Steel, x + sx, y, housingTopZ + saddleH + 0.003f, 0.0045f, 0.006f, 'z', 6);
+                }
+                const float earH = 0.032f;
+                const float earT = 0.008f;
+                float earOffset = rodSize * 0.5f + earT * 0.5f + 0.001f;
+                foreach (float sy in new[] { -earOffset, earOffset }) {
+                    Box(rodBucket, x, y + sy, housingTopZ + saddleH + earH * 0.5f, rodSize * 1.32f, earT, earH);
+                }
+                Cyl(HardwareBucket.Steel, x, y, housingTopZ + saddleH + earH * 0.54f, 0.0055f, rodSize + earT * 2f + 0.014f, 'y', 6);
+                Cyl(HardwareBucket.Steel, x, y, housingTopZ + saddleH + earH + 0.007f, collarR * 0.92f, 0.010f, 'z', 6);
+            }
+
+            static void FacePoint(
+                FaceDir face, float ox, float oy, float oz, float a, float b, float n,
+                out float px, out float py, out float pz) {
+                switch (face) {
+                    case FaceDir.NegY: px = ox + a; py = oy - n; pz = oz + b; break;
+                    case FaceDir.PosY: px = ox + a; py = oy + n; pz = oz + b; break;
+                    case FaceDir.NegX: px = ox - n; py = oy + a; pz = oz + b; break;
+                    case FaceDir.PosX: px = ox + n; py = oy + a; pz = oz + b; break;
+                    case FaceDir.NegZ: px = ox + a; py = oy + b; pz = oz - n; break;
+                    default:           px = ox + a; py = oy + b; pz = oz + n; break;
+                }
+            }
+
+            static void FaceSizes(FaceDir face, float sa, float sb, float sn, out float sx, out float sy, out float sz) {
+                switch (face) {
+                    case FaceDir.NegY:
+                    case FaceDir.PosY:
+                        sx = sa; sy = sn; sz = sb; break;
+                    case FaceDir.NegX:
+                    case FaceDir.PosX:
+                        sx = sn; sy = sa; sz = sb; break;
+                    default:
+                        sx = sa; sy = sb; sz = sn; break;
+                }
+            }
+
+            static char FaceAxis(FaceDir face) {
+                if (face == FaceDir.NegX || face == FaceDir.PosX) return 'x';
+                if (face == FaceDir.NegY || face == FaceDir.PosY) return 'y';
+                return 'z';
+            }
+
+            static void FaceAxesAB(FaceDir face, out char axisA, out char axisB) {
+                if (face == FaceDir.NegY || face == FaceDir.PosY) { axisA = 'x'; axisB = 'z'; return; }
+                if (face == FaceDir.NegX || face == FaceDir.PosX) { axisA = 'y'; axisB = 'z'; return; }
+                axisA = 'x'; axisB = 'y';
+            }
+
+            static void AddUnityBox(MeshBucket b, float cx, float cy, float cz, float sx, float sy, float sz) {
+                float hx = sx * 0.5f;
+                float hy = sy * 0.5f;
+                float hz = sz * 0.5f;
+                var c = new Vector3(cx, cy, cz);
+
+                void Quad(Vector3 normal, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3) {
+                    int baseIdx = b.Verts.Count;
+                    b.Verts.Add(c + p0); b.Verts.Add(c + p1); b.Verts.Add(c + p2); b.Verts.Add(c + p3);
+                    b.Normals.Add(normal); b.Normals.Add(normal); b.Normals.Add(normal); b.Normals.Add(normal);
+                    b.Uvs.Add(new Vector2(0f, 0f)); b.Uvs.Add(new Vector2(0f, 1f));
+                    b.Uvs.Add(new Vector2(1f, 1f)); b.Uvs.Add(new Vector2(1f, 0f));
+                    b.Tris.Add(baseIdx); b.Tris.Add(baseIdx + 1); b.Tris.Add(baseIdx + 2);
+                    b.Tris.Add(baseIdx); b.Tris.Add(baseIdx + 2); b.Tris.Add(baseIdx + 3);
+                }
+
+                Quad(Vector3.left,    new Vector3(-hx, -hy, -hz), new Vector3(-hx, -hy,  hz), new Vector3(-hx,  hy,  hz), new Vector3(-hx,  hy, -hz));
+                Quad(Vector3.right,   new Vector3( hx, -hy, -hz), new Vector3( hx,  hy, -hz), new Vector3( hx,  hy,  hz), new Vector3( hx, -hy,  hz));
+                Quad(Vector3.down,    new Vector3(-hx, -hy, -hz), new Vector3( hx, -hy, -hz), new Vector3( hx, -hy,  hz), new Vector3(-hx, -hy,  hz));
+                Quad(Vector3.up,      new Vector3(-hx,  hy, -hz), new Vector3(-hx,  hy,  hz), new Vector3( hx,  hy,  hz), new Vector3( hx,  hy, -hz));
+                Quad(Vector3.back,    new Vector3(-hx, -hy, -hz), new Vector3(-hx,  hy, -hz), new Vector3( hx,  hy, -hz), new Vector3( hx, -hy, -hz));
+                Quad(Vector3.forward, new Vector3(-hx, -hy,  hz), new Vector3( hx, -hy,  hz), new Vector3( hx,  hy,  hz), new Vector3(-hx,  hy,  hz));
+            }
+
+            static Vector3 RotateCylAxis(Vector3 v, char unityAxis) {
+                if (unityAxis == 'z') return new Vector3(v.x, -v.z, v.y);
+                if (unityAxis == 'x') return new Vector3(v.y, -v.x, v.z);
+                return v;
+            }
+
+            static void AddUnityCyl(MeshBucket b, float cx, float cy, float cz, float radius, float height, char unityAxis, int segs) {
+                float hh = height * 0.5f;
+                var center = new Vector3(cx, cy, cz);
+                float step = Mathf.PI * 2f / segs;
+
+                // Side wall quads (clockwise from outside in left-handed Unity).
+                for (int i = 0; i < segs; i++) {
+                    float a0 = i * step;
+                    float a1 = (i + 1) * step;
+                    float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0);
+                    float c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+                    var n0 = RotateCylAxis(new Vector3(c0, 0f, s0), unityAxis);
+                    var n1 = RotateCylAxis(new Vector3(c1, 0f, s1), unityAxis);
+                    var p0 = center + RotateCylAxis(new Vector3(radius * c0, -hh, radius * s0), unityAxis);
+                    var p1 = center + RotateCylAxis(new Vector3(radius * c0,  hh, radius * s0), unityAxis);
+                    var p2 = center + RotateCylAxis(new Vector3(radius * c1,  hh, radius * s1), unityAxis);
+                    var p3 = center + RotateCylAxis(new Vector3(radius * c1, -hh, radius * s1), unityAxis);
+                    int idx = b.Verts.Count;
+                    b.Verts.Add(p0); b.Verts.Add(p1); b.Verts.Add(p2); b.Verts.Add(p3);
+                    b.Normals.Add(n0); b.Normals.Add(n0); b.Normals.Add(n1); b.Normals.Add(n1);
+                    float u0 = i / (float)segs;
+                    float u1 = (i + 1) / (float)segs;
+                    b.Uvs.Add(new Vector2(u0, 0f)); b.Uvs.Add(new Vector2(u0, 1f));
+                    b.Uvs.Add(new Vector2(u1, 1f)); b.Uvs.Add(new Vector2(u1, 0f));
+                    b.Tris.Add(idx); b.Tris.Add(idx + 1); b.Tris.Add(idx + 2);
+                    b.Tris.Add(idx); b.Tris.Add(idx + 2); b.Tris.Add(idx + 3);
+                }
+
+                // Top (+hh) and bottom (-hh) caps.
+                var topNorm = RotateCylAxis(Vector3.up, unityAxis);
+                int topCenter = b.Verts.Count;
+                b.Verts.Add(center + RotateCylAxis(new Vector3(0f, hh, 0f), unityAxis));
+                b.Normals.Add(topNorm);
+                b.Uvs.Add(new Vector2(0.5f, 0.5f));
+                for (int i = 0; i < segs; i++) {
+                    float a = i * step;
+                    float c = Mathf.Cos(a), s = Mathf.Sin(a);
+                    b.Verts.Add(center + RotateCylAxis(new Vector3(radius * c, hh, radius * s), unityAxis));
+                    b.Normals.Add(topNorm);
+                    b.Uvs.Add(new Vector2(0.5f + 0.5f * c, 0.5f + 0.5f * s));
+                }
+                for (int i = 0; i < segs; i++) {
+                    int v0 = topCenter + 1 + i;
+                    int v1 = topCenter + 1 + ((i + 1) % segs);
+                    b.Tris.Add(topCenter); b.Tris.Add(v1); b.Tris.Add(v0);
+                }
+
+                var botNorm = RotateCylAxis(Vector3.down, unityAxis);
+                int botCenter = b.Verts.Count;
+                b.Verts.Add(center + RotateCylAxis(new Vector3(0f, -hh, 0f), unityAxis));
+                b.Normals.Add(botNorm);
+                b.Uvs.Add(new Vector2(0.5f, 0.5f));
+                for (int i = 0; i < segs; i++) {
+                    float a = i * step;
+                    float c = Mathf.Cos(a), s = Mathf.Sin(a);
+                    b.Verts.Add(center + RotateCylAxis(new Vector3(radius * c, -hh, radius * s), unityAxis));
+                    b.Normals.Add(botNorm);
+                    b.Uvs.Add(new Vector2(0.5f + 0.5f * c, 0.5f + 0.5f * s));
+                }
+                for (int i = 0; i < segs; i++) {
+                    int v0 = botCenter + 1 + i;
+                    int v1 = botCenter + 1 + ((i + 1) % segs);
+                    b.Tris.Add(botCenter); b.Tris.Add(v0); b.Tris.Add(v1);
+                }
+            }
         }
     }
 
@@ -2520,6 +3079,7 @@ namespace Metro.App {
         public readonly Dictionary<long, HashSet<string>> HungByColumn = new Dictionary<long, HashSet<string>>();
         public StationMaterials Palette;
         public Material FaceTemplate;
+        public Material BlackMaterial;
         public StationSignMaterials SignMaterials;
         public StationSignHolderSet Holders;
         /// <summary>The scope this one replaced; restored if this build never commits.</summary>
@@ -2762,8 +3322,14 @@ namespace Metro.App {
             var faceTemplate = new Material(faceShader) { name = "sign face template" };
             faceTemplate.color = Color.white;
             if (faceTemplate.HasProperty("_BaseColor")) faceTemplate.SetColor("_BaseColor", Color.white);
+            var blackMaterial = new Material(context.Shader) { name = "sign black" };
+            var blackColor = (Color)new Color32(27, 30, 36, 255);
+            blackMaterial.color = blackColor;
+            if (blackMaterial.HasProperty("_BaseColor")) blackMaterial.SetColor("_BaseColor", blackColor);
+            if (blackMaterial.HasProperty("_Smoothness")) blackMaterial.SetFloat("_Smoothness", 0.35f);
+            if (blackMaterial.HasProperty("_Metallic")) blackMaterial.SetFloat("_Metallic", 0.2f);
             var materials = StationSignMaterials.Create(
-                palette[StationMaterials.Steel], palette[StationMaterials.Dark], palette[StationMaterials.Dark], faceTemplate);
+                palette[StationMaterials.Steel], palette[StationMaterials.Dark], blackMaterial, faceTemplate);
             var holders = StationSignHolderSet.FromCatalogue(context.Catalogue);
             var root = context.RoleRoot(Role);
             // The world's own scope; its destruction (an old station, or an aborted
@@ -2772,6 +3338,7 @@ namespace Metro.App {
             built.Renderer = this;
             built.Palette = palette;
             built.FaceTemplate = faceTemplate;
+            built.BlackMaterial = blackMaterial;
             built.SignMaterials = materials;
             built.Holders = holders;
             // The painter's outbound route is the host's, so the desktop presenter sees
@@ -3004,6 +3571,11 @@ namespace Metro.App {
                 if (Application.isPlaying) UnityEngine.Object.Destroy(released.FaceTemplate);
                 else UnityEngine.Object.DestroyImmediate(released.FaceTemplate);
                 released.FaceTemplate = null;
+            }
+            if (released.BlackMaterial != null) {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(released.BlackMaterial);
+                else UnityEngine.Object.DestroyImmediate(released.BlackMaterial);
+                released.BlackMaterial = null;
             }
             DisposePalette(released.Palette);
             released.Palette = null;

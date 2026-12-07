@@ -68,11 +68,12 @@ const VARIANTS = [
   },
 ]
 
-// The builder reads these three palette entries and mints its own unlit ink
+// The builder reads these four palette entries and mints its own unlit ink
 // panes through `ownedMaterial`. Keep the kit minimal like export-bench.mjs.
 const mats = {
   darkSteel: new THREE.MeshStandardMaterial({ color: C.darkSteel, roughness: 0.55, metalness: 0.4, name: 'darkSteel' }),
   steel: new THREE.MeshStandardMaterial({ color: C.steel, roughness: 0.34, metalness: 0.72, name: 'steel' }),
+  black: new THREE.MeshStandardMaterial({ color: C.black, roughness: 0.65, metalness: 0.15, name: 'black' }),
   ledGreen: new THREE.MeshBasicMaterial({ color: 0x48e08a, name: 'ledGreen' }),
 }
 

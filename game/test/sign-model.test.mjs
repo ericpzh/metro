@@ -55,6 +55,7 @@ function makeCanvas() {
     fillRect: () => ops.fills.push(String(g.fillStyle)),
     stroke: () => {},
     strokeRect: () => {},
+    strokeText: () => {},
     fillText: (t) => ops.texts.push(String(t)),
     measureText: (t) => ({ width: String(t).length * (parseFloat(g.font) || 10) * 0.95 }),
     createLinearGradient: () => ({ addColorStop: () => {} }),
@@ -314,8 +315,10 @@ test('a wall sign is a panel on the wall: one lit face into the room, and no rod
   assert.equal(mm(wallBox.min.z - 1), mm(SIGN_WALL_PANEL_Z - PANEL_MIN_H / 2), 'the panel’s foot is the course line its backing rule asks from')
   assert.equal(mm(wallBox.max.z - 1), mm(SIGN_WALL_PANEL_Z + PANEL_MIN_H / 2), 'and its head the next one')
   assert.ok(Math.abs(hungBox.max.z - 4) < 0.06, 'the hung board still reaches the ceiling its rods bolt to')
-  // The two mounts are one board: the panel is the same size either way.
-  assert.equal(mm(wallBox.max.x - wallBox.min.x), mm(hungBox.max.x - hungBox.min.x), 'the same board, hung the other way')
+  // The two mounts are one board: the hung sign keeps the same panel width plus <= 10 mm end-cap hardware.
+  const wallWidth = wallBox.max.x - wallBox.min.x
+  const hungWidth = hungBox.max.x - hungBox.min.x
+  assert.ok(hungWidth >= wallWidth - 1e-6 && hungWidth - wallWidth < 0.01, `the same board, hung the other way (wall ${mm(wallWidth)}, hung ${mm(hungWidth)})`)
 })
 
 test('a hung sign rod reaches a nonstandard ceiling above a shifted storey', () => {
@@ -401,19 +404,32 @@ test('3D sign models forward per-face background colours and apply Chongqing dar
   assert.ok(hung.plates[1].canvas.ops.fills.includes('#f67599'), 'back plate paints pink ground')
 
   // Hanging sign rod finish matches every city's real-world hardware: bright steel for
-  // Guangzhou / Beijing / Nanjing, matte darkSteel for the other 9 cities.
+  // Guangzhou / Beijing / Nanjing, matte darkSteel for the other 9 cities — on both the
+  // vertical rods (`sign-rod-0/1`) and their bolted ceiling/clevis mount collars (`sign-rod-hardware`).
   const steelCities = new Set(['guangzhou', 'beijing', 'nanjing'])
   for (const city of CITY_STYLE_IDS) {
     const station = { ...STATION, cityStyle: city }
     const built = buildSignMeshes({ front: FRONT, back: BACK }, 'sign-ceiling', 0, station)
-    const steelCount = built.meshes.filter((m) => m.material === built.mats.steel).length
-    const expectedSteel = steelCities.has(city) ? 2 : 0
+    const expectedRodMat = steelCities.has(city) ? built.mats.steel : built.mats.darkSteel
     assert.equal(signStyleFor(city).rodFinish, steelCities.has(city) ? 'steel' : 'darkSteel', `${city}: rodFinish matches registry`)
-    assert.equal(
-      steelCount,
-      expectedSteel,
-      `${city}: hanging sign rods should have ${expectedSteel} steel meshes (got ${steelCount})`,
-    )
+    for (const rodName of ['sign-rod-0', 'sign-rod-1', 'sign-rod-hardware']) {
+      const mesh = built.meshes.find((m) => m.name === rodName)
+      assert.ok(mesh, `${city}: hanging sign emits ${rodName}`)
+      assert.equal(mesh.material, expectedRodMat, `${city}: ${rodName} uses ${steelCities.has(city) ? 'steel' : 'darkSteel'}`)
+    }
+    for (const hwName of ['sign-frame-darkSteel', 'sign-frame-steel', 'sign-frame-black', 'sign-rod-bolts-steel']) {
+      const mesh = built.meshes.find((m) => m.name === hwName)
+      assert.ok(mesh, `${city}: hanging sign emits ${hwName}`)
+      assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, `${city}: ${hwName} is omitted at Low LOD`)
+    }
+    // Frame hardware stays strictly behind the ±0.052 printed faces (|y| <= 0.046) and within W + 0.01.
+    const box = new THREE.Box3()
+    for (const mesh of built.meshes.filter((m) => m.name.startsWith('sign-frame-'))) {
+      mesh.updateWorldMatrix(true, false)
+      box.expandByObject(mesh)
+    }
+    const maxFaceDepth = (box.max.y - box.min.y) / 2
+    assert.ok(maxFaceDepth <= 0.0461, `${city}: sign frame hardware stays <= 0.046 m from center (got ${maxFaceDepth.toFixed(4)})`)
   }
 
   // Wall signs carry frontBg and drop backBg.

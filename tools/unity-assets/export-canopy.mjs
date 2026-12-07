@@ -97,7 +97,7 @@ const MODELS = [
     cover: false,
     size: [1, 1, 0.25],
     minZ: 5,
-    triangles: 12,
+    triangles: 476,
     anchorFace: 'the ceiling tile hangs above the cell floor; its own front is local -y',
   },
   {
@@ -112,7 +112,7 @@ const MODELS = [
     cover: false,
     size: [4, 4.01, 5.0],
     minZ: 0,
-    triangles: 840,
+    triangles: 9728,
     anchorFace: 'the posted shelter spans four bays; its open front is local -y',
   },
   {
@@ -127,7 +127,7 @@ const MODELS = [
     cover: false,
     size: [4, 4.01, 0.98],
     minZ: 9.0185,
-    triangles: 24,
+    triangles: 912,
     anchorFace: 'the shell is only its two pitched sheets, hung a storey above the bay; front local -y',
   },
   {
@@ -142,7 +142,7 @@ const MODELS = [
     cover: false,
     size: [4, 4.01, 5.0],
     minZ: 5,
-    triangles: 396,
+    triangles: 6016,
     anchorFace: 'the tapered truss hangs a storey above the bay; front local -y',
   },
   {
@@ -157,7 +157,7 @@ const MODELS = [
     cover: false,
     size: [4, 4.01, 5.0],
     minZ: 5,
-    triangles: 264,
+    triangles: 9848,
     anchorFace: 'the open truss hangs a storey above the bay; front local -y',
   },
   {
@@ -546,6 +546,7 @@ const summary = {
   family: 'canopy',
   sourcePaths: [
     'game/src/render/models/pieces/RoofModel.ts',
+    'game/src/render/models/pieces/DisplayFrameHardware.ts',
     'game/src/render/models/pieces/PsdEndModel.ts',
     'game/src/render/models/pieces/PsdModel.ts',
     'game/src/render/models/pieces/PsdHousing.ts',

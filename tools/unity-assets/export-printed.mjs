@@ -101,10 +101,10 @@ const MODELS = [
   { paletteId: 'floor-mark-boarding', prefab: 'FloorMarkBoarding', id: 'station.floor-mark.boarding', kind: 'floor-mark', variant: 'boarding', width: 3, depth: 0.25, height: 0, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'floor-mark-direction', prefab: 'FloorMarkDirection', id: 'station.floor-mark.direction', kind: 'floor-mark', variant: 'direction', width: 1, depth: 2, height: 0, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'floor-mark-waiting', prefab: 'FloorMarkWaiting', id: 'station.floor-mark.waiting', kind: 'floor-mark', variant: 'waiting', width: 3, depth: 2, height: 0, textures: 1, lines: 0, pitch: 3 },
-  { paletteId: 'sign-ceiling', prefab: 'SignCeiling', id: 'station.sign.ceiling', kind: 'sign', variant: 'ceiling', width: 1.9, depth: 0.16, height: 0.85, textures: 2, lines: 0, pitch: 3 },
+  { paletteId: 'sign-ceiling', prefab: 'SignCeiling', id: 'station.sign.ceiling', kind: 'sign', variant: 'ceiling', width: 1.9, depth: 0.16, height: 0.85, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'sign-wall', prefab: 'SignWall', id: 'station.sign.wall', kind: 'sign', variant: 'wall', width: 1.9, depth: 0, height: 0.4, textures: 1, lines: 0, pitch: 3 },
-  { paletteId: 'linemap-stand', prefab: 'LinemapStand', id: 'station.linemap.stand', kind: 'linemap', variant: 'stand', width: 1.86, depth: 0.62, height: 2.28, textures: 2, lines: 0, pitch: 3 },
-  { paletteId: 'linemap-wall', prefab: 'LinemapWall', id: 'station.linemap.wall', kind: 'linemap', variant: 'wall', width: 1.92, depth: 0.18, height: 1.94, textures: 2, lines: 0, pitch: 3 },
+  { paletteId: 'linemap-stand', prefab: 'LinemapStand', id: 'station.linemap.stand', kind: 'linemap', variant: 'stand', width: 1.86, depth: 0.62, height: 2.28, textures: 1, lines: 0, pitch: 3 },
+  { paletteId: 'linemap-wall', prefab: 'LinemapWall', id: 'station.linemap.wall', kind: 'linemap', variant: 'wall', width: 1.92, depth: 0.18, height: 1.94, textures: 1, lines: 0, pitch: 3 },
 ].map(spec => ({ ...spec, file: `${spec.paletteId}.glb` }))
 
 const mats = createModelMaterials()
@@ -402,7 +402,7 @@ const summary = {
     panels,
     dynamicContent: 'sign faces and line-map boards are runtime bindings of the dynamic-station-panels row: the exports carry the neutral default printed faces, not a station document',
     neutralFaces: 'neutral default faces: ctx.signFace and ctx.lineMapFace are omitted, so the palette mints them — mats.signFace (default front board from makeSignBoards(undefined, [])) and mats.lineMapPlaceholder (drawn empty-network board at 420 px/m)',
-    textures: 'floor-mark vinyl 1 canvas (768 x 512); sign 1 (wall) or 2 (ceiling: signFace + brushed steel 64 px); line map 2 (board + brushed steel); courts none (flat palette colours and line geometry)',
+    textures: 'floor-mark vinyl 1 canvas (768 x 512); sign 1 (wall or ceiling signFace; brushed steel is procedural); line map 1 (board; brushed steel is procedural); courts none (flat palette colours and line geometry)',
     canvasEncode: 'the palette uses Math.random for the brushed-steel grain (seeded 0x9e3779b9) and the canvas encodes are serialised through one promise queue, so image bufferViews keep traversal order between exports',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
     row: 'courts on 8 m centres and the other pieces on 3 m centres, in review-row order; the two 14 m courts are turned 90 degrees in the Unity review scene so their 7 m width faces the row',

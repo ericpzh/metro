@@ -163,3 +163,51 @@ test('equipment preview and click commit the same hanger and supported fitting, 
     }
   } finally { useStore.setState(before) }
 })
+
+test('hung fixtures bolt strictly to the hanger crossbar underside with zero interpenetration and end-cell backing', () => {
+  const mats = new Proxy({}, { get: (t, k) => t[k] ??= new THREE.MeshStandardMaterial() })
+  for (const mount of ['roof', 'post']) {
+    const hanger = { ...createModule(`hanger-${mount}`, 0, 0, 11, 'hanger', 0), w: 6 }
+    const cells = hangerCells(hanger).flatMap(([x, y]) => [
+      { x, y, z: 11, fill: 'solid' },
+      { x, y, z: 18, fill: 'solid' },
+    ])
+    const hangerGroup = buildModule(hanger, { mats, data: { ...data, cells, modules: [hanger] }, trackCells: new Set(), owned: [] })
+    hangerGroup.updateMatrixWorld(true)
+    const bar = hangerGroup.getObjectByName('hanger-bar')
+    const barBox = new THREE.Box3().setFromObject(bar)
+    const hangerFullBox = new THREE.Box3().setFromObject(hangerGroup)
+    const expectedUnderside = mount === 'roof' ? 15.8 : 14.8
+    assert.ok(Math.abs(barBox.min.z - expectedUnderside) < 1e-5, `${mount}: bar underside (got ${barBox.min.z})`)
+    assert.ok(hangerGroup.getObjectByName('hanger-hardware-darkSteel'), `${mount}: hanger emits structural hardware`)
+    // End-cell TV (at x = 0) and mid-run sign/clock/CCTV must all terminate cleanly at barBox.min.z.
+    const fixtures = [
+      createModule('tv', 0, 0, 11, 'tv-end', 0),
+      createModule('sign-ceiling', 2, 0, 11, 'sign-mid', 0),
+      createModule('clock', 3, 0, 11, 'clock-mid', 0),
+      createModule('cctv-ptz', 4, 0, 11, 'cctv-mid', 0),
+    ]
+    const stubMat = new THREE.MeshBasicMaterial()
+    const stubTex = new THREE.Texture()
+    const ads = { adFace: (_slug, w, h) => ({ geometry: new THREE.PlaneGeometry(w, h), material: stubMat }) }
+    for (const fixture of fixtures) {
+      const fg = buildModule(fixture, {
+        mats,
+        data: { ...data, cells, modules: [hanger, fixture] },
+        trackCells: new Set(),
+        owned: [],
+        tvPlate: () => stubTex,
+        ads,
+      })
+      fg.updateMatrixWorld(true)
+      const fBox = new THREE.Box3().setFromObject(fg)
+      assert.ok(Math.abs(fBox.max.z - expectedUnderside) < 1e-4,
+        `${mount} ${fixture.id}: expected max.z=${expectedUnderside}, got ${fBox.max.z}`)
+      assert.ok(fBox.max.z <= barBox.min.z + 1e-4, `${mount} ${fixture.id}: must not interpenetrate crossbar`)
+      if (fixture.id === 'tv-end') {
+        assert.ok(hangerFullBox.min.x <= fBox.min.x + 0.005,
+          `${mount} tv-end: hanger end-cap (${hangerFullBox.min.x.toFixed(3)}) must back end-cell TV mount (${fBox.min.x.toFixed(3)})`)
+      }
+    }
+  }
+})

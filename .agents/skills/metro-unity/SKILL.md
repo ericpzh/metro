@@ -179,9 +179,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   consist cadence and places waiting ink behind existing boarding marks before
   falling back to a doorway. Preserve `edgeId` and world-space `cfg.offset`
   through move and save edits. `StationWallAim` carries vertical calligraphy
-  mounts and booth-header sign attachments. Roof bays use the hit cell on the
+  mounts and booth-header sign attachments. `StationCeilingMounts` and `StationCeilingAim`
+  resolve hanger-mounted fixtures strictly to the crossbar underside (`3.8 m` roof / `2.8 m`
+  post, zero crossbar interpenetration); `StationSignView` (both promoted `SignCeiling.prefab`
+  and procedural `BuildParts`, with 12-city rod styling and matte `#1b1e24` `BlackMaterial`),
+  `StationStructureModuleViews` (`StructureParts` helpers for hangers, pillars, and all 5 roof
+  variants), and `StationRailMeshes` (`BuildBridgeNoiseBarrier` / `BuildBridgeRailing` with
+  `lastTier` LOD stripping) mirror Web's `DisplayFrameHardware` industrial detailing. Roof bays
+  use the hit cell on the
   active editing level, with the rotated bay centre floored like Web.
-  `StationEquipmentParityTests` and `StationRoofTests` cover these paths.
+  `StationEquipmentParityTests`, `StationSignViewTests`, `StationCeilingMountTests`,
+  `StationStructureGeometryTests`, `StationRailGeometryTests`, and `StationRoofTests` cover
+  these paths.
 - In **equipment placement and Move**, fence clearance uses the shifted
   tread band at each stair-flight landing, including outer lanes. Fresh
   head-houses use lettered names with 口, virtual exits use a

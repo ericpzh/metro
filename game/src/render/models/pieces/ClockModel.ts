@@ -12,6 +12,7 @@ import { hangCeilingLocal } from '../../../sim/placement.ts'
 import type { Module } from '../../../sim/types.ts'
 import type { trainCountdown } from '../../../sim/trainSchedule.ts'
 import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
 /* ------------------------------------------------------ ceiling decoration */
 
@@ -269,10 +270,20 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
   const rodDepth = bodyFront + bodyDepth / 2
   const caseTop = dialZ + caseR
   const rodBottom = caseTop - 0.02
-  const rodTop = ceiling
+  const rodTop = ceiling - 0.004
   slab(g, mats.darkSteel, 0, rodDepth, caseTop - 0.045, 0.09, 0.09, 0.09) // the lug on the case rim
   slab(g, mats.steel, 0, rodDepth, (rodBottom + rodTop) / 2, 0.03, 0.03, rodTop - rodBottom)
   slab(g, mats.darkSteel, 0, rodDepth, ceiling - 0.018, 0.15, 0.15, 0.036)
+  // Bolted hanging-pole hardware matching TV / digital clock / monitor suspension fittings:
+  // ceiling flange anchor bolts, upper locknut collar, bolted saddle yoke + clevis cross-bolt
+  // on top of the rim lug, plus side lug fasteners and power/sync grommet.
+  const hw = new DisplayFrameHardware()
+  hw.ceilingMountHardware(0, rodDepth, ceiling, 0.15, 0.15, 0.036, 0.03, caseTop, 'steel')
+  for (const sx of [-1, 1]) {
+    hw.screw(sx < 0 ? '-x' : '+x', sx * 0.045, rodDepth, caseTop - 0.032, 0.0042, 0.0022)
+  }
+  hw.cableGland('+x', 0.045, rodDepth, caseTop - 0.064, 0.0075, 0.009)
+  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'clock-pole-hardware' })
   // Both dials are built, so the rig is complete: seat it on the pose a bare build draws and hand
   // it to whichever scene owns the piece. A **placed** 时钟 reads the sim clock from the frame
   // after this one (`ClockSystem.updateClocks`), so the default is only ever what a thumbnail, a
@@ -401,19 +412,83 @@ function buildDigitalClock(mats: ModelMaterials, ceiling: number, display = mats
   const g = new THREE.Group()
   const dialZ = ceiling - 0.53
   const caseTop = dialZ + 0.20
+  const caseBot = dialZ - 0.20
   const housing = new THREE.Mesh(new RoundedBoxGeometry(0.96, 0.17, 0.40, 2, 0.014), mats.darkSteel)
   housing.position.z = dialZ
   setModelDetail(housing, new THREE.BoxGeometry(0.96, 0.17, 0.40))
   g.add(housing)
+  const hw = new DisplayFrameHardware()
   for (const x of [-DIGITAL_CLOCK_ROD_OFFSET, DIGITAL_CLOCK_ROD_OFFSET]) {
-    const rod = slab(g, mats.darkSteel, x, 0, (ceiling + caseTop) / 2, 0.028, 0.028, ceiling - caseTop)
+    const rodTop = ceiling - 0.004
+    const rod = slab(g, mats.darkSteel, x, 0, (rodTop + caseTop) / 2, 0.028, 0.028, rodTop - caseTop)
     tubeModelDetail(rod)
     omitModelDetail(slab(g, mats.steel, x, 0, ceiling - 0.01, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02))
+    hw.ceilingMountHardware(x, 0, ceiling, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02, 0.028, caseTop, 'darkSteel')
   }
   for (const side of [1, -1]) {
     const face = plate(g, display, 0.91, 0.36, 0, -side * 0.086, dialZ, side === 1 ? 0 : Math.PI)
     delete face.userData.sharedGeometry
+
+    // Front & back brushed-steel stepped snap bezels strictly outside the 0.91 x 0.36 LED lens,
+    // seated cleanly onto the flat perimeter border (embedded 2 mm to blend with corner rounding).
+    const faceDir: '-y' | '+y' = side === 1 ? '-y' : '+y'
+    const baseY = -side * 0.083
+    hw.frameBezelWithMiters(faceDir, 0, baseY, dialZ, 0.910, 0.360, 0.019, 0.016, 0.0082, {
+      railBucket: 'steel',
+      gasketWidth: 0.0048,
+      gasketProud: 0.0046,
+      outerInset: 0.0015,
+      miterSeams: true,
+      cornerScrews: false,
+    })
+    // 6 countersunk stainless bezel fasteners seated squarely on the flat bezel rails (clear of corner bevel).
+    const screwY = baseY - side * 0.0082
+    for (const sx of [-0.432, 0, 0.432]) {
+      hw.screw(faceDir, sx, screwY, dialZ + 0.188, 0.0038, 0.0020)
+      hw.screw(faceDir, sx, screwY, dialZ - 0.188, 0.0038, 0.0020)
+    }
+    for (const sx of [-0.466, 0.466]) {
+      hw.screw(faceDir, sx, screwY, dialZ, 0.0038, 0.0020)
+    }
   }
+
+  // Continuous center clamshell parting seam around the rounded housing at y = 0.
+  hw.seam('+z', 0, 0, caseTop, 0.90, 0.0045)
+  hw.seam('-z', 0, 0, caseBot, 0.90, 0.0045)
+  hw.seam('-x', -0.480, 0, dialZ, 0.0045, 0.34)
+  hw.seam('+x', 0.480, 0, dialZ, 0.0045, 0.34)
+
+  // Top center convection exhaust louver grille + NTP/power conduit entry gland beside the right rod.
+  hw.louverBank('+z', 0, 0, caseTop, 0.38, 0.094, 5, { orient: 'horizontal', proud: 0.0048 })
+  hw.cableGland('+z', 0.225, 0, caseTop, 0.0095, 0.012)
+
+  // Bottom twin intake louver banks + quarter-turn underside bezel release cam locks.
+  for (const bx of [-0.24, 0.24]) {
+    hw.louverBank('-z', bx, 0, caseBot, 0.29, 0.094, 5, { orient: 'horizontal', proud: 0.0048 })
+  }
+  for (const lx of [-0.042, 0.042]) {
+    hw.camLock('-z', lx, 0, caseBot, 0.0078, 0.0030)
+  }
+
+  // Left end-cap (-x = -0.480): hinged NTP / service access hatch + diagnostic port cover.
+  hw.accessHatch('-x', -0.480, 0, dialZ + 0.025, 0.106, 0.21, {
+    hingeSide: 'right',
+    hinges: 2,
+    locks: 1,
+    proud: 0.0046,
+  })
+  hw.faceBox('black', '-x', -0.480, 0, dialZ - 0.125, 0, 0, 0.0014, 0.076, 0.046, 0.0028)
+  hw.faceBox('darkSteel', '-x', -0.480, 0, dialZ - 0.125, 0, 0, 0.0024, 0.064, 0.036, 0.0022)
+  for (const sy of [-0.022, 0.022]) {
+    hw.screw('-x', -0.480 - 0.0035, sy, dialZ - 0.125, 0.0034, 0.0018)
+  }
+
+  // Right end-cap (+x = +0.480): cooling louver vent grille + stainless serial nameplate + earthing bolt.
+  hw.louverBank('+x', 0.480, 0, dialZ + 0.058, 0.108, 0.165, 7, { orient: 'horizontal', proud: 0.0048 })
+  hw.nameplate('+x', 0.480, 0, dialZ - 0.088, 0.092, 0.056, 0.0026)
+  hw.screw('+x', 0.480, 0, dialZ - 0.145, 0.0044, 0.0024)
+
+  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'clock-digital-frame' })
   return g
 }
 

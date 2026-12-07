@@ -295,5 +295,8 @@ test('all 12 cities keep exact 0.75 × 0.82 window dimensions, shift placement a
       rodMaterials.every((m) => m === expectedMat),
       `${city} rods should use ${steelCities.has(city) ? 'steel' : 'darkSteel'}`,
     )
+    const rodHardware = group.getObjectByName('tv-rod-hardware')
+    assert.ok(rodHardware && rodHardware.isMesh, `${city} TV includes rod suspension hardware`)
+    assert.equal(rodHardware.material, expectedMat, `${city} rod collars/yokes match rod material`)
   }
 })

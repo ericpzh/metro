@@ -313,8 +313,8 @@ namespace Metro.View {
                 }
                 if (anyHanger) {
                     return roofHanger
-                        ? new Mount(SupportKind.HangerRoof, 4, module.Z)
-                        : new Mount(SupportKind.HangerPost, 3, module.Z);
+                        ? new Mount(SupportKind.HangerRoof, 3.8, module.Z)
+                        : new Mount(SupportKind.HangerPost, 2.8, module.Z);
                 }
                 bool emptyCells = backingIndex != null
                     ? (backingIndex.Document != null && backingIndex.Document.CellCount == 0)

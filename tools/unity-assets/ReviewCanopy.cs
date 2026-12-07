@@ -122,37 +122,37 @@ namespace Metro.AssetExample
             new Expected
             {
                 paletteId = "roof", prefab = "Roof", id = "station.roof.flat", type = "roof", variant = null,
-                psd = "", cover = false, cells = 1, triangles = 12, textures = 0,
-                width = 1f, depth = 1f, height = 0.25f, minZ = 5f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "concrete" }, alphaMaterials = new string[0], glassMaterials = new string[0],
+                psd = "", cover = false, cells = 1, triangles = 476, textures = 0,
+                width = 1f, depth = 1f, height = 0.2544f, minZ = 4.9972f, placementOffset = new[] { 0.5f, 0.5f, 1f },
+                materials = new[] { "black", "concrete", "darkSteel", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "roof-canopy", prefab = "RoofCanopy", id = "station.roof.canopy", type = "roof", variant = "canopy",
-                psd = "", cover = false, cells = 4, triangles = 840, textures = 0,
+                psd = "", cover = false, cells = 4, triangles = 9728, textures = 0,
                 width = 4f, depth = 4.008f, height = 5f, minZ = 0f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "concrete", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
+                materials = new[] { "black", "concrete", "darkSteel", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "roof-shell", prefab = "RoofShell", id = "station.roof.shell", type = "roof", variant = "shell",
-                psd = "", cover = false, cells = 4, triangles = 24, textures = 0,
+                psd = "", cover = false, cells = 4, triangles = 912, textures = 0,
                 width = 4f, depth = 4.008f, height = 0.981f, minZ = 9.019f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "concrete" }, alphaMaterials = new string[0], glassMaterials = new string[0],
+                materials = new[] { "black", "concrete", "darkSteel", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "roof-tapered", prefab = "RoofTapered", id = "station.roof.tapered", type = "roof", variant = "tapered-truss",
-                psd = "", cover = false, cells = 4, triangles = 396, textures = 0,
+                psd = "", cover = false, cells = 4, triangles = 6016, textures = 0,
                 width = 4f, depth = 4.008f, height = 5f, minZ = 5f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "concrete", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
+                materials = new[] { "black", "concrete", "darkSteel", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {
                 paletteId = "roof-truss", prefab = "RoofTruss", id = "station.roof.truss", type = "roof", variant = "truss",
-                psd = "", cover = false, cells = 4, triangles = 264, textures = 0,
+                psd = "", cover = false, cells = 4, triangles = 9848, textures = 0,
                 width = 4f, depth = 4.008f, height = 5f, minZ = 5f, placementOffset = new[] { 0.5f, 0.5f, 1f },
-                materials = new[] { "concrete", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
+                materials = new[] { "black", "concrete", "darkSteel", "steel" }, alphaMaterials = new string[0], glassMaterials = new string[0],
             },
             new Expected
             {

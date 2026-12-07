@@ -88,8 +88,24 @@ namespace Metro.App.Views {
             public readonly List<TvFace> Faces = new List<TvFace>();
             /// <summary>The content windows in slot order (the painters' own order).</summary>
             public readonly List<MeshRenderer> Windows = new List<MeshRenderer>();
+            /// <summary>Suspension rods and rod collars/yokes (`tv-rod-*`) styled per city.</summary>
+            public readonly List<MeshRenderer> RodRenderers = new List<MeshRenderer>();
+            internal Material SteelRodMaterial;
+            internal Material DarkSteelRodMaterial;
+            internal string AppliedRodStyle = "";
             /// <summary>The first face's service plate, for a caller that only needs one.</summary>
             public MeshRenderer Plate => Faces.Count > 0 ? Faces[0].Plate : null;
+        }
+
+        /// <summary>
+        /// City suspension-rod finish matching Web `TvModel.ts`: Guangzhou (default) and Nanjing
+        /// hang on brushed 304 stainless rods/yokes; the other ten cities use matte dark steel.
+        /// </summary>
+        public static bool UsesStainlessSuspensionRods(string city) {
+            if (string.IsNullOrEmpty(city)) return true;
+            var trimmed = city.Trim();
+            return string.Equals(trimmed, "guangzhou", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(trimmed, "nanjing", StringComparison.OrdinalIgnoreCase);
         }
 
         static Texture2D[] catalogue;
@@ -317,11 +333,23 @@ namespace Metro.App.Views {
             if (scope == null || root == null || module == null) return false;
             var windows = new MeshRenderer[MaxFaces];
             var plates = new MeshRenderer[MaxFaces];
+            var rodRenderers = new List<MeshRenderer>();
+            Material darkSteelMat = null;
+            Material fallbackSteelMat = null;
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
                 if (!renderer) continue;
+                var nodeName = renderer.gameObject != null ? renderer.gameObject.name : "";
+                if (!string.IsNullOrEmpty(nodeName) &&
+                    nodeName.StartsWith("tv-rod-", StringComparison.OrdinalIgnoreCase)) {
+                    rodRenderers.Add(renderer);
+                    if (!fallbackSteelMat) fallbackSteelMat = renderer.sharedMaterial;
+                }
                 bool matched = false;
                 foreach (var material in renderer.sharedMaterials) {
                     if (!material || material.name == null) continue;
+                    if (!darkSteelMat && material.name.IndexOf("darkSteel", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        darkSteelMat = material;
+                    }
                     int window = SlotOf(material.name, WindowTag);
                     if (window >= 0) {
                         if (windows[window] == null) windows[window] = renderer;
@@ -365,7 +393,12 @@ namespace Metro.App.Views {
                 plates[1] = plate;
                 scope.Notes.Add("tv-face-order:" + module.Id + ":slots-swapped");
             }
-            var entry = new TvEntry { ModuleId = module.Id ?? "" };
+            var entry = new TvEntry {
+                ModuleId = module.Id ?? "",
+                SteelRodMaterial = Metro.App.StationCommonMaterials.SharedStainless(Metro.App.StationStainlessPreset.Brushed304) ?? fallbackSteelMat,
+                DarkSteelRodMaterial = darkSteelMat,
+            };
+            entry.RodRenderers.AddRange(rodRenderers);
             for (int slot = 0; slot < MaxFaces; slot++) {
                 if (windows[slot] == null) continue;
                 var facts = slot == 0 ? first : mate;
@@ -402,6 +435,7 @@ namespace Metro.App.Views {
             if (!byScope.TryGetValue(scope, out var list)) byScope[scope] = list = new List<TvEntry>();
             list.Add(entry);
             publishVersion++;
+            ApplyCityRodFinish(entry, document?.City, world);
             var clock = haveFrame ? initialFrame.Clock : default;
             for (int i = 0; i < entry.Faces.Count; i++) {
                 var face = entry.Faces[i];
@@ -496,6 +530,7 @@ namespace Metro.App.Views {
             for (int step = 0; step < count; step++) {
                 int idx = (start + step) % count;
                 var entry = entries[idx];
+                if (document != null) ApplyCityRodFinish(entry, document.City, world);
                 for (int f = 0; f < entry.Faces.Count; f++) {
                     var face = entry.Faces[f];
                     if (face.Surface == null) continue;
@@ -545,6 +580,7 @@ namespace Metro.App.Views {
             int unlimited = int.MaxValue;
             for (int e = 0; e < entries.Count; e++) {
                 var entry = entries[e];
+                if (document != null) ApplyCityRodFinish(entry, document.City, world);
                 for (int f = 0; f < entry.Faces.Count; f++) {
                     var face = entry.Faces[f];
                     if (face?.Surface == null) continue;
@@ -630,6 +666,24 @@ namespace Metro.App.Views {
         /// <see cref="StationDisplayArtwork.UprightSurface.FrameUp"/> by
         /// <see cref="StationTvPlatePainter.WindowShiftFor"/>.
         /// </summary>
+        static void ApplyCityRodFinish(TvEntry entry, string city, Metro.App.StationWorldView world) {
+            if (entry == null || entry.RodRenderers.Count == 0) return;
+            bool stainless = UsesStainlessSuspensionRods(city);
+            string styleKey = stainless ? "steel" : "darkSteel";
+            if (string.Equals(entry.AppliedRodStyle, styleKey, StringComparison.Ordinal)) return;
+            var target = stainless ? entry.SteelRodMaterial : entry.DarkSteelRodMaterial;
+            if (!target) return;
+            for (int i = 0; i < entry.RodRenderers.Count; i++) {
+                var renderer = entry.RodRenderers[i];
+                if (!renderer) continue;
+                if (!ReferenceEquals(renderer.sharedMaterial, target)) {
+                    renderer.sharedMaterial = target;
+                    world?.RecaptureArtwork(renderer);
+                }
+            }
+            entry.AppliedRodStyle = styleKey;
+        }
+
         static void ApplyWindowCityLayout(TvFace face, string city) {
             if (face == null || face.Window == null || face.Plate == null || ReferenceEquals(face.Window, face.Plate)) return;
             if (!face.HasBaseWindowLocalPos) {

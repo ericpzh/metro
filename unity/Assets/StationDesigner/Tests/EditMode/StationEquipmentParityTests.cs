@@ -1081,15 +1081,15 @@ namespace Metro.EditModeTests {
             var read = ReadStation(cells, new[] { postHanger, roofHanger });
             var mounts = StationCeilingMounts.ForIndex(read.Index);
 
-            // StationCeilingMounts resolves HangerPost (3 m) and HangerRoof (4 m) heights.
+            // StationCeilingMounts resolves HangerPost (2.8 m) and HangerRoof (3.8 m) crossbar underside heights.
             var tvOnPost = RecordOf("tv-p", "tv", 5, 2, 0, rot: 0);
             var tvOnRoof = RecordOf("tv-r", "tv", 5, 4, 0, rot: 0);
             var postMount = mounts.Resolve(tvOnPost.Facts, 4);
             var roofMount = mounts.Resolve(tvOnRoof.Facts, 4);
             Assert.AreEqual(StationCeilingMounts.SupportKind.HangerPost, postMount.Support);
-            Assert.AreEqual(3.0, postMount.Local, 1e-6);
+            Assert.AreEqual(2.8, postMount.Local, 1e-6);
             Assert.AreEqual(StationCeilingMounts.SupportKind.HangerRoof, roofMount.Support);
-            Assert.AreEqual(4.0, roofMount.Local, 1e-6);
+            Assert.AreEqual(3.8, roofMount.Local, 1e-6);
 
             // Analogue clock hangs at perpendicular rotation, while digital clock & tv require parallel rotation.
             var postRec = read.Index.GetModule("hanger-post-1");

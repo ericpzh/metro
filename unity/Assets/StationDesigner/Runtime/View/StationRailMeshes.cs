@@ -855,6 +855,8 @@ namespace Metro.View {
             const float glazing = .003f;
             float height = top - baseZ;
             float middle = baseZ + height * 2f / 3f;
+            float minX = -.5f;
+            float maxX = w - .5f;
             var externalCuts = new List<Vector2>();
             foreach (var post in Bridge.NeighborPosts)
                 if (Mathf.Abs(post.y - y) < halfPost * 2f - 1e-6f)
@@ -871,12 +873,48 @@ namespace Metro.View {
                 cuts.Add(new Vector2(x - halfPost, x + halfPost));
                 // The gantry supplies the upright at this position; every surrounding frame and
                 // panel stops at its faces rather than passing through it.
-                if (!gantry)
-                    Box(Dark, V(x, y, baseZ + height * .5f), S(halfPost * 2f, halfPost * 2f, height));
+                if (!gantry) {
+                    Box(Steel, V(x, y, baseZ + height * .5f), S(halfPost * 2f, halfPost * 2f, height));
+                    // Structural H-beam post hardware (bolted twin anchor shoes, gussets, web flanges,
+                    // transom cleats, and 4-sided top weather collar strictly inside [baseZ, top]).
+                    float baseX0 = Mathf.Max(minX, x - .110f);
+                    float baseX1 = Mathf.Min(maxX, x + .110f);
+                    float baseW = baseX1 - baseX0;
+                    float baseCX = (baseX0 + baseX1) * .5f;
+                    for (int side = -1; side <= 1; side += 2) {
+                        Dark.Box(V(baseCX, y + side * .060f, baseZ + .012f), S(baseW, .026f, .024f), lastTier: 1);
+                        for (int gxi = -1; gxi <= 1; gxi += 2) {
+                            float gx = x + gxi * .048f;
+                            if (gx - .007f >= minX && gx + .007f <= maxX)
+                                Dark.Box(V(gx, y + side * .066f, baseZ + .072f), S(.014f, .014f, .096f), lastTier: 1);
+                        }
+                        for (int bxi = -1; bxi <= 1; bxi += 2) {
+                            float bx = x + bxi * .086f;
+                            if (bx >= baseX0 + .012f && bx <= baseX1 - .012f)
+                                Steel.Tube(V(bx, y + side * .060f, baseZ + .024f), V(bx, y + side * .060f, baseZ + .040f), .0085f, 6, lastTier: 0);
+                        }
+                        // Top 4-sided weather collar (flush at top, zero coplanar overlap).
+                        Dark.Box(V(x, y + side * (halfPost + .005f), top - .010f), S(halfPost * 2f + .020f, .010f, .020f), lastTier: 1);
+                        Dark.Box(V(x + side * (halfPost + .005f), y, top - .010f), S(.010f, halfPost * 2f, .020f), lastTier: 1);
+                    }
+                    float webZ0 = baseZ + .125f;
+                    float webZ1 = top - .024f;
+                    if (webZ1 > webZ0 + .10f) {
+                        float webMid = (webZ0 + webZ1) * .5f;
+                        float webH = webZ1 - webZ0;
+                        for (int side = -1; side <= 1; side += 2) {
+                            float fy = y + side * (halfPost + .0038f);
+                            for (int fxi = -1; fxi <= 1; fxi += 2)
+                                Dark.Box(V(x + fxi * .048f, fy, webMid), S(.024f, .0076f, webH), lastTier: 1);
+                            Dark.Box(V(x, y + side * (halfPost + .005f), middle), S(.124f, .010f, railHeight), lastTier: 1);
+                            Dark.Box(V(x, y + side * (halfPost + .005f), top - railHeight * .5f), S(.124f, .010f, railHeight), lastTier: 1);
+                        }
+                    }
+                }
             }
             cuts.Sort((a, b) => a.x.CompareTo(b.x));
-            float start = -.5f;
-            float end = w - .5f;
+            float start = minX;
+            float end = maxX;
             for (int i = 0; i < cuts.Count; i++) {
                 var cut = cuts[i];
                 if (cut.y <= start || cut.x >= end) continue;
@@ -889,22 +927,109 @@ namespace Metro.View {
                 float x = (lo + hi) * .5f;
                 float width = hi - lo;
                 float lowerTop = middle - railHeight * .5f;
+                float lowerH = lowerTop - baseZ;
                 float glassBottom = middle + railHeight * .5f + glazing;
                 float glassTop = top - railHeight - glazing;
-                Box(Panel, V(x, y, (baseZ + lowerTop) * .5f), S(width, .08f, lowerTop - baseZ));
+                float glassH = glassTop - glassBottom;
+                Box(Panel, V(x, y, (baseZ + lowerTop) * .5f), S(width, .08f, lowerH));
                 if (width > glazing * 2f)
-                    Box(Steel, V(x, y, (glassBottom + glassTop) * .5f), S(width - glazing * 2f, .08f, glassTop - glassBottom));
+                    Box(Steel, V(x, y, (glassBottom + glassTop) * .5f), S(width - glazing * 2f, .08f, glassH));
                 Box(Steel, V(x, y, middle), S(width, halfPost * 2f, railHeight));
                 Box(Steel, V(x, y, top - railHeight * .5f), S(width, halfPost * 2f, railHeight));
+
+                bool touchesPostStart = lo > minX + 1e-4f;
+                bool touchesPostEnd = hi < maxX - 1e-4f;
+                if (width > .04f) {
+                    // Bottom kick-trim & acoustic cassette horizontal shadow grooves.
+                    for (int side = -1; side <= 1; side += 2) {
+                        Dark.Box(V(x, y + side * .043f, baseZ + .020f), S(width, .006f, .040f), lastTier: 1);
+                    }
+                    int cassettes = Mathf.Max(2, Mathf.RoundToInt(lowerH / .48f));
+                    float pitch = lowerH / cassettes;
+                    for (int ci = 1; ci < cassettes; ci++) {
+                        float gz = baseZ + ci * pitch;
+                        for (int side = -1; side <= 1; side += 2) {
+                            Dark.Box(V(x, y + side * .0425f, gz), S(width, .005f, .016f), lastTier: 1);
+                        }
+                    }
+                    if (width > 1.2f) {
+                        for (int side = -1; side <= 1; side += 2)
+                            Dark.Box(V(x, y + side * .0415f, (baseZ + lowerTop) * .5f), S(.010f, .003f, lowerH - .045f), lastTier: 0);
+                    }
+                    // Glazing perimeter EPDM channels & stainless retention clamp clips.
+                    if (width > .06f && glassH > .08f) {
+                        const float gasketH = .018f;
+                        Dark.Box(V(x, y, middle + railHeight * .5f + gasketH * .5f), S(width, .094f, gasketH), lastTier: 1);
+                        Dark.Box(V(x, y, top - railHeight - gasketH * .5f), S(width, .094f, gasketH), lastTier: 1);
+                        int clips = width < .7f ? 1 : Mathf.Max(2, Mathf.RoundToInt(width / .72f));
+                        for (int ci = 0; ci < clips; ci++) {
+                            float cxClip = width < .7f ? x : lo + ((ci + .5f) / clips) * width;
+                            for (int side = -1; side <= 1; side += 2) {
+                                Dark.Box(V(cxClip, y + side * .052f, middle + railHeight * .5f + .016f), S(.056f, .010f, .036f), lastTier: 0);
+                                Dark.Box(V(cxClip, y + side * .052f, top - railHeight - .016f), S(.056f, .010f, .036f), lastTier: 0);
+                            }
+                        }
+                    }
+                    // Top rail side crown trim + middle/top rail reveal grooves & post splice cleats.
+                    float topRailMidZ = top - railHeight * .5f;
+                    for (int side = -1; side <= 1; side += 2) {
+                        Dark.Box(V(x, y + side * (halfPost + .004f), top - .008f), S(width, .008f, .016f), lastTier: 1);
+                        Dark.Box(V(x, y + side * (halfPost + .0016f), middle), S(width, .0032f, .010f), lastTier: 1);
+                        Dark.Box(V(x, y + side * (halfPost + .0016f), topRailMidZ), S(width, .0032f, .010f), lastTier: 1);
+                    }
+                    if (width > .16f) {
+                        if (touchesPostStart) {
+                            for (int side = -1; side <= 1; side += 2) {
+                                Dark.Box(V(lo + .024f, y + side * (halfPost + .004f), middle), S(.036f, .008f, railHeight - .010f), lastTier: 0);
+                                Dark.Box(V(lo + .024f, y + side * (halfPost + .004f), topRailMidZ), S(.036f, .008f, railHeight - .010f), lastTier: 0);
+                            }
+                        }
+                        if (touchesPostEnd) {
+                            for (int side = -1; side <= 1; side += 2) {
+                                Dark.Box(V(hi - .024f, y + side * (halfPost + .004f), middle), S(.036f, .008f, railHeight - .010f), lastTier: 0);
+                                Dark.Box(V(hi - .024f, y + side * (halfPost + .004f), topRailMidZ), S(.036f, .008f, railHeight - .010f), lastTier: 0);
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        /// <summary>`buildBridgeRailing`: a top rail at 1.25 m on posts every two metres.</summary>
+        /// <summary>`buildBridgeRailing`: a top rail at 1.25 m on posts every two metres with knee rail, balusters, and bolted post shoes.</summary>
         void BuildBridgeRailing(float w, float y, bool gantryOwnsUprights) {
-            Box(Steel, V((w - 1f) * .5f, y, 1.25f), S(w, .08f, .08f));
+            float railCx = (w - 1f) * .5f;
+            float minX = -.5f;
+            float maxX = w - .5f;
+            Box(Steel, V(railCx, y, 1.25f), S(w, .08f, .08f));
+            for (int side = -1; side <= 1; side += 2) {
+                Dark.Box(V(railCx, y + side * .044f, 1.281f), S(w, .008f, .018f), lastTier: 1);
+                Dark.Box(V(railCx, y + side * .0415f, 1.25f), S(w, .003f, .009f), lastTier: 1);
+            }
+            Steel.Box(V(railCx, y, .92f), S(w, .044f, .044f), lastTier: 1);
+            Dark.Box(V(railCx, y, .64f), S(w, .040f, .036f), lastTier: 1);
+            for (float bx = -.375f; bx < maxX; bx += .25f) {
+                Dark.Box(V(bx, y, .934f), S(.022f, .022f, .552f), lastTier: 1);
+                Dark.Box(V(bx, y, .92f), S(.032f, .052f, .022f), lastTier: 0);
+            }
             for (float x = 0f; x < w; x += 2f) {
                 if (gantryOwnsUprights && Mathf.Approximately(Mathf.Repeat(x, 8f), 0f)) continue;
                 Box(Steel, V(x, y, .9f), S(.08f, .08f, .7f));
+                float bp0 = Mathf.Max(minX, x - .086f);
+                float bp1 = Mathf.Min(maxX, x + .086f);
+                Dark.Box(V((bp0 + bp1) * .5f, y, .560f), S(bp1 - bp0, .132f, .020f), lastTier: 1);
+                Dark.Box(V(x, y, .590f), S(.104f, .104f, .040f), lastTier: 1);
+                for (int sxi = -1; sxi <= 1; sxi += 2) {
+                    float bx = x + sxi * .064f;
+                    if (bx < bp0 + .010f || bx > bp1 - .010f) continue;
+                    for (int syi = -1; syi <= 1; syi += 2) {
+                        Steel.Tube(V(bx, y + syi * .046f, .570f), V(bx, y + syi * .046f, .585f), .007f, 6, lastTier: 0);
+                    }
+                }
+                Dark.Box(V(x, y, .92f), S(.098f, .096f, .064f), lastTier: 1);
+                Dark.Box(V(x, y, .64f), S(.098f, .096f, .052f), lastTier: 1);
+                float sad0 = Mathf.Max(minX, x - .074f);
+                float sad1 = Mathf.Min(maxX, x + .074f);
+                Dark.Box(V((sad0 + sad1) * .5f, y, 1.198f), S(sad1 - sad0, .096f, .024f), lastTier: 1);
             }
         }
 

@@ -10,6 +10,7 @@ import { tvStyleFor } from '../../../sim/cityStyles.ts'
 import type { Module } from '../../../sim/types.ts'
 import { tvPosterRectFor } from '../../stationDisplay.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
+import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
 /**
  * The 电视 and 广告牌 window: a lit pane sits inside a dark slab, and a plane that
@@ -119,17 +120,26 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
   const posterRect = tvPosterRectFor(ctx.data.cityStyle)
   // Only the element that hangs the pair carries the suspension: one rod pair and
   // one set of ceiling plates for the object, not two overlapping sets.
-  if (!paired || slot.hangs) {
-    for (const x of [-0.42, 0.42]) {
-      tubeModelDetail(slab(g, rodMat, x, 0, (zc + sh / 2 + ceiling) / 2, 0.05, 0.05, ceiling - (zc + sh / 2) - 0.04))
+  const hw = (!paired || slot.hangs) ? new DisplayFrameHardware() : null
+  const bw = TV_BEZEL
+  const housingTop = zc + sh / 2 + bw
+  const housingBot = zc - sh / 2 - bw
+  const outerHalfX = sw / 2 + bw
+  if (hw) {
+    const rodXs = [-0.42, 0.42]
+    for (let i = 0; i < rodXs.length; i++) {
+      const x = rodXs[i]!
+      const rod = slab(g, rodMat, x, 0, (zc + sh / 2 + ceiling) / 2, 0.05, 0.05, ceiling - (zc + sh / 2) - 0.04)
+      rod.name = `tv-rod-${i}`
+      tubeModelDetail(rod)
       omitModelDetail(slab(g, mats.darkSteel, x, 0, ceiling - 0.02, 0.16, 0.16, 0.04))
+      hw.ceilingMountHardware(x, 0, ceiling, 0.16, 0.16, 0.04, 0.05, housingTop, 'rod')
     }
   }
   // An open bezel frame around the screen, so the panel reads as a piece of
   // hardware rather than a floating image. Drawn once for the pair: a second frame
   // in the same cell would be coplanar with this one on all six faces.
-  if (!paired || slot.hangs) {
-    const bw = TV_BEZEL
+  if (hw) {
     const bezel = slab(g, mats.darkSteel, 0, 0, zc + sh / 2 + bw / 2, sw + 2 * bw, depth, bw)
     bezel.userData.coherentModelDetail = true
     const low = new THREE.BoxGeometry(sw + 2 * bw, depth, sh + 2 * bw).translate(0, 0, -sh / 2 - bw / 2)
@@ -137,6 +147,176 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
     omitModelDetail(slab(g, mats.darkSteel, 0, 0, zc - sh / 2 - bw / 2, sw + 2 * bw, depth, bw))
     for (const x of [-(sw + bw) / 2, (sw + bw) / 2]) omitModelDetail(slab(g, mats.darkSteel, x, 0, zc, bw, depth, sh))
     for (const mesh of g.children) if (mesh instanceof THREE.Mesh && mesh.material === mats.darkSteel) mesh.userData.coherentModelDetail = true
+
+    // Front stepped bezel frame (and mirrored rear bezel when paired back-to-back).
+    // Strictly stays within |y| <= bodyHalf + 0.012 (< bodyHalf + LIT_STAND_OFF = 0.015)
+    // and notches cleanly around each side's lower-bezel status LED window.
+    const bezelFaces: readonly ('-y' | '+y')[] = paired ? ['-y', '+y'] : ['-y']
+    for (const face of bezelFaces) {
+      const sign = face === '-y' ? -1 : 1
+      const faceY = sign * bodyHalf
+      // Paired mate is rotated 180 deg around Z, mirroring its LED to -x on the +y face.
+      const ledSign = face === '-y' ? 1 : -1
+      const notch: readonly [number, number] = ledSign > 0 ? [0.555, 0.685] : [-0.685, -0.555]
+      hw.frameBezelWithMiters(face, 0, faceY, zc, sw, sh, bw, bw, 0.0082, {
+        railBucket: 'darkSteel',
+        gasketWidth: 0.010,
+        gasketProud: 0.0042,
+        outerInset: 0.003,
+        bottomNotchX: notch,
+        screwRadius: 0.0052,
+      })
+      // Mid-span bezel fasteners on top & bottom rails and vertical midpoints.
+      const screwY = faceY + sign * 0.0082
+      hw.screw(face, 0, screwY, zc + sh / 2 + bw * 0.54, 0.0050, 0.0022)
+      hw.screw(face, 0, screwY, zc - sh / 2 - bw * 0.54, 0.0050, 0.0022)
+      for (const sx of [-1, 1]) {
+        hw.screw(face, sx * (sw / 2 + bw * 0.54), screwY, zc, 0.0050, 0.0022)
+      }
+      // Subtle brushed stainless accent reveal strips along the outer 3 mm perimeter step.
+      hw.faceBox('steel', face, 0, faceY, zc + sh / 2 + bw - 0.0015, 0, 0, 0.0025, sw + bw * 2 - 0.012, 0.0028, 0.005)
+      hw.faceBox('steel', face, 0, faceY, zc - sh / 2 - bw + 0.0015, 0, 0, 0.0025, sw + bw * 2 - 0.012, 0.0028, 0.005)
+      // Recessed dark sensor/LED indicator pocket + 4 micro OSD buttons beside ledGreen.
+      const ledCenterX = ledSign * (sw / 2 - 0.09)
+      hw.faceBox('black', face, ledCenterX, faceY, zc - sh / 2 - 0.032, 0, 0, 0.0016, 0.120, 0.056, 0.0032)
+      // IR receiver window next to the status LED inside the pocket.
+      hw.faceBox('darkSteel', face, ledCenterX - ledSign * 0.042, faceY, zc - sh / 2 - 0.035, 0, 0, 0.0026, 0.020, 0.012, 0.0020)
+      // 4 crisp OSD service buttons seated on the raised bottom bezel beside the pocket.
+      for (let b = 0; b < 4; b++) {
+        const bx = ledSign * (0.49 - b * 0.028)
+        hw.faceBox('black', face, bx, faceY, zc - sh / 2 - 0.036, 0, 0, 0.0086, 0.015, 0.011, 0.0014)
+        hw.faceBox('steel', face, bx, faceY, zc - sh / 2 - 0.036, 0, 0, 0.0098, 0.011, 0.007, 0.0014)
+      }
+    }
+
+    // Continuous center clamshell parting seam around top, bottom, left, and right flanks.
+    hw.seam('+z', 0, 0, housingTop, sw + bw * 2 - 0.012, 0.0045)
+    hw.seam('-z', 0, 0, housingBot, sw + bw * 2 - 0.012, 0.0045)
+    hw.seam('-x', -outerHalfX, 0, zc, 0.0045, sh + bw * 2 - 0.012)
+    hw.seam('+x', outerHalfX, 0, zc, 0.0045, sh + bw * 2 - 0.012)
+
+    // Top exhaust cooling louver banks + power/data conduit entry gland beside the right rod.
+    if (paired) {
+      for (const sy of [-0.048, 0.048]) {
+        hw.louverBank('+z', 0, sy, housingTop, 0.44, 0.068, 5, { orient: 'horizontal', proud: 0.0045 })
+        for (const sx of [-0.60, 0.60]) {
+          hw.louverBank('+z', sx, sy, housingTop, 0.22, 0.068, 4, { orient: 'horizontal', proud: 0.0045 })
+        }
+      }
+    } else {
+      hw.louverBank('+z', 0, 0.010, housingTop, 0.48, 0.058, 4, { orient: 'horizontal', proud: 0.0045 })
+      for (const sx of [-0.60, 0.60]) {
+        hw.louverBank('+z', sx, 0.010, housingTop, 0.22, 0.058, 4, { orient: 'horizontal', proud: 0.0045 })
+      }
+    }
+    hw.cableGland('+z', 0.29, 0.015, housingTop, 0.011, 0.014)
+
+    // Bottom intake cooling louvers + underside release cam latches.
+    const botBankD = paired ? 0.068 : 0.058
+    const botBankYs = paired ? [-0.048, 0.048] : [0.008]
+    for (const by of botBankYs) {
+      for (const bx of [-0.48, 0, 0.48]) {
+        hw.louverBank('-z', bx, by, housingBot, 0.30, botBankD, 4, { orient: 'horizontal', proud: 0.0045 })
+      }
+    }
+    for (const lx of [-0.24, 0.24]) {
+      hw.camLock('-z', lx, 0, housingBot, 0.0085, 0.0032)
+    }
+
+    // Left & right flank hardware (louvers, diagnostic hatch, splice brackets on paired units).
+    if (paired) {
+      // Right flank: hinged diagnostic service hatch + upper/lower louver banks.
+      hw.accessHatch('+x', outerHalfX, 0, zc, 0.135, 0.34, {
+        hingeSide: 'left',
+        hinges: 2,
+        locks: 1,
+        proud: 0.0045,
+        pullHandle: true,
+      })
+      for (const sz of [-0.30, 0.30]) {
+        hw.louverBank('+x', outerHalfX, 0, zc + sz, 0.13, 0.18, 6, { orient: 'horizontal', proud: 0.0045 })
+      }
+      // Left flank: symmetrical cooling louvers + cable/ground boss.
+      for (const sz of [-0.26, 0.02, 0.28]) {
+        hw.louverBank('-x', -outerHalfX, 0, zc + sz, 0.13, 0.20, 6, { orient: 'horizontal', proud: 0.0045 })
+      }
+      // Bolted stainless joiner straps bridging the back-to-back seam at the 4 corners.
+      for (const face of ['-x', '+x'] as const) {
+        const fx = face === '-x' ? -outerHalfX : outerHalfX
+        for (const sz of [-0.41, 0.41]) {
+          hw.faceBox('steel', face, fx, 0, zc + sz, 0, 0, 0.0022, 0.092, 0.036, 0.0044)
+          for (const sy of [-0.030, 0.030]) {
+            hw.screw(face, fx + (face === '+x' ? 0.0044 : -0.0044), sy, zc + sz, 0.0042, 0.0020)
+          }
+        }
+      }
+    } else {
+      // Solo TV flanks: slim side louvers + right-side recessed USB/RJ45 service cover.
+      for (const face of ['-x', '+x'] as const) {
+        const fx = face === '-x' ? -outerHalfX : outerHalfX
+        hw.louverBank(face, fx, 0.006, zc + 0.18, 0.056, 0.28, 8, { orient: 'horizontal', proud: 0.0042 })
+        for (const sz of [-0.41, 0.41]) {
+          hw.screw(face, fx, 0, zc + sz, 0.0045, 0.0024)
+        }
+      }
+      hw.accessHatch('+x', outerHalfX, 0.006, zc - 0.18, 0.058, 0.22, {
+        hingeSide: 'top',
+        hinges: 1,
+        locks: 1,
+        proud: 0.0042,
+      })
+      hw.louverBank('-x', -outerHalfX, 0.006, zc - 0.18, 0.056, 0.24, 7, { orient: 'horizontal', proud: 0.0042 })
+
+      // Solo TV rear enclosure (+y = +bodyHalf): recessed clamshell seams, central hinged
+      // maintenance hatch, 4 cooling louver grilles, VESA bosses, rating plate, and conduit bay.
+      const backY = bodyHalf
+      hw.seam('+y', 0, backY, zc + sh / 2, sw, 0.0045)
+      hw.seam('+y', 0, backY, zc - sh / 2, sw, 0.0045)
+      hw.seam('+y', -sw / 2, backY, zc, 0.0045, sh)
+      hw.seam('+y', sw / 2, backY, zc, 0.0045, sh)
+
+      // Central hinged service access hatch for controller board & PSU.
+      hw.accessHatch('+y', 0, backY, zc - 0.01, 0.52, 0.44, {
+        hingeSide: 'left',
+        hinges: 2,
+        locks: 2,
+        proud: 0.0052,
+        pullHandle: true,
+        stiffener: true,
+      })
+      // Four VESA / service-rail anchor bosses flanking the hatch.
+      for (const vx of [-0.31, 0.31]) {
+        for (const vz of [-0.25, 0.25]) {
+          hw.faceBox('darkSteel', '+y', vx, backY, zc + vz, 0, 0, 0.0026, 0.038, 0.038, 0.0052)
+          hw.screw('+y', vx, backY + 0.0052, zc + vz, 0.0060, 0.0026)
+        }
+      }
+      // Four rear cooling louver grilles (upper exhaust + lower intake on left & right wings).
+      for (const lx of [-0.51, 0.51]) {
+        hw.louverBank('+y', lx, backY, zc + 0.23, 0.31, 0.16, 6, { orient: 'horizontal', proud: 0.0050 })
+        hw.louverBank('+y', lx, backY, zc - 0.25, 0.31, 0.12, 5, { orient: 'horizontal', proud: 0.0050 })
+      }
+      // Right rear stainless serial/rating nameplate.
+      hw.nameplate('+y', 0.51, backY, zc - 0.02, 0.16, 0.09, 0.0030)
+      // Left rear recessed power/data conduit pocket with dual cable glands & earthing stud.
+      hw.faceBox('black', '+y', -0.51, backY, zc - 0.02, 0, 0, 0.0018, 0.18, 0.11, 0.0036)
+      hw.faceBox('darkSteel', '+y', -0.51, backY, zc - 0.02, 0, 0, 0.0028, 0.164, 0.094, 0.0022)
+      hw.cableGland('+y', -0.55, backY + 0.0038, zc - 0.02, 0.010, 0.007)
+      hw.cableGland('+y', -0.47, backY + 0.0038, zc - 0.02, 0.010, 0.007)
+      hw.screw('+y', -0.42, backY, zc - 0.09, 0.0048, 0.0026)
+      // Rear perimeter cover bolts.
+      for (const bx of [-0.74, 0, 0.74]) {
+        for (const bz of [-0.43, 0.43]) {
+          hw.screw('+y', bx, backY, zc + bz, 0.0052, 0.0028)
+        }
+      }
+    }
+
+    hw.flush(
+      g,
+      { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black, rod: rodMat },
+      { prefix: 'tv-frame', rodMeshName: 'tv-rod-hardware', coherentModelDetail: true },
+    )
   }
 
   // The video overlays the full station plate; shared fractions keep the footer / sidebar clear.

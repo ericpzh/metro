@@ -318,10 +318,11 @@ const pairModules = () => [
  *    a pair, 0.04 m on a lone 电视, because it spans the module's inner opening in
  *    its own half of the body.
  */
-const isRod = (m) => !m.lit && m.size.x <= 0.06 && m.size.z >= 0.3
-const isPlate = (m) => !m.lit && m.size.x > 0.15 && m.size.x <= 0.17 && m.size.z < 0.3
-const isPost = (m) => !m.lit && m.size.x > 0.06 && m.size.x <= 0.17 && m.size.z >= 0.8
-const isBacking = (m) => !m.lit && m.size.x > 0.17 && m.size.z >= 0.8
+const isFrameHardware = (m) => m.mesh.name.startsWith('tv-frame-') || m.mesh.name === 'tv-rod-hardware'
+const isRod = (m) => !m.lit && !isFrameHardware(m) && m.size.x <= 0.06 && m.size.z >= 0.3
+const isPlate = (m) => !m.lit && !isFrameHardware(m) && m.size.x > 0.15 && m.size.x <= 0.17 && m.size.z < 0.3
+const isPost = (m) => !m.lit && !isFrameHardware(m) && m.size.x > 0.06 && m.size.x <= 0.17 && m.size.z >= 0.8
+const isBacking = (m) => !m.lit && !isFrameHardware(m) && m.size.x > 0.17 && m.size.z >= 0.8
 const bodyDepth = (built) => Math.max(...built.meshes.filter(isPost).map((m) => m.size.y))
 
 test('the pair hangs from one set of rods, and only one of the two draws them', () => {
@@ -330,10 +331,12 @@ test('the pair hangs from one set of rods, and only one of the two draws them', 
   assert.equal(a.meshes.filter(isRod).length, 2, 'the hanging element carries the two rods')
   assert.equal(a.meshes.filter(isPlate).length, 2, 'and their two ceiling plates')
   assert.equal(b.meshes.filter((m) => isRod(m) || isPlate(m)).length, 0, 'the paired element draws no suspension')
-  // The bezel is one frame around the one housing, not two: two bars and two posts.
+  // The bezel is one frame around the one housing, not two: two bars and two posts,
+  // plus the merged industrial frame hardware meshes (screws, louvers, seams, hatches, rod collars).
   assert.equal(a.meshes.filter(isPost).length, 2, 'the housing has its two posts once')
-  assert.equal(a.meshes.filter((m) => !m.lit && m.size.x > 1.5).length, 2, 'and its two bars once')
-  assert.equal(b.meshes.filter((m) => isPost(m) || (!m.lit && m.size.x > 1.5)).length, 0, 'the paired element draws no casing')
+  assert.equal(a.meshes.filter((m) => !m.lit && !isFrameHardware(m) && m.size.x > 1.5).length, 2, 'and its two bars once')
+  assert.equal(a.meshes.filter(isFrameHardware).length, 4, 'the hanging element carries the merged frame & rod hardware')
+  assert.equal(b.meshes.filter((m) => isPost(m) || isFrameHardware(m) || (!m.lit && m.size.x > 1.5)).length, 0, 'the paired element draws no casing or hardware')
   // The paired element brings only its own screens: one backing per pane, and no
   // second screen's worth of backing inside the shared body.
   for (const built of [a, b]) {
@@ -470,10 +473,27 @@ test('a lone 电视 keeps its hardware and overlays video in front of the plate'
   const [solo] = buildStation([pairModules()[0]])
   const lit = solo.meshes.filter((m) => m.lit)
   assert.equal(lit.length, 2)
-  // The slim casing, the two rods and their plates, and one bezel: the model the
-  // station has always drawn.
-  assert.equal(solo.meshes.length, 12)
-  assert.equal(solo.meshes.filter((m) => !m.lit).length, 10)
+  // The slim casing, the two rods and their plates, one bezel, and the 4 merged
+  // industrial frame-hardware meshes (bezel/hatches/louvers, screws/trims, seams, rod collars).
+  assert.equal(solo.meshes.length, 16)
+  assert.equal(solo.meshes.filter((m) => !m.lit).length, 14)
+  assert.equal(solo.meshes.filter(isFrameHardware).length, 4)
+  for (const hw of solo.meshes.filter(isFrameHardware)) {
+    assert.ok(hw.mesh.geometry.index.count > 0, `${hw.mesh.name} has frame detail geometry`)
+    // Every bezel vertex within the screen's Z span stays strictly behind the lit screen plane
+    // (ceiling-flange anchor bolts sit up at the ceiling slab inside the 0.16 m mount plate).
+    const pos = hw.mesh.geometry.getAttribute('position')
+    const p = new THREE.Vector3()
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(hw.mesh.matrixWorld)
+      if (p.z < 2.65) {
+        assert.ok(
+          p.y - 0.5 > -(SOLO_HALF + LIT_STAND_OFF - 0.001),
+          `${hw.mesh.name} vertex at z=${p.z.toFixed(3)} y=${(p.y - 0.5).toFixed(4)} protrudes past screen plane`,
+        )
+      }
+    }
+  }
   // Its panes print on local −y, `LIT_STAND_OFF` clear of the body's outer surface.
   // A lone 电视's body is its slim casing (0.05 m either side of the module origin),
   // so the pane rides at `−(0.05 + LIT_STAND_OFF)` — the relationship that keeps a

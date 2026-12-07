@@ -145,6 +145,14 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   adjacent sinks butt seamlessly into one unbroken counter; `MirrorModel.ts` builds `1×1..4×4 m`
   wall-hanging mirrors (`sim/mirrors.ts`, flush `-y` wall mount, slim 12 mm brushed-metal bezel,
   WeakMap-cached silvered sheen map, `surfaceModelDetail` Low);
+  `DisplayFrameHardware.ts` provides shared material-bucketed industrial frame, pole-mount,
+  and structural detailing (`screw`, `seam`, `louverBank`, `accessHatch`, `camLock`,
+  `cableGland`, `nameplate`, `frameBezelWithMiters`, `ceilingMountHardware`) tagged with
+  `omitModelDetail` (preserving Low-LOD budgets) across TVs, billboards, monitors, digital/
+  analogue clocks, hanging signs (with 12-city rod styling), pole-mounted CCTVs, hangers,
+  pillars, roofs, and bridge/standalone noise barriers and railings, while `resolveCeilingMount`
+  bolts hanger-mounted fixtures strictly to the crossbar underside (`barTop - HANGER_BAR_DEPTH`
+  = `3.8 / 2.8 m`, backed by `±0.536 m` bolted end-caps);
   passengers use baked pose/activity atlases from `assets/`). `buildModule` runs
   `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`, and
   `hangerLiftFor`.

@@ -136,11 +136,13 @@ async function decodePoster(slug) {
 const C = {
   steel: 0xb7bdc4,
   darkSteel: 0x3c434c,
+  black: 0x1b1e24,
 }
 function createPalette() {
   return {
     steel: new THREE.MeshStandardMaterial({ color: C.steel, roughness: 0.34, metalness: 0.72, name: 'steel' }),
     darkSteel: new THREE.MeshStandardMaterial({ color: C.darkSteel, roughness: 0.55, metalness: 0.4, name: 'darkSteel' }),
+    black: new THREE.MeshStandardMaterial({ color: C.black, roughness: 0.65, metalness: 0.15, name: 'black' }),
   }
 }
 
@@ -226,12 +228,12 @@ for (const spec of plan) {
     }
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.paletteId}: triangle count is not an integer`)
-  // The expected housing: one 12-triangle housing slab, one 12-triangle steel
-  // edge and the two-triangle poster quad.
-  assert.equal(triangles, 26, `${spec.paletteId}: expected 26 triangles, got ${triangles}`)
-  assert.equal(meshes, 3, `${spec.paletteId}: expected 3 housing meshes, got ${meshes}`)
+  // The detailed backlit lightbox housing: dark chassis slab, steel edge slab,
+  // lit poster quad, and 3 merged industrial frame-hardware meshes (darkSteel, steel, black).
+  assert.ok(triangles >= 200, `${spec.paletteId}: expected detailed frame geometry (>= 200 tris), got ${triangles}`)
+  assert.equal(meshes, 6, `${spec.paletteId}: expected 6 housing meshes, got ${meshes}`)
   const materials = [...used.values()].sort()
-  assert.deepEqual(materials, ['billboardPoster', 'darkSteel', 'steel'], `${spec.paletteId}: materials ${materials}`)
+  assert.deepEqual(materials, ['billboardPoster', 'black', 'darkSteel', 'steel'], `${spec.paletteId}: materials ${materials}`)
   assert.equal(posterMaterials.length, 1, `${spec.paletteId}: expected one poster material`)
   assert.equal(textures.size, 1, `${spec.paletteId}: expected one poster texture, got ${textures.size}`)
   assert.equal(alphaMaterials.size, 0, `${spec.paletteId}: the printed panel must stay opaque`)
@@ -371,9 +373,9 @@ const summary = {
       aspect: poster.imageAspect,
       shapes: AD_POSTERS.find(entry => entry.slug === poster.slug).shapes,
     })),
-    palette: 'steel (0xb7bdc4, roughness 0.34, metalness 0.72) and darkSteel (0x3c434c, roughness 0.55, metalness 0.4) as solid palette materials; the game kit brushes its steel with a 64 px canvas map, which a 0.04 m edge frame does not need',
+    palette: 'steel (0xb7bdc4, roughness 0.34, metalness 0.72), darkSteel (0x3c434c, roughness 0.55, metalness 0.4), and black (0x1b1e24, roughness 0.65, metalness 0.15) as solid palette materials; runtime upgrades steel to brushed 304 stainless via StationCommonMaterials',
     textures: 'one poster texture per model, decoded from game/src/assets/posters/<slug>.webp with @napi-rs/canvas, drawn onto a 2-D canvas and wrapped in a THREE.CanvasTexture (SRGBColorSpace); the quad UVs hold the centred crop from panelUvWindow + croppedPlane',
-    expectedHousing: '26 triangles (12 housing slab + 12 steel edge + 2 poster plane), 3 meshes, 1 texture, all materials opaque',
+    expectedHousing: '6 meshes (rear chassis, front frame, poster plane, and 3 merged industrial frame-hardware meshes: stepped snap bezel, gasket, miters, screws, hinges, cam locks, cooling louvers, side access hatch, conduit gland, wall cleats), 1 texture, all materials opaque',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },
   assets,

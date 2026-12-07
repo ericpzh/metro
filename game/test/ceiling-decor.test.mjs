@@ -123,7 +123,7 @@ test('the palette files both under 装饰, with their Chinese labels', () => {
   for (const [id, label] of [
     ['clock', '时钟'],
     ['clock-digital', '数字时钟'],
-    ['clock-countdown', '列车倒计时时钟'],
+    ['clock-countdown', '发车倒计时'],
     ['cctv', '枪机'],
     ['cctv-ptz', '球机'],
     ['cctv-dome', '半球机'],
@@ -348,6 +348,12 @@ test('both digital faces share the upright time, date and weekday through midnig
   const clockDisplay = new THREE.MeshBasicMaterial({ map })
   const digital = createModule('clock-digital', 0, 0, 0, 'digital', 0)
   const { meshes, root } = build(digital, { clockDisplay })
+  for (const suffix of ['darkSteel', 'steel', 'black']) {
+    const hw = root.getObjectByName(`clock-digital-frame-${suffix}`)
+    assert.ok(hw && hw.isMesh, `digital clock includes clock-digital-frame-${suffix}`)
+    assert.ok(hw.geometry.index.count > 0, `digital clock clock-digital-frame-${suffix} has triangles`)
+    assert.equal(hw.userData.lowDetailGeometry?.index?.count, 0, `digital clock clock-digital-frame-${suffix} drops at Low`)
+  }
   const faces = meshes.filter(mesh => mesh.material === clockDisplay)
   assert.equal(faces.length, 2)
   for (const [index, face] of faces.entries()) {
@@ -1198,5 +1204,31 @@ test('pole PTZ stands on outdoor floor without a ceiling and keeps its 4 m pilla
     assert.ok(Math.abs(box.max.z - 4) < 1e-6)
     assert.ok(box.min.x >= -.5 && box.max.x <= .5)
     assert.ok(box.min.y >= -.5 && box.max.y <= .5)
+  }
+})
+
+test('analogue clock and pole-mounted CCTV variants carry bolted pole hardware omitted at Low LOD', () => {
+  const cases = [
+    ['clock', 'clock-pole-hardware-'],
+    ['cctv', 'cctv-pole-hardware-'],
+    ['cctv-ptz', 'cctv-ptz-pole-hardware-'],
+    ['cctv-post', 'cctv-post-hardware-'],
+  ]
+  for (const [paletteId, prefix] of cases) {
+    const mod = createModule(paletteId, 0, 0, 0, `hw-${paletteId}`, 0)
+    const { root, box } = build(mod)
+    const hwMeshes = []
+    root.traverse((o) => {
+      if (o.isMesh && o.name.startsWith(prefix)) hwMeshes.push(o)
+    })
+    assert.ok(hwMeshes.length >= 2, `${paletteId}: emits grouped pole hardware meshes (${prefix}*)`)
+    for (const mesh of hwMeshes) {
+      assert.ok(mesh.geometry.index.count > 0, `${paletteId}: ${mesh.name} has triangles`)
+      assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, `${paletteId}: ${mesh.name} omits detail at Low LOD`)
+    }
+    assert.ok(box.max.z <= 4.0005, `${paletteId}: stays strictly at or below ceiling/4m cap (got ${box.max.z})`)
+    if (paletteId === 'cctv-post') {
+      assert.ok(Math.abs(box.min.z) < 1e-6, 'cctv-post base flange sits flush on z = 0')
+    }
   }
 })

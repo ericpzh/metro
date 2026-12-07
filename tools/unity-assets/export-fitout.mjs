@@ -394,6 +394,7 @@ async function finish(spec, built, extras = {}, options = {}) {
         textures.add(material.map)
         if (!material.map.name) material.map.name = `${name}-map`
       }
+      if (material.normalMap) textures.add(material.normalMap)
     }
   })
   assert.ok(meshCount > 0, `${spec.prefab}: exported no geometry`)

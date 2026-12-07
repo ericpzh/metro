@@ -1218,25 +1218,26 @@ public class StationSignViewTests {
             Assert.AreEqual(18, authoredZeroCount, "18 ceiling signs carry an authored ceilingAnchored flag");
             Assert.AreEqual(17, overheadZeroCount, "17 unanchored ceiling signs sit directly below a solid or rail deck (4 m delta fixed)");
 
-            // All 6 z = 11 ceiling signs hang from an authored roof hanger at 16.000 m (15.350 m board centre).
+            // All 6 z = 11 ceiling signs bolt cleanly to the underside of an authored roof hanger at 15.800 m (15.150 m board centre).
             var z11Signs = ceilingSigns.Where(s => s.Z == 11).ToArray();
             Assert.AreEqual(6, z11Signs.Length);
             foreach (var sign in z11Signs) {
                 var resolved = mounts.Resolve(sign.Facts, 4);
                 Assert.AreEqual(StationCeilingMounts.SupportKind.HangerRoof, resolved.Support, sign.Id);
-                Assert.AreEqual(4d, resolved.Local, 1e-9, sign.Id);
-                Assert.AreEqual(16d, resolved.Underside, 1e-9, sign.Id);
+                Assert.AreEqual(3.8d, resolved.Local, 1e-9, sign.Id);
+                Assert.AreEqual(15.8d, resolved.Underside, 1e-9, sign.Id);
                 var view = signRenderer.View(sign.Id);
                 Assert.IsNotNull(view, sign.Id + " view");
                 float docBoardCentreZ = StationCoordinates.WorldToDocument(view.transform.TransformPoint(new Vector3(0f, view.PanelCentreZ, 0f))).z;
-                Assert.AreEqual(15.35f, docBoardCentreZ, 1e-3f, sign.Id + " board centre without double uplift");
+                Assert.AreEqual(15.15f, docBoardCentreZ, 1e-3f, sign.Id + " board centre without double uplift");
             }
 
-            // Probe 1: sign-ceiling-254 meets hanger-roof-249's crossbar at 16.000 m.
+            // Probe 1: sign-ceiling-254 bolts cleanly underneath hanger-roof-249's crossbar at 15.800 m with zero interpenetration.
             Assert.IsTrue(world.TryGetModule("hanger-roof-249", out var hanger249));
             Assert.IsTrue(world.TryGetModule("sign-ceiling-254", out var sign254Record));
-            Assert.AreEqual(16d, sign254Record.Bounds.Z1, .03, "sign-ceiling-254 rod attachment meets 16 m crossbar");
-            Assert.AreEqual(15.8d, hanger249.Bounds.Z0, .02, "hanger-roof-249 crossbar underside");
+            Assert.AreEqual(15.8d, sign254Record.Bounds.Z1, .005, "sign-ceiling-254 ceiling flange meets 15.8 m crossbar underside");
+            Assert.AreEqual(15.8d, hanger249.Bounds.Z0, .005, "hanger-roof-249 crossbar underside");
+            Assert.LessOrEqual(sign254Record.Bounds.Z1, hanger249.Bounds.Z0 + .005, "sign flange never interpenetrates crossbar");
 
             // Probe 2: sign-ceiling-1609 at (1, 7, 9) hangs from track-3's deck underside at 10.0 m -> 9.35 m board centre.
             var sign1609 = ceilingSigns.First(s => s.Id == "sign-ceiling-1609");
@@ -1764,6 +1765,82 @@ public class StationSignViewTests {
         tex.filterMode = FilterMode.Trilinear;
         tex.anisoLevel = 4;
         return tex;
+    }
+
+    [Test] public void HangingSignFrameAndPoleHardwareMatchAcrossBothPathsAndAllTwelveCities() {
+        var save = Save();
+        var lines = Lines(save);
+        var ceilingPrefab = Prefab("SignCeiling");
+        Assert.IsNotNull(ceilingPrefab, "SignCeiling prefab missing");
+        var holders = new StationSignHolderSet { CeilingHolder = ceilingPrefab };
+        var module = SignModules(save).First(m => (string)m["id"] == "sign-ceiling-398");
+        var wideModule = SignModules(save).First(m => (string)m["id"] == "sign-386");
+
+        var steelCities = new HashSet<string>(StringComparer.Ordinal) { "guangzhou", "beijing", "nanjing" };
+        var allCities = new[] {
+            "guangzhou", "shenzhen", "beijing", "shanghai", "chengdu", "chongqing",
+            "wuhan", "nanjing", "tianjin", "hangzhou", "xian", "zhengzhou",
+        };
+        var requiredHardware = new[] {
+            "sign-rod-hardware", "sign-rod-bolts-steel",
+            "sign-frame-darkSteel", "sign-frame-steel", "sign-frame-black",
+        };
+
+        var shader = Shader.Find("Unlit/Texture");
+        var darkSteelMat = new Material(shader) { name = "sign test darkSteel" };
+        var steelMat = new Material(shader) { name = "sign test steel" };
+        var blackMat = new Material(shader) { name = "sign test black" };
+        var faceMat = new Material(shader) { name = "sign test face" };
+        var distinctPalette = StationSignMaterials.Create(steelMat, darkSteelMat, blackMat, faceMat);
+        try {
+            foreach (var city in allCities) {
+                bool expectSteel = steelCities.Contains(city);
+                Assert.AreEqual(!expectSteel, StationSignView.UsesDarkRods(city), city + " UsesDarkRods");
+
+                // 1. Promoted SignCeiling holder path (1.9 x 0.4 @ 4 m).
+                var promotedReq = RequestFor(module, lines, hangOverride: 4f);
+                promotedReq.CityStyle = city;
+                var promoted = StationSignView.Build(promotedReq, distinctPalette, holders);
+                created.Add(promoted.gameObject);
+                Assert.IsTrue(promoted.HolderMatched, city + " promoted holder matched: " + promoted.HolderDiagnostic);
+                Assert.AreEqual(5, Count(promoted.HolderClearance, StationSignHolderPartKind.Hardware),
+                    city + " promoted holder classifies all 5 hardware meshes as Hardware");
+                foreach (var hwName in requiredHardware) {
+                    var child = Parts(promoted, hwName).SingleOrDefault();
+                    Assert.IsNotNull(child, city + " promoted SignCeiling missing " + hwName);
+                    var mf = child.GetComponent<MeshFilter>();
+                    Assert.Greater(mf?.sharedMesh?.triangles.Length ?? 0, 0, city + " promoted " + hwName + " empty");
+                }
+                foreach (var rodName in new[] { "sign-rod-0", "sign-rod-1", "sign-rod-hardware" }) {
+                    var r = Parts(promoted, rodName).Single().GetComponent<MeshRenderer>();
+                    Assert.AreSame(expectSteel ? steelMat : darkSteelMat, r.sharedMaterial,
+                        city + " promoted " + rodName + " rod finish mismatch");
+                }
+
+                // 2. Procedural BuildParts path (2.25 m wide board).
+                var procReq = RequestFor(wideModule, lines, hangOverride: 4f);
+                procReq.CityStyle = city;
+                var procedural = StationSignView.Build(procReq, distinctPalette, holders);
+                created.Add(procedural.gameObject);
+                Assert.IsFalse(procedural.HolderMatched, city + " wide board uses procedural path");
+                foreach (var hwName in requiredHardware) {
+                    var child = Parts(procedural, hwName).SingleOrDefault();
+                    Assert.IsNotNull(child, city + " procedural sign missing " + hwName);
+                    var mf = child.GetComponent<MeshFilter>();
+                    Assert.Greater(mf?.sharedMesh?.triangles.Length ?? 0, 0, city + " procedural " + hwName + " empty");
+                }
+                var procRodHw = Parts(procedural, "sign-rod-hardware").Single().GetComponent<MeshRenderer>();
+                Assert.AreSame(expectSteel ? steelMat : darkSteelMat, procRodHw.sharedMaterial,
+                    city + " procedural sign-rod-hardware finish mismatch");
+                StringAssert.DoesNotContain("CROSSES", procedural.DescribeHolderClearance(),
+                    city + " procedural sign hardware must never cross the printed face");
+            }
+        } finally {
+            UnityEngine.Object.DestroyImmediate(darkSteelMat);
+            UnityEngine.Object.DestroyImmediate(steelMat);
+            UnityEngine.Object.DestroyImmediate(blackMat);
+            UnityEngine.Object.DestroyImmediate(faceMat);
+        }
     }
 
     /* -------------------------------------------------------------- helpers */

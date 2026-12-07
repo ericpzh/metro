@@ -515,6 +515,15 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(new Vector2(-0.25f, -0.09f), StationTvPlatePainter.WindowShiftFor("shanghai"));
             Assert.AreEqual(new Vector2(-0.25f, -0.09f), StationTvPlatePainter.WindowShiftFor("hangzhou"));
 
+            // Verify TV suspension-rod city finish across all 12 cities (matches Web TvModel.ts).
+            Assert.IsTrue(StationDisplayTvArtwork.UsesStainlessSuspensionRods(null));
+            Assert.IsTrue(StationDisplayTvArtwork.UsesStainlessSuspensionRods("guangzhou"));
+            Assert.IsTrue(StationDisplayTvArtwork.UsesStainlessSuspensionRods("nanjing"));
+            foreach (var darkTvCity in new[] { "shenzhen", "beijing", "shanghai", "chengdu", "chongqing", "wuhan", "tianjin", "hangzhou", "xian", "zhengzhou" }) {
+                Assert.IsFalse(StationDisplayTvArtwork.UsesStainlessSuspensionRods(darkTvCity),
+                    "Expected matte darkSteel TV suspension rods for " + darkTvCity);
+            }
+
             // Verify Sign defaults & rods across all 12 cities.
             Assert.IsFalse(StationSignView.UsesDarkRods("guangzhou"));
             Assert.IsFalse(StationSignView.UsesDarkRods("beijing"));
@@ -592,6 +601,121 @@ namespace Metro.EditModeTests {
                 }
             } finally {
                 StationTvPlatePainter.DisposePool();
+            }
+        }
+
+        [Test]
+        public void DisplayFrameHardwareAndTwelveCityTvRodParityArePresentInPromotedPrefabs() {
+            var expectedHardware = new (string prefab, string[] names)[] {
+                ("Assets/StationDesigner/Generated/Prefabs/Tv.prefab",
+                    new[] { "tv-rod-0", "tv-rod-1", "tv-rod-hardware", "tv-frame-darkSteel", "tv-frame-steel", "tv-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/TvDouble.prefab",
+                    new[] { "tv-rod-0", "tv-rod-1", "tv-rod-hardware", "tv-frame-darkSteel", "tv-frame-steel", "tv-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/ClockDigital.prefab",
+                    new[] { "clock-digital-frame-darkSteel", "clock-digital-frame-steel", "clock-digital-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/MonitorCeiling.prefab",
+                    new[] { "monitor-ceiling-frame-darkSteel", "monitor-ceiling-frame-steel", "monitor-ceiling-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/MonitorWall.prefab",
+                    new[] { "monitor-wall-frame-darkSteel", "monitor-wall-frame-steel", "monitor-wall-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/BillboardWide.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/BillboardStandard.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/BillboardLarge.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/BillboardPanorama.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/BillboardPortrait.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/BillboardSquare.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/Billboard16x9_3m.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/Billboard16x9_4m.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/Billboard4x3_3m.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/Billboard4x3_4m.prefab",
+                    new[] { "billboard-frame-darkSteel", "billboard-frame-steel", "billboard-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/SignCeiling.prefab",
+                    new[] { "sign-rod-0", "sign-rod-1", "sign-rod-hardware", "sign-rod-bolts-steel", "sign-frame-darkSteel", "sign-frame-steel", "sign-frame-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/Clock.prefab",
+                    new[] { "clock-pole-hardware-steel", "clock-pole-hardware-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/Cctv.prefab",
+                    new[] { "cctv-pole-hardware-darkSteel", "cctv-pole-hardware-steel", "cctv-pole-hardware-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/CctvPtz.prefab",
+                    new[] { "cctv-ptz-pole-hardware-darkSteel", "cctv-ptz-pole-hardware-steel", "cctv-ptz-pole-hardware-black" }),
+                ("Assets/StationDesigner/Generated/Prefabs/CctvPost.prefab",
+                    new[] { "cctv-ptz-pole-hardware-darkSteel", "cctv-ptz-pole-hardware-steel", "cctv-post-hardware-darkSteel", "cctv-post-hardware-steel", "cctv-post-hardware-black" }),
+            };
+
+            foreach (var (prefabPath, names) in expectedHardware) {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                Assert.IsNotNull(prefab, "Missing promoted prefab: " + prefabPath);
+                var renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
+                foreach (var expectedName in names) {
+                    var match = renderers.FirstOrDefault(r => r != null && r.gameObject.name == expectedName);
+                    Assert.IsNotNull(match, prefabPath + " missing detailed frame mesh " + expectedName);
+                    var filter = match.GetComponent<MeshFilter>();
+                    Assert.IsNotNull(filter?.sharedMesh, prefabPath + " " + expectedName + " has no mesh");
+                    Assert.Greater(filter.sharedMesh.triangles.Length, 0, prefabPath + " " + expectedName + " has 0 triangles");
+                }
+            }
+
+            // Live city switching on a bound TV instance toggles rods + rod collars between
+            // brushed 304 stainless (Guangzhou, Nanjing) and matte darkSteel (all other 10 cities).
+            var tvPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/StationDesigner/Generated/Prefabs/Tv.prefab");
+            var hostGo = new GameObject("TvCityRodParityHost");
+            var instance = Object.Instantiate(tvPrefab, hostGo.transform);
+            StationCommonMaterials.UpgradePrefabHierarchy(instance);
+            var scope = StationDisplayArtwork.CreateScope(hostGo.transform);
+            scope.Font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+            try {
+                const string modJson = "[{\"id\":\"tv-city-parity\",\"type\":\"tv\",\"x\":0,\"y\":0,\"z\":0,\"rot\":0,\"cfg\":{\"poster\":\"landscape-1-jfif\"}}]";
+                string DocJson(string city) => new JObject {
+                    ["format"] = "metro-save",
+                    ["formatVersion"] = 1,
+                    ["gameVersion"] = "0.2.0",
+                    ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                    ["name"] = "Test",
+                    ["nameEn"] = "Test",
+                    ["city"] = city,
+                    ["seed"] = 1,
+                    ["levelBase"] = 0,
+                    ["storeyHeight"] = 5,
+                    ["static"] = new JObject {
+                        ["cells"] = new JArray {
+                            new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["shape"] = "solid", ["fill"] = "solid", ["zone"] = "paid" },
+                        },
+                        ["modules"] = JArray.Parse(modJson),
+                        ["lines"] = new JArray(),
+                    },
+                }.ToString(Formatting.None);
+
+                var facts = ModuleFactsReader.Read(JArray.Parse(modJson), "guangzhou");
+                var gzRead = StationDocumentReader.Read(DocJson("guangzhou"), new StationSource("test-gz", ""));
+                Assert.IsTrue(StationDisplayTvArtwork.Bind(scope, null, gzRead.Document, default, false, instance, facts[0], facts, 0.0));
+                var entry = StationDisplayTvArtwork.EntriesFor(scope).Single();
+                Assert.AreEqual(3, entry.RodRenderers.Count, "Expected tv-rod-0, tv-rod-1, and tv-rod-hardware");
+
+                var allCities = new[] {
+                    "guangzhou", "shenzhen", "beijing", "shanghai", "chengdu", "chongqing",
+                    "wuhan", "nanjing", "tianjin", "hangzhou", "xian", "zhengzhou",
+                };
+                foreach (var city in allCities) {
+                    var doc = StationDocumentReader.Read(DocJson(city), new StationSource("test-" + city, "")).Document;
+                    StationDisplayTvArtwork.RefreshPlates(scope, null, doc, default, false);
+                    bool expectStainless = city == "guangzhou" || city == "nanjing";
+                    foreach (var rod in entry.RodRenderers) {
+                        Assert.IsNotNull(rod.sharedMaterial, city + " rod missing material");
+                        bool isDark = rod.sharedMaterial.name.IndexOf("darkSteel", StringComparison.OrdinalIgnoreCase) >= 0;
+                        Assert.AreEqual(!expectStainless, isDark,
+                            city + " " + rod.gameObject.name + " wore unexpected material " + rod.sharedMaterial.name);
+                    }
+                }
+            } finally {
+                StationDisplayArtwork.ReleaseScope(scope);
+                Object.DestroyImmediate(hostGo);
             }
         }
     }

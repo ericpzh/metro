@@ -91,7 +91,7 @@ test('hanger backing and extension targets follow physical heights across storey
   assert.equal(moved.module.ceilingAnchored, undefined, 'a slab flag cannot survive a drop onto a beam')
   const material = new THREE.MeshStandardMaterial()
   const model = buildModule(moved.module, { data: { cells, modules: [hanger], lines: [] }, mats: new Proxy({}, { get: () => material }), owned: [] })
-  assert.ok(Math.abs(new THREE.Box3().setFromObject(model).max.z - hangerBoxes(hanger)[0].z1) < 1e-5, 'the camera mount actually meets the beam')
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(model).max.z - hangerBoxes(hanger)[0].z0) < 1e-5, 'the camera mount bolts cleanly underneath the beam')
   disposeObject(model); material.dispose()
   const pillar = createModule('pillar-slim', 0, 0, 11, 'pillar'); pillar.cfg.height = 10
   const lift = createModule('lift', 3, 0, 11, 'lift')

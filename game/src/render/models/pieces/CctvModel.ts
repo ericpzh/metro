@@ -6,6 +6,7 @@ import type { ModelMaterials } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
 import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
 /** The head, in metres, below the surface a hung 监控 hangs from: its own stem's drop plus the
  *  half-height of the housing it carries. */
@@ -30,11 +31,33 @@ function buildCctv(mats: ModelMaterials, ceiling = 3): THREE.Group {
   // surface instead of dropping a metre clear of it.
   const headZ = ceiling - CCTV_HANG - 0.15
   // The mount is slim: a 0.14 m ceiling plate, a thin stem, a small clamp.
+  const rodTop = ceiling - 0.004
   slab(g, mats.darkSteel, 0.1, 0, ceiling - 0.02, 0.14, 0.14, 0.04)
-  slab(g, mats.steel, 0.1, 0, (headZ + 0.15 + ceiling) / 2, 0.028, 0.028, ceiling - (headZ + 0.15))
+  slab(g, mats.steel, 0.1, 0, (headZ + 0.15 + rodTop) / 2, 0.028, 0.028, rodTop - (headZ + 0.15))
   slab(g, mats.darkSteel, 0.1, 0, headZ + 0.125, 0.09, 0.08, 0.09)
   slab(g, mats.steel, 0.03, 0, headZ + 0.09, 0.16, 0.032, 0.032)
   slab(g, mats.darkSteel, -0.05, 0, headZ + 0.05, 0.07, 0.07, 0.07)
+
+  // Hanging-pole mechanical details: bolted ceiling flange anchor bolts, upper locknut collar,
+  // bolted clevis saddle + cross-bolt on top of the elbow clamp, horizontal-arm compression
+  // collar, conduit gland, and swivel knuckle tilt-lock bolt.
+  const hw = new DisplayFrameHardware()
+  hw.ceilingMountHardware(0.1, 0, ceiling, 0.14, 0.14, 0.04, 0.028, headZ + 0.170, 'steel')
+  // Elbow block clamp bolts + rear conduit cable gland.
+  for (const sy of [-1, 1]) {
+    hw.screw(sy < 0 ? '-y' : '+y', 0.1, sy * 0.040, headZ + 0.125, 0.0045, 0.0024)
+  }
+  hw.cableGland('+x', 0.145, 0, headZ + 0.125, 0.0085, 0.011)
+  // Horizontal arm exit collar + hex locknut at elbow and swivel knuckle.
+  hw.cyl('steel', 0.048, 0, headZ + 0.09, 0.024, 0.012, 'x', 8)
+  hw.cyl('steel', 0.038, 0, headZ + 0.09, 0.021, 0.009, 'x', 6)
+  hw.cyl('steel', -0.015, 0, headZ + 0.086, 0.022, 0.010, 'x', 6)
+  // Swivel knuckle tilt-lock clevis cross-bolt + flange washers.
+  hw.cyl('steel', -0.05, 0, headZ + 0.05, 0.0065, 0.084, 'x', 6)
+  for (const sx of [-0.036, 0.036]) {
+    hw.cyl('steel', -0.05 + sx, 0, headZ + 0.05, 0.010, 0.004, 'x', 8)
+  }
+  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'cctv-pole-hardware' })
   // The head, tipped 12° down at the concourse, built about its own x = 0 so the body,
   // the hood and the lens all sit on one axis.
   const head = new THREE.Group()
@@ -148,19 +171,69 @@ function cameraDome(g: THREE.Group, mats: ModelMaterials, radius: number, x: num
 }
 
 /** 球机: substantial mounting arm, tapered white housing and suspended dark globe. */
-function buildPtz(mats: ModelMaterials, ceiling = 3): THREE.Group {
+function buildPtz(mats: ModelMaterials, ceiling = 3, isPost = false): THREE.Group {
   const g = new THREE.Group()
   // The white housing and its globe ride **just under** the surface, so the plate stays on that
   // surface and the arm is the short reach down to the head.
   const headZ = ceiling - CCTV_HANG - 0.15
+  const colTop = ceiling - 0.004
   slab(g, mats.white, 0.18, 0.07, ceiling - 0.02, 0.16, 0.18, 0.04)
-  slab(g, mats.white, 0.18, 0.07, (headZ + 0.19 + ceiling) / 2, 0.1, 0.12, ceiling - (headZ + 0.19))
+  slab(g, mats.white, 0.18, 0.07, (headZ + 0.19 + colTop) / 2, 0.1, 0.12, colTop - (headZ + 0.19))
   slab(g, mats.white, 0.065, 0.07, headZ + 0.17, 0.31, 0.12, 0.09)
   housing(g, mats.white, 0.115, 0.115, 0.1, -0.04, 0, headZ + 0.135)
   housing(g, mats.darkSteel, 0.116, 0.116, 0.012, -0.04, 0, headZ + 0.084)
   housing(g, mats.white, 0.116, 0.175, 0.19, -0.04, 0, headZ - 0.015)
   housing(g, mats.black, 0.175, 0.175, 0.012, -0.04, 0, headZ - 0.112)
   cameraDome(g, mats, 0.158, -0.04, 0, headZ - 0.12)
+
+  // Hanging-column & cantilever-arm mechanical hardware (bolted ceiling flange, stepped collars,
+  // bolted clevis saddle + cross-bolt on top of the cantilever arm, side inspection cover + cable gland).
+  const hw = new DisplayFrameHardware()
+  const armTop = headZ + 0.215
+  if (!isPost) {
+    // 4 stainless anchor bolts under the 0.16 x 0.18 ceiling plate.
+    for (const sx of [-0.056, 0.056]) {
+      for (const sy of [-0.064, 0.064]) {
+        hw.cyl('steel', 0.18 + sx, 0.07 + sy, ceiling - 0.042, 0.0085, 0.004, 'z', 8)
+        hw.cyl('steel', 0.18 + sx, 0.07 + sy, ceiling - 0.047, 0.0058, 0.008, 'z', 6)
+      }
+    }
+    // Upper stepped stainless mounting collar wrapping the 0.10 x 0.12 vertical column.
+    hw.box('steel', 0.18, 0.07, ceiling - 0.048, 0.124, 0.144, 0.016)
+    for (const sy of [-0.074, 0.074]) {
+      hw.cyl('steel', 0.18, 0.07 + sy, ceiling - 0.048, 0.0052, 0.008, 'y', 6)
+    }
+  }
+  // Bolted base saddle + twin clevis ears + cross-bolt clamping column to cantilever arm top.
+  hw.box('steel', 0.18, 0.07, armTop + 0.007, 0.132, 0.148, 0.014)
+  for (const sx of [-0.052, 0.052]) {
+    for (const sy of [-0.058, 0.058]) {
+      hw.cyl('steel', 0.18 + sx, 0.07 + sy, armTop + 0.017, 0.0045, 0.006, 'z', 6)
+    }
+  }
+  for (const sy of [-0.066, 0.066]) {
+    hw.box('steel', 0.18, 0.07 + sy, armTop + 0.030, 0.114, 0.009, 0.032)
+  }
+  hw.cyl('steel', 0.18, 0.07, armTop + 0.031, 0.0062, 0.156, 'y', 6)
+  hw.box('steel', 0.18, 0.07, armTop + 0.053, 0.118, 0.138, 0.011)
+  // Rear cantilever-arm wiring inspection access cover + conduit cable gland.
+  hw.faceBox('black', '+y', 0.05, 0.130, headZ + 0.17, 0, 0, 0.0014, 0.112, 0.054, 0.0028)
+  hw.faceBox('darkSteel', '+y', 0.05, 0.130, headZ + 0.17, 0, 0, 0.0026, 0.102, 0.044, 0.0026)
+  for (const sx of [-0.038, 0.038]) {
+    hw.screw('+y', 0.05 + sx, 0.1338, headZ + 0.17, 0.0034, 0.0018)
+  }
+  hw.cableGland('+x', 0.220, 0.07, headZ + 0.17, 0.009, 0.011)
+  // Bolted stainless collar ring wrapping the PTZ pendant below its top cap (zero coplanar overlap).
+  hw.cyl('steel', -0.04, 0, headZ + 0.168, 0.123, 0.014, 'z', 14)
+  for (const [dx, dy, axis] of [
+    [-0.125, 0, 'x'],
+    [0.125, 0, 'x'],
+    [0, -0.125, 'y'],
+    [0, 0.125, 'y'],
+  ] as const) {
+    hw.cyl('darkSteel', -0.04 + dx, dy, headZ + 0.168, 0.0042, 0.007, axis, 6)
+  }
+  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'cctv-ptz-pole-hardware' })
   return g
 }
 
@@ -182,9 +255,32 @@ function buildDome(mats: ModelMaterials, ceiling = 3): THREE.Group {
 
 /** Ground-standing camera: the 4 m guidepost height, with the PTZ below its top arm. */
 function buildPost(mats: ModelMaterials): THREE.Group {
-  const g = buildPtz(mats, 4)
+  const g = buildPtz(mats, 4, true)
   slab(g, mats.darkSteel, 0.18, 0.07, 0.06, 0.38, 0.38, 0.12).name = 'cctv-post-base'
   housing(g, mats.steel, 0.065, 0.085, 3.84, 0.18, 0.07, 2.04)
+  // Ground flange anchor bolts, tapered base collar, post handhole hatch, and upper arm clamp collar.
+  const hw = new DisplayFrameHardware()
+  hw.box('steel', 0.18, 0.07, 0.128, 0.30, 0.30, 0.016)
+  hw.cyl('steel', 0.18, 0.07, 0.148, 0.100, 0.026, 'z', 12)
+  for (const sx of [-0.115, 0.115]) {
+    for (const sy of [-0.115, 0.115]) {
+      hw.cyl('steel', 0.18 + sx, 0.07 + sy, 0.138, 0.014, 0.005, 'z', 8)
+      hw.cyl('steel', 0.18 + sx, 0.07 + sy, 0.146, 0.0095, 0.012, 'z', 6)
+    }
+  }
+  // Upper pole-to-cantilever-arm bolted clamp collar (z = 3.755).
+  hw.cyl('steel', 0.18, 0.07, 3.742, 0.078, 0.026, 'z', 10)
+  for (const sx of [-0.082, 0.082]) {
+    hw.cyl('steel', 0.18 + sx, 0.07, 3.742, 0.006, 0.010, 'x', 6)
+  }
+  // Recessed electrical handhole service door near the lower post shaft.
+  hw.accessHatch('-y', 0.18, -0.012, 0.72, 0.068, 0.22, {
+    hingeSide: 'left',
+    hinges: 2,
+    locks: 1,
+    proud: 0.0045,
+  })
+  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'cctv-post-hardware' })
   return g
 }
 
@@ -195,7 +291,7 @@ export class CctvModel extends PieceBuilder {
     const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules)
     const model = mod.cfg.variant === 'post' ? buildPost(mats) : mod.cfg.variant === 'ptz' ? buildPtz(mats, ceiling) : mod.cfg.variant === 'dome' ? buildDome(mats, ceiling) : buildCctv(mats, ceiling)
     model.traverse(part => {
-      if (!(part instanceof THREE.Mesh)) return
+      if (!(part instanceof THREE.Mesh) || part.userData.lowDetailGeometry) return
       const geometry = part.geometry
       if (part.name === 'cctv-ir-led' || part.name === 'cctv-sun-hood' || part.name === 'cctv-rear-seam' || part.name === 'cctv-front-surround' || geometry instanceof THREE.TorusGeometry) omitModelDetail(part)
       else if (geometry instanceof THREE.ExtrudeGeometry) boxModelDetail(part)

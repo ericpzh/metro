@@ -37,14 +37,16 @@ namespace Metro.AssetExample
         private const float CameraFarPlane = 200f;
         private static readonly Color Slate = new Color(0.22f, 0.30f, 0.38f);
 
-        // The housing the builder draws around every panel: a dark steel slab, the
-        // steel edge frame and the lit poster plane (BillboardModel.buildBillboard).
+        // The housing the builder draws around every panel: a dark steel chassis,
+        // the steel edge frame, the lit poster plane, and 3 merged industrial
+        // frame-hardware meshes (stepped snap bezel, gasket, screws, hinges, locks,
+        // cooling louvers, right-flank access hatch, conduit gland, wall cleats).
         private const double HousingMinY = -0.5;
-        private const double PosterY = -0.315;
+        private const double BezelFrontMaxY = -0.308;
         private const double FrameWidthMargin = 0.12;
         private const double FrameHeightMargin = 0.24;
-        private const int HousingTriangles = 26;
-        private const int HousingMeshes = 3;
+        private const int MinHousingTriangles = 200;
+        private const int HousingMeshes = 6;
         private const int PosterTextures = 1;
 
         [Serializable]
@@ -222,13 +224,13 @@ namespace Metro.AssetExample
             Require(asset.posterImage != null && PosterPixels.TryGetValue(asset.posterSlug, out var pixels) &&
                     asset.posterImage.width == pixels.x && asset.posterImage.height == pixels.y,
                 $"{label}poster pixels do not match {asset.posterSlug}");
-            Require(asset.materials != null && asset.materials.Length == 3, $"{label}expected three materials");
+            Require(asset.materials != null && asset.materials.Length == 4, $"{label}expected four materials");
             Require(asset.alphaMaterials != null && asset.alphaMaterials.Length == 0,
                 $"{label}the printed panel must stay opaque");
             Require(asset.textures == PosterTextures, $"{label}expected {PosterTextures} texture, got {asset.textures}");
-            Require(asset.triangles == HousingTriangles, $"{label}expected {HousingTriangles} triangles, got {asset.triangles}");
+            Require(asset.triangles >= MinHousingTriangles, $"{label}expected >= {MinHousingTriangles} triangles, got {asset.triangles}");
             Require(asset.meshes == HousingMeshes, $"{label}expected {HousingMeshes} meshes, got {asset.meshes}");
-            Require(asset.materials.SequenceEqual(new[] { "billboardPoster", "darkSteel", "steel" }),
+            Require(asset.materials.SequenceEqual(new[] { "billboardPoster", "black", "darkSteel", "steel" }),
                 $"{label}unexpected material set {string.Join(", ", asset.materials)}");
             Require(asset.placementOffset != null && asset.placementOffset.Length == 3,
                 $"{label}manifest is missing the placement offset");
@@ -304,7 +306,7 @@ namespace Metro.AssetExample
             Near(bounds.max, Basis(SourceMax(expected)), $"{label} maximum bounds");
 
             int triangles = filters.Sum(filter => filter.sharedMesh.triangles.Length / 3);
-            Require(triangles == HousingTriangles, $"{label}: expected {HousingTriangles} triangles, got {triangles}");
+            Require(triangles >= MinHousingTriangles, $"{label}: expected >= {MinHousingTriangles} triangles, got {triangles}");
             Require(triangles == asset.triangles, $"{label}: manifest triangle count {asset.triangles} drifted");
 
             var importedMaterials = renderers.SelectMany(renderer => renderer.sharedMaterials).Distinct().ToArray();
@@ -471,9 +473,9 @@ namespace Metro.AssetExample
             new Vector3(-(expected.panelW + (float)FrameWidthMargin) / 2f, (float)HousingMinY,
                 expected.panelZ - (expected.panelH + (float)FrameHeightMargin) / 2f);
 
-        /// <summary>The housing's source-space maximum: the lit plate is the +y face.</summary>
+        /// <summary>The housing's source-space maximum: the front stepped bezel & fastener plane.</summary>
         private static Vector3 SourceMax(Expected expected) =>
-            new Vector3((expected.panelW + (float)FrameWidthMargin) / 2f, (float)PosterY,
+            new Vector3((expected.panelW + (float)FrameWidthMargin) / 2f, (float)BezelFrontMaxY,
                 expected.panelZ + (expected.panelH + (float)FrameHeightMargin) / 2f);
 
         private static Vector3 Basis(float[] v) => new Vector3(v[0], v[2], v[1]);

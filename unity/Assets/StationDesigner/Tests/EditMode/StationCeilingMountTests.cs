@@ -479,15 +479,15 @@ namespace Metro.Tests {
             var mounts = StationCeilingMounts.For(document);
             var roofSignMount = mounts.Resolve(Facts(document, "sign-wide-mid"), 4);
             Assert.AreEqual(StationCeilingMounts.SupportKind.HangerRoof, roofSignMount.Support);
-            Assert.AreEqual(4d, roofSignMount.Local, 1e-9, "roof hanger includes 1 m crossbar uplift (3 + 1)");
-            Assert.AreEqual(16d, roofSignMount.Underside, 1e-9);
+            Assert.AreEqual(3.8d, roofSignMount.Local, 1e-9, "roof hanger bolts to crossbar underside (4 - 0.2)");
+            Assert.AreEqual(15.8d, roofSignMount.Underside, 1e-9);
 
             var postTvMount = mounts.Resolve(Facts(document, "tv-on-post"), 4);
             Assert.AreEqual(StationCeilingMounts.SupportKind.HangerPost, postTvMount.Support);
-            Assert.AreEqual(3d, postTvMount.Local, 1e-9, "post hanger beam stays 3 m above floor top");
-            Assert.AreEqual(15d, postTvMount.Underside, 1e-9);
+            Assert.AreEqual(2.8d, postTvMount.Local, 1e-9, "post hanger bolts to crossbar underside (3 - 0.2)");
+            Assert.AreEqual(14.8d, postTvMount.Underside, 1e-9);
 
-            // Verify PlaceCeilingFixture aligns TVs to 16 m on a roof hanger vs 15 m on a post hanger,
+            // Verify PlaceCeilingFixture aligns TVs to 15.8 m on a roof hanger vs 14.8 m on a post hanger,
             // and check Tanwei's live hanger-mounted TV and PTZ CCTV records.
             var displayBuild = BuildDisplays(Save(new JArray {
                 new JObject { ["id"] = "hanger-roof", ["type"] = "hanger", ["x"] = 0, ["y"] = 0, ["z"] = 11, ["w"] = 4, ["h"] = 1, ["rot"] = 0, ["cfg"] = new JObject { ["mount"] = "roof" } },
@@ -498,8 +498,8 @@ namespace Metro.Tests {
             try {
                 Assert.IsTrue(displayBuild.world.TryGetModule("tv-roof", out var tvRoof));
                 Assert.IsTrue(displayBuild.world.TryGetModule("tv-post", out var tvPost));
-                Assert.AreEqual(16d, MeasuredBounds(tvRoof.View).Z1, .03, "roof-hanger TV attaches at 16 m");
-                Assert.AreEqual(15d, MeasuredBounds(tvPost.View).Z1, .03, "post-hanger TV attaches at 15 m");
+                Assert.AreEqual(15.8d, MeasuredBounds(tvRoof.View).Z1, .03, "roof-hanger TV bolts to 15.8 m crossbar underside");
+                Assert.AreEqual(14.8d, MeasuredBounds(tvPost.View).Z1, .03, "post-hanger TV bolts to 14.8 m crossbar underside");
             } finally {
                 displayBuild.world.Dispose();
                 Object.DestroyImmediate(displayBuild.root);
@@ -512,7 +512,7 @@ namespace Metro.Tests {
                 var facts = Facts(tanwei, id);
                 var resolved = tanweiMounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, tanwei.StoreyHeight));
                 Assert.AreEqual(StationCeilingMounts.SupportKind.HangerRoof, resolved.Support, id);
-                Assert.AreEqual(16d, resolved.Underside, 1e-9, id);
+                Assert.AreEqual(15.8d, resolved.Underside, 1e-9, id);
             }
         }
 
