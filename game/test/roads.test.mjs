@@ -297,3 +297,67 @@ test('GB 5768.3 road planner generates Chinese lane markings, solid approaches, 
   diamond.geometry.dispose()
   white.dispose()
 })
+
+test('road surface overlays use hollow tar borders and monotonic polygonOffset to prevent distant WebGL Z-fighting', async () => {
+  const { planRoadDetails } = await import('../src/sim/roadDetails.ts')
+  const { roadPoint } = await import('../src/sim/roads.ts')
+  const a = road(12, 120, 'two-way')
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff })
+  const owned = []
+  const model = new RoadModel({ data: { modules: [a] }, mats: { white }, owned }).build(a)
+  const byName = new Map(model.children.map(c => [c.name, c]))
+
+  // Base deck and 3D curbs stay un-offset; stacked horizontal decals step polygonOffsetUnits monotonically.
+  assert.equal(byName.get('road-deck').material.polygonOffset, false)
+  assert.equal(byName.get('road-curb').material.polygonOffset, false)
+  const layers = [
+    ['road-wheel-wear', -1],
+    ['road-wheel-wear-core', -3],
+    ['road-brake-wear', -5],
+    ['road-asphalt-patches', -7],
+    ['road-concrete-patches', -9],
+    ['road-tar-seams', -11],
+    ['road-drain-grates', -13],
+    ['road-markings-white', -15],
+    ['road-markings-yellow', -15],
+  ]
+  for (const [name, expectedUnits] of layers) {
+    const mesh = byName.get(name)
+    if (!mesh) continue
+    assert.equal(mesh.material.polygonOffset, true, `${name} enables polygonOffset`)
+    assert.equal(mesh.material.polygonOffsetFactor, -1, `${name} uses slope factor -1`)
+    assert.equal(mesh.material.polygonOffsetUnits, expectedUnits, `${name} polygonOffsetUnits`)
+  }
+
+  // Hollow border check: no tar-seam triangle covers the interior off-centre area of any patch.
+  const tarMesh = byName.get('road-tar-seams')
+  assert.ok(tarMesh, 'road-tar-seams emitted')
+  const pos = tarMesh.geometry.getAttribute('position')
+  const idx = tarMesh.geometry.index
+  const triContainsXY = (ti, px, py) => {
+    const i0 = idx.getX(ti * 3), i1 = idx.getX(ti * 3 + 1), i2 = idx.getX(ti * 3 + 2)
+    const ax = pos.getX(i0), ay = pos.getY(i0)
+    const bx = pos.getX(i1), by = pos.getY(i1)
+    const cx = pos.getX(i2), cy = pos.getY(i2)
+    const s1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+    const s2 = (cx - bx) * (py - by) - (cy - by) * (px - bx)
+    const s3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx)
+    return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)
+  }
+  const triCount = idx.count / 3
+  const plan = planRoadDetails(a, [a], getRoadNetwork([a]))
+  assert.ok(plan.patches.length > 0, 'road emits repair patches')
+  for (const p of plan.patches) {
+    // Sample off the centreline so wide concrete trench expansion joints are avoided.
+    const [sx, sy] = roadPoint(a, p.across + p.acrossSize * 0.25, p.along + p.alongSize * 0.25)
+    let covered = false
+    for (let t = 0; t < triCount; t++) {
+      if (triContainsXY(t, sx, sy)) { covered = true; break }
+    }
+    assert.equal(covered, false, `patch (${p.kind}) interior is not backed by a solid tar quad`)
+  }
+
+  for (const child of model.children) child.geometry?.dispose?.()
+  for (const material of owned) material.dispose()
+  white.dispose()
+})

@@ -449,32 +449,49 @@ function createRoadMaterialKit(): RoadMaterialKit {
     if (t) textures.push(t)
   }
 
-  const std = (color: number, roughness: number, metalness: number, map?: THREE.Texture) =>
-    new THREE.MeshStandardMaterial(map ? { color, map, roughness, metalness } : { color, roughness, metalness })
+  const std = (
+    color: number,
+    roughness: number,
+    metalness: number,
+    map?: THREE.Texture,
+    overlayUnits = 0,
+  ) => {
+    const mat = new THREE.MeshStandardMaterial(
+      map ? { color, map, roughness, metalness } : { color, roughness, metalness },
+    )
+    if (overlayUnits < 0) {
+      // Progressive depth bias keeps coplanar road decals ordered in WebGL's 24-bit
+      // forward-Z depth buffer at long camera distances without pulling far in front of 3D obstacles.
+      mat.polygonOffset = true
+      mat.polygonOffsetFactor = -1
+      mat.polygonOffsetUnits = overlayUnits
+    }
+    return mat
+  }
 
   const asphalt = std(asphaltMap ? 0xffffff : 0x3b3f45, 0.94, 0.0, asphaltMap)
   asphalt.name = 'roadAsphalt'
 
-  const asphaltPatch = std(asphaltMap ? 0xadb2b9 : 0x2a2e34, 0.88, 0.0, asphaltMap)
+  const asphaltPatch = std(asphaltMap ? 0xadb2b9 : 0x2a2e34, 0.88, 0.0, asphaltMap, -7)
   asphaltPatch.name = 'roadAsphaltPatch'
 
-  const concretePatch = std(concreteMap ? 0xffffff : 0x8e9194, 0.92, 0.0, concreteMap)
+  const concretePatch = std(concreteMap ? 0xffffff : 0x8e9194, 0.92, 0.0, concreteMap, -9)
   concretePatch.name = 'roadConcretePatch'
 
   // Satin dark poured bitumen crack-sealant (沥青灌缝) & patch border seams.
-  const tarCrack = std(0x16191e, 0.62, 0.0)
+  const tarCrack = std(0x16191e, 0.62, 0.0, undefined, -11)
   tarCrack.name = 'roadTarCrack'
 
   // Opaque asphalt-textured wheel-track wear bands (two-step feathered darkening,
   // avoiding alpha-sorting conflicts with translucent ambient road vehicles).
-  const wheelWear = std(asphaltMap ? 0xe3e6ea : 0x33373d, 0.87, 0.0, asphaltMap)
+  const wheelWear = std(asphaltMap ? 0xe3e6ea : 0x33373d, 0.87, 0.0, asphaltMap, -1)
   wheelWear.name = 'roadWheelWear'
 
-  const wheelWearCore = std(asphaltMap ? 0xd1d5dc : 0x2c3036, 0.80, 0.0, asphaltMap)
+  const wheelWearCore = std(asphaltMap ? 0xd1d5dc : 0x2c3036, 0.80, 0.0, asphaltMap, -3)
   wheelWearCore.name = 'roadWheelWearCore'
 
   // Darker braking & idling oil-drip wear right behind controlled stop lines.
-  const brakeWear = std(asphaltMap ? 0xc2c7ce : 0x272a30, 0.74, 0.0, asphaltMap)
+  const brakeWear = std(asphaltMap ? 0xc2c7ce : 0x272a30, 0.74, 0.0, asphaltMap, -5)
   brakeWear.name = 'roadBrakeWear'
 
   const curbGranite = std(curbMap ? 0xffffff : 0x9ea3a8, 0.86, 0.0, curbMap)
@@ -486,19 +503,19 @@ function createRoadMaterialKit(): RoadMaterialKit {
   const curbBlack = std(0x262a30, 0.85, 0.0)
   curbBlack.name = 'roadCurbBlack'
 
-  const paintWhite = std(0xeef1f4, 0.78, 0.0, paintMap)
+  const paintWhite = std(0xeef1f4, 0.78, 0.0, paintMap, -15)
   paintWhite.name = 'roadPaintWhite'
 
-  const paintYellow = std(0xf7c83c, 0.78, 0.0, paintMap)
+  const paintYellow = std(0xf7c83c, 0.78, 0.0, paintMap, -15)
   paintYellow.name = 'roadPaintYellow'
 
-  const manholeRound = std(manholeMap ? 0xffffff : 0x434850, 0.68, 0.18, manholeMap)
+  const manholeRound = std(manholeMap ? 0xffffff : 0x434850, 0.68, 0.18, manholeMap, -13)
   manholeRound.name = 'roadManholeRound'
 
-  const manholeRect = std(handholeMap ? 0xffffff : 0x454a52, 0.70, 0.16, handholeMap)
+  const manholeRect = std(handholeMap ? 0xffffff : 0x454a52, 0.70, 0.16, handholeMap, -13)
   manholeRect.name = 'roadManholeRect'
 
-  const drainGrate = std(grateMap ? 0xffffff : 0x343940, 0.66, 0.22, grateMap)
+  const drainGrate = std(grateMap ? 0xffffff : 0x343940, 0.66, 0.22, grateMap, -13)
   drainGrate.name = 'roadDrainGrate'
 
   const ironFrame = std(0x2c3037, 0.62, 0.24)

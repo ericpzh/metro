@@ -76,6 +76,48 @@ class RoadMeshBuilder {
     )
   }
 
+  /**
+   * Hollow rectangular perimeter frame around an inner `(innerSx × innerSy)` cutout.
+   * Leaves the interior empty so seam borders never Z-fight against patches, collars,
+   * or drain grates in WebGL's 24-bit forward-Z depth buffer.
+   */
+  worldTopFrame(
+    cx: number,
+    cy: number,
+    z: number,
+    innerSx: number,
+    innerSy: number,
+    border: number,
+    tileMetres: number,
+  ): void {
+    if (border <= 1e-4) return
+    const outerSx = innerSx + border * 2
+    this.worldTopQuad(cx, cy - (innerSy + border) / 2, z, outerSx, border, tileMetres)
+    this.worldTopQuad(cx, cy + (innerSy + border) / 2, z, outerSx, border, tileMetres)
+    this.worldTopQuad(cx - (innerSx + border) / 2, cy, z, border, innerSy, tileMetres)
+    this.worldTopQuad(cx + (innerSx + border) / 2, cy, z, border, innerSy, tileMetres)
+  }
+
+  /** Flat upward-facing (+Z) hollow circular annulus between `innerR` and `outerR`. */
+  ring(cx: number, cy: number, z: number, innerR: number, outerR: number, segments = 18): void {
+    if (outerR <= innerR + 1e-4) return
+    const base = this.pos.length / 3
+    for (let i = 0; i <= segments; i++) {
+      const a = (i / segments) * Math.PI * 2
+      const ca = Math.cos(a), sa = Math.sin(a)
+      this.pos.push(
+        cx + ca * innerR, cy + sa * innerR, z,
+        cx + ca * outerR, cy + sa * outerR, z,
+      )
+      this.norm.push(0, 0, 1, 0, 0, 1)
+      this.uv.push(i / segments, 0, i / segments, 1)
+    }
+    for (let i = 0; i < segments; i++) {
+      const k = base + i * 2
+      this.idx.push(k, k + 1, k + 3, k, k + 3, k + 2)
+    }
+  }
+
   /** Arbitrary oriented upward-facing ribbon segment from (x0, y0) to (x1, y1) of width `w`. */
   ribbon(x0: number, y0: number, x1: number, y1: number, z: number, w: number, tileMetres = 1): void {
     const dx = x1 - x0, dy = y1 - y0
@@ -221,7 +263,14 @@ export class RoadModel extends PieceBuilder {
     // lifecycle checks stay exact without touching shared textures on `kit`.
     const tarMat = ownedMaterial(
       this.ctx,
-      new THREE.MeshStandardMaterial({ color: 0x16191e, roughness: 0.62, metalness: 0.0 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x16191e,
+        roughness: 0.62,
+        metalness: 0.0,
+        polygonOffset: kit.tarCrack.polygonOffset,
+        polygonOffsetFactor: kit.tarCrack.polygonOffsetFactor,
+        polygonOffsetUnits: kit.tarCrack.polygonOffsetUnits,
+      }),
     )
     tarMat.name = 'roadTarCrack'
 
@@ -336,8 +385,8 @@ export class RoadModel extends PieceBuilder {
       for (const p of plan.patches) {
         const { cx, cy, sx, sy } = worldBox(p.across, p.along, p.acrossSize, p.alongSize)
         const border = p.kind === 'concrete' ? 0.036 : 0.045
-        // Dark tar-sealed cut perimeter framing every CJJ 36 square repair patch.
-        tarSeams.worldTopQuad(cx, cy, deckZ + 0.0028, sx + border * 2, sy + border * 2, 1)
+        // Dark tar-sealed cut perimeter framing every CJJ 36 square repair patch (hollow cutout).
+        tarSeams.worldTopFrame(cx, cy, deckZ + 0.0034, sx, sy, border, 1)
         if (p.kind === 'concrete') {
           concretePatches.worldTopQuad(cx, cy, deckZ + 0.0035, sx, sy, ROAD_CONCRETE_TILE_METRES)
           // Subtle expansion-joint groove across wider utility trench restoration slabs.
@@ -360,12 +409,12 @@ export class RoadModel extends PieceBuilder {
       for (const mh of plan.manholes) {
         if (mh.hasConcreteCollar) {
           const collar = worldBox(mh.across, mh.along, mh.collarAcross, mh.collarAlong)
-          // Dark perimeter tar seam around concrete manhole collar.
-          tarSeams.worldTopQuad(collar.cx, collar.cy, deckZ + 0.0030, collar.sx + 0.055, collar.sy + 0.055, 1)
+          // Dark perimeter tar seam around concrete manhole collar (hollow cutout).
+          tarSeams.worldTopFrame(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, 0.0275, 1)
           concretePatches.worldTopQuad(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, ROAD_CONCRETE_TILE_METRES)
         } else {
-          // Asphalt-flush heavy ductile cast-iron ring with dark bitumen seal seam.
-          tarSeams.disc(mh.x, mh.y, deckZ + 0.0042, deckZ + 0.0042, mh.coverAcross / 2 + 0.065, 0, 18)
+          // Asphalt-flush heavy ductile cast-iron ring with hollow dark bitumen seal seam.
+          tarSeams.ring(mh.x, mh.y, deckZ + 0.0042, mh.coverAcross / 2, mh.coverAcross / 2 + 0.065, 18)
         }
         if (mh.kind === 'round') {
           manholeRound.disc(mh.x, mh.y, deckZ + 0.0085, deckZ + 0.0042, mh.coverAcross / 2, mh.rot, 18)
@@ -380,7 +429,7 @@ export class RoadModel extends PieceBuilder {
       const grates = new RoadMeshBuilder()
       for (const gr of plan.drainGrates) {
         const box = worldBox(gr.across, gr.along, gr.acrossSize, gr.alongSize)
-        tarSeams.worldTopQuad(box.cx, box.cy, deckZ + 0.0029, box.sx + 0.05, box.sy + 0.05, 1)
+        tarSeams.worldTopFrame(box.cx, box.cy, deckZ + 0.0040, box.sx, box.sy, 0.025, 1)
         if (acrossX) grates.topQuad(box.cx, box.cy, deckZ + 0.0062, box.sx, box.sy, 0, 0, 1, 1)
         else grates.topQuadRotated(box.cx, box.cy, deckZ + 0.0062, box.sx, box.sy)
       }
