@@ -92,6 +92,52 @@ test('industrial equipment reserves its whole rotated footprint and requires flo
   assert.equal(moduleFootprint(createModule('electrical-cabinet', 0, 0, 0, 'cabinet')).length, 3)
 })
 
+test('air conditioner uses unstretched welded steel plates, multi-layer fins, pipes, wires and reflections', () => {
+  const previous = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas(512, 256).g }) }
+  const mats = new Proxy({}, { get: (target, key) => (target[key] ??= new THREE.MeshStandardMaterial({ name: String(key) })) })
+  try {
+    const mod = createModule('ac-unit', 0, 0, 0, 'ac-detail', 0)
+    const root = new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod)
+    const byName = new Map()
+    root.traverse((o) => { if (o.isMesh) byName.set(o.name, o) })
+    for (const required of [
+      'ac-plates-1x1', 'ac-plates-2x1', 'ac-skid-frame', 'ac-coil-fins',
+      'ac-louver-dark', 'ac-louver-light', 'ac-fan-housing', 'ac-fan-blades', 'ac-fan-guard',
+      'ac-copper', 'ac-brass', 'ac-insulation', 'ac-conduit', 'ac-wire-orange', 'ac-wire-blue', 'ac-decals',
+    ]) {
+      assert.ok(byName.has(required), `ac-unit includes ${required}`)
+    }
+    // Welded plates never reuse stretched generic steel and keep bounded physical UVs.
+    for (const plateName of ['ac-plates-1x1', 'ac-plates-2x1']) {
+      const mesh = byName.get(plateName)
+      assert.notEqual(mesh.material, mats.steel, `${plateName} does not use stretched mats.steel`)
+      assert.ok(mesh.material.envMap, `${plateName} carries rooftop reflection envMap`)
+      const uv = mesh.geometry.getAttribute('uv')
+      for (let i = 0; i < uv.count; i++) {
+        assert.ok(uv.getX(i) >= -1e-6 && uv.getX(i) <= 1 + 1e-6, `${plateName} U in [0, 1]`)
+        assert.ok(uv.getY(i) >= -1e-6 && uv.getY(i) <= 1 + 1e-6, `${plateName} V in [0, 1]`)
+      }
+      assert.ok(mesh.userData.lowDetailGeometry, `${plateName} retains authored Low outer quads`)
+    }
+    // Reflective metallic finishes on copper pipes and galvanized skid frame.
+    assert.ok(byName.get('ac-copper').material.metalness >= 0.7)
+    assert.ok(byName.get('ac-copper').material.envMap)
+    assert.ok(byName.get('ac-skid-frame').material.metalness >= 0.5)
+    assert.ok(byName.get('ac-skid-frame').material.envMap)
+    // Exact floor seating and 2.7 m height in local coordinates.
+    root.position.set(0, 0, 0)
+    root.updateMatrixWorld(true)
+    const bounds = new THREE.Box3().setFromObject(root)
+    assert.ok(Math.abs(bounds.min.z) < 1e-6, `sits flush at z=0, got ${bounds.min.z}`)
+    assert.ok(Math.abs(bounds.max.z - 2.7) < 1e-4, `reaches 2.7 m height, got ${bounds.max.z}`)
+    root.traverse((o) => o.geometry?.dispose())
+  } finally {
+    globalThis.document = previous
+    disposeModelMaterials(mats)
+  }
+})
+
 test('tactile paving and floor vinyl keep pedestrians walking; machinery removes its footprint', () => {
   const data = emptyStation()
   const plain = buildGraph(data)

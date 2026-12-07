@@ -44,6 +44,7 @@ Math.random = seeded(0x9e3779b9)
 // The palette prints its canvas textures through the DOM. Same adapter as
 // export-bench/bin/shelf: shadow `data` or GLTFExporter treats every canvas as
 // a DataTexture and writes transparent black.
+let canvasEncodeQueue = Promise.resolve()
 globalThis.HTMLCanvasElement = Canvas
 globalThis.ImageData = ImageData
 globalThis.document = {
@@ -51,9 +52,11 @@ globalThis.document = {
     assert.equal(name, 'canvas')
     const canvas = createCanvas(1, 1)
     Object.defineProperty(canvas, 'data', { value: undefined })
-    canvas.toBlob = async (callback, mime) => {
-      const bytes = await canvas.encode(mime === 'image/jpeg' ? 'jpeg' : 'png')
-      callback(new Blob([bytes], { type: mime }))
+    canvas.toBlob = (callback, mime) => {
+      canvasEncodeQueue = canvasEncodeQueue.then(async () => {
+        const bytes = await canvas.encode(mime === 'image/jpeg' ? 'jpeg' : 'png')
+        callback(new Blob([bytes], { type: mime }))
+      })
     }
     return canvas
   },
@@ -164,8 +167,8 @@ const MODELS = [
   {
     paletteId: 'ac-unit', prefab: 'AcUnit', id: 'station.ac-unit.standard', variant: null,
     style: 'ac-unit', cells: 3, facade: 'symmetric (coil grilles front and back)',
-    size: [2.88, 1.975, 2.70], source: 'game/src/render/models/pieces/AcUnitModel.ts',
-    provenance: 'Repository procedural rooftop-chiller geometry and palette (coil banks, twin fans, pipes)',
+    size: [2.9027, 1.9405, 2.70], source: 'game/src/render/models/pieces/AcUnitModel.ts',
+    provenance: 'Repository procedural rooftop-chiller geometry and welded-plate palette (modular steel cladding, multi-layer coil fins, Venturi fans, copper/insulated pipes, electrical isolator and wires)',
   },
   {
     paletteId: 'vent', prefab: 'Vent', id: 'station.vent.standard', variant: null,
@@ -368,6 +371,7 @@ const summary = {
     'game/src/render/models/pieces/DeskModel.ts',
     'game/src/render/models/pieces/SecurityScreeningModel.ts',
     'game/src/render/models/pieces/AcUnitModel.ts',
+    'game/src/render/models/pieces/AcUnitArt.ts',
     'game/src/render/models/pieces/VentModel.ts',
     'game/src/render/models/pieces/ElectricalCabinetModel.ts',
     'game/src/render/models/pieces/CabinetFace.ts',

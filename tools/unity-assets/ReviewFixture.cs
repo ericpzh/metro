@@ -174,8 +174,13 @@ namespace Metro.AssetExample
             {
                 paletteId = "ac-unit", variant = "standard", prefab = "AcUnit", id = "station.ac-unit.standard",
                 style = "ac-unit", facade = "symmetric (coil grilles front and back)", cells = 3,
-                width = 2.88f, depth = 1.975f, height = 2.70f, textures = 1,
-                materials = new[] { "black", "darkSteel", "steel" },
+                width = 2.9027f, depth = 1.9405f, height = 2.70f, textures = 4,
+                materials = new[] {
+                    "ac-accent-blue", "ac-accent-red", "ac-brass", "ac-chrome", "ac-coil-fins",
+                    "ac-conduit", "ac-copper", "ac-decal", "ac-fan-blade", "ac-galvanized",
+                    "ac-insulation", "ac-louver-dark", "ac-louver-light", "ac-panel-1x1", "ac-panel-2x1",
+                    "ac-wire-blue", "ac-wire-orange", "black", "darkSteel", "psu",
+                },
             },
             new Expected
             {
@@ -413,7 +418,8 @@ namespace Metro.AssetExample
             if (expected.textures > 0)
             {
                 Require(importedMaterials.Any(material => material.name == "steel" || material.name == "desktopScreen" ||
-                    material.name.StartsWith("cabinet-face-", StringComparison.Ordinal)),
+                    material.name.StartsWith("cabinet-face-", StringComparison.Ordinal) ||
+                    material.name.StartsWith("ac-panel-", StringComparison.Ordinal)),
                     $"{label}: the canvas-textured slot is missing");
                 Require(textures.All(texture => texture.width >= 64),
                     $"{label}: a canvas texture did not import at its authored size");

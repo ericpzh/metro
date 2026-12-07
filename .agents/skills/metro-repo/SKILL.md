@@ -286,6 +286,13 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   and update its prefabs, rigid LODs, recipes and menu thumbnails together.
 - Verify `floor-decor`, `pick-tool`, `sweep`, `rail-families`,
   `menu-thumbnails`, Unity cabinet placement and view resolution.
+- The `ac-unit` (空调风机) chiller (`AcUnitModel.ts` + `AcUnitArt.ts`, `3 × 2 × 2.7 m`)
+  uses unstretched physical-UV welded steel plates with 10 mm dark seams, a Z-up rooftop
+  reflection map, multi-layer coil fins/louvers, twin Venturi axial fans, insulated/copper
+  pipes, brass manifold gauges, and a weatherproof disconnect box with conduits/wires;
+  export via `tools/unity-assets/export-fixture.mjs` (`prove-model.ps1 -Family fixture`),
+  promote `ac-unit.glb` GUID-safely, rebake `AcUnit` rigid LODs, and verify with
+  `floor-decor`, `model-detail`, and Unity `StationModelLodTests` / `StationDecorTests`.
 
 - Keep the Web and Unity placement footprints in sync for `xray-scanner`, `metal-detector`, and
   the existing `desk` type with `cfg.variant: 'screening'`. Use

@@ -8559,15 +8559,16 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/AcUnitModel.ts",
+        "game/src/render/models/pieces/AcUnitArt.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural rooftop-chiller geometry and palette (coil banks, twin fans, pipes)",
+      "provenance": "Repository procedural rooftop-chiller geometry and welded-plate palette (modular steel cladding, multi-layer coil fins, Venturi fans, copper/insulated pipes, electrical isolator and wires)",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "fixed 3 × 2 m floor-standing chiller (coil grilles, twin fans, service pipes)"
+        "fixed 3 × 2 m floor-standing chiller (welded steel cladding plates, multi-layer coil fins & louvers, Venturi axial fans, insulated & copper pipes, electrical isolator & wires)"
       ],
       "anchors": {
         "AxisX": [
@@ -8594,24 +8595,41 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.440000057220459,
-          -0.4875000001862645,
-          -3.5762786898541066e-9
+          -0.4500000476837158,
+          -0.4819999933242798,
+          -4.3213366218708416e-10
         ],
         "max": [
-          2.440000057220459,
-          1.4875000001862644,
-          2.700000000052154
+          2.4527320861816406,
+          1.458498477935791,
+          2.700000047683716
         ]
       },
-      "triangles": 2924,
+      "triangles": 20018,
       "materials": [
+        "ac-accent-blue",
+        "ac-accent-red",
+        "ac-brass",
+        "ac-chrome",
+        "ac-coil-fins",
+        "ac-conduit",
+        "ac-copper",
+        "ac-decal",
+        "ac-fan-blade",
+        "ac-galvanized",
+        "ac-insulation",
+        "ac-louver-dark",
+        "ac-louver-light",
+        "ac-panel-1x1",
+        "ac-panel-2x1",
+        "ac-wire-blue",
+        "ac-wire-orange",
         "black",
         "darkSteel",
-        "steel"
+        "psu"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 4,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {

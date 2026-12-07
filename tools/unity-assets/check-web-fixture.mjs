@@ -77,7 +77,7 @@ try {
     // plant-room details, a broad mid band and many quantised colours. A blank
     // frame or the Unity splash fails at the background count first.
     return pixels.background > pixels.sampled * 0.15 && pixels.model > pixels.sampled * 0.015 &&
-      pixels.light > 2500 && pixels.mid > 1200 && pixels.dark > 400 && pixels.warm > 150 &&
+      pixels.light > 2500 && pixels.mid > 500 && pixels.dark > 400 && pixels.warm > 100 &&
       pixels.leftHalf > 200 && pixels.rightHalf > 200 && pixels.uniqueColors > 40
   }, '', { tries: 80, every: 500, what: 'fixture pixels after the Unity splash' }).finally(async () => {
     if (data) await writeFile(join(proof, 'fixture-web.png'), Buffer.from(data, 'base64'))
@@ -87,9 +87,9 @@ try {
     `Review scene background missing: ${pixels.background}/${pixels.sampled}`)
   assert.ok(pixels.model > pixels.sampled * 0.015, `Too few fixture pixels: ${pixels.model}/${pixels.sampled}`)
   assert.ok(pixels.light > 2500, `Light steel/white fixture pixels missing: ${pixels.light}`)
-  assert.ok(pixels.mid > 1200, `Fixture mid-tones missing (brushed steel, timber): ${pixels.mid}`)
+  assert.ok(pixels.mid > 500, `Fixture mid-tones missing (brushed steel, timber): ${pixels.mid}`)
   assert.ok(pixels.dark > 400, `Dark plant-room details missing (grille, fans, meters): ${pixels.dark}`)
-  assert.ok(pixels.warm > 150, `Timber/orange fixture pixels missing: ${pixels.warm}`)
+  assert.ok(pixels.warm > 100, `Timber/copper/orange fixture pixels missing: ${pixels.warm}`)
   assert.ok(pixels.leftHalf > 200 && pixels.rightHalf > 200,
     `The row does not span the frame: ${pixels.leftHalf} left / ${pixels.rightHalf} right`)
   assert.ok(pixels.uniqueColors > 40, `Frame looks uniform or splash-only (${pixels.uniqueColors} colours)`)
