@@ -140,8 +140,15 @@ namespace Metro.App.Views {
                     ownedMaterials?.Add(finish);
                     return finish;
                 }
-                var binSteel = Brushed("booth stainless panels", new Color32(0xce, 0xce, 0xc6, 255));
-                var steel = sharedSteel ?? Brushed("booth stainless trim", new Color32(0xb7, 0xbd, 0xc4, 255));
+                Material OwnedStainless(string name, StationStainlessPreset preset, Texture customBaseMap = null) {
+                    var finish = StationCommonMaterials.CreateStainless(litShader, name, preset,
+                        tint: customBaseMap ? (Color?)Color.white : null, customBaseMap: customBaseMap)
+                        ?? StationGlazing.Steel(litShader, name, new Color32(255, 255, 255, 255));
+                    ownedMaterials?.Add(finish);
+                    return finish;
+                }
+                var binSteel = OwnedStainless("booth stainless panels", StationStainlessPreset.SatinSheet);
+                var steel = sharedSteel ?? OwnedStainless("booth stainless trim", StationStainlessPreset.Brushed304);
                 var darkSteel = Brushed("booth dark metal", new Color32(0x3c, 0x43, 0x4c, 255));
                 var glass = sharedPane ?? fallback?[StationMaterials.Glass];
                 var gateRed = Extract("gateRed", "electrical-cabinet", "psd-end")
@@ -154,13 +161,8 @@ namespace Metro.App.Views {
                 var desktop = Extract("desktopScreen", "desk", "desk-screening") ?? screen;
                 var rubber = Extract("rubber", "bench-office-1", "desk") ?? black;
                 var blue = MakeLit("booth-blue-vinyl", new Color32(0x1b, 0x6f, 0xd6, 255), 0f, .53f, StationMaterials.Line);
-                Material PanelFinish(string name, Texture map) {
-                    var panel = Brushed(name, new Color32(255, 255, 255, 255));
-                    if (panel.HasProperty("_BaseMap")) panel.SetTexture("_BaseMap", map);
-                    if (panel.HasProperty("_Metallic")) panel.SetFloat("_Metallic", .24f);
-                    if (panel.HasProperty("_Smoothness")) panel.SetFloat("_Smoothness", .56f);
-                    return panel;
-                }
+                Material PanelFinish(string name, Texture map) =>
+                    OwnedStainless(name, StationStainlessPreset.SatinSheet, customBaseMap: map);
 
                 return new BoothPalette(new[] {
                     white,
@@ -695,6 +697,11 @@ namespace Metro.App.Views {
                 box(clipboardX, clipboardY + dy, top + .0155f, .121f, .003f, .001f, SlotDarkSteel);
             box(clipboardX + .116f, clipboardY - .03f, top + .007f, .012f, .13f, .014f, SlotDarkSteel);
             box(clipboardX + .116f, clipboardY + .035f, top + .009f, .016f, .038f, .018f, SlotBlue);
+
+            float leafletX = w * .5f - depth * .57f, leafletY = y0 + h * .28f;
+            box(leafletX, leafletY, top + .016f, .225f, .285f, .032f, SlotDarkSteel);
+            box(leafletX, leafletY, top + .037f, .19f, .25f, .012f, SlotWhite);
+            box(leafletX, leafletY + .067f, top + .044f, .172f, .025f, .002f, SlotBlue);
 
             float wing = (run - entry) * .5f;
             float cabinetWidth = Mathf.Min(.66f, wing - .08f);

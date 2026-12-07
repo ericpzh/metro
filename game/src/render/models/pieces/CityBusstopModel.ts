@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { applyCommonStainless } from '../../commonMaterials.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { busstopStyleFor, type CityStyle } from '../../../sim/cityStyles.ts'
 import { busstopStyleSpec, type BusstopRouteBoardSpec, type BusstopStyleSpec } from '../../../sim/busstopStyles.ts'
@@ -71,7 +72,9 @@ function createShelterMats(ctx: ModuleContext, spec: BusstopStyleSpec): ShelterM
   const glow = new THREE.MeshBasicMaterial({ color: 0xf6f8ff, side: THREE.DoubleSide })
   glow.name = `busstop_${spec.id}_led`
   return {
-    frame: makeMat(ctx, `busstop_${spec.id}_frame`, spec.frameHex, metallicFrame ? 0.36 : 0.56, metallicFrame ? 0.22 : 0.08),
+    frame: metallicFrame
+      ? applyCommonStainless(makeMat(ctx, `busstop_${spec.id}_frame`, spec.frameHex, 0.36, 0.22), 'satinSheet', { doubleSided: true })
+      : makeMat(ctx, `busstop_${spec.id}_frame`, spec.frameHex, 0.56, 0.08),
     roof: makeMat(ctx, `busstop_${spec.id}_roof`, spec.roofHex, 0.52, 0.10),
     soffit: makeMat(ctx, `busstop_${spec.id}_soffit`, spec.soffitHex, 0.66, 0.04),
     accent: makeMat(ctx, `busstop_${spec.id}_accent`, spec.accentHex, 0.44, 0.05),
@@ -81,7 +84,7 @@ function createShelterMats(ctx: ModuleContext, spec: BusstopStyleSpec): ShelterM
     benchLeg: makeMat(ctx, `busstop_${spec.id}_benchLeg`, spec.benchLegHex, 0.54, 0.10),
     plinth: makeMat(ctx, `busstop_${spec.id}_plinth`, spec.plinthHex, 0.76, 0.03),
     hardware: makeMat(ctx, `busstop_${spec.id}_hardware`, metallicFrame ? '#5a636e' : '#353c46', 0.42, 0.28),
-    bolt: makeMat(ctx, `busstop_${spec.id}_bolt`, '#cdd5de', 0.30, 0.45),
+    bolt: applyCommonStainless(makeMat(ctx, `busstop_${spec.id}_bolt`, '#cdd5de', 0.30, 0.45), 'chrome', { doubleSided: true }),
     seam: makeMat(ctx, `busstop_${spec.id}_seam`, '#1a1f26', 0.85, 0.08),
     glow: ownedMaterial(ctx, glow),
     glass,

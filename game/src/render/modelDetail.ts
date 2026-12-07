@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { coarseGeometry } from './geometryDetail.ts'
+import { isStainlessMaterialHook } from './stainlessSurface.ts'
 const releases = new WeakMap<THREE.Mesh, () => void>()
 
 /** Retain the original UVs/normals on an exposed face, or both sides of a sheet. */
@@ -173,6 +174,6 @@ export function modelDetailGeometry(mesh: THREE.Mesh): THREE.BufferGeometry | nu
   if (Array.isArray(mesh.material) || mesh.userData.staticInstances) return null
   const material = mesh.material as THREE.MeshStandardMaterial
   if (material.alphaMap || material.alphaTest > 0 || material.displacementMap || material.vertexColors ||
-    material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null
+    (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !isStainlessMaterialHook(material))) return null
   return coarseGeometry(mesh.geometry)
 }

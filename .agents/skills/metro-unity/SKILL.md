@@ -372,6 +372,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   tiles stay vertically upright across both D3D12/Vulkan/Metal and OpenGL/WebGL
   (`StationCctvMonitorTests`, `StationCctvMonitorPlayTests`). CCTV feeds are fixed props
   tied to placed monitors with no user controls.
+- **Brushed 304 stainless steel & common materials:** `StationCommonMaterials.cs`
+  (with backwards-compatible facade `StationStainlessMaterials.cs`) centralizes 5
+  calibrated `StationStainlessPreset` presets (`Brushed304`, `SatinSheet`,
+  `Architectural`, `Chrome`, `CabinDoubleSided`) over `Resources/StationStainless/`
+  (`1024×1024` sRGB `brushed-albedo.png` + linear `brushed-surface.png`) and
+  `Resources/StationStainless.hlsl` in `Metro/Station Finish` (object-space metric and
+  hybrid UV-albedo panel modes, Burley/Heitz anisotropic GGX, Lagarde 3-tap outdoor/
+  underground IBL + `_StationGlassProbe` blend, cutaway clipping, and Ghost/Clear bypass).
+  Use `SharedStainless` / `ResolvePrefabPartMaterial` / `UpgradePrefabHierarchy` for
+  long-lived GPU-instanced prefab slots and `CreateStainless` / `ApplyStainless` for
+  caller-owned per-world palettes (`ClearStainless` clears stainless shading on painted
+  clones). Verify with `StationStainlessSteelTests`.
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of

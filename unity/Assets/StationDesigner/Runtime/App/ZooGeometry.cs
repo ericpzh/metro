@@ -222,6 +222,7 @@ namespace Metro.App {
                 } else if (entry.prefab) {
                     var instance = UnityEngine.Object.Instantiate(entry.prefab, root);
                     instance.name = module.Id;
+                    StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
                     var placement = ModulePlacement.Position(module, entry);
                     // psd-end panels carry an authored in-cell offset (sim/psdEnds.ts).
                     if (module.Type == "psd-end" && module.Config.TryNumbers("offset", out var offset) && offset.Length >= 2)

@@ -29,12 +29,15 @@ namespace Metro.App {
             if (!shader) throw new ArgumentNullException(nameof(shader));
             materials = new Material[Colours.Length];
             for (int i = 0; i < materials.Length; i++) {
-                // One palette entry is glass. A Lit material discards alpha, so that slot
-                // gets the shared transparent glass surface instead (source
-                // `PieceBuilder.glass`: 0xa8d8e6, opacity .26, roughness .06, double sided).
+                // Glass and stainless steel use the shared physically-based station materials
+                // so procedural roofs, hangers, sign rods, pillar collars, and glazing read as
+                // one coherent material family with promoted models.
                 materials[i] = i == Glass
                     ? StationGlazing.Pane(shader, "glass", .26f)
-                    : new Material(shader) { color = Colours[i] };
+                    : i == Steel
+                        ? (StationCommonMaterials.CreateStainless(shader, "station-steel", StationStainlessPreset.Brushed304)
+                            ?? new Material(shader) { color = Colours[i] })
+                        : new Material(shader) { color = Colours[i] };
             }
         }
 

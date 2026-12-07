@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { tForLanguage } from '../../../sim/i18n.ts'
 import { drawModelText } from '../../modelLabels.ts'
 import { onDisposeModelMaterials, type ModelMaterials } from '../PieceBuilder.ts'
@@ -520,21 +521,13 @@ export function acUnitMaterials(mats: ModelMaterials): AcUnitMaterials {
       envMap: reflection,
       envMapIntensity: 0.35,
     }),
-    galvanized: new THREE.MeshStandardMaterial({
+    galvanized: createCommonStainless('satinSheet', {
       name: 'ac-galvanized',
       color: 0xbac2ca,
-      roughness: 0.32,
-      metalness: 0.62,
-      envMap: reflection,
-      envMapIntensity: 1.45,
     }),
-    chrome: new THREE.MeshStandardMaterial({
+    chrome: createCommonStainless('chrome', {
       name: 'ac-chrome',
       color: 0xd8e0e8,
-      roughness: 0.22,
-      metalness: 0.78,
-      envMap: reflection,
-      envMapIntensity: 1.65,
     }),
     copper: new THREE.MeshStandardMaterial({
       name: 'ac-copper',

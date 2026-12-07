@@ -294,6 +294,7 @@ namespace Metro.App.Views {
 
         public static void ApplySolidColour(Material mat, Color colour, float roughness, float metalness) {
             if (mat == null) return;
+            StationCommonMaterials.ClearStainless(mat);
             mat.mainTexture = null;
             if (mat.HasProperty("baseColorTexture")) mat.SetTexture("baseColorTexture", null);
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);

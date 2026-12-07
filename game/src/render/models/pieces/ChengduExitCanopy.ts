@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
 import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { EXIT_H, EXIT_REACH, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.ts'
@@ -49,7 +50,7 @@ function skin(x:number,width:number,y0:number,y1:number,offset:number,depth:numb
 }
 
 export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number,width:number):void {
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#bcc1bf',metalness:.55,roughness:.48}))
+  const silver=ownedMaterial(ctx,createCommonStainless('satinSheet',{color:'#bcc1bf'}))
   const green=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#84b59a',metalness:.22,roughness:.54}))
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#333b3c',roughness:.7}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#989c98',roughness:.95}))

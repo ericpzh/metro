@@ -31,6 +31,10 @@ export class PreviewMaterialCache {
       material.polygonOffsetUnits = -2
     }
     const lit = material as THREE.MeshStandardMaterial
+    if (material.userData?.stainlessSurface && typeof lit.metalness === 'number') {
+      // Translucent placement and hover overlays use plain standard shading without stainless IBL.
+      lit.metalness = Math.min(lit.metalness, 0.3)
+    }
     if (lit.color && tintStrength > 0) lit.color.lerp(tint, tintStrength)
     material.clippingPlanes = base.clippingPlanes?.map(plane => plane.clone()) ?? null
     material.clipIntersection = base.clipIntersection

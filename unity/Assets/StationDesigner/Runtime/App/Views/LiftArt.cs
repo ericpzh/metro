@@ -508,9 +508,9 @@ namespace Metro.App.Views {
                     if (x < 10) edge = -(1f - x / 10f) * 14f;
                     else if (x >= w - 10) edge = -(1f - (w - 1 - x) / 10f) * 14f;
                     float d = (band + sheen + edge) * strength;
-                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(188f + d), 0, 255);
-                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(194f + d), 0, 255);
-                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(200f + d), 0, 255);
+                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(212f + d), 0, 255);
+                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(217f + d), 0, 255);
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(222f + d), 0, 255);
                     p.Px[(h - 1 - y) * w + x] = new Color32(r, g, b, 255);
                 }
             }
@@ -604,8 +604,12 @@ namespace Metro.App.Views {
                 Decal = Textured(lit, "lift-decal", Atlas(), 0f, .42f),
                 Led = led,
                 Floor = Textured(lit, "lift-floor", Floor(), .05f, .72f),
-                Panel2x1 = Textured(lit, "lift-panel-2x1", SteelPanel2x1(), .42f, .64f),
-                Panel1x1 = Textured(lit, "lift-panel-1x1", SteelPanel1x1(), .42f, .64f),
+                Panel2x1 = StationCommonMaterials.CreateStainless(lit, "lift-panel-2x1",
+                    StationStainlessPreset.SatinSheet, tint: Color.white, customBaseMap: SteelPanel2x1())
+                    ?? Textured(lit, "lift-panel-2x1", SteelPanel2x1(), .42f, .64f),
+                Panel1x1 = StationCommonMaterials.CreateStainless(lit, "lift-panel-1x1",
+                    StationStainlessPreset.SatinSheet, tint: Color.white, customBaseMap: SteelPanel1x1())
+                    ?? Textured(lit, "lift-panel-1x1", SteelPanel1x1(), .42f, .64f),
                 Frame = Solid(lit, "lift-frame", new Color32(115, 123, 132, 255), .12f, .42f),
                 Machine = Solid(lit, "lift-machine", new Color32(63, 111, 90, 255), .1f, .5f),
                 Black = Solid(lit, "lift-black", new Color32(27, 30, 36, 255), .1f, .35f),

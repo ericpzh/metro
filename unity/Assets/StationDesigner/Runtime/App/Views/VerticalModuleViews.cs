@@ -595,6 +595,13 @@ namespace Metro.App.Views {
             palette = Mathf.Clamp(palette, 0, Palette.Length - 1);
             if (palette == PaletteGlass || palette == PaletteLiftGlass)
                 return StationGlazing.Pane(shader, name, palette == PaletteLiftGlass ? LiftGlassOpacity : .26f);
+            if (palette == PaletteSteel) {
+                var brushed = StationCommonMaterials.CreateStainless(shader, name, StationStainlessPreset.Brushed304);
+                if (brushed) return brushed;
+            } else if (palette == PaletteLiftSteel || palette == PaletteRampSteel) {
+                var satin = StationCommonMaterials.CreateStainless(shader, name, StationStainlessPreset.SatinSheet);
+                if (satin) return satin;
+            }
             var material = new Material(shader) { color = Palette[palette], name = name };
             ConfigurePaletteMaterial(material, palette);
             return material;
@@ -1907,6 +1914,7 @@ namespace Metro.App.Views {
                         if (renderer.sharedMaterial?.name == "stairFinish") renderer.sharedMaterial = finishMaterial;
                     }
                 }
+                StationCommonMaterials.UpgradePrefabHierarchy(instance, request.Prefab.name);
                 view.Root = context.Root;
                 view.UsedPrefab = true;
                 view.PrefabKey = request.PrefabKey ?? "stair-straight";
@@ -2498,6 +2506,7 @@ namespace Metro.App.Views {
             instance.transform.localRotation = yaw;
             view.UsedPrefab = true;
             view.PrefabKey = request.PrefabKey ?? "escalator";
+            StationCommonMaterials.UpgradePrefabHierarchy(instance, request.Prefab.name);
             // Preserve the canonical truss asset. The same procedural finish fits
             // both this chassis and the other lengths, widths and walkway runs.
             foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
@@ -3486,8 +3495,9 @@ namespace Metro.App.Views {
                 for (int m = 0; m < materials.Length; m++) {
                     var material = materials[m];
                     if (!material) continue;
-                    if (string.Equals(OutdoorModuleViews.MaterialBaseName(material.name), "steel", StringComparison.OrdinalIgnoreCase))
-                        return material;
+                    if (StationCommonMaterials.IsStainlessMaterial(material) ||
+                        string.Equals(OutdoorModuleViews.MaterialBaseName(material.name), "steel", StringComparison.OrdinalIgnoreCase))
+                        return StationCommonMaterials.ResolveStainlessMaterial(material);
                 }
             }
             return null;

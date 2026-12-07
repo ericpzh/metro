@@ -473,6 +473,9 @@ namespace Metro.App.Views {
                     material.EnableKeyword("_STATION_SURFACE_MAP");
                 }
             }
+            if (resolved.Facts.BaseId == "wall.stainless" && material.HasProperty("_StainlessParams")) {
+                StationCommonMaterials.ApplyStainless(material, StationStainlessPreset.SatinSheet, tileDensityOverride: 2.2f);
+            }
             // The source supplies no environment map (`lightRig.ts` adds lights only), so a
             // metallic finish must not pick up the Unity skybox as a reflection.
             material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");

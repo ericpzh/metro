@@ -2009,6 +2009,7 @@ namespace Metro.App.Views {
                     var instance = UnityEngine.Object.Instantiate(entry.prefab, trays[trayIdx].LiveRoot, false);
                     instance.name = "exploded-consist " + trainId;
                     float rigScale = TrainConsistViews.ApplyConsistScale(instance, entry.bakedScale, scale);
+                    StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
                     TrainConsistViews.CompactConsistInstance(
                         instance, formationKey, staticBodyCache, ownedMeshes, ShadowCastingMode.Off);
                     var liveryBinding = TrainLiveryBinder.Capture(instance);

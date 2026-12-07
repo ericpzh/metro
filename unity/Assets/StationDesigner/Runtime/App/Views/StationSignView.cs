@@ -1103,6 +1103,7 @@ namespace Metro.App {
             if (matched) {
                 holderInstance = Instantiate(holder, transform, false);
                 holderInstance.name = "holder " + holder.name;
+                StationCommonMaterials.UpgradePrefabHierarchy(holderInstance, holder.name);
                 holderInstance.transform.localPosition = Vector3.zero;
                 holderInstance.transform.localRotation = Quaternion.identity;
                 // Only a part the contract identified as a replaceable sheet may be hidden;

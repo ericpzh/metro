@@ -3,6 +3,7 @@
 // in LiftDetail.ts.
 
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { PieceBuilder, slab, plate, registerDoorLeaf, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { liftLandingRows, liftLevels, liftServesSide, liftSizeOf, liftStops, type LiftModule } from '../../../sim/lifts.ts'
@@ -475,10 +476,7 @@ function mainLevel(levels: number[]): number {
 /** Satin stainless, painted frame steel and machine paint minted for one build. */
 function liftFinishes(ctx: ModuleContext): { steel: THREE.MeshStandardMaterial; frame: THREE.MeshStandardMaterial; machine: THREE.MeshStandardMaterial } {
   const { mats } = ctx
-  // Keep stainless readable under the station's lights without an environment map.
-  const steel = ownedMaterial(ctx, mats.steel.clone())
-  steel.metalness = 0.18
-  steel.roughness = 0.32
+  const steel = ownedMaterial(ctx, createCommonStainless('satinSheet', { name: 'liftSteel', color: 0xb7bdc4 }))
   const frame = ownedMaterial(ctx, mats.darkSteel.clone())
   frame.color.setHex(0x737b84)
   frame.metalness = 0.12

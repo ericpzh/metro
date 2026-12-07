@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { slab, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
 import { setModelDetail, panelModelDetail, beamModelDetail, omitModelDetail } from '../../modelDetail.ts'
@@ -6,7 +7,7 @@ import { EXIT_H, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.ts'
 
 /** P3–5/P7: flat silver fascia, charcoal portal and three completely glazed sides. */
 export function buildWuhanCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width:number):void {
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#b8bdbd',metalness:.58,roughness:.42}))
+  const silver=ownedMaterial(ctx,createCommonStainless('satinSheet',{color:'#b8bdbd'}))
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#41494b',metalness:.35,roughness:.6}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#b0b1a7',roughness:.95}))
   const front=1.88,rear=EXIT_BACK_Y,depth=EXIT_BACK-rear,side=width/2-.14,soffit=EXIT_H-.08

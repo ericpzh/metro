@@ -2187,6 +2187,7 @@ namespace Metro.App {
                 view.Movable = false;
                 BuildGateFencePanel(request, facts, station, catalogue, instance.transform, view, paint);
                 StationGateStyle.Apply(instance.transform, modern, request.CityStyle, request.LineColour, paint);
+                StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
                 CompactGateInstance(entry.prefab, instance.transform, null, paint, compactTag);
                 return true;
             }
@@ -2198,6 +2199,7 @@ namespace Metro.App {
                 view.Movable = false;
                 BuildGateFencePanel(request, facts, station, catalogue, instance.transform, view, paint);
                 StationGateStyle.Apply(instance.transform, modern, request.CityStyle, request.LineColour, paint);
+                StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
                 CompactGateInstance(entry.prefab, instance.transform, wing, paint, compactTag);
                 return true;
             }
@@ -2228,6 +2230,7 @@ namespace Metro.App {
                   farJamb.ToString("0.###", CultureInfo.InvariantCulture) + " wing=" +
                   full.ToString("0.###", CultureInfo.InvariantCulture) + " lane=" + laneOk + " pose=" + poseOk;
             StationGateStyle.Apply(instance.transform, modern, request.CityStyle, request.LineColour, paint);
+            StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
             CompactGateInstance(entry.prefab, instance.transform, wing, paint, compactTag);
             return true;
         }
@@ -2682,6 +2685,7 @@ namespace Metro.App {
             view.ViewKey = key;
             view.PrefabPath = entry.prefabPath ?? "";
             view.OpeningCount = 1;
+            StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
             if (standalone) {
                 // `CubicleModel`: the standalone toilet is a closed sanitary fitting with no
                 // partition and no door, so it has no moving part.
@@ -3277,6 +3281,8 @@ namespace Metro.App {
                     OpeningColour.PsdGlass or OpeningColour.MovingGlass =>
                         StationGlazing.Pane(shader, name, StationGlazing.ScreenOpacity, platformScreen: true),
                     OpeningColour.Glass => StationGlazing.Pane(shader, name, tint.a),
+                    OpeningColour.Steel => StationCommonMaterials.CreateStainless(shader, name, StationStainlessPreset.Brushed304)
+                        ?? new Material(shader) { name = name, color = tint },
                     OpeningColour.PsdSteel => StationGlazing.Steel(shader, name, tint),
                     _ => new Material(shader) { name = name, color = tint },
                 };
@@ -3350,12 +3356,16 @@ namespace Metro.App {
                     string slot = original.name;
                     Material replacement = null;
                     if (isPsdEnd && slot == "psdFixedGlass") replacement = materials[OpeningColour.PsdGlass];
+                    if (isPsdEnd && replacement == null && StationCommonMaterials.TryClassifyImportedStainless(original, out var psdPreset))
+                        replacement = StationCommonMaterials.SharedStainless(psdPreset);
                     if (!isPsdEnd && slot == "glass")
                         replacement = GetOrCreateCityMaterial("door:glazing", () =>
                             StationGlazing.Pane(baseShader, "glazed swing door", .26f));
                     if (!isPsdEnd && (slot == "steel" || slot == "binSteel"))
                         replacement = GetOrCreateCityMaterial("door:steel:" + original.GetEntityId(), () =>
                             StationGlazing.Steel(baseShader, slot, Color.white, original));
+                    if (replacement == null && StationCommonMaterials.TryClassifyImportedStainless(original, out var otherPreset))
+                        replacement = StationCommonMaterials.SharedStainless(otherPreset);
                     if (replacement == null) continue;
                     slots[i] = replacement;
                     changed = true;

@@ -484,7 +484,7 @@ namespace Metro.App.Views {
 
                     var go = UnityEngine.Object.Instantiate(entry.prefab, context.StagingRoot, false);
                     StationRigidModelLods.Apply(go, entry.prefab.name);
-                    StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
+                    StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
                     go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
                     StationEditTrace.AddInstantiatedPrefab();
 
@@ -586,7 +586,7 @@ namespace Metro.App.Views {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
-            StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(ModulePlacement.Resolve(context.Index.GetModule(module.Id), entry, context.Index), ModulePlacement.Rotation(module.Rotation));
             context.World.RegisterModule(Role, module.Id, go, part, null, module.Z, module.Z + 1);
@@ -615,7 +615,7 @@ namespace Metro.App.Views {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
-            StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             // The shared pivot rotates the rectangular prefab into its saved light orientation.
             var rotation = ModulePlacement.Rotation(module);
@@ -2744,6 +2744,7 @@ namespace Metro.App.Views {
                     var modRec = context.NextIndex.GetModule(item.module.Id);
                     if (modRec == null) continue;
                     var go = UnityEngine.Object.Instantiate(item.entry.prefab, context.StagingRoot, false);
+                    StationCommonMaterials.UpgradePrefabHierarchy(go, item.entry.prefab.name);
                     go.name = (string.IsNullOrEmpty(item.module.Id) ? "module" : item.module.Id) + " " + item.module.Type;
                     cache.ApplyTactileColour(go, item.module);
                     go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRec, item.entry, context.NextIndex),
@@ -4008,6 +4009,7 @@ namespace Metro.App.Views {
                 var parent = context.RoleRoot(Role);
                 root = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
                 StationRigidModelLods.Apply(root, entry.prefab.name);
+                StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
                 root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
                 var pivot = Pivot(module, entry);
                 double mountZ = module.Config != null ? module.Config.Number("mountZ", module.Z + 1) : (module.Z + 1);
@@ -4070,6 +4072,7 @@ namespace Metro.App.Views {
             var style = module.Config != null ? module.Config.Text("style") : "";
             var root = UnityEngine.Object.Instantiate(entry.prefab, stagingRoot, false);
             StationRigidModelLods.Apply(root, entry.prefab.name);
+            StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
             root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             StationEditTrace.AddInstantiatedPrefab();
 
@@ -4134,6 +4137,7 @@ namespace Metro.App.Views {
             }
             var root = UnityEngine.Object.Instantiate(entry.prefab, stagingRoot, false);
             StationRigidModelLods.Apply(root, entry.prefab.name);
+            StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
             root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             root.transform.SetPositionAndRotation(ModulePlacement.Resolve(record, entry, index),
                 ModulePlacement.Rotation(module.Rotation));
@@ -4165,11 +4169,11 @@ namespace Metro.App.Views {
                 var materialName = material ? material.name : "";
                 bool glazing = materialName.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (glazing && !glass) glass = material;
-                bool rail = !covered && materialName.StartsWith("steel", StringComparison.OrdinalIgnoreCase);
+                bool rail = !covered && StationCommonMaterials.IsStainlessMaterial(material);
                 if (glazing || rail) TrimExitBarrier(renderer, root.transform, span, bay);
             }
             var concrete = ExitConcreteMaterial(shader, state, cache);
-            var steel = TrackMaterial(shader, state, cache, "exit elevator steel", StationMaterials.Steel, .65f, .46f);
+            var steel = ExitElevatorStainlessMaterial(shader, state, cache);
             var trim = TrackMaterial(shader, state, cache, "exit elevator trim", StationMaterials.Dark, .4f, .18f);
             var sign = TrackMaterial(shader, state, cache, "exitHeaderPlate_elevator", StationMaterials.Light, .5f, .02f);
             BuildExitLiftShell(bay, height, StationExitSnapping.LiftDoorFaces(exit, lift, bay), root.transform,
@@ -4952,6 +4956,17 @@ namespace Metro.App.Views {
         /// <summary>Per-track composition notes (`trackNotes`), one per saved track run.</summary>
         public List<string> TrackNotes => trackNotes;
         readonly List<string> trackNotes = new List<string>();
+
+        Material ExitElevatorStainlessMaterial(Shader worldShader, WorldState state, StreetWorldCache cache) {
+            const string matKey = "exit elevator steel|stainless-satin";
+            if (cache != null && cache.SharedTrackMaterials.TryGetValue(matKey, out var cached) && cached) return cached;
+            var material = StationCommonMaterials.CreateStainless(
+                worldShader, "exit elevator steel", StationStainlessPreset.SatinSheet)
+                ?? TrackMaterial(worldShader, state, cache, "exit elevator steel", StationMaterials.Steel, .65f, .46f);
+            if (material != null && !state.Materials.Contains(material)) state.Materials.Add(material);
+            if (cache != null && material != null) cache.SharedTrackMaterials[matKey] = material;
+            return material;
+        }
 
         Material TrackMaterial(Shader worldShader, WorldState state, StreetWorldCache cache, string name, int colour,
             float smoothness, float metallic) =>
@@ -6052,7 +6067,7 @@ namespace Metro.App.Views {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
-            StationBulbMaterials.UpgradeHierarchy(entry.prefab.name, go);
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(
                 ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index),
@@ -6111,6 +6126,7 @@ namespace Metro.App.Views {
                 StationTvmStyle.Apply(go, document?.City, StationTvmStyle.PrimaryLineHex(document),
                     state.TvmMaterials, state.TvmMarquees, state.Materials, state.Textures);
             StationRigidModelLods.Apply(go, entry.prefab.name);
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             var record = index != null ? index.GetModule(module.Id) : null;
             go.transform.SetPositionAndRotation(
@@ -6216,6 +6232,7 @@ namespace Metro.App.Views {
                 "the canonical booth prefab stands in for the saved " + width + "×" + depth + " m booth.");
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(ModulePlacement.Resolve(index != null ? index.GetModule(module.Id) : null, entry, index),
                 ModulePlacement.Rotation(module.Rotation));

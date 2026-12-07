@@ -119,6 +119,12 @@ Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` vi
   node tools/unity-assets/export-station-finishes.mjs --station unity/Assets/StationDesigner/Zoo/ZooSave.json
   node tools/unity-assets/export-station-finishes.mjs --check --station unity/Assets/StationDesigner/Zoo/ZooSave.json
   ```
+- **Station stainless textures (`export-stainless-textures.mjs`):** Generates the
+  deterministic `1024×1024` `#4` hairline-brushed 304 stainless steel maps
+  (`brushed-albedo.png` sRGB, `brushed-surface.png` linear RG slopes / B roughness / A
+  cavity, uncompressed) under `unity/Assets/StationDesigner/Resources/StationStainless/`
+  consumed by `StationCommonMaterials.cs` and `StationStainless.hlsl`. Verify with
+  `node tools/unity-assets/export-stainless-textures.mjs --check`.
 - **Station glazing textures (`export-glazing-textures.mjs`):** Generates the
   deterministic `128×128` UV-space `pane.png` and `brushed-steel.png` maps under
   `unity/Assets/StationDesigner/Resources/StationGlazing/` shared by

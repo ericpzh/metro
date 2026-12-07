@@ -535,6 +535,8 @@ namespace Metro.App {
                 }
             }
 
+            StationCommonMaterials.UpgradePrefabHierarchy(instance, prefab.name);
+
             int triangles = 0;
             foreach (var filter in instance.GetComponentsInChildren<MeshFilter>(true)) {
                 var mesh = filter.sharedMesh;

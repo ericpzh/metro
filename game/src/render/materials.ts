@@ -5,7 +5,8 @@
 
 import * as THREE from 'three'
 import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLook } from './aggregateFinish.ts'
-import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, type FinishDef } from '../sim/finishes.ts'
+import { createCommonStainless } from './commonMaterials.ts'
+import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, finishTint, type FinishDef } from '../sim/finishes.ts'
 import type { Cell, FinishId, Module, StationData } from '../sim/types.ts'
 
 const STOCK_FINISHES: ReadonlySet<FinishId> = new Set<FinishId>([
@@ -340,6 +341,17 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
 }
 
 function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
+  if (def.look === 'stainless') {
+    const customTint = finishTint(def.id)
+    return createCommonStainless('satinSheet', {
+      name: `finish_${def.id}`,
+      color: def.tint,
+      tint: customTint ?? undefined,
+      tileDensity: 2.2,
+      vertexColors: true,
+      side: def.family === 'ceiling' ? THREE.DoubleSide : THREE.FrontSide,
+    })
+  }
   const props = finishMaterialProperties(def)
   const aggregate = isAggregateLook(def.look)
   const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : 1)
@@ -358,7 +370,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
 
 /** Pure material tuning, shared with renderer tests without a browser canvas. */
 export function finishMaterialProperties(def: FinishDef): { roughness: number; metalness: number } {
-  const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'stainless' || def.look === 'enamel'
+  if (def.look === 'stainless') return { roughness: 0.28, metalness: 0.89 }
+  const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'
   return {
     roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'marble' ? 0.3 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,
     metalness: def.look === 'steel' ? 0.4 : glossy ? 0.6 : 0.02,
@@ -538,6 +551,7 @@ export function ghostMaterial(base: THREE.Material, cache: Map<THREE.Material, T
     if (anyMat.alphaTest > 0) anyMat.alphaTest = (base as THREE.MeshStandardMaterial).alphaTest * anyMat.opacity
     if (anyMat.color) anyMat.color = anyMat.color.clone().lerp(new THREE.Color(0x6b7480), 0.7)
     if (anyMat.onBeforeCompile !== base.onBeforeCompile) anyMat.onBeforeCompile = base.onBeforeCompile
+    if (anyMat.customProgramCacheKey !== base.customProgramCacheKey) anyMat.customProgramCacheKey = base.customProgramCacheKey
     cache.set(base, ghost)
   }
   // **A clone follows its original.** The cache is keyed by the material it came

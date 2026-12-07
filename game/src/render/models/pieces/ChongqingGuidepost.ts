@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, plate, canvasTexture, ownedMaterial, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
 import { drawChongqingEmblem } from '../../chongqingBranding.ts'
 import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
@@ -8,7 +9,7 @@ import type { Module } from '../../../sim/types.ts'
 export function chongqingGuideCrown(ctx:ModuleContext):THREE.Group {
   const g=new THREE.Group()
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#303a43',roughness:.62}))
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#c7cece',metalness:.6,roughness:.4,side:THREE.DoubleSide}))
+  const silver=ownedMaterial(ctx,createCommonStainless('cabinDoubleSided',{color:'#c7cece'}))
   const green=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#008547',roughness:.5}))
   const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.085,.105,3.28,32),dark)
   shaft.rotation.x=Math.PI/2;shaft.position.z=1.64;shaft.name='chongqing-guide-round-shaft';g.add(shaft)

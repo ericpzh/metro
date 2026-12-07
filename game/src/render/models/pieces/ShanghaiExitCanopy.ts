@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, plate, canvasTexture, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
 import { drawMetroMark } from '../../cityBranding.ts'
 import { panelModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
@@ -7,7 +8,7 @@ import { EXIT_H, EXIT_REACH, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.t
 /** Zhaojiabang: a shallow silver barrel vault carried by red V braces. */
 export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width:number):void {
   const metal=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#5c6268',roughness:.65}))
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#bfc5c6',metalness:.4,roughness:.5}))
+  const silver=ownedMaterial(ctx,createCommonStainless('satinSheet',{color:'#bfc5c6'}))
   const red=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#9d4d45',metalness:.22,roughness:.58}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#92938b',roughness:1}))
   const half=width/2,side=half-.13,y0=-EXIT_REACH,y1=EXIT_BACK,depth=y1-y0

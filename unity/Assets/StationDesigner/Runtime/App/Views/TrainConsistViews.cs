@@ -1361,6 +1361,7 @@ namespace Metro.App.Views {
             // is the membership — never a child's measured bounds.
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
+            StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways);
@@ -1853,6 +1854,7 @@ namespace Metro.App.Views {
 
             var gangways = CollectGangways(instance);
             for (int i = 0; i < gangways.Count; i++) view.Gangways.Add(gangways[i]);
+            StationCommonMaterials.UpgradePrefabHierarchy(instance, entry.prefab.name);
             var lampLayout = TrainLampRig.Measure(instance, view.CarViews);
             MeasureDriverSeat(instance, view);
             CompactConsistStaticBodies(formationKey, view.CarViews, gangways, workingCache, newMeshes);

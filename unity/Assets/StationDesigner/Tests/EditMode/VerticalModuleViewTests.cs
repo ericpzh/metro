@@ -434,9 +434,11 @@ public class VerticalModuleViewTests {
                 renderer.name.StartsWith("stair-riser", StringComparison.Ordinal)).ToArray();
         Assert.IsNotEmpty(stairSurfaces);
         Assert.IsTrue(stairSurfaces.All(renderer => renderer.sharedMaterial == concrete));
-        var materialNames = view.Root.GetComponentsInChildren<MeshRenderer>(true)
-            .SelectMany(renderer => renderer.sharedMaterials).Select(material => material.name).ToArray();
-        CollectionAssert.Contains(materialNames, "steel");
+        var materials = view.Root.GetComponentsInChildren<MeshRenderer>(true)
+            .SelectMany(renderer => renderer.sharedMaterials).Where(m => m != null).ToArray();
+        var materialNames = materials.Select(material => material.name).ToArray();
+        Assert.IsTrue(materials.Any(Metro.App.StationCommonMaterials.IsStainlessMaterial),
+            "promoted straight stair must carry brushed stainless steel handrails/posts");
         CollectionAssert.DoesNotContain(materialNames, "handrail");
         Assert.AreEqual(new Vector3(81.5f, 16.5f, -4f), Document(view, "lower-landing"), "anchor from the authored cells");
         Assert.AreEqual(new Vector3(89.5f, 16.5f, 1f), Document(view, "upper-landing"), "anchor from the authored cells");

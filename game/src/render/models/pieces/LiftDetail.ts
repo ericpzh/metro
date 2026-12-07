@@ -4,6 +4,7 @@
 // drives `animateLift` from the interpolated sim cabin height.
 
 import * as THREE from 'three'
+import { applyCommonStainless } from '../../commonMaterials.ts'
 import { ownedMaterial } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 
@@ -496,7 +497,7 @@ function liftFloorTexture(): THREE.CanvasTexture | null {
 function drawBrushedSteelPanel(g: CanvasRenderingContext2D, w: number, h: number, seed0: number, strength: number): void {
   let seed = seed0
   const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647
-  g.fillStyle = '#bcc2c8'
+  g.fillStyle = '#d4d9de'
   g.fillRect(0, 0, w, h)
   g.globalAlpha = strength
   // Soft directional satin sheen roll-off across the sheet.
@@ -576,10 +577,10 @@ export function liftDecals(ctx: ModuleContext): LiftDecals {
     led: ownedMaterial(ctx, new THREE.MeshBasicMaterial({ map })),
     floor: ownedMaterial(ctx, new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.32, metalness: 0.05 })),
     panel2x1: p2
-      ? ownedMaterial(ctx, new THREE.MeshStandardMaterial({ map: p2, roughness: 0.34, metalness: 0.34 }))
+      ? ownedMaterial(ctx, applyCommonStainless(new THREE.MeshStandardMaterial({ map: p2 }), 'satinSheet', { mode: 'hybrid' }))
       : ctx.mats.steel,
     panel1x1: p1
-      ? ownedMaterial(ctx, new THREE.MeshStandardMaterial({ map: p1, roughness: 0.34, metalness: 0.34 }))
+      ? ownedMaterial(ctx, applyCommonStainless(new THREE.MeshStandardMaterial({ map: p1 }), 'satinSheet', { mode: 'hybrid' }))
       : ctx.mats.steel,
   }
 }

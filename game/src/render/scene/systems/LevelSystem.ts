@@ -427,6 +427,7 @@ export class LevelSystem extends SceneSystem {
       c.opacity = 0.16
       c.depthWrite = false
       if (c.onBeforeCompile !== base.onBeforeCompile) c.onBeforeCompile = base.onBeforeCompile
+      if (c.customProgramCacheKey !== base.customProgramCacheKey) c.customProgramCacheKey = base.customProgramCacheKey
       this.ctx.clearMats.set(base, c)
     }
     // 隐藏墙壁's clone follows its original for the same reason 显示其他层's does.

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { PieceBuilder, placeLocal, ownedMaterial } from '../PieceBuilder.ts'
 import { ceramicMaterial } from './RestroomFixtures.ts'
 import { setModelDetail } from '../../modelDetail.ts'
@@ -83,7 +84,7 @@ export class UrinalModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'urinal' }>): THREE.Group {
     const g = new THREE.Group()
     const porcelain = ceramicMaterial(this.ctx)
-    const chrome = ownedMaterial(this.ctx, new THREE.MeshStandardMaterial({ color: 0xd1d8df, metalness: .35, roughness: .18 }))
+    const chrome = ownedMaterial(this.ctx, createCommonStainless('chrome', { color: 0xd1d8df }))
     const shell = new THREE.Mesh(shellGeometry(64, 3), porcelain)
     shell.name = 'urinal-ceramic-shell'
     setModelDetail(shell, shellGeometry(12))

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { stainlessCanonicalKey } from './stainlessSurface.ts'
 
 /**
  * True for opaque surfaces whose draw order does not affect blending.
@@ -36,7 +37,8 @@ export function canonicalUntexturedMaterialKey(
   if (!isOpaqueCanonicalSurface(material)) {
     if (!allowTransparent || !material.transparent || material.blending !== THREE.NormalBlending) return null
   }
-  if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null
+  const stainlessKey = stainlessCanonicalKey(material)
+  if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !stainlessKey) return null
   if (material.userData?.noBatchCanonical) return null
   const isStandard = material instanceof THREE.MeshStandardMaterial
   const isBasic = !isStandard && material instanceof THREE.MeshBasicMaterial
@@ -94,7 +96,8 @@ export function canonicalUntexturedMaterialKey(
     return (
       base +
       `|rg:${material.roughness}|mt:${material.metalness}` +
-      `|em:${material.emissive.getHex()}:${material.emissiveIntensity}|fl:${material.flatShading ? 1 : 0}`
+      `|em:${material.emissive.getHex()}:${material.emissiveIntensity}|fl:${material.flatShading ? 1 : 0}` +
+      (stainlessKey ? `|ss:${stainlessKey}` : '')
     )
   }
   return base

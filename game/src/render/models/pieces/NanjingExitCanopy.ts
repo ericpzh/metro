@@ -3,6 +3,7 @@ import { drawNanjingLogo } from '../../nanjingBranding.ts'
 import { bindArtworkTexture } from '../../artwork.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, canvasTexture, type ModuleContext } from '../PieceBuilder.ts'
 import { setModelDetail, omitModelDetail } from '../../modelDetail.ts'
 import { EXIT_H, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.ts'
@@ -39,7 +40,7 @@ export function drawNanjingPortalLabel(g:CanvasRenderingContext2D,station:string
 
 /** P5–7: silver sloping roof, broad white inclined portals and three sealed glass sides. */
 export function buildNanjingCanopy(house:THREE.Group,ctx:ModuleContext,cx:number,width:number,mod:Extract<Module,{type:'exit'}>):void {
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#b8bfc0',metalness:.55,roughness:.45}))
+  const silver=ownedMaterial(ctx,createCommonStainless('satinSheet',{color:'#b8bfc0'}))
   const white=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#e4e6e1',metalness:.3,roughness:.52}))
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#354044',roughness:.65}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#a5aaa6',roughness:.95}))

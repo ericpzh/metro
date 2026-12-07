@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { PieceBuilder, slab, placeLocalWithEdgeInset, ownedMaterial } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { ceramicMaterial, roundedFixture, turnedFixture, fixtureRing } from './RestroomFixtures.ts'
@@ -10,7 +11,7 @@ export class SinkModel extends PieceBuilder {
     const g = new THREE.Group()
     const { mats } = this.ctx
     const porcelain = ceramicMaterial(this.ctx)
-    const chrome = ownedMaterial(this.ctx, new THREE.MeshStandardMaterial({ color: 0xcbd4d9, metalness: 0.65, roughness: 0.2 }))
+    const chrome = ownedMaterial(this.ctx, createCommonStainless('chrome', { color: 0xcbd4d9 }))
     // GAME-SPEC §5.7: front-wall basin, facing +y, with a recessed bowl.
     turnedFixture(g, porcelain, [[0.085, 0.01], [0.105, 0.045], [0.075, 0.25], [0.065, 0.57], [0.13, 0.72]], 0, -0.06, 1, 1.1)
     turnedFixture(g, porcelain, [[0.10, 0.59], [0.19, 0.65], [0.27, 0.76], [0.29, 0.815], [0.27, 0.835], [0.245, 0.81], [0.20, 0.75], [0.10, 0.70], [0.025, 0.695]], 0, 0, 1.18, 0.84)

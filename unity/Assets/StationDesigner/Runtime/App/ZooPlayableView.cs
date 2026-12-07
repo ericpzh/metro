@@ -191,6 +191,7 @@ namespace Metro.App {
             }
             train = Instantiate(prefab, transform);
             train.name = "Line 5 down train";
+            StationCommonMaterials.UpgradePrefabHierarchy(train, prefab.name);
             // The promoted consist bakes the line's model scale; applying it again would
             // shrink the train a second time (`09-train-parity`).
             train.transform.localScale = Vector3.one;

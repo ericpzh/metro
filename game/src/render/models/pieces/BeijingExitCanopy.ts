@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { slab, plate, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
 import { setModelDetail, panelModelDetail, beamModelDetail, surfaceModelDetail, omitModelDetail } from '../../modelDetail.ts'
@@ -24,7 +25,7 @@ export function beijingDiamondPanel(group:THREE.Group,metal:THREE.Material,glass
 
 /** The rooftop faces share the station data and each lays out to its own dimensions. */
 export function buildBeijingCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width:number,header:(width:number,height:number)=>THREE.MeshBasicMaterial):void {
-  const metal=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#929a9e',roughness:.48,metalness:.42,side:THREE.DoubleSide}))
+  const metal=ownedMaterial(ctx,createCommonStainless('cabinDoubleSided',{color:'#929a9e'}))
   const half=width/2,y0=-EXIT_REACH,y1=EXIT_BACK,side=half-.13
   const roof=new THREE.Mesh(new RoundedBoxGeometry(width,y1-y0,.28,3,.035),metal)
   roof.position.set(cx,(y0+y1)/2,EXIT_H+.12);roof.name='beijing-stainless-canopy';g.add(roof)

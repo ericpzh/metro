@@ -30,6 +30,7 @@ Shader "Metro/Station Finish"
         [HideInInspector] _FinishRelief("Finish Relief", Vector) = (0,0,0,0)
         [HideInInspector] _FixtureReflection("Fixture Reflection", Vector) = (0,0,0,0)
         [HideInInspector] _GlassOptics("Glass Optics", Vector) = (0,0,0,0)
+        [HideInInspector] _StainlessParams("Stainless Params", Vector) = (0,0,0,0)
         _Smoothness("Smoothness", Range(0,1)) = 0.22
         _Metallic("Metallic", Range(0,1)) = 0
         [HideInInspector] _VertexColorWeight("Vertex Color Weight", Float) = 1
@@ -107,12 +108,15 @@ Shader "Metro/Station Finish"
                 float4 _FinishRelief;
                 float4 _FixtureReflection;
                 float4 _GlassOptics;
+                float4 _StainlessParams;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
             TEXTURE2D(_FinishSurface);
             SAMPLER(sampler_FinishSurface);
+
+            #include "StationStainless.hlsl"
 
             #if defined(_STATION_SURFACE_MAP)
             float3 FinishSurfaceNormal(float3 positionWS, float2 uv, float3 normalWS, half2 slopes)
@@ -281,6 +285,26 @@ Shader "Metro/Station Finish"
                 ClipStationSection(input.positionWS);
                 if (_StationGlassCapture > 0.5 && _GlassOptics.w > 0.5) clip(-1.0);
                 half3 geometricNormal = NormalizeNormalPerPixel(input.normalWS);
+
+                UNITY_BRANCH
+                if (_StainlessParams.x > 0.5) {
+                    half vertexAo = lerp(1.0h, input.color.r, _VertexColorWeight);
+                    return EvaluateStationStainless(
+                        input.positionWS,
+                        geometricNormal,
+                        input.uv,
+                        _BaseColor,
+                        vertexAo,
+                        _Smoothness,
+                        _Metallic,
+                        _StainlessParams,
+                        _FixtureReflection,
+                        _Surface,
+                        input.positionCS,
+                        input.fogFactor,
+                        StationAmbientIrradiance(geometricNormal));
+                }
+
                 bool recessedJoints = HasRecessedFinishJoints(geometricNormal, _FinishRelief);
                 half4 albedo;
                 UNITY_BRANCH
@@ -395,6 +419,7 @@ Shader "Metro/Station Finish"
                 float4 _FinishRelief;
                 float4 _FixtureReflection;
                 float4 _GlassOptics;
+                float4 _StainlessParams;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
@@ -468,6 +493,7 @@ Shader "Metro/Station Finish"
                 float4 _FinishRelief;
                 float4 _FixtureReflection;
                 float4 _GlassOptics;
+                float4 _StainlessParams;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);

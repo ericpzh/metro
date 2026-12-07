@@ -132,6 +132,7 @@ export class ExplodedLayout {
     geometry.computeBoundingBox();geometry.computeBoundingSphere()
     const material=bucket.material.clone()
     material.onBeforeCompile=bucket.material.onBeforeCompile
+    material.customProgramCacheKey=bucket.material.customProgramCacheKey
     material.clippingPlanes=null
     const color=(material as THREE.MeshBasicMaterial).color
     const emissive=(material as THREE.MeshStandardMaterial).emissive
@@ -149,6 +150,7 @@ export class ExplodedLayout {
     if(!bucket.matrices.length)return
     const material=bucket.material.clone()
     material.onBeforeCompile=bucket.material.onBeforeCompile
+    material.customProgramCacheKey=bucket.material.customProgramCacheKey
     material.clippingPlanes=null
     const color=(material as THREE.MeshBasicMaterial).color
     const emissive=(material as THREE.MeshStandardMaterial).emissive

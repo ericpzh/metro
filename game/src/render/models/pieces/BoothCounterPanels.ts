@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, type Group } from 'three'
+import { applyCommonStainless } from '../../commonMaterials.ts'
 import { ownedMaterial, slab, type ModuleContext } from '../PieceBuilder.ts'
 import { brushedPanelTexture, steelPanelBox } from './LiftDetail.ts'
 
@@ -7,7 +8,7 @@ export function boothCounterPanels(ctx: ModuleContext) {
     // A preview owns its texture wrapper and leaves the shared painted sheet available.
     const map = brushedPanelTexture(wide, true)?.clone()
     return map
-      ? ownedMaterial(ctx, new MeshStandardMaterial({ map, roughness: 0.44, metalness: 0.24 }))
+      ? ownedMaterial(ctx, applyCommonStainless(new MeshStandardMaterial({ map }), 'satinSheet', { mode: 'hybrid' }))
       : ctx.mats.steel
   })
 }

@@ -164,8 +164,10 @@ public class StationRenderTests {
         Assert.AreEqual(Metro.App.Views.VerticalModuleViews.LiftGlassOpacity, baseColor.a, 1e-4f);
 
         var liftSteel = Metro.App.Views.VerticalModuleViews.DefaultMaterial(Metro.App.Views.VerticalModuleViews.PaletteLiftSteel);
-        Assert.AreEqual(.18f, liftSteel.GetFloat("_Metallic"), 1e-4f, "glazed lift stainless must stay readable without an envmap");
-        Assert.AreEqual(.68f, liftSteel.GetFloat("_Smoothness"), 1e-4f);
+        Assert.Greater(liftSteel.GetVector("_StainlessParams").x, 0.5f,
+            "glazed lift stainless uses the shared physically-based brushed 304 stainless shader");
+        Assert.GreaterOrEqual(liftSteel.GetFloat("_Metallic"), .85f);
+        Assert.AreSame(StationCommonMaterials.StainlessSurfaceMap(), liftSteel.GetTexture("_FinishSurface"));
 
         // Verify glazed vs steel lift part material assignment (caps, frame, glass).
         var host = new GameObject("lift-material-parity-probe");

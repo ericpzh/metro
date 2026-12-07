@@ -103,9 +103,11 @@ public class OpeningModuleViewTests {
         var palette = new OpeningPalette(shader);
         palettes.Add(palette);
         var paneMap = Resources.Load<Texture2D>("StationGlazing/pane");
-        var steelMap = Resources.Load<Texture2D>("StationGlazing/brushed-steel");
+        var stainlessAlbedo = StationCommonMaterials.StainlessAlbedoMap();
+        var stainlessSurface = StationCommonMaterials.StainlessSurfaceMap();
         Assert.IsNotNull(paneMap);
-        Assert.IsNotNull(steelMap);
+        Assert.IsNotNull(stainlessAlbedo);
+        Assert.IsNotNull(stainlessSurface);
         foreach (int slot in new[] { OpeningColour.PsdGlass, OpeningColour.MovingGlass }) {
             var pane = palette[slot];
             Assert.IsTrue(StationGlass.IsTransparent(pane));
@@ -114,7 +116,10 @@ public class OpeningModuleViewTests {
             Assert.AreSame(paneMap, pane.GetTexture("_BaseMap"));
             Assert.AreEqual(1f, pane.GetVector("_GlassOptics").w, "the screen participates in scene reflections");
         }
-        Assert.AreSame(steelMap, palette[OpeningColour.PsdSteel].GetTexture("_BaseMap"));
+        Assert.AreSame(stainlessAlbedo, palette[OpeningColour.PsdSteel].GetTexture("_BaseMap"));
+        Assert.AreSame(stainlessSurface, palette[OpeningColour.PsdSteel].GetTexture("_FinishSurface"));
+        Assert.Greater(palette[OpeningColour.PsdSteel].GetVector("_StainlessParams").x, 0.5f,
+            "PSD jamb stainless steel uses the shared physically-based brushed 304 surface");
 
         var save = new JObject {
             ["format"] = StationDocumentReader.SaveFormat,
@@ -149,12 +154,12 @@ public class OpeningModuleViewTests {
             .FirstOrDefault(material => material && material.name == "binSteel");
         Assert.IsNotNull(steel, "the steel door retains the authored leaf and frame material slot");
         Assert.AreEqual(4f, steel.GetVector("_FixtureReflection").z);
-        Assert.IsTrue(catalogue.TryGet("door-steel-1", out var importedDoor));
-        var originalSteel = importedDoor.prefab.GetComponentsInChildren<Renderer>(true)
-            .SelectMany(renderer => renderer.sharedMaterials).First(material => material && material.name == "binSteel");
-        var originalMap = originalSteel.GetTexture("baseColorTexture");
-        Assert.IsNotNull(originalMap);
-        Assert.AreSame(originalMap, steel.GetTexture("_BaseMap"), "the converted steel keeps its baked door texture");
+        Assert.AreSame(stainlessAlbedo, steel.GetTexture("_BaseMap"),
+            "the converted steel door uses the shared brushed 304 stainless albedo");
+        Assert.AreSame(stainlessSurface, steel.GetTexture("_FinishSurface"),
+            "the converted steel door uses the shared brushed 304 micro-surface");
+        Assert.Greater(steel.GetVector("_StainlessParams").x, 0.5f,
+            "the converted steel door enables physically-based anisotropic stainless shading");
     }
 
     Transform Root(string name) {
@@ -817,8 +822,9 @@ public class OpeningModuleViewTests {
                 var glassFilter = panel.Find("fence panel glass")?.GetComponent<MeshFilter>();
                 Assert.IsNotNull(steelFilter);
                 Assert.IsNotNull(glassFilter);
-                Assert.AreSame(fenceSteel, steelFilter.GetComponent<MeshRenderer>().sharedMaterial,
-                    id + " attached fence steel must use Fence.prefab's exact steel material (never darkSteel)");
+                Assert.AreSame(StationCommonMaterials.ResolveStainlessMaterial(fenceSteel),
+                    steelFilter.GetComponent<MeshRenderer>().sharedMaterial,
+                    id + " attached fence steel must use the shared brushed stainless material (never darkSteel)");
                 Assert.AreSame(fenceGlass, glassFilter.GetComponent<MeshRenderer>().sharedMaterial,
                     id + " attached fence glass must use Fence.prefab's exact glass material");
 

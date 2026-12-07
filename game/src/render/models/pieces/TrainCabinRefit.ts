@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { canvasTexture, onDisposeModelMaterials, slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { omitModelDetail } from '../../modelDetail.ts'
@@ -122,7 +123,7 @@ export function createTrainCabinRefit(express = false): TrainCabinRefit {
     new THREE.MeshBasicMaterial({ name, map: canvasTexture(width, height, draw) })
   return {
     lining: new THREE.MeshStandardMaterial({ name: 'cabinLining', color: 0xf2f2ed, emissive: 0x35383b, roughness: .73, side: THREE.DoubleSide }),
-    brushed: finish('cabinBrushedMetal', 0xaab7c0, .34, .37),
+    brushed: createCommonStainless('cabinDoubleSided', { name: 'cabinBrushedMetal', color: 0xaab7c0 }),
     accent: finish('cabinRedTrim', 0xa9213c, .48),
     aisle: finish('cabinAisle', 0x4b5765, .92),
     light: createCabinLight(),

@@ -431,7 +431,14 @@ namespace Metro.App.Views {
             result[(int)Paint.ManholeRound] = Owned(lit, Color.white, .32f, .18f, StationRoadTextures.ManholeRound);
             result[(int)Paint.ManholeRect] = Owned(lit, Color.white, .30f, .16f, StationRoadTextures.HandholeRect);
             result[(int)Paint.DrainGrate] = Owned(lit, Color.white, .34f, .22f, StationRoadTextures.DrainGrate);
-            result[(int)Paint.Steel] = Owned(lit, new Color(.718f, .741f, .769f), .45f);
+            var roadSteel = StationCommonMaterials.CreateStainless(lit, "road-steel",
+                StationStainlessPreset.Brushed304, doubleSided: true);
+            if (roadSteel != null) {
+                ownedMaterials.Add(roadSteel);
+                result[(int)Paint.Steel] = roadSteel;
+            } else {
+                result[(int)Paint.Steel] = Owned(lit, new Color(.718f, .741f, .769f), .45f);
+            }
             result[(int)Paint.Dark] = Owned(lit, new Color(.235f, .263f, .298f), .45f);
             result[(int)Paint.Black] = Owned(lit, new Color(.106f, .118f, .141f), .50f);
             result[(int)Paint.SignalRed] = Owned(unlit, new Color(1f, .207f, .207f), 1f);
@@ -891,6 +898,7 @@ namespace Metro.App.Views {
                 instance.name = paletteKey;
                 instance.transform.localPosition = Vector3.zero;
                 instance.transform.localRotation = Quaternion.identity;
+                StationCommonMaterials.UpgradePrefabHierarchy(instance, prefab.name);
                 var binding = StationTrafficLightArtwork.CreateBinding(
                     signalArtwork, root.gameObject, piece.moduleId, pedestrian: false, axis, x, y, z, bindUprightFaces: true);
                 signalSink.Add(new SignalHead {
@@ -965,6 +973,7 @@ namespace Metro.App.Views {
                 instance.name = "traffic-light-pedestrian";
                 instance.transform.localPosition = Vector3.zero;
                 instance.transform.localRotation = Quaternion.identity;
+                StationCommonMaterials.UpgradePrefabHierarchy(instance, prefab.name);
                 var binding = StationTrafficLightArtwork.CreateBinding(
                     signalArtwork, root.gameObject, piece.moduleId, pedestrian: true, axis, x, y, z, bindUprightFaces: true);
                 signalSink.Add(new SignalHead {

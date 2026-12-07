@@ -21,6 +21,7 @@ import { disposeModelMaterials } from '../src/render/models/PieceBuilder.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
 import { prepareArtwork, repaintArtwork } from '../src/render/artwork.ts'
 import { AcUnitModel } from '../src/render/models/pieces/AcUnitModel.ts'
+import { isCommonStainless } from '../src/render/commonMaterials.ts'
 import { ElectricalCabinetModel } from '../src/render/models/pieces/ElectricalCabinetModel.ts'
 import { TactileModel } from '../src/render/models/pieces/TactileModel.ts'
 import { FloorMarkModel } from '../src/render/models/pieces/FloorMarkModel.ts'
@@ -124,7 +125,7 @@ test('air conditioner uses unstretched welded steel plates, multi-layer fins, pi
     assert.ok(byName.get('ac-copper').material.metalness >= 0.7)
     assert.ok(byName.get('ac-copper').material.envMap)
     assert.ok(byName.get('ac-skid-frame').material.metalness >= 0.5)
-    assert.ok(byName.get('ac-skid-frame').material.envMap)
+    assert.ok(byName.get('ac-skid-frame').material.envMap || isCommonStainless(byName.get('ac-skid-frame').material))
     // Exact floor seating and 2.7 m height in local coordinates.
     root.position.set(0, 0, 0)
     root.updateMatrixWorld(true)

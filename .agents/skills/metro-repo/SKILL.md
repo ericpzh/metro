@@ -34,6 +34,16 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For brushed 304 stainless steel across Web and Unity, route every stainless surface
+through the shared common-materials registries rather than ad-hoc per-builder materials:
+Web `game/src/render/commonMaterials.ts` + `stainlessSurface.ts` (`brushed304`,
+`satinSheet`, `architectural`, `chrome`, `cabinDoubleSided`; metric & hybrid panel modes,
+verified by `game/test/stainless-surface.test.mjs`) and Unity `StationCommonMaterials.cs`
++ `Resources/StationStainless.hlsl` + `tools/unity-assets/export-stainless-textures.mjs`
+(verified by `StationStainlessSteelTests`). Keep original `material.name` and authored
+fallback hexes intact for GLTF/Unity export classification, and leave non-stainless metals
+(`darkSteel`, painted steel, copper, brass) untouched.
+
 For 3D lawns, use the renderer and Unity skills. Web `SurfaceBatches` adds deterministic
 folded blades and raised meadow and clover blossoms through `OutdoorGrassGeometry.ts`
 at close zoom, then switches to the slab and coarse tile. Keep turf surfaces continuous

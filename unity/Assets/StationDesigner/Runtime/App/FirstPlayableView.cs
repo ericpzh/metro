@@ -46,6 +46,7 @@ namespace Metro.App {
             Box("Entrance",new Vector3(.15f,1,.5f),new Vector3(.12f,2,1.4f),new Color(.1f,.55f,.5f));
             Box("Platform",new Vector3(4.8f,-.15f,1.4f),new Vector3(3,.3f,1),new Color(.65f,.66f,.62f));
             if(trainPrefab) { train=Instantiate(trainPrefab); train.name="Type A train"; train.transform.position=new Vector3(5,0,3);
+                StationCommonMaterials.UpgradePrefabHierarchy(train, trainPrefab.name);
                 var basis=train.transform.Find("Unity basis"); if(basis && basis.childCount>0) animatedTrain=basis.GetChild(0).gameObject;
                 if(animatedTrain && !animatedTrain.GetComponent<Animator>()) animatedTrain.AddComponent<Animator>();
                 foreach(var node in train.GetComponentsInChildren<Transform>()) if(node.name=="TrainADoor00" || node.name=="TypeADoor00") { observedDoor=node; closedDoorPosition=node.localPosition; break; } }

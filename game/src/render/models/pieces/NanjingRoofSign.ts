@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import contours from '../../../assets/branding/nanjing-contours.json' with { type:'json' }
 import { drawNanjingLogo } from '../../nanjingBranding.ts'
 import { slab, plate, ownedMaterial, canvasTexture, type ModuleContext } from '../PieceBuilder.ts'
@@ -6,7 +7,7 @@ import { setModelDetail } from '../../modelDetail.ts'
 
 /** Raised blossom and short 地铁/Metro stem above the entrance (P5–7). */
 export function buildNanjingRoofSign(root:THREE.Group,ctx:ModuleContext,x:number,y:number,z:number):void {
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#ced3d0',metalness:.6,roughness:.38}))
+  const silver=ownedMaterial(ctx,createCommonStainless('satinSheet',{color:'#ced3d0'}))
   const stem=slab(root,silver,x,y,z+.36,.18,.22,.72);stem.name='nanjing-rooftop-sign-stem';setModelDetail(stem,stem.geometry.clone())
   const shape=(coarse:boolean)=>{
     const s=new THREE.Shape(),path=contours.paths[0],step=coarse?Math.max(1,Math.floor(path.length/24)):1

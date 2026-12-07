@@ -72,12 +72,15 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// Seamless repeating brushed silver-grey structural steel for 3D curtain mullions and transoms.
-        /// Uses metric UVs (`2 repeats / m`) so grain density is identical across every panel size.
+        /// Physically-based brushed 304 stainless steel for 3D curtain mullions and transoms.
+        /// Delegates to <see cref="StationCommonMaterials"/> so curtain walls share the exact
+        /// same surface calibration as all other stainless steel station models.
         /// </summary>
         public static Material CurtainSteel(Shader fallback, string name) {
+            var mat = StationCommonMaterials.CreateStainless(fallback, name, StationStainlessPreset.Architectural);
+            if (mat) return mat;
             var shader = StationFinishLibrary.FindShader() ?? fallback;
-            var mat = new Material(shader) { name = name, color = CurtainSteelTint };
+            mat = new Material(shader) { name = name, color = CurtainSteelTint };
             ApplyCurtainMetal(mat, CurtainBrushedMap(), metallic: .44f, smoothness: .68f,
                 reflection: new Vector4(.90f, .48f, 4f, 0f), tiling: 2f);
             return mat;
@@ -119,13 +122,25 @@ namespace Metro.App {
             material.GetVector("_GlassOptics").w > .5f;
 
         public static Material Steel(Shader fallback, string name, Color tint, Material source = null) {
+            Color effectiveTint = tint;
+            if (source && source.HasProperty("baseColorFactor")) {
+                effectiveTint = source.GetColor("baseColorFactor");
+            }
+            float luma = effectiveTint.r * 0.2126f + effectiveTint.g * 0.7152f + effectiveTint.b * 0.0722f;
+            bool isBrightStainless = luma >= 0.45f || (source != null && StationCommonMaterials.IsStainlessMaterial(source));
+            if (isBrightStainless) {
+                var preset = source != null && StationCommonMaterials.TryClassifyImportedStainless(source, out var classified)
+                    ? classified
+                    : StationStainlessPreset.SatinSheet;
+                var stainless = StationCommonMaterials.CreateStainless(fallback, name, preset);
+                if (stainless) return stainless;
+            }
             var shader = StationFinishLibrary.FindShader() ?? fallback;
-            var steel = new Material(shader) { name = name, color = tint };
+            var steel = new Material(shader) { name = name, color = effectiveTint };
             SetMap(steel, "brushed-steel");
             float metallic = .30f;
             float smoothness = .65f;
             if (source) {
-                if (source.HasProperty("baseColorFactor")) steel.color = source.GetColor("baseColorFactor");
                 if (source.HasProperty("baseColorTexture") && source.GetTexture("baseColorTexture") is Texture map &&
                     map && steel.HasProperty(BaseMap)) steel.SetTexture(BaseMap, map);
                 if (source.HasProperty("metallicFactor")) metallic = source.GetFloat("metallicFactor");

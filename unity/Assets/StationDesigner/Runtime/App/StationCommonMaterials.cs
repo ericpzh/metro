@@ -1,0 +1,428 @@
+using System;
+using Metro.App.Views;
+using UnityEngine;
+
+namespace Metro.App {
+    /// <summary>
+    /// Calibrated physically-based stainless steel surface presets shared across every promoted
+    /// GLB prefab and procedural Unity station model. All presets share the same 1024x1024 #4
+    /// hairline-brushed 304 stainless textures and <c>Metro/Station Finish</c> anisotropic shader
+    /// (<c>StationStainless.hlsl</c>) so benches, gates, doors, PSDs, booths, lifts, stairs,
+    /// escalators, trains, exits, signs, and wall cladding read as one coherent material family.
+    /// </summary>
+    public enum StationStainlessPreset {
+        /// <summary>Primary #4 hairline-brushed 304 stainless steel (benches, frames, handrails, gates, posts).</summary>
+        Brushed304 = 0,
+        /// <summary>Softer satin 304 stainless sheet (bins, cabinet bodies, escalators, lifts, wall cladding).</summary>
+        SatinSheet = 1,
+        /// <summary>Architectural brushed stainless steel (curtain wall mullions, glazing posts, PSD jambs).</summary>
+        Architectural = 2,
+        /// <summary>Polished bright stainless / chrome fittings (faucets, flush valves, AC chrome, spider bolts).</summary>
+        Chrome = 3,
+        /// <summary>Double-sided brushed 304 stainless (train cabin interiors, thin double-sided exit trim).</summary>
+        CabinDoubleSided = 4,
+    }
+
+    /// <summary>
+    /// Central common-materials registry and prefab material upgrader for Unity station models.
+    ///
+    /// Replaces scattered per-renderer material construction and ad-hoc prefab material patching
+    /// with two clear ownership lifetimes:
+    /// <list type="bullet">
+    ///   <item><see cref="SharedStainless"/> / <see cref="ResolvePrefabPartMaterial"/> /
+    ///   <see cref="UpgradePrefabHierarchy"/> return long-lived <see cref="HideFlags.HideAndDontSave"/>
+    ///   shared materials for GPU instancing without mutating source prefab assets.</item>
+    ///   <item><see cref="CreateStainless"/> / <see cref="ApplyStainless"/> create or configure
+    ///   caller-owned materials for per-world palettes that destroy their slots on disposal.</item>
+    /// </list>
+    /// </summary>
+    public static class StationCommonMaterials {
+        public const string StainlessAlbedoPath = "StationStainless/brushed-albedo";
+        public const string StainlessSurfacePath = "StationStainless/brushed-surface";
+
+        /// <summary>Shader mode: object-space metric albedo + metric micro-surface.</summary>
+        public const float StainlessModeMetric = 0f;
+        /// <summary>Shader mode: mesh UV albedo + mesh UV micro-surface.</summary>
+        public const float StainlessModeMeshUv = 1f;
+        /// <summary>Shader mode: mesh UV authored albedo (e.g. modular LiftArt sheet panels) + metric micro-surface.</summary>
+        public const float StainlessModeHybridPanel = 2f;
+
+        static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int FinishSurfaceId = Shader.PropertyToID("_FinishSurface");
+        static readonly int MetallicId = Shader.PropertyToID("_Metallic");
+        static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
+        static readonly int VertexColorWeightId = Shader.PropertyToID("_VertexColorWeight");
+        static readonly int FixtureReflectionId = Shader.PropertyToID("_FixtureReflection");
+        static readonly int StainlessParamsId = Shader.PropertyToID("_StainlessParams");
+        static readonly int CullId = Shader.PropertyToID("_Cull");
+
+        readonly struct StainlessSpec {
+            public readonly string SharedName;
+            public readonly Color Tint;
+            public readonly float Metallic;
+            public readonly float Smoothness;
+            public readonly float Anisotropy;
+            public readonly float TileDensity;
+            public readonly float Strength;
+            public readonly Vector4 FixtureReflection;
+            public readonly bool DoubleSided;
+
+            public StainlessSpec(
+                string sharedName,
+                Color tint,
+                float metallic,
+                float smoothness,
+                float anisotropy,
+                float tileDensity,
+                float strength,
+                Vector4 fixtureReflection,
+                bool doubleSided = false) {
+                SharedName = sharedName;
+                Tint = tint;
+                Metallic = metallic;
+                Smoothness = smoothness;
+                Anisotropy = anisotropy;
+                TileDensity = tileDensity;
+                Strength = strength;
+                FixtureReflection = fixtureReflection;
+                DoubleSided = doubleSided;
+            }
+        }
+
+        static readonly StainlessSpec[] Specs = {
+            // Brushed304
+            new StainlessSpec(
+                "station-stainless-304",
+                new Color(1f, 1f, 1f, 1f),
+                metallic: 0.93f,
+                smoothness: 0.77f,
+                anisotropy: 0.66f,
+                tileDensity: 3.0f,
+                strength: 1.00f,
+                fixtureReflection: new Vector4(0.95f, 0.36f, 4f, 0f)),
+            // SatinSheet
+            new StainlessSpec(
+                "station-stainless-satin",
+                new Color(0.96f, 0.96f, 0.95f, 1f),
+                metallic: 0.89f,
+                smoothness: 0.72f,
+                anisotropy: 0.58f,
+                tileDensity: 2.6f,
+                strength: 0.94f,
+                fixtureReflection: new Vector4(0.95f, 0.38f, 4f, 0f)),
+            // Architectural
+            new StainlessSpec(
+                "station-stainless-architectural",
+                new Color(1f, 1f, 1f, 1f),
+                metallic: 0.91f,
+                smoothness: 0.75f,
+                anisotropy: 0.62f,
+                tileDensity: 2.4f,
+                strength: 0.94f,
+                fixtureReflection: new Vector4(0.95f, 0.38f, 4f, 0f)),
+            // Chrome
+            new StainlessSpec(
+                "station-stainless-chrome",
+                new Color(1f, 1f, 1f, 1f),
+                metallic: 0.96f,
+                smoothness: 0.86f,
+                anisotropy: 0.32f,
+                tileDensity: 3.4f,
+                strength: 1.05f,
+                fixtureReflection: new Vector4(0.98f, 0.24f, 4f, 0f)),
+            // CabinDoubleSided
+            new StainlessSpec(
+                "station-stainless-cabin",
+                new Color(0.97f, 0.98f, 0.99f, 1f),
+                metallic: 0.91f,
+                smoothness: 0.75f,
+                anisotropy: 0.60f,
+                tileDensity: 3.2f,
+                strength: 0.96f,
+                fixtureReflection: new Vector4(0.95f, 0.36f, 4f, 0f),
+                doubleSided: true),
+        };
+
+        static Texture2D cachedAlbedo;
+        static Texture2D cachedSurface;
+        static readonly Material[] SharedSlots = new Material[Specs.Length];
+
+        /// <summary>Shared 1024x1024 sRGB #4 hairline-brushed 304 stainless albedo texture.</summary>
+        public static Texture2D StainlessAlbedoMap() {
+            if (!cachedAlbedo) cachedAlbedo = Resources.Load<Texture2D>(StainlessAlbedoPath);
+            return cachedAlbedo;
+        }
+
+        /// <summary>Shared 1024x1024 linear packed normal-slope (RG), roughness (B), cavity (A) texture.</summary>
+        public static Texture2D StainlessSurfaceMap() {
+            if (!cachedSurface) cachedSurface = Resources.Load<Texture2D>(StainlessSurfacePath);
+            return cachedSurface;
+        }
+
+        static StainlessSpec SpecOf(StationStainlessPreset preset) {
+            int idx = (int)preset;
+            return idx >= 0 && idx < Specs.Length ? Specs[idx] : Specs[0];
+        }
+
+        static Shader StationFinishShaderOrFallback(Shader fallback) {
+            var finish = StationFinishLibrary.FindShader();
+            if (finish && finish.name == StationFinishLibrary.StationShaderName) return finish;
+            return fallback ?? finish;
+        }
+
+        /// <summary>
+        /// Long-lived shared <c>Metro/Station Finish</c> stainless steel material for GPU instancing
+        /// and prefab batching. Callers must never destroy this material.
+        /// </summary>
+        public static Material SharedStainless(StationStainlessPreset preset = StationStainlessPreset.Brushed304) {
+            int idx = (int)preset;
+            if (idx < 0 || idx >= SharedSlots.Length) idx = 0;
+            if (SharedSlots[idx]) return SharedSlots[idx];
+            var shader = StationFinishLibrary.FindShader();
+            if (!shader || shader.name != StationFinishLibrary.StationShaderName) return null;
+            var spec = Specs[idx];
+            var mat = new Material(shader) {
+                name = spec.SharedName,
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            ApplyStainless(mat, preset, tint: null, preserveBaseMap: false, doubleSided: spec.DoubleSided);
+            SharedSlots[idx] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Create a fresh caller-owned stainless steel material for per-world palettes that
+        /// dispose their materials on world teardown. When <paramref name="customBaseMap"/> is
+        /// provided (e.g. modular <see cref="LiftArt"/> steel cladding panels), hybrid mode
+        /// keeps the authored UV albedo while projecting crisp metric #4 micro-grooves.
+        /// </summary>
+        public static Material CreateStainless(
+            Shader fallback,
+            string name,
+            StationStainlessPreset preset = StationStainlessPreset.Brushed304,
+            Color? tint = null,
+            Texture customBaseMap = null,
+            bool? doubleSided = null,
+            float? tileDensityOverride = null) {
+            var shader = StationFinishShaderOrFallback(fallback);
+            if (!shader) return null;
+            var spec = SpecOf(preset);
+            var mat = new Material(shader) {
+                name = string.IsNullOrEmpty(name) ? spec.SharedName : name,
+                enableInstancing = true,
+            };
+            if (customBaseMap) {
+                if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, customBaseMap);
+                if (mat.HasProperty(MainTexId)) mat.SetTexture(MainTexId, customBaseMap);
+                mat.mainTexture = customBaseMap;
+            }
+            ApplyStainless(
+                mat,
+                preset,
+                tint: tint,
+                preserveBaseMap: customBaseMap != null,
+                doubleSided: doubleSided ?? spec.DoubleSided,
+                tileDensityOverride: tileDensityOverride);
+            return mat;
+        }
+
+        /// <summary>
+        /// Configure an existing <c>Metro/Station Finish</c> material with a calibrated stainless
+        /// steel preset. When <paramref name="preserveBaseMap"/> is true, keeps the material's
+        /// current <c>_BaseMap</c> and activates hybrid UV-albedo + metric-surface mode.
+        /// </summary>
+        public static bool ApplyStainless(
+            Material target,
+            StationStainlessPreset preset = StationStainlessPreset.Brushed304,
+            Color? tint = null,
+            bool preserveBaseMap = false,
+            bool? doubleSided = null,
+            float? tileDensityOverride = null) {
+            if (!target) return false;
+            var spec = SpecOf(preset);
+            var albedo = StainlessAlbedoMap();
+            var surface = StainlessSurfaceMap();
+            bool hasStainless = target.HasProperty(StainlessParamsId) && surface != null;
+
+            if (!preserveBaseMap && albedo) {
+                if (target.HasProperty(BaseMapId)) target.SetTexture(BaseMapId, albedo);
+                if (target.HasProperty(MainTexId)) target.SetTexture(MainTexId, albedo);
+                target.mainTexture = albedo;
+            }
+            if (hasStainless && target.HasProperty(FinishSurfaceId)) {
+                target.SetTexture(FinishSurfaceId, surface);
+                target.EnableKeyword("_STATION_SURFACE_MAP");
+            }
+
+            Color col = tint ?? spec.Tint;
+            if (target.HasProperty(BaseColorId)) target.SetColor(BaseColorId, col);
+            if (target.HasProperty(ColorId)) target.SetColor(ColorId, col);
+            else target.color = col;
+
+            if (target.HasProperty(MetallicId)) target.SetFloat(MetallicId, hasStainless ? spec.Metallic : 0.30f);
+            if (target.HasProperty(SmoothnessId)) target.SetFloat(SmoothnessId, hasStainless ? spec.Smoothness : 0.65f);
+            if (target.HasProperty(VertexColorWeightId)) target.SetFloat(VertexColorWeightId, 0f);
+            if (target.HasProperty(FixtureReflectionId)) target.SetVector(FixtureReflectionId, spec.FixtureReflection);
+
+            if (hasStainless) {
+                float density = tileDensityOverride ?? spec.TileDensity;
+                float mode = preserveBaseMap ? StainlessModeHybridPanel : StainlessModeMetric;
+                target.SetVector(StainlessParamsId, new Vector4(spec.Strength, spec.Anisotropy, density, mode));
+            }
+            if (doubleSided ?? spec.DoubleSided) {
+                if (target.HasProperty(CullId)) target.SetFloat(CullId, 0f);
+                target.doubleSidedGI = true;
+            }
+            target.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            target.enableInstancing = true;
+            return hasStainless;
+        }
+
+        /// <summary>
+        /// Disable stainless shading on a cloned material (used when city-specific paint styles or
+        /// solid overrides repurpose a material that may have come from a stainless slot).
+        /// </summary>
+        public static void ClearStainless(Material target) {
+            if (!target) return;
+            if (target.HasProperty(StainlessParamsId)) target.SetVector(StainlessParamsId, Vector4.zero);
+            if (target.HasProperty(FinishSurfaceId)) target.SetTexture(FinishSurfaceId, null);
+            target.DisableKeyword("_STATION_SURFACE_MAP");
+        }
+
+        /// <summary>Clean a Unity material name by stripping trailing <c>" (Instance)"</c>.</summary>
+        public static string CleanMaterialName(Material mat) {
+            if (!mat || string.IsNullOrEmpty(mat.name)) return "";
+            string n = mat.name;
+            const string inst = " (Instance)";
+            if (n.EndsWith(inst, StringComparison.Ordinal)) n = n.Substring(0, n.Length - inst.Length);
+            return n.Trim();
+        }
+
+        /// <summary>
+        /// True when <paramref name="material"/> is either already shaded with the station's
+        /// brushed stainless pipeline or is a recognized imported stainless steel material slot.
+        /// </summary>
+        public static bool IsStainlessMaterial(Material material) {
+            if (!material) return false;
+            if (material.HasProperty(StainlessParamsId) && material.GetVector(StainlessParamsId).x > 0.5f) return true;
+            return TryClassifyImportedStainless(material, out _);
+        }
+
+        /// <summary>
+        /// Classify an opaque imported glTF material slot into a calibrated
+        /// <see cref="StationStainlessPreset"/>. Excludes dark structural steel (<c>darkSteel</c>),
+        /// painted fences (<c>steelBlueFence</c>), brass/copper/champagne trim, and transparent glass.
+        /// </summary>
+        public static bool TryClassifyImportedStainless(Material source, out StationStainlessPreset preset) {
+            preset = StationStainlessPreset.Brushed304;
+            if (!source || source.renderQueue >= StationGlass.TransparentQueue) return false;
+            if (source.HasProperty(StainlessParamsId) && source.GetVector(StainlessParamsId).x > 0.5f) return false;
+
+            string name = CleanMaterialName(source);
+            if (name.Length == 0) return false;
+
+            // Primary #4 brushed 304 stainless slots across 160+ promoted GLBs.
+            if (string.Equals(name, "steel", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "finish_wall_stainless", StringComparison.OrdinalIgnoreCase)) {
+                preset = StationStainlessPreset.Brushed304;
+                return true;
+            }
+
+            // Satin 304 stainless sheet & architectural silver stainless slots.
+            if (string.Equals(name, "binSteel", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "machineSteel", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "ac-galvanized", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "rechargeSilver", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "rechargeHardware", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("liftSteel", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "cityExit_bcc1bf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "cityExit_bbc3c5", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "cityExit_b8bfc0", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "cityExit_ced3d0", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "cityExit_bfc5c6", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "cityExit_b8bdbd", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "busstop_chengdu_frame", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "busstop_shanghai_frame", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "busstop_chongqing_frame", StringComparison.OrdinalIgnoreCase)) {
+                preset = StationStainlessPreset.SatinSheet;
+                return true;
+            }
+
+            // Double-sided brushed stainless (train cabin handrails/poles/bulkheads, thin guidepost silver).
+            if (string.Equals(name, "cabinBrushedMetal", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "guidePart_c7cece", StringComparison.OrdinalIgnoreCase)) {
+                preset = StationStainlessPreset.CabinDoubleSided;
+                return true;
+            }
+
+            // Polished stainless / chrome fittings (faucets, flush pipes, AC chrome, busstop spider bolts).
+            if (string.Equals(name, "ac-chrome", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "fixture_cbd4d9", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "fixture_d1d8df", StringComparison.OrdinalIgnoreCase) ||
+                (name.StartsWith("busstop_", StringComparison.OrdinalIgnoreCase) &&
+                 name.EndsWith("_bolt", StringComparison.OrdinalIgnoreCase))) {
+                preset = StationStainlessPreset.Chrome;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Resolve an imported stainless steel material slot to its shared physically-based
+        /// replacement, or return <paramref name="source"/> unchanged.
+        /// </summary>
+        public static Material ResolveStainlessMaterial(Material source) {
+            if (!TryClassifyImportedStainless(source, out var preset)) return source;
+            return SharedStainless(preset) ?? source;
+        }
+
+        /// <summary>
+        /// Single common-materials resolver for one batched prefab sub-mesh part: resolves
+        /// emissive luminaire bulb materials and stainless steel surfaces in one pass.
+        /// </summary>
+        public static Material ResolvePrefabPartMaterial(
+            string prefabName,
+            string nodeName,
+            Vector3 partBoundsSize,
+            Material source) {
+            if (!source) return source;
+            var mat = string.IsNullOrEmpty(prefabName)
+                ? source
+                : StationBulbMaterials.ResolvePartMaterial(prefabName, nodeName, partBoundsSize, source);
+            return ResolveStainlessMaterial(mat);
+        }
+
+        /// <summary>
+        /// Upgrade all common materials (luminaire bulbs when <paramref name="prefabName"/> is
+        /// given, and every imported stainless steel slot) on an instantiated prefab hierarchy
+        /// without mutating source prefab assets.
+        /// </summary>
+        public static void UpgradePrefabHierarchy(GameObject instance, string prefabName = null) {
+            if (!instance) return;
+            if (!string.IsNullOrEmpty(prefabName)) {
+                StationBulbMaterials.UpgradeHierarchy(prefabName, instance);
+            }
+            var renderers = instance.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
+            for (int i = 0; i < renderers.Length; i++) {
+                var mr = renderers[i];
+                if (!mr) continue;
+                var mats = mr.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+                bool changed = false;
+                for (int s = 0; s < mats.Length; s++) {
+                    var replaced = ResolveStainlessMaterial(mats[s]);
+                    if (!ReferenceEquals(replaced, mats[s])) {
+                        mats[s] = replaced;
+                        changed = true;
+                    }
+                }
+                if (changed) mr.sharedMaterials = mats;
+            }
+        }
+    }
+}

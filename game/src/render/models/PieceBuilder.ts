@@ -9,6 +9,7 @@ import { getLanguage, t } from '../../sim/i18n.ts'
 // builders that own them; only genuinely-shared geometry lives here.
 
 import * as THREE from 'three'
+import { createCommonStainless } from '../commonMaterials.ts'
 import { omitModelDetail, panelModelDetail, setModelDetail } from '../modelDetail.ts'
 import { drawDesktopScreen } from './desktopScreen.ts'
 import { VENDING_FACES, drawAtmMarquee, drawAtmScreen, drawVendingBase, drawVendingPanel } from './VendingArtwork.ts'
@@ -254,22 +255,6 @@ export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingCon
  */
 export function litPanelMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ map })
-}
-
-/** Brushed stainless, matching the `metal` finish in materials.ts. */
-function brushedCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = 64
-  c.height = 64
-  const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.fillStyle = '#b7bdc4'
-  g.fillRect(0, 0, 64, 64)
-  for (let i = 0; i < 700; i++) {
-    const v = 150 + Math.floor(Math.random() * 70)
-    g.fillStyle = `rgba(${v},${v + 4},${v + 8},0.22)`
-    g.fillRect(0, Math.floor(Math.random() * 64), 64, 1)
-  }
-  return c
 }
 
 /**
@@ -732,12 +717,6 @@ function rampReflectionTexture(): THREE.DataTexture {
 }
 
 export function createModelMaterials(): ModelMaterials {
-  const brushed = canvasTexture(64, 64, (g) => {
-    const src = brushedCanvas()
-    g.drawImage(src, 0, 0)
-  })
-  brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping
-
   const curtainBrushed = canvasTexture(128, 128, drawCurtainBrushed)
   curtainBrushed.wrapS = curtainBrushed.wrapT = THREE.RepeatWrapping
 
@@ -745,7 +724,7 @@ export function createModelMaterials(): ModelMaterials {
   ballastMap.wrapS = ballastMap.wrapT = THREE.RepeatWrapping
   ballastMap.repeat.set(1.35, 1.35)
 
-  const steel = new THREE.MeshStandardMaterial({ map: brushed, color: 0xffffff, roughness: 0.34, metalness: 0.72 })
+  const steel = createCommonStainless('brushed304', { name: 'steel', color: C.steel })
   const glass = new THREE.MeshStandardMaterial({
     color: C.glass,
     roughness: 0.06,
@@ -841,15 +820,7 @@ export function createModelMaterials(): ModelMaterials {
     stopperRed: new THREE.MeshStandardMaterial({ color: C.stopperRed, roughness: 0.58, metalness: 0.05 }),
     glass,
     tintedGlass,
-    curtainSteel: new THREE.MeshStandardMaterial({
-      name: 'curtainSteel',
-      map: curtainBrushed,
-      color: 0xc8ced6,
-      roughness: 0.34,
-      metalness: 0.72,
-      envMap: rampReflection,
-      envMapIntensity: 1.35,
-    }),
+    curtainSteel: createCommonStainless('architectural', { name: 'curtainSteel', color: 0xc8ced6 }),
     curtainCap: new THREE.MeshStandardMaterial({
       name: 'curtainCap',
       map: curtainBrushed,
@@ -914,9 +885,7 @@ export function createModelMaterials(): ModelMaterials {
     wood: new THREE.MeshStandardMaterial({ color: C.wood, roughness: 0.72, metalness: 0.04 }),
     woodLight: new THREE.MeshStandardMaterial({ color: C.woodLight, roughness: 0.7, metalness: 0.04 }),
     woodDark: new THREE.MeshStandardMaterial({ color: C.woodDark, roughness: 0.66, metalness: 0.06 }),
-    rampSteel: new THREE.MeshStandardMaterial({
-      color: 0xc0c5ca, metalness: 0.68, roughness: 0.42, roughnessMap: brushed, envMap: rampReflection, envMapIntensity: 1.46,
-    }),
+    rampSteel: createCommonStainless('satinSheet', { name: 'rampSteel', color: 0xc0c5ca }),
     rampTread: new THREE.MeshStandardMaterial({ color: 0x51585f, metalness: 0.27, roughness: 0.49 }),
     rampRubber: new THREE.MeshPhysicalMaterial({
       color: 0x171b20, roughness: 0.35, clearcoat: 0.45, clearcoatRoughness: 0.28, envMap: rampReflection, envMapIntensity: 0.7,
@@ -946,7 +915,7 @@ export function createModelMaterials(): ModelMaterials {
     atmMarquee: machineFaceMaterial(VENDING_FACES.atm.marquee, 64, drawAtmMarquee),
     atmScreen: machineFaceMaterial(VENDING_FACES.atm.screen, 160, drawAtmScreen),
     machineRed: new THREE.MeshStandardMaterial({ color: 0x982b39, roughness: .38, metalness: .14 }),
-    machineSteel: new THREE.MeshStandardMaterial({ color: 0xa1aab5, roughness: .44, metalness: .42 }),
+    machineSteel: createCommonStainless('satinSheet', { name: 'machineSteel', color: 0xa1aab5 }),
     cabinetLight: new THREE.MeshBasicMaterial({ color: 0xe1f5fc }),
     // The fallback 指示牌 face, for a caller with no station document behind it:
     // the default front at its own size, drawn by the same code a placed sign
@@ -965,21 +934,8 @@ export function createModelMaterials(): ModelMaterials {
     }),
     retailColdLight: new THREE.MeshStandardMaterial({ color: 0xf0fbff, emissive: 0xb7e7ff, emissiveIntensity: .65 }),
     retailWarmLight: new THREE.MeshStandardMaterial({ color: 0xffebc3, emissive: 0xffbd64, emissiveIntensity: .65 }),
-    // Satin stainless shared by every bin, released with the model material kit.
-    binSteel: new THREE.MeshStandardMaterial({
-      map: canvasTexture(128, 128, (g) => {
-        g.fillStyle = '#cecec6'
-        g.fillRect(0, 0, 128, 128)
-        for (let y = 0; y < 128; y++) {
-          const v = 160 + (y * 37 % 70)
-          g.fillStyle = `rgba(${v},${v},${v},0.09)`
-          g.fillRect(0, y, 128, 1)
-        }
-      }),
-      // Broad faces need diffuse light: the station rig has no environment map.
-      metalness: 0.23,
-      roughness: 0.4,
-    }),
+    // Satin stainless shared by every bin and steel door, released with the model material kit.
+    binSteel: createCommonStainless('satinSheet', { name: 'binSteel', color: 0xcecec6 }),
     // Clear decal backgrounds preserve the cabinet shading between the stickers.
     binLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 768, (g) => g.drawImage(binLabelCanvas(), 0, 0)), transparent: true }),
     fireLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(320, 400, (g) => g.drawImage(fireLabelCanvas(), 0, 0)), transparent: true, side: THREE.DoubleSide }),

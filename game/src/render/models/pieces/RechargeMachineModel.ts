@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { applyCommonStainless } from '../../commonMaterials.ts'
 import { RECHARGE_KIOSK, WALL_RECHARGE } from '../../../sim/ticketMachines.ts'
 import type { Module } from '../../../sim/types.ts'
 import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
@@ -317,7 +318,7 @@ export function buildRechargeMachine(ctx: ModuleContext, mod: Extract<Module, { 
     }
   }
 
-  const shell = skin.mesh(cabinet, material('rechargeSilver', '#a1a9ae', 0.53, 0.18), 'folded-cabinet-shell')
+  const shell = skin.mesh(cabinet, applyCommonStainless(material('rechargeSilver', '#a1a9ae', 0.53, 0.18), 'satinSheet'), 'folded-cabinet-shell')
   const simplified = new PanelMesh()
   const lowRings = sections.filter((_, i) => i !== 1).map(section => corners(section, 0))
   simplified.face(cap(lowRings[0]!, false))
@@ -332,7 +333,7 @@ export function buildRechargeMachine(ctx: ModuleContext, mod: Extract<Module, { 
   setModelDetail(shell, simplified.geometry())
   omitModelDetail(covers.mesh(cabinet, material('rechargeCovers', '#90999f', 0.55, 0.17), 'inset-service-panels'))
   omitModelDetail(returns.mesh(cabinet, material('rechargeSeams', '#333a40', 0.64, 0.12), 'folded-returns-and-vent-backs'))
-  omitModelDetail(metalwork.mesh(cabinet, material('rechargeHardware', '#bcc5c8', 0.43, 0.34), 'fasteners-and-payment-hardware'))
+  omitModelDetail(metalwork.mesh(cabinet, applyCommonStainless(material('rechargeHardware', '#bcc5c8', 0.43, 0.34), 'satinSheet'), 'fasteners-and-payment-hardware'))
   if (!wall) omitModelDetail(scanner.mesh(cabinet, material('rechargeScanner', '#619199', 0.24, 0.14), 'qr-scanner-glass'))
   const bezels = controls.mesh(cabinet, material('rechargeControls', '#22292e', 0.34, 0.16), 'display-and-payment-fascia')
   if (fasciaLow) {

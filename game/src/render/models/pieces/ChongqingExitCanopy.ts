@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
 import { setModelDetail, omitModelDetail } from '../../modelDetail.ts'
 import { EXIT_H, EXIT_BACK, EXIT_REACH, EXIT_BACK_Y } from '../../../sim/exits.ts'
@@ -27,7 +28,7 @@ function behindJamb(points:readonly Point[]):Point[]{
 
 /** Silver rolled canopy, inclined portal legs, stone bases and glazed side bays (P6–8). */
 export function buildChongqingCanopy(house:THREE.Group,ctx:ModuleContext,cx:number,width:number):void {
-  const silver=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#bbc3c5',metalness:.55,roughness:.45}))
+  const silver=ownedMaterial(ctx,createCommonStainless('satinSheet',{color:'#bbc3c5'}))
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#354044',roughness:.65}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#a5aaa6',roughness:.95}))
   const profile=(steps:number)=>Array.from({length:steps+1},(_,i)=>EXIT_BACK_Y+(EXIT_BACK-EXIT_BACK_Y)*i/steps)

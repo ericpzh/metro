@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { coarseGeometry } from './geometryDetail.ts'
+import { isStainlessMaterialHook } from './stainlessSurface.ts'
 import { TRAIN_DETAIL_MAX_RADIUS } from '../sim/constants.ts'
 
 /**
@@ -44,7 +45,7 @@ export function trainDetails(group: THREE.Group): TrainDetail[] {
         object instanceof THREE.SkinnedMesh || Array.isArray(object.material) || object.layers.mask !== 1) return
     const material = object.material as THREE.MeshStandardMaterial
     if (material.alphaMap || material.alphaTest > 0 || material.displacementMap || material.vertexColors ||
-        material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return
+        (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !isStainlessMaterialHook(material))) return
     const near = object.geometry
     let far = object.userData.lowDetailGeometry as THREE.BufferGeometry | undefined
     if (!far) {

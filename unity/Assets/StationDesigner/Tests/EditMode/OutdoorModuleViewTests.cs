@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -183,14 +183,14 @@ public class OutdoorModuleViewTests {
                 ExpectedPanelSize(visual.Key, out var panelWidth, out var panelHeight);
                 Assert.AreEqual(panelHeight, view.Bounds.size.y, .01f,
                     module.Id + " fence height (" + visual.Key + ")");
-                // RCA 15 §4: a two-axis junction is now composed from the arms `FenceArms` derives,
-                // so its extent is the arm span around the centre post — not the isolated one-metre
+                // RCA 15 ï¿½4: a two-axis junction is now composed from the arms `FenceArms` derives,
+                // so its extent is the arm span around the centre post ï¿½ not the isolated one-metre
                 // panel. Everything else still draws the promoted panel unchanged.
                 if (view.ComposedArms > 0) {
                     var neighbours = OutdoorModuleViews.Neighbours(module, station);
                     var junctionArms = OutdoorModuleViews.FenceArms(module.Rotation, neighbours);
                     // The centre post's floor shoe is 0.11 m wide, so the bound never falls inside
-                    // ±0.055 even where an arm runs one way only; sealed arms extend into adjacent objects.
+                    // ï¿½0.055 even where an arm runs one way only; sealed arms extend into adjacent objects.
                     bool gatePosts = visual.Key == "fence-gate";
                     float capShoe = visual.Key == "fence-iron" ? 0f : .015f;
                     float halfFoot = visual.Key == "fence-iron" ? .18f : .055f;
@@ -232,7 +232,7 @@ public class OutdoorModuleViewTests {
         var expected = new[] {
             (variant: "", key: "fence", material: "glass", triangles: 360),
             (variant: "glass", key: "fence", material: "glass", triangles: 360),
-            (variant: "iron", key: "fence-iron", material: "steel", triangles: 768),
+            (variant: "iron", key: "fence-iron", material: "station-stainless-304", triangles: 768),
             (variant: "gate", key: "fence-gate", material: "darkSteel", triangles: 432),
         };
         var prefabs = new HashSet<string>(StringComparer.Ordinal);
@@ -400,7 +400,7 @@ public class OutdoorModuleViewTests {
         Assert.IsTrue(view.PanelExtentMatchesSource, "a one-axis panel covers the whole cell");
         StringAssert.Contains("fence-arms-composed:1arms", view.Diagnostic);
 
-        // An L is composed from the computed arms (RCA 15 §4): one centre post and a half span
+        // An L is composed from the computed arms (RCA 15 ï¿½4): one centre post and a half span
         // toward each neighbour, which is exactly what `fenceArms` describes.
         var east = Fence("fence-east", 1, 0);
         var turn = new[] { centre, north, east };
@@ -428,7 +428,7 @@ public class OutdoorModuleViewTests {
             if (neighbours.Degree > 0 && !(arms.RunsAlongX && arms.RunsAlongY) && savedAlongY != armsAlongY) overridden++;
         }
         Assert.AreEqual(ExpectedFences, isolated + runEnd + straight + junction);
-        // The counts the document-level `fenceConnectionIndex` gives (RCA 15 §4): the fence-only
+        // The counts the document-level `fenceConnectionIndex` gives (RCA 15 ï¿½4): the fence-only
         // scan saw 4 isolated / 36 end / 165 straight / 8 L cells, because it could not see a fare
         // gate's machine face or a rail landing. Twelve fences changed arms when the full index
         // replaced it; the junction count doubles.

@@ -25,9 +25,21 @@ and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
   `localClippingEnabled = true`). `addStationLights` installs one hemisphere light, two
   directional lights (key + fill), and an ambient light. Editor views, menu thumbnails,
   and capture passes share this rig.
-* **No environment map**: ambient light feeds diffuse only, so high `metalness` renders
-  dark. Painted surfaces (train bodies, painted door leaves) use `metalness: 0`;
-  `steel`, `darkSteel`, and `trainBlue` are reserved for dark fittings and glazing.
+* **No environment map & brushed stainless steel**: ambient light feeds diffuse only, so
+  plain high-`metalness` `MeshStandardMaterial`s render dark. Painted surfaces (train
+  bodies, painted door leaves) use `metalness: 0`; dark structural steel (`darkSteel`) and
+  painted trim stay plain standard materials. All stainless steel surfaces route through
+  the unified common-materials registry (`commonMaterials.ts` + `stainlessSurface.ts` — 5
+  calibrated presets `brushed304`, `satinSheet`, `architectural`, `chrome`,
+  `cabinDoubleSided`; deterministic DOM-free 512² sRGB albedo + linear micro-surface
+  `DataTexture`s bound via a single stateless `onBeforeCompile` /
+  `customProgramCacheKey` `'station-stainless-304-v1'`, Z-up anisotropic GGX + dual
+  outdoor/underground IBL, hybrid UV-albedo panel mode for `LiftDetail` /
+  `BoothCounterPanels`, Ghost/Clear translucency bypass, preserved original `material.name`
+  and `material.color` hex for GLTF export, Low-LOD eligibility in `modelDetail.ts` /
+  `trainDetail.ts`, untextured batch canonicalization in `materialCanonical.ts`, and
+  capped preview `metalness` in `PreviewMaterialCache`; verified by
+  `game/test/stainless-surface.test.mjs`).
 * **Demand rendering & FSR 1.0**: `RenderDemand` (`renderDemand.ts`) retains the
   framebuffer while paused and idle until an edit, camera move, live atlas update, or
   animation invalidates it. `FsrUpscaler` (`scene/FsrUpscaler.ts`, `upscaling.ts`) runs
