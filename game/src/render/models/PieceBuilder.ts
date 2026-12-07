@@ -27,6 +27,8 @@ import { LINE_MAP_PANEL_H, LINE_MAP_PANEL_W } from '../../sim/linemaps.ts'
 import { TREE_SPECS, TREE_VARIANTS, type TreeLeafKind } from '../../sim/trees.ts'
 import { drawSignPanel } from '../signFace.ts'
 import { drawRetailAtlas, retailAtlasSize } from './pieces/RetailArt.ts'
+import { createBenchFinishes } from './pieces/BenchFinishes.ts'
+import { drawTextileAtlas, textileAtlasSize } from './pieces/ClothingStock.ts'
 
 /* ------------------------------------------------------------------ palette */
 
@@ -87,7 +89,7 @@ export const C = {
 
 /* --------------------------------------------------------------- materials */
 
-export interface ModelMaterials {
+export interface ModelMaterials extends ReturnType<typeof createBenchFinishes> {
   outdoorSurface: THREE.MeshStandardMaterial
   treeBark: THREE.MeshStandardMaterial
   treeLeaves: THREE.MeshStandardMaterial
@@ -216,6 +218,7 @@ export interface ModelMaterials {
   /** The 货架 perforated back panel (dark charcoal pegboard). */
   shelfPanel: THREE.MeshStandardMaterial  /** Base white material for the shelf goods; each instance tints it. */
   shelfGoods: THREE.MeshStandardMaterial
+  shelfGoodsTextile: THREE.MeshStandardMaterial
   retailPrint: THREE.MeshStandardMaterial
   retailColdLight: THREE.MeshStandardMaterial
   retailWarmLight: THREE.MeshStandardMaterial
@@ -787,6 +790,7 @@ export function createModelMaterials(): ModelMaterials {
   )
   const rampReflection = rampReflectionTexture()
   const materials: ModelMaterials = {
+    ...createBenchFinishes(),
     outdoorSurface: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }),
     treeBark,
     treeLeaves,
@@ -929,6 +933,11 @@ export function createModelMaterials(): ModelMaterials {
     ),
     shelfPanel: new THREE.MeshStandardMaterial({ map: canvasTexture(128, 256, (g) => g.drawImage(shelfPanelCanvas(), 0, 0)), roughness: 0.6, metalness: 0.35 }),
     shelfGoods: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.05 }),
+    shelfGoodsTextile: new THREE.MeshStandardMaterial({
+      map: canvasTexture(...textileAtlasSize, g => drawTextileAtlas(g, false)),
+      normalMap: canvasTexture(...textileAtlasSize, g => drawTextileAtlas(g, true), false),
+      roughness: .93, metalness: 0, vertexColors: true,
+    }),
     retailPrint: new THREE.MeshStandardMaterial({
       map: canvasTexture(...retailAtlasSize, drawRetailAtlas), roughness: .55,
     }),
@@ -978,6 +987,7 @@ export function createModelMaterials(): ModelMaterials {
     ),
   }
   onDisposeModelMaterials(materials, () => rampReflection.dispose())
+  onDisposeModelMaterials(materials, () => materials.shelfGoodsTextile.normalMap?.dispose())
   return materials
 }
 

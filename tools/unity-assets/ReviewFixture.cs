@@ -111,36 +111,50 @@ namespace Metro.AssetExample
             {
                 paletteId = "bench-seat-1", variant = "seat-1", prefab = "BenchSeat1", id = "station.bench.seat-1",
                 style = "seat", facade = "local +y (back on local -y)", cells = 1,
-                width = 1.04f, depth = 0.685f, height = 1.105f, textures = 0,
-                materials = new[] { "darkSteel", "trainSeat", "white" },
+                width = .764f, depth = .68f, height = .986f, textures = 1,
+                materials = new[] { "benchPowderCoat", "benchVinyl", "rubber", "steel" },
+            },
+            new Expected
+            {
+                paletteId = "bench-perforated-1", variant = "perforated-1", prefab = "BenchPerforated1", id = "station.bench.perforated-1",
+                style = "perforated", facade = "local +y (back on local -y)", cells = 1,
+                width = .764f, depth = .68f, height = .993f, textures = 0,
+                materials = new[] { "benchPowderCoat", "rubber", "steel" },
+            },
+            new Expected
+            {
+                paletteId = "bench-perforated-2", variant = "perforated-2", prefab = "BenchPerforated2", id = "station.bench.perforated-2",
+                style = "perforated", facade = "local +y (back on local -y)", cells = 2,
+                width = 1.882f, depth = .68f, height = .993f, textures = 0,
+                materials = new[] { "benchPowderCoat", "rubber", "steel" },
             },
             new Expected
             {
                 paletteId = "bench-steel-1", variant = "steel-1", prefab = "BenchSteel1", id = "station.bench.steel-1",
                 style = "steel", facade = "local +y (front apron, no back)", cells = 1,
-                width = 0.90f, depth = 0.415f, height = 0.49f, textures = 1,
-                materials = new[] { "darkSteel", "steel" },
+                width = 0.90f, depth = .49f, height = 0.49f, textures = 0,
+                materials = new[] { "benchPowderCoat", "steel" },
             },
             new Expected
             {
                 paletteId = "bench-steel-2", variant = "steel-2", prefab = "BenchSteel2", id = "station.bench.steel-2",
                 style = "steel", facade = "local +y (front apron, no back)", cells = 2,
-                width = 1.90f, depth = 0.415f, height = 0.49f, textures = 1,
-                materials = new[] { "darkSteel", "steel" },
+                width = 1.90f, depth = .49f, height = 0.49f, textures = 0,
+                materials = new[] { "benchPowderCoat", "steel" },
             },
             new Expected
             {
                 paletteId = "bench-wood-1", variant = "wood-1", prefab = "BenchWood1", id = "station.bench.wood-1",
                 style = "wood", facade = "symmetric (no back)", cells = 1,
-                width = 0.90f, depth = 0.645f, height = 0.49f, textures = 0,
-                materials = new[] { "darkSteel", "wood", "woodLight" },
+                width = 0.90f, depth = .543f, height = .494f, textures = 1,
+                materials = new[] { "benchPowderCoat", "benchWeld", "benchWood", "steel" },
             },
             new Expected
             {
                 paletteId = "bench-wood-2", variant = "wood-2", prefab = "BenchWood2", id = "station.bench.wood-2",
                 style = "wood", facade = "symmetric (no back)", cells = 2,
-                width = 1.90f, depth = 0.645f, height = 0.49f, textures = 0,
-                materials = new[] { "darkSteel", "wood", "woodLight" },
+                width = 1.90f, depth = .543f, height = .494f, textures = 1,
+                materials = new[] { "benchPowderCoat", "benchWeld", "benchWood", "steel" },
             },
             new Expected
             {
@@ -413,11 +427,10 @@ namespace Metro.AssetExample
                 .Where(texture => texture != null).Distinct().ToArray();
             Require(textures.Length == asset.textures,
                 $"{label}: expected {asset.textures} textures, got {textures.Length}");
-            // The steel-faced pieces wear the palette's brushed-steel canvas; the
-            // desk wears its desktop-screen canvas.
+            // Model-specific surface maps and printed artwork must survive import.
             if (expected.textures > 0)
             {
-                Require(importedMaterials.Any(material => material.name == "steel" || material.name == "desktopScreen" ||
+                Require(importedMaterials.Any(material => material.name == "benchWood" || material.name == "benchVinyl" || material.name == "desktopScreen" ||
                     material.name.StartsWith("cabinet-face-", StringComparison.Ordinal) ||
                     material.name.StartsWith("ac-panel-", StringComparison.Ordinal)),
                     $"{label}: the canvas-textured slot is missing");

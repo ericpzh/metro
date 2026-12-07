@@ -87,14 +87,15 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
         "game/src/render/models/PieceBuilder.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural linked two-seat bench geometry and palette",
+      "provenance": "Repository procedural upholstered bench based on station seating references",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "seat-2"
+        "seat-2 (three upholstered seats on a 2 m run)"
       ],
       "anchors": {
         "AxisX": [
@@ -116,24 +117,25 @@
       "expected": {
         "units": "metres",
         "min": [
-          -1.02,
-          -0.425,
-          0
+          -0.9410000001080334,
+          -0.33999999932944774,
+          3.8743019036002746e-10
         ],
         "max": [
-          1.02,
-          0.26,
-          1.105
+          0.9410000001080334,
+          0.33999999932944774,
+          0.988553716790576
         ]
       },
-      "triangles": 252,
+      "triangles": 9168,
       "materials": [
-        "darkSteel",
-        "trainSeat",
-        "white"
+        "benchPowderCoat",
+        "benchVinyl",
+        "rubber",
+        "steel"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Bench.unity",
       "promoted": {
@@ -8728,18 +8730,181 @@
       }
     },
     {
+      "id": "station.bench.perforated-1",
+      "catalogueId": "bench-perforated-1",
+      "family": "station furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/benches.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural punched stainless bench based on station seating references",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "palette id bench-perforated-1 → cfg.variant = \"perforated-1\" (1 m perforated stainless seating)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.3820000001080334,
+          -0.33999999932944774,
+          3.8743019036002746e-10
+        ],
+        "max": [
+          0.3820000001080334,
+          0.33999999932944774,
+          0.990645852264111
+        ]
+      },
+      "triangles": 6928,
+      "materials": [
+        "benchPowderCoat",
+        "rubber",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/bench-perforated-1.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BenchPerforated1.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 1,
+        "facade": "local +y (back on local -y)",
+        "placement": "bench run centred on its cells: x + 0.5 + (cells - 1) / 2, edge inset 0.5 - 0.85 / 2 on local -y, floor at z + 1",
+        "benchStyle": "perforated",
+        "runMetres": 0.9
+      }
+    },
+    {
+      "id": "station.bench.perforated-2",
+      "catalogueId": "bench-perforated-2",
+      "family": "station furniture",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/benches.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural punched stainless bench based on station seating references",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "perforated-2 (three stainless seats on a 2 m run)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.9410000001080334,
+          -0.33999999932944774,
+          3.8743019036002746e-10
+        ],
+        "max": [
+          0.9410000001080334,
+          0.33999999932944774,
+          0.990645852264111
+        ]
+      },
+      "triangles": 16344,
+      "materials": [
+        "benchPowderCoat",
+        "rubber",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/bench-perforated-2.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BenchPerforated2.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/fixture-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 2,
+        "facade": "local +y (back on local -y)",
+        "placement": "bench run centred on its cells: x + 0.5 + (cells - 1) / 2, edge inset 0.5 - 0.85 / 2 on local -y, floor at z + 1",
+        "benchStyle": "perforated",
+        "runMetres": 1.9
+      }
+    },
+    {
       "id": "station.bench.seat-1",
       "catalogueId": "bench-seat-1",
       "family": "station furniture",
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/benches.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural upholstered one-seat bench geometry and palette",
+      "provenance": "Repository procedural upholstered bench based on station seating references",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -8770,24 +8935,25 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.5200000002980232,
-          -0.42500000037252905,
-          3.3527612630646075e-10
+          -0.3820000001080334,
+          -0.33999999932944774,
+          3.8743019036002746e-10
         ],
         "max": [
-          0.5200000002980232,
-          0.25999999932944773,
-          1.105000000372529
+          0.3820000001080334,
+          0.33999999932944774,
+          0.988553716790576
         ]
       },
-      "triangles": 156,
+      "triangles": 4144,
       "materials": [
-        "darkSteel",
-        "trainSeat",
-        "white"
+        "benchPowderCoat",
+        "benchVinyl",
+        "rubber",
+        "steel"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {
@@ -8814,6 +8980,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/benches.ts"
@@ -8850,23 +9017,23 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.44999998807907104,
-          -0.22000000298023223,
-          3.3527612630646075e-10
+          -0.4499999880790711,
+          -0.24500000476837158,
+          -3.799796102765818e-10
         ],
         "max": [
           0.44999998807907104,
-          0.19500000037252904,
-          0.48999999932944777
+          0.24500000476837164,
+          0.49000000953674316
         ]
       },
-      "triangles": 84,
+      "triangles": 1848,
       "materials": [
-        "darkSteel",
+        "benchPowderCoat",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {
@@ -8893,6 +9060,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/benches.ts"
@@ -8930,22 +9098,22 @@
         "units": "metres",
         "min": [
           -0.949999988079071,
-          -0.22000000298023223,
-          3.3527612630646075e-10
+          -0.24500000476837158,
+          -3.799796102765818e-10
         ],
         "max": [
           0.949999988079071,
-          0.19500000037252904,
-          0.48999999932944777
+          0.2450000047683717,
+          0.49000000953674316
         ]
       },
-      "triangles": 84,
+      "triangles": 1848,
       "materials": [
-        "darkSteel",
+        "benchPowderCoat",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {
@@ -8972,6 +9140,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/benches.ts"
@@ -9009,23 +9178,24 @@
         "units": "metres",
         "min": [
           -0.44999998807907104,
-          -0.33250000089406967,
-          -1.490116086078075e-10
+          -0.27150000143051145,
+          3.8743019036002746e-10
         ],
         "max": [
           0.44999998807907104,
-          0.31250000089406965,
-          0.49000000178813935
+          0.27150000143051145,
+          0.4940000001080334
         ]
       },
-      "triangles": 180,
+      "triangles": 3012,
       "materials": [
-        "darkSteel",
-        "wood",
-        "woodLight"
+        "benchPowderCoat",
+        "benchWeld",
+        "benchWood",
+        "steel"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {
@@ -9052,6 +9222,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BenchModel.ts",
+        "game/src/render/models/pieces/BenchFinishes.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/benches.ts"
@@ -9089,23 +9260,24 @@
         "units": "metres",
         "min": [
           -0.949999988079071,
-          -0.33250000089406967,
-          -1.490116086078075e-10
+          -0.27150000143051145,
+          3.8743019036002746e-10
         ],
         "max": [
           0.949999988079071,
-          0.31250000089406965,
-          0.49000000178813935
+          0.27150000143051145,
+          0.4940000001080334
         ]
       },
-      "triangles": 180,
+      "triangles": 3012,
       "materials": [
-        "darkSteel",
-        "wood",
-        "woodLight"
+        "benchPowderCoat",
+        "benchWeld",
+        "benchWood",
+        "steel"
       ],
       "alphaMaterials": [],
-      "textures": 0,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {

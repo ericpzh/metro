@@ -70,7 +70,7 @@ const PARTIAL = new Set(['hanger-roof', 'platform-edge', 'structure-ceiling', 's
 /** Checklist rows that are not station view keys (trains, vehicles, audits, parts). */
 const SKIP_ROW = /^(train-|vehicle-|city-|structure-|platform-edge-|track-|bridge-|shop-|street-|dynamic-|ramp-|passenger-|catalogue-variant-audit|renderer-source-audit)/
 /** Checklist rows for the non-palette bench, door and glass sizes. */
-const SUPPLEMENTAL = ['bench-seat-2', 'bench-steel-2', 'bench-wood-2', 'door-steel-2', 'door-wood-2', 'door-glass-2', 'glass-1x4', 'glass-2x4', 'glass-3x4', 'glass-4x4']
+const SUPPLEMENTAL = ['bench-seat-2', 'bench-steel-2', 'bench-wood-2', 'bench-perforated-2', 'door-steel-2', 'door-wood-2', 'door-glass-2', 'glass-1x4', 'glass-2x4', 'glass-3x4', 'glass-4x4']
 /** Promoted horizontal and vertical calligraphy quad prefabs kept alongside the merged palette rows. */
 const SUPPLEMENTAL_CALLIGRAPHY = [
   'calligraphy-hei-h', 'calligraphy-hei-v',

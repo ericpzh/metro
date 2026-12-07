@@ -44,6 +44,11 @@ verified by `game/test/stainless-surface.test.mjs`) and Unity `StationCommonMate
 fallback hexes intact for GLTF/Unity export classification, and leave non-stainless metals
 (`darkSteel`, painted steel, copper, brass) untouched.
 
+For public seating, use the renderer and Unity assets skills together. The 2 m upholstered and
+perforated benches place three individual seats on a two-cell footprint. Keep the seat pitch and
+passenger stop poses aligned in `sim/benches.ts`, `BenchModel.ts`, and `StationActivityStops.cs`.
+Use `game/test/bench-model.test.mjs` and Unity `RuntimeCatalogueAssetTests` for these changes.
+
 For 3D lawns, use the renderer and Unity skills. Web `SurfaceBatches` adds deterministic
 folded blades and raised meadow and clover blossoms through `OutdoorGrassGeometry.ts`
 at close zoom, then switches to the slab and coarse tile. Keep turf surfaces continuous

@@ -12,7 +12,8 @@ import validator from 'gltf-validator'
 // one module placed at a stable local origin:
 //
 //   bench-office-1   office chair        (BenchModel → OfficeChair)
-//   bench-seat-1     backed 1 m seat     (BenchModel → seatBench)
+//   bench-seat-1     backed 1 m seat
+//   bench-perforated-1/2  punched stainless seating, 1 m / 2 m
 //   bench-steel-1/2  stainless platform bench, 1 m / 2 m
 //   bench-wood-1/2   timber slat bench, 1 m / 2 m
 //   desk             control-room desk with its chair
@@ -26,10 +27,7 @@ import validator from 'gltf-validator'
 // `bench-seat-2` is already shipped as Bench.prefab by the batch-1 bench row;
 // this family deliberately does not redefine it.
 //
-// The palette prints a 64 px brushed-steel grain (`brushedCanvas` scatters 700
-// lines with Math.random) and the desk prints a 256 x 160 desktop-screen canvas.
-// Two exports must be byte-identical, so the grain is drawn from a fixed-seed
-// generator; the desktop screen draws from constants only.
+// Seed the shared palette so repeated exports are byte-identical.
 function seeded(seed) {
   return () => {
     seed = (seed + 0x6d2b79f5) >>> 0
@@ -103,6 +101,11 @@ const cabinetModels = ELECTRICAL_CABINET_VARIANTS.map(style => {
  * `facade` the side the piece is used from (source axes), and `size` the
  * documented source-space bounds the recipe must reproduce (metres, 2 cm gate).
  */
+const linkedBench = (style, cells, prefab, size, description) => ({
+  paletteId: `bench-${style}-${cells}`, prefab, id: `station.bench.${style}-${cells}`, variant: `${style}-${cells}`,
+  style, cells, facade: 'local +y (back on local -y)', size, source: 'game/src/render/models/pieces/BenchModel.ts',
+  provenance: `Repository procedural ${description} bench based on station seating references`,
+})
 const MODELS = [
   {
     paletteId: 'bench-office-1', prefab: 'BenchOffice1', id: 'station.bench.office-1', variant: 'office-1',
@@ -110,34 +113,31 @@ const MODELS = [
     size: [0.42, 0.40, 0.98], source: 'game/src/render/models/pieces/BenchModel.ts',
     provenance: 'Repository procedural office-chair geometry and palette (darkSteel frame, rubber seat)',
   },
-  {
-    paletteId: 'bench-seat-1', prefab: 'BenchSeat1', id: 'station.bench.seat-1', variant: 'seat-1',
-    style: 'seat', cells: 1, facade: 'local +y (back on local -y)',
-    size: [1.04, 0.685, 1.105], source: 'game/src/render/models/pieces/BenchModel.ts',
-    provenance: 'Repository procedural upholstered one-seat bench geometry and palette',
-  },
+  linkedBench('seat', 1, 'BenchSeat1', [.764, .68, .986], 'upholstered'),
+  linkedBench('perforated', 1, 'BenchPerforated1', [.764, .68, .993], 'punched stainless'),
+  linkedBench('perforated', 2, 'BenchPerforated2', [1.882, .68, .993], 'punched stainless'),
   {
     paletteId: 'bench-steel-1', prefab: 'BenchSteel1', id: 'station.bench.steel-1', variant: 'steel-1',
     style: 'steel', cells: 1, facade: 'local +y (front apron, no back)',
-    size: [0.90, 0.415, 0.49], source: 'game/src/render/models/pieces/BenchModel.ts',
+    size: [0.90, 0.49, 0.49], source: 'game/src/render/models/pieces/BenchModel.ts',
     provenance: 'Repository procedural stainless platform-bench geometry and palette',
   },
   {
     paletteId: 'bench-steel-2', prefab: 'BenchSteel2', id: 'station.bench.steel-2', variant: 'steel-2',
     style: 'steel', cells: 2, facade: 'local +y (front apron, no back)',
-    size: [1.90, 0.415, 0.49], source: 'game/src/render/models/pieces/BenchModel.ts',
+    size: [1.90, 0.49, 0.49], source: 'game/src/render/models/pieces/BenchModel.ts',
     provenance: 'Repository procedural stainless platform-bench geometry and palette',
   },
   {
     paletteId: 'bench-wood-1', prefab: 'BenchWood1', id: 'station.bench.wood-1', variant: 'wood-1',
     style: 'wood', cells: 1, facade: 'symmetric (no back)',
-    size: [0.90, 0.645, 0.49], source: 'game/src/render/models/pieces/BenchModel.ts',
+    size: [0.90, 0.543, 0.494], source: 'game/src/render/models/pieces/BenchModel.ts',
     provenance: 'Repository procedural timber-slat bench geometry and palette',
   },
   {
     paletteId: 'bench-wood-2', prefab: 'BenchWood2', id: 'station.bench.wood-2', variant: 'wood-2',
     style: 'wood', cells: 2, facade: 'symmetric (no back)',
-    size: [1.90, 0.645, 0.49], source: 'game/src/render/models/pieces/BenchModel.ts',
+    size: [1.90, 0.543, 0.494], source: 'game/src/render/models/pieces/BenchModel.ts',
     provenance: 'Repository procedural timber-slat bench geometry and palette',
   },
   {
@@ -193,17 +193,23 @@ const ctx = {
 /** The module type each palette id must create. */
 const MODULE_TYPE = {
   'bench-office-1': 'bench', 'bench-seat-1': 'bench', 'bench-steel-1': 'bench', 'bench-steel-2': 'bench',
-  'bench-wood-1': 'bench', 'bench-wood-2': 'bench',
+  'bench-wood-1': 'bench', 'bench-wood-2': 'bench', 'bench-seat-2': 'bench',
+  'bench-perforated-1': 'bench', 'bench-perforated-2': 'bench',
   desk: 'desk', 'desk-screening': 'desk', 'xray-scanner': 'xray-scanner', 'metal-detector': 'metal-detector',
   'ac-unit': 'ac-unit', vent: 'vent',
   ...Object.fromEntries(cabinetModels.map(spec => [spec.paletteId, 'electrical-cabinet'])),
 }
 
 const out = resolve(process.argv[2] ?? '.preview/unity/fixture-proof/export')
+const legacyBench = { ...linkedBench('seat', 2, 'Bench', [1.882, .68, .986], 'upholstered'), file: 'bench.glb' }
+const legacyOnly = process.argv.includes('--legacy-bench')
+const models = legacyOnly ? [legacyBench] : process.argv.includes('--public-benches')
+  ? [...MODELS.filter(spec => spec.paletteId.startsWith('bench-') && spec.style !== 'office'), legacyBench]
+  : MODELS
 await mkdir(out, { recursive: true })
 
 const assets = []
-for (const spec of MODELS) {
+for (const spec of models) {
   const mod = createModule(spec.paletteId, 0, 0, 0, `proof-${spec.paletteId}`, 0)
   assert.ok(mod, `${spec.paletteId}: createModule returned null`)
   assert.equal(mod.type, MODULE_TYPE[spec.paletteId], `${spec.paletteId}: expected ${MODULE_TYPE[spec.paletteId]}, got ${mod.type}`)
@@ -383,17 +389,17 @@ const summary = {
     'game/src/sim/vents.ts',
   ],
   parameters: {
-    models: MODELS.length,
+    models: models.length,
     rot: 0,
     stationData: 'empty station document: { cells: [], modules: [], lines: [] }',
     placement: 'each builder places its piece with placeLocal (cell corner + 0.5 in x and y, floor at z + 1); the bench run adds (cells - 1) / 2 in x and its 0.075 m edge inset in y. The root offset is recorded and removed, so every GLB is exported at the module-local origin',
-    palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, black, rubber, white, wood, woodLight, trainSeat, gateRed (transparent 0.82, double sided), green, orange, desktopScreen (256 x 160 canvas)',
-    textures: 'fixed-seed 64 px brushed steel, the desk’s 256 x 160 desktop screen, and coated cabinet door faces with printed labels and vents',
+    palette: 'createModelMaterials(): common brushed stainless, wood and upholstery finishes, desktop screen, plant room and cabinet materials',
+    textures: 'wood grain, vinyl grain, the desk’s 256 x 160 desktop screen, and coated cabinet door faces with printed labels and vents',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
     anchors: 'AxisX +X, Front +Y, Up +Z, Approach -Y in source space; each asset records its own usable facade',
-    benchFamilies: 'bench variants carry their own cfg from sim/benches.ts: steel (1 or 2 cells), seat (1 or 2 cells), wood (1 or 2 cells) and office (one chair); bench-seat-2 stays with the batch-1 Bench.prefab row',
+    benchFamilies: 'bench variants carry their own cfg from sim/benches.ts: steel, upholstered seat, perforated stainless seat and wood (1 or 2 cells), plus office (one chair); bench-seat-2 stays with the Bench.prefab row',
     // Arrays, not a map: Unity's JsonUtility cannot deserialize dictionaries.
-    benchSpecs: MODELS.filter(spec => MODULE_TYPE[spec.paletteId] === 'bench').map(spec => {
+    benchSpecs: models.filter(spec => MODULE_TYPE[spec.paletteId] === 'bench').map(spec => {
       const values = benchSpec(spec.variant)
       return {
         paletteId: spec.paletteId,
@@ -410,5 +416,5 @@ const summary = {
     warnings: assets.reduce((sum, asset) => sum + asset.validation.warnings, 0),
   },
 }
-await writeFile(join(out, 'manifest.json'), JSON.stringify(summary, null, 2) + '\n')
+await writeFile(join(out, 'manifest.json'), JSON.stringify(legacyOnly ? assets[0] : summary, null, 2) + '\n')
 console.log(`FIXTURE_EXPORT_OK ${assets.length} models, ${summary.validation.errors} errors, ${summary.validation.warnings} warnings -> ${out}`)

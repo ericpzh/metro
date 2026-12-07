@@ -19,19 +19,24 @@
       "bytes": 3954
     },
     {
+      "id": "bench-perforated-1",
+      "file": "bench-perforated-1.png",
+      "bytes": 10145
+    },
+    {
       "id": "bench-seat-1",
       "file": "bench-seat-1.png",
-      "bytes": 3264
+      "bytes": 9450
     },
     {
       "id": "bench-steel-1",
       "file": "bench-steel-1.png",
-      "bytes": 5953
+      "bytes": 10206
     },
     {
       "id": "bench-wood-1",
       "file": "bench-wood-1.png",
-      "bytes": 3209
+      "bytes": 9137
     },
     {
       "id": "billboard-16x9-3m",

@@ -95,13 +95,20 @@ project under `.preview/unity/<asset>-*/` and exercises the three core conversio
 
 | `-Asset` | Files | Verified contract | Promoted target (`Generated/`) |
 | --- | --- | --- | --- |
-| `bench` | `export-bench.mjs`, `ReviewBench.cs` | Static `station.bench.seat-2`, 252 tris, 3 materials (`darkSteel`, `trainSeat`, `white`), `AxisX`/`Front`/`Up` anchors at 4 facings, `BENCH_IMPORT_OK` | `Models/bench.glb`, `Prefabs/Bench.prefab`, `Review/Bench.unity` |
+| `bench` | `export-bench.mjs`, `ReviewBench.cs` | Three-seat upholstered `station.bench.seat-2`, shared brushed stainless and textured vinyl, `AxisX`/`Front`/`Up` anchors at 4 facings, `BENCH_IMPORT_OK` | `Models/bench.glb`, `Prefabs/Bench.prefab`, `Review/Bench.unity` |
 | `bin` | `export-bin.mjs`, `ReviewBin.cs` | Canvas-textured `station.bin.double-stream`, 204 tris, 4 materials, 1 embedded canvas (`1024×768` stickers at queue `>= 3000`; opaque `binSteel` upgraded by `StationCommonMaterials`), `Approach` on `-y`, `BIN_IMPORT_OK` | `Models/bin.glb`, `Prefabs/Bin.prefab`, `Review/Bin.unity` |
 | `train` | `export-train.mjs`, `ReviewTrain.cs` | 2-car Type A catenary fixture, 40 door leaves (`TypeADoor00`–`39`), 4 textures, `OpenPlus`/`OpenMinus` 1 s clips within 1 mm of `setDoorsSides`, transparent `glass`, `TRAIN_IMPORT_OK` | Shipped consists use `export-rolling.mjs` / `export-formations.mjs`; manifests in `unity/asset-recipes/{fixture-manifest,train-A-motion}.json` |
 
 Transactional import rollback for `fixture-manifest.json` (`ImportAssets.Run` via
 `metro-unity.ps1 import-assets`) is verified by
 `node tools/unity-assets/test-import-transaction.mjs <scratch-project> <evidence-dir>`.
+
+For all eight public benches, run
+`node tools/unity-assets/export-fixture.mjs .preview/unity/public-bench-export --public-benches`.
+This includes the established `bench.glb` filename for `seat-2`. Use the export manifest to stage
+GLBs with their existing Unity GUIDs, refresh the bench recipe rows (including the `seat-2` digest
+in `fixture-manifest.json`), and rebake the affected rigid LOD sidecars. For a new variant, link its
+prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate the live runtime catalogue.
 
 ## Finishes, posters, city line maps & train marks
 

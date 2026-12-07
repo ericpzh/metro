@@ -20,13 +20,15 @@ function flatStation() {
 
 const bench = (id, x, y, rot = 0, w = 1, variant = undefined) => ({ id, type: 'bench', x, y, z: 0, rot, w, cfg: { variant } })
 
-test('the bench table offers steel, upholstered and wooden runs plus an office chair', () => {
-  assert.deepEqual([...BENCH_VARIANTS], ['steel-1', 'steel-2', 'seat-1', 'seat-2', 'wood-1', 'wood-2', 'office-1'])
+test('the bench table offers four public seating styles plus an office chair', () => {
+  assert.deepEqual([...BENCH_VARIANTS], ['steel-1', 'steel-2', 'seat-1', 'seat-2', 'perforated-1', 'perforated-2', 'wood-1', 'wood-2', 'office-1'])
   assert.equal(BENCH_SPECS['steel-1'].style, 'steel')
   assert.equal(BENCH_SPECS['steel-2'].style, 'steel')
   assert.equal(BENCH_SPECS['seat-1'].style, 'seat')
   assert.equal(BENCH_SPECS['seat-2'].style, 'seat')
-  assert.deepEqual(BENCH_VARIANTS.map((v) => BENCH_SPECS[v].w), [1, 2, 1, 2, 1, 2, 1])
+  assert.equal(BENCH_SPECS['perforated-1'].style, 'perforated')
+  assert.equal(BENCH_SPECS['perforated-2'].style, 'perforated')
+  assert.deepEqual(BENCH_VARIANTS.map((v) => BENCH_SPECS[v].w), [1, 2, 1, 2, 1, 2, 1, 2, 1])
   // An unknown or legacy variant falls back to the 1 m stainless bench.
   assert.equal(benchSpec(undefined).variant, 'steel-1')
   assert.equal(benchSpec('nope').variant, 'steel-1')
@@ -38,6 +40,8 @@ test('the factory builds every variant with the hover rotation', () => {
     ['bench-steel-2', 'steel-2'],
     ['bench-seat-1', 'seat-1'],
     ['bench-seat-2', 'seat-2'],
+    ['bench-perforated-1', 'perforated-1'],
+    ['bench-perforated-2', 'perforated-2'],
     ['bench-wood-1', 'wood-1'],
     ['bench-wood-2', 'wood-2'],
     ['bench-office-1', 'office-1'],
@@ -110,8 +114,8 @@ test('a bench variant and its width round-trip the save', () => {
   assert.deepEqual(r.state.modules, st.modules)
 })
 
-test('wooden benches and office chairs retain their footprint and identity through saves', () => {
-  for (const variant of ['wood-1', 'wood-2', 'office-1']) for (const rot of [0, 1, 2, 3]) {
+test('perforated seats, wooden benches and office chairs retain their footprint and identity through saves', () => {
+  for (const variant of ['perforated-1', 'perforated-2', 'wood-1', 'wood-2', 'office-1']) for (const rot of [0, 1, 2, 3]) {
     const mod = createModule(`bench-${variant}`, 4, 4, 0, variant, rot)
     const state = { ...flatStation(), modules: [mod] }
     const loaded = parse(serialize(state))

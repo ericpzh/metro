@@ -61,6 +61,7 @@ export const messages = {
   book_shelves: { zh: '书架', en: 'Bookshelves' },
   bag_shelves: { zh: '包袋展示架', en: 'Bag display shelves' },
   "wooden_bench": { "zh": "木制长凳", "en": "Wooden bench" },
+  "perforated_seats": { "zh": "冲孔不锈钢座椅", "en": "Perforated stainless seats" },
   "office_chair": { "zh": "办公椅", "en": "Office chair" },
   cafe_backbar_medium: { zh: '中备餐柜', en: 'Medium prep cabinet' },
   cafe_backbar_extra_long: { zh: '长备餐柜', en: 'Long prep cabinet' },
@@ -537,6 +538,7 @@ export const messages = {
     "zh": "舒适度，可坐 2 人",
     "en": "Seating for 2 people"
   },
+  "seating_for_3_people": { "zh": "可坐 3 人", "en": "Seating for 3 people" },
   "shop_shelving_attracts_shoppers": {
     "zh": "商铺货架，吸引客流",
     "en": "Shop shelving; attracts shoppers"

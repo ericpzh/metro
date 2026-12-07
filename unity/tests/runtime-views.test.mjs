@@ -63,7 +63,7 @@ test('the checked-in mapping is current', () => {
 
 test('non-palette supplemental variants and city pieces are mapped', () => {
   const byKey = new Map(mapping.views.map((entry) => [entry.key, entry]))
-  for (const key of ['bench-steel-2', 'bench-seat-2', 'bench-wood-2', 'door-steel-2', 'glass-1x4', 'platform-edge', 'track-run']) {
+  for (const key of ['bench-steel-2', 'bench-seat-2', 'bench-wood-2', 'bench-perforated-2', 'door-steel-2', 'glass-1x4', 'platform-edge', 'track-run']) {
     assert.ok(byKey.has(key), `missing supplemental view ${key}`)
   }
   assert.equal(mapping.city.guangzhou['exit-canopy'], 'city:guangzhou:exit-canopy')

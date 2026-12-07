@@ -96,6 +96,12 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 ## Procedural Models, Meshing & Signage
 
+- `BenchModel.ts` builds the four public seating styles from formed panels, rounded slats,
+  and separate fasteners and joints. Perforated backs have through-holes. Use the common
+  stainless preset and the shared wood and vinyl maps from `BenchFinishes.ts`. Keep narrow
+  and wide linked seats the same width, with seat centres from `sim/benches.ts`. Low detail
+  keeps the seat, back, and supports. Refresh the affected palette thumbnails and re-export the
+  Unity prefabs through the [Unity assets skill](../metro-unity-assets/SKILL.md#reference-fixture-walkthroughs-prove-benchps1).
 - Keep vending cabinet access seams as openings in continuous side sheets with recessed
   inserts. Verify the skin, insert, and backing at distinct depths on both sides.
   In `VendingArtwork.ts`, share millimetre dimensions between each printed face and

@@ -4,23 +4,24 @@
     {
       "id": "station.bench.seat-2",
       "source": "unity/Assets/StationDesigner/Generated/Models/bench.glb",
-      "sha256": "ab09d495b07d6bf6ab9ecb2d284d1e2f9bf485928da2dc5acf305c190f2f7477",
+      "sha256": "8ff97fbf854e48146bfa0b87bc4b745b43567ae27c8883900888c2cf9748abab",
       "kind": "bench",
-      "triangles": 252,
+      "triangles": 9168,
       "min": [
-        -1.0200000003,
-        -0.4250000004,
-        0
+        -0.9410000001080334,
+        -0.33999999932944774,
+        3.8743019036002746e-10
       ],
       "max": [
-        1.0200000003,
-        0.2599999993,
-        1.1050000004
+        0.9410000001080334,
+        0.33999999932944774,
+        0.988553716790576
       ],
       "materials": [
-        "darkSteel",
-        "trainSeat",
-        "white"
+        "benchPowderCoat",
+        "benchVinyl",
+        "rubber",
+        "steel"
       ],
       "anchors": [
         "AxisX",

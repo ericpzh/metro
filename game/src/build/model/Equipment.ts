@@ -243,6 +243,8 @@ function createModuleRaw(
     case 'bench-steel-1':
     case 'bench-steel-2':
     case 'bench-seat-1':
+    case 'bench-perforated-1':
+    case 'bench-perforated-2':
     case 'bench-wood-1':
     case 'bench-wood-2':
     case 'bench-office-1':

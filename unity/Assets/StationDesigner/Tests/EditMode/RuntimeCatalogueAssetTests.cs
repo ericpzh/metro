@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.Linq;
+using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using NUnit.Framework;
 using UnityEditor;
@@ -41,5 +44,37 @@ public class RuntimeCatalogueAssetTests {
         Assert.AreEqual(new Vector3(.5f, .09f, 1f), Offset("door-steel-1"));
         Assert.AreEqual(new Vector3(.5f, .5f, 0f), Offset("psd-end"));
         Assert.AreEqual(new Vector3(.5f, .669873f, 1f), Offset("escalator"));
+    }
+
+    [TestCase("perforated-1", 1, 1)]
+    [TestCase("perforated-2", 2, 3)]
+    public void PerforatedSeatsUseTheAuthoredPrefabAndKeepTheirFootprint(string variant, int width, int seats) {
+        string key = "bench-" + variant;
+        Assert.IsTrue(StationModuleFamilies.TryParse(key, null, 0, out var family));
+        Assert.AreEqual(width, family.Width, "the palette id determines the footprint");
+        Assert.AreEqual(seats, StationActivityStops.BenchSlots(variant));
+
+        var entry = Catalogue().Entries.Single(view => view.key == key);
+        Assert.AreEqual(new Vector3(.5f, .575f, 1f), entry.offset);
+        Assert.AreEqual(width, entry.cells, "the prefab fits the same footprint");
+        Assert.AreEqual(width == 1, entry.palette);
+        for (int i = 1; i <= seats; i++)
+            Assert.IsTrue(entry.prefab.GetComponentsInChildren<MeshFilter>()
+                .Any(mesh => mesh.name == "punched-stainless-back-" + i), "missing the perforated back for seat " + i);
+    }
+
+    [TestCase("seat-2")]
+    [TestCase("perforated-2")]
+    public void ThreeLinkedSeatsStillHaveTwoFrontAccessCells(string variant) {
+        var bench = new StationModuleFact { Id = "bench", Type = "bench", Variant = variant, X = 4, Y = 2 };
+        var stops = new List<StationActivityStopFact>();
+        StationActivityStops.ActivityStopPlaces(bench, new[] { bench }, stops);
+        Assert.AreEqual(new[] { "bench", "bench:seat1", "bench:seat2" }, stops.Select(stop => stop.Id));
+        Assert.AreEqual(4.4, stops[0].X, 1e-6);
+        Assert.AreEqual(5.0, stops[1].X, 1e-6);
+        Assert.AreEqual(5.6, stops[2].X, 1e-6);
+        var access = new List<(int X, int Y, int Z, int FrontX, int FrontY, int FrontZ)>();
+        StationActivityStops.FixtureAccessPairs(bench, access);
+        Assert.AreEqual(new[] { (4, 2, 0, 4, 3, 0), (5, 2, 0, 5, 3, 0) }, access);
     }
 }

@@ -1,7 +1,7 @@
 import { RECHARGE_KIOSK } from './ticketMachines.ts'
 import type { Module } from './types.ts'
 import { rotateLocal } from './track.ts'
-import { benchSpec } from './benches.ts'
+import { benchSeatXs, benchSpec } from './benches.ts'
 import { isHotFoodCounter, shelfSpec } from './shelves.ts'
 import { edgeDecorCurtainOffset } from './placement.ts'
 
@@ -25,7 +25,8 @@ export interface ActivityStop {
 export function activityStopPlaces(mod: Module, modules: readonly Module[]): Omit<ActivityStop, 'node'>[] {
   const centeredCounter = mod.type === 'shelf' && isHotFoodCounter(mod.cfg.variant)
   const wallRecharge = mod.type === 'tvm' && mod.cfg.variant === 'recharge-wall'
-  let kind: ActivityStop['kind'], activity: number, duration: number, y: number, x = 0, facing = -Math.PI / 2, slots = 1
+  let kind: ActivityStop['kind'], activity: number, duration: number, y: number, x = 0, facing = -Math.PI / 2
+  let seatXs: readonly number[] | undefined
   switch (mod.type) {
     case 'tvm': {
       kind = mod.type; activity = 3; duration = 24
@@ -40,14 +41,14 @@ export function activityStopPlaces(mod: Module, modules: readonly Module[]): Omi
       y = mod.cfg.variant === 'wide' ? -.65 : -.60
       break
     case 'shelf': kind = mod.type; activity = 2; duration = 18; y = centeredCounter ? -.8 : .5 - shelfSpec(mod.cfg.variant).depth / 2 - .8; facing = Math.PI / 2; break
-    case 'bench': kind = mod.type; activity = 1; duration = 45; y = .075 + .13; facing = Math.PI / 2; slots = benchSpec(mod.cfg.variant).w; break
+    case 'bench': kind = mod.type; activity = 1; duration = 45; y = .075 + .13; facing = Math.PI / 2; seatXs = benchSeatXs(benchSpec(mod.cfg.variant)); break
     case 'cubicle': kind = mod.type; activity = 9; duration = 55; y = -.03; break
     case 'sink': kind = mod.type; activity = 10; duration = 16; y = .22; break
     default: return []
   }
   const [cx, cy] = !wallRecharge && !centeredCounter && ['tvm', 'vending', 'shelf', 'sink'].includes(mod.type) ? edgeDecorCurtainOffset(modules, mod) : [0, 0]
-  return Array.from({ length: slots }, (_, slot) => {
-    const [dx, dy] = rotateLocal(mod.rot, x + slot, y)
+  return (seatXs ?? [x]).map((localX, slot) => {
+    const [dx, dy] = rotateLocal(mod.rot, localX, y)
     return { id: slot ? `${mod.id}:seat${slot}` : mod.id, moduleId: mod.id, kind, activity, duration,
       x: mod.x + .5 + dx + cx, y: mod.y + .5 + dy + cy, yaw: facing + (mod.rot ?? 0) * Math.PI / 2 }
   })

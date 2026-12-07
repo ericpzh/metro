@@ -455,6 +455,7 @@ namespace Metro.Build {
             switch (variant) {
                 case "steel-2":
                 case "seat-2":
+                case "perforated-2":
                 case "wood-2":
                     return 2;
                 default:

@@ -80,8 +80,9 @@ test('unreachable optional errands are skipped and deletion releases a current c
 test('a linked bench has independent seats and nearby toilet visits include a sink',()=>{
  const data=fixture('bench');data.modules[0].w=2;data.modules[0].cfg.variant='seat-2'
  const graph=buildGraph(data),seats=graph.stops.filter(s=>s.kind==='bench')
- assert.equal(seats.length,2);assert.notEqual(seats[0].server,seats[1].server)
- assert.equal(Math.abs(seats[0].x-seats[1].x),1)
+ assert.equal(seats.length,3);assert.equal(new Set(seats.map(seat=>seat.server)).size,3)
+ assert.ok(Math.abs(seats[0].x-seats[1].x+.60)<1e-6)
+ assert.ok(Math.abs(seats[1].x-seats[2].x+.60)<1e-6)
  const toilet={id:'wc',type:'cubicle',x:1,y:0,z:0,rot:0,cfg:{}}
  const sink={id:'sink',type:'sink',x:2,y:0,z:0,rot:0,cfg:{}}
  data.modules.push(toilet,sink)

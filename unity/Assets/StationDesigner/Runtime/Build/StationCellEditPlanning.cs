@@ -1289,6 +1289,7 @@ namespace Metro.Build {
         // (`SPECS[variant] ?? SPECS[DEFAULT]`), so the sweep identity must say so too.
         static readonly HashSet<string> BenchVariants = new HashSet<string>(StringComparer.Ordinal) {
             "wood-1", "wood-2", "office-1", "steel-1", "steel-2", "seat-1", "seat-2",
+            "perforated-1", "perforated-2",
         };
         static readonly HashSet<string> DoorVariants = new HashSet<string>(StringComparer.Ordinal) {
             "steel-1", "steel-2", "wood-1", "wood-2", "glass-1", "glass-2",

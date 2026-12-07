@@ -50,6 +50,34 @@
       "cells": 1
     },
     {
+      "key": "bench-perforated-1",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BenchPerforated1.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.bench.perforated-1",
+      "offset": [
+        0.5,
+        0.575,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "bench-perforated-2",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BenchPerforated2.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.bench.perforated-2",
+      "offset": [
+        0.5,
+        0.575,
+        1
+      ],
+      "cells": 2
+    },
+    {
       "key": "bench-seat-1",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/BenchSeat1.prefab",

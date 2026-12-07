@@ -10,7 +10,7 @@ minimum('court-divider', 52, 'Fabric screen, two uprights, top/bottom rails and 
 minimum('court-pickleball', 88, 'Court surface, eight playable boundary/service lines, two posts, feet and top tape; open net uses lines.')
 minimum('court-badminton', 100, 'Court surface, twelve doubles/singles/service markings, two posts, feet and top tape; open net uses lines.')
 minimum('bin', 26, 'Two open hoppers, outer cabinet faces, dark wells and sorting label.')
-minimum('bench-seat-1', 20, 'Seat and back surfaces plus two supports.')
+minimum('bench-seat-1', 28, 'Seat, back, crossbeam and four splayed legs.')
 minimum('bench-steel-1', 16, 'Two-sided seat pan plus two supports.')
 minimum('door-wood-1', 20, 'Four frame members and a two-sided leaf.')
 minimum('psd-end', 30, 'Shortened fixed glass, separate housing/trim faces and artwork.')

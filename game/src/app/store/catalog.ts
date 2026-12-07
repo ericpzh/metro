@@ -82,6 +82,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'bench-wood-1', label: msg('wooden_bench'), type: 'bench', w: 1, h: 1 },
   { id: 'bench-office-1', label: msg('office_chair'), type: 'bench', w: 1, h: 1 },
   { id: 'bench-seat-1', label: msg('backed_seats'), type: 'bench', w: 1, h: 1 },
+  { id: 'bench-perforated-1', label: msg('perforated_seats'), type: 'bench', w: 1, h: 1 },
   ...SHELF_VARIANTS.map((variant) => ({ id: `shelf-${variant}`, label: shelfSpec(variant).label, type: 'shelf', w: shelfWidth(variant), h: 1 })),
   { id: 'desk', label: msg('desk'), type: 'desk', w: 1, h: 1 },
   { id: 'desk-screening', label: msg('desk_screening'), type: 'desk', w: 3, h: 1 },
@@ -239,7 +240,7 @@ export function isShelfType(type: string): boolean {
 }
 
 /**
- * True for any of the four bench variants (装饰 座椅). The palette stores the
+ * True for any bench variant (装饰 座椅). The palette stores the
  * option id (`bench-steel-1`, …) while a placed module's `type` is the bare
  * `bench`, so both the id and the type read as a bench here.
  */

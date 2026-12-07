@@ -51,11 +51,18 @@ namespace Metro.Sim {
             }
         }
 
-        public static int BenchSlots(string variant) {
+        const double LinkedSeatPitch = 0.60;
+
+        static bool IsThreeSeatBench(string variant) => variant == "seat-2" || variant == "perforated-2";
+
+        public static int BenchSlots(string variant) => IsThreeSeatBench(variant) ? 3 : BenchCells(variant);
+
+        static int BenchCells(string variant) {
             switch (variant) {
                 case "wood-2":
                 case "steel-2":
                 case "seat-2":
+                case "perforated-2":
                     return 2;
                 default:
                     return 1;
@@ -128,7 +135,7 @@ namespace Metro.Sim {
             StationModuleFact module,
             List<(int X, int Y, int Z, int FrontX, int FrontY, int FrontZ)> output) {
             if (!IsFixtureAccessType(module.Type)) return;
-            int slots = module.Type == "bench" ? BenchSlots(module.Variant) : 1;
+            int slots = module.Type == "bench" ? BenchCells(module.Variant) : 1;
             int frontLocalY = module.Type == "cubicle" ? -1 : 1;
             RotateLocalInt(module.Rot, 0, frontLocalY, out int fx, out int fy);
             for (int slot = 0; slot < slots; slot++) {
@@ -252,8 +259,10 @@ namespace Metro.Sim {
             int rot = NormRot(module.Rot);
             double yaw = facing + rot * (Math.PI * 0.5);
             string baseId = module.Id ?? "";
+            bool linkedSeats = module.Type == "bench" && IsThreeSeatBench(module.Variant);
             for (int slot = 0; slot < slots; slot++) {
-                RotateLocal(rot, localX + slot, localY, out double dx, out double dy);
+                double slotX = linkedSeats ? 0.5 + (slot - 1) * LinkedSeatPitch : localX + slot;
+                RotateLocal(rot, slotX, localY, out double dx, out double dy);
                 output.Add(new StationActivityStopFact {
                     Id = slot == 0 ? baseId : (baseId + ":seat" + slot),
                     ModuleId = baseId,

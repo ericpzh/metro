@@ -241,7 +241,7 @@ function viewDir(id: string): THREE.Vector3 {
   // A backed seat reads best from the front (its cushions and arms), but the
   // backless stainless bench has nothing to hide and looks best on the lit
   // isometric angle.
-  if (id.startsWith('bench-seat')) return FRONT
+  if (id.startsWith('bench-seat') || id.startsWith('bench-perforated')) return FRONT
   return id === 'escalator' || id === 'walkway' || id.startsWith('stair') ? RUN : ISO
 }
 
@@ -360,6 +360,8 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     case 'bench-steel-1':
     case 'bench-steel-2':
     case 'bench-seat-1':
+    case 'bench-perforated-1':
+    case 'bench-perforated-2':
     case 'bench-wood-1':
     case 'bench-wood-2':
     case 'bench-office-1':
@@ -1231,6 +1233,10 @@ export async function renderModulePieces(
         'lift-car': msg('lift_cabin'),
         'lift-shaft': msg('lift_shaft'),
         'platform-edge': msg('screen_doors'),
+        'bench-seat-2': benchSpec('seat-2').label,
+        'bench-perforated-2': benchSpec('perforated-2').label,
+        'bench-steel-2': benchSpec('steel-2').label,
+        'bench-wood-2': benchSpec('wood-2').label,
         ticket: msg('ticket_booth'),
         info: msg('information_desk'),
         [TUNNEL_LINING_THUMBNAILS.round]: msg('tunnel_lining_round'),

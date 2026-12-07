@@ -208,6 +208,7 @@ const SUPPLEMENTAL_ARTWORK = new Set([
   'bench-seat-2',
   'bench-steel-2',
   'bench-wood-2',
+  'bench-perforated-2',
   'calligraphy-hei-h',
   'calligraphy-hei-v',
   'calligraphy-kai-h',
