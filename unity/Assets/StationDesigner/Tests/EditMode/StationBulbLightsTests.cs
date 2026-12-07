@@ -139,6 +139,60 @@ public class StationBulbLightsTests {
     }
 
     [Test]
+    public void FareGateIndicatorsUseSubtleForwardSpotLightsAndSkipFenceGates() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject {
+                ["id"] = "gate-in", ["type"] = "gate", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["dir"] = "in", ["door"] = "lane" },
+            },
+            new JObject {
+                ["id"] = "gate-out", ["type"] = "gate", ["x"] = 3, ["y"] = 2, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["dir"] = "out", ["door"] = "lane" },
+            },
+            new JObject {
+                ["id"] = "gate-fence", ["type"] = "gate", ["x"] = 4, ["y"] = 2, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["dir"] = "both", ["door"] = "fence" },
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var camGo = new GameObject("gate bulb test cam", typeof(Camera));
+        try {
+            var camera = camGo.GetComponent<Camera>();
+            camera.transform.SetPositionAndRotation(new Vector3(3f, 2f, -2f), Quaternion.identity);
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, 0, visible: true, overrideCamera: camera);
+            Assert.AreEqual(2, reflections.LastBulbEmitterCount, "only lane gates emit indicator lights; fence gates are skipped");
+            Assert.AreEqual(2, reflections.LastBulbActiveLightCount);
+
+            var poolLights = Array.FindAll(Resources.FindObjectsOfTypeAll<Light>(),
+                l => l.enabled && l.transform.parent?.name == "StationBulbLightPool");
+            Assert.AreEqual(2, poolLights.Length);
+            bool sawGreen = false, sawRed = false;
+            foreach (var light in poolLights) {
+                Assert.AreEqual(LightType.Spot, light.type, "fare gate screen must use forward-facing Spot light");
+                Assert.LessOrEqual(light.range, 0.75f, "fare gate spill range must stay tight");
+                Assert.LessOrEqual(light.intensity, 0.03f, "fare gate light must not flood surroundings");
+                Assert.LessOrEqual(light.spotAngle, 75f, "fare gate spot cone must stay forward-directed");
+                Assert.Greater(Vector3.Dot(light.transform.forward, Vector3.back), 0.99f,
+                    "rot=0 fare gate spot must point strictly forward away from the cabinet");
+                if (light.color.g > light.color.r) sawGreen = true;
+                else sawRed = true;
+            }
+            Assert.IsTrue(sawGreen, "entry-allowed gate must emit soft green forward light");
+            Assert.IsTrue(sawRed, "exit-only gate showing red X on front face must emit soft red forward light");
+            reflections.Hide();
+        } finally {
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+    }
+
+    [Test]
     public void GpuPlatformEndMonitorCabinetAndRailSignalIlluminateSurroundings() {
         if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
         var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);

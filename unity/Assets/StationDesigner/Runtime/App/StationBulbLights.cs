@@ -166,11 +166,14 @@ namespace Metro.App {
             public readonly float PriorityBias;
             public readonly bool DaylightScaled;
             public readonly bool IsRailSignal;
+            public readonly Vector3 Forward;
+            public readonly float SpotAngle;
 
             public Emitter(Vector3 position, Color color, float range, float intensity,
                 float priorityBias = 1f, bool daylightScaled = false,
                 string moduleId = null, bool isRailSignal = false,
-                Vector3 altPosition = default, Color altColor = default) {
+                Vector3 altPosition = default, Color altColor = default,
+                Vector3 forward = default, float spotAngle = 0f) {
                 ModuleId = moduleId;
                 Position = position;
                 AltPosition = altPosition;
@@ -181,6 +184,8 @@ namespace Metro.App {
                 PriorityBias = priorityBias;
                 DaylightScaled = daylightScaled;
                 IsRailSignal = isRailSignal;
+                Forward = forward;
+                SpotAngle = spotAngle;
             }
         }
 
@@ -362,6 +367,14 @@ namespace Metro.App {
                 bool useAlt = e.IsRailSignal && !string.IsNullOrEmpty(e.ModuleId) &&
                     signalGreenLookup.TryGetValue(e.ModuleId, out bool isGreen) && isGreen;
                 light.transform.position = useAlt ? e.AltPosition : e.Position;
+                if (e.SpotAngle > 0f && e.Forward.sqrMagnitude > 0.001f) {
+                    light.type = LightType.Spot;
+                    light.transform.rotation = Quaternion.LookRotation(e.Forward, Vector3.up);
+                    light.spotAngle = e.SpotAngle;
+                    light.innerSpotAngle = e.SpotAngle * 0.35f;
+                } else {
+                    light.type = LightType.Point;
+                }
                 light.color = useAlt ? e.AltColor : e.Color;
                 light.range = e.Range;
                 light.intensity = intensity;
@@ -581,15 +594,23 @@ namespace Metro.App {
                     range: 2.5f, intensity: 0.42f, priorityBias: 0.75f));
             }
 
-            // 12. Fare gate lane indicator LEDs (green entry arrow / red cross).
+            // 12. Fare gate lane indicator LEDs (recessed forward-facing LED matrix: gentle directional spot
+            //     pointing strictly outward so it never blasts a hotspot onto the cabinet face or surrounding floor).
             var gates = index.ModulesOfType("gate");
             for (int i = 0; i < gates.Count; i++) {
                 var mod = gates[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
-                if (string.Equals(mod.Config.Text("door"), "solid", StringComparison.Ordinal)) continue;
+                if (!OpeningModuleViews.GateHasLane(mod.Config.Text("door"))) continue;
                 var rot = ModulePlacement.Rotation(mod.Rotation);
-                var pos = FloorPivot(mod) + rot * new Vector3(-0.35f, 0.40f, -0.82f);
-                emitters.Add(new Emitter(pos, new Color(0.28f, 0.96f, 0.56f), range: 1.25f, intensity: 0.12f, priorityBias: 0.95f));
+                string dir = mod.Config.Text("dir");
+                bool entryAllowed = string.IsNullOrEmpty(dir) ||
+                    string.Equals(dir, "both", StringComparison.Ordinal) ||
+                    string.Equals(dir, "in", StringComparison.Ordinal);
+                var color = entryAllowed ? new Color(0.28f, 0.96f, 0.56f) : new Color(1.0f, 0.28f, 0.24f);
+                var pos = FloorPivot(mod) + rot * new Vector3(-0.35f, 0.34f, -0.76f);
+                var forward = rot * Vector3.back;
+                emitters.Add(new Emitter(pos, color, range: 0.65f, intensity: 0.024f, priorityBias: 0.95f,
+                    forward: forward, spotAngle: 64f));
             }
 
             // 13. Ticket & customer service booths (under-header fluorescent light strips).

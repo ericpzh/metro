@@ -579,8 +579,13 @@ and per-model triangle counts, see
     `electrical-cabinet`, `monitor`, `traffic-light`, `tv`, `clock` digital,
     `tvm`, `xray-scanner`, `metal-detector`, `escalator`, `lift`, `gate`, `booth`,
     `vending`) and binds up to `24` desktop Forward+ (`4` WebGL) camera-nearest
-    frustum-biased shadowless URP `PointLight`s with smooth distance fade
-    (`24–38 m`). `StationFinish.shader` separates punctual additional lights from
+    frustum-biased shadowless URP `Point`/`Spot` lights with smooth distance fade
+    (`24–38 m`). Forward-facing recessed fare-gate LED screens (`gate`, skipping
+    doorless `fence` machines via `OpeningModuleViews.GateHasLane`) use tightly
+    scoped outward-pointing `LightType.Spot` cones (`spotAngle: 64°`, `range: 0.65`,
+    `intensity: 0.024`, green on entry-allowed faces / red on `dir == "out"`) so they
+    never cast hotspots onto the brushed stainless cabinet face or flood the floor.
+    `StationFinish.shader` separates punctual additional lights from
     directional/ambient light in `StationFinishPBR` so local bulb lights shine at
     full uncrushed strength in dark underground trenches while keeping global
     sun/ambient/fill darkening unchanged (`StationBulbLightsTests`).

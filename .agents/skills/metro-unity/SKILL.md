@@ -344,7 +344,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   red/green aspects, electrical cabinet pilot LEDs, ceiling/wall monitors, TVs,
   TVMs, digital clocks, traffic lights, scanners, escalators, lifts, gates, booths,
   and vending) upgrade small indicators to self-lit `StationBulbMaterials` and
-  drive camera-prioritized URP point lights via `StationBulbLights` (evaluated
+  drive camera-prioritized URP point/spot lights via `StationBulbLights` (fare-gate
+  recessed LED screens use subtle outward-directed `LightType.Spot` cones — skipping
+  `fence` gates and matching green/red indicator polarity — so they never wash the
+  stainless cabinet face or surrounding floor; evaluated
   uncrushed by `UndergroundFixtureLight` in `StationFinish.shader`), and active
   trains project single-pass Gaussian-feathered volumetric headlight/taillight
   beam cones (with restrained subtle rear taillights), hemisphere-gated lamp
