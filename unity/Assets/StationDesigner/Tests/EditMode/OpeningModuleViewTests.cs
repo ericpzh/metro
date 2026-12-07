@@ -2950,6 +2950,11 @@ public class OpeningModuleViewTests {
                 Assert.IsNotNull(consoleMr, city + " tvm-console");
                 Assert.IsNotNull(instrMr, city + " tvm-instructions");
                 Assert.IsNotNull(marqueeMr, city + " tvmMarquee");
+                var covers = go.GetComponentsInChildren<MeshRenderer>(true)
+                    .FirstOrDefault(r => r.gameObject.name == "tvm-service-covers");
+                Assert.IsNotNull(covers, city + " inset service covers");
+                if (pal.BodyHex != null)
+                    Assert.AreEqual("tvm-city-" + pal.BodyHex, covers.sharedMaterial.name, city + " service cover mat");
 
                 if (city == "guangzhou") {
                     Assert.IsFalse(consoleMr.sharedMaterial.name.StartsWith("tvm-city-", StringComparison.Ordinal),

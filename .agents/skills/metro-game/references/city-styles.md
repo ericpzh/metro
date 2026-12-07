@@ -201,8 +201,8 @@ All **12 cities** (`CITY_STYLE_IDS`) ship distinct photo-verified **wayfinding s
 **turnstiles / fare gates (`闸机` — classic `gate` + modern `gate-new`)**, and
 **street bus stops (`公交站` — `busstop-short` 4×2 m + `busstop-long` 8×2 m)** (unknown
 or omitted save values default to `guangzhou`). **Every feature must stay in sync
-across Web (Three.js + React) and Unity 6 URP, and `guangzhou` must stay byte-identical
-so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
+across Web (Three.js + React) and Unity 6 URP. For changes limited to city
+styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
 
 ### 1. Wayfinding Signs (`指示牌`) & Per-Face Background Colours
 
@@ -360,11 +360,17 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
     `zhengzhou` `new` (`0.34` clear acrylic) render translucent wings; all other city
     variants use opaque wings (`1.0`).
 - **Web 3D models (`TvmModel.ts`, `GateModel.ts`):**
-  - `TvmModel.ts` leaves `guangzhou` untouched and tints non-Guangzhou TVM cabinets,
+  - `TvmModel.ts` uses one folded cabinet for all 12 cities and tints non-Guangzhou cabinets,
     plinths, trims, consoles, bezels, instruction panels, upper bands, step dots, and
     hoppers via `ownedMaterial`, renders a localized `256 × 64` top marquee canvas
     (drawing city emblems via `drawMetroMark` for `shanghai`, `hangzhou`, `xian`, and
     `zhengzhou`), and tags `userData.tvmCityStyle` + `userData.tvmLineHex`.
+    `CabinetPanels.ts` also builds the recessed doors, ventilation slots and
+    fasteners on both recharge variants. The standard TVM keeps its sloped
+    screen, ticket tray and marquee on Web Low detail.
+    Keep the outer skin continuous through the console fold. Cut vents, service
+    gaps and collection openings into the panel geometry. Review both front
+    and rear angles, then refresh the base and all 11 city-specific TVM PNGs.
   - `GateModel.ts` leaves `guangzhou` untouched, styles both classic (`old`) and modern
     (`new`) housings/belts/heads/caps/readers/stickers/LCDs/wings across all 12 cities,
     adds 20 photo-verified cabinet-bounded accents (strictly within `x ∈ [-0.50, -0.20]`
@@ -372,18 +378,22 @@ so promoted GLBs/Prefabs and base thumbnails require zero re-exports.**
     so Low-detail triangles and lane clearance stay unchanged), and tags
     `userData.gateCityStyle` + `userData.gateLineHex`.
 - **Unity 6 URP parity (`StationTvmStyle.cs`, `StationGateStyle.cs`, `StationModuleGroups.cs`, `OpeningModuleViews.cs`):**
-  - **Zero GLB re-exports:** `Tvm.prefab`, `Gate.prefab`, and `GateNew.prefab` are
-    re-skinned at runtime. When tinting glTFast-imported materials in Unity, set
-    `baseColorFactor`, `_BaseColor`, and `_Color` and clear `baseColorTexture`,
+  - `Tvm.prefab`, `Gate.prefab`, and `GateNew.prefab` are re-skinned at runtime.
+    When tinting glTFast-imported materials in Unity, set `baseColorFactor`,
+    `_BaseColor`, and `_Color` and clear `baseColorTexture`,
     `_BaseMap`, and `_MainTex` (`StationTvmStyle.ApplySolidColour`) so glTFast PBR
     shaders pick up the override.
   - **TVMs (`StationTvmStyle.cs` + `StationModuleGroups.cs`):** `"tvm"` is excluded
     from `IsBatchableEquipment` and built via `BuildTvm` (`Tvm.prefab` +
     `StationTvmStyle.Apply` + `StationRigidModelLods.Apply`). CPU-painted `256 × 64`
     marquee `Texture2D`s write row `0` = physical top (matching glTFast's flipped V on
-    `tvm.glb` mesh 31), bind via `StationSignMaterials.ApplyTexture`, and cache on
+    the `tvmMarquee` mesh), bind via `StationSignMaterials.ApplyTexture`, and cache on
     `WorldState` (`TvmMaterials`, `TvmMarquees`, `Textures`) with full disposal in
-    `Purge()`.
+    `Purge()`. For geometry changes, export with
+    `node tools/unity-assets/export-display.mjs <out> --tvm-only`, replace the
+    generated `tvm.glb` with its existing GUID, and bake the `Tvm` rigid LOD
+    sidecar. Keep the named shell, covers, console and trim roles in sync with
+    `StationTvmStyle.Apply`.
   - **Gates (`StationGateStyle.cs` + `OpeningModuleViews.cs`):** `RequestFor` populates
     `request.LineColour` from `index.Lines[0].Colour` for `gate`; `StationGateStyle.Apply`
     re-skins cabinet meshes, sets translucent wings via `StationGlass.MakeTransparent`,

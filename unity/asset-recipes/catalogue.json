@@ -14528,16 +14528,17 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/TvmModel.ts",
+        "game/src/render/models/pieces/CabinetPanels.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/placement.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 售票机 ticket vending machine: a brushed steel extruded cabinet with a projecting console and the printed 车票 marquee",
+      "provenance": "Repository procedural ticket vending machine with a folded cabinet, recessed payment console, ticket tray and vented service covers. Runtime skins supply the 12 city palettes and marquees.",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "single 售票机; printed 车票 marquee on the steel header, ticketing screen and payment hardware"
+        "standard ticket vending cabinet with 12 city presentation styles"
       ],
       "anchors": {
         "AxisX": [
@@ -14565,7 +14566,7 @@
         "units": "metres",
         "min": [
           -0.37,
-          -0.361,
+          -0.31,
           0
         ],
         "max": [
@@ -14574,7 +14575,7 @@
           1.84
         ]
       },
-      "triangles": 372,
+      "triangles": 1570,
       "materials": [
         "binSteel",
         "black",
@@ -14584,10 +14585,11 @@
         "steel",
         "tvmMarquee",
         "tvmNavy",
+        "tvmScannerGlass",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 4,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
       "promoted": {
@@ -14596,7 +14598,7 @@
         "scene": "Assets/StationDesigner/Generated/Review/Display.unity"
       },
       "dependency": "com.unity.cloud.gltfast@6.19.0",
-      "exportCommand": "node tools/unity-assets/export-display.mjs .preview/unity/display-proof/export",
+      "exportCommand": "node tools/unity-assets/export-display.mjs .preview/unity/display-proof/export --tvm-only",
       "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family display",
       "parameters": {
         "paletteId": "tvm",

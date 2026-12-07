@@ -7,7 +7,7 @@ namespace Metro.App.Views {
     /// <summary>
     /// Photo-verified 12-city TVM (售票机) material and marquee styling mirroring
     /// <c>game/src/sim/concourseEquipmentStyles.ts</c> (<c>CITY_TVM_STYLES</c>) and
-    /// <c>game/src/render/models/pieces/TvmModel.ts</c> without requiring GLB re-exports.
+    /// <c>game/src/render/models/pieces/TvmModel.ts</c> on the shared TVM geometry.
     /// Guangzhou stays untouched on the baked <c>Tvm.prefab</c>.
     /// </summary>
     public static class StationTvmStyle {
@@ -228,38 +228,39 @@ namespace Metro.App.Views {
                 float roughness = 0.50f;
                 float metalness = 0.08f;
 
-                if (string.Equals(node, "binSteel", StringComparison.Ordinal)) {
+                if (string.Equals(node, "tvm-shell", StringComparison.Ordinal) ||
+                    string.Equals(node, "tvm-front-door", StringComparison.Ordinal) ||
+                    string.Equals(node, "tvm-service-covers", StringComparison.Ordinal)) {
                     hex = pal.BodyHex;
                     roughness = 0.34f;
                     metalness = 0.06f;
-                } else if (string.Equals(node, "darkSteel", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-plinth", StringComparison.Ordinal)) {
                     hex = pal.PlinthHex;
                     roughness = 0.52f;
                     metalness = 0.12f;
-                } else if (string.Equals(node, "steel", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-lower-trim", StringComparison.Ordinal)) {
                     hex = pal.LowerTrimHex;
                     roughness = 0.45f;
                     metalness = 0.14f;
-                } else if (string.Equals(node, "steel2", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-console-rim", StringComparison.Ordinal)) {
                     hex = pal.ConsoleRimHex;
                     roughness = 0.44f;
                     metalness = 0.12f;
                 } else if (string.Equals(node, "tvm-console", StringComparison.Ordinal)) {
                     hex = pal.ConsoleHex;
-                } else if (string.Equals(node, "steel3", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-screen-bezel", StringComparison.Ordinal)) {
                     hex = pal.ScreenBezelHex;
                     roughness = 0.35f;
                     metalness = 0.25f;
                 } else if (string.Equals(node, "tvm-instructions", StringComparison.Ordinal)) {
                     hex = pal.InstructionsHex;
-                } else if (string.Equals(node, "darkSteel3", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-upper-band", StringComparison.Ordinal)) {
                     hex = pal.UpperBandHex;
                     roughness = 0.45f;
                     metalness = 0.10f;
-                } else if (string.Equals(node, "tvmNavy", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-collection", StringComparison.Ordinal)) {
                     hex = pal.HopperHex;
-                } else if (string.Equals(matBase, "blue", StringComparison.OrdinalIgnoreCase) ||
-                           node.StartsWith("blue", StringComparison.Ordinal)) {
+                } else if (string.Equals(node, "tvm-step-dots", StringComparison.Ordinal)) {
                     hex = pal.StepDotHex;
                     roughness = 0.45f;
                 }

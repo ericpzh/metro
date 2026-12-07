@@ -5,6 +5,11 @@ import type { Module } from '../../../sim/types.ts'
 import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { canvasTexture, ownedMaterial, placeLocal, placeLocalAtEdge } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
+import {
+  cabinetCap as cap, cabinetCorners as corners, cabinetWall as wallOf, cutSlots, fastener,
+  PanelMesh, panelPocket as pocket, panelRegion as region, serviceDoor, ventSlots as vents,
+  type CabinetSection as Section, type PanelFace as Face, type PanelRect as Rect,
+} from './CabinetPanels.ts'
 
 function display(ctx: ModuleContext, wall: boolean): THREE.Material {
   const width = wall ? 384 : 256
@@ -79,144 +84,7 @@ function readerFace(ctx: ModuleContext): THREE.Material {
   return ownedMaterial(ctx, new THREE.MeshBasicMaterial({ name: 'rechargeReader', map }))
 }
 
-
-type Point = THREE.Vector3
-type Face = readonly [Point, Point, Point, Point]
-type Rect = readonly [number, number, number, number]
-type Section = readonly [height: number, front: number, back: number, halfWidth: number]
-
-const FACE: Rect = [0, 0, 1, 1]
 const EDGE = 0.005
-
-function corners([z, front, back, w]: Section, edge: number): Point[] {
-  const plan = edge === 0
-    ? [[-w, front], [w, front], [w, back], [-w, back]]
-    : [[-w + edge, front], [w - edge, front], [w, front + edge], [w, back - edge],
-      [w - edge, back], [-w + edge, back], [-w, back - edge], [-w, front + edge]]
-  return plan.map(([x, y]) => new THREE.Vector3(x, y, z))
-}
-
-function wallOf(a: readonly Point[], b: readonly Point[], i: number): Face {
-  const j = (i + 1) % a.length
-  return [a[i]!, a[j]!, b[j]!, b[i]!]
-}
-
-function cap(points: Point[], top: boolean): Face {
-  const bounds = new THREE.Box3().setFromPoints(points)
-  const { min, max } = bounds
-  const at = (x: number, y: number) => new THREE.Vector3(x, y, min.z)
-  return top
-    ? [at(min.x, min.y), at(max.x, min.y), at(max.x, max.y), at(min.x, max.y)]
-    : [at(max.x, min.y), at(min.x, min.y), at(min.x, max.y), at(max.x, max.y)]
-}
-
-function sample([a, b, c, d]: Face, u: number, v: number): Point {
-  return a.clone().lerp(b, u).lerp(d.clone().lerp(c, u), v)
-}
-
-function region(face: Face, [u0, v0, u1, v1]: Rect, depth = 0): Face {
-  const delta = face[1].clone().sub(face[0]).cross(face[3].clone().sub(face[0])).normalize().multiplyScalar(-depth)
-  return [sample(face, u0, v0).add(delta), sample(face, u1, v0).add(delta),
-    sample(face, u1, v1).add(delta), sample(face, u0, v1).add(delta)]
-}
-
-function outline([u0, v0, u1, v1]: Rect): THREE.Vector2[] {
-  return [new THREE.Vector2(u0, v0), new THREE.Vector2(u1, v0), new THREE.Vector2(u1, v1), new THREE.Vector2(u0, v1)]
-}
-
-/** Coplanar skins share one normal per face. The metal folds are explicit narrow facets. */
-class PanelMesh {
-  readonly positions: number[] = []
-  readonly normals: number[] = []
-  readonly uvs: number[] = []
-
-  face(face: Face, openings: readonly Rect[] = [], outer = outline(FACE)): void {
-    const holes = openings.map(outline)
-    const triangles = openings.length || outer.length !== 4
-      ? THREE.ShapeUtils.triangulateShape(outer, holes) : [[0, 1, 2], [0, 2, 3]]
-    this.polygon(face, [...outer, ...holes.flat()], triangles)
-  }
-
-  polygon(face: Face, uv: THREE.Vector2[], triangles: number[][]): void {
-    const normal = face[1].clone().sub(face[0]).cross(face[3].clone().sub(face[0])).normalize()
-    const points = uv.map(({ x, y }) => sample(face, x, y))
-    for (const triangle of triangles) {
-      for (const index of triangle) {
-        this.positions.push(...points[index]!.toArray())
-        this.normals.push(...normal.toArray())
-        this.uvs.push(...uv[index]!.toArray())
-      }
-    }
-  }
-
-  geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2))
-    return g
-  }
-
-  mesh(parent: THREE.Group, material: THREE.Material, name: string): THREE.Mesh {
-    const mesh = new THREE.Mesh(this.geometry(), material)
-    mesh.name = name
-    parent.add(mesh)
-    return mesh
-  }
-}
-
-/** Fold the sides into an opening, then return its inset face for a lid, glazing or a slot floor. */
-function pocket(face: Face, opening: Rect, depth: number, returns: PanelMesh): Face {
-  const outer = region(face, opening)
-  const inner = region(face, opening, depth)
-  const [entry, floor] = depth > 0 ? [outer, inner] : [inner, outer]
-  for (let i = 0; i < 4; i++) returns.face(wallOf(entry, floor, i))
-  return inner
-}
-
-function cutSlots(face: Face, slots: Rect[], panel: PanelMesh, shadows: PanelMesh, depth = 0.009): void {
-  panel.face(face, slots)
-  for (const slot of slots) shadows.face(pocket(face, slot, depth, shadows))
-}
-
-function vents([u0, v0, u1, v1]: Rect, count: number): Rect[] {
-  const step = (v1 - v0) / count
-  return Array.from({ length: count }, (_, i) => [u0, v0 + i * step, u1, v0 + (i + 0.42) * step])
-}
-
-function fastener(face: Face, x: number, y: number, hardware: PanelMesh, shadows: PanelMesh): void {
-  const centre = sample(face, x, y)
-  const u = face[1].clone().sub(face[0]).normalize()
-  const v = face[3].clone().sub(face[0]).normalize()
-  const d = u.clone().cross(v).normalize().multiplyScalar(0.0005)
-  const r = 0.004
-  const at = (a: number, b: number) => centre.clone().addScaledVector(u, a).addScaledVector(v, b).add(d)
-  const mount: Face = [at(-r, -r), at(r, -r), at(r, r), at(-r, r)]
-  const circle = Array.from({ length: 10 }, (_, i) => {
-    const theta = 2 * Math.PI * i / 10
-    return new THREE.Vector2(0.5 + 0.5 * Math.cos(theta), 0.5 + 0.5 * Math.sin(theta))
-  })
-  hardware.polygon(mount, circle, Array.from({ length: 8 }, (_, i) => [0, i + 1, i + 2]))
-  shadows.face(region(mount, [0.23, 0.45, 0.77, 0.55], -0.0003))
-}
-
-function serviceDoor(face: Face, location: Rect, skin: PanelMesh, covers: PanelMesh, shadows: PanelMesh,
-  hardware: PanelMesh, louvers: readonly Rect[], locks = false): void {
-  skin.face(face, [location])
-  const recess = pocket(face, location, 0.006, shadows)
-  const lid: Rect = [0.014, 0.017, 0.986, 0.983]
-  shadows.face(recess, [lid])
-  const door = pocket(recess, lid, -0.004, shadows)
-  const latch: Rect = [0.855, 0.45, 0.925, 0.53]
-  cutSlots(door, locks ? [...louvers, latch] : [...louvers], covers, shadows)
-  if (locks) {
-    const handle = region(door, [0.874, 0.48, 0.906, 0.497], 0.004)
-    hardware.face(handle)
-  }
-  for (const x of [0.055, 0.945]) {
-    for (const y of [0.075, 0.925]) fastener(door, x, y, hardware, shadows)
-  }
-}
 
 function decal(parent: THREE.Group, face: Face, material: THREE.Material, name: string, keep = false): void {
   const surface = new PanelMesh()

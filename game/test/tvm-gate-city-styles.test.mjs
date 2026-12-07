@@ -193,6 +193,33 @@ test('every city TVM builds cleanly, tags city style, and follows primary line c
   }
 })
 
+test('standard TVMs have real recesses in the cabinet and control surfaces', () => {
+  const mod = createModule('tvm', 0, 0, 0, 'tvm-detail', 0)
+  for (const city of CITY_STYLE_IDS) {
+    const root = buildModule(mod, ctxFor(city))
+    root.updateMatrixWorld(true)
+    const hit = (origin, direction) => new THREE.Raycaster(
+      root.localToWorld(new THREE.Vector3(...origin)),
+      new THREE.Vector3(...direction).transformDirection(root.matrixWorld),
+    ).intersectObject(root, true)[0]
+    const rear = hit([0, 1, 1.0], [0, -1, 0])
+    const side = hit([1, 0, 0.60], [-1, 0, 0])
+    const hopper = hit([0, -1, 0.64], [0, 1, 0])
+    const vent = hit([0, 0.08, 3], [0, 0, -1])
+    assert.equal(rear.object.name, 'tvm-service-covers', city)
+    assert.equal(side.object.name, 'tvm-service-covers', city)
+    assert.equal(hopper.object.name, 'tvm-front-recesses', city)
+    assert.equal(vent.object.name, 'tvm-vent-and-hatch-recesses', city)
+    const rearFrame = hit([0.34, 1, 1.0], [0, -1, 0])
+    const sideFrame = hit([1, 0, 0.84], [-1, 0, 0])
+    assert.ok(rear.distance - rearFrame.distance > 0.001, city + ' rear cover is inset')
+    assert.ok(side.distance - sideFrame.distance > 0.001, city + ' side cover is inset')
+    assert.ok(hopper.distance > 0.77, city + ' collection cavity has depth')
+    assert.ok(vent.distance > 1.17, city + ' vent is cut into the top')
+    assert.ok(meshByName(root, 'tvm-fasteners-and-hinges'), city)
+  }
+})
+
 test('every city turnstile (classic & modern) builds cleanly, animates wings, and keeps accents within cabinet envelope', () => {
   for (const variant of ['old', 'new']) {
     const paletteId = variant === 'new' ? 'gate-new' : 'gate'

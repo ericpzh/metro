@@ -25,7 +25,7 @@ import { expandStockInstances } from './expand-stock-instances.mjs'
 //   vending-wide   the double-width snack and drink vending machine
 //   atm            the freestanding cash machine
 //
-// Use `node tools/unity-assets/export-display.mjs <out> --recharge-only` for the recharge pair.
+// Use --tvm-only for the standard TVM or --recharge-only for the recharge pair.
 //
 // Every asset is the game's own builder output for one placed module at a stable local
 // origin. Bounds, triangles, materials and textures come from that build, not from a
@@ -91,7 +91,7 @@ Math.random = () => {
 const gameRequire = createRequire(new URL('../../game/package.json', import.meta.url))
 const THREE = await import(new URL('../../game/node_modules/three/build/three.module.js', import.meta.url).href)
 const { GLTFExporter } = await import(pathToFileURL(gameRequire.resolve('three/addons/exporters/GLTFExporter.js')).href)
-const { mergeGeometries } = await import(pathToFileURL(gameRequire.resolve('three/addons/utils/BufferGeometryUtils.js')).href)
+const { mergeGeometries, mergeVertices } = await import(pathToFileURL(gameRequire.resolve('three/addons/utils/BufferGeometryUtils.js')).href)
 const { createModelMaterials, canvasTexture } = await import('../../game/src/render/models/PieceBuilder.ts')
 const { createModule, randomAdSlug } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
@@ -332,8 +332,11 @@ const out = resolve(process.argv[2] ?? '.preview/unity/display-proof/export')
 await mkdir(out, { recursive: true })
 
 const rechargeOnly = process.argv.includes('--recharge-only')
+const tvmOnly = process.argv.includes('--tvm-only')
+assert.ok(!(rechargeOnly && tvmOnly), 'Choose one subset of the display catalogue')
+const models = rechargeOnly ? RECHARGE_MODELS : tvmOnly ? MODELS.filter(model => model.key === 'tvm') : MODELS
 const assets = []
-for (const spec of rechargeOnly ? RECHARGE_MODELS : MODELS) {
+for (const spec of models) {
   const data = { cells: [], modules: modulesFor(spec), lines: [], name: 'Station', nameEn: 'Station' }
   // Decode the campaigns this piece prints before the build asks for them.
   for (const mod of data.modules) if (mod.type === 'tv') await decodePoster(posterFor(mod.cfg.poster).slug)
@@ -373,6 +376,13 @@ for (const spec of rechargeOnly ? RECHARGE_MODELS : MODELS) {
   }
   if (spec.key === 'vending' || spec.key === 'vending-wide') {
     expandStockInstances(root, { THREE, mergeGeometries, paletteNames })
+  }
+  if (spec.key === 'tvm') {
+    // Index the triangulated cabinet panels for Unity's native simplifier.
+    // Normal and UV differences retain the seams at folds and pocket returns.
+    root.traverse(object => {
+      if (object.isMesh) object.geometry = mergeVertices(object.geometry, 1e-6)
+    })
   }
   root.updateMatrixWorld(true)
 
@@ -615,9 +625,9 @@ for (const spec of rechargeOnly ? RECHARGE_MODELS : MODELS) {
   )
 }
 
-if (rechargeOnly) {
+if (rechargeOnly || tvmOnly) {
   await writeFile(join(out, 'manifest.json'), JSON.stringify({ schemaVersion: 1, assets }, null, 2) + '\n')
-  console.log(`RECHARGE_EXPORT_OK ${assets.length} models -> ${out}`)
+  console.log(`${rechargeOnly ? 'RECHARGE' : 'TVM'}_EXPORT_OK ${assets.length} models -> ${out}`)
   process.exit(0)
 }
 
