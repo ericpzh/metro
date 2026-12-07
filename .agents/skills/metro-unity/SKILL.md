@@ -342,13 +342,20 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   mipmapped faces, crisp halo-free backlit luminance, cutaway and Ghost/Clear
   aware), bulb-bearing props (rail signals synced with live `StationRailSignalArtwork`
   red/green aspects, electrical cabinet pilot LEDs, ceiling/wall monitors, TVs,
-  TVMs, digital clocks, traffic lights, scanners, escalators, lifts, gates, booths,
-  and vending) upgrade small indicators to self-lit `StationBulbMaterials` and
+  TVMs, digital clocks, traffic lights, scanners, escalators, lifts, gates, and
+  booths) upgrade small indicators to self-lit `StationBulbMaterials` and
   drive camera-prioritized URP point/spot lights via `StationBulbLights` (fare-gate
   recessed LED screens use subtle outward-directed `LightType.Spot` cones — skipping
   `fence` gates and matching green/red indicator polarity — so they never wash the
   stainless cabinet face or surrounding floor; evaluated
-  uncrushed by `UndergroundFixtureLight` in `StationFinish.shader`), and active
+  uncrushed by `UndergroundFixtureLight` in `StationFinish.shader`, clamping
+  punctual `localSmoothness <= 0.56` to prevent enamel glare hotspots), vending
+  machines across all variants (`vending`, `vending-wide`, `atm`) use full-window
+  `_ShowcaseLight` interior backlighting + `StationGlazing.ShowcasePane`
+  (`StationGlassScene`) and analytical rectangular area lighting
+  (`StationSurfaceLights`, `Resources/StationSurfaceLight.hlsl` in
+  `StationFinish.shader` + `StationStainless.hlsl`, isolated in
+  `StationCctvCapture`), and active
   trains project single-pass Gaussian-feathered volumetric headlight/taillight
   beam cones (with restrained subtle rear taillights), hemisphere-gated lamp
   flares (`TrainLampRig`, `StationTrainBeam.shader`, `StationTrainFlare.shader`),
@@ -375,7 +382,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   Ghost/Clear/Section clones) so off-storey edits never poison the monitor screen's
   base material with a translucent Ghost clone. `StationCctvCapture` renders a hidden URP capture
   camera (no MSAA/HDR/shadows/post-processing, `near = 0.22`, `far = 45`, skybox for
-  grade/elevated CCTVs, `_StationGlassPlaneActive = 0` / `_StationFixtureBand = 0`
+  grade/elevated CCTVs, `_StationGlassPlaneActive = 0` / `_StationFixtureBand = 0` /
+  `_StationSurfaceLightCount = 0`
   isolation) gated to visible monitors within 42 m, submitting instanced surfaces and
   escalators with `restrictToCamera: true` and temporarily un-culling frustum passengers
   via `PassengerCrowdView.PrepareForCaptureCamera` / `RestoreAfterCapture`, then blitting

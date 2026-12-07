@@ -504,13 +504,15 @@ half4 EvaluateStationStainless(
         LIGHT_LOOP_END
 #endif
 
-        // 3. Station overhead ceiling light & backlit wayfinding sign reflections + train beams.
+        // 3. Station overhead ceiling light & backlit wayfinding sign reflections + train/surface lights.
         half fixture = FixtureReflection(positionWS, viewWS, N, geometricNormal,
             1.0h - roughness, fixtureProfile, surfaceTransparent);
         half3 trainBeam = StationTrainBeamLighting(positionWS, N, viewWS,
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
+        half3 surfaceLight = StationSurfaceLighting(positionWS, N, viewWS,
+            albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
 
-        half3 finalRgb = indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + trainBeam;
+        half3 finalRgb = indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + trainBeam + surfaceLight;
         finalRgb += fixture * fresnelIBL * half3(1.0h, 0.98h, 0.95h) * 1.75h;
         finalRgb = StainlessHighlightShoulder(finalRgb);
         finalRgb = MixFog(finalRgb, fogFactor);

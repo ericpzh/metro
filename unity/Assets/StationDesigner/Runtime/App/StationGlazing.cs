@@ -38,6 +38,25 @@ namespace Metro.App {
         }
 
         /// <summary>
+        /// Crystal-clear refrigerated showcase door glass for vending machines. Uses
+        /// <c>Metro/Station Finish</c> optical glass compositing so stock behind the pane
+        /// stays vivid and legible with gentle grazing/ceiling sheen and zero point-light glare.
+        /// </summary>
+        public static Material ShowcasePane(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var pane = StationGlass.Create(shader, name, new Color32(216, 232, 238, 255), 0.14f, 0.92f, doubleSided: true);
+            SetMap(pane, "pane");
+            if (pane.HasProperty("_VertexColorWeight")) pane.SetFloat("_VertexColorWeight", 0f);
+            if (pane.HasProperty("_FixtureReflection"))
+                pane.SetVector("_FixtureReflection", new Vector4(0.42f, 0.44f, 3f, 0f));
+            if (pane.HasProperty("_GlassOptics"))
+                pane.SetVector("_GlassOptics", new Vector4(0.032f, 0.46f, 0.58f, 1f));
+            if (pane.HasProperty("_Cull")) pane.SetFloat("_Cull", 0f);
+            pane.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            return pane;
+        }
+
+        /// <summary>
         /// Outward faces of a double-layer architectural IGU (玻璃幕墙 / 玻璃板). Uses crisp
         /// planar mirror + local cubemap + ceiling fixture reflections with single-sided culling
         /// so only the viewer-facing outer glass sheet draws — zero double-vision ghosting.

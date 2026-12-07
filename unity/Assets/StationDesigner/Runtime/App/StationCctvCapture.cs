@@ -35,6 +35,7 @@ namespace Metro.App {
         static readonly int MirrorActiveId = Shader.PropertyToID("_StationMirrorPlaneActive");
         static readonly int GlassCaptureId = Shader.PropertyToID("_StationGlassCapture");
         static readonly int FixtureBandId = Shader.PropertyToID("_StationFixtureBand");
+        static readonly int SurfaceLightCountId = Shader.PropertyToID("_StationSurfaceLightCount");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         static readonly ProfilerMarker CaptureMarker = new ProfilerMarker("Metro.Cctv.Capture");
 
@@ -166,6 +167,7 @@ namespace Metro.App {
             float prevMirrorActive = Shader.GetGlobalFloat(MirrorActiveId);
             float prevGlassCapture = Shader.GetGlobalFloat(GlassCaptureId);
             Vector4 prevFixtureBand = Shader.GetGlobalVector(FixtureBandId);
+            float prevSurfaceLights = Shader.GetGlobalFloat(SurfaceLightCountId);
 
             int hostLevelBase = StationLevelGrid.NormalizeBase(levelBase);
             try {
@@ -195,6 +197,7 @@ namespace Metro.App {
                 Shader.SetGlobalFloat(MirrorActiveId, 0f);
                 Shader.SetGlobalFloat(GlassCaptureId, 1f);
                 Shader.SetGlobalVector(FixtureBandId, Vector4.zero);
+                Shader.SetGlobalFloat(SurfaceLightCountId, 0f);
 
                 var instancedDrawers = UnityEngine.Object.FindObjectsByType<StationInstancedSurfaceDrawer>(FindObjectsInactive.Exclude);
                 var escalatorDrawers = UnityEngine.Object.FindObjectsByType<EscalatorStepInstancedDrawer>(FindObjectsInactive.Exclude);
@@ -225,6 +228,7 @@ namespace Metro.App {
                 Shader.SetGlobalFloat(MirrorActiveId, prevMirrorActive);
                 Shader.SetGlobalFloat(GlassCaptureId, prevGlassCapture);
                 Shader.SetGlobalVector(FixtureBandId, prevFixtureBand);
+                Shader.SetGlobalFloat(SurfaceLightCountId, prevSurfaceLights);
 
                 if (toggledVisibility && vis != null && visState != null) {
                     visState.HideUi = savedHideUi;

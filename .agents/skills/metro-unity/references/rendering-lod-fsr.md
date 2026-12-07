@@ -577,8 +577,8 @@ and per-model triangle counts, see
     / `Hide` / `Dispose`) collects active-storey bulb/signal/display emitters
     (`rail-signal` tracking live red/green aspects from `StationRailSignalArtwork`,
     `electrical-cabinet`, `monitor`, `traffic-light`, `tv`, `clock` digital,
-    `tvm`, `xray-scanner`, `metal-detector`, `escalator`, `lift`, `gate`, `booth`,
-    `vending`) and binds up to `24` desktop Forward+ (`4` WebGL) camera-nearest
+    `tvm`, `xray-scanner`, `metal-detector`, `escalator`, `lift`, `gate`, `booth`)
+    and binds up to `24` desktop Forward+ (`4` WebGL) camera-nearest
     frustum-biased shadowless URP `Point`/`Spot` lights with smooth distance fade
     (`24–38 m`). Forward-facing recessed fare-gate LED screens (`gate`, skipping
     doorless `fence` machines via `OpeningModuleViews.GateHasLane`) use tightly
@@ -586,9 +586,33 @@ and per-model triangle counts, see
     `intensity: 0.024`, green on entry-allowed faces / red on `dir == "out"`) so they
     never cast hotspots onto the brushed stainless cabinet face or flood the floor.
     `StationFinish.shader` separates punctual additional lights from
-    directional/ambient light in `StationFinishPBR` so local bulb lights shine at
-    full uncrushed strength in dark underground trenches while keeping global
-    sun/ambient/fill darkening unchanged (`StationBulbLightsTests`).
+    directional/ambient light in `StationFinishPBR` (clamping `localSmoothness`
+    to `<= 0.56` so close punctual lights never clip glossy `wall.enamel` into
+    specular dots) so local bulb lights shine at full uncrushed strength in dark
+    underground trenches while keeping global sun/ambient/fill darkening unchanged
+    (`StationBulbLightsTests`).
+  - **Vending showcase backlighting & rectangular surface lights (`StationSurfaceLights`,
+    `StationSurfaceLight.hlsl`, `StationGlazing.ShowcasePane`, `_ShowcaseLight`):**
+    All `vending` variants (`vending`, `vending-wide`, `atm`) omit URP point
+    lights in `StationBulbLights` and instead publish up to `12` camera-nearest
+    active-storey upright rectangular surface emitters via `StationSurfaceLights`
+    (synced by `StationFixtureReflections.Sync` / `Hide` / `Dispose`, matching
+    `ModulePlacement` outdoor lift and curtain-wall clearance, and isolated via
+    `_StationSurfaceLightCount = 0` in `StationCctvCapture`). `StationSurfaceLight.hlsl`
+    (evaluated in both `StationFinish.shader` and `StationStainless.hlsl`) casts
+    bounded finite-area forward diffuse spill and peak-normalized
+    Most-Representative-Point (MRP) clamped-rectangle specular reflections onto
+    floors, enamel walls, and stainless steel without white/cyan glare clipping.
+    On `Vending` and `VendingWide` prefabs (both individual instances and
+    `StationPrefabMeshTemplate` GPU-instanced batches), `StationBulbMaterials`
+    upgrades `showcase-glass` to `StationGlazing.ShowcasePane` (registered in
+    `StationGlassScene`), `stock-bay-back` to backlit `vending-showcase-backlight`,
+    both `case-light*` LED strips to `vending-case-light`, and interior
+    `shelfGoods_*` / `retailPrint` meshes to cached `Metro/Station Finish`
+    materials with adaptive `_ShowcaseLight` fill + highlight shoulder (cleared
+    on Ghost/Clear in `StationVisibilityPalette.ApplyTranslucentOverrides`).
+    Verified by `StationBulbLightsTests.VendingVariantsUpgradeShowcaseWindowAndRegisterSurfaceLightsWithoutPointLights`
+    and `GpuVendingShowcaseAndEnamelWallUseSoftSurfaceLights`.
   - `StationFinishLibrary` binds `_FixtureReflection` `(strength, blur, mode, 0)`
     for polished floors (`floor.{concrete,granite,obsidian,tile}`, mode `1`
     upward faces), upright enamel (`wall.enamel` + tints, mode `2`), and

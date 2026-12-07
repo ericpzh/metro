@@ -345,4 +345,348 @@ public class StationBulbLightsTests {
         }
         return n > 0 ? new Color((float)(r / n), (float)(g / n), (float)(b / n), 1f) : Color.black;
     }
+
+    static Color MaxRgb(Texture2D tex, int x0, int x1, int y0, int y1) {
+        var px = tex.GetPixels32();
+        int w = tex.width;
+        byte maxR = 0, maxG = 0, maxB = 0;
+        int bestSum = -1;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                var c = px[y * w + x];
+                int sum = c.r + c.g + c.b;
+                if (sum > bestSum) {
+                    bestSum = sum;
+                    maxR = c.r; maxG = c.g; maxB = c.b;
+                }
+            }
+        }
+        return new Color(maxR, maxG, maxB, 255f);
+    }
+
+    [Test]
+    public void VendingVariantsUpgradeShowcaseWindowAndRegisterSurfaceLightsWithoutPointLights() {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        // 1. Verify both Vending and VendingWide upgrade showcase-glass, stock-bay-back, case-light,
+        //    and interior stock/labels identically across UpgradePrefabHierarchy and batched templates.
+        foreach (var key in new[] { "vending", "vending-wide" }) {
+            Assert.IsTrue(catalogue.TryGet(key, out var entry) && entry.prefab != null, "missing catalogue prefab " + key);
+            var inst = UnityEngine.Object.Instantiate(entry.prefab);
+            try {
+                StationCommonMaterials.UpgradePrefabHierarchy(inst, entry.prefab.name);
+                int showcaseGlass = 0, backlights = 0, caseLights = 0, litStock = 0, rawGlass = 0;
+                foreach (var mr in inst.GetComponentsInChildren<MeshRenderer>(true)) {
+                    foreach (var mat in mr.sharedMaterials) {
+                        if (mat == null) continue;
+                        if (mat.name == "vending-showcase-glass") {
+                            showcaseGlass++;
+                            Assert.IsTrue(mat.HasProperty("_GlassOptics") && mat.GetVector("_GlassOptics").w > 0.5f,
+                                key + ": showcase glass must use Metro/Station Finish glass optics");
+                        } else if (mat.name == "vending-showcase-backlight") {
+                            backlights++;
+                            Assert.IsTrue(mat.HasProperty("_ShowcaseLight") && mat.GetVector("_ShowcaseLight").w > 0.01f,
+                                key + ": stock-bay-back must carry uniform showcase backlight");
+                        } else if (mat.name == "vending-case-light") {
+                            caseLights++;
+                        } else if (mat.name.EndsWith(" (vending-lit)", StringComparison.Ordinal)) {
+                            litStock++;
+                            Assert.IsTrue(mat.HasProperty("_ShowcaseLight") && mat.GetVector("_ShowcaseLight").w > 0.5f,
+                                key + ": interior stock must carry albedo-modulated showcase fill");
+                            var ghost = new StationVisibilityPalette().Ghost(mat);
+                            Assert.AreEqual(Vector4.zero, ghost.GetVector("_ShowcaseLight"),
+                                key + ": ghosted vending stock must clear _ShowcaseLight");
+                        } else if (string.Equals(mat.name, "glass", StringComparison.OrdinalIgnoreCase)) {
+                            rawGlass++;
+                        }
+                    }
+                }
+                Assert.AreEqual(1, showcaseGlass, key + ": expected upgraded showcase glass");
+                Assert.AreEqual(1, backlights, key + ": expected backlit showcase backplate");
+                Assert.AreEqual(2, caseLights, key + ": expected left/right vertical case-light strips");
+                Assert.GreaterOrEqual(litStock, 10, key + ": expected interior stock/label meshes to be evenly lit");
+                Assert.AreEqual(0, rawGlass, key + ": raw glTF glass must be replaced");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(inst);
+            }
+
+            var ownedMeshes = new List<Mesh>();
+            try {
+                Assert.IsTrue(StationPrefabMeshTemplate.TryBuild(entry.prefab, ownedMeshes, out var tpl),
+                    key + ": batched template build failed");
+                bool hasGlass = false, hasBacklight = false, hasLitStock = false;
+                for (int i = 0; i < tpl.Parts.Length; i++) {
+                    var mat = tpl.Parts[i].SourceMaterial;
+                    if (mat == null) continue;
+                    if (mat.name == "vending-showcase-glass") hasGlass = true;
+                    if (mat.name == "vending-showcase-backlight") hasBacklight = true;
+                    if (mat.name.EndsWith(" (vending-lit)", StringComparison.Ordinal)) hasLitStock = true;
+                }
+                Assert.IsTrue(hasGlass && hasBacklight && hasLitStock,
+                    key + ": GPU-instanced prefab template must share the same upgraded showcase materials");
+            } finally {
+                for (int i = 0; i < ownedMeshes.Count; i++) UnityEngine.Object.DestroyImmediate(ownedMeshes[i]);
+            }
+        }
+
+        // 2. Verify all three vending variants register rectangular surface lights and zero URP PointLights.
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "v-compact", ["type"] = "vending", ["x"] = 2, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "v-wide", ["type"] = "vending", ["x"] = 4, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "wide" } },
+            new JObject { ["id"] = "v-atm", ["type"] = "vending", ["x"] = 7, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "atm" } },
+            new JObject { ["id"] = "v-upper", ["type"] = "vending", ["x"] = 2, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+        };
+
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var camGo = new GameObject("vending surface test cam", typeof(Camera));
+        try {
+            var cam = camGo.GetComponent<Camera>();
+            cam.transform.SetPositionAndRotation(new Vector3(4.5f, -7.5f, 0.5f), Quaternion.identity);
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, -10, visible: true, overrideCamera: cam);
+
+            Assert.AreEqual(0, reflections.LastBulbEmitterCount, "vending machines must not register close-range URP point lights");
+            Assert.AreEqual(0, reflections.LastBulbActiveLightCount, "vending machines must not activate URP point lights");
+            Assert.AreEqual(3, reflections.LastSurfaceLightEmitterCount, "compact, wide, and ATM on active storey must each register a surface light");
+            Assert.AreEqual(3, reflections.LastSurfaceLightActiveCount, "all 3 active-storey vending surface lights must be published");
+            Assert.AreEqual(3f, Shader.GetGlobalFloat("_StationSurfaceLightCount"), 0.01f);
+
+            var emitters = reflections.SurfaceLights.Emitters;
+            float compactHalfW = 0f, wideHalfW = 0f, atmHalfW = 0f;
+            for (int i = 0; i < emitters.Count; i++) {
+                if (emitters[i].ModuleId == "v-compact") compactHalfW = emitters[i].HalfWidth;
+                else if (emitters[i].ModuleId == "v-wide") wideHalfW = emitters[i].HalfWidth;
+                else if (emitters[i].ModuleId == "v-atm") atmHalfW = emitters[i].HalfWidth;
+            }
+            Assert.Greater(wideHalfW, compactHalfW * 2.5f, "wide vending surface light must span the full double-width window");
+            Assert.Greater(atmHalfW, 0.2f, "ATM must register a screen surface light");
+
+            reflections.Hide();
+            Assert.AreEqual(0, reflections.LastSurfaceLightActiveCount);
+            Assert.AreEqual(0f, Shader.GetGlobalFloat("_StationSurfaceLightCount"), 0.01f);
+        } finally {
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+    }
+
+    [Test]
+    public void GpuVendingShowcaseAndEnamelWallUseSoftSurfaceLights() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/vending-surface-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        // Scene A: Exact repro of the user's daylight screenshot — concrete left wall, two compact
+        // vending machines side-by-side, and a glossy blue wall.enamel wall directly to their right.
+        {
+            var cells = new List<JObject>();
+            for (int x = 0; x <= 5; x++) {
+                for (int y = 0; y <= 5; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["top"] = "floor.concrete" },
+                    });
+                }
+            }
+            // Left concrete wall (x = 1) and right glossy blue enamel wall (x = 4).
+            for (int z = 1; z <= 3; z++) {
+                for (int y = 2; y <= 4; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = 1, ["y"] = y, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "floor.concrete", ["s"] = "floor.concrete", ["e"] = "floor.concrete", ["w"] = "floor.concrete" },
+                    });
+                }
+                for (int y = 0; y <= 4; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = 4, ["y"] = y, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "wall.enamel", ["s"] = "wall.enamel", ["e"] = "wall.enamel", ["w"] = "wall.enamel" },
+                    });
+                }
+                // Back concrete wall behind the vending machines at y = 4.
+                for (int x = 2; x <= 3; x++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 4, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "floor.concrete", ["s"] = "floor.concrete", ["e"] = "floor.concrete", ["w"] = "floor.concrete" },
+                    });
+                }
+            }
+
+            var save = JObject.Parse(File.ReadAllText(ZooPath));
+            var staticObj = (JObject)save["static"];
+            staticObj["name"] = "GPU vending daylight enamel review";
+            staticObj["city"] = "guangzhou";
+            staticObj["levelBase"] = 0;
+            staticObj["storeyHeight"] = 5;
+            staticObj["cells"] = new JArray(cells);
+            staticObj["roads"] = new JArray();
+            staticObj["lines"] = new JArray();
+            staticObj["modules"] = new JArray {
+                new JObject { ["id"] = "v1", ["type"] = "vending", ["x"] = 2, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "v2", ["type"] = "vending", ["x"] = 3, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+            };
+
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-vending-day", ""));
+            var root = new GameObject("gpu vending day world");
+            var camGo = new GameObject("gpu vending day camera", typeof(Camera));
+            var camera = camGo.GetComponent<Camera>();
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+            try {
+                StationRenderRig.Apply(camera);
+                camera.allowHDR = false;
+                camera.allowMSAA = false;
+                camera.nearClipPlane = 0.1f;
+                camera.farClipPlane = 200f;
+
+                using var world = new StationWorldView(root.transform, "gpu-vending-day",
+                    new IStationViewRenderer[] {
+                        new StationCellRenderer(),
+                        new StationEquipmentModuleRenderer(),
+                    },
+                    new StationViewAssets { Catalogue = catalogue, Shader = Shader.Find("Universal Render Pipeline/Lit") });
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                camera.transform.position = new Vector3(1.85f, 3.05f, 0.35f);
+                camera.transform.LookAt(new Vector3(3.35f, 2.05f, 3.10f), Vector3.up);
+                camera.fieldOfView = 45f;
+
+                using var reflections = new StationFixtureReflections();
+                reflections.Sync(read.Index, 0, visible: true, overrideCamera: camera);
+                Assert.AreEqual(2, reflections.LastSurfaceLightActiveCount);
+                Assert.AreEqual(0, reflections.LastBulbActiveLightCount);
+
+                RenderPng(camera, rt, readback, Path.Combine(outDir, "vending-enamel-daylight.png"));
+                // The blue wall on the right half of the image (x in [820..1240], y in [180..540]) must
+                // have ZERO clipped pure-white hotspot (old point light peaked at R=255, G=255, B=255).
+                var wallPeak = MaxRgb(readback, 820, 1240, 180, 540);
+                Assert.Less(wallPeak.r, 150f,
+                    "blue wall.enamel must not clip into a white point-light glare blob (peak=" + wallPeak + ")");
+
+                reflections.Hide();
+            } finally {
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                    if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                        UnityEngine.Object.DestroyImmediate(light.gameObject);
+                }
+            }
+        }
+
+        // Scene B: Underground dim concourse showcasing all 3 variants (compact, wide, ATM) next to
+        // a blue wall.enamel wall and concrete floor — verifying soft surface-light floor spill & even windows.
+        {
+            var cells = new List<JObject>();
+            for (int x = 0; x <= 7; x++) {
+                for (int y = -1; y <= 4; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = -10, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["top"] = "floor.concrete" },
+                    });
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["bottom"] = "floor.concrete" },
+                    });
+                }
+            }
+            for (int z = -9; z <= -6; z++) {
+                for (int x = 0; x <= 6; x++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 4, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "floor.concrete", ["s"] = "floor.concrete", ["e"] = "floor.concrete", ["w"] = "floor.concrete" },
+                    });
+                }
+                for (int y = -1; y <= 4; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = 7, ["y"] = y, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = "wall.enamel", ["s"] = "wall.enamel", ["e"] = "wall.enamel", ["w"] = "wall.enamel" },
+                    });
+                }
+            }
+
+            var save = JObject.Parse(File.ReadAllText(ZooPath));
+            var staticObj = (JObject)save["static"];
+            staticObj["name"] = "GPU vending underground variants review";
+            staticObj["city"] = "guangzhou";
+            staticObj["levelBase"] = 0;
+            staticObj["storeyHeight"] = 5;
+            staticObj["cells"] = new JArray(cells);
+            staticObj["roads"] = new JArray();
+            staticObj["lines"] = new JArray();
+            staticObj["modules"] = new JArray {
+                new JObject { ["id"] = "v-atm", ["type"] = "vending", ["x"] = 1, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "atm" } },
+                new JObject { ["id"] = "v-wide", ["type"] = "vending", ["x"] = 3, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "wide" } },
+                new JObject { ["id"] = "v-compact", ["type"] = "vending", ["x"] = 6, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject() },
+            };
+
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-vending-ug", ""));
+            var root = new GameObject("gpu vending ug world");
+            var camGo = new GameObject("gpu vending ug camera", typeof(Camera));
+            var camera = camGo.GetComponent<Camera>();
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+            try {
+                StationRenderRig.Apply(camera);
+                camera.allowHDR = false;
+                camera.allowMSAA = false;
+                camera.nearClipPlane = 0.1f;
+                camera.farClipPlane = 200f;
+
+                using var world = new StationWorldView(root.transform, "gpu-vending-ug",
+                    new IStationViewRenderer[] {
+                        new StationCellRenderer(),
+                        new StationEquipmentModuleRenderer(),
+                    },
+                    new StationViewAssets { Catalogue = catalogue, Shader = Shader.Find("Universal Render Pipeline/Lit") });
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                camera.transform.position = new Vector3(1.8f, -6.95f, -0.8f);
+                camera.transform.LookAt(new Vector3(4.3f, -8.1f, 3.1f), Vector3.up);
+                camera.fieldOfView = 50f;
+
+                using var reflections = new StationFixtureReflections();
+                reflections.Sync(read.Index, -10, visible: true, overrideCamera: camera);
+                Assert.AreEqual(3, reflections.LastSurfaceLightActiveCount);
+                RenderPng(camera, rt, readback, Path.Combine(outDir, "vending-variants-underground-on.png"));
+                var floorOn = SampleRgb(readback, 420, 920, 40, 210);
+                var wallPeakUg = MaxRgb(readback, 980, 1260, 160, 560);
+                Assert.Less(wallPeakUg.r, 150f,
+                    "underground blue enamel wall must reflect soft sheen without clipped white spot (peak=" + wallPeakUg + ")");
+
+                // Compare concrete floor luminance with surface lights disabled.
+                Shader.SetGlobalFloat("_StationSurfaceLightCount", 0f);
+                RenderPng(camera, rt, readback, Path.Combine(outDir, "vending-variants-underground-off.png"));
+                var floorOff = SampleRgb(readback, 420, 920, 40, 210);
+                float floorLift = (floorOn.r + floorOn.g + floorOn.b) - (floorOff.r + floorOff.g + floorOff.b);
+                Assert.Greater(floorLift, 4f,
+                    "vending surface lights must cast visible soft illumination onto underground floor (on=" + floorOn + " off=" + floorOff + ")");
+
+                reflections.Hide();
+            } finally {
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                    if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                        UnityEngine.Object.DestroyImmediate(light.gameObject);
+                }
+            }
+        }
+    }
 }

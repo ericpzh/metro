@@ -525,6 +525,7 @@ namespace Metro.View {
 
         static void ApplyTranslucentOverrides(Material source, Material clone, float opacity) {
             if (clone.HasProperty("_GlassOptics")) clone.SetVector("_GlassOptics", Vector4.zero);
+            if (clone.HasProperty("_ShowcaseLight")) clone.SetVector("_ShowcaseLight", Vector4.zero);
             if (clone.HasProperty("_Surface")) clone.SetFloat("_Surface", 1f);
             if (clone.HasProperty("_Blend")) clone.SetFloat("_Blend", 0f);
             if (clone.HasProperty("_SrcBlend")) clone.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);

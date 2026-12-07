@@ -89,7 +89,7 @@ namespace Metro.App {
         static bool HasGlazing(string type) => type switch {
             "platform-edge" or "psd-end" or "psd" or "glass" or "mirror" or "door" or "lift" or "escalator" or
             "stair" or "walkway" or "gate" or "fence" or "booth" or "exit" or "busstop" or "roof" or
-            "track" or "checkout" or "shelf" or "cctv" or "extinguisher" => true,
+            "track" or "checkout" or "shelf" or "vending" or "cctv" or "extinguisher" => true,
             _ => false,
         };
 

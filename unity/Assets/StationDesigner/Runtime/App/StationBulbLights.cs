@@ -15,6 +15,12 @@ namespace Metro.App {
         const string SectionUnlitShaderName = "Metro/Station Section Unlit";
         const string SectionUnlitResource = "StationSectionUnlit";
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        static readonly int MetallicId = Shader.PropertyToID("_Metallic");
+        static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
+        static readonly int VertexColorWeightId = Shader.PropertyToID("_VertexColorWeight");
+        static readonly int ShowcaseLightId = Shader.PropertyToID("_ShowcaseLight");
+        static readonly int FixtureReflectionId = Shader.PropertyToID("_FixtureReflection");
 
         static Material pilotGreen;
         static Material pilotAmber;
@@ -22,6 +28,10 @@ namespace Metro.App {
         static Material signalRed;
         static Material signalGreen;
         static Material tunnelLamp;
+        static Material vendingCaseLight;
+        static Material vendingBacklight;
+        static Material vendingShowcaseGlass;
+        static readonly Dictionary<Material, Material> vendingStockCache = new Dictionary<Material, Material>();
 
         static Shader FindBulbShader() =>
             Resources.Load<Shader>(SectionUnlitResource)
@@ -48,6 +58,83 @@ namespace Metro.App {
         public static Material SignalRed => EnsureBulb(ref signalRed, "bulb-signal-red", new Color(1.0f, 0.15f, 0.08f, 1f));
         public static Material SignalGreen => EnsureBulb(ref signalGreen, "bulb-signal-green", new Color(0.18f, 0.98f, 0.50f, 1f));
         public static Material TunnelLamp => EnsureBulb(ref tunnelLamp, "tunnel light", new Color(1f, .96f, .86f));
+        public static Material VendingCaseLight => EnsureBulb(ref vendingCaseLight, "vending-case-light", new Color(0.94f, 0.98f, 1.0f, 1f));
+
+        public static Material VendingBacklight {
+            get {
+                if (vendingBacklight != null) return vendingBacklight;
+                var shader = StationFinishLibrary.FindShader();
+                if (shader == null) return null;
+                vendingBacklight = new Material(shader) {
+                    name = "vending-showcase-backlight",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    enableInstancing = true,
+                };
+                vendingBacklight.SetColor(BaseColorId, new Color(0.76f, 0.83f, 0.88f, 1f));
+                if (vendingBacklight.HasProperty(MetallicId)) vendingBacklight.SetFloat(MetallicId, 0.04f);
+                if (vendingBacklight.HasProperty(SmoothnessId)) vendingBacklight.SetFloat(SmoothnessId, 0.28f);
+                if (vendingBacklight.HasProperty(VertexColorWeightId)) vendingBacklight.SetFloat(VertexColorWeightId, 0f);
+                if (vendingBacklight.HasProperty(FixtureReflectionId)) vendingBacklight.SetVector(FixtureReflectionId, Vector4.zero);
+                if (vendingBacklight.HasProperty(ShowcaseLightId))
+                    vendingBacklight.SetVector(ShowcaseLightId, new Vector4(0.36f, 0.42f, 0.47f, 0.25f));
+                vendingBacklight.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                return vendingBacklight;
+            }
+        }
+
+        public static Material VendingShowcaseGlass {
+            get {
+                if (vendingShowcaseGlass != null) return vendingShowcaseGlass;
+                var fallback = Shader.Find("Universal Render Pipeline/Lit");
+                var glass = StationGlazing.ShowcasePane(fallback, "vending-showcase-glass");
+                if (glass != null) {
+                    glass.hideFlags = HideFlags.HideAndDontSave;
+                    vendingShowcaseGlass = glass;
+                }
+                return vendingShowcaseGlass;
+            }
+        }
+
+        static Material ResolveVendingStockMaterial(Material source) {
+            if (source == null) return null;
+            if (vendingStockCache.TryGetValue(source, out var cached) && cached != null) return cached;
+            var shader = StationFinishLibrary.FindShader();
+            if (shader == null) return source;
+
+            var mat = new Material(shader) {
+                name = CleanName(source) + " (vending-lit)",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            if (source.HasProperty("baseColorFactor")) mat.SetColor(BaseColorId, source.GetColor("baseColorFactor"));
+            else if (source.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, source.GetColor(BaseColorId));
+            else mat.SetColor(BaseColorId, Color.white);
+
+            if (source.HasProperty("baseColorTexture")) {
+                var tex = source.GetTexture("baseColorTexture");
+                if (tex != null) mat.SetTexture(BaseMapId, tex);
+            } else if (source.HasProperty(BaseMapId)) {
+                var tex = source.GetTexture(BaseMapId);
+                if (tex != null) mat.SetTexture(BaseMapId, tex);
+            }
+
+            if (mat.HasProperty(MetallicId))
+                mat.SetFloat(MetallicId, source.HasProperty("metallicFactor") ? source.GetFloat("metallicFactor") : 0.05f);
+            if (mat.HasProperty(SmoothnessId)) {
+                float rough = source.HasProperty("roughnessFactor") ? source.GetFloat("roughnessFactor") : 0.65f;
+                mat.SetFloat(SmoothnessId, Mathf.Clamp01(1f - rough));
+            }
+            if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 0f);
+            if (mat.HasProperty(FixtureReflectionId)) mat.SetVector(FixtureReflectionId, Vector4.zero);
+            if (mat.HasProperty(ShowcaseLightId))
+                mat.SetVector(ShowcaseLightId, new Vector4(0.36f, 0.40f, 0.44f, 1.0f));
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            vendingStockCache[source] = mat;
+            return mat;
+        }
+
+        static bool IsVendingShowcasePrefab(string prefabName) =>
+            IsPrefab(prefabName, "Vending") || IsPrefab(prefabName, "VendingWide");
 
         static string CleanName(Material mat) {
             if (mat == null || string.IsNullOrEmpty(mat.name)) return "";
@@ -105,6 +192,25 @@ namespace Metro.App {
                 return source;
             }
 
+            if (IsVendingShowcasePrefab(prefabName)) {
+                if (string.Equals(nodeName, "showcase-glass", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(matName, "glass", StringComparison.OrdinalIgnoreCase)) {
+                    return VendingShowcaseGlass ?? source;
+                }
+                if (string.Equals(nodeName, "stock-bay-back", StringComparison.OrdinalIgnoreCase)) {
+                    return VendingBacklight ?? source;
+                }
+                if ((nodeName != null && nodeName.StartsWith("case-light", StringComparison.OrdinalIgnoreCase)) ||
+                    string.Equals(matName, "cabinetLight", StringComparison.OrdinalIgnoreCase)) {
+                    return VendingCaseLight ?? source;
+                }
+                if (matName.StartsWith("shelfGoods_", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matName, "retailPrint", StringComparison.OrdinalIgnoreCase)) {
+                    return ResolveVendingStockMaterial(source);
+                }
+                return source;
+            }
+
             return source;
         }
 
@@ -115,6 +221,7 @@ namespace Metro.App {
                 !IsPrefab(prefabName, "XrayScanner") &&
                 !IsPrefab(prefabName, "MetalDetector") &&
                 !IsPrefab(prefabName, "RailSignal") &&
+                !IsVendingShowcasePrefab(prefabName) &&
                 !prefabName.StartsWith("TrafficLight", StringComparison.OrdinalIgnoreCase)) {
                 return;
             }
@@ -623,18 +730,8 @@ namespace Metro.App {
                 var pos = new Vector3(mod.X + w * 0.5f, (float)mod.ExactZ + 3.18f, mod.Y + h * 0.5f);
                 emitters.Add(new Emitter(pos, new Color(1.0f, 0.95f, 0.84f), range: 3.2f, intensity: 0.48f, priorityBias: 0.60f));
             }
-
-            // 14. Vending machines (backlit beverage showcase).
-            var vendings = index.ModulesOfType("vending");
-            for (int i = 0; i < vendings.Count; i++) {
-                var mod = vendings[i];
-                if (mod == null || !InBand(mod.ExactZ)) continue;
-                var variant = mod.Config.Text("variant");
-                if (variant == "atm") continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
-                var pos = FloorPivot(mod) + rot * new Vector3(variant == "wide" ? 0.26f : -0.15f, 1.05f, -0.50f);
-                emitters.Add(new Emitter(pos, new Color(0.90f, 0.96f, 1.0f), range: 2.2f, intensity: 0.30f, priorityBias: 0.85f));
-            }
+            // Vending machines & ATMs use analytical rectangular surface lights (`StationSurfaceLights`)
+            // + full-window showcase backlighting rather than close-range point lights.
         }
 
         public void Dispose() {

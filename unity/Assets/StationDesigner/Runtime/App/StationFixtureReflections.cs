@@ -116,6 +116,7 @@ namespace Metro.App {
             new Dictionary<StationModuleRecord, ParsedSign>(ReferenceComparer.Instance);
         string parsedSignCity = "";
         readonly StationBulbLights bulbLights = new StationBulbLights();
+        readonly StationSurfaceLights surfaceLights = new StationSurfaceLights();
 
         StationIndex source;
         int sourceBand;
@@ -134,6 +135,9 @@ namespace Metro.App {
         public int LastSignLightCount => publishedSigns?.Count ?? 0;
         public int LastBulbEmitterCount => bulbLights.EmitterCount;
         public int LastBulbActiveLightCount => bulbLights.ActiveLightCount;
+        public int LastSurfaceLightEmitterCount => surfaceLights.EmitterCount;
+        public int LastSurfaceLightActiveCount => surfaceLights.ActiveLightCount;
+        public StationSurfaceLights SurfaceLights => surfaceLights;
         public Vector4 LastBandState => bandState;
 
         public void Sync(StationIndex index, int activeLevel, bool visible, Camera overrideCamera = null) {
@@ -156,10 +160,12 @@ namespace Metro.App {
                 published = true;
             }
             bulbLights.Sync(index, level, upper, storeyHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
+            surfaceLights.Sync(index, level, upper, isVisible: true, overrideCamera: overrideCamera);
         }
 
         public void Hide() {
             bulbLights.Hide();
+            surfaceLights.Hide();
             if (!published) return;
             Shader.SetGlobalVector(BandId, Vector4.zero);
             published = false;
@@ -516,6 +522,7 @@ namespace Metro.App {
         public void Dispose() {
             Hide();
             bulbLights.Dispose();
+            surfaceLights.Dispose();
             ReleaseTextures();
             parsedSigns.Clear();
             parsedSignCity = "";

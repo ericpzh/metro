@@ -31,6 +31,7 @@ Shader "Metro/Station Finish"
         [HideInInspector] _FixtureReflection("Fixture Reflection", Vector) = (0,0,0,0)
         [HideInInspector] _GlassOptics("Glass Optics", Vector) = (0,0,0,0)
         [HideInInspector] _StainlessParams("Stainless Params", Vector) = (0,0,0,0)
+        [HideInInspector] _ShowcaseLight("Showcase Light", Vector) = (0,0,0,0)
         _Smoothness("Smoothness", Range(0,1)) = 0.22
         _Metallic("Metallic", Range(0,1)) = 0
         [HideInInspector] _VertexColorWeight("Vertex Color Weight", Float) = 1
@@ -96,6 +97,7 @@ Shader "Metro/Station Finish"
             #include "StationFixtureReflection.hlsl"
             #include "StationGlassReflection.hlsl"
             #include "StationTrainBeamLight.hlsl"
+            #include "StationSurfaceLight.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -109,6 +111,7 @@ Shader "Metro/Station Finish"
                 float4 _FixtureReflection;
                 float4 _GlassOptics;
                 float4 _StainlessParams;
+                float4 _ShowcaseLight;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
@@ -386,9 +389,22 @@ Shader "Metro/Station Finish"
                     surface.smoothness = min(surface.smoothness, fillSmoothness);
                 }
                 half undergroundFill = UndergroundFixtureLight(input.positionWS, geometricNormal, _Surface);
-                half4 color = StationFinishPBR(lighting, surface, undergroundFill, beamSmoothness);
+                UNITY_BRANCH
+                if (_Surface <= 0.5h && _ShowcaseLight.w > 0.01h) {
+                    half fillBoost = lerp(1.22h, 0.78h, undergroundFill);
+                    surface.emission = (_ShowcaseLight.w > 0.5h ? surface.albedo : half3(1.0h, 1.0h, 1.0h))
+                        * (half3)_ShowcaseLight.rgb * fillBoost;
+                }
+                half localSmoothness = min(beamSmoothness, 0.56h);
+                half4 color = StationFinishPBR(lighting, surface, undergroundFill, localSmoothness);
                 color.rgb += StationTrainBeamLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
+                color.rgb += StationSurfaceLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
+                    surface.albedo, beamSmoothness, surface.metallic, _Surface);
+                if (_Surface <= 0.5h && _ShowcaseLight.w > 0.01h) {
+                    half3 over = max(color.rgb - 0.76h, half3(0.0h, 0.0h, 0.0h));
+                    color.rgb = min(color.rgb, 0.76h) + over / (1.0h + over * 2.2h);
+                }
                 if (_FixtureReflection.z > 2.5 && _FixtureReflection.z < 3.5) fixture /= max(surface.alpha, 0.23h);
                 color.rgb += fixture * half3(1.0h, 0.98h, 0.94h);
                 color.rgb = MixFog(color.rgb, lighting.fogCoord);
@@ -433,6 +449,7 @@ Shader "Metro/Station Finish"
                 float4 _FixtureReflection;
                 float4 _GlassOptics;
                 float4 _StainlessParams;
+                float4 _ShowcaseLight;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
@@ -507,6 +524,7 @@ Shader "Metro/Station Finish"
                 float4 _FixtureReflection;
                 float4 _GlassOptics;
                 float4 _StainlessParams;
+                float4 _ShowcaseLight;
             CBUFFER_END
 
             TEXTURE2D(_BaseMap);
