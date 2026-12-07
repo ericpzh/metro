@@ -616,7 +616,7 @@
     {
       "id": "shelf-bags",
       "file": "shelf-bags.png",
-      "bytes": 7330
+      "bytes": 7719
     },
     {
       "id": "shelf-books",
@@ -641,22 +641,22 @@
     {
       "id": "shelf-clothing-rail",
       "file": "shelf-clothing-rail.png",
-      "bytes": 6437
+      "bytes": 7446
     },
     {
       "id": "shelf-clothing-shoes",
       "file": "shelf-clothing-shoes.png",
-      "bytes": 9390
+      "bytes": 9178
     },
     {
       "id": "shelf-clothing-table",
       "file": "shelf-clothing-table.png",
-      "bytes": 8113
+      "bytes": 8356
     },
     {
       "id": "shelf-clothing-wall",
       "file": "shelf-clothing-wall.png",
-      "bytes": 7102
+      "bytes": 8111
     },
     {
       "id": "shelf-cooler",

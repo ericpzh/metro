@@ -160,8 +160,8 @@ namespace Metro.AssetExample
             {
                 row = "shop-stock", prefab = "ShopStock", id = "fitout.shop-stock",
                 source = "game/src/render/models/pieces/ShopStock.ts",
-                sizeX = 6.887f, sizeY = 0.831f, sizeZ = 1.929f, triangles = 11504, meshes = 39, textures = 0,
-                alphaCount = 0, glassCount = 0, stockColorCount = 38, panelCount = 0, rootCount = 1,
+                sizeX = 6.832f, sizeY = 0.830f, sizeZ = 1.9625f, triangles = 35376, meshes = 80, textures = 2,
+                alphaCount = 0, glassCount = 0, stockColorCount = 72, panelCount = 0, rootCount = 1,
                 openingWidth = 0f, slotX = -14f, rowY = 8.5f, rowZ = 12f,
                 materials = new string[0],
                 parts = new[] { "stock-snacks-packages", "stock-fruit-produce", "stock-cafe-jars", "stock-clothing-garments" },
@@ -397,17 +397,22 @@ namespace Metro.AssetExample
                     $"{label}: glass material {name} is opaque");
             }
 
-            // The stock contract: one opaque, untextured material per authored colour.
-            var stockMaterials = materials.Where(name => name.StartsWith("shelfGoods_", StringComparison.Ordinal)).ToArray();
+            // Stock uses an opaque material per authored colour and finish.
+            var stockMaterials = materials.Where(name => name.StartsWith("shelfGoods", StringComparison.Ordinal)).ToArray();
             Require(stockMaterials.Length == asset.stockColors.Length,
                 $"{label}: expected {asset.stockColors.Length} stock colour slots, got {stockMaterials.Length}");
             foreach (var record in asset.stockColors)
             {
-                Require(record.material == $"shelfGoods_{record.color}",
+                bool textile = record.material == $"shelfGoodsTextile_{record.color}";
+                Require(textile || record.material == $"shelfGoods_{record.color}" ||
+                    record.material == $"shelfGoodsLeather_{record.color}" || record.material == $"shelfGoodsMatte_{record.color}",
                     $"{label}: stock material {record.material} is not named from colour {record.color}");
                 var stock = importedMaterials.Single(material => material.name == record.material);
                 Require(stock.renderQueue < (int)RenderQueue.Transparent, $"{label}: stock material {record.material} must stay opaque");
-                Require(stock.mainTexture == null, $"{label}: stock material {record.material} should carry no map");
+                int stockMaps = stock.GetTexturePropertyNames().Select(stock.GetTexture)
+                    .Where(texture => texture != null).Distinct().Count();
+                Require(stockMaps == (textile ? 2 : 0),
+                    $"{label}: unexpected map count for stock material {record.material}: {stockMaps}");
                 Require(record.instances > 0, $"{label}: {record.material} recorded no instances");
             }
 

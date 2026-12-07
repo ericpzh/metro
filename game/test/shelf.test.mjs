@@ -394,6 +394,25 @@ test('fixture shell joints butt cleanly without overlapping freezer rims, fruit 
   } finally { mat.dispose() }
 })
 
+test('hanging sweaters and jackets keep the lower sleeve nearly vertical', async () => {
+  const { hangingClothingGeometry } = await import('../src/render/models/pieces/ClothingStock.ts')
+  for (const fabric of ['knit', 'denim']) {
+    const geometry = hangingClothingGeometry(fabric)
+    try {
+      const vertices = geometry.getAttribute('position')
+      const centers = [[.13, .23], [.25, .38], [.39, .48]].map(([low, high]) => {
+        const edge = []
+        for (let i = 0; i < vertices.count; i++) {
+          if (vertices.getX(i) > .27 && vertices.getZ(i) > low && vertices.getZ(i) < high) edge.push(vertices.getX(i))
+        }
+        assert.ok(edge.length, `${fabric} sleeve is present at height ${low}`)
+        return Math.max(...edge)
+      })
+      assert.ok(Math.max(...centers) - Math.min(...centers) < .012, `${fabric} sleeve hangs in a straight line`)
+    } finally { geometry.dispose() }
+  }
+})
+
 test('the clothing rail has two top end bars connecting all four uprights to the hanging rail', async () => {
   const THREE = await import('three')
   const { ShelfModel } = await import('../src/render/models/pieces/ShelfModel.ts')
@@ -473,7 +492,7 @@ test('wooden bookcase and bag cubbies have their own stocked organization', asyn
     const bagBatches=['stock-bags','stock-flap-bags','stock-bucket-bags','stock-saddle-bags']
     for(const name of bagBatches) assert.ok(bags.getObjectByName(name)?.count>0,`${name} silhouette present`)
     assert.equal(bagBatches.reduce((sum,name)=>sum+bags.getObjectByName(name).count,0),25)
-    assert.equal(bags.getObjectByName('stock-bag-handles').count,25)
+    assert.equal(bags.children.filter(o=>o.name.startsWith('stock-bag-handles-')).reduce((sum,o)=>sum+o.count,0),25)
     for(const root of [books,bags]) {
       const goods=new THREE.Box3().setFromObject(root.getObjectByName(root===books?'stock-books':'stock-bags'))
       const back=new THREE.Box3().setFromObject(root.getObjectByName('display-back'))

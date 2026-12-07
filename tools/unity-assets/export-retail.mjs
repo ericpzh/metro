@@ -126,7 +126,7 @@ const paletteNames = new Map(Object.entries(mats).map(([name, material]) => [mat
  * every fixture with no stock at all. Expand every batch into ordinary meshes
  * before export: instances grouped by authored instance colour, transformed into
  * the batch's parent space, merged with BufferGeometryUtils.mergeGeometries, and
- * carried by a cloned per-colour material named `shelfGoods_<lowercase hex>`.
+ * carried by a cloned per-colour material named `<stock material>_<lowercase hex>`.
  *
  * Merging happens inside one batch only. Two batches in the same model can share
  * an authored colour (the handbag cubbies place the cubby colour on both the
@@ -266,6 +266,7 @@ for (const spec of MODELS) {
       if (material.transparent) alphaMaterials.add(name)
       if (name.toLowerCase().includes('glass')) glassMaterials.add(name)
       if (material.map) textures.add(material.map)
+      if (material.normalMap) textures.add(material.normalMap)
     }
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.paletteId}: triangle count is not an integer`)
@@ -275,7 +276,7 @@ for (const spec of MODELS) {
   // fixture must match the distinct colours the batches authored.
   const materials = [...used.values()].sort()
   for (const record of instance.colors) assert.ok(materials.includes(record.material), `${spec.paletteId}: missing ${record.material}`)
-  assert.equal(materials.filter(name => name.startsWith('shelfGoods_')).length, instance.colors.length,
+  assert.equal(materials.filter(name => /^shelfGoods(?:Textile|Leather|Matte)?_/.test(name)).length, instance.colors.length,
     `${spec.paletteId}: stock colour materials were merged or renamed`)
   assert.ok(materials.includes(spec.frame), `${spec.paletteId}: frame material ${spec.frame} was not used by the builder`)
 
@@ -393,6 +394,8 @@ const summary = {
     'game/src/render/models/pieces/ShopStock.ts',
     'game/src/render/models/pieces/CafeBackbarStock.ts',
     'game/src/render/models/pieces/ClothingFixtures.ts',
+    'game/src/render/models/pieces/ClothingStock.ts',
+    'game/src/render/models/pieces/RetailAccessories.ts',
     'game/src/render/models/pieces/ProduceDisplay.ts',
     'game/src/render/models/pieces/RetailArt.ts',
     'game/src/render/models/PieceBuilder.ts',
@@ -417,11 +420,11 @@ const summary = {
         frameMaterial: spec.frame,
       }
     }),
-    instanceExpansion: 'every THREE.InstancedMesh is expanded before export: instances grouped by authored colour, transformed, merged with BufferGeometryUtils.mergeGeometries inside their batch, and carried by a cloned per-colour material named shelfGoods_<lowercase hex>',
+    instanceExpansion: 'every THREE.InstancedMesh is expanded before export: instances grouped by authored colour, transformed, merged with BufferGeometryUtils.mergeGeometries inside their batch, and carried by a cloned per-colour material',
     instanceCount: assets.reduce((sum, asset) => sum + asset.instanceColors.reduce((n, record) => n + record.instances, 0), 0),
     stockColours: assets.reduce((sum, asset) => sum + asset.instanceColors.length, 0),
     palette: 'createModelMaterials(): painted and brushed metal, wood, retail print atlas, warm/cold emissive light strips, and tinted shelf goods',
-    textures: 'canvas brushed-steel grain and retail print atlas, exported deterministically',
+    textures: 'canvas brushed-steel grain, retail print atlas, and textile albedo and normal atlases, exported deterministically',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },
   assets,

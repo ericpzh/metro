@@ -1,14 +1,8 @@
 import * as THREE from 'three'
 import { slab, type ModelMaterials } from '../PieceBuilder.ts'
 import { omitModelDetail, panelModelDetail } from '../../modelDetail.ts'
-import {
-  handbagBucketGeometry,
-  handbagFlapGeometry,
-  handbagSaddleGeometry,
-  handbagToteGeometry,
-  stockBatch,
-  type StockPart,
-} from './ShopStock.ts'
+import { stockBatch, type StockPart } from './ShopStock.ts'
+import { stockHandbags } from './RetailAccessories.ts'
 import { RetailDecals, retailPrint } from './RetailArt.ts'
 
 const bookPalette = [0x354d66, 0xa85842, 0x567461, 0xc7a455, 0x7d3d45, 0xd8d0be, 0x2f3842, 0xb98563]
@@ -100,7 +94,9 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
   } else {
     // 25 luxury handbag cubbies with four distinct silhouettes, suede pads and price plaques.
     const totes: StockPart[] = [], flaps: StockPart[] = [], buckets: StockPart[] = [], saddles: StockPart[] = []
-    const details: StockPart[] = [], handles: StockPart[] = []
+    const details: StockPart[] = []
+    const styles = [[totes, .24, .155, .215], [flaps, .245, .105, .175],
+      [buckets, .19, .175, .222], [saddles, .235, .115, .19]] as const
     for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
       const left = -.44 + col * pitch, floor = .05 + row * rise, x = left + pitch / 2
       const color = bagPalette[(row * 3 + col) % bagPalette.length]!
@@ -108,43 +104,19 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
       // Soft suede / linen presentation pad on each cubby floor.
       details.push({ x, y: -.005, z: floor + .005, w: .27, d: .24, h: .01, color: 0xebe4d6 })
       const bagBase = floor + .01
-      if (kind === 0) {
-        // Structured top-handle tote with stitched front panel, brass clasp and base studs.
-        totes.push({ x, y: 0, z: bagBase + .112, w: .24, d: .155, h: .215, color })
-        details.push({ x, y: -.08, z: bagBase + .115, w: .165, d: .006, h: .09, color })
-        details.push({ x, y: -.085, z: bagBase + .135, w: .028, d: .008, h: .024, color: 0xd0b068 })
-        details.push({ x: x + .065, y: -.082, z: bagBase + .17, w: .024, d: .008, h: .048, color: 0xb78b56 }) // luggage tag
-        handles.push({ x, y: -.02, z: bagBase + .212, w: .105, d: .105, h: .105, color: 0x4b382e })
-      } else if (kind === 1) {
-        // Quilted flap crossbody bag with distinct flap edge, gold turn-lock and slim chain arch.
-        flaps.push({ x, y: 0, z: bagBase + .092, w: .245, d: .105, h: .175, color })
-        details.push({ x, y: -.056, z: bagBase + .128, w: .228, d: .012, h: .082, color })
-        details.push({ x, y: -.064, z: bagBase + .095, w: .03, d: .009, h: .022, color: 0xd7b76c })
-        handles.push({ x, y: 0, z: bagBase + .175, w: .11, d: .11, h: .125, color: 0xcab06a })
-      } else if (kind === 2) {
-        // Drawstring leather bucket bag with cinched collar and brass grommet band.
-        buckets.push({ x, y: 0, z: bagBase + .112, w: .19, d: .175, h: .222, color })
-        details.push({ x, y: -.072, z: bagBase + .162, w: .14, d: .012, h: .012, color: 0xcfb068 })
-        details.push({ x: x + .04, y: -.086, z: bagBase + .13, w: .014, d: .014, h: .056, color: 0x5c4334 }) // tassel
-        handles.push({ x, y: 0, z: bagBase + .212, w: .105, d: .105, h: .105, color: 0x5c4334 })
-      } else {
-        // Curved saddle satchel with curved flap and brass stirrup buckle.
-        saddles.push({ x, y: 0, z: bagBase + .098, w: .235, d: .115, h: .19, color })
-        details.push({ x, y: -.06, z: bagBase + .132, w: .21, d: .01, h: .086, color })
-        details.push({ x, y: -.068, z: bagBase + .088, w: .024, d: .008, h: .034, color: 0xd5b56b })
-        handles.push({ x, y: 0, z: bagBase + .188, w: .1, d: .1, h: .1, color: 0x4d3a30 })
-      }
+      const turn = .16 * Math.sin(row * 2 + col * 2.7)
+      const [batch, w, d, h] = styles[kind]!
+      batch.push({ x, y: 0, z: bagBase, w, d, h, color, turn })
       if ((row + col) % 2 === 0) {
         details.push({ x: x - .115, y: -.135, z: floor + .018, w: .058, d: .022, h: .034, color: 0x2f3439, tilt: .22 })
         priceArt.tiltedFace(retailPrint.boutiqueTag, x - .115, -.148, floor + .019, .052, .028, .22)
       }
     }
-    stockBatch(g, mats.shelfGoods, 'stock-bags', totes, handbagToteGeometry())
-    stockBatch(g, mats.shelfGoods, 'stock-flap-bags', flaps, handbagFlapGeometry())
-    stockBatch(g, mats.shelfGoods, 'stock-bucket-bags', buckets, handbagBucketGeometry())
-    stockBatch(g, mats.shelfGoods, 'stock-saddle-bags', saddles, handbagSaddleGeometry())
+    stockHandbags(g, mats, 'stock-bags', 'tote', totes)
+    stockHandbags(g, mats, 'stock-flap-bags', 'flap', flaps)
+    stockHandbags(g, mats, 'stock-bucket-bags', 'bucket', buckets)
+    stockHandbags(g, mats, 'stock-saddle-bags', 'saddle', saddles)
     stockBatch(g, mats.shelfGoods, 'stock-details', details)
-    stockBatch(g, mats.shelfGoods, 'stock-bag-handles', handles, new THREE.TorusGeometry(.5, .065, 5, 12, Math.PI).rotateX(Math.PI / 2))
   }
 
   fixtureArt.addTo(g, mats.retailPrint)

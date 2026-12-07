@@ -281,21 +281,25 @@ namespace Metro.AssetExample
                 $"{label}: unexpected materials {string.Join(", ", materials)}");
 
             // Every baked stock colour is its own opaque material slot named
-            // shelfGoods_<hex>; the instancing expansion must not have collapsed
-            // them back into the white base material.
+            // Stock uses one opaque material per colour and finish.
             Require(asset.instanceColors != null && asset.instanceColors.Length > 0, $"{label}: no instance colours recorded");
-            var stockMaterials = materials.Where(name => name.StartsWith("shelfGoods_", StringComparison.Ordinal)).ToArray();
+            var stockMaterials = materials.Where(name => name.StartsWith("shelfGoods", StringComparison.Ordinal)).ToArray();
             Require(stockMaterials.Length == asset.instanceColors.Length,
                 $"{label}: expected {asset.instanceColors.Length} stock colour slots, got {stockMaterials.Length}");
             foreach (var record in asset.instanceColors)
             {
-                Require(record.material == $"shelfGoods_{record.color}",
+                bool textile = record.material == $"shelfGoodsTextile_{record.color}";
+                Require(textile || record.material == $"shelfGoods_{record.color}" ||
+                    record.material == $"shelfGoodsLeather_{record.color}" || record.material == $"shelfGoodsMatte_{record.color}",
                     $"{label}: stock material {record.material} is not named from colour {record.color}");
                 var stock = importedMaterials.Single(material => material.name == record.material);
                 Require(stock.renderQueue < (int)RenderQueue.Transparent,
                     $"{label}: stock material {record.material} must stay opaque");
                 Require(record.instances > 0, $"{label}: {record.material} recorded no instances");
-                Require(stock.mainTexture == null, $"{label}: stock material {record.material} should carry no map");
+                var stockMaps = stock.GetTexturePropertyNames().Select(stock.GetTexture)
+                    .Where(texture => texture != null).Distinct().Count();
+                Require(stockMaps == (textile ? 2 : 0),
+                    $"{label}: {record.material} should carry {(textile ? "albedo and normal atlases" : "no maps")}");
             }
 
             // No glazing in this family: every material the fixtures are built

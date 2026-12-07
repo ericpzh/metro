@@ -34,6 +34,15 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For clothing racks, folded stock, shoes and handbags, use the renderer and Unity
+assets skills together. The Three.js game and the Unity retail exporter share
+`ClothingFixtures.ts`, `ClothingStock.ts`, `RetailAccessories.ts` and
+`DisplayShelves.ts` under `game/src/render/models/pieces/`. Preserve the cloth
+albedo and normal maps through export and rebake the affected Unity rigid LODs.
+For the Three.js game, refresh the affected 132 px palette PNGs and their byte
+counts in `game/public/module-thumbnails/index.json`. Rebuild the web game and
+check both the placed fixtures and the served thumbnails in a browser.
+
 For station concrete formwork (清水混凝土), use `StationFinishRelief.hlsl` in Unity
 and `game/src/render/concreteFormwork.ts` in the Three.js game. Keep the profiles
 in sync. Walls use horizontal 2 × 1 m panels with two recessed form-tie holes

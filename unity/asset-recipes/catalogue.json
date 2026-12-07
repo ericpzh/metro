@@ -5637,7 +5637,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/shelves.ts",
-        "game/src/render/models/pieces/RetailArt.ts"
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/RetailAccessories.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 bags retail fixture geometry, palette and canvas maps",
@@ -5681,28 +5682,39 @@
           2.05
         ]
       },
-      "triangles": 7308,
+      "triangles": 20620,
       "materials": [
         "retailPrint",
         "retailWarmLight",
-        "shelfGoods_282b30",
-        "shelfGoods_2b3c4d",
+        "shelfGoodsLeather_1f2226",
+        "shelfGoodsLeather_22303e",
+        "shelfGoodsLeather_22303f",
+        "shelfGoodsLeather_25282d",
+        "shelfGoodsLeather_282b30",
+        "shelfGoodsLeather_2b3c4d",
+        "shelfGoodsLeather_2b4237",
+        "shelfGoodsLeather_2f483c",
+        "shelfGoodsLeather_2f493d",
+        "shelfGoodsLeather_3b594b",
+        "shelfGoodsLeather_503e35",
+        "shelfGoodsLeather_5c483e",
+        "shelfGoodsLeather_5d252a",
+        "shelfGoodsLeather_624d42",
+        "shelfGoodsLeather_64282e",
+        "shelfGoodsLeather_65292f",
+        "shelfGoodsLeather_7b333a",
+        "shelfGoodsLeather_7f5033",
+        "shelfGoodsLeather_925c3c",
+        "shelfGoodsLeather_9b6240",
+        "shelfGoodsLeather_a19178",
+        "shelfGoodsLeather_a69e91",
+        "shelfGoodsLeather_b3ab9c",
+        "shelfGoodsLeather_b4ac9e",
+        "shelfGoodsLeather_b9a68a",
+        "shelfGoodsLeather_c4b092",
+        "shelfGoodsLeather_d9cfbe",
         "shelfGoods_2f3439",
-        "shelfGoods_3b594b",
-        "shelfGoods_4b382e",
-        "shelfGoods_4d3a30",
-        "shelfGoods_5c4334",
-        "shelfGoods_624d42",
-        "shelfGoods_7b333a",
-        "shelfGoods_9b6240",
-        "shelfGoods_b78b56",
-        "shelfGoods_c4b092",
-        "shelfGoods_cab06a",
-        "shelfGoods_cfb068",
-        "shelfGoods_d0b068",
-        "shelfGoods_d5b56b",
-        "shelfGoods_d7b76c",
-        "shelfGoods_d9cfbe",
+        "shelfGoods_c6a264",
         "shelfGoods_ebe4d6",
         "white"
       ],
@@ -5732,7 +5744,7 @@
           0.8,
           1
         ],
-        "instanceExpansion": "145 instances baked into 19 per-colour materials"
+        "instanceExpansion": "125 instances baked into 30 per-colour materials"
       }
     },
     {
@@ -6240,7 +6252,9 @@
         "game/src/build/model/Equipment.ts",
         "game/src/sim/shelves.ts",
         "game/src/render/models/pieces/ClothingFixtures.ts",
-        "game/src/render/models/pieces/RetailArt.ts"
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/ClothingStock.ts",
+        "game/src/render/models/pieces/RetailAccessories.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-rail retail fixture geometry, palette and canvas maps",
@@ -6274,43 +6288,40 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.4725,
+          -0.472,
           -0.3,
           0
         ],
         "max": [
-          0.4725,
+          0.472,
           0.3,
           1.65
         ]
       },
-      "triangles": 1794,
+      "triangles": 14450,
       "materials": [
         "darkSteel",
         "retailPrint",
-        "shelfGoods_2a2f36",
-        "shelfGoods_35455c",
-        "shelfGoods_384a62",
-        "shelfGoods_5c697f",
-        "shelfGoods_7b928b",
-        "shelfGoods_8f755d",
-        "shelfGoods_b8665e",
+        "shelfGoodsMatte_384a62",
+        "shelfGoodsMatte_6a5140",
+        "shelfGoodsMatte_ebe1cc",
+        "shelfGoodsMatte_f1ebe0",
+        "shelfGoodsTextile_35455c",
+        "shelfGoodsTextile_5c697f",
+        "shelfGoodsTextile_7b928b",
+        "shelfGoodsTextile_8f755d",
+        "shelfGoodsTextile_b8665e",
+        "shelfGoodsTextile_d7d0c1",
+        "shelfGoodsTextile_d8c7a9",
+        "shelfGoodsTextile_ebe3d3",
+        "shelfGoods_b0b6bb",
         "shelfGoods_b88f62",
-        "shelfGoods_b8bdbe",
-        "shelfGoods_d8c7a9",
-        "shelfGoods_e8ddc6",
-        "shelfGoods_ebe3d3",
-        "shelfGoods_f2eee4",
-        "shelfGoods_f3ead8",
-        "shelfGoods_f6f0df",
-        "shelfGoods_f7f2e5",
-        "shelfGoods_faf7ee",
         "steel",
         "white",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6335,7 +6346,7 @@
           0.7,
           1
         ],
-        "instanceExpansion": "45 instances baked into 17 per-colour materials"
+        "instanceExpansion": "32 instances baked into 14 per-colour materials"
       }
     },
     {
@@ -6351,7 +6362,8 @@
         "game/src/build/model/Equipment.ts",
         "game/src/sim/shelves.ts",
         "game/src/render/models/pieces/ClothingFixtures.ts",
-        "game/src/render/models/pieces/RetailArt.ts"
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/RetailAccessories.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-shoes retail fixture geometry, palette and canvas maps",
@@ -6395,31 +6407,39 @@
           1.35
         ]
       },
-      "triangles": 3116,
+      "triangles": 15496,
       "materials": [
         "darkSteel",
         "retailPrint",
         "retailWarmLight",
-        "shelfGoods_26292d",
-        "shelfGoods_2a1f18",
-        "shelfGoods_2c3239",
-        "shelfGoods_2f4346",
-        "shelfGoods_384a62",
-        "shelfGoods_3b2c23",
-        "shelfGoods_3b5356",
-        "shelfGoods_556c5d",
-        "shelfGoods_5c363e",
-        "shelfGoods_6f4b36",
-        "shelfGoods_9c6240",
-        "shelfGoods_9e5348",
-        "shelfGoods_b99866",
-        "shelfGoods_c9a568",
-        "shelfGoods_cfb06c",
-        "shelfGoods_d8cbb6",
-        "shelfGoods_e8ddc6",
-        "shelfGoods_f2eee4",
-        "shelfGoods_faf7ee",
-        "woodDark",
+        "shelfGoodsLeather_253638",
+        "shelfGoodsLeather_2c3239",
+        "shelfGoodsLeather_2c3f42",
+        "shelfGoodsLeather_2f4346",
+        "shelfGoodsLeather_4b2b32",
+        "shelfGoodsLeather_556c5d",
+        "shelfGoodsLeather_5c363e",
+        "shelfGoodsLeather_6f4b36",
+        "shelfGoodsLeather_805033",
+        "shelfGoodsLeather_815034",
+        "shelfGoodsLeather_9c6240",
+        "shelfGoodsLeather_9e5348",
+        "shelfGoodsLeather_d8cbb6",
+        "shelfGoodsMatte_242324",
+        "shelfGoodsMatte_24292f",
+        "shelfGoodsMatte_352923",
+        "shelfGoodsMatte_384a62",
+        "shelfGoodsMatte_45584b",
+        "shelfGoodsMatte_475b4e",
+        "shelfGoodsMatte_5e3f2d",
+        "shelfGoodsMatte_6a5140",
+        "shelfGoodsMatte_82433a",
+        "shelfGoodsMatte_9e5348",
+        "shelfGoodsMatte_b2a796",
+        "shelfGoodsMatte_d8cbb6",
+        "shelfGoodsMatte_ebe1cc",
+        "shelfGoodsMatte_f1ebe0",
+        "shelfGoods_c6a264",
         "woodLight"
       ],
       "alphaMaterials": [],
@@ -6448,7 +6468,7 @@
           0.725,
           1
         ],
-        "instanceExpansion": "85 instances baked into 19 per-colour materials"
+        "instanceExpansion": "70 instances baked into 28 per-colour materials"
       }
     },
     {
@@ -6464,7 +6484,9 @@
         "game/src/build/model/Equipment.ts",
         "game/src/sim/shelves.ts",
         "game/src/render/models/pieces/ClothingFixtures.ts",
-        "game/src/render/models/pieces/RetailArt.ts"
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/ClothingStock.ts",
+        "game/src/render/models/pieces/RetailAccessories.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-table retail fixture geometry, palette and canvas maps",
@@ -6508,27 +6530,32 @@
           1.05
         ]
       },
-      "triangles": 1644,
+      "triangles": 14840,
       "materials": [
         "darkSteel",
         "retailPrint",
+        "shelfGoodsLeather_372e27",
+        "shelfGoodsLeather_3b312a",
+        "shelfGoodsTextile_303e54",
+        "shelfGoodsTextile_35455c",
+        "shelfGoodsTextile_546074",
+        "shelfGoodsTextile_5c697f",
+        "shelfGoodsTextile_70857f",
+        "shelfGoodsTextile_7b928b",
+        "shelfGoodsTextile_a85d55",
+        "shelfGoodsTextile_b8665e",
+        "shelfGoodsTextile_c6b69a",
+        "shelfGoodsTextile_d7d0c1",
+        "shelfGoodsTextile_d8c7a9",
+        "shelfGoodsTextile_ebe3d3",
         "shelfGoods_32383e",
         "shelfGoods_353b42",
-        "shelfGoods_35455c",
-        "shelfGoods_3b312a",
-        "shelfGoods_5c697f",
-        "shelfGoods_7b928b",
-        "shelfGoods_b8665e",
-        "shelfGoods_cfa962",
-        "shelfGoods_d8c7a9",
+        "shelfGoods_c6a264",
         "shelfGoods_e7dcc6",
-        "shelfGoods_ebe3d3",
-        "shelfGoods_f3ead8",
-        "shelfGoods_f7f2e5",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6553,7 +6580,7 @@
           0.6,
           1
         ],
-        "instanceExpansion": "60 instances baked into 13 per-colour materials"
+        "instanceExpansion": "30 instances baked into 18 per-colour materials"
       }
     },
     {
@@ -6569,7 +6596,8 @@
         "game/src/build/model/Equipment.ts",
         "game/src/sim/shelves.ts",
         "game/src/render/models/pieces/ClothingFixtures.ts",
-        "game/src/render/models/pieces/RetailArt.ts"
+        "game/src/render/models/pieces/RetailArt.ts",
+        "game/src/render/models/pieces/ClothingStock.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural 货架 clothing-wall retail fixture geometry, palette and canvas maps",
@@ -6613,31 +6641,29 @@
           1.95
         ]
       },
-      "triangles": 2786,
+      "triangles": 25110,
       "materials": [
         "darkSteel",
         "retailPrint",
         "retailWarmLight",
-        "shelfGoods_2a2f36",
+        "shelfGoodsTextile_303e54",
+        "shelfGoodsTextile_35455c",
+        "shelfGoodsTextile_5c697f",
+        "shelfGoodsTextile_7b928b",
+        "shelfGoodsTextile_8f755d",
+        "shelfGoodsTextile_b8665e",
+        "shelfGoodsTextile_c6b69a",
+        "shelfGoodsTextile_d8c7a9",
+        "shelfGoodsTextile_ebe3d3",
         "shelfGoods_353b42",
-        "shelfGoods_35455c",
-        "shelfGoods_5c697f",
-        "shelfGoods_7b928b",
-        "shelfGoods_8f755d",
-        "shelfGoods_b8665e",
+        "shelfGoods_b0b6bb",
         "shelfGoods_b88f62",
-        "shelfGoods_b8bdbe",
         "shelfGoods_c39a5b",
-        "shelfGoods_d8c7a9",
-        "shelfGoods_ebe3d3",
         "shelfGoods_efe7d6",
-        "shelfGoods_f3ead8",
-        "shelfGoods_f6f0df",
-        "shelfGoods_f7f2e5",
         "woodLight"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Retail.unity",
       "promoted": {
@@ -6662,7 +6688,7 @@
           0.75,
           1
         ],
-        "instanceExpansion": "68 instances baked into 16 per-colour materials"
+        "instanceExpansion": "51 instances baked into 14 per-colour materials"
       }
     },
     {
