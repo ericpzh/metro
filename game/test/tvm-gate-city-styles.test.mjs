@@ -122,6 +122,23 @@ test('wall recharge machine fits its backing and puts the passenger in front of 
   assert.equal(stop.yaw, -Math.PI / 2)
 })
 
+test('both recharge cabinets have inset rear service panels', () => {
+  for (const id of ['tvm-recharge', 'tvm-recharge-wall']) {
+    const mod = createModule(id, 0, 0, 0, id, 0)
+    const root = buildModule(mod, ctxFor('guangzhou'))
+    root.updateMatrixWorld(true)
+    const cabinet = root.children[0]
+    const facing = new THREE.Vector3(0, -1, 0).transformDirection(cabinet.matrixWorld)
+    const shoot = (x) => new THREE.Raycaster(cabinet.localToWorld(new THREE.Vector3(x, 1, 1.39)), facing)
+      .intersectObject(cabinet, true)[0]
+    const cover = shoot(0)
+    const frame = shoot(0.326)
+    assert.equal(cover.object.name, 'inset-service-panels', id)
+    assert.equal(frame.object.name, 'folded-cabinet-shell', id)
+    assert.ok(cover.distance - frame.distance > 0.001, id + ' cover sits behind the rear skin')
+  }
+})
+
 test('all 12 cities define distinct photo-verified TVM and turnstile styles', () => {
   const tvmSigs = new Set()
   const gateOldSigs = new Set()

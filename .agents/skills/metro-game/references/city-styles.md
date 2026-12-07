@@ -525,6 +525,12 @@ across cities. Their saves store `type: 'tvm'` and a `cfg.variant` of
 `recharge` or `recharge-wall`. The wall variant uses the local −y wall face
 with two backing courses and a fixed mounting height above the floor.
 
+The shared `RechargeMachineModel.ts` builds each cabinet as a continuous folded
+shell with narrow chamfers. Cut service hatches, vent slots, and payment pockets
+into the shell and keep the panel faces inset. Preserve the silhouette and
+screen opening in Low LOD. Review front and rear angles on both variants
+before refreshing their base thumbnails and Unity assets.
+
 Re-export both Unity models from the shared Three.js builder with
 `node tools/unity-assets/export-display.mjs .preview/unity/recharge-export --recharge-only`.
 Import and bake the rigid LODs with the live Unity command

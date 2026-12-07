@@ -1,9 +1,8 @@
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RECHARGE_KIOSK, WALL_RECHARGE } from '../../../sim/ticketMachines.ts'
 import type { Module } from '../../../sim/types.ts'
-import { boxModelDetail, omitModelDetail } from '../../modelDetail.ts'
-import { canvasTexture, ownedMaterial, placeLocal, placeLocalAtEdge, plate } from '../PieceBuilder.ts'
+import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { canvasTexture, ownedMaterial, placeLocal, placeLocalAtEdge } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 
 function display(ctx: ModuleContext, wall: boolean): THREE.Material {
@@ -50,7 +49,7 @@ function display(ctx: ModuleContext, wall: boolean): THREE.Material {
     g.fillStyle = '#143a55'
     g.fillRect(0, height - 27, width, 27)
     g.fillStyle = '#f2fbff'
-    g.font = '12px sans-serif'
+    g.font = '12px "Microsoft YaHei", sans-serif'
     g.fillText('SELF SERVICE   •   自助服务', width / 2, height - 9)
   })
   return ownedMaterial(ctx, new THREE.MeshBasicMaterial({ name: 'rechargeDisplay', map }))
@@ -79,54 +78,273 @@ function readerFace(ctx: ModuleContext): THREE.Material {
   return ownedMaterial(ctx, new THREE.MeshBasicMaterial({ name: 'rechargeReader', map }))
 }
 
+
+type Point = THREE.Vector3
+type Face = readonly [Point, Point, Point, Point]
+type Rect = readonly [number, number, number, number]
+type Section = readonly [height: number, front: number, back: number, halfWidth: number]
+
+const FACE: Rect = [0, 0, 1, 1]
+const EDGE = 0.005
+
+function corners([z, front, back, w]: Section, edge: number): Point[] {
+  const plan = edge === 0
+    ? [[-w, front], [w, front], [w, back], [-w, back]]
+    : [[-w + edge, front], [w - edge, front], [w, front + edge], [w, back - edge],
+      [w - edge, back], [-w + edge, back], [-w, back - edge], [-w, front + edge]]
+  return plan.map(([x, y]) => new THREE.Vector3(x, y, z))
+}
+
+function wallOf(a: readonly Point[], b: readonly Point[], i: number): Face {
+  const j = (i + 1) % a.length
+  return [a[i]!, a[j]!, b[j]!, b[i]!]
+}
+
+function cap(points: Point[], top: boolean): Face {
+  const bounds = new THREE.Box3().setFromPoints(points)
+  const { min, max } = bounds
+  const at = (x: number, y: number) => new THREE.Vector3(x, y, min.z)
+  return top
+    ? [at(min.x, min.y), at(max.x, min.y), at(max.x, max.y), at(min.x, max.y)]
+    : [at(max.x, min.y), at(min.x, min.y), at(min.x, max.y), at(max.x, max.y)]
+}
+
+function sample([a, b, c, d]: Face, u: number, v: number): Point {
+  return a.clone().lerp(b, u).lerp(d.clone().lerp(c, u), v)
+}
+
+function region(face: Face, [u0, v0, u1, v1]: Rect, depth = 0): Face {
+  const delta = face[1].clone().sub(face[0]).cross(face[3].clone().sub(face[0])).normalize().multiplyScalar(-depth)
+  return [sample(face, u0, v0).add(delta), sample(face, u1, v0).add(delta),
+    sample(face, u1, v1).add(delta), sample(face, u0, v1).add(delta)]
+}
+
+function outline([u0, v0, u1, v1]: Rect): THREE.Vector2[] {
+  return [new THREE.Vector2(u0, v0), new THREE.Vector2(u1, v0), new THREE.Vector2(u1, v1), new THREE.Vector2(u0, v1)]
+}
+
+/** Coplanar skins share one normal per face. The metal folds are explicit narrow facets. */
+class PanelMesh {
+  readonly positions: number[] = []
+  readonly normals: number[] = []
+  readonly uvs: number[] = []
+
+  face(face: Face, openings: readonly Rect[] = [], outer = outline(FACE)): void {
+    const holes = openings.map(outline)
+    const triangles = openings.length || outer.length !== 4
+      ? THREE.ShapeUtils.triangulateShape(outer, holes) : [[0, 1, 2], [0, 2, 3]]
+    this.polygon(face, [...outer, ...holes.flat()], triangles)
+  }
+
+  polygon(face: Face, uv: THREE.Vector2[], triangles: number[][]): void {
+    const normal = face[1].clone().sub(face[0]).cross(face[3].clone().sub(face[0])).normalize()
+    const points = uv.map(({ x, y }) => sample(face, x, y))
+    for (const triangle of triangles) {
+      for (const index of triangle) {
+        this.positions.push(...points[index]!.toArray())
+        this.normals.push(...normal.toArray())
+        this.uvs.push(...uv[index]!.toArray())
+      }
+    }
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2))
+    return g
+  }
+
+  mesh(parent: THREE.Group, material: THREE.Material, name: string): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.geometry(), material)
+    mesh.name = name
+    parent.add(mesh)
+    return mesh
+  }
+}
+
+/** Fold the sides into an opening, then return its inset face for a lid, glazing or a slot floor. */
+function pocket(face: Face, opening: Rect, depth: number, returns: PanelMesh): Face {
+  const outer = region(face, opening)
+  const inner = region(face, opening, depth)
+  const [entry, floor] = depth > 0 ? [outer, inner] : [inner, outer]
+  for (let i = 0; i < 4; i++) returns.face(wallOf(entry, floor, i))
+  return inner
+}
+
+function cutSlots(face: Face, slots: Rect[], panel: PanelMesh, shadows: PanelMesh, depth = 0.009): void {
+  panel.face(face, slots)
+  for (const slot of slots) shadows.face(pocket(face, slot, depth, shadows))
+}
+
+function vents([u0, v0, u1, v1]: Rect, count: number): Rect[] {
+  const step = (v1 - v0) / count
+  return Array.from({ length: count }, (_, i) => [u0, v0 + i * step, u1, v0 + (i + 0.42) * step])
+}
+
+function fastener(face: Face, x: number, y: number, hardware: PanelMesh, shadows: PanelMesh): void {
+  const centre = sample(face, x, y)
+  const u = face[1].clone().sub(face[0]).normalize()
+  const v = face[3].clone().sub(face[0]).normalize()
+  const d = u.clone().cross(v).normalize().multiplyScalar(0.0005)
+  const r = 0.004
+  const at = (a: number, b: number) => centre.clone().addScaledVector(u, a).addScaledVector(v, b).add(d)
+  const mount: Face = [at(-r, -r), at(r, -r), at(r, r), at(-r, r)]
+  const circle = Array.from({ length: 10 }, (_, i) => {
+    const theta = 2 * Math.PI * i / 10
+    return new THREE.Vector2(0.5 + 0.5 * Math.cos(theta), 0.5 + 0.5 * Math.sin(theta))
+  })
+  hardware.polygon(mount, circle, Array.from({ length: 8 }, (_, i) => [0, i + 1, i + 2]))
+  shadows.face(region(mount, [0.23, 0.45, 0.77, 0.55], -0.0003))
+}
+
+function serviceDoor(face: Face, location: Rect, skin: PanelMesh, covers: PanelMesh, shadows: PanelMesh,
+  hardware: PanelMesh, louvers: readonly Rect[], locks = false): void {
+  skin.face(face, [location])
+  const recess = pocket(face, location, 0.006, shadows)
+  const lid: Rect = [0.014, 0.017, 0.986, 0.983]
+  shadows.face(recess, [lid])
+  const door = pocket(recess, lid, -0.004, shadows)
+  const latch: Rect = [0.855, 0.45, 0.925, 0.53]
+  cutSlots(door, locks ? [...louvers, latch] : [...louvers], covers, shadows)
+  if (locks) {
+    const handle = region(door, [0.874, 0.48, 0.906, 0.497], 0.004)
+    hardware.face(handle)
+  }
+  for (const x of [0.055, 0.945]) {
+    for (const y of [0.075, 0.925]) fastener(door, x, y, hardware, shadows)
+  }
+}
+
+function decal(parent: THREE.Group, face: Face, material: THREE.Material, name: string, keep = false): void {
+  const surface = new PanelMesh()
+  surface.face(face)
+  const mesh = surface.mesh(parent, material, name)
+  if (!keep) omitModelDetail(mesh)
+}
+
 export function buildRechargeMachine(ctx: ModuleContext, mod: Extract<Module, { type: 'tvm' }>): THREE.Group {
   const wall = mod.cfg.variant === 'recharge-wall'
   const root = new THREE.Group()
   const cabinet = new THREE.Group()
   root.add(cabinet)
-  const { darkSteel, black } = ctx.mats
-  const silver = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ name: 'rechargeSilver', color: '#a1abb2', roughness: 0.38, metalness: 0.24 }))
-  const teal = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ name: 'rechargeTeal', color: '#4ba799', roughness: 0.45 }))
-  const tray = (name: string, material: THREE.Material, x: number, y: number, z: number,
-    width: number, depth: number, height: number, radius: number, keep = false): void => {
-    const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, depth, height, 2, radius), material)
-    mesh.name = name
-    mesh.position.set(x, y, z)
-    cabinet.add(mesh)
-    if (keep) boxModelDetail(mesh)
-    else omitModelDetail(mesh)
+  const skin = new PanelMesh(), covers = new PanelMesh(), returns = new PanelMesh()
+  const controls = new PanelMesh(), metalwork = new PanelMesh(), scanner = new PanelMesh()
+  const material = (name: string, color: string, roughness: number, metalness: number) =>
+    ownedMaterial(ctx, new THREE.MeshStandardMaterial({ name, color, roughness, metalness }))
+
+  const halfDepth = wall ? WALL_RECHARGE.depth / 2 : RECHARGE_KIOSK.depth / 2
+  const base = wall ? WALL_RECHARGE.bottom : 0
+  const top = wall ? WALL_RECHARGE.top : RECHARGE_KIOSK.top
+  const w = wall ? WALL_RECHARGE.width / 2 : 0.35
+  // A single rear plane tapers from the foot to the crown, including the height
+  // where the front folds through the payment console.
+  const rear = (z: number) => THREE.MathUtils.lerp(halfDepth, 0.187, (z - 0.013) / (top - EDGE - 0.013))
+  const sections: Section[] = wall
+    ? [[base, -0.119, halfDepth, w - EDGE], [base + EDGE, -halfDepth, halfDepth, w],
+      [1.185, -halfDepth, halfDepth, w], [top - EDGE, -halfDepth, halfDepth, w],
+      [top, -0.119, halfDepth, w - EDGE]]
+    : [[base, -0.267, 0.267, w - 0.009], [0.013, -halfDepth, halfDepth, w],
+      [0.848, -halfDepth, rear(0.848), w], [1.03, -0.09, rear(1.03), w],
+      [top - EDGE, -0.055, 0.187, w], [top, -0.049, 0.181, w - EDGE]]
+
+  const rings = sections.map(section => corners(section, EDGE))
+  const capOutline = (face: Face) => {
+    const u = EDGE / face[0].distanceTo(face[1])
+    const v = EDGE / face[0].distanceTo(face[3])
+    return [[u, 0], [1 - u, 0], [1, v], [1, 1 - v], [1 - u, 1], [u, 1], [0, 1 - v], [0, v]]
+      .map(([x, y]) => new THREE.Vector2(x, y))
+  }
+  const topFace = cap(rings.at(-1)!, true)
+  const topSlots = vents([0.19, 0.32, 0.81, 0.80], 7)
+  skin.face(topFace, topSlots, capOutline(topFace))
+  for (const slot of topSlots) returns.face(pocket(topFace, slot, 0.005, returns))
+  const bottomFace = cap(rings[0]!, false)
+  const feedthrough: Rect = [0.42, 0.20, 0.58, 0.33]
+  skin.face(bottomFace, [feedthrough], capOutline(bottomFace))
+  const cableWell = pocket(bottomFace, feedthrough, 0.012, returns)
+  returns.face(cableWell)
+  for (const x of [0.17, 0.83]) fastener(cableWell, x, 0.5, metalwork, returns)
+  let fasciaLow: Face | undefined
+  const surround: Rect = wall ? [0.035, 0.035, 0.965, 0.965] : [0.024, 0.035, 0.976, 0.97]
+  const glass: Rect = wall ? [0.064, 0.143, 0.936, 0.869] : [0.087, 0.07, 0.913, 0.937]
+
+  for (let band = 0; band < rings.length - 1; band++) {
+    for (let side = 0; side < 8; side++) {
+      const face = wallOf(rings[band]!, rings[band + 1]!, side)
+      if (band === (wall ? 2 : 3) && side === 0) {
+        skin.face(face, [surround])
+        const bezel = pocket(face, surround, 0.003, returns)
+        controls.face(bezel, [glass])
+        const screen = pocket(bezel, glass, 0.003, returns)
+        decal(cabinet, screen, display(ctx, wall), 'recharge-touchscreen', true)
+        // Keep the full dark fascia in Low and seat its screen as a separate visible pane.
+        fasciaLow = bezel
+      } else if (band === (wall ? 1 : 2) && side === 0) {
+        const console: Rect = [0.037, 0.10, 0.963, 0.90]
+        const left: Rect = [0.064, 0.16, 0.435, 0.81]
+        const right: Rect = [0.565, 0.16, 0.936, 0.81]
+        skin.face(face, [console])
+        const deck = pocket(face, console, 0.003, returns)
+        controls.face(deck, [left, right])
+        const reader = pocket(deck, wall ? right : left, 0.009, returns)
+        decal(cabinet, reader, readerFace(ctx), 'contactless-reader')
+        const other = pocket(deck, wall ? left : right, 0.010, returns)
+        if (wall) cutSlots(other, [[0.12, 0.39, 0.88, 0.58]], covers, returns)
+        else {
+          controls.face(other, [[0.13, 0.13, 0.87, 0.87]])
+          scanner.face(pocket(other, [0.13, 0.13, 0.87, 0.87], 0.002, returns))
+          returns.face(region(other, [0.46, 0.44, 0.54, 0.56], 0.0014))
+        }
+      } else if (!wall && band === 1 && side === 0) {
+        serviceDoor(face, [0.045, 0.075, 0.955, 0.905], skin, covers, returns, metalwork,
+          [[0.18, 0.868, 0.82, 0.892]], true)
+      } else if (band === 1 && side === 4) {
+        serviceDoor(face, [0.05, 0.095, 0.95, 0.91], skin, covers, returns, metalwork,
+          vents([0.17, 0.16, 0.72, 0.35], 6), !wall)
+      } else if (band === (wall ? 2 : 3) && side === 4) {
+        serviceDoor(face, [0.06, 0.074, 0.94, 0.92], skin, covers, returns, metalwork,
+          vents([0.20, 0.70, 0.80, 0.855], 6), !wall)
+      } else if (band === 1 && (side === 2 || side === 6)) {
+        serviceDoor(face, [0.115, 0.14, 0.885, wall ? 0.80 : 0.57], skin, covers, returns, metalwork,
+          vents([0.22, 0.20, 0.78, 0.73], wall ? 6 : 8))
+      } else if (band === (wall ? 2 : 3) && (side === 2 || side === 6)) {
+        cutSlots(face, vents([0.25, 0.78, 0.75, 0.91], 5), skin, returns)
+      } else {
+        skin.face(face)
+      }
+    }
   }
 
+  const shell = skin.mesh(cabinet, material('rechargeSilver', '#a1a9ae', 0.53, 0.18), 'folded-cabinet-shell')
+  const simplified = new PanelMesh()
+  const lowRings = sections.filter((_, i) => i !== 1).map(section => corners(section, 0))
+  simplified.face(cap(lowRings[0]!, false))
+  simplified.face(cap(lowRings.at(-1)!, true))
+  for (let band = 0; band < lowRings.length - 1; band++) {
+    for (let side = 0; side < 4; side++) {
+      const face = wallOf(lowRings[band]!, lowRings[band + 1]!, side)
+      // The reduced shell retains the fascia cutout on the same face as High.
+      simplified.face(face, side === 0 && band === lowRings.length - 3 ? [surround] : [])
+    }
+  }
+  setModelDetail(shell, simplified.geometry())
+  omitModelDetail(covers.mesh(cabinet, material('rechargeCovers', '#90999f', 0.55, 0.17), 'inset-service-panels'))
+  omitModelDetail(returns.mesh(cabinet, material('rechargeSeams', '#333a40', 0.64, 0.12), 'folded-returns-and-vent-backs'))
+  omitModelDetail(metalwork.mesh(cabinet, material('rechargeHardware', '#bcc5c8', 0.43, 0.34), 'fasteners-and-payment-hardware'))
+  if (!wall) omitModelDetail(scanner.mesh(cabinet, material('rechargeScanner', '#619199', 0.24, 0.14), 'qr-scanner-glass'))
+  const bezels = controls.mesh(cabinet, material('rechargeControls', '#22292e', 0.34, 0.16), 'display-and-payment-fascia')
+  if (fasciaLow) {
+    // The screen is recessed 3 mm behind the fascia, so retain the aperture in Low.
+    const low = new PanelMesh()
+    low.face(fasciaLow, [glass])
+    setModelDetail(bezels, low.geometry())
+  }
   if (wall) {
-    const { width, depth, bottom, top } = WALL_RECHARGE
-    // The case is built facing local −y and then turned against the wall at −y.
-    cabinet.position.y = -0.5 + depth / 2
+    cabinet.position.y = -0.5 + halfDepth
     cabinet.rotation.z = Math.PI
-    tray('mounting-plate', darkSteel, 0, 0.103, (top + bottom) / 2, 0.62, 0.044, top - bottom - 0.06, 0.012)
-    tray('wall-cabinet', silver, 0, 0, (top + bottom) / 2, width, 0.209, top - bottom, 0.019, true)
-    tray('screen-bezel', black, 0, -0.108, 1.434, 0.63, 0.024, 0.486, 0.018, true)
-    plate(cabinet, display(ctx, wall), 0.544, 0.363, 0, -0.122, 1.448, 0).name = 'recharge-touchscreen'
-    tray('reader-recess', darkSteel, 0.123, -0.106, 0.948, 0.262, 0.029, 0.179, 0.012)
-    omitModelDetail(plate(cabinet, readerFace(ctx), 0.198, 0.124, 0.123, -0.123, 0.948, 0))
-    tray('receipt-recess', darkSteel, -0.16, -0.106, 0.948, 0.206, 0.029, 0.17, 0.012)
-    tray('receipt-slot', black, -0.16, -0.122, 0.94, 0.155, 0.006, 0.025, 0.002)
     return placeLocal(root, mod)
   }
-
-  const trim = ownedMaterial(ctx, new THREE.MeshStandardMaterial({ name: 'rechargeTrim', color: '#c2cbd0', roughness: 0.31, metalness: 0.4 }))
-  tray('plinth', darkSteel, 0, 0, 0.032, 0.68, 0.54, 0.064, 0.016, true)
-  tray('pedestal', silver, 0, 0, 0.467, 0.7, RECHARGE_KIOSK.depth, 0.866, 0.042, true)
-  tray('receipt-trim', trim, 0, -0.272, 0.745, 0.638, 0.028, 0.104, 0.013)
-  tray('receipt-slot', black, 0.159, -0.289, 0.74, 0.204, 0.01, 0.016, 0.003)
-  tray('payment-console', black, 0, -0.032, 0.923, 0.708, 0.504, 0.108, 0.03, true)
-  const card = plate(cabinet, readerFace(ctx), 0.228, 0.142, -0.175, -0.145, 0.979, 0, Math.PI / 2)
-  omitModelDetail(card)
-  tray('scanner-rim', darkSteel, 0.173, -0.156, 0.978, 0.181, 0.119, 0.022, 0.009)
-  tray('qr-scanner', teal, 0.173, -0.156, 0.99, 0.132, 0.077, 0.008, 0.003)
-  tray('screen-neck', silver, 0, 0.095, 1.03, 0.68, 0.351, 0.223, 0.026, true)
-  tray('screen-housing', silver, 0, 0.083, 1.527, 0.698, 0.294, RECHARGE_KIOSK.top - 1.034, 0.056, true)
-  tray('screen-bezel', black, 0, -0.074, 1.529, 0.678, 0.04, 0.96, 0.038, true)
-  tray('screen-accent', teal, 0, -0.095, 1.53, 0.549, 0.01, 0.829, 0.005)
-  plate(cabinet, display(ctx, wall), 0.528, 0.792, 0, -0.101, 1.532, 0).name = 'recharge-touchscreen'
   return placeLocalAtEdge(root, mod, RECHARGE_KIOSK.depth, ctx.data?.modules)
 }
