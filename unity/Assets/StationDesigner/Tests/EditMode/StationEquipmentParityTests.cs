@@ -1313,6 +1313,7 @@ namespace Metro.EditModeTests {
             CheckHeight("desk", 1, 1, 1.22);
             CheckHeight("vending", 1, 1, 1.9);
             CheckHeight("tvm", 1, 1, 1.9);
+            CheckHeight("tvm-recharge", 1, 1, 2.02);
             CheckHeight("extinguisher-compact", 1, 1, 0.5);
             CheckHeight("extinguisher", 1, 1, 1.1);
             CheckHeight("extinguisher-glass", 2, 1, 2.0, rot: 0);
@@ -1323,6 +1324,17 @@ namespace Metro.EditModeTests {
             CheckHeight("electrical-cabinet", 3, 1, 2.2, rot: 0);
             CheckHeight("electrical-cabinet", 1, 3, 2.2, rot: 1);
             CheckHeight("ac-unit", 3, 2, 2.7, rot: 0);
+
+            var recharge = StationModulePlacement.Resolve(read.Index, WallHit("tvm-recharge-wall", 4, 2, 2, 4, 3, rot: 2));
+            Assert.IsTrue(recharge.Ok, recharge.Reason);
+            var rechargeRecord = StationModulePlacement.ToRecord(recharge.Candidate);
+            Assert.AreEqual("tvm-recharge-wall", StationFootprints.TicketMachinePaletteId(rechargeRecord.Config));
+            Assert.AreEqual(0, rechargeRecord.Rotation);
+            Assert.IsTrue(StationFootprints.TryClearance(rechargeRecord, out var rechargeBox, out _));
+            Assert.AreEqual(3.0, rechargeBox.Y0, 1e-6);
+            Assert.AreEqual(1.75, rechargeBox.Z0, 1e-6);
+            Assert.AreEqual("wall", StationModulePlacement.Resolve(read.Index,
+                WallHit("tvm-recharge-wall", 7, 2, 1, 7, 3)).Reason);
 
             // Urinal requires wall courses [0, 1]: succeeds on 2-course wall, fails on 1-course wall.
             var urinalOk = StationModulePlacement.Resolve(read.Index, WallHit("urinal", 4, 2, 1, 4, 3, rot: 0));

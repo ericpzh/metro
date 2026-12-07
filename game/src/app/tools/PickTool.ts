@@ -1,3 +1,4 @@
+import { ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { counterPaletteId } from '../../sim/counters.ts'
 import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
@@ -181,9 +182,11 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'desk':
       id = mod.cfg.variant === 'screening' ? 'desk-screening' : 'desk'
       break
-    case 'guidepost':
     case 'tvm':
+      id = ticketMachinePaletteId(mod.cfg.variant)
+      break
     case 'vending':
+    case 'guidepost':
     case 'xray-scanner':
     case 'metal-detector':
     case 'urinal':

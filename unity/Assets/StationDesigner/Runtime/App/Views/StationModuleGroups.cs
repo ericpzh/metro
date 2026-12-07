@@ -5833,8 +5833,9 @@ namespace Metro.App.Views {
                 return null;
             }
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
-            StationTvmStyle.Apply(go, document?.City, StationTvmStyle.PrimaryLineHex(document),
-                state.TvmMaterials, state.TvmMarquees, state.Materials, state.Textures);
+            if (visual.Key == "tvm")
+                StationTvmStyle.Apply(go, document?.City, StationTvmStyle.PrimaryLineHex(document),
+                    state.TvmMaterials, state.TvmMarquees, state.Materials, state.Textures);
             StationRigidModelLods.Apply(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             var record = index != null ? index.GetModule(module.Id) : null;

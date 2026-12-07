@@ -18,7 +18,11 @@ import validator from 'gltf-validator'
 //                  lit face each side. Not a palette id: `createModule('tv-double')`
 //                  returns null, so this is the game's own pairing rule (`sim/tvs.ts`)
 //   tvm            the ticket vending machine, with its printed 车票 marquee
+//   tvm-recharge   the freestanding transit card recharge kiosk
+//   tvm-recharge-wall  the wall-mounted transit card top-up machine
 //   vending        the drink vending machine, with its printed control strip and base band
+//
+// Use `node tools/unity-assets/export-display.mjs <out> --recharge-only` for the recharge pair.
 //
 // Every asset is the game's own builder output for one placed module at a stable local
 // origin. Bounds, triangles, materials and textures come from that build, not from a
@@ -90,6 +94,7 @@ const { buildModule } = await import('../../game/src/render/models.ts')
 const { posterFor } = await import('../../game/src/sim/billboards.ts')
 const { tvPairSlot, TV_HALF } = await import('../../game/src/sim/tvs.ts')
 const { CLOCK_POSE_SECONDS } = await import('../../game/src/render/models/pieces/ClockModel.ts')
+const { RECHARGE_KIOSK } = await import('../../game/src/sim/ticketMachines.ts')
 const { clockHandAngles } = await import('../../game/src/sim/clock.ts')
 const { drawStationDisplay, stationDisplayLayout, STATION_PLATE } = await import('../../game/src/render/stationDisplay.ts')
 const { croppedPlane, panelUvWindow } = await import('../../game/src/render/panelUv.ts')
@@ -102,6 +107,11 @@ const MODELS = [
   { key: 'tv-double', paletteId: 'tv-double', prefab: 'TvDouble', file: 'tv-double.glb', id: 'station.tv.double', variant: 'pair', pair: true },
   { key: 'tvm', paletteId: 'tvm', prefab: 'Tvm', file: 'tvm.glb', id: 'station.tvm.standard', variant: 'single' },
   { key: 'vending', paletteId: 'vending', prefab: 'Vending', file: 'vending.glb', id: 'station.vending.standard', variant: 'single' },
+]
+
+const RECHARGE_MODELS = [
+  { key: 'tvm-recharge', paletteId: 'tvm-recharge', prefab: 'TvmRecharge', file: 'tvm-recharge.glb', id: 'station.tvm.recharge', variant: 'recharge' },
+  { key: 'tvm-recharge-wall', paletteId: 'tvm-recharge-wall', prefab: 'TvmRechargeWall', file: 'tvm-recharge-wall.glb', id: 'station.tvm.recharge-wall', variant: 'recharge-wall', wall: true },
 ]
 
 /**
@@ -120,6 +130,7 @@ const PLACEMENT = [0.5, 0.5, 1]
 const edgePlacement = (depth) => [0.5, 0.5 + (0.5 - depth / 2), 1]
 const EDGE_PLACEMENT = {
   tvm: edgePlacement(0.6),
+  'tvm-recharge': edgePlacement(RECHARGE_KIOSK.depth),
   vending: edgePlacement(0.732),
 }
 
@@ -312,8 +323,9 @@ function measureHousing(parts) {
 const out = resolve(process.argv[2] ?? '.preview/unity/display-proof/export')
 await mkdir(out, { recursive: true })
 
+const rechargeOnly = process.argv.includes('--recharge-only')
 const assets = []
-for (const spec of MODELS) {
+for (const spec of rechargeOnly ? RECHARGE_MODELS : MODELS) {
   const data = { cells: [], modules: modulesFor(spec), lines: [], name: 'Station', nameEn: 'Station' }
   // Decode the campaigns this piece prints before the build asks for them.
   for (const mod of data.modules) if (mod.type === 'tv') await decodePoster(posterFor(mod.cfg.poster).slug)
@@ -440,7 +452,7 @@ for (const spec of MODELS) {
   if (HUNG.has(spec.key)) {
     assert.ok(close(bounds.max.z, CEILING, 0.002), `${spec.key}: does not reach the ${CEILING} m ceiling (${bounds.max.z})`)
   }
-  if (spec.key === 'tvm' || spec.key === 'vending') {
+  if (EDGE_PLACEMENT[spec.key]) {
     assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.key}: does not stand on the floor (${bounds.min.z})`)
   }
   assert.equal(housing.posts, SCREENS.has(spec.key) ? 2 : 0, `${spec.key}: expected one bezel housing (two posts)`)
@@ -448,9 +460,9 @@ for (const spec of MODELS) {
   // Basis anchors, shared with bench/bin/cctv/shelf. The lit face is local -y.
   const anchors = {
     AxisX: [1, 0, 0],
-    Front: [0, 1, 0],
+    Front: [0, spec.wall ? -1 : 1, 0],
     Up: [0, 0, 1],
-    Approach: [0, -1, 0],
+    Approach: [0, spec.wall ? 1 : -1, 0],
   }
   for (const [name, position] of Object.entries(anchors)) {
     const anchor = new THREE.Object3D()
@@ -477,9 +489,9 @@ for (const spec of MODELS) {
     : null
   const parameters = {
     placementOffset: placement,
-    mount: HUNG.has(spec.key) ? 'hung from the storey ceiling' : 'standing on the floor',
+    mount: spec.wall ? 'wall-mounted' : HUNG.has(spec.key) ? 'hung from the storey ceiling' : 'standing on the floor',
     ceilingHeightMetres: HUNG.has(spec.key) ? CEILING : 0,
-    facing: 'local -y',
+    facing: spec.wall ? 'local +y' : 'local -y',
     ...(spec.key === 'clock' ? {
       clockPoseSeconds: CLOCK_POSE_SECONDS,
       hourHandDegrees: Number(pose.hour.toFixed(3)),
@@ -529,7 +541,7 @@ for (const spec of MODELS) {
     prefab: spec.prefab,
     file: spec.file,
     sha256: createHash('sha256').update(bytes).digest('hex'),
-    source: spec.pair
+    source: rechargeOnly ? 'game/src/render/models/pieces/RechargeMachineModel.ts' : spec.pair
       ? 'game/src/render/models/pieces/TvModel.ts (two tv modules paired by game/src/sim/tvs.ts)'
       : `game/src/render/models/pieces/${spec.key === 'clock' || spec.key === 'clock-digital' ? 'ClockModel' : spec.key === 'tv' ? 'TvModel' : spec.key === 'tvm' ? 'TvmModel' : 'VendingModel'}.ts`,
     provenance: spec.pair
@@ -546,7 +558,7 @@ for (const spec of MODELS) {
     max: bounds.max.toArray(),
     size: size.toArray(),
     anchors,
-    facade: spec.pair ? 'lit faces local -y and +y' : 'local -y',
+    facade: spec.pair ? 'lit faces local -y and +y' : parameters.facing,
     // Explicit switches, not null objects: Unity's JsonUtility builds a default
     // instance for a JSON null, so a missing nested object cannot be detected there.
     screen: SCREENS.has(spec.key),
@@ -588,6 +600,12 @@ for (const spec of MODELS) {
       (SCREENS.has(spec.key) ? `, housing ${housing.depthMetres.toFixed(3)} m` : '') +
       `, ${bytes.length} bytes, ${manifest.sha256.slice(0, 12)}`,
   )
+}
+
+if (rechargeOnly) {
+  await writeFile(join(out, 'manifest.json'), JSON.stringify({ schemaVersion: 1, assets }, null, 2) + '\n')
+  console.log(`RECHARGE_EXPORT_OK ${assets.length} models -> ${out}`)
+  process.exit(0)
 }
 
 const clock = assets.find(asset => asset.variant === 'analogue')

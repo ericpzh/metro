@@ -19,7 +19,7 @@ public class ModuleViewResolverTests {
     static readonly IModuleViewSet Views = new SetViewSet(new[] {
         "taxi-stand",
         "bench-steel-1", "bench-steel-2", "bench-seat-1", "bench-seat-2", "bench-wood-1", "bench-wood-2", "bench-office-1",
-        "bin", "gate", "gate-new", "tvm", "vending", "extinguisher", "extinguisher-compact", "extinguisher-glass",
+        "bin", "gate", "gate-new", "tvm", "tvm-recharge", "tvm-recharge-wall", "vending", "extinguisher", "extinguisher-compact", "extinguisher-glass",
         "electrical-cabinet", "cctv", "cctv-ptz", "cctv-dome", "cctv-post", "tv", "tv-double",
         "electrical-cabinet-regulated", "electrical-cabinet-automation", "electrical-cabinet-distribution",
         "clock", "clock-digital", "monitor-ceiling", "monitor-wall", "linemap-wall", "linemap-stand",
@@ -53,6 +53,16 @@ public class ModuleViewResolverTests {
         Assert.AreEqual("bench-seat-2", Key(Module("bench", ("variant", "seat-2"))));
         Assert.AreEqual("bench-steel-1", Key(Module("bench", ("variant", "galactic"))));
         Assert.AreEqual("bench-steel-1", Key(Module("bench")));
+    }
+
+    [Test] public void TicketMachinesResolveBothRechargeVariantsAcrossCities() {
+        Assert.AreEqual("tvm", Key(Module("tvm")));
+        foreach (var city in new[] { "guangzhou", "shenzhen", "beijing" }) {
+            foreach (var variant in new[] { "recharge", "recharge-wall" }) {
+                var mod = Module("tvm", ("variant", variant));
+                Assert.AreEqual("tvm-" + variant, ModuleViews.Resolve(mod, new[] { mod }, Views, city).Key);
+            }
+        }
     }
 
     [Test] public void AutoBenchUsesTheStaffSwivelChair() {

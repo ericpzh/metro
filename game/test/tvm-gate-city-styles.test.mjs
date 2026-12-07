@@ -17,6 +17,13 @@ import { createModelMaterials } from '../src/render/models/PieceBuilder.ts'
 import { setGateWing } from '../src/render/models/pieces/GateModel.ts'
 import { populationEdit } from '../src/sim/populationEdit.ts'
 import { presentationKeepIds } from '../src/render/presentationEdit.ts'
+import { equipmentReason, moduleEnvelope } from '../src/sim/placement.ts'
+import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { toState } from '../src/build/model.ts'
+import { parse, serialize } from '../src/persistence/save.ts'
+import { activityStopPlaces } from '../src/sim/activityStops.ts'
+import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
+import { moduleAim } from '../src/app/tools/moduleAim.ts'
 
 function makeCanvasStub() {
   const noop = () => {}
@@ -74,6 +81,46 @@ function meshByName(root, name) {
 function hexOf(mat) {
   return `#${mat.color.getHexString()}`
 }
+
+test('recharge variants share city-independent geometry and survive a save round trip', () => {
+  const modules = ['tvm', 'tvm-recharge', 'tvm-recharge-wall'].map(id => createModule(id, 0, 0, 0, id, 0))
+  assert.equal(new Set(modules.map(moduleGhostKey)).size, 3)
+  const roundTrip = parse(serialize(toState({ ...ctxFor('guangzhou').data, modules, seed: 1 }), new Date(0)))
+  assert.equal(roundTrip.ok, true)
+  assert.deepEqual(roundTrip.state.modules.map(m => m.cfg.variant), [undefined, 'recharge', 'recharge-wall'])
+  assert.deepEqual(roundTrip.state.modules.map(paletteIdForModule), modules.map(m => m.id))
+
+  for (const mod of modules.slice(1)) {
+    const signatures = CITY_STYLE_IDS.map(city => {
+      const root = buildModule(mod, ctxFor(city))
+      const meshes = []
+      root.traverse(mesh => {
+        if (mesh.isMesh) meshes.push([mesh.name, mesh.position.toArray(), mesh.material.color.getHex()])
+      })
+      return JSON.stringify(meshes)
+    })
+    assert.equal(new Set(signatures).size, 1, mod.id)
+  }
+})
+
+test('wall recharge machine fits its backing and puts the passenger in front of its screen', () => {
+  const cells = [0, 1, 2].map(z => ({ x: 0, y: -1, z, fill: 'solid', tags: ['wall'] }))
+  const mod = createModule('tvm-recharge-wall', 0, 0, 0, 'wall-recharge', 0)
+  const station = { cells: [...cells, { x: 0, y: 0, z: 0, fill: 'solid', tags: [] }], modules: [] }
+  const hit = { cell: [0, -1, 2], place: [0, 0, 2], point: [0.5, 0, 2.4], solid: true }
+  assert.deepEqual(moduleAim(station, 'tvm-recharge-wall', hit), [0, 0, 0])
+  assert.deepEqual(moduleAim(station, mod, hit), [0, 0, 0])
+  const root = buildModule(mod, ctxFor('guangzhou'))
+  assert.equal(equipmentReason(cells.slice(0, 2), [], mod), 'wall')
+  assert.equal(equipmentReason(cells, [], mod), '')
+  const bounds = new THREE.Box3().setFromObject(root)
+  const envelope = moduleEnvelope(mod)
+  assert.ok(Math.abs(bounds.min.y - envelope.y0) < 1e-6, 'cabinet back is flush with the wall edge')
+  assert.ok(Math.abs(bounds.min.z - envelope.z0) < 1e-6, 'cabinet sits above the floor')
+  const [stop] = activityStopPlaces(mod, [])
+  assert.ok(stop.y > bounds.max.y)
+  assert.equal(stop.yaw, -Math.PI / 2)
+})
 
 test('all 12 cities define distinct photo-verified TVM and turnstile styles', () => {
   const tvmSigs = new Set()

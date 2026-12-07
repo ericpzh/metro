@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 188,
+    "prefab": 190,
     "live": 105,
     "generated": 19
   },
@@ -4281,6 +4281,32 @@
       "offset": [
         0.5,
         0.7,
+        1
+      ]
+    },
+    {
+      "key": "tvm-recharge",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TvmRecharge.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tvm.recharge",
+      "offset": [
+        0.5,
+        0.72,
+        1
+      ]
+    },
+    {
+      "key": "tvm-recharge-wall",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/TvmRechargeWall.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.tvm.recharge-wall",
+      "offset": [
+        0.5,
+        0.5,
         1
       ]
     },

@@ -5,6 +5,7 @@ import type { CounterVariant } from './counters.ts'
 import type { ElectricalCabinetVariant } from './electricalCabinets.ts'
 import type { TrafficLightVariant } from './trafficLights.ts'
 import type { ShelfVariant } from './shelves.ts'
+import type { RechargeVariant } from './ticketMachines.ts'
 import type { TreeVariant } from './trees.ts'
 export type { TreeVariant } from './trees.ts'
 import type { SidewalkVariant } from './outdoorSurfaces.ts'
@@ -721,7 +722,7 @@ export type Module =
       }
     })
   | (ModuleBase & { type: 'lift'; from: Vec3i; to: Vec3i; cfg: { style?: 'glass' | 'steel'; doors?: Record<string, LiftDoorSide>; rises?: number[]; size?: 2 | 3; exitId?: string } })
-  | (ModuleBase & { type: 'tvm'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'tvm'; cfg: { variant?: RechargeVariant } })
   /**
    * A drinks vending machine (自动售货机): the same 1 × 1 m equipment footprint
    * and stop behaviour as a TVM, with a different cabinet — a glass display of

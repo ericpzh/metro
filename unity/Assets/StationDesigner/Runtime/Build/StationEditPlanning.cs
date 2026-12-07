@@ -489,7 +489,10 @@ namespace Metro.Build {
             } else if (id == "desk" || id == "desk-screening") {
                 parsed.Type = "desk";
                 parsed.Variant = id == "desk-screening" ? "screening" : "";
-            } else if (id == "tvm" || id == "vending" || id == "bin" || id == "guidepost" ||
+            } else if (id == "tvm" || id == "tvm-recharge" || id == "tvm-recharge-wall") {
+                parsed.Type = "tvm";
+                parsed.Variant = id == "tvm" ? "" : id.Substring("tvm-".Length);
+            } else if (id == "vending" || id == "bin" || id == "guidepost" ||
                        id == "xray-scanner" || id == "metal-detector" ||
                        id == "urinal" || id == "sink" || id == "tv" || id == "vent") {
                 parsed.Type = id;
@@ -712,7 +715,7 @@ namespace Metro.Build {
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
             if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
-            if (id == "urinal" || id == "monitor-wall" || id == "sign-wall") return true;
+            if (id == "tvm-recharge-wall" || id == "urinal" || id == "monitor-wall" || id == "sign-wall") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
             if (id.StartsWith("linemap-", StringComparison.Ordinal) && id != "linemap-stand") return true;
@@ -941,6 +944,7 @@ namespace Metro.Build {
                 case "cubicle":
                 case "tree":
                 case "desk":
+                case "tvm":
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
                     break;
                 case "court":
@@ -1970,7 +1974,7 @@ namespace Metro.Build {
                 : string.Equals(b.Type, "glass", StringComparison.Ordinal) ? b : null;
             var decor = !string.Equals(a.Type, "glass", StringComparison.Ordinal) && IsEdgeDecor(a.Type) ? a
                 : !string.Equals(b.Type, "glass", StringComparison.Ordinal) && IsEdgeDecor(b.Type) ? b : null;
-            if (glass == null || decor == null) return false;
+            if (glass == null || decor == null || StationFootprints.IsWallMounted(decor)) return false;
             if (glass.Z != decor.Z) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
             StationFootprints.WallSide(glass.Rotation, out var gx, out var gy);

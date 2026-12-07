@@ -59,7 +59,7 @@ test('cut block tile labels follow the selected language', () => {
 })
 
 test('every family is one row: a key, a label, a folder and the ids it owns', () => {
-  assert.equal(MODULE_FAMILIES.length, 36)
+  assert.equal(new Set(MODULE_FAMILIES.map(f => f.key)).size, MODULE_FAMILIES.length)
   assert.deepEqual(
     MODULE_FAMILIES.map((f) => f.key),
     [
@@ -67,7 +67,7 @@ test('every family is one row: a key, a label, a folder and the ids it owns', ()
       'noise-barrier',
       'stair', 'exit',
       'fence', 'door', 'glass',
-      'gate', 'bench',
+      'gate', 'tvm', 'bench',
       'sign', 'calligraphy', 'linemap', 'tactile', 'floor-mark', 'hanger',
       'billboard', 'billboard-giant',
       'tv', 'monitor', 'clock',
@@ -174,7 +174,7 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
   ])
   assert.deepEqual(anchors('access'), [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')])
   assert.deepEqual(anchors('partitions'), [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'])
-  assert.deepEqual(anchors('concourse'), [familyAnchor('gate'), 'tvm', 'vending', familyAnchor('bench'), 'bin'])
+  assert.deepEqual(anchors('concourse'), [familyAnchor('gate'), familyAnchor('tvm'), 'vending', familyAnchor('bench'), 'bin'])
   assert.deepEqual(anchors('wayfinding'), [
     familyAnchor('sign'), familyAnchor('calligraphy'), familyAnchor('linemap'), 'guidepost',
     familyAnchor('tactile'), familyAnchor('floor-mark'), familyAnchor('hanger'),

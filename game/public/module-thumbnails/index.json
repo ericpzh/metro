@@ -974,6 +974,16 @@
       "bytes": 6559
     },
     {
+      "id": "tvm-recharge",
+      "file": "tvm-recharge.png",
+      "bytes": 6311
+    },
+    {
+      "id": "tvm-recharge-wall",
+      "file": "tvm-recharge-wall.png",
+      "bytes": 6694
+    },
+    {
       "id": "urinal",
       "file": "urinal.png",
       "bytes": 4313

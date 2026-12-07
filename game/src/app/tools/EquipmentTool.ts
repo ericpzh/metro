@@ -1375,7 +1375,7 @@ export class EquipmentTool extends ToolController {
     // Resolve the final configured panel, including custom station lettering and
     // live sign boards, before applying its wall-cell alignment policy.
     if (near?.[2] !== undefined && (cell[0] !== place[0] || cell[1] !== place[1])
-      && isWallMounted(snapped) && !groundExit && snapped.type !== 'urinal' && !(snapped.type === 'sign' && snapped.cfg.boothId)) {
+      && isWallMounted(snapped) && !groundExit && snapped.type !== 'urinal' && snapped.type !== 'tvm' && !(snapped.type === 'sign' && snapped.cfg.boothId)) {
       snapped = { ...snapped, z: wallDecorAnchorZ(snapped, cell[2]) }
     }
     // The wall the panel hangs on is the one the camera is looking at

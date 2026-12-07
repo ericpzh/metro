@@ -131,7 +131,12 @@ function totals(root, low = false) {
 function fixture(id, run, configure, preview = false) {
   const previous = globalThis.document
   const canvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, {
-    get: (o, k) => o[k] ?? (k === 'measureText' ? text => ({ width: String(text ?? '').length * 8 }) : () => undefined),
+    get: (o, k) => {
+      if (o[k] !== undefined) return o[k]
+      if (k === 'measureText') return text => ({ width: String(text ?? '').length * 8 })
+      if (k === 'createLinearGradient') return () => ({ addColorStop() {} })
+      return () => undefined
+    },
     set: (o, k, v) => (o[k] = v, true),
   }) })
   globalThis.document = { createElement: canvas }

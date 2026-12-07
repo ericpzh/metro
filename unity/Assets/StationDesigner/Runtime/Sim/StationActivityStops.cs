@@ -198,9 +198,11 @@ namespace Metro.Sim {
                 case "tvm":
                     activity = StationPassengerActivity.Ticket;
                     duration = 24.0;
-                    localY = 0.2 - 0.75; // -0.55
-                    facing = Math.PI * 0.5;
-                    usesCurtain = true;
+                    var variant = module.Variant;
+                    bool wall = variant == "recharge-wall";
+                    localY = wall ? 0.55 : variant == "recharge" ? -0.53 : -0.55;
+                    facing = wall ? -Math.PI * 0.5 : Math.PI * 0.5;
+                    usesCurtain = !wall;
                     break;
                 case "vending":
                     activity = StationPassengerActivity.Vending;

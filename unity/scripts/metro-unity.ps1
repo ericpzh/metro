@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-web','build-windows','import-assets','import-city-models','lod-inventory','lod-coverage','pack-web','smoke-web')][string]$Task = 'doctor',
+    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-web','build-windows','import-assets','import-city-models','import-recharge-models','lod-inventory','lod-coverage','pack-web','smoke-web')][string]$Task = 'doctor',
     [ValidateSet('EditMode','PlayMode')][string]$Mode = 'EditMode',
     [ValidateSet('Development','Release')][string]$Configuration = 'Development',
     [ValidateSet('StationGameLocal')][string]$Scene = 'StationGameLocal',
@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Help) {
     Write-Output 'metro-unity.ps1 TASK [-ProjectPath path] [-OutputDirectory path] [-Manifest path] [-TimeoutSeconds n] [-Mode EditMode|PlayMode] [-Graphics] [-Configuration Development|Release] [-Scene StationGameLocal] [-Help]'
-    Write-Output 'Tasks: doctor, bootstrap, catalogue, test, build-web, build-windows, pack-web, smoke-web, import-assets, import-city-models, lod-inventory, lod-coverage.'
+    Write-Output 'Tasks: doctor, bootstrap, catalogue, test, build-web, build-windows, pack-web, smoke-web, import-assets, import-city-models, import-recharge-models, lod-inventory, lod-coverage.'
     Write-Output 'METRO_UNITY_EDITOR overrides the pinned Editor path; METRO_WRANGLER overrides the Wrangler JS entry for smoke-web.'
     exit 0
 }
@@ -80,6 +80,11 @@ switch ($Task) {
         if (!$Manifest) { throw 'import-city-models requires -Manifest pointing to the exported city model directory.' }
         $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
         $argsList += @('-quit','-executeMethod','Metro.Editor.ImportCityWayfinding.Run','-metroManifest',('"'+$manifestPath+'"'))
+    }
+    'import-recharge-models' {
+        if (!$Manifest) { throw 'import-recharge-models requires -Manifest pointing to the exported recharge model directory.' }
+        $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
+        $argsList += @('-quit','-executeMethod','Metro.Editor.RechargeMachineImporter.Run','-metroManifest',('"'+$manifestPath+'"'))
     }
     'test' {
         $xml = Join-Path $out "$Mode.xml"; if(Test-Path $xml){ Remove-Item -LiteralPath $xml }

@@ -517,3 +517,17 @@ Run the relevant focused suites plus `npm --prefix game run typecheck`,
 `node tools/check-*-style.mjs` production browser script when changing city assets or
 rendering. Record any hardware performance timings only in
 [performance.md](../../metro-repo/references/performance.md).
+### Shared card recharge machines
+
+The 售票机 family keeps city styling on the standard `tvm` tile. The
+`tvm-recharge` and `tvm-recharge-wall` tiles share models and base palette PNGs
+across cities. Their saves store `type: 'tvm'` and a `cfg.variant` of
+`recharge` or `recharge-wall`. The wall variant uses the local −y wall face
+with two backing courses and a fixed mounting height above the floor.
+
+Re-export both Unity models from the shared Three.js builder with
+`node tools/unity-assets/export-display.mjs .preview/unity/recharge-export --recharge-only`.
+Import and bake the rigid LODs with the live Unity command
+`metro import_recharge_machines --export-path <export-directory>` or the isolated
+`metro-unity.ps1 import-recharge-models -Manifest <export-directory>` workflow.
+Regenerate the runtime view mapping and Unity catalogue when their entries change.

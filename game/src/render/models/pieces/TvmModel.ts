@@ -15,6 +15,7 @@ import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
 import { PieceBuilder, canvasTexture, slab, plate, ownedMaterial, placeLocalAtEdge } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
+import { buildRechargeMachine } from './RechargeMachineModel.ts'
 
 /** Legacy Guangzhou 车票 / Ticket marquee above a TVM. */
 function legacyGuangzhouMarquee(): HTMLCanvasElement {
@@ -186,6 +187,7 @@ function buildTvm(ctx: ModuleContext): THREE.Group {
 export class TvmModel extends PieceBuilder {
   readonly kind = 'tvm'
   build(mod: Extract<Module, { type: 'tvm' }>): THREE.Group {
+    if (mod.cfg.variant === 'recharge' || mod.cfg.variant === 'recharge-wall') return buildRechargeMachine(this.ctx, mod)
     return placeLocalAtEdge(buildTvm(this.ctx), mod, 0.6, this.ctx.data?.modules)
   }
 }

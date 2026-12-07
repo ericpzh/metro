@@ -1321,6 +1321,14 @@ export const messages = {
     "zh": "铁围栏",
     "en": "Iron fence"
   },
+  "card_recharge_machine": {
+    "zh": "立式充值机",
+    "en": "Card Recharge Kiosk"
+  },
+  "wall_card_recharge_machine": {
+    "zh": "壁挂式增值机",
+    "en": "Wall-Mounted Card Top-Up"
+  },
   "ticket_machine": {
     "zh": "售票机",
     "en": "Ticket machine"

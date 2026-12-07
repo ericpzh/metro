@@ -638,6 +638,7 @@ namespace Metro.Build {
             switch (m.Type) {
                 case "tunnel-fixture": return m.Config.Text("variant") != "floor-conduit";
                 case "monitor": return m.Config.Text("mount") == "wall";
+                case "tvm": return IsWallRecharge(m.Config);
                 case "exit": return m.Config.Text("style") == "doorway";
                 case "sign": return m.Config.Text("mount") == "wall";
                 case "glass": return !GlassStandsOnFloor(m);
@@ -648,6 +649,14 @@ namespace Metro.Build {
                 default: return false;
             }
         }
+
+        public static bool IsWallRecharge(ModuleConfig config) => config.Text("variant") == "recharge-wall";
+
+        public static string TicketMachinePaletteId(ModuleConfig config) => config.Text("variant") switch {
+            "recharge" => "tvm-recharge",
+            "recharge-wall" => "tvm-recharge-wall",
+            _ => "tvm",
+        };
 
         public static string ClockPaletteId(ModuleConfig config) => config.Text("variant") switch {
             "digital" => "clock-digital",
@@ -761,6 +770,7 @@ namespace Metro.Build {
             switch (m.Type) {
                 case "tunnel-fixture": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "urinal": return new[] { 0, 1 };
+                case "tvm": return IsWallRecharge(m.Config) ? new[] { 0, 1 } : Array.Empty<int>();
                 case "monitor": return IsWallMounted(m) ? new[] { 0, 1, 2 } : Array.Empty<int>();
                 case "billboard": {
                     var spec = BillboardSpec(m);
@@ -985,7 +995,21 @@ namespace Metro.Build {
                     return true;
                 }
                 case "gate": box = Single(m, z0, 1.3); return true;
-                case "tvm":
+                case "tvm": {
+                    if (!IsWallRecharge(m.Config)) {
+                        box = Single(m, z0, m.Config.Text("variant") == "recharge" ? 2.02 : 1.9);
+                        return true;
+                    }
+                    // Match WALL_RECHARGE in sim/ticketMachines.ts.
+                    const double width = 0.68, depth = 0.25;
+                    WallSide(m.Rotation, out var dx, out var dy);
+                    double x = m.X + 0.5 + dx * (0.5 - depth / 2);
+                    double y = m.Y + 0.5 + dy * (0.5 - depth / 2);
+                    double hx = (dx != 0 ? depth : width) / 2;
+                    double hy = (dy != 0 ? depth : width) / 2;
+                    box = new StationBox(x - hx, y - hy, z0 + 0.75, x + hx, y + hy, z0 + 1.7);
+                    return true;
+                }
                 case "vending": box = Single(m, z0, 1.9); return true;
                 case "cubicle": box = Single(m, z0, 1.8); return true;
                 case "sink": box = Single(m, z0, 0.9); return true;

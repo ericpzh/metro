@@ -1,3 +1,4 @@
+import { RECHARGE_KIOSK, WALL_RECHARGE } from './ticketMachines.ts'
 import { roadSurfaceReason } from './roadPlacement.ts'
 import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT } from './constants.ts'
 import { trafficLightSpec } from './trafficLights.ts'
@@ -249,8 +250,8 @@ export function curtainDoorShare(a: Module, b: Module): boolean {
 const EDGE_DECOR_TYPES: ReadonlySet<string> = new Set(['bin', 'extinguisher', 'shelf', 'sink', 'tvm', 'vending'])
 
 /** True for floor decor whose model sits against its tile's wall edge. */
-export function isEdgeDecor(m: { type: string }): boolean {
-  return EDGE_DECOR_TYPES.has(m.type)
+export function isEdgeDecor(m: { type: string; cfg?: object }): boolean {
+  return EDGE_DECOR_TYPES.has(m.type) && !(m.type === 'tvm' && (m.cfg as { variant?: string } | undefined)?.variant === 'recharge-wall')
 }
 
 /**
@@ -419,8 +420,20 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return cellsAabb(trackCells(m), z0, z0 + 3)
     case 'checkout':
       return cellsAabb(counterCells(m), z0, z0 + counterSpec(m.cfg.variant).height)
+    case 'tvm': {
+      if (m.cfg.variant !== 'recharge-wall') {
+        const height = m.cfg.variant === 'recharge' ? RECHARGE_KIOSK.top : FLAT_HEIGHT.tvm
+        return cellsAabb([[m.x, m.y, m.z]], z0, z0 + height)
+      }
+      const [dx, dy] = wallSide(m.rot)
+      const { width, depth, bottom, top } = WALL_RECHARGE
+      const x = m.x + 0.5 + dx * (0.5 - depth / 2)
+      const y = m.y + 0.5 + dy * (0.5 - depth / 2)
+      const hx = (dx ? depth : width) / 2
+      const hy = (dy ? depth : width) / 2
+      return { x0: x - hx, y0: y - hy, z0: z0 + bottom, x1: x + hx, y1: y + hy, z1: z0 + top }
+    }
     case 'gate':
-    case 'tvm':
     case 'vending':
     case 'cubicle':
     case 'sink':
@@ -931,6 +944,7 @@ const CEILING_MOUNTED: ReadonlySet<string> = new Set(['tv', 'clock', 'clock-digi
  * hanging one is not. 地面 出入口 uses its doorway style as a wall-mounted exit panel.
  */
 export function isWallMounted(m: Module): boolean {
+  if (m.type === 'tvm') return m.cfg.variant === 'recharge-wall'
   if (m.type === 'tunnel-fixture') return m.cfg.variant !== 'floor-conduit'
   if (m.type === 'monitor') return m.cfg.mount === 'wall'
   if (m.type === 'exit') return m.cfg.style === 'doorway'
@@ -953,6 +967,7 @@ export function isWallMounted(m: Module): boolean {
  */
 export function wallMountCourses(m: Module): number[] {
   switch (m.type) {
+    case 'tvm': return isWallMounted(m) ? [0, 1] : []
     case 'tunnel-fixture': return isWallMounted(m) ? [0] : []
     case 'urinal': return [0, 1]
     case 'monitor': return m.cfg.mount === 'wall' ? [0, 1, 2] : []

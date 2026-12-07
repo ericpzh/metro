@@ -38,6 +38,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'fence') return `fence:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'glass'}`
   if (mod.type === 'hanger') return `hanger:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
   if (mod.type === 'cctv') return `cctv:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'bullet'}`
+  if (mod.type === 'tvm') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
   if (mod.type === 'clock') return `clock:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg?.variant ?? 'analogue'}`
   if (mod.type === 'tunnel-fixture') return `tunnel-fixture:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant}`
   if (mod.type === 'shelf') return `shelf:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'dark-tall'}`

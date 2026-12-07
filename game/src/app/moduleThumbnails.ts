@@ -349,7 +349,9 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     case 'fence-iron':
       return createModule(id, 0, 0, 0, id)
     case 'tvm':
-      return { id, type: 'tvm', x: 0, y: 0, z: 0, cfg: {} }
+    case 'tvm-recharge':
+    case 'tvm-recharge-wall':
+      return createModule(id, 0, 0, 0, id, id === 'tvm-recharge-wall' ? 2 : 0)
     case 'vending':
       return { id, type: 'vending', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'bench':

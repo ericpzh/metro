@@ -514,7 +514,12 @@ namespace Metro.App {
                 var mod = tvms[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
                 var rot = ModulePlacement.Rotation(mod.Rotation);
-                var pos = FloorPivot(mod) + rot * new Vector3(0f, 1.24f, -0.28f);
+                var screen = mod.Config.Text("variant") switch {
+                    "recharge" => new Vector3(0f, 1.53f, 0.09f),
+                    "recharge-wall" => new Vector3(0f, 1.45f, -0.2f),
+                    _ => new Vector3(0f, 1.24f, -0.28f),
+                };
+                var pos = FloorPivot(mod) + rot * screen;
                 emitters.Add(new Emitter(pos, new Color(0.78f, 0.90f, 1.0f), range: 2.4f, intensity: 0.36f, priorityBias: 0.72f));
             }
 

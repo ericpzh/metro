@@ -465,7 +465,7 @@ const FINGERPRINTS = {
     return v && v !== 'ash' ? { variant: v } : {}
   },
   tv: (_mod, context) => ({ pair: tvPairOf(context) }),
-  tvm: () => ({}),
+  tvm: (mod) => mod.cfg?.variant ? { variant: mod.cfg.variant } : {},
   urinal: () => ({}),
   vending: () => ({}),
   vent: () => ({}),

@@ -1,3 +1,4 @@
+import { rechargeVariant } from '../../sim/ticketMachines.ts';
 import { msg } from '../../sim/i18n.ts'
 // Build model: equipment modules — placement payloads, posters, add/remove (§5).
 // Sign-board repair lives here too: a 指示牌 is equipment with a document.
@@ -227,7 +228,11 @@ function createModuleRaw(
     case 'fence-iron':
       return { id, type: 'fence', x, y, z, rot, cfg: { variant: type === 'noise-barrier' ? 'sound-barrier' : type === 'noise-barrier-half' ? 'sound-barrier-half' : type === 'noise-barrier-railing' ? 'bridge-railing' : type === 'fence-gate' ? 'gate' : type === 'fence-steel-blue' ? 'steel-blue' : type === 'fence-iron' ? 'iron' : 'glass' } };
     case 'tvm':
-      return { id, type: 'tvm', x, y, z, rot, cfg: {} };
+    case 'tvm-recharge':
+    case 'tvm-recharge-wall': {
+      const variant = rechargeVariant(type);
+      return { id, type: 'tvm', x, y, z, rot, cfg: variant ? { variant } : {} };
+    }
     case 'vending':
       return { id, type: 'vending', x, y, z, rot, cfg: {} };
     case 'bench':

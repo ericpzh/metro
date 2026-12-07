@@ -19168,6 +19168,172 @@
         "shoppingFace": "local -y",
         "instanceExpansion": "144 instances baked into 5 per-colour materials"
       }
+    },
+    {
+      "id": "station.tvm.recharge",
+      "catalogueId": "tvm-recharge",
+      "family": "display screens and clocks",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/RechargeMachineModel.ts",
+        "game/src/render/models/pieces/TvmModel.ts",
+        "game/src/sim/ticketMachines.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural freestanding transit card recharge kiosk",
+      "licenseRecord": "Repository-authored geometry and canvas artwork; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "立式充值机"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.354,
+          -0.294,
+          0
+        ],
+        "max": [
+          0.354,
+          0.28,
+          2.02
+        ]
+      },
+      "triangles": 3304,
+      "materials": [
+        "black",
+        "darkSteel",
+        "rechargeDisplay",
+        "rechargeReader",
+        "rechargeSilver",
+        "rechargeTeal",
+        "rechargeTrim"
+      ],
+      "alphaMaterials": [],
+      "textures": 2,
+      "lod": "Native rigid mesh LOD sidecar",
+      "validationScene": null,
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tvm-recharge.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TvmRecharge.prefab"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-display.mjs .preview/unity/recharge-export --recharge-only",
+      "proofCommand": "unity command --project-path unity metro import_recharge_machines --export-path .preview/unity/recharge-export",
+      "parameters": {
+        "placementOffset": [
+          0.5,
+          0.72,
+          1
+        ],
+        "mount": "standing on the floor",
+        "ceilingHeightMetres": 0,
+        "facing": "local -y"
+      }
+    },
+    {
+      "id": "station.tvm.recharge-wall",
+      "catalogueId": "tvm-recharge-wall",
+      "family": "display screens and clocks",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/RechargeMachineModel.ts",
+        "game/src/render/models/pieces/TvmModel.ts",
+        "game/src/sim/ticketMachines.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural wall-mounted transit card recharge cabinet",
+      "licenseRecord": "Repository-authored geometry and canvas artwork; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "壁挂式增值机"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          -1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.34,
+          -0.5,
+          0.75
+        ],
+        "max": [
+          0.34,
+          -0.25,
+          1.7
+        ]
+      },
+      "triangles": 1804,
+      "materials": [
+        "black",
+        "darkSteel",
+        "rechargeDisplay",
+        "rechargeReader",
+        "rechargeSilver"
+      ],
+      "alphaMaterials": [],
+      "textures": 2,
+      "lod": "Native rigid mesh LOD sidecar",
+      "validationScene": null,
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/tvm-recharge-wall.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/TvmRechargeWall.prefab"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-display.mjs .preview/unity/recharge-export --recharge-only",
+      "proofCommand": "unity command --project-path unity metro import_recharge_machines --export-path .preview/unity/recharge-export",
+      "parameters": {
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mount": "wall-mounted",
+        "ceilingHeightMetres": 0,
+        "facing": "local +y"
+      }
     }
   ]
 }

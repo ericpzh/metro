@@ -34,7 +34,7 @@ namespace Metro.Build {
         public static void AlignDecor(StationEditDraft draft, StationPlacementHit hit) {
             if (!IsSide(hit)) return;
             var record = StationModulePlacement.ToRecord(draft);
-            if (record.Type == "exit" || record.Type == "urinal" || !StationFootprints.IsWallMounted(record) ||
+            if (record.Type == "exit" || record.Type == "urinal" || record.Type == "tvm" || !StationFootprints.IsWallMounted(record) ||
                 !StationFootprints.TryClearance(record, out var box, out _)) return;
             double height = box.Z1 - box.Z0;
             double inset = (record.Type == "sign" || record.Type == "tunnel-fixture") && height < 1 ? (1 - height) / 2 : 0;
