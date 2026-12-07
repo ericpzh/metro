@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { outdoorSurfaceHidden } from '../sim/placement.ts'
-import { isFlatSidewalk, sidewalkVariant } from '../sim/outdoorSurfaces.ts'
+import { isFlatOutdoorSurface, lawnVariant, sidewalkVariant } from '../sim/outdoorSurfaces.ts'
 import { OUTDOOR_TILE_DETAIL_PX } from '../sim/constants.ts'
-import type { Module, SidewalkVariant, StationData } from '../sim/types.ts'
+import type { LawnVariant, Module, SidewalkVariant, StationData } from '../sim/types.ts'
 import { StaticInstances } from './staticInstances.ts'
-import { outdoorGrassGeometry } from './models/pieces/OutdoorGrassGeometry.ts'
 import { outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from './models/pieces/OutdoorSurfaceModel.ts'
+import { outdoorGrassGeometry } from './models/pieces/OutdoorGrassGeometry.ts'
 
 // Outdoor paving (草坪 / 人行道) used to be one `Group` + `Mesh` per tile — one
 // source object for the equipment batcher, one pick target, one contact blob.
@@ -24,7 +24,7 @@ export const SURFACE_BUCKET_SIZE = 64
 export interface SurfaceSource {
   id: string
   type: SurfaceType
-  variant?: SidewalkVariant
+  variant?: SidewalkVariant | LawnVariant
   flat?: boolean
   /** The storey the tile stands on: 显示其他层 dresses a ghosted storey's paving. */
   level: number
@@ -55,7 +55,12 @@ export function surfaceBuckets(sources: readonly SurfaceSource[], bucketSize: nu
     const x = source.matrix.elements[12], y = source.matrix.elements[13]
     // The storey and variant are part of the key: one bucket wears one geometry
     // and one material, and a ghosted storey's paving needs the 35% ghost.
-    const finishKey = source.type === 'sidewalk' ? `sidewalk:${sidewalkVariant(source.variant)}${source.flat ? ':flat' : ''}` : source.type
+    const finishKey = source.type === 'sidewalk'
+      ? `sidewalk:${sidewalkVariant(source.variant)}${source.flat ? ':flat' : ''}`
+      : (() => {
+        const v = lawnVariant(source.variant)
+        return v === 'standard' && !source.flat ? 'lawn' : `lawn:${v}${source.flat ? ':flat' : ''}`
+      })()
     const key = `${finishKey}|${source.level}|${Math.floor(x / bucketSize)},${Math.floor(y / bucketSize)}`
     const bucket = buckets.get(key)
     if (bucket) bucket.push(source)
@@ -87,8 +92,8 @@ export function visibleSurfaceSources(
     // matrix here is cheaper than walking the parent chain per tile, and a bare
     // tile root never carries a parent transform of its own.
     root.updateMatrix()
-    const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : undefined
-    const flat = isFlatSidewalk(mod)
+    const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : lawnVariant(mod.cfg.variant)
+    const flat = isFlatOutdoorSurface(mod)
     sources.push({ id: mod.id, type: mod.type, ...(variant ? { variant } : {}), ...(flat ? { flat: true } : {}), level: (root.userData.levelZs as number[] | undefined)?.[0] ?? mod.z, matrix: root.matrix })
   }
   return sources

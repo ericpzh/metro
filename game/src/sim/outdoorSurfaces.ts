@@ -50,6 +50,50 @@ export function isSidewalkType(id: string): boolean {
   return id === 'sidewalk' || (id.startsWith('sidewalk-') && Object.hasOwn(SIDEWALK_SPECS, id.slice('sidewalk-'.length)))
 }
 
+/**
+ * Urban lawn / turf variants (`type: 'lawn'`). `'standard'` is the original
+ * warm park-green turf (palette id `'lawn'`, omitted in `cfg`) so every
+ * existing save and demo resolves identically without migration.
+ */
+export const LAWN_SPECS = {
+  standard: { label: msg('lawn_standard'), previewColour: 0x6b9343 },
+  striped: { label: msg('lawn_striped'), previewColour: 0x5c963d },
+  clover: { label: msg('lawn_clover'), previewColour: 0x3e7438 },
+  meadow: { label: msg('lawn_meadow'), previewColour: 0x749f46 },
+  dry: { label: msg('lawn_dry'), previewColour: 0x999249 },
+  'stepping-stone': { label: msg('lawn_stepping_stone'), previewColour: 0x8ea36d },
+  'grass-paver': { label: msg('lawn_grass_paver'), previewColour: 0x8fa07c },
+} as const
+
+export type LawnVariant = keyof typeof LAWN_SPECS
+
+export const LAWN_VARIANTS = Object.keys(LAWN_SPECS) as LawnVariant[]
+
+/** Unspecified or unknown variants resolve to the classic park-green turf. */
+export function lawnVariant(value?: string): LawnVariant {
+  return value && Object.hasOwn(LAWN_SPECS, value) ? (value as LawnVariant) : 'standard'
+}
+
+export function lawnSpec(value?: string) {
+  return LAWN_SPECS[lawnVariant(value)]
+}
+
+/** Palette id for one lawn variant: `'standard'` retains the legacy `'lawn'` id. */
+export function lawnPaletteId(variant?: string): string {
+  const v = lawnVariant(variant)
+  return v === 'standard' ? 'lawn' : `lawn-${v}`
+}
+
+/** Resolve a palette id (`'lawn'` or `'lawn-*'`) to its canonical variant. */
+export function lawnVariantFromPaletteId(id: string): LawnVariant {
+  return id.startsWith('lawn-') ? lawnVariant(id.slice('lawn-'.length)) : 'standard'
+}
+
+/** True for the lawn family's bare type or any of its palette ids. */
+export function isLawnType(id: string): boolean {
+  return id === 'lawn' || (id.startsWith('lawn-') && Object.hasOwn(LAWN_SPECS, id.slice('lawn-'.length)))
+}
+
 /** True for any placed outdoor surface module (`sidewalk` or `lawn`). */
 export const isOutdoorSurface = (m: { type: string }): boolean => m.type === 'sidewalk' || m.type === 'lawn'
 
@@ -59,14 +103,17 @@ export const isOutdoorSurfacePalette = (id: string): boolean => id === 'lawn' ||
 /** Base module type (`'sidewalk' | 'lawn'`) for an outdoor surface palette id. */
 export const outdoorSurfaceTypeOf = (id: string): 'sidewalk' | 'lawn' => (id === 'lawn' ? 'lawn' : 'sidewalk')
 
-/** True when a sidewalk tile is laid flush/material-like (no extra curb thickness or lift). */
-export function isFlatSidewalk(m: { type: string; cfg?: unknown } | null | undefined): boolean {
-  return m?.type === 'sidewalk' && (m.cfg as { flat?: boolean } | undefined)?.flat === true
+/** True when an outdoor surface tile (`sidewalk` or `lawn`) is laid flush/material-like (no extra curb thickness or lift). */
+export function isFlatOutdoorSurface(m: { type: string; cfg?: unknown } | null | undefined): boolean {
+  return Boolean(m && isOutdoorSurface(m) && (m.cfg as { flat?: boolean } | undefined)?.flat === true)
 }
+
+/** Compatibility alias for `isFlatOutdoorSurface`. */
+export const isFlatSidewalk = isFlatOutdoorSurface
 
 /** Drawn/collision height above the floor block for an outdoor surface tile. */
 export function outdoorSurfaceHeightOf(m: { type: string; cfg?: unknown } | null | undefined): number {
-  return isFlatSidewalk(m) ? OUTDOOR_SURFACE_FLAT_HEIGHT : OUTDOOR_SURFACE_HEIGHT
+  return isFlatOutdoorSurface(m) ? OUTDOOR_SURFACE_FLAT_HEIGHT : OUTDOOR_SURFACE_HEIGHT
 }
 
 /** True when two outdoor surface tiles represent the exact same finish (no-op rather than replacement). */

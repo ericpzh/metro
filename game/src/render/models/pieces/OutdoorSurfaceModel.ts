@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Module, SidewalkVariant } from '../../../sim/types.ts'
-import { isFlatSidewalk, sidewalkVariant } from '../../../sim/outdoorSurfaces.ts'
+import type { LawnVariant, Module, SidewalkVariant } from '../../../sim/types.ts'
+import { isFlatOutdoorSurface, lawnVariant, sidewalkVariant } from '../../../sim/outdoorSurfaces.ts'
 import { outdoorSurfaceHidden } from '../../../sim/placement.ts'
 import { OUTDOOR_SURFACE_FLAT_HEIGHT, OUTDOOR_SURFACE_HEIGHT, OUTDOOR_TILE_DETAIL_PX } from '../../../sim/constants.ts'
 import { PieceBuilder, placeLocal } from '../PieceBuilder.ts'
@@ -10,7 +10,7 @@ type Surface = Extract<Module, { type: 'sidewalk' | 'lawn' }>
 const geometryCache = new Map<string, THREE.BufferGeometry>()
 const coarseCache = new Map<string, THREE.BufferGeometry>()
 
-const COARSE_PALETTE: Record<SidewalkVariant, { top: number; side: number }> = {
+const COARSE_SIDEWALK_PALETTE: Record<SidewalkVariant, { top: number; side: number }> = {
   standard: { top: 0xaeb5b7, side: 0x8f9699 },
   granite: { top: 0xd0d4d7, side: 0x989fa3 },
   slate: { top: 0x61676f, side: 0x484d53 },
@@ -23,13 +23,24 @@ const COARSE_PALETTE: Record<SidewalkVariant, { top: number; side: number }> = {
   stripe: { top: 0xa2a9af, side: 0x757b82 },
 }
 
+const COARSE_LAWN_PALETTE: Record<LawnVariant, { top: number; side: number }> = {
+  standard: { top: 0x70964a, side: 0x6a6046 },
+  striped: { top: 0x64943e, side: 0x655c43 },
+  clover: { top: 0x3f7539, side: 0x534c3b },
+  meadow: { top: 0x729f46, side: 0x665a42 },
+  dry: { top: 0x969047, side: 0x75664b },
+  'stepping-stone': { top: 0x8ea26c, side: 0x645b43 },
+  'grass-paver': { top: 0x8e9f7b, side: 0x7d8285 },
+}
+
 function surfaceCacheKey(type: Surface['type'], variant?: string, flat = false): string {
-  return type === 'lawn' ? 'lawn' : `sidewalk:${sidewalkVariant(variant)}${flat ? ':flat' : ''}`
+  const v = type === 'lawn' ? lawnVariant(variant) : sidewalkVariant(variant)
+  return `${type}:${v}${flat ? ':flat' : ''}`
 }
 
 /** A subpixel paver seam needs no box faces; keep the same raised or flush tile envelope. */
 export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: string, flat = false): THREE.BufferGeometry {
-  const isFlat = type === 'sidewalk' && flat
+  const isFlat = flat === true
   const key = surfaceCacheKey(type, variant, isFlat)
   const cached = coarseCache.get(key)
   if (cached) return cached
@@ -37,7 +48,7 @@ export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: st
   const geometry = new THREE.BoxGeometry(1, 1, h)
   geometry.translate(0, 0, h / 2)
   const normal = geometry.getAttribute('normal')
-  const tone = type === 'lawn' ? { top: 0x70964a, side: 0x6a6046 } : COARSE_PALETTE[sidewalkVariant(variant)]
+  const tone = type === 'lawn' ? COARSE_LAWN_PALETTE[lawnVariant(variant)] : COARSE_SIDEWALK_PALETTE[sidewalkVariant(variant)]
   const top = new THREE.Color(tone.top)
   const side = new THREE.Color(tone.side)
   const colours = new Float32Array(normal.count * 3)
@@ -47,9 +58,9 @@ export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: st
   return geometry
 }
 
-/** Immutable shared meshes, one per surface finish / sidewalk variant / thickness profile. §4.3. */
+/** Immutable shared meshes, one per surface finish / variant / thickness profile. §4.3. */
 export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, flat = false): THREE.BufferGeometry {
-  const isFlat = type === 'sidewalk' && flat
+  const isFlat = flat === true
   const key = surfaceCacheKey(type, variant, isFlat)
   const held = geometryCache.get(key)
   if (held) return held
@@ -79,10 +90,9 @@ export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, 
     const lx = x0 + gapX0, rx = x1 - gapX1, by = y0 + gapY0, ty = y1 - gapY1
     slab(colour, (lx + rx) / 2, (by + ty) / 2, paverZ, rx - lx, ty - by, paverH)
   }
-  const style = sidewalkVariant(variant)
-  const baseColour = type === 'lawn' ? 0x6a6046 : COARSE_PALETTE[style].side
-  slab(baseColour, 0, 0, baseH / 2, 1, 1, baseH)
   if (type === 'sidewalk') {
+    const style = sidewalkVariant(variant)
+    slab(COARSE_SIDEWALK_PALETTE[style].side, 0, 0, baseH / 2, 1, 1, baseH)
     switch (style) {
       case 'standard': {
         const colours = [0xaeb5b7, 0xb8bec0, 0xa4adaf]
@@ -226,8 +236,69 @@ export function outdoorSurfaceGeometry(type: Surface['type'], variant?: string, 
       }
     }
   } else {
-    const colours = [0x6b9343, 0x70994a, 0x769b4c]
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) slab(colours[(x * 7 + y * 3) % 3], -.375 + x * .25, -.375 + y * .25, h - .01, .25, .25, .02)
+    const style = lawnVariant(variant)
+    const turfH = isFlat ? h * .5 : .02
+    const turfZ = h - turfH / 2
+    slab(COARSE_LAWN_PALETTE[style].side, 0, 0, baseH / 2, 1, 1, baseH)
+    switch (style) {
+      case 'striped':
+        slab(0x7ba948, 0, -.25, turfZ, 1, .5, turfH)
+        slab(0x528138, 0, .25, turfZ, 1, .5, turfH)
+        break
+      case 'standard':
+      case 'clover':
+      case 'meadow':
+      case 'dry':
+        slab(COARSE_LAWN_PALETTE[style].top, 0, 0, turfZ, 1, 1, turfH)
+        break
+      case 'stepping-stone': {
+        const stoneProud = isFlat ? .0008 : .01
+        const lowTurfH = turfH - stoneProud
+        const lowTurfZ = baseH + lowTurfH / 2
+        slab(0x668f40, 0, 0, lowTurfZ, 1, 1, lowTurfH)
+        const stoneZ = h - stoneProud / 2
+        // Two staggered pale-granite flagstones (44 × 32 cm) matching Unity's 3D grass stone exclusion.
+        slab(0xcfd4d6, -.20, -.22, stoneZ, .44, .32, stoneProud)
+        slab(0xc4cacd, .20, .22, stoneZ, .44, .32, stoneProud)
+        break
+      }
+      case 'grass-paver': {
+        // 3×3 perforated municipal concrete turf-grid paver with zero overlapping faces.
+        const recess = isFlat ? .0008 : .008
+        const pocketH = turfH - recess
+        const pocketZ = baseH + pocketH / 2
+        const ribZ = h - turfH / 2
+        const halfRib = .032
+        const yBars: ReadonlyArray<[number, number]> = [
+          [-.5, -.5 + halfRib],
+          [-1 / 6 - halfRib, -1 / 6 + halfRib],
+          [1 / 6 - halfRib, 1 / 6 + halfRib],
+          [.5 - halfRib, .5],
+        ]
+        const xBars: ReadonlyArray<[number, number]> = yBars
+        const ribColours = [0xb4babf, 0xabb2b7]
+        for (let row = 0; row < yBars.length; row++) {
+          const [y0, y1] = yBars[row]
+          slab(ribColours[row % 2], 0, (y0 + y1) / 2, ribZ, 1, y1 - y0, turfH)
+        }
+        for (let row = 0; row < 3; row++) {
+          const py0 = yBars[row][1]
+          const py1 = yBars[row + 1][0]
+          const pcy = (py0 + py1) / 2
+          const ph = py1 - py0
+          for (let col = 0; col < xBars.length; col++) {
+            const [x0, x1] = xBars[col]
+            slab(ribColours[(row + col + 1) % 2], (x0 + x1) / 2, pcy, ribZ, x1 - x0, ph, turfH)
+          }
+          for (let col = 0; col < 3; col++) {
+            const px0 = xBars[col][1]
+            const px1 = xBars[col + 1][0]
+            slab(0x618d3c, (px0 + px1) / 2, pcy, pocketZ, px1 - px0, ph, pocketH)
+          }
+        }
+        break
+      }
+    }
   }
   const geometry = mergeGeometries(parts)!
   for (const part of parts) part.dispose()
@@ -241,8 +312,8 @@ export class OutdoorSurfaceModel extends PieceBuilder {
     const group = new THREE.Group()
     // Re-evaluate saved tiles too: placing an exit after paving must expose its wellway.
     if (outdoorSurfaceHidden(this.ctx.data.cells, this.ctx.data.modules, mod)) return placeLocal(group, mod)
-    const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : undefined
-    const flat = isFlatSidewalk(mod)
+    const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : lawnVariant(mod.cfg.variant)
+    const flat = isFlatOutdoorSurface(mod)
     const material = this.ctx.mats.outdoorSurface ?? this.ownedMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }))
     const mesh = new THREE.Mesh(outdoorSurfaceGeometry(mod.type, variant, flat), material)
     mesh.name = 'raised-surface'; mesh.userData.sharedGeometry = true

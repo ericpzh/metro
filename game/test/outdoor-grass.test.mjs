@@ -60,3 +60,27 @@ test('web blades stay off stepping stones and inside paver pockets', () => {
     detailed.dispose()
   }
 })
+
+test('meadow and clover have uninterrupted turf and blossoms above the grass', () => {
+  for (const variant of ['meadow', 'clover']) for (const flat of [false, true]) {
+    const slab = outdoorSurfaceGeometry('lawn', variant, flat)
+    slab.computeBoundingBox()
+    const top = slab.boundingBox.max.z
+    const positions = slab.getAttribute('position'), colors = slab.getAttribute('color')
+    const topColors = new Set()
+    for (let i = 0; i < positions.count; i++) {
+      if (positions.getZ(i) === top) topColors.add([colors.getX(i), colors.getY(i), colors.getZ(i)].join(','))
+    }
+    assert.equal(topColors.size, 1, 'the turf top has a single color with no marker blocks')
+
+    const detailed = outdoorGrassGeometry(slab, variant)
+    const detailPosition = detailed.getAttribute('position'), detailColor = detailed.getAttribute('color')
+    let petals = 0
+    for (let i = positions.count; i < detailPosition.count; i++) {
+      if (detailColor.getZ(i) < .3) continue
+      assert.ok(detailPosition.getZ(i) > top + .06, 'light petal vertices sit above the turf')
+      petals++
+    }
+    assert.ok(petals >= 45, 'each flower style has multiple raised blossoms')
+  }
+})

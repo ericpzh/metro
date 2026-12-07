@@ -35,8 +35,10 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 ## What Lives Where
 
 For 3D lawns, use the renderer and Unity skills. Web `SurfaceBatches` adds deterministic
-folded blades through `OutdoorGrassGeometry.ts` at close zoom, then switches to the
-slab and coarse tile. Preserve slab picking and the slab-only GLB export. Unity
+folded blades and raised meadow and clover blossoms through `OutdoorGrassGeometry.ts`
+at close zoom, then switches to the slab and coarse tile. Keep turf surfaces continuous
+in `OutdoorSurfaceModel.ts`, with intentional mower bands, stepping stones, and paver ribs.
+Preserve slab picking and the slab-only GLB export. Unity
 `StationLawnGrass` and `StationGrass.shader` render instanced blades with close and
 mid detail, cutaway support, and wind. Keep blades inside turf on flush and raised
 tiles and clear of stepping stones and paver ribs. Run the web outdoor surface

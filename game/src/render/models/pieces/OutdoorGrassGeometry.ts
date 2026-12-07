@@ -3,6 +3,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Rng } from '../../../sim/rng.ts'
 
 const detailed = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+const MEADOW_FLOWERS = [
+  [-.31, -.26, 0xf2cc42], [-.08, -.34, 0xf4f2e8], [.24, -.21, 0xe694b0], [-.25, .07, 0xf4f2e8],
+  [.05, .02, 0xf0c438], [.33, .12, 0xf4f2e8], [-.14, .32, 0xe28ea9], [.21, .34, 0xf2cc42],
+] as const
+const CLOVER_FLOWERS = [
+  [-.26, -.18, 0xeaf2e3], [.19, -.29, 0xe7efe0], [-.12, .24, 0xdde8d4], [.28, .17, 0xe3ecda],
+] as const
 
 /** Add lightweight folded blades to the web detail mesh while retaining the slab for picking and export. */
 export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: string): THREE.BufferGeometry {
@@ -13,9 +20,16 @@ export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: strin
   const rng = new Rng(0x47524153)
   const random = () => rng.next()
   const positions: number[] = [], colours: number[] = [], uvs: number[] = [], indices: number[] = []
-  const recess = variant === 'stepping-stone' ? .010 : variant === 'grass-paver' ? .008
-    : variant === 'meadow' ? .006 : variant === 'clover' ? .005 : 0
-  const rootZ = top - (top < .01 && recess > 0 ? (variant === 'stepping-stone' || variant === 'grass-paver' ? .0008 : .0006) : recess) - .001
+  const recess = variant === 'stepping-stone' ? .010 : variant === 'grass-paver' ? .008 : 0
+  const rootZ = top - (top < .01 && recess > 0 ? .0008 : recess) - .001
+
+  const addVertex = (x: number, y: number, z: number, colour: THREE.Color) => {
+    const index = positions.length / 3
+    positions.push(x, y, z)
+    colours.push(colour.r, colour.g, colour.b)
+    uvs.push(.5, .5)
+    return index
+  }
 
   const plant = (x: number, y: number, minX: number, maxX: number, minY: number, maxY: number) => {
     const yaw = (variant === 'striped' ? (y < 0 ? 0 : Math.PI) + (random() - .5) : random() * Math.PI * 2)
@@ -61,6 +75,39 @@ export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: strin
           ((Math.abs(x + .20) < .26 && Math.abs(y + .22) < .20) ||
            (Math.abs(x - .20) < .26 && Math.abs(y - .22) < .20))) continue
       plant(x, y, -.5, .5, -.5, .5)
+    }
+  }
+  if (variant === 'meadow' || variant === 'clover') {
+    const clover = variant === 'clover'
+    const stem = new THREE.Color(clover ? 0x44743c : 0x658335)
+    const center = new THREE.Color(clover ? 0xbacba4 : 0xd29532)
+    for (const [baseX, baseY, colour] of clover ? CLOVER_FLOWERS : MEADOW_FLOWERS) {
+      const x = baseX + rng.range(-.025, .025), y = baseY + rng.range(-.025, .025)
+      const z = rootZ + (clover ? rng.range(.066, .090) : rng.range(.105, .148))
+      const radius = clover ? rng.range(.015, .021) : rng.range(.024, .033)
+      const rotation = rng.range(0, Math.PI * 2)
+      const stalk = positions.length / 3
+      for (let side = 0; side < 3; side++) {
+        const angle = side * Math.PI * 2 / 3
+        const dx = Math.cos(angle) * .0025, dy = Math.sin(angle) * .0025
+        addVertex(x + dx, y + dy, rootZ, stem)
+        addVertex(x + dx, y + dy, z, stem)
+      }
+      for (let side = 0; side < 3; side++) {
+        const a = stalk + side * 2, b = stalk + (side + 1) % 3 * 2
+        indices.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+      const middle = addVertex(x, y, z + radius * .20, center)
+      const petal = new THREE.Color(colour)
+      for (let lobe = 0; lobe < 5; lobe++) {
+        const angle = rotation + lobe * Math.PI * 2 / 5
+        const left = addVertex(x + Math.cos(angle - .46) * radius * .66,
+          y + Math.sin(angle - .46) * radius * .66, z, petal)
+        const end = addVertex(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z + radius * .23, petal)
+        const right = addVertex(x + Math.cos(angle + .46) * radius * .66,
+          y + Math.sin(angle + .46) * radius * .66, z, petal)
+        indices.push(middle, left, end, middle, end, right)
+      }
     }
   }
   const grass = new THREE.BufferGeometry()

@@ -8,8 +8,8 @@ import type { ShelfVariant } from './shelves.ts'
 import type { RechargeVariant } from './ticketMachines.ts'
 import type { TreeVariant } from './trees.ts'
 export type { TreeVariant } from './trees.ts'
-import type { SidewalkVariant } from './outdoorSurfaces.ts'
-export type { SidewalkVariant } from './outdoorSurfaces.ts'
+import type { LawnVariant, SidewalkVariant } from './outdoorSurfaces.ts'
+export type { LawnVariant, SidewalkVariant } from './outdoorSurfaces.ts'
 import type { ExtinguisherVariant } from './extinguishers.ts'
 import type { StockClass } from './stock.ts'
 import type { SignLayout, SignMount } from './sign.ts'
@@ -657,7 +657,7 @@ export type StairLiftSide = 'none' | 'left' | 'right'
 
 export type Module =
   | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean } })
-  | (ModuleBase & { type: 'lawn'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'lawn'; cfg: { variant?: LawnVariant; flat?: boolean } })
   | (ModuleBase & { type: 'tree'; cfg: { variant?: TreeVariant } })
     | (ModuleBase & { type: 'hanger'; w: 4 | 6 | 8; cfg: { mount: 'roof' | 'post' } })
   | (ModuleBase & { type: 'pillar'; cfg: { size: 'slim' | 'thick'; height: number; finish?: FinishId; bridgeId?: string } })
