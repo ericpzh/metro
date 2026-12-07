@@ -371,12 +371,17 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     Keep the outer skin continuous through the console fold. Cut vents, service
     gaps and collection openings into the panel geometry. Review both front
     and rear angles, then refresh the base and all 11 city-specific TVM PNGs.
-  - `GateModel.ts` leaves `guangzhou` untouched, styles both classic (`old`) and modern
-    (`new`) housings/belts/heads/caps/readers/stickers/LCDs/wings across all 12 cities,
-    adds 20 photo-verified cabinet-bounded accents (strictly within `x ∈ [-0.50, -0.20]`
-    and `z ≤ 1.298 ≤ FLAT_HEIGHT.gate = 1.3`, tagged with `omitModelDetail(mesh, true)`
-    so Low-detail triangles and lane clearance stay unchanged), and tags
-    `userData.gateCityStyle` + `userData.gateLineHex`.
+  - `GateModel.ts` + `GateArt.ts` build realistic `1.50 m × 1.00 m` (`1.46 m` brushed
+    SUS304 chassis + end LED bezels to `±0.75 m`, `1.02 m` classic / `1.22 m` modern)
+    turnstiles with recessed side maintenance hatches, 4 mm vertical weld seams, louvers,
+    chrome locks/screws/coin dish, 12 IR eyes, EPDM gaskets, 512² sticker & 256² backlit
+    screen atlases, and 38 mm beveled filleted matte elastomer rubber wings (translucent
+    acrylic for Chengdu/Nanjing/Zhengzhou); leave `guangzhou` on its named `GateArt`
+    slots for Unity export, style housings/belts/heads/caps/readers/stickers/wings across
+    all 12 cities, add 20 photo-verified cabinet-bounded accents at `faceY = 0.730`
+    (strictly within `x ∈ [-0.50, -0.20]` and `z ≤ 1.298 ≤ FLAT_HEIGHT.gate = 1.3`,
+    tagged with `omitModelDetail(mesh, true)` so Low-detail triangles and lane clearance
+    stay unchanged), and tag `userData.gateCityStyle` + `userData.gateLineHex`.
 - **Unity 6 URP parity (`StationTvmStyle.cs`, `StationGateStyle.cs`, `StationModuleGroups.cs`, `OpeningModuleViews.cs`):**
   - `Tvm.prefab`, `Gate.prefab`, and `GateNew.prefab` are re-skinned at runtime.
     When tinting glTFast-imported materials in Unity, set `baseColorFactor`,
@@ -396,11 +401,16 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     `StationTvmStyle.Apply`.
   - **Gates (`StationGateStyle.cs` + `OpeningModuleViews.cs`):** `RequestFor` populates
     `request.LineColour` from `index.Lines[0].Colour` for `gate`; `StationGateStyle.Apply`
-    re-skins cabinet meshes, sets translucent wings via `StationGlass.MakeTransparent`,
-    and attaches matching cabinet-bounded accents via `OpeningBuilder.SharedUnitCube` +
-    `OpeningModuleViews.Local`/`LocalSize` **before** `CompactGateInstance`. Pass
-    `StationGateStyle.StyleTag(city, modern, lineHex)` as the compaction cache tag so
-    compacted meshes never collide across cities or primary line colours.
+    re-skins cabinet meshes by clean glTFast node name (`gate-body`, `gate-maint-hatch`,
+    `gate-belt`, `gate-head`, `old-reader-fascia`, `gate-cap`, `gate-reader`, `gate-sticker`,
+    `left-leaf`/`right-leaf`, preserving decals, screens, chrome hardware, seams, IR sensors,
+    and EPDM gaskets), keeps `gateWing`'s neutral rubber grain on opaque matte wings
+    (`roughness = 0.80, metalness = 0.0`), sets translucent wings via
+    `StationGlass.MakeTransparent`, and attaches matching cabinet-bounded accents at
+    `faceY = 0.730f` via `OpeningBuilder.SharedUnitCube` +
+    `OpeningModuleViews.Local`/`LocalSize` **before** `StationCommonMaterials.UpgradePrefabHierarchy`
+    and `CompactGateInstance`. Pass `StationGateStyle.StyleTag(city, modern, lineHex)` as the
+    compaction cache tag so compacted meshes never collide across cities or primary line colours.
 
 ### 5. Street Bus Stops (`公交站` — `busstop-short` 4×2 m & `busstop-long` 8×2 m)
 

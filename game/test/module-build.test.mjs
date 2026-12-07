@@ -974,8 +974,8 @@ const track = (cfg) => ({ id: 'track-1', type: 'track', x: 4, y: 4, z: 0, w: 8, 
  * being built is invisible in every other way.
  */
 const PIECES = [
-  ['闸机 lane', palette('gate'), 33, '1×0.944×1.02'],
-    ['闸机 fence', palette('gate', 0, 'up', 'fence'), 45, '1.015×0.944×1.02'],
+  ['闸机 lane', palette('gate'), 47, '1×1.5×1.02'],
+    ['闸机 fence', palette('gate', 0, 'up', 'fence'), 59, '1.015×1.5×1.02'],
     ['玻璃围栏', palette('fence'), 18, '1.03×0.11×0.999'],
   ['售票机', palette('tvm'), 32, '0.74×0.671×1.84'],
   ['座椅 不锈钢 1 m', palette('bench-steel-1'), 22, '0.9×0.49×0.49'],
@@ -990,7 +990,7 @@ const PIECES = [
   ['厕所隔间', palette('cubicle'), 31, '1.07×1.064×1.978'],
   ['洗手池', palette('sink'), 16, '0.689×0.585×1.042'],
   ['垃圾桶', palette('bin'), 32, '0.88×0.42×0.95'],
-  ['灭火器', palette('extinguisher'), 13, '0.743×0.487×1.1'],
+  ['灭火器', palette('extinguisher'), 20, '0.6×0.374×0.8'],
   ['时钟', palette('clock'), 131, '0.8×0.236×1.05'],
   ['监控 枪机', palette('cctv'), 24, '0.31×0.369×0.48'],
   ['灯具 圆形', palette('light-circular'), 2, '0.5×0.5×0.08'],

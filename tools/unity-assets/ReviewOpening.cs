@@ -83,7 +83,7 @@ namespace Metro.AssetExample
             Require(parameters.doorSingleLeafCount == 1 && parameters.doorDoubleLeafCount == 2,
                 "Unexpected door leaf counts");
             Close(parameters.gateBodyWidthMetres, 0.30f, "gate body width");
-            Close(parameters.gateBodyDepthMetres, 0.90f, "gate body depth");
+            Close(parameters.gateBodyDepthMetres, 1.46f, "gate body depth");
             Close(parameters.gateHeightMetres, 1.02f, "gate height");
             Require(parameters.gateDir == "both", $"Unexpected gate direction {parameters.gateDir}");
             Require(parameters.gateDoor == "lane", $"Unexpected gate piece {parameters.gateDoor}");
@@ -204,8 +204,8 @@ namespace Metro.AssetExample
                             $"{asset.paletteId}: {panel} lost its canvas texture");
                     }
                     Require(pivots.Length == 0, $"{asset.paletteId}: a gate has no swing-door pivot");
-                    Require(asset.textures == 3,
-                        $"{asset.paletteId}: expected the two lane panels and the brushed steel, got {asset.textures}");
+                    Require(asset.textures == 5,
+                        $"{asset.paletteId}: expected the two lane panels, decal atlas, screen atlas, and rubber grain, got {asset.textures}");
                     // The family's moving part is the pair of fan wings that setGateWing
                     // drives. Sample closed, half-open and fully retracted and compare the leaf
                     // geometry, not just the node names.
@@ -325,26 +325,32 @@ namespace Metro.AssetExample
             foreach (var wing in wings)
             {
                 bool left = Named(wing.name, "left-leaf");
-                float edge = left ? -.2f : .5f;
-                float sign = left ? 1f : -1f;
                 var authoredScale = wing.localScale;
                 var authoredPosition = wing.localPosition;
                 Require(Mathf.Abs(authoredScale.x - 1f) < 1e-4f,
                     $"{paletteId} {wing.name}: the authored pose is not closed (scale.x {authoredScale.x:F4})");
+                // Match OpeningModuleViews' handedness detection: glTFast negates X from right-handed
+                // glTF into Unity's left-handed frame (`left-leaf` sits at +0.025, `right-leaf` at -0.325)
+                // and the wrapper's 180-degree Y basis restores the world lane side.
+                float axisSign = (left ? authoredPosition.x > 0f : authoredPosition.x < 0f) ? -1f : 1f;
+                float edge = axisSign * (left ? -.2f : .5f);
+                float sign = axisSign * (left ? 1f : -1f);
                 float closedX = edge + sign * fullWidth * .5f;
                 Require(Mathf.Abs(authoredPosition.x - closedX) < 1e-3f,
                     $"{paletteId} {wing.name}: closed x expected {closedX:F4}, got {authoredPosition.x:F4}");
 
-                foreach (var sample in new[] { (open: .5f, width: .1875f), (open: 1f, width: .025f) })
+                const float authoredLeafWidth = fullWidth - 0.006f;
+                foreach (var open in new[] { .5f, 1f })
                 {
-                    float width = fullWidth * (1f - sample.open) + .025f * sample.open;
+                    float width = fullWidth * (1f - open) + .025f * open;
+                    float expectedWidth = authoredLeafWidth * (width / fullWidth);
                     wing.localScale = new Vector3(width / fullWidth, authoredScale.y, authoredScale.z);
                     wing.localPosition = new Vector3(edge + sign * width * .5f, authoredPosition.y, authoredPosition.z);
                     var renderers = wing.GetComponentsInChildren<MeshRenderer>();
                     Require(renderers.Length > 0, $"{paletteId} {wing.name}: the wing holds no mesh");
                     var bounds = renderers[0].bounds;
                     foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
-                    Close(bounds.size.x, sample.width, $"{paletteId} {wing.name} leaf width at open {sample.open}");
+                    Close(bounds.size.x, expectedWidth, $"{paletteId} {wing.name} leaf width at open {open}");
                     Require(bounds.size.x > 0f, $"{paletteId} {wing.name}: the sampled leaf has no width");
                 }
 

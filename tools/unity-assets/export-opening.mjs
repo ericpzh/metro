@@ -77,7 +77,7 @@ const { DOOR_FRAME, doorSpec, doorLeafHeight, doorOpeningWidth } = await import(
 // The 闸机's own numbers (GateModel.ts). Declared here because the builder keeps
 // them module-private; `describe` below measures the built machine body and fails
 // if these stop describing it.
-const GATE = { width: 0.30, depth: 0.9, height: 1.02, lane: 0.5 - 0.30 }
+const GATE = { width: 0.30, depth: 1.46, height: 1.02, lane: 0.5 - 0.30 }
 
 // `WALLS` in CubicleModel.ts: the two side panels and the back panel.
 const CUBICLE = { partitions: 3, partitionHeight: 1.8, doorWidth: 0.802, doorHeight: 1.75 }
@@ -161,7 +161,7 @@ function inspect(root, paletteId) {
         continue
       }
       added.add(material)
-      let name = paletteNames.get(material)
+      let name = paletteNames.get(material) || (material.name || undefined)
       if (!name) {
         const hex = material.color?.getHex()
         name = OWNED.get(hex)
@@ -338,6 +338,7 @@ const summary = {
   family: 'opening',
   sourcePaths: [
     'game/src/render/models/pieces/DoorModel.ts',
+    'game/src/render/models/pieces/GateArt.ts',
     'game/src/render/models/pieces/GateModel.ts',
     'game/src/render/models/pieces/CubicleModel.ts',
     'game/src/render/models/pieces/RestroomFixtures.ts',

@@ -383,7 +383,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   Use `SharedStainless` / `ResolvePrefabPartMaterial` / `UpgradePrefabHierarchy` for
   long-lived GPU-instanced prefab slots and `CreateStainless` / `ApplyStainless` for
   caller-owned per-world palettes (`ClearStainless` clears stainless shading on painted
-  clones). Verify with `StationStainlessSteelTests`.
+  clones; `TryClassifyImportedStainless` upgrades `gateSteel` to `Brushed304` and
+  `gateChrome` to `Chrome`). Keep `_AdditionalLightsPosition[perObjectLightIndex].w`
+  (never `.position.w`) in `StationStainless.hlsl` so WebGL (`gles3`) compiles with 0
+  shader errors. Verify with `StationStainlessSteelTests`.
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of

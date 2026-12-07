@@ -588,7 +588,7 @@ namespace Metro.App {
                 if (mod == null || !InBand(mod.ExactZ)) continue;
                 if (string.Equals(mod.Config.Text("door"), "solid", StringComparison.Ordinal)) continue;
                 var rot = ModulePlacement.Rotation(mod.Rotation);
-                var pos = FloorPivot(mod) + rot * new Vector3(-0.35f, 0.50f, -0.58f);
+                var pos = FloorPivot(mod) + rot * new Vector3(-0.35f, 0.40f, -0.82f);
                 emitters.Add(new Emitter(pos, new Color(0.28f, 0.96f, 0.56f), range: 1.25f, intensity: 0.12f, priorityBias: 0.95f));
             }
 

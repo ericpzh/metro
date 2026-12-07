@@ -199,21 +199,19 @@ function taperOf(mesh) {
 
 test('the head is a trapezoid — its top is shorter than its base', () => {
   const group = buildModule(gate('lane'), ctxFor([]))
-  const found = prisms(group)
-  assert.equal(found.length, 2, 'the gate draws its sloped head and a cap over it')
-  // The head is the tall one; the other is the thin cap on top of it.
-  const head = found.reduce((a, b) => (taperOf(b).z1 - taperOf(b).z0 > taperOf(a).z1 - taperOf(a).z0 ? b : a))
+  const head = group.getObjectByName('gate-head')
+  assert.ok(head?.isMesh, 'the gate draws its sloped trapezoid head')
   const { base, top, z0, z1 } = taperOf(head)
-  assert.ok(Math.abs(base - 0.9) < 1e-6, `base depth was ${base}`)
+  assert.ok(Math.abs(base - 1.468) < 1e-6, `base depth was ${base}`)
   assert.ok(top < base, `the top must be shorter than the base (${top} vs ${base})`)
-  // The reader slope begins at 0.8 m with the reference's shoulder angle, cut
-  // shorter: the crown lands wider and lower than the old tall head.
+  // The reader slope begins at 0.77 m with the ~36.2° shoulder angle across the 1.50 m cabinet.
   const offVertical = (Math.atan((base - top) / 2 / (z1 - z0)) * 180) / Math.PI
-  assert.ok(Math.abs(offVertical - 36.254) < 0.5, `shoulder was ${offVertical.toFixed(1)}° off vertical`)
-  assert.ok(Math.abs(z0 - 0.80) < 1e-6, 'the sloped fascia starts at 0.8 m')
-  assert.ok(Math.abs(top - 0.636) < 0.005, `the cut crown was ${top}`)
-  // …and the machine is 1020 mm overall, not a 1 m cube.
+  assert.ok(Math.abs(offVertical - 36.23) < 0.6, `shoulder was ${offVertical.toFixed(1)}° off vertical`)
+  assert.ok(Math.abs(z0 - 0.77) < 1e-6, 'the sloped fascia starts at 0.77 m')
+  assert.ok(Math.abs(top - 1.128) < 0.005, `the cut crown was ${top}`)
+  // …and the machine is 1.50 m long × 1.00 m pitch × 1.02 m tall overall.
   const all = bodyBox(group)
+  assert.ok(Math.abs(all.max.y - all.min.y - 1.50) < 1e-6, `length was ${all.max.y - all.min.y}`)
   assert.ok(Math.abs(all.max.z - all.min.z - 1.02) < 1e-6, `height was ${all.max.z - all.min.z}`)
 })
 
@@ -353,12 +351,37 @@ test('old front has a flat sticker on its short sloped fascia and no status lamp
   const stickers = g.children.filter((m) => m.name === 'reader-sticker')
   assert.equal(stickers.length, 2)
   assert.equal(g.children.filter((m) => m.name === 'old-reader-fascia').length, 2)
+  const tilt = Math.atan(0.170 / (1.002 - 0.770))
   for (const sticker of stickers) {
     assert.equal(sticker.geometry.type, 'CircleGeometry', 'printed circle has no cylindrical thickness')
     assert.equal(sticker.position.z, 0.845, 'sticker sits between the screen and lower fascia')
-    assert.ok(Math.abs(sticker.rotation.x - (Math.PI / 2 - Math.atan(0.33 / 0.45))) < 1e-6, 'sticker follows the slanted face')
-    const faceY = 0.45 - (sticker.position.z - 0.80) * 0.33 / 0.45
-    assert.ok(Math.abs(Math.abs(sticker.position.y) - faceY - 0.004) < 1e-6, 'sticker is flush with the fascia')
+    assert.ok(Math.abs(sticker.rotation.x - (Math.PI / 2 - tilt)) < 1e-6, 'sticker follows the slanted face')
+    const faceY = 0.730 - (sticker.position.z - 0.770) * Math.tan(tilt)
+    assert.ok(Math.abs(Math.abs(sticker.position.y) - faceY - 0.0072) < 1e-6, 'sticker is flush with the fascia')
   }
   assert.equal(g.children.some((m) => m.material === ctx.mats.ledRed || m.material === ctx.mats.ledGreen), false, 'no red/green status lamps on the reader')
+})
+
+test('fare gates carry recessed hatches, weld seams, hardware, IR sensors, decals and filleted matte rubber wings', () => {
+  for (const variant of ['old', 'new']) {
+    const mod = { ...gate('lane'), cfg: { dir: 'both', door: 'lane', variant } }
+    const g = buildModule(mod, ctxFor([]))
+    for (const part of ['gate-body', 'gate-seams', 'gate-maint-hatch', 'gate-hardware', 'gate-sensors', 'gate-rubber-gasket', 'gate-spec-sticker']) {
+      assert.ok(g.getObjectByName(part)?.isMesh, `${variant}: missing ${part}`)
+    }
+    assert.equal(g.children.filter((m) => m.name === 'gate-pinch-sticker').length, 2, `${variant}: twin anti-pinch stickers`)
+    assert.equal(g.children.filter((m) => m.name === 'gate-lcd').length, 2, `${variant}: twin backlit passenger LCDs`)
+    assert.equal(g.children.filter((m) => m.name === 'gate-qr-window').length, 2, `${variant}: twin backlit QR windows`)
+
+    // Wings are 38 mm thick 3D filleted elastomer rubber flaps, matte & non-metallic for Guangzhou.
+    const leaves = g.userData.wing.children
+    for (const leaf of leaves) {
+      leaf.geometry.computeBoundingBox()
+      const thickY = leaf.geometry.boundingBox.max.y - leaf.geometry.boundingBox.min.y
+      assert.ok(thickY >= 0.034 && thickY <= 0.044, `${variant}: expected ~38 mm filleted rubber flap thickness, got ${thickY}`)
+      assert.ok(leaf.geometry.getAttribute('position').count > 200, `${variant}: wing must carry multi-segment beveled fillet mesh`)
+      assert.ok(leaf.material.roughness >= 0.75, `${variant}: rubber flap must be matte (roughness ${leaf.material.roughness})`)
+      assert.equal(leaf.material.metalness, 0, `${variant}: rubber flap must be non-metallic`)
+    }
+  }
 })

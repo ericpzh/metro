@@ -5426,6 +5426,7 @@
       "family": "opening",
       "category": "Reusable station pieces",
       "sourcePaths": [
+        "game/src/render/models/pieces/GateArt.ts",
         "game/src/render/models/pieces/GateModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
@@ -5436,7 +5437,7 @@
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "cfg.variant = \"old\", cfg.dir = \"both\", cfg.door = \"lane\": 0.30 x 0.90 m machine on local -x, 1.02 m tall, lane on local +x"
+        "cfg.variant = \"old\", cfg.dir = \"both\", cfg.door = \"lane\": 0.30 x 1.46 m machine (1.50 m overall) on local -x, 1.02 m tall, lane on local +x"
       ],
       "anchors": {
         "AxisX": [
@@ -5464,30 +5465,35 @@
         "units": "metres",
         "min": [
           -0.5,
-          -0.472,
+          -0.75,
           0
         ],
         "max": [
           0.5,
-          0.472,
+          0.75,
           1.02
         ]
       },
-      "triangles": 668,
+      "triangles": 5758,
       "materials": [
-        "black",
-        "blue",
         "darkSteel",
+        "gateBezel",
+        "gateBlue",
+        "gateCapDark",
+        "gateChrome",
+        "gateDecal",
         "gateNavy",
         "gatePanel",
         "gatePanelBack",
-        "gateWing",
-        "steel",
-        "trainGlass",
-        "white"
+        "gateRubberBlack",
+        "gateScreen",
+        "gateSeam",
+        "gateSensor",
+        "gateSteel",
+        "gateWing"
       ],
       "alphaMaterials": [],
-      "textures": 3,
+      "textures": 5,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
       "promoted": {
@@ -5502,7 +5508,7 @@
         "rotation": 0,
         "machineSide": "local -x",
         "bodyWidthMetres": 0.3,
-        "bodyDepthMetres": 0.9,
+        "bodyDepthMetres": 1.46,
         "heightMetres": 1.02,
         "laneWidthMetres": 0.2,
         "lanePanels": [
@@ -5523,6 +5529,7 @@
       "family": "opening",
       "category": "Reusable station pieces",
       "sourcePaths": [
+        "game/src/render/models/pieces/GateArt.ts",
         "game/src/render/models/pieces/GateModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
@@ -5533,7 +5540,7 @@
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "cfg.variant = \"new\", cfg.dir = \"both\", cfg.door = \"lane\": 0.30 x 0.90 m machine on local -x, 1.02 m tall, lane on local +x"
+        "cfg.variant = \"new\", cfg.dir = \"both\", cfg.door = \"lane\": 0.30 x 1.46 m machine (1.50 m overall) on local -x, 1.22 m tall, lane on local +x"
       ],
       "anchors": {
         "AxisX": [
@@ -5561,29 +5568,34 @@
         "units": "metres",
         "min": [
           -0.5,
-          -0.472,
+          -0.75,
           0
         ],
         "max": [
           0.5,
-          0.472,
-          1.25
+          0.75,
+          1.22
         ]
       },
-      "triangles": 720,
+      "triangles": 5314,
       "materials": [
-        "black",
-        "blue",
         "darkSteel",
+        "gateBezel",
+        "gateBlue",
+        "gateChrome",
+        "gateDecal",
         "gatePanel",
         "gatePanelBack",
-        "gateWing",
-        "steel",
-        "trainGlass",
-        "white"
+        "gateRubberBlack",
+        "gateScreen",
+        "gateSeam",
+        "gateSensor",
+        "gateSteel",
+        "gateWhite",
+        "gateWing"
       ],
       "alphaMaterials": [],
-      "textures": 3,
+      "textures": 5,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
       "promoted": {
@@ -5598,7 +5610,7 @@
         "rotation": 0,
         "machineSide": "local -x",
         "bodyWidthMetres": 0.3,
-        "bodyDepthMetres": 0.9,
+        "bodyDepthMetres": 1.46,
         "heightMetres": 1.02,
         "laneWidthMetres": 0.2,
         "lanePanels": [

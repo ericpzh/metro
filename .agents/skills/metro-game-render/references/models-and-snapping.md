@@ -262,12 +262,17 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     `TvmModel` tints cabinets/plinths/consoles/instructions/hoppers via `ownedMaterial`,
     paints localized `256 × 64` marquees (with `drawMetroMark` emblems on Shanghai,
     Hangzhou, Xi'an, and Zhengzhou), and tags `userData.tvmCityStyle` + `tvmLineHex`.
-    `GateModel` skins classic (`old`) and modern (`new`) fare gates, supports
-    translucent smoked/clear acrylic wings (`chengdu` `new`, `nanjing` `old`/`new`,
-    `zhengzhou` `new`), attaches cabinet-bounded accents (`x ∈ [-0.50, -0.20]`,
-    `z ≤ 1.298`, omitted in Low via `omitModelDetail`), and tags
-    `userData.gateCityStyle` + `gateLineHex` for presentation invalidation on city
-    switches and primary line colour edits.
+    `GateModel` + `GateArt` build `1.50 m × 1.00 m` classic (`old`, `1.02 m` tall) and
+    modern (`new`, `1.22 m` tall) fare gates (`1.46 m` brushed SUS304 stainless chassis
+    with 7 mm recessed maintenance-hatch pockets, 4 mm vertical nose weld seams, cooling
+    louvers, cam locks, hinges, countersunk screws, 12 IR eyes, EPDM wing-slot gaskets,
+    512² decal atlas `gateDecal`, 256² backlit LCD/QR atlas `gateScreen`, `gateSteel` /
+    `gateChrome` common stainless slots, and 38 mm beveled filleted matte PU rubber wings
+    with 128² grain `gateWing` via `createFilletedWingGeometry`, or translucent smoked/clear
+    acrylic wings for `chengdu` `new`, `nanjing` `old`/`new`, `zhengzhou` `new`), attach
+    cabinet-bounded accents at `faceY = 0.730` (`x ∈ [-0.50, -0.20]`, `z ≤ 1.298`, omitted
+    in Low via `omitModelDetail`), and tag `userData.gateCityStyle` + `gateLineHex` for
+    presentation invalidation on city switches and primary line colour edits.
 * **Exits & city variants** (`ExitModel`, `DoorwayExitModel`, `StreetDecorModel`, city
   canopies/headers/guideposts): Covered/uncovered 1–3 bay head-houses on 0.25 m plinths,
   wall-mounted 1–4 bay doorways (fixed font size with bay-width spacing), and 1×1 × 4 m

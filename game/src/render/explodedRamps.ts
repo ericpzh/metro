@@ -41,7 +41,15 @@ export class ExplodedRamps {
           const old = mesh.material, callback = mesh.onBeforeRender, oldBase = mesh.userData.base
           const material = (mat:THREE.Material):THREE.Material => {
             let copy = clones.get(mat)
-            if (!copy) {copy=mat.clone();copy.clippingPlanes=planes;copy.clipShadows=true;clones.set(mat,copy);this.materials.add(copy)}
+            if (!copy) {
+              copy = mat.clone()
+              copy.onBeforeCompile = mat.onBeforeCompile
+              copy.customProgramCacheKey = mat.customProgramCacheKey
+              copy.clippingPlanes = planes
+              copy.clipShadows = true
+              clones.set(mat, copy)
+              this.materials.add(copy)
+            }
             return copy
           }
           mesh.material = Array.isArray(old)?old.map(material):material(old)

@@ -327,6 +327,7 @@ namespace Metro.App {
 
             // Primary #4 brushed 304 stainless slots across 160+ promoted GLBs.
             if (string.Equals(name, "steel", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "gateSteel", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "finish_wall_stainless", StringComparison.OrdinalIgnoreCase)) {
                 preset = StationStainlessPreset.Brushed304;
                 return true;
@@ -361,6 +362,7 @@ namespace Metro.App {
 
             // Polished stainless / chrome fittings (faucets, flush pipes, AC chrome, busstop spider bolts).
             if (string.Equals(name, "ac-chrome", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "gateChrome", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "fixture_cbd4d9", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "fixture_d1d8df", StringComparison.OrdinalIgnoreCase) ||
                 (name.StartsWith("busstop_", StringComparison.OrdinalIgnoreCase) &&

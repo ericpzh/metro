@@ -146,6 +146,10 @@ namespace Metro.App {
             }
         }
 
+        static bool NodeNamed(string candidate, string name) =>
+            string.Equals(candidate, name, StringComparison.Ordinal) ||
+            candidate.StartsWith(name + "_", StringComparison.Ordinal);
+
         public static void Apply(Transform instance, bool modern, string cityStyle, string primaryLineHex, OpeningPalette paint) {
             if (instance == null || paint == null || !paint.HasMaterials) return;
             string city = StationTvmStyle.NormalizeCity(cityStyle);
@@ -166,27 +170,38 @@ namespace Metro.App {
                 string matBase = OutdoorModuleViews.MaterialBaseName(src.name);
 
                 if (templateLit == null && (string.Equals(matBase, "gateNavy", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(matBase, "gateBlue", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(matBase, "gateCapDark", StringComparison.OrdinalIgnoreCase) ||
                                             string.Equals(matBase, "blue", StringComparison.OrdinalIgnoreCase) ||
                                             string.Equals(matBase, "darkSteel", StringComparison.OrdinalIgnoreCase))) {
                     templateLit = src;
                 }
-                if (templateBlack == null && string.Equals(matBase, "black", StringComparison.OrdinalIgnoreCase)) {
+                if (templateBlack == null && (string.Equals(matBase, "gateBezel", StringComparison.OrdinalIgnoreCase) ||
+                                              string.Equals(matBase, "gateSeam", StringComparison.OrdinalIgnoreCase) ||
+                                              string.Equals(matBase, "black", StringComparison.OrdinalIgnoreCase))) {
                     templateBlack = src;
                 }
 
-                // Never re-skin indicators or fence panels.
-                if (string.Equals(node, "entry-arrow", StringComparison.Ordinal) ||
-                    string.Equals(node, "no-entry-cross", StringComparison.Ordinal) ||
+                // Never re-skin indicators, stickers, backlit displays, hardware, seams, sensors, or fence panels.
+                if (NodeNamed(node, "entry-arrow") ||
+                    NodeNamed(node, "no-entry-cross") ||
                     string.Equals(matBase, "gatePanel", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(matBase, "gatePanelBack", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(matBase, "gateCross", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateDecal", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateScreen", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateChrome", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateSeam", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateSensor", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateRubberBlack", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matBase, "gateBezel", StringComparison.OrdinalIgnoreCase) ||
                     node.StartsWith("fence panel", StringComparison.Ordinal)) {
                     continue;
                 }
 
-                // Wing flaps (moving leaves under `wing`).
-                if (string.Equals(node, "left-leaf", StringComparison.Ordinal) ||
-                    string.Equals(node, "right-leaf", StringComparison.Ordinal) ||
+                // Wing flaps (moving filleted rubber / translucent acrylic leaves under `wing`).
+                if (NodeNamed(node, "left-leaf") ||
+                    NodeNamed(node, "right-leaf") ||
                     string.Equals(matBase, "gateWing", StringComparison.OrdinalIgnoreCase)) {
                     var wingMat = paint.GetOrCreateCityMaterial(
                         "gate-wing|" + pal.WingHex + "|" + Mathf.RoundToInt(pal.WingOpacity * 100f),
@@ -197,56 +212,29 @@ namespace Metro.App {
 
                 string hex = null;
                 float roughness = 0.42f;
-                float metalness = 0.12f;
+                float metalness = 0.06f;
 
-                if (string.Equals(node, "gate-body", StringComparison.Ordinal)) {
+                if (NodeNamed(node, "gate-body") || NodeNamed(node, "gate-maint-hatch")) {
                     hex = pal.BodyHex;
-                    roughness = 0.38f;
-                } else if (string.Equals(node, "gate-belt", StringComparison.Ordinal)) {
+                    roughness = 0.40f;
+                    metalness = 0.08f;
+                } else if (NodeNamed(node, "gate-belt")) {
                     hex = pal.BeltHex;
-                } else if (string.Equals(matBase, "trainGlass", StringComparison.OrdinalIgnoreCase)) {
-                    hex = pal.LcdHex;
-                    roughness = 0.20f;
-                    metalness = 0.15f;
-                } else if (modern) {
-                    if (string.Equals(matBase, "steel", StringComparison.OrdinalIgnoreCase)) {
-                        // Modern sloped hood & cylindrical crown (everything steel except `gate-body`).
-                        hex = pal.HeadHex;
-                        roughness = 0.40f;
-                    } else if (string.Equals(matBase, "blue", StringComparison.OrdinalIgnoreCase)) {
-                        // Distinguish circular crown ends (radius 0.125 -> size ~0.25) from sloped reader pad (size ~0.13).
-                        var mf = renderer.GetComponent<MeshFilter>();
-                        var size = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds.size : Vector3.zero;
-                        bool isCrownEnd = Mathf.Max(size.x, Mathf.Max(size.y, size.z)) > 0.19f;
-                        hex = isCrownEnd ? pal.CapHex : pal.ReaderHex;
-                        roughness = isCrownEnd ? 0.42f : 0.40f;
-                    } else if (string.Equals(matBase, "white", StringComparison.OrdinalIgnoreCase)) {
-                        hex = pal.StickerHex;
-                        roughness = 0.42f;
-                        metalness = 0.06f;
-                    }
-                } else {
-                    if (string.Equals(matBase, "gateNavy", StringComparison.OrdinalIgnoreCase)) {
-                        hex = pal.HeadHex;
-                        roughness = 0.40f;
-                    } else if (string.Equals(matBase, "darkSteel", StringComparison.OrdinalIgnoreCase)) {
-                        // Top cap sits near y ~ 1.0 in holder space; plinth sits at y ~ 0.04.
-                        var mf = renderer.GetComponent<MeshFilter>();
-                        bool isTopCap = mf != null && mf.sharedMesh != null && mf.sharedMesh.bounds.center.z > 0.5f;
-                        if (isTopCap) {
-                            hex = pal.CapHex;
-                            roughness = 0.42f;
-                            metalness = 0.14f;
-                        }
-                    } else if (string.Equals(matBase, "blue", StringComparison.OrdinalIgnoreCase)) {
-                        hex = pal.ReaderHex;
-                        roughness = 0.40f;
-                        metalness = 0.08f;
-                    } else if (string.Equals(node, "reader-sticker", StringComparison.Ordinal)) {
-                        hex = pal.StickerHex;
-                        roughness = 0.42f;
-                        metalness = 0.06f;
-                    }
+                    roughness = 0.44f;
+                } else if (NodeNamed(node, "gate-head") || NodeNamed(node, "old-reader-fascia")) {
+                    hex = pal.HeadHex;
+                    roughness = 0.42f;
+                } else if (NodeNamed(node, "gate-cap")) {
+                    hex = pal.CapHex;
+                    roughness = 0.44f;
+                    metalness = 0.08f;
+                } else if (NodeNamed(node, "gate-reader")) {
+                    hex = pal.ReaderHex;
+                    roughness = 0.40f;
+                } else if (NodeNamed(node, "gate-sticker")) {
+                    hex = pal.StickerHex;
+                    roughness = 0.42f;
+                    metalness = 0.04f;
                 }
 
                 if (string.IsNullOrEmpty(hex)) continue;
@@ -294,12 +282,24 @@ namespace Metro.App {
                 if (litShader == null) return null;
                 colour.a = opacity;
                 var mat = new Material(litShader) { name = "gate-wing-glass-" + hex };
-                StationTvmStyle.ApplySolidColour(mat, colour, 0.18f, 0.05f);
+                StationTvmStyle.ApplySolidColour(mat, colour, 0.14f, 0.04f);
                 StationGlass.MakeTransparent(mat, opacity);
                 if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
                 return mat;
             }
-            return CreatePaintedMaterial(template, hex, 0.35f, 0.10f);
+            // Matte PU elastomer rubber: clone `gateWing` preserving its neutral micro-pebble grain texture.
+            var rubber = template != null
+                ? new Material(template) { name = "gate-city-" + hex, renderQueue = template.renderQueue }
+                : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")) { name = "gate-city-" + hex };
+            StationCommonMaterials.ClearStainless(rubber);
+            if (rubber.HasProperty("baseColorFactor")) rubber.SetColor("baseColorFactor", colour);
+            if (rubber.HasProperty("_BaseColor")) rubber.SetColor("_BaseColor", colour);
+            if (rubber.HasProperty("_Color")) rubber.color = colour;
+            if (rubber.HasProperty("roughnessFactor")) rubber.SetFloat("roughnessFactor", 0.80f);
+            if (rubber.HasProperty("metallicFactor")) rubber.SetFloat("metallicFactor", 0.0f);
+            if (rubber.HasProperty("_Smoothness")) rubber.SetFloat("_Smoothness", 0.20f);
+            if (rubber.HasProperty("_Metallic")) rubber.SetFloat("_Metallic", 0.0f);
+            return rubber;
         }
 
         static void AddAccents(
@@ -333,132 +333,133 @@ namespace Metro.App {
             }
 
             const float cx = GateCenterX;
+            const float faceY = 0.730f; // 1.46 m brushed stainless cabinet half-length
             switch (accent) {
                 case AccentKind.ShenzhenQrBox:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Black(), cx, s * 0.464f, 0.70f, 0.115f, 0.022f, 0.085f);
-                        AddBox(Led("#f8fafc"), cx, s * 0.476f, 0.70f, 0.078f, 0.006f, 0.052f);
+                        AddBox(Black(), cx, s * (faceY + 0.015f), 0.688f, 0.128f, 0.024f, 0.094f);
+                        AddBox(Led("#f8fafc"), cx, s * (faceY + 0.028f), 0.688f, 0.084f, 0.006f, 0.058f);
                     }
                     break;
                 case AccentKind.ShenzhenGreenWrap:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#1ea846"), cx, s * 0.454f, 0.21f, 0.24f, 0.012f, 0.24f);
-                        AddBox(Lit("#1ea846"), cx, s * 0.454f, 0.70f, 0.24f, 0.012f, 0.26f);
-                        AddBox(Black(), cx, s * 0.464f, 0.76f, 0.12f, 0.020f, 0.085f);
-                        AddBox(Led("#f8fafc"), cx, s * 0.475f, 0.76f, 0.082f, 0.006f, 0.054f);
+                        AddBox(Lit("#1ea846", 0.42f, 0.06f), cx, s * (faceY + 0.006f), 0.21f, 0.24f, 0.010f, 0.20f);
+                        AddBox(Lit("#1ea846", 0.42f, 0.06f), cx, s * (faceY + 0.006f), 0.70f, 0.24f, 0.010f, 0.26f);
+                        AddBox(Black(), cx, s * (faceY + 0.016f), 0.75f, 0.125f, 0.020f, 0.088f);
+                        AddBox(Led("#f8fafc"), cx, s * (faceY + 0.027f), 0.75f, 0.084f, 0.006f, 0.056f);
                     }
                     break;
                 case AccentKind.ShanghaiAmberStrip:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#e8ac14", 0.40f), cx, s * 0.456f, 0.60f, 0.14f, 0.012f, 0.052f);
-                        AddBox(Led("#1ef562"), cx, s * 0.456f, 0.21f, 0.028f, 0.012f, 0.20f, "gate-city-led");
+                        AddBox(Lit("#e8ac14", 0.40f, 0.06f), cx, s * (faceY + 0.009f), 0.56f, 0.16f, 0.012f, 0.048f);
+                        AddBox(Led("#1ef562"), cx, s * (faceY + 0.008f), 0.19f, 0.028f, 0.012f, 0.16f, "gate-city-led");
                     }
                     break;
                 case AccentKind.ShanghaiVerticalLed:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Led("#1ef562"), cx, s * 0.456f, 0.21f, 0.032f, 0.014f, 0.24f, "gate-city-led");
-                        AddBox(Led("#1ef060"), cx, s * 0.456f, 0.64f, 0.11f, 0.014f, 0.022f, "gate-city-led");
-                        AddBox(Black(), cx, s * 0.457f, 0.77f, 0.11f, 0.016f, 0.08f);
-                        AddBox(Led("#f0eef0"), cx, s * 0.466f, 0.77f, 0.072f, 0.006f, 0.05f);
+                        AddBox(Led("#1ef562"), cx, s * (faceY + 0.008f), 0.20f, 0.032f, 0.014f, 0.20f, "gate-city-led");
+                        AddBox(Led("#1ef060"), cx, s * (faceY + 0.008f), 0.64f, 0.12f, 0.014f, 0.022f, "gate-city-led");
+                        AddBox(Black(), cx, s * (faceY + 0.012f), 0.76f, 0.115f, 0.016f, 0.082f);
+                        AddBox(Led("#f0eef0"), cx, s * (faceY + 0.021f), 0.76f, 0.074f, 0.006f, 0.052f);
                     }
                     break;
                 case AccentKind.BeijingYellowHood:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#f5c216", 0.40f), cx, s * 0.462f, 0.70f, 0.165f, 0.030f, 0.11f);
-                        AddBox(Black(), cx, s * 0.476f, 0.70f, 0.10f, 0.008f, 0.062f);
+                        AddBox(Lit("#f5c216", 0.40f, 0.06f), cx, s * (faceY + 0.014f), 0.688f, 0.170f, 0.028f, 0.112f);
+                        AddBox(Black(), cx, s * (faceY + 0.029f), 0.688f, 0.104f, 0.008f, 0.064f);
                     }
                     break;
                 case AccentKind.BeijingYellowStripe:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#f4c826", 0.38f), cx, s * 0.456f, 0.84f, 0.28f, 0.016f, 0.048f);
+                        AddBox(Lit("#f4c826", 0.38f, 0.06f), cx, s * (faceY + 0.008f), 0.835f, 0.26f, 0.014f, 0.046f);
                     }
-                    AddBox(Led("#e8eef4"), cx, 0f, 1.255f, 0.14f, 0.10f, 0.016f, "gate-city-led");
+                    AddBox(Led("#e8eef4"), cx, 0f, 1.228f, 0.15f, 0.11f, 0.016f, "gate-city-led");
                     break;
                 case AccentKind.ChengduSunbirdRing:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#ea8020"), cx, s * 0.458f, 0.70f, 0.14f, 0.020f, 0.074f);
+                        AddBox(Lit("#ea8020", 0.42f, 0.06f), cx, s * (faceY + 0.011f), 0.688f, 0.148f, 0.018f, 0.078f);
                     }
                     break;
                 case AccentKind.ChengduTopLed:
-                    AddBox(Led("#e4e8ec"), cx, 0f, 1.255f, 0.18f, 0.12f, 0.016f, "gate-city-led");
+                    AddBox(Led("#e4e8ec"), cx, 0f, 1.228f, 0.18f, 0.12f, 0.016f, "gate-city-led");
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#f5c418", 0.36f), cx, s * 0.456f, 0.74f, 0.12f, 0.014f, 0.12f);
-                        AddBox(Black(), cx, s * 0.464f, 0.74f, 0.072f, 0.006f, 0.072f);
+                        AddBox(Lit("#f5c418", 0.36f, 0.08f), cx, s * (faceY + 0.009f), 0.73f, 0.125f, 0.014f, 0.12f);
+                        AddBox(Black(), cx, s * (faceY + 0.017f), 0.73f, 0.074f, 0.006f, 0.074f);
                     }
                     break;
                 case AccentKind.ChongqingSkyAccent:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#2793d8", 0.38f), cx, s * 0.458f, 0.71f, 0.16f, 0.020f, 0.095f);
-                        AddBox(Lit("#e2a41e"), cx, s * 0.456f, 0.62f, 0.12f, 0.016f, 0.032f);
+                        AddBox(Lit("#2793d8", 0.38f, 0.06f), cx, s * (faceY + 0.011f), 0.695f, 0.165f, 0.018f, 0.095f);
+                        AddBox(Lit("#e2a41e", 0.42f, 0.06f), cx, s * (faceY + 0.009f), 0.610f, 0.125f, 0.014f, 0.032f);
                     }
                     break;
                 case AccentKind.ChongqingCrtGreen:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#0fa67e"), cx, s * 0.454f, 0.21f, 0.24f, 0.012f, 0.24f);
-                        AddBox(Lit("#0fa67e"), cx, s * 0.454f, 0.69f, 0.24f, 0.012f, 0.24f);
-                        AddBox(Led("#1ee85a"), cx, s * 0.458f, 0.84f, 0.25f, 0.018f, 0.036f, "gate-city-led");
+                        AddBox(Lit("#0fa67e", 0.42f, 0.06f), cx, s * (faceY + 0.006f), 0.21f, 0.24f, 0.010f, 0.20f);
+                        AddBox(Lit("#0fa67e", 0.42f, 0.06f), cx, s * (faceY + 0.006f), 0.69f, 0.24f, 0.010f, 0.24f);
+                        AddBox(Led("#1ee85a"), cx, s * (faceY + 0.010f), 0.835f, 0.25f, 0.016f, 0.034f, "gate-city-led");
                     }
                     break;
                 case AccentKind.WuhanYellowQr:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#e6d624", 0.38f), cx, s * 0.462f, 0.71f, 0.155f, 0.028f, 0.112f);
-                        AddBox(Led("#f8fff0"), cx, s * 0.476f, 0.71f, 0.10f, 0.008f, 0.072f, "gate-city-led");
+                        AddBox(Lit("#e6d624", 0.38f, 0.05f), cx, s * (faceY + 0.014f), 0.692f, 0.158f, 0.026f, 0.112f);
+                        AddBox(Led("#f8fff0"), cx, s * (faceY + 0.028f), 0.692f, 0.100f, 0.008f, 0.072f, "gate-city-led");
                     }
                     break;
                 case AccentKind.NanjingYellowDeck:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#e0cc22"), cx, s * 0.456f, 0.72f, 0.20f, 0.014f, 0.13f);
-                        AddBox(Lit("#1e2e58", 0.35f), cx, s * 0.463f, 0.755f, 0.14f, 0.008f, 0.042f);
+                        AddBox(Lit("#e0cc22", 0.42f, 0.05f), cx, s * (faceY + 0.009f), 0.70f, 0.205f, 0.014f, 0.13f);
+                        AddBox(Lit("#1e2e58", 0.35f, 0.06f), cx, s * (faceY + 0.016f), 0.735f, 0.145f, 0.008f, 0.042f);
                     }
                     break;
                 case AccentKind.TianjinCrimsonBand:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#b61e2e"), cx, s * 0.456f, 0.59f, 0.24f, 0.014f, 0.07f);
+                        AddBox(Lit("#b61e2e", 0.42f, 0.06f), cx, s * (faceY + 0.009f), 0.56f, 0.24f, 0.014f, 0.066f);
                     }
                     break;
                 case AccentKind.TianjinCobaltVermilion:
-                    AddBox(Lit("#2a64ad", 0.40f), cx, 0f, 1.255f, 0.24f, 0.12f, 0.022f);
+                    AddBox(Lit("#2a64ad", 0.40f, 0.08f), cx, 0f, 1.228f, 0.24f, 0.14f, 0.022f);
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#de3128"), cx, s * 0.454f, 0.21f, 0.24f, 0.012f, 0.24f);
-                        AddBox(Lit("#de3128"), cx, s * 0.454f, 0.70f, 0.24f, 0.012f, 0.26f);
+                        AddBox(Lit("#de3128", 0.42f, 0.06f), cx, s * (faceY + 0.006f), 0.21f, 0.24f, 0.010f, 0.20f);
+                        AddBox(Lit("#de3128", 0.42f, 0.06f), cx, s * (faceY + 0.006f), 0.70f, 0.24f, 0.010f, 0.26f);
                     }
                     break;
                 case AccentKind.HangzhouAlipayWrap:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#108ee9", 0.40f), cx, s * 0.454f, 0.21f, 0.24f, 0.012f, 0.24f);
-                        AddBox(Lit("#c82e3a", 0.40f), cx, s * 0.460f, 0.70f, 0.15f, 0.024f, 0.10f);
+                        AddBox(Lit("#108ee9", 0.40f, 0.06f), cx, s * (faceY + 0.006f), 0.21f, 0.24f, 0.010f, 0.20f);
+                        AddBox(Lit("#c82e3a", 0.40f, 0.06f), cx, s * (faceY + 0.012f), 0.688f, 0.152f, 0.022f, 0.098f);
                     }
                     break;
                 case AccentKind.HangzhouGreenPill:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Led("#24f06a"), cx, s * 0.456f, 0.68f, 0.15f, 0.016f, 0.036f, "gate-city-led");
-                        AddBox(Led("#24f06a"), cx, s * 0.456f, 0.24f, 0.05f, 0.014f, 0.05f, "gate-city-led");
+                        AddBox(Led("#24f06a"), cx, s * (faceY + 0.009f), 0.68f, 0.155f, 0.014f, 0.036f, "gate-city-led");
+                        AddBox(Led("#24f06a"), cx, s * (faceY + 0.009f), 0.23f, 0.052f, 0.014f, 0.052f, "gate-city-led");
                     }
                     break;
                 case AccentKind.XianCrimsonSpine:
-                    AddBox(Lit("#d61c1c", 0.40f), cx, 0f, 1.028f, 0.075f, 0.52f, 0.014f);
+                    AddBox(Lit("#d61c1c", 0.40f, 0.06f), cx, 0f, 1.012f, 0.072f, 0.88f, 0.014f);
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#246b48"), cx, s * 0.458f, 0.68f, 0.14f, 0.018f, 0.07f);
+                        AddBox(Lit("#246b48", 0.42f, 0.06f), cx, s * (faceY + 0.010f), 0.688f, 0.145f, 0.016f, 0.072f);
                     }
                     break;
                 case AccentKind.XianFacialTablet:
-                    AddBox(Lit("#d0d5da", 0.32f, 0.35f), cx, 0f, 1.256f, 0.125f, 0.024f, 0.084f, "gate-facial-tablet");
+                    AddBox(Lit("#d0d5da", 0.30f, 0.35f), cx, 0f, 1.254f, 0.128f, 0.024f, 0.084f, "gate-facial-tablet");
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Led("#58b8f2"), cx, s * 0.014f, 1.264f, 0.102f, 0.006f, 0.056f, "gate-facial-screen");
-                        AddBox(Lit("#1a68e8", 0.38f), cx, s * 0.458f, 0.74f, 0.14f, 0.018f, 0.09f);
+                        AddBox(Led("#58b8f2"), cx, s * 0.014f, 1.262f, 0.104f, 0.006f, 0.056f, "gate-facial-screen");
+                        AddBox(Lit("#1a68e8", 0.38f, 0.06f), cx, s * (faceY + 0.010f), 0.73f, 0.145f, 0.016f, 0.092f);
                     }
                     break;
                 case AccentKind.ZhengzhouBlueCollar:
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Lit("#2b5ea8", 0.40f), cx, s * 0.458f, 0.70f, 0.16f, 0.022f, 0.10f);
-                        AddBox(Lit("#e07828", 0.40f), cx, s * 0.464f, 0.77f, 0.11f, 0.012f, 0.028f);
+                        AddBox(Lit("#2b5ea8", 0.40f, 0.08f), cx, s * (faceY + 0.010f), 0.688f, 0.165f, 0.020f, 0.100f);
+                        AddBox(Lit("#e07828", 0.40f, 0.06f), cx, s * (faceY + 0.016f), 0.755f, 0.115f, 0.012f, 0.028f);
                     }
                     break;
                 case AccentKind.ZhengzhouFacialTablet:
-                    AddBox(Black(), cx, 0f, 1.256f, 0.125f, 0.024f, 0.082f, "gate-facial-tablet");
+                    AddBox(Black(), cx, 0f, 1.254f, 0.128f, 0.024f, 0.082f, "gate-facial-tablet");
                     for (int s = -1; s <= 1; s += 2) {
-                        AddBox(Led("#58b8f2"), cx, s * 0.014f, 1.264f, 0.102f, 0.006f, 0.054f, "gate-facial-screen");
-                        AddBox(Lit(lineHex), cx, s * 0.454f, 0.70f, 0.24f, 0.012f, 0.24f);
+                        AddBox(Led("#58b8f2"), cx, s * 0.014f, 1.262f, 0.104f, 0.006f, 0.054f, "gate-facial-screen");
+                        AddBox(Lit(lineHex, 0.42f, 0.08f), cx, s * (faceY + 0.006f), 0.70f, 0.24f, 0.010f, 0.24f);
                     }
                     break;
             }

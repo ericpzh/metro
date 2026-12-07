@@ -37,7 +37,9 @@ and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
   outdoor/underground IBL, hybrid UV-albedo panel mode for `LiftDetail` /
   `BoothCounterPanels`, Ghost/Clear translucency bypass, preserved original `material.name`
   and `material.color` hex for GLTF export, Low-LOD eligibility in `modelDetail.ts` /
-  `trainDetail.ts`, untextured batch canonicalization in `materialCanonical.ts`, and
+  `trainDetail.ts`, untextured batch canonicalization in `materialCanonical.ts` (copying
+  `onBeforeCompile` and `customProgramCacheKey` when `equipmentBatches.ts` or
+  `explodedRamps.ts` clones canonicalized stainless materials), and
   capped preview `metalness` in `PreviewMaterialCache`; verified by
   `game/test/stainless-surface.test.mjs`).
 * **Demand rendering & FSR 1.0**: `RenderDemand` (`renderDemand.ts`) retains the

@@ -198,6 +198,8 @@ export class EquipmentBatches {
     let shared = this.canonicalMaterials.get(canonKey)
     if (!shared) {
       shared = material.clone()
+      shared.onBeforeCompile = material.onBeforeCompile
+      shared.customProgramCacheKey = material.customProgramCacheKey
       this.canonicalMaterials.set(canonKey, shared)
     }
     const target = material.clippingPlanes ?? null

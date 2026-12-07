@@ -20,6 +20,7 @@ import {
   isCommonStainless,
 } from '../src/render/commonMaterials.ts'
 import { canonicalUntexturedMaterialKey } from '../src/render/materialCanonical.ts'
+import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
 import { geometryDetailReady } from '../src/render/geometryDetail.ts'
 import { modelDetailGeometry } from '../src/render/modelDetail.ts'
 import { trainDetails } from '../src/render/trainDetail.ts'
@@ -297,6 +298,7 @@ test('all web stainless material kits, finishes, and piece builders route throug
       ['bench', { ...createModule('bench', 0, 0, 0, 'b1'), cfg: { variant: 'bench-steel-1' } }, 'guangzhou'],
       ['bin', createModule('bin', 0, 0, 0, 'bin1'), 'guangzhou'],
       ['gate', createModule('gate', 0, 0, 0, 'g1'), 'guangzhou'],
+      ['gate-new', createModule('gate-new', 0, 0, 0, 'g2'), 'guangzhou'],
       ['door', { ...createModule('door', 0, 0, 0, 'd1'), cfg: { style: 'steel' } }, 'guangzhou'],
       ['lift', createModule('lift', 0, 0, 0, 'l1'), 'guangzhou'],
       ['booth', { id: 'bo1', type: 'booth', x: 0, y: 0, z: 0, w: 4, h: 3, cfg: { kind: 'info', front: 0 } }, 'guangzhou'],
@@ -320,4 +322,37 @@ test('all web stainless material kits, finishes, and piece builders route throug
     finishes.dispose()
     disposeModelMaterials(mats)
   })
+})
+
+test('EquipmentBatches preserves stainless shader hooks when canonicalizing mixed stainless owners', () => {
+  const steelA = createCommonStainless('brushed304', { name: 'steel', color: 0xb7bdc4 })
+  const steelB = createCommonStainless('brushed304', { name: 'gateSteel', color: 0xb7bdc4 })
+  const group = new THREE.Group()
+  const rootA = new THREE.Group()
+  rootA.userData = { moduleId: 'a', moduleType: 'gate', levelZs: [0] }
+  rootA.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.4, 0.9), steelA))
+  const rootB = new THREE.Group()
+  rootB.userData = { moduleId: 'b', moduleType: 'gate', levelZs: [0] }
+  rootB.position.set(1, 0, 0)
+  rootB.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.4, 0.9), steelB))
+  group.add(rootA, rootB)
+  const batches = new EquipmentBatches()
+  try {
+    batches.sync(group, 'v1', 'g1')
+    let found = 0
+    batches.root.traverse((o) => {
+      if (o.isMesh && !Array.isArray(o.material)) {
+        found++
+        assert.equal(isStainlessMaterialHook(o.material), true, 'batched canonical stainless must retain onBeforeCompile')
+        assert.equal(o.material.customProgramCacheKey(), STAINLESS_PROGRAM_CACHE_KEY)
+      }
+    })
+    assert.ok(found > 0, 'mixed stainless owners produced a canonical batch')
+  } finally {
+    batches.clear()
+    rootA.children[0].geometry.dispose()
+    rootB.children[0].geometry.dispose()
+    steelA.dispose()
+    steelB.dispose()
+  }
 })

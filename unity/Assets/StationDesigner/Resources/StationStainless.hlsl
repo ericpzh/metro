@@ -492,7 +492,7 @@ half4 EvaluateStationStainless(
     #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
                 bool isPunctual = _AdditionalLightsBuffer[perObjectLightIndex].position.w > 0.5;
     #else
-                bool isPunctual = _AdditionalLightsPosition[perObjectLightIndex].position.w > 0.5;
+                bool isPunctual = _AdditionalLightsPosition[perObjectLightIndex].w > 0.5;
     #endif
                 if (isPunctual) {
                     localDirect += StainlessDirectLobe(light, N, Th, Bh, viewWS, f0, diffuseColor, ax, ay, 1.50h);

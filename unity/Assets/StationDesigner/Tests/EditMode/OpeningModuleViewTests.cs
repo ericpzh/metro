@@ -3052,6 +3052,82 @@ public class OpeningModuleViewTests {
     }
 
     [Test]
+    public void GatePrefabsExposeOnePointFiveMetreBodyStainlessUpgradeAndFilletedRubberWings() {
+        var paint = new OpeningPalette(shader);
+        palettes.Add(paint);
+
+        foreach (bool modern in new[] { false, true }) {
+            string variant = modern ? "new" : "old";
+            var facts = new ModuleFacts {
+                Id = "gate-detail-" + variant,
+                Type = "gate",
+                X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1,
+                Config = new ModuleConfig(new Dictionary<string, string> {
+                    ["dir"] = "both",
+                    ["door"] = "lane",
+                    ["variant"] = variant,
+                }),
+            };
+            var req = new OpeningModuleViews.OpeningRequest {
+                ModuleId = facts.Id,
+                Type = "gate",
+                X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1,
+                Dir = "both",
+                Door = "lane",
+                Variant = variant,
+                CityStyle = "guangzhou",
+                LineColour = "#f3d03e",
+            };
+            Assert.IsTrue(OpeningModuleViews.TryBuild(req, facts, Array.Empty<ModuleFacts>(), catalogue, Root("gate-detail-root-" + variant), paint, out var view),
+                variant + ": " + view.Diagnostic);
+
+            var renderers = view.Instance.GetComponentsInChildren<MeshRenderer>(true);
+            Assert.Greater(renderers.Length, 0);
+            var totalBounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) totalBounds.Encapsulate(renderers[i].bounds);
+            Assert.AreEqual(1.00f, totalBounds.size.x, 0.005f, variant + " overall pitch width (1.00 m)");
+            Assert.AreEqual(1.50f, totalBounds.size.z, 0.005f, variant + " overall passage length (1.50 m)");
+            Assert.AreEqual(modern ? 1.22f : 1.02f, totalBounds.size.y, 0.005f, variant + " overall height");
+
+            // Guangzhou keeps `gate-body` transform and upgrades `gateSteel` + `gateChrome` to brushed 304 stainless.
+            var bodyTransform = view.Instance.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "gate-body");
+            Assert.IsNotNull(bodyTransform, variant + " must keep gate-body transform");
+            Assert.IsTrue(renderers.Any(r => StationCommonMaterials.IsStainlessMaterial(r.sharedMaterial)),
+                variant + " Guangzhou gate must upgrade gateSteel/gateChrome to brushed 304 stainless");
+
+            // Filleted 38 mm elastomer rubber wing geometry + matte rubber properties.
+            var leafMesh = view.Leaves[0].Node.GetComponent<MeshFilter>()?.sharedMesh;
+            Assert.IsNotNull(leafMesh, variant + " wing must carry mesh");
+            Assert.Greater(leafMesh.vertexCount, 200, variant + " filleted rubber wing must have multi-segment bevel geometry");
+            var leafRenderer = view.Leaves[0].Node.GetComponent<MeshRenderer>();
+            Assert.AreEqual(0.038f, leafRenderer.bounds.size.z, 0.006f, variant + " filleted wing thickness (~38 mm)");
+        }
+
+        // Xi'an modern paints the cabinet body solid red (no stainless) while opaque rubber wings stay matte elastomer.
+        var xianFacts = new ModuleFacts {
+            Id = "gate-xian-new", Type = "gate", X = 2, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1,
+            Config = new ModuleConfig(new Dictionary<string, string> { ["dir"] = "both", ["door"] = "lane", ["variant"] = "new" }),
+        };
+        var xianReq = new OpeningModuleViews.OpeningRequest {
+            ModuleId = xianFacts.Id, Type = "gate", X = 2, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1,
+            Dir = "both", Door = "lane", Variant = "new", CityStyle = "xian", LineColour = "#e61912",
+        };
+        Assert.IsTrue(OpeningModuleViews.TryBuild(xianReq, xianFacts, Array.Empty<ModuleFacts>(), catalogue, Root("gate-xian-root"), paint, out var xianView));
+        var xianRenderers = xianView.Instance.GetComponentsInChildren<MeshRenderer>(true);
+        var xianRedMat = xianRenderers.Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name == "gate-city-#e61912");
+        Assert.IsNotNull(xianRedMat, "Xi'an modern painted red cabinet material must be applied");
+        Assert.IsFalse(StationCommonMaterials.IsStainlessMaterial(xianRedMat), "Xi'an modern painted red body must clear stainless");
+        var xianWingMat = xianView.Leaves[0].Node.GetComponent<MeshRenderer>().sharedMaterial;
+        Assert.AreEqual("gate-city-#9c161d", xianWingMat.name);
+        if (xianWingMat.HasProperty("roughnessFactor")) {
+            Assert.AreEqual(0.80f, xianWingMat.GetFloat("roughnessFactor"), 0.02f, "opaque city rubber wing must stay matte");
+        }
+        if (xianWingMat.HasProperty("metallicFactor")) {
+            Assert.AreEqual(0.0f, xianWingMat.GetFloat("metallicFactor"), 0.01f, "opaque city rubber wing must stay non-metallic");
+        }
+    }
+
+    [Test]
     public void SnappedPsdEndPreviewHonoursDraftOffsetWithoutConfigArray() {
         var edge = zoo.Index.GetModule("edge-track-1-left");
         Assert.IsNotNull(edge);
