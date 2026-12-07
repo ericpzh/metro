@@ -195,7 +195,13 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   pedestrian textures and drives both `StationRoadView` intersection cantilevers +
   paired crosswalk pedestrian signals (keeping `SignalsBuilt` vehicle-only) and
   standalone `traffic-light` modules bound by `StationStreetModuleRenderer` (synced to
-  `NearestControlledJunction` within 24 m or `StandaloneSignalJunction` 40 s fallback).
+  `NearestControlledJunction` within 24 m or `StandaloneSignalJunction` 40 s fallback,
+  sampling `clock.PresentationSeconds` while playing). `StationTrafficLightArtwork.Scope`
+  lazily creates its `StationDisplayArtwork.Scope` via `StationDisplayArtwork.CreateScope(null)`
+  (`HideFlags.HideAndDontSave`, released on `Dispose`)—never `new StationDisplayArtwork.Scope()`
+  on a `MonoBehaviour`—so `BindUprightArtwork` canonicalizes glTFast V-inverted UVs on
+  `traffic-countdown`, `traffic-ped-red`, and `traffic-ped-green` across all 6 variants
+  (`StationTrafficLightTests` verifies canonical UVs and URP GPU pixel orientation).
   `StationStatistics` computes Fruin `A–F` LOS, all 18 metric fields, and 1-minute
   `StationStatisticsHistory` served via paginated `stats.history` (`StationStatisticsTests`).
 

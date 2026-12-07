@@ -69,7 +69,27 @@ namespace Metro.App.Views {
         /// <summary>Per-world owned signal materials, cached countdown textures, and bound entries.</summary>
         public sealed class Scope : IDisposable {
             public readonly List<SignalBinding> Entries = new List<SignalBinding>();
-            public readonly StationDisplayArtwork.Scope DisplayScope = new StationDisplayArtwork.Scope();
+            StationDisplayArtwork.Scope displayScope;
+
+            /// <summary>
+            /// Lazily created <see cref="StationDisplayArtwork.Scope"/> component. Because
+            /// <see cref="StationDisplayArtwork.Scope"/> is a <see cref="MonoBehaviour"/>, constructing it with
+            /// <c>new</c> yields an unbacked Unity object (<c>== null</c>) that caused
+            /// <see cref="StationDisplayArtwork.BindUprightArtwork"/> to bail out and leave glTFast V-flipped
+            /// traffic-light faces upside down.
+            /// </summary>
+            public StationDisplayArtwork.Scope DisplayScope {
+                get {
+                    if (displayScope == null) {
+                        displayScope = StationDisplayArtwork.CreateScope(null);
+                        if (displayScope != null && displayScope.gameObject != null) {
+                            displayScope.gameObject.name = "traffic-light-display-artwork";
+                            displayScope.gameObject.hideFlags = HideFlags.HideAndDontSave;
+                        }
+                    }
+                    return displayScope;
+                }
+            }
             public Material SignalRed;
             public Material SignalAmber;
             public Material SignalGreen;
@@ -104,7 +124,10 @@ namespace Metro.App.Views {
             }
 
             public void Dispose() {
-                StationDisplayArtwork.ReleaseScope(DisplayScope);
+                if (displayScope != null) {
+                    StationDisplayArtwork.ReleaseScope(displayScope);
+                    displayScope = null;
+                }
                 for (int i = 0; i < ownedMaterials.Count; i++) DestroyObj(ownedMaterials[i]);
                 for (int i = 0; i < ownedTextures.Count; i++) DestroyObj(ownedTextures[i]);
                 ownedMaterials.Clear();
@@ -622,7 +645,7 @@ namespace Metro.App.Views {
                     : null;
                 var scope = current?.TrafficLights;
                 if (scope == null || scope.Entries.Count == 0) return;
-                double simTime = clock.SimSeconds + (clock.Playing ? clock.Fraction : 0.0);
+                double simTime = clock.Playing ? clock.PresentationSeconds : clock.SimSeconds;
                 var network = StationRoadRenderer.Current?.View?.Network;
                 Apply(scope, current.World, network, simTime);
             }
