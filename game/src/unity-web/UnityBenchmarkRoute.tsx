@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import type { ExampleStationId } from '../data/reference-station.ts'
 import type { UpscalingMode } from '../render/upscaling.ts'
 import type { Language } from '../sim/i18n.ts'
-import type { ModelDetailProfile } from '../app/windows/StationHost.tsx'
+import { ANTI_ALIASING_MODES, type AntiAliasingMode, type ModelDetailProfile } from '../app/windows/StationHost.tsx'
 import { useStore } from '../app/store.ts'
 import { setLanguage, useLanguage } from '../app/i18n.ts'
 import { benchmarkHrefFor, benchmarkLanguagePath, isBenchmarkPath } from '../app/languageRoute.ts'
@@ -44,6 +44,7 @@ interface Result {
   modelDetail: ModelDetailProfile
   upscalingMode: UpscalingMode
   upscalingBackend: string
+  antialiasingMode: AntiAliasingMode
   isDesktop: boolean
   nativeMemory: boolean
   ticks: number
@@ -74,6 +75,8 @@ const isModelDetailProfile = (value: unknown): value is ModelDetailProfile =>
   value === 'low' || value === 'balanced' || value === 'high'
 const isUpscalingMode = (value: unknown): value is UpscalingMode =>
   value === 'native' || value === 'ultra' || value === 'quality' || value === 'balanced' || value === 'performance'
+const isAntiAliasingMode = (value: unknown): value is AntiAliasingMode =>
+  value === 'off' || value === 'fxaa' || value === 'smaa' || value === 'msaa2' || value === 'msaa4'
 const LOCKED_GAME_EVENTS = [
   'click', 'dblclick', 'auxclick', 'contextmenu', 'pointerdown', 'pointerup', 'pointermove',
   'pointercancel', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'touchstart', 'touchmove',
@@ -257,6 +260,7 @@ export function UnityBenchmarkRoute({
   const [stationId, setStationId] = useState<ExampleStationId>('tianhe')
   const [modelDetail, setModelDetail] = useState<ModelDetailProfile>('low')
   const [upscalingMode, setUpscalingMode] = useState<UpscalingMode>('native')
+  const [antialiasingMode, setAntialiasingMode] = useState<AntiAliasingMode>(() => desktop ? 'msaa4' : 'msaa2')
   const detailLabels: Record<ModelDetailProfile, string> = {
     low: copy.detailLow,
     balanced: copy.detailBalanced,
@@ -268,6 +272,13 @@ export function UnityBenchmarkRoute({
     quality: copy.fsrQuality,
     balanced: copy.fsrBalanced,
     performance: copy.fsrPerformance,
+  }
+  const aaLabels: Record<AntiAliasingMode, string> = {
+    off: copy.aaOff,
+    fxaa: copy.aaFxaa,
+    smaa: copy.aaSmaa,
+    msaa2: copy.aaMsaa2,
+    msaa4: copy.aaMsaa4,
   }
   const [view, setView] = useState<View>('regular')
   const [phase, setPhase] = useState<Phase>('setup')
@@ -323,6 +334,7 @@ export function UnityBenchmarkRoute({
     const loaderHost = window as UnityLoaderWindow
     let savedDetail: ModelDetailProfile | null = null
     let savedUpscaling: UpscalingMode | null = null
+    let savedAntiAliasing: AntiAliasingMode | null = null
     setError('')
     setResult(null)
     setRemaining(30)
@@ -351,16 +363,18 @@ export function UnityBenchmarkRoute({
       stationBridge.send('sim.play', { playing: false })
       stationBridge.send('sim.speed', { speed: SPEED })
 
-      // Apply the benchmark's selected LOD and FSR modes before opening the station, and
-      // restore the player's saved PlayerPrefs settings when this run finishes.
-      const currentGraphics = await stationBridge.request<{ profile?: unknown; upscaling?: unknown }>('graphics.get', {})
+      // Apply the benchmark's selected LOD, FSR, and anti-aliasing modes before opening the
+      // station, and restore the player's saved PlayerPrefs settings when this run finishes.
+      const currentGraphics = await stationBridge.request<{ profile?: unknown; upscaling?: unknown; antialiasing?: unknown }>('graphics.get', {})
       if (isModelDetailProfile(currentGraphics.profile)) savedDetail = currentGraphics.profile
       if (isUpscalingMode(currentGraphics.upscaling)) savedUpscaling = currentGraphics.upscaling
-      const appliedGraphics = await stationBridge.request<{ profile?: unknown; upscaling?: unknown; upscalingBackend?: unknown }>('graphics.set', {
+      if (isAntiAliasingMode(currentGraphics.antialiasing)) savedAntiAliasing = currentGraphics.antialiasing
+      const appliedGraphics = await stationBridge.request<{ profile?: unknown; upscaling?: unknown; upscalingBackend?: unknown; antialiasing?: unknown }>('graphics.set', {
         profile: modelDetail,
         upscaling: upscalingMode,
+        antialiasing: antialiasingMode,
       })
-      if (appliedGraphics.profile !== modelDetail || appliedGraphics.upscaling !== upscalingMode) {
+      if (appliedGraphics.profile !== modelDetail || appliedGraphics.upscaling !== upscalingMode || appliedGraphics.antialiasing !== antialiasingMode) {
         throw new Error(copy.detailError)
       }
       const upscalingBackend = typeof appliedGraphics.upscalingBackend === 'string' ? appliedGraphics.upscalingBackend : 'off'
@@ -598,6 +612,7 @@ export function UnityBenchmarkRoute({
         modelDetail,
         upscalingMode,
         upscalingBackend,
+        antialiasingMode,
         isDesktop: isDesktopRun,
         nativeMemory: isDesktopRun && hasNativeRam,
         activeLevel: current.activeZ,
@@ -628,7 +643,8 @@ export function UnityBenchmarkRoute({
       const restore: Record<string, string> = {}
       if (savedDetail && savedDetail !== modelDetail) restore.profile = savedDetail
       if (savedUpscaling && savedUpscaling !== upscalingMode) restore.upscaling = savedUpscaling
-      if (restore.profile || restore.upscaling) {
+      if (savedAntiAliasing && savedAntiAliasing !== antialiasingMode) restore.antialiasing = savedAntiAliasing
+      if (restore.profile || restore.upscaling || restore.antialiasing) {
         stationBridge.send('graphics.set', restore)
       }
     }
@@ -695,6 +711,13 @@ export function UnityBenchmarkRoute({
           ))}
         </div>
       </fieldset>
+      <fieldset><legend>{copy.aa}</legend>
+        <div className="benchmarkChoices benchmarkFsrModes" role="group" aria-label={copy.aa}>
+          {ANTI_ALIASING_MODES.map(mode => (
+            <button key={mode} type="button" aria-pressed={antialiasingMode === mode} onClick={() => setAntialiasingMode(mode)}>{aaLabels[mode]}</button>
+          ))}
+        </div>
+      </fieldset>
       <fieldset><legend>{copy.view}</legend><div className="benchmarkChoices">
         <button type="button" aria-pressed={view === 'regular'} onClick={() => setView('regular')}>{copy.normal}</button>
         <button type="button" aria-pressed={view === 'explode'} onClick={() => setView('explode')}>{copy.explode}</button>
@@ -714,10 +737,10 @@ export function UnityBenchmarkRoute({
         <div className="benchmarkLoadingMeta"><span>{loadingProgress}%</span><span>{copy.controlsLocked}</span></div>
       </div>
     </section>}
-    {phase === 'running' && <aside ref={hudRef} popover={view === 'explode' ? 'manual' : undefined} className="benchmarkHud"><div><b>{copy.running}</b><span>{`${remaining}${copy.seconds} · ${copy[stationId]} · ${detailLabels[modelDetail]} · ${copy.fsr}: ${fsrLabels[upscalingMode]} · ${viewLabel(view, copy)} · ${copy.controlsLocked}`}</span></div></aside>}
+    {phase === 'running' && <aside ref={hudRef} popover={view === 'explode' ? 'manual' : undefined} className="benchmarkHud"><div><b>{copy.running}</b><span>{`${remaining}${copy.seconds} · ${copy[stationId]} · ${detailLabels[modelDetail]} · ${copy.fsr}: ${fsrLabels[upscalingMode]} · ${copy.aa}: ${aaLabels[antialiasingMode]} · ${viewLabel(view, copy)} · ${copy.controlsLocked}`}</span></div></aside>}
     {(phase === 'error' || phase === 'result') && <main className="benchmarkPage benchmarkResultsPage">
       {phase === 'error' ? <section className="benchmarkSetup"><h1>{copy.couldNotFinish}</h1><p role="alert">{error}</p><button type="button" className="benchmarkStart" onClick={retry}>{copy.back}</button></section> : result && <article className="benchmarkResult">
-        <header className="benchmarkResultHeader"><div><div className="benchmarkEyebrow">{copy.first30}</div><h1>{stationLabel(result.stationId, language)}</h1><p>{result.isDesktop ? copy.unityDesktopEngine : copy.unityEngine} · {detailLabels[result.modelDetail]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · 16× · {result.runtimeLabel} / {result.gpu}</p></div><button type="button" onClick={retry}>{copy.again}</button></header>
+        <header className="benchmarkResultHeader"><div><div className="benchmarkEyebrow">{copy.first30}</div><h1>{stationLabel(result.stationId, language)}</h1><p>{result.isDesktop ? copy.unityDesktopEngine : copy.unityEngine} · {detailLabels[result.modelDetail]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {copy.aa}: {aaLabels[result.antialiasingMode]} · 16× · {result.runtimeLabel} / {result.gpu}</p></div><button type="button" onClick={retry}>{copy.again}</button></header>
         <div className="benchmarkMetricRow"><div><span>{copy.average}</span><strong>{result.stats.averageFps.toFixed(2)}</strong></div><div><span>{copy.low1}</span><strong>{result.stats.onePercentLowFps.toFixed(2)}</strong></div><div><span>{copy.worst}</span><strong>{result.stats.worstFrameMs.toFixed(0)} <small>ms</small></strong></div><div><span>{copy.view}</span><strong>{viewLabel(result.view, copy)}</strong></div></div>
         <BenchmarkChart result={result} copy={copy}/>
         <section className="benchmarkFrameTimeSection"><h2>{copy.frameTimeTitle}</h2><FrameTimeChart frames={result.frames} arrivals={result.arrivals} stats={result.stats} copy={copy} levelSwitches={result.levelSwitches}/></section>
@@ -727,7 +750,7 @@ export function UnityBenchmarkRoute({
           <div><dt>{copy.gpu}</dt><dd>{result.gpu}</dd></div><div><dt>{copy.cores}</dt><dd>{result.cpuCores ?? copy.unavailable}</dd></div>
           <div><dt>{copy.memory}</dt><dd>{result.memoryGb ? `${result.memoryGb} GB` : copy.unavailable}</dd></div><div><dt>{copy.viewport}</dt><dd>{result.viewport} {copy.dpr} {result.pixelRatio.toFixed(2)}</dd></div>
           <div><dt>{copy.geometry}</dt><dd>{result.cells.toLocaleString()} {copy.cells} · {result.modules.toLocaleString()} {copy.modules}</dd></div>
-          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.modelDetail]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort} · {result.ticks.toLocaleString()} {copy.tick}</dd></div>
+          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.modelDetail]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {copy.aa}: {aaLabels[result.antialiasingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort} · {result.ticks.toLocaleString()} {copy.tick}</dd></div>
           <div><dt>{copy.samples}</dt><dd>{Math.max(0, result.frames.length - 1).toLocaleString()} {copy.intervals} · {result.arrivals.length} {copy.arrivals}{result.levelSwitches.length > 0 ? ` · ${result.levelSwitches.length} ${copy.levelSwitches}` : ''}</dd></div>
         </dl><p>{result.isDesktop ? copy.unityDesktopIntervalInfo : copy.unityIntervalInfo}</p></section>
       </article>}

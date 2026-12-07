@@ -46,6 +46,7 @@ namespace Metro.App {
         static CommandBuffer commandBuffer;
 
         public static bool UsesNativeUrpFsr => SystemInfo.graphicsShaderLevel >= 45;
+        internal static bool IsManagedTarget(RenderTexture target) => target != null && target == lowResTarget;
 
         public static bool IsValidMode(string value) =>
             value == "native" || value == "ultra" || value == "quality" || value == "balanced" || value == "performance";
@@ -184,10 +185,12 @@ namespace Metro.App {
                 if (shader == null || !shader.isSupported) return false;
                 fsrMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             }
-            if (lowResTarget == null || lowResTarget.width != lowW || lowResTarget.height != lowH) {
+            int targetMsaa = Mathf.Max(1, StationAntiAliasing.ActiveMsaaSamples);
+            if (lowResTarget == null || lowResTarget.width != lowW || lowResTarget.height != lowH || lowResTarget.antiAliasing != targetMsaa) {
                 ReleaseTarget(ref lowResTarget);
                 lowResTarget = new RenderTexture(lowW, lowH, 24, RenderTextureFormat.Default, RenderTextureReadWrite.Default) {
                     name = "StationFsrLowRes",
+                    antiAliasing = targetMsaa,
                     filterMode = FilterMode.Bilinear,
                     wrapMode = TextureWrapMode.Clamp,
                     useMipMap = false,

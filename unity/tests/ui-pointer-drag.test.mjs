@@ -233,6 +233,7 @@ test('all sliders, curve grips, depth rail, scrollbars and Unity CDP forwarding 
     'game/src/app/windows/topbar/SettingsMenu.tsx',
     'game/src/app/windows/topbar/MusicSetting.tsx',
     'game/src/app/windows/topbar/UiScaleSetting.tsx',
+    'game/src/app/windows/topbar/AntiAliasingSetting.tsx',
   ]) {
     const src = read(rel)
     assert.match(src, /<Slider\b/, `${rel} must use shared Slider`)

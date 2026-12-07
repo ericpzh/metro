@@ -134,6 +134,7 @@ namespace Metro.App {
             viewerCamera.allowHDR = false;
             viewerCamera.allowMSAA = true;
             viewerCamera.depth = 10f;
+            StationAntiAliasing.ApplyToCamera(viewerCamera);
         }
 
         Camera ResolveEditorCamera() {

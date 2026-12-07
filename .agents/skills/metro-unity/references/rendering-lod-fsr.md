@@ -780,23 +780,38 @@ and per-model triangle counts, see
     followed passenger retain normal detail. Profile switches reapply
     `StationViewFeature.Active?.Visibility?.Apply()` (`StationModelLodTests`).
 
-## 6. Runtime FSR 1.0 upscaling (`StationFsrUpscaler`)
+## 6. Runtime FSR 1.0 upscaling (`StationFsrUpscaler`) & anti-aliasing (`StationAntiAliasing`)
 
-- Modes (`PlayerPrefs` key `metro.graphics.upscaling`, default `native`):
+- **FSR 1.0 (`StationFsrUpscaler`):** Modes (`PlayerPrefs` key `metro.graphics.upscaling`, default `native`):
   `native` (`1.0`), `ultra` (`1/1.3`), `quality` (`1/1.5`), `balanced` (`1/1.7`),
   `performance` (`0.5`), exposed through `graphics.get`/`graphics.set`
   (`upscaling`, `renderScale`, `upscalingBackend`) to Settings and
   `/game/unity/benchmark` (`StationFsrSettingsTests`).
-- **Desktop / Shader Model ≥ 4.5 (`upscalingBackend: "urp-fsr1"`):** When
-  `SystemInfo.graphicsShaderLevel >= 45` (Windows D3D11/D3D12/Vulkan), sets URP
-  `renderScale` and `upscalingFilter = 3` (`FSR`) directly on the pipeline asset.
-- **WebGL 2 / ES 3.0 (`upscalingBackend: "webgl-fsr1"`):** Keeps URP
-  `renderScale = 1.0` to prevent double scaling, redirects active `CameraType.Game`
-  rendering to a scaled `RenderTexture` in `beginCameraRendering`, runs the
-  two-pass EASU (`Pass 0`) + RCAS (`Pass 1`, `DefaultSharpness = 0.2`) shader
-  (`Resources/StationFsr1.shader`, `Metro/Station FSR 1`) to the backbuffer in
-  `endCameraRendering`, and immediately restores `camera.targetTexture = null`
-  so picking and viewport layout observe full screen dimensions.
+  - **Desktop / Shader Model ≥ 4.5 (`upscalingBackend: "urp-fsr1"`):** When
+    `SystemInfo.graphicsShaderLevel >= 45` (Windows D3D11/D3D12/Vulkan), sets URP
+    `renderScale` and `upscalingFilter = 3` (`FSR`) directly on the pipeline asset.
+  - **WebGL 2 / ES 3.0 (`upscalingBackend: "webgl-fsr1"`):** Keeps URP
+    `renderScale = 1.0` to prevent double scaling, redirects active `CameraType.Game`
+    rendering to a scaled `RenderTexture` (`antiAliasing = StationAntiAliasing.ActiveMsaaSamples`)
+    in `beginCameraRendering`, runs the two-pass EASU (`Pass 0`) + RCAS (`Pass 1`,
+    `DefaultSharpness = 0.2`) shader (`Resources/StationFsr1.shader`,
+    `Metro/Station FSR 1`) to the backbuffer in `endCameraRendering`, and immediately
+    restores `camera.targetTexture = null` so picking and viewport layout observe
+    full screen dimensions.
+- **Anti-aliasing (`StationAntiAliasing`):** Modes (`PlayerPrefs` key
+  `metro.graphics.antialiasing`, default `msaa4` on desktop / `msaa2` on WebGL):
+  `off`, `fxaa`, `smaa` (`SubpixelMorphologicalAntiAliasing` at `AntialiasingQuality.High`),
+  `msaa2`, and `msaa4`, exposed through `graphics.get`/`graphics.set` (`antialiasing`,
+  `msaaSamples`, rejecting invalid values with `invalid-antialiasing-mode`). Sets
+  `UniversalRenderPipelineAsset.msaaSampleCount` (hardware-clamped via
+  `SystemInfo.GetRenderTextureSupportedMSAASampleCount`), toggles
+  `UniversalAdditionalCameraData.renderPostProcessing` only for `fxaa`/`smaa` on
+  eligible `CameraType.Game` cameras (`Main Camera` via `StationRenderRig.Apply`,
+  `ExplodedViewerCamera` via `StationExplodedView.EnsureViewerRig`, plus
+  `AfterSceneLoad` / `SceneManager.sceneLoaded`), never alters offscreen CCTV or
+  glass-reflection cameras, and is reset to `msaa4` during offline capture by
+  `StationVideoCaptureHost.ForceCaptureRenderQuality` (`StationFsrSettingsTests`,
+  `StationCameraVisibilityParityTests`).
 
 ## 7. Glass, GPU instancing & player shader-variant preservation
 

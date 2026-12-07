@@ -221,8 +221,12 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   (`languageRoute.ts`), suppress `Tutorial.tsx` (`data-metro-benchmark-active` /
   `metro:benchmark-mode`), use pure-DOM station toggle buttons (`benchmarkStations`, no
   native `<select>`), expose 3-tier model detail (`low`/`balanced`/`high`), 5 FSR 1.0
-  upscaling presets (`ultra`/`quality`/`balanced`/`performance`/`native`) via
-  `graphics.get`/`graphics.set` (restoring `PlayerPrefs` afterward), and 3 views
+  upscaling presets (`ultra`/`quality`/`balanced`/`performance`/`native`), and 5
+  anti-aliasing modes (`off`/`fxaa`/`smaa`/`msaa2`/`msaa4`) via
+  `graphics.get`/`graphics.set` (restoring `PlayerPrefs` afterward; in-game
+  `SettingsMenu.tsx` pairs `UiScaleSetting` and `AntiAliasingSetting` in a 2-column
+  `.settingsSliderPair` above `.settingsAudioGrid`, and `StartScreenSettings.tsx`
+  exposes the same modes in the Graphics section), and 3 views
   (`regular` | `explode` | LOD0 close-up `tour` via `benchmarkCameraTour.ts`), record native
   C# frames/memory/hardware on desktop via `StationBenchmarkRecorder`, and plot FPS,
   shared `FrameTimeChart` (ms), and resource usage charts.

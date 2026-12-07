@@ -1356,6 +1356,7 @@ namespace Metro.App {
         }
 
         static void ForceCaptureRenderQuality() {
+            StationAntiAliasing.Apply("msaa4");
             ApplyPipelineCaptureQuality(QualitySettings.renderPipeline);
             var current = GraphicsSettings.currentRenderPipeline;
             if (current != null && current != QualitySettings.renderPipeline) {

@@ -3,7 +3,7 @@ import type { Language } from '../sim/i18n.ts'
 import type { UiTheme } from '../app/uiTheme.ts'
 import type { AudioVolumes } from '../app/audioSettings.ts'
 import type { UpscalingMode } from '../render/upscaling.ts'
-import type { ModelDetailProfile } from '../app/windows/StationHost.tsx'
+import type { AntiAliasingMode, ModelDetailProfile } from '../app/windows/StationHost.tsx'
 import { LANGUAGE_STORAGE_KEY } from '../app/languageRoute.ts'
 
 /** Demo station(s) played by the live Start Screen background flythrough (Tanwei: fast-loading elevated/overground station). */
@@ -120,6 +120,7 @@ export interface StartSettingsSnapshot {
   shareStats: boolean
   modelDetail: ModelDetailProfile | null
   upscaling: UpscalingMode | null
+  antialiasing: AntiAliasingMode | null
 }
 
 export function hasSettingsChanged(base: StartSettingsSnapshot, draft: StartSettingsSnapshot): boolean {
@@ -136,7 +137,8 @@ export function hasSettingsChanged(base: StartSettingsSnapshot, draft: StartSett
     base.edgeScrolling !== draft.edgeScrolling ||
     base.shareStats !== draft.shareStats ||
     base.modelDetail !== draft.modelDetail ||
-    base.upscaling !== draft.upscaling
+    base.upscaling !== draft.upscaling ||
+    base.antialiasing !== draft.antialiasing
   )
 }
 

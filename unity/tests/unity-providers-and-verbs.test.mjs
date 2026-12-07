@@ -678,15 +678,19 @@ test('main.tsx and SettingsMenu.tsx preserve paintPick, passenger selection, cur
   assert.match(pickSource, /mod\.type === 'pillar'/)
   assert.match(pickSource, /pillarLength:\s*pillarSectionOf\(mod\.cfg\.height\)/)
 
-  // SettingsMenu.tsx wires Unity host modelDetail, upscaling, and desktop openBenchmark.
+  // SettingsMenu.tsx wires Unity host modelDetail, upscaling, antialiasing slider beside UI scale, and desktop openBenchmark.
   assert.match(menuSource, /const modelDetail = stationHost\?\.modelDetail/)
   assert.match(menuSource, /const hostUpscaling = stationHost\?\.upscaling/)
+  assert.match(menuSource, /const hostAntiAliasing = stationHost\?\.antialiasing/)
+  assert.match(menuSource, /className="settingsSliderPair"/)
+  assert.match(menuSource, /\{menuOpen && <AntiAliasingSetting readOrSet=\{hostAntiAliasing\} \/>\}/)
   assert.match(menuSource, /\{modelDetail \? menuOpen && <ModelDetailSetting readOrSet=\{modelDetail\}\/>/)
   assert.match(menuSource, /\{hostUpscaling \? menuOpen && <UpscalingSetting readOrSet=\{hostUpscaling\}\/>/)
   assert.match(menuSource, /stationHost\?\.openBenchmark/)
   assert.match(mainSource, /stationBridge\.request\('graphics\.get'\)/)
   assert.match(mainSource, /stationBridge\.request\('graphics\.set', \{ profile \}\)/)
   assert.match(mainSource, /stationBridge\.request\('graphics\.set', \{ upscaling: mode \}\)/)
+  assert.match(mainSource, /stationBridge\.request\('graphics\.set', \{ antialiasing: mode \}\)/)
 })
 
 test('Unity shell keeps TopBar station name editable when host exposes commitStationName alongside files', () => {

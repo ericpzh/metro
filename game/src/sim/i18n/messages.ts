@@ -219,6 +219,12 @@ export const messages = {
   upscaling_quality: { zh: '质量', en: 'Quality' },
   upscaling_balanced: { zh: '平衡', en: 'Balanced' },
   upscaling_performance: { zh: '性能', en: 'Performance' },
+  antialiasing: { zh: '抗锯齿', en: 'Anti-aliasing' },
+  antialiasing_off: { zh: '关闭', en: 'Off' },
+  antialiasing_fxaa: { zh: 'FXAA', en: 'FXAA' },
+  antialiasing_smaa: { zh: 'SMAA', en: 'SMAA' },
+  antialiasing_msaa2: { zh: 'MSAA 2×', en: 'MSAA 2×' },
+  antialiasing_msaa4: { zh: 'MSAA 4×', en: 'MSAA 4×' },
   edge_scrolling: { zh: '边缘滚动', en: 'Edge scrolling' },
   share_stats: { zh: '分享匿名统计', en: 'Share anonymous stats' },
   share_stats_on: { zh: '开启', en: 'On' },
@@ -1458,8 +1464,8 @@ export const messages = {
     "en": "Digital clock"
   },
   "countdown_clock": {
-    "zh": "列车倒计时时钟",
-    "en": "Train countdown clock"
+    "zh": "发车倒计时",
+    "en": "Train countdown"
   },
   "bullet_camera": {
     "zh": "枪机",

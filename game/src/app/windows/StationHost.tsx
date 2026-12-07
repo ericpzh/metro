@@ -3,6 +3,8 @@ import type { ExampleStationId } from '../../data/reference-station.ts'
 import type { UpscalingMode } from '../../render/upscaling.ts'
 
 export type ModelDetailProfile = 'high' | 'balanced' | 'low'
+export type AntiAliasingMode = 'off' | 'fxaa' | 'smaa' | 'msaa2' | 'msaa4'
+export const ANTI_ALIASING_MODES: readonly AntiAliasingMode[] = ['off', 'fxaa', 'smaa', 'msaa2', 'msaa4']
 
 /**
  * The station runtime that owns the document. In the Three/TS app there is no
@@ -20,6 +22,7 @@ export interface StationHost {
   desktop?: boolean
   modelDetail?(profile?: ModelDetailProfile): Promise<ModelDetailProfile>
   upscaling?(mode?: UpscalingMode): Promise<UpscalingMode>
+  antialiasing?(mode?: AntiAliasingMode): Promise<AntiAliasingMode>
   /** Desktop Unity player hook to open the interactive benchmark route in-place. */
   openBenchmark?(): void
   /** Unity shell hook to return from the active station to the Start Screen (with save-first confirmation). */

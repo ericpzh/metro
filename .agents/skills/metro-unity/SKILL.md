@@ -228,12 +228,20 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   alignment and per-frame animation/LOD/spawn budgets (`96`/`48`/`24`/`128`)
   (`StationPerf*Tests`). Keep `GraphicsJobMode.Native` off and
   `QualitySettings.maxQueuedFrames` at default on Win64 D3D12.
-- **Runtime FSR 1.0 upscaling:** `StationFsrUpscaler` supports `native`, `ultra`,
+- **Runtime FSR 1.0 upscaling & anti-aliasing:** `StationFsrUpscaler` supports `native`, `ultra`,
   `quality`, `balanced`, and `performance`. Platforms with
   `SystemInfo.graphicsShaderLevel >= 45` use URP native FSR (`urp-fsr1`); WebGL 2
   / ES 3.0 runs the two-pass EASU + RCAS `Resources/StationFsr1.shader`
-  (`webgl-fsr1`) and restores `camera.targetTexture = null` after rendering so
-  picking sees full screen dimensions (`StationFsrSettingsTests`).
+  (`webgl-fsr1`, syncing `lowResTarget.antiAliasing` to active MSAA) and restores
+  `camera.targetTexture = null` after rendering so picking sees full screen
+  dimensions. `StationAntiAliasing` (`PlayerPrefs` `metro.graphics.antialiasing`,
+  exposed via `graphics.get`/`graphics.set` `antialiasing`/`msaaSamples`) supports
+  `off`, `fxaa`, `smaa` (`AntialiasingQuality.High`), `msaa2`, and `msaa4`
+  (defaulting to `msaa4` on desktop, `msaa2` on WebGL), clamping MSAA to GPU
+  support, keeping `renderPostProcessing` off for `off`/`msaa*`, applying to main
+  and exploded game cameras (`StationRenderRig`, `StationExplodedView`), and
+  leaving offscreen CCTV/reflection cameras untouched (`StationFsrSettingsTests`,
+  `StationCameraVisibilityParityTests`).
 - **Lock-free state publish, TV repaint budget & Unity audio:**
   `StationSimulationHost` snapshots immutable crowd counters and
   `StationPublishedStatistics` into `StationPublishedSimFrame` so 10 Hz

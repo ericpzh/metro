@@ -137,12 +137,14 @@ test('hasSettingsChanged detects edits across display, graphics, audio, and cont
     shareStats: true,
     modelDetail: 'high',
     upscaling: 'native',
+    antialiasing: 'msaa4',
   }
   assert.equal(hasSettingsChanged(base, { ...base, volumes: { ...base.volumes } }), false)
   assert.equal(hasSettingsChanged(base, { ...base, language: 'en' }), true)
   assert.equal(hasSettingsChanged(base, { ...base, theme: 'studio' }), true)
   assert.equal(hasSettingsChanged(base, { ...base, modelDetail: 'balanced' }), true)
   assert.equal(hasSettingsChanged(base, { ...base, upscaling: 'quality' }), true)
+  assert.equal(hasSettingsChanged(base, { ...base, antialiasing: 'smaa' }), true)
   assert.equal(hasSettingsChanged(base, { ...base, volumes: { ...base.volumes, master: 0.5 } }), true)
 })
 
@@ -264,6 +266,7 @@ test('Unity start screen and expanded settings page keep pure-DOM controls, requ
   assert.match(settingsSource, /data-setting="ui-scale"/)
   assert.match(settingsSource, /data-setting="model-detail"/)
   assert.match(settingsSource, /data-setting="upscaling"/)
+  assert.match(settingsSource, /data-setting="antialiasing"/)
   assert.match(settingsSource, /data-setting="edge-scrolling"/)
   assert.match(settingsSource, /data-setting="share-stats"/)
   assert.doesNotMatch(settingsSource, /<select\b/, 'desktop offscreen WebView2 overlay cannot capture native OS <select> popups')

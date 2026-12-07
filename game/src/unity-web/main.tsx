@@ -748,6 +748,14 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       if (applied === 'native' || applied === 'ultra' || applied === 'quality' || applied === 'balanced' || applied === 'performance') return applied
       throw new Error('Invalid upscaling reply')
     },
+    antialiasing: async mode => {
+      const result = mode === undefined
+        ? await stationBridge.request('graphics.get')
+        : await stationBridge.request('graphics.set', { antialiasing: mode })
+      const applied = result.antialiasing
+      if (applied === 'off' || applied === 'fxaa' || applied === 'smaa' || applied === 'msaa2' || applied === 'msaa4') return applied
+      throw new Error('Invalid antialiasing reply')
+    },
     newStation: () => {
       startupCancelled = true
       runWithUnityLoading(

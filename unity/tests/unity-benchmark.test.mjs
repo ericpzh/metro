@@ -101,13 +101,14 @@ test('benchmark language route helpers isolate /game/unity/benchmark from saved 
 
 test('UnityBenchmarkRoute and wrangler config wire Unity LOD, FSR 1.0, and WebGL benchmark cleanly', () => {
   const routeSource = readFileSync(join(repo, 'game/src/unity-web/UnityBenchmarkRoute.tsx'), 'utf8')
-  const applyGraphics = routeSource.indexOf("stationBridge.request<{ profile?: unknown; upscaling?: unknown; upscalingBackend?: unknown }>('graphics.set'")
+  const applyGraphics = routeSource.indexOf("stationBridge.request<{ profile?: unknown; upscaling?: unknown; upscalingBackend?: unknown; antialiasing?: unknown }>('graphics.set'")
   const openDemo = routeSource.indexOf("stationBridge.send('station.openDemo', { id: stationId })")
-  assert.notEqual(applyGraphics, -1, 'selected Unity LOD and FSR modes are sent via graphics.set')
-  assert.ok(openDemo > applyGraphics, 'selected Unity LOD and FSR modes are applied before opening the demo station')
-  assert.match(routeSource, /stationBridge\.request<\{ profile\?: unknown; upscaling\?: unknown \}>\('graphics\.get', \{\}\)/, 'reads existing PlayerPrefs LOD and FSR settings before overriding')
+  assert.notEqual(applyGraphics, -1, 'selected Unity LOD, FSR, and anti-aliasing modes are sent via graphics.set')
+  assert.ok(openDemo > applyGraphics, 'selected Unity LOD, FSR, and anti-aliasing modes are applied before opening the demo station')
+  assert.match(routeSource, /stationBridge\.request<\{ profile\?: unknown; upscaling\?: unknown; antialiasing\?: unknown \}>\('graphics\.get', \{\}\)/, 'reads existing PlayerPrefs LOD, FSR, and anti-aliasing settings before overriding')
   assert.match(routeSource, /if \(savedDetail && savedDetail !== modelDetail\) restore\.profile = savedDetail/, 'restores saved LOD profile after run')
   assert.match(routeSource, /if \(savedUpscaling && savedUpscaling !== upscalingMode\) restore\.upscaling = savedUpscaling/, 'restores saved FSR mode after run')
+  assert.match(routeSource, /if \(savedAntiAliasing && savedAntiAliasing !== antialiasingMode\) restore\.antialiasing = savedAntiAliasing/, 'restores saved anti-aliasing mode after run')
   assert.match(routeSource, /const MODEL_DETAIL_PROFILES: readonly ModelDetailProfile\[\] = \['low', 'balanced', 'high'\]/, 'exposes all three Unity model detail LOD profiles')
   assert.match(routeSource, /const FSR_MODES: readonly UpscalingMode\[\] = \['ultra', 'quality', 'balanced', 'performance', 'native'\]/, 'exposes all five FSR presets')
   assert.match(routeSource, /benchmarkChoices benchmarkFsrModes/, 'FSR choices use the shared compact one-row button layout')
@@ -122,6 +123,8 @@ test('UnityBenchmarkRoute and wrangler config wire Unity LOD, FSR 1.0, and WebGL
   assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Resources/StationFsr1.shader.meta')), true, 'WebGL2 FSR 1.0 shader has paired .meta')
   assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationFsrUpscaler.cs')), true, 'StationFsrUpscaler exists')
   assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationFsrUpscaler.cs.meta')), true, 'StationFsrUpscaler has paired .meta')
+  assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationAntiAliasing.cs')), true, 'StationAntiAliasing exists')
+  assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationAntiAliasing.cs.meta')), true, 'StationAntiAliasing has paired .meta')
   assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationBenchmarkRecorder.cs')), true, 'StationBenchmarkRecorder exists')
   assert.equal(existsSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationBenchmarkRecorder.cs.meta')), true, 'StationBenchmarkRecorder has paired .meta')
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { FaGear, FaPalette } from 'react-icons/fa6'
 import { FaBug, FaPause, FaPlay } from 'react-icons/fa'
 import { IoLanguageSharp } from 'react-icons/io5'
-import { PiGraphicsCard, PiHighDefinition, PiSpeedometerBold } from 'react-icons/pi'
+import { PiGraphicsCard, PiHighDefinition, PiSparkle, PiSpeedometerBold } from 'react-icons/pi'
 import { CgScrollV } from 'react-icons/cg'
 import { TbWorldUpload } from 'react-icons/tb'
 import { Slider } from '../app/Slider.tsx'
@@ -26,7 +26,7 @@ import { reportIssueHrefFor } from '../app/reportIssueRoute.ts'
 import { useStore } from '../app/store.ts'
 import { t, type Language } from '../sim/i18n.ts'
 import type { UpscalingMode } from '../render/upscaling.ts'
-import type { ModelDetailProfile, StationHost } from '../app/windows/StationHost.tsx'
+import { ANTI_ALIASING_MODES, type AntiAliasingMode, type ModelDetailProfile, type StationHost } from '../app/windows/StationHost.tsx'
 import type { StartSettingsSnapshot } from './startScreenState.ts'
 
 const MODEL_DETAIL_PROFILES: readonly ModelDetailProfile[] = ['high', 'balanced', 'low']
@@ -50,6 +50,7 @@ function captureInitialSnapshot(): StartSettingsSnapshot {
     shareStats: store.shareStats,
     modelDetail: null,
     upscaling: null,
+    antialiasing: null,
   }
 }
 
@@ -90,7 +91,8 @@ export function StartScreenSettings({
   const [draftShareStats, setDraftShareStats] = useState<boolean>(() => snapshotRef.current.shareStats)
   const [draftModelDetail, setDraftModelDetail] = useState<ModelDetailProfile | null>(null)
   const [draftUpscaling, setDraftUpscaling] = useState<UpscalingMode | null>(null)
-  const [graphicsLoading, setGraphicsLoading] = useState<boolean>(() => Boolean(host.modelDetail || host.upscaling))
+  const [draftAntiAliasing, setDraftAntiAliasing] = useState<AntiAliasingMode | null>(null)
+  const [graphicsLoading, setGraphicsLoading] = useState<boolean>(() => Boolean(host.modelDetail || host.upscaling || host.antialiasing))
   const [graphicsFailed, setGraphicsFailed] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -98,15 +100,18 @@ export function StartScreenSettings({
     let active = true
     const loadGraphics = async (): Promise<void> => {
       try {
-        const [detail, upscaling] = await Promise.all([
+        const [detail, upscaling, antialiasing] = await Promise.all([
           host.modelDetail ? host.modelDetail() : Promise.resolve(null),
           host.upscaling ? host.upscaling() : Promise.resolve(null),
+          host.antialiasing ? host.antialiasing() : Promise.resolve(null),
         ])
         if (!active) return
         snapshotRef.current.modelDetail = detail
         snapshotRef.current.upscaling = upscaling
+        snapshotRef.current.antialiasing = antialiasing
         setDraftModelDetail(detail)
         setDraftUpscaling(upscaling)
+        setDraftAntiAliasing(antialiasing)
         setGraphicsFailed(false)
       } catch {
         if (active) setGraphicsFailed(true)
@@ -114,7 +119,7 @@ export function StartScreenSettings({
         if (active) setGraphicsLoading(false)
       }
     }
-    if (host.modelDetail || host.upscaling) {
+    if (host.modelDetail || host.upscaling || host.antialiasing) {
       void loadGraphics()
     }
     return () => { active = false }
@@ -210,6 +215,9 @@ export function StartScreenSettings({
       if (host.upscaling && draftUpscaling && draftUpscaling !== snapshotRef.current.upscaling) {
         tasks.push(host.upscaling(draftUpscaling).catch(() => null))
       }
+      if (host.antialiasing && draftAntiAliasing && draftAntiAliasing !== snapshotRef.current.antialiasing) {
+        tasks.push(host.antialiasing(draftAntiAliasing).catch(() => null))
+      }
       await Promise.all(tasks)
 
       committedRef.current = true
@@ -227,6 +235,8 @@ export function StartScreenSettings({
       : t('model_detail_low')
   const upscalingLabel = (mode: UpscalingMode): string =>
     mode === 'native' ? t('share_stats_off') : t(`upscaling_${mode}`)
+  const antialiasingLabel = (mode: AntiAliasingMode): string =>
+    t(`antialiasing_${mode}`)
 
   return (
     <section
@@ -408,6 +418,33 @@ export function StartScreenSettings({
                       onClick={() => setDraftUpscaling(mode)}
                     >
                       {upscalingLabel(mode)}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="startSettingsRow">
+              <div className="startSettingsRowLabel">
+                <PiSparkle aria-hidden="true" />
+                <span>{t('antialiasing')}</span>
+              </div>
+              <div className="startSettingsChoices startSettingsChoicesWrap" role="group" aria-label={t('antialiasing')}>
+                {graphicsFailed && !draftAntiAliasing ? (
+                  <span className="startSettingsStatus">{t('setting_unavailable')}</span>
+                ) : (
+                  ANTI_ALIASING_MODES.map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`startChoiceBtn${draftAntiAliasing === mode ? ' on' : ''}`}
+                      aria-pressed={draftAntiAliasing === mode}
+                      disabled={graphicsLoading && draftAntiAliasing === null}
+                      data-setting="antialiasing"
+                      data-value={mode}
+                      onClick={() => setDraftAntiAliasing(mode)}
+                    >
+                      {antialiasingLabel(mode)}
                     </button>
                   ))
                 )}

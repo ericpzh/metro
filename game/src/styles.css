@@ -306,6 +306,8 @@ a.ghost:hover {
 .settingsHeadingAction { margin-left: auto; width: 26px; height: 26px; padding: 0; border: 1px solid var(--bp-line); border-radius: 3px; color: var(--text); text-decoration: none; }
 .settingsHeadingAction:hover { background: var(--ui-173650, #173650); border-color: var(--accent); color: var(--accent); }
 .settingsHeadingAction svg { width: 15px; height: 15px; color: currentColor; }
+.settingsSliderPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.settingsSliderPair > .settingsScale { margin: 0; justify-content: space-between; min-height: 66px; }
 .settingsAudioGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
 .settingsQualityLabel { color: var(--muted); margin: 12px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .settingsToggleGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(112px, auto); gap: 6px; }

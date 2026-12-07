@@ -909,10 +909,13 @@ namespace Metro.EditModeTests {
         public void GraphicsSettingsPersistInPlayerPrefsFallbackOnCorruptHandleErrorsSelectTierHysteresisAndTeardownFsr() {
             const string ProfileKey = "metro.graphics.model-detail";
             const string UpscalingKey = "metro.graphics.upscaling";
+            const string AntiAliasingKey = "metro.graphics.antialiasing";
             bool hadProfile = PlayerPrefs.HasKey(ProfileKey);
             string savedProfile = hadProfile ? PlayerPrefs.GetString(ProfileKey) : null;
             bool hadUpscaling = PlayerPrefs.HasKey(UpscalingKey);
             string savedUpscaling = hadUpscaling ? PlayerPrefs.GetString(UpscalingKey) : null;
+            bool hadAntiAliasing = PlayerPrefs.HasKey(AntiAliasingKey);
+            string savedAntiAliasing = hadAntiAliasing ? PlayerPrefs.GetString(AntiAliasingKey) : null;
 
             var ctor = typeof(StationGraphicsSettings).GetConstructor(
                 BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
@@ -924,30 +927,35 @@ namespace Metro.EditModeTests {
             var testCam = CreateTestCamera("FsrTeardownCam");
             var dummyRt = Track(new RenderTexture(64, 64, 16));
             try {
-                // 1. Missing prefs fall back to default profile ("high") and "native" upscaling.
+                // 1. Missing prefs fall back to default profile ("high"), "native" upscaling, and default anti-aliasing.
                 PlayerPrefs.DeleteKey(ProfileKey);
                 PlayerPrefs.DeleteKey(UpscalingKey);
+                PlayerPrefs.DeleteKey(AntiAliasingKey);
                 var fresh = (StationGraphicsSettings)ctor.Invoke(null);
                 var getPayload = new JObject();
                 Assert.IsTrue(fresh.TryHandle(new StationCommand { Type = "graphics.get", Payload = getPayload }, getPayload, out _, out _));
                 Assert.AreEqual("native", (string)getPayload["upscaling"]);
+                Assert.AreEqual(StationAntiAliasing.DefaultMode, (string)getPayload["antialiasing"]);
                 Assert.IsTrue((string)getPayload["profile"] == "high" || (string)getPayload["profile"] == "balanced" || (string)getPayload["profile"] == "low");
 
-                // 2. Corrupt PlayerPrefs values fall back cleanly to "high" and "native".
+                // 2. Corrupt PlayerPrefs values fall back cleanly to defaults.
                 PlayerPrefs.SetString(ProfileKey, "corrupt-profile");
                 PlayerPrefs.SetString(UpscalingKey, "corrupt-fsr");
+                PlayerPrefs.SetString(AntiAliasingKey, "corrupt-aa");
                 var recovered = (StationGraphicsSettings)ctor.Invoke(null);
                 var recoveredPayload = recovered.BuildPayload(null, null);
                 Assert.AreEqual("high", (string)recoveredPayload["profile"], "Corrupt profile falls back to high");
                 Assert.AreEqual("native", (string)recoveredPayload["upscaling"], "Corrupt upscaling falls back to native");
+                Assert.AreEqual(StationAntiAliasing.DefaultMode, (string)recoveredPayload["antialiasing"], "Corrupt anti-aliasing falls back to default");
 
                 // 3. Persistence across fresh instances via graphics.set.
-                var setReq = new JObject { ["profile"] = "balanced", ["upscaling"] = "quality" };
+                var setReq = new JObject { ["profile"] = "balanced", ["upscaling"] = "quality", ["antialiasing"] = "fxaa" };
                 Assert.IsTrue(recovered.TryHandle(new StationCommand { Type = "graphics.set", Payload = setReq }, setReq, out var code, out _), code);
                 var reloaded = (StationGraphicsSettings)ctor.Invoke(null);
                 var reloadedPayload = reloaded.BuildPayload(null, null);
                 Assert.AreEqual("balanced", (string)reloadedPayload["profile"], "Profile persists in PlayerPrefs");
                 Assert.AreEqual("quality", (string)reloadedPayload["upscaling"], "Upscaling persists in PlayerPrefs");
+                Assert.AreEqual("fxaa", (string)reloadedPayload["antialiasing"], "Anti-aliasing persists in PlayerPrefs");
 
                 // 4. Empty or invalid profile refused with "invalid-graphics-profile".
                 var emptyReq = new JObject();
@@ -979,6 +987,7 @@ namespace Metro.EditModeTests {
                 testCam.targetTexture = null;
                 if (hadProfile) PlayerPrefs.SetString(ProfileKey, savedProfile); else PlayerPrefs.DeleteKey(ProfileKey);
                 if (hadUpscaling) PlayerPrefs.SetString(UpscalingKey, savedUpscaling); else PlayerPrefs.DeleteKey(UpscalingKey);
+                if (hadAntiAliasing) PlayerPrefs.SetString(AntiAliasingKey, savedAntiAliasing); else PlayerPrefs.DeleteKey(AntiAliasingKey);
                 PlayerPrefs.Save();
                 ((StationGraphicsSettings)ctor.Invoke(null)).BuildPayload(null, null);
                 StationFsrUpscaler.ReleaseResources();

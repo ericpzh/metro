@@ -7,8 +7,10 @@ namespace Metro.App {
     public sealed class StationGraphicsSettings : IStationCommandHandler, IStationStateContributor {
         const string Preference = "metro.graphics.model-detail";
         const string UpscalingPreference = "metro.graphics.upscaling";
+        const string AntiAliasingPreference = "metro.graphics.antialiasing";
         string profile;
         string upscaling;
+        string antialiasing;
         internal static float ModelLodBias { get; private set; } = 1f;
         internal static int MinimumModelLod { get; private set; }
         internal static int OtherLevelModelLod { get; private set; } = 1;
@@ -28,6 +30,8 @@ namespace Metro.App {
             if (!Valid(profile)) profile = "high";
             upscaling = PlayerPrefs.GetString(UpscalingPreference, "native");
             if (!StationFsrUpscaler.IsValidMode(upscaling)) upscaling = "native";
+            antialiasing = PlayerPrefs.GetString(AntiAliasingPreference, StationAntiAliasing.DefaultMode);
+            if (!StationAntiAliasing.IsValidMode(antialiasing)) antialiasing = StationAntiAliasing.DefaultMode;
             Apply();
         }
 
@@ -39,6 +43,8 @@ namespace Metro.App {
                 ["upscaling"] = upscaling,
                 ["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling),
                 ["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling),
+                ["antialiasing"] = antialiasing,
+                ["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing),
             };
         public bool Handles(string type) => type == "graphics.get" || type == "graphics.set";
 
@@ -48,9 +54,10 @@ namespace Metro.App {
             if (command.Type == "graphics.set") {
                 bool hasProfile = payload["profile"] != null;
                 bool hasUpscaling = payload["upscaling"] != null;
-                if (!hasProfile && !hasUpscaling) {
+                bool hasAntiAliasing = payload["antialiasing"] != null;
+                if (!hasProfile && !hasUpscaling && !hasAntiAliasing) {
                     rejectCode = "invalid-graphics-profile";
-                    rejectReason = "Specify profile (high, balanced, or low) or upscaling (native, ultra, quality, balanced, or performance).";
+                    rejectReason = "Specify profile (high, balanced, or low), upscaling (native, ultra, quality, balanced, or performance), or antialiasing (off, fxaa, smaa, msaa2, or msaa4).";
                     return false;
                 }
                 string requestedProfile = profile;
@@ -73,6 +80,16 @@ namespace Metro.App {
                     }
                     requestedUpscaling = value;
                 }
+                string requestedAntiAliasing = antialiasing;
+                if (hasAntiAliasing) {
+                    var value = payload["antialiasing"].Type == JTokenType.String ? (string)payload["antialiasing"] : null;
+                    if (!StationAntiAliasing.IsValidMode(value)) {
+                        rejectCode = "invalid-antialiasing-mode";
+                        rejectReason = "Choose off, fxaa, smaa, msaa2, or msaa4.";
+                        return false;
+                    }
+                    requestedAntiAliasing = value;
+                }
                 bool changed = false;
                 bool profileChanged = false;
                 if (requestedProfile != profile) {
@@ -86,6 +103,11 @@ namespace Metro.App {
                     PlayerPrefs.SetString(UpscalingPreference, upscaling);
                     changed = true;
                 }
+                if (requestedAntiAliasing != antialiasing) {
+                    antialiasing = requestedAntiAliasing;
+                    PlayerPrefs.SetString(AntiAliasingPreference, antialiasing);
+                    changed = true;
+                }
                 if (changed) {
                     Apply(profileChanged);
                     PlayerPrefs.Save();
@@ -95,6 +117,8 @@ namespace Metro.App {
             payload["upscaling"] = upscaling;
             payload["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling);
             payload["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling);
+            payload["antialiasing"] = antialiasing;
+            payload["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing);
             return true;
         }
 
@@ -124,6 +148,7 @@ namespace Metro.App {
             OtherLevelModelLod = profile == "high" ? 1 : 2;
             StationVisibilityRules.OtherLevelMeshLod = OtherLevelModelLod;
             QualitySettings.meshLodThreshold = config.NativeThreshold / ModelLodBias;
+            StationAntiAliasing.Apply(antialiasing);
             StationFsrUpscaler.Apply(upscaling);
             if (reapplyVisibility) StationViewFeature.Active?.Visibility?.Apply();
         }
