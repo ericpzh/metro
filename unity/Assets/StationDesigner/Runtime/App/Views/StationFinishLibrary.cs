@@ -446,6 +446,7 @@ namespace Metro.App.Views {
                     "ceil.metal" => new Vector4(3f, .6f, 1.2f, .012f),
                     "wall.enamel" => new Vector4(4f, 1f, 1f, .008f),
                     "floor.tile" => new Vector4(5f, .5f, .5f, .004f),
+                    "floor.concrete" => new Vector4(6f, 2f, 1f, .004f),
                     _ => Vector4.zero,
                 };
                 material.SetVector("_FinishRelief", relief);

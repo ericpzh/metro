@@ -1,6 +1,8 @@
 #ifndef METRO_STATION_FINISH_RELIEF
 #define METRO_STATION_FINISH_RELIEF
 
+static const float CONCRETE_RELIEF = 6.0;
+
 // Integrate a periodic band over a pixel footprint so distant slats and narrow
 // panel joints do not alternate between solid and empty as the camera moves.
 float FinishBandIntegral(float phase, float width)
@@ -45,7 +47,7 @@ void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float4 profile, half3 ti
     normalWS = normalize(normalWS * (1.0h - side) + sideWS * side);
 }
 
-bool HasRecessedFinishJoints(float3 normalWS, float4 profile)
+bool HasBakedFinishJoints(float3 normalWS, float4 profile)
 {
     return (profile.x == 4.0 && abs(normalWS.y) < 0.1) ||
         (profile.x == 5.0 && normalWS.y > 0.9);
@@ -59,21 +61,17 @@ float2 FinishFaceUV(float2 uv, float panelSpacing)
     return (floor(panels) + clamp(frac(panels), 0.04, 0.96)) * panelSpacing;
 }
 
-void ApplyPanelRelief(float3 positionOS, float3 rayOS, float3 normalOS, float4 profile,
+void ApplyPanelRelief(float2 planePosition, float2 ray, float3 acrossOS, float3 upOS,
+    float2 panelSize, float jointWidthMetres, float depth, half jointShade,
     inout SurfaceData surface, inout half3 normalWS)
 {
-    bool wall = profile.x == 4.0;
-    bool acrossZ = abs(normalOS.x) > abs(normalOS.z);
-    float2 planePosition = wall ? float2(acrossZ ? positionOS.z : positionOS.x, positionOS.y) : positionOS.xz;
-    float2 ray = wall ? float2(acrossZ ? rayOS.z : rayOS.x, rayOS.y) : rayOS.xz;
-    float2 cycles = planePosition / profile.yz;
-    float2 jointWidth = (profile.x == 5.0 ? 0.009 : 0.012) / profile.yz;
+    float2 cycles = planePosition / panelSize;
+    float2 jointWidth = jointWidthMetres / panelSize;
     float2 footprint = fwidth(cycles);
     float2 phase = frac(cycles + jointWidth * 0.5);
     float2 gap = float2(FinishBand(phase.x, jointWidth.x, footprint.x),
         FinishBand(phase.y, jointWidth.y, footprint.y));
-    float throughRecess = profile.w / max(0.035, -dot(rayOS, normalOS));
-    float2 travel = clamp(ray * throughRecess / profile.yz, -jointWidth, jointWidth);
+    float2 travel = clamp(ray * depth / panelSize, -jointWidth, jointWidth);
     float2 sideWidth = abs(travel);
     float2 sidePhase = phase - (jointWidth - sideWidth) * step(0.0, travel);
     float2 side = float2(FinishBand(sidePhase.x, sideWidth.x, footprint.x),
@@ -81,29 +79,69 @@ void ApplyPanelRelief(float3 positionOS, float3 rayOS, float3 normalOS, float4 p
     half joint = max(gap.x, gap.y);
     half visibleSide = min(joint, max(side.x, side.y));
     float2 slope = -sign(travel) * side;
-    float3 sideOS = wall ? float3(acrossZ ? 0 : slope.x, slope.y, acrossZ ? slope.x : 0)
-        : float3(slope.x, 0, slope.y);
+    float3 sideOS = slope.x * acrossOS + slope.y * upOS;
     normalWS = normalize(normalWS * (1.0h - visibleSide * 0.55h) + TransformObjectToWorldDir(sideOS, false));
-    surface.albedo *= 1.0h - joint * 0.65h + visibleSide * 0.25h;
+    surface.albedo *= 1.0h - joint * jointShade + visibleSide * 0.25h;
     surface.smoothness = lerp(surface.smoothness, 0.17h, joint);
 }
 
-void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float4 profile, half3 tint, bool recessedJoints,
+void ApplyConcreteFormwork(float2 planePosition, float2 panelSize, float3 acrossOS, float3 upOS,
     inout SurfaceData surface, inout half3 normalWS)
+{
+    float2 panel = floor(planePosition / panelSize);
+    float2 local = planePosition - panel * panelSize;
+    float2 footprint = fwidth(planePosition);
+    half variation = (frac(dot(panel, float2(0.75487767, 0.56984029))) - 0.5) * 0.07;
+    surface.albedo *= 1.0h + variation * (1.0h - saturate(max(footprint.x, footprint.y)));
+
+    // Two recessed form-tie holes per panel, on its horizontal centreline.
+    float tieSpacing = panelSize.x * 0.5;
+    float2 offset = float2(local.x - (local.x < tieSpacing ? 0.5 : 1.5) * tieSpacing,
+        local.y - panelSize.y * 0.5);
+    float distanceToTie = length(offset);
+    float pixel = max(0.001, max(footprint.x, footprint.y));
+    float filterRadius = pixel * 0.5;
+    float resolved = 1.0 - smoothstep(0.020, 0.080, pixel);
+    half rim = (1.0 - smoothstep(0.023 - filterRadius, 0.023 + filterRadius, distanceToTie)) * resolved;
+    half core = (1.0 - smoothstep(0.016 - filterRadius, 0.016 + filterRadius, distanceToTie)) * resolved;
+    half bevel = rim - core;
+    float3 inwardOS = -(offset.x * acrossOS + offset.y * upOS) / max(0.001, distanceToTie);
+    normalWS = normalize(normalWS + TransformObjectToWorldDir(inwardOS, false) * bevel * 0.55h);
+    surface.albedo *= 1.0h - bevel * 0.23h - core * 0.80h;
+    surface.smoothness = lerp(surface.smoothness, 0.12h, rim);
+}
+
+void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
+    float4 profile, half3 tint, bool bakedJoints, inout SurfaceData surface, inout half3 normalWS)
 {
     // Trace into the painted face in original mesh coordinates so moving a tray
     // moves its finish, including at chunk boundaries.
+    bool concrete = profile.x == CONCRETE_RELIEF;
+    bool concreteWall = concrete && abs(geometricNormal.y) < 0.001;
+    bool concreteFloor = concrete && geometricNormal.y > 0.999;
+    bool ceiling = profile.x >= 1.0 && profile.x <= 3.0 && geometricNormal.y < -0.9;
     UNITY_BRANCH
-    if ((!recessedJoints && (profile.x < 0.5 || profile.x > 3.5 || normalWS.y > -0.9))
-        || dot(viewDirectionWS, normalWS) <= 0.0) return;
+    if (!(bakedJoints || concreteWall || concreteFloor || ceiling)
+        || dot(viewDirectionWS, geometricNormal) <= 0.0) return;
     float3 positionOS = TransformWorldToObject(positionWS);
     float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
-    if (profile.x >= 3.0) {
-        float3 normalOS = TransformWorldToObjectNormal(normalWS);
-        ApplyPanelRelief(positionOS, rayOS, normalOS, profile, surface, normalWS);
-    } else {
+    if (profile.x < 3.0) {
         ApplyBaffleRelief(positionOS, rayOS, profile, tint, surface, normalWS);
+        return;
     }
+
+    float3 normalOS = TransformWorldToObjectNormal(geometricNormal);
+    bool wall = profile.x == 4.0 || concreteWall;
+    float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
+    float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
+    float2 planePosition = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    float2 ray = float2(dot(rayOS, acrossOS), dot(rayOS, upOS)) / max(0.035, -dot(rayOS, normalOS));
+    float2 panelSize = concreteFloor ? profile.yy : profile.yz;
+    float jointWidth = concrete ? (concreteWall ? 0.010 : 0.007) : (profile.x == 5.0 ? 0.009 : 0.012);
+    half jointShade = concrete ? (concreteWall ? 0.57h : 0.45h) : 0.65h;
+    if (concreteWall) ApplyConcreteFormwork(planePosition, panelSize, acrossOS, upOS, surface, normalWS);
+    ApplyPanelRelief(planePosition, ray, acrossOS, upOS, panelSize, jointWidth, profile.w, jointShade,
+        surface, normalWS);
 }
 
 #endif

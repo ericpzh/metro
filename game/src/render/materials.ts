@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLook } from './aggregateFinish.ts'
 import { createCommonStainless } from './commonMaterials.ts'
+import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, finishTint, type FinishDef } from '../sim/finishes.ts'
 import type { Cell, FinishId, Module, StationData } from '../sim/types.ts'
 
@@ -356,7 +357,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const aggregate = isAggregateLook(def.look)
   const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : 1)
   if (aggregate) map.anisotropy = 8
-  return new THREE.MeshStandardMaterial({
+  const Material = def.look === 'concrete' ? ConcreteFormworkMaterial : THREE.MeshStandardMaterial
+  return new Material({
     map,
     vertexColors: true,
     // 钢板 is the run's own truss colour: the escalator's dark steel is roughness

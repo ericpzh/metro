@@ -34,6 +34,14 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For station concrete formwork (清水混凝土), use `StationFinishRelief.hlsl` in Unity
+and `game/src/render/concreteFormwork.ts` in the Three.js game. Keep the profiles
+in sync. Walls use horizontal 2 × 1 m panels with two recessed form-tie holes
+per panel. Upward floor faces use 2 × 2 m saw-cut joints without tie holes.
+Keep relief in the shader and align it in original mesh metres so joints continue
+across chunks and stay attached when floor trays move. Verify the rendered wall
+and floor in Unity (`StationFinishLibraryTests`) and WebGL.
+
 For brushed 304 stainless steel across Web and Unity, route every stainless surface
 through the shared common-materials registries rather than ad-hoc per-builder materials:
 Web `game/src/render/commonMaterials.ts` + `stainlessSurface.ts` (`brushed304`,

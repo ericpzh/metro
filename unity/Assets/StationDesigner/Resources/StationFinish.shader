@@ -305,10 +305,10 @@ Shader "Metro/Station Finish"
                         StationAmbientIrradiance(geometricNormal));
                 }
 
-                bool recessedJoints = HasRecessedFinishJoints(geometricNormal, _FinishRelief);
+                bool bakedJoints = HasBakedFinishJoints(geometricNormal, _FinishRelief);
                 half4 albedo;
                 UNITY_BRANCH
-                if (recessedJoints) {
+                if (bakedJoints) {
                     albedo = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap,
                         FinishFaceUV(input.uv, _FinishRelief.y), ddx(input.uv), ddy(input.uv));
                 } else {
@@ -337,17 +337,17 @@ Shader "Metro/Station Finish"
                 lighting.positionWS = input.positionWS;
                 lighting.normalWS = geometricNormal;
                 #if defined(_STATION_SURFACE_MAP)
-                    if (!recessedJoints) {
+                    if (!bakedJoints) {
                         half3 finish = SAMPLE_TEXTURE2D(_FinishSurface, sampler_FinishSurface, input.uv).rgb;
                         half2 slopes = (finish.rg * 255.0h - 128.0h) / 127.0h;
                         lighting.normalWS = FinishSurfaceNormal(input.positionWS, input.uv, lighting.normalWS, slopes);
                         surface.smoothness = 1.0h - finish.b;
                     }
                 #endif
-                if (recessedJoints && _FinishRelief.x == 5.0) surface.smoothness = 0.66h;
+                if (bakedJoints && _FinishRelief.x == 5.0) surface.smoothness = 0.66h;
                 lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                ApplyFinishRelief(input.positionWS, lighting.viewDirectionWS, _FinishRelief,
-                    _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), recessedJoints, surface, lighting.normalWS);
+                ApplyFinishRelief(input.positionWS, lighting.viewDirectionWS, geometricNormal, _FinishRelief,
+                    _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), bakedJoints, surface, lighting.normalWS);
                 lighting.shadowCoord = 0.0;
                 lighting.fogCoord = input.fogFactor;
                 lighting.vertexLighting = half3(0.0h, 0.0h, 0.0h);

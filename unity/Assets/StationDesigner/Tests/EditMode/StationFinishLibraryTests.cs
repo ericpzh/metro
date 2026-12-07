@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.IO;
+using Metro.App;
 using Metro.App.Views;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 // Plan 13, section 2 — the staged finish export the player actually draws.
 //
@@ -167,15 +169,104 @@ public class StationFinishLibraryTests {
         var panel = library.For("ceil.metal").GetVector("_FinishRelief");
         var enamel = library.For("wall.enamel").GetVector("_FinishRelief");
         var tile = library.For("floor.tile").GetVector("_FinishRelief");
+        var concrete = library.For("floor.concrete").GetVector("_FinishRelief");
         Assert.AreEqual(new Vector4(1, .28f, .28f, .115f), baffle);
         Assert.AreEqual(new Vector4(2, baffle.y, baffle.z, baffle.w), crosswise);
         Assert.AreEqual(new Vector4(3, .6f, 1.2f, .012f), panel);
         Assert.AreEqual(new Vector4(4, 1, 1, .008f), enamel);
         Assert.AreEqual(new Vector4(5, .5f, .5f, .004f), tile);
+        Assert.AreEqual(new Vector4(6, 2f, 1f, .004f), concrete);
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
         Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
         Assert.AreEqual(Vector4.zero, library.For("ceil.steel").GetVector("_FinishRelief"));
-        Assert.AreEqual(Vector4.zero, library.For("floor.concrete").GetVector("_FinishRelief"));
+        Assert.AreEqual(concrete, library.For("unknown-material").GetVector("_FinishRelief"));
+        Assert.AreEqual(Vector4.zero, library.For("floor.granite").GetVector("_FinishRelief"));
+    }
+
+    [Test]
+    public void GpuConcreteFormworkDrawsWallTiesAndFloorJoints() {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("GPU check requires graphics.");
+        var shader = StationFinishLibrary.FindShader();
+        using var library = StationFinishLibrary.LoadFromResources(Folder, shader);
+        var material = library.For("floor.concrete");
+        var relief = material.GetVector("_FinishRelief");
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        var uvs = new List<Vector2>();
+        BoxFaces.AppendFaceUv(vertices, triangles, uvs, new Vector3(-2, 2.5f, 4.5f), Vector3.back,
+            Vector3.right * 12f, Vector3.up * 5f);
+        BoxFaces.AppendFaceUv(vertices, triangles, uvs, new Vector3(4.5f, 2.5f, -.5f), Vector3.left,
+            Vector3.forward * 9f, Vector3.up * 5f);
+        BoxFaces.AppendFaceUv(vertices, triangles, uvs, new Vector3(-2, -.5f, -.5f), Vector3.up,
+            Vector3.right * 12f, Vector3.forward * 9f);
+        var mesh = new Mesh();
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.SetUVs(0, uvs);
+        mesh.RecalculateNormals();
+
+        const int layer = 31;
+        var corner = new GameObject("Concrete finish test", typeof(MeshFilter), typeof(MeshRenderer)) { layer = layer };
+        corner.GetComponent<MeshFilter>().sharedMesh = mesh;
+        corner.GetComponent<MeshRenderer>().sharedMaterial = material;
+        var cameraObject = new GameObject("Concrete finish test camera", typeof(Camera));
+        var camera = cameraObject.GetComponent<Camera>();
+        var target = new RenderTexture(1500, 1000, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+        var previousTarget = RenderTexture.active;
+        var ambient = Shader.GetGlobalColor("_StationAmbient");
+        try {
+            Shader.SetGlobalColor("_StationAmbient", StationRenderRig.AmbientEquator);
+            camera.cullingMask = 1 << layer;
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.targetTexture = target;
+            camera.fieldOfView = 47f;
+            camera.transform.position = new Vector3(.4f, 2f, -2.6f);
+            camera.transform.LookAt(new Vector3(.9f, 1.45f, 3.9f));
+
+            Color32[] Render(Vector4 profile) {
+                material.SetVector("_FinishRelief", profile);
+                camera.Render();
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                return image.GetPixels32();
+            }
+
+            var plain = Render(Vector4.zero);
+            var finished = Render(relief);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(shader));
+
+            float DarkeningAt(float x, float y, float z) {
+                var pixel = camera.WorldToScreenPoint(new Vector3(x, y, z));
+                int ix = Mathf.FloorToInt(pixel.x);
+                int iy = Mathf.FloorToInt(pixel.y);
+                Assert.That(ix, Is.InRange(0, target.width - 1));
+                Assert.That(iy, Is.InRange(0, target.height - 1));
+                int i = iy * target.width + ix;
+                Assert.Greater(plain[i].g, 40, "sample must land on visibly lit concrete");
+                return plain[i].g - finished[i].g;
+            }
+
+            Assert.Greater(DarkeningAt(.5f, 1.5f, 4f), 25f, "first tie hole");
+            Assert.Greater(DarkeningAt(1.5f, 1.5f, 4f), 25f, "second tie hole on the same panel");
+            Assert.Greater(DarkeningAt(4f, 1.5f, 3.5f), 25f, "tie hole on the perpendicular wall");
+            Assert.Greater(DarkeningAt(2f, 1.22f, 4f), 7f, "vertical wall joint every two metres");
+            Assert.Greater(DarkeningAt(1.22f, 2f, 4f), 7f, "horizontal wall joint every metre");
+            Assert.Less(Mathf.Abs(DarkeningAt(1f, 1.22f, 4f)), 5f, "intervening cell edge has no joint");
+            Assert.Greater(DarkeningAt(2f, 0f, 2.7f), 5f, "floor saw cut");
+            Assert.Less(Mathf.Abs(DarkeningAt(.5f, 0f, 3f)), 2f, "floor has no tie holes at the centreline of its slab");
+        } finally {
+            Shader.SetGlobalColor("_StationAmbient", ambient);
+            camera.targetTexture = null;
+            RenderTexture.active = previousTarget;
+            Object.DestroyImmediate(cameraObject);
+            Object.DestroyImmediate(corner);
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(image);
+            Object.DestroyImmediate(target);
+        }
     }
 
     [Test]
