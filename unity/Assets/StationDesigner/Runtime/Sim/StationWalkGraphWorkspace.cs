@@ -2439,7 +2439,6 @@ namespace Metro.Sim {
                     obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };
                     break;
                 case "tvm":
-                case "vending":
                     obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
@@ -2450,6 +2449,7 @@ namespace Metro.Sim {
                     StationWalkGraphBuilder.FixtureRunBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
                     break;
                 case "shelf":
+                case "vending":
                     obstacles = new List<long>();
                     StationWalkGraphBuilder.FixtureRunBlockedCells(module, (x, y, z) => obstacles.Add(Pack3(x, y, z)));
                     contrib.IsServerOrPlatformOrExit = true;

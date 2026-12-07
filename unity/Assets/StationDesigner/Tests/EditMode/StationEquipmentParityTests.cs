@@ -24,6 +24,33 @@ namespace Metro.EditModeTests {
     public sealed class StationEquipmentParityTests {
         /* ------------------------------------------------------------- fixtures */
 
+        [TestCase("vending", 1, true)]
+        [TestCase("vending-wide", 2, true)]
+        [TestCase("atm", 1, false)]
+        public void VendingCabinetsPlaceReloadAndBlockTheirRotatedFootprint(string tool, int width, bool sellsDrinks) {
+            var cells = FloorPad(3, 5, 2, 3, -5).ToArray();
+            var request = FloorHit(tool, 3, 2, -5, rot: 1);
+            var plan = StationModulePlacement.Resolve(ReadStation(cells).Index, request);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            var read = ReadStation(cells, new[] { StationModuleEdits.ToSaveRecord(plan.Candidate) });
+            var module = read.Index.GetModule(plan.Candidate.Id);
+            Assert.AreEqual(tool, StationFootprints.VendingPaletteId(module.Config));
+            CollectionAssert.AreEqual(Enumerable.Range(2, width).Select(y => new StationPoint(3, y, -5)),
+                StationFootprints.Footprint(module));
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath).Prefab(tool));
+            var graph = StationWalkGraphBuilder.Build(StationSessionProjection.Document(read.Document, read.Index));
+            for (int y = 2; y < 2 + width; y++) {
+                Assert.IsFalse(graph.NodeIndex.ContainsKey(StationWalkGraph.CellKey(3, y, -5)));
+            }
+            var stops = graph.Stops.Where(stop => stop.ModuleId == module.Id).ToArray();
+            Assert.AreEqual(sellsDrinks ? 1 : 0, stops.Length);
+            if (sellsDrinks) Assert.AreEqual(1 + width, Math.Floor(stops[0].Y));
+            if (width == 2) {
+                var missing = ReadStation(cells.Where(c => c["x"].Value<int>() != 3 || c["y"].Value<int>() != 3));
+                Assert.AreEqual("floor", StationModulePlacement.Resolve(missing.Index, request).Reason);
+            }
+        }
+
         [TestCase("xray-scanner", 3, false)]
         [TestCase("desk-screening", 3, false)]
         [TestCase("metal-detector", 1, true)]

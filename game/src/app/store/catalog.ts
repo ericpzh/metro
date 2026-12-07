@@ -11,6 +11,7 @@ import type { AppState } from './Store.ts'
 import type { Module, RoomKind, TriangleKind, Zone } from '../../sim/types.ts'
 import { COUNTER_VARIANTS, counterSpec, counterPaletteId } from '../../sim/counters.ts'
 import { SHELF_VARIANTS, shelfSpec, shelfWidth } from '../../sim/shelves.ts'
+import { VENDING_MACHINES, vendingSpec } from '../../sim/vendingMachines.ts'
 import { SIGN_MOUNTS, signMountSpec } from '../../sim/sign.ts'
 import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
 import { SIDEWALK_VARIANTS, isSidewalkType, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
@@ -76,7 +77,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'tvm', label: msg('ticket_machine'), type: 'tvm', w: 1, h: 1 },
   { id: 'tvm-recharge', label: msg('card_recharge_machine'), type: 'tvm', w: 1, h: 1 },
   { id: 'tvm-recharge-wall', label: msg('wall_card_recharge_machine'), type: 'tvm', w: 1, h: 1 },
-  { id: 'vending', label: msg('vending_machine'), type: 'vending', w: 1, h: 1 },
+  ...Object.entries(VENDING_MACHINES).map(([id, spec]) => ({ id, label: spec.label, type: 'vending', w: spec.width, h: 1 })),
   { id: 'bench-steel-1', label: msg('stainless_steel'), type: 'bench', w: 1, h: 1 },
   { id: 'bench-wood-1', label: msg('wooden_bench'), type: 'bench', w: 1, h: 1 },
   { id: 'bench-office-1', label: msg('office_chair'), type: 'bench', w: 1, h: 1 },
@@ -266,7 +267,7 @@ export function isBenchType(type: string): boolean {
 export function isDecorType(type: string): boolean {
   return (
     isNoiseBarrierType(type) ||
-    isTicketMachineType(type) || type === 'vending' ||
+    isTicketMachineType(type) || isVendingMachineType(type) || type === 'atm' ||
     type === 'hanger' || type.startsWith('hanger-') ||
     type === 'tactile' || type.startsWith('tactile-') || type === 'floor-mark' || type.startsWith('floor-mark-') ||
     type === 'court' || type.startsWith('court-') || type === 'ac-unit' || type === 'electrical-cabinet' || type.startsWith('electrical-cabinet-') ||
@@ -493,6 +494,7 @@ export type ModuleFamilyKey =
   | 'glass'
   | 'gate'
   | 'tvm'
+  | 'vending'
   | 'bench'
   | 'sign'
   | 'calligraphy'
@@ -580,6 +582,10 @@ function isTicketMachineType(id: string): boolean {
   return id === 'tvm' || rechargeVariant(id) !== undefined
 }
 
+function isVendingMachineType(id: string): boolean {
+  return id === 'vending' || id === 'vending-wide'
+}
+
 function isClockType(id: string): boolean {
   return id === 'clock' || id === 'clock-digital'
 }
@@ -635,6 +641,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'glass', owns: isGlassType },
   { key: 'gate', owns: isGateType },
   { key: 'tvm', owns: isTicketMachineType },
+  { key: 'vending', owns: isVendingMachineType },
   { key: 'bench', owns: isStationBenchType },
   { key: 'sign', owns: isSignType },
   { key: 'calligraphy', owns: isCalligraphyType },
@@ -685,6 +692,7 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   },
   { key: 'gate', label: msg('fare_gate'), folder: 'concourse', owns: isGateType },
   { key: 'tvm', label: msg('ticket_machine'), folder: 'concourse', owns: isTicketMachineType },
+  { key: 'vending', label: msg('vending_machine'), folder: 'concourse', owns: isVendingMachineType },
   { key: 'bench', label: msg('bench'), folder: 'concourse', owns: isStationBenchType },
   { key: 'sign', label: msg('sign'), folder: 'wayfinding', owns: isSignType },
   { key: 'calligraphy', label: msg('station_name'), folder: 'wayfinding', owns: isCalligraphyType },
@@ -764,7 +772,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   access: [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')],
   partitions: [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'],
-  concourse: [familyAnchor('gate'), familyAnchor('tvm'), 'vending', familyAnchor('bench'), 'bin'],
+  concourse: [familyAnchor('gate'), familyAnchor('tvm'), familyAnchor('vending'), 'atm', familyAnchor('bench'), 'bin'],
   wayfinding: [
     familyAnchor('sign'), familyAnchor('calligraphy'), familyAnchor('linemap'), 'guidepost',
     familyAnchor('tactile'), familyAnchor('floor-mark'), familyAnchor('hanger'),
@@ -1051,6 +1059,7 @@ const ROOM_KIND_LABELS: Record<string, string> = {
 export function moduleLabel(type: string | Module, roomKind?: string): string {
   if (typeof type !== 'string') {
     if (type.type === 'tvm') return moduleLabel(ticketMachinePaletteId(type.cfg.variant))
+    if (type.type === 'vending') return vendingSpec(type.cfg.variant).label
     if (type.type === 'tunnel-fixture') return moduleLabel(`tunnel-${type.cfg.variant}`)
     if (type.type === 'clock' && type.cfg?.variant === 'countdown') return msg('countdown_clock')
     if (type.type === 'traffic-light') return MODULE_OPTIONS.find((m) => m.id === trafficLightPaletteId(type.cfg?.variant))?.label ?? msg('traffic_light')

@@ -400,8 +400,11 @@ namespace Metro.Sim {
                         fenceCells.Add(key);
                         break;
                     case "tvm":
-                    case "vending":
                         fenceCells.Add(key);
+                        break;
+                    case "vending":
+                        FixtureRunBlockedCells(module, (x, y, z) =>
+                            fenceCells.Add(StationWalkGraph.CellKey(x, y, z)));
                         break;
                     case "checkout":
                     case "shelf":
@@ -1063,7 +1066,8 @@ namespace Metro.Sim {
 
         internal static void FixtureRunBlockedCells(StationModuleFact module, Action<int, int, int> addCell) {
             // The document projection supplies the placement footprint's run length.
-            int length = module.Width >= 1 && module.Width <= 4 ? module.Width : 1;
+            int length = module.Type == "vending" ? (module.Variant == "wide" ? 2 : 1)
+                : module.Width >= 1 && module.Width <= 4 ? module.Width : 1;
             StationServiceCadence.RotateLocal(module.Rot, 1, 0, out double dx, out double dy);
             for (int i = 0; i < length; i++)
                 addCell(module.X + i * (int)dx, module.Y + i * (int)dy, module.Z);

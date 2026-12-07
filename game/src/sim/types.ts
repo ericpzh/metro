@@ -723,13 +723,8 @@ export type Module =
     })
   | (ModuleBase & { type: 'lift'; from: Vec3i; to: Vec3i; cfg: { style?: 'glass' | 'steel'; doors?: Record<string, LiftDoorSide>; rises?: number[]; size?: 2 | 3; exitId?: string } })
   | (ModuleBase & { type: 'tvm'; cfg: { variant?: RechargeVariant } })
-  /**
-   * A drinks vending machine (自动售货机): the same 1 × 1 m equipment footprint
-   * and stop behaviour as a TVM, with a different cabinet — a glass display of
-   * drinks beside a face-pay control strip. A distinct type so the renderer can
-   * draw it and the label reads 自动售货机.
-   */
-  | (ModuleBase & { type: 'vending'; cfg: Record<string, never> })
+  /** The standard and wide vending cabinets, plus the standalone ATM fixture. */
+  | (ModuleBase & { type: 'vending'; cfg: { variant?: import('./vendingMachines.ts').VendingVariant } })
   /**
    * A bench (座椅, 装饰): the platform bench as a free-standing piece. `cfg.variant`
    * picks the look and width — a plain stainless bench with no back or an

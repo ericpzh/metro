@@ -11,6 +11,8 @@ import { getLanguage, t } from '../../sim/i18n.ts'
 import * as THREE from 'three'
 import { omitModelDetail, panelModelDetail, setModelDetail } from '../modelDetail.ts'
 import { drawDesktopScreen } from './desktopScreen.ts'
+import { VENDING_FACES, drawAtmMarquee, drawAtmScreen, drawVendingBase, drawVendingPanel } from './VendingArtwork.ts'
+import type { MachineFaceSize } from './VendingArtwork.ts'
 import type { FenceArms, FenceConnectionIndex } from '../../sim/fences.ts'
 import { edgeDecorCurtainOffset } from '../../sim/placement.ts'
 import { PANEL_SIZE, makeSignBoards, signPlate } from '../../sim/sign.ts'
@@ -174,8 +176,15 @@ export interface ModelMaterials {
    * panel so the cabinet reads as a real vending machine.
    */
   vendingPanel: THREE.MeshBasicMaterial
+  vendingWidePanel: THREE.MeshBasicMaterial
   /** The 自动售货机 base band: the service hotline and phone number. */
   vendingBase: THREE.MeshBasicMaterial
+  vendingWideBase: THREE.MeshBasicMaterial
+  atmMarquee: THREE.MeshBasicMaterial
+  atmScreen: THREE.MeshBasicMaterial
+  machineRed: THREE.MeshStandardMaterial
+  machineSteel: THREE.MeshStandardMaterial
+  cabinetLight: THREE.MeshBasicMaterial
   /** The 指示牌 overhead sign face: the lit, double-sided wayfinding board. */
   signFace: THREE.MeshBasicMaterial
   /**
@@ -304,113 +313,18 @@ function shelfPanelCanvas(): HTMLCanvasElement {
   return c
 }
 
-/**
- * The 自动售货机's right-hand control strip, drawn as one vertical panel: the
- * 刷脸支付 header, a red promo card, the payment-icon grid, the keypad and the
- * 取物口 dispenser mouth. Matches the reference photo's right column and maps
- * 1:1 onto the cabinet's 0.32 × 1.44 m front plate.
- */
-function vendingPanelCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = 128
-  c.height = 576
-  const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.textAlign = 'center'
-  // Light metal backing.
-  g.fillStyle = '#e7ebf0'
-  g.fillRect(0, 0, 128, 576)
-  // 刷脸支付 header.
-  g.fillStyle = '#1f6fd6'
-  g.fillRect(0, 0, 128, 68)
-  g.fillStyle = '#ffffff'
-  g.font = 'bold 20px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('face_payment'), 64, 34, 112)
-  g.font = '10px sans-serif'
-  g.fillText(t('printed_face_payment'), 64, 52)
-  // Red promo card (天猫优选).
-  g.fillStyle = '#d3231e'
-  g.fillRect(8, 78, 112, 92)
-  g.fillStyle = '#ffd54a'
-  g.font = 'bold 15px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('tmall_select'), 64, 112, 100)
-  g.fillStyle = '#ffffff'
-  g.fillRect(18, 124, 92, 38)
-  g.fillStyle = '#d3231e'
-  g.font = 'bold 11px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('ride_for_0_01'), 64, 149, 84)
-  // Payment method grid.
-  g.fillStyle = '#ffffff'
-  g.fillRect(8, 180, 112, 120)
-  g.strokeStyle = '#cfd6de'
-  g.lineWidth = 2
-  g.strokeRect(8, 180, 112, 120)
-  const icons = ['#07c160', '#1677ff', '#e64340', '#f0a128', '#1f6fd6', '#1b1e24']
-  for (let r = 0; r < 3; r++) {
-    for (let col = 0; col < 2; col++) {
-      const x = 30 + col * 54
-      const y = 198 + r * 36
-      g.fillStyle = icons[r * 2 + col]
-      g.beginPath()
-      g.arc(x, y, 11, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
-  // Payment bar.
-  g.fillStyle = '#1f6fd6'
-  g.fillRect(8, 308, 112, 26)
-  g.fillStyle = '#ffffff'
-  g.font = 'bold 12px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('select_payment_method'), 64, 326, 100)
-  // Numeric keypad.
-  g.fillStyle = '#f2f5f8'
-  g.fillRect(8, 342, 112, 100)
-  g.fillStyle = '#3c434c'
-  for (let r = 0; r < 3; r++) {
-    for (let col = 0; col < 3; col++) {
-      g.beginPath()
-      g.arc(30 + col * 34, 366 + r * 28, 9, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
-  // 取物口 dispenser mouth.
-  g.fillStyle = '#ffffff'
-  g.fillRect(8, 452, 112, 116)
-  g.fillStyle = '#9aa4ae'
-  g.fillRect(18, 462, 92, 74)
-  g.fillStyle = '#1f6fd6'
-  g.fillRect(26, 542, 76, 18)
-  g.fillStyle = '#ffffff'
-  g.font = 'bold 12px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('collection_tray'), 64, 556, 70)
-  return c
-}
-
-/** The 自动售货机's base band: the service hotline printed on blue. */
-function vendingBaseCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = 384
-  c.height = 96
-  const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.fillStyle = '#1b6fd6'
-  g.fillRect(0, 0, 384, 96)
-  // A rounded white panel, inset like the photo's printed plate.
-  g.fillStyle = '#ffffff'
-  g.beginPath()
-  g.moveTo(40, 14)
-  g.arcTo(344, 14, 344, 82, 14)
-  g.arcTo(344, 82, 40, 82, 14)
-  g.arcTo(40, 82, 40, 14, 14)
-  g.arcTo(40, 14, 344, 14, 14)
-  g.closePath()
-  g.fill()
-  g.textAlign = 'center'
-  g.fillStyle = '#5b6570'
-  g.font = '16px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t('customer_hotline_anmei'), 192, 40, 304)
-  g.fillStyle = '#1b6fd6'
-  g.font = 'bold 26px "Microsoft YaHei", sans-serif'
-  g.fillText('4001-528-528', 192, 74)
-  return c
+/** The texture and its physical face have the same aspect ratio. */
+function machineFaceMaterial(
+  [width, height]: MachineFaceSize,
+  layoutHeight: number,
+  draw: (g: CanvasRenderingContext2D, layoutWidth: number) => void,
+): THREE.MeshBasicMaterial {
+  const texture = canvasTexture(width * 2, height * 2, (g) => {
+    const scale = height * 2 / layoutHeight
+    g.scale(scale, scale)
+    draw(g, layoutHeight * width / height)
+  })
+  return new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
 }
 
 /**
@@ -913,8 +827,15 @@ export function createModelMaterials(): ModelMaterials {
     taillight: new THREE.MeshBasicMaterial({ color: 0xff2318 }),
     screen: new THREE.MeshBasicMaterial({ map: canvasTexture(128, 96, (g) => g.drawImage(lcdCanvas(), 0, 0)), side: THREE.DoubleSide }),
     desktopScreen: new THREE.MeshBasicMaterial({ map: canvasTexture(256, 160, drawDesktopScreen), side: THREE.DoubleSide }),
-    vendingPanel: new THREE.MeshBasicMaterial({ map: canvasTexture(128, 576, (g) => g.drawImage(vendingPanelCanvas(), 0, 0)), side: THREE.DoubleSide }),
-    vendingBase: new THREE.MeshBasicMaterial({ map: canvasTexture(384, 96, (g) => g.drawImage(vendingBaseCanvas(), 0, 0)), side: THREE.DoubleSide }),
+    vendingPanel: machineFaceMaterial(VENDING_FACES.compact.payment, 576, drawVendingPanel),
+    vendingWidePanel: machineFaceMaterial(VENDING_FACES.wide.payment, 576, drawVendingPanel),
+    vendingBase: machineFaceMaterial(VENDING_FACES.compact.base, 96, drawVendingBase),
+    vendingWideBase: machineFaceMaterial(VENDING_FACES.wide.base, 96, drawVendingBase),
+    atmMarquee: machineFaceMaterial(VENDING_FACES.atm.marquee, 64, drawAtmMarquee),
+    atmScreen: machineFaceMaterial(VENDING_FACES.atm.screen, 160, drawAtmScreen),
+    machineRed: new THREE.MeshStandardMaterial({ color: 0x982b39, roughness: .38, metalness: .14 }),
+    machineSteel: new THREE.MeshStandardMaterial({ color: 0xa1aab5, roughness: .44, metalness: .42 }),
+    cabinetLight: new THREE.MeshBasicMaterial({ color: 0xe1f5fc }),
     // The fallback 指示牌 face, for a caller with no station document behind it:
     // the default front at its own size, drawn by the same code a placed sign
     // uses. A real piece gets its own per-face plate from `ModuleContext.signFace`.

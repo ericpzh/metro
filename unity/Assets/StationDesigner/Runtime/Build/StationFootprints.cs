@@ -228,6 +228,7 @@ namespace Metro.Build {
                 case "monitor": cells = MonitorCells(m); return true;
                 case "linemap": cells = Run(m); return true;
                 case "shelf": cells = ShelfCells(m); return true;
+                case "vending": cells = VendingCells(m); return true;
                 case "checkout": cells = CheckoutCells(m); return true;
                 case "bench": cells = Run(m); return true;
                 case "busstop":
@@ -589,6 +590,18 @@ namespace Metro.Build {
                 cells.Add(new StationPoint(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy), m.Z));
             }
             return cells.ToArray();
+        }
+
+        public static string VendingPaletteId(ModuleConfig cfg) => cfg.Text("variant") switch {
+            "wide" => "vending-wide",
+            "atm" => "atm",
+            _ => "vending",
+        };
+
+        static StationPoint[] VendingCells(StationModuleRecord m) {
+            if (m.Config.Text("variant") != "wide") return new[] { m.Point };
+            RotateLocal(m.Rotation, 1, 0, out double dx, out double dy);
+            return new[] { m.Point, new StationPoint(m.X + (int)dx, m.Y + (int)dy, m.Z) };
         }
 
         static StationPoint[] ShelfCells(StationModuleRecord m) {
@@ -1010,7 +1023,11 @@ namespace Metro.Build {
                     box = new StationBox(x - hx, y - hy, z0 + 0.75, x + hx, y + hy, z0 + 1.7);
                     return true;
                 }
-                case "vending": box = Single(m, z0, 1.9); return true;
+                case "vending": {
+                    var variant = m.Config.Text("variant");
+                    box = StationBox.FromCells(VendingCells(m), z0, z0 + (variant == "wide" || variant == "atm" ? 2.1 : 1.9));
+                    return true;
+                }
                 case "cubicle": box = Single(m, z0, 1.8); return true;
                 case "sink": box = Single(m, z0, 0.9); return true;
                 case "bin": box = Single(m, z0, 0.95); return true;

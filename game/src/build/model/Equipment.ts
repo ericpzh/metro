@@ -235,6 +235,10 @@ function createModuleRaw(
     }
     case 'vending':
       return { id, type: 'vending', x, y, z, rot, cfg: {} };
+    case 'vending-wide':
+      return { id, type: 'vending', x, y, z, rot, cfg: { variant: 'wide' } };
+    case 'atm':
+      return { id, type: 'vending', x, y, z, rot, cfg: { variant: 'atm' } };
     case 'bench':
     case 'bench-steel-1':
     case 'bench-steel-2':

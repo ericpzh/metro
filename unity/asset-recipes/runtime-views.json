@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 190,
+    "prefab": 192,
     "live": 105,
     "generated": 19
   },
@@ -21,6 +21,19 @@
         1
       ],
       "cells": 3
+    },
+    {
+      "key": "atm",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/Atm.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.vending.atm",
+      "offset": [
+        0.5,
+        0.6,
+        1
+      ]
     },
     {
       "key": "bench-office-1",
@@ -4333,6 +4346,19 @@
       "offset": [
         0.5,
         0.634,
+        1
+      ]
+    },
+    {
+      "key": "vending-wide",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/VendingWide.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.vending.wide",
+      "offset": [
+        0.5,
+        0.6,
         1
       ]
     },

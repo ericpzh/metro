@@ -8596,7 +8596,7 @@
         "min": [
           -0.440000057220459,
           -0.4875000001862645,
-          -3.5762786898541066e-9
+          -3.5762786898541066e-09
         ],
         "max": [
           2.440000057220459,
@@ -9233,7 +9233,7 @@
         "min": [
           -0.46000003814697266,
           -0.4659999998323619,
-          1.341104505225843e-9
+          1.341104505225843e-09
         ],
         "max": [
           2.4600000381469727,
@@ -14606,14 +14606,17 @@
         "game/src/render/models/pieces/VendingModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/placement.ts"
+        "game/src/sim/placement.ts",
+        "game/src/sim/vendingMachines.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/VendingArtwork.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 自动售货机 drink vending machine: a white cabinet with a glass drink display and the printed 刷脸支付 control strip and hotline base band",
+      "provenance": "Compact blue and white drink cabinet with shelf stock, a glazed service door and a separate payment column. Recessed side service panels have open perimeter seams.",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "single 自动售货机; printed control strip and base band, transparent drink glass"
+        "single"
       ],
       "anchors": {
         "AxisX": [
@@ -14640,36 +14643,50 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.4,
-          -0.381,
-          0
+          -0.4100000000000001,
+          -0.38599999971687793,
+          -1.4603138004387617e-09
         ],
         "max": [
-          0.38,
-          0.32,
-          1.88
+          0.4100000008642673,
+          0.36600000619888307,
+          1.8999999984502791
         ]
       },
-      "triangles": 676,
+      "triangles": 11116,
       "materials": [
         "black",
         "blue",
+        "cabinetLight",
         "darkSteel",
-        "gateRed",
         "glass",
-        "green",
+        "ledGreen",
+        "machineRed",
         "orange",
-        "psu",
+        "retailPrint",
+        "rubber",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_3d7134",
+        "shelfGoods_462e29",
+        "shelfGoods_55347f",
+        "shelfGoods_597248",
+        "shelfGoods_643b1e",
+        "shelfGoods_7c8787",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_f4871c",
+        "shelfGoods_f4f4eb",
         "steel",
         "vendingBase",
         "vendingPanel",
         "white"
       ],
       "alphaMaterials": [
-        "gateRed",
         "glass"
       ],
-      "textures": 3,
+      "textures": 4,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
       "promoted": {
@@ -14683,20 +14700,14 @@
       "parameters": {
         "paletteId": "vending",
         "variant": "single",
-        "cabinetWidthMetres": 0.78,
-        "cabinetDepthMetres": 0.7,
-        "heightMetres": 1.88,
-        "edgeDepthMetres": 0.732,
+        "cabinetWidthMetres": 0.82,
+        "heightMetres": 1.9,
         "printedFaces": [
-          "vendingPanel 128x576",
-          "vendingBase 384x96"
+          "vendingPanel",
+          "vendingBase",
+          "retailPrint"
         ],
-        "alphaMaterials": [
-          "gateRed",
-          "glass"
-        ],
-        "mount": "floor, against the cell trailing edge",
-        "stationData": "empty station document",
+        "mount": "standing on the floor",
         "placementOffset": [
           0.5,
           0.634,
@@ -18634,7 +18645,7 @@
         "min": [
           -0.4784999928474426,
           -0.46000000004749747,
-          1.341104505225843e-9
+          1.341104505225843e-09
         ],
         "max": [
           2.4600000381469727,
@@ -18725,7 +18736,7 @@
         "min": [
           -0.46000003814697266,
           -0.4440000001862645,
-          1.341104505225843e-9
+          1.341104505225843e-09
         ],
         "max": [
           2.4600000381469727,
@@ -18816,7 +18827,7 @@
         "min": [
           -0.46000003814697266,
           -0.4399999976158142,
-          1.341104505225843e-9
+          1.341104505225843e-09
         ],
         "max": [
           2.4600000381469727,
@@ -19333,6 +19344,229 @@
         "mount": "wall-mounted",
         "ceilingHeightMetres": 0,
         "facing": "local +y"
+      }
+    },
+    {
+      "id": "station.vending.wide",
+      "catalogueId": "vending-wide",
+      "family": "display screens and clocks",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/VendingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/placement.ts",
+        "game/src/sim/vendingMachines.ts",
+        "game/src/render/models/pieces/ConvenienceStock.ts",
+        "game/src/render/models/VendingArtwork.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Two-metre orange and white snack and drink cabinet with six stocked trays, a glazed door and a pickup hatch. Recessed side service panels have open perimeter seams.",
+      "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "wide"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5000000000000001,
+          -0.41999999971687796,
+          -5.817413328834675e-08
+        ],
+        "max": [
+          1.5000000008642673,
+          0.4000000059604645,
+          2.0999999984502793
+        ]
+      },
+      "triangles": 30998,
+      "materials": [
+        "black",
+        "cabinetLight",
+        "darkSteel",
+        "glass",
+        "ledGreen",
+        "machineRed",
+        "orange",
+        "retailPrint",
+        "rubber",
+        "shelfGoods_1379ae",
+        "shelfGoods_228671",
+        "shelfGoods_287cb6",
+        "shelfGoods_29764a",
+        "shelfGoods_3d7134",
+        "shelfGoods_462e29",
+        "shelfGoods_512d27",
+        "shelfGoods_55347f",
+        "shelfGoods_597248",
+        "shelfGoods_643b1e",
+        "shelfGoods_7c8787",
+        "shelfGoods_843d9c",
+        "shelfGoods_9d2b23",
+        "shelfGoods_be386e",
+        "shelfGoods_c9d2d3",
+        "shelfGoods_d95632",
+        "shelfGoods_ece5db",
+        "shelfGoods_ecebef",
+        "shelfGoods_edb422",
+        "shelfGoods_f4871c",
+        "shelfGoods_f4f4eb",
+        "steel",
+        "vendingWideBase",
+        "vendingWidePanel",
+        "white"
+      ],
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 4,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/vending-wide.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/VendingWide.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Display.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-display.mjs .preview/unity/display-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family display",
+      "parameters": {
+        "paletteId": "vending-wide",
+        "variant": "wide",
+        "cabinetWidthMetres": 2,
+        "heightMetres": 2.1,
+        "printedFaces": [
+          "vendingWidePanel",
+          "vendingWideBase",
+          "retailPrint"
+        ],
+        "mount": "standing on the floor",
+        "placementOffset": [
+          0.5,
+          0.6,
+          1
+        ]
+      }
+    },
+    {
+      "id": "station.vending.atm",
+      "catalogueId": "atm",
+      "family": "display screens and clocks",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/VendingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/placement.ts",
+        "game/src/sim/vendingMachines.ts",
+        "game/src/render/models/VendingArtwork.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "One-metre freestanding ATM with a privacy surround, screen and keypad, cash and receipt slots, and a service door. The roof and safe door have a smooth satin finish.",
+      "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "atm"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.39900000011920933,
+          -1.0728836083440108e-09
+        ],
+        "max": [
+          0.5,
+          0.39999999237060546,
+          2.100000003576279
+        ]
+      },
+      "triangles": 1804,
+      "materials": [
+        "atmMarquee",
+        "atmScreen",
+        "black",
+        "cabinetLight",
+        "darkSteel",
+        "ledGreen",
+        "machineRed",
+        "machineSteel",
+        "orange",
+        "rubber",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 3,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/atm.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/Atm.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Display.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-display.mjs .preview/unity/display-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family display",
+      "parameters": {
+        "paletteId": "atm",
+        "variant": "atm",
+        "cabinetWidthMetres": 1,
+        "heightMetres": 2.1,
+        "printedFaces": [
+          "atmMarquee",
+          "atmScreen"
+        ],
+        "mount": "standing on the floor",
+        "placementOffset": [
+          0.5,
+          0.6,
+          1
+        ]
       }
     }
   ]

@@ -492,7 +492,10 @@ namespace Metro.Build {
             } else if (id == "tvm" || id == "tvm-recharge" || id == "tvm-recharge-wall") {
                 parsed.Type = "tvm";
                 parsed.Variant = id == "tvm" ? "" : id.Substring("tvm-".Length);
-            } else if (id == "vending" || id == "bin" || id == "guidepost" ||
+            } else if (id == "vending" || id == "vending-wide" || id == "atm") {
+                parsed.Type = "vending";
+                parsed.Variant = id == "vending-wide" ? "wide" : id == "atm" ? "atm" : "";
+            } else if (id == "bin" || id == "guidepost" ||
                        id == "xray-scanner" || id == "metal-detector" ||
                        id == "urinal" || id == "sink" || id == "tv" || id == "vent") {
                 parsed.Type = id;
@@ -945,6 +948,7 @@ namespace Metro.Build {
                 case "tree":
                 case "desk":
                 case "tvm":
+                case "vending":
                     if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
                     break;
                 case "court":
@@ -1708,6 +1712,7 @@ namespace Metro.Build {
                 case "monitor":
                 case "busstop":
                 case "shelf":
+                case "vending":
                 case "desk":
                 case "xray-scanner":
                 case "checkout":

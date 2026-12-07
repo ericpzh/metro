@@ -3749,8 +3749,8 @@ namespace Metro.App {
                 case "clock": return StationFootprints.ClockPaletteId(module.Config);
                 case "track": return module.Config.Bool("bridge") ? "bridge" : "";
                 case "tvm": return StationFootprints.TicketMachinePaletteId(module.Config);
+                case "vending": return StationFootprints.VendingPaletteId(module.Config);
                 case "guidepost":
-                case "vending":
                 case "urinal":
                 case "sink":
                 case "bin":

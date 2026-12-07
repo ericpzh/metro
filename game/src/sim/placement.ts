@@ -29,6 +29,7 @@ export { isOutdoorSurface } from './outdoorSurfaces.ts'
 
 import { counterSpec, counterCells } from './counters.ts'
 import { shelfSpec, shelfCells } from './shelves.ts'
+import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
 import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
@@ -83,11 +84,10 @@ const PANEL_DEPTH = 0.25
 const FRAME_PAD = 0.14
 
 /** How tall a body of each flat module stands above its cell top, metres. */
-const FLAT_HEIGHT: Record<'gate' | 'fence' | 'tvm' | 'vending' | 'bench' | 'cubicle' | 'sink' | 'bin' | 'clock' | 'cctv' | 'tv' | 'sign' | 'retail' | 'shop' | 'booth' | 'platform-edge' | 'track', number> = {
+const FLAT_HEIGHT: Record<'gate' | 'fence' | 'tvm' | 'bench' | 'cubicle' | 'sink' | 'bin' | 'clock' | 'cctv' | 'tv' | 'sign' | 'retail' | 'shop' | 'booth' | 'platform-edge' | 'track', number> = {
   gate: 1.3,
   fence: 1.0,
   tvm: 1.9,
-  vending: 1.9,
   bench: 1.0,
   cubicle: 1.8,
   sink: 0.9,
@@ -433,8 +433,9 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       const hy = (dy ? depth : width) / 2
       return { x0: x - hx, y0: y - hy, z0: z0 + bottom, x1: x + hx, y1: y + hy, z1: z0 + top }
     }
-    case 'gate':
     case 'vending':
+      return cellsAabb(vendingCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + vendingSpec(m.cfg.variant).height)
+    case 'gate':
     case 'cubicle':
     case 'sink':
     case 'bin':
@@ -819,6 +820,8 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
       return lineMapCells(m).map(([x, y]) => [x, y] as [number, number])
     case 'shelf':
       return shelfCells(m).map(([x,y]) => [x,y])
+    case 'vending':
+      return vendingCells(m)
     case 'checkout':
       return counterCells(m).map(([x, y]) => [x, y])
     case 'bench':
@@ -863,6 +866,7 @@ function baseCells(m: Module): Array<[number, number]> {
     case 'monitor':
     case 'busstop':
     case 'shelf':
+    case 'vending':
     case 'desk':
     case 'xray-scanner':
     case 'checkout':

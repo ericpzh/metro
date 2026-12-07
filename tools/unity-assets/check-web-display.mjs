@@ -3,8 +3,8 @@ import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { serveDir, waitFor, withPage } from '../browser-harness.mjs'
 
-// Headless Web review for the 显示 (display) family. The scene shows all six pieces in
-// a row: the two clocks, the two screens, the TVM and the vending machine. The
+// Headless Web review for the display family. The scene shows the clocks,
+// passenger-information screens and machines in a row. The
 // predicate requires the slate review background (so the 3D scene replaced Unity's
 // splash), the white clock face and the light printed cabinets, the dark bezels and
 // hands, the blue ground of the lit departure boards, the warm ink of the LED digits,
@@ -75,7 +75,7 @@ try {
     }
     return { slate, lit, ink, mid, boardBlue, warmInk, ledRed, glassGreen, uniqueColors: colors.size, sampled: data.length / 4 };
     })()`)
-    // The row is six pieces over the slate background: a lit clock face and the pale
+    // The row sits over the slate background: a lit clock face and the pale
     // printed cabinets, dark bezels and hands, the blue departure boards and the warm
     // ink of the LEDs/shield/drinks. A mixed frame with many quantised colours.
     return pixels.slate > 15000 && pixels.lit > 3000 && pixels.ink > 300 && pixels.mid > 800 &&

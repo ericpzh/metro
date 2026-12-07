@@ -60,6 +60,8 @@ globalThis.document = { createElement: () => stubCanvas() }
 // imports them behind a browser: `createModelMaterials` prints its textures at once.
 const { buildModule, buildTrain, createModelMaterials, disposeObject, setDoors, setDoorsSides, setGateWing, rollEscalator } = await import('../src/render/models.ts')
 const { createModule, toState } = await import('../src/build/model.ts')
+const { equipmentReason, moduleFootprint } = await import('../src/sim/placement.ts')
+const { buildGraph } = await import('../src/sim/station.ts')
 const { cameraRig } = await import('./support/camera-rig.mjs')
 const { EquipmentTool } = await import('../src/app/tools/EquipmentTool.ts')
 const { PickTool } = await import('../src/app/tools/PickTool.ts')
@@ -831,6 +833,80 @@ test('escalator steps flatten smoothly at both combs and wrap while hidden', () 
   }
 })
 
+test('vending variants share shelf stock and reserve their rotated cabinet cells', () => {
+  const wide = createModule('vending-wide', 4, 4, -5, 'wide', 1)
+  const atm = createModule('atm', 2, 4, -5, 'atm', 0)
+  const standard = createModule('vending', 1, 4, -5, 'vending', 0)
+  const floor = (x, y) => ({ x, y, z: -5, fill: 'solid' })
+  const cells = Array.from({ length: 18 }, (_, i) => floor(i % 6 + 1, 3 + Math.floor(i / 6)))
+  assert.deepEqual(moduleFootprint(wide), [[4, 4], [4, 5]])
+  assert.deepEqual(moduleFootprint(atm), [[2, 4]])
+  assert.equal(equipmentReason(cells.filter(c => c.x !== 4 || c.y !== 5), [], wide), 'floor')
+  assert.equal(equipmentReason(cells, [], wide), '')
+  assert.equal(equipmentReason(cells, [wide], createModule('atm', 4, 5, -5, 'blocked', 0)), 'occupied')
+  const graph = buildGraph({ cells, modules: [wide, atm, standard], lines: [], seed: 1 })
+  assert.equal(graph.nodeIndex.has('4,5,-5'), false)
+  assert.deepEqual(graph.stops.map(stop => stop.moduleId), ['wide', 'vending'])
+  assert.equal(Math.floor(graph.stops[0].y), 5, 'passengers approach the wide payment console')
+
+  for (const [mod, width, detail] of [
+    [standard, .82, 'stock-bottles'], [wide, 2, 'stock-bags'], [atm, 1, 'safe-door'],
+  ]) {
+    const { group } = build({ ...mod, rot: 0 })
+    assert.equal(round(box(group).getSize(new THREE.Vector3()).x), width)
+    assert.ok(group.getObjectByName(detail), detail)
+    assert.ok(group.getObjectByName('keypad-button'))
+    assert.ok(group.getObjectByName('hatch-gap'))
+    if (mod !== atm) assert.ok(group.getObjectByName('stock-printed-labels'))
+  }
+})
+
+test('vending cabinet seams have a clear recess and ATM panels have a smooth finish', () => {
+  for (const id of ['vending', 'vending-wide']) {
+    const { group } = build(createModule(id, 0, 0, 0, id, 0))
+    group.updateMatrixWorld(true)
+    const panels = group.getObjectsByProperty('name', 'side-access-panel')
+    assert.equal(panels.length, 2)
+    assert.equal(group.getObjectByName('side-vent'), undefined)
+    for (const panel of panels) {
+      const side = Math.sign(panel.position.x)
+      const cast = (y, z) => {
+        const origin = panel.parent.localToWorld(new THREE.Vector3(side * 2, y, z))
+        const ray = new THREE.Raycaster(origin, new THREE.Vector3(-side, 0, 0))
+        return ray.intersectObject(group, true)[0]
+      }
+      const { y, z } = panel.position
+      const halfDepth = panel.geometry.parameters.height / 2
+      const skin = cast(y + halfDepth + .012, z)
+      const insert = cast(y, z)
+      const seam = cast(y + halfDepth + .002, z)
+      assert.equal(skin.object.name, 'cabinet-side')
+      assert.equal(insert.object, panel)
+      assert.equal(seam.object.name, 'side-panel-recess')
+      assert.ok(skin.distance < insert.distance && insert.distance < seam.distance)
+    }
+  }
+
+  const { group } = build(createModule('atm', 0, 0, 0, 'atm', 0))
+  for (const name of ['atm-rear-cabinet', 'safe-door']) {
+    assert.equal(group.getObjectByName(name).material, mats.machineSteel)
+    assert.equal(mats.machineSteel.map, null)
+  }
+})
+
+test('machine UI textures match their physical face aspect ratios', () => {
+  for (const id of ['vending', 'vending-wide', 'atm']) {
+    const { group } = build(createModule(id, 0, 0, 0, id, 0))
+    const faces = id === 'atm' ? ['atm-marquee', 'atm-display'] : ['vending-display', 'vending-base-label']
+    for (const name of faces) {
+      const face = group.getObjectByName(name)
+      const { width, height } = face.geometry.parameters
+      const texture = face.material.map.image
+      assert.ok(Math.abs(texture.width / texture.height - width / height) < 1e-9, `${id} ${name}`)
+    }
+  }
+})
+
 test('escalator landing aprons sit above floor caps, with no coplanar top faces', () => {
   for (let rot = 0; rot < 4; rot++) for (const width of [1, 2, 3]) for (const dir of ['up', 'down']) {
     const mod = createModule('escalator', 4, 4, 0, 'clearance', rot, width, dir)
@@ -901,7 +977,6 @@ const PIECES = [
     ['闸机 fence', palette('gate', 0, 'up', 'fence'), 45, '1.015×0.944×1.02'],
     ['玻璃围栏', palette('fence'), 18, '1.03×0.11×0.999'],
   ['售票机', palette('tvm'), 32, '0.74×0.671×1.84'],
-  ['自动售货机', palette('vending'), 58, '0.78×0.701×1.88'],
   ['座椅 不锈钢 1 m', palette('bench-steel-1'), 7, '0.9×0.415×0.49'],
   ['座椅 不锈钢 2 m', palette('bench-steel-2'), 7, '1.9×0.415×0.49'],
   ['座椅 靠背 1 m', palette('bench-seat-1'), 13, '1.04×0.685×1.105'],

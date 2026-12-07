@@ -11,18 +11,17 @@ using UnityEngine.Rendering;
 namespace Metro.AssetExample
 {
     /// <summary>
-    /// Import the six 显示 (display) GLBs exported by export-display.mjs, wrap each in a
+    /// Import the display GLBs exported by export-display.mjs, wrap each in a
     /// prefab, verify bounds/materials/textures/queues/anchors, check the articulated
     /// clock hands, the shared 电视 pair housing and the printed departure board, and save
-    /// one review scene with all six in a row.
+    /// one review scene with all models in a row.
     /// </summary>
     public static class ReviewDisplay
     {
         private const string Folder = "Assets/DisplayProof";
         private const string Scene = Folder + "/Display.unity";
 
-        /// <summary>The review row: six pieces at 3.2 m spacing, hung ones left of the standing ones.</summary>
-        private static readonly float[] RowX = { -8.0f, -4.8f, -1.6f, 1.6f, 4.8f, 8.0f };
+        private static readonly float[] RowX = { -9f, -6.3f, -3.6f, -.9f, 1.6f, 3.6f, 6f, 8.8f };
 
         /// <summary>The ceiling a hung piece reaches in an empty station (`hangCeilingLocal`).</summary>
         private const float Ceiling = 4f;
@@ -116,8 +115,8 @@ namespace Metro.AssetExample
             string evidence = Environment.GetEnvironmentVariable("METRO_BENCH_PROOF");
             var manifest = JsonUtility.FromJson<Manifest>(
                 File.ReadAllText(Path.Combine(evidence, "export", "manifest.json")));
-            Require(manifest?.assets != null && manifest.assets.Length == 6, "Expected six display models in the manifest");
-            Require(manifest.parameters.models == 6, "The manifest parameters do not describe six models");
+            Require(manifest?.assets != null && manifest.assets.Length == RowX.Length, "Unexpected display model count");
+            Require(manifest.parameters.models == RowX.Length, "Unexpected display model parameter count");
             Require(manifest.parameters.ceilingHeightMetres == Ceiling, "Unexpected ceiling-height fallback");
             Require(manifest.parameters.clockPoseSeconds == 36540f, "Unexpected clock pose (expected 10:09)");
             Require(manifest.parameters.clockPose.hands == 4, "The clock pose should cover four hands (two faces)");
@@ -175,8 +174,22 @@ namespace Metro.AssetExample
                 int triangles = root.GetComponentsInChildren<MeshFilter>().Sum(filter => filter.sharedMesh.triangles.Length / 3);
                 Require(triangles == asset.triangles,
                     $"{asset.paletteId}: expected {asset.triangles} triangles, got {triangles}");
-                Require(root.GetComponentsInChildren<MeshFilter>().Length == asset.meshes,
-                    $"{asset.paletteId}: expected {asset.meshes} meshes");
+                if (asset.paletteId == "vending" || asset.paletteId == "vending-wide" || asset.paletteId == "atm")
+                {
+                    Require(FindNode(root, "keypad-button") != null && FindNode(root, "hatch-gap") != null,
+                        $"{asset.paletteId}: missing keypad or hatch geometry");
+                    var detail = asset.paletteId == "atm" ? "safe-door" : "showcase-glass";
+                    Require(FindNode(root, detail) != null, $"{asset.paletteId}: missing {detail}");
+                    if (asset.paletteId != "atm")
+                        Require(FindNode(root, "side-access-panel") != null && FindNode(root, "side-panel-recess") != null,
+                            $"{asset.paletteId}: missing the recessed side panel geometry");
+                    var faces = asset.paletteId == "atm" ? new[] { "atm-marquee", "atm-display" }
+                        : new[] { "vending-display", "vending-base-label" };
+                    foreach (var face in faces) CheckPrintedFaceAspect(root, face);
+                }
+                else
+                    Require(root.GetComponentsInChildren<MeshFilter>().Length == asset.meshes,
+                        $"{asset.paletteId}: expected {asset.meshes} meshes");
 
                 var importedMaterials = renderers.SelectMany(renderer => renderer.sharedMaterials).Distinct().ToArray();
                 var materials = importedMaterials.Select(material => material.name)
@@ -184,9 +197,7 @@ namespace Metro.AssetExample
                 Require(materials.SequenceEqual(asset.materials),
                     $"{asset.paletteId}: unexpected materials {string.Join(", ", materials)}");
 
-                // Alpha and glass queues: the vending machine's drink glass and its
-                // transparent red fascia sort in the transparent queue, everything else
-                // stays opaque.
+                // Keep showcase glass in the transparent queue.
                 foreach (var material in importedMaterials)
                 {
                     bool transparent = Array.IndexOf(asset.alphaMaterials, material.name) >= 0;
@@ -383,7 +394,7 @@ namespace Metro.AssetExample
         }
 
         /// <summary>
-        /// One review scene: all six wrapper prefabs in a row at 3.2 m spacing, framed
+        /// One review scene with the wrapper prefabs in a row, framed
         /// by a 2 m camera with a far plane that holds the whole row. Only called when
         /// the scene does not exist (see the note in Import).
         /// </summary>
@@ -399,8 +410,6 @@ namespace Metro.AssetExample
                 instance.transform.rotation = Quaternion.identity;
             }
 
-            // The row is 16 m of 3.2 m spacing with 1.56 m screens on the ends, so the
-            // camera needs a frame wider than 17 m; the far plane clears the row.
             var camera = new GameObject("Review camera").AddComponent<Camera>();
             camera.transform.position = new Vector3(0, 2f, -17f);
             camera.transform.LookAt(new Vector3(0, 2.2f, 0));
@@ -441,6 +450,15 @@ namespace Metro.AssetExample
         private static Transform FindNode(GameObject root, string name) =>
             root.GetComponentsInChildren<Transform>().FirstOrDefault(child =>
                 child.name == name || child.name.StartsWith(name + "_", StringComparison.Ordinal));
+
+        private static void CheckPrintedFaceAspect(GameObject root, string name)
+        {
+            var renderer = FindNode(root, name)?.GetComponent<MeshRenderer>();
+            var texture = renderer?.sharedMaterial?.mainTexture;
+            Require(texture != null, $"{root.name}: missing texture on {name}");
+            var size = renderer.bounds.size;
+            Near((float)texture.width / texture.height, size.x / size.y, $"{root.name}: {name} aspect ratio");
+        }
 
         private static void CheckAnchor(GameObject root, string name, Vector3 expected) =>
             Near(FindAnchor(root, name).position, expected, name);

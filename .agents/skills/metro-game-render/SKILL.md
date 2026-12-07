@@ -84,6 +84,14 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 ## Procedural Models, Meshing & Signage
 
+- Keep vending cabinet access seams as openings in continuous side sheets with recessed
+  inserts. Verify the skin, insert, and backing at distinct depths on both sides.
+  In `VendingArtwork.ts`, share millimetre dimensions between each printed face and
+  its canvas, and use uniform drawing scale so lettering and icons retain their shape.
+  Use the shared shelf stock builder for products. After machine changes, regenerate
+  menu thumbnails, re-export the display GLBs, and rebake their Unity rigid LODs.
+  The Web model tests and `ReviewDisplay` verify physical face and texture aspect ratios.
+
 - `aggregateFinish.ts` generates seamless concrete and granite at 512 texels per metre over a four-metre repeat. `chunkMesher.ts` projects metre UVs by dominant normal and subtracts whole texture periods so cached pavement can move across chunks without shifting the grain. Stair treads, risers, and landings use their geometry dimensions in metres.
 * **Models** (`render/models.ts` → `models/PieceBuilder.ts` + `models/pieces/*`): Every
   piece builder is a self-contained file producing procedural geometry (9 tree & shrub

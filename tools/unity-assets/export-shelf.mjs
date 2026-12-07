@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 import './register-retail-font.mjs'
+import { expandStockInstances } from './expand-stock-instances.mjs'
 
 // The 货架 (shelf) family: the stocked shop fixtures the station palette
 // offers. Each asset is the game's own ShelfModel output for one placed module
@@ -116,85 +117,6 @@ const ctx = {
 }
 const paletteNames = new Map(Object.entries(mats).map(([name, material]) => [material, name]))
 
-/**
- * GLTFExporter ignores InstancedMesh instance matrices: it writes the base
- * geometry once at the node origin and drops `instanceColor`, which would export
- * a shelf with no stock. Expand every batch into ordinary meshes before export:
- * one merged geometry per authored instance colour, with the base material
- * cloned per colour and named `shelfGoods_<hex>`. Returns the colour mapping for
- * the manifest.
- */
-function expandInstances(root) {
-  const instanced = []
-  root.traverse(object => { if (object.isInstancedMesh) instanced.push(object) })
-  const baked = new Map()
-  const matrix = new THREE.Matrix4(), local = new THREE.Matrix4(), color = new THREE.Color()
-  let instances = 0
-  for (const mesh of instanced) {
-    assert.ok(!Array.isArray(mesh.material), `${mesh.name}: instanced batches use one material`)
-    assert.ok(mesh.count > 0, `${mesh.name}: empty instanced batch`)
-    mesh.updateMatrix()
-    const base = mesh.material
-    const baseName = paletteNames.get(base) ?? base.name ?? 'shelfGoods'
-    const groups = new Map()
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, matrix)
-      mesh.getColorAt(i, color)
-      const hex = color.getHexString()
-      let group = groups.get(hex)
-      if (!group) {
-        group = { color: color.clone(), geometries: [], triangles: 0 }
-        groups.set(hex, group)
-      }
-      const geometry = mesh.geometry.clone()
-      local.multiplyMatrices(mesh.matrix, matrix)
-      geometry.applyMatrix4(local)
-      group.geometries.push(geometry)
-      group.triangles += (mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3
-      instances++
-    }
-    const parent = mesh.parent
-    assert.ok(parent, `${mesh.name}: instanced batch has no parent`)
-    for (const [hex, group] of groups) {
-      const key = `${base.uuid}|${hex}`
-      let record = baked.get(key)
-      if (!record) {
-        const material = base.clone()
-        material.name = `${baseName}_${hex}`
-        // instanceColor already multiplies the white base colour; copy the
-        // authored colour so the baked mesh renders exactly as the batch did.
-        material.color.copy(group.color)
-        record = { color: hex, material, instances: 0, triangles: 0 }
-        baked.set(key, record)
-      }
-      record.instances += group.geometries.length
-      record.triangles += group.triangles
-      const geometry = group.geometries.length === 1
-        ? group.geometries[0]
-        : mergeGeometries(group.geometries, false)
-      assert.ok(geometry, `${mesh.name}: could not merge ${group.geometries.length} ${hex} instances`)
-      if (group.geometries.length > 1) group.geometries.forEach(clone => clone.dispose())
-      const replacement = new THREE.Mesh(geometry, record.material)
-      replacement.name = `${mesh.name || baseName}_${hex}`
-      parent.add(replacement)
-    }
-    parent.remove(mesh)
-    mesh.geometry.dispose()
-  }
-  assert.equal(instanced.length > 0, true, 'the builder produced no instanced stock to expand')
-  return {
-    instances,
-    colors: [...baked.values()]
-      .map(record => ({
-        color: record.color,
-        material: record.material.name,
-        instances: record.instances,
-        triangles: record.triangles,
-      }))
-      .sort((a, b) => (a.material < b.material ? -1 : a.material > b.material ? 1 : 0)),
-  }
-}
-
 const out = resolve(process.argv[2] ?? '.preview/unity/shelf-proof/export')
 await mkdir(out, { recursive: true })
 
@@ -216,7 +138,7 @@ for (const spec of MODELS) {
   root.rotation.set(0, 0, 0)
   root.updateMatrixWorld(true)
 
-  const instance = expandInstances(root)
+  const instance = expandStockInstances(root, { THREE, mergeGeometries, paletteNames })
 
   // Strip renderer-only metadata (random UUIDs) now the instanced batches have
   // become ordinary meshes.

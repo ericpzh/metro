@@ -1344,6 +1344,18 @@ export const messages = {
     "zh": "自动售货机",
     "en": "Vending machine"
   },
+  "vending_machine_wide": {
+    "zh": "宽型自动售货机",
+    "en": "Wide vending machine"
+  },
+  "atm": {
+    "zh": "自动取款机",
+    "en": "ATM"
+  },
+  "printed_atm": {
+    "zh": "ATM",
+    "en": "ATM"
+  },
   "stainless_steel": {
     "zh": "不锈钢",
     "en": "Stainless steel"

@@ -467,7 +467,7 @@ const FINGERPRINTS = {
   tv: (_mod, context) => ({ pair: tvPairOf(context) }),
   tvm: (mod) => mod.cfg?.variant ? { variant: mod.cfg.variant } : {},
   urinal: () => ({}),
-  vending: () => ({}),
+  vending: (mod) => mod.cfg?.variant ? { variant: mod.cfg.variant } : {},
   vent: () => ({}),
   walkway: (mod) => ({ dir: mod.cfg?.dir === 'down' ? 'down' : 'up' }),
   shop: (mod) => ({ kind: mod.cfg?.kind ?? 'store' }),

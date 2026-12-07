@@ -152,7 +152,8 @@ namespace Metro.Sim {
             cy = 0;
             if (modules == null || !IsEdgeDecorType(decor.Type)) return;
             RotateLocalInt(decor.Rot, 0, decor.Type == "sink" ? 1 : -1, out int wdx, out int wdy);
-            int decorSpan = decor.Type == "shelf" ? Math.Max(1, decor.Width) : 1;
+            int decorSpan = decor.Type == "shelf" ? Math.Max(1, decor.Width)
+                : decor.Type == "vending" && decor.Variant == "wide" ? 2 : 1;
             for (int i = 0; i < modules.Count; i++) {
                 var g = modules[i];
                 if (g.Type != "glass" || !g.GlassFloorStanding || g.Z != decor.Z) continue;
@@ -190,6 +191,7 @@ namespace Metro.Sim {
             StationPassengerActivity activity;
             double duration;
             double localY;
+            double localX = 0;
             double facing;
             int slots = 1;
             bool usesCurtain = false;
@@ -204,10 +206,13 @@ namespace Metro.Sim {
                     facing = wall ? -Math.PI * 0.5 : Math.PI * 0.5;
                     usesCurtain = !wall;
                     break;
+                }
                 case "vending":
+                    if (module.Variant == "atm") return;
                     activity = StationPassengerActivity.Vending;
                     duration = 12.0;
-                    localY = 0.15 - 0.75; // -0.60
+                    localX = module.Variant == "wide" ? 1 : 0;
+                    localY = module.Variant == "wide" ? -0.65 : -0.60;
                     facing = Math.PI * 0.5;
                     usesCurtain = true;
                     break;
@@ -248,7 +253,7 @@ namespace Metro.Sim {
             double yaw = facing + rot * (Math.PI * 0.5);
             string baseId = module.Id ?? "";
             for (int slot = 0; slot < slots; slot++) {
-                RotateLocal(rot, slot, localY, out double dx, out double dy);
+                RotateLocal(rot, localX + slot, localY, out double dx, out double dy);
                 output.Add(new StationActivityStopFact {
                     Id = slot == 0 ? baseId : (baseId + ":seat" + slot),
                     ModuleId = baseId,

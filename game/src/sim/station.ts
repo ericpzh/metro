@@ -34,6 +34,7 @@ import {
 import { floorDecorCells } from './floorDecor.ts'
 import { counterCells } from './counters.ts'
 import { shelfCells } from './shelves.ts'
+import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { hangerPostCells } from './hangers.ts'
 import { floorSpeed } from './finishes.ts'
 import { escalatorRun, escalatorBalustradeWidth, escalatorWidthOf } from './escalators.ts'
@@ -324,7 +325,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   // plugs into divides the floor into areas the crowd can only cross at a gate.
   const fenceCells = new Set<string>()
   for (const m of data.modules) {
-    if (m.type === 'tvm' || m.type === 'vending') fenceCells.add(cellKey(m.x, m.y, m.z))
+    if (m.type === 'tvm') fenceCells.add(cellKey(m.x, m.y, m.z))
+    if (m.type === 'vending') for (const [x, y] of vendingCells(m)) fenceCells.add(cellKey(x, y, m.z))
     if (m.type === 'checkout' || m.type === 'shelf') {
       const footprint = m.type === 'checkout' ? counterCells(m) : shelfCells(m)
       for (const [x, y, z] of footprint) fenceCells.add(cellKey(x, y, z))
@@ -785,7 +787,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
           // back to its back or across a storey just to show an animation.
           if (n === undefined) continue
           const stop: ActivityStop = { ...place, node: n }
-          const label = msg(m.type === 'tvm' ? 'ticket_machine' : m.type === 'vending' ? 'vending_machine' : m.type === 'cubicle' ? 'toilet_cubicle' : m.type)
+          const label = m.type === 'vending' ? vendingSpec(m.cfg.variant).label
+            : msg(m.type === 'tvm' ? 'ticket_machine' : m.type === 'cubicle' ? 'toilet_cubicle' : m.type)
           stop.server = addServer({ kind: 'stop', label, rate: TVM_RATE, node: n, exitNode: -1, ride: 0, batch: 1, cycle: 0, stop })
           stops.push(stop)
         }

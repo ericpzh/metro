@@ -608,8 +608,10 @@ namespace Metro.App {
             for (int i = 0; i < vendings.Count; i++) {
                 var mod = vendings[i];
                 if (mod == null || !InBand(mod.ExactZ)) continue;
+                var variant = mod.Config.Text("variant");
+                if (variant == "atm") continue;
                 var rot = ModulePlacement.Rotation(mod.Rotation);
-                var pos = FloorPivot(mod) + rot * new Vector3(-0.15f, 1.05f, -0.50f);
+                var pos = FloorPivot(mod) + rot * new Vector3(variant == "wide" ? 0.26f : -0.15f, 1.05f, -0.50f);
                 emitters.Add(new Emitter(pos, new Color(0.90f, 0.96f, 1.0f), range: 2.2f, intensity: 0.30f, priorityBias: 0.85f));
             }
         }

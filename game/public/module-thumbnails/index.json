@@ -9,6 +9,11 @@
       "bytes": 9029
     },
     {
+      "id": "atm",
+      "file": "atm.png",
+      "bytes": 4754
+    },
+    {
       "id": "bench-office-1",
       "file": "bench-office-1.png",
       "bytes": 3954
@@ -991,7 +996,12 @@
     {
       "id": "vending",
       "file": "vending.png",
-      "bytes": 6180
+      "bytes": 6088
+    },
+    {
+      "id": "vending-wide",
+      "file": "vending-wide.png",
+      "bytes": 9480
     },
     {
       "id": "vent",

@@ -6,9 +6,10 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas, loadImage } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
+import './register-retail-font.mjs'
+import { expandStockInstances } from './expand-stock-instances.mjs'
 
-// The 显示 (display) family: the six pieces the station palette hangs and stands to
-// show the time and the trains.
+// The display family includes clocks, passenger-information screens and machines.
 //
 //   clock          the double-faced analogue concourse clock (two pivoted hands a face)
 //   clock-digital  the two-faced LED/lunar-calendar clock in one slim housing
@@ -20,7 +21,9 @@ import validator from 'gltf-validator'
 //   tvm            the ticket vending machine, with its printed 车票 marquee
 //   tvm-recharge   the freestanding transit card recharge kiosk
 //   tvm-recharge-wall  the wall-mounted transit card top-up machine
-//   vending        the drink vending machine, with its printed control strip and base band
+//   vending        the stocked drink vending machine
+//   vending-wide   the double-width snack and drink vending machine
+//   atm            the freestanding cash machine
 //
 // Use `node tools/unity-assets/export-display.mjs <out> --recharge-only` for the recharge pair.
 //
@@ -88,6 +91,7 @@ Math.random = () => {
 const gameRequire = createRequire(new URL('../../game/package.json', import.meta.url))
 const THREE = await import(new URL('../../game/node_modules/three/build/three.module.js', import.meta.url).href)
 const { GLTFExporter } = await import(pathToFileURL(gameRequire.resolve('three/addons/exporters/GLTFExporter.js')).href)
+const { mergeGeometries } = await import(pathToFileURL(gameRequire.resolve('three/addons/utils/BufferGeometryUtils.js')).href)
 const { createModelMaterials, canvasTexture } = await import('../../game/src/render/models/PieceBuilder.ts')
 const { createModule, randomAdSlug } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
@@ -99,7 +103,7 @@ const { clockHandAngles } = await import('../../game/src/sim/clock.ts')
 const { drawStationDisplay, stationDisplayLayout, STATION_PLATE } = await import('../../game/src/render/stationDisplay.ts')
 const { croppedPlane, panelUvWindow } = await import('../../game/src/render/panelUv.ts')
 
-/** The six family models, in review-row order. */
+/** The family models, in review-row order. */
 const MODELS = [
   { key: 'clock', paletteId: 'clock', prefab: 'Clock', file: 'clock.glb', id: 'station.clock.standard', variant: 'analogue' },
   { key: 'clock-digital', paletteId: 'clock-digital', prefab: 'ClockDigital', file: 'clock-digital.glb', id: 'station.clock.digital', variant: 'digital' },
@@ -107,6 +111,8 @@ const MODELS = [
   { key: 'tv-double', paletteId: 'tv-double', prefab: 'TvDouble', file: 'tv-double.glb', id: 'station.tv.double', variant: 'pair', pair: true },
   { key: 'tvm', paletteId: 'tvm', prefab: 'Tvm', file: 'tvm.glb', id: 'station.tvm.standard', variant: 'single' },
   { key: 'vending', paletteId: 'vending', prefab: 'Vending', file: 'vending.glb', id: 'station.vending.standard', variant: 'single' },
+  { key: 'vending-wide', paletteId: 'vending-wide', prefab: 'VendingWide', file: 'vending-wide.glb', id: 'station.vending.wide', variant: 'wide' },
+  { key: 'atm', paletteId: 'atm', prefab: 'Atm', file: 'atm.glb', id: 'station.vending.atm', variant: 'atm' },
 ]
 
 const RECHARGE_MODELS = [
@@ -132,6 +138,8 @@ const EDGE_PLACEMENT = {
   tvm: edgePlacement(0.6),
   'tvm-recharge': edgePlacement(RECHARGE_KIOSK.depth),
   vending: edgePlacement(0.732),
+  'vending-wide': edgePlacement(0.8),
+  atm: edgePlacement(0.8),
 }
 
 /** The stationary pose the digital clock's LED face prints (`CLOCK_POSE_SECONDS`). */
@@ -363,6 +371,9 @@ for (const spec of rechargeOnly ? RECHARGE_MODELS : MODELS) {
     root.position.set(0, 0, 0)
     root.rotation.set(0, 0, 0)
   }
+  if (spec.key === 'vending' || spec.key === 'vending-wide') {
+    expandStockInstances(root, { THREE, mergeGeometries, paletteNames })
+  }
   root.updateMatrixWorld(true)
 
   // The clock's hands are pivots the scene turns every frame (`reposeClockHands`); the
@@ -509,7 +520,9 @@ for (const spec of rechargeOnly ? RECHARGE_MODELS : MODELS) {
       posters: data.modules.map(mod => mod.cfg.poster),
     } : {}),
     ...(spec.key === 'tvm' ? { marquee: 'tvmMarquee', marqueeMetres: [0.61, 0.145] } : {}),
-    ...(spec.key === 'vending' ? { printedFaces: ['vendingPanel', 'vendingBase'] } : {}),
+    ...(spec.key === 'vending' ? { printedFaces: ['vendingPanel', 'vendingBase', 'retailPrint'] } : {}),
+    ...(spec.key === 'vending-wide' ? { printedFaces: ['vendingWidePanel', 'vendingWideBase', 'retailPrint'] } : {}),
+    ...(spec.key === 'atm' ? { printedFaces: ['atmMarquee', 'atmScreen'] } : {}),
     ...(pairSpec ?? {}),
   }
 
@@ -627,6 +640,7 @@ const summary = {
     'game/src/render/models/pieces/TvModel.ts',
     'game/src/render/models/pieces/TvmModel.ts',
     'game/src/render/models/pieces/VendingModel.ts',
+    'game/src/render/models/VendingArtwork.ts',
     'game/src/render/models/PieceBuilder.ts',
     'game/src/build/model/Equipment.ts',
     'game/src/sim/tvs.ts',
@@ -639,7 +653,7 @@ const summary = {
     placement: 'placeLocal / placeLocalAtEdge put a module at the cell centre [x + 0.5, y + 0.5, z + 1]; the export resets it and keeps that offset in placementOffset',
     ceilingHeightMetres: CEILING,
     ceilingSource: 'hangCeilingLocal fallback `STOREY_HEIGHT (5) - 1` for a piece with no slab or deck overhead',
-    mount: { clock: 'ceiling', 'clock-digital': 'ceiling', tv: 'ceiling', 'tv-double': 'ceiling', tvm: 'floor', vending: 'floor' },
+    mount: { clock: 'ceiling', 'clock-digital': 'ceiling', tv: 'ceiling', 'tv-double': 'ceiling', tvm: 'floor', vending: 'floor', 'vending-wide': 'floor', atm: 'floor' },
     clockPoseSeconds: clock.pose.seconds,
     clockPose: {
       hourDegrees: clock.pose.hourDegrees,
@@ -674,7 +688,7 @@ const summary = {
       posters: [...new Set(assets.flatMap(asset => asset.parameters.posters ?? []))].sort(),
       source: 'the frozen cfg.poster decoded from game/src/assets/posters/<slug>.webp and cropped to the window with panelUvWindow + croppedPlane, exactly as render/adArt.ts does',
     },
-    palette: 'createModelMaterials(): steel (64 px brushed canvas map), darkSteel, white, black, blue, orange, green, psu, gateRed (transparent 0.82), glass (transparent 0.26), binSteel (128 px satin canvas), screen (LCD canvas), clockDisplay (384 x 152 LED canvas), vendingPanel (128 x 576) and vendingBase (384 x 96) printed maps, ledGreen',
+    palette: 'createModelMaterials(): steel, painted cabinet metal, glass, lit clock and LCD surfaces, and machine artwork sized to its physical face',
     textures: 'every printed map is a 2-D canvas encoded through @napi-rs/canvas; the palette grain is drawn from a fixed-seed generator and the canvas encoders are serialized so the image order is byte-stable',
     basis: 'source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)',
   },

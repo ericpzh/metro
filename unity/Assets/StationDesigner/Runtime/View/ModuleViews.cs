@@ -87,7 +87,7 @@ namespace Metro.View {
                     return Key(modern ? "gate-new" : "gate", detail);
                 }
                 case "tvm": return Key(StationFootprints.TicketMachinePaletteId(cfg));
-                case "vending": return Key("vending");
+                case "vending": return Key(StationFootprints.VendingPaletteId(cfg));
                 case "extinguisher": {
                     var variant = cfg.Text("variant");
                     return First(variant.Length > 0 && variant != "standard" ? "extinguisher-" + variant : "", "extinguisher");
