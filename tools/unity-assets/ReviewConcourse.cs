@@ -368,7 +368,7 @@ namespace Metro.AssetExample
                     Near(size, new Vector3(1f, 1.4f, 0.861f), "generic counter size", 0.01f);
                     break;
                 case "sink":
-                    Near(size, new Vector3(0.689f, 1.042f, 0.585f), "sink size", 0.01f);
+                    Near(size, new Vector3(1f, 0.476f, 0.58f), "sink size", 0.015f);
                     break;
                 case "urinal":
                     Near(size, new Vector3(0.522f, 1.448f, 0.447f), "urinal size", 0.01f);

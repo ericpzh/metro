@@ -20,7 +20,7 @@ const MODELS = 'game/src/render/models.ts'
 // `bench-seat-2` row covers it and points at the same prefab.
 const SAMPLE_EXPORT_ALLOWLIST = new Set(['bench'])
 
-const NO_RECIPE_CASES = new Set(['platform-edge', 'shop', 'booth', 'retail', 'tunnel-fixture'])
+const NO_RECIPE_CASES = new Set(['platform-edge', 'shop', 'booth', 'retail', 'tunnel-fixture', 'mirror'])
 const SAMPLE_ONLY_RECIPE_IDS = [
   'station.escalator.standard',
   'station.lift.standard',
@@ -226,8 +226,8 @@ test('every catalogue record has a builder reachable from the dispatch', () => {
 })
 
 test('the dispatch table covers every models.ts case exactly once', () => {
-  assert.equal(dispatchCases.length, 55, 'models.ts dispatch changed; update the audit and this guard')
-  assert.equal(uniqueBuilders.size, 52, 'the unique dispatch-builder count changed')
+  assert.equal(dispatchCases.length, 56, 'models.ts dispatch changed; update the audit and this guard')
+  assert.equal(uniqueBuilders.size, 53, 'the unique dispatch-builder count changed')
   if (!hasPlanDocs) return
 
   const dispatchRows = tableRows(getSection(audit, '## Dispatch table')).filter((cells) =>

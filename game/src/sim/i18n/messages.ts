@@ -1409,6 +1409,18 @@ export const messages = {
     "zh": "洗手池",
     "en": "Sink"
   },
+  "mirror": {
+    "zh": "镜子",
+    "en": "Mirror"
+  },
+  "mirror_width_value": {
+    "zh": "宽 {0} m",
+    "en": "Width {0} m"
+  },
+  "mirror_height_value": {
+    "zh": "高 {0} m",
+    "en": "Height {0} m"
+  },
   "wayfinding_post": {
     "zh": "导向柱",
     "en": "Wayfinding post"

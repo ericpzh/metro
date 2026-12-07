@@ -13,6 +13,7 @@ import { msg } from '../../../sim/i18n.ts'
 import type { StateCreator } from 'zustand'
 import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, FinishId, StairLiftSide, TactileColour, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
 import type { RampLength, RampSpan } from '../../../sim/rampLengths.ts'
+import type { MirrorSpan } from '../../../sim/mirrors.ts'
 import type { EscalatorWidth } from '../../../sim/escalators.ts'
 import type { LiftInterval, LiftSize } from '../../../sim/lifts.ts'
 import type { PillarLength } from '../../../sim/structures.ts'
@@ -71,6 +72,8 @@ export interface PickDraft {
   hangerLength: 4 | 6 | 8
   curtainWidth: 1 | 2 | 3 | 4
   curtainHeight: 2 | 3 | 4
+  mirrorWidth: MirrorSpan
+  mirrorHeight: MirrorSpan
   psdEndHeight: 'half' | 'full'
   gateDoor: GateDoor
   tactileColour: TactileColour
@@ -148,6 +151,8 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         hangerLength: s.hangerLength,
         curtainWidth: s.curtainWidth,
         curtainHeight: s.curtainHeight,
+        mirrorWidth: s.mirrorWidth,
+        mirrorHeight: s.mirrorHeight,
         psdEndHeight: s.psdEndHeight,
         gateDoor: s.gateDoor,
         tactileColour: s.tactileColour,
@@ -204,6 +209,8 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       hangerLength: d.hangerLength,
       curtainWidth: d.curtainWidth,
       curtainHeight: d.curtainHeight,
+      mirrorWidth: d.mirrorWidth,
+      mirrorHeight: d.mirrorHeight,
       psdEndHeight: d.psdEndHeight,
       gateDoor: d.gateDoor,
       tactileColour: d.tactileColour,

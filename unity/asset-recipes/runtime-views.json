@@ -4,7 +4,7 @@
   "counts": {
     "prefab": 192,
     "live": 105,
-    "generated": 19
+    "generated": 20
   },
   "problems": [],
   "views": [
@@ -3104,6 +3104,18 @@
       "cells": 1
     },
     {
+      "key": "mirror",
+      "kind": "generated",
+      "generator": "mirror-panel",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "monitor-ceiling",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/MonitorCeiling.prefab",
@@ -3853,7 +3865,7 @@
       "recipeId": "station.sink.standard",
       "offset": [
         0.5,
-        0.34,
+        0.29,
         1
       ]
     },

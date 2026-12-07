@@ -1,6 +1,7 @@
 import { ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { vendingPaletteId } from '../../sim/vendingMachines.ts'
 import { counterPaletteId } from '../../sim/counters.ts'
+import { mirrorSpan } from '../../sim/mirrors.ts'
 import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
@@ -194,6 +195,7 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'metal-detector':
     case 'urinal':
     case 'sink':
+    case 'mirror':
     case 'bin':
     case 'vent':
     case 'lawn':
@@ -305,6 +307,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)
   if (mod.type === 'hanger') useStore.setState({ hangerLength: mod.w })
   if (mod.type === 'glass' && optionId === 'curtain-wall') useStore.setState({ curtainWidth: Math.max(1, Math.min(4, mod.w)) as 1 | 2 | 3 | 4, curtainHeight: mod.cfg.curtainHeight ?? 4 })
+  if (mod.type === 'mirror') useStore.setState({ mirrorWidth: mirrorSpan(mod.w), mirrorHeight: mirrorSpan(mod.cfg.height) })
   if (mod.type === 'psd-end' && mod.cfg.variant !== 'cover') useStore.setState({ psdEndHeight: mod.cfg.psd })
   if (mod.type === 'floor-mark' && mod.cfg.variant === 'direction' && mod.cfg.line) st.setRailLine(mod.cfg.line)
   if (mod.type === 'tactile') st.setTactileColour(tactileColourOf(mod.cfg.colour))

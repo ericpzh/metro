@@ -18,7 +18,7 @@ namespace Metro.View {
     public static class StationModuleLevels {
         /// <summary>The artwork families the source slices by their visible panel (moduleLevels).</summary>
         static readonly HashSet<string> WallArtwork = new HashSet<string>(StringComparer.Ordinal) {
-            "sign", "billboard", "calligraphy", "linemap", "glass", "monitor",
+            "sign", "billboard", "calligraphy", "linemap", "glass", "mirror", "monitor",
         };
 
         /// <summary>The source bands for one module, ascending and distinct.</summary>

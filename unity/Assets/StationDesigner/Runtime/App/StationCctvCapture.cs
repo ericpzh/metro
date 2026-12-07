@@ -32,6 +32,7 @@ namespace Metro.App {
         const float CctvFar = 45f;
 
         static readonly int GlassActiveId = Shader.PropertyToID("_StationGlassPlaneActive");
+        static readonly int MirrorActiveId = Shader.PropertyToID("_StationMirrorPlaneActive");
         static readonly int GlassCaptureId = Shader.PropertyToID("_StationGlassCapture");
         static readonly int FixtureBandId = Shader.PropertyToID("_StationFixtureBand");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
@@ -162,6 +163,7 @@ namespace Metro.App {
             bool toggledVisibility = false;
 
             float prevGlassActive = Shader.GetGlobalFloat(GlassActiveId);
+            float prevMirrorActive = Shader.GetGlobalFloat(MirrorActiveId);
             float prevGlassCapture = Shader.GetGlobalFloat(GlassCaptureId);
             Vector4 prevFixtureBand = Shader.GetGlobalVector(FixtureBandId);
 
@@ -188,8 +190,9 @@ namespace Metro.App {
                     }
                 }
 
-                // Isolate CCTV cameras from main-camera planar glass reflections and wrong-storey light bands.
+                // Isolate CCTV cameras from main-camera planar glass/mirror reflections and wrong-storey light bands.
                 Shader.SetGlobalFloat(GlassActiveId, 0f);
+                Shader.SetGlobalFloat(MirrorActiveId, 0f);
                 Shader.SetGlobalFloat(GlassCaptureId, 1f);
                 Shader.SetGlobalVector(FixtureBandId, Vector4.zero);
 
@@ -219,6 +222,7 @@ namespace Metro.App {
                 }
             } finally {
                 Shader.SetGlobalFloat(GlassActiveId, prevGlassActive);
+                Shader.SetGlobalFloat(MirrorActiveId, prevMirrorActive);
                 Shader.SetGlobalFloat(GlassCaptureId, prevGlassCapture);
                 Shader.SetGlobalVector(FixtureBandId, prevFixtureBand);
 

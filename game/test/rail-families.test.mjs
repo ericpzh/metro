@@ -190,7 +190,7 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
     familyAnchor('shop-clothing'), familyAnchor('shop-food'),
     familyAnchor('checkout'),
   ])
-  assert.deepEqual(anchors('restroom'), [familyAnchor('cubicle'), 'sink', 'urinal'])
+  assert.deepEqual(anchors('restroom'), [familyAnchor('cubicle'), 'sink', 'urinal', 'mirror'])
   assert.deepEqual(anchors('office'), ['desk', 'bench-office-1'])
   assert.deepEqual(anchors('street'), ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), familyAnchor('busstop')])
   assert.deepEqual(anchors('landscape'), ['lawn', familyAnchor('tree'), familyAnchor('court')])

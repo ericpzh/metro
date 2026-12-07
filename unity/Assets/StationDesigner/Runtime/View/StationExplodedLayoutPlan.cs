@@ -87,7 +87,7 @@ namespace Metro.View {
         };
 
         static readonly HashSet<string> WallArtworkTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "sign", "billboard", "calligraphy", "linemap", "glass", "monitor",
+            "sign", "billboard", "calligraphy", "linemap", "glass", "mirror", "monitor",
         };
 
         static readonly int[][] CardinalSteps = {

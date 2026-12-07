@@ -305,7 +305,7 @@ export function moduleLevels(mod: Module, base = 0, height = STOREY_HEIGHT): num
   // Wall artwork and stacked floor-standing 玻璃幕墙 can have an anchor below their
   // visible panel. Slice by the vertical envelope midpoint so both low-mounted wall
   // signs and upper stacked curtain walls live on the storey their glazing occupies.
-  if (mod.type === 'glass' || (isWallMounted(mod) && ['sign', 'billboard', 'calligraphy', 'linemap', 'monitor'].includes(mod.type))) {
+  if (mod.type === 'glass' || (isWallMounted(mod) && ['sign', 'billboard', 'calligraphy', 'linemap', 'mirror', 'monitor'].includes(mod.type))) {
     const box = moduleEnvelope(mod)
     if (box) return [storeyBand((box.z0 + box.z1) / 2, base, height)]
   }
@@ -380,6 +380,7 @@ export function blobRadius(target: Module['type'] | Module): number {
     // both 指示牌 mounts (the board on its rods, the board on the wall) hang or bolt
     // rather than stand: none of them wants a floor contact blob under it.
     case 'glass':
+    case 'mirror':
     case 'calligraphy':
     case 'linemap':
     case 'sign':

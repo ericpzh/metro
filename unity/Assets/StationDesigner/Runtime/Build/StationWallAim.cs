@@ -12,8 +12,9 @@ namespace Metro.Build {
     /// placed where the player aims it, not cladding at whatever height the floor happens to be.
     /// </summary>
     public static class StationWallAim {
-        /// <summary>`wallMountFollowsCourse`: only a non-floor-standing glass panel follows the course.</summary>
+        /// <summary>`wallMountFollowsCourse`: non-floor-standing glass panels and wall mirrors follow the aimed course.</summary>
         public static bool FollowsCourse(string type, ModuleConfig config) {
+            if (string.Equals(type, "mirror", StringComparison.Ordinal)) return true;
             if (!string.Equals(type, "glass", StringComparison.Ordinal)) return false;
             return !StationFootprints.GlassStandsOnFloor(config ?? ModuleConfig.Empty);
         }

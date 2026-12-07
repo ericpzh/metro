@@ -189,6 +189,10 @@ export async function build() {
       add({ key: option.id, kind: 'generated', generator: 'tunnel-fixture', palette: true, status: 'DONE' })
       continue
     }
+    if (option.type === 'mirror') {
+      add({ key: option.id, kind: 'generated', generator: 'mirror-panel', palette: true, status: 'DONE' })
+      continue
+    }
     const row = rowPrefab(option.id === 'clock-countdown' ? 'clock-digital' : option.id)
     const entry = { key: option.id, kind: 'prefab', prefab: row.prefab, palette: true, status: PARTIAL.has(option.id) ? 'PARTIAL' : row.status }
     const generated = GENERATED[option.id]

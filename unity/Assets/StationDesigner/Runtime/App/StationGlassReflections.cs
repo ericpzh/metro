@@ -12,24 +12,31 @@ namespace Metro.App {
     internal sealed class StationGlassScene : IDisposable {
         readonly Dictionary<Material, Material> imported = new Dictionary<Material, Material>();
         readonly HashSet<Renderer> panes = new HashSet<Renderer>();
+        readonly HashSet<Renderer> mirrors = new HashSet<Renderer>();
         readonly List<Renderer> renderers = new List<Renderer>();
         readonly Plane[] reflectionFrustum = new Plane[6];
+        readonly Plane[] mirrorReflectionFrustum = new Plane[6];
         Vector3 reflectionEye;
+        Vector3 mirrorReflectionEye;
         int reflectionFrame = -2;
+        int mirrorReflectionFrame = -2;
 
         public IEnumerable<Renderer> Panes => panes;
+        public IEnumerable<Renderer> Mirrors => mirrors;
 
         public void Register(StationViewRecord record, StationIndex index) {
             if (!record.View || string.IsNullOrEmpty(record.ModuleId)) return;
             if (record.Role != "trains" && (index == null || !index.TryGetModule(record.ModuleId, out var module) || !HasGlazing(module.Type))) return;
             record.View.GetComponentsInChildren(true, renderers);
             foreach (var renderer in renderers) {
-                if (panes.Contains(renderer)) continue;
+                if (panes.Contains(renderer) || mirrors.Contains(renderer)) continue;
                 var materials = renderer.sharedMaterials;
                 bool changed = false;
                 bool foundPane = false;
+                bool foundMirror = false;
                 for (int i = 0; i < materials.Length; i++) {
                     var material = materials[i];
+                    if (StationGlazing.IsMirror(material)) { foundMirror = true; continue; }
                     if (StationGlazing.IsPane(material)) { foundPane = true; continue; }
                     if (!IsImportedGlass(material)) continue;
                     materials[i] = ImportedPane(material);
@@ -37,12 +44,16 @@ namespace Metro.App {
                     foundPane = true;
                 }
                 if (changed) renderer.sharedMaterials = materials;
-                if (foundPane) panes.Add(renderer);
+                if (foundMirror) mirrors.Add(renderer);
+                else if (foundPane) panes.Add(renderer);
             }
             renderers.Clear();
         }
 
-        public void Prune() => panes.RemoveWhere(renderer => !renderer);
+        public void Prune() {
+            panes.RemoveWhere(renderer => !renderer);
+            mirrors.RemoveWhere(renderer => !renderer);
+        }
 
         public void SetReflectionFrustum(Camera camera) {
             GeometryUtility.CalculateFrustumPlanes(camera, reflectionFrustum);
@@ -52,16 +63,31 @@ namespace Metro.App {
 
         public void ClearReflectionFrustum() => reflectionFrame = -2;
 
+        public void SetMirrorReflectionFrustum(Camera camera) {
+            GeometryUtility.CalculateFrustumPlanes(camera, mirrorReflectionFrustum);
+            mirrorReflectionEye = camera.transform.position;
+            mirrorReflectionFrame = Time.frameCount;
+        }
+
+        public void ClearMirrorReflectionFrustum() => mirrorReflectionFrame = -2;
+
         public bool KeepsNearbyPassenger(Vector3 position) {
             // The previous render's expanded frustum is enough to pose actors ahead of
             // time without running a second crowd update from the render callback.
-            if (Time.frameCount - reflectionFrame > 1 || (position - reflectionEye).sqrMagnitude > 25f * 25f) return false;
-            var bounds = new Bounds(position + Vector3.up, new Vector3(1.5f, 2.5f, 1.5f));
-            return StationInstancedSurfaceDrawer.IntersectsFrustum(reflectionFrustum, in bounds, 1.2f);
+            int frame = Time.frameCount;
+            if (frame - reflectionFrame <= 1 && (position - reflectionEye).sqrMagnitude <= 25f * 25f) {
+                var bounds = new Bounds(position + Vector3.up, new Vector3(1.5f, 2.5f, 1.5f));
+                if (StationInstancedSurfaceDrawer.IntersectsFrustum(reflectionFrustum, in bounds, 1.2f)) return true;
+            }
+            if (frame - mirrorReflectionFrame <= 1 && (position - mirrorReflectionEye).sqrMagnitude <= 25f * 25f) {
+                var bounds = new Bounds(position + Vector3.up, new Vector3(1.5f, 2.5f, 1.5f));
+                if (StationInstancedSurfaceDrawer.IntersectsFrustum(mirrorReflectionFrustum, in bounds, 1.2f)) return true;
+            }
+            return false;
         }
 
         static bool HasGlazing(string type) => type switch {
-            "platform-edge" or "psd-end" or "psd" or "glass" or "door" or "lift" or "escalator" or
+            "platform-edge" or "psd-end" or "psd" or "glass" or "mirror" or "door" or "lift" or "escalator" or
             "stair" or "walkway" or "gate" or "fence" or "booth" or "exit" or "busstop" or "roof" or
             "track" or "checkout" or "shelf" or "cctv" or "extinguisher" => true,
             _ => false,
@@ -92,25 +118,32 @@ namespace Metro.App {
 
         public void Dispose() {
             panes.Clear();
+            mirrors.Clear();
             foreach (var pane in imported.Values) StationWorldView.DestroyUnityObject(pane);
             imported.Clear();
         }
     }
 
-    /// <summary>One current-frame planar view, with a local cubemap for other glass.</summary>
+    /// <summary>One current-frame planar view for glass and one dedicated planar view for mirrors, with a local cubemap fallback.</summary>
     internal sealed class StationGlassReflections : IDisposable {
         const float PlaneTolerance = .17f;
+        const float MirrorPlaneTolerance = .06f;
         const int ProbeSize = 32;
         static readonly Vector3 ProbeExtents = new Vector3(17f, 10f, 17f);
         static readonly int ActiveId = Shader.PropertyToID("_StationGlassPlaneActive");
+        static readonly int MirrorActiveId = Shader.PropertyToID("_StationMirrorPlaneActive");
         static readonly int CaptureId = Shader.PropertyToID("_StationGlassCapture");
         static readonly int MapId = Shader.PropertyToID("_StationGlassReflection");
+        static readonly int MirrorMapId = Shader.PropertyToID("_StationMirrorReflection");
         static readonly int MatrixId = Shader.PropertyToID("_StationGlassVP");
+        static readonly int MirrorMatrixId = Shader.PropertyToID("_StationMirrorVP");
         static readonly int PlaneId = Shader.PropertyToID("_StationGlassPlane");
+        static readonly int MirrorPlaneId = Shader.PropertyToID("_StationMirrorPlane");
         static readonly int ProbeId = Shader.PropertyToID("_StationGlassProbe");
         static readonly int ProbeCenterId = Shader.PropertyToID("_StationGlassProbeCenter");
         static readonly int ProbeExtentsId = Shader.PropertyToID("_StationGlassProbeExtents");
         static readonly ProfilerMarker PlanarMarker = new ProfilerMarker("Metro.Glass.Planar");
+        static readonly ProfilerMarker MirrorPlanarMarker = new ProfilerMarker("Metro.Mirror.Planar");
         static readonly ProfilerMarker ProbeMarker = new ProfilerMarker("Metro.Glass.ProbeFace");
         // Cubemap face order (+X, -X, +Y, -Y, +Z, -Z). The GPU projection handles RT Y orientation.
         static readonly Vector3[] ProbeDirections = {
@@ -130,11 +163,17 @@ namespace Metro.App {
 
         readonly Plane[] frustum = new Plane[6];
         readonly List<Candidate> candidates = new List<Candidate>();
+        readonly List<Candidate> mirrorCandidates = new List<Candidate>();
+        readonly List<PassengerCrowdActor> unhiddenActors = new List<PassengerCrowdActor>(64);
+        readonly List<SkinnedMeshRenderer> unhiddenStaff = new List<SkinnedMeshRenderer>(32);
         Camera reflectionCamera;
         RenderTexture planar;
+        RenderTexture mirrorPlanar;
         StationGlassScene scene;
         Vector4 previousPlane;
+        Vector4 previousMirrorPlane;
         bool hasPlane;
+        bool hasMirrorPlane;
 
         RenderTexture probe, stagingProbe, faceTarget;
         Vector3 probeCenter, stagingCenter, observedCenter;
@@ -151,15 +190,31 @@ namespace Metro.App {
             }
 
             Shader.SetGlobalFloat(ActiveId, 0f);
+            Shader.SetGlobalFloat(MirrorActiveId, 0f);
             float captureDistance = Application.platform == RuntimePlatform.WebGLPlayer ? 32f : 48f;
-            if (SelectPlane(glazing, source, captureDistance, out var candidate)) {
-                using (PlanarMarker.Auto()) CapturePlane(context, source, candidate, captureDistance);
-                previousPlane = candidate.Plane;
+            bool hasGlassCandidate = SelectPlane(glazing, source, captureDistance, out var glassCandidate);
+            if (hasGlassCandidate) {
+                using (PlanarMarker.Auto()) CapturePlane(context, source, glassCandidate, captureDistance);
+                previousPlane = glassCandidate.Plane;
                 hasPlane = true;
-                if (Application.isPlaying) UpdateProbe(context, source, candidate, level, revision);
             } else {
                 hasPlane = false;
                 glazing.ClearReflectionFrustum();
+            }
+
+            bool hasMirrorCandidate = SelectMirrorPlane(glazing, source, captureDistance, out var mirrorCandidate);
+            if (hasMirrorCandidate) {
+                using (MirrorPlanarMarker.Auto()) CaptureMirrorPlane(context, source, mirrorCandidate, captureDistance);
+                previousMirrorPlane = mirrorCandidate.Plane;
+                hasMirrorPlane = true;
+            } else {
+                hasMirrorPlane = false;
+                glazing.ClearMirrorReflectionFrustum();
+            }
+
+            if (Application.isPlaying) {
+                if (hasGlassCandidate) UpdateProbe(context, source, glassCandidate, level, revision);
+                else if (hasMirrorCandidate) UpdateProbe(context, source, mirrorCandidate, level, revision);
             }
             Shader.SetGlobalVector(ProbeCenterId, new Vector4(probeCenter.x, probeCenter.y, probeCenter.z,
                 probeValid && probeLevel == level ? 1f : 0f));
@@ -239,6 +294,71 @@ namespace Metro.App {
 
         static bool Matches(Vector4 a, Vector4 b) => Vector3.Dot(a, b) > .995f && Mathf.Abs(a.w - b.w) < PlaneTolerance;
 
+        static bool MatchesMirror(Vector4 a, Vector4 b) => Vector3.Dot(a, b) > .998f && Mathf.Abs(a.w - b.w) < MirrorPlaneTolerance;
+
+        bool SelectMirrorPlane(StationGlassScene glazing, Camera camera, float distanceLimit, out Candidate selected) {
+            mirrorCandidates.Clear();
+            selected = default;
+            glazing.Prune();
+            GeometryUtility.CalculateFrustumPlanes(camera, frustum);
+            Vector3 eye = camera.transform.position;
+            float maxDistSq = distanceLimit * distanceLimit;
+            foreach (var mirror in glazing.Mirrors) {
+                if (!mirror.enabled || mirror.forceRenderingOff || !mirror.gameObject.activeInHierarchy ||
+                    (camera.cullingMask & (1 << mirror.gameObject.layer)) == 0) continue;
+                var bounds = mirror.bounds;
+                float distance = (bounds.ClosestPoint(eye) - eye).sqrMagnitude;
+                if (distance > maxDistSq || !GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
+
+                var local = mirror.localBounds;
+                var transform = mirror.transform;
+                var normal = transform.forward;
+                if (normal.sqrMagnitude < 1e-6f) continue;
+                normal.Normalize();
+                var point = transform.TransformPoint(local.center);
+                // Strictly front-facing: mirrors behind an opaque wall must never steal the planar pass.
+                float side = Vector3.Dot(normal, eye - point);
+                if (side < .04f) continue;
+
+                var u = transform.TransformVector(new Vector3(local.extents.x, 0f, 0f));
+                var v = transform.TransformVector(new Vector3(0f, local.extents.y, 0f));
+                if (!TryViewport(camera, point, u, v, out var viewport)) continue;
+
+                float weight = viewport.width * viewport.height / (1f + .012f * distance);
+                var plane = new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, point));
+                bool merged = false;
+                for (int i = 0; i < mirrorCandidates.Count; i++) {
+                    var existing = mirrorCandidates[i];
+                    if (!MatchesMirror(existing.Plane, plane)) continue;
+                    existing.Viewport = Rect.MinMaxRect(
+                        Mathf.Min(existing.Viewport.xMin, viewport.xMin), Mathf.Min(existing.Viewport.yMin, viewport.yMin),
+                        Mathf.Max(existing.Viewport.xMax, viewport.xMax), Mathf.Max(existing.Viewport.yMax, viewport.yMax));
+                    existing.Weight += weight;
+                    if (distance < existing.NearestDistance) {
+                        existing.Point = point;
+                        existing.NearestDistance = distance;
+                    }
+                    mirrorCandidates[i] = existing;
+                    merged = true;
+                    break;
+                }
+                if (!merged) {
+                    mirrorCandidates.Add(new Candidate { Plane = plane, Point = point, Viewport = viewport, Weight = weight, NearestDistance = distance });
+                }
+            }
+
+            float bestWeight = 0f;
+            for (int i = 0; i < mirrorCandidates.Count; i++) {
+                var candidate = mirrorCandidates[i];
+                float weight = candidate.Weight;
+                if (hasMirrorPlane && MatchesMirror(previousMirrorPlane, candidate.Plane)) weight *= 1.18f;
+                if (weight <= bestWeight) continue;
+                bestWeight = weight;
+                selected = candidate;
+            }
+            return bestWeight > 0f;
+        }
+
         internal static bool TryViewport(Camera camera, Vector3 center, Vector3 u, Vector3 v, out Rect viewport) {
             var view = camera.worldToCameraMatrix;
             var projection = camera.projectionMatrix;
@@ -309,6 +429,112 @@ namespace Metro.App {
             return web
                 ? Mathf.Clamp(Mathf.RoundToInt(viewportWidth * .42f), 224, 640)
                 : Mathf.Clamp(Mathf.RoundToInt(viewportWidth * .60f), 384, 1152);
+        }
+
+        internal static int MirrorPlanarPixelBudget(int viewportWidth, bool web) {
+            return web
+                ? Mathf.Clamp(Mathf.RoundToInt(viewportWidth * .55f), 256, 768)
+                : Mathf.Clamp(Mathf.RoundToInt(viewportWidth * .78f), 512, 1280);
+        }
+
+        void CaptureMirrorPlane(ScriptableRenderContext context, Camera source, Candidate candidate, float distanceLimit) {
+            var rect = candidate.Viewport;
+            rect = Rect.MinMaxRect(Mathf.Clamp01(rect.xMin - .025f), Mathf.Clamp01(rect.yMin - .025f),
+                Mathf.Clamp01(rect.xMax + .025f), Mathf.Clamp01(rect.yMax + .025f));
+            bool web = Application.platform == RuntimePlatform.WebGLPlayer;
+            int pixelBudget = MirrorPlanarPixelBudget(source.pixelWidth, web);
+            int width = TargetSize(pixelBudget * rect.width, mirrorPlanar ? mirrorPlanar.width : 0);
+            int height = TargetSize(pixelBudget * rect.height / Mathf.Max(.5f, source.aspect), mirrorPlanar ? mirrorPlanar.height : 0);
+            if (!mirrorPlanar || mirrorPlanar.width != width || mirrorPlanar.height != height) {
+                if (reflectionCamera) reflectionCamera.targetTexture = null;
+                StationWorldView.DestroyUnityObject(mirrorPlanar);
+                mirrorPlanar = CreateTarget("Station mirror planar", width, height);
+            }
+
+            float far = Mathf.Min(source.farClipPlane, Mathf.Max(source.nearClipPlane + 1f, distanceLimit));
+            ConfigureCamera(source, mirrorPlanar, source.orthographic, far);
+            Vector3 normal = candidate.Plane;
+            var mirror = MirrorMatrix(normal, candidate.Plane.w);
+            reflectionCamera.transform.SetPositionAndRotation(mirror.MultiplyPoint(source.transform.position),
+                Quaternion.LookRotation(mirror.MultiplyVector(source.transform.forward), mirror.MultiplyVector(source.transform.up)));
+            var view = source.worldToCameraMatrix * mirror;
+            reflectionCamera.worldToCameraMatrix = view;
+            reflectionCamera.projectionMatrix = CropProjection(source, rect, far);
+            // Tight 5 mm oblique clip offset keeps sinks and chrome faucets right in front of the mirror intact.
+            var clipPoint = view.MultiplyPoint(normal * (.005f - candidate.Plane.w));
+            var clipNormal = view.MultiplyVector(normal).normalized;
+            reflectionCamera.projectionMatrix = reflectionCamera.CalculateObliqueMatrix(new Vector4(
+                clipNormal.x, clipNormal.y, clipNormal.z, -Vector3.Dot(clipPoint, clipNormal)));
+            reflectionCamera.cullingMatrix = reflectionCamera.projectionMatrix * view;
+            scene.SetMirrorReflectionFrustum(reflectionCamera);
+            DrawMirror(context, candidate.Plane, far);
+
+            Shader.SetGlobalTexture(MirrorMapId, mirrorPlanar);
+            Shader.SetGlobalMatrix(MirrorMatrixId, GL.GetGPUProjectionMatrix(reflectionCamera.projectionMatrix, true) * view);
+            Shader.SetGlobalVector(MirrorPlaneId, candidate.Plane);
+            Shader.SetGlobalFloat(MirrorActiveId, 1f);
+        }
+
+        void DrawMirror(ScriptableRenderContext context, Vector4 mirrorPlane, float maxDistance) {
+            bool previousCulling = GL.invertCulling;
+            unhiddenActors.Clear();
+            unhiddenStaff.Clear();
+            try {
+                Shader.SetGlobalFloat(CaptureId, 2f);
+                Shader.SetGlobalVector(MirrorPlaneId, mirrorPlane);
+#if UNITY_WEBGL
+                // WebGL disallows binding a framebuffer attachment as a sampler even when
+                // the mirror capture branch skips sampling it.
+                Shader.SetGlobalTexture(MirrorMapId, Texture2D.blackTexture);
+#endif
+                SubmitDynamicGeometryForMirror(maxDistance);
+                GL.invertCulling = !previousCulling;
+#pragma warning disable CS0618
+                UniversalRenderPipeline.RenderSingleCamera(context, reflectionCamera);
+#pragma warning restore CS0618
+            } finally {
+                if (unhiddenActors.Count > 0) {
+                    PassengerCrowdView.RestoreAfterCapture(unhiddenActors);
+                    unhiddenActors.Clear();
+                }
+                if (unhiddenStaff.Count > 0) {
+                    StationStaffView.RestoreAfterCapture(unhiddenStaff);
+                    unhiddenStaff.Clear();
+                }
+                GL.invertCulling = previousCulling;
+                Shader.SetGlobalFloat(CaptureId, 0f);
+            }
+        }
+
+        void SubmitDynamicGeometryForMirror(float maxDistance) {
+            var instancedDrawers = StationInstancedSurfaceDrawer.ActiveDrawers;
+            for (int i = 0; i < instancedDrawers.Count; i++) {
+                var drawer = instancedDrawers[i];
+                if (drawer != null && drawer.isActiveAndEnabled && drawer.PauseDuringExplodedView) {
+                    drawer.SubmitNow(reflectionCamera, restrictToCamera: true, skipGlobalSubmittedThisFrame: true);
+                }
+            }
+            var escalatorDrawers = EscalatorStepInstancedDrawer.ActiveDrawers;
+            for (int i = 0; i < escalatorDrawers.Count; i++) {
+                var esc = escalatorDrawers[i];
+                if (esc != null && esc.isActiveAndEnabled) {
+                    esc.SubmitNow(reflectionCamera, restrictToCamera: true, skipGlobalSubmittedThisFrame: true);
+                }
+            }
+            var crowdViews = PassengerCrowdView.ActiveViews;
+            for (int i = 0; i < crowdViews.Count; i++) {
+                var crowd = crowdViews[i];
+                if (crowd != null && crowd.isActiveAndEnabled) {
+                    crowd.PrepareForCaptureCamera(reflectionCamera, maxDistance, unhiddenActors);
+                }
+            }
+            var staffViews = StationStaffView.ActiveViews;
+            for (int i = 0; i < staffViews.Count; i++) {
+                var staff = staffViews[i];
+                if (staff != null && staff.isActiveAndEnabled) {
+                    staff.PrepareForCaptureCamera(reflectionCamera, maxDistance, unhiddenStaff);
+                }
+            }
         }
 
         static int TargetSize(float pixels, int previous) {
@@ -441,10 +667,12 @@ namespace Metro.App {
 
         public void Hide() {
             Shader.SetGlobalFloat(ActiveId, 0f);
+            Shader.SetGlobalFloat(MirrorActiveId, 0f);
             Shader.SetGlobalVector(ProbeCenterId, Vector4.zero);
             scene?.ClearReflectionFrustum();
+            scene?.ClearMirrorReflectionFrustum();
             scene = null;
-            hasPlane = probeValid = false;
+            hasPlane = hasMirrorPlane = probeValid = false;
             probeRevision = -1;
         }
 
@@ -452,6 +680,7 @@ namespace Metro.App {
             Hide();
             if (reflectionCamera) StationWorldView.DestroyView(reflectionCamera.gameObject);
             StationWorldView.DestroyUnityObject(planar);
+            StationWorldView.DestroyUnityObject(mirrorPlanar);
             StationWorldView.DestroyUnityObject(probe);
             StationWorldView.DestroyUnityObject(stagingProbe);
             StationWorldView.DestroyUnityObject(faceTarget);

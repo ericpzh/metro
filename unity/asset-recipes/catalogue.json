@@ -11877,11 +11877,11 @@
         "game/src/build/model/Equipment.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural 洗手盆 porcelain basin geometry and palette (ceramic/chrome minted by RestroomFixtures)",
+      "provenance": "Repository procedural 洗手台 cantilevered black-marble vanity slab with oval porcelain basin and chrome sensor faucet (blackMarble/ceramic/chrome minted by RestroomFixtures)",
       "licenseRecord": "Repository-authored procedural geometry and canvas artwork; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "cfg = {}: wall-hung porcelain wash basin with chrome tap; the open bowl faces local +y"
+        "cfg = {}: cantilevered 1 m black-marble vanity slab with recessed oval porcelain basin and chrome sensor faucet; the open bowl faces local +y and side returns butt seamlessly across adjacent 1 m tiles"
       ],
       "anchors": {
         "AxisX": [
@@ -11908,22 +11908,23 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.34456,
-          -0.34,
-          0.01
+          -0.5,
+          -0.29,
+          0.5075
         ],
         "max": [
-          0.34456,
-          0.24528,
-          1.05162
+          0.5,
+          0.29,
+          0.983872
         ]
       },
-      "triangles": 4972,
+      "triangles": 2128,
       "materials": [
+        "black",
+        "blackMarble",
         "darkSteel",
-        "fixture_cbd4d9",
         "porcelain_f3f3ed",
-        "steel"
+        "station-stainless-chrome"
       ],
       "alphaMaterials": [],
       "textures": 1,
@@ -11941,7 +11942,7 @@
         "variant": "sink",
         "placementOffset": [
           0.5,
-          0.34,
+          0.29,
           1
         ],
         "facade": "local +y",

@@ -4478,6 +4478,18 @@ namespace Metro.App.Views {
         MaterialPropertyBlock submitBlock;
         int activeBucketCount;
 
+        static readonly List<EscalatorStepInstancedDrawer> ActiveDrawerList = new List<EscalatorStepInstancedDrawer>(4);
+        public static IReadOnlyList<EscalatorStepInstancedDrawer> ActiveDrawers => ActiveDrawerList;
+        readonly Dictionary<VerticalModuleView, int> globalSubmitFrameByBand = new Dictionary<VerticalModuleView, int>(64);
+
+        void OnEnable() {
+            if (!ActiveDrawerList.Contains(this)) ActiveDrawerList.Add(this);
+        }
+
+        void OnDisable() {
+            ActiveDrawerList.Remove(this);
+        }
+
         public bool PauseDuringExplodedView = true;
         public int RegisteredBandCount => bands.Count;
         public int ActiveBucketCount => activeBucketCount;
@@ -4523,6 +4535,7 @@ namespace Metro.App.Views {
             }
             bands.Clear();
             bandSet.Clear();
+            globalSubmitFrameByBand.Clear();
             activeBucketCount = 0;
             LastDrawCallCount = 0;
             LastTreadInstanceCount = 0;
@@ -4546,8 +4559,8 @@ namespace Metro.App.Views {
         public void CollectDrawBuckets(Camera cullCamera = null) => Submit(cullCamera, submitToGpu: false);
 
         /// <summary>Build and immediately submit GPU draw calls.</summary>
-        public void SubmitNow(Camera cullCamera = null, bool restrictToCamera = false) =>
-            Submit(cullCamera, submitToGpu: true, restrictToCamera: restrictToCamera);
+        public void SubmitNow(Camera cullCamera = null, bool restrictToCamera = false, bool skipGlobalSubmittedThisFrame = false) =>
+            Submit(cullCamera, submitToGpu: true, restrictToCamera: restrictToCamera, skipGlobalSubmittedThisFrame: skipGlobalSubmittedThisFrame);
 
         public bool TryGetBucket(int index, out DrawBucketSnapshot snapshot) {
             if (index < 0 || index >= activeBucketCount) {
@@ -4575,14 +4588,17 @@ namespace Metro.App.Views {
             return count;
         }
 
-        void Submit(Camera cullCamera, bool submitToGpu, bool restrictToCamera = false) {
+        void Submit(Camera cullCamera, bool submitToGpu, bool restrictToCamera = false, bool skipGlobalSubmittedThisFrame = false) {
             Camera drawCamera = restrictToCamera ? cullCamera : null;
+            int currentFrame = Time.frameCount;
             activeBucketCount = 0;
-            LastDrawCallCount = 0;
-            LastTreadInstanceCount = 0;
-            LastRiserInstanceCount = 0;
-            LastVisibleBandCount = 0;
-            LastCulledBandCount = 0;
+            if (!skipGlobalSubmittedThisFrame) {
+                LastDrawCallCount = 0;
+                LastTreadInstanceCount = 0;
+                LastRiserInstanceCount = 0;
+                LastVisibleBandCount = 0;
+                LastCulledBandCount = 0;
+            }
             if (bands.Count == 0) return;
 
             bool hasFrustum = cullCamera != null;
@@ -4593,9 +4609,16 @@ namespace Metro.App.Views {
                 if (view == null || view.Band == null || view.BandGroup == null || view.BandProxyRenderer == null) {
                     if (view != null) {
                         bandSet.Remove(view);
+                        globalSubmitFrameByBand.Remove(view);
                         if (ReferenceEquals(view.RegisteredDrawer, this)) view.RegisteredDrawer = null;
                     }
                     bands.RemoveAt(i);
+                    continue;
+                }
+
+                if (skipGlobalSubmittedThisFrame &&
+                    globalSubmitFrameByBand.TryGetValue(view, out int submittedFrame) &&
+                    submittedFrame == currentFrame) {
                     continue;
                 }
 
@@ -4605,11 +4628,12 @@ namespace Metro.App.Views {
 
                 if (!view.EnsureBandWorldBounds(out var worldBounds)) continue;
                 if (hasFrustum && !GeometryUtility.TestPlanesAABB(frustumPlanes, worldBounds)) {
-                    LastCulledBandCount++;
+                    if (!skipGlobalSubmittedThisFrame) LastCulledBandCount++;
                     continue;
                 }
 
-                LastVisibleBandCount++;
+                if (submitToGpu && !restrictToCamera) globalSubmitFrameByBand[view] = currentFrame;
+                if (!skipGlobalSubmittedThisFrame) LastVisibleBandCount++;
                 view.EnsureBandWorldMatrices();
                 if (view.WorldTreadCount <= 0 && view.WorldRiserCount <= 0) continue;
 

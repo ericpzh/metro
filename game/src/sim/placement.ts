@@ -32,7 +32,7 @@ import { shelfSpec, shelfCells } from './shelves.ts'
 import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { treeSpec } from './trees.ts'
 import { extinguisherCells, extinguisherSpec } from './extinguishers.ts'
-import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
+import { hangerBoxes, hangerCells, hangerPostCells, hangerRoofMissing, hangerSupports, HANGER_BAR_DEPTH, HANGER_BAR_TOP, HANGER_POST_BAR_TOP } from './hangers.ts'
 import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.ts'
 import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
@@ -42,6 +42,7 @@ import { canopyBodyBoxes, canopyPostCells, CANOPY_ROOF_DROP, pillarSupportsBridg
 import { EXIT_L, attachedExitLift, exitSpan, exitBays, exitFloorAt, exitLiftBay, exitWidth, isExitHeadHouse } from './exits.ts'
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
 import { GLASS_FRAME, glassModuleSpec, glassSpec, glassStandsOnFloor, glassWallCourses } from './glassPanels.ts'
+import { mirrorCells, mirrorSpan, mirrorWallCourses } from './mirrors.ts'
 import { doorSpec } from './doors.ts'
 import { GROUND_Z, groundHoleAt, groundHoleReader, virtualSolidAt } from './ground.ts'
 import { lineMapSpec, LINE_MAP_FRAME_PAD, lineMapWallCourses } from './linemaps.ts'
@@ -635,6 +636,8 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       const spec = glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight)
       return wallPanelBox(m, glassCells(m), z0, z0 + spec.h)
     }
+    case 'mirror':
+      return wallPanelBox(m, mirrorCells(m), z0, z0 + mirrorSpan(m.cfg?.height))
     case 'calligraphy': {
       // A 站名 hangs at eye height (横排) or climbs the wall from near the floor
       // (竖排), so its slab is the band between `bottom` and `bottom + panelH` — the
@@ -938,6 +941,8 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
       return billboardCells(m).map(([x, y]) => [x, y] as [number, number])
     case 'glass':
       return glassCells(m).map(([x, y]) => [x, y] as [number, number])
+    case 'mirror':
+      return mirrorCells(m).map(([x, y]) => [x, y] as [number, number])
     case 'door':
       return doorCells(m).map(([x, y]) => [x, y] as [number, number])
     case 'calligraphy':
@@ -989,6 +994,7 @@ function baseCells(m: Module): Array<[number, number]> {
     case 'platform-edge':
     case 'billboard':
     case 'glass':
+    case 'mirror':
     case 'calligraphy':
     case 'linemap':
     case 'monitor':
@@ -1058,7 +1064,7 @@ export function reservedOpening(modules: readonly Module[], x: number, y: number
  * A **门 is not here**: it carries its own threshold, posts and head, so it stands on the
  * floor like a 货架 and asks the ground rules for a tile, not the wall's for backing.
  */
-const WALL_MOUNTED: ReadonlySet<string> = new Set(['billboard', 'glass', 'calligraphy', 'linemap', 'urinal'])
+const WALL_MOUNTED: ReadonlySet<string> = new Set(['billboard', 'glass', 'mirror', 'calligraphy', 'linemap', 'urinal'])
 
 /**
  * Decoration types that hang by rods from the ceiling slab above them (§5.7). A **sign**
@@ -1113,6 +1119,8 @@ export function wallMountCourses(m: Module): number[] {
       return m.cfg.style === 'doorway' ? [0] : []
     case 'glass':
       return glassWallCourses(glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight))
+    case 'mirror':
+      return mirrorWallCourses(m.cfg?.height)
     case 'door':
       // A 门 stands on the floor, so it wants no wall behind it at all.
       return []
@@ -1253,6 +1261,7 @@ function wallAnchorZ(cells: readonly Cell[], modules: readonly Module[], cell: r
  * asks it before the module it is about to build exists.
  */
 export function wallMountFollowsCourse(m: { type: string; cfg?: object }): boolean {
+  if (m.type === 'mirror') return true
   const cfg = m.cfg as { variant?: GlassVariant; curtainHeight?: number } | undefined
   if (m.type === 'glass') return !glassStandsOnFloor(glassModuleSpec(cfg?.variant, cfg?.curtainHeight as 2 | 3 | 4 | undefined))
   if (!m.type.startsWith('glass-')) return false
@@ -1436,8 +1445,8 @@ export function resolveCeilingMount(
         }
         if (anyHanger) {
           return roofHanger
-            ? { ceiling: m.z + 1 + HANGER_BAR_TOP, local: HANGER_POST_BAR_TOP, support: 'hanger-roof' }
-            : { ceiling: m.z + 1 + HANGER_POST_BAR_TOP, local: HANGER_POST_BAR_TOP, support: 'hanger-post' }
+            ? { ceiling: m.z + 1 + HANGER_BAR_TOP - HANGER_BAR_DEPTH, local: HANGER_POST_BAR_TOP - HANGER_BAR_DEPTH, support: 'hanger-roof' }
+            : { ceiling: m.z + 1 + HANGER_POST_BAR_TOP - HANGER_BAR_DEPTH, local: HANGER_POST_BAR_TOP - HANGER_BAR_DEPTH, support: 'hanger-post' }
         }
       }
       const mount = ceilingMountHeight(cells, m, modules)
@@ -2698,6 +2707,7 @@ const MOVABLE_TYPES: ReadonlySet<string> = new Set([
   'cubicle',
   'sink',
   'urinal',
+  'mirror',
   'guidepost',
   'busstop',
   'bin',
@@ -3112,6 +3122,7 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   cubicle: msg('toilet_cubicle'),
   sink: msg('sink'),
   urinal: msg('urinal'),
+  mirror: msg('mirror'),
   guidepost: msg('wayfinding_post'),
   road: msg('road'),
   busstop: msg('bus_stop'),

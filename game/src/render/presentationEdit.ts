@@ -10,7 +10,7 @@ import { gateUsesPrimaryLine, tvmUsesPrimaryLine } from '../sim/concourseEquipme
 const RETAINED = new Set<Module['type']>([
   'sidewalk','lawn','tree','hanger','pillar','roof','gate','fence','escalator',
   'walkway','stair','lift','tvm','vending','bench','shelf','desk','xray-scanner','metal-detector','checkout',
-  'cubicle','sink', 'urinal','road','bin','extinguisher','light','clock','cctv','billboard',
+  'cubicle','sink', 'urinal','mirror','road','bin','extinguisher','light','clock','cctv','billboard',
   'glass','door','calligraphy','linemap','monitor','traffic-light','rail-signal',
   'tv','sign','retail','shop','booth','track','vent','court', 'ac-unit','electrical-cabinet','tactile',
 ])

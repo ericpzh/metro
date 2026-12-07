@@ -1429,25 +1429,37 @@ namespace Metro.App {
         }
 
         /// <summary>The armed run's settings as one placement template (its hit is per cell).</summary>
-        static StationPlacementRequest RunTemplate() => new StationPlacementRequest {
-            ToolType = StationToolSelection.Setting("moduleType"),
-            Variant = StationToolSelection.Setting("variant"),
-            Rotation = StationToolSelection.SettingInt("rotation", 0),
-            Width = StationToolSelection.SettingInt("width", 0),
-            LineId = StationToolSelection.Setting("lineId"),
-            CurtainHeight = StationToolSelection.SettingInt("curtainHeight", 4),
-            LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0)),
-            PillarLength = StationToolSelection.SettingInt("pillarLength", StationPillarPlanning.DefaultLength),
-            LightPosition = StationToolSelection.SettingInt("lightPosition", 0),
-            GateDoor = StationToolSelection.Setting("gateDoor"),
-            LiftStyle = StationToolSelection.Setting("liftStyle"),
-            BalustradeStyle = StationToolSelection.Setting("balustradeStyle"),
-            TactileColour = StationToolSelection.Setting("tactileColour"),
-            GuideExitId = StationToolSelection.Setting("guideExitId"),
-            CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis"),
-            CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
-            PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),
-        };
+        static StationPlacementRequest RunTemplate() {
+            string toolType = StationToolSelection.Setting("moduleType");
+            int width = StationToolSelection.SettingInt("width", 0);
+            if (string.Equals(toolType, "curtain-wall", StringComparison.Ordinal)) {
+                int cw = StationToolSelection.SettingInt("curtainWidth", 0);
+                if (cw > 0) width = cw;
+            } else if (string.Equals(toolType, "mirror", StringComparison.Ordinal)) {
+                int mw = StationToolSelection.SettingInt("mirrorWidth", 0);
+                if (mw > 0) width = mw;
+            }
+            return new StationPlacementRequest {
+                ToolType = toolType,
+                Variant = StationToolSelection.Setting("variant"),
+                Rotation = StationToolSelection.SettingInt("rotation", 0),
+                Width = width,
+                LineId = StationToolSelection.Setting("lineId"),
+                CurtainHeight = StationToolSelection.SettingInt("curtainHeight", 4),
+                MirrorHeight = StationToolSelection.SettingInt("mirrorHeight", 1),
+                LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0)),
+                PillarLength = StationToolSelection.SettingInt("pillarLength", StationPillarPlanning.DefaultLength),
+                LightPosition = StationToolSelection.SettingInt("lightPosition", 0),
+                GateDoor = StationToolSelection.Setting("gateDoor"),
+                LiftStyle = StationToolSelection.Setting("liftStyle"),
+                BalustradeStyle = StationToolSelection.Setting("balustradeStyle"),
+                TactileColour = StationToolSelection.Setting("tactileColour"),
+                GuideExitId = StationToolSelection.Setting("guideExitId"),
+                CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis"),
+                CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
+                PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),
+            };
+        }
 
         /// <summary>The 删除 tool's plan: the pieces it takes, or the blocks it digs.</summary>
         static StationCellPreview PlanDelete(StationCellEditWorld worldRef, StationCellGesture current,

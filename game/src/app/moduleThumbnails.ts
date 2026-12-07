@@ -204,6 +204,8 @@ function viewDir(id: string): THREE.Vector3 {
   if (id === 'info') return new THREE.Vector3(.78, -1, 1.16).normalize()
   if (id.startsWith('electrical-cabinet')) return new THREE.Vector3(.36, -1, .33).normalize()
   if (id === 'urinal') return new THREE.Vector3(.65, 1, .45).normalize()
+  if (id === 'sink') return new THREE.Vector3(.72, 1.15, .74).normalize()
+  if (id === 'mirror') return new THREE.Vector3(.45, 1, .35).normalize()
   if (id === 'monitor-wall') return new THREE.Vector3(0.4, 1, 0.45).normalize()
   if (id === 'traffic-light' || id === 'traffic-light-pedestrian') return new THREE.Vector3(0.34, -1, 0.22).normalize()
   if (id.startsWith('traffic-light-arm-')) return new THREE.Vector3(-0.28, -1, 0.24).normalize()
@@ -382,6 +384,8 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
       return { id, type: 'urinal', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'sink':
       return { id, type: 'sink', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
+    case 'mirror':
+      return { id, type: 'mirror', x: 0, y: 0, z: 0, rot: 0, w: 1, cfg: {} }
     case 'guidepost':
       return { id, type: 'guidepost', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'busstop-short':

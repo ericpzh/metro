@@ -172,6 +172,7 @@ namespace Metro.App.Views {
                 case "retail":
                 case "billboard":
                 case "glass":
+                case "mirror":
                 case "calligraphy":
                 case "linemap":
                 case "sign":

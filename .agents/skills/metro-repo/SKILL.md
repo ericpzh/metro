@@ -500,6 +500,34 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   controls. Verify with Web `cctv-monitors.test.mjs`, Unity EditMode
   `StationCctvMonitorTests`, and Unity PlayMode `StationCctvMonitorPlayTests`.
 
+### Modern Restroom Vanity (`sink`) & Wall-Hanging Mirror (`mirror`)
+
+- `sink` (`SinkModel.ts` + `blackMarbleMaterial` in `RestroomFixtures.ts`) is a
+  cantilevered `1.000 × 0.580 × 0.476 m` floating Nero Marquina black-marble vanity
+  slab (seamless 512² procedural vein `CanvasTexture`, flush vertical side returns,
+  extruded oval cutout, recessed 40-segment white porcelain drop-in basin, and
+  curved `createCommonStainless('chrome')` sensor faucet) anchored via
+  `placeLocalWithEdgeInset(..., -0.21, ...)` (`placementOffset [0.5, 0.29, 1]`) so
+  adjacent sinks butt edge-to-edge into one continuous floating marble counter
+  (2,128 tris High, 120 tris Low; promoted via `export-concourse.mjs` preserving
+  `sink.glb.meta` / `Sink.prefab` GUIDs + `metro bake_rigid_model_lod --prefab Sink`).
+- `mirror` (`sim/mirrors.ts`, `MirrorModel.ts`, generated in Unity via
+  `StationEquipmentModuleRenderer.BuildWallMirrorCore` / `TryBuildMirrorPreview`
+  with zero prefab bloat) hangs on walls from `1×1` up to `4×4 m` (`mirrorWidth`
+  via `Tab`, `mirrorHeight` via `Shift+Tab`, `wallMountFollowsCourse = true`,
+  `StationWallAim.FollowsCourse`) so it mounts directly on the wall course above
+  sinks with zero clearance overlap.
+- In Unity, mirrors use opaque `StationGlazing.Mirror` (`_GlassOptics.w = 2`) and a
+  dedicated high-resolution real-time planar mirror pass in
+  `StationGlassReflections` (`SelectMirrorPlane` / `CaptureMirrorPlane` /
+  `DrawMirror`, `_StationMirrorReflection`, `_StationGlassCapture = 2`, 5 mm
+  oblique clip offset, WebGL feedback unbind, and off-main-camera instanced
+  equipment + crowd/staff submission via `LastGlobalSubmitFrame` and
+  `ActiveDrawers`/`ActiveViews`). Verify with Web `restroom.test.mjs`,
+  `builder-attributes.test.mjs`, `unity/tests/runtime-views.test.mjs`,
+  `unity/tests/renderer-audit.test.mjs`, and Unity EditMode
+  `StationMirrorAndSinkTests` (including GPU pixel reflection readback).
+
 ### Performance Reference Workflow
 
 The `references/performance.md` family is the **single measured-state record**

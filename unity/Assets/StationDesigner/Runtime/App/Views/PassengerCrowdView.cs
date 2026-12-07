@@ -497,6 +497,17 @@ namespace Metro.App.Views {
             public override string ToString() => Code + " #" + SimId + ": " + Detail;
         }
 
+        static readonly List<PassengerCrowdView> ActiveViewList = new List<PassengerCrowdView>(2);
+        public static IReadOnlyList<PassengerCrowdView> ActiveViews => ActiveViewList;
+
+        void OnEnable() {
+            if (!ActiveViewList.Contains(this)) ActiveViewList.Add(this);
+        }
+
+        void OnDisable() {
+            ActiveViewList.Remove(this);
+        }
+
         static readonly int GltfBaseProp = Shader.PropertyToID("baseColorFactor");
         static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         static readonly int ColorProp = Shader.PropertyToID("_Color");

@@ -27,6 +27,17 @@ namespace Metro.App.Views {
     /// builds render full uniformed animated staff.
     /// </summary>
     public sealed class StationStaffView : MonoBehaviour {
+        static readonly List<StationStaffView> ActiveViewList = new List<StationStaffView>(2);
+        public static IReadOnlyList<StationStaffView> ActiveViews => ActiveViewList;
+
+        void OnEnable() {
+            if (!ActiveViewList.Contains(this)) ActiveViewList.Add(this);
+        }
+
+        void OnDisable() {
+            ActiveViewList.Remove(this);
+        }
+
         const double BinApproachSeconds = 0.85;
         const double StaffSpeed = 1.05;
         const double WalkCycleSeconds = 1.12;

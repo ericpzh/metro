@@ -31,6 +31,12 @@ test('module attributes use the shared priority and first two variant shortcuts'
   const curtain = moduleBuilderAttributes('curtain-wall', state)
   assert.deepEqual(curtain.map(({ kind }) => kind), ['rotation', 'width', 'height'])
   assert.deepEqual(curtain.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab'])
+
+  const mirror = moduleBuilderAttributes('mirror', state)
+  assert.deepEqual(mirror.map(({ kind }) => kind), ['rotation', 'width', 'height'])
+  assert.deepEqual(mirror.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab'])
+  assert.deepEqual([1, 2, 3, 4].map(mirrorWidth => moduleBuilderAttributes('mirror', stateWith({ mirrorWidth })).find(a => a.kind === 'width').label), ['宽 1 m', '宽 2 m', '宽 3 m', '宽 4 m'])
+  assert.deepEqual([1, 2, 3, 4].map(mirrorHeight => moduleBuilderAttributes('mirror', stateWith({ mirrorHeight })).find(a => a.kind === 'height').label), ['高 1 m', '高 2 m', '高 3 m', '高 4 m'])
 })
 
 test('the 自动步道 carries the escalator’s two shared tabs and its own level lengths', () => {
@@ -285,6 +291,8 @@ test('all width action tiles use the shared width glyph and the shell delegates 
     ['escalator', 'width', 'escalatorWidth', [1,2,3]],
     ['walkway', 'width', 'escalatorWidth', [1,2,3]],
     ['curtain-wall', 'height', 'curtainHeight', [2,3,4]],
+    ['mirror', 'width', 'mirrorWidth', [1,2,3,4]],
+    ['mirror', 'height', 'mirrorHeight', [1,2,3,4]],
     ['pillar', 'length', 'pillarLength', [2,3,4,5,6]],
     ['walkway', 'length', 'walkwayLength', ['short','medium','long']],
     ['lift', 'length', 'liftInterval', [3,4,5,6,7]],

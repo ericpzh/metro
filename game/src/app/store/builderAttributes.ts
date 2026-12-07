@@ -2,6 +2,7 @@
 // keyboard read this same ordered list, so controls, icons and shortcuts agree.
 import { msg } from '../../sim/i18n.ts'
 import { counterLengthLabel } from '../../sim/counters.ts'
+import { mirrorHeightLabel, mirrorWidthLabel } from '../../sim/mirrors.ts'
 import { escalatorWidthLabel } from '../../sim/escalators.ts'
 import { rampLengthLabel } from '../../sim/rampLengths.ts'
 import { walkwayLengthLabel } from '../../sim/walkways.ts'
@@ -9,7 +10,7 @@ import { liftIntervalLabel, liftSizeLabel } from '../../sim/lifts.ts'
 import { stairWidthLabel } from '../../sim/stairs.ts'
 import { pillarLengthLabel, roofWidthLabel } from '../../sim/structures.ts'
 import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
-import { isSidewalkType } from '../../sim/outdoorSurfaces.ts'
+import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
@@ -65,6 +66,10 @@ const BUILDER_STATE_KEYS = [
   'cycleCurtainWidth',
   'curtainHeight',
   'cycleCurtainHeight',
+  'mirrorWidth',
+  'cycleMirrorWidth',
+  'mirrorHeight',
+  'cycleMirrorHeight',
   'escalatorWidth',
   'balustradeStyle',
   'cycleBalustradeStyle',
@@ -147,6 +152,10 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push(variant('width', msg(s.curtainWidth === 1 ? 'extra_narrow' : s.curtainWidth === 2 ? 'narrow' : s.curtainWidth === 3 ? 'medium' : 'wide'), s.cycleCurtainWidth))
     attrs.push(variant('height', msg(s.curtainHeight === 2 ? 'short' : s.curtainHeight === 3 ? 'medium' : 'long'), s.cycleCurtainHeight))
   }
+  if (type === 'mirror') {
+    attrs.push(variant('width', mirrorWidthLabel(s.mirrorWidth), s.cycleMirrorWidth))
+    attrs.push(variant('height', mirrorHeightLabel(s.mirrorHeight), s.cycleMirrorHeight))
+  }
   if (type === 'escalator' || type === 'walkway') {
     attrs.push(variant('style', msg(s.balustradeStyle), s.cycleBalustradeStyle))
   }
@@ -205,7 +214,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (type === 'tactile' || type.startsWith('tactile-')) {
     attrs.push({ ...variant('style', tactileColourLabel(s.tactileColour), s.cycleTactileColour), tone: tactileColourCss(s.tactileColour) })
   }
-  if (isSidewalkType(type)) {
+  if (isOutdoorSurfacePalette(type)) {
     attrs.push({ ...variant('height', msg(s.sidewalkFlat ? 'sidewalk_flat' : 'sidewalk_raised'), s.toggleSidewalkFlat), visual: 'slab-thickness' })
   }
   if (type === 'bridge') attrs.push(variant('length', trackRunLengthLabel(s.bridgeLength), s.cycleBridgeLength))

@@ -25,6 +25,7 @@ import { MetalDetectorModel, XrayScannerModel } from './models/pieces/SecuritySc
 import { CheckoutModel } from './models/pieces/CheckoutModel.ts'
 import { CubicleModel } from './models/pieces/CubicleModel.ts'
 import { UrinalModel } from './models/pieces/UrinalModel.ts'
+import { MirrorModel } from './models/pieces/MirrorModel.ts'
 import { SinkModel } from './models/pieces/SinkModel.ts'
 import { GuidepostModel, BusstopModel } from './models/pieces/StreetDecorModel.ts'
 import { BinModel } from './models/pieces/BinModel.ts'
@@ -118,6 +119,8 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
     case 'urinal': return new UrinalModel(ctx).build(mod)
     case 'sink':
       return new SinkModel(ctx).build(mod)
+    case 'mirror':
+      return new MirrorModel(ctx).build(mod)
     case 'guidepost': return new GuidepostModel(ctx).build(mod)
     case 'busstop': return new BusstopModel(ctx).build(mod)
     case 'bin':

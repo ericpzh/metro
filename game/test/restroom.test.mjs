@@ -88,13 +88,13 @@ test('a recorded door stocks no fixture — rooms stock nothing at all', () => {
   assert.equal(st.modules[0].cfg.stocked, true)
 })
 
-test('placing a booth stocks one staff bench per back-row cell, facing the counter', () => {
+test('placing a booth stocks editable staff chairs at the front and side desks', () => {
   const next = placeFacility(flatStation(), 'ticket', facilityRect([2, 2, 0], [5, 5, 0], 0), 'booth-1')
   const room = next.modules.find((m) => m.id === 'booth-1')
   assert.equal(room.cfg.stocked, true)
   const benches = of(next, 'bench')
-  assert.deepEqual(benches.map((m) => [m.x, m.y, m.rot]).sort(), [[3, 4, 2], [4, 4, 2]])
-  assert.ok(benches.every((m) => m.cfg.auto === true))
+  assert.deepEqual(benches.map((m) => [m.x, m.y, m.rot]).sort(), [[3, 3, 2], [3, 4, 1], [4, 3, 2], [4, 4, 3]])
+  assert.ok(benches.every(m => m.cfg.auto && m.cfg.seatOffset))
 })
 
 test('each fixture deletes on its own, and bulldozing keeps hand-placed ones', () => {
@@ -191,4 +191,94 @@ test('sinks sit flush against their wall edge across rotations and clear floor-s
   const stopWithCurtain = activityStopPlaces(aligned, [curtain, aligned])[0]
   assert.ok(Math.abs(stopAlone.y - (aligned.y + 0.72)) < 1e-6)
   assert.ok(Math.abs((stopWithCurtain.y - stopAlone.y) - 0.15) < 1e-6)
+
+  // Modern floating black marble sink spans exact 1.000 m width so adjacent sinks butt seamlessly.
+  const leftSink = buildModule({ id: 'sink-l', type: 'sink', x: 4, y: 6, z: 0, rot: 0, cfg: {} }, baseCtx)
+  const rightSink = buildModule({ id: 'sink-r', type: 'sink', x: 5, y: 6, z: 0, rot: 0, cfg: {} }, baseCtx)
+  leftSink.updateMatrixWorld(true)
+  rightSink.updateMatrixWorld(true)
+  const lb = new THREE.Box3().setFromObject(leftSink)
+  const rb = new THREE.Box3().setFromObject(rightSink)
+  assert.ok(Math.abs((lb.max.x - lb.min.x) - 1) < 1e-5, `sink spans exact 1 m: ${lb.max.x - lb.min.x}`)
+  assert.ok(Math.abs(lb.max.x - rb.min.x) < 1e-5, `adjacent sinks join with zero gap: ${lb.max.x} vs ${rb.min.x}`)
+  assert.ok(lb.min.z > 1.45, `floating hanging slab stays above floor: ${lb.min.z}`)
+  assert.ok(lb.max.z < 2.0, `sink backsplash and faucet stay below 1 m course so mirrors hang cleanly above: ${lb.max.z}`)
+})
+
+test('wall-hanging mirror supports 1x1 through 4x4, hangs cleanly above sinks, and round-trips saves', async () => {
+  const { equipmentReason, wallMountFollowsCourse, isWallMounted } = await import('../src/sim/placement.ts')
+  const { isSimInertDecorModule } = await import('../src/sim/decorInert.ts')
+  const { adoptPickedModule, paletteIdForModule } = await import('../src/app/tools/PickTool.ts')
+  const { useStore } = await import('../src/app/store.ts')
+
+  // Build a 4-cell wide, 4-course tall wall at y = 5 (z = 1..4) behind floor at y = 6 (z = 0).
+  const cells = []
+  for (let x = 2; x <= 6; x++) {
+    cells.push({ x, y: 6, z: 0, fill: 'solid' })
+    for (let z = 1; z <= 4; z++) cells.push({ x, y: 5, z, fill: 'solid' })
+  }
+  const s1 = createModule('sink', 3, 6, 0, 's1', 0)
+  const s2 = createModule('sink', 4, 6, 0, 's2', 0)
+  assert.ok(s1 && s2)
+
+  // Default mirror starts at 1x1 and follows aimed wall course (e.g. course z = 2 => mod.z = 1).
+  const m11 = createModule('mirror', 3, 6, 1, 'm11', 0, 1, 'up', 'lane', [], undefined, { mirrorHeight: 1 })
+  assert.ok(m11 && m11.type === 'mirror')
+  assert.equal(m11.w, 1)
+  assert.equal(m11.cfg.height, undefined)
+  assert.equal(isWallMounted(m11), true)
+  assert.equal(wallMountFollowsCourse(m11), true)
+  assert.equal(isSimInertDecorModule(m11), true)
+  assert.equal(equipmentReason(cells, [s1, s2], m11, true), '', '1x1 mirror mounts on wall course directly above sink')
+
+  // 4x3 mirror spanning courses z = 2..4 above sinks succeeds, while 4x4 at z = 1 needs course 5 and refuses.
+  const m43 = createModule('mirror', 4, 6, 1, 'm43', 0, 4, 'up', 'lane', [], undefined, { mirrorHeight: 3 })
+  assert.ok(m43 && m43.type === 'mirror')
+  assert.equal(m43.w, 4)
+  assert.equal(m43.cfg.height, 3)
+  assert.equal(equipmentReason(cells, [s1, s2], m43, true), '', '4x3 mirror mounts over 4-wide wall courses 2..4')
+
+  const m44TooHigh = createModule('mirror', 4, 6, 1, 'm44-hi', 0, 4, 'up', 'lane', [], undefined, { mirrorHeight: 4 })
+  assert.equal(equipmentReason(cells, [], m44TooHigh, true), 'wall', '4x4 mirror refuses when top course lacks backing wall')
+
+  const m44 = createModule('mirror', 4, 6, 0, 'm44', 0, 4, 'up', 'lane', [], undefined, { mirrorHeight: 4 })
+  assert.equal(equipmentReason(cells, [], m44, true), '', '4x4 mirror mounts on 4x4 solid wall')
+  assert.equal(equipmentReason(cells, [s1], m44, true), 'occupied', 'full-height mirror at course 1 collides with sink below')
+
+  // Geometry matches exact w x 0.032 x h flush against -y wall.
+  const mat = new THREE.MeshStandardMaterial()
+  const mats = { darkSteel: mat, steel: mat, curtainSteel: mat }
+  const ctx = { mats, ads: {}, data: { name: 't', seed: 1, cells, modules: [m43], lines: [] }, finish: () => mat }
+  const group = buildModule(m43, ctx)
+  assert.ok(group)
+  group.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(group)
+  assert.ok(Math.abs((box.max.x - box.min.x) - 4) < 1e-5)
+  assert.ok(Math.abs((box.max.z - box.min.z) - 3) < 1e-5)
+  assert.ok(Math.abs(box.min.y - 6) < 1e-5, `mirror back sits flush on -y wall: ${box.min.y}`)
+
+  // Save/load round trip & eyedropper pick adoption.
+  const st = addEquipment(toState({ name: 't', seed: 1, cells, modules: [s1, s2], lines: [] }), m43)
+  const parsed = parse(serialize(st))
+  assert.equal(parsed.ok, true)
+  const reloaded = parsed.state.modules.find(m => m.id === 'm43')
+  assert.deepEqual(reloaded, m43)
+
+  assert.equal(paletteIdForModule(m43), 'mirror')
+  const before = useStore.getState()
+  try {
+    useStore.setState({ tool: 'pick', moduleType: 'sink', mirrorWidth: 1, mirrorHeight: 1 })
+    adoptPickedModule(m43)
+    assert.equal(useStore.getState().moduleType, 'mirror')
+    assert.equal(useStore.getState().mirrorWidth, 4)
+    assert.equal(useStore.getState().mirrorHeight, 3)
+    useStore.getState().cancelPick()
+    assert.equal(useStore.getState().mirrorWidth, 1)
+    assert.equal(useStore.getState().mirrorHeight, 1)
+  } finally {
+    useStore.setState({
+      tool: before.tool, moduleType: before.moduleType,
+      mirrorWidth: before.mirrorWidth, mirrorHeight: before.mirrorHeight, pickDraft: null,
+    })
+  }
 })

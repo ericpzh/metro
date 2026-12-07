@@ -79,5 +79,6 @@ function modelGhostKey(mod: Module): string {
                           ? `:${mod.cfg.mount === 'wall' ? 'wall' : 'ceiling'}:${mod.cfg.boothId ?? ''}:${JSON.stringify(mod.cfg.boothOffset ?? {})}`
                           : ''
   if (mod.type === 'monitor') return `monitor:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
+  if (mod.type === 'mirror') return `mirror:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.cfg.height ?? 1}`
   return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}${span}`
 }

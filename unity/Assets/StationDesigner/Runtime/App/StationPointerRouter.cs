@@ -1965,6 +1965,7 @@ namespace Metro.App {
             int width = carried == null ? StationToolSelection.SettingInt("width", 0) : 0;
             string lineId = carried == null ? StationToolSelection.Setting("lineId") : "";
             int curtainHeight = StationToolSelection.SettingInt("curtainHeight", 4);
+            int mirrorHeight = StationToolSelection.SettingInt("mirrorHeight", 1);
             if (carried == null && !string.IsNullOrEmpty(toolType)) {
                 if ((string.Equals(toolType, "door", StringComparison.Ordinal) ||
                      toolType.StartsWith("door-", StringComparison.Ordinal)) &&
@@ -1989,10 +1990,13 @@ namespace Metro.App {
                 } else if (string.Equals(toolType, "curtain-wall", StringComparison.Ordinal)) {
                     int curtainWidth = StationToolSelection.SettingInt("curtainWidth", 0);
                     if (curtainWidth > 0) width = curtainWidth;
+                } else if (string.Equals(toolType, "mirror", StringComparison.Ordinal)) {
+                    int mirrorWidth = StationToolSelection.SettingInt("mirrorWidth", 0);
+                    if (mirrorWidth > 0) width = mirrorWidth;
                 }
             }
             var request = BuildRequest(world, ray, pickContext, hit, carried, rotation, toolType, variant, width,
-                lineId, curtainHeight);
+                lineId, curtainHeight, mirrorHeight);
             if (carried == null && string.Equals(toolType, "roof", StringComparison.Ordinal)) {
                 // The 屋顶 tile's 贴顶 toggle pins the thin slab to the lower or upper half of
                 // the cell it was dropped on (`roofPlateSnap`).
@@ -2101,7 +2105,7 @@ namespace Metro.App {
         /// </summary>
         public static StationPlacementRequest BuildRequest(StationWorldView world, Ray ray,
             in StationPickContext pickContext, StationSceneHit hit, StationModuleRecord carried,
-            int rotation, string toolType, string variant, int width, string lineId, int curtainHeight) {
+            int rotation, string toolType, string variant, int width, string lineId, int curtainHeight, int mirrorHeight = 1) {
             string pieceType = "";
             string pieceVariant = "";
             string pieceMount = "";
@@ -2226,6 +2230,7 @@ namespace Metro.App {
                 TargetModuleId = targetModuleId,
                 ModulePoint = modulePoint,
                 CurtainHeight = curtainHeight,
+                MirrorHeight = mirrorHeight > 0 ? mirrorHeight : 1,
             };
             if (carried == null) {
                 request.ToolType = toolType ?? "";
@@ -2327,6 +2332,7 @@ namespace Metro.App {
                 Hit = at,
                 ModulePoint = point,
                 CurtainHeight = StationToolSelection.SettingInt("curtainHeight", 4),
+                MirrorHeight = StationToolSelection.SettingInt("mirrorHeight", 1),
             });
             StationEditSession.Plan = plan;
             StationEditSession.MoveReason = plan.Reason;
@@ -2398,6 +2404,7 @@ namespace Metro.App {
                 TargetModuleId = aim.TargetModuleId,
                 ModulePoint = aim.ModulePoint,
                 CurtainHeight = aim.CurtainHeight > 0 ? aim.CurtainHeight : StationToolSelection.SettingInt("curtainHeight", 4),
+                MirrorHeight = aim.MirrorHeight > 0 ? aim.MirrorHeight : StationToolSelection.SettingInt("mirrorHeight", 1),
             });
             StationEditSession.Plan = plan;
             StationEditSession.MoveReason = plan.Reason;
@@ -3456,6 +3463,7 @@ namespace Metro.App {
             int width = Int(payload, "width", 0);
             string lineId = String(payload, "lineId");
             int curtainHeight = Int(payload, "curtainHeight", 4);
+            int mirrorHeight = Int(payload, "mirrorHeight", 1);
             int rotation = Int(payload, "rotation", 0);
             var carried = kind == "refused" && StationEditSession.HasCarried &&
                           host.Index.TryGetModule(StationEditSession.CarriedId, out var carriedRecord)
@@ -3486,7 +3494,7 @@ namespace Metro.App {
                     string.Equals(hit.Module.Type, "exit", StringComparison.Ordinal)) continue;
 
                 var request = StationPointerRouter.BuildRequest(world, ray, pickContext, hit, carried,
-                    reqRotation, toolType, variant, width, lineId, curtainHeight);
+                    reqRotation, toolType, variant, width, lineId, curtainHeight, mirrorHeight);
                 if (!request.Hit.HasCell) continue;
                 var plan = StationModulePlacement.Resolve(host.Index, request);
                 if (plan.Candidate == null || plan.CellZ != level) continue;
@@ -3765,8 +3773,10 @@ namespace Metro.App {
                 case "guidepost":
                 case "urinal":
                 case "sink":
+                case "mirror":
                 case "bin":
                 case "vent":
+                    return module.Type;
                 case "sidewalk": return StationSurfaceRules.SidewalkPaletteId(module.Config.Text("variant"));
                 case "lawn": return module.Type;
                 case "tree": {

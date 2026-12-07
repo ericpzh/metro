@@ -93,6 +93,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'cubicle-toilet', label: msg('standalone_toilet'), type: 'cubicle', w: 1, h: 1 },
   { id: 'urinal', label: msg('urinal'), type: 'urinal', w: 1, h: 1 },
   { id: 'sink', label: msg('sink'), type: 'sink', w: 1, h: 1 },
+  { id: 'mirror', label: msg('mirror'), type: 'mirror', w: 1, h: 1 },
   { id: 'guidepost', label: msg('wayfinding_post'), type: 'guidepost', w: 1, h: 1 },
   { id: 'busstop-short', label: msg('short'), type: 'busstop', w: 4, h: 2 },
   { id: 'busstop-long', label: msg('long'), type: 'busstop', w: 8, h: 2 },
@@ -278,7 +279,7 @@ export function isDecorType(type: string): boolean {
     type === 'desk' || type === 'desk-screening' || type === 'xray-scanner' || type === 'metal-detector' ||
     isCounterType(type) ||
     (type === 'cubicle' || type === 'cubicle-toilet') ||
-    type === 'sink' || type === 'urinal' ||
+    type === 'sink' || type === 'urinal' || type === 'mirror' ||
     isSidewalkType(type) || type === 'lawn' || type === 'tree' || type.startsWith('tree-') || isTrafficLightType(type) || type === 'road' || type === 'guidepost' || type === 'busstop' || type.startsWith('busstop-') ||
     type === 'bin' ||
     type === 'extinguisher' || type.startsWith('extinguisher-') ||
@@ -357,7 +358,7 @@ export function isSignType(type: string): boolean {
 export function isWallMountedType(type: string): boolean {
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return tunnelFixture !== 'floor-conduit'
-  return type === 'tvm-recharge-wall' || type === 'urinal' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
+  return type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
 }
 
 /** True for the fence piece, which drags out a run like the wall tool. */
@@ -787,7 +788,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
     familyAnchor('shop-clothing'), familyAnchor('shop-food'),
     familyAnchor('checkout'),
   ],
-  restroom: [familyAnchor('cubicle'), 'sink', 'urinal'],
+  restroom: [familyAnchor('cubicle'), 'sink', 'urinal', 'mirror'],
   office: ['desk', 'bench-office-1'],
   street: ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), familyAnchor('busstop')],
   landscape: ['lawn', familyAnchor('tree'), familyAnchor('court')],
@@ -1014,6 +1015,7 @@ const MODULE_LABELS: Record<string, string> = {
   cubicle: msg('toilet_cubicle'),
   sink: msg('sink'),
   urinal: msg('urinal'),
+  mirror: msg('mirror'),
   guidepost: msg('wayfinding_post'),
   sidewalk: msg('sidewalk'), lawn: msg('lawn'), tree: msg('tree'),
   road: msg('road'),
@@ -1094,9 +1096,9 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
 import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

@@ -81,6 +81,10 @@ export function editorActionCases(data?:StationData): EditorActionCase[] {
       for(const width of [1,2,3,4])add(base,`width=${width}`,{width})
       for(const curtainHeight of [2,3,4] as const)add(base,`height=${curtainHeight}`,{settings:{curtainHeight}})
     }
+    if(id==='mirror'){
+      for(const width of [1,2,3,4])add(base,`width=${width}`,{width})
+      for(const mirrorHeight of [1,2,3,4] as const)add(base,`height=${mirrorHeight}`,{settings:{mirrorHeight}})
+    }
     if(id==='light-rectangular')for(let position=0;position<9;position++)add(base,`position=${position}`,{cfg:{position}})
     if(id==='psd-end')add(base,'full',{cfg:{psd:'full'}})
     if(id==='bridge'){

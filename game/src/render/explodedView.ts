@@ -306,7 +306,7 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   const moved = pieces.map((m): Module => {
     // Wall artwork is owned by the storey containing its visible panel, which
     // can differ from the saved mounting anchor. Match ModuleSystem's slicing.
-    const box = isWallMounted(m) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'monitor'].includes(m.type) ? moduleEnvelope(m) : null
+    const box = isWallMounted(m) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'mirror', 'monitor'].includes(m.type) ? moduleEnvelope(m) : null
     const owner = box ? band((box.z0 + box.z1) / 2) : band(m.z)
     const offset = offsets.get(owner) ?? 0
     const result = { ...m, x: m.x + dx * offset, y: m.y + dy * offset }

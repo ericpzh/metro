@@ -102,7 +102,7 @@ const EXPECTED = {
   'checkout-cafe': { size: [1, 0.861, 1.5], tolerance: 0.02 },
   'checkout-cafe-pastry': { size: [1, 0.861, 1.5], tolerance: 0.02 },
   'checkout-generic': { size: [1, 0.861, 1.4], tolerance: 0.02 },
-  sink: { size: [0.69, 0.59, 1.04], tolerance: 0.02 },
+  sink: { size: [1, 0.58, 0.476], tolerance: 0.02 },
   urinal: { size: [0.52, 0.45, 1.45], tolerance: 0.02 },
   extinguisher: { size: [0.6, 0.374, 0.8], tolerance: 0.02 },
   'extinguisher-compact': { size: [0.5, 0.341, 0.5], tolerance: 0.02 },

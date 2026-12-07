@@ -15,6 +15,7 @@ namespace Metro.App {
         static readonly Color32 CurtainCapTint = new Color32(92, 102, 117, 255);
         static readonly Color32 CurtainGasketTint = new Color32(23, 26, 31, 255);
         static readonly Color32 CurtainSpacerTint = new Color32(43, 50, 59, 255);
+        static readonly Color32 MirrorTint = new Color32(242, 247, 246, 255);
         static Texture2D curtainBrushedTexture;
 
         public static Material Pane(Shader fallback, string name, float opacity, bool platformScreen = false, Color? authoredTint = null) {
@@ -118,8 +119,41 @@ namespace Metro.App {
             return mat;
         }
 
-        public static bool IsPane(Material material) => material && material.HasProperty("_GlassOptics") &&
-            material.GetVector("_GlassOptics").w > .5f;
+        /// <summary>
+        /// Opaque architectural silvered mirror glass (<c>_GlassOptics.w = 2</c>) for wall-hanging
+        /// restroom mirrors. Samples the dedicated high-resolution planar mirror pass
+        /// (<c>_StationMirrorReflection</c>) with crisp local-cubemap and studio-silver fallback
+        /// for secondary mirrors, Exploded View, and CCTV cameras.
+        /// </summary>
+        public static Material Mirror(Shader fallback, string name) {
+            var shader = StationFinishLibrary.FindShader() ?? fallback;
+            var mirror = new Material(shader) { name = name, color = MirrorTint };
+            if (mirror.HasProperty("_BaseColor")) mirror.SetColor("_BaseColor", MirrorTint);
+            if (mirror.HasProperty("_VertexColorWeight")) mirror.SetFloat("_VertexColorWeight", 0f);
+            if (mirror.HasProperty("_Metallic")) mirror.SetFloat("_Metallic", 0f);
+            if (mirror.HasProperty("_Smoothness")) mirror.SetFloat("_Smoothness", .98f);
+            if (mirror.HasProperty("_Surface")) mirror.SetFloat("_Surface", 0f);
+            if (mirror.HasProperty("_SrcBlend")) mirror.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            if (mirror.HasProperty("_DstBlend")) mirror.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            if (mirror.HasProperty("_ZWrite")) mirror.SetFloat("_ZWrite", 1f);
+            if (mirror.HasProperty("_Cull")) mirror.SetFloat("_Cull", 2f);
+            if (mirror.HasProperty("_FixtureReflection"))
+                mirror.SetVector("_FixtureReflection", new Vector4(.85f, .16f, 3f, 0f));
+            if (mirror.HasProperty("_GlassOptics"))
+                mirror.SetVector("_GlassOptics", new Vector4(.91f, .07f, .10f, 2f));
+            mirror.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            mirror.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            return mirror;
+        }
+
+        public static bool IsPane(Material material) {
+            if (!material || !material.HasProperty("_GlassOptics")) return false;
+            float mode = material.GetVector("_GlassOptics").w;
+            return mode > .5f && mode < 1.5f;
+        }
+
+        public static bool IsMirror(Material material) => material && material.HasProperty("_GlassOptics") &&
+            material.GetVector("_GlassOptics").w > 1.5f;
 
         public static Material Steel(Shader fallback, string name, Color tint, Material source = null) {
             Color effectiveTint = tint;

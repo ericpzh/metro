@@ -223,6 +223,7 @@ namespace Metro.Build {
                 case "platform-edge": cells = Run(m); return true;
                 case "billboard": cells = Run(m); return true;
                 case "glass": cells = Run(m); return true;
+                case "mirror": cells = Run(m); return true;
                 case "door": cells = Run(m); return true;
                 case "calligraphy": cells = Run(m); return true;
                 case "monitor": cells = MonitorCells(m); return true;
@@ -708,6 +709,7 @@ namespace Metro.Build {
                 case "linemap": return m.Config.Text("mount") != "stand";
                 case "billboard":
                 case "calligraphy":
+                case "mirror":
                 case "urinal": return true;
                 default: return false;
             }
@@ -810,6 +812,15 @@ namespace Metro.Build {
             return null;
         }
 
+        /// <summary>Port of <c>mirrorSpan</c>: 1–4 are valid, anything else reads 1.</summary>
+        public static int MirrorSpan(int value) => value >= 1 && value <= 4 ? value : 1;
+
+        /// <summary>Authored wall-mirror height in metres (1–4, default 1).</summary>
+        public static int MirrorHeight(ModuleConfig config) {
+            if (config == null || !config.Has("height")) return 1;
+            return MirrorSpan((int)Math.Round(config.Number("height", 1)));
+        }
+
         /// <summary>Port of <c>glassStandsOnFloor</c>: a panel that stands on the floor edge like a doorway.</summary>
         public static bool GlassStandsOnFloor(StationModuleRecord m) => GlassStandsOnFloor(m.Config);
         public static bool GlassStandsOnFloor(ModuleConfig config) {
@@ -844,6 +855,7 @@ namespace Metro.Build {
                 }
                 case "exit": return m.Config.Text("style") == "doorway" ? new[] { 0 } : Array.Empty<int>();
                 case "glass": return Courses(0, GlassSpec(m).H);
+                case "mirror": return Courses(0, MirrorHeight(m.Config));
                 case "calligraphy": return m.PanelHeight > 0
                     ? Courses(CalligraphyBottom(m.Config.Text("axis")), m.PanelHeight)
                     : Array.Empty<int>();
@@ -1166,6 +1178,10 @@ namespace Metro.Build {
                     // door fitted into the same cell shares that strip instead of fighting the
                     // wall panel's box, which stood 0.44 m off the centre on the opposite side.
                     box = GlassEnvelope(m, spec.H);
+                    return true;
+                }
+                case "mirror": {
+                    box = WallPanelBox(m, Run(m), z0, z0 + MirrorHeight(m.Config));
                     return true;
                 }
                 case "monitor": {

@@ -138,6 +138,13 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   separating railings across exact-height aligned spans, bridge the `STAIR_RAIL_PROUD` slab gap
   flush to the grid seam (full and partial overlaps), and extend perpendicular outer rails to the
   seam corner;
+  `SinkModel.ts` builds a cantilevered `1.000 × 0.580 × 0.476 m` floating Nero Marquina black-marble
+  vanity slab (`blackMarbleMaterial` in `RestroomFixtures.ts`, WeakMap-cached seamless 512² vein
+  `CanvasTexture`) with flush side returns, recessed oval white porcelain basin, and
+  `createCommonStainless('chrome')` sensor faucet (`placeLocalWithEdgeInset(..., -0.21, ...)`) so
+  adjacent sinks butt seamlessly into one unbroken counter; `MirrorModel.ts` builds `1×1..4×4 m`
+  wall-hanging mirrors (`sim/mirrors.ts`, flush `-y` wall mount, slim 12 mm brushed-metal bezel,
+  WeakMap-cached silvered sheen map, `surfaceModelDetail` Low);
   passengers use baked pose/activity atlases from `assets/`). `buildModule` runs
   `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`, and
   `hangerLiftFor`.

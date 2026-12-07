@@ -23,6 +23,7 @@ import { walkwayLandings, walkwayModule, WALKWAY_LENGTH_DEFAULT, type WalkwayLen
 import { defaultRampLength, type RampLength, type RampSpan } from '../../sim/rampLengths.ts';
 import { exitFloorAt, exitFootprintCells } from '../../sim/exits.ts';
 import { DEFAULT_GLASS_VARIANT, glassSpec } from '../../sim/glassPanels.ts';
+import { mirrorSpan, type MirrorSpan } from '../../sim/mirrors.ts';
 import { DEFAULT_DOOR_VARIANT, doorSpec } from '../../sim/doors.ts';
 import { DEFAULT_LINE_MAP_VARIANT, lineMapSpec } from '../../sim/linemaps.ts';
 import { liftModule, liftFootprintCells, liftLevels, defaultLiftInterval, LIFT_SIZE, type LiftInterval, type LiftSize } from '../../sim/lifts.ts';
@@ -112,6 +113,8 @@ export interface ModuleBuildSettings {
   ceilingAnchored?: boolean
   /** 玻璃板 only: the storeys of curtain the board leaves (2 / 3 / 4). */
   curtainHeight?: 2 | 3 | 4
+  /** 镜子 only: vertical height in tiles (1..4 m). */
+  mirrorHeight?: MirrorSpan
   /**
    * A run's length: 超短 2 m … 超长 6 m on one floor for a 扶梯 and any 楼梯, and
    * 超短 7 m … 超长 11 m when `escalatorSpan` is `double`. Omitted, it is the
@@ -275,6 +278,12 @@ function createModuleRaw(
       return { id, type: 'urinal', x, y, z, rot, cfg: {} };
     case 'sink':
       return { id, type: 'sink', x, y, z, rot, cfg: {} };
+    case 'mirror': {
+      const w = mirrorSpan(width);
+      const h = mirrorSpan(settings.mirrorHeight);
+      const [ox, oy] = trackOriginForCentre(rot, x, y, w, 1);
+      return { id, type: 'mirror', x: ox, y: oy, z, rot, w, cfg: h > 1 ? { height: h } : {} };
+    }
     case 'guidepost':
       return { id, type: 'guidepost', x, y, z, rot, cfg: {} };
     case 'hanger-roof':

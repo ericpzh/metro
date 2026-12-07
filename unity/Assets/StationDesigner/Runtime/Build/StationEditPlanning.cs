@@ -250,6 +250,8 @@ namespace Metro.Build {
         /// the catalogue's own piece and leaves the override out of the save, 2 and 3 carry it.
         /// </summary>
         public int CurtainHeight = 4;
+        /// <summary>Wall-hanging mirror height in metres (1–4, default 1).</summary>
+        public int MirrorHeight = 1;
         /// <summary>
         /// Empty blocks left between consecutive pieces in a dragged equipment run (`lineSpacing`,
         /// 0..6, `sim/lineSpacing.ts`). Zero places pieces back-to-back at their footprint span.
@@ -304,13 +306,15 @@ namespace Metro.Build {
         public readonly string TargetModuleId;
         public readonly StationPoint? ModulePoint;
         public readonly int CurtainHeight;
+        public readonly int MirrorHeight;
 
-        public StationPlacementAimInput(StationPlacementHit hit, string targetModuleId, StationPoint? modulePoint, int curtainHeight) {
+        public StationPlacementAimInput(StationPlacementHit hit, string targetModuleId, StationPoint? modulePoint, int curtainHeight, int mirrorHeight = 1) {
             HasValue = hit.HasCell || !string.IsNullOrEmpty(targetModuleId);
             Hit = hit;
             TargetModuleId = targetModuleId ?? "";
             ModulePoint = modulePoint;
             CurtainHeight = curtainHeight;
+            MirrorHeight = mirrorHeight > 0 ? mirrorHeight : 1;
         }
     }
 
@@ -514,6 +518,10 @@ namespace Metro.Build {
                 parsed.Type = "monitor";
                 parsed.Variant = id == "monitor-wall" ? "wall" : "ceiling";
                 parsed.Width = id == "monitor-wall" ? 3 : 1;
+                parsed.Centred = true;
+            } else if (id == "mirror") {
+                parsed.Type = "mirror";
+                parsed.Width = StationFootprints.MirrorSpan(width);
                 parsed.Centred = true;
             } else if (id == "curtain-wall") {
                 // `createModule`'s curtain branch: the palette id names a 4 m high run whose
@@ -723,7 +731,7 @@ namespace Metro.Build {
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
             if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
-            if (id == "tvm-recharge-wall" || id == "urinal" || id == "monitor-wall" || id == "sign-wall") return true;
+            if (id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
             if (id.StartsWith("linemap-", StringComparison.Ordinal) && id != "linemap-stand") return true;
@@ -891,6 +899,12 @@ namespace Metro.Build {
                         request.CurtainHeight > 0 && request.CurtainHeight != 4)
                         candidate.Set(request.CurtainHeight, "curtainHeight");
                     break;
+                case "mirror": {
+                    candidate.Width = StationFootprints.MirrorSpan(family.Width);
+                    int mirrorHeight = StationFootprints.MirrorSpan(request.MirrorHeight);
+                    if (mirrorHeight > 1) candidate.Set(mirrorHeight, "height");
+                    break;
+                }
                 case "door":
                     candidate.Width = family.Width;
                     candidate.Set("variant", family.Variant.Length == 0 ? "steel-1" : family.Variant);
@@ -1233,7 +1247,7 @@ namespace Metro.Build {
             StationEditDraft candidate;
             if (request.Carried != null) {
                 plan.IsMove = true;
-                plan.AimInput = new StationPlacementAimInput(request.Hit, request.TargetModuleId, request.ModulePoint, request.CurtainHeight);
+                plan.AimInput = new StationPlacementAimInput(request.Hit, request.TargetModuleId, request.ModulePoint, request.CurtainHeight, request.MirrorHeight);
                 candidate = MoveCandidate(index, request, out var moveReason);
                 if (candidate == null) { plan.Reason = moveReason; return plan; }
             } else {
@@ -1474,7 +1488,7 @@ namespace Metro.Build {
         static readonly HashSet<string> MovableTypes = new HashSet<string>(StringComparer.Ordinal) {
             "tree", "monitor", "traffic-light", "rail-signal", "hanger", "court", "ac-unit",
             "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
-            "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal",
+            "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror",
             "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv", "tunnel-fixture",
             "billboard", "glass", "door", "calligraphy", "linemap", "tv", "sign", "exit",
             "pillar", "stair", "escalator", "walkway"
@@ -1795,6 +1809,7 @@ namespace Metro.Build {
                 case "platform-edge":
                 case "billboard":
                 case "glass":
+                case "mirror":
                 case "calligraphy":
                 case "linemap":
                 case "monitor":

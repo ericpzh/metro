@@ -18,10 +18,10 @@ import { registerDocumentCache } from '../sim/documentCaches.ts'
 // never carve floors or derive chunk walls. Keep this separate from sim-inert.
 const EQUIPMENT_ONLY = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'gate', 'fence', 'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'hanger', 'roof', 'booth', 'road', 'psd-end', 'walkway',
-  'door', 'shelf', 'cubicle', 'sink', 'urinal', 'checkout', 'tunnel-fixture',
+  'door', 'shelf', 'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'tunnel-fixture',
 ])
 const STANDALONE = new Set<Module['type']>([
-  'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal',
+  'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal', 'mirror',
   'court', 'ac-unit', 'electrical-cabinet', 'roof', 'door', 'calligraphy', 'linemap',
   'billboard', 'busstop', 'floor-mark', 'traffic-light', 'rail-signal', 'shop', 'tree', 'tunnel-fixture',
 ])
@@ -143,7 +143,7 @@ export function translatedWalkwayIds(before:StationData,after:StationData):Set<s
 // These builders read module/metadata only. Changes to either fail closed below.
 const CELL_INDEPENDENT = new Set<Module['type']>([
   'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'bench', 'fence', 'light', 'vent', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector',
-  'cubicle', 'sink', 'urinal', 'checkout', 'gate', 'platform-edge', 'billboard', 'tvm', 'vending',
+  'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'gate', 'platform-edge', 'billboard', 'tvm', 'vending',
   'door', 'glass', 'calligraphy', 'linemap', 'tactile', 'floor-mark',
   'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'busstop', 'psd-end', 'rail-signal',
 ])

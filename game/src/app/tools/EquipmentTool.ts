@@ -1183,13 +1183,14 @@ export class EquipmentTool extends ToolController {
         cell[2],
         id,
         placementRot,
-        isCounterType(type) ? st.counterLength : type === 'curtain-wall' ? st.curtainWidth : type === 'hanger-roof' || type === 'hanger-post' ? st.hangerLength : st.stairWidth,
+        isCounterType(type) ? st.counterLength : type === 'curtain-wall' ? st.curtainWidth : type === 'mirror' ? st.mirrorWidth : type === 'hanger-roof' || type === 'hanger-post' ? st.hangerLength : st.stairWidth,
         st.escalatorDir,
         st.gateDoor,
         st.station,
         st.currentBoards,
         {
           curtainHeight: st.curtainHeight,
+          mirrorHeight: st.mirrorHeight,
           storeyHeight: st.station.storeyHeight,
           levelBase: st.station.levelBase,
           rampLength: this.rampLengthFor(type),
@@ -1370,7 +1371,7 @@ export class EquipmentTool extends ToolController {
     // A 玻璃板 is cladding from its base, so it **hangs over the course the pointer is
     // on** rather than always at the storey floor (`wallMountFollowsCourse`): aim at a
     // wall's third course and the window covers the third course.
-    const at = moduleAim(st.station, type, { cell, place, solid: true, point: near ? [...near] : undefined }, { calligraphyAxis: st.calligraphyAxis })
+    const at = moduleAim(st.station, type, { cell, place, solid: true, point: near ? [...near] : undefined }, { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight })
     const hitBlock = st.station.cells.some((block) => block.fill === 'solid'
       && block.x === cell[0] && block.y === cell[1] && block.z === cell[2])
     const snappedRot = groundExit && hitBlock
@@ -1387,12 +1388,12 @@ export class EquipmentTool extends ToolController {
       at[2],
       id,
       snappedRot ?? rot ?? st.moduleRot,
-      st.stairWidth,
+      type === 'mirror' ? st.mirrorWidth : st.stairWidth,
       st.escalatorDir,
       st.gateDoor,
       st.station,
       st.currentBoards,
-      { calligraphyAxis: st.calligraphyAxis },
+      { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()

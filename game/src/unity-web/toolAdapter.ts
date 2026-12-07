@@ -36,6 +36,8 @@ export interface ToolAdapterState {
   sidewalkFlat?: boolean
   curtainWidth: Setting
   curtainHeight: Setting
+  mirrorWidth?: Setting
+  mirrorHeight?: Setting
   doorWide: Setting
   stairWidth: Setting
   stairLift: Setting
@@ -105,6 +107,8 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     sidewalkFlat: state.sidewalkFlat ?? false,
     curtainWidth: state.curtainWidth,
     curtainHeight: state.curtainHeight,
+    mirrorWidth: state.mirrorWidth ?? 1,
+    mirrorHeight: state.mirrorHeight ?? 1,
     doorWide: state.doorWide,
     stairWidth: state.stairWidth,
     stairLift: state.stairLift,

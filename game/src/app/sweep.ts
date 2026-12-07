@@ -18,6 +18,7 @@ import { shelfVariant } from '../sim/shelves.ts'
 import { benchSpec } from '../sim/benches.ts'
 import { billboardSpec } from '../sim/billboards.ts'
 import { glassModuleSpec } from '../sim/glassPanels.ts'
+import { mirrorSpan } from '../sim/mirrors.ts'
 import { doorSpec } from '../sim/doors.ts'
 import { lineMapSpec } from '../sim/linemaps.ts'
 import { signMountSpec } from '../sim/sign.ts'
@@ -61,6 +62,7 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   'checkout',
   'cubicle',
   'sink',
+  'mirror',
   'guidepost',
   'busstop',
   'bin',
@@ -114,6 +116,7 @@ export function sweepFamily(mod: Module): string | null {
   // it. A 站名 sweeps by hand and axis, and a 线网图 by mount, so a drag takes the
   // wall maps and leaves the totems (and vice versa).
   if (mod.type === 'glass') return `glass:${glassModuleSpec(mod.cfg?.variant, mod.cfg?.curtainHeight).variant}:${mod.cfg?.curtainHeight ?? ''}`
+  if (mod.type === 'mirror') return `mirror:${mirrorSpan(mod.w)}x${mirrorSpan(mod.cfg?.height)}`
   // A 门 sweeps by variant too: a 双开 stainless door does not collect the single
   // wooden ones beside it, and a drag takes the doors of one finish only.
   if (mod.type === 'door') return `door:${doorSpec(mod.cfg?.variant).variant}`

@@ -3,6 +3,7 @@
 // escalator width and direction, 闸机 door) and the zone tool's brush (§4.5, §5.7).
 
 import { counterLength, nextCounterLength, type CounterLength } from '../../../sim/counters.ts'
+import { DEFAULT_MIRROR_HEIGHT, DEFAULT_MIRROR_WIDTH, nextMirrorSpan, type MirrorSpan } from '../../../sim/mirrors.ts'
 import type { StateCreator } from 'zustand'
 import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
@@ -188,6 +189,10 @@ export interface ToolSlice {
   cycleCurtainWidth: () => void
   curtainHeight: 2 | 3 | 4
   cycleCurtainHeight: () => void
+  mirrorWidth: MirrorSpan
+  cycleMirrorWidth: () => void
+  mirrorHeight: MirrorSpan
+  cycleMirrorHeight: () => void
   psdEndHeight: 'half' | 'full'
   cyclePsdEndHeight: () => void
   gateDoor: GateDoor
@@ -386,6 +391,10 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cycleCurtainWidth: () => set((s) => ({ curtainWidth: s.curtainWidth === 1 ? 2 : s.curtainWidth === 2 ? 3 : s.curtainWidth === 3 ? 4 : 1 })),
   curtainHeight: 4,
   cycleCurtainHeight: () => set((s) => ({ curtainHeight: s.curtainHeight === 2 ? 3 : s.curtainHeight === 3 ? 4 : 2 })),
+  mirrorWidth: DEFAULT_MIRROR_WIDTH,
+  cycleMirrorWidth: () => set((s) => ({ mirrorWidth: nextMirrorSpan(s.mirrorWidth) })),
+  mirrorHeight: DEFAULT_MIRROR_HEIGHT,
+  cycleMirrorHeight: () => set((s) => ({ mirrorHeight: nextMirrorSpan(s.mirrorHeight) })),
   psdEndHeight: 'half',
   cyclePsdEndHeight: () => set((s) => ({ psdEndHeight: s.psdEndHeight === 'half' ? 'full' : 'half' })),
   gateDoor: 'lane',

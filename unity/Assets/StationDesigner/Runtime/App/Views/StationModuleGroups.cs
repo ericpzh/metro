@@ -44,7 +44,7 @@ namespace Metro.App.Views {
         /// <summary>Types drawn by `StationEquipmentModuleRenderer` (one prefab instance each).</summary>
         static readonly HashSet<string> equipment = new HashSet<string>(StringComparer.Ordinal) {
             "light", "cctv", "desk", "xray-scanner", "metal-detector", "extinguisher", "bin", "bench", "shelf",
-            "electrical-cabinet", "tvm", "sink", "urinal", "vending", "checkout", "booth", "glass", "ac-unit", "court",
+            "electrical-cabinet", "tvm", "sink", "urinal", "mirror", "vending", "checkout", "booth", "glass", "ac-unit", "court",
         };
 
         /// <summary>Types drawn by `StationDisplayModuleRenderer` (one prefab instance each).</summary>
@@ -154,6 +154,7 @@ namespace Metro.App.Views {
             public StationMaterials Palette;
             public Material ArchitecturalGlass, GlazingSteel;
             public Material CurtainGlassOuter, CurtainGlassInner, CurtainSteel, CurtainCap, CurtainGasket, CurtainSpacer;
+            public Material MirrorGlass;
             /// <summary>
             /// Web-matched booth material set extracted from <see cref="RuntimeCatalogue"/> prefabs
             /// plus owned fallback/unlit slots, cached once per world.
@@ -843,6 +844,7 @@ namespace Metro.App.Views {
             cachedVisibilityTarget = GetComponentInParent<StationVisibilityTarget>(true);
             return cachedVisibilityTarget;
         }
+        [NonSerialized] public int LastGlobalSubmitFrame = -1;
         [NonSerialized] public Matrix4x4[] Matrices = Array.Empty<Matrix4x4>();
         [NonSerialized] public Matrix4x4[][] DrawSlices = Array.Empty<Matrix4x4[]>();
         [NonSerialized] public int[] SourceStart = Array.Empty<int>();
@@ -1150,6 +1152,21 @@ namespace Metro.App.Views {
         bool lodOrthographic;
         int lodViewVersion;
         bool hasFrustumPlanes;
+        static readonly List<StationInstancedSurfaceDrawer> ActiveDrawerList = new List<StationInstancedSurfaceDrawer>(4);
+        public static IReadOnlyList<StationInstancedSurfaceDrawer> ActiveDrawers => ActiveDrawerList;
+
+        void OnEnable() {
+            if (!ActiveDrawerList.Contains(this)) ActiveDrawerList.Add(this);
+        }
+
+        void OnDisable() {
+            ActiveDrawerList.Remove(this);
+        }
+
+        void OnDestroy() {
+            ActiveDrawerList.Remove(this);
+        }
+
         public bool PauseDuringExplodedView = true;
 
         public int BatchCount => batches.Count;
@@ -1159,12 +1176,18 @@ namespace Metro.App.Views {
 
         public static StationInstancedSurfaceDrawer EnsureFor(Transform worldRoot) {
             if (worldRoot == null) return null;
-            return worldRoot.GetComponent<StationInstancedSurfaceDrawer>() ??
+            var drawer = worldRoot.GetComponent<StationInstancedSurfaceDrawer>() ??
                 worldRoot.gameObject.AddComponent<StationInstancedSurfaceDrawer>();
+            if (drawer != null && !ActiveDrawerList.Contains(drawer)) {
+                ActiveDrawerList.Add(drawer);
+            }
+            return drawer;
         }
 
         public void Add(StationInstancedSurfaceBatch batch) {
-            if (batch != null) batches.Add(batch);
+            if (batch == null) return;
+            batches.Add(batch);
+            if (!ActiveDrawerList.Contains(this)) ActiveDrawerList.Add(this);
         }
 
         public void Remove(StationInstancedSurfaceBatch batch) {
@@ -1204,13 +1227,16 @@ namespace Metro.App.Views {
             SubmitNow(cameraOverride: null);
         }
 
-        public void SubmitNow(Camera cameraOverride = null, bool restrictToCamera = false) {
+        public void SubmitNow(Camera cameraOverride = null, bool restrictToCamera = false, bool skipGlobalSubmittedThisFrame = false) {
             if (cameraOverride == null && PauseDuringExplodedView && StationExplodedView.IsStandaloneActive) return;
             Camera drawCamera = restrictToCamera ? cameraOverride : null;
+            int currentFrame = Time.frameCount;
             long instT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            LastSubmittedBatches = 0;
-            LastSubmittedDrawCalls = 0;
-            LastFrustumCulledBatches = 0;
+            if (!skipGlobalSubmittedThisFrame) {
+                LastSubmittedBatches = 0;
+                LastSubmittedDrawCalls = 0;
+                LastFrustumCulledBatches = 0;
+            }
             int batchCount = batches.Count;
             if (batchCount == 0) return;
 
@@ -1250,6 +1276,7 @@ namespace Metro.App.Views {
             for (int i = 0; i < batchCount; i++) {
                 var batch = batches[i];
                 if (batch == null) continue;
+                if (skipGlobalSubmittedThisFrame && batch.LastGlobalSubmitFrame == currentFrame) continue;
                 var rawSlices = batch.DrawSlices;
                 if (rawSlices == null || rawSlices.Length == 0) continue;
                 var mesh = batch.SharedMesh;
@@ -1383,7 +1410,10 @@ namespace Metro.App.Views {
                             Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
                                 shadowMode, receiveShadows, layer, drawCamera);
                     }
-                    if (anyKept) LastSubmittedBatches++;
+                    if (anyKept) {
+                        if (drawCamera == null) batch.LastGlobalSubmitFrame = currentFrame;
+                        if (!skipGlobalSubmittedThisFrame) LastSubmittedBatches++;
+                    }
                     continue;
                 }
 
@@ -1412,13 +1442,14 @@ namespace Metro.App.Views {
                         addedAny = true;
                     }
                     if (addedAny) {
+                        if (drawCamera == null) batch.LastGlobalSubmitFrame = currentFrame;
                         if (!bucket.HasBounds) {
                             bucket.WorldBounds = bounds;
                             bucket.HasBounds = true;
                         } else {
                             bucket.WorldBounds.Encapsulate(bounds);
                         }
-                        LastSubmittedBatches++;
+                        if (!skipGlobalSubmittedThisFrame) LastSubmittedBatches++;
                     }
                     continue;
                 }
@@ -1440,14 +1471,17 @@ namespace Metro.App.Views {
                     var slice = slices[s];
                     if (slice == null || slice.Length == 0) continue;
                     submittedAny = true;
-                    LastSubmittedDrawCalls++;
+                    if (!skipGlobalSubmittedThisFrame) LastSubmittedDrawCalls++;
                     if (useMeshLods)
                         Graphics.RenderMeshInstanced(renderParams, mesh, batch.SubmeshIndex, slice, slice.Length);
                     else
                         Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, slice, slice.Length, block,
                             shadowMode, receiveShadows, layer, drawCamera);
                 }
-                if (submittedAny) LastSubmittedBatches++;
+                if (submittedAny) {
+                    if (drawCamera == null) batch.LastGlobalSubmitFrame = currentFrame;
+                    if (!skipGlobalSubmittedThisFrame) LastSubmittedBatches++;
+                }
             }
 
             // Flush coalesced buckets with zero per-frame allocation.
@@ -5457,6 +5491,7 @@ namespace Metro.App.Views {
 
         static bool IsBatchableEquipment(string type) =>
             !string.Equals(type, "glass", StringComparison.Ordinal) &&
+            !string.Equals(type, "mirror", StringComparison.Ordinal) &&
             !string.Equals(type, "booth", StringComparison.Ordinal) &&
             !string.Equals(type, "tvm", StringComparison.Ordinal);
 
@@ -5542,6 +5577,9 @@ namespace Metro.App.Views {
                 if (!Owns(module.Type)) continue;
                 if (module.Type == "glass") {
                     if (BuildWallGlass(context, module, station, state, batchCache)) continue;
+                }
+                if (module.Type == "mirror") {
+                    if (BuildWallMirror(context, module, state, batchCache)) continue;
                 }
                 if (module.Type == "booth") {
                     if (BuildBooth(context, module, station, state, batchCache)) continue;
@@ -5647,19 +5685,24 @@ namespace Metro.App.Views {
                     continue;
                 }
                 if (batchCache.Templates != null &&
-                    batchCache.Templates.TryGetTemplate(entry.prefab, out var compactTemplate) &&
-                    compactTemplate.TryInstantiateCompacted(
+                    batchCache.Templates.TryGetTemplate(entry.prefab, out var compactTemplate)) {
+                    var compactPos = ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index);
+                    var compactRot = ModulePlacement.Rotation(module.Rotation);
+                    if (compactTemplate.TryInstantiateCompacted(
                         context.RoleRoot(Role),
                         (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type,
-                        ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index),
-                        ModulePlacement.Rotation(module.Rotation),
+                        compactPos,
+                        compactRot,
                         out var compactedGo)) {
-                    context.World.RegisterModule(Role, module.Id, compactedGo, "", null, module.Z, module.Z + 1);
-                    var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = compactedGo, Key = key };
-                    state.Modules.Add(built);
-                    if (!string.IsNullOrEmpty(module.Id)) state.ById[module.Id] = built;
-                    state.Count++;
-                    continue;
+                        var compactMatrix = Matrix4x4.TRS(compactPos, compactRot, compactTemplate.PrefabLocalScale);
+                        StationBox? compactBounds = compactTemplate.TryDocumentBounds(compactMatrix, out var docBox) ? docBox : (StationBox?)null;
+                        context.World.RegisterModule(Role, module.Id, compactedGo, "", compactBounds, module.Z, module.Z + 1);
+                        var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = compactedGo, Key = key };
+                        state.Modules.Add(built);
+                        if (!string.IsNullOrEmpty(module.Id)) state.ById[module.Id] = built;
+                        state.Count++;
+                        continue;
+                    }
                 }
                 Place(context, module, entry, key, state);
             }
@@ -5991,6 +6034,9 @@ namespace Metro.App.Views {
                             builtItem = BuildWallGlassCore(context.NextDocument, context.NextIndex, context.World.Shader,
                                 context.StagingRoot, context.World.Root, modRec, state, context.ReportUnresolved,
                                 recordNote: false);
+                        } else if (string.Equals(modRec.Type, "mirror", StringComparison.Ordinal)) {
+                            builtItem = BuildWallMirrorCore(context.NextDocument, context.World.Shader,
+                                context.StagingRoot, context.World.Root, modRec, state, context.ReportUnresolved);
                         } else if (string.Equals(modRec.Type, "booth", StringComparison.Ordinal)) {
                             builtItem = BuildBoothCore(context.NextDocument, context.NextIndex, context.World.Shader,
                                 catalogue, context.StagingRoot, context.World.Root, modRec.Facts, state,
@@ -6551,6 +6597,7 @@ namespace Metro.App.Views {
             state.CurtainCap = StationGlazing.CurtainCap(fallbackSteel, "curtain anodized cap");
             state.CurtainGasket = StationGlazing.CurtainGasket(fallbackSteel, "curtain epdm gasket");
             state.CurtainSpacer = StationGlazing.CurtainSpacer(fallbackSteel, "curtain igu spacer");
+            state.MirrorGlass = StationGlazing.Mirror(fallbackGlass, "wall mirror glass");
             state.Materials.Add(state.ArchitecturalGlass);
             state.Materials.Add(state.GlazingSteel);
             state.Materials.Add(state.CurtainGlassOuter);
@@ -6559,6 +6606,150 @@ namespace Metro.App.Views {
             state.Materials.Add(state.CurtainCap);
             state.Materials.Add(state.CurtainGasket);
             state.Materials.Add(state.CurtainSpacer);
+            state.Materials.Add(state.MirrorGlass);
+        }
+
+        const float MirrorDepth = .032f;
+        const float MirrorBackingDepth = .020f;
+        const float MirrorBorder = .012f;
+        const float MirrorRimDepth = .018f;
+
+        bool BuildWallMirror(StationViewBuildContext context, ModuleFacts module, WorldState state,
+            EquipmentBatchCache batchCache) {
+            var record = context.Index != null && !string.IsNullOrEmpty(module.Id)
+                ? context.Index.GetModule(module.Id)
+                : RecordOf(context.Document, module);
+            var item = BuildWallMirrorCore(context.Document, context.Shader, context.RoleRoot(Role),
+                context.Root, record, state, context.ReportUnresolved, fallbackModule: module);
+            state.Modules.Add(item.Built);
+            if (!string.IsNullOrEmpty(module.Id)) state.ById[module.Id] = item.Built;
+            if (item.Meshes != null && item.Meshes.Count > 0) {
+                state.Meshes.AddRange(item.Meshes);
+                if (!string.IsNullOrEmpty(module.Id)) batchCache.ProceduralMeshesById[module.Id] = item.Meshes;
+            }
+            state.Count++;
+            context.World.RegisterModule(Role, item.Record.ModuleId, item.Record.View, item.Record.Part,
+                item.Record.HasBounds ? item.Record.Bounds : (StationBox?)null,
+                item.Record.LevelMin, item.Record.LevelMax, item.Record.LevelBands);
+            return true;
+        }
+
+        public static bool TryBuildMirrorPreview(
+            StationModuleRecord record, Transform parent, Material ghostMaterial,
+            out GameObject root, out List<Mesh> meshes) {
+            root = null;
+            meshes = null;
+            if (record?.Facts == null || parent == null || ghostMaterial == null) return false;
+            BuildWallMirrorGeometry(record.Facts, parent, ghostMaterial, ghostMaterial, ghostMaterial,
+                out root, out meshes, out _);
+            if (root == null || meshes == null || meshes.Count == 0) return false;
+            root.name = "ghost " + (string.IsNullOrEmpty(record.Id) ? "mirror" : record.Id) + " mirror";
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
+                if (r == null) continue;
+                r.forceMeshLod = 0;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            return true;
+        }
+
+        static void BuildWallMirrorGeometry(
+            ModuleFacts module, Transform parent, Material frameMat, Material backingMat, Material mirrorMat,
+            out GameObject root, out List<Mesh> mirrorMeshes, out float h) {
+            int widthCells = StationFootprints.MirrorSpan(module.Width);
+            int heightCells = StationFootprints.MirrorHeight(module.Config);
+            float w = widthCells;
+            h = heightCells;
+
+            StationFootprints.RotateLocal(module.Rotation, (widthCells - 1) * .5, 0,
+                out var centreX, out var centreY);
+            root = new GameObject((string.IsNullOrEmpty(module.Id) ? "mirror" : module.Id) + " mirror");
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(
+                StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f)),
+                ModulePlacement.Rotation(module.Rotation));
+
+            var backing = new GlassParts();
+            var frame = new GlassParts();
+            var glass = new GlassParts();
+
+            const float wallY = -.5f;
+            float backInset = .022f;
+            float backW = Mathf.Max(.05f, w - backInset * 2f);
+            float backH = Mathf.Max(.05f, h - backInset * 2f);
+            backing.AddBeam(0f, wallY + MirrorBackingDepth * .5f, h * .5f, backW, MirrorBackingDepth, backH, verticalGrain: false);
+
+            float cleatW = Mathf.Max(.24f, w - .16f);
+            float cleatLow = Mathf.Max(.10f, h * .22f);
+            float cleatHigh = Mathf.Min(h - .10f, h * .78f);
+            backing.AddBeam(0f, wallY + .006f, cleatLow, cleatW, .012f, .042f, verticalGrain: false);
+            backing.AddBeam(0f, wallY + .006f, cleatHigh, cleatW, .012f, .042f, verticalGrain: false);
+
+            // Slim brushed metallic outer perimeter bezel spanning exact w × h (zero internal mullions).
+            float rimCy = wallY + MirrorDepth - MirrorRimDepth * .5f;
+            float innerH = Mathf.Max(.02f, h - MirrorBorder * 2f);
+            frame.AddBeam(0f, rimCy, MirrorBorder * .5f, w, MirrorRimDepth, MirrorBorder, verticalGrain: false);
+            frame.AddBeam(0f, rimCy, h - MirrorBorder * .5f, w, MirrorRimDepth, MirrorBorder, verticalGrain: false);
+            frame.AddBeam(-(w * .5f - MirrorBorder * .5f), rimCy, h * .5f, MirrorBorder, MirrorRimDepth, innerH, verticalGrain: true);
+            frame.AddBeam(w * .5f - MirrorBorder * .5f, rimCy, h * .5f, MirrorBorder, MirrorRimDepth, innerH, verticalGrain: true);
+
+            // Uninterrupted silvered mirror glass front face facing local +Z (into the room).
+            float paneW = Mathf.Max(.02f, w - MirrorBorder * 2f);
+            float paneH = innerH;
+            float glassFrontZ = wallY + MirrorDepth - .002f;
+            glass.AddQuadUnitUv(new Vector3(0f, h * .5f, glassFrontZ), Vector3.forward,
+                new Vector3(paneW, 0f, 0f), new Vector3(0f, paneH, 0f));
+
+            mirrorMeshes = new List<Mesh>(3);
+            backing.Emit(root.transform, mirrorMeshes, "mirror-backing", backingMat);
+            frame.Emit(root.transform, mirrorMeshes, "mirror-frame", frameMat);
+            glass.Emit(root.transform, mirrorMeshes, "mirror-glass", mirrorMat);
+            var glassTf = root.transform.Find("mirror-glass");
+            if (glassTf != null && glassTf.TryGetComponent<MeshRenderer>(out var glassRenderer)) {
+                glassRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        StagedProceduralItem BuildWallMirrorCore(
+            StationDocument document, Shader shader, Transform parent, Transform worldRoot,
+            StationModuleRecord record, WorldState state,
+            Action<string, string, string, string> reportUnresolved,
+            ModuleFacts fallbackModule = null) {
+            var module = record?.Facts ?? fallbackModule;
+            var materials = Palette(shader, state);
+            EnsureArchitecturalGlazing(state, materials);
+            BuildWallMirrorGeometry(module, parent,
+                state.CurtainSteel ?? Mat(materials, StationMaterials.Steel),
+                state.CurtainGasket ?? Mat(materials, StationMaterials.Dark),
+                state.MirrorGlass ?? Mat(materials, StationMaterials.Glass),
+                out var root, out var mirrorMeshes, out float h);
+
+            var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:mirror" };
+            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            if (!TryDocumentBounds(root.transform, worldRoot, out var bounds)) {
+                int fallbackBand = StationModuleLevels.Band(grid, module.ExactZ + 1 + h * .5);
+                reportUnresolved("mirror-bounds-missing", module.Type, module.Id,
+                    "the generated mirror has no readable mesh bounds; membership uses the authored envelope.");
+                return new StagedProceduralItem {
+                    Built = built,
+                    Record = new StationViewRecord {
+                        Role = Role, ModuleId = module.Id, Part = "wall-mirror", View = root,
+                        HasBounds = false, LevelMin = fallbackBand, LevelMax = fallbackBand,
+                        LevelBands = new[] { fallbackBand },
+                    },
+                    Meshes = mirrorMeshes,
+                };
+            }
+            int band = StationModuleLevels.Band(grid, (bounds.Z0 + bounds.Z1) * .5);
+            return new StagedProceduralItem {
+                Built = built,
+                Record = new StationViewRecord {
+                    Role = Role, ModuleId = module.Id, Part = "wall-mirror", View = root,
+                    Bounds = bounds, HasBounds = true, LevelMin = band, LevelMax = band,
+                    LevelBands = new[] { band },
+                },
+                Meshes = mirrorMeshes,
+            };
         }
 
         StagedProceduralItem BuildWallGlassCore(

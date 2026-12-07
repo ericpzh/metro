@@ -767,6 +767,7 @@ export type Module =
    */
   | (ModuleBase & { type: 'urinal'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'sink'; cfg: { auto?: boolean } })
+  | (ModuleBase & { type: 'mirror'; w: 1 | 2 | 3 | 4; cfg: { height?: 1 | 2 | 3 | 4 } })
   /**
    * A litter bin (垃圾桶, 装饰): the stainless double bin of the reference — two
    * compartments under one stainless top, a dark liner behind an open front with

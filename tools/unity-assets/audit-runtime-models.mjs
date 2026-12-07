@@ -150,6 +150,7 @@ const TYPE_BUILDERS = {
   light: 'LightModel.ts',
   'tunnel-fixture': 'TunnelModel.ts',
   linemap: 'LineMapModel.ts',
+  mirror: 'MirrorModel.ts',
   monitor: 'MonitorModel.ts',
   pillar: 'PillarModel.ts',
   'platform-edge': 'PsdModel.ts',
@@ -397,6 +398,7 @@ const tvPairOf = (context) => (context?.pair === 'double' ? 'double' : 'single')
  */
 const FINGERPRINTS = {
   'tunnel-fixture': (mod) => ({ variant: mod.cfg?.variant }),
+  mirror: () => ({}),
   'ac-unit': () => ({}),
   bench: (mod) => ({ variant: benchSpec(mod.cfg?.variant).variant }),
   billboard: (mod) => ({ variant: billboardSpec(mod.cfg?.variant).variant }),
@@ -761,6 +763,8 @@ function resolveVisual(mod, context = {}) {
       const key = palette()
       return key ? generatedResult(key) : unresolvedResult('unknown tunnel fixture')
     }
+    case 'mirror':
+      return generatedResult('mirror')
     case 'desk':
     case 'sink':
     case 'guidepost':

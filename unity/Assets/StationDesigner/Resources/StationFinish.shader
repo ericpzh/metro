@@ -283,7 +283,13 @@ Shader "Metro/Station Finish"
                 UNITY_SETUP_INSTANCE_ID(input);
 
                 ClipStationSection(input.positionWS);
-                if (_StationGlassCapture > 0.5 && _GlassOptics.w > 0.5) clip(-1.0);
+                // _StationGlassCapture == 1: glass/probe/CCTV capture — clip transparent glazing, keep mirrors opaque.
+                // _StationGlassCapture == 2: mirror planar capture — clip only mirrors on the active mirror plane.
+                if (_StationGlassCapture > 0.5 && _StationGlassCapture < 1.5 && _GlassOptics.w > 0.5 && _GlassOptics.w < 1.5)
+                    clip(-1.0);
+                if (_StationGlassCapture > 1.5 && _GlassOptics.w > 1.5 &&
+                    abs(dot(_StationMirrorPlane, float4(input.positionWS, 1.0))) < 0.04)
+                    clip(-1.0);
                 half3 geometricNormal = NormalizeNormalPerPixel(input.normalWS);
 
                 UNITY_BRANCH
@@ -357,6 +363,13 @@ Shader "Metro/Station Finish"
 
                 half fixture = FixtureReflection(input.positionWS, lighting.viewDirectionWS, lighting.normalWS,
                     geometricNormal, surface.smoothness, _FixtureReflection, _Surface);
+                UNITY_BRANCH
+                if (_GlassOptics.w > 1.5) {
+                    half4 mirrorCol = CompositeStationMirror(input.positionWS, geometricNormal, lighting.viewDirectionWS,
+                        albedo, fixture, _GlassOptics, lighting.bakedGI);
+                    mirrorCol.rgb = MixFog(mirrorCol.rgb, lighting.fogCoord);
+                    return mirrorCol;
+                }
                 UNITY_BRANCH
                 if (_GlassOptics.w > 0.5) {
                     half4 glass = CompositeStationGlass(input.positionWS, geometricNormal, lighting.viewDirectionWS,

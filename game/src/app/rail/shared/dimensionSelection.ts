@@ -1,11 +1,12 @@
 import type { BuilderAttributeState } from '../../store/builderAttributes.ts'
 import { isBenchType, isCounterType, isDoorType, isStairType } from '../../store/catalog.ts'
 import { COUNTER_LENGTHS } from '../../../sim/counters.ts'
+import { MIRROR_SPANS } from '../../../sim/mirrors.ts'
 import { STAIR_WIDTHS } from '../../../sim/stairs.ts'
 import { rampLengthsFor, rampLengthSpec } from '../../../sim/rampLengths.ts'
 import { TRACK_RUN_LENGTHS } from '../../../sim/track.ts'
 import { PILLAR_LENGTHS } from '../../../sim/structures.ts'
-import { isSidewalkType } from '../../../sim/outdoorSurfaces.ts'
+import { isOutdoorSurfacePalette } from '../../../sim/outdoorSurfaces.ts'
 
 /** Read the selected size from builder state, never from translated labels. */
 export function dimensionSelection(kind: string, type: string, s: BuilderAttributeState): { selected: number; count: number } | undefined {
@@ -13,6 +14,7 @@ export function dimensionSelection(kind: string, type: string, s: BuilderAttribu
   if (kind === 'width') {
     if (type === 'road') return choice(s.roadWidth, [6, 12, 18, 24])
     if (type === 'curtain-wall') return choice(s.curtainWidth, [1, 2, 3, 4])
+    if (type === 'mirror') return choice(s.mirrorWidth, MIRROR_SPANS)
     if (type === 'escalator' || type === 'walkway') return choice(s.escalatorWidth, [1, 2, 3])
     if (isBenchType(type) && type !== 'bench-office-1') return choice(type.endsWith('-2'), [false, true])
     if (isDoorType(type)) return choice(s.doorWide, [false, true])
@@ -21,8 +23,9 @@ export function dimensionSelection(kind: string, type: string, s: BuilderAttribu
   }
   if (kind === 'height') {
     if (type === 'curtain-wall') return choice(s.curtainHeight, [2, 3, 4])
+    if (type === 'mirror') return choice(s.mirrorHeight, MIRROR_SPANS)
     if (type === 'stair-block') return choice(s.stairBlockHeight, [0.5, 1])
-    if (isSidewalkType(type)) return choice(s.sidewalkFlat, [true, false])
+    if (isOutdoorSurfacePalette(type)) return choice(s.sidewalkFlat, [true, false])
     return choice(s.psdEndHeight, ['half', 'full'])
   }
   if (kind === 'length') {

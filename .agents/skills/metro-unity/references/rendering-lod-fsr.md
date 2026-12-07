@@ -619,6 +619,35 @@ and per-model triangle counts, see
   Verified by `StationFinishLibraryTests`,
   `StationSignViewTests`, `TrainConsistViewTests`, `OpeningModuleViewTests`,
   `StationGlassPanelTests`, `StationRailGeometryTests`, and `StationRenderTests`.
+- **Planar mirror reflections (`StationGlazing.Mirror`, `StationGlassScene.Mirrors`,
+  `StationGlassReflections.SelectMirrorPlane` / `CaptureMirrorPlane` / `DrawMirror`,
+  `StationGlassReflection.hlsl:CompositeStationMirror`):** Procedural wall-hanging
+  restroom mirrors (`mirror`, `1×1..4×4`, built by
+  `StationEquipmentModuleRenderer.BuildWallMirrorCore` / `TryBuildMirrorPreview`
+  without prefabs) assign opaque single-sided `StationGlazing.Mirror`
+  (`_GlassOptics = (0.91, 0.07, 0.10, 2)`, `RenderQueue.Geometry`, `_Cull = 2`)
+  onto their front `+Z` `mirror-glass` quad. `StationGlassScene` tracks mirrors in
+  a dedicated `Mirrors` set (separate from `Panes`) plus a second reflection
+  frustum so `KeepsNearbyPassenger` poses actors facing mirrors too.
+  `StationGlassReflections` runs a separate mirror planar pass ONLY when
+  front-facing mirrors (`dot(transform.forward, eye - point) >= 0.04`) are in
+  view (0 ms/frame otherwise), merging coplanar mirrors tightly (`dot > 0.998`,
+  `|Δw| < 0.06 m`), allocating `78%` viewport width (`512–1280 px` desktop, `55%`
+  / `256–768 px` WebGL), applying a tight `5 mm` oblique near-plane clip so
+  vanity sinks and faucets directly in front never clip, setting
+  `_StationGlassCapture = 2` (which clips only coplanar mirror fragments while
+  keeping transparent glazing and non-coplanar mirrors visible via probe/studio
+  fallback), unbinding `_StationMirrorReflection` under `#if UNITY_WEBGL` before
+  rendering into it, and submitting off-main-camera GPU-instanced batches
+  (`StationInstancedSurfaceDrawer.ActiveDrawers` /
+  `EscalatorStepInstancedDrawer.ActiveDrawers` with
+  `skipGlobalSubmittedThisFrame: true` via `LastGlobalSubmitFrame`) plus
+  un-culling nearby `PassengerCrowdView.ActiveViews` / `StationStaffView.ActiveViews`
+  so behind-camera urinals, cubicles, and passengers reflect live.
+  `StationCctvCapture` saves/zeroes/restores `_StationMirrorPlaneActive`, and
+  `StationVisibilityPalette.ApplyTranslucentOverrides` clears `_GlassOptics` on
+  inactive-storey ghosts. Verified by `StationMirrorAndSinkTests` (including GPU
+  pixel reflection readback).
 - **Train cab volumetric beams, lamp glares & analytical tunnel illumination (`TrainLampRig`,
   `TrainBeamLights`, `StationTrainBeam.shader`, `StationTrainFlare.shader`,
   `StationTrainBeamLight.hlsl`):** Before `CompactConsistStaticBodies`,

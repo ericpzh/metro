@@ -95,7 +95,7 @@ namespace Metro.Persistence {
             var type = (string)m["type"]; var cfg = m["cfg"] as JObject;
             // Wall-mounted panels may intentionally have a fractional Z anchor.
             if (Integer(m["x"]) && Integer(m["y"]) && Number(m["z"], out _)) {
-                bool wall = type == "billboard" || type == "calligraphy" ||
+                bool wall = type == "billboard" || type == "calligraphy" || type == "mirror" ||
                     (type == "tunnel-fixture" && (string)cfg?["variant"] != "floor-conduit") ||
                     (type == "monitor" && (string)cfg?["mount"] == "wall") ||
                     (type == "sign" && (string)cfg?["mount"] == "wall") ||

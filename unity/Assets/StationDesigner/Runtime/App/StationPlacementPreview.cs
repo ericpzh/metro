@@ -2116,6 +2116,15 @@ namespace Metro.App {
                 }
             }
 
+            if (string.Equals(draft.Type, "mirror", StringComparison.Ordinal)) {
+                if (Views.StationEquipmentModuleRenderer.TryBuildMirrorPreview(record, transform, material,
+                        out var mirrorGo, out var mirrorMeshes)) {
+                    TrackOwnedMeshes(mirrorMeshes, target);
+                    target.Add(mirrorGo);
+                    return true;
+                }
+            }
+
             // Dimension-aware booths (`Move` and single-module preview) use `BoothModuleViews`
             // rather than the fixed-size canonical prefab.
             if (string.Equals(draft.Type, "booth", StringComparison.Ordinal)) {

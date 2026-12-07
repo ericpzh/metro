@@ -116,6 +116,7 @@ namespace Metro.View {
                 case "linemap": return !string.Equals(m.Config.Text("mount"), "stand", StringComparison.Ordinal);
                 case "billboard":
                 case "calligraphy":
+                case "mirror":
                 case "urinal":
                     return true;
                 default:

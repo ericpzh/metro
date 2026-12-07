@@ -534,6 +534,11 @@
       "bytes": 2348
     },
     {
+      "id": "mirror",
+      "file": "mirror.png",
+      "bytes": 8412
+    },
+    {
       "id": "monitor-ceiling",
       "file": "monitor-ceiling.png",
       "bytes": 2855
@@ -791,7 +796,7 @@
     {
       "id": "sink",
       "file": "sink.png",
-      "bytes": 5690
+      "bytes": 10089
     },
     {
       "id": "stair-block",

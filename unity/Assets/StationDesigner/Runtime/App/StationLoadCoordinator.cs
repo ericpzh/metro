@@ -1986,7 +1986,7 @@ namespace Metro.App {
     /// </summary>
     public static class StationEditClassifier {
         static readonly HashSet<string> InertModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "urinal", "tactile", "floor-mark", "billboard", "glass", "calligraphy", "linemap",
+            "urinal", "mirror", "tactile", "floor-mark", "billboard", "glass", "calligraphy", "linemap",
             "sign", "tv", "monitor", "clock", "cctv", "light", "vent", "traffic-light", "rail-signal",
             "guidepost", "busstop", "bin",
             "extinguisher", "sidewalk", "lawn", "tree", "tunnel-fixture",
