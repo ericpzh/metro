@@ -117,6 +117,22 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   `AppendOnlyModules`/`InPlaceUpdateOnly` fast paths avoiding 76k-module scans,
   and `game/src/unity-web/stationBridge.ts` `reduce()` folds `payload.edit`
   immediately on `kind === "ack"`.
+- **Incremental PSD reset (`edit.rail.regen`)**: `StationHostEdits.PlanRegenRail`
+  returns a `StationCellPatch` (clearing `removedPsdSides` on `trackDraft`
+  before `DerivePlatformEdges`, using `ReplaceModule` for existing
+  `platform-edge` IDs, `AddModule` for restored sides, and `RemoveModuleIds` for
+  removed edges) and commits through `StationEditSession.TryApplyCells` (same
+  patch helper reused in `TryPlanLineUpdate` when `touchedPsd` changes).
+  EditMode benchmark (Unity `6000.6.8f1`, document + index + simulation stages
+  with 0 renderers, `.preview/perf/psd-reset/profile.json`): on `zoo.metro.json`
+  (1.65 MB, 14,066 cells, 4,296 modules), total PSD reset dropped from
+  **778.8 ms** (Undo **389.4 ms**) to **4.3 ms** (Undo **4.3 ms**, `182×`
+  faster); on `tianhe.metro.json` (16.7 MB, 149,635 cells, 76,434 modules),
+  total dropped from **7,103.6 ms** (Undo **3,319.2 ms**, `full-stage-install`
+  rebuilding all 151,280 graph nodes + ~599 MB JSON alloc) to **41.8 ms** (Undo
+  **37.7 ms**, `170×` faster, 0 touched graph nodes, `LocalEdits`), while
+  retaining all 3D views (`OpeningModuleRenderer.TryStageLocalDelta`, pinned by
+  `StationCityAndHostEditsTests.RailRegenRestoresRemovedPsdSidesIncrementallyWithoutFullReload`).
   On shipped `zoo.metro.json` (4,299 modules, 2 disconnected road networks, Unity
   6000.6.8f1 `-Graphics` EditMode
   `StationRoadDeltaPerfTests.MeasureRoadPreviewCommitEraseAndUndoOnZoo`,

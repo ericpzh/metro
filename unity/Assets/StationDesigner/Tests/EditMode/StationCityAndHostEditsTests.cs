@@ -883,5 +883,135 @@ namespace Metro.Tests {
             };
             return StationDocumentReader.Read(doc.ToString(Formatting.None), new StationSource("xilang-test", ""));
         }
+
+        [Test]
+        public void RailRegenRestoresRemovedPsdSidesIncrementallyWithoutFullReload() {
+            var cells = new JArray();
+            for (int x = 0; x < 30; x++) {
+                // Platform floor along y = -1 (track's right side) at z = -5.
+                cells.Add(new JObject { ["x"] = x, ["y"] = -1, ["z"] = -5, ["fill"] = "solid", ["zone"] = "paid" });
+                // Extra floor along y = 4 (track's left side) at z = -5, where edge was missing.
+                cells.Add(new JObject { ["x"] = x, ["y"] = 4, ["z"] = -5, ["fill"] = "solid", ["zone"] = "paid" });
+            }
+            var doc = new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = "测试站",
+                ["nameEn"] = "Test Station",
+                ["city"] = "guangzhou",
+                ["seed"] = 12345,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "track-1", ["type"] = "track",
+                            ["x"] = 0, ["y"] = 0, ["z"] = -5, ["w"] = 30, ["d"] = 4, ["rot"] = 0,
+                            ["cfg"] = new JObject {
+                                ["line"] = "1",
+                                ["dir"] = "up",
+                                ["removedPsdSides"] = new JArray("right"),
+                            },
+                        },
+                        new JObject {
+                            ["id"] = "edge-track-1-right-0", ["type"] = "platform-edge",
+                            ["x"] = 0, ["y"] = -1, ["z"] = -5, ["w"] = 30, ["rot"] = 0,
+                            ["cfg"] = new JObject {
+                                ["name"] = "站台门", ["line"] = "1", ["dir"] = "up",
+                                ["side"] = "right", ["psd"] = "none", ["from"] = "track-1",
+                            },
+                        },
+                        new JObject {
+                            ["id"] = "edge-track-1-stale-99", ["type"] = "platform-edge",
+                            ["x"] = 0, ["y"] = -1, ["z"] = -5, ["w"] = 2, ["rot"] = 0,
+                            ["cfg"] = new JObject {
+                                ["name"] = "站台门", ["line"] = "1", ["dir"] = "up",
+                                ["side"] = "right", ["psd"] = "full", ["from"] = "track-1",
+                            },
+                        },
+                    },
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "1", ["name"] = "1号线", ["nameEn"] = "Line 1",
+                            ["colour"] = "#f3d03e", ["stock"] = "B", ["cars"] = 2,
+                            ["power"] = "third-rail", ["psd"] = "full", ["direction"] = "up",
+                            ["headwayProfile"] = new JObject { ["peak"] = 180, ["offpeak"] = 240, ["late"] = 480 },
+                            ["alightPerTrain"] = 80, ["modelScale"] = 0.98,
+                            ["upTerminus"] = "", ["downTerminus"] = "",
+                        },
+                    },
+                },
+            };
+
+            var previousRenderers = StationRenderers.Snapshot();
+            StationRenderers.Clear();
+            StationRenderers.Add(new StationCellRenderer());
+            StationRenderers.Add(new StationStructureModuleRenderer());
+            StationRenderers.Add(new OpeningModuleRenderer());
+            try {
+                var hostGo = new GameObject("psd-regen-test-host");
+                owned.Add(hostGo);
+                var host = hostGo.AddComponent<StationGameHost>();
+                host.frameCameraOnCommit = false;
+                host.catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                host.stationShader = StationFinishLibrary.FindShader();
+                typeof(StationGameHost).GetMethod("Awake",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(host, null);
+
+                var opened = host.OpenDocument(doc.ToString(Formatting.None), "psd-regen-test");
+                Assert.IsTrue(opened.Accepted, opened.Rejection?.Reason ?? "open failed");
+
+                // Invalid track ID rejects cleanly with not-found.
+                Assert.IsNull(StationHostEdits.PlanRegenRail(host.Index, "missing-track", out var missingCode));
+                Assert.AreEqual("not-found", missingCode);
+
+                int fullBefore = StationEditSession.FullEdits;
+                int localBefore = StationEditSession.LocalEdits;
+                var metrics = new StationEditMetrics();
+                using (StationEditTrace.BeginMetrics(metrics)) {
+                    var patch = StationHostEdits.PlanRegenRail(host.Index, "track-1", out var code);
+                    Assert.IsNotNull(patch, code);
+                    Assert.IsTrue(patch.HasWork);
+                    Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "rail-regen", "cmd-regen-1", out var res, out code), code);
+                    Assert.IsTrue(res.Accepted);
+                }
+
+                // Stayed 100% on the incremental local path (no full JSON reload, no full view/sim rebuild).
+                Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "edit.rail.regen must not trigger FullEdits");
+                Assert.AreEqual(localBefore + 1, StationEditSession.LocalEdits, "edit.rail.regen must commit via LocalEdits");
+                Assert.IsTrue(metrics.UsedLocalDocument, "Expected UsedLocalDocument");
+                Assert.IsTrue(metrics.UsedRetainedView, "Expected UsedRetainedView (OpeningModuleRenderer local delta)");
+                Assert.IsTrue(metrics.UsedIncrementalGraph, "Expected UsedIncrementalGraph");
+                Assert.AreEqual("", metrics.DocumentFallbackReason);
+                Assert.AreEqual("", metrics.ViewFallbackReason);
+                Assert.AreEqual("", metrics.SimFallbackReason);
+
+                // Single reset clears removedPsdSides, restores full PSD on existing right edge, adds left edge, and drops stale edge.
+                Assert.IsFalse(host.Index.GetModule("track-1").Config.Has("removedPsdSides"));
+                Assert.IsFalse(host.Index.TryGetModule("edge-track-1-stale-99", out _));
+                var edges = host.Index.Document.Modules.Where(m => m.Type == "platform-edge").ToList();
+                Assert.AreEqual(2, edges.Count, "Expected both right and left derived platform-edge runs");
+                Assert.IsTrue(edges.All(e => e.Config.Text("psd") == "full"),
+                    "Single PSD reset must restore cfg.psd='full' immediately (not leave 'none')");
+
+                // Undo and Redo also stay on the local path without full reloads.
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var undoCode), undoCode);
+                Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "Undo after PSD reset must stay local");
+                Assert.IsTrue(host.Index.GetModule("track-1").Config.Has("removedPsdSides"));
+                Assert.AreEqual("none", host.Index.GetModule("edge-track-1-right-0").Config.Text("psd"));
+                Assert.IsTrue(host.Index.TryGetModule("edge-track-1-stale-99", out _));
+
+                Assert.IsTrue(StationEditSession.TryRedo(host, out _, out var redoCode), redoCode);
+                Assert.AreEqual(fullBefore, StationEditSession.FullEdits, "Redo after PSD reset must stay local");
+                Assert.IsFalse(host.Index.GetModule("track-1").Config.Has("removedPsdSides"));
+                Assert.AreEqual("full", host.Index.GetModule("edge-track-1-right-0").Config.Text("psd"));
+            } finally {
+                StationRenderers.Clear();
+                for (int i = 0; i < previousRenderers.Count; i++) StationRenderers.Add(previousRenderers[i]);
+            }
+        }
     }
 }

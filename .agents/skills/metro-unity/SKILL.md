@@ -268,9 +268,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   un-plugs `closed.z` by `bank * plugTravel` on `authoredOpen` prefabs so Type A
   doors seat flush when closed and clear PSDs (`0.04 m` recessed leaf frames) when
   open. Platform PSDs use each line's colour band, amber oval doorway lights,
-  half-height moving-leaf rails/caps, and support platform PSD deletion
+  half-height moving-leaf rails/caps, support platform PSD deletion
   (`cfg.psd = "none"` + `cfg.removedPsdSides`, preserving yellow safety lines and
-  undo/redo). Trackside `rail-signal` (信号机) aspects are driven live by
+  undo/redo), and reset incrementally via `StationHostEdits.PlanRegenRail` →
+  `StationEditSession.TryApplyCells` (`edit.rail.regen`, clearing `removedPsdSides`
+  before `DerivePlatformEdges` and using `ReplaceModule` for existing edge IDs
+  so commit and undo stay on the retained `LocalEdits` path;
+  `StationCityAndHostEditsTests.RailRegenRestoresRemovedPsdSidesIncrementallyWithoutFullReload`). Trackside `rail-signal` (信号机) aspects are driven live by
   `StationRailSignalArtwork` (`StationTvSchedule.TryNearestTrain`, per-world
   `WorldState.RailSignals` on `StationStreetModuleRenderer.Active`, `IStationFrameSink`):
   red on `None`/`Approach`, green from `Berth` through `Depart`, keeping

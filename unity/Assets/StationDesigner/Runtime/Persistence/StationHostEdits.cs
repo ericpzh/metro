@@ -424,14 +424,21 @@ namespace Metro.Persistence {
             }
 
             if (touchedPsd) {
+                var read = StationDocumentReader.Read(workingJson, new StationSource(sourceId ?? "", ""));
+                if (read?.Index == null) { code = "parse-failed"; return false; }
+                var combined = new StationCellPatch();
                 for (int i = 0; i < boundTracks.Count; i++) {
-                    var read = StationDocumentReader.Read(workingJson, new StationSource(sourceId ?? "", ""));
-                    if (read?.Index == null) { code = "parse-failed"; return false; }
                     if (!read.Index.TryGetModule(boundTracks[i].Id, out var trk) || trk == null) continue;
                     if (trk.Config.Bool("tunnel") || trk.Config.Bool("bridge")) continue;
-                    var regen = BuildRegenRailEnvelope(read.Index, workingJson, trk.Id, clearRemovedSides: true, psdOverride: nextPsd, out var regenCode);
-                    if (regen == null) { code = regenCode ?? "regen-failed"; return false; }
-                    workingJson = regen;
+                    var regenPatch = PlanRegenRail(read.Index, trk.Id, out var regenCode, psdOverride: nextPsd);
+                    if (regenPatch == null) { code = regenCode ?? "regen-failed"; return false; }
+                    for (int j = 0; j < regenPatch.ModuleReplaces.Count; j++) combined.ReplaceModule(regenPatch.ModuleReplaces[j]);
+                    for (int j = 0; j < regenPatch.ModuleAdds.Count; j++) combined.AddModule(regenPatch.ModuleAdds[j]);
+                    for (int j = 0; j < regenPatch.RemoveModuleIds.Count; j++) combined.RemoveModuleIds.Add(regenPatch.RemoveModuleIds[j]);
+                }
+                if (combined.HasWork) {
+                    workingJson = StationCellEdits.Apply(workingJson, combined, out var applyCode);
+                    if (workingJson == null) { code = applyCode ?? "regen-failed"; return false; }
                 }
             }
 
@@ -626,53 +633,36 @@ namespace Metro.Persistence {
             return patch;
         }
 
-        public static string TryPlanRegenRail(StationReadResult committed, string trackId, out string code) {
+        public static StationCellPatch PlanRegenRail(StationIndex index, string trackId, out string code,
+            string psdOverride = null) {
             code = null;
-            if (committed?.Document == null || committed.Index == null) { code = "no-session"; return null; }
-            if (string.IsNullOrEmpty(trackId) || !committed.Index.TryGetModule(trackId, out var trk) || trk == null ||
-                !string.Equals(trk.Type, "track", StringComparison.Ordinal)) {
-                code = "not-found";
-                return null;
-            }
-            return BuildRegenRailEnvelope(committed.Index, committed.Document.NormalizedJson, trackId,
-                clearRemovedSides: true, psdOverride: null, out code);
-        }
-
-        static string BuildRegenRailEnvelope(StationIndex index, string envelopeJson, string trackId,
-            bool clearRemovedSides, string psdOverride, out string code) {
-            code = null;
-            if (!index.TryGetModule(trackId, out var track) || track == null ||
+            if (index == null || index.Document == null) { code = "no-session"; return null; }
+            if (string.IsNullOrEmpty(trackId) || !index.TryGetModule(trackId, out var track) || track == null ||
                 !string.Equals(track.Type, "track", StringComparison.Ordinal)) {
                 code = "not-found";
                 return null;
             }
-            var envelope = JObject.Parse(envelopeJson);
-            var state = envelope["static"] as JObject;
-            var modulesArr = state?["modules"] as JArray;
-            if (modulesArr == null) { code = "parse-failed"; return null; }
 
-            if (clearRemovedSides) {
-                for (int i = 0; i < modulesArr.Count; i++) {
-                    if (modulesArr[i] is JObject mo && string.Equals((string)mo["id"], trackId, StringComparison.Ordinal)) {
-                        (mo["cfg"] as JObject)?.Remove("removedPsdSides");
-                        break;
-                    }
-                }
+            var patch = new StationCellPatch();
+            var trackDraft = StationModulePlacement.DraftOf(track);
+            if (trackDraft.Config.Remove("removedPsdSides")) {
+                patch.ReplaceModule(trackDraft);
             }
 
             string prefix = "edge-" + trackId + "-";
-            for (int i = modulesArr.Count - 1; i >= 0; i--) {
-                if (!(modulesArr[i] is JObject mo) || (string)mo["type"] != "platform-edge") continue;
-                string id = (string)mo["id"] ?? "";
-                string from = (string)(mo["cfg"] as JObject)?["from"] ?? "";
-                if (string.Equals(from, trackId, StringComparison.Ordinal) ||
-                    id.StartsWith(prefix, StringComparison.Ordinal)) {
-                    modulesArr.RemoveAt(i);
+            var existingEdgeIds = new HashSet<string>(StringComparer.Ordinal);
+            var modules = index.Document.Modules;
+            for (int i = 0; i < modules.Count; i++) {
+                var m = modules[i];
+                if (!string.Equals(m.Type, "platform-edge", StringComparison.Ordinal)) continue;
+                if (string.Equals(m.Config.Text("from"), trackId, StringComparison.Ordinal) ||
+                    m.Id.StartsWith(prefix, StringComparison.Ordinal)) {
+                    existingEdgeIds.Add(m.Id);
                 }
             }
 
+            var derivedIds = new HashSet<string>(StringComparer.Ordinal);
             if (!track.Config.Bool("tunnel") && !track.Config.Bool("bridge")) {
-                var trackDraft = StationModulePlacement.DraftOf(track);
                 var plan = new StationRailPlan {
                     LineId = track.Config.Text("line"),
                     Direction = track.Config.Text("dir"),
@@ -687,12 +677,21 @@ namespace Metro.Persistence {
                 };
                 var derived = StationRailPlanner.DerivePlatformEdges(index, plan);
                 for (int i = 0; i < derived.Count; i++) {
-                    if (!string.IsNullOrEmpty(psdOverride)) derived[i].Set("psd", psdOverride);
-                    modulesArr.Add(StationModuleEdits.ToSaveRecord(derived[i]));
+                    var edge = derived[i];
+                    if (!string.IsNullOrEmpty(psdOverride)) edge.Set("psd", psdOverride);
+                    derivedIds.Add(edge.Id);
+                    // Existing IDs must use ReplaceModule because StationLocalEdit.TryProjectPatchModules
+                    // processes ModuleAdds before RemoveModuleIds.
+                    if (existingEdgeIds.Contains(edge.Id)) patch.ReplaceModule(edge);
+                    else patch.AddModule(edge);
                 }
             }
 
-            return envelope.ToString(Formatting.None);
+            foreach (var oldId in existingEdgeIds) {
+                if (!derivedIds.Contains(oldId)) patch.RemoveModuleIds.Add(oldId);
+            }
+
+            return patch;
         }
     }
 }

@@ -2912,10 +2912,10 @@ namespace Metro.App {
                 }
                 case "edit.rail.regen": {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
-                    string trackId = String(payload, "trackId");
-                    var fullEnvelope = StationHostEdits.TryPlanRegenRail(host.Coordinator.CommittedRead, trackId, out rejectCode);
-                    if (fullEnvelope == null) { rejectReason = rejectCode; return false; }
-                    if (!StationEditSession.TryApplyPatch(host, fullEnvelope, "rail-regen", command.Id, out _, out rejectCode)) {
+                    var patch = StationHostEdits.PlanRegenRail(host.Index, String(payload, "trackId"), out rejectCode);
+                    if (patch == null) { rejectReason = rejectCode; return false; }
+                    if (!patch.HasWork) return true;
+                    if (!StationEditSession.TryApplyCells(host, patch, "rail-regen", command.Id, out _, out rejectCode)) {
                         rejectReason = rejectCode;
                         return false;
                     }
