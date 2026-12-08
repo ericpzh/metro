@@ -42,7 +42,7 @@ test('both counters and their overhead frames stay within the reserved cells and
       assert.ok(b.min.x >= e.x0 - EPS && b.max.x <= e.x1 + EPS, `${kind} ${mat.name} x`)
       assert.ok(b.min.y >= e.y0 - EPS && b.max.y <= e.y1 + EPS, `${kind} ${mat.name} y`)
       assert.ok(b.min.z >= e.z0 - EPS, `${kind} ${mat.name} min z`)
-      const isSuspension = mesh.name === 'booth-suspension-rod' || mesh.name === 'booth-suspension-plate'
+      const isSuspension = mesh.name.startsWith('booth-suspension-')
       assert.ok(b.max.z <= (isSuspension ? e.z1 + BOOTH_HEADER_MAX_HANG : e.z1) + EPS, `${kind} ${mat.name} max z`)
       union.union(b)
     }
@@ -251,14 +251,21 @@ test('information overhead top bar hangs from ceiling within 3 m and is omitted 
   const tooHigh = build(mod, { cells: ceilingSlab(mod, 7) })
   assert.equal(tooHigh.boxes.filter(({ box }) => box.min.z > 2.5).length, 0, 'ceiling > 3 m above top bar omits top bar')
 
-  // 3. Ceiling within 3 m (z = 5 -> 1.6 m drop) -> top bar + 4 suspension rods + 4 ceiling plates up to z = 5.
+  // 3. Ceiling within 3 m (z = 5 -> 1.6 m drop) -> top bar + 4 suspension rods + 4 ceiling plates + mount hardware up to z = 5.
   const indoor = build(mod, { cells: ceilingSlab(mod, 5) })
   const rods = indoor.boxes.filter(({ mesh }) => mesh.name === 'booth-suspension-rod')
   const plates = indoor.boxes.filter(({ mesh }) => mesh.name === 'booth-suspension-plate')
+  const hardware = indoor.boxes.filter(({ mesh }) => mesh.name.startsWith('booth-suspension-hardware-'))
   assert.equal(rods.length, 4, 'four corner suspension rods')
   assert.equal(plates.length, 4, 'four corner ceiling plates')
+  assert.ok(hardware.length > 0, 'ceiling mount hardware (bolts, collars, clevis yokes) is generated')
   for (const { box } of rods) assert.ok(near(box.min.z, 1 + BOOTH_HEADER_TOP), 'rod starts at header top')
   for (const { box } of plates) assert.ok(near(box.max.z, 5), 'ceiling plate meets slab underside at z = 5')
+  for (const { mesh, box } of hardware) {
+    assert.ok(box.min.z >= 1 + BOOTH_HEADER_TOP - EPS, 'hardware rests on or above header top')
+    assert.ok(box.max.z <= 5 + EPS, 'hardware stays below ceiling underside')
+    assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, 'suspension hardware omits in low LOD')
+  }
 
   // 4. Partial ceiling (one corner missing) -> omitted so no rod hangs in air.
   const partialCells = ceilingSlab(mod, 5).filter(c => !(c.x === 0 && c.y === 0))
@@ -284,8 +291,7 @@ test('information header trim and fascia never overlap in volume', () => {
   const { boxes, mats } = build(mod, { cells: ceilingSlab(mod, 5) })
   const header = boxes.filter(({ mesh, box, mat }) =>
     box.min.z > 3
-    && mesh.name !== 'booth-suspension-rod'
-    && mesh.name !== 'booth-suspension-plate'
+    && !mesh.name.startsWith('booth-suspension-')
     && [mats.white, mats.darkSteel, mats.gateRed, mats.headlight].includes(mat))
   assert.ok(header.length > 0, 'indoor info booth generates overhead header parts')
   for (let i = 0; i < header.length; i++) {

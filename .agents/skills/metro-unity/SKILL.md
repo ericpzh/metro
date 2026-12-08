@@ -184,7 +184,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   post, zero crossbar interpenetration); `StationSignView` (both promoted `SignCeiling.prefab`
   and procedural `BuildParts`, with 12-city rod styling and matte `#1b1e24` `BlackMaterial`),
   `StationStructureModuleViews` (`StructureParts` helpers for hangers, pillars, and all 5 roof
-  variants), and `StationRailMeshes` (`BuildBridgeNoiseBarrier` / `BuildBridgeRailing` with
+  variants), `BoothModuleViews` (`AddCeilingMountHardware` at `lastTier: 0` for `info` booth
+  canopies), and `StationRailMeshes` (`BuildBridgeNoiseBarrier` / `BuildBridgeRailing` with
   `lastTier` LOD stripping) mirror Web's `DisplayFrameHardware` industrial detailing. Roof bays
   use the hit cell on the
   active editing level, with the rotated bay centre floored like Web.

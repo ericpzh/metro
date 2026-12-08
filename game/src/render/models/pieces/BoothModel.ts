@@ -5,6 +5,7 @@ import { PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { boothCounterFittings, boothGlassDecals } from './BoothFittings.ts'
 import { BOOTH_PANE_LIFT, boothCounterPanels, boothGlazingShoe, cladBoothCounter } from './BoothCounterPanels.ts'
+import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 import {
   BOOTH_HEADER_BOTTOM,
   BOOTH_HEADER_TOP,
@@ -147,6 +148,7 @@ function buildBoothCanonical(
         [x0 + 0.09, y1 - 0.098],
         [x1 - 0.09, y1 - 0.098],
       ]
+      const rodHw = new DisplayFrameHardware()
       for (let i = 0; i < corners.length; i++) {
         const [rx, ry] = corners[i]!
         const ceilLocal = headerCeilings[i]! - z
@@ -156,15 +158,23 @@ function buildBoothCanonical(
           const rod = slab(g, mats.steel, rx, ry, z + headerTop + rodH / 2, 0.05, 0.05, rodH)
           rod.name = 'booth-suspension-rod'
           tubeModelDetail(rod)
-          const plateMesh = slab(g, mats.darkSteel, rx, ry, z + ceilLocal - 0.02, 0.14, 0.14, 0.04)
+          const plateMesh = slab(g, mats.darkSteel, rx, ry, z + ceilLocal - 0.02, 0.16, 0.16, 0.04)
           plateMesh.name = 'booth-suspension-plate'
           omitModelDetail(plateMesh)
+          if (rodH > 0.06) {
+            rodHw.ceilingMountHardware(rx, ry, z + ceilLocal, 0.16, 0.16, 0.04, 0.05, z + headerTop, 'steel')
+          }
         } else if (drop > 0.005) {
-          const bracket = slab(g, mats.darkSteel, rx, ry, z + headerTop + drop / 2, 0.14, 0.14, drop)
+          const bracket = slab(g, mats.darkSteel, rx, ry, z + headerTop + drop / 2, 0.16, 0.16, drop)
           bracket.name = 'booth-suspension-plate'
           omitModelDetail(bracket)
         }
       }
+      rodHw.flush(
+        g,
+        { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black },
+        { prefix: 'booth-suspension-hardware' },
+      )
     }
   } else {
     // Open rectangular overhead frame supported by corner posts and glazing.

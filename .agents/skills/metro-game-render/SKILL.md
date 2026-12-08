@@ -150,7 +150,7 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   `cableGland`, `nameplate`, `frameBezelWithMiters`, `ceilingMountHardware`) tagged with
   `omitModelDetail` (preserving Low-LOD budgets) across TVs, billboards, line maps
   (wall & stand via four edge-anchored hardware groups plus stand plinth hardware),
-  monitors, digital/analogue clocks, hanging signs (with 12-city rod styling), pole-mounted CCTVs, hangers,
+  monitors, digital/analogue clocks, hanging signs (with 12-city rod styling), info booth canopies (`BoothModel.ts`), pole-mounted CCTVs, hangers,
   pillars, roofs, and bridge/standalone noise barriers and railings, while `resolveCeilingMount`
   bolts hanger-mounted fixtures strictly to the crossbar underside (`barTop - HANGER_BAR_DEPTH`
   = `3.8 / 2.8 m`, backed by `±0.536 m` bolted end-caps);

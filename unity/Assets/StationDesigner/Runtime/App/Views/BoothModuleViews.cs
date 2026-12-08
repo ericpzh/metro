@@ -201,6 +201,15 @@ namespace Metro.App.Views {
 
         static Mesh cube;
         static Mesh screenCube;
+        static Mesh hexCylinderY;
+        static Mesh octCylinderY;
+        static Mesh hexCylinderZ;
+
+        static Mesh UnitCylinder(int segs, bool alongZ) {
+            if (alongZ) return hexCylinderZ ? hexCylinderZ : (hexCylinderZ = BuildUnitCylinder(6, true, "booth hex cyl z"));
+            if (segs <= 6) return hexCylinderY ? hexCylinderY : (hexCylinderY = BuildUnitCylinder(6, false, "booth hex cyl y"));
+            return octCylinderY ? octCylinderY : (octCylinderY = BuildUnitCylinder(8, false, "booth oct cyl y"));
+        }
 
         /// <summary>
         /// Port of <c>sim/booths.ts:boothScreenPositions</c> in canonical centred booth coordinates
@@ -488,14 +497,19 @@ namespace Metro.App.Views {
                         };
                         float floorTop = (float)module.ExactZ + 1f + lift;
                         for (int i = 0; i < 4; i++) {
+                            float rx = corners[i].rx;
+                            float ry = corners[i].ry;
                             float ceilLocal = headerCeilings[i] - floorTop;
                             float drop = Mathf.Max(0f, ceilLocal - HeaderTop);
                             if (drop > .04f) {
                                 float rodH = drop - .04f;
-                                Box(corners[i].rx, corners[i].ry, HeaderTop + rodH * .5f, .05f, .05f, rodH, SlotSteel, lastTier: 1);
-                                Box(corners[i].rx, corners[i].ry, ceilLocal - .02f, .14f, .14f, .04f, SlotDarkSteel, lastTier: 0);
+                                Box(rx, ry, HeaderTop + rodH * .5f, .05f, .05f, rodH, SlotSteel, lastTier: 1);
+                                Box(rx, ry, ceilLocal - .02f, .16f, .16f, .04f, SlotDarkSteel, lastTier: 0);
+                                if (rodH > .06f) {
+                                    AddCeilingMountHardware(kit, yaw, rx, ry, ceilLocal, .16f, .16f, .04f, .05f, HeaderTop, SlotSteel);
+                                }
                             } else if (drop > .005f) {
-                                Box(corners[i].rx, corners[i].ry, HeaderTop + drop * .5f, .14f, .14f, drop, SlotDarkSteel, lastTier: 0);
+                                Box(rx, ry, HeaderTop + drop * .5f, .16f, .16f, drop, SlotDarkSteel, lastTier: 0);
                             }
                         }
                     }
@@ -881,6 +895,126 @@ namespace Metro.App.Views {
         /// The opening builder's cube is already per-face with correct winding and normals, so
         /// the booth reuses it rather than carrying a second table.
         /// </summary>
+        static void AddCeilingMountHardware(
+            GeometryKit kit, Quaternion yaw,
+            float x, float y, float ceilingZ,
+            float flangeW, float flangeD, float flangeH,
+            float rodSize, float housingTopZ, int rodSlot) {
+            void HwBox(float lx, float planY, float elevation, float sx, float sy, float sz, int slot) =>
+                kit.LocalBox(Vector3.zero, yaw, new Vector3(lx, elevation, planY),
+                    new Vector3(sx, sz, sy), slot, lastTier: 0);
+            void HwCyl(float lx, float planY, float elevation, float radius, float height, bool alongPlanY, int segs, int slot) {
+                var size = alongPlanY ? new Vector3(radius, radius, height) : new Vector3(radius, height, radius);
+                kit.LocalBoxMesh(Vector3.zero, yaw, new Vector3(lx, elevation, planY),
+                    size, UnitCylinder(segs, alongPlanY), slot, lastTier: 0);
+            }
+
+            float flangeBotZ = ceilingZ - flangeH;
+            float bx = flangeW * 0.34f;
+            float by = flangeD * 0.34f;
+            float boltR = Mathf.Max(0.0045f, Mathf.Min(0.0075f, flangeW * 0.048f));
+            foreach (float sx in new[] { -bx, bx }) {
+                foreach (float sy in new[] { -by, by }) {
+                    HwCyl(x + sx, y + sy, flangeBotZ - 0.002f, boltR * 1.45f, 0.004f, false, 8, SlotSteel);
+                    HwCyl(x + sx, y + sy, flangeBotZ - 0.007f, boltR, 0.008f, false, 6, SlotSteel);
+                }
+            }
+
+            float collarR = rodSize * 0.92f;
+            HwCyl(x, y, flangeBotZ - 0.008f, collarR * 1.12f, 0.014f, false, 8, rodSlot);
+            HwCyl(x, y, flangeBotZ - 0.020f, collarR * 0.95f, 0.010f, false, 6, SlotSteel);
+
+            float yokeW = Mathf.Max(rodSize * 1.95f, 0.072f);
+            float yokeD = Mathf.Max(rodSize * 1.85f, 0.068f);
+            const float saddleH = 0.014f;
+            HwBox(x, y, housingTopZ + saddleH * 0.5f, yokeW, yokeD, saddleH, rodSlot);
+            foreach (float sx in new[] { -yokeW * 0.34f, yokeW * 0.34f }) {
+                HwCyl(x + sx, y, housingTopZ + saddleH + 0.003f, 0.0045f, 0.006f, false, 6, SlotSteel);
+            }
+            const float earH = 0.032f;
+            const float earT = 0.008f;
+            float earOffset = rodSize * 0.5f + earT * 0.5f + 0.001f;
+            foreach (float sy in new[] { -earOffset, earOffset }) {
+                HwBox(x, y + sy, housingTopZ + saddleH + earH * 0.5f, rodSize * 1.32f, earT, earH, rodSlot);
+            }
+            HwCyl(x, y, housingTopZ + saddleH + earH * 0.54f, 0.0055f, rodSize + earT * 2f + 0.014f, true, 6, SlotSteel);
+            HwCyl(x, y, housingTopZ + saddleH + earH + 0.007f, collarR * 0.92f, 0.010f, false, 6, SlotSteel);
+        }
+
+        static Mesh BuildUnitCylinder(int segs, bool alongZ, string name) {
+            var verts = new List<Vector3>(segs * 6 + 2);
+            var norms = new List<Vector3>(segs * 6 + 2);
+            var uvs = new List<Vector2>(segs * 6 + 2);
+            var tris = new List<int>(segs * 12);
+            float step = Mathf.PI * 2f / segs;
+            var rot = alongZ ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
+
+            for (int i = 0; i < segs; i++) {
+                float a0 = i * step;
+                float a1 = (i + 1) * step;
+                float mid = (i + 0.5f) * step;
+                float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0);
+                float c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+                var n = rot * new Vector3(Mathf.Cos(mid), 0f, Mathf.Sin(mid));
+                int idx = verts.Count;
+                verts.Add(rot * new Vector3(c0, -0.5f, s0));
+                verts.Add(rot * new Vector3(c0,  0.5f, s0));
+                verts.Add(rot * new Vector3(c1,  0.5f, s1));
+                verts.Add(rot * new Vector3(c1, -0.5f, s1));
+                norms.Add(n); norms.Add(n); norms.Add(n); norms.Add(n);
+                float u0 = i / (float)segs;
+                float u1 = (i + 1) / (float)segs;
+                uvs.Add(new Vector2(u0, 0f)); uvs.Add(new Vector2(u0, 1f));
+                uvs.Add(new Vector2(u1, 1f)); uvs.Add(new Vector2(u1, 0f));
+                tris.Add(idx); tris.Add(idx + 1); tris.Add(idx + 2);
+                tris.Add(idx); tris.Add(idx + 2); tris.Add(idx + 3);
+            }
+
+            var topNorm = rot * Vector3.up;
+            int topCenter = verts.Count;
+            verts.Add(rot * new Vector3(0f, 0.5f, 0f));
+            norms.Add(topNorm);
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i < segs; i++) {
+                float a = i * step;
+                float c = Mathf.Cos(a), s = Mathf.Sin(a);
+                verts.Add(rot * new Vector3(c, 0.5f, s));
+                norms.Add(topNorm);
+                uvs.Add(new Vector2(0.5f + 0.5f * c, 0.5f + 0.5f * s));
+            }
+            for (int i = 0; i < segs; i++) {
+                int v0 = topCenter + 1 + i;
+                int v1 = topCenter + 1 + ((i + 1) % segs);
+                tris.Add(topCenter); tris.Add(v1); tris.Add(v0);
+            }
+
+            var botNorm = rot * Vector3.down;
+            int botCenter = verts.Count;
+            verts.Add(rot * new Vector3(0f, -0.5f, 0f));
+            norms.Add(botNorm);
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i < segs; i++) {
+                float a = i * step;
+                float c = Mathf.Cos(a), s = Mathf.Sin(a);
+                verts.Add(rot * new Vector3(c, -0.5f, s));
+                norms.Add(botNorm);
+                uvs.Add(new Vector2(0.5f + 0.5f * c, 0.5f + 0.5f * s));
+            }
+            for (int i = 0; i < segs; i++) {
+                int v0 = botCenter + 1 + i;
+                int v1 = botCenter + 1 + ((i + 1) % segs);
+                tris.Add(botCenter); tris.Add(v0); tris.Add(v1);
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         static Mesh BuildCube(bool flipV, string name) {
             var source = OpeningBuilder.UnitCube;
             var mesh = new Mesh { name = name };
