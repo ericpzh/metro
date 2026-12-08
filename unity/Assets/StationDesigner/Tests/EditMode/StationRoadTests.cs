@@ -921,11 +921,11 @@ public class StationRoadTests {
     /// wrapper maps that to the vehicle-local +Z forward / +Y up convention.
     /// </summary>
     static readonly VehicleExpectation[] Vehicles = {
-        new VehicleExpectation { Variant = "suv", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSuv.prefab", Width = 2.19f, Height = 1.791f, Length = 4.2845f },
-        new VehicleExpectation { Variant = "sedan", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSedan.prefab", Width = 2.19f, Height = 1.51f, Length = 4.2845f },
-        new VehicleExpectation { Variant = "bus-orange", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusOrange.prefab", Width = 2.9f, Height = 3.325f, Length = 10.13f },
-        new VehicleExpectation { Variant = "bus-mosaic", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusMosaic.prefab", Width = 2.9f, Height = 3.325f, Length = 10.1562f },
-        new VehicleExpectation { Variant = "moped", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleMoped.prefab", Width = .88f, Height = 1.72f, Length = 1.9235f },
+        new VehicleExpectation { Variant = "suv", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSuv.prefab", Width = 2.19f, Height = 1.742f, Length = 4.249f },
+        new VehicleExpectation { Variant = "sedan", Kind = "car", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleSedan.prefab", Width = 2.19f, Height = 1.475f, Length = 4.249f },
+        new VehicleExpectation { Variant = "bus-orange", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusOrange.prefab", Width = 2.9f, Height = 3.3015f, Length = 10.1375f },
+        new VehicleExpectation { Variant = "bus-mosaic", Kind = "bus", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBusMosaic.prefab", Width = 2.9f, Height = 3.3015f, Length = 10.1637f },
+        new VehicleExpectation { Variant = "moped", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleMoped.prefab", Width = .88f, Height = 1.72f, Length = 1.9206f },
         new VehicleExpectation { Variant = "bicycle", Kind = "scooter", PrefabPath = "Assets/StationDesigner/Generated/Prefabs/VehicleBicycle.prefab", Width = .67f, Height = 1.81f, Length = 1.9f },
     };
 
@@ -1015,6 +1015,13 @@ public class StationRoadTests {
                         Assert.IsNotNull(renderer.sharedMaterial.shader, expected.Variant + " material has no shader");
                         StringAssert.DoesNotContain("Error", renderer.sharedMaterial.shader.name,
                             expected.Variant + " material uses an error shader");
+                        var materials = renderer.sharedMaterials;
+                        Assert.AreEqual(2, materials.Length, expected.Variant + " colour bin should have one depth pass");
+                        Assert.AreEqual(Metro.View.StationVisibilityPalette.VehicleDepthShader, materials[1].shader.name);
+                        Assert.Less(materials[1].renderQueue, materials[0].renderQueue,
+                            expected.Variant + " depth should render ahead of every colour bin");
+                        Assert.AreEqual(.7f, materials[0].GetColor("_BaseColor").a, 1e-4f,
+                            expected.Variant + " keeps the ambient opacity");
                     }
 
                     var front = instance.GetComponentsInChildren<Transform>(true).FirstOrDefault(child => child.name == "Front");

@@ -39,6 +39,21 @@ export class VehicleKit {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
     geo.computeVertexNormals(); geo.setIndex(Array.from({ length: vertices.length / 3 }, (_, i) => i)); this.add(c, geo)
   }
+  sidePanel(c: number, side: number, points: Point[]): void {
+    // Side profiles are clockwise in the length/height plane.
+    this.panel(c, side > 0 ? [...points].reverse() : points)
+  }
+  shell(c: number, rings: Point[][]): void {
+    this.panel(c, rings[0])
+    this.panel(c, [...rings.at(-1)!].reverse())
+    for (let i = 1; i < rings.length; i++) {
+      const previous = rings[i - 1], current = rings[i]
+      for (let j = this.low ? 1 : 0; j < current.length; j++) {
+        const next = (j + 1) % current.length
+        this.panel(c, [previous[next], previous[j], current[j], current[next]])
+      }
+    }
+  }
   /** Closed cross sections along Y: chamfered in High, four corners in Low. */
   loft(c: number, sections: Array<[number, number, number, number]>): void {
     const rings = sections.map(([y, half, bottom, top]) => {
@@ -50,10 +65,24 @@ export class VehicleKit {
         [-half, y, top - bevel], [-half, y, bottom + bevel],
       ] as Point[]
     })
-    this.panel(c, rings[0]); this.panel(c, [...rings.at(-1)!].reverse())
-    for (let i = 1; i < rings.length; i++) for (let j = 0; j < rings[i].length; j++) {
-      if(this.low&&j===0)continue // underside is hidden by the road/body below
-      const n = (j + 1) % rings[i].length; this.panel(c, [rings[i - 1][n], rings[i - 1][j], rings[i][j], rings[i][n]])
+    this.shell(c, rings)
+  }
+  /** A thin curved fender wrapping over the tread on both sides of a cycle. */
+  fender(c: number, y: number, axleHeight: number, radius: number, halfWidth: number, start: number, end: number): void {
+    const steps = this.low ? 3 : 12
+    const edge = (x: number, step: number, r: number): Point => {
+      const a = start + (end - start) * step / steps
+      return [x, y + Math.cos(a) * r, axleHeight + Math.sin(a) * r]
+    }
+    for (let i = 0; i < steps; i++) {
+      this.panel(c, [edge(-halfWidth, i, radius), edge(-halfWidth, i + 1, radius),
+        edge(halfWidth, i + 1, radius), edge(halfWidth, i, radius)])
+      if (this.low) continue
+      for (const side of [-1, 1]) {
+        const x = side * halfWidth
+        this.sidePanel(c, side, [edge(x, i + 1, radius), edge(x, i, radius),
+          edge(x, i, radius - .022), edge(x, i + 1, radius - .022)])
+      }
     }
   }
   wheel(x: number, y: number, radius: number, depth: number, bicycle = false): void {
@@ -82,36 +111,66 @@ export class VehicleKit {
         } else this.rod(INK.metal, [x, y, radius], [x, y + Math.cos(a) * (radius - .06), radius + Math.sin(a) * (radius - .06)], .007, 4)
       }
     } else if(this.low&&x!==0) {
-      const ring=(face:number,n:number):Point=>[face,y+Math.sin(n*Math.PI/2)*radius,radius+Math.cos(n*Math.PI/2)*radius]
-      for(let i=0;i<4;i++)this.panel(INK.rubber,[ring(x-depth/2,i),ring(x+depth/2,i),ring(x+depth/2,i+1),ring(x-depth/2,i+1)])
-      const face=Array.from({length:4},(_,i)=>ring(x+Math.sign(x)*depth/2,i))
-      this.panel(INK.rubber,x>0?face.reverse():face)
+      const ring = (face: number, i: number): Point =>
+        [face, y + Math.sin(i * Math.PI / 4) * radius, radius + Math.cos(i * Math.PI / 4) * radius]
+      for (let i = 0; i < 8; i++) {
+        this.panel(INK.rubber, [ring(x - depth / 2, i), ring(x + depth / 2, i),
+          ring(x + depth / 2, i + 1), ring(x - depth / 2, i + 1)])
+      }
+      const face = Array.from({ length: 8 }, (_, i) => ring(x + Math.sign(x) * depth / 2, i))
+      this.panel(INK.rubber, x > 0 ? face.reverse() : face)
+    } else if (this.low) {
+      const tire = new THREE.CylinderGeometry(radius, radius, depth, 8)
+      tire.rotateZ(Math.PI / 2)
+      this.add(INK.rubber, tire, [x, y, radius])
     } else {
-      const tire = new THREE.CylinderGeometry(radius, radius, depth, this.low ? 4 : 20); tire.rotateZ(Math.PI / 2)
+      const width = depth / 2
+      const profile = [
+        [.001, -1], [.64, -1], [.86, -1], [.96, -.84], [1, -.5],
+        [1, .5], [.96, .84], [.86, 1], [.64, 1], [.001, 1],
+      ].map(([r, offset]) => new THREE.Vector2(radius * r, width * offset))
+      const tire = new THREE.LatheGeometry(profile, 20)
+      tire.rotateZ(-Math.PI / 2)
       this.add(INK.rubber, tire, [x, y, radius])
     }
     if (this.low && !bicycle) {
-      // Flat diamond hubs retain the exposed wheel face without an axle tube.
+      // Flat hubs retain the exposed wheel face without an axle tube.
       for (const side of [-1, 1]) {
         if(x!==0&&Math.sign(x)!==side)continue // axle-side hub is inside the body
-        const points: Point[] = Array.from({ length: 4 }, (_, i) => {
-          const a = i * Math.PI / 2
+        const points: Point[] = Array.from({ length: 6 }, (_, i) => {
+          const a = i * Math.PI / 3
           return [x + side * depth * .52, y + Math.sin(a) * radius * .57, radius + Math.cos(a) * radius * .57]
         })
         this.panel(INK.metal, side === 1 ? points.reverse() : points)
       }
-    } else this.rod(INK.metal, [x - depth * .52, y, radius], [x + depth * .52, y, radius], bicycle ? .04 : radius * .57, 12)
-    if (!bicycle && !this.low) for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
-      const a = i * Math.PI * .4, face = x + side * depth * .54
-      this.rod(INK.rubber, [face, y + Math.sin(a) * radius * .18, radius + Math.cos(a) * radius * .18],
-        [face, y + Math.sin(a + .24) * radius * .48, radius + Math.cos(a + .24) * radius * .48], radius * .055, 4)
+    } else if (bicycle) {
+      this.rod(INK.metal, [x - .035, y, radius], [x + .035, y, radius], .04, 12)
+    } else {
+      for (const side of x === 0 ? [-1, 1] : [Math.sign(x)]) {
+        const face = x + side * depth * .52
+        const hub = (r: number, a: number, offset = 0): Point =>
+          [face + side * offset, y + r * radius * Math.sin(a), radius + r * radius * Math.cos(a)]
+        const rim = new THREE.TorusGeometry(radius * .59, radius * .035, 4, 20)
+        rim.rotateY(Math.PI / 2)
+        this.add(INK.metal, rim, [face, y, radius])
+        this.rod(INK.metal, hub(0, 0), hub(0, 0, .025), radius * .19, 10)
+        for (let i = 0; i < 5; i++) {
+          const a = i * Math.PI * .4
+          this.sidePanel(INK.metal, side, [
+            hub(.14, a - .35, .018), hub(.56, a + .12, .004),
+            hub(.56, a + .29, .004), hub(.14, a + .43, .018),
+          ])
+        }
+      }
     }
   }
   finish(): Array<{ geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }> {
     return [...this.bins].map(([color, parts]) => {
       const geometry = mergeGeometries(parts)!
       for (const part of parts) part.dispose()
-      return { geometry, material: new THREE.MeshStandardMaterial({ color, roughness: .65,
+      const roughness = color === INK.rubber ? .92 : color === INK.glass || color === INK.lamp ? .25 : .48
+      const metalness = color === INK.metal ? .45 : 0
+      return { geometry, material: new THREE.MeshStandardMaterial({ color, roughness, metalness,
         transparent: true, opacity: this.low ? ROAD_VEHICLE_LOW_OPACITY : ROAD_VEHICLE_OPACITY, depthWrite: false }) }
     })
   }

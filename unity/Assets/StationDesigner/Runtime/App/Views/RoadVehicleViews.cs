@@ -5,6 +5,7 @@ using Metro.Build;
 using Metro.Sim;
 using Metro.View;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Metro.App.Views {
     /// <summary>Stable identity of one ambient vehicle instance (simulation serial, not a module).</summary>
@@ -101,6 +102,7 @@ namespace Metro.App.Views {
 
         readonly List<Material> ownedMaterials = new List<Material>();
         readonly List<Mesh> ownedMeshes = new List<Mesh>();
+        readonly Dictionary<Material, Material> vehiclePaints = new Dictionary<Material, Material>();
         readonly Dictionary<string, Pool> pools = new Dictionary<string, Pool>(StringComparer.Ordinal);
         readonly Dictionary<int, ComponentPool> componentPools = new Dictionary<int, ComponentPool>();
         readonly Dictionary<string, int> countScratch = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -108,6 +110,8 @@ namespace Metro.App.Views {
         readonly List<RoadVehiclePose> sampled = new List<RoadVehiclePose>();
         readonly List<string> missingPrefabs = new List<string>();
         Material[] paints;
+        Material vehicleDepth;
+        Shader vehicleColourShader;
         Shader shader;
         StationWorldView world;
         bool low;
@@ -424,6 +428,7 @@ namespace Metro.App.Views {
                 var go = UnityEngine.Object.Instantiate(prefab, parent, false);
                 StationRigidModelLods.Apply(go, prefab.name);
                 StationCommonMaterials.UpgradePrefabHierarchy(go, prefab.name);
+                ApplyVehicleMaterials(go);
                 go.name = "vehicle " + variant;
                 // The promoted family is authored in metres; never scale the whole prefab.
                 go.transform.localScale = Vector3.one;
@@ -438,6 +443,42 @@ namespace Metro.App.Views {
             instance.localRotation = correction;
             instance.gameObject.SetActive(false);
             return instance;
+        }
+
+        void ApplyVehicleMaterials(GameObject instance) {
+            if (vehicleDepth == null) {
+                vehicleColourShader = Shader.Find("Metro/Station Section Lit");
+                var depthShader = Shader.Find(StationVisibilityPalette.VehicleDepthShader);
+                if (depthShader == null || vehicleColourShader == null) return;
+                vehicleDepth = new Material(depthShader) { name = "Road vehicle depth", enableInstancing = true };
+                ownedMaterials.Add(vehicleDepth);
+            }
+            foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
+                var source = renderer.sharedMaterial;
+                if (!source || !source.HasProperty("baseColorFactor")) continue;
+                if (!vehiclePaints.TryGetValue(source, out var paint)) {
+                    paint = new Material(vehicleColourShader) {
+                        name = source.name,
+                        renderQueue = (int)RenderQueue.Transparent,
+                        enableInstancing = true
+                    };
+                    paint.SetColor("_BaseColor", source.GetColor("baseColorFactor"));
+                    paint.SetFloat("_Smoothness", 1f - source.GetFloat("roughnessFactor"));
+                    paint.SetFloat("_Metallic", source.GetFloat("metallicFactor"));
+                    paint.SetFloat("_Surface", 1f);
+                    paint.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                    paint.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                    paint.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+                    paint.SetFloat("_ZWrite", 0f);
+                    paint.SetOverrideTag("RenderType", "Transparent");
+                    paint.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    vehiclePaints.Add(source, paint);
+                    ownedMaterials.Add(paint);
+                }
+                // Each imported colour bin has one submesh. Its second material
+                // writes the same LOD to depth before any vehicle colour blends.
+                renderer.sharedMaterials = new[] { paint, vehicleDepth };
+            }
         }
 
         /// <summary>

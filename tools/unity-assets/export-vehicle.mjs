@@ -90,12 +90,12 @@ const { refreshChongqingTrainMark } = await import('../../game/src/render/chongq
  * same numbers), so a builder change cannot slip through the export.
  */
 const MODELS = [
-  { paletteId: 'vehicle-suv', prefab: 'VehicleSuv', file: 'vehicle-suv.glb', kind: 'vehicle', variant: 'suv', triangles: 2568 },
-  { paletteId: 'vehicle-sedan', prefab: 'VehicleSedan', file: 'vehicle-sedan.glb', kind: 'vehicle', variant: 'sedan', triangles: 2492 },
-  { paletteId: 'vehicle-bus-orange', prefab: 'VehicleBusOrange', file: 'vehicle-bus-orange.glb', kind: 'vehicle', variant: 'bus-orange', triangles: 5612 },
-  { paletteId: 'vehicle-bus-mosaic', prefab: 'VehicleBusMosaic', file: 'vehicle-bus-mosaic.glb', kind: 'vehicle', variant: 'bus-mosaic', triangles: 5753 },
-  { paletteId: 'vehicle-moped', prefab: 'VehicleMoped', file: 'vehicle-moped.glb', kind: 'vehicle', variant: 'moped', triangles: 3560 },
-  { paletteId: 'vehicle-bicycle', prefab: 'VehicleBicycle', file: 'vehicle-bicycle.glb', kind: 'vehicle', variant: 'bicycle', triangles: 4080 },
+  { paletteId: 'vehicle-suv', prefab: 'VehicleSuv', file: 'vehicle-suv.glb', kind: 'vehicle', variant: 'suv', triangles: 3700 },
+  { paletteId: 'vehicle-sedan', prefab: 'VehicleSedan', file: 'vehicle-sedan.glb', kind: 'vehicle', variant: 'sedan', triangles: 3592 },
+  { paletteId: 'vehicle-bus-orange', prefab: 'VehicleBusOrange', file: 'vehicle-bus-orange.glb', kind: 'vehicle', variant: 'bus-orange', triangles: 6950 },
+  { paletteId: 'vehicle-bus-mosaic', prefab: 'VehicleBusMosaic', file: 'vehicle-bus-mosaic.glb', kind: 'vehicle', variant: 'bus-mosaic', triangles: 7071 },
+  { paletteId: 'vehicle-moped', prefab: 'VehicleMoped', file: 'vehicle-moped.glb', kind: 'vehicle', variant: 'moped', triangles: 5572 },
+  { paletteId: 'vehicle-bicycle', prefab: 'VehicleBicycle', file: 'vehicle-bicycle.glb', kind: 'vehicle', variant: 'bicycle', triangles: 4748 },
   {
     paletteId: 'city-guangzhou-train-mark', prefab: 'TrainMarkGuangzhou', file: 'train-mark-guangzhou.glb', kind: 'mark',
     city: 'guangzhou', material: 'trainMark', canvas: [384, 150], atlasSlot: 0, plate: [1.40, 1.64],
@@ -183,10 +183,8 @@ for (const spec of MODELS) {
       const label = INK_LABEL.get(material.color.getHex())
       assert.ok(label, `${spec.paletteId}: unauthored colour #${material.color.getHexString()}`)
       const name = nameMaterial(material, `vehicle${label[0].toUpperCase()}${label.slice(1)}`)
-      // The road kit's settings are part of the authored look: a fixed grey
-      // palette, 0.65 roughness, 0.70 opacity and no depth write. glTF carries
-      // colour, roughness, opacity and alphaMode; depthWrite stays a renderer
-      // policy and is recorded in the manifest instead.
+      // glTF carries the muted palette, opacity and each surface's finish.
+      // The game renderers supply the depth pass and the colour draw's depth state.
       assert.equal(material.isMeshStandardMaterial, true, `${spec.paletteId}: ${name} is not MeshStandardMaterial`)
       assert.equal(material.color.r, material.color.g, `${spec.paletteId}: ${name} is not neutral grey`)
       assert.equal(material.transparent, true, `${spec.paletteId}: ${name} lost its transparency`)
@@ -337,7 +335,7 @@ for (const spec of MODELS) {
         colourBins: materials.length,
         opacity: 0.7,
         depthWrite: false,
-        materialSettings: 'transparent MeshStandardMaterial, roughness 0.65, metalness 0, depthWrite false; the game draws a colourless depth prepass before these bins and that draw-order device is not part of the fixture',
+        materialSettings: 'translucent PBR with smooth glazing, matte tyres and metallic trim; the game renderers draw a colourless depth prepass before the colour bins',
       }
     : {
         city: spec.city,

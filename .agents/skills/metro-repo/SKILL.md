@@ -34,6 +34,17 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For ambient road vehicle models, use the Unity assets and game renderer skills together.
+Keep the six promoted GLBs reproducible from `RoadVehicleModel.ts` and the builders in
+`game/src/render/models/pieces/vehicles/` through `tools/unity-assets/export-vehicle.mjs`.
+Preserve prefab and importer GUIDs, keep the tyres on the road plane and the models within
+their traffic footprints, and rebake the affected Unity rigid LODs after replacing GLBs.
+Both renderers write vehicle depth ahead of translucent colour. Unity uses
+`RoadVehicleViews` and `StationVehicleDepth.shader` so the depth draw follows the same
+LOD and section plane as the colour draw. Verify with Unity `StationRoadTests`,
+`game/test/road-vehicles.test.mjs`, and `node tools/check-road-vehicles.mjs` after the
+web build to inspect both web detail tiers.
+
 For clothing racks, folded stock, shoes and handbags, use the renderer and Unity
 assets skills together. The Three.js game and the Unity retail exporter share
 `ClothingFixtures.ts`, `ClothingStock.ts`, `RetailAccessories.ts` and

@@ -37,7 +37,7 @@ test('six vehicle variants have finite outward geometry, grounded tires and boun
       }
       const count = m => m.parts.reduce((n,{geometry})=>n+geometry.index.count/3,0)
       assert.ok(count(low) <= Math.floor(count(high) * .1), `${variant}: Low stays within 10% of High, including its matching depth pass (${count(low)}/${count(high)})`)
-      assert.equal(count(high), { suv:2568, sedan:2492, 'bus-orange':5612, 'bus-mosaic':5753, moped:3560, bicycle:4080 }[variant], 'High geometry is unchanged')
+      assert.equal(count(high), { suv:3700, sedan:3592, 'bus-orange':6950, 'bus-mosaic':7071, moped:5572, bicycle:4748 }[variant], 'High matches the Unity export')
       for (const axis of ['x','y','z']) {
         assert.ok(Math.abs(high.bounds.min[axis]-low.bounds.min[axis]) < .08, `${variant}: Low retains minimum ${axis}`)
         assert.ok(Math.abs(high.bounds.max[axis]-low.bounds.max[axis]) < .08, `${variant}: Low retains maximum ${axis}`)
@@ -58,7 +58,8 @@ test('car variants retain exposed wheels, sloping front glazing and distinct SUV
       }
       assert.equal(ray(m.group, [0,3,1.25], [0,-1,0])[0].object.material.color.getHex(), INK.glass)
       assert.equal(ray(m.group, [.4,3,.52], [0,-1,0])[0].object.material.color.getHex(), INK.glass,'lower grille stands in front of the nose shell')
-      assert.equal(ray(m.group, [.5,-3,.79], [0,1,0])[0].object.material.color.getHex(), INK.tail,'rear lamps are outside the tail shell')
+      assert.equal(ray(m.group, [.5,3,.76], [0,-1,0])[0].object.material.color.getHex(), INK.lamp,'headlight strip clears the tapered nose')
+      assert.equal(ray(m.group, [.5,-3,.81], [0,1,0])[0].object.material.color.getHex(), INK.tail,'rear lamps are outside the tail shell')
     }
   } finally { suv.dispose(); sedan.dispose() }
   }

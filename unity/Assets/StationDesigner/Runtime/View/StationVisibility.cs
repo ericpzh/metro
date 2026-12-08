@@ -424,6 +424,7 @@ namespace Metro.View {
     /// per material; the registry owns the cache and drops it with the station.
     /// </summary>
     public sealed class StationVisibilityPalette : IDisposable {
+        public const string VehicleDepthShader = "Metro/Station Vehicle Depth";
         public const float GhostOpacity = .35f;
         public const float ClearOpacity = .16f;
 
@@ -514,6 +515,7 @@ namespace Metro.View {
         public Material Clear(Material source) => Translucent(source, ClearOpacity, clears);
 
         Material Translucent(Material source, float opacity, Dictionary<Material, Material> cache) {
+            if (source && source.shader.name == VehicleDepthShader) return source;
             var active = ActiveShader();
             if (!source || active == null) return source;
             if (cache.TryGetValue(source, out var cached) && cached) return cached;
