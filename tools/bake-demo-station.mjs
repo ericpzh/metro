@@ -45,10 +45,24 @@ const raw = JSON.parse(text)
 const rawStatic = raw.static
 const baked = toData(result.state)
 
-// The one curation pass: put vinyl that a pre-modelScale build snapped on the old
-// cadence back onto the openings the screen draws now (see floorDecor.ts).
+// Curation passes. First, put vinyl that a pre-modelScale build snapped on the old
+// cadence back onto the openings the screen draws now (see floorDecor.ts). Then
+// drop zone paint from ceiling plates (§4.5): a 吊顶 tile or the plate a ramp carve
+// left over its shaft is not floor, so a label there is paint no overlay draws and
+// the 无分区 brush cannot reach. Authors' saves can still carry them.
 const aligned = realignSavedFloorMarks(baked.modules, baked.lines)
-const shipped = aligned.modules === baked.modules ? baked : { ...baked, modules: aligned.modules }
+const withAlignedModules = aligned.modules === baked.modules ? baked : { ...baked, modules: aligned.modules }
+const isCeiling = (c) => c.tags?.includes('suspended-ceiling') || c.tags?.includes('opening-ceiling')
+let clearedCeilingLabels = 0
+const cleanedCells = withAlignedModules.cells.map((c) => {
+  if (!isCeiling(c) || (c.zone === undefined && c.room === undefined)) return c
+  clearedCeilingLabels++
+  const next = { ...c }
+  delete next.zone
+  delete next.room
+  return next
+})
+const shipped = clearedCeilingLabels ? { ...withAlignedModules, cells: cleanedCells } : withAlignedModules
 
 console.log(`input           ${input}`)
 console.log(`envelope        ${raw.format} v${raw.formatVersion} game ${raw.gameVersion} savedAt ${raw.savedAt}`)
@@ -63,14 +77,12 @@ console.log(`lines           ${shipped.lines.length}`)
 const added = shipped.modules.filter((m) => !rawStatic.modules.some((r) => r.id === m.id))
 console.log(`modules the loader materialised: ${added.length} ${JSON.stringify(added.map((m) => m.id))}`)
 
-// Zone labels the load path takes off ceiling plates (§4.5): a 吊顶 tile or the
-// plate a ramp carve left over its shaft is not floor, so a label there is paint
-// no overlay draws and the 无分区 brush cannot reach to erase.
-const isCeiling = (c) => c.tags?.includes('suspended-ceiling') || c.tags?.includes('opening-ceiling')
-const ceilingLabels = (list) => list.filter((c) => isCeiling(c) && (c.zone !== undefined || c.room !== undefined)).length
-const before = ceilingLabels(rawStatic.cells)
-const after = ceilingLabels(shipped.cells)
-console.log(`zone labels cleared from ceiling plates: ${before - after}${before ? ` (${before} in the save)` : ''}`)
+// Zone labels taken off ceiling plates (§4.5): a 吊顶 tile or the plate a ramp
+// carve left over its shaft is not floor, so a label there is paint no overlay
+// draws and the 无分区 brush cannot reach to erase.
+const remainingCeilingLabels = shipped.cells.filter((c) => isCeiling(c) && (c.zone !== undefined || c.room !== undefined)).length
+if (remainingCeilingLabels) throw new Error(`Demo still carries ${remainingCeilingLabels} ceiling zone labels`)
+console.log(`zone labels cleared from ceiling plates: ${clearedCeilingLabels}`)
 console.log(`floor vinyl re-aligned onto the drawn doorways: ${aligned.boarding} boarding, ${aligned.waiting} queue`)
 
 // Idempotence: the demo must already be in the state the loader would produce,

@@ -2,23 +2,23 @@ import { msg } from '../sim/i18n.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 // The shipped demo station — 动物园 (Zoo), 广州地铁 5号线. Converted from the
 // author's `动物园.metro.json` save (metro-save v1, game 0.2.0, saved
-// 2026-11-08 02:13Z) by `tools/bake-demo-station.mjs`, which parses the envelope
+// 2026-12-08 07:18Z) by `tools/bake-demo-station.mjs`, which parses the envelope
 // with `persistence/save.ts` and writes the loader's own output, then re-aligns
 // the saved floor vinyl onto the screen doorways the current build draws, so the
 // demo is
-// already the document the game builds when a player opens the file: 14,066
-// cells and 4,299 modules. It is a
+// already the document the game builds when a player opens the file: 14,499
+// cells and 4,755 modules. It is a
 // real five-level station: surface plaza, a concourse/mezzanine, and a stacked
 // two-level platform (up track at z = -20, down at z = -15) served by two lifts,
-// five stairs and fourteen escalators, with two ticket booths, a gated
-// fare line, and the author's prop pass over it — twelve 时钟, thirty-five 监控,
-// seventeen 垃圾桶, eighteen 灭火器, two 收银台, six free-standing 门, the advertising, tactile
+// seventeen stairs and fourteen escalators, with two ticket booths, a gated
+// fare line, and the author's prop pass over it — fourteen 时钟, thirty-six 监控,
+// seventeen 垃圾桶, eighteen 灭火器, one 收银台, six free-standing 门, the advertising, tactile
 // paving, floor markings and platform screen-door ends, and the guard runs along
 // the platform, and the author's lighting pass over it —
-// one hundred and thirty-nine 灯具 and two 通风口. Two open exits feed the concourse — B口 and C口,
+// one hundred and ninety-one 灯具 and two 通风口. Two open exits feed the concourse — B口 and C口,
 // each with a surface guidepost — and the line's up direction runs to 文冲.
-// The author's street pass covers the surface the exits open onto — 2,430 人行道,
-// 704 草坪, 86 树木 and two 道路 across the plaza — so the demo exercises the
+// The author's street pass covers the surface the exits open onto — 2,424 人行道,
+// 710 草坪, 404 树木 and two 道路 across the plaza — so the demo exercises the
 // 站外 finishes as well as the building.
 // Saved stairs retain their authored horizontal runs and five-metre rises. The
 // catalogue uses eight-cell straight runs; loading does not reposition authored
@@ -26,30 +26,27 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // reachability through door servers.
 //
 // 坦尾 (Tanwei) ships beside it as the second example, baked the same way from the
-// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-11-08 02:20Z):
+// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-08 08:28Z):
 // an elevated 5号线 / 6号线 interchange on the five-metre storey grid (`levelBase`
-// 0) with 16,725 cells and 9,678 modules — sixty-nine 楼梯, eight 扶梯, two lifts
-// and seven exits, over the author's own street pass of 6,252 人行道, 686 草坪,
-// 68 树木, seven 道路 and a 公交站. `demo.test.mjs` pins its authored counts and
+// 0) with 17,249 cells and 12,520 modules — eighty-three 楼梯, eight 扶梯, two lifts
+// and seven exits, over the author's own street pass of 8,467 人行道, 752 草坪,
+// 480 树木, seven 道路 and a 公交站. `demo.test.mjs` pins its authored counts and
 // that opening it repairs nothing.
 //
-// The 2026-11-08 re-bake of the two updated saves moved only tactile paving —
-// Zoo 68 → 77 盲道, Tanwei 257 → 238; cells, lines and every other authored
-// family are unchanged.
+// The 2026-12-08 re-bake of the three updated saves keeps every authored cell and
+// module (the loader repairs nothing) and only re-pins the counts above.
 //
 // 天河公园 (Tianhe Park) is the third, baked from the author's `天河公园.metro.json`
-// (metro-save v1, game 0.2.0, saved 2026-11-08 04:32Z): a 333 × 287 m surface
-// interchange with 151,852 cells and 76,438 modules — three lines (11号线,
+// (metro-save v1, game 0.2.0, saved 2026-12-08 08:37Z): a 333 × 287 m surface
+// interchange with 146,735 cells and 77,158 modules — three lines (11号线,
 // 13号线, 21号线), eight 站台门 platform edges on six track runs, six street
-// head-houses (B口/C口/D口/F口/E1口/E2口), five lifts, fourteen 楼梯 and forty-seven
-// 扶梯, over the author's street pass of 55,545 草坪, 14,312 人行道, 282 球场,
-// 1,306 站台门端, 974 盲道, 842 围栏 and their other props. Its head-houses stand
+// head-houses (B口/C口/D口/F口/E1口/E2口), five lifts, forty 楼梯 and forty-seven
+// 扶梯, over the author's street pass of 55,946 草坪, 14,185 人行道, 282 球场,
+// 1,488 站台门端, 974 盲道, 863 围栏 and their other props. Its head-houses stand
 // on the unpaved street: the graph walks the concrete pad each one draws
 // (`exitFloorCells`, `sim/station.ts`), which is what gives a ground-level
 // entrance its node. `demo.test.mjs` pins its authored counts, and the two -20 m
 // platform faces its author left off the entrance route stay off it.
-// The 2026-11-08 save adds two clocks; its cells and other module families are
-// unchanged.
 //
 // The raw documents live beside this file as `demo-station.json`,
 // `tanwei-station.json` and `tianhe-station.json` so they are not hand-edited;

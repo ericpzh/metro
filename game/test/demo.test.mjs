@@ -28,7 +28,7 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules] of [['zoo', 14066, 4295], ['tanwei', 16723, 9674], ['tianhe', 149635, 76434]]) {
+  for (const [id, cells, modules] of [['zoo', 14499, 4755], ['tanwei', 17249, 12520], ['tianhe', 146735, 77158]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
@@ -136,7 +136,7 @@ test('the third demo builds its six ground-level entrances', () => {
     'edge-track-53-left',
     'edge-track-54-right',
     'edge-track-55-right',
-    'edge-track-57-left',
+    'edge-track-57-left-0',
   ])
 })
 
