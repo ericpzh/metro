@@ -810,7 +810,7 @@ export function addEquipment(state: StationState, mod: Module): StationState {
       cells.push({ x: p.x, y: p.y, z: p.z, fill: 'solid' });
     }
   }
-  const carved = carveRampOpenings(cells, modules);
+  const carved = carveRampOpenings(cells, modules, [mod]);
   return { ...state, cells: carved || cells.length !== state.cells.length ? cells : state.cells, modules };
 }
 

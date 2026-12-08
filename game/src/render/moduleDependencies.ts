@@ -18,7 +18,7 @@ import { registerDocumentCache } from '../sim/documentCaches.ts'
 // never carve floors or derive chunk walls. Keep this separate from sim-inert.
 const EQUIPMENT_ONLY = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'gate', 'fence', 'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'hanger', 'roof', 'booth', 'road', 'psd-end', 'walkway',
-  'door', 'shelf', 'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'tunnel-fixture',
+  'door', 'shelf', 'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'tunnel-fixture', 'xray-scanner', 'metal-detector', 'desk',
 ])
 const STANDALONE = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal', 'mirror',
@@ -409,17 +409,20 @@ export interface ModuleEditDelta {
   appendOnly: boolean
 }
 
-/** Delta equivalent of `equipmentRetainedIds` for same-cells edits: computes
- * only removed/rebuilt modules and coupled neighbours via type-indexed lookups,
- * avoiding a 76k-module scan and 76k-entry `retained` Set on Tianhe Park. */
+/** Delta equivalent of `equipmentRetainedIds` for same-cells module edits and
+ * bounded combined cell+module edits: computes only removed/rebuilt modules and
+ * coupled neighbours via type-indexed lookups, avoiding a 76k-module scan and
+ * 76k-entry `retained` Set on Tianhe Park. */
 export function moduleEditDelta(
   before: StationData,
   after: StationData,
   byType: ReadonlyMap<Module['type'], readonly Module[]>,
   nonSurface: readonly Module[],
   surfaceAt?: (x: number, y: number) => readonly Module[] | undefined,
+  cellChanges?: readonly Cell[],
 ): ModuleEditDelta | null {
-  if (before.cells !== after.cells || !sameStationFields(before, after)) return null
+  const hasCellChanges = !!cellChanges && cellChanges.length > 0
+  if ((before.cells !== after.cells && !cellChanges) || !sameStationFields(before, after)) return null
   for (const type of byType.keys()) if (!isKnownModuleType(type)) return null
   const a = before.modules, b = after.modules
   const common = Math.min(a.length, b.length)
@@ -476,7 +479,7 @@ export function moduleEditDelta(
   const changedIds = new Set<string>(changes.map(m => m.id))
 
   // Pure stair-block addition: only nearby escalators are invalidated.
-  const pureAddedStairBlocks = goneIds.size === 0 && changedAfter.length === changes.length &&
+  const pureAddedStairBlocks = !hasCellChanges && goneIds.size === 0 && changedAfter.length === changes.length &&
     changes.every(m => m.type === 'stair' && m.cfg.block)
   if (pureAddedStairBlocks) {
     for (const mod of byType.get('escalator') ?? []) {
@@ -487,7 +490,7 @@ export function moduleEditDelta(
   }
 
   const types = new Set(changes.map(m => m.type))
-  const flatBeltsOnly = changes.every(m => m.type === 'walkway')
+  const flatBeltsOnly = !hasCellChanges && changes.every(m => m.type === 'walkway')
   const adjacent = (x: Module, y: Module): boolean => x.z === y.z && Math.abs(x.x - y.x) + Math.abs(x.y - y.y) <= 1
   const openingChanged = changes.some(isOpening)
   const surfaces = changes.filter(isOutdoorSurface)
@@ -685,7 +688,45 @@ export function moduleEditDelta(
     }
   }
 
-  return { goneIds, rebuild, appendOnly: goneIds.size === 0 && rebuild.length > 0 }
+  // Combined cell+module edit: also invalidate any surviving module whose cell
+  // inputs changed (same rule as `cellEditInvalidatedModules`).
+  if (hasCellChanges) {
+    if (!surfaceAt) return null
+    for (const c of cellChanges!) {
+      const list = surfaceAt(c.x, c.y)
+      if (!list) continue
+      for (const mod of list) {
+        if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
+        if (mod.z === c.z) markRebuild(mod)
+      }
+    }
+    const aW = groundWindow(before.cells, before.modules), bW = groundWindow(after.cells, after.modules)
+    const sameWindow = aW.x0 === bW.x0 && aW.x1 === bW.x1 && aW.y0 === bW.y0 && aW.y1 === bW.y1
+    const unchangedRamp = (mod: Module): boolean => {
+      if (mod.type === 'booth') return equal(boothModelInputs(before, mod), boothModelInputs(after, mod))
+      if (!sameWindow || (mod.type !== 'stair' && mod.type !== 'escalator')) return false
+      const box = moduleEnvelope(mod)
+      return !!box && [box.x0, box.x1, box.y0, box.y1, box.z0, box.z1].every(Number.isFinite) &&
+        equal(rampCellModelInputs(before, mod), rampCellModelInputs(after, mod))
+    }
+    for (const type of byType.keys()) {
+      if (CELL_INDEPENDENT.has(type)) continue
+      const list = byType.get(type)
+      if (!list) continue
+      if (!CELL_DEPENDENT_TYPES.includes(type)) {
+        for (const mod of list) {
+          if (!changedIds.has(mod.id) && !rebuildIds.has(mod.id)) markRebuild(mod)
+        }
+        continue
+      }
+      for (const mod of list) {
+        if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
+        if (dependsOnCells(mod, cellChanges!) && !unchangedRamp(mod)) markRebuild(mod)
+      }
+    }
+  }
+
+  return { goneIds, rebuild, appendOnly: !hasCellChanges && goneIds.size === 0 && rebuild.length > 0 }
 }
 
 /** Delta equivalent of `retainedModuleIds` for a bounded cell-only edit

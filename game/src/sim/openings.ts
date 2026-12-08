@@ -1112,9 +1112,16 @@ export function rampOpeningsInWindow(
 /**
  * Remove every solid cell that a ramp passes through, in place. Returns how many
  * were removed. Safe to call more than once (idempotent once carved).
+ * When `targetModules` is supplied, only those ramps carve cells (while landings
+ * across all `modules` remain protected), keeping single-ramp edits local.
  */
-export function carveRampOpenings(cells: Cell[], modules: readonly Module[]): number {
-  const ramps = rampList(modules)
+export function carveRampOpenings(
+  cells: Cell[],
+  modules: readonly Module[],
+  targetModules: readonly Module[] = modules,
+): number {
+  const ramps = rampList(targetModules)
+  if (ramps.length === 0) return 0
   // Landing cells are the ramp's graph nodes; never carve them, even when two
   // runs share a column (an up and a down escalator side by side), and never
   // carve a stair's half/quarter landing between two flights.
@@ -1137,7 +1144,6 @@ export function carveRampOpenings(cells: Cell[], modules: readonly Module[]): nu
       for (const [lx, ly] of liftFootprintCells(m)) protectPoint({ x: lx, y: ly, z: lo })
     }
   }
-  if (ramps.length === 0) return 0
   const at = nearbyRamps(ramps)
   const kill = new Set<number>()
   for (let i = 0; i < cells.length; i++) {

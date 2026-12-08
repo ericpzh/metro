@@ -38,7 +38,7 @@ import { getLanguage } from '../../../sim/i18n.ts'
 import { populationEdit } from '../../../sim/populationEdit.ts'
 import { presentationKeepIds } from '../../presentationEdit.ts'
 import { prepareArtwork, repaintArtwork } from '../../artwork.ts'
-import { localCellEdit } from '../../localCellEdit.ts'
+import { localCellChanges, localCellEdit } from '../../localCellEdit.ts'
 import {
   buildModule,
   disposeObject,
@@ -966,6 +966,57 @@ export class ModuleSystem extends SceneSystem {
     this.builtLanguage = getLanguage()
   }
 
+  private hasEditedGroundBandChange(
+    data: StationData,
+    local: { removed: readonly StationData['cells'][number][]; added: readonly StationData['cells'][number][] },
+  ): boolean {
+    if (this.moduleMeshes.children.length <= 4096) {
+      for (const mod of data.modules) {
+        const root = this.moduleRootsById.get(mod.id)
+        if (root && root.userData.groundBand !== this.ctx.groundOf.get(`${mod.x},${mod.y}`)) return true
+      }
+      return false
+    }
+    const editedXY = new Set<number>()
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    const addCol = (x: number, y: number): void => {
+      if (!ModuleSystem.packableXY(x, y)) return
+      editedXY.add(packKey(x, y, 0))
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+    for (const c of local.removed) addCol(c.x, c.y)
+    for (const c of local.added) addCol(c.x, c.y)
+    if (editedXY.size === 0) return false
+    for (const mod of this.builtNonSurface) {
+      if (mod.x < minX || mod.x > maxX || mod.y < minY || mod.y > maxY) continue
+      if (!editedXY.has(packKey(mod.x, mod.y, 0))) continue
+      const root = this.moduleRootsById.get(mod.id)
+      if (root && root.userData.groundBand !== this.ctx.groundOf.get(`${mod.x},${mod.y}`)) return true
+    }
+    for (const c of local.removed) {
+      const list = this.surfaceAtXY(c.x, c.y)
+      if (!list) continue
+      const g = this.ctx.groundOf.get(`${c.x},${c.y}`)
+      for (const mod of list) {
+        const root = this.moduleRootsById.get(mod.id)
+        if (root && root.userData.groundBand !== g) return true
+      }
+    }
+    for (const c of local.added) {
+      const list = this.surfaceAtXY(c.x, c.y)
+      if (!list) continue
+      const g = this.ctx.groundOf.get(`${c.x},${c.y}`)
+      for (const mod of list) {
+        const root = this.moduleRootsById.get(mod.id)
+        if (root && root.userData.groundBand !== g) return true
+      }
+    }
+    return false
+  }
+
   *buildModuleStages(data: StationData, reuse = false, keepIds?: Set<string>,
     structure?: (module: Module) => boolean,
     options?: { sliceBudgetMs?: number; batchDoors?: boolean }): Generator<void> {
@@ -986,8 +1037,10 @@ export class ModuleSystem extends SceneSystem {
     ) {
       if (data.cells === this.builtData.cells) {
         const changes = changedModules(this.builtData, data)
-        const hasWalkwayOrGuidepost = changes.some(m => m.type === 'walkway' || m.type === 'guidepost')
-        if (!hasWalkwayOrGuidepost) {
+        const hasMovedWalkwayOrGuidepost = data.modules.length === this.builtData.modules.length &&
+          changes.some(m => m.type === 'walkway' || m.type === 'guidepost') &&
+          (translatedWalkwayIds(this.builtData, data).size > 0 || movedGuidepostIds(this.builtData, data).size > 0)
+        if (!hasMovedWalkwayOrGuidepost) {
           const delta = moduleEditDelta(
             this.builtData,
             data,
@@ -1028,50 +1081,7 @@ export class ModuleSystem extends SceneSystem {
             (x, y) => this.surfaceAtXY(x, y),
           )
           if (invalidated !== null && invalidated.length <= 256) {
-            let groundBandChanged = false
-            if (this.moduleMeshes.children.length <= 4096) {
-              for (const mod of data.modules) {
-                const root = this.moduleRootsById.get(mod.id)
-                if (root && root.userData.groundBand !== this.ctx.groundOf.get(`${mod.x},${mod.y}`)) {
-                  groundBandChanged = true; break
-                }
-              }
-            } else {
-              const editedXY = new Set<number>()
-              let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-              const addCol = (x: number, y: number): void => {
-                if (!ModuleSystem.packableXY(x, y)) return
-                editedXY.add(packKey(x, y, 0))
-                if (x < minX) minX = x
-                if (x > maxX) maxX = x
-                if (y < minY) minY = y
-                if (y > maxY) maxY = y
-              }
-              for (const c of local.removed) addCol(c.x, c.y)
-              for (const c of local.added) addCol(c.x, c.y)
-              if (editedXY.size > 0) {
-                for (const mod of this.builtNonSurface) {
-                  if (mod.x < minX || mod.x > maxX || mod.y < minY || mod.y > maxY) continue
-                  if (!editedXY.has(packKey(mod.x, mod.y, 0))) continue
-                  const root = this.moduleRootsById.get(mod.id)
-                  if (root && root.userData.groundBand !== this.ctx.groundOf.get(`${mod.x},${mod.y}`)) {
-                    groundBandChanged = true; break
-                  }
-                }
-                if (!groundBandChanged) {
-                  for (const c of [...local.removed, ...local.added]) {
-                    const list = this.surfaceAtXY(c.x, c.y)
-                    if (!list) continue
-                    const g = this.ctx.groundOf.get(`${c.x},${c.y}`)
-                    for (const mod of list) {
-                      const root = this.moduleRootsById.get(mod.id)
-                      if (root && root.userData.groundBand !== g) { groundBandChanged = true; break }
-                    }
-                    if (groundBandChanged) break
-                  }
-                }
-              }
-            }
+            const groundBandChanged = this.hasEditedGroundBandChange(data, local)
             if (!groundBandChanged) {
               if (invalidated.length === 0) {
                 this.retainedLevelRoots.clear()
@@ -1090,6 +1100,35 @@ export class ModuleSystem extends SceneSystem {
               this.applyIncrementalDelta(data, goneIds, invalidated, false, batchDoors, false)
               return
             }
+          }
+        }
+      } else if (this.builtSurfacesByXY) {
+        const local = localCellChanges(this.builtData, data)
+        if (local !== null && !this.hasEditedGroundBandChange(data, local)) {
+          const cellChanges = [...local.removed, ...local.added]
+          const delta = moduleEditDelta(
+            this.builtData,
+            data,
+            this.builtByType,
+            this.builtNonSurface,
+            (x, y) => this.surfaceAtXY(x, y),
+            cellChanges,
+          )
+          if (delta !== null && delta.goneIds.size + delta.rebuild.length <= 256) {
+            this.builtTrackCells = null
+            if (delta.goneIds.size === 0 && delta.rebuild.length === 0) {
+              this.dirtyLevelRoots = new Set()
+              this.retainedLevelRoots.clear()
+              if (this.moduleMeshes.children.length <= 4096) {
+                for (const root of this.moduleMeshes.children) this.retainedLevelRoots.add(root)
+              }
+              this.builtData = data
+              this.builtIndexSource = data.modules
+              this.retainedBatches = true
+              return
+            }
+            this.applyIncrementalDelta(data, delta.goneIds, delta.rebuild, delta.appendOnly, batchDoors, false)
+            return
           }
         }
       }

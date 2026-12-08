@@ -21,6 +21,66 @@ function groundWindowDeltaArea(a: GroundBounds, b: GroundBounds): number {
   return areaA + areaB - 2 * inter
 }
 
+/** Bounded cell diff regardless of whether modules also changed (for combined
+ * structural commits such as placing a stair, escalator, lift, exit or track). */
+export function localCellChanges(before: StationData, after: StationData): LocalCellEdit | null {
+  if (before.levelBase !== after.levelBase ||
+    before.storeyHeight !== after.storeyHeight || before.cells === after.cells) return null
+  if (Math.abs(before.cells.length - after.cells.length) > MAX_LOCAL_CELL_CHANGES) return null
+  const a = groundWindow(before.cells, before.modules), b = groundWindow(after.cells, after.modules)
+  if (groundWindowDeltaArea(a, b) > MAX_GROUND_DELTA_CELLS) return null
+  // Build, delete and paint retain the surrounding records. Recognise the
+  // changed span without allocating a station-wide coordinate map.
+  let prefix = 0, suffix = 0
+  const common = Math.min(before.cells.length, after.cells.length)
+  while (prefix < common && before.cells[prefix] === after.cells[prefix]) prefix++
+  while (suffix < common - prefix && before.cells[before.cells.length - 1 - suffix] === after.cells[after.cells.length - 1 - suffix]) suffix++
+  const pEnd = before.cells.length - suffix, nEnd = after.cells.length - suffix
+  if (pEnd - prefix + (nEnd - prefix) <= MAX_LOCAL_CELL_CHANGES) {
+    const removed = before.cells.slice(prefix, pEnd), added = after.cells.slice(prefix, nEnd)
+    return { removed, added }
+  }
+  // Sparse in-place replacements (e.g. clearContactFinishes stripping a
+  // covered face mid-array) plus a small tail append/remove avoid a 151k Map.
+  {
+    const removed: Cell[] = [], added: Cell[] = []
+    let i = prefix, j = prefix, ok = true
+    while (i < pEnd && j < nEnd) {
+      const prev = before.cells[i], next = after.cells[j]
+      if (prev === next) { i++; j++; continue }
+      if (prev.x === next.x && prev.y === next.y && prev.z === next.z) {
+        if (JSON.stringify(prev) !== JSON.stringify(next)) { removed.push(prev); added.push(next) }
+        i++; j++
+      } else if (i + 1 < pEnd && before.cells[i + 1] === next) {
+        removed.push(prev); i++
+      } else if (j + 1 < nEnd && prev === after.cells[j + 1]) {
+        added.push(next); j++
+      } else {
+        ok = false; break
+      }
+      if (removed.length + added.length > MAX_LOCAL_CELL_CHANGES) { ok = false; break }
+    }
+    if (ok && pEnd - i + (nEnd - j) + removed.length + added.length <= MAX_LOCAL_CELL_CHANGES) {
+      for (; i < pEnd; i++) removed.push(before.cells[i])
+      for (; j < nEnd; j++) added.push(after.cells[j])
+      return { removed, added }
+    }
+  }
+  const old = new Map(before.cells.map(c => [packKey(c.x, c.y, c.z), c]))
+  const removed: Cell[] = [], added: Cell[] = []
+  for (const c of after.cells) {
+    const k = packKey(c.x, c.y, c.z), previous = old.get(k)
+    if (previous !== c && JSON.stringify(previous) !== JSON.stringify(c)) {
+      if (previous) removed.push(previous)
+      added.push(c)
+    }
+    old.delete(k)
+  }
+  removed.push(...old.values())
+  if (removed.length + added.length > MAX_LOCAL_CELL_CHANGES) return null
+  return { removed, added }
+}
+
 /** Bounded cell-only edit, including z === 0 transitions and bounded street
  * window expansions/contractions. Unknown structural changes deliberately use
  * the ordinary preparation path. Shared by tool and renderer caches, so
@@ -33,62 +93,9 @@ export function localCellEdit(before: StationData, after: StationData): LocalCel
   let entries = documents.get(before.cells)
   if (entries?.has(after.cells)) return entries.get(after.cells)!
   if (!entries) documents.set(before.cells, entries = new WeakMap())
-  const compute = (): LocalCellEdit | null => {
-    if (Math.abs(before.cells.length - after.cells.length) > MAX_LOCAL_CELL_CHANGES) return null
-    const a = groundWindow(before.cells, before.modules), b = groundWindow(after.cells, after.modules)
-    if (groundWindowDeltaArea(a, b) > MAX_GROUND_DELTA_CELLS) return null
-    // Build, delete and paint retain the surrounding records. Recognise the
-    // changed span without allocating a station-wide coordinate map.
-    let prefix = 0, suffix = 0
-    const common = Math.min(before.cells.length, after.cells.length)
-    while (prefix < common && before.cells[prefix] === after.cells[prefix]) prefix++
-    while (suffix < common - prefix && before.cells[before.cells.length - 1 - suffix] === after.cells[after.cells.length - 1 - suffix]) suffix++
-    const pEnd = before.cells.length - suffix, nEnd = after.cells.length - suffix
-    if (pEnd - prefix + (nEnd - prefix) <= MAX_LOCAL_CELL_CHANGES) {
-      const removed = before.cells.slice(prefix, pEnd), added = after.cells.slice(prefix, nEnd)
-      return { removed, added }
-    }
-    // Sparse in-place replacements (e.g. clearContactFinishes stripping a
-    // covered face mid-array) plus a small tail append/remove avoid a 151k Map.
-    {
-      const removed: Cell[] = [], added: Cell[] = []
-      let i = prefix, j = prefix, ok = true
-      while (i < pEnd && j < nEnd) {
-        const prev = before.cells[i], next = after.cells[j]
-        if (prev === next) { i++; j++; continue }
-        if (prev.x === next.x && prev.y === next.y && prev.z === next.z) {
-          if (JSON.stringify(prev) !== JSON.stringify(next)) { removed.push(prev); added.push(next) }
-          i++; j++
-        } else if (i + 1 < pEnd && before.cells[i + 1] === next) {
-          removed.push(prev); i++
-        } else if (j + 1 < nEnd && prev === after.cells[j + 1]) {
-          added.push(next); j++
-        } else {
-          ok = false; break
-        }
-        if (removed.length + added.length > MAX_LOCAL_CELL_CHANGES) { ok = false; break }
-      }
-      if (ok && pEnd - i + (nEnd - j) + removed.length + added.length <= MAX_LOCAL_CELL_CHANGES) {
-        for (; i < pEnd; i++) removed.push(before.cells[i])
-        for (; j < nEnd; j++) added.push(after.cells[j])
-        return { removed, added }
-      }
-    }
-    const old = new Map(before.cells.map(c => [packKey(c.x, c.y, c.z), c]))
-    const removed: Cell[] = [], added: Cell[] = []
-    for (const c of after.cells) {
-      const k = packKey(c.x, c.y, c.z), previous = old.get(k)
-      if (previous !== c && JSON.stringify(previous) !== JSON.stringify(c)) {
-        if (previous) removed.push(previous)
-        added.push(c)
-      }
-      old.delete(k)
-    }
-    removed.push(...old.values())
-    if (removed.length + added.length > MAX_LOCAL_CELL_CHANGES) return null
-    return { removed, added }
-  }
-  const result = compute(); entries.set(after.cells, result); return result
+  const result = localCellChanges(before, after)
+  entries.set(after.cells, result)
+  return result
 }
 
 registerDocumentCache((_cells, modules, _liveCells, liveModules) => {

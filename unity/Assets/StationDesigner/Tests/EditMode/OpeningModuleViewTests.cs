@@ -3312,15 +3312,23 @@ public class OpeningModuleViewTests {
         Assert.IsTrue(StationIndex.TryCreate(next.Document, out var nextIndex, out var nextRejection), nextRejection?.ToString() ?? "");
         var delta = new StationIndexDelta();
         delta.ChangedModules.Add(nextIndex.GetModule("psd-end-lower"));
+        var upperEdgePrintsBefore = HeaderPrints(upperEdge);
+        var upperEndPrintsBefore = HeaderPrints(upperEnd);
         using (var stage = world.StageLocalWorld(next.Document, nextIndex, delta)) {
             Assert.IsNotNull(stage, "psd-end addition should stage locally");
             var commit = world.CommitLocalWorld(stage);
-            Assert.IsTrue(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "edge-upper"),
-                "rebuilding headers must report unchanged upper platform-edge as updated");
-            Assert.IsTrue(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "psd-end-upper"),
-                "rebuilding headers must report unchanged upper psd-end as updated");
+            Assert.IsFalse(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "edge-upper"),
+                "incremental header update must not touch unchanged upper platform-edge");
+            Assert.IsFalse(commit.UpdatedRecords.Any(r => r != null && r.ModuleId == "psd-end-upper"),
+                "incremental header update must not touch unchanged upper psd-end");
+            Assert.IsTrue(commit.AddedRecords.Any(r => r != null && r.ModuleId == "psd-end-lower"),
+                "newly placed lower psd-end must be reported in AddedRecords");
             StationViewFeature.ApplyLocalWorld(visibility, world, commit);
         }
+        CollectionAssert.AreEqual(upperEdgePrintsBefore, HeaderPrints(upperEdge),
+            "unchanged upper platform-edge header prints should be retained without rebuild");
+        CollectionAssert.AreEqual(upperEndPrintsBefore, HeaderPrints(upperEnd),
+            "unchanged upper psd-end header print should be retained without rebuild");
 
         var lowerEnd = View(renderer.Views, "psd-end-lower");
         Assert.Greater(HeaderPrints(upperEdge).Length, 0);

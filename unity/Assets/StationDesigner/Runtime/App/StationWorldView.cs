@@ -384,6 +384,12 @@ namespace Metro.App {
     }
 
     /// <summary>
+    /// Marker interface for local renderer stages (such as contact shadows) that read newly
+    /// committed module view records and must therefore commit after ordinary module renderers.
+    /// </summary>
+    public interface IStationLateLocalRendererStage : IStationLocalRendererStage { }
+
+    /// <summary>
     /// Optional retained-update seam implemented by production <see cref="IStationViewRenderer"/>s.
     /// Returning false causes <see cref="StationWorldView.StageLocalWorld"/> to abort all staged
     /// renderers and fall back cleanly to a full candidate world build.
@@ -684,8 +690,20 @@ namespace Metro.App {
             index = stage.Index;
             modulesById = null;
 
+            bool hasLateStages = false;
             for (int i = 0; i < stage.Stages.Count; i++) {
+                if (stage.Stages[i] is IStationLateLocalRendererStage) {
+                    hasLateStages = true;
+                    continue;
+                }
                 stage.Stages[i].Commit(this, commit);
+            }
+            if (hasLateStages) {
+                for (int i = 0; i < stage.Stages.Count; i++) {
+                    if (stage.Stages[i] is IStationLateLocalRendererStage) {
+                        stage.Stages[i].Commit(this, commit);
+                    }
+                }
             }
 
             var retiredIds = stage.Context.TouchedModuleIds;
@@ -727,10 +745,14 @@ namespace Metro.App {
 
         public void RetireRecordsWhere(Predicate<StationViewRecord> match, StationLocalViewCommit commit, bool retireViewObjects = false) {
             if (match == null) return;
-            for (int i = records.Count - 1; i >= 0; i--) {
+            int write = 0;
+            for (int i = 0; i < records.Count; i++) {
                 var record = records[i];
-                if (!match(record)) continue;
-                records.RemoveAt(i);
+                if (!match(record)) {
+                    if (write != i) records[write] = record;
+                    write++;
+                    continue;
+                }
                 if (roleCounts.TryGetValue(record.Role, out var count) && count > 0) {
                     roleCounts[record.Role] = count - 1;
                 }
@@ -738,6 +760,9 @@ namespace Metro.App {
                 if (retireViewObjects && record.View != null) {
                     commit?.RetiredViews.Add(record.View);
                 }
+            }
+            if (write < records.Count) {
+                records.RemoveRange(write, records.Count - write);
             }
         }
 

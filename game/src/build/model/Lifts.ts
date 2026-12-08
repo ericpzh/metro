@@ -31,7 +31,7 @@ export function extendLift(state: StationState, id: string, up: boolean, interva
   const grown = up ? liftExtendedUp(mod, interval) : liftExtendedDown(mod, interval);
   const modules = state.modules.map((m) => (m.id === id ? grown : m));
   const cells = [...state.cells];
-  const carved = carveRampOpenings(cells, modules);
+  const carved = carveRampOpenings(cells, modules, [grown]);
   return { ...state, cells: carved ? cells : state.cells, modules };
 }
 

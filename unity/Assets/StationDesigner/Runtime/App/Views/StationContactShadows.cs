@@ -1164,6 +1164,9 @@ namespace Metro.App.Views {
             public Material CastMaterial;
             public StationInstancedSurfaceDrawer Drawer;
             public Transform RoleRoot;
+            public StationContactShadowLightField LightField;
+            public Vector3 LightFieldSunForward;
+            public float LightFieldSunIntensity;
             public readonly Dictionary<BucketKey, BuiltBucket> Buckets = new Dictionary<BucketKey, BuiltBucket>();
             public readonly Dictionary<string, BucketKey> ModuleBuckets = new Dictionary<string, BucketKey>(StringComparer.Ordinal);
         }
@@ -1173,7 +1176,7 @@ namespace Metro.App.Views {
             public void Dispose() { }
         }
 
-        sealed class StagedShadowDelta : IStationLocalRendererStage {
+        sealed class StagedShadowDelta : IStationLateLocalRendererStage {
             readonly WorldState state;
             readonly StationContactShadowLightField lightField;
             readonly HashSet<BucketKey> dirtyKeys;
@@ -1297,6 +1300,11 @@ namespace Metro.App.Views {
 
             BuildRecordLookups(context.World, out var singleById, out var batchedBoundsById, out var batchedFootById);
             var lightField = StationContactShadowLightField.Build(context.Index);
+            var liveSun = RenderSettings.sun;
+            bool activeSun = liveSun != null && liveSun.enabled && liveSun.gameObject.activeInHierarchy;
+            state.LightField = lightField;
+            state.LightFieldSunForward = activeSun ? liveSun.transform.forward : StationRenderRig.KeyDirection;
+            state.LightFieldSunIntensity = activeSun ? liveSun.intensity : StationRenderRig.KeyIntensity;
             var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
             var grouped = GroupModules(context.Document.Modules, grid);
             foreach (var pair in grouped) {
@@ -1508,7 +1516,23 @@ namespace Metro.App.Views {
                 return true;
             }
 
-            var lightField = StationContactShadowLightField.Build(context.NextIndex);
+            var liveSun = RenderSettings.sun;
+            bool activeSun = liveSun != null && liveSun.enabled && liveSun.gameObject.activeInHierarchy;
+            var sunFwd = activeSun ? liveSun.transform.forward : StationRenderRig.KeyDirection;
+            var sunInt = activeSun ? liveSun.intensity : StationRenderRig.KeyIntensity;
+            bool needRebuildLightField = state.LightField == null ||
+                lightDirtyBoxes != null ||
+                context.CellsChanged ||
+                (sunFwd - state.LightFieldSunForward).sqrMagnitude > 1e-6f ||
+                Mathf.Abs(sunInt - state.LightFieldSunIntensity) > 1e-4f;
+            var lightField = needRebuildLightField
+                ? StationContactShadowLightField.Build(context.NextIndex)
+                : state.LightField;
+            if (needRebuildLightField) {
+                state.LightField = lightField;
+                state.LightFieldSunForward = sunFwd;
+                state.LightFieldSunIntensity = sunInt;
+            }
             stage = new StagedShadowDelta(state, lightField, dirtyKeys, removedOrReplacedIds, addedOrUpdatedByBucket);
             return true;
         }

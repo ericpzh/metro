@@ -541,6 +541,41 @@ namespace Metro.App {
             return binding;
         }
 
+        /// <summary>
+        /// Unbind one slot belonging to a retired view without discarding cached textures
+        /// or touching unrelated runs.
+        /// </summary>
+        public void Unbind(PsdHeaderSlotBinding binding, bool destroyQuad = false) {
+            if (binding == null) return;
+            if (subscribers.TryGetValue(binding.Key, out var list)) {
+                if (list.Remove(binding)) {
+                    if (SlotCount > 0) SlotCount--;
+                    if (binding.HasTexture) {
+                        if (ServedCount > 0) ServedCount--;
+                        if (entries.TryGetValue(binding.Key, out var entry) && entry.Refs > 0) {
+                            entry.Refs--;
+                        }
+                    }
+                    if (list.Count == 0) {
+                        subscribers.Remove(binding.Key);
+                        wanted.Remove(binding.Key);
+                        askedAt.Remove(binding.Key);
+                        attempts.Remove(binding.Key);
+                    }
+                }
+            }
+            if (binding.Material != null) {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(binding.Material);
+                else UnityEngine.Object.DestroyImmediate(binding.Material);
+                binding.Material = null;
+            }
+            if (destroyQuad && binding.Quad != null) {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(binding.Quad);
+                else UnityEngine.Object.DestroyImmediate(binding.Quad);
+                binding.Quad = null;
+            }
+        }
+
         static void CreateQuad(PsdHeaderSlotBinding binding) {
             var node = binding.Node;
             var quad = new GameObject("psd-header-print");

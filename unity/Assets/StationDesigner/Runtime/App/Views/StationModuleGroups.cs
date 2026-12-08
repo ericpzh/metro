@@ -212,10 +212,18 @@ namespace Metro.App.Views {
                     owner.OnLocalModulesRetired(world, state, retiredIds);
                     world.RetireRecordsWhere(rec => rec.Role == owner.Role && retiredIds.Contains(rec.ModuleId),
                         commit, retireViewObjects: true);
+                    bool anyRetiredCeiling = false;
+                    foreach (var id in retiredIds) {
+                        if (state.ById.TryGetValue(id, out var bm) && bm != null && bm.CeilingHung) {
+                            anyRetiredCeiling = true;
+                        }
+                        state.ById.Remove(id);
+                    }
                     state.Modules.RemoveAll(m => retiredIds.Contains(m.ModuleId));
-                    foreach (var id in retiredIds) state.ById.Remove(id);
-                    foreach (var pair in state.CeilingByColumn) {
-                        pair.Value.RemoveAll(m => retiredIds.Contains(m.ModuleId));
+                    if (anyRetiredCeiling) {
+                        foreach (var pair in state.CeilingByColumn) {
+                            pair.Value.RemoveAll(m => retiredIds.Contains(m.ModuleId));
+                        }
                     }
                 }
 

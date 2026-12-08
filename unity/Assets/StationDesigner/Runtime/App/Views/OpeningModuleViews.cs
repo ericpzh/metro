@@ -4063,28 +4063,67 @@ namespace Metro.App {
                 }
 
                 if (rebuildHeaders && owner != null && roleRoot != null) {
-                    if (state.Headers != null) {
-                        var oldScope = state.Headers;
-                        PsdHeaderArtwork.Detach(oldScope);
-                        PsdHeaderArtwork.ReleaseScope(oldScope);
-                        state.Headers = null;
-                        OpeningModuleViews.SafeDestroy(oldScope);
-                    }
-                    for (int i = roleRoot.childCount - 1; i >= 0; i--) {
-                        var child = roleRoot.GetChild(i);
-                        if (child != null && child.name == "psd header pump") OpeningModuleViews.SafeDestroy(child.gameObject);
-                    }
-                    owner.BuildHeaders(null, state, roleRoot);
-                    // Rebuilding headers/decals mounts brand-new `psd-header-print` quads under
-                    // unchanged `platform-edge` and `psd-end` views across all storeys; mark their
-                    // records updated so `ApplyLocalWorld` refreshes their `StationVisibilityTarget`
-                    // and keeps hidden, ghosted, and section-cut levels respected.
-                    foreach (var view in state.Set.Views) {
-                        if (view == null || (view.Headers.Count == 0 && view.Decals.Count == 0)) continue;
-                        if (!world.TryGetModule(view.ModuleId, out var existingRecord) || existingRecord == null) continue;
-                        if (!commit.AddedRecords.Contains(existingRecord) &&
-                            !commit.UpdatedRecords.Contains(existingRecord)) {
-                            commit.UpdatedRecords.Add(existingRecord);
+                    if (state.Headers != null && state.Headers.Cache != null) {
+                        var scope = state.Headers;
+                        if (retiredIds != null && retiredIds.Count > 0 && scope.Bindings.Count > 0) {
+                            int write = 0;
+                            for (int i = 0; i < scope.Bindings.Count; i++) {
+                                var b = scope.Bindings[i];
+                                if (b != null && b.View != null && retiredIds.Contains(b.View.ModuleId)) {
+                                    scope.Cache.Unbind(b, destroyQuad: false);
+                                } else {
+                                    scope.Bindings[write++] = b;
+                                }
+                            }
+                            if (write < scope.Bindings.Count) {
+                                scope.Bindings.RemoveRange(write, scope.Bindings.Count - write);
+                            }
+                        }
+                        if (stagedViews != null && stagedViews.Count > 0) {
+                            for (int i = 0; i < stagedViews.Count; i++) {
+                                var view = stagedViews[i].View;
+                                if (view == null || (view.Headers.Count == 0 && view.Decals.Count == 0)) continue;
+                                int bound = 0;
+                                var slots = view.Headers;
+                                for (int s = 0; s < slots.Count; s++) {
+                                    var binding = scope.Cache.Bind(view, slots[s]);
+                                    if (binding == null) continue;
+                                    scope.Bindings.Add(binding);
+                                    bound++;
+                                }
+                                var decalSlots = view.Decals;
+                                for (int s = 0; s < decalSlots.Count; s++) {
+                                    var binding = scope.Cache.Bind(view, decalSlots[s]);
+                                    if (binding == null) continue;
+                                    scope.Bindings.Add(binding);
+                                }
+                                if (bound == 0 && slots.Count > 0) {
+                                    OpeningModuleViews.SetHeaderArtwork(view,
+                                        OpeningModuleViews.HeaderArtworkUnported("no-slot-node", slots.Count));
+                                }
+                            }
+                        }
+                        scope.Cache.Pump();
+                    } else {
+                        if (state.Headers != null) {
+                            var oldScope = state.Headers;
+                            PsdHeaderArtwork.Detach(oldScope);
+                            PsdHeaderArtwork.ReleaseScope(oldScope);
+                            state.Headers = null;
+                            OpeningModuleViews.SafeDestroy(oldScope);
+                        }
+                        for (int i = roleRoot.childCount - 1; i >= 0; i--) {
+                            var child = roleRoot.GetChild(i);
+                            if (child != null && child.name == "psd header pump") OpeningModuleViews.SafeDestroy(child.gameObject);
+                        }
+                        owner.BuildHeaders(null, state, roleRoot);
+                        foreach (var view in state.Set.Views) {
+                            if (view == null || (view.Headers.Count == 0 && view.Decals.Count == 0)) continue;
+                            if (!world.TryGetModule(view.ModuleId, out var existingRecord) || existingRecord == null) continue;
+                            if (!commit.AddedRecords.Contains(existingRecord) &&
+                                !commit.UpdatedRecords.Contains(existingRecord)) {
+                                commit.UpdatedRecords.Add(existingRecord);
+                            }
                         }
                     }
                 }
