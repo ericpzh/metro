@@ -1963,16 +1963,16 @@ export function moduleBlockedCells(modules: readonly Module[], z: number, cells?
       }
       continue
     }
-    // Ceiling-hung pieces reserve only the cells their resolved body occupies:
-    // adding raw `occupyingCells(m)` at a floor/hanger anchor `m.z` creates a
-    // phantom blocked cell with no visible blocker.
     const hung = isCeilingHung(m)
-    if (!hung) {
+    const e = hung ? moduleEnvelope(m, modules, cells) : moduleEnvelope(m)
+    // Ceiling-hung, wall-mounted, and roof pieces (or any piece whose body sits
+    // above its anchor storey) reserve only the cells their resolved body occupies:
+    // adding raw `occupyingCells(m)` at anchor `m.z` creates a phantom blocked cell
+    // with no visible blocker.
+    const bodyOnly = hung || m.type === 'roof' || isWallMounted(m) || (e !== null && e.z0 > m.z + 1.25)
+    if (!bodyOnly) {
       for (const [x, y, mz] of occupyingCells(m)) if (mz === z) out.add(`${x},${y},${z}`)
     }
-    const e = hung ? moduleEnvelope(m, modules, cells) : moduleEnvelope(m)
-    // A module with no envelope reserves nothing — its own cell is already in the
-    // set above, and it lays no block column either.
     if (e && e.z1 > z && e.z0 < z + 1) {
       for (let x = Math.floor(e.x0); x < Math.ceil(e.x1); x++) {
         for (let y = Math.floor(e.y0); y < Math.ceil(e.y1); y++) out.add(`${x},${y},${z}`)

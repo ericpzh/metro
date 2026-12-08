@@ -172,6 +172,12 @@ encoding (`World.trainRenderState`) and renderer decoding.
 - **Single verdict (`sim/placement.ts`, `build/validation.ts`)** — `blockReason`,
   `equipmentReason`, `trackBlockReason`, and `moveDropReason` are the sole authorities shared
   by hover previews and commits. Never inline placement rules in UI tools.
+  - **No phantom anchor blocks (`moduleBlockedCells`, Unity `StationCellEditPlanning`)** —
+    Ceiling-hung pieces (`isCeilingHung`), wall-mounted pieces (`isWallMounted`), roofs
+    (`roof`), and any piece whose resolved 3D envelope sits above its anchor storey
+    (`e.z0 > m.z + 1.25`) reserve **only** the cells their actual 3D body intersects; never add
+    raw `occupyingCells(m)` at `m.z` for them, or empty air at `m.z` becomes an invisible
+    blocker with `blockers: []`.
 - **Exact ramp undersides and carving (`sim/openings.ts`, `sim/rampSurface.ts`, `build/model/Lifts.ts`)** — Vertical
   underside drops below the walking line are `RAMP_FOOT = 0.5 m` (escalators) and
   `STAIR_BODY_DROP = 0.36 m` (stairs). `carveRampOpenings` opens only a ramp's lane span

@@ -598,13 +598,20 @@ namespace Metro.Build {
             return changed;
         }
 
+        static bool ReservesBodyOnly(StationModuleRecord module, bool hasBox, StationBox box) =>
+            StationFootprints.IsCeilingHung(module) ||
+            string.Equals(module.Type, "roof", StringComparison.Ordinal) ||
+            StationFootprints.IsWallMounted(module) ||
+            (hasBox && box.Z0 > module.Z + 1.25d);
+
         void UpdateEquipmentCandidateRange(StationModuleRecord module, bool add, StationIndex rangeIndex,
             HashSet<int> clonedEquipZ) {
-            bool hung = !string.Equals(module.Type, "hanger", StringComparison.Ordinal) && StationFootprints.IsCeilingHung(module);
+            bool hasBox = StationFootprints.TryClearance(module, rangeIndex, out var box, out _);
+            bool bodyOnly = !string.Equals(module.Type, "hanger", StringComparison.Ordinal) && ReservesBodyOnly(module, hasBox, box);
             int zMin = module.Z, zMax = module.Z;
-            if (StationFootprints.TryClearance(module, rangeIndex, out var box, out _)) {
+            if (hasBox) {
                 int b0 = (int)Math.Floor(box.Z0), b1 = (int)Math.Ceiling(box.Z1) - 1;
-                if (hung) {
+                if (bodyOnly) {
                     zMin = b0;
                     zMax = b1;
                 } else {
@@ -738,13 +745,14 @@ namespace Metro.Build {
                 else if (!add) Unverified.Remove(module.Id);
                 return;
             }
-            bool hung = !string.Equals(module.Type, "hanger", StringComparison.Ordinal) && StationFootprints.IsCeilingHung(module);
+            bool hasBox = StationFootprints.TryClearance(module, Index, out var box, out _);
+            bool bodyOnly = !string.Equals(module.Type, "hanger", StringComparison.Ordinal) && ReservesBodyOnly(module, hasBox, box);
             int zMin = module.Z;
             int zMax = module.Z;
-            if (StationFootprints.TryClearance(module, Index, out var box, out _)) {
+            if (hasBox) {
                 int b0 = (int)Math.Floor(box.Z0);
                 int b1 = (int)Math.Ceiling(box.Z1) - 1;
-                if (hung) {
+                if (bodyOnly) {
                     zMin = b0;
                     zMax = b1;
                 } else {
@@ -887,15 +895,15 @@ namespace Metro.Build {
                         if (!owners.TryGetValue(k, out var list)) owners[k] = list = new List<string>(1);
                         if (!list.Contains(module.Id)) list.Add(module.Id);
                     }
-                    if (!StationFootprints.IsCeilingHung(module) && module.Z == z) {
+                    bool hasBox = StationFootprints.TryClearance(module, Index, out var box, out _);
+                    if (!ReservesBodyOnly(module, hasBox, box) && module.Z == z) {
                         AddOwner(new StationCellKey(module.X, module.Y, module.Z));
                         foreach (var cell in OccupyingCells(module)) {
                             int cx = (int)Math.Round(cell.X), cy = (int)Math.Round(cell.Y);
                             AddOwner(new StationCellKey(cx, cy, z));
                         }
                     }
-                    if (StationFootprints.TryClearance(module, Index, out var box, out _) &&
-                        box.Z1 > z && box.Z0 < z + 1) {
+                    if (hasBox && box.Z1 > z && box.Z0 < z + 1) {
                         int x0 = (int)Math.Floor(box.X0), x1 = (int)Math.Ceiling(box.X1);
                         int y0 = (int)Math.Floor(box.Y0), y1 = (int)Math.Ceiling(box.Y1);
                         for (int x = x0; x < x1; x++)

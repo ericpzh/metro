@@ -202,3 +202,39 @@ test('cell edits and commit reconcile stale ceiling anchors without teleporting 
     useStore.setState({ station: previous.station, past: previous.past, future: previous.future })
   }
 })
+
+test('elevated roofs and wall-mounted pieces leave no phantom occupied anchor cell at m.z', () => {
+  // Mirrors roof-116 (tapered-truss) anchored at (-55, -6, 11) whose body sits at z = 17..22.
+  const roof = {
+    id: 'roof-116', type: 'roof', x: -55, y: -6, z: 11, rot: 0, w: 4, d: 12,
+    cfg: { variant: 'tapered-truss', finish: 'floor.concrete' },
+  }
+  const doorway = {
+    id: 'exit-doorway-1', type: 'exit', x: 17, y: -25, z: 5, rot: 2,
+    cfg: { name: 'I', inRate: 900, open: true, covered: true, bays: 4, style: 'doorway', mountZ: 6 },
+  }
+  const wallSign = {
+    id: 'sign-wall-1', type: 'sign', x: 2, y: 3, z: 0, rot: 0,
+    cfg: { mount: 'wall', front: [], back: [] },
+  }
+  const modules = [roof, doorway, wallSign]
+  const level = blockIndex([], modules)
+
+  assert.equal(moduleBlockedCells(modules, 11, []).has('-55,-6,11'), false, 'elevated roof anchor cell must not be phantom-blocked')
+  assert.equal(blockReason([], modules, -55, -6, 11, level).ok, true)
+  const atRoof = blockReason([], modules, -55, -6, 17, level)
+  assert.equal(atRoof.reason, 'equipment')
+  assert.deepEqual(atRoof.blockers.map((b) => b.id), ['roof-116'])
+
+  assert.equal(moduleBlockedCells(modules, 5, []).has('17,-25,5'), false, 'doorway anchor cell must not be phantom-blocked')
+  assert.equal(blockReason([], modules, 17, -25, 5, level).ok, true)
+  const atDoorway = blockReason([], modules, 17, -25, 6, level)
+  assert.equal(atDoorway.reason, 'equipment')
+  assert.deepEqual(atDoorway.blockers.map((b) => b.id), ['exit-doorway-1'])
+
+  assert.equal(moduleBlockedCells(modules, 0, []).has('2,3,0'), false, 'wall sign anchor cell must not be phantom-blocked')
+  assert.equal(blockReason([], modules, 2, 3, 0, level).ok, true)
+  const atSign = blockReason([], modules, 2, 3, 2, level)
+  assert.equal(atSign.reason, 'equipment')
+  assert.deepEqual(atSign.blockers.map((b) => b.id), ['sign-wall-1'])
+})
