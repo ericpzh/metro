@@ -16,7 +16,8 @@ import { buildBallastTrackDetails } from './BallastTrackModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
 import { buildTrackStopper } from './TrackStopper.ts'
 import { buildBridgeNoiseBarrier } from './BridgeNoiseBarrier.ts'
-import { neighboringGantryPosts, trackGantryLayout } from './TrackGantry.ts'
+import { bridgeBarrierCaps, neighboringGantryPosts, trackGantryLayout } from './TrackGantry.ts'
+import type { NoiseBarrierCaps } from '../../../sim/noiseBarriers.ts'
 import { buildBridgeEdgeConcrete } from './BridgeEdgeConcrete.ts'
 import { buildBridgeRailing } from './BridgeRailing.ts'
 import { hasRoundTunnel, TUNNEL_CENTRE, TUNNEL_RADIUS, tunnelCasing } from '../../../sim/tunnel.ts'
@@ -422,7 +423,7 @@ function addBridgePortalCut(
   return true
 }
 
-function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[], tunnelFinish?: THREE.Material): THREE.Group {
+function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[], tunnelFinish?: THREE.Material, barrierCaps?: { neg: NoiseBarrierCaps; pos: NoiseBarrierCaps }): THREE.Group {
   if (preview && !mod.cfg.tunnel && !mod.cfg.bridge) {
     return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ)
   }
@@ -470,10 +471,11 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
         ...neighborPosts.filter(post => Math.abs(post.y - y) < 0.12 - 1e-6).map(post => post.x),
       ]
       buildBridgeEdgeConcrete(g, deckMat, mod.w, shoulderY, shoulderDepth, soundBarrier ? 0.5 : 0.55, postXs, bedTop)
+      const sideCaps = y < cy ? (barrierCaps?.neg ?? { start: true, end: true }) : (barrierCaps?.pos ?? { start: true, end: true })
       if (soundBarrier) {
-        buildBridgeNoiseBarrier(g, mats, mod.w, y, bridgeBarrierTop(mod.cfg.bridgeRailing), ownPostXs.length > 0, neighborPosts)
+        buildBridgeNoiseBarrier(g, mats, mod.w, y, bridgeBarrierTop(mod.cfg.bridgeRailing), ownPostXs.length > 0, neighborPosts, sideCaps)
       } else {
-        buildBridgeRailing(g, mats, mod.w, y, ownPostXs.length > 0)
+        buildBridgeRailing(g, mats, mod.w, y, ownPostXs.length > 0, sideCaps, neighborPosts)
       }
     }
   }
@@ -568,6 +570,7 @@ export class TrackModel extends PieceBuilder {
       return [m]
     }) : []
     const neighborPosts = neighboringGantryPosts(mod, tracks, edges, data?.lines)
+    const barrierCaps = mod.cfg.bridge ? bridgeBarrierCaps(mod, tracks, data?.lines) : undefined
     const concrete = this.ctx.finish('floor.concrete')
     const rot = ((mod.rot ?? 0) % 4 + 4) % 4
     const faceByLocalSide = [
@@ -579,7 +582,7 @@ export class TrackModel extends PieceBuilder {
     const faceIds = [faceByLocalSide[rot]![0], faceByLocalSide[rot]![1], faceByLocalSide[rot]![2], faceByLocalSide[rot]![3], 'top', 'bottom'] as const
     const surfaceMats = faceIds.map((face) => this.ctx.finish(mod.cfg.surfaceFinishes?.[face] ?? 'floor.concrete'))
     const tunnelFinish = mod.cfg.tunnelFinish ? this.ctx.finish(mod.cfg.tunnelFinish) : undefined
-    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells, data?.modules, this.ctx.owned, tunnelFinish)
+    return buildTrack(this.ctx.mats, mod, concrete, surfaceMats, railWeb, this.ctx.preview, this.ctx.finish(mod.cfg.bridgeFinish ?? 'floor.concrete'), side, neighborPosts, line ? STOCK[line.stock].width : 0, trackCeilingUnderside(mod, data?.cells) - mod.z, data?.cells, data?.modules, this.ctx.owned, tunnelFinish, barrierCaps)
   }
 }
 

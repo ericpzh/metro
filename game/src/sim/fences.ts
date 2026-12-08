@@ -14,6 +14,7 @@ import { stairFlights, stairFlightSlides, stairTreadWidth } from './stairs.ts'
 import { escalatorLandings } from './escalators.ts'
 import { walkwayLandings } from './walkways.ts'
 import { gateSolidFaces } from './gates.ts'
+import { noiseBarrierVariant } from './noiseBarriers.ts'
 import type { Module } from './types.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
@@ -115,7 +116,9 @@ export function fenceConnectionIndex(modules: readonly Module[]): FenceConnectio
       // `excludeId` is the caller's own piece (a hover being extended); unset means
       // nothing is excluded, so an imported module with no id still joins a run.
       const kept = (m: Module): boolean => excludeId === undefined || m.id !== excludeId
-      return (fences.get(k)?.some(kept) ?? false) || landings.has(k)
+      // Ground sound barriers stand at a block edge (`±0.34 m`), not the block
+      // centre, so ordinary centre-line fences never snap to them.
+      return (fences.get(k)?.some(m => kept(m) && !noiseBarrierVariant(m)) ?? false) || landings.has(k)
         || (gates.get(k)?.some(m => kept(m) && gateSolidFaces(m, dx, dy)) ?? false)
     },
   }

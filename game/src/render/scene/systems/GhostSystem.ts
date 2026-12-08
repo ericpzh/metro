@@ -32,7 +32,7 @@ import type { ModuleSystem } from './ModuleSystem.ts'
 import type { ClockSystem } from './ClockSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import { fenceConnectionIndex } from '../../../sim/fences.ts'
-import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
+import { noiseBarrierAligned, noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { instanceRoofPreview } from '../../roofPreview.ts'
 import { PreviewMaterialCache } from '../../previewMaterialCache.ts'
 import { modelNeighbours } from '../../modelNeighbours.ts'
@@ -708,7 +708,10 @@ export class GhostSystem extends SceneSystem {
     if (candidates.some(m => m.type === 'fence')) {
       const placed = fenceConnectionIndex(data.modules), added = fenceConnectionIndex(candidates)
       ctx.fenceConnections = {
-        fencesAt: placed.fencesAt,
+        fencesAt: (x, y, z) => {
+          const p = placed.fencesAt(x, y, z), a = added.fencesAt(x, y, z)
+          return a.length === 0 ? p : p.length === 0 ? a : [...p, ...a]
+        },
         hasRailLanding: (...args) => placed.hasRailLanding(...args) || added.hasRailLanding(...args),
         railSides: (...args) => placed.railSides(...args) ?? added.railSides(...args),
         connects: (...args) => placed.connects(...args) || added.connects(...args),
@@ -904,11 +907,17 @@ export class GhostSystem extends SceneSystem {
     this.fencePreviewMaterialsCache.begin()
     const placed = fenceConnectionIndex(this.ctx.stationData.modules)
     const neighbours = new Set<Extract<Module, { type: 'fence' }>>()
-    for (const mod of list) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      for (const neighbour of placed.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
-        // Ground noise barriers draw independently; ordinary fences still join
-        // them exactly as they do in the committed model.
-        if (!noiseBarrierVariant(neighbour)) neighbours.add(neighbour)
+    for (const mod of list) {
+      if (mod.type !== 'fence') continue
+      const isBarrier = !!noiseBarrierVariant(mod)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (const neighbour of placed.fencesAt(mod.x + dx, mod.y + dy, mod.z)) {
+          // Ordinary fences only snap to ordinary fences; sound barriers only
+          // update adjacent collinear barriers standing on the same block edge.
+          if (isBarrier ? noiseBarrierAligned(mod, neighbour) : !noiseBarrierVariant(neighbour)) {
+            neighbours.add(neighbour)
+          }
+        }
       }
     }
     const ctx = this.modelContext(this.ctx.stationData, list, false, this.fencePreviewOwnedMats)

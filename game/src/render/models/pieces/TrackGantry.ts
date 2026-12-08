@@ -1,4 +1,6 @@
-import { rotateLocal, trackCatenaryStyle, trackSideFixtureOffset, thirdRailSide } from '../../../sim/track.ts'
+import { normRot, rotateLocal, trackCatenaryStyle, trackSideFixtureOffset, thirdRailSide } from '../../../sim/track.ts'
+import { bridgeBarrierTop } from '../../../sim/structures.ts'
+import type { NoiseBarrierCaps } from '../../../sim/noiseBarriers.ts'
 import type { LineDef, Module } from '../../../sim/types.ts'
 import type { TrackModule } from '../../../sim/track.ts'
 import { STOCK } from '../../../sim/stock.ts'
@@ -34,4 +36,59 @@ export function neighboringGantryPosts(bridge: TrackModule, tracks: readonly Tra
     }
   }
   return posts
+}
+
+/**
+ * Resolve which open ends of a bridge track's negative (`-y`) and positive (`+y`)
+ * railings/sound barriers need vertical end-cap beams. An end only stays uncapped
+ * when another parallel same-level bridge track continues the exact same barrier
+ * line across the seam with a barrier at least as tall.
+ */
+export function bridgeBarrierCaps(
+  bridge: TrackModule,
+  tracks: readonly TrackModule[],
+  lines: readonly LineDef[] = [],
+): { neg: NoiseBarrierCaps; pos: NoiseBarrierCaps } {
+  const result = {
+    neg: { start: true, end: true },
+    pos: { start: true, end: true },
+  }
+  if (!bridge.cfg.bridge || bridge.cfg.bridgeRailing === 'none') return result
+  const d = bridge.d ?? 1
+  const cy = (d - 1) / 2
+  const ownLine = lines.find(line => line.id === bridge.cfg.line)
+  const ownOffset = trackSideFixtureOffset(d, ownLine ? STOCK[ownLine.stock].width : 0)
+  const ownTop = bridgeBarrierTop(bridge.cfg.bridgeRailing)
+  const ownAxis = normRot(bridge.rot) % 2
+  const yNeg = cy - ownOffset
+  const yPos = cy + ownOffset
+
+  for (const other of tracks) {
+    if (other.id === bridge.id || other.z !== bridge.z) continue
+    if (!other.cfg.bridge || other.cfg.bridgeRailing === 'none') continue
+    if (normRot(other.rot) % 2 !== ownAxis) continue
+    if (bridgeBarrierTop(other.cfg.bridgeRailing) < ownTop - 1e-6) continue
+    const od = other.d ?? 1
+    const ocy = (od - 1) / 2
+    const otherLine = lines.find(line => line.id === other.cfg.line)
+    const otherOffset = trackSideFixtureOffset(od, otherLine ? STOCK[otherLine.stock].width : 0)
+    for (const oy of [ocy - otherOffset, ocy + otherOffset]) {
+      for (const ox of [-0.5, other.w - 0.5]) {
+        const [dx, dy] = rotateLocal(other.rot, ox, oy)
+        const [localX, localY] = rotateLocal(-(bridge.rot ?? 0), other.x - bridge.x + dx, other.y - bridge.y + dy)
+        const atStart = Math.abs(localX + 0.5) < 0.02
+        const atEnd = Math.abs(localX - (bridge.w - 0.5)) < 0.02
+        if (!atStart && !atEnd) continue
+        if (Math.abs(localY - yNeg) < 0.02) {
+          if (atStart) result.neg.start = false
+          if (atEnd) result.neg.end = false
+        }
+        if (Math.abs(localY - yPos) < 0.02) {
+          if (atStart) result.pos.start = false
+          if (atEnd) result.pos.end = false
+        }
+      }
+    }
+  }
+  return result
 }

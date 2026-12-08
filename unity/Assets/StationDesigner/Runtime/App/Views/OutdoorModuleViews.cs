@@ -42,10 +42,16 @@ namespace Metro.App {
         /// </summary>
         public bool PillarEast, PillarWest, PillarNorth, PillarSouth;
         public StationFenceConnections.RailSides StairRails;
+        /// <summary>
+        /// True when a ground sound barrier (`sound-barrier`, `sound-barrier-half`, `bridge-railing`)
+        /// has an open local `-x` (start) or `+x` (end) edge requiring a vertical capping beam.
+        /// </summary>
+        public bool CapStart, CapEnd;
 
         public int Degree => (East ? 1 : 0) + (West ? 1 : 0) + (North ? 1 : 0) + (South ? 1 : 0);
         public bool HasSeal => SealEast > 1e-4f || SealWest > 1e-4f || SealNorth > 1e-4f || SealSouth > 1e-4f;
         public bool HasPillar => PillarEast || PillarWest || PillarNorth || PillarSouth;
+        public bool HasBarrierCaps => CapStart || CapEnd;
     }
 
     /// <summary>
@@ -313,6 +319,10 @@ namespace Metro.App {
             if (module == null || index == null) return neighbours;
             neighbours.Known = true;
             if (!string.Equals(module.Type, "fence", StringComparison.Ordinal)) return neighbours;
+            if (IsNoiseBarrier(module.Config.Text("variant"))) {
+                index.NoiseBarrierCaps(module, out neighbours.CapStart, out neighbours.CapEnd);
+                return neighbours;
+            }
             index.Sides(module, out neighbours.East, out neighbours.West, out neighbours.North, out neighbours.South);
             index.SealExtensions(module, out neighbours.SealEast, out neighbours.SealWest, out neighbours.SealNorth, out neighbours.SealSouth);
             index.PillarSides(module, out neighbours.PillarEast, out neighbours.PillarWest, out neighbours.PillarNorth, out neighbours.PillarSouth);
@@ -348,6 +358,7 @@ namespace Metro.App {
             };
             float yaw = SelectedYaw(req, out _, out _, out bool composeArms, out _);
             if (composeArms) return false;
+            if (IsNoiseBarrier(req.Variant, req.ViewKey) && req.Neighbours.Known && req.Neighbours.HasBarrierCaps) return false;
             worldPos = ModulePlacement.Position(module, entry);
             worldPos.y += lift;
             var holderRot = ModulePlacement.Rotation(module.Rotation);
@@ -533,6 +544,22 @@ namespace Metro.App {
                 } else {
                     caveats.Add(failure);
                 }
+            } else if (IsNoiseBarrier(request.Variant, request.ViewKey) && request.Neighbours.Known && request.Neighbours.HasBarrierCaps) {
+                if (TryComposeNoiseBarrier(request, instance, out var composed, out var composedRenderers, out var failure)) {
+                    Discard(instance);
+                    instance = composed;
+                    transform = instance.transform;
+                    transform.localPosition = Vector3.zero;
+                    // Composed noise barriers are authored in the barrier's own local (along, up, across)
+                    // frame, matching the holder's saved rotation.
+                    transform.localRotation = request.Placement == OutdoorPlacement.ParentPlaced
+                        ? Quaternion.identity
+                        : Quaternion.Euler(0f, yaw, 0f);
+                    renderers = composedRenderers;
+                    panelExtent = true;
+                } else {
+                    caveats.Add(failure);
+                }
             }
 
             StationCommonMaterials.UpgradePrefabHierarchy(instance, prefab.name);
@@ -640,6 +667,296 @@ namespace Metro.App {
                 normalized, rotation, neighbours, parent,
                 ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, out _);
             return root != null;
+        }
+
+        /// <summary>
+        /// Build a composed ground sound barrier / bridge railing with vertical end-cap beams for a
+        /// live placement or drag preview using one shared ghost material.
+        /// </summary>
+        public static bool TryBuildNoiseBarrierPreview(string moduleId, string variant, OutdoorNeighbours neighbours,
+            Transform parent, Material ghostMaterial, out GameObject root) {
+            root = null;
+            if (parent == null || ghostMaterial == null || !IsNoiseBarrier(variant)) return false;
+            root = BuildComposedNoiseBarrierObject(
+                string.IsNullOrEmpty(moduleId) ? "ghost barrier" : moduleId,
+                variant, neighbours.CapStart, neighbours.CapEnd, parent,
+                ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial);
+            return root != null;
+        }
+
+        static bool TryComposeNoiseBarrier(OutdoorModuleRequest request, GameObject panel, out GameObject composed,
+            out Renderer[] renderers, out string failure) {
+            composed = null;
+            renderers = null;
+            failure = "";
+            var variant = string.IsNullOrEmpty(request.Variant) ? request.ViewKey : request.Variant;
+            if (!IsNoiseBarrier(variant, request.ViewKey)) {
+                failure = "barrier-caps-uncomposed:variant:" + variant;
+                return false;
+            }
+            var steel = ExtractNamedMaterial(panel, "steel") ?? FirstMaterial(panel);
+            if (steel == null) {
+                failure = "barrier-caps-unmaterialised:steel";
+                return false;
+            }
+            var darkSteel = ExtractNamedMaterial(panel, "darkSteel") ?? steel;
+            var black = ExtractNamedMaterial(panel, "black") ?? darkSteel;
+            var white = ExtractNamedMaterial(panel, "white") ?? steel;
+            var glass = ExtractNamedMaterial(panel, "glass");
+
+            var root = BuildComposedNoiseBarrierObject(
+                string.IsNullOrEmpty(request.ModuleId) ? "noise barrier" : request.ModuleId,
+                variant, request.Neighbours.CapStart, request.Neighbours.CapEnd, panel.transform.parent,
+                steel, darkSteel, black, white, glass);
+            if (root == null) {
+                failure = "barrier-caps-empty";
+                return false;
+            }
+            composed = root;
+            renderers = root.GetComponentsInChildren<Renderer>(true);
+            return true;
+        }
+
+        static GameObject BuildComposedNoiseBarrierObject(string name, string variant, bool capStart, bool capEnd,
+            Transform parent, Material steel, Material darkSteel, Material black, Material white, Material glass) {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+
+            var steelVerts = new List<Vector3>(); var steelTris = new List<int>();
+            var darkVerts = new List<Vector3>(); var darkTris = new List<int>();
+            var blackVerts = new List<Vector3>(); var blackTris = new List<int>();
+            var whiteVerts = new List<Vector3>(); var whiteTris = new List<int>();
+            var glassVerts = new List<Vector3>(); var glassTris = new List<int>();
+
+            void AddBox(List<Vector3> verts, List<int> tris, float along, float across, float up, float w, float d, float h) {
+                if (w <= 1e-6f || d <= 1e-6f || h <= 1e-6f) return;
+                BoxFaces.AppendAxisAligned(verts, tris, new Vector3(along, up, across), new Vector3(w, h, d));
+            }
+
+            bool isRailing = string.Equals(variant, "bridge-railing", StringComparison.Ordinal) ||
+                             string.Equals(variant, "noise-barrier-railing", StringComparison.Ordinal);
+            const float minX = -0.5f;
+            const float maxX = 0.5f;
+
+            if (isRailing) {
+                const float postHalf = 0.04f;
+                float railLo = capStart ? minX + postHalf * 2f : minX;
+                float railHi = capEnd ? maxX - postHalf * 2f : maxX;
+                float railW = railHi - railLo;
+                float railCX = (railLo + railHi) * 0.5f;
+
+                AddBox(steelVerts, steelTris, 0f, 0f, 1.25f, 1f, 0.08f, 0.08f);
+                for (int side = -1; side <= 1; side += 2) {
+                    AddBox(darkVerts, darkTris, 0f, side * 0.044f, 1.281f, 1f, 0.008f, 0.018f);
+                    AddBox(blackVerts, blackTris, 0f, side * 0.0415f, 1.25f, 1f, 0.003f, 0.009f);
+                }
+                if (railW > 0.01f) {
+                    AddBox(blackVerts, blackTris, railCX, 0f, 1.208f, railW, 0.062f, 0.004f);
+                    AddBox(steelVerts, steelTris, railCX, 0f, 0.92f, railW, 0.044f, 0.044f);
+                    AddBox(darkVerts, darkTris, railCX, 0f, 0.64f, railW, 0.040f, 0.036f);
+                }
+                for (float bx = -0.375f; bx < maxX; bx += 0.25f) {
+                    if (bx - 0.016f < railLo - 1e-6f || bx + 0.016f > railHi + 1e-6f) continue;
+                    AddBox(darkVerts, darkTris, bx, 0f, 0.934f, 0.022f, 0.022f, 0.552f);
+                    AddBox(darkVerts, darkTris, bx, 0f, 0.92f, 0.032f, 0.052f, 0.022f);
+                }
+
+                void AddRailingPost(float x, bool cap) {
+                    AddBox(steelVerts, steelTris, x, 0f, cap ? 0.88f : 0.9f, 0.08f, 0.08f, cap ? 0.66f : 0.7f);
+                    float bp0 = Mathf.Max(minX, x - 0.086f);
+                    float bp1 = Mathf.Min(maxX, x + 0.086f);
+                    AddBox(darkVerts, darkTris, (bp0 + bp1) * 0.5f, 0f, 0.560f, bp1 - bp0, 0.132f, 0.020f);
+                    float col0 = Mathf.Max(minX, x - 0.052f);
+                    float col1 = Mathf.Min(maxX, x + 0.052f);
+                    AddBox(darkVerts, darkTris, (col0 + col1) * 0.5f, 0f, 0.590f, col1 - col0, 0.104f, 0.040f);
+                    float blk0 = Mathf.Max(minX, x - 0.047f);
+                    float blk1 = Mathf.Min(maxX, x + 0.047f);
+                    AddBox(blackVerts, blackTris, (blk0 + blk1) * 0.5f, 0f, 0.613f, blk1 - blk0, 0.094f, 0.006f);
+                    for (int sxi = -1; sxi <= 1; sxi += 2) {
+                        float bx = x + sxi * 0.064f;
+                        if (bx < bp0 + 0.010f || bx > bp1 - 0.010f) continue;
+                        for (int syi = -1; syi <= 1; syi += 2) {
+                            AppendTube(steelVerts, steelTris,
+                                new Vector3(bx, 0.570f, syi * 0.046f),
+                                new Vector3(bx, 0.585f, syi * 0.046f), 0.007f, 6);
+                        }
+                    }
+                    float cl0 = Mathf.Max(minX, x - 0.049f);
+                    float cl1 = Mathf.Min(maxX, x + 0.049f);
+                    float clW = cl1 - cl0;
+                    float clCX = (cl0 + cl1) * 0.5f;
+                    AddBox(darkVerts, darkTris, clCX, 0f, 0.92f, clW, 0.096f, 0.064f);
+                    AddBox(darkVerts, darkTris, clCX, 0f, 0.64f, clW, 0.096f, 0.052f);
+                    float sad0 = Mathf.Max(minX, x - 0.074f);
+                    float sad1 = Mathf.Min(maxX, x + 0.074f);
+                    AddBox(darkVerts, darkTris, (sad0 + sad1) * 0.5f, 0f, 1.198f, sad1 - sad0, 0.096f, 0.024f);
+                }
+
+                AddRailingPost(0f, false);
+                if (capStart) AddRailingPost(minX + postHalf, true);
+                if (capEnd) AddRailingPost(maxX - postHalf, true);
+            } else {
+                const float baseZ = 0.5f;
+                bool half = string.Equals(variant, "sound-barrier-half", StringComparison.Ordinal) ||
+                            string.Equals(variant, "noise-barrier-half", StringComparison.Ordinal);
+                float topZ = half ? 2.0f : 3.5f;
+                float height = topZ - baseZ;
+                float middle = baseZ + height * 2f / 3f;
+                const float halfPost = 0.06f;
+                const float railHeight = 0.08f;
+                const float glazing = 0.003f;
+
+                var cuts = new List<Vector2>(3);
+                void AddBarrierPost(float x) {
+                    cuts.Add(new Vector2(x - halfPost, x + halfPost));
+                    AddBox(steelVerts, steelTris, x, 0f, baseZ + height * 0.5f, halfPost * 2f, halfPost * 2f, height);
+
+                    float baseX0 = Mathf.Max(minX, x - 0.110f);
+                    float baseX1 = Mathf.Min(maxX, x + 0.110f);
+                    float baseW = baseX1 - baseX0;
+                    float baseCX = (baseX0 + baseX1) * 0.5f;
+                    for (int side = -1; side <= 1; side += 2) {
+                        AddBox(darkVerts, darkTris, baseCX, side * 0.060f, baseZ + 0.012f, baseW, 0.026f, 0.024f);
+                        for (int gxi = -1; gxi <= 1; gxi += 2) {
+                            float gx = x + gxi * 0.048f;
+                            if (gx - 0.007f >= minX && gx + 0.007f <= maxX)
+                                AddBox(darkVerts, darkTris, gx, side * 0.066f, baseZ + 0.072f, 0.014f, 0.014f, 0.096f);
+                        }
+                        for (int bxi = -1; bxi <= 1; bxi += 2) {
+                            float bx = x + bxi * 0.086f;
+                            if (bx >= baseX0 + 0.012f && bx <= baseX1 - 0.012f)
+                                AppendTube(steelVerts, steelTris,
+                                    new Vector3(bx, baseZ + 0.024f, side * 0.060f),
+                                    new Vector3(bx, baseZ + 0.040f, side * 0.060f), 0.0085f, 6);
+                        }
+                    }
+
+                    float webZ0 = baseZ + 0.125f;
+                    float webZ1 = topZ - 0.024f;
+                    if (webZ1 > webZ0 + 0.10f) {
+                        float webMid = (webZ0 + webZ1) * 0.5f;
+                        float webH = webZ1 - webZ0;
+                        float cleatX0 = Mathf.Max(minX, x - 0.062f);
+                        float cleatX1 = Mathf.Min(maxX, x + 0.062f);
+                        float cleatW = cleatX1 - cleatX0;
+                        float cleatCX = (cleatX0 + cleatX1) * 0.5f;
+                        for (int side = -1; side <= 1; side += 2) {
+                            AddBox(blackVerts, blackTris, x, side * (halfPost + 0.0020f), webMid, 0.072f, 0.0040f, webH);
+                            for (int fxi = -1; fxi <= 1; fxi += 2)
+                                AddBox(darkVerts, darkTris, x + fxi * 0.048f, side * (halfPost + 0.0038f), webMid, 0.024f, 0.0076f, webH);
+                            AddBox(darkVerts, darkTris, cleatCX, side * (halfPost + 0.005f), middle, cleatW, 0.010f, railHeight);
+                            AddBox(darkVerts, darkTris, cleatCX, side * (halfPost + 0.005f), topZ - railHeight * 0.5f, cleatW, 0.010f, railHeight);
+                        }
+                    }
+
+                    float colX0 = Mathf.Max(minX, x - halfPost - 0.010f);
+                    float colX1 = Mathf.Min(maxX, x + halfPost + 0.010f);
+                    float blkX0 = Mathf.Max(minX, x - halfPost - 0.006f);
+                    float blkX1 = Mathf.Min(maxX, x + halfPost + 0.006f);
+                    for (int side = -1; side <= 1; side += 2) {
+                        AddBox(darkVerts, darkTris, (colX0 + colX1) * 0.5f, side * (halfPost + 0.005f), topZ - 0.010f, colX1 - colX0, 0.010f, 0.020f);
+                        if (side < 0 ? x - halfPost - 0.010f >= minX - 1e-6f : x + halfPost + 0.010f <= maxX + 1e-6f)
+                            AddBox(darkVerts, darkTris, x + side * (halfPost + 0.005f), 0f, topZ - 0.010f, 0.010f, halfPost * 2f, 0.020f);
+                        AddBox(blackVerts, blackTris, (blkX0 + blkX1) * 0.5f, side * (halfPost + 0.003f), topZ - 0.023f, blkX1 - blkX0, 0.006f, 0.006f);
+                        if (side < 0 ? x - halfPost - 0.006f >= minX - 1e-6f : x + halfPost + 0.006f <= maxX + 1e-6f)
+                            AddBox(blackVerts, blackTris, x + side * (halfPost + 0.003f), 0f, topZ - 0.023f, 0.006f, halfPost * 2f, 0.006f);
+                    }
+                }
+
+                AddBarrierPost(0f);
+                if (capStart) AddBarrierPost(minX + halfPost);
+                if (capEnd) AddBarrierPost(maxX - halfPost);
+
+                cuts.Sort((a, b) => a.x.CompareTo(b.x));
+                void AddBay(float lo, float hi) {
+                    if (hi <= lo + 1e-6f) return;
+                    float x = (lo + hi) * 0.5f;
+                    float w = hi - lo;
+                    float lowerTop = middle - railHeight * 0.5f;
+                    float lowerH = lowerTop - baseZ;
+                    float glassBottom = middle + railHeight * 0.5f + glazing;
+                    float glassTop = topZ - railHeight - glazing;
+                    float glassH = glassTop - glassBottom;
+                    AddBox(whiteVerts, whiteTris, x, 0f, (baseZ + lowerTop) * 0.5f, w, 0.08f, lowerH);
+                    if (w > glazing * 2f && glass != null)
+                        AddBox(glassVerts, glassTris, x, 0f, (glassBottom + glassTop) * 0.5f, w - glazing * 2f, 0.08f, glassH);
+                    AddBox(steelVerts, steelTris, x, 0f, middle, w, halfPost * 2f, railHeight);
+                    AddBox(steelVerts, steelTris, x, 0f, topZ - railHeight * 0.5f, w, halfPost * 2f, railHeight);
+
+                    bool touchesPostStart = lo > minX + 1e-4f;
+                    bool touchesPostEnd = hi < maxX - 1e-4f;
+                    if (w > 0.04f) {
+                        for (int side = -1; side <= 1; side += 2) {
+                            AddBox(darkVerts, darkTris, x, side * 0.043f, baseZ + 0.020f, w, 0.006f, 0.040f);
+                            AddBox(blackVerts, blackTris, x, side * 0.042f, baseZ + 0.042f, w, 0.004f, 0.006f);
+                        }
+                        int cassettes = Mathf.Max(2, Mathf.RoundToInt(lowerH / 0.48f));
+                        float pitch = lowerH / cassettes;
+                        for (int ci = 1; ci < cassettes; ci++) {
+                            float gz = baseZ + ci * pitch;
+                            for (int side = -1; side <= 1; side += 2) {
+                                AddBox(blackVerts, blackTris, x, side * 0.0415f, gz, w, 0.003f, 0.012f);
+                                AddBox(darkVerts, darkTris, x, side * 0.0424f, gz + 0.011f, w, 0.0048f, 0.008f);
+                            }
+                        }
+                        if (w > 0.14f) {
+                            if (touchesPostStart) AddBox(blackVerts, blackTris, lo + 0.007f, 0f, (baseZ + lowerTop) * 0.5f, 0.014f, 0.088f, lowerH);
+                            if (touchesPostEnd) AddBox(blackVerts, blackTris, hi - 0.007f, 0f, (baseZ + lowerTop) * 0.5f, 0.014f, 0.088f, lowerH);
+                        }
+                    }
+                    if (w > 0.06f && glassH > 0.08f) {
+                        const float gasketH = 0.018f;
+                        AddBox(blackVerts, blackTris, x, 0f, middle + railHeight * 0.5f + gasketH * 0.5f, w, 0.094f, gasketH);
+                        AddBox(blackVerts, blackTris, x, 0f, topZ - railHeight - gasketH * 0.5f, w, 0.094f, gasketH);
+                        if (w > 0.14f) {
+                            if (touchesPostStart) AddBox(blackVerts, blackTris, lo + 0.007f, 0f, (glassBottom + glassTop) * 0.5f, 0.014f, 0.092f, glassH);
+                            if (touchesPostEnd) AddBox(blackVerts, blackTris, hi - 0.007f, 0f, (glassBottom + glassTop) * 0.5f, 0.014f, 0.092f, glassH);
+                        }
+                        for (int side = -1; side <= 1; side += 2) {
+                            AddBox(darkVerts, darkTris, x, side * 0.052f, middle + railHeight * 0.5f + 0.016f, 0.056f, 0.010f, 0.036f);
+                            AddBox(darkVerts, darkTris, x, side * 0.052f, topZ - railHeight - 0.016f, 0.056f, 0.010f, 0.036f);
+                        }
+                    }
+                    if (w > 0.04f) {
+                        float topRailMidZ = topZ - railHeight * 0.5f;
+                        for (int side = -1; side <= 1; side += 2) {
+                            AddBox(darkVerts, darkTris, x, side * (halfPost + 0.004f), topZ - 0.008f, w, 0.008f, 0.016f);
+                            AddBox(blackVerts, blackTris, x, side * (halfPost + 0.0015f), middle, w, 0.003f, 0.010f);
+                            AddBox(blackVerts, blackTris, x, side * (halfPost + 0.0015f), topRailMidZ, w, 0.003f, 0.010f);
+                        }
+                        if (w > 0.16f) {
+                            if (touchesPostStart) {
+                                for (int side = -1; side <= 1; side += 2) {
+                                    AddBox(darkVerts, darkTris, lo + 0.024f, side * (halfPost + 0.004f), middle, 0.036f, 0.008f, railHeight - 0.010f);
+                                    AddBox(darkVerts, darkTris, lo + 0.024f, side * (halfPost + 0.004f), topRailMidZ, 0.036f, 0.008f, railHeight - 0.010f);
+                                }
+                            }
+                            if (touchesPostEnd) {
+                                for (int side = -1; side <= 1; side += 2) {
+                                    AddBox(darkVerts, darkTris, hi - 0.024f, side * (halfPost + 0.004f), middle, 0.036f, 0.008f, railHeight - 0.010f);
+                                    AddBox(darkVerts, darkTris, hi - 0.024f, side * (halfPost + 0.004f), topRailMidZ, 0.036f, 0.008f, railHeight - 0.010f);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                float start = minX;
+                for (int i = 0; i < cuts.Count; i++) {
+                    var cut = cuts[i];
+                    if (cut.y <= start || cut.x >= maxX) continue;
+                    AddBay(start, Mathf.Min(maxX, cut.x));
+                    start = Mathf.Min(maxX, Mathf.Max(start, cut.y));
+                }
+                AddBay(start, maxX);
+            }
+
+            AddPart(root.transform, "barrier steel", steelVerts, steelTris, steel);
+            if (darkVerts.Count > 0) AddPart(root.transform, "barrier darkSteel", darkVerts, darkTris, darkSteel ?? steel);
+            if (blackVerts.Count > 0) AddPart(root.transform, "barrier black", blackVerts, blackTris, black ?? darkSteel ?? steel);
+            if (whiteVerts.Count > 0) AddPart(root.transform, "barrier lower-panel", whiteVerts, whiteTris, white ?? steel);
+            if (glassVerts.Count > 0 && glass != null) AddPart(root.transform, "barrier glass", glassVerts, glassTris, glass);
+            return root;
         }
 
         static GameObject BuildComposedFenceObject(string name, string variant, int rotation,

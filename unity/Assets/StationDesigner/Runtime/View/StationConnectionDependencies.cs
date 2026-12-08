@@ -158,11 +158,19 @@ namespace Metro.View {
             for (int i = 0; i < candidates.Count; i++) {
                 var candidate = candidates[i];
                 if (candidate == null) continue;
+                bool isBarrier = string.Equals(candidate.Type, "fence", StringComparison.Ordinal) &&
+                    NoiseBarriers.Contains(candidate.Config.Text("variant"));
                 for (int step = 0; step < Steps.GetLength(0); step++) {
                     var fences = index.FencesAt(candidate.X + Steps[step, 0], candidate.Y + Steps[step, 1], candidate.Z);
                     for (int f = 0; f < fences.Count; f++) {
                         var fence = fences[f];
-                        if (fence == null || NoiseBarriers.Contains(fence.Config.Text("variant"))) continue;
+                        if (fence == null) continue;
+                        bool neighbourIsBarrier = NoiseBarriers.Contains(fence.Config.Text("variant"));
+                        if (isBarrier) {
+                            if (!neighbourIsBarrier || !StationFenceConnections.IsNoiseBarrierAligned(candidate, fence)) continue;
+                        } else {
+                            if (neighbourIsBarrier) continue;
+                        }
                         Add(affected, seen, fence.Id);
                     }
                 }

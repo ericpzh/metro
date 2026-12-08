@@ -23,6 +23,7 @@ import { PillarModel } from '../src/render/models/pieces/PillarModel.ts'
 import { RoofModel } from '../src/render/models/pieces/RoofModel.ts'
 import { StairModel } from '../src/render/models/pieces/StairModel.ts'
 import { TrackModel } from '../src/render/models/pieces/TrackModel.ts'
+import { bridgeBarrierCaps } from '../src/render/models/pieces/TrackGantry.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { moduleLevels } from '../src/render/scene/systems/SceneSystem.ts'
 
@@ -581,4 +582,60 @@ test('the structure folder owns roof and pillar tiles while rail owns track-side
   assert.ok(!accessIds.includes('roof'))
   assert.deepEqual(folderTiles('structure').map((t) => t.anchor), ['__roof', '__pillar'])
   assert.ok(!accessIds.includes('bridge'))
+})
+
+test('bridge track sound barriers and railings cap open ends and join continuous bridge runs', () => {
+  const mats = Object.fromEntries(['white', 'steel', 'darkSteel', 'black', 'glass', 'psu', 'glow', 'trackRailWeb'].map(k => [k, new THREE.MeshStandardMaterial()]))
+  const mkBridge = (id, x, y, w, rot, bridgeRailing) => ({
+    id, type: 'track', x, y, z: 8, w, d: 3, rot,
+    cfg: { line: '1', dir: 'up', power: 'third-rail', bridge: true, bridgeRailing },
+  })
+  const lines = [{ id: '1', name: '1', color: '#e63946', stock: 'A', cars: 6, headway: 180, power: 'third-rail', direction: 'up' }]
+  try {
+    for (const railing of ['railing', 'sound-barrier-half', 'sound-barrier']) {
+      const postName = railing === 'railing' ? 'bridge-railing-post' : 'bridge-barrier-post'
+      const countPosts = (mod, modules) => {
+        const g = new TrackModel({ mats, data: { ...emptyStation(), lines, modules }, finish: () => mats.white }).build(mod)
+        let posts = 0
+        g.traverse(o => { if (o.isMesh && o.name === postName) posts++; if (o.isMesh) o.geometry.dispose() })
+        return posts
+      }
+
+      // Standalone 12 m bridge: 6 interior posts (x = 0,2,4,6,8,10) + 2 end-cap posts per side = 16 posts.
+      const solo = mkBridge('b-solo', 0, 0, 12, 0, railing)
+      assert.deepEqual(bridgeBarrierCaps(solo, [solo], lines), {
+        neg: { start: true, end: true },
+        pos: { start: true, end: true },
+      })
+      assert.equal(countPosts(solo, [solo]), 16, `${railing} standalone bridge adds end-cap vertical beams on all 4 ends`)
+
+      // Two collinear 12 m bridges with the same barrier: shared seam drops end caps (14 posts each).
+      const left = mkBridge('b-left', 0, 0, 12, 0, railing)
+      const right = mkBridge('b-right', 12, 0, 12, 0, railing)
+      assert.deepEqual(bridgeBarrierCaps(left, [left, right], lines), {
+        neg: { start: true, end: false },
+        pos: { start: true, end: false },
+      })
+      assert.deepEqual(bridgeBarrierCaps(right, [left, right], lines), {
+        neg: { start: false, end: true },
+        pos: { start: false, end: true },
+      })
+      assert.equal(countPosts(left, [left, right]), 14, `${railing} joined bridge caps only its open outer end`)
+      assert.equal(countPosts(right, [left, right]), 14, `${railing} joined bridge caps only its open outer end`)
+    }
+
+    // Taller bridge sound barrier next to shorter bridge railing still caps its open end.
+    const low = mkBridge('b-low', 0, 0, 12, 0, 'railing')
+    const high = mkBridge('b-high', 12, 0, 12, 0, 'sound-barrier-half')
+    assert.deepEqual(bridgeBarrierCaps(high, [low, high], lines), {
+      neg: { start: true, end: true },
+      pos: { start: true, end: true },
+    })
+    assert.deepEqual(bridgeBarrierCaps(low, [low, high], lines), {
+      neg: { start: true, end: false },
+      pos: { start: true, end: false },
+    })
+  } finally {
+    Object.values(mats).forEach(m => m.dispose())
+  }
 })

@@ -232,3 +232,21 @@ test('only orthogonal same-height ordinary fences need a live joint replacement'
     assert.ok(f.root('west').children.some(o => o.isMesh && o.layers.isEnabled(BATCH_SOURCE_LAYER)), 'the committed source returns to its batch')
   } finally { f.close() }
 })
+
+test('sound barrier drag preview updates aligned adjacent barriers without touching ordinary fences or opposite edges', () => {
+  const mods = [
+    createModule('noise-barrier-railing', 0, 0, 0, 'aligned', 0),
+    createModule('noise-barrier-railing', 2, 0, 0, 'opposite-edge', 2),
+    createModule('fence', 1, 1, 0, 'ordinary', 0),
+  ]
+  const f = fixture(mods)
+  try {
+    f.ghost.setFencePreview([createModule('noise-barrier-railing', 1, 0, 0, 'preview', 0)])
+    assert.equal(f.root('aligned').visible, false, 'aligned barrier on the same block edge drops its end cap live')
+    assert.equal(f.root('opposite-edge').visible, true, 'barrier on opposite block edge does not snap')
+    assert.equal(f.root('ordinary').visible, true, 'ordinary centre-line fence does not snap to sound barrier')
+    assert.equal(f.ghost.fencePreviewGroup.children.length, 2, 'only the aligned barrier and preview candidate')
+    f.ghost.clearFencePreview()
+    assert.equal(f.root('aligned').visible, true)
+  } finally { f.close() }
+})

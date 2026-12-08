@@ -2498,7 +2498,8 @@ namespace Metro.App {
                 var other = station[i];
                 if (other == null || other.Z != facts.Z) continue;
                 if (other.X != facts.X + dx || other.Y != facts.Y + dy) continue;
-                if (string.Equals(other.Type, "fence", StringComparison.Ordinal)) return true;
+                if (string.Equals(other.Type, "fence", StringComparison.Ordinal) &&
+                    !Metro.View.StationFenceConnections.IsNoiseBarrierVariant(other.Config.Text("variant"))) return true;
                 if (string.Equals(other.Type, "gate", StringComparison.Ordinal) &&
                     Metro.View.StationFenceConnections.GateSolidFaces(other, -dx, -dy)) return true;
             }

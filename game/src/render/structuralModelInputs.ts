@@ -7,7 +7,7 @@ import { pillarSupportsBridge } from '../sim/structures.ts'
 import { hangerCells, hangerRoofZ } from '../sim/hangers.ts'
 import { boothHeaderHang } from '../sim/booths.ts'
 import { ceilingMountHeight, outdoorSurfaceHidden, moduleEnvelope } from '../sim/placement.ts'
-import { neighboringGantryPosts } from './models/pieces/TrackGantry.ts'
+import { bridgeBarrierCaps, neighboringGantryPosts } from './models/pieces/TrackGantry.ts'
 import { roadInkIntervals, roadLayout } from '../sim/roads.ts'
 import { ROAD_CURB_WIDTH, ROAD_DOUBLE_YELLOW_OFFSET, ROAD_EDGE_INSET, ROAD_JUNCTION_MARGIN } from '../sim/roadDetails.ts'
 import { getRoadNetwork, roadEdgeMovements, roadJunctionSides } from '../sim/roadNetwork.ts'
@@ -44,8 +44,13 @@ export function rampCellModelInputs(data: StationData, mod: Module): unknown {
 export function trackModelInputs(data: StationData, mod: Extract<Module, { type: 'track' }>): unknown {
   const edges = data.modules.filter(m => m.type === 'platform-edge')
   const line = data.lines.find(l => l.id === mod.cfg.line)
-  return [thirdRailSide(mod, edges, line?.direction), hasRoundTunnel(mod) ? tunnelCasing(mod, data.modules) : null, mod.cfg.bridge
-    ? neighboringGantryPosts(mod, data.modules.filter(m => m.type === 'track'), edges, data.lines) : []]
+  const tracks = mod.cfg.bridge ? data.modules.filter(m => m.type === 'track') : []
+  return [
+    thirdRailSide(mod, edges, line?.direction),
+    hasRoundTunnel(mod) ? tunnelCasing(mod, data.modules) : null,
+    mod.cfg.bridge ? neighboringGantryPosts(mod, tracks, edges, data.lines) : [],
+    mod.cfg.bridge ? bridgeBarrierCaps(mod, tracks, data.lines) : null,
+  ]
 }
 
 const bridgeReaders = new WeakMap<readonly Module[], Module[]>()

@@ -528,6 +528,88 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void BridgeSoundBarriersAndRailingsCapOpenEndsWithOutwardWoundBeams() {
+            foreach (var railing in new[] { "railing", "sound-barrier-half", "sound-barrier" }) {
+                var capped = RailRunGeometry.Build(12f, 3f, .98f, -1, false, new RailBridgeOptions {
+                    Railing = railing, VehicleWidth = 3f,
+                    CapNegStart = true, CapNegEnd = true, CapPosStart = true, CapPosEnd = true,
+                });
+                var uncapped = RailRunGeometry.Build(12f, 3f, .98f, -1, false, new RailBridgeOptions {
+                    Railing = railing, VehicleWidth = 3f,
+                    CapNegStart = false, CapNegEnd = false, CapPosStart = false, CapPosEnd = false,
+                });
+                Assert.Greater(capped.Steel.TriangleCount, uncapped.Steel.TriangleCount,
+                    railing + " open ends add vertical capping beams");
+                var steelMesh = capped.Steel.ToMesh("capped-steel-" + railing);
+                try {
+                    Assert.Greater(SignedVolume(steelMesh), 0f, railing + " capped steel stays outward-wound");
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(steelMesh);
+                }
+            }
+
+            // Two collinear bridges in a world view: shared seam drops end caps while taller barrier keeps its cap.
+            var twoBridges = StationDocumentReader.Read(Save(new JArray {
+                BridgeTrack("b-low", 8, "railing"),
+                new JObject {
+                    ["id"] = "b-high", ["type"] = "track", ["x"] = 42, ["y"] = 4, ["z"] = 8,
+                    ["w"] = 12, ["d"] = 3, ["rot"] = 0,
+                    ["cfg"] = new JObject {
+                        ["line"] = "5", ["dir"] = "down", ["bridge"] = true,
+                        ["bridgeRailing"] = "sound-barrier-half", ["bridgeFinish"] = "floor.concrete",
+                    },
+                },
+            }).ToString(Formatting.None), new StationSource("bridge cap probe", ""));
+            var soloHigh = StationDocumentReader.Read(Save(new JArray {
+                new JObject {
+                    ["id"] = "b-high", ["type"] = "track", ["x"] = 42, ["y"] = 4, ["z"] = 8,
+                    ["w"] = 12, ["d"] = 3, ["rot"] = 0,
+                    ["cfg"] = new JObject {
+                        ["line"] = "5", ["dir"] = "down", ["bridge"] = true,
+                        ["bridgeRailing"] = "sound-barrier-half", ["bridgeFinish"] = "floor.concrete",
+                    },
+                },
+            }).ToString(Formatting.None), new StationSource("bridge solo probe", ""));
+            var matched = StationDocumentReader.Read(Save(new JArray {
+                BridgeTrack("b-same", 8, "sound-barrier-half"),
+                new JObject {
+                    ["id"] = "b-high", ["type"] = "track", ["x"] = 42, ["y"] = 4, ["z"] = 8,
+                    ["w"] = 12, ["d"] = 3, ["rot"] = 0,
+                    ["cfg"] = new JObject {
+                        ["line"] = "5", ["dir"] = "down", ["bridge"] = true,
+                        ["bridgeRailing"] = "sound-barrier-half", ["bridgeFinish"] = "floor.concrete",
+                    },
+                },
+            }).ToString(Formatting.None), new StationSource("bridge joined probe", ""));
+
+            int SteelTrisOf(StationReadResult doc) {
+                var root = new GameObject("bridge-cap-world");
+                var street = new StationStreetModuleRenderer();
+                try {
+                    using var world = new StationWorldView(root.transform, "bridge-cap", new IStationViewRenderer[] { street },
+                        new StationViewAssets { Catalogue = Catalogue(), TrainCatalogue = Trains(), Shader = FindShader() });
+                    world.Build(doc.Document, doc.Index);
+                    world.Activate();
+                    Assert.IsTrue(world.TryGetModule("b-high", out var rec) && rec.View != null);
+                    int tris = 0;
+                    foreach (var mf in rec.View.GetComponentsInChildren<MeshFilter>(true)) {
+                        if (mf.sharedMesh != null && mf.name == "track-rail") tris += mf.sharedMesh.triangles.Length / 3;
+                    }
+                    return tris;
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(root);
+                }
+            }
+
+            int soloTris = SteelTrisOf(soloHigh);
+            int besideLowTris = SteelTrisOf(twoBridges);
+            int besideSameTris = SteelTrisOf(matched);
+            Assert.Greater(soloTris, 0, "bridge steel mesh must emit triangles");
+            Assert.AreEqual(soloTris, besideLowTris, "taller sound-barrier-half beside shorter railing keeps its start cap");
+            Assert.Less(besideSameTris, soloTris, "collinear sound-barrier-half joined to another sound-barrier-half drops the shared-seam cap");
+        }
+
+        [Test]
         public void GpuTanweiLine5SideViewHasNoTrackBedCullingOrFlicker() {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             var tanweiPath = System.IO.Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");

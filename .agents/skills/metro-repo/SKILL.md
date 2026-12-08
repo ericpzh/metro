@@ -312,6 +312,23 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   `StationDocumentStreamingReader` in Unity) strip legacy buried solid cells in
   `z`/`z - 1` before contact-finish clearing (guarded by `rail.test.mjs`,
   `demo.test.mjs`, and `StationRailToolTests`).
+- **Fence & sound-barrier snapping and end-cap beams**: Centre-line fences
+  (`glass`, `gate`, `iron`, `steel-blue`) and doorless gates never snap to
+  edge-offset (`±0.34 m`) ground sound barriers or bridge railings
+  (`sound-barrier`, `sound-barrier-half`, `bridge-railing`) in either Web
+  (`sim/fences.ts`, `sim/placement.ts`, `GateModel.ts`, `GhostSystem.ts`) or
+  Unity (`StationFenceConnections`, `OpeningModuleViews`,
+  `StationConnectionDependencies`, `StationPlacementPreview`). Ground barrier
+  runs (`noiseBarrierCaps` / `StationFenceConnections.NoiseBarrierCaps`) and
+  bridge track barriers/railings (`bridgeBarrierCaps` /
+  `StationModuleGroups.ResolveBridgeBarrierCaps`) cap every open end with a
+  flush vertical beam (`BridgeNoiseBarrier`, `BridgeRailing`,
+  `OutdoorModuleViews`, `StationRailMeshes`) unless continued on the exact same
+  block edge / barrier line by an equally tall or taller barrier (or a
+  neighbouring gantry upright); interior uncapped ground barriers retain static
+  GPU instancing in Unity (`TryResolveStaticPose`). Verify with `fence.test.mjs`,
+  `fence-preview.test.mjs`, `overground.test.mjs`, `OutdoorModuleViewTests`,
+  and `StationRailGeometryTests`.
 - Check `game/test/overground.test.mjs` and Unity's `StationRailToolTests` and
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.

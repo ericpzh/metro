@@ -800,6 +800,83 @@ namespace Metro.View {
         public RailSides StairRailsAt(int x, int y, int z) =>
             stairRails.TryGetValue(Key(x, y, z), out var sides) ? sides : 0;
 
+        /// <summary>True for the three ground sound-barrier variants that stand on a block edge (`±0.34 m`).</summary>
+        public static bool IsNoiseBarrierVariant(string variant) {
+            switch (variant ?? "") {
+                case "bridge-railing":
+                case "sound-barrier":
+                case "sound-barrier-half":
+                case "noise-barrier":
+                case "noise-barrier-half":
+                case "noise-barrier-railing":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Port of `noiseBarrierHeight` (`sim/noiseBarriers.ts`).</summary>
+        public static double NoiseBarrierHeight(string variant) {
+            switch (variant ?? "") {
+                case "bridge-railing":
+                case "noise-barrier-railing":
+                    return 0.74;
+                case "sound-barrier-half":
+                case "noise-barrier-half":
+                    return 1.5;
+                case "sound-barrier":
+                case "noise-barrier":
+                    return 3.0;
+                default:
+                    return 0.0;
+            }
+        }
+
+        /// <summary>
+        /// Port of `noiseBarrierAligned`: true when two fence records are both ground sound barriers on
+        /// the same elevation and the exact same edge location in their blocks (`NormRot` equal).
+        /// </summary>
+        public static bool IsNoiseBarrierAligned(ModuleFacts a, ModuleFacts b) {
+            if (a == null || b == null || a.Z != b.Z) return false;
+            if (!string.Equals(a.Type, "fence", StringComparison.Ordinal) ||
+                !string.Equals(b.Type, "fence", StringComparison.Ordinal)) return false;
+            if (!IsNoiseBarrierVariant(a.Config.Text("variant")) ||
+                !IsNoiseBarrierVariant(b.Config.Text("variant"))) return false;
+            return StationFootprints.NormRot(a.Rotation) == StationFootprints.NormRot(b.Rotation);
+        }
+
+        /// <summary>
+        /// Port of `noiseBarrierCaps` (`sim/noiseBarriers.ts`): resolves whether the local `-x` (start)
+        /// and `+x` (end) edges of a ground sound barrier need vertical capping beams.
+        /// </summary>
+        public void NoiseBarrierCaps(ModuleFacts barrier, out bool capStart, out bool capEnd) {
+            capStart = false;
+            capEnd = false;
+            if (barrier == null || !string.Equals(barrier.Type, "fence", StringComparison.Ordinal)) return;
+            var variant = barrier.Config.Text("variant");
+            if (!IsNoiseBarrierVariant(variant)) return;
+            int rot = StationFootprints.NormRot(barrier.Rotation);
+            StationFootprints.RotateLocal(rot, 1, 0, out var axd, out var ayd);
+            int ax = (int)Math.Round(axd), ay = (int)Math.Round(ayd);
+            double ownHeight = NoiseBarrierHeight(variant);
+
+            bool ContinuesAt(int x, int y) {
+                var list = FencesAt(x, y, barrier.Z);
+                for (int i = 0; i < list.Count; i++) {
+                    var other = list[i];
+                    if (other == null) continue;
+                    var otherVariant = other.Config.Text("variant");
+                    if (!IsNoiseBarrierVariant(otherVariant)) continue;
+                    if (StationFootprints.NormRot(other.Rotation) != rot) continue;
+                    if (NoiseBarrierHeight(otherVariant) >= ownHeight - 1e-6) return true;
+                }
+                return false;
+            }
+
+            capStart = !ContinuesAt(barrier.X - ax, barrier.Y - ay);
+            capEnd = !ContinuesAt(barrier.X + ax, barrier.Y + ay);
+        }
+
         /// <summary>
         /// `connects`: whether the neighbour cell `(x,y,z)` holds something a panel may meet, read
         /// from the **fence's** side. `dx, dy` is the direction from the neighbour back to the fence
@@ -808,7 +885,9 @@ namespace Metro.View {
         public bool Connects(int x, int y, int z, int dx, int dy, string excludeId = null) {
             long k = Key(x, y, z);
             if (fences.TryGetValue(k, out var at)) {
-                for (int i = 0; i < at.Count; i++) if (Kept(at[i], excludeId)) return true;
+                for (int i = 0; i < at.Count; i++) {
+                    if (Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return true;
+                }
             }
             if (landings.Contains(k)) return true;
             if (gates.TryGetValue(k, out var gateList)) {
@@ -845,7 +924,9 @@ namespace Metro.View {
         public float SealExtension(int x, int y, int z, int dx, int dy, string excludeId = null) {
             long k = Key(x, y, z);
             if (fences.TryGetValue(k, out var at)) {
-                for (int i = 0; i < at.Count; i++) if (Kept(at[i], excludeId)) return 0f;
+                for (int i = 0; i < at.Count; i++) {
+                    if (Kept(at[i], excludeId) && !IsNoiseBarrierVariant(at[i].Config.Text("variant"))) return 0f;
+                }
             }
             float best = 0f;
             if (gates.TryGetValue(k, out var gateList)) {

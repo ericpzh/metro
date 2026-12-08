@@ -1826,7 +1826,7 @@ export function boxesOverlap(a: ModuleBox, b: ModuleBox): boolean {
 function fenceNeighbourFlags(modules: readonly Module[], fence: Module, excludeId?: string, proposed?: Module): FenceNeighbours {
   const index = fenceConnectionIndex(modules)
   const joined = (x: number, y: number): boolean => index.connects(x, y, fence.z, fence.x - x, fence.y - y, excludeId)
-    || (proposed?.type === 'fence' && proposed.x === x && proposed.y === y && proposed.z === fence.z)
+    || (proposed?.type === 'fence' && !noiseBarrierVariant(proposed) && proposed.x === x && proposed.y === y && proposed.z === fence.z)
   return { e: joined(fence.x + 1, fence.y), w: joined(fence.x - 1, fence.y), n: joined(fence.x, fence.y + 1), s: joined(fence.x, fence.y - 1) }
 }
 
@@ -1852,7 +1852,8 @@ function fenceArmBoxes(fence: Module, nb: FenceNeighbours): ModuleBox[] {
 
 /** True for a 围栏↔玻璃板 pair, in either order. */
 function isFenceGlassPair(a: Module, b: Module): boolean {
-  return (a.type === 'fence' && b.type === 'glass') || (a.type === 'glass' && b.type === 'fence')
+  return (a.type === 'fence' && !noiseBarrierVariant(a) && b.type === 'glass')
+    || (a.type === 'glass' && b.type === 'fence' && !noiseBarrierVariant(b))
 }
 
 /**
@@ -2460,10 +2461,12 @@ export function placementColliders(modules: readonly Module[], candidate: Module
   // grows a new arm, and that arm may pierce a panel the old run cleared. Read
   // the neighbours as they will be after the commit (the lifted origin excluded,
   // the candidate included) so both build orders answer alike.
-  if (candidate.type === 'fence') {
+  if (candidate.type === 'fence' && !noiseBarrierVariant(candidate)) {
     const connections = fenceConnectionIndex(modules), neighbours = new Set<Module>()
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      for (const fence of connections.fencesAt(candidate.x + dx, candidate.y + dy, candidate.z)) neighbours.add(fence)
+      for (const fence of connections.fencesAt(candidate.x + dx, candidate.y + dy, candidate.z)) {
+        if (!noiseBarrierVariant(fence)) neighbours.add(fence)
+      }
     }
     const order = collisionSpatialCache.get(modules)!.order
     for (const fence of [...neighbours].sort((a, b) => order.get(a)! - order.get(b)!)) {

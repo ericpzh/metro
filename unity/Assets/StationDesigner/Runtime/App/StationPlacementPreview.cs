@@ -204,7 +204,7 @@ namespace Metro.App {
                 ClearCells();
                 var colour = plan.Ok ? new Color(0.09f, 0.55f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
                 StationFenceConnections fenceConns = null;
-                if (plan.Ok && IsComposableFenceDraft(plan.Candidate)) {
+                if (plan.Ok && IsFenceDraft(plan.Candidate)) {
                     var draftFacts = StationModulePlacement.ToRecord(plan.Candidate).Facts;
                     fenceConns = StationFenceConnections.ForDocument(index.Document).WithPreviewFences(new[] { draftFacts });
                     RebuildAdjacentFencesForPreview(new[] { draftFacts }, fenceConns);
@@ -274,7 +274,7 @@ namespace Metro.App {
                 List<ModuleFacts> previewFences = null;
                 for (int i = 0; i < runPlan.Accepted.Count; i++) {
                     var draft = runPlan.Accepted[i];
-                    if (IsComposableFenceDraft(draft)) {
+                    if (IsFenceDraft(draft)) {
                         previewFences ??= new List<ModuleFacts>(runPlan.Accepted.Count);
                         previewFences.Add(StationModulePlacement.ToRecord(draft).Facts);
                     }
@@ -578,14 +578,17 @@ namespace Metro.App {
             }
         }
 
+        static bool IsFenceDraft(StationEditDraft draft) =>
+            draft != null && string.Equals(draft.Type, "fence", StringComparison.Ordinal);
+
         static bool IsComposableFenceDraft(StationEditDraft draft) =>
-            draft != null &&
-            string.Equals(draft.Type, "fence", StringComparison.Ordinal) &&
-            !OutdoorModuleViews.IsNoiseBarrier(draft.Text("variant"));
+            IsFenceDraft(draft) && !OutdoorModuleViews.IsNoiseBarrier(draft.Text("variant"));
 
         /// <summary>
         /// Live-recompose committed fences immediately adjacent to the previewed fence run so
         /// existing run ends drop their caps and form clean corners before release (`GhostSystem.setFencePreview`).
+        /// Ordinary fences only update adjacent ordinary fences; sound barriers only update adjacent
+        /// collinear sound barriers standing on the same block edge.
         /// Originals are hidden only for the lifetime of the preview and restored on cancel/commit.
         /// </summary>
         void RebuildAdjacentFencesForPreview(IReadOnlyList<ModuleFacts> previewFences, StationFenceConnections merged) {
@@ -597,21 +600,28 @@ namespace Metro.App {
             int[,] steps = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
             for (int i = 0; i < previewFences.Count; i++) {
                 var pf = previewFences[i];
+                bool pfIsBarrier = OutdoorModuleViews.IsNoiseBarrier(pf.Config.Text("variant"));
                 for (int s = 0; s < 4; s++) {
                     var neighbours = baseConns.FencesAt(pf.X + steps[s, 0], pf.Y + steps[s, 1], pf.Z);
                     for (int j = 0; j < neighbours.Count; j++) {
                         var adj = neighbours[j];
-                        if (adj == null || string.IsNullOrEmpty(adj.Id) || !seen.Add(adj.Id)) continue;
-                        if (OutdoorModuleViews.IsNoiseBarrier(adj.Config.Text("variant"))) continue;
+                        if (adj == null || string.IsNullOrEmpty(adj.Id)) continue;
+                        bool adjIsBarrier = OutdoorModuleViews.IsNoiseBarrier(adj.Config.Text("variant"));
+                        if (pfIsBarrier) {
+                            if (!adjIsBarrier || !StationFenceConnections.IsNoiseBarrierAligned(pf, adj)) continue;
+                        } else {
+                            if (adjIsBarrier) continue;
+                        }
+                        if (!seen.Add(adj.Id)) continue;
                         if (string.Equals(adj.Id, carriedId, StringComparison.Ordinal)) continue;
                         var key = OutdoorModuleViews.ExpectedKey("fence", adj.Config.Text("variant")) ?? OutdoorModuleViews.GlassFenceKey;
                         if (!world.Catalogue.TryGet(key, out var entry) || entry.prefab == null) continue;
                         HidePreviewModule(world, adj.Id);
                         var holder = new GameObject("preview adj fence " + adj.Id);
                         holder.transform.SetParent(transform, false);
-                        holder.transform.SetPositionAndRotation(
-                            ModulePlacement.Position(adj, entry),
-                            ModulePlacement.Rotation(adj.Rotation));
+                        var pos = ModulePlacement.Position(adj, entry);
+                        pos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(adj);
+                        holder.transform.SetPositionAndRotation(pos, ModulePlacement.Rotation(adj.Rotation));
                         var req = new OutdoorModuleRequest {
                             ModuleId = adj.Id,
                             Type = "fence",
@@ -631,7 +641,7 @@ namespace Metro.App {
                                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                                 r.receiveShadows = false;
                             }
-                            if (built.ComposedArms > 0) TrackOwnedMeshes(built.Instance);
+                            if (built.ComposedArms > 0 || (adjIsBarrier && req.Neighbours.HasBarrierCaps)) TrackOwnedMeshes(built.Instance);
                             owned.Add(holder);
                         } else {
                             Destroy(holder);
@@ -2097,6 +2107,30 @@ namespace Metro.App {
                     }
                     TrackOwnedMeshes(fenceGo, target);
                     target.Add(fenceGo);
+                    return true;
+                }
+            }
+
+            if (IsFenceDraft(draft) && OutdoorModuleViews.IsNoiseBarrier(draft.Text("variant"))) {
+                var conns = fenceConnections ?? StationFenceConnections.ForDocument(index.Document);
+                var neighbours = OutdoorModuleViews.Neighbours(facts, conns);
+                var barrierWorld = CurrentWorld();
+                var key = OutdoorModuleViews.ExpectedKey("fence", draft.Text("variant"));
+                if (neighbours.HasBarrierCaps && barrierWorld?.Catalogue != null && !string.IsNullOrEmpty(key) &&
+                    barrierWorld.Catalogue.TryGet(key, out var barrierEntry) &&
+                    OutdoorModuleViews.TryBuildNoiseBarrierPreview("ghost " + draft.Id + " barrier",
+                        draft.Text("variant"), neighbours, transform, material, out var barrierGo)) {
+                    var barrierPos = ModulePlacement.Position(facts, barrierEntry);
+                    barrierPos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(facts, record);
+                    barrierGo.transform.SetPositionAndRotation(barrierPos, ModulePlacement.Rotation(facts.Rotation));
+                    foreach (var renderer in barrierGo.GetComponentsInChildren<Renderer>(true)) {
+                        if (renderer == null) continue;
+                        renderer.forceMeshLod = 0;
+                        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        renderer.receiveShadows = false;
+                    }
+                    TrackOwnedMeshes(barrierGo, target);
+                    target.Add(barrierGo);
                     return true;
                 }
             }

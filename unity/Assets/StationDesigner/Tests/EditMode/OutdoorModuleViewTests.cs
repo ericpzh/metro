@@ -439,4 +439,99 @@ public class OutdoorModuleViewTests {
         Assert.AreEqual(6, overridden,
             "six Zoo fences store a saved turn that disagrees with the axis their run draws");
     }
+
+    [Test]
+    public void OrdinaryFencesNeverSnapToSoundBarriersAndBarrierLinesCapOpenEnds() {
+        var variants = new[] {
+            (variant: "sound-barrier", key: "noise-barrier", height: 3.0f),
+            (variant: "sound-barrier-half", key: "noise-barrier-half", height: 1.5f),
+            (variant: "bridge-railing", key: "noise-barrier-railing", height: 0.74f),
+        };
+
+        foreach (var item in variants) {
+            // 1. Ordinary fence beside a sound barrier never connects in any rotation.
+            for (int rot = 0; rot < 4; rot++) {
+                var ordinary = Fence("f-ord", 0, 0, 0);
+                var barrier = Fence("f-bar", 1, 0, rot, item.variant);
+                var idx = StationFenceConnections.For(new[] { ordinary, barrier });
+                idx.Sides(ordinary, out var e, out var w, out var n, out var s);
+                Assert.IsFalse(e, item.variant + " rot=" + rot + " must not snap to ordinary fence");
+                Assert.IsFalse(w || n || s);
+            }
+
+            // 2. Aligned 3-tile line caps only its two outer ends across all 4 rotations.
+            for (int rot = 0; rot < 4; rot++) {
+                StationFootprints.RotateLocal(rot, 1, 0, out var axd, out var ayd);
+                int ax = (int)Math.Round(axd), ay = (int)Math.Round(ayd);
+                var a = Fence("b-a", 0, 0, rot, item.variant);
+                var b = Fence("b-b", ax, ay, rot, item.variant);
+                var c = Fence("b-c", ax * 2, ay * 2, rot, item.variant);
+                var line = new[] { a, b, c };
+                var idx = StationFenceConnections.For(line);
+
+                idx.NoiseBarrierCaps(a, out var aStart, out var aEnd);
+                idx.NoiseBarrierCaps(b, out var bStart, out var bEnd);
+                idx.NoiseBarrierCaps(c, out var cStart, out var cEnd);
+                Assert.IsTrue(aStart && !aEnd, item.variant + " rot=" + rot + " start tile caps start only");
+                Assert.IsTrue(!bStart && !bEnd, item.variant + " rot=" + rot + " middle tile has no caps");
+                Assert.IsTrue(!cStart && cEnd, item.variant + " rot=" + rot + " end tile caps end only");
+            }
+
+            // 3. Opposite block edges (rot 0 vs rot 2) and perpendicular barriers (rot 0 vs rot 1) do NOT snap.
+            var south = Fence("b-s", 0, 0, 0, item.variant);
+            var north = Fence("b-n", 1, 0, 2, item.variant);
+            var perp = Fence("b-p", -1, 0, 1, item.variant);
+            var misIdx = StationFenceConnections.For(new[] { south, north, perp });
+            misIdx.NoiseBarrierCaps(south, out var sStart, out var sEnd);
+            Assert.IsTrue(sStart && sEnd, item.variant + " misaligned neighbours do not suppress either cap");
+
+            // 4. Unity view composition: interior tile keeps static prefab instancing; capped end composes cleanly.
+            Assert.IsTrue(catalogue.TryGet(item.key, out var entry) && entry.prefab != null, "missing prefab " + item.key);
+            var line0 = new[] {
+                Fence("u-a", 0, 0, 0, item.variant),
+                Fence("u-b", 1, 0, 0, item.variant),
+                Fence("u-c", 2, 0, 0, item.variant),
+            };
+            var lineIdx = StationFenceConnections.For(line0);
+            var midNb = OutdoorModuleViews.Neighbours(line0[1], lineIdx);
+            var endNb = OutdoorModuleViews.Neighbours(line0[0], lineIdx);
+            Assert.IsFalse(midNb.HasBarrierCaps);
+            Assert.IsTrue(endNb.CapStart && !endNb.CapEnd);
+            Assert.IsTrue(OutdoorModuleViews.TryResolveStaticPose(line0[1], entry, midNb, out _, out _, out _),
+                item.key + " interior segment remains eligible for static GPU instancing");
+            Assert.IsFalse(OutdoorModuleViews.TryResolveStaticPose(line0[0], entry, endNb, out _, out _, out _),
+                item.key + " capped end segment routes through procedural cap builder");
+
+            var view = Build(line0[0], ModuleViews.Resolve(line0[0], line0, catalogue), line0);
+            Assert.AreEqual(item.height, view.Bounds.size.y, 0.02f, item.key + " capped height");
+            Assert.AreEqual(1.0f, view.Bounds.size.x, 0.02f, item.key + " capped width fits 1 m cell");
+
+            var solo = new[] { Fence("u-solo", 5, 0, 0, item.variant) };
+            var soloView = Build(solo[0], ModuleViews.Resolve(solo[0], solo, catalogue), solo);
+            Assert.AreEqual(item.height, soloView.Bounds.size.y, 0.02f, item.key + " standalone capped height");
+            Assert.AreEqual(1.0f, soloView.Bounds.size.x, 0.02f, item.key + " standalone capped width fits 1 m cell");
+            Assert.Greater(soloView.TriangleCount, view.TriangleCount, item.key + " standalone has both end caps");
+        }
+
+        // 5. Taller sound barrier next to shorter railing on the same edge still caps its open end.
+        var tall = Fence("b-tall", 0, 0, 0, "sound-barrier");
+        var shortRail = Fence("b-rail", 1, 0, 0, "bridge-railing");
+        var mixIdx = StationFenceConnections.For(new[] { tall, shortRail });
+        mixIdx.NoiseBarrierCaps(tall, out var tStart, out var tEnd);
+        mixIdx.NoiseBarrierCaps(shortRail, out var rStart, out var rEnd);
+        Assert.IsTrue(tStart && tEnd, "taller sound barrier caps its open upper edge beside a shorter railing");
+        Assert.IsTrue(!rStart && rEnd, "shorter railing butts cleanly into the taller sound barrier's end beam");
+
+        // 6. Preview dependency set: dragging a sound barrier rebuilds only aligned collinear barriers.
+        var previewStation = new[] {
+            Fence("ord", 1, 1, 0),
+            Fence("aligned", 0, 0, 0, "bridge-railing"),
+            Fence("opposite", 2, 0, 2, "bridge-railing"),
+        };
+        var dragged = new[] { Fence("drag", 1, 0, 0, "bridge-railing") };
+        var previewIds = StationConnectionDependencies.Preview(previewStation, dragged);
+        CollectionAssert.Contains(previewIds, "aligned");
+        CollectionAssert.DoesNotContain(previewIds, "opposite");
+        CollectionAssert.DoesNotContain(previewIds, "ord");
+    }
 }

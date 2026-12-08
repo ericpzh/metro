@@ -15,6 +15,7 @@ import {
   type GateAccentKind,
 } from '../../../sim/concourseEquipmentStyles.ts'
 import { gateHasLane, gateSolidFaces } from '../../../sim/gates.ts'
+import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { rotateLocal } from '../../../sim/track.ts'
 import type { Module } from '../../../sim/types.ts'
 import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
@@ -1075,7 +1076,7 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
     const [ox, oy] = rotateLocal(mod.rot, 1, 0)
     const carried = ctx.data.modules.some((m) => {
       if (m.z !== mod.z || m.x !== mod.x + ox || m.y !== mod.y + oy) return false
-      if (m.type === 'fence') return true
+      if (m.type === 'fence') return !noiseBarrierVariant(m)
       return m.type === 'gate' && gateSolidFaces(m, -ox, -oy)
     })
     drawFence(

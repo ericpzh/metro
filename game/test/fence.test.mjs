@@ -7,6 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boxesOverlap, equipmentReason, moduleEnvelope, placementBlocked, placementOnTrack } from '../src/sim/placement.ts'
 import { fenceArms, fenceConnectionIndex, railLandingAt } from '../src/sim/fences.ts'
+import { noiseBarrierCaps } from '../src/sim/noiseBarriers.ts'
 import { buildGraph } from '../src/sim/station.ts'
 import { createModule, fenceRotForLine } from '../src/build/model.ts'
 import { toState } from '../src/build/model.ts'
@@ -454,4 +455,77 @@ test('blue steel fence keeps its full two-metre height and saved variant', () =>
     group.traverse(o => { if (o.isMesh) o.geometry.dispose() })
   }
   owned.forEach(mat => mat.dispose())
+})
+
+test('ordinary fences do not snap to edge-offset sound barriers in any rotation', () => {
+  for (const barrierId of ['noise-barrier', 'noise-barrier-half', 'noise-barrier-railing']) {
+    for (const rot of [0, 1, 2, 3]) {
+      const f = createModule('fence', 0, 0, 0, 'f', 0)
+      const b = createModule(barrierId, 1, 0, 0, 'b', rot)
+      const index = fenceConnectionIndex([f, b])
+      assert.equal(index.connects(1, 0, 0, -1, 0), false, `${barrierId} rot=${rot} must not snap to ordinary fence`)
+      assert.equal(index.connects(0, 0, 0, 1, 0), true, 'ordinary fence still connects to other ordinary fences')
+    }
+  }
+})
+
+test('sound barrier lines cap only open ends along the exact same block edge', () => {
+  const mats = Object.fromEntries(['white', 'steel', 'darkSteel', 'black', 'glass'].map(key => [key, new THREE.MeshStandardMaterial()]))
+  const postNameFor = id => id === 'noise-barrier-railing' ? 'bridge-railing-post' : 'bridge-barrier-post'
+  const countPosts = (group, id) => {
+    let posts = 0
+    group.traverse(o => { if (o.isMesh && o.name === postNameFor(id)) posts++ })
+    return posts
+  }
+  const dispose = group => group.traverse(o => { if (o.isMesh) o.geometry.dispose() })
+  try {
+    for (const id of ['noise-barrier', 'noise-barrier-half', 'noise-barrier-railing']) {
+      for (const rot of [0, 1, 2, 3]) {
+        const stepX = rot === 0 ? 1 : rot === 2 ? -1 : 0
+        const stepY = rot === 1 ? 1 : rot === 3 ? -1 : 0
+        const a = createModule(id, 0, 0, 0, 'a', rot)
+        const b = createModule(id, stepX, stepY, 0, 'b', rot)
+        const c = createModule(id, stepX * 2, stepY * 2, 0, 'c', rot)
+        const line = [a, b, c]
+        const index = fenceConnectionIndex(line)
+        assert.deepEqual(noiseBarrierCaps(a, index.fencesAt), { start: true, end: false }, `${id} rot=${rot} start tile`)
+        assert.deepEqual(noiseBarrierCaps(b, index.fencesAt), { start: false, end: false }, `${id} rot=${rot} middle tile`)
+        assert.deepEqual(noiseBarrierCaps(c, index.fencesAt), { start: false, end: true }, `${id} rot=${rot} end tile`)
+
+        const data = { ...emptyStation(), modules: line }
+        const ga = new FenceModel({ mats, data }).build(a)
+        const gb = new FenceModel({ mats, data }).build(b)
+        const gc = new FenceModel({ mats, data }).build(c)
+        assert.equal(countPosts(ga, id), 2, `${id} rot=${rot} start tile has centre + start end-cap beam`)
+        assert.equal(countPosts(gb, id), 1, `${id} rot=${rot} interior tile has centre post only`)
+        assert.equal(countPosts(gc, id), 2, `${id} rot=${rot} end tile has centre + end-cap beam`)
+        dispose(ga); dispose(gb); dispose(gc)
+      }
+
+      // Standalone single tile caps both ends (3 posts total).
+      const solo = createModule(id, 0, 0, 0, 'solo', 0)
+      const soloData = { ...emptyStation(), modules: [solo] }
+      const gSolo = new FenceModel({ mats, data: soloData }).build(solo)
+      assert.equal(countPosts(gSolo, id), 3, `${id} standalone tile caps both ends`)
+      dispose(gSolo)
+
+      // Opposite block edges (rot 0 south vs rot 2 north) or perpendicular (rot 0 vs rot 1) do NOT snap.
+      const south = createModule(id, 0, 0, 0, 'south', 0)
+      const north = createModule(id, 1, 0, 0, 'north', 2)
+      const perp = createModule(id, -1, 0, 0, 'perp', 1)
+      const misaligned = fenceConnectionIndex([south, north, perp])
+      assert.deepEqual(noiseBarrierCaps(south, misaligned.fencesAt), { start: true, end: true })
+      assert.deepEqual(noiseBarrierCaps(north, misaligned.fencesAt), { start: true, end: true })
+      assert.deepEqual(noiseBarrierCaps(perp, misaligned.fencesAt), { start: true, end: true })
+    }
+
+    // Taller barrier beside shorter barrier on the same edge keeps its own cap while shorter butts into it.
+    const tall = createModule('noise-barrier', 0, 0, 0, 'tall', 0)
+    const rail = createModule('noise-barrier-railing', 1, 0, 0, 'rail', 0)
+    const mixed = fenceConnectionIndex([tall, rail])
+    assert.deepEqual(noiseBarrierCaps(tall, mixed.fencesAt), { start: true, end: true })
+    assert.deepEqual(noiseBarrierCaps(rail, mixed.fencesAt), { start: false, end: true })
+  } finally {
+    Object.values(mats).forEach(m => m.dispose())
+  }
 })

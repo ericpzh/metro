@@ -3763,13 +3763,21 @@ namespace Metro.App.Views {
                 foreach (var track in context.PrevIndex.ModulesOfType("track")) previousTracks.Add(track.Facts);
                 foreach (var track in context.NextIndex.ModulesOfType("track")) nextTracks.Add(track.Facts);
                 foreach (var track in nextTracks) {
-                    if (!StationTunnelRules.IsRound(track.Config) || customDirtyIds.Contains(track.Id)) continue;
-                    var before = StationTunnelRules.Casing(track, previousTracks);
-                    var after = StationTunnelRules.Casing(track, nextTracks);
-                    if (before.Negative == after.Negative && before.Positive == after.Positive &&
-                        before.Bottom == after.Bottom && before.Top == after.Top) continue;
-                    customDirtyIds.Add(track.Id);
-                    customHandledIds.Add(track.Id);
+                    if (customDirtyIds.Contains(track.Id)) continue;
+                    if (StationTunnelRules.IsRound(track.Config)) {
+                        var before = StationTunnelRules.Casing(track, previousTracks);
+                        var after = StationTunnelRules.Casing(track, nextTracks);
+                        if (before.Negative == after.Negative && before.Positive == after.Positive &&
+                            before.Bottom == after.Bottom && before.Top == after.Top) continue;
+                        customDirtyIds.Add(track.Id);
+                        customHandledIds.Add(track.Id);
+                    } else if (track.Config.Bool("bridge")) {
+                        ResolveBridgeBarrierCaps(context.PrevDocument, track, previousTracks, out var bns, out var bne, out var bps, out var bpe);
+                        ResolveBridgeBarrierCaps(context.NextDocument, track, nextTracks, out var ans, out var ane, out var aps, out var ape);
+                        if (bns == ans && bne == ane && bps == aps && bpe == ape) continue;
+                        customDirtyIds.Add(track.Id);
+                        customHandledIds.Add(track.Id);
+                    }
                 }
             }
 
@@ -4628,8 +4636,71 @@ namespace Metro.App.Views {
                 StopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper")),
             };
             if (options.Railing.Length == 0) options.Railing = "railing";
-            if (catenary && options.HasRailing) options.NeighborPosts = NeighboringGantryPosts(document, module, station, thirdRail);
+            if (options.HasRailing) {
+                if (catenary) options.NeighborPosts = NeighboringGantryPosts(document, module, station, thirdRail);
+                ResolveBridgeBarrierCaps(document, module, station,
+                    out options.CapNegStart, out options.CapNegEnd, out options.CapPosStart, out options.CapPosEnd);
+            }
             return options;
+        }
+
+        /// <summary>
+        /// Port of `TrackGantry.ts:bridgeBarrierCaps`: each open end of a bridge track's negative
+        /// (`-y`) and positive (`+y`) railings/sound barriers gets a vertical capping beam unless a
+        /// parallel same-level bridge continues the exact same barrier line with height >= own height.
+        /// </summary>
+        static void ResolveBridgeBarrierCaps(StationDocument document, ModuleFacts bridge,
+            IReadOnlyList<ModuleFacts> station, out bool negStart, out bool negEnd, out bool posStart, out bool posEnd) {
+            negStart = negEnd = posStart = posEnd = true;
+            if (bridge == null || station == null || !bridge.Config.Bool("bridge")) return;
+            var ownRailing = bridge.Config.Text("bridgeRailing");
+            if (ownRailing.Length == 0) ownRailing = "railing";
+            if (string.Equals(ownRailing, "none", StringComparison.Ordinal)) return;
+
+            float d = Mathf.Max(1f, bridge.Depth);
+            float cy = (d - 1f) * .5f;
+            float ownOffset = StationRailGeometry.TrackSideFixtureOffset(d, StockWidthOf(document, bridge));
+            double ownTop = StationFootprints.BridgeBarrierTop(ownRailing);
+            int ownAxis = StationFootprints.NormRot(bridge.Rotation) % 2;
+            float yNeg = cy - ownOffset;
+            float yPos = cy + ownOffset;
+            float bridgeWidth = Mathf.Max(1f, bridge.Width);
+
+            for (int i = 0; i < station.Count; i++) {
+                var other = station[i];
+                if (other == null || !string.Equals(other.Type, "track", StringComparison.Ordinal)) continue;
+                if (string.Equals(other.Id, bridge.Id, StringComparison.Ordinal)) continue;
+                if (other.Z != bridge.Z || !other.Config.Bool("bridge")) continue;
+                var otherRailing = other.Config.Text("bridgeRailing");
+                if (otherRailing.Length == 0) otherRailing = "railing";
+                if (string.Equals(otherRailing, "none", StringComparison.Ordinal)) continue;
+                if (StationFootprints.NormRot(other.Rotation) % 2 != ownAxis) continue;
+                if (StationFootprints.BridgeBarrierTop(otherRailing) < ownTop - 1e-6) continue;
+
+                float od = Mathf.Max(1f, other.Depth);
+                float ocy = (od - 1f) * .5f;
+                float otherOffset = StationRailGeometry.TrackSideFixtureOffset(od, StockWidthOf(document, other));
+                float otherWidth = Mathf.Max(1f, other.Width);
+                for (int side = -1; side <= 1; side += 2) {
+                    float oy = ocy + side * otherOffset;
+                    for (int endIdx = 0; endIdx < 2; endIdx++) {
+                        float ox = endIdx == 0 ? -.5f : otherWidth - .5f;
+                        RotateLocal(other.Rotation, ox, oy, out var dx, out var dy);
+                        RotateLocal(-bridge.Rotation, other.X - bridge.X + dx, other.Y - bridge.Y + dy, out var localX, out var localY);
+                        bool atStart = Math.Abs(localX + .5) < .02;
+                        bool atEnd = Math.Abs(localX - (bridgeWidth - .5)) < .02;
+                        if (!atStart && !atEnd) continue;
+                        if (Math.Abs(localY - yNeg) < .02) {
+                            if (atStart) negStart = false;
+                            if (atEnd) negEnd = false;
+                        }
+                        if (Math.Abs(localY - yPos) < .02) {
+                            if (atStart) posStart = false;
+                            if (atEnd) posEnd = false;
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>`STOCK[line.stock].width` for a track's line, in metres.</summary>
