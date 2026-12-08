@@ -251,11 +251,13 @@ namespace Metro.App {
     }
 
     /// <summary>
-    /// Camera-prioritized pool of real URP local <see cref="LightType.Point"/> sources driven by
-    /// active-storey station equipment bearing light bulbs, signal lenses, pilot LEDs, or backlit
-    /// displays (rail signals, electrical cabinets, monitors, TVs, TVMs, digital clocks, traffic
-    /// lights, security scanners, escalator/lift/gate indicators, ticket booths, vending,
-    /// tunnel wall lights).
+    /// Camera-prioritized pool of real URP local <see cref="LightType.Point"/> and
+    /// <see cref="LightType.Spot"/> sources driven by active-storey station equipment bearing
+    /// light bulbs, signal lenses, or pilot LEDs (rail signals, electrical cabinets, traffic
+    /// lights, security scanners, escalator/lift/gate indicators, ticket booths, tunnel wall
+    /// lights). Screen-based and backlit showcase equipment (vending/ATM, TVM/recharge, wall &amp;
+    /// ceiling monitors, hanging PIDS TVs, digital/countdown clocks) uses analytical flat-plane
+    /// rectangular lights in <see cref="StationSurfaceLights"/> instead.
     /// </summary>
     public sealed class StationBulbLights : IDisposable {
         const float RailSignalScale = 1f / 2.59f;
@@ -500,9 +502,6 @@ namespace Metro.App {
             var surfaceLift = StationOutdoorSurfaceLift.ForIndex(index);
 
             bool InBand(double exactZ) => exactZ >= level && exactZ < upper;
-            bool CeilingCandidate(double exactZ) => exactZ < upper && exactZ >= level - storeyHeight;
-
-            StationCeilingMounts EnsureMounts() => mounts ??= StationCeilingMounts.ForIndex(index);
 
             Vector3 FloorPivot(StationModuleRecord mod) =>
                 new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f);
@@ -562,30 +561,7 @@ namespace Metro.App {
                 }
             }
 
-            // 3. Ceiling & wall platform/operations monitors (backlit cyan-white LCD screens).
-            var monitors = index.ModulesOfType("monitor");
-            for (int i = 0; i < monitors.Count; i++) {
-                var mod = monitors[i];
-                var facts = mod?.Facts;
-                if (facts == null) continue;
-                bool wall = string.Equals(mod.Config.Text("mount"), "wall", StringComparison.Ordinal);
-                var rot = ModulePlacement.Rotation(facts.Rotation);
-                if (wall) {
-                    if (!InBand(facts.ExactZ)) continue;
-                    var pivot = FloorPivot(mod) + StationCoordinates.Point(ModulePlacement.RunCentre(facts));
-                    var pos = pivot + rot * new Vector3(0f, 1.50f, -0.02f);
-                    emitters.Add(new Emitter(pos, new Color(0.68f, 0.90f, 0.98f), range: 4.8f, intensity: 1.05f, priorityBias: 0.30f));
-                } else {
-                    if (!CeilingCandidate(facts.ExactZ)) continue;
-                    float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
-                    float centreY = underside - 0.90f;
-                    if (centreY < level || centreY >= upper) continue;
-                    var pos = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, -0.38f);
-                    emitters.Add(new Emitter(pos, new Color(0.74f, 0.94f, 0.96f), range: 3.6f, intensity: 0.82f, priorityBias: 0.28f));
-                }
-            }
-
-            // 4. Street traffic lights (active signal head lens, scaling brighter at dusk/night).
+            // 3. Street traffic lights (active signal head lens, scaling brighter at dusk/night).
             var trafficLights = index.ModulesOfType("traffic-light");
             for (int i = 0; i < trafficLights.Count; i++) {
                 var mod = trafficLights[i];
@@ -600,50 +576,7 @@ namespace Metro.App {
                     priorityBias: 0.35f, daylightScaled: true));
             }
 
-            // 5. Hanging PIDS arrival televisions (backlit screen + green power LED).
-            var tvs = index.ModulesOfType("tv");
-            for (int i = 0; i < tvs.Count; i++) {
-                var mod = tvs[i];
-                var facts = mod?.Facts;
-                if (facts == null || !CeilingCandidate(facts.ExactZ)) continue;
-                float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
-                float centreY = underside - 0.85f;
-                if (centreY < level || centreY >= upper) continue;
-                var rot = ModulePlacement.Rotation(facts.Rotation);
-                var pos = new Vector3(facts.X + 0.5f, centreY - 0.04f, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, -0.34f);
-                emitters.Add(new Emitter(pos, new Color(0.84f, 0.92f, 1.0f), range: 3.2f, intensity: 0.52f, priorityBias: 0.65f));
-            }
-
-            // 6. Digital red LED hanging station clocks.
-            var clocks = index.ModulesOfType("clock");
-            for (int i = 0; i < clocks.Count; i++) {
-                var mod = clocks[i];
-                var facts = mod?.Facts;
-                if (facts == null || !CeilingCandidate(facts.ExactZ)) continue;
-                if (StationFootprints.ClockPaletteId(mod.Config) == "clock") continue;
-                float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
-                float centreY = underside - 0.53f;
-                if (centreY < level || centreY >= upper) continue;
-                var pos = new Vector3(facts.X + 0.5f, centreY - 0.08f, facts.Y + 0.5f);
-                emitters.Add(new Emitter(pos, new Color(1.0f, 0.24f, 0.16f), range: 2.5f, intensity: 0.45f, priorityBias: 0.55f));
-            }
-
-            // 7. Ticket vending machines (illuminated touchscreen + backlit marquee).
-            var tvms = index.ModulesOfType("tvm");
-            for (int i = 0; i < tvms.Count; i++) {
-                var mod = tvms[i];
-                if (mod == null || !InBand(mod.ExactZ)) continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
-                var screen = mod.Config.Text("variant") switch {
-                    "recharge" => new Vector3(0f, 1.53f, 0.09f),
-                    "recharge-wall" => new Vector3(0f, 1.45f, -0.2f),
-                    _ => new Vector3(0f, 1.24f, -0.28f),
-                };
-                var pos = FloorPivot(mod) + rot * screen;
-                emitters.Add(new Emitter(pos, new Color(0.78f, 0.90f, 1.0f), range: 2.4f, intensity: 0.36f, priorityBias: 0.72f));
-            }
-
-            // 8. X-ray baggage scanners (ready green & warning amber portal indicators).
+            // 4. X-ray baggage scanners (ready green & warning amber portal indicators).
             var scanners = index.ModulesOfType("xray-scanner");
             for (int i = 0; i < scanners.Count; i++) {
                 var mod = scanners[i];
@@ -730,8 +663,9 @@ namespace Metro.App {
                 var pos = new Vector3(mod.X + w * 0.5f, (float)mod.ExactZ + 3.18f, mod.Y + h * 0.5f);
                 emitters.Add(new Emitter(pos, new Color(1.0f, 0.95f, 0.84f), range: 3.2f, intensity: 0.48f, priorityBias: 0.60f));
             }
-            // Vending machines & ATMs use analytical rectangular surface lights (`StationSurfaceLights`)
-            // + full-window showcase backlighting rather than close-range point lights.
+            // Screen-based & backlit showcase equipment (vending/ATM, TVM/recharge, wall & ceiling
+            // monitors, hanging PIDS TVs, digital/countdown clocks) uses analytical flat-plane
+            // rectangular surface lights (`StationSurfaceLights`) rather than close-range point lights.
         }
 
         public void Dispose() {

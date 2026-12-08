@@ -349,21 +349,26 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `Resources/StationSignFace.shader` (`Metro/Station Sign Face`, trilinear
   mipmapped faces, crisp halo-free backlit luminance, cutaway and Ghost/Clear
   aware), bulb-bearing props (rail signals synced with live `StationRailSignalArtwork`
-  red/green aspects, electrical cabinet pilot LEDs, ceiling/wall monitors, TVs,
-  TVMs, digital clocks, traffic lights, scanners, escalators, lifts, gates, and
-  booths) upgrade small indicators to self-lit `StationBulbMaterials` and
-  drive camera-prioritized URP point/spot lights via `StationBulbLights` (fare-gate
-  recessed LED screens use subtle outward-directed `LightType.Spot` cones — skipping
-  `fence` gates and matching green/red indicator polarity — so they never wash the
-  stainless cabinet face or surrounding floor; evaluated
-  uncrushed by `UndergroundFixtureLight` in `StationFinish.shader`, clamping
-  punctual `localSmoothness <= 0.56` to prevent enamel glare hotspots), vending
-  machines across all variants (`vending`, `vending-wide`, `atm`) use full-window
-  `_ShowcaseLight` interior backlighting + `StationGlazing.ShowcasePane`
-  (`StationGlassScene`) and analytical rectangular area lighting
-  (`StationSurfaceLights`, `Resources/StationSurfaceLight.hlsl` in
-  `StationFinish.shader` + `StationStainless.hlsl`, isolated in
-  `StationCctvCapture`), and active
+  red/green aspects, electrical cabinet pilot LEDs, traffic lights, scanners,
+  escalators, lifts, gates, booths, and tunnel wall lights) upgrade small
+  indicators to self-lit `StationBulbMaterials` and drive camera-prioritized
+  URP point/spot lights via `StationBulbLights` (fare-gate recessed LED screens
+  use subtle outward-directed `LightType.Spot` cones — skipping `fence` gates
+  and matching green/red indicator polarity — so they never wash the stainless
+  cabinet face or surrounding floor; evaluated uncrushed by
+  `UndergroundFixtureLight` in `StationFinish.shader`, clamping punctual
+  `localSmoothness <= 0.56` to prevent enamel glare hotspots), all screen-based
+  and backlit showcase equipment — vending machines & ATMs (`vending`,
+  `vending-wide`, `atm`, with full-window `_ShowcaseLight` interior
+  backlighting + `StationGlazing.ShowcasePane` in `StationGlassScene`), ticket
+  vending & recharge machines (`tvm`, `recharge`, `recharge-wall`), wall &
+  ceiling monitors (`monitor`), hanging PIDS arrival TVs (`tv`, solo and
+  paired back-to-back), and double-sided digital/countdown red LED clocks
+  (`clock` non-analogue) — uses analytical flat-plane rectangular surface lights
+  (`StationSurfaceLights`, `MaxLights = 20` / `10` WebGL,
+  `Resources/StationSurfaceLight.hlsl` supporting both vertical and tilted
+  screen planes via `cross(lightRight, lightNormal)` in `StationFinish.shader`
+  + `StationStainless.hlsl`, isolated in `StationCctvCapture`), and active
   trains project single-pass Gaussian-feathered volumetric headlight/taillight
   beam cones (with restrained subtle rear taillights), hemisphere-gated lamp
   flares (`TrainLampRig`, `StationTrainBeam.shader`, `StationTrainFlare.shader`),

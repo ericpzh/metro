@@ -1,7 +1,7 @@
 #ifndef METRO_STATION_SURFACE_LIGHT
 #define METRO_STATION_SURFACE_LIGHT
 
-#define MAX_STATION_SURFACE_LIGHTS 12
+#define MAX_STATION_SURFACE_LIGHTS 20
 
 float _StationSurfaceLightCount;
 float4 _StationSurfaceLightCenter[MAX_STATION_SURFACE_LIGHTS]; // xyz = rectangle center WS, w = maxRange
@@ -9,9 +9,10 @@ float4 _StationSurfaceLightNormal[MAX_STATION_SURFACE_LIGHTS]; // xyz = unit out
 float4 _StationSurfaceLightRight[MAX_STATION_SURFACE_LIGHTS];  // xyz = unit horizontal right axis WS, w = halfHeight
 float4 _StationSurfaceLightColor[MAX_STATION_SURFACE_LIGHTS];  // rgb = linear color * intensity, w = storeyFloorY
 
-// Analytical rectangular surface / area illumination for upright backlit showcase windows
-// (compact vending, wide vending, ATM display). Replaces close-range point-light hotspots
-// with finite-area diffuse spill and peak-normalized Most-Representative-Point (MRP) specular.
+// Analytical rectangular surface / area illumination for upright or tilted backlit screens
+// and showcase windows (vending/ATM, TVM/recharge kiosks, wall/ceiling monitors, hanging PIDS
+// TVs, digital/countdown LED clocks). Replaces close-range point-light hotspots with finite-area
+// forward diffuse spill and peak-normalized Most-Representative-Point (MRP) rectangular specular.
 half3 StationSurfaceLighting(
     float3 positionWS, half3 normalWS, half3 viewWS,
     half3 albedo, half smoothness, half metallic, half transparent)
@@ -29,7 +30,7 @@ half3 StationSurfaceLighting(
         half a2 = alpha * alpha;
         half3 f0 = lerp(half3(0.04h, 0.04h, 0.04h), albedo, metallic);
         // Enamel and painted semi-metals carry a dielectric top-coat; blend a small neutral
-        // Fresnel floor so grazing window reflections read subtly without neon channel clipping.
+        // Fresnel floor so grazing screen reflections read subtly without neon channel clipping.
         half3 specTint = lerp(f0, max(f0, half3(0.14h, 0.14h, 0.14h)), 0.25h * smoothness);
         half3 diffAlbedo = albedo * (1.0h - metallic * 0.85h);
 
@@ -54,16 +55,20 @@ half3 StationSurfaceLighting(
                 smoothstep(colorFloor.w + 4.35, colorFloor.w + 3.80, positionWS.y));
             if (bandMask <= 0.001h) continue;
 
-            // Only illuminate the open front half-space in front of the showcase window plane.
+            // Only illuminate the open front half-space in front of the emitting screen plane.
             float3 rel = positionWS - center;
             float frontDist = dot(rel, lightNormal);
             if (frontDist <= -0.02) continue;
             half frontFade = (half)smoothstep(-0.02, 0.08, frontDist);
 
-            // Closest point on the emitting rectangle (lightUp is world +Y).
+            // Orthonormal in-plane up axis supports both vertical and tilted screens (e.g. TVM consoles).
+            // For right = (+1,0,0), normal = (0,0,-1) -> cross(right, normal) = (0,+1,0).
+            float3 lightUp = cross(lightRight, lightNormal);
+
+            // Closest point on the emitting rectangle.
             float u = clamp(dot(rel, lightRight), -halfW, halfW);
-            float v = clamp(rel.y, -halfH, halfH);
-            float3 closestPt = center + lightRight * u + float3(0.0, v, 0.0);
+            float v = clamp(dot(rel, lightUp), -halfH, halfH);
+            float3 closestPt = center + lightRight * u + lightUp * v;
             float3 toClosest = closestPt - positionWS;
             float distSq = dot(toClosest, toClosest);
             float rangeSq = maxRange * maxRange;
@@ -73,18 +78,17 @@ half3 StationSurfaceLighting(
             half rangeFade = (half)saturate(1.0 - distSq / max(rangeSq, 1e-4));
             rangeFade *= rangeFade;
 
-            // 1. Finite-area diffuse illumination (bounded at d -> 0, scales cleanly with window area).
+            // 1. Finite-area diffuse illumination (bounded at d -> 0, scales cleanly with screen area).
             float3 samplePt = lerp(closestPt, center, 0.32);
             float3 toSample = samplePt - positionWS;
             float3 lDiff = toSample * rsqrt(max(dot(toSample, toSample), 1e-5));
             half ndl = (half)saturate(dot(N, lDiff));
             half emitCos = (half)saturate(dot(lightNormal, -lDiff));
             float areaFactor = (halfW * halfH) / max((dist + halfW) * (dist + halfH), 1e-4);
-            // Boost effective diffuse slightly for narrow compact windows while keeping wide windows natural.
             half diffWeight = (half)areaFactor * (0.28h + 0.72h * emitCos) * ndl * 2.60h;
 
             // 2. Rectangular Most-Representative-Point (MRP) specular reflection.
-            // Intersect the reflection ray with the window plane and clamp onto the window rectangle.
+            // Intersect the reflection ray with the screen plane and clamp onto the screen rectangle.
             float denom = dot(R, lightNormal);
             float3 planeHit;
             if (denom < -1e-4) {
@@ -96,8 +100,8 @@ half3 StationSurfaceLighting(
             }
             float3 hitRel = planeHit - center;
             float ru = clamp(dot(hitRel, lightRight), -halfW, halfW);
-            float rv = clamp(hitRel.y, -halfH, halfH);
-            float3 mrp = center + lightRight * ru + float3(0.0, rv, 0.0);
+            float rv = clamp(dot(hitRel, lightUp), -halfH, halfH);
+            float3 mrp = center + lightRight * ru + lightUp * rv;
 
             float3 toMrp = mrp - positionWS;
             float specDistSq = max(dot(toMrp, toMrp), 0.0025);

@@ -160,7 +160,7 @@ namespace Metro.App {
                 published = true;
             }
             bulbLights.Sync(index, level, upper, storeyHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
-            surfaceLights.Sync(index, level, upper, isVisible: true, overrideCamera: overrideCamera);
+            surfaceLights.Sync(index, level, upper, storeyHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
         }
 
         public void Hide() {

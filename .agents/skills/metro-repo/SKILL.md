@@ -116,6 +116,15 @@ built-in and standalone wall lamps. Share the mesh mount positions with the pool
 so rotated and shared-wall tunnels place the spill inside the bore. Include
 `StationBulbLightsTests` when changing tunnel lighting.
 
+For Unity screen-based and backlit showcase lighting (`vending`/`vending-wide`/`atm`,
+`tvm`/`recharge`/`recharge-wall`, `monitor` wall/ceiling, hanging PIDS `tv`, and
+double-sided `clock` digital/countdown LED displays), route emitted light through
+analytical flat-plane rectangular surface lights (`StationSurfaceLights.cs` +
+`Resources/StationSurfaceLight.hlsl`, deriving `lightUp = cross(lightRight, lightNormal)`
+for vertical and tilted screens) rather than omnidirectional URP point lights in
+`StationBulbLights.cs` so screens never cast circular glare hotspots onto adjacent
+enamel walls or bleed behind their backing plane. Verify with `StationBulbLightsTests`.
+
 For station staffing across Web and Unity, use the simulation skill for work posts (with body-clearance
 and floor-support checks via `equipmentIntersectsStaff` / `StationStaffPlanner.StaffBodySpatialIndex`,
 reserving full envelopes for escalators/walkways and multi-box bodies for stairs/canopies/hangers),

@@ -79,12 +79,17 @@ public class StationBulbLightsTests {
             using var reflections = new StationFixtureReflections();
             reflections.Sync(read.Index, -15, visible: true, overrideCamera: cam);
             Assert.GreaterOrEqual(reflections.LastBulbEmitterCount, 20,
-                "Zoo active storey must collect bulb/signal/cabinet/monitor/tv/tvm/gate emitters");
+                "Zoo active storey must collect bulb/signal/cabinet/gate/escalator/booth emitters");
             Assert.GreaterOrEqual(reflections.LastBulbActiveLightCount, 4,
                 "camera-nearest active bulbs must bind live URP point lights");
+            Assert.GreaterOrEqual(reflections.LastSurfaceLightEmitterCount, 10,
+                "Zoo active storey must collect screen-based flat-plane surface light emitters (TVM, TV, monitor, digital clock)");
+            Assert.GreaterOrEqual(reflections.LastSurfaceLightActiveCount, 4,
+                "camera-nearest active screens must publish rectangular surface lights");
 
             reflections.Hide();
             Assert.AreEqual(0, reflections.LastBulbActiveLightCount, "Hide must disable all pooled bulb point lights");
+            Assert.AreEqual(0, reflections.LastSurfaceLightActiveCount, "Hide must clear all active surface lights");
         } finally {
             UnityEngine.Object.DestroyImmediate(camGo);
         }
@@ -284,7 +289,8 @@ public class StationBulbLightsTests {
 
             using var reflections = new StationFixtureReflections();
             reflections.Sync(read.Index, -10, visible: true, overrideCamera: camera);
-            Assert.GreaterOrEqual(reflections.LastBulbActiveLightCount, 5, "signal + 3 cabinet bays + monitor lights must be active");
+            Assert.AreEqual(4, reflections.LastBulbActiveLightCount, "signal + 3 cabinet bay bulb lights must be active");
+            Assert.AreEqual(1, reflections.LastSurfaceLightActiveCount, "ceiling monitor must use a flat-plane surface light");
 
             RenderPng(camera, rt, readback, Path.Combine(outDir, "platform-end-bulbs-on.png"));
             // Measure red channel on the right concrete wall right next to the red rail signal (x in [900..1180], y in [180..420]).
@@ -674,6 +680,306 @@ public class StationBulbLightsTests {
                 float floorLift = (floorOn.r + floorOn.g + floorOn.b) - (floorOff.r + floorOff.g + floorOff.b);
                 Assert.Greater(floorLift, 4f,
                     "vending surface lights must cast visible soft illumination onto underground floor (on=" + floorOn + " off=" + floorOff + ")");
+
+                reflections.Hide();
+            } finally {
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                    if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                        UnityEngine.Object.DestroyImmediate(light.gameObject);
+                }
+            }
+        }
+    }
+
+    [Test]
+    public void AllScreenEquipmentUsesFlatPlaneSurfaceLightsWithoutPointLights() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["storeyHeight"] = 5;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            // TVM variants on active storey -10
+            new JObject { ["id"] = "tvm-std", ["type"] = "tvm", ["x"] = 1, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "tvm-rec", ["type"] = "tvm", ["x"] = 2, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "recharge" } },
+            new JObject { ["id"] = "tvm-wall", ["type"] = "tvm", ["x"] = 3, ["y"] = 0, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "recharge-wall" } },
+            // Wall & ceiling monitors
+            new JObject { ["id"] = "mon-wall", ["type"] = "monitor", ["x"] = 5, ["y"] = 0, ["z"] = -10, ["rot"] = 0, ["w"] = 3, ["cfg"] = new JObject { ["mount"] = "wall" } },
+            new JObject { ["id"] = "mon-ceil", ["type"] = "monitor", ["x"] = 4, ["y"] = 2, ["z"] = -10, ["rot"] = 0, ["w"] = 1, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["mount"] = "ceiling" } },
+            // Solo TV + back-to-back paired TV (2 opposing records)
+            new JObject { ["id"] = "tv-solo", ["type"] = "tv", ["x"] = 2, ["y"] = 1, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "tv-pair-a", ["type"] = "tv", ["x"] = 5, ["y"] = 2, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "tv-pair-b", ["type"] = "tv", ["x"] = 5, ["y"] = 2, ["z"] = -10, ["rot"] = 2, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+            // Digital, countdown, and analogue clocks (analogue must be skipped)
+            new JObject { ["id"] = "clk-dig", ["type"] = "clock", ["x"] = 6, ["y"] = 1, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "digital" } },
+            new JObject { ["id"] = "clk-cnt", ["type"] = "clock", ["x"] = 7, ["y"] = 1, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "countdown" } },
+            new JObject { ["id"] = "clk-ana", ["type"] = "clock", ["x"] = 8, ["y"] = 1, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+            // Off-storey TVM (must not register on active storey -10)
+            new JObject { ["id"] = "tvm-upper", ["type"] = "tvm", ["x"] = 1, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+        };
+
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var camGo = new GameObject("all screens surface test cam", typeof(Camera));
+        try {
+            var cam = camGo.GetComponent<Camera>();
+            cam.transform.SetPositionAndRotation(new Vector3(4f, -7.2f, 1.5f), Quaternion.identity);
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, -10, visible: true, overrideCamera: cam);
+
+            Assert.AreEqual(0, reflections.LastBulbEmitterCount,
+                "TVM, recharge, monitor, TV, and digital/countdown clock screens must not register URP point lights");
+            Assert.AreEqual(0, reflections.LastBulbActiveLightCount,
+                "screen-based equipment must activate zero URP point lights");
+            // 3 TVMs + 2 monitors + 1 solo TV + 2 paired TV faces + 2 digital clock faces + 2 countdown clock faces = 12
+            Assert.AreEqual(12, reflections.LastSurfaceLightEmitterCount,
+                "every active-storey screen face must register a rectangular surface light emitter");
+            Assert.AreEqual(12, reflections.LastSurfaceLightActiveCount,
+                "all 12 nearby screen surface lights must be published");
+            Assert.AreEqual(12f, Shader.GetGlobalFloat("_StationSurfaceLightCount"), 0.01f);
+
+            var emitters = reflections.SurfaceLights.Emitters;
+            var byId = new Dictionary<string, List<StationSurfaceLights.Emitter>>(StringComparer.Ordinal);
+            for (int i = 0; i < emitters.Count; i++) {
+                var e = emitters[i];
+                Assert.AreEqual(1f, e.Normal.magnitude, 0.002f, e.ModuleId + ": normal must be unit length");
+                Assert.AreEqual(1f, e.Right.magnitude, 0.002f, e.ModuleId + ": right axis must be unit length");
+                Assert.AreEqual(0f, Vector3.Dot(e.Normal, e.Right), 0.002f, e.ModuleId + ": right and normal must be orthogonal");
+                var up = Vector3.Cross(e.Right, e.Normal);
+                Assert.Greater(up.y, 0.90f, e.ModuleId + ": cross(right, normal) must point upward along the screen plane");
+                Assert.Greater(e.HalfWidth, 0.1f, e.ModuleId + ": non-zero screen width");
+                Assert.Greater(e.HalfHeight, 0.1f, e.ModuleId + ": non-zero screen height");
+                if (!byId.TryGetValue(e.ModuleId, out var list)) byId[e.ModuleId] = list = new List<StationSurfaceLights.Emitter>();
+                list.Add(e);
+            }
+
+            // Standard TVM screen is tilted upward facing -Z
+            Assert.AreEqual(1, byId["tvm-std"].Count);
+            Assert.Greater(byId["tvm-std"][0].Normal.y, 0.25f, "standard TVM touchscreen must tilt upward along console slope");
+            Assert.Less(byId["tvm-std"][0].Normal.z, -0.90f, "standard TVM rot=0 must face -Z");
+
+            // Recharge kiosk faces -Z; recharge-wall faces +Z into the room
+            Assert.Less(byId["tvm-rec"][0].Normal.z, -0.99f, "recharge kiosk rot=0 must face -Z");
+            Assert.Greater(byId["tvm-wall"][0].Normal.z, 0.99f, "recharge-wall rot=0 must face +Z away from wall");
+
+            // Wall monitor faces +Z (wide 3x2 m screen); ceiling monitor faces -Z
+            Assert.Greater(byId["mon-wall"][0].Normal.z, 0.99f, "wall monitor rot=0 must face +Z into room");
+            Assert.Greater(byId["mon-wall"][0].HalfWidth, 1.4f, "wall monitor surface light must span 3 m video wall");
+            Assert.Less(byId["mon-ceil"][0].Normal.z, -0.99f, "ceiling monitor rot=0 must face -Z");
+
+            // Paired back-to-back TVs emit two opposite faces spaced across the double housing
+            Assert.Less(byId["tv-solo"][0].Normal.z, -0.99f);
+            Assert.AreEqual(-1f, Vector3.Dot(byId["tv-pair-a"][0].Normal, byId["tv-pair-b"][0].Normal), 0.002f,
+                "back-to-back TV pair must emit opposing flat planes");
+            Assert.AreEqual(0.24f, Vector3.Distance(byId["tv-pair-a"][0].Center, byId["tv-pair-b"][0].Center), 0.01f,
+                "back-to-back TV pair faces must sit on opposite sides of the 0.20 m double housing");
+
+            // Digital and countdown clocks each emit two opposing red LED faces; analogue clock emits none
+            Assert.AreEqual(2, byId["clk-dig"].Count, "digital clock must emit from both LED faces");
+            Assert.AreEqual(-1f, Vector3.Dot(byId["clk-dig"][0].Normal, byId["clk-dig"][1].Normal), 0.002f);
+            Assert.Greater(byId["clk-dig"][0].Color.r, 0.9f);
+            Assert.AreEqual(2, byId["clk-cnt"].Count, "countdown clock must emit from both LED faces");
+            Assert.IsFalse(byId.ContainsKey("clk-ana"), "analogue clock must not emit a screen surface light");
+            Assert.IsFalse(byId.ContainsKey("tvm-upper"), "off-storey TVM must not emit on active storey");
+
+            reflections.Hide();
+            Assert.AreEqual(0, reflections.LastSurfaceLightActiveCount);
+            Assert.AreEqual(0f, Shader.GetGlobalFloat("_StationSurfaceLightCount"), 0.01f);
+        } finally {
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+    }
+
+    [Test]
+    public void GpuTvmAndScreenEquipmentUseFlatPlaneLightsWithoutEnamelWallHotspot() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/screen-surface-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        // Scene A: Exact repro of the user's TVM screenshot — teal wall.enamel directly left of
+        // two side-by-side standard TVMs on floor.tile, verifying ZERO circular point-light hotspot.
+        {
+            var cells = new List<JObject>();
+            const string tealEnamel = "wall.enamel#48b5a3";
+            for (int x = 0; x <= 5; x++) {
+                for (int y = 0; y <= 5; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["top"] = "floor.tile" },
+                    });
+                }
+            }
+            for (int z = 1; z <= 3; z++) {
+                // Teal enamel wall along the back (y = 4) and left (x = 1) directly next to the TVMs.
+                for (int x = 1; x <= 4; x++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 4, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = tealEnamel, ["s"] = tealEnamel, ["e"] = tealEnamel, ["w"] = tealEnamel },
+                    });
+                }
+            }
+
+            var save = JObject.Parse(File.ReadAllText(ZooPath));
+            var staticObj = (JObject)save["static"];
+            staticObj["name"] = "GPU TVM enamel wall review";
+            staticObj["city"] = "guangzhou";
+            staticObj["levelBase"] = 0;
+            staticObj["storeyHeight"] = 5;
+            staticObj["cells"] = new JArray(cells);
+            staticObj["roads"] = new JArray();
+            staticObj["lines"] = new JArray();
+            staticObj["modules"] = new JArray {
+                new JObject { ["id"] = "tvm-1", ["type"] = "tvm", ["x"] = 2, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "tvm-2", ["type"] = "tvm", ["x"] = 3, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+            };
+
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-tvm-enamel", ""));
+            var root = new GameObject("gpu tvm world");
+            var camGo = new GameObject("gpu tvm camera", typeof(Camera));
+            var camera = camGo.GetComponent<Camera>();
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+            try {
+                StationRenderRig.Apply(camera);
+                camera.allowHDR = false;
+                camera.allowMSAA = false;
+                camera.nearClipPlane = 0.1f;
+                camera.farClipPlane = 200f;
+
+                using var world = new StationWorldView(root.transform, "gpu-tvm-enamel",
+                    new IStationViewRenderer[] {
+                        new StationCellRenderer(),
+                        new StationEquipmentModuleRenderer(),
+                    },
+                    new StationViewAssets { Catalogue = catalogue, Shader = Shader.Find("Universal Render Pipeline/Lit") });
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                camera.transform.position = new Vector3(1.10f, 3.65f, 0.85f);
+                camera.transform.LookAt(new Vector3(2.85f, 1.95f, 3.45f), Vector3.up);
+                camera.fieldOfView = 42f;
+
+                using var reflections = new StationFixtureReflections();
+                reflections.Sync(read.Index, 0, visible: true, overrideCamera: camera);
+                Assert.AreEqual(0, reflections.LastBulbActiveLightCount, "TVMs must activate zero URP point lights");
+                Assert.AreEqual(2, reflections.LastSurfaceLightActiveCount, "both TVMs must publish flat-plane surface lights");
+
+                RenderPng(camera, rt, readback, Path.Combine(outDir, "tvm-enamel-wall.png"));
+                // The teal enamel wall to the left of the TVM (x in [140..360], y in [360..680], bottom-up)
+                // must have ZERO clipped white/cyan point-light glare blob.
+                var wallPeak = MaxRgb(readback, 140, 360, 360, 680);
+                Assert.Less(wallPeak.r, 150f,
+                    "teal enamel wall behind/beside TVMs must not clip into a white point-light glare blob (peak=" + wallPeak + ")");
+
+                reflections.Hide();
+            } finally {
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                    if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                        UnityEngine.Object.DestroyImmediate(light.gameObject);
+                }
+            }
+        }
+
+        // Scene B: Underground dim concourse with TVM, recharge kiosk, wall monitor, hanging TV,
+        // and digital clock next to an enamel wall and concrete floor — verifying soft flat-plane
+        // illumination with zero point lights or clipped glare hotspots.
+        {
+            var cells = new List<JObject>();
+            const string tealEnamel = "wall.enamel#48b5a3";
+            for (int x = 0; x <= 8; x++) {
+                for (int y = -1; y <= 4; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = -10, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["top"] = "floor.concrete" },
+                    });
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["bottom"] = "floor.concrete" },
+                    });
+                }
+            }
+            for (int z = -9; z <= -6; z++) {
+                for (int x = 0; x <= 7; x++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 4, ["z"] = z, ["fill"] = "solid",
+                        ["finish"] = new JObject { ["n"] = tealEnamel, ["s"] = tealEnamel, ["e"] = tealEnamel, ["w"] = tealEnamel },
+                    });
+                }
+            }
+
+            var save = JObject.Parse(File.ReadAllText(ZooPath));
+            var staticObj = (JObject)save["static"];
+            staticObj["name"] = "GPU underground screens surface lights review";
+            staticObj["city"] = "guangzhou";
+            staticObj["levelBase"] = 0;
+            staticObj["storeyHeight"] = 5;
+            staticObj["cells"] = new JArray(cells);
+            staticObj["roads"] = new JArray();
+            staticObj["lines"] = new JArray();
+            staticObj["modules"] = new JArray {
+                new JObject { ["id"] = "tvm-ug", ["type"] = "tvm", ["x"] = 1, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "rec-ug", ["type"] = "tvm", ["x"] = 2, ["y"] = 3, ["z"] = -10, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "recharge" } },
+                new JObject { ["id"] = "mon-ug", ["type"] = "monitor", ["x"] = 6, ["y"] = 3, ["z"] = -10, ["rot"] = 2, ["w"] = 3, ["cfg"] = new JObject { ["mount"] = "wall" } },
+                new JObject { ["id"] = "tv-ug", ["type"] = "tv", ["x"] = 3, ["y"] = 1, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "clk-ug", ["type"] = "clock", ["x"] = 5, ["y"] = 1, ["z"] = -10, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "digital" } },
+            };
+
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-screens-ug", ""));
+            var root = new GameObject("gpu screens ug world");
+            var camGo = new GameObject("gpu screens ug camera", typeof(Camera));
+            var camera = camGo.GetComponent<Camera>();
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+            try {
+                StationRenderRig.Apply(camera);
+                camera.allowHDR = false;
+                camera.allowMSAA = false;
+                camera.nearClipPlane = 0.1f;
+                camera.farClipPlane = 200f;
+
+                using var world = new StationWorldView(root.transform, "gpu-screens-ug",
+                    new IStationViewRenderer[] {
+                        new StationCellRenderer(),
+                        new StationEquipmentModuleRenderer(),
+                        new StationDisplayModuleRenderer(),
+                    },
+                    new StationViewAssets { Catalogue = catalogue, Shader = Shader.Find("Universal Render Pipeline/Lit") });
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                camera.transform.position = new Vector3(1.6f, -6.55f, -1.0f);
+                camera.transform.LookAt(new Vector3(4.1f, -7.75f, 3.0f), Vector3.up);
+                camera.fieldOfView = 52f;
+
+                using var reflections = new StationFixtureReflections();
+                reflections.Sync(read.Index, -10, visible: true, overrideCamera: camera);
+                Assert.AreEqual(0, reflections.LastBulbActiveLightCount, "underground screens must activate zero URP point lights");
+                Assert.AreEqual(6, reflections.LastSurfaceLightActiveCount, "TVM + recharge + wall monitor + TV + 2 digital clock faces = 6 surface lights");
+
+                RenderPng(camera, rt, readback, Path.Combine(outDir, "screens-underground-on.png"));
+                var floorOn = SampleRgb(readback, 360, 980, 40, 210);
+
+                Shader.SetGlobalFloat("_StationSurfaceLightCount", 0f);
+                RenderPng(camera, rt, readback, Path.Combine(outDir, "screens-underground-off.png"));
+                var floorOff = SampleRgb(readback, 360, 980, 40, 210);
+
+                float floorLift = (floorOn.r + floorOn.g + floorOn.b) - (floorOff.r + floorOff.g + floorOff.b);
+                Assert.Greater(floorLift, 4f,
+                    "screen surface lights must cast soft visible illumination onto underground floor (on=" + floorOn + " off=" + floorOff + ")");
 
                 reflections.Hide();
             } finally {
