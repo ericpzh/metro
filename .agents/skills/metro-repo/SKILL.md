@@ -562,7 +562,7 @@ captures under `.preview/perf/` or `.preview/unity/`.
 - [references/perf-unity.md](references/perf-unity.md) — Unity 6 URP performance contracts
 - [references/perf-benchmarks.md](references/perf-benchmarks.md) — verified web & Unity benchmark/profiling commands
 - [references/perf-benchmark-matrix.md](references/perf-benchmark-matrix.md) — full 264-combination serial benchmark matrix across Web (Three.js), Unity WebGL, and Unity Desktop `.exe`
-- [references/perf-tianhe-object-latency.md](references/perf-tianhe-object-latency.md) — 102-object real-click placement & pick latency matrix on Tianhe Park (`0×` Paused & `1×` Live) across Unity Desktop `.exe`, Unity WebGL, and Web (Three.js)
+- [references/perf-tianhe-object-latency.md](references/perf-tianhe-object-latency.md) — 108-object real-click placement, movement & pick latency matrix on Tianhe Park (`0×` Paused & `1×` Live) across Unity Desktop `.exe`, Unity WebGL, and Web (Three.js)
 - [references/unity-model-lod-inventory.md](references/unity-model-lod-inventory.md) — Unity 3-tier `LOD0`/`LOD1`/`LOD2` triangle inventory
 - [references/tools-index.md](references/tools-index.md) — categorized index of `tools/` directories and scripts
 

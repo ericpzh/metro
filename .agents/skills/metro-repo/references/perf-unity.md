@@ -140,30 +140,36 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   suppression, and single-level target indexing to visit only affected storey
   bands on Q/E switches. Unchanged accepted `view.set level` commands no-op
   without running `Visibility.Apply` or `RefreshHover`.
-- **Measured Tianhe Park 102-object placement & pick latency (`83ec9909` + surface finishes, `high` / `native` FSR, `0×` & `1×`)**:
+- **Measured Tianhe Park 108-object placement, movement & pick latency (`b8f775b1` + local lawn variants, `high` / `native` FSR, default AA `4×` MSAA desktop / `2×` MSAA WebGL, `0×` & `1×`)**:
   Full matrix in [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
-  `exit-virtual` and `traffic-light` now succeed on Unity's local path (`0`
-  `no-candidate` unsupported cases), while local-path placement P50 and pick
-  latency dropped roughly in half versus `e527757c`. However, `bridge` regressed
-  to a `local-bridge-pillars + full-stage-install` fallback (`10,806.5 / 10,905.2 ms`
-  on `.exe` and deterministic WASM OOM on Unity WebGL), failing the overall Max
-  SLA until `bridge` returns to the local path:
-  - **Unity Desktop `.exe` (Mono, D3D12)**: `100/102` OK (**99** local / **1**
-    fallback on `bridge`); Paused `0×` P50 **`27.9 ms`** (local-only **`27.9 ms`**),
-    Mean **`172.4 ms`**, P90 **`163.1 ms`**, P95 **`205.9 ms`**, Max
-    **`10,806.5 ms`** (`bridge`; slowest local cases `road` `268 ms`, `tunnel`
-    `256 ms`); Live `1×` P50 **`33.6 ms`**, Mean **`175.0 ms`**, P90
-    **`153.3 ms`**, P95 **`201.9 ms`**, Max **`10,905.2 ms`**. Real-click pick
-    host `ack` dropped to **`9.0 ms`** (0×) / **`10.2 ms`** (1×) median for
-    Eyedropper/Select and **`19.6 ms`** / **`21.6 ms`** for Move pickup, with
-    React UI adoption at **`46.2–46.5 ms`** median.
-  - **Unity WebGL (IL2CPP WASM, ANGLE D3D11, `pack-20261203105124044`)**: `99/102`
-    OK (**99** local / **0** fallback, **1** WASM OOM on `bridge`); Paused `0×`
-    P50 **`57.3 ms`**, Mean **`76.8 ms`**, P90 **`130.3 ms`**, P95 **`168.3 ms`**,
-    Max **`250.6 ms`**; Live `1×` P50 **`67.5 ms`**, Mean **`87.8 ms`**, P90
-    **`150.4 ms`**, P95 **`189.7 ms`**, Max **`271.0 ms`**. Real-click pick host
-    `ack` dropped to **`4.2–4.5 ms`** (Eyedropper/Select) / **`11.8–12.4 ms`**
-    (Move).
+  All newly added families (`mirror`, `vending-wide`, `atm`, `xray-scanner`,
+  `metal-detector`, `lawn-striped`) stay on Unity's local retained-view path,
+  and all **75–77** movable objects relocate `+1 m` on the local path with zero
+  fallbacks. However, `bridge` remains on `local-bridge-pillars + full-stage-install`
+  (`11,369.4 / 11,657.9 ms` on `.exe` and deterministic WASM OOM on WebGL), and
+  default MSAA + higher-poly prefabs + light-aware contact shadows increased
+  baseline placement P50 (`27.9 → 44.6 ms` Desktop, `57.3 → 176.2 ms` WebGL):
+  - **Unity Desktop `.exe` (Mono, D3D12, `build-20261207224908451`)**: `106/108` OK
+    (**105** local / **1** fallback on `bridge`); Paused `0×` P50 **`44.6 ms`**
+    (local-only **`44.6 ms`**), Mean **`189.4 ms`**, P90 **`195.9 ms`**, P95
+    **`260.7 ms`**, Max **`11,369.4 ms`** (`bridge`; slowest local cases `exit`
+    `284 ms`, `traffic-light` `280 ms`, `exit-virtual` `275 ms`, `busstop-short`
+    `272 ms`, `platform` `261 ms`); Live `1×` P50 **`51.9 ms`**, Mean **`199.5 ms`**,
+    P90 **`207.7 ms`**, P95 **`257.3 ms`**, Max **`11,657.9 ms`**. Real-click pick
+    host `ack` is **`10.4 ms`** (0×) / **`12.4 ms`** (1×) median for
+    Eyedropper/Select and **`22.0 ms`** / **`24.9 ms`** for Move pickup (React UI
+    adoption **`46.3–46.5 ms`**); **`+1 m` Move commit/drop** across **75**
+    movable objects (**75** local / **0** fallback) hits P50 **`54.1 ms`** (0×) /
+    **`65.5 ms`** (1×), P90 **`154.7 / 146.6 ms`**, Max **`258.9 / 230.0 ms`**.
+  - **Unity WebGL (IL2CPP WASM, ANGLE D3D11, `pack-20261207232825857`)**: `105/108`
+    OK (**105** local / **0** fallback, **1** WASM OOM on `bridge`); Paused `0×`
+    P50 **`176.2 ms`**, Mean **`235.7 ms`**, P90 **`282.9 ms`**, P95 **`326.7 ms`**,
+    Max **`3,085.4 ms`** (`calligraphy-wei-h`; `monitor-wall` `948.9 ms`); Live
+    `1×` P50 **`201.2 ms`**, Mean **`249.8 ms`**, P90 **`327.4 ms`**, P95
+    **`359.0 ms`**, Max **`2,902.6 ms`**. Real-click pick host `ack` is
+    **`5.0–5.3 ms`** (Eyedropper/Select) / **`13.5–14.2 ms`** (Move); **`+1 m`
+    Move commit/drop** across **77** movable objects hits P50 **`176.3 ms`** (0×)
+    / **`182.5 ms`** (1×), P90 **`215.0 / 224.3 ms`**, Max **`386.4 / 398.1 ms`**.
   - Two harness cases return placement refusals in Unity: `exit-doorway-1`
     (`refused: exit-below-ground` on concourse `z = -5`) and `psd-end-cover`
     (`refused: floor` at `[-5, -10, -10]` on `edge-track-11-left`).
@@ -253,42 +259,47 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
      on distant LOD1/2 actors; coalesced `StationInstancedSurfaceDrawer.SubmitNow()` across same-key
      visible chunks (**1,504 → ~425** instanced draw calls/frame, 3.5× reduction); cached `StationFrameSinks`
      snapshots and `StationSimulationSession.DoorFrames()` `DoorEdgeMeta[]`.
-  - **Measured Unity Desktop standalone camera-swing results** (`83ec9909` + surface
-    finishes, `.preview/perf/tianhe-camera-swing/unity-exe-refresh-83ec9909.json`;
-    RTX 4080 SUPER, i7-14700KF, Win64 Mono D3D12, `1600×900`, `native` FSR, 12 s
-    continuous large-camera-swing choreography per case):
-    - `paused-high-showLevels-mouse`: **168.5 FPS** (`1%` **17.5 ms** / 57.2 fps, `0.1%` **25.4 ms** / 39.4 fps, max **41.6 ms**, `jit99` **11.9 ms**, `>33/50 ms` **1/0**)
-    - `paused-high-showLevels-bridge`: **159.9 FPS** (`1%` **16.0 ms** / 62.5 fps, `0.1%` **17.2 ms** / 58.2 fps, max **17.4 ms**, `jit99` **11.7 ms**, `>33/50 ms` **0/0**)
-    - `live1x-high-showLevels-mouse` (`2,345 pax`): **80.8 FPS** (`1%` **34.5 ms** / 29.0 fps, `0.1%` **35.9 ms** / 27.9 fps, max **35.9 ms**, `jit99` **23.3 ms**, `>33/50 ms` **14/0**)
-    - `live1x-high-showLevels-bridge` (`2,602 pax`): **73.9 FPS** (`1%` **34.3 ms** / 29.2 fps, `0.1%` **35.3 ms** / 28.4 fps, max **35.3 ms**, `jit99` **22.1 ms**, `>33/50 ms` **7/0**)
-    - `live1x-high-selectPan-mouse` (`2,782 pax`): **59.3 FPS** (`1%` **32.0 ms** / 31.3 fps, `0.1%` **33.5 ms** / 29.9 fps, max **33.5 ms**, `jit99` **20.0 ms**, `>33/50 ms` **1/0**)
-    - `live1x-high-hideUi-mouse` (`2,962 pax`): **80.9 FPS** (`1%` **24.1 ms** / 41.4 fps, `0.1%` **26.0 ms** / 38.4 fps, max **26.0 ms**, `jit99` **9.2 ms**, `>33/50 ms` **0/0**)
-    - `live1x-high-hideUi-bridge` (`2,933 pax`): **76.0 FPS** (`1%` **24.4 ms** / 40.9 fps, `0.1%` **27.3 ms** / 36.6 fps, max **27.3 ms**, `jit99` **9.3 ms**, `>33/50 ms` **0/0**)
-    - `live1x-low-showLevels-mouse` (`2,907 pax`): **87.6 FPS** (`1%` **27.2 ms** / 36.8 fps, `0.1%` **28.3 ms** / 35.4 fps, max **28.9 ms**, `jit99` **15.5 ms**, `>33/50 ms` **0/0**)
-    - `live16x-high-showLevels-mouse` (`2,869 pax`): **65.2 FPS** (`1%` **40.0 ms** / 25.0 fps, `0.1%` **44.9 ms** / 22.3 fps, max **44.9 ms**, `jit99` **22.3 ms**, `>33/50 ms` **40/0**)
-    - `live16x-high-showLevels-bridge` (`3,915 pax`): **52.8 FPS** (`1%` **44.3 ms** / 22.6 fps, `0.1%` **53.1 ms** / 18.8 fps, max **53.1 ms**, `jit99` **22.1 ms**, `>33/50 ms` **38/1**)
-- **Measured Unity Desktop standalone playback results** (`83ec9909` + surface finishes,
-  `build-20261203082808240`, [perf-benchmark-matrix.md](perf-benchmark-matrix.md);
-  RTX 4080 SUPER, i7-14700KF, Win64 Mono D3D12, `1600×900`, 16×, `native` FSR,
-  `477–480` ticks per 30 s):
-  - `zoo` Low Regular: **277.9 FPS** (1% low **139.9**, worst **17.7 ms**, Unity RAM **2.60 GB**, OS WS **3.61 GB**)
-  - `tanwei` Low Regular: **202.7 FPS** (1% low **109.4**, worst **23.3 ms**, Unity RAM **2.33 GB**, OS WS **3.46 GB**)
-  - `tianhe` Low Regular: **68.1 FPS** (`68.0–68.8` across all 15 detail/FSR modes; 1% low **30.2**, `29.9–31.0`; worst **37.7 ms**, `35.0–44.1`; peak Unity RAM **7.24 GB**, OS WS **5.29 GB** — **≥ 60 FPS / ≥ 30 1% low / < 60 ms target met**)
-  - `tianhe` High Regular: **68.3 FPS** (1% low **30.0**; worst **38.4 ms**; peak Unity RAM **7.29 GB**, OS WS **5.23 GB**)
-  - `tianhe` Low Exploded: **93.6 FPS** (`92.4–94.1` across all 15 detail/FSR modes; 1% low **47.9**, `47.1–53.5`; worst **27.3 ms**, `23.2–29.9`; peak Unity RAM **3.56 GB**, OS WS **4.53 GB** — **≥ 75 FPS / ≥ 35 1% low target met**)
-  - `tianhe` High Exploded: **93.2 FPS** (1% low **53.5**; worst **23.2 ms**; peak Unity RAM **3.55 GB**, OS WS **4.46 GB**)
-- **Measured Unity WebGL playback results** (`83ec9909` + surface finishes,
-  `pack-20261203105124044`, [perf-benchmark-matrix.md](perf-benchmark-matrix.md);
-  Chrome 158 hardware GPU RTX 4080 SUPER, `1600×900`, 16×, `native` FSR,
-  `474–480` ticks/30 s; excludes `#if !UNITY_WEBGL` background sim worker, desktop
-  URP tuning, and interior shadow-caster toggles):
-  - `zoo` Low Regular: **51.65 FPS** (1% low **9.52**, worst **205.7 ms**, Chrome OS WS **3,307 MB**); Exploded: **59.66 FPS** (1% low **27.33**, worst **176.1 ms**)
-  - `tanwei` Low Regular: **39.49 FPS** (1% low **4.54**, worst **324.5 ms**, Chrome OS WS **3,927 MB**); Exploded: **58.22 FPS** (1% low **20.62**, worst **164.8 ms**)
-  - `tianhe` Low Regular: **10.92 FPS** (1% low **2.57**, worst **489.4 ms**, Chrome OS WS **5,790 MB**)
-  - `tianhe` High Regular: **10.83 FPS** (1% low **2.59**, worst **490.7 ms**, Chrome OS WS **5,836 MB**)
-  - `tianhe` Low Exploded: **16.28 FPS** (1% low **3.82**, worst **305.4 ms**, Chrome OS WS **6,544 MB**)
-  - `tianhe` High Exploded: **16.25 FPS** (1% low **3.80**, worst **302.0 ms**, Chrome OS WS **6,559 MB**)
-  *(Note: `zoo` and `tanwei` WebGL `regular` runs still show periodic `200–350 ms` frame spikes lowering 1% low despite the strong average FPS gains.)*
+  - **Measured Unity Desktop standalone camera-swing results** (`b8f775b1` + local
+    lawn variants, `build-20261207224908451`,
+    `.preview/perf/tianhe-camera-swing/unity-exe-refresh-b8f775b1.json`; RTX 4080
+    SUPER, i7-14700KF, Win64 Mono D3D12, `1600×900`, `native` FSR, default `4×`
+    MSAA, 12 s continuous large-camera-swing choreography per case; instanced
+    batches rose from `~425` to `~928` and GPU `presentWaitMs` grew to
+    `10.3–13.4 ms` on `showLevels` with `4×` MSAA + light-aware contact shadows +
+    higher-poly models):
+    - `paused-high-showLevels-mouse`: **117.6 FPS** (`1%` **23.8 ms** / 42.1 fps, `0.1%` **34.0 ms** / 29.4 fps, max **43.5 ms**, `jit99` **15.3 ms**, `>33/50 ms` **1/0**, `pWait` 3.3 ms)
+    - `paused-high-showLevels-bridge`: **108.0 FPS** (`1%` **21.1 ms** / 47.3 fps, `0.1%` **22.3 ms** / 44.8 fps, max **22.6 ms**, `jit99` **14.2 ms**, `>33/50 ms` **0/0**, `pWait` 3.6 ms)
+    - `live1x-high-showLevels-mouse` (`2,346 pax`): **57.1 FPS** (`1%` **47.6 ms** / 21.0 fps, `0.1%` **49.2 ms** / 20.3 fps, max **49.2 ms**, `jit99` **34.4 ms**, `>33/50 ms` **113/0**, `pWait` 10.4 ms)
+    - `live1x-high-showLevels-bridge` (`2,607 pax`): **56.0 FPS** (`1%` **47.3 ms** / 21.2 fps, `0.1%` **48.6 ms** / 20.6 fps, max **48.6 ms**, `jit99` **31.8 ms**, `>33/50 ms` **114/0**, `pWait` 10.3 ms)
+    - `live1x-high-selectPan-mouse` (`2,783 pax`): **48.6 FPS** (`1%` **41.7 ms** / 24.0 fps, `0.1%` **42.4 ms** / 23.6 fps, max **42.4 ms**, `jit99` **27.4 ms**, `>33/50 ms` **120/0**, `pWait` 11.8 ms)
+    - `live1x-high-hideUi-mouse` (`2,967 pax`): **66.3 FPS** (`1%` **28.1 ms** / 35.6 fps, `0.1%` **31.9 ms** / 31.3 fps, max **31.9 ms**, `jit99` **10.7 ms**, `>33/50 ms` **0/0**, `pWait` 4.6 ms)
+    - `live1x-high-hideUi-bridge` (`2,932 pax`): **63.7 FPS** (`1%` **27.3 ms** / 36.6 fps, `0.1%` **28.9 ms** / 34.6 fps, max **28.9 ms**, `jit99` **9.4 ms**, `>33/50 ms` **0/0**, `pWait` 4.8 ms)
+    - `live1x-low-showLevels-mouse` (`2,900 pax`): **65.7 FPS** (`1%` **37.2 ms** / 26.9 fps, `0.1%` **38.7 ms** / 25.8 fps, max **38.7 ms**, `jit99` **22.9 ms**, `>33/50 ms` **58/0**, `pWait` 7.0 ms)
+    - `live16x-high-showLevels-mouse` (`2,873 pax`): **49.6 FPS** (`1%` **52.5 ms** / 19.0 fps, `0.1%` **55.6 ms** / 18.0 fps, max **55.6 ms**, `jit99` **29.9 ms**, `>33/50 ms` **114/6**, `pWait` 11.2 ms)
+    - `live16x-high-showLevels-bridge` (`3,918 pax`): **41.2 FPS** (`1%` **53.6 ms** / 18.7 fps, `0.1%` **54.1 ms** / 18.5 fps, max **54.1 ms**, `jit99` **28.3 ms**, `>33/50 ms` **122/19**, `pWait` 13.4 ms)
+- **Measured Unity Desktop standalone playback results** (`tianhe` refreshed on
+  `b8f775b1` + local lawns, `build-20261207224908451`, default `4×` MSAA; `zoo` /
+  `tanwei` retained from `83ec9909`, `build-20261203082808240`;
+  [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,
+  i7-14700KF, Win64 Mono D3D12, `1600×900`, 16×, `native` FSR, `478–479` ticks/30 s):
+  - `zoo` Low Regular (`83ec9909`): **277.9 FPS** (1% low **139.9**, worst **17.7 ms**, Unity RAM **2.60 GB**, OS WS **3.61 GB**)
+  - `tanwei` Low Regular (`83ec9909`): **202.7 FPS** (1% low **109.4**, worst **23.3 ms**, Unity RAM **2.33 GB**, OS WS **3.46 GB**)
+  - `tianhe` Low Regular (`b8f775b1`): **50.8 FPS** (1% low **23.0**, worst **59.3 ms**, peak Unity RAM **6.99 GB**, OS WS **6.38 GB** — regressed below the `≥ 60 FPS / ≥ 30 1% low` target from `68.1 FPS / 30.2` in `83ec9909`)
+  - `tianhe` Balanced / High Regular (`b8f775b1`): **50.6 / 51.0 FPS** (1% low **22.6 / 22.4**, worst **54.2 / 56.2 ms**, peak Unity RAM **7.03 / 6.99 GB**, OS WS **6.34 / 6.45 GB**)
+  - `tianhe` Low / Balanced / High Exploded (`b8f775b1`): **81.1 / 81.6 / 81.0 FPS** (1% low **45.7 / 46.4 / 42.8**, worst **30.0 / 26.9 / 29.6 ms**, peak Unity RAM **6.63 / 6.62 / 6.45 GB**, OS WS **6.63 / 6.55 / 6.42 GB** — `≥ 75 FPS / ≥ 35 1% low` still met, but Unity Exploded RAM nearly doubled from `3.55 GB` in `83ec9909`)
+  - `tianhe` Low / Balanced / High Tour (`b8f775b1`): **221.3 / 219.3 / 219.4 FPS** (1% low **41.2 / 38.4 / 41.8**, worst **39.8 / 51.5 / 39.1 ms**, peak Unity RAM **6.49 / 6.61 / 6.44 GB**, OS WS **5.61 / 5.54 / 5.63 GB** — down from `322.8–329.0 FPS` in `83ec9909`)
+- **Measured Unity WebGL playback results** (`tianhe` refreshed on `b8f775b1` +
+  local lawns, `pack-20261207232825857`, default `2×` MSAA; `zoo` / `tanwei`
+  retained from `83ec9909`, `pack-20261203105124044`;
+  [perf-benchmark-matrix.md](perf-benchmark-matrix.md); Chrome 158 hardware GPU
+  RTX 4080 SUPER, `1600×900`, 16×, `native` FSR, `473–475` ticks/30 s regular;
+  excludes `#if !UNITY_WEBGL` background sim worker, desktop URP tuning, and
+  interior shadow-caster toggles):
+  - `zoo` Low Regular (`83ec9909`): **51.65 FPS** (1% low **9.52**, worst **205.7 ms**, Chrome OS WS **3,307 MB**); Exploded: **59.66 FPS** (1% low **27.33**, worst **176.1 ms**)
+  - `tanwei` Low Regular (`83ec9909`): **39.49 FPS** (1% low **4.54**, worst **324.5 ms**, Chrome OS WS **3,927 MB**); Exploded: **58.22 FPS** (1% low **20.62**, worst **164.8 ms**)
+  - `tianhe` Low / Balanced / High Regular (`b8f775b1`): **7.91 / 7.85 / 7.97 FPS** (1% low **2.47 / 2.48 / 2.47**, worst **417.8 / 413.0 / 413.0 ms**, Chrome OS WS **7,184 / 7,134 / 7,162 MB** — down from `10.69–10.92 FPS`, `5.79–5.84 GB` in `83ec9909`)
+  - `tianhe` Low / Balanced / High Exploded (`b8f775b1`): **FAIL (3/3 deterministic WASM OOM — `abort("OOM")` at `abortOnCannotGrowMemory`)** — regressed from `16.25–16.28 FPS` passing in `83ec9909` after exploded tray memory climbed ~`+3.0 GB` (`3.55 → 6.45–6.63 GB` on Desktop) past the Wasm32 `4096 MiB` ceiling.
+  - `tianhe` Low / Balanced / High Tour (`b8f775b1`): **39.90 / 37.75 / 41.01 FPS** (1% low **2.04 / 1.32 / 1.95**, worst **2,274 / 5,209 / 3,093 ms**, Chrome OS WS **6,660 / 6,678 / 6,662 MB** — down from `45.73–46.27 FPS`, `925–942 ms` worst in `83ec9909`)
 - **Exploded view (`StationExplodedTrayBuilder.cs`, `StationExplodedView.cs`)**:
   Borrows the active `StationFinishLibrary`, builds only service-track consists
   using `CompactConsistInstance`, keeps `StationInstancedSurfaceBatch` props
@@ -314,11 +325,14 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   whenever `IsLargeStation(document) || json.Length >= 4_000_000`, skipped throwaway
   `station.resync` on WebGL `/game/unity/benchmark`, streamed 16 KiB SHA-256
   (`HashEnvelope`), and 32 KiB batched WebGL commit/save envelopes (`StationGame.jslib`).
-  On Tianhe Park WebGL (`?metroLoadProbe=1`), this cuts native reserved at load start from
-  `1,553 → 680 MiB`, live managed heap after parse+index from `702 → 278 MiB`, after
-  world build from `946 → 341 MiB`, and after simulation stage from `1,141 → 504 MiB`,
-  passing all 30/30 Tianhe WebGL benchmark combinations (`regular` + `explode`, all
-  3 detail tiers × 5 FSR modes) on attempt 1.
+  On Tianhe Park WebGL (`?metroLoadProbe=1`, `83ec9909`), this cut native reserved at
+  load start from `1,553 → 680 MiB`, live managed heap after parse+index from
+  `702 → 278 MiB`, after world build from `946 → 341 MiB`, and after simulation stage
+  from `1,141 → 504 MiB`, passing all 30/30 Tianhe WebGL `regular`+`explode`
+  combinations in `83ec9909`. On `b8f775b1` (`pack-20261207232825857`), Tianhe
+  `regular` and `tour` still pass within the 4 GiB ceiling, while `explode` regressed
+  to deterministic WASM OOM (`abortOnCannotGrowMemory`) after exploded tray RAM grew
+  ~`+3.0 GB` (see above).
 - **Lossless raw-JSON coalesced WebGL autosave (`game/src/unity-web/webglAutosave.ts`, `StationGameHost.cs`)**:
   Splits the complete host `documentText` directly into raw JSON root values
   and ordered raw JSON slices for `cells`, `modules`, and `lines` (never passing
@@ -409,6 +423,17 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   LRU, and same-tick cold-field warmup in `StepSparseRouting`. Legacy fallback
   paths retain stale heap pop skipping, flat congestion caching, and
   lift-inclusive Union-Find reachability (`StationRoutePlanner.cs`).
+  - **Measured Unity EditMode Tianhe Park headless simulation (`b8f775b1`, `metro-unity.ps1 test -Mode EditMode`)**:
+    `TianheParkPeakRushSimulationAndRouteProfile` (`180` ticks, peak `1,447`
+    crowd / `1,468` alighted): `totalMs = 2,298.4`, avg **`12.77 ms`**,
+    **`p50 = 13.80 ms`**, `p95 = 21.53 ms`, `max = 29.44 ms`.
+    `TianhePeakRushSparseBeatsLegacyExpansionsAndTickTails`: sparse
+    `totalMs = 2,325.7` (`p50 = 13.73 ms`, `p95 = 22.11 ms`, `max = 27.49 ms`,
+    `1,696,660` expansions, **`0 / 2,869` fallbacks**, `396,840 B` cache) vs
+    legacy `7,414.9 ms` (`p50 = 24.28 ms`, `p95 = 164.66 ms`, `max = 429.44 ms`,
+    `29,875,169` expansions). *(Unrelated synthetic pin failure:
+    `WideHallApproachSpreadsCrowdAndPreservesNarrowControl` measured `0.182` vs
+    `<= 0.162`.)*
 - **Road traffic scaling** (`StationRoadLayout.cs`, `StationRoadTraffic.cs`):
   Matches web lane-scaled signal greens and capacity-metered arrival scheduling
   (pinned by `StationRoadTests`).
