@@ -194,7 +194,7 @@ test('视图 draws twelve tiles, with explosion, statistics and demand on the la
   // surfaces taken away under them, and the overlays that paint the station.
   assert.deepEqual(
     labels,
-    ['显示其他层', '剖切', '隐藏界面', '隐藏天花板', '隐藏墙壁', '隐藏地面', '隐藏屋顶', '分区图', '热力图', '分层视图', '统计图', '客流'],
+    ['显示其他层', '剖切', '隐藏界面', '隐藏天花板', '隐藏墙壁', '隐藏地面', '隐藏屋顶', '分区图', '热力图', '爆炸视图', '统计图', '客流'],
     'the 视图 folder’s tiles moved',
   )
   // The header's count is the tiles the folder can show — the one number that would

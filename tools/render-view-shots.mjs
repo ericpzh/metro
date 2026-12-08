@@ -100,7 +100,7 @@ const VIEWS = [
   { id: 'section', label: '剖切 · 收起剖切面', preset: 'iso', cut: 0, surface: false, sectionAt: [62, 15, -12], aimAt: [62.5, 15.5, -11], tilt: 0.3, zoom: 4, pan: 12 },
   // The exploded viewer is its own presentation renderer. Frame the whole station there,
   // then zoom in by 30% so the floor separation and vertical links read in the tile.
-  { id: 'exploded', label: '楼层分层图', preset: 'custom', exploded: true, zoomPct: 30 },
+  { id: 'exploded', label: '楼层爆炸视图', preset: 'custom', exploded: true, zoomPct: 30 },
   { id: 'eye', label: '站厅 · 平视', preset: 'custom', bare: true, eye: true, fov: 74 },
   // The control itself, photographed from the page instead of redrawn on the sheet. It
   // comes last so its depth rail shows the storey the last view stood on, and it is

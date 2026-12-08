@@ -1026,7 +1026,7 @@ async function runExplodedViewCase() {
       // Ensure the View folder in the inspector rail is open, then click the real Exploded view tile
       await page.evaluate(`window.dispatchEvent(new CustomEvent('metro:tutorial-folders', { detail: { open: ['view'], close: [] } }))`)
       await sleep(100)
-      const wantedLabel = locale === 'en' ? 'Exploded view' : '分层视图'
+      const wantedLabel = locale === 'en' ? 'Exploded view' : '爆炸视图'
       const clickedOpen = await page.evaluate(`(() => {
         const tiles = [...document.querySelectorAll('.viewGrid .bpBlock, .panel .bpBlock')]
         const match = tiles.find(btn => {

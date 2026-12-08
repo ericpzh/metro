@@ -216,7 +216,7 @@ const EN = {
   '打开外壳，看清车站内部。': 'Open the shell to see inside.',
   '楼层剖面': 'Floor section',
   '检查楼层与换层设施的连接。': 'Check how floors join the level changes.',
-  '楼层分层图': 'Exploded floor view',
+  '楼层爆炸视图': 'Exploded floor view',
   '拉开楼层，查看竖向交通。': 'Pull floors apart to see vertical links.',
   '平视': { t: 'Eye view', size: 10 },
   '站厅平视': 'Concourse eye view',
