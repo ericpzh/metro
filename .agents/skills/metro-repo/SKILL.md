@@ -66,28 +66,38 @@ perforated benches place three individual seats on a two-cell footprint. Keep th
 passenger stop poses aligned in `sim/benches.ts`, `BenchModel.ts`, and `StationActivityStops.cs`.
 Use `game/test/bench-model.test.mjs` and Unity `RuntimeCatalogueAssetTests` for these changes.
 
-For 3D lawns, use the renderer and Unity skills. Web `SurfaceBatches` adds deterministic
-folded blades and raised meadow and clover blossoms through `OutdoorGrassGeometry.ts`
-at close zoom, then switches to the slab and coarse tile. Keep turf surfaces continuous
-in `OutdoorSurfaceModel.ts`, with intentional mower bands, stepping stones, and paver ribs.
-Preserve slab picking and the slab-only GLB export. Unity
+For 3D lawns, use the renderer, Unity, and Unity assets skills. The `lawn` family exposes
+7 urban lawn variants (`lawn` plus `lawn-striped`, `lawn-clover`, `lawn-meadow`, `lawn-dry`,
+`lawn-stepping-stone`, `lawn-grass-paver`) with rectangular drag placement, eyedropper
+variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
+(`cfg.flat: true`, `0.004 m`, `0 m` lift) height control across Web (`sim/outdoorSurfaces.ts`,
+`catalog.ts`, `PickTool.ts`, `OutdoorSurfaces.ts`) and Unity (`StationSurfaceRules`,
+`StationSurfaceTool`, `StationPointerRouter`, `StationModuleRuns`, `ModuleViews`). Web
+`SurfaceBatches` adds deterministic folded blades and raised meadow and clover blossoms
+through `OutdoorGrassGeometry.ts` at close zoom, then switches to the slab and coarse tile.
+Keep turf surfaces continuous in `OutdoorSurfaceModel.ts`, with intentional mower bands,
+stepping stones, and paver ribs. Preserve slab picking and the slab-only GLB export
+(`tools/unity-assets/export-lawns.mjs` + `ReviewLawns.cs` -> `Lawn{Striped,Clover,Meadow,Dry,SteppingStone,GrassPaver}` prefabs + rigid LODs + `lawn-*.png` menu thumbnails). Unity
 `StationLawnGrass` and `StationGrass.shader` render instanced blades with close and
-mid detail, cutaway support, and wind. Keep blades inside turf on flush and raised
-tiles and clear of stepping stones and paver ribs. Run the web outdoor surface
-tests and Unity `StationLawnGrassTests` after changing the models.
+mid detail, cutaway support, and wind (keeping 1:1 blade height on both flush and raised
+tiles, clear of stepping stones and paver ribs). Run `outdoor-surfaces`, `builder-attributes`,
+`rail-families`, `menu-thumbnails`, and Unity `StationLawnGrassTests` / `StationSurfaceToolTests`
+after changing the models.
 
 For ticket booths and information desks, keep Web and Unity placement capped at
 6 m per side, including merges. Preserve legacy footprints and derive the editable
-staff chairs from each workstation's monitor position and facing. In Unity, use
-the shared reflective materials and keep glazing shoes and steel panel backing
-recessed away from exposed panel faces.
+staff chairs from each workstation's monitor position and facing; keep counter
+fittings (`BoothFittings.ts`, including the timetable tray/leaflet stack) in sync.
+In Unity, use the shared reflective materials and keep glazing shoes and steel
+panel backing recessed away from exposed panel faces.
 
 The shared concourse rail uses baked 3D previews for both booth tiles.
 `game/src/app/moduleThumbnails.ts` draws the actual booth and staff chairs.
 Refresh `ticket.png`, `info.png`, and their entries in
-`game/public/module-thumbnails/index.json` through the menu thumbnail pipeline.
-Check both tile images and their placement brushes in the rail, and verify the
-PNGs are staged with the Unity UI when packaging a Windows preview.
+`game/public/module-thumbnails/index.json` through the menu thumbnail pipeline
+(verified by `game/test/menu-thumbnails.test.mjs`). Check both tile images and
+their placement brushes in the rail, and verify the PNGs are staged with the
+Unity UI when packaging a Windows preview.
 
 For metro tunnels, keep the Web `sim/tunnel.ts` and Unity `StationTunnelRules`
 in sync. Derive placement bounds, the casing mesh, and the bottom of the rail

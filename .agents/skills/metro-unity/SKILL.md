@@ -407,7 +407,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`1024×1024` sRGB `brushed-albedo.png` + linear `brushed-surface.png`) and
   `Resources/StationStainless.hlsl` in `Metro/Station Finish` (object-space metric and
   hybrid UV-albedo panel modes, Burley/Heitz anisotropic GGX, Lagarde 3-tap outdoor/
-  underground IBL + `_StationGlassProbe` blend, cutaway clipping, and Ghost/Clear bypass).
+  underground IBL + `_StationGlassProbe` blend, cutaway clipping, and Ghost/Clear bypass
+  via `StationVisibility.ApplyTranslucentOverrides` zeroing `_StainlessParams`).
   Use `SharedStainless` / `ResolvePrefabPartMaterial` / `UpgradePrefabHierarchy` for
   long-lived GPU-instanced prefab slots and `CreateStainless` / `ApplyStainless` for
   caller-owned per-world palettes (`ClearStainless` clears stainless shading on painted

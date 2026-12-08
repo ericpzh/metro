@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 192,
+    "prefab": 200,
     "live": 105,
     "generated": 20
   },
@@ -3014,6 +3014,84 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.lawn.standard",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "lawn-clover",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnClover.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.lawn.clover",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "lawn-dry",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnDry.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.lawn.dry",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "lawn-grass-paver",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnGrassPaver.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.lawn.grass-paver",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "lawn-meadow",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnMeadow.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.lawn.meadow",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "lawn-stepping-stone",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnSteppingStone.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.lawn.stepping-stone",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "lawn-striped",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnStriped.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.lawn.striped",
       "offset": [
         0.5,
         0.5,

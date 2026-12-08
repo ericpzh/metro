@@ -397,6 +397,45 @@ test('every sidewalk variant exposes a Tab-toggled flush/raised height control a
   } finally { useStore.setState(before, true) }
 })
 
+test('every lawn variant exposes the same Tab-toggled flush/raised height control and eyedropper adopts variant and thickness', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { LAWN_VARIANTS, lawnPaletteId } = await import('../src/sim/outdoorSurfaces.ts')
+  const { dimensionSelection } = await import('../src/app/rail/shared/dimensionSelection.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { createModule } = await import('../src/build/model.ts')
+  const before = useStore.getState()
+  try {
+    for (const variant of LAWN_VARIANTS) {
+      const id = lawnPaletteId(variant)
+      useStore.setState({ moduleType: id, sidewalkFlat: false })
+      const raisedState = useStore.getState()
+      const raisedAttrs = moduleBuilderAttributes(id, raisedState)
+      assert.deepEqual(raisedAttrs.map(a => a.kind), ['rotation', 'height'], id)
+      assert.equal(raisedAttrs[1].shortcut, 'Tab', id)
+      assert.equal(raisedAttrs[1].visual, 'slab-thickness', id)
+      assert.equal(raisedAttrs[1].label, '凸起', id)
+      assert.deepEqual(dimensionSelection('height', id, raisedState), { selected: 1, count: 2 })
+      const raisedKey = placementPreviewKey(raisedState)
+
+      assert.equal(activateModuleBuilderShortcut(id, raisedState, 'Tab'), true)
+      const flatState = useStore.getState()
+      assert.equal(flatState.sidewalkFlat, true)
+      const flatAttrs = moduleBuilderAttributes(id, flatState)
+      assert.equal(flatAttrs[1].label, '平铺', id)
+      assert.deepEqual(dimensionSelection('height', id, flatState), { selected: 0, count: 2 })
+      assert.notEqual(placementPreviewKey(flatState), raisedKey)
+      assert.equal(flatState.station, before.station)
+      assert.equal(flatState.past, before.past)
+    }
+    adoptPickedModule(createModule('lawn-meadow', 0, 0, 0, 'picked-flat-lawn', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: true }))
+    assert.equal(useStore.getState().moduleType, 'lawn-meadow')
+    assert.equal(useStore.getState().sidewalkFlat, true)
+    adoptPickedModule(createModule('lawn-grass-paver', 1, 0, 0, 'picked-raised-lawn', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: false }))
+    assert.equal(useStore.getState().moduleType, 'lawn-grass-paver')
+    assert.equal(useStore.getState().sidewalkFlat, false)
+  } finally { useStore.setState(before, true) }
+})
+
 test('every calligraphy font variant exposes a Tab-toggled horizontal/vertical control and refreshes its ghost', async () => {
   const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
   const { CALLIGRAPHY_STYLE_LIST } = await import('../src/sim/calligraphy.ts')

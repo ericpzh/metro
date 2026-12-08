@@ -18,7 +18,7 @@ import { checkModulePlacements } from '../src/build/validation.ts'
 import { blockIndex } from '../src/sim/blockIndex.ts'
 import { readFileSync } from 'node:fs'
 import { exitFootprintCells } from '../src/sim/exits.ts'
-import { SIDEWALK_VARIANTS, outdoorSurfaceIndex, sidewalkPaletteId, sidewalkSpec } from '../src/sim/outdoorSurfaces.ts'
+import { LAWN_VARIANTS, SIDEWALK_VARIANTS, lawnPaletteId, lawnSpec, outdoorSurfaceIndex, sidewalkPaletteId, sidewalkSpec } from '../src/sim/outdoorSurfaces.ts'
 import { isSimInertDecorEdit } from '../src/sim/decorInert.ts'
 import { buildGraph, PathFinder } from '../src/sim/station.ts'
 import { disposeObject } from '../src/render/models.ts'
@@ -393,6 +393,133 @@ test('flat (flush) sidewalk option: 4 mm thickness, zero equipment lift, separat
   assert.equal(editOutdoorSurfaces(laidFlat.state, [[0, 0, 0]], 'sidewalk-stripe', 0, false, true).state, laidFlat.state)
   const backRaised = editOutdoorSurfaces(laidFlat.state, [[0, 0, 0]], 'sidewalk-stripe', 0, false, false)
   assert.deepEqual(backRaised.state.modules[0].cfg, { variant: 'stripe' })
+
+  const state = toState({ ...emptyStation(), modules: [raised, flat] })
+  const loaded = parse(serialize(state))
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.state.modules, state.modules)
+})
+
+test('lawn variants: distinct geometries, coarse LODs, family membership, replacement and save round-trip', () => {
+  assert.ok(LAWN_VARIANTS.length >= 6 && LAWN_VARIANTS.length <= 10, 'ships several distinct lawn patterns')
+  const signatures = new Set()
+  const coarseColours = new Set()
+  const ghostKeys = new Set()
+  const created = []
+  for (let i = 0; i < LAWN_VARIANTS.length; i++) {
+    const variant = LAWN_VARIANTS[i]
+    const paletteId = lawnPaletteId(variant)
+    assert.equal(folderForModule(paletteId), 'landscape', `${paletteId} lives in the landscape folder`)
+    assert.equal(familyFor(paletteId)?.key, 'lawn', `${paletteId} belongs to the lawn family`)
+    assert.equal(supportsLinePlacement(paletteId), false, `${paletteId} uses the rectangular tile brush, not line placement`)
+    assert.ok(MODULE_OPTIONS.some(o => o.id === paletteId), `${paletteId} is in MODULE_OPTIONS`)
+
+    const mod = createModule(paletteId, i, 0, 0, `ln-${variant}`)
+    assert.equal(mod.type, 'lawn')
+    if (variant === 'standard') assert.deepEqual(mod.cfg, {}, 'standard lawn keeps cfg {} for save compatibility')
+    else assert.deepEqual(mod.cfg, { variant })
+    assert.equal(paletteIdForModule(mod), paletteId)
+    assert.equal(moduleLabel(mod), lawnSpec(variant).label)
+    ghostKeys.add(moduleGhostKey({ ...mod, x: 0, y: 0, z: 0 }))
+
+    const ctx = { data: { ...emptyStation(), modules: [mod] }, mats: {}, owned: [] }
+    const built = new OutdoorSurfaceModel(ctx).build(mod)
+    const box = new THREE.Box3().setFromObject(built)
+    assert.ok(Math.abs(box.min.x - i) < 1e-5 && Math.abs(box.max.x - (i + 1)) < 1e-5, `${variant} stays inside [x, x+1]`)
+    assert.ok(Math.abs(box.min.y - 0) < 1e-5 && Math.abs(box.max.y - 1) < 1e-5, `${variant} stays inside [y, y+1]`)
+    assert.ok(Math.abs(box.min.z - 1) < 1e-5 && Math.abs(box.max.z - 1.1) < 1e-5, `${variant} keeps exact 0.10 m height`)
+    assert.equal(built.children.length, 1)
+    const geo = built.children[0].geometry
+    assert.equal(geo, outdoorSurfaceGeometry('lawn', variant), `${variant} shares immutable cached geometry`)
+    const colorAttr = geo.getAttribute('color')
+    const sample = Array.from(colorAttr.array.slice(0, Math.min(colorAttr.array.length, 240)), v => Math.round(v * 255)).join(',')
+    const sig = `${geo.getAttribute('position').count}|${sample}`
+    assert.equal(signatures.has(sig), false, `${variant} has a unique lawn arrangement / colour signature`)
+    signatures.add(sig)
+
+    const coarse = outdoorSurfaceCoarseGeometry('lawn', variant)
+    const coarseAttr = coarse.getAttribute('color')
+    const coarseSig = Array.from(coarseAttr.array, v => Math.round(v * 255)).join(',')
+    coarseColours.add(coarseSig)
+    created.push(mod)
+  }
+  assert.equal(coarseColours.size, LAWN_VARIANTS.length, 'every lawn style has its own coarse LOD tone')
+  assert.equal(ghostKeys.size, LAWN_VARIANTS.length, 'every lawn style has a distinct hover ghost key')
+
+  const state = toState({ ...emptyStation(), modules: created })
+  const loaded = parse(serialize(state))
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.state.modules, state.modules)
+
+  const buckets = surfaceBuckets(created.map(m => ({
+    id: m.id,
+    type: 'lawn',
+    variant: m.cfg.variant ?? 'standard',
+    level: m.z,
+    matrix: new THREE.Matrix4().makeTranslation(m.x + 0.5, m.y + 0.5, m.z + 1),
+  })), 64)
+  assert.equal(buckets.size, LAWN_VARIANTS.length, 'each lawn variant gets its own instanced bucket')
+
+  // Variant-to-variant replacement, same-variant no-op, and cross-variant lawn erase.
+  const first = editOutdoorSurfaces(emptyStation(), [[0, 0, 0]], 'lawn', 0)
+  assert.equal(first.state.modules.length, 1)
+  assert.deepEqual(first.state.modules[0].cfg, {})
+  const candidate = createModule('lawn-meadow', 0, 0, 0, 'cand-lawn')
+  assert.equal(equipmentReason([], first.state.modules, candidate, true), '', 'a different lawn variant replaces rather than refusing')
+  assert.equal(equipmentReason([], first.state.modules, createModule('lawn', 0, 0, 0, 'same-lawn'), true), 'occupied', 'the same lawn variant stays occupied')
+  const replaced = editOutdoorSurfaces(first.state, [[0, 0, 0]], 'lawn-meadow', 0)
+  assert.equal(replaced.state.modules.length, 1)
+  assert.deepEqual(replaced.state.modules[0].cfg, { variant: 'meadow' })
+  assert.equal(editOutdoorSurfaces(replaced.state, [[0, 0, 0]], 'lawn-meadow', 0).state, replaced.state, 'same lawn variant again is a no-op')
+  const erased = editOutdoorSurfaces(replaced.state, [[0, 0, 0]], 'lawn-striped', 0, true)
+  assert.equal(erased.state.modules.length, 0, 'erasing with any lawn brush lifts any lawn variant')
+})
+
+test('flat (flush) lawn option: 4 mm thickness, zero equipment lift, separate batching, replacement and persistence', () => {
+  const raised = createModule('lawn-stepping-stone', 0, 0, 0, 'raised-lawn', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: false })
+  const flat = createModule('lawn-stepping-stone', 1, 0, 0, 'flat-lawn', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: true })
+  assert.deepEqual(raised.cfg, { variant: 'stepping-stone' }, 'raised lawn omits flat in cfg')
+  assert.deepEqual(flat.cfg, { variant: 'stepping-stone', flat: true }, 'flat lawn stores flat: true')
+  assert.ok(Math.abs(moduleEnvelope(raised).z1 - 1.1) < 1e-9)
+  assert.ok(Math.abs(moduleEnvelope(flat).z1 - 1.004) < 1e-9)
+
+  // Trees and benches sit flush (0 lift) on flat lawns, while still lifting +0.10 m on raised lawns.
+  const treeOnRaised = createModule('tree', 0, 0, 0, 'tree-raised')
+  const treeOnFlat = createModule('tree', 1, 0, 0, 'tree-flat')
+  const benchOnFlat = createModule('bench', 1, 0, 0, 'bench-flat')
+  assert.equal(outdoorSurfaceLift([raised, flat], treeOnRaised), 0.1)
+  assert.equal(outdoorSurfaceLift([raised, flat], treeOnFlat), 0)
+  assert.equal(outdoorSurfaceLift([raised, flat], benchOnFlat), 0)
+
+  for (const variant of LAWN_VARIANTS) {
+    const mod = createModule(lawnPaletteId(variant), 2, 0, 0, `flat-${variant}`, 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: true })
+    const built = new OutdoorSurfaceModel({ data: { ...emptyStation(), modules: [mod] }, mats: {}, owned: [] }).build(mod)
+    const box = new THREE.Box3().setFromObject(built)
+    assert.ok(Math.abs(box.min.z - 1) < 1e-6 && Math.abs(box.max.z - 1.004) < 1e-6, `${variant}: flat lawn renders at exact 4 mm height`)
+    const coarse = outdoorSurfaceCoarseGeometry('lawn', variant, true)
+    coarse.computeBoundingBox()
+    assert.ok(Math.abs(coarse.boundingBox.max.z - 0.004) < 1e-6, `${variant}: coarse LOD matches 4 mm height`)
+  }
+
+  assert.notEqual(
+    moduleGhostKey({ ...raised, x: 0, y: 0, z: 0 }),
+    moduleGhostKey({ ...flat, x: 0, y: 0, z: 0 }),
+    'toggling flat invalidates the lawn hover ghost key',
+  )
+  const buckets = surfaceBuckets([
+    { id: raised.id, type: 'lawn', variant: 'stepping-stone', level: 0, matrix: new THREE.Matrix4().makeTranslation(0.5, 0.5, 1) },
+    { id: flat.id, type: 'lawn', variant: 'stepping-stone', flat: true, level: 0, matrix: new THREE.Matrix4().makeTranslation(1.5, 0.5, 1) },
+  ], 64)
+  assert.equal(buckets.size, 2, 'raised and flat lawns never merge into the same instanced geometry bucket')
+
+  // Raised <-> flat replacement works both ways; repeating flat is a no-op; save/load preserves flat: true.
+  const laidRaised = editOutdoorSurfaces(emptyStation(), [[0, 0, 0]], 'lawn-grass-paver', 0, false, false)
+  const laidFlat = editOutdoorSurfaces(laidRaised.state, [[0, 0, 0]], 'lawn-grass-paver', 0, false, true)
+  assert.equal(laidFlat.state.modules.length, 1)
+  assert.deepEqual(laidFlat.state.modules[0].cfg, { variant: 'grass-paver', flat: true })
+  assert.equal(editOutdoorSurfaces(laidFlat.state, [[0, 0, 0]], 'lawn-grass-paver', 0, false, true).state, laidFlat.state)
+  const backRaised = editOutdoorSurfaces(laidFlat.state, [[0, 0, 0]], 'lawn-grass-paver', 0, false, false)
+  assert.deepEqual(backRaised.state.modules[0].cfg, { variant: 'grass-paver' })
 
   const state = toState({ ...emptyStation(), modules: [raised, flat] })
   const loaded = parse(serialize(state))

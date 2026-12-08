@@ -259,8 +259,97 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void LawnVariantsReplaceEachOtherSkipSameVariantAndEraseAcrossStyles() {
+            var cell = StationCellFixture.Hit(4, 4, 0, true);
+            // 1. Place classic lawn: cfg has no variant field.
+            ArmTile("lawn");
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 0), 0, out var reason), reason);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 40), out var code, out reason), code ?? reason);
+            var placed = StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0);
+            Assert.IsNotNull(placed);
+            Assert.AreEqual("lawn", placed.Type);
+            Assert.AreEqual("", placed.Config.Text("variant"));
+            Assert.AreEqual("lawn", StationSurfaceRules.LawnPaletteId(placed.Config.Text("variant")));
+
+            // 2. Painting a different lawn variant replaces it in one revision.
+            ArmTile("lawn-meadow");
+            int rev = host.CurrentRevision;
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 100), 0, out reason), reason);
+            Assert.AreEqual("meadow", StationSurfaceTool.Preview.Variant);
+            Assert.AreEqual(1, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 140), out code, out reason), code ?? reason);
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            Assert.AreEqual(1, Tiles("lawn"), "replacement keeps exactly one lawn tile");
+            placed = StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0);
+            Assert.AreEqual("meadow", placed.Config.Text("variant"));
+            Assert.AreEqual("lawn-meadow", StationSurfaceRules.LawnPaletteId(placed.Config.Text("variant")));
+
+            // 3. Painting the same lawn variant again is a no-op.
+            rev = host.CurrentRevision;
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 200), 0, out reason), reason);
+            Assert.AreEqual(0, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsFalse(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 240), out _, out reason));
+            Assert.AreEqual("nothing-to-do", reason);
+            Assert.AreEqual(rev, host.CurrentRevision);
+
+            // 4. Secondary erase with another lawn pattern lifts the lawn tile.
+            ArmTile("lawn-grass-paver");
+            Assert.IsTrue(StationSurfaceTool.Begin(host, cell, Pointer(100, 100, 300, 2), 2, out reason), reason);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, cell, Pointer(100, 100, 340, 2), out code, out reason), code ?? reason);
+            Assert.AreEqual("", TileAt(4, 4, 0));
+        }
+
+        [Test]
+        public void FlatLawnHasZeroLiftReplacesRaisedAndPersistsFlatFlag() {
+            var raisedCell = StationCellFixture.Hit(4, 4, 0, true);
+            var flatCell = StationCellFixture.Hit(5, 4, 0, true);
+
+            // 1. Place raised stepping-stone lawn at (4,4,0) and flat stepping-stone lawn at (5,4,0).
+            ArmTile("lawn-stepping-stone", flat: false);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, raisedCell, Pointer(100, 100, 0), 0, out var reason), reason);
+            Assert.IsFalse(StationSurfaceTool.Preview.Flat);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, raisedCell, Pointer(100, 100, 40), out var code, out reason), code ?? reason);
+
+            ArmTile("lawn-stepping-stone", flat: true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, flatCell, Pointer(120, 100, 100), 0, out reason), reason);
+            Assert.IsTrue(StationSurfaceTool.Preview.Flat);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, flatCell, Pointer(120, 100, 140), out code, out reason), code ?? reason);
+
+            var raised = StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0);
+            var flat = StationSurfacePlanner.ModuleAt(host.Index, 5, 4, 0);
+            Assert.IsFalse(StationSurfaceRules.IsFlat(raised));
+            Assert.IsTrue(StationSurfaceRules.IsFlat(flat));
+            Assert.IsTrue(StationFootprints.TryClearance(raised, out var raisedBox, out _));
+            Assert.IsTrue(StationFootprints.TryClearance(flat, out var flatBox, out _));
+            Assert.AreEqual(1.1, raisedBox.Z1, 1e-6);
+            Assert.AreEqual(1.004, flatBox.Z1, 1e-6);
+
+            // 2. Floor-standing trees lift +0.10 m on raised lawn, 0 m on flat lawn.
+            var lift = Metro.View.StationOutdoorSurfaceLift.ForIndex(host.Index);
+            var treeRaised = StationModulePlacement.ToRecord(new StationEditDraft { Id = "tr-r", Type = "tree", X = 4, Y = 4, Z = 0 });
+            var treeFlat = StationModulePlacement.ToRecord(new StationEditDraft { Id = "tr-f", Type = "tree", X = 5, Y = 4, Z = 0 });
+            Assert.AreEqual(0.1f, lift.LiftOf(treeRaised), 1e-6f);
+            Assert.AreEqual(0f, lift.LiftOf(treeFlat), 1e-6f);
+
+            // 3. Repeating flat over flat is a no-op; painting flat over raised replaces it in one revision.
+            int rev = host.CurrentRevision;
+            Assert.IsTrue(StationSurfaceTool.Begin(host, flatCell, Pointer(120, 100, 200), 0, out reason), reason);
+            Assert.AreEqual(0, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsFalse(StationSurfaceTool.Finish(host, flatCell, Pointer(120, 100, 240), out _, out reason));
+            Assert.AreEqual("nothing-to-do", reason);
+            Assert.AreEqual(rev, host.CurrentRevision);
+
+            Assert.IsTrue(StationSurfaceTool.Begin(host, raisedCell, Pointer(100, 100, 300), 0, out reason), reason);
+            Assert.AreEqual(1, StationSurfaceTool.Preview.Cells.Count);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, raisedCell, Pointer(100, 100, 340), out code, out reason), code ?? reason);
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            Assert.IsTrue(StationSurfaceRules.IsFlat(StationSurfacePlanner.ModuleAt(host.Index, 4, 4, 0)));
+            Assert.AreEqual(0f, Metro.View.StationOutdoorSurfaceLift.ForIndex(host.Index).LiftOf(treeRaised), 1e-6f);
+        }
+
+        [Test]
         public void OutdoorSurfacePalettesClaimRightButtonForEraseDrag() {
-            foreach (var palette in new[] { "sidewalk", "sidewalk-granite", "sidewalk-red-brick", "lawn" }) {
+            foreach (var palette in new[] { "sidewalk", "sidewalk-granite", "sidewalk-red-brick", "lawn", "lawn-striped", "lawn-meadow", "lawn-grass-paver" }) {
                 ArmTile(palette);
                 Assert.AreEqual("erase", StationToolSelection.RightClaim, palette + " must claim right button for erase drag");
             }

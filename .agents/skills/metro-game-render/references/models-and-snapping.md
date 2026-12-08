@@ -281,9 +281,9 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   (`tianjin`, `hangzhou`, `xian`, `zhengzhou` via `ReferenceCityWayfinding.ts`).
 * **Outdoor surfaces, trees & street roads**:
   * `OutdoorSurfaceModel`: vertex-coloured `sidewalk`/`lawn` geometries (10 sidewalk
-    variants; 0.10 m raised default or 4 mm flush `cfg.flat: true` with 0 m
-    `outdoorSurfaceLift`) shared across `SurfaceBatches` and previews, masked over
-    openings via `outdoorSurfaceHidden`.
+    variants and 7 lawn variants; 0.10 m raised default or 4 mm flush `cfg.flat: true`
+    with 0 m `outdoorSurfaceLift` for both sidewalks and lawns) shared across
+    `SurfaceBatches` and previews, masked over openings via `outdoorSurfaceHidden`.
   * `TreeModel`: offline-baked EZ-Tree ash (`assets/trees/street-ash{,-lod,-far}.json`),
     two shared meshes (`tree-trunk`, `tree-crown`) marked `staticInstances` with 3
     screen-pixel LOD tiers.

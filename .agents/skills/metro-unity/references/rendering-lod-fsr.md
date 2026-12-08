@@ -85,7 +85,7 @@ and per-model triangle counts, see
     `StationModulePlacementParityTests`):**
     - `StationOutdoorSurfaceLift` (`Height = 0.10 m`, `ConditionalWeakTable`-cached
       per `StationIndex` / module list, ignoring exit head-house & ramp openings,
-      skipping flush `cfg.flat: true` sidewalks via `StationSurfaceRules.IsFlat`,
+      skipping flush `cfg.flat: true` sidewalks and lawns via `StationSurfaceRules.IsFlat`,
       inheriting raised surface lift up stacked floor-standing `glass` curtain
       chains, and reading `hangerBoxes` for `hanger-post`) lifts eligible floor-standing
       equipment, booths, fences, doors, gates, pillars, post hangers, virtual
@@ -93,8 +93,9 @@ and per-model triangle counts, see
       across `ModulePlacement`, `OpeningModuleViews`, `BoothModuleViews`,
       `OutdoorModuleViews`, `StationFamilyRenderers`, `StationStructureModuleViews`,
       `StationModuleGroups`, and `StationPlacementPreview`; `SurfaceModuleGroup`
-      scales flush sidewalk prefabs vertically by `0.04` (`0.004 m` / `0.10 m`) in
-      place without extra prefabs, and local-delta edits that add, remove, or alter
+      scales flush sidewalk/lawn prefabs vertically by `0.04` (`0.004 m` / `0.10 m`) in
+      place without extra prefabs (keeping 3D grass blades at 1:1 scale on top of the
+      flush pad), and local-delta edits that add, remove, or alter
       `sidewalk`/`lawn` tiles (or lower floor-standing `glass` curtains) invalidate
       affected renderers.
     - **Doors & PSD returns (`OpeningModuleViews`, `PsdReturnTrim`, `PsdHeaderArtwork`, `StationPointerRouter`):**

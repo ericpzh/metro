@@ -20,6 +20,7 @@ import {
   facilityStandZ,
   facilityWallCells,
   boothBenchSpots,
+  ensureRoomFurniture,
   placeFacility,
   removeFacility,
   SHOP_WALL_H,
@@ -91,23 +92,42 @@ test('a booth adds no solid cells — it is a desk, not a wall', () => {
   assert.equal(mod.cfg.door, undefined, 'a booth should have no door')
 })
 
-test('the booth front selects the desktop side and keeps benches on the opposite side', () => {
+test('the booth front turns staff chairs with the front and side workstations', () => {
   const r = facilityRect([1, 1, 0], [4, 4, 0], 0)
-  const expected = [
-    [[2, 3, 2], [3, 3, 2]],
-    [[1, 2, 3], [1, 3, 3]],
-    [[2, 1, 0], [3, 1, 0]],
-    [[3, 2, 1], [3, 3, 1]],
-  ]
   for (let front = 0; front < 4; front++) {
     const state = placeFacility(flatStation(), 'ticket', r, `booth-${front}`, front)
     const booth = state.modules.find((m) => m.type === 'booth')
     assert.equal(booth.cfg.front, front, `front ${front} was saved with the booth`)
-    const benches = state.modules.filter((m) => m.type === 'bench')
-      .map((m) => [m.x, m.y, m.rot]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
-    assert.deepEqual(benches, expected[front], `front ${front} keeps staff seats opposite its counter`)
-    assert.deepEqual(boothBenchSpots(r, front).map((s) => [s.x, s.y, s.rot]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), expected[front])
+    const chairs = state.modules.filter((m) => m.type === 'bench')
+    assert.deepEqual(chairs.map(m => m.rot), [(front + 2) % 4, (front + 2) % 4, (front + 1) % 4, (front + 3) % 4])
+    assert.deepEqual(chairs.map(m => [m.x, m.y, ...m.cfg.seatOffset]), boothBenchSpots(r, front).map(m => [m.x, m.y, ...m.seatOffset]))
   }
+})
+
+test('both booth brushes cap the original drag and merged footprint at six metres per side', () => {
+  for (const kind of ['ticket', 'info']) {
+    const st = flatStation()
+    const legal = placeFacility(st, kind, facilityRect([0, 0, 0], [5, 5, 0], 0))
+    assert.equal(legal.modules.find(m => m.type === 'booth').w, 6)
+    for (const target of [[6, 5, 0], [5, 6, 0]]) {
+      assert.equal(placeFacility(st, kind, facilityRect([0, 0, 0], target, 0)), st)
+      assert.equal(placeFacility(legal, kind, facilityRect([4, 4, 0], target, 0)), legal)
+    }
+  }
+})
+
+test('loading an oversized booth moves its legacy chairs to workstations without resizing it', () => {
+  const st = flatStation()
+  const room = { id: 'legacy-booth', type: 'booth', x: 0, y: 0, z: 0, w: 7, h: 5, cfg: { stocked: true, kind: 'info', front: 0 } }
+  const legacy = Array.from({ length: 5 }, (_, i) => ({ id: `old-seat-${i}`, type: 'bench', x: i + 1, y: 3, z: 0, rot: 2, cfg: { auto: true } }))
+  const manual = { id: 'manual-seat', type: 'bench', x: 3, y: 4, z: 0, rot: 0, cfg: {} }
+  const repaired = ensureRoomFurniture({ ...st, modules: [room, ...legacy, manual] })
+  assert.equal(repaired.modules.find(m => m.id === room.id).w, 7)
+  assert.ok(repaired.modules.includes(manual))
+  const seats = repaired.modules.filter(m => m.type === 'bench' && m.cfg.auto)
+  assert.equal(seats.length, 3)
+  assert.ok(seats.every(m => m.cfg.seatOffset && m.y < 3))
+  assert.equal(ensureRoomFurniture(repaired), repaired, 'fitting the chairs is idempotent')
 })
 
 test('right-click carves player-built walls of any size, anywhere on the wall', () => {
@@ -345,12 +365,10 @@ test('the info booth (问讯处) builds cfg.kind info with staff benches', () =>
   assert.equal(room.cfg.stocked, true)
   assert.equal(moduleLabel('booth', room.cfg.kind), '问讯处', 'the info booth reads as a 售票亭')
   assert.equal(moduleLabel('booth', 'ticket'), '售票亭')
-  // The same seats as a ticket booth: one bench per back-row interior cell,
-  // facing the counter (rot 2).
   const benches = next.modules.filter((m) => m.type === 'bench')
   assert.deepEqual(
     benches.map((m) => [m.x, m.y, m.rot]).sort(),
-    [[3, 4, 2], [4, 4, 2]],
+    [[3, 3, 2], [3, 4, 1], [4, 4, 3]],
   )
   assert.ok(benches.every((m) => m.cfg.auto === true))
   // A different booth kind is a clash, not a merge.

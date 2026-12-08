@@ -154,6 +154,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/MonitorModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/sim/placement.ts"
       ],
@@ -184,18 +185,19 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.48,
-          -0.105,
-          2.74
+          -0.4851,
+          -0.133,
+          2.7349
         ],
         "max": [
-          0.48,
-          0.09,
+          0.4851,
+          0.1028,
           4
         ]
       },
-      "triangles": 72,
+      "triangles": 4152,
       "materials": [
+        "black",
         "darkSteel",
         "ink-354950",
         "ink-729994",
@@ -232,6 +234,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/MonitorModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/sim/placement.ts"
       ],
@@ -263,17 +266,18 @@
         "units": "metres",
         "min": [
           -1.5,
-          -0.49,
+          -0.5005,
           0.5
         ],
         "max": [
           1.5,
-          -0.295,
+          -0.283,
           2.5
         ]
       },
-      "triangles": 213,
+      "triangles": 5017,
       "materials": [
+        "black",
         "darkSteel",
         "ink-080c12",
         "ink-354950",
@@ -281,7 +285,8 @@
         "ink-729994",
         "ink-8bd4dc",
         "ink-b9cbca",
-        "ledGreen"
+        "ledGreen",
+        "steel"
       ],
       "alphaMaterials": [],
       "textures": 0,
@@ -312,6 +317,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/CctvModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/sim/placement.ts"
       ],
@@ -347,17 +353,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.14,
-          -0.231963,
-          3.519655
+          -0.14000000357627868,
+          -0.23196328681108513,
+          3.519654703904542
         ],
         "max": [
-          0.17,
-          0.136575,
-          4
+          0.17000000029802323,
+          0.1365751734379975,
+          3.999999999552965
         ]
       },
-      "triangles": 1888,
+      "triangles": 2724,
       "materials": [
         "black",
         "cctvOpticalGlass",
@@ -472,6 +478,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/CctvModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/sim/placement.ts"
       ],
@@ -507,17 +514,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.215,
-          -0.175,
-          3.348613
+          -0.21499999701976777,
+          -0.1749999970197678,
+          3.3486125500264055
         ],
         "max": [
-          0.26,
-          0.175,
-          4
+          0.25999999821186065,
+          0.1749999970197678,
+          3.999999999552965
         ]
       },
-      "triangles": 4924,
+      "triangles": 5808,
       "materials": [
         "black",
         "cctvSmokeGlass",
@@ -554,6 +561,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/CctvModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/sim/placement.ts"
       ],
@@ -589,17 +597,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.215,
-          -0.175,
-          0
+          -0.21499999701976777,
+          -0.1749999970197678,
+          1.341104505225843e-9
         ],
         "max": [
-          0.37,
-          0.26,
-          4
+          0.3699999976158142,
+          0.2599999976158142,
+          3.999999999552965
         ]
       },
-      "triangles": 5096,
+      "triangles": 6304,
       "materials": [
         "black",
         "cctvSmokeGlass",
@@ -637,7 +645,8 @@
       "sourcePaths": [
         "game/src/render/models/pieces/HangerModel.ts",
         "game/src/render/models/PieceBuilder.ts",
-        "game/src/sim/hangers.ts"
+        "game/src/sim/hangers.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural steel hanger geometry and palette (post mount)",
@@ -673,18 +682,20 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.5,
-          -0.1,
+          -0.54022,
+          -0.11342,
           0
         ],
         "max": [
-          3.5,
+          3.54022,
           0.35,
-          3
+          3.00702
         ]
       },
-      "triangles": 36,
+      "triangles": 3632,
       "materials": [
+        "black",
+        "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
@@ -709,7 +720,8 @@
         "game/src/render/models/pieces/HangerModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/sim/hangers.ts",
-        "game/src/sim/placement.ts"
+        "game/src/sim/placement.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural steel hanger geometry and palette (roof mount with suspension rods)",
@@ -747,18 +759,20 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.5,
-          -0.15,
+          -0.54022,
+          -0.13,
           3.8
         ],
         "max": [
-          3.5,
-          0.15,
+          3.54022,
+          0.13,
           5
         ]
       },
-      "triangles": 60,
+      "triangles": 4264,
       "materials": [
+        "black",
+        "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
@@ -3352,7 +3366,8 @@
         "game/src/render/models/pieces/BridgeNoiseBarrier.ts",
         "game/src/render/models/pieces/BridgeRailing.ts",
         "game/src/sim/fences.ts",
-        "game/src/sim/noiseBarriers.ts"
+        "game/src/sim/noiseBarriers.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural full-height noise barrier geometry and palette",
@@ -3387,18 +3402,20 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.49999999880790713,
-          -0.05999999865889549,
-          0.49999998092651365
+          -0.5,
+          -0.07402,
+          0.5
         ],
         "max": [
-          0.49999999880790713,
-          0.05999999865889549,
+          0.5,
+          0.07402,
           3.5
         ]
       },
-      "triangles": 108,
+      "triangles": 3996,
       "materials": [
+        "black",
+        "darkSteel",
         "glass",
         "steel",
         "white"
@@ -3406,7 +3423,7 @@
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Barrier.unity",
       "promoted": {
@@ -3452,7 +3469,8 @@
         "game/src/render/models/pieces/BridgeNoiseBarrier.ts",
         "game/src/render/models/pieces/BridgeRailing.ts",
         "game/src/sim/fences.ts",
-        "game/src/sim/noiseBarriers.ts"
+        "game/src/sim/noiseBarriers.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural half-height noise barrier geometry and palette",
@@ -3487,18 +3505,20 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.49999999880790713,
-          -0.05999999865889549,
+          -0.5,
+          -0.07402,
           0.5
         ],
         "max": [
-          0.49999999880790713,
-          0.05999999865889549,
+          0.5,
+          0.07402,
           2
         ]
       },
-      "triangles": 108,
+      "triangles": 3804,
       "materials": [
+        "black",
+        "darkSteel",
         "glass",
         "steel",
         "white"
@@ -3506,7 +3526,7 @@
       "alphaMaterials": [
         "glass"
       ],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Barrier.unity",
       "promoted": {
@@ -3552,7 +3572,8 @@
         "game/src/render/models/pieces/BridgeNoiseBarrier.ts",
         "game/src/render/models/pieces/BridgeRailing.ts",
         "game/src/sim/fences.ts",
-        "game/src/sim/noiseBarriers.ts"
+        "game/src/sim/noiseBarriers.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural bridge railing barrier geometry and palette",
@@ -3588,21 +3609,23 @@
         "units": "metres",
         "min": [
           -0.5,
-          -0.03999999910593033,
-          0.5500000059604645
+          -0.066,
+          0.55
         ],
         "max": [
           0.5,
-          0.03999999910593033,
-          1.2899999991059303
+          0.066,
+          1.29
         ]
       },
-      "triangles": 24,
+      "triangles": 868,
       "materials": [
+        "black",
+        "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Barrier.unity",
       "promoted": {
@@ -7356,6 +7379,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/SignModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/signFace.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
@@ -7393,17 +7417,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.949999988079071,
+          -0.9549700021743774,
           -0.07999999821186066,
-          3.149999997019768
+          3.145699977874756
         ],
         "max": [
-          0.949999988079071,
+          0.9531000256538391,
           0.07999999821186066,
           3.999999999552965
         ]
       },
-      "triangles": 74,
+      "triangles": 3754,
       "materials": [
         "black",
         "darkSteel",
@@ -7411,7 +7435,7 @@
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Printed.unity",
       "promoted": {
@@ -7709,6 +7733,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -7753,13 +7778,14 @@
         ],
         "max": [
           2.5133,
-          -0.315,
+          -0.3078,
           3
         ]
       },
-      "triangles": 26,
+      "triangles": 5322,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -7798,6 +7824,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -7842,13 +7869,14 @@
         ],
         "max": [
           3.4022,
-          -0.315,
+          -0.3078,
           4
         ]
       },
-      "triangles": 26,
+      "triangles": 5938,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -7887,6 +7915,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -7931,13 +7960,14 @@
         ],
         "max": [
           1.9,
-          -0.315,
+          -0.3078,
           3
         ]
       },
-      "triangles": 26,
+      "triangles": 4558,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -7976,6 +8006,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8020,13 +8051,14 @@
         ],
         "max": [
           2.5667,
-          -0.315,
+          -0.3078,
           4
         ]
       },
-      "triangles": 26,
+      "triangles": 5482,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -8065,6 +8097,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8109,13 +8142,14 @@
         ],
         "max": [
           0.99,
-          -0.315,
+          -0.3078,
           2.295
         ]
       },
-      "triangles": 26,
+      "triangles": 3082,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -8154,6 +8188,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8198,13 +8233,14 @@
         ],
         "max": [
           1.47,
-          -0.315,
+          -0.3078,
           2.145
         ]
       },
-      "triangles": 26,
+      "triangles": 3298,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -8243,6 +8279,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8287,13 +8324,14 @@
         ],
         "max": [
           0.46,
-          -0.315,
+          -0.3078,
           2.4
         ]
       },
-      "triangles": 26,
+      "triangles": 2742,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -8332,6 +8370,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8376,13 +8415,14 @@
         ],
         "max": [
           0.46,
-          -0.315,
+          -0.3078,
           2.07
         ]
       },
-      "triangles": 26,
+      "triangles": 2466,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -8421,6 +8461,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8465,13 +8506,14 @@
         ],
         "max": [
           0.92,
-          -0.315,
+          -0.3078,
           2.15
         ]
       },
-      "triangles": 26,
+      "triangles": 2718,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -8510,6 +8552,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/billboards.ts",
@@ -8554,13 +8597,14 @@
         ],
         "max": [
           0.49,
-          -0.315,
+          -0.3078,
           1.96
         ]
       },
-      "triangles": 26,
+      "triangles": 2442,
       "materials": [
         "billboardPoster",
+        "black",
         "darkSteel",
         "steel"
       ],
@@ -12338,7 +12382,8 @@
         "game/src/render/models/pieces/PillarModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/structures.ts"
+        "game/src/sim/structures.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural station geometry and palette",
@@ -12383,13 +12428,14 @@
           5
         ]
       },
-      "triangles": 36,
+      "triangles": 2540,
       "materials": [
+        "black",
         "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Transit.unity",
       "promoted": {
@@ -12423,7 +12469,8 @@
         "game/src/render/models/pieces/PillarModel.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
-        "game/src/sim/structures.ts"
+        "game/src/sim/structures.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural station geometry and palette",
@@ -12468,13 +12515,15 @@
           5
         ]
       },
-      "triangles": 576,
+      "triangles": 3116,
       "materials": [
+        "black",
+        "darkSteel",
         "steel",
         "transitConcrete_b5b0a6"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Transit.unity",
       "promoted": {
@@ -12509,7 +12558,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/structures.ts",
-        "game/src/sim/track.ts"
+        "game/src/sim/track.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural station geometry and palette",
@@ -12545,16 +12595,16 @@
         "units": "metres",
         "min": [
           -0.5,
-          -0.72,
+          -0.726,
           -1
         ],
         "max": [
           11.5,
-          2.72,
+          2.726,
           1.29
         ]
       },
-      "triangles": 9576,
+      "triangles": 20016,
       "materials": [
         "black",
         "darkSteel",
@@ -12565,7 +12615,7 @@
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Transit.unity",
       "promoted": {
@@ -13417,7 +13467,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/structures.ts",
-        "game/src/render/models.ts"
+        "game/src/render/models.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural flat ceiling roof tile and palette",
@@ -13453,17 +13504,20 @@
         "min": [
           -0.5,
           -0.5,
-          5
+          4.9972
         ],
         "max": [
           0.5,
           0.5,
-          5.25
+          5.2516
         ]
       },
-      "triangles": 12,
+      "triangles": 476,
       "materials": [
-        "concrete"
+        "black",
+        "concrete",
+        "darkSteel",
+        "steel"
       ],
       "alphaMaterials": [],
       "textures": 0,
@@ -13502,7 +13556,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/structures.ts",
-        "game/src/render/models.ts"
+        "game/src/render/models.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural canopied shelter roof: two pitched sheets, purlins and round posts; palette steel and concrete finish",
@@ -13546,9 +13601,11 @@
           5
         ]
       },
-      "triangles": 840,
+      "triangles": 9728,
       "materials": [
+        "black",
         "concrete",
+        "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
@@ -13589,7 +13646,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/structures.ts",
-        "game/src/render/models.ts"
+        "game/src/render/models.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural standalone pitched roof shell (two finished sheets, no support members)",
@@ -13633,9 +13691,12 @@
           10
         ]
       },
-      "triangles": 24,
+      "triangles": 912,
       "materials": [
-        "concrete"
+        "black",
+        "concrete",
+        "darkSteel",
+        "steel"
       ],
       "alphaMaterials": [],
       "textures": 0,
@@ -13673,7 +13734,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/structures.ts",
-        "game/src/render/models.ts"
+        "game/src/render/models.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural tapered truss roof: closed triangular web on a heavy central chord",
@@ -13717,9 +13779,11 @@
           10
         ]
       },
-      "triangles": 396,
+      "triangles": 6016,
       "materials": [
+        "black",
         "concrete",
+        "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
@@ -13759,7 +13823,8 @@
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/structures.ts",
-        "game/src/render/models.ts"
+        "game/src/render/models.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts"
       ],
       "owner": "Station Designer game",
       "provenance": "Repository procedural open truss roof: purlins, longitudinal chords and triangular webs",
@@ -13803,9 +13868,11 @@
           10
         ]
       },
-      "triangles": 264,
+      "triangles": 9848,
       "materials": [
+        "black",
         "concrete",
+        "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
@@ -14389,6 +14456,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/ClockModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/clock.ts",
@@ -14427,17 +14495,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.4,
-          -0.118,
-          2.95
+          -0.4000000059604645,
+          -0.11799999977648258,
+          2.9499999940395356
         ],
         "max": [
-          0.4,
-          0.118,
-          4
+          0.4000000059604645,
+          0.11799999977648258,
+          3.99999999922514
         ]
       },
-      "triangles": 1940,
+      "triangles": 2608,
       "materials": [
         "black",
         "darkSteel",
@@ -14445,7 +14513,7 @@
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 1,
+      "textures": 0,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
       "promoted": {
@@ -14477,6 +14545,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/ClockModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/hangers.ts",
@@ -14515,24 +14584,25 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.48,
-          -0.086,
-          3.27
+          -0.4916,
+          -0.0942,
+          3.2649
         ],
         "max": [
-          0.48,
-          0.086,
+          0.4851,
+          0.0942,
           4
         ]
       },
-      "triangles": 352,
+      "triangles": 4216,
       "materials": [
+        "black",
         "clockDisplay",
         "darkSteel",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
       "promoted": {
@@ -14561,6 +14631,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/TvModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/tvs.ts",
@@ -14601,17 +14672,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.78,
+          -0.7845,
           -0.08,
-          2.68
+          2.6752
         ],
         "max": [
-          0.78,
+          0.7906,
           0.08,
           4
         ]
       },
-      "triangles": 114,
+      "triangles": 6006,
       "materials": [
         "black",
         "darkSteel",
@@ -14621,7 +14692,7 @@
         "tvDepartureBoard"
       ],
       "alphaMaterials": [],
-      "textures": 3,
+      "textures": 2,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
       "promoted": {
@@ -14654,6 +14725,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/TvModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
         "game/src/sim/tvs.ts",
@@ -14693,17 +14765,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.78,
+          -0.7874,
           -0.116,
-          2.68
+          2.6752
         ],
         "max": [
-          0.78,
+          0.7913,
           0.116,
           4
         ]
       },
-      "triangles": 132,
+      "triangles": 6076,
       "materials": [
         "black",
         "darkSteel",
@@ -14715,7 +14787,7 @@
         "tvDepartureBoard2"
       ],
       "alphaMaterials": [],
-      "textures": 4,
+      "textures": 3,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Display.unity",
       "promoted": {
@@ -19428,6 +19500,510 @@
         "edgeDepthMetres": 1,
         "shoppingFace": "local -y",
         "instanceExpansion": "144 instances baked into 5 per-colour materials"
+      }
+    },
+    {
+      "id": "station.lawn.striped",
+      "catalogueId": "lawn-striped",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m lawn tile (striped, 204 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 204,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Lawns.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/lawn-striped.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnStriped.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Lawns.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-lawns.mjs .preview/unity/lawns-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family lawns",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "lawnVariant": "striped"
+      }
+    },
+    {
+      "id": "station.lawn.clover",
+      "catalogueId": "lawn-clover",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m lawn tile (clover, 252 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 252,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Lawns.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/lawn-clover.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnClover.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Lawns.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-lawns.mjs .preview/unity/lawns-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family lawns",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "lawnVariant": "clover"
+      }
+    },
+    {
+      "id": "station.lawn.meadow",
+      "catalogueId": "lawn-meadow",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m lawn tile (meadow, 300 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 300,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Lawns.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/lawn-meadow.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnMeadow.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Lawns.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-lawns.mjs .preview/unity/lawns-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family lawns",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "lawnVariant": "meadow"
+      }
+    },
+    {
+      "id": "station.lawn.dry",
+      "catalogueId": "lawn-dry",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m lawn tile (dry, 204 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 204,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Lawns.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/lawn-dry.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnDry.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Lawns.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-lawns.mjs .preview/unity/lawns-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family lawns",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "lawnVariant": "dry"
+      }
+    },
+    {
+      "id": "station.lawn.stepping-stone",
+      "catalogueId": "lawn-stepping-stone",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m lawn tile (stepping-stone, 228 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 228,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Lawns.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/lawn-stepping-stone.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnSteppingStone.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Lawns.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-lawns.mjs .preview/unity/lawns-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family lawns",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "lawnVariant": "stepping-stone"
+      }
+    },
+    {
+      "id": "station.lawn.grass-paver",
+      "catalogueId": "lawn-grass-paver",
+      "family": "street surfaces",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/OutdoorSurfaceModel.ts",
+        "game/src/sim/outdoorSurfaces.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural station geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "one 1 x 1 m lawn tile (grass-paver, 312 triangles)"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.5,
+          0
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1
+        ]
+      },
+      "triangles": 312,
+      "materials": [
+        "outdoorSurface"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Lawns.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/lawn-grass-paver.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/LawnGrassPaver.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Lawns.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-lawns.mjs .preview/unity/lawns-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family lawns",
+      "parameters": {
+        "modelYawDegrees": 0,
+        "canonicalOrientation": "builder frame, placement translation removed",
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "stationData": "empty station document: no neighbours, slab, line or landing floor",
+        "heightMetres": 0.1,
+        "tileMetres": 1,
+        "lawnVariant": "grass-paver"
       }
     },
     {

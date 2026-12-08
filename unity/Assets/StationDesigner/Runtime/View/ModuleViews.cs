@@ -223,7 +223,7 @@ namespace Metro.View {
                     var variant = cfg.Text("variant");
                     return First(variant.Length > 0 && variant != "ash" ? "tree-" + variant : "", "tree");
                 }
-                case "lawn":
+                case "lawn": return Key(StationSurfaceRules.LawnPaletteId(cfg.Text("variant")));
                 case "road":
                 case "ac-unit":
                 case "vent":

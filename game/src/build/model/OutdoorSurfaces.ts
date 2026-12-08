@@ -1,16 +1,17 @@
 import type { Module, Vec3i } from '../../sim/types.ts'
-import { outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, sidewalkVariantFromPaletteId, surfaceKey } from '../../sim/outdoorSurfaces.ts'
+import { lawnVariantFromPaletteId, outdoorSurfaceIndex, outdoorSurfaceTypeOf, sameOutdoorSurface, sidewalkVariantFromPaletteId, surfaceKey } from '../../sim/outdoorSurfaces.ts'
 import { checkModulePlacements } from '../validation.ts'
 import type { StationState } from './State.ts'
 
 /** §4.3/§9.5: independent tiles validate against one snapshot, then publish one array. */
 export function editOutdoorSurfaces(state: StationState, cells: readonly (readonly [number, number, number])[], paletteId: string, rot: number, remove = false, flat = false) {
   const surfaceType = outdoorSurfaceTypeOf(paletteId)
-  const variant = surfaceType === 'sidewalk' ? sidewalkVariantFromPaletteId(paletteId) : undefined
-  const isFlat = surfaceType === 'sidewalk' && flat
+  const sidewalkVariant = surfaceType === 'sidewalk' ? sidewalkVariantFromPaletteId(paletteId) : undefined
+  const lawnVariant = surfaceType === 'lawn' ? lawnVariantFromPaletteId(paletteId) : undefined
+  const isFlat = flat === true
   const cfg = surfaceType === 'sidewalk'
-    ? { ...(variant && variant !== 'standard' ? { variant } : {}), ...(isFlat ? { flat: true } : {}) }
-    : {}
+    ? { ...(sidewalkVariant && sidewalkVariant !== 'standard' ? { variant: sidewalkVariant } : {}), ...(isFlat ? { flat: true } : {}) }
+    : { ...(lawnVariant && lawnVariant !== 'standard' ? { variant: lawnVariant } : {}), ...(isFlat ? { flat: true } : {}) }
   const { tiles } = outdoorSurfaceIndex(state.modules)
   const seen = new Set<string>(), removals = new Set<string>(), replaces = new Map<string, string>(), candidates: Module[] = []
   const ids = new Set(state.modules.map(m => m.id))
@@ -28,10 +29,10 @@ export function editOutdoorSurfaces(state: StationState, cells: readonly (readon
     ids.add(id)
     const at: Vec3i = { x, y, z }
     candidates.push(surfaceType === 'sidewalk'
-      ? { ...at, id, type: 'sidewalk', rot, cfg: { ...(variant && variant !== 'standard' ? { variant } : {}), ...(isFlat ? { flat: true } : {}) } }
-      : { ...at, id, type: 'lawn', rot, cfg: {} })
-    // §4.3: a different finish on this tile (lawn ↔ sidewalk, or another sidewalk
-    // variant) is **replaced** — one finish per tile — but only once this candidate
+      ? { ...at, id, type: 'sidewalk', rot, cfg: { ...(sidewalkVariant && sidewalkVariant !== 'standard' ? { variant: sidewalkVariant } : {}), ...(isFlat ? { flat: true } : {}) } }
+      : { ...at, id, type: 'lawn', rot, cfg: { ...(lawnVariant && lawnVariant !== 'standard' ? { variant: lawnVariant } : {}), ...(isFlat ? { flat: true } : {}) } })
+    // §4.3: a different finish on this tile (lawn ↔ sidewalk, or another variant /
+    // thickness) is **replaced** — one finish per tile — but only once this candidate
     // is accepted: a cell the verdict refuses keeps the finish it had, so a
     // replacement never deletes without placing.
     if (held) replaces.set(id, held.id)

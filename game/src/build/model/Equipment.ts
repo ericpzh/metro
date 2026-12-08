@@ -8,7 +8,7 @@ import { counterVariant, counterLength, counterCells } from '../../sim/counters.
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
 import { treeVariant } from '../../sim/trees.ts';
 import { trafficLightVariantFromPaletteId } from '../../sim/trafficLights.ts';
-import { sidewalkVariant } from '../../sim/outdoorSurfaces.ts';
+import { lawnVariant, sidewalkVariant } from '../../sim/outdoorSurfaces.ts';
 import { benchSpec } from '../../sim/benches.ts';
 import { BILLBOARD_SPECS, billboardSpec, postersFor } from '../../sim/billboards.ts';
 import {
@@ -178,6 +178,11 @@ function createModuleRaw(
     const flat = settings.sidewalkFlat === true;
     return { id, type: 'sidewalk', x, y, z, rot, cfg: { ...(variant === 'standard' ? {} : { variant }), ...(flat ? { flat: true } : {}) } };
   }
+  if (type.startsWith('lawn-')) {
+    const variant = lawnVariant(type.slice('lawn-'.length));
+    const flat = settings.sidewalkFlat === true;
+    return { id, type: 'lawn', x, y, z, rot, cfg: { ...(variant === 'standard' ? {} : { variant }), ...(flat ? { flat: true } : {}) } };
+  }
   if (type.startsWith('tree-')) {
     const variant = treeVariant(type.slice(5));
     return { id, type: 'tree', x, y, z, rot, cfg: variant === 'ash' ? {} : { variant } };
@@ -195,8 +200,8 @@ function createModuleRaw(
   }
   switch (type) {
     case 'sidewalk':
-      return { id, type, x, y, z, rot, cfg: settings.sidewalkFlat ? { flat: true } : {} };
     case 'lawn':
+      return { id, type, x, y, z, rot, cfg: settings.sidewalkFlat ? { flat: true } : {} };
     case 'tree':
       return { id, type, x, y, z, rot, cfg: {} };
     case 'pillar':

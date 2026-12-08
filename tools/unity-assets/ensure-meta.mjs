@@ -151,9 +151,21 @@ const textureImporter = `TextureImporter:
 
 const isTexture = path => /\.(png|jpe?g|tga|exr)$/i.test(path)
 const guidOf = text => /^guid: ([0-9a-f]{32})$/m.exec(text)?.[1] ?? null
-const importerFor = path => path.includes('/StationFinishes/surface/')
-  ? textureImporter.replace('sRGBTexture: 1', 'sRGBTexture: 0').replaceAll('textureCompression: 1', 'textureCompression: 0')
-  : textureImporter
+const importerFor = path => {
+  if (path.includes('/StationFinishes/surface/') || path.endsWith('/StationStainless/brushed-surface.png')) {
+    return textureImporter
+      .replace('sRGBTexture: 1', 'sRGBTexture: 0')
+      .replace('filterMode: 1', 'filterMode: 2')
+      .replace('aniso: 4', 'aniso: 8')
+      .replaceAll('textureCompression: 1', 'textureCompression: 0')
+  }
+  if (path.endsWith('/StationStainless/brushed-albedo.png')) {
+    return textureImporter
+      .replace('filterMode: 1', 'filterMode: 2')
+      .replace('aniso: 4', 'aniso: 8')
+  }
+  return textureImporter
+}
 
 let created = 0
 let repaired = 0

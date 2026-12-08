@@ -40,7 +40,7 @@ stay open.
 
 Each production model family under `tools/unity-assets/` (`advert`, `barrier`, `canopy`, `cctv`,
 `civic`, `concourse`, `crowd`, `display`, `exit`, `fitout`, `fixture`, `formations`, `glass`,
-`hanger`, `light`, `monitor`, `opening`, `passenger`, `printed`, `retail`, `rolling`, `script`,
+`hanger`, `lawns`, `light`, `monitor`, `opening`, `passenger`, `printed`, `retail`, `rolling`, `script`,
 `shelf`, `sidewalks`, `signals`, `stair`, `structure`, `transit`, `trees`, `vehicle`, `wayfinding`, `wayside`) owns three files:
 
 - `export-<family>.mjs` — builds variants from `game/src/`, validates zero errors/warnings with
@@ -163,8 +163,10 @@ prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate 
   `node tools/unity-assets/build-runtime-views.mjs`, and run `metro generate_runtime_catalogue`.
 
 Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity to pair each
-image with a `TextureImporter` `.meta`. Color artwork uses sRGB. Packed finish surface maps use
-linear data and uncompressed texture import (`unity/tests/asset-meta.test.mjs`).
+image with a `TextureImporter` `.meta`. Color artwork uses sRGB; `StationStainless/brushed-albedo.png`
+uses trilinear filtering (`filterMode: 2`) and `8×` anisotropy (`aniso: 8`), while packed finish
+surface maps (`StationFinishes/surface/`) and `StationStainless/brushed-surface.png` use linear
+data, trilinear filtering, `8×` anisotropy, and uncompressed texture import (`unity/tests/asset-meta.test.mjs`).
 
 ## Passenger library & three passenger profiles
 

@@ -295,7 +295,7 @@ namespace Metro.EditModeTests {
         // ---------------------------------------------------------------- facilities
 
         [Test]
-        public void ATicketDragBuildsTheCounterAndItsStaffBench() {
+        public void ATicketDragBuildsTheCounterAndItsStaffChairs() {
             Assert.IsTrue(host.OpenDocument(ZonedSave(), "file").Accepted);
             int before = host.CurrentRevision;
             ArmZone("ticket");
@@ -315,8 +315,35 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("ticket", booth.Config.Text("kind"));
             Assert.IsTrue(booth.Config.Bool("stocked"));
             var benches = AutoBenches();
-            Assert.AreEqual(1, benches.Count, "and stocks one staff bench");
-            Assert.AreEqual(1, benches[0].Y, "the bench stands in the back row");
+            Assert.AreEqual(2, benches.Count, "one chair per front monitor");
+            foreach (var bench in benches) {
+                Assert.AreEqual(1, bench.Y, "the chairs stay close to the counter");
+                Assert.IsTrue(bench.Config.TryNumbers("seatOffset", out var offset));
+                Assert.AreEqual(1.15, bench.Y + .5 + offset[1], .001);
+            }
+        }
+
+        [Test]
+        public void ExistingOversizedInfoBoothKeepsItsFootprintAndRestocksLegacySeatsAtDesks() {
+            var document = JObject.Parse(ZonedSave());
+            var room = new JObject {
+                ["id"] = "legacy-booth", ["type"] = "booth", ["x"] = 0, ["y"] = 0, ["z"] = 0,
+                ["w"] = 7, ["h"] = 5, ["cfg"] = new JObject { ["kind"] = "info", ["stocked"] = true },
+            };
+            var modules = new JArray { room };
+            for (int i = 1; i <= 5; i++) modules.Add(new JObject {
+                ["id"] = "old-seat-" + i, ["type"] = "bench", ["x"] = i, ["y"] = 3, ["z"] = 0,
+                ["rot"] = 2, ["cfg"] = new JObject { ["auto"] = true },
+            });
+            modules.Add(new JObject { ["id"] = "hand-seat", ["type"] = "bench", ["x"] = 3, ["y"] = 4, ["z"] = 0 });
+            document["static"]["modules"] = modules;
+            Assert.IsTrue(host.OpenDocument(document.ToString(), "file").Accepted);
+            Assert.AreEqual(7, host.Index.GetModule("legacy-booth").Width);
+            Assert.AreEqual(4, host.Index.GetModule("hand-seat").Y);
+            Assert.AreEqual(3, AutoBenches().Count);
+            foreach (var chair in AutoBenches()) Assert.IsTrue(chair.Config.Has("seatOffset"));
+            Assert.IsTrue(host.OpenDocument(host.SaveDocument(), "file").Accepted);
+            Assert.AreEqual(3, AutoBenches().Count, "reopening the save does not duplicate the migrated chairs");
         }
 
         [Test]
@@ -395,7 +422,10 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(4, module.Depth);
             }
             Assert.AreEqual(1, booths, "the absorbed counter is gone");
-            Assert.AreEqual(3, AutoBenches().Count, "the union's back row is re-stocked once, not twice");
+            Assert.AreEqual(4, AutoBenches().Count, "the union's two front and two side stations are stocked once");
+            var refused = StationFacilityPlanner.Plan(host.Index, "ticket", new StationFacilityRect(3, 1, 6, 3, 0), 0);
+            Assert.AreEqual("booth_maximum_size", refused.Reason, "the joined sides are checked before commit");
+            Assert.IsFalse(refused.HasWork);
         }
 
         [Test]
@@ -538,8 +568,7 @@ namespace Metro.EditModeTests {
             var summary = StationEditSession.Ghost;
             Assert.IsNotNull(summary, "a facility drag publishes a ghost summary");
             Assert.AreEqual("zone", (string)summary["kind"]);
-            // 1 booth mesh root + 2 auto-bench ghosts for a 4 × 4 counter.
-            Assert.AreEqual(3, (int)summary["ghosts"], "3D booth ghost + 2 auto-bench ghosts: " + summary);
+            Assert.AreEqual(5, (int)summary["ghosts"], "3D booth ghost plus four chair ghosts: " + summary);
             Assert.GreaterOrEqual((int)summary["cells"], 1, "cursor outline is drawn on the cell layer");
             editHost.Preview.ClearAll();
         }

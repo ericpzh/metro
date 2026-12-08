@@ -6,7 +6,7 @@ import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
 import { treePaletteId } from '../../sim/trees.ts'
-import { sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
+import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { msg } from '../../sim/i18n.ts'
 import { escalatorLength, escalatorSpanOf, escalatorWidthOf } from '../../sim/escalators.ts'
 import { walkwayLengthOf } from '../../sim/walkways.ts'
@@ -181,6 +181,9 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'sidewalk':
       id = sidewalkPaletteId(mod.cfg?.variant)
       break
+    case 'lawn':
+      id = lawnPaletteId(mod.cfg?.variant)
+      break
     case 'desk':
       id = mod.cfg.variant === 'screening' ? 'desk-screening' : 'desk'
       break
@@ -198,7 +201,6 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'mirror':
     case 'bin':
     case 'vent':
-    case 'lawn':
     case 'rail-signal':
     case 'tv':
     case 'escalator':
@@ -311,7 +313,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'psd-end' && mod.cfg.variant !== 'cover') useStore.setState({ psdEndHeight: mod.cfg.psd })
   if (mod.type === 'floor-mark' && mod.cfg.variant === 'direction' && mod.cfg.line) st.setRailLine(mod.cfg.line)
   if (mod.type === 'tactile') st.setTactileColour(tactileColourOf(mod.cfg.colour))
-  if (mod.type === 'sidewalk') st.setSidewalkFlat(mod.cfg.flat === true)
+  if (mod.type === 'sidewalk' || mod.type === 'lawn') st.setSidewalkFlat(mod.cfg.flat === true)
   if (mod.type === 'guidepost') st.setGuideExitId(mod.cfg.exitId ?? null)
   if (mod.type === 'light') st.setLightPosition(mod.cfg.position ?? 0)
   if (mod.type === 'pillar') useStore.setState({ pillarLength: pillarSectionOf(mod.cfg.height) })

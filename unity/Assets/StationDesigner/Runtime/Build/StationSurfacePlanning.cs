@@ -30,13 +30,20 @@ namespace Metro.Build {
             return SidewalkVariants.Contains(id.Substring("sidewalk-".Length));
         }
 
-        /// <summary>True for any outdoor surface palette id (`sidewalk`, `sidewalk-*`, `lawn`).</summary>
+        /// <summary>True for the lawn bare id or any of its palette variant ids.</summary>
+        public static bool IsLawnPalette(string id) {
+            if (string.Equals(id, "lawn", StringComparison.Ordinal)) return true;
+            if (string.IsNullOrEmpty(id) || !id.StartsWith("lawn-", StringComparison.Ordinal)) return false;
+            return LawnVariants.Contains(id.Substring("lawn-".Length));
+        }
+
+        /// <summary>True for any outdoor surface palette id (`sidewalk`, `sidewalk-*`, `lawn`, `lawn-*`).</summary>
         public static bool IsSurfacePalette(string id) =>
-            string.Equals(id, "lawn", StringComparison.Ordinal) || IsSidewalkPalette(id);
+            IsLawnPalette(id) || IsSidewalkPalette(id);
 
         /// <summary>Base module type (`sidewalk` or `lawn`) for a surface palette id, or "".</summary>
         public static string SurfaceTypeOf(string paletteId) {
-            if (string.Equals(paletteId, "lawn", StringComparison.Ordinal)) return "lawn";
+            if (IsLawnPalette(paletteId)) return "lawn";
             return IsSidewalkPalette(paletteId) ? "sidewalk" : "";
         }
 
@@ -60,21 +67,40 @@ namespace Metro.Build {
         public static string NormalizeLawnVariant(string variant) =>
             !string.IsNullOrEmpty(variant) && LawnVariants.Contains(variant) ? variant : "";
 
-        /// <summary>True when a sidewalk tile is laid flush/material-like (zero extra curb lift).</summary>
-        public static bool IsFlat(StationModuleRecord m) =>
-            m != null && string.Equals(m.Type, "sidewalk", StringComparison.Ordinal) && m.Config.Bool("flat");
+        /// <summary>Lawn variant for a palette id (`""` for classic `lawn`).</summary>
+        public static string LawnVariantOf(string paletteId) {
+            if (string.IsNullOrEmpty(paletteId) || !paletteId.StartsWith("lawn-", StringComparison.Ordinal)) return "";
+            return NormalizeLawnVariant(paletteId.Substring("lawn-".Length));
+        }
 
-        /// <summary>True when a sidewalk module fact is laid flush/material-like (zero extra curb lift).</summary>
+        /// <summary>Palette id for a lawn variant (`"lawn"` for classic/empty).</summary>
+        public static string LawnPaletteId(string variant) {
+            var normalized = NormalizeLawnVariant(variant);
+            return normalized.Length > 0 ? "lawn-" + normalized : "lawn";
+        }
+
+        /// <summary>True when an outdoor surface tile (`sidewalk` or `lawn`) is laid flush/material-like (zero extra curb lift).</summary>
+        public static bool IsFlat(StationModuleRecord m) =>
+            m != null && IsSurface(m.Type) && m.Config.Bool("flat");
+
+        /// <summary>True when an outdoor surface module fact (`sidewalk` or `lawn`) is laid flush/material-like (zero extra curb lift).</summary>
         public static bool IsFlat(ModuleFacts m) =>
-            m != null && string.Equals(m.Type, "sidewalk", StringComparison.Ordinal) && m.Config.Bool("flat");
+            m != null && IsSurface(m.Type) && m.Config.Bool("flat");
 
         /// <summary>True when an existing surface record matches the target type + variant + flatness.</summary>
-        public static bool SameSurface(StationModuleRecord existing, string surfaceType, string sidewalkVariant, bool flat = false) {
+        public static bool SameSurface(StationModuleRecord existing, string surfaceType, string variant, bool flat = false) {
             if (existing == null || !string.Equals(existing.Type, surfaceType, StringComparison.Ordinal)) return false;
-            if (!string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)) return true;
-            return string.Equals(NormalizeSidewalkVariant(existing.Config.Text("variant")),
-                NormalizeSidewalkVariant(sidewalkVariant), StringComparison.Ordinal) &&
-                IsFlat(existing) == flat;
+            if (string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)) {
+                return string.Equals(NormalizeSidewalkVariant(existing.Config.Text("variant")),
+                    NormalizeSidewalkVariant(variant), StringComparison.Ordinal) &&
+                    IsFlat(existing) == flat;
+            }
+            if (string.Equals(surfaceType, "lawn", StringComparison.Ordinal)) {
+                return string.Equals(NormalizeLawnVariant(existing.Config.Text("variant")),
+                    NormalizeLawnVariant(variant), StringComparison.Ordinal) &&
+                    IsFlat(existing) == flat;
+            }
+            return true;
         }
 
         /// <summary>Stable refusal codes the tile brush publishes.</summary>
@@ -173,8 +199,8 @@ namespace Metro.Build {
             bool isSidewalk = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal);
             var variant = isSidewalk
                 ? StationSurfaceRules.SidewalkVariantOf(type)
-                : "";
-            var plan = new StationSurfacePlan { Type = surfaceType.Length > 0 ? surfaceType : (type ?? ""), Variant = variant, Flat = isSidewalk && flat, Erase = remove };
+                : StationSurfaceRules.LawnVariantOf(type);
+            var plan = new StationSurfacePlan { Type = surfaceType.Length > 0 ? surfaceType : (type ?? ""), Variant = variant, Flat = flat, Erase = remove };
             if (index == null || world == null) { plan.Reason = "no-document"; return plan; }
             if (surfaceType.Length == 0) { plan.Reason = "unsupported-surface"; return plan; }
             if (cells == null) return plan;

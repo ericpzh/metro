@@ -229,7 +229,7 @@ for (const kind of ['store', 'toilet', 'office']) {
   })
 }
 
-test('a booth drag previews its desktop front and opposite benches, then places that rotation', () => {
+test('a booth drag previews its staff chairs and commits the previewed positions', () => {
   roomStation()
   const { tool, zoneDrag, modulePreviews } = ctxFor()
   tool.onDown(press([2, 2, 0], 0, 0))
@@ -239,18 +239,19 @@ test('a booth drag previews its desktop front and opposite benches, then places 
   tool.multiPlace.flushPreview()
   let preview = modulePreviews.at(-1).modules
   assert.equal(preview.find((m) => m.type === 'booth').cfg.front, 0)
-  assert.deepEqual(preview.filter((m) => m.type === 'bench').map((m) => [m.x, m.y, m.rot]), [[3, 4, 2], [4, 4, 2]])
+  assert.deepEqual(preview.filter((m) => m.type === 'bench').map((m) => m.rot), [2, 2, 1, 3])
 
   useStore.getState().rotateFacility()
   tool.refreshFacilityPreview()
   preview = modulePreviews.at(-1).modules
   assert.equal(preview.find((m) => m.type === 'booth').cfg.front, 1, 'R updates the visible counter front during the drag')
-  assert.deepEqual(preview.filter((m) => m.type === 'bench').map((m) => [m.x, m.y, m.rot]), [[2, 3, 3], [2, 4, 3]])
+  const seats = mods => mods.filter(m => m.type === 'bench').map(m => [m.x, m.y, m.rot, m.cfg.seatOffset])
+  assert.deepEqual(seats(preview).map(seat => seat[2]), [3, 3, 2, 0])
 
   tool.onUp(target)
   const placed = useStore.getState().station.modules
   assert.equal(placed.find((m) => m.type === 'booth').cfg.front, 1, 'release places the previewed front')
-  assert.deepEqual(placed.filter((m) => m.type === 'bench').map((m) => [m.x, m.y, m.rot]), [[2, 3, 3], [2, 4, 3]])
+  assert.deepEqual(seats(placed), seats(preview))
   assert.deepEqual(modulePreviews.at(-1).modules, [], 'release clears the 3D preview')
 })
 
@@ -270,7 +271,7 @@ test('a counter stands on the block under the pointer, not on the active storey'
   const placed = useStore.getState().station.modules
   const booth = placed.find((m) => m.type === 'booth')
   assert.equal(booth.z, 1, 'the booth stands on the slab it was drawn on')
-  assert.deepEqual(placed.filter((m) => m.type === 'bench').map((m) => m.z), [1, 1], 'its staff benches stand on the same slab')
+  assert.deepEqual(placed.filter((m) => m.type === 'bench').map((m) => m.z), [1, 1, 1, 1], 'its staff chairs stand on the same slab')
 })
 
 test('a drag started on a wall course stands on the floor that wall was raised from', () => {

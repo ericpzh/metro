@@ -84,7 +84,7 @@ function normalizeModuleCfg(m: Module): Module {
     const value = rawCfg[key];
     if (typeof value === 'number' || typeof value === 'boolean') set(key, String(value));
   }
-  if (m.type === 'sidewalk') {
+  if (m.type === 'sidewalk' || m.type === 'lawn') {
     const value = rawCfg.flat;
     if (typeof value === 'number') set('flat', value !== 0);
     else if (typeof value === 'string') {

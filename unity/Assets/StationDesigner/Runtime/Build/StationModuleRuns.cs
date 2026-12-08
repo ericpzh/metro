@@ -127,6 +127,7 @@ namespace Metro.Build {
             if (paletteId == "roof" || paletteId.StartsWith("roof-", StringComparison.Ordinal)) return false;
             if (paletteId == "tactile" || paletteId.StartsWith("tactile-", StringComparison.Ordinal)) return false;
             if (paletteId == "sidewalk" || paletteId.StartsWith("sidewalk-", StringComparison.Ordinal)) return false;
+            if (paletteId == "lawn" || paletteId.StartsWith("lawn-", StringComparison.Ordinal)) return false;
             return true;
         }
 

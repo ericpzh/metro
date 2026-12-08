@@ -97,11 +97,11 @@ export function isLawnType(id: string): boolean {
 /** True for any placed outdoor surface module (`sidewalk` or `lawn`). */
 export const isOutdoorSurface = (m: { type: string }): boolean => m.type === 'sidewalk' || m.type === 'lawn'
 
-/** True for any palette id that paints an outdoor surface (`sidewalk`, `sidewalk-*`, or `lawn`). */
-export const isOutdoorSurfacePalette = (id: string): boolean => id === 'lawn' || isSidewalkType(id)
+/** True for any palette id that paints an outdoor surface (`sidewalk`, `sidewalk-*`, `lawn`, or `lawn-*`). */
+export const isOutdoorSurfacePalette = (id: string): boolean => isLawnType(id) || isSidewalkType(id)
 
 /** Base module type (`'sidewalk' | 'lawn'`) for an outdoor surface palette id. */
-export const outdoorSurfaceTypeOf = (id: string): 'sidewalk' | 'lawn' => (id === 'lawn' ? 'lawn' : 'sidewalk')
+export const outdoorSurfaceTypeOf = (id: string): 'sidewalk' | 'lawn' => (isLawnType(id) ? 'lawn' : 'sidewalk')
 
 /** True when an outdoor surface tile (`sidewalk` or `lawn`) is laid flush/material-like (no extra curb thickness or lift). */
 export function isFlatOutdoorSurface(m: { type: string; cfg?: unknown } | null | undefined): boolean {
@@ -119,10 +119,17 @@ export function outdoorSurfaceHeightOf(m: { type: string; cfg?: unknown } | null
 /** True when two outdoor surface tiles represent the exact same finish (no-op rather than replacement). */
 export function sameOutdoorSurface(a: Pick<Module, 'type' | 'cfg'>, b: Pick<Module, 'type' | 'cfg'>): boolean {
   if (a.type !== b.type) return false
-  if (a.type !== 'sidewalk') return true
-  const av = sidewalkVariant((a.cfg as { variant?: string } | undefined)?.variant)
-  const bv = sidewalkVariant((b.cfg as { variant?: string } | undefined)?.variant)
-  return av === bv && isFlatSidewalk(a) === isFlatSidewalk(b)
+  if (a.type === 'sidewalk') {
+    const av = sidewalkVariant((a.cfg as { variant?: string } | undefined)?.variant)
+    const bv = sidewalkVariant((b.cfg as { variant?: string } | undefined)?.variant)
+    return av === bv && isFlatOutdoorSurface(a) === isFlatOutdoorSurface(b)
+  }
+  if (a.type === 'lawn') {
+    const av = lawnVariant((a.cfg as { variant?: string } | undefined)?.variant)
+    const bv = lawnVariant((b.cfg as { variant?: string } | undefined)?.variant)
+    return av === bv && isFlatOutdoorSurface(a) === isFlatOutdoorSurface(b)
+  }
+  return true
 }
 
 export const surfaceKey = (x: number, y: number, z: number): string => `${x},${y},${z}`

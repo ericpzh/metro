@@ -3778,7 +3778,7 @@ namespace Metro.App {
                 case "vent":
                     return module.Type;
                 case "sidewalk": return StationSurfaceRules.SidewalkPaletteId(module.Config.Text("variant"));
-                case "lawn": return module.Type;
+                case "lawn": return StationSurfaceRules.LawnPaletteId(module.Config.Text("variant"));
                 case "tree": {
                     var variant = module.Config.Text("variant");
                     return string.IsNullOrEmpty(variant) || variant == "ash" ? "tree" : "tree-" + variant;

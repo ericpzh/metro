@@ -139,8 +139,10 @@ namespace Metro.App {
                 : ArmedType();
             if (type.Length == 0) { reason = "no-tile"; return false; }
             var surfaceType = StationSurfaceRules.SurfaceTypeOf(type);
-            var variant = StationSurfaceRules.SidewalkVariantOf(type);
-            bool flat = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal) && ArmedFlat();
+            var variant = string.Equals(surfaceType, "sidewalk", StringComparison.Ordinal)
+                ? StationSurfaceRules.SidewalkVariantOf(type)
+                : StationSurfaceRules.LawnVariantOf(type);
+            bool flat = ArmedFlat();
             bool erase = button == 2;
             if (erase) {
                 // The tile brush's secondary press only takes **its own** finish up: a 人行道
@@ -251,10 +253,20 @@ namespace Metro.App {
         /// <summary>The tile's own tint: paving reads by sidewalk style, lawn green, a refusal red.</summary>
         public static int ColourFor(string type, bool erase) => ColourFor(type, "", erase);
 
-        /// <summary>The tile's own tint for a specific surface kind and sidewalk variant.</summary>
+        /// <summary>The tile's own tint for a specific surface kind and variant.</summary>
         public static int ColourFor(string type, string variant, bool erase) {
             if (erase) return 0xff7a7a;
-            if (string.Equals(type, "lawn", StringComparison.Ordinal)) return 0x5aa55a;
+            if (string.Equals(type, "lawn", StringComparison.Ordinal)) {
+                return StationSurfaceRules.NormalizeLawnVariant(variant) switch {
+                    "striped" => 0x5c963d,
+                    "clover" => 0x3e7438,
+                    "meadow" => 0x749f46,
+                    "dry" => 0x999249,
+                    "stepping-stone" => 0x8ea36d,
+                    "grass-paver" => 0x8fa07c,
+                    _ => 0x6b9343,
+                };
+            }
             return StationSurfaceRules.NormalizeSidewalkVariant(variant) switch {
                 "granite" => 0xc8d0d6,
                 "slate" => 0x6c7580,

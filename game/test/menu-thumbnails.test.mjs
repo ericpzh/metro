@@ -11,7 +11,7 @@ const read = (path) => readFileSync(new URL(path, new URL('../src/', import.meta
 
 test('the complete menu catalogue has generated 132 px PNG thumbnails', () => {
   const indexedIds = index.thumbnails.map((thumbnail) => thumbnail.id).sort()
-  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), ...Object.values(TUNNEL_LINING_THUMBNAILS)].sort()
+  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(TUNNEL_LINING_THUMBNAILS)].sort()
   assert.deepEqual(indexedIds, catalogueIds, 'every palette option and tunnel lining has one generated thumbnail')
   assert.equal(index.width, 132)
   assert.equal(index.height, 132)

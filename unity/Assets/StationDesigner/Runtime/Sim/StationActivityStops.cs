@@ -204,7 +204,7 @@ namespace Metro.Sim {
             bool usesCurtain = false;
 
             switch (module.Type) {
-                case "tvm":
+                case "tvm": {
                     activity = StationPassengerActivity.Ticket;
                     duration = 24.0;
                     var variant = module.Variant;

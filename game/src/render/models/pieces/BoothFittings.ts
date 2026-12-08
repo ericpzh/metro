@@ -99,6 +99,11 @@ export function boothCounterFittings(
   detail('booth-pen', mats.darkSteel, clipboardX + 0.116, clipboardY - 0.03, top + 0.007, 0.012, 0.13, 0.014)
   detail('booth-pen-cap', mats.blue, clipboardX + 0.116, clipboardY + 0.035, top + 0.009, 0.016, 0.038, 0.018)
 
+  const leafletX = x0 + w - depth * 0.57, leafletY = y0 + h * 0.28
+  detail('booth-timetable-tray', mats.darkSteel, leafletX, leafletY, top + 0.016, 0.225, 0.285, 0.032)
+  detail('booth-timetable-stack', mats.white, leafletX, leafletY, top + 0.037, 0.19, 0.25, 0.012)
+  detail('booth-timetable-header', mats.blue, leafletX, leafletY + 0.067, top + 0.044, 0.172, 0.025, 0.002)
+
   const wing = w / 2 - depth - staffEntry / 2
   const cabinetWidth = Math.min(0.66, wing - 0.08)
   const rearY = y0 + h - depth

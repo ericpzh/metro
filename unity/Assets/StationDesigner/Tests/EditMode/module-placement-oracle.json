@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "game/src/render/models.ts buildModule + game/src/app/store/catalog.ts MODULE_OPTIONS",
-  "count": 1170,
+  "count": 1234,
   "cases": [
     {
       "caseId": "court-pickleball@r0",
@@ -2676,6 +2676,1158 @@
       }
     },
     {
+      "caseId": "lawn-striped@r0",
+      "group": "catalogue",
+      "targetId": "m-lawn-striped-r0",
+      "modules": [
+        {
+          "id": "m-lawn-striped-r0",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "striped"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-striped@r1",
+      "group": "catalogue",
+      "targetId": "m-lawn-striped-r1",
+      "modules": [
+        {
+          "id": "m-lawn-striped-r1",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "striped"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-striped@r2",
+      "group": "catalogue",
+      "targetId": "m-lawn-striped-r2",
+      "modules": [
+        {
+          "id": "m-lawn-striped-r2",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "striped"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-striped@r3",
+      "group": "catalogue",
+      "targetId": "m-lawn-striped-r3",
+      "modules": [
+        {
+          "id": "m-lawn-striped-r3",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "striped"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-clover@r0",
+      "group": "catalogue",
+      "targetId": "m-lawn-clover-r0",
+      "modules": [
+        {
+          "id": "m-lawn-clover-r0",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "clover"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-clover@r1",
+      "group": "catalogue",
+      "targetId": "m-lawn-clover-r1",
+      "modules": [
+        {
+          "id": "m-lawn-clover-r1",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "clover"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-clover@r2",
+      "group": "catalogue",
+      "targetId": "m-lawn-clover-r2",
+      "modules": [
+        {
+          "id": "m-lawn-clover-r2",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "clover"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-clover@r3",
+      "group": "catalogue",
+      "targetId": "m-lawn-clover-r3",
+      "modules": [
+        {
+          "id": "m-lawn-clover-r3",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "clover"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-meadow@r0",
+      "group": "catalogue",
+      "targetId": "m-lawn-meadow-r0",
+      "modules": [
+        {
+          "id": "m-lawn-meadow-r0",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "meadow"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-meadow@r1",
+      "group": "catalogue",
+      "targetId": "m-lawn-meadow-r1",
+      "modules": [
+        {
+          "id": "m-lawn-meadow-r1",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "meadow"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-meadow@r2",
+      "group": "catalogue",
+      "targetId": "m-lawn-meadow-r2",
+      "modules": [
+        {
+          "id": "m-lawn-meadow-r2",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "meadow"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-meadow@r3",
+      "group": "catalogue",
+      "targetId": "m-lawn-meadow-r3",
+      "modules": [
+        {
+          "id": "m-lawn-meadow-r3",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "meadow"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-dry@r0",
+      "group": "catalogue",
+      "targetId": "m-lawn-dry-r0",
+      "modules": [
+        {
+          "id": "m-lawn-dry-r0",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "dry"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-dry@r1",
+      "group": "catalogue",
+      "targetId": "m-lawn-dry-r1",
+      "modules": [
+        {
+          "id": "m-lawn-dry-r1",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "dry"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-dry@r2",
+      "group": "catalogue",
+      "targetId": "m-lawn-dry-r2",
+      "modules": [
+        {
+          "id": "m-lawn-dry-r2",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "dry"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-dry@r3",
+      "group": "catalogue",
+      "targetId": "m-lawn-dry-r3",
+      "modules": [
+        {
+          "id": "m-lawn-dry-r3",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "dry"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-stepping-stone@r0",
+      "group": "catalogue",
+      "targetId": "m-lawn-stepping-stone-r0",
+      "modules": [
+        {
+          "id": "m-lawn-stepping-stone-r0",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "stepping-stone"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-stepping-stone@r1",
+      "group": "catalogue",
+      "targetId": "m-lawn-stepping-stone-r1",
+      "modules": [
+        {
+          "id": "m-lawn-stepping-stone-r1",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "stepping-stone"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-stepping-stone@r2",
+      "group": "catalogue",
+      "targetId": "m-lawn-stepping-stone-r2",
+      "modules": [
+        {
+          "id": "m-lawn-stepping-stone-r2",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "stepping-stone"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-stepping-stone@r3",
+      "group": "catalogue",
+      "targetId": "m-lawn-stepping-stone-r3",
+      "modules": [
+        {
+          "id": "m-lawn-stepping-stone-r3",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "stepping-stone"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-grass-paver@r0",
+      "group": "catalogue",
+      "targetId": "m-lawn-grass-paver-r0",
+      "modules": [
+        {
+          "id": "m-lawn-grass-paver-r0",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "grass-paver"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-grass-paver@r1",
+      "group": "catalogue",
+      "targetId": "m-lawn-grass-paver-r1",
+      "modules": [
+        {
+          "id": "m-lawn-grass-paver-r1",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "grass-paver"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-grass-paver@r2",
+      "group": "catalogue",
+      "targetId": "m-lawn-grass-paver-r2",
+      "modules": [
+        {
+          "id": "m-lawn-grass-paver-r2",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "grass-paver"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
+      "caseId": "lawn-grass-paver@r3",
+      "group": "catalogue",
+      "targetId": "m-lawn-grass-paver-r3",
+      "modules": [
+        {
+          "id": "m-lawn-grass-paver-r3",
+          "type": "lawn",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "grass-paver"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          1.1
+        ],
+        "center": [
+          12.5,
+          24.5,
+          1.05
+        ],
+        "size": [
+          1,
+          1,
+          0.1
+        ]
+      }
+    },
+    {
       "caseId": "tree@r0",
       "group": "catalogue",
       "targetId": "m-tree-r0",
@@ -4426,22 +5578,22 @@
         "min": [
           12,
           24,
-          1.025
+          1
         ],
         "max": [
           18,
           36,
-          1.039
+          1.07
         ],
         "center": [
           15,
           30,
-          1.032
+          1.035
         ],
         "size": [
           6,
           12,
-          0.014
+          0.07
         ]
       }
     },
@@ -4476,22 +5628,22 @@
         "min": [
           12,
           24,
-          1.025
+          1
         ],
         "max": [
           18,
           36,
-          1.039
+          1.07
         ],
         "center": [
           15,
           30,
-          1.032
+          1.035
         ],
         "size": [
           6,
           12,
-          0.014
+          0.07
         ]
       }
     },
@@ -4526,22 +5678,22 @@
         "min": [
           12,
           24,
-          1.025
+          1
         ],
         "max": [
           18,
           36,
-          1.039
+          1.07
         ],
         "center": [
           15,
           30,
-          1.032
+          1.035
         ],
         "size": [
           6,
           12,
-          0.014
+          0.07
         ]
       }
     },
@@ -4576,22 +5728,22 @@
         "min": [
           12,
           24,
-          1.025
+          1
         ],
         "max": [
           18,
           36,
-          1.039
+          1.07
         ],
         "center": [
           15,
           30,
-          1.032
+          1.035
         ],
         "size": [
           6,
           12,
-          0.014
+          0.07
         ]
       }
     },
@@ -5012,23 +6164,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.06,
-          24.0125,
+          12.05,
+          24.018,
           1
         ],
         "max": [
-          14.94,
-          25.9875,
+          14.952732,
+          25.958498,
           3.7
         ],
         "center": [
-          13.5,
-          25,
+          13.501366,
+          24.988249,
           2.35
         ],
         "size": [
-          2.88,
-          1.975,
+          2.902732,
+          1.940498,
           2.7
         ]
       }
@@ -5058,23 +6210,23 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          11.0125,
-          24.06,
+          11.041502,
+          24.05,
           1
         ],
         "max": [
-          12.9875,
-          26.94,
+          12.982,
+          26.952732,
           3.7
         ],
         "center": [
-          12,
-          25.5,
+          12.011751,
+          25.501366,
           2.35
         ],
         "size": [
-          1.975,
-          2.88,
+          1.940498,
+          2.902732,
           2.7
         ]
       }
@@ -5104,23 +6256,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          10.06,
-          23.0125,
+          10.047268,
+          23.041502,
           1
         ],
         "max": [
-          12.94,
-          24.9875,
+          12.95,
+          24.982,
           3.7
         ],
         "center": [
-          11.5,
-          24,
+          11.498634,
+          24.011751,
           2.35
         ],
         "size": [
-          2.88,
-          1.975,
+          2.902732,
+          1.940498,
           2.7
         ]
       }
@@ -5150,23 +6302,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.0125,
-          22.06,
+          12.018,
+          22.047268,
           1
         ],
         "max": [
-          13.9875,
-          24.94,
+          13.958498,
+          24.95,
           3.7
         ],
         "center": [
-          13,
-          23.5,
+          12.988249,
+          23.498634,
           2.35
         ],
         "size": [
-          1.975,
-          2.88,
+          1.940498,
+          2.902732,
           2.7
         ]
       }
@@ -8950,12 +10102,12 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
+          25.25,
           2.02
         ],
         "center": [
@@ -8965,7 +10117,7 @@
         ],
         "size": [
           1,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -8999,12 +10151,12 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
           2.02
         ],
@@ -9014,7 +10166,7 @@
           1.51
         ],
         "size": [
-          0.944,
+          1.5,
           1,
           1.02
         ]
@@ -9050,12 +10202,12 @@
         "rotZ": 3.141593,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
+          25.25,
           2.02
         ],
         "center": [
@@ -9065,7 +10217,7 @@
         ],
         "size": [
           1,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -9099,12 +10251,12 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
           2.02
         ],
@@ -9114,7 +10266,7 @@
           1.51
         ],
         "size": [
-          0.944,
+          1.5,
           1,
           1.02
         ]
@@ -9150,23 +10302,23 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
-          2.25
+          25.25,
+          2.22
         ],
         "center": [
           12.5,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
           1,
-          0.944,
-          1.25
+          1.5,
+          1.22
         ]
       }
     },
@@ -9199,24 +10351,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
-          2.25
+          2.22
         ],
         "center": [
           12.5,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
-          0.944,
+          1.5,
           1,
-          1.25
+          1.22
         ]
       }
     },
@@ -9250,23 +10402,23 @@
         "rotZ": 3.141593,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
-          2.25
+          25.25,
+          2.22
         ],
         "center": [
           12.5,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
           1,
-          0.944,
-          1.25
+          1.5,
+          1.22
         ]
       }
     },
@@ -9299,24 +10451,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
-          2.25
+          2.22
         ],
         "center": [
           12.5,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
-          0.944,
+          1.5,
           1,
-          1.25
+          1.22
         ]
       }
     },
@@ -11078,7 +12230,7 @@
         "rotZ": 0,
         "min": [
           12.13,
-          24.339,
+          24.39,
           1
         ],
         "max": [
@@ -11088,12 +12240,12 @@
         ],
         "center": [
           12.5,
-          24.6745,
+          24.7,
           1.92
         ],
         "size": [
           0.74,
-          0.671,
+          0.62,
           1.84
         ]
       }
@@ -11128,17 +12280,17 @@
           1
         ],
         "max": [
-          12.661,
+          12.61,
           24.87,
           2.84
         ],
         "center": [
-          12.3255,
+          12.3,
           24.5,
           1.92
         ],
         "size": [
-          0.671,
+          0.62,
           0.74,
           1.84
         ]
@@ -11175,17 +12327,17 @@
         ],
         "max": [
           12.87,
-          24.661,
+          24.61,
           2.84
         ],
         "center": [
           12.5,
-          24.3255,
+          24.3,
           1.92
         ],
         "size": [
           0.74,
-          0.671,
+          0.62,
           1.84
         ]
       }
@@ -11215,7 +12367,7 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.339,
+          12.39,
           24.13,
           1
         ],
@@ -11225,14 +12377,398 @@
           2.84
         ],
         "center": [
-          12.6745,
+          12.7,
           24.5,
           1.92
         ],
         "size": [
-          0.671,
+          0.62,
           0.74,
           1.84
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge@r0",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-r0",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-r0",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "recharge"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.72,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.15,
+          24.44,
+          1
+        ],
+        "max": [
+          12.85,
+          25,
+          3.02
+        ],
+        "center": [
+          12.5,
+          24.72,
+          2.01
+        ],
+        "size": [
+          0.7,
+          0.56,
+          2.02
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge@r1",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-r1",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-r1",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "recharge"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.28,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24.15,
+          1
+        ],
+        "max": [
+          12.56,
+          24.85,
+          3.02
+        ],
+        "center": [
+          12.28,
+          24.5,
+          2.01
+        ],
+        "size": [
+          0.56,
+          0.7,
+          2.02
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge@r2",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-r2",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-r2",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "recharge"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.28,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.15,
+          24,
+          1
+        ],
+        "max": [
+          12.85,
+          24.56,
+          3.02
+        ],
+        "center": [
+          12.5,
+          24.28,
+          2.01
+        ],
+        "size": [
+          0.7,
+          0.56,
+          2.02
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge@r3",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-r3",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-r3",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "recharge"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.72,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.44,
+          24.15,
+          1
+        ],
+        "max": [
+          13,
+          24.85,
+          3.02
+        ],
+        "center": [
+          12.72,
+          24.5,
+          2.01
+        ],
+        "size": [
+          0.56,
+          0.7,
+          2.02
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge-wall@r0",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-wall-r0",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-wall-r0",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "recharge-wall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.16,
+          24,
+          1.75
+        ],
+        "max": [
+          12.84,
+          24.25,
+          2.7
+        ],
+        "center": [
+          12.5,
+          24.125,
+          2.225
+        ],
+        "size": [
+          0.68,
+          0.25,
+          0.95
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge-wall@r1",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-wall-r1",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-wall-r1",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "recharge-wall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.75,
+          24.16,
+          1.75
+        ],
+        "max": [
+          13,
+          24.84,
+          2.7
+        ],
+        "center": [
+          12.875,
+          24.5,
+          2.225
+        ],
+        "size": [
+          0.25,
+          0.68,
+          0.95
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge-wall@r2",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-wall-r2",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-wall-r2",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "recharge-wall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.16,
+          24.75,
+          1.75
+        ],
+        "max": [
+          12.84,
+          25,
+          2.7
+        ],
+        "center": [
+          12.5,
+          24.875,
+          2.225
+        ],
+        "size": [
+          0.68,
+          0.25,
+          0.95
+        ]
+      }
+    },
+    {
+      "caseId": "tvm-recharge-wall@r3",
+      "group": "catalogue",
+      "targetId": "m-tvm-recharge-wall-r3",
+      "modules": [
+        {
+          "id": "m-tvm-recharge-wall-r3",
+          "type": "tvm",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "recharge-wall"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12,
+          24.16,
+          1.75
+        ],
+        "max": [
+          12.25,
+          24.84,
+          2.7
+        ],
+        "center": [
+          12.125,
+          24.5,
+          2.225
+        ],
+        "size": [
+          0.25,
+          0.68,
+          0.95
         ]
       }
     },
@@ -11261,24 +12797,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.1,
-          24.253,
+          12.09,
+          24.248,
           1
         ],
         "max": [
-          12.88,
-          24.954,
-          2.88
+          12.91,
+          25,
+          2.9
         ],
         "center": [
-          12.49,
-          24.6035,
-          1.94
+          12.5,
+          24.624,
+          1.95
         ],
         "size": [
-          0.78,
-          0.701,
-          1.88
+          0.82,
+          0.752,
+          1.9
         ]
       }
     },
@@ -11307,24 +12843,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.046,
-          24.1,
+          12,
+          24.09,
           1
         ],
         "max": [
-          12.747,
-          24.88,
-          2.88
+          12.752,
+          24.91,
+          2.9
         ],
         "center": [
-          12.3965,
-          24.49,
-          1.94
+          12.376,
+          24.5,
+          1.95
         ],
         "size": [
-          0.701,
-          0.78,
-          1.88
+          0.752,
+          0.82,
+          1.9
         ]
       }
     },
@@ -11353,24 +12889,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.12,
-          24.046,
+          12.09,
+          24,
           1
         ],
         "max": [
-          12.9,
-          24.747,
-          2.88
+          12.91,
+          24.752,
+          2.9
         ],
         "center": [
-          12.51,
-          24.3965,
-          1.94
+          12.5,
+          24.376,
+          1.95
         ],
         "size": [
-          0.78,
-          0.701,
-          1.88
+          0.82,
+          0.752,
+          1.9
         ]
       }
     },
@@ -11399,24 +12935,408 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.253,
-          24.12,
+          12.248,
+          24.09,
           1
         ],
         "max": [
-          12.954,
-          24.9,
-          2.88
+          13,
+          24.91,
+          2.9
         ],
         "center": [
-          12.6035,
-          24.51,
-          1.94
+          12.624,
+          24.5,
+          1.95
         ],
         "size": [
-          0.701,
-          0.78,
-          1.88
+          0.752,
+          0.82,
+          1.9
+        ]
+      }
+    },
+    {
+      "caseId": "vending-wide@r0",
+      "group": "catalogue",
+      "targetId": "m-vending-wide-r0",
+      "modules": [
+        {
+          "id": "m-vending-wide-r0",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "wide"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.6,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24.18,
+          1
+        ],
+        "max": [
+          14,
+          25,
+          3.1
+        ],
+        "center": [
+          13,
+          24.59,
+          2.05
+        ],
+        "size": [
+          2,
+          0.82,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "vending-wide@r1",
+      "group": "catalogue",
+      "targetId": "m-vending-wide-r1",
+      "modules": [
+        {
+          "id": "m-vending-wide-r1",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "wide"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.4,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          12.82,
+          26,
+          3.1
+        ],
+        "center": [
+          12.41,
+          25,
+          2.05
+        ],
+        "size": [
+          0.82,
+          2,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "vending-wide@r2",
+      "group": "catalogue",
+      "targetId": "m-vending-wide-r2",
+      "modules": [
+        {
+          "id": "m-vending-wide-r2",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "wide"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.4,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          11,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          24.82,
+          3.1
+        ],
+        "center": [
+          12,
+          24.41,
+          2.05
+        ],
+        "size": [
+          2,
+          0.82,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "vending-wide@r3",
+      "group": "catalogue",
+      "targetId": "m-vending-wide-r3",
+      "modules": [
+        {
+          "id": "m-vending-wide-r3",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "wide"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.6,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.18,
+          23,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          3.1
+        ],
+        "center": [
+          12.59,
+          24,
+          2.05
+        ],
+        "size": [
+          0.82,
+          2,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "atm@r0",
+      "group": "catalogue",
+      "targetId": "m-atm-r0",
+      "modules": [
+        {
+          "id": "m-atm-r0",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "atm"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.6,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12,
+          24.201,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          3.1
+        ],
+        "center": [
+          12.5,
+          24.6005,
+          2.05
+        ],
+        "size": [
+          1,
+          0.799,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "atm@r1",
+      "group": "catalogue",
+      "targetId": "m-atm-r1",
+      "modules": [
+        {
+          "id": "m-atm-r1",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "atm"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.4,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          12.799,
+          25,
+          3.1
+        ],
+        "center": [
+          12.3995,
+          24.5,
+          2.05
+        ],
+        "size": [
+          0.799,
+          1,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "atm@r2",
+      "group": "catalogue",
+      "targetId": "m-atm-r2",
+      "modules": [
+        {
+          "id": "m-atm-r2",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "atm"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.4,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          24.799,
+          3.1
+        ],
+        "center": [
+          12.5,
+          24.3995,
+          2.05
+        ],
+        "size": [
+          1,
+          0.799,
+          2.1
+        ]
+      }
+    },
+    {
+      "caseId": "atm@r3",
+      "group": "catalogue",
+      "targetId": "m-atm-r3",
+      "modules": [
+        {
+          "id": "m-atm-r3",
+          "type": "vending",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "atm"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.6,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.201,
+          24,
+          1
+        ],
+        "max": [
+          13,
+          25,
+          3.1
+        ],
+        "center": [
+          12.6005,
+          24.5,
+          2.05
+        ],
+        "size": [
+          0.799,
+          1,
+          2.1
         ]
       }
     },
@@ -11449,22 +13369,22 @@
         "rotZ": 0,
         "min": [
           12.05,
-          24.355,
+          24.33,
           1
         ],
         "max": [
           12.95,
-          24.77,
+          24.82,
           1.49
         ],
         "center": [
           12.5,
-          24.5625,
+          24.575,
           1.245
         ],
         "size": [
           0.9,
-          0.415,
+          0.49,
           0.49
         ]
       }
@@ -11497,22 +13417,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.23,
+          12.18,
           24.05,
           1
         ],
         "max": [
-          12.645,
+          12.67,
           24.95,
           1.49
         ],
         "center": [
-          12.4375,
+          12.425,
           24.5,
           1.245
         ],
         "size": [
-          0.415,
+          0.49,
           0.9,
           0.49
         ]
@@ -11547,22 +13467,22 @@
         "rotZ": 3.141593,
         "min": [
           12.05,
-          24.23,
+          24.18,
           1
         ],
         "max": [
           12.95,
-          24.645,
+          24.67,
           1.49
         ],
         "center": [
           12.5,
-          24.4375,
+          24.425,
           1.245
         ],
         "size": [
           0.9,
-          0.415,
+          0.49,
           0.49
         ]
       }
@@ -11595,22 +13515,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.355,
+          12.33,
           24.05,
           1
         ],
         "max": [
-          12.77,
+          12.82,
           24.95,
           1.49
         ],
         "center": [
-          12.5625,
+          12.575,
           24.5,
           1.245
         ],
         "size": [
-          0.415,
+          0.49,
           0.9,
           0.49
         ]
@@ -11645,23 +13565,23 @@
         "rotZ": 0,
         "min": [
           12.05,
-          24.2425,
+          24.3035,
           1
         ],
         "max": [
           12.95,
-          24.8875,
-          1.49
+          24.8465,
+          1.494
         ],
         "center": [
           12.5,
-          24.565,
-          1.245
+          24.575,
+          1.247
         ],
         "size": [
           0.9,
-          0.645,
-          0.49
+          0.543,
+          0.494
         ]
       }
     },
@@ -11693,24 +13613,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.1125,
+          12.1535,
           24.05,
           1
         ],
         "max": [
-          12.7575,
+          12.6965,
           24.95,
-          1.49
+          1.494
         ],
         "center": [
-          12.435,
+          12.425,
           24.5,
-          1.245
+          1.247
         ],
         "size": [
-          0.645,
+          0.543,
           0.9,
-          0.49
+          0.494
         ]
       }
     },
@@ -11743,23 +13663,23 @@
         "rotZ": 3.141593,
         "min": [
           12.05,
-          24.1125,
+          24.1535,
           1
         ],
         "max": [
           12.95,
-          24.7575,
-          1.49
+          24.6965,
+          1.494
         ],
         "center": [
           12.5,
-          24.435,
-          1.245
+          24.425,
+          1.247
         ],
         "size": [
           0.9,
-          0.645,
-          0.49
+          0.543,
+          0.494
         ]
       }
     },
@@ -11791,24 +13711,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.2425,
+          12.3035,
           24.05,
           1
         ],
         "max": [
-          12.8875,
+          12.8465,
           24.95,
-          1.49
+          1.494
         ],
         "center": [
-          12.565,
+          12.575,
           24.5,
-          1.245
+          1.247
         ],
         "size": [
-          0.645,
+          0.543,
           0.9,
-          0.49
+          0.494
         ]
       }
     },
@@ -12036,24 +13956,24 @@
         ],
         "rotZ": 0,
         "min": [
-          11.98,
-          24.15,
+          12.118,
+          24.235,
           1
         ],
         "max": [
-          13.02,
-          24.835,
-          2.105
+          12.882,
+          24.915,
+          1.982395
         ],
         "center": [
           12.5,
-          24.4925,
-          1.5525
+          24.575,
+          1.491197
         ],
         "size": [
-          1.04,
-          0.685,
-          1.105
+          0.764,
+          0.68,
+          0.982395
         ]
       }
     },
@@ -12085,24 +14005,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.165,
-          23.98,
+          12.085,
+          24.118,
           1
         ],
         "max": [
-          12.85,
-          25.02,
-          2.105
+          12.765,
+          24.882,
+          1.982395
         ],
         "center": [
-          12.5075,
+          12.425,
           24.5,
-          1.5525
+          1.491197
         ],
         "size": [
-          0.685,
-          1.04,
-          1.105
+          0.68,
+          0.764,
+          0.982395
         ]
       }
     },
@@ -12134,24 +14054,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          11.98,
-          24.165,
+          12.118,
+          24.085,
           1
         ],
         "max": [
-          13.02,
-          24.85,
-          2.105
+          12.882,
+          24.765,
+          1.982395
         ],
         "center": [
           12.5,
-          24.5075,
-          1.5525
+          24.425,
+          1.491197
         ],
         "size": [
-          1.04,
-          0.685,
-          1.105
+          0.764,
+          0.68,
+          0.982395
         ]
       }
     },
@@ -12183,24 +14103,220 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.15,
-          23.98,
+          12.235,
+          24.118,
           1
         ],
         "max": [
-          12.835,
-          25.02,
-          2.105
+          12.915,
+          24.882,
+          1.982395
         ],
         "center": [
-          12.4925,
+          12.575,
           24.5,
-          1.5525
+          1.491197
         ],
         "size": [
-          0.685,
-          1.04,
-          1.105
+          0.68,
+          0.764,
+          0.982395
+        ]
+      }
+    },
+    {
+      "caseId": "bench-perforated-1@r0",
+      "group": "catalogue",
+      "targetId": "m-bench-perforated-1-r0",
+      "modules": [
+        {
+          "id": "m-bench-perforated-1-r0",
+          "type": "bench",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "w": 1,
+          "cfg": {
+            "variant": "perforated-1"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.575,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.118,
+          24.235,
+          1
+        ],
+        "max": [
+          12.882,
+          24.915,
+          1.987864
+        ],
+        "center": [
+          12.5,
+          24.575,
+          1.493932
+        ],
+        "size": [
+          0.764,
+          0.68,
+          0.987864
+        ]
+      }
+    },
+    {
+      "caseId": "bench-perforated-1@r1",
+      "group": "catalogue",
+      "targetId": "m-bench-perforated-1-r1",
+      "modules": [
+        {
+          "id": "m-bench-perforated-1-r1",
+          "type": "bench",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "w": 1,
+          "cfg": {
+            "variant": "perforated-1"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.425,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.085,
+          24.118,
+          1
+        ],
+        "max": [
+          12.765,
+          24.882,
+          1.987864
+        ],
+        "center": [
+          12.425,
+          24.5,
+          1.493932
+        ],
+        "size": [
+          0.68,
+          0.764,
+          0.987864
+        ]
+      }
+    },
+    {
+      "caseId": "bench-perforated-1@r2",
+      "group": "catalogue",
+      "targetId": "m-bench-perforated-1-r2",
+      "modules": [
+        {
+          "id": "m-bench-perforated-1-r2",
+          "type": "bench",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "w": 1,
+          "cfg": {
+            "variant": "perforated-1"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.425,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.118,
+          24.085,
+          1
+        ],
+        "max": [
+          12.882,
+          24.765,
+          1.987864
+        ],
+        "center": [
+          12.5,
+          24.425,
+          1.493932
+        ],
+        "size": [
+          0.764,
+          0.68,
+          0.987864
+        ]
+      }
+    },
+    {
+      "caseId": "bench-perforated-1@r3",
+      "group": "catalogue",
+      "targetId": "m-bench-perforated-1-r3",
+      "modules": [
+        {
+          "id": "m-bench-perforated-1-r3",
+          "type": "bench",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "w": 1,
+          "cfg": {
+            "variant": "perforated-1"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.575,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.235,
+          24.118,
+          1
+        ],
+        "max": [
+          12.915,
+          24.882,
+          1.987864
+        ],
+        "center": [
+          12.575,
+          24.5,
+          1.493932
+        ],
+        "size": [
+          0.68,
+          0.764,
+          0.987864
         ]
       }
     },
@@ -13959,12 +16075,12 @@
         ],
         "rotZ": 0,
         "min": [
-          12.024074,
+          12.0275,
           24.4,
           1
         ],
         "max": [
-          12.975926,
+          12.9725,
           25,
           2.65
         ],
@@ -13974,7 +16090,7 @@
           1.825
         ],
         "size": [
-          0.951852,
+          0.945,
           0.6,
           1.65
         ]
@@ -14008,12 +16124,12 @@
         "rotZ": 1.570796,
         "min": [
           12,
-          24.024074,
+          24.0275,
           1
         ],
         "max": [
           12.6,
-          24.975926,
+          24.9725,
           2.65
         ],
         "center": [
@@ -14023,7 +16139,7 @@
         ],
         "size": [
           0.6,
-          0.951852,
+          0.945,
           1.65
         ]
       }
@@ -14055,12 +16171,12 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.024074,
+          12.0275,
           24,
           1
         ],
         "max": [
-          12.975926,
+          12.9725,
           24.6,
           2.65
         ],
@@ -14070,7 +16186,7 @@
           1.825
         ],
         "size": [
-          0.951852,
+          0.945,
           0.6,
           1.65
         ]
@@ -14104,12 +16220,12 @@
         "rotZ": 4.712389,
         "min": [
           12.4,
-          24.024074,
+          24.0275,
           1
         ],
         "max": [
           13,
-          24.975926,
+          24.9725,
           2.65
         ],
         "center": [
@@ -14119,7 +16235,7 @@
         ],
         "size": [
           0.6,
-          0.951852,
+          0.945,
           1.65
         ]
       }
@@ -15496,17 +17612,17 @@
         "rotZ": 0,
         "min": [
           12.0225,
-          24.3535,
+          24.351,
           1
         ],
         "max": [
           12.9775,
-          24.995,
+          24.9925,
           2.5
         ],
         "center": [
           12.5,
-          24.67425,
+          24.67175,
           1.75
         ],
         "size": [
@@ -15543,17 +17659,17 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.005,
+          12.0075,
           24.0225,
           1
         ],
         "max": [
-          12.6465,
+          12.649,
           24.9775,
           2.5
         ],
         "center": [
-          12.32575,
+          12.32825,
           24.5,
           1.75
         ],
@@ -15592,17 +17708,17 @@
         "rotZ": 3.141593,
         "min": [
           12.0225,
-          24.005,
+          24.0075,
           1
         ],
         "max": [
           12.9775,
-          24.6465,
+          24.649,
           2.5
         ],
         "center": [
           12.5,
-          24.32575,
+          24.32825,
           1.75
         ],
         "size": [
@@ -15639,17 +17755,17 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.3535,
+          12.351,
           24.0225,
           1
         ],
         "max": [
-          12.995,
+          12.9925,
           24.9775,
           2.5
         ],
         "center": [
-          12.67425,
+          12.67175,
           24.5,
           1.75
         ],
@@ -17580,23 +19696,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          12.995,
+          13,
           24.93,
           2.4
         ],
         "center": [
           12.5,
-          24.5,
+          24.4995,
           1.7
         ],
         "size": [
-          0.99,
-          0.86,
+          1,
+          0.861,
           1.4
         ]
       }
@@ -17630,22 +19746,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          24.995,
+          12.931,
+          25,
           2.4
         ],
         "center": [
-          12.5,
+          12.5005,
           24.5,
           1.7
         ],
         "size": [
-          0.86,
-          0.99,
+          0.861,
+          1,
           1.4
         ]
       }
@@ -17678,23 +19794,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.005,
+          12,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.4
         ],
         "center": [
           12.5,
-          24.5,
+          24.5005,
           1.7
         ],
         "size": [
-          0.99,
-          0.86,
+          1,
+          0.861,
           1.4
         ]
       }
@@ -17727,23 +19843,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          24.005,
+          12.069,
+          24,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.4
         ],
         "center": [
-          12.5,
+          12.4995,
           24.5,
           1.7
         ],
         "size": [
-          0.86,
-          0.99,
+          0.861,
+          1,
           1.4
         ]
       }
@@ -17776,23 +19892,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          12.995,
+          13,
           24.93,
           2.5
         ],
         "center": [
           12.5,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          0.99,
-          0.86,
+          1,
+          0.861,
           1.5
         ]
       }
@@ -17826,22 +19942,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          24.995,
+          12.931,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           24.5,
           1.75
         ],
         "size": [
-          0.86,
-          0.99,
+          0.861,
+          1,
           1.5
         ]
       }
@@ -17874,23 +19990,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.005,
+          12,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           12.5,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          0.99,
-          0.86,
+          1,
+          0.861,
           1.5
         ]
       }
@@ -17923,23 +20039,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          24.005,
+          12.069,
+          24,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           24.5,
           1.75
         ],
         "size": [
-          0.86,
-          0.99,
+          0.861,
+          1,
           1.5
         ]
       }
@@ -17972,23 +20088,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          12.995,
+          13,
           24.93,
           2.5
         ],
         "center": [
           12.5,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          0.99,
-          0.86,
+          1,
+          0.861,
           1.5
         ]
       }
@@ -18022,22 +20138,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          24.995,
+          12.931,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           24.5,
           1.75
         ],
         "size": [
-          0.86,
-          0.99,
+          0.861,
+          1,
           1.5
         ]
       }
@@ -18070,23 +20186,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.005,
+          12,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           12.5,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          0.99,
-          0.86,
+          1,
+          0.861,
           1.5
         ]
       }
@@ -18119,23 +20235,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          24.005,
+          12.069,
+          24,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           24.5,
           1.75
         ],
         "size": [
-          0.86,
-          0.99,
+          0.861,
+          1,
           1.5
         ]
       }
@@ -21767,24 +23883,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.02,
-          24.414,
-          4.27
+          12.008408,
+          24.40578,
+          4.2649
         ],
         "max": [
-          12.98,
-          24.586,
+          12.9851,
+          24.59422,
           5
         ],
         "center": [
-          12.5,
+          12.496754,
           24.5,
-          4.635
+          4.63245
         ],
         "size": [
-          0.96,
-          0.172,
-          0.73
+          0.976692,
+          0.18844,
+          0.7351
         ]
       }
     },
@@ -21815,24 +23931,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.414,
-          24.02,
-          4.27
+          12.40578,
+          24.008408,
+          4.2649
         ],
         "max": [
-          12.586,
-          24.98,
+          12.59422,
+          24.9851,
           5
         ],
         "center": [
           12.5,
-          24.5,
-          4.635
+          24.496754,
+          4.63245
         ],
         "size": [
-          0.172,
-          0.96,
-          0.73
+          0.18844,
+          0.976692,
+          0.7351
         ]
       }
     },
@@ -21863,24 +23979,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.02,
-          24.414,
-          4.27
+          12.0149,
+          24.40578,
+          4.2649
         ],
         "max": [
-          12.98,
-          24.586,
+          12.991592,
+          24.59422,
           5
         ],
         "center": [
-          12.5,
+          12.503246,
           24.5,
-          4.635
+          4.63245
         ],
         "size": [
-          0.96,
-          0.172,
-          0.73
+          0.976692,
+          0.18844,
+          0.7351
         ]
       }
     },
@@ -21911,24 +24027,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.414,
-          24.02,
-          4.27
+          12.40578,
+          24.0149,
+          4.2649
         ],
         "max": [
-          12.586,
-          24.98,
+          12.59422,
+          24.991592,
           5
         ],
         "center": [
           12.5,
-          24.5,
-          4.635
+          24.503246,
+          4.63245
         ],
         "size": [
-          0.172,
-          0.96,
-          0.73
+          0.18844,
+          0.976692,
+          0.7351
         ]
       }
     },
@@ -21959,24 +24075,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.02,
-          24.414,
-          4.27
+          12.008408,
+          24.40578,
+          4.2649
         ],
         "max": [
-          12.98,
-          24.586,
+          12.9851,
+          24.59422,
           5
         ],
         "center": [
-          12.5,
+          12.496754,
           24.5,
-          4.635
+          4.63245
         ],
         "size": [
-          0.96,
-          0.172,
-          0.73
+          0.976692,
+          0.18844,
+          0.7351
         ]
       }
     },
@@ -22007,24 +24123,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.414,
-          24.02,
-          4.27
+          12.40578,
+          24.008408,
+          4.2649
         ],
         "max": [
-          12.586,
-          24.98,
+          12.59422,
+          24.9851,
           5
         ],
         "center": [
           12.5,
-          24.5,
-          4.635
+          24.496754,
+          4.63245
         ],
         "size": [
-          0.172,
-          0.96,
-          0.73
+          0.18844,
+          0.976692,
+          0.7351
         ]
       }
     },
@@ -22055,24 +24171,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.02,
-          24.414,
-          4.27
+          12.0149,
+          24.40578,
+          4.2649
         ],
         "max": [
-          12.98,
-          24.586,
+          12.991592,
+          24.59422,
           5
         ],
         "center": [
-          12.5,
+          12.503246,
           24.5,
-          4.635
+          4.63245
         ],
         "size": [
-          0.96,
-          0.172,
-          0.73
+          0.976692,
+          0.18844,
+          0.7351
         ]
       }
     },
@@ -22103,24 +24219,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.414,
-          24.02,
-          4.27
+          12.40578,
+          24.0149,
+          4.2649
         ],
         "max": [
-          12.586,
-          24.98,
+          12.59422,
+          24.991592,
           5
         ],
         "center": [
           12.5,
-          24.5,
-          4.635
+          24.503246,
+          4.63245
         ],
         "size": [
-          0.172,
-          0.96,
-          0.73
+          0.18844,
+          0.976692,
+          0.7351
         ]
       }
     },
@@ -22926,17 +25042,17 @@
         ],
         "max": [
           12.99,
-          24.185,
+          24.1922,
           2.96
         ],
         "center": [
           12.5,
-          24.0925,
+          24.0961,
           2.6
         ],
         "size": [
           0.98,
-          0.185,
+          0.1922,
           0.72
         ]
       }
@@ -22969,7 +25085,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           24.01,
           2.24
         ],
@@ -22979,12 +25095,12 @@
           2.96
         ],
         "center": [
-          12.9075,
+          12.9039,
           24.5,
           2.6
         ],
         "size": [
-          0.185,
+          0.1922,
           0.98,
           0.72
         ]
@@ -23019,7 +25135,7 @@
         "rotZ": 3.141593,
         "min": [
           12.01,
-          24.815,
+          24.8078,
           2.24
         ],
         "max": [
@@ -23029,12 +25145,12 @@
         ],
         "center": [
           12.5,
-          24.9075,
+          24.9039,
           2.6
         ],
         "size": [
           0.98,
-          0.185,
+          0.1922,
           0.72
         ]
       }
@@ -23072,17 +25188,17 @@
           2.24
         ],
         "max": [
-          12.185,
+          12.1922,
           24.99,
           2.96
         ],
         "center": [
-          12.0925,
+          12.0961,
           24.5,
           2.6
         ],
         "size": [
-          0.185,
+          0.1922,
           0.98,
           0.72
         ]
@@ -23122,17 +25238,17 @@
         ],
         "max": [
           13.92,
-          24.185,
+          24.1922,
           3.15
         ],
         "center": [
           13,
-          24.0925,
+          24.0961,
           2.65
         ],
         "size": [
           1.84,
-          0.185,
+          0.1922,
           1
         ]
       }
@@ -23165,7 +25281,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           24.08,
           2.15
         ],
@@ -23175,12 +25291,12 @@
           3.15
         ],
         "center": [
-          12.9075,
+          12.9039,
           25,
           2.65
         ],
         "size": [
-          0.185,
+          0.1922,
           1.84,
           1
         ]
@@ -23215,7 +25331,7 @@
         "rotZ": 3.141593,
         "min": [
           11.08,
-          24.815,
+          24.8078,
           2.15
         ],
         "max": [
@@ -23225,12 +25341,12 @@
         ],
         "center": [
           12,
-          24.9075,
+          24.9039,
           2.65
         ],
         "size": [
           1.84,
-          0.185,
+          0.1922,
           1
         ]
       }
@@ -23268,17 +25384,17 @@
           2.15
         ],
         "max": [
-          12.185,
+          12.1922,
           24.92,
           3.15
         ],
         "center": [
-          12.0925,
+          12.0961,
           24,
           2.65
         ],
         "size": [
-          0.185,
+          0.1922,
           1.84,
           1
         ]
@@ -23318,17 +25434,17 @@
         ],
         "max": [
           13.99,
-          24.185,
+          24.1922,
           3.295
         ],
         "center": [
           13,
-          24.0925,
+          24.0961,
           2.7
         ],
         "size": [
           1.98,
-          0.185,
+          0.1922,
           1.19
         ]
       }
@@ -23361,7 +25477,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           24.01,
           2.105
         ],
@@ -23371,12 +25487,12 @@
           3.295
         ],
         "center": [
-          12.9075,
+          12.9039,
           25,
           2.7
         ],
         "size": [
-          0.185,
+          0.1922,
           1.98,
           1.19
         ]
@@ -23411,7 +25527,7 @@
         "rotZ": 3.141593,
         "min": [
           11.01,
-          24.815,
+          24.8078,
           2.105
         ],
         "max": [
@@ -23421,12 +25537,12 @@
         ],
         "center": [
           12,
-          24.9075,
+          24.9039,
           2.7
         ],
         "size": [
           1.98,
-          0.185,
+          0.1922,
           1.19
         ]
       }
@@ -23464,17 +25580,17 @@
           2.105
         ],
         "max": [
-          12.185,
+          12.1922,
           24.99,
           3.295
         ],
         "center": [
-          12.0925,
+          12.0961,
           24,
           2.7
         ],
         "size": [
-          0.185,
+          0.1922,
           1.98,
           1.19
         ]
@@ -23514,17 +25630,17 @@
         ],
         "max": [
           13.97,
-          24.185,
+          24.1922,
           3.145
         ],
         "center": [
           12.5,
-          24.0925,
+          24.0961,
           2.65
         ],
         "size": [
           2.94,
-          0.185,
+          0.1922,
           0.99
         ]
       }
@@ -23557,7 +25673,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           23.03,
           2.155
         ],
@@ -23567,12 +25683,12 @@
           3.145
         ],
         "center": [
-          12.9075,
+          12.9039,
           24.5,
           2.65
         ],
         "size": [
-          0.185,
+          0.1922,
           2.94,
           0.99
         ]
@@ -23607,7 +25723,7 @@
         "rotZ": 3.141593,
         "min": [
           11.03,
-          24.815,
+          24.8078,
           2.155
         ],
         "max": [
@@ -23617,12 +25733,12 @@
         ],
         "center": [
           12.5,
-          24.9075,
+          24.9039,
           2.65
         ],
         "size": [
           2.94,
-          0.185,
+          0.1922,
           0.99
         ]
       }
@@ -23660,17 +25776,17 @@
           2.155
         ],
         "max": [
-          12.185,
+          12.1922,
           25.97,
           3.145
         ],
         "center": [
-          12.0925,
+          12.0961,
           24.5,
           2.65
         ],
         "size": [
-          0.185,
+          0.1922,
           2.94,
           0.99
         ]
@@ -23710,17 +25826,17 @@
         ],
         "max": [
           12.96,
-          24.185,
+          24.1922,
           3.4
         ],
         "center": [
           12.5,
-          24.0925,
+          24.0961,
           2.7
         ],
         "size": [
           0.92,
-          0.185,
+          0.1922,
           1.4
         ]
       }
@@ -23753,7 +25869,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           24.04,
           2
         ],
@@ -23763,12 +25879,12 @@
           3.4
         ],
         "center": [
-          12.9075,
+          12.9039,
           24.5,
           2.7
         ],
         "size": [
-          0.185,
+          0.1922,
           0.92,
           1.4
         ]
@@ -23803,7 +25919,7 @@
         "rotZ": 3.141593,
         "min": [
           12.04,
-          24.815,
+          24.8078,
           2
         ],
         "max": [
@@ -23813,12 +25929,12 @@
         ],
         "center": [
           12.5,
-          24.9075,
+          24.9039,
           2.7
         ],
         "size": [
           0.92,
-          0.185,
+          0.1922,
           1.4
         ]
       }
@@ -23856,17 +25972,17 @@
           2
         ],
         "max": [
-          12.185,
+          12.1922,
           24.96,
           3.4
         ],
         "center": [
-          12.0925,
+          12.0961,
           24.5,
           2.7
         ],
         "size": [
-          0.185,
+          0.1922,
           0.92,
           1.4
         ]
@@ -23906,17 +26022,17 @@
         ],
         "max": [
           12.96,
-          24.185,
+          24.1922,
           3.07
         ],
         "center": [
           12.5,
-          24.0925,
+          24.0961,
           2.55
         ],
         "size": [
           0.92,
-          0.185,
+          0.1922,
           1.04
         ]
       }
@@ -23949,7 +26065,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           24.04,
           2.03
         ],
@@ -23959,12 +26075,12 @@
           3.07
         ],
         "center": [
-          12.9075,
+          12.9039,
           24.5,
           2.55
         ],
         "size": [
-          0.185,
+          0.1922,
           0.92,
           1.04
         ]
@@ -23999,7 +26115,7 @@
         "rotZ": 3.141593,
         "min": [
           12.04,
-          24.815,
+          24.8078,
           2.03
         ],
         "max": [
@@ -24009,12 +26125,12 @@
         ],
         "center": [
           12.5,
-          24.9075,
+          24.9039,
           2.55
         ],
         "size": [
           0.92,
-          0.185,
+          0.1922,
           1.04
         ]
       }
@@ -24052,17 +26168,17 @@
           2.03
         ],
         "max": [
-          12.185,
+          12.1922,
           24.96,
           3.07
         ],
         "center": [
-          12.0925,
+          12.0961,
           24.5,
           2.55
         ],
         "size": [
-          0.185,
+          0.1922,
           0.92,
           1.04
         ]
@@ -24102,17 +26218,17 @@
         ],
         "max": [
           15.513333,
-          24.185,
+          24.1922,
           4
         ],
         "center": [
           13,
-          24.0925,
+          24.0961,
           2.5
         ],
         "size": [
           5.026667,
-          0.185,
+          0.1922,
           3
         ]
       }
@@ -24145,7 +26261,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           22.486667,
           1
         ],
@@ -24155,12 +26271,12 @@
           4
         ],
         "center": [
-          12.9075,
+          12.9039,
           25,
           2.5
         ],
         "size": [
-          0.185,
+          0.1922,
           5.026667,
           3
         ]
@@ -24195,7 +26311,7 @@
         "rotZ": 3.141593,
         "min": [
           9.486667,
-          24.815,
+          24.8078,
           1
         ],
         "max": [
@@ -24205,12 +26321,12 @@
         ],
         "center": [
           12,
-          24.9075,
+          24.9039,
           2.5
         ],
         "size": [
           5.026667,
-          0.185,
+          0.1922,
           3
         ]
       }
@@ -24248,17 +26364,17 @@
           1
         ],
         "max": [
-          12.185,
+          12.1922,
           26.513333,
           4
         ],
         "center": [
-          12.0925,
+          12.0961,
           24,
           2.5
         ],
         "size": [
-          0.185,
+          0.1922,
           5.026667,
           3
         ]
@@ -24298,17 +26414,17 @@
         ],
         "max": [
           15.902222,
-          24.185,
+          24.1922,
           5
         ],
         "center": [
           12.5,
-          24.0925,
+          24.0961,
           3
         ],
         "size": [
           6.804444,
-          0.185,
+          0.1922,
           4
         ]
       }
@@ -24341,7 +26457,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           21.097778,
           1
         ],
@@ -24351,12 +26467,12 @@
           5
         ],
         "center": [
-          12.9075,
+          12.9039,
           24.5,
           3
         ],
         "size": [
-          0.185,
+          0.1922,
           6.804444,
           4
         ]
@@ -24391,7 +26507,7 @@
         "rotZ": 3.141593,
         "min": [
           9.097778,
-          24.815,
+          24.8078,
           1
         ],
         "max": [
@@ -24401,12 +26517,12 @@
         ],
         "center": [
           12.5,
-          24.9075,
+          24.9039,
           3
         ],
         "size": [
           6.804444,
-          0.185,
+          0.1922,
           4
         ]
       }
@@ -24444,17 +26560,17 @@
           1
         ],
         "max": [
-          12.185,
+          12.1922,
           27.902222,
           5
         ],
         "center": [
-          12.0925,
+          12.0961,
           24.5,
           3
         ],
         "size": [
-          0.185,
+          0.1922,
           6.804444,
           4
         ]
@@ -24494,17 +26610,17 @@
         ],
         "max": [
           14.9,
-          24.185,
+          24.1922,
           4
         ],
         "center": [
           13,
-          24.0925,
+          24.0961,
           2.5
         ],
         "size": [
           3.8,
-          0.185,
+          0.1922,
           3
         ]
       }
@@ -24537,7 +26653,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           23.1,
           1
         ],
@@ -24547,12 +26663,12 @@
           4
         ],
         "center": [
-          12.9075,
+          12.9039,
           25,
           2.5
         ],
         "size": [
-          0.185,
+          0.1922,
           3.8,
           3
         ]
@@ -24587,7 +26703,7 @@
         "rotZ": 3.141593,
         "min": [
           10.1,
-          24.815,
+          24.8078,
           1
         ],
         "max": [
@@ -24597,12 +26713,12 @@
         ],
         "center": [
           12,
-          24.9075,
+          24.9039,
           2.5
         ],
         "size": [
           3.8,
-          0.185,
+          0.1922,
           3
         ]
       }
@@ -24640,17 +26756,17 @@
           1
         ],
         "max": [
-          12.185,
+          12.1922,
           25.9,
           4
         ],
         "center": [
-          12.0925,
+          12.0961,
           24,
           2.5
         ],
         "size": [
-          0.185,
+          0.1922,
           3.8,
           3
         ]
@@ -24690,17 +26806,17 @@
         ],
         "max": [
           15.566667,
-          24.185,
+          24.1922,
           5
         ],
         "center": [
           13,
-          24.0925,
+          24.0961,
           3
         ],
         "size": [
           5.133333,
-          0.185,
+          0.1922,
           4
         ]
       }
@@ -24733,7 +26849,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           22.433333,
           1
         ],
@@ -24743,12 +26859,12 @@
           5
         ],
         "center": [
-          12.9075,
+          12.9039,
           25,
           3
         ],
         "size": [
-          0.185,
+          0.1922,
           5.133333,
           4
         ]
@@ -24783,7 +26899,7 @@
         "rotZ": 3.141593,
         "min": [
           9.433333,
-          24.815,
+          24.8078,
           1
         ],
         "max": [
@@ -24793,12 +26909,12 @@
         ],
         "center": [
           12,
-          24.9075,
+          24.9039,
           3
         ],
         "size": [
           5.133333,
-          0.185,
+          0.1922,
           4
         ]
       }
@@ -24836,17 +26952,17 @@
           1
         ],
         "max": [
-          12.185,
+          12.1922,
           26.566667,
           5
         ],
         "center": [
-          12.0925,
+          12.0961,
           24,
           3
         ],
         "size": [
-          0.185,
+          0.1922,
           5.133333,
           4
         ]
@@ -24880,24 +26996,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.02,
-          24.393,
-          3.74
+          12.0149,
+          24.367,
+          3.7349
         ],
         "max": [
-          12.98,
-          24.59,
+          12.9851,
+          24.6028,
           5
         ],
         "center": [
           12.5,
-          24.4915,
-          4.37
+          24.4849,
+          4.36745
         ],
         "size": [
-          0.96,
-          0.197,
-          1.26
+          0.9702,
+          0.2358,
+          1.2651
         ]
       }
     },
@@ -24929,24 +27045,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.41,
-          24.02,
-          3.74
+          12.3972,
+          24.0149,
+          3.7349
         ],
         "max": [
-          12.607,
-          24.98,
+          12.633,
+          24.9851,
           5
         ],
         "center": [
-          12.5085,
+          12.5151,
           24.5,
-          4.37
+          4.36745
         ],
         "size": [
-          0.197,
-          0.96,
-          1.26
+          0.2358,
+          0.9702,
+          1.2651
         ]
       }
     },
@@ -24978,24 +27094,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.02,
-          24.41,
-          3.74
+          12.0149,
+          24.3972,
+          3.7349
         ],
         "max": [
-          12.98,
-          24.607,
+          12.9851,
+          24.633,
           5
         ],
         "center": [
           12.5,
-          24.5085,
-          4.37
+          24.5151,
+          4.36745
         ],
         "size": [
-          0.96,
-          0.197,
-          1.26
+          0.9702,
+          0.2358,
+          1.2651
         ]
       }
     },
@@ -25027,24 +27143,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.393,
-          24.02,
-          3.74
+          12.367,
+          24.0149,
+          3.7349
         ],
         "max": [
-          12.59,
-          24.98,
+          12.6028,
+          24.9851,
           5
         ],
         "center": [
-          12.4915,
+          12.4849,
           24.5,
-          4.37
+          4.36745
         ],
         "size": [
-          0.197,
-          0.96,
-          1.26
+          0.2358,
+          0.9702,
+          1.2651
         ]
       }
     },
@@ -25077,22 +27193,22 @@
         "rotZ": 0,
         "min": [
           11,
-          24.01,
+          23.9995,
           1.5
         ],
         "max": [
           14,
-          24.207,
+          24.21702,
           3.5
         ],
         "center": [
           12.5,
-          24.1085,
+          24.10826,
           2.5
         ],
         "size": [
           3,
-          0.197,
+          0.21752,
           2
         ]
       }
@@ -25125,22 +27241,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.793,
+          12.78298,
           23,
           1.5
         ],
         "max": [
-          12.99,
+          13.0005,
           26,
           3.5
         ],
         "center": [
-          12.8915,
+          12.89174,
           24.5,
           2.5
         ],
         "size": [
-          0.197,
+          0.21752,
           3,
           2
         ]
@@ -25175,22 +27291,22 @@
         "rotZ": 3.141593,
         "min": [
           11,
-          24.793,
+          24.78298,
           1.5
         ],
         "max": [
           14,
-          24.99,
+          25.0005,
           3.5
         ],
         "center": [
           12.5,
-          24.8915,
+          24.89174,
           2.5
         ],
         "size": [
           3,
-          0.197,
+          0.21752,
           2
         ]
       }
@@ -25223,22 +27339,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          11.9995,
           23,
           1.5
         ],
         "max": [
-          12.207,
+          12.21702,
           26,
           3.5
         ],
         "center": [
-          12.1085,
+          12.10826,
           24.5,
           2.5
         ],
         "size": [
-          0.197,
+          0.21752,
           3,
           2
         ]
@@ -25269,23 +27385,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.29,
-          24.14,
+          12.3,
+          24.032,
           1
         ],
         "max": [
-          12.71,
-          24.66,
+          12.7,
+          24.68,
           4.5
         ],
         "center": [
           12.5,
-          24.4,
+          24.356,
           2.75
         ],
         "size": [
-          0.42,
-          0.52,
+          0.4,
+          0.648,
           3.5
         ]
       }
@@ -25315,23 +27431,23 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.34,
-          24.29,
+          12.32,
+          24.3,
           1
         ],
         "max": [
-          12.86,
-          24.71,
+          12.968,
+          24.7,
           4.5
         ],
         "center": [
-          12.6,
+          12.644,
           24.5,
           2.75
         ],
         "size": [
-          0.52,
-          0.42,
+          0.648,
+          0.4,
           3.5
         ]
       }
@@ -25361,23 +27477,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.29,
-          24.34,
+          12.3,
+          24.32,
           1
         ],
         "max": [
-          12.71,
-          24.86,
+          12.7,
+          24.968,
           4.5
         ],
         "center": [
           12.5,
-          24.6,
+          24.644,
           2.75
         ],
         "size": [
-          0.42,
-          0.52,
+          0.4,
+          0.648,
           3.5
         ]
       }
@@ -25407,24 +27523,984 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.14,
-          24.29,
+          12.032,
+          24.3,
           1
         ],
         "max": [
-          12.66,
-          24.71,
+          12.68,
+          24.7,
           4.5
         ],
         "center": [
-          12.4,
+          12.356,
           24.5,
           2.75
         ],
         "size": [
-          0.52,
-          0.42,
+          0.648,
+          0.4,
           3.5
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-3@r0",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-3-r0",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-3-r0",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "arm-3"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          9.472,
+          23.937,
+          1
+        ],
+        "max": [
+          12.72,
+          24.72,
+          7.3
+        ],
+        "center": [
+          11.096,
+          24.3285,
+          4.15
+        ],
+        "size": [
+          3.248,
+          0.783,
+          6.3
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-3@r1",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-3-r1",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-3-r1",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "arm-3"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.28,
+          21.472,
+          1
+        ],
+        "max": [
+          13.063,
+          24.72,
+          7.3
+        ],
+        "center": [
+          12.6715,
+          23.096,
+          4.15
+        ],
+        "size": [
+          0.783,
+          3.248,
+          6.3
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-3@r2",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-3-r2",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-3-r2",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "arm-3"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.28,
+          24.28,
+          1
+        ],
+        "max": [
+          15.528,
+          25.063,
+          7.3
+        ],
+        "center": [
+          13.904,
+          24.6715,
+          4.15
+        ],
+        "size": [
+          3.248,
+          0.783,
+          6.3
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-3@r3",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-3-r3",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-3-r3",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "arm-3"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          11.937,
+          24.28,
+          1
+        ],
+        "max": [
+          12.72,
+          27.528,
+          7.3
+        ],
+        "center": [
+          12.3285,
+          25.904,
+          4.15
+        ],
+        "size": [
+          0.783,
+          3.248,
+          6.3
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-6@r0",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-6-r0",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-6-r0",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "arm-6"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          6.472,
+          23.937,
+          1
+        ],
+        "max": [
+          12.72,
+          24.72,
+          7.4
+        ],
+        "center": [
+          9.596,
+          24.3285,
+          4.2
+        ],
+        "size": [
+          6.248,
+          0.783,
+          6.4
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-6@r1",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-6-r1",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-6-r1",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "arm-6"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.28,
+          18.472,
+          1
+        ],
+        "max": [
+          13.063,
+          24.72,
+          7.4
+        ],
+        "center": [
+          12.6715,
+          21.596,
+          4.2
+        ],
+        "size": [
+          0.783,
+          6.248,
+          6.4
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-6@r2",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-6-r2",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-6-r2",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "arm-6"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.28,
+          24.28,
+          1
+        ],
+        "max": [
+          18.528,
+          25.063,
+          7.4
+        ],
+        "center": [
+          15.404,
+          24.6715,
+          4.2
+        ],
+        "size": [
+          6.248,
+          0.783,
+          6.4
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-6@r3",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-6-r3",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-6-r3",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "arm-6"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          11.937,
+          24.28,
+          1
+        ],
+        "max": [
+          12.72,
+          30.528,
+          7.4
+        ],
+        "center": [
+          12.3285,
+          27.404,
+          4.2
+        ],
+        "size": [
+          0.783,
+          6.248,
+          6.4
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-9@r0",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-9-r0",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-9-r0",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "arm-9"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          3.472,
+          23.937,
+          1
+        ],
+        "max": [
+          12.76,
+          24.76,
+          7.6
+        ],
+        "center": [
+          8.116,
+          24.3485,
+          4.3
+        ],
+        "size": [
+          9.288,
+          0.823,
+          6.6
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-9@r1",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-9-r1",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-9-r1",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "arm-9"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.24,
+          15.472,
+          1
+        ],
+        "max": [
+          13.063,
+          24.76,
+          7.6
+        ],
+        "center": [
+          12.6515,
+          20.116,
+          4.3
+        ],
+        "size": [
+          0.823,
+          9.288,
+          6.6
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-9@r2",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-9-r2",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-9-r2",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "arm-9"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.24,
+          24.24,
+          1
+        ],
+        "max": [
+          21.528,
+          25.063,
+          7.6
+        ],
+        "center": [
+          16.884,
+          24.6515,
+          4.3
+        ],
+        "size": [
+          9.288,
+          0.823,
+          6.6
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-9@r3",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-9-r3",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-9-r3",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "arm-9"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          11.937,
+          24.24,
+          1
+        ],
+        "max": [
+          12.76,
+          33.528,
+          7.6
+        ],
+        "center": [
+          12.3485,
+          28.884,
+          4.3
+        ],
+        "size": [
+          0.823,
+          9.288,
+          6.6
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-12@r0",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-12-r0",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-12-r0",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "arm-12"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          0.472,
+          23.937,
+          1
+        ],
+        "max": [
+          12.76,
+          24.76,
+          7.9
+        ],
+        "center": [
+          6.616,
+          24.3485,
+          4.45
+        ],
+        "size": [
+          12.288,
+          0.823,
+          6.9
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-12@r1",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-12-r1",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-12-r1",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "arm-12"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.24,
+          12.472,
+          1
+        ],
+        "max": [
+          13.063,
+          24.76,
+          7.9
+        ],
+        "center": [
+          12.6515,
+          18.616,
+          4.45
+        ],
+        "size": [
+          0.823,
+          12.288,
+          6.9
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-12@r2",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-12-r2",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-12-r2",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "arm-12"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.24,
+          24.24,
+          1
+        ],
+        "max": [
+          24.528,
+          25.063,
+          7.9
+        ],
+        "center": [
+          18.384,
+          24.6515,
+          4.45
+        ],
+        "size": [
+          12.288,
+          0.823,
+          6.9
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-arm-12@r3",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-arm-12-r3",
+      "modules": [
+        {
+          "id": "m-traffic-light-arm-12-r3",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "arm-12"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          11.937,
+          24.24,
+          1
+        ],
+        "max": [
+          12.76,
+          36.528,
+          7.9
+        ],
+        "center": [
+          12.3485,
+          30.384,
+          4.45
+        ],
+        "size": [
+          0.823,
+          12.288,
+          6.9
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-pedestrian@r0",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-pedestrian-r0",
+      "modules": [
+        {
+          "id": "m-traffic-light-pedestrian-r0",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 0,
+          "cfg": {
+            "variant": "pedestrian"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 0,
+        "min": [
+          12.32,
+          24.099,
+          1
+        ],
+        "max": [
+          12.68,
+          24.65,
+          4.1
+        ],
+        "center": [
+          12.5,
+          24.3745,
+          2.55
+        ],
+        "size": [
+          0.36,
+          0.551,
+          3.1
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-pedestrian@r1",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-pedestrian-r1",
+      "modules": [
+        {
+          "id": "m-traffic-light-pedestrian-r1",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 1,
+          "cfg": {
+            "variant": "pedestrian"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 1.570796,
+        "min": [
+          12.35,
+          24.32,
+          1
+        ],
+        "max": [
+          12.901,
+          24.68,
+          4.1
+        ],
+        "center": [
+          12.6255,
+          24.5,
+          2.55
+        ],
+        "size": [
+          0.551,
+          0.36,
+          3.1
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-pedestrian@r2",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-pedestrian-r2",
+      "modules": [
+        {
+          "id": "m-traffic-light-pedestrian-r2",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 2,
+          "cfg": {
+            "variant": "pedestrian"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 3.141593,
+        "min": [
+          12.32,
+          24.35,
+          1
+        ],
+        "max": [
+          12.68,
+          24.901,
+          4.1
+        ],
+        "center": [
+          12.5,
+          24.6255,
+          2.55
+        ],
+        "size": [
+          0.36,
+          0.551,
+          3.1
+        ]
+      }
+    },
+    {
+      "caseId": "traffic-light-pedestrian@r3",
+      "group": "catalogue",
+      "targetId": "m-traffic-light-pedestrian-r3",
+      "modules": [
+        {
+          "id": "m-traffic-light-pedestrian-r3",
+          "type": "traffic-light",
+          "x": 12,
+          "y": 24,
+          "z": 0,
+          "rot": 3,
+          "cfg": {
+            "variant": "pedestrian"
+          }
+        }
+      ],
+      "cells": [],
+      "lines": [],
+      "web": {
+        "pos": [
+          12.5,
+          24.5,
+          1
+        ],
+        "rotZ": 4.712389,
+        "min": [
+          12.099,
+          24.32,
+          1
+        ],
+        "max": [
+          12.65,
+          24.68,
+          4.1
+        ],
+        "center": [
+          12.3745,
+          24.5,
+          2.55
+        ],
+        "size": [
+          0.551,
+          0.36,
+          3.1
         ]
       }
     },
@@ -25637,24 +28713,24 @@
         ],
         "rotZ": 0,
         "min": [
-          11.72,
+          11.7155,
           24.42,
-          3.68
+          3.6752
         ],
         "max": [
-          13.28,
+          13.290584,
           24.58,
           5
         ],
         "center": [
-          12.5,
+          12.503042,
           24.5,
-          4.34
+          4.3376
         ],
         "size": [
-          1.56,
+          1.575084,
           0.16,
-          1.32
+          1.3248
         ]
       }
     },
@@ -25684,23 +28760,23 @@
         "rotZ": 1.570796,
         "min": [
           12.42,
-          23.72,
-          3.68
+          23.7155,
+          3.6752
         ],
         "max": [
           12.58,
-          25.28,
+          25.290584,
           5
         ],
         "center": [
           12.5,
-          24.5,
-          4.34
+          24.503042,
+          4.3376
         ],
         "size": [
           0.16,
-          1.56,
-          1.32
+          1.575084,
+          1.3248
         ]
       }
     },
@@ -25729,24 +28805,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          11.72,
+          11.709416,
           24.42,
-          3.68
+          3.6752
         ],
         "max": [
-          13.28,
+          13.2845,
           24.58,
           5
         ],
         "center": [
-          12.5,
+          12.496958,
           24.5,
-          4.34
+          4.3376
         ],
         "size": [
-          1.56,
+          1.575084,
           0.16,
-          1.32
+          1.3248
         ]
       }
     },
@@ -25776,23 +28852,23 @@
         "rotZ": 4.712389,
         "min": [
           12.42,
-          23.72,
-          3.68
+          23.709416,
+          3.6752
         ],
         "max": [
           12.58,
-          25.28,
+          25.2845,
           5
         ],
         "center": [
           12.5,
-          24.5,
-          4.34
+          24.496958,
+          4.3376
         ],
         "size": [
           0.16,
-          1.56,
-          1.32
+          1.575084,
+          1.3248
         ]
       }
     },
@@ -26443,7 +29519,7 @@
       "web": {
         "pos": [
           12.5,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -26454,17 +29530,17 @@
         ],
         "max": [
           13,
-          24.1,
+          24.14,
           5
         ],
         "center": [
           12.5,
-          24.05,
+          24.07,
           3
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -26491,13 +29567,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           24.5,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           24,
           1
         ],
@@ -26507,12 +29583,12 @@
           5
         ],
         "center": [
-          12.95,
+          12.93,
           24.5,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           4
         ]
@@ -26541,13 +29617,13 @@
       "web": {
         "pos": [
           12.5,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           12,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -26557,12 +29633,12 @@
         ],
         "center": [
           12.5,
-          24.95,
+          24.93,
           3
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -26589,7 +29665,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24.5,
           1
         ],
@@ -26600,17 +29676,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           25,
           5
         ],
         "center": [
-          12.05,
+          12.07,
           24.5,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           4
         ]
@@ -26645,22 +29721,22 @@
         "rotZ": 0,
         "min": [
           12,
-          24.01,
+          24,
           1
         ],
         "max": [
           13,
-          24.11,
+          24.14,
           2
         ],
         "center": [
           12.5,
-          24.06,
+          24.07,
           1.5
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           1
         ]
       }
@@ -26693,22 +29769,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.89,
+          12.86,
           24,
           1
         ],
         "max": [
-          12.99,
+          13,
           25,
           2
         ],
         "center": [
-          12.94,
+          12.93,
           24.5,
           1.5
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           1
         ]
@@ -26743,22 +29819,22 @@
         "rotZ": 3.141593,
         "min": [
           12,
-          24.89,
+          24.86,
           1
         ],
         "max": [
           13,
-          24.99,
+          25,
           2
         ],
         "center": [
           12.5,
-          24.94,
+          24.93,
           1.5
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           1
         ]
       }
@@ -26791,22 +29867,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          12,
           24,
           1
         ],
         "max": [
-          12.11,
+          12.14,
           25,
           2
         ],
         "center": [
-          12.06,
+          12.07,
           24.5,
           1.5
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           1
         ]
@@ -26841,22 +29917,22 @@
         "rotZ": 0,
         "min": [
           12,
-          24.01,
+          24,
           1
         ],
         "max": [
           14,
-          24.11,
+          24.14,
           2
         ],
         "center": [
           13,
-          24.06,
+          24.07,
           1.5
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           1
         ]
       }
@@ -26889,22 +29965,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.89,
+          12.86,
           24,
           1
         ],
         "max": [
-          12.99,
+          13,
           26,
           2
         ],
         "center": [
-          12.94,
+          12.93,
           25,
           1.5
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           1
         ]
@@ -26939,22 +30015,22 @@
         "rotZ": 3.141593,
         "min": [
           11,
-          24.89,
+          24.86,
           1
         ],
         "max": [
           13,
-          24.99,
+          25,
           2
         ],
         "center": [
           12,
-          24.94,
+          24.93,
           1.5
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           1
         ]
       }
@@ -26987,22 +30063,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          12,
           23,
           1
         ],
         "max": [
-          12.11,
+          12.14,
           25,
           2
         ],
         "center": [
-          12.06,
+          12.07,
           24,
           1.5
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           1
         ]
@@ -27037,22 +30113,22 @@
         "rotZ": 0,
         "min": [
           11,
-          24.01,
+          24,
           1
         ],
         "max": [
           14,
-          24.11,
+          24.14,
           2
         ],
         "center": [
           12.5,
-          24.06,
+          24.07,
           1.5
         ],
         "size": [
           3,
-          0.1,
+          0.14,
           1
         ]
       }
@@ -27085,22 +30161,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.89,
+          12.86,
           23,
           1
         ],
         "max": [
-          12.99,
+          13,
           26,
           2
         ],
         "center": [
-          12.94,
+          12.93,
           24.5,
           1.5
         ],
         "size": [
-          0.1,
+          0.14,
           3,
           1
         ]
@@ -27135,22 +30211,22 @@
         "rotZ": 3.141593,
         "min": [
           11,
-          24.89,
+          24.86,
           1
         ],
         "max": [
           14,
-          24.99,
+          25,
           2
         ],
         "center": [
           12.5,
-          24.94,
+          24.93,
           1.5
         ],
         "size": [
           3,
-          0.1,
+          0.14,
           1
         ]
       }
@@ -27183,22 +30259,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          12,
           23,
           1
         ],
         "max": [
-          12.11,
+          12.14,
           26,
           2
         ],
         "center": [
-          12.06,
+          12.07,
           24.5,
           1.5
         ],
         "size": [
-          0.1,
+          0.14,
           3,
           1
         ]
@@ -27233,22 +30309,22 @@
         "rotZ": 0,
         "min": [
           12,
-          24.01,
+          24,
           1
         ],
         "max": [
           13,
-          24.11,
+          24.14,
           3
         ],
         "center": [
           12.5,
-          24.06,
+          24.07,
           2
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -27281,22 +30357,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.89,
+          12.86,
           24,
           1
         ],
         "max": [
-          12.99,
+          13,
           25,
           3
         ],
         "center": [
-          12.94,
+          12.93,
           24.5,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           2
         ]
@@ -27331,22 +30407,22 @@
         "rotZ": 3.141593,
         "min": [
           12,
-          24.89,
+          24.86,
           1
         ],
         "max": [
           13,
-          24.99,
+          25,
           3
         ],
         "center": [
           12.5,
-          24.94,
+          24.93,
           2
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -27379,22 +30455,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          12,
           24,
           1
         ],
         "max": [
-          12.11,
+          12.14,
           25,
           3
         ],
         "center": [
-          12.06,
+          12.07,
           24.5,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           2
         ]
@@ -27429,22 +30505,22 @@
         "rotZ": 0,
         "min": [
           12,
-          24.01,
+          24,
           1
         ],
         "max": [
           14,
-          24.11,
+          24.14,
           3
         ],
         "center": [
           13,
-          24.06,
+          24.07,
           2
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -27477,22 +30553,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.89,
+          12.86,
           24,
           1
         ],
         "max": [
-          12.99,
+          13,
           26,
           3
         ],
         "center": [
-          12.94,
+          12.93,
           25,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           2
         ]
@@ -27527,22 +30603,22 @@
         "rotZ": 3.141593,
         "min": [
           11,
-          24.89,
+          24.86,
           1
         ],
         "max": [
           13,
-          24.99,
+          25,
           3
         ],
         "center": [
           12,
-          24.94,
+          24.93,
           2
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -27575,22 +30651,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          12,
           23,
           1
         ],
         "max": [
-          12.11,
+          12.14,
           25,
           3
         ],
         "center": [
-          12.06,
+          12.07,
           24,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           2
         ]
@@ -27625,22 +30701,22 @@
         "rotZ": 0,
         "min": [
           11,
-          24.01,
+          24,
           1
         ],
         "max": [
           14,
-          24.11,
+          24.14,
           3
         ],
         "center": [
           12.5,
-          24.06,
+          24.07,
           2
         ],
         "size": [
           3,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -27673,22 +30749,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.89,
+          12.86,
           23,
           1
         ],
         "max": [
-          12.99,
+          13,
           26,
           3
         ],
         "center": [
-          12.94,
+          12.93,
           24.5,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           3,
           2
         ]
@@ -27723,22 +30799,22 @@
         "rotZ": 3.141593,
         "min": [
           11,
-          24.89,
+          24.86,
           1
         ],
         "max": [
           14,
-          24.99,
+          25,
           3
         ],
         "center": [
           12.5,
-          24.94,
+          24.93,
           2
         ],
         "size": [
           3,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -27771,22 +30847,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          12,
           23,
           1
         ],
         "max": [
-          12.11,
+          12.14,
           26,
           3
         ],
         "center": [
-          12.06,
+          12.07,
           24.5,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           3,
           2
         ]
@@ -38409,22 +41485,22 @@
         "rotZ": 0,
         "min": [
           12.05,
-          24.355,
+          24.33,
           1
         ],
         "max": [
           13.95,
-          24.77,
+          24.82,
           1.49
         ],
         "center": [
           13,
-          24.5625,
+          24.575,
           1.245
         ],
         "size": [
           1.9,
-          0.415,
+          0.49,
           0.49
         ]
       }
@@ -38457,22 +41533,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.23,
+          12.18,
           24.05,
           1
         ],
         "max": [
-          12.645,
+          12.67,
           25.95,
           1.49
         ],
         "center": [
-          12.4375,
+          12.425,
           25,
           1.245
         ],
         "size": [
-          0.415,
+          0.49,
           1.9,
           0.49
         ]
@@ -38507,22 +41583,22 @@
         "rotZ": 3.141593,
         "min": [
           11.05,
-          24.23,
+          24.18,
           1
         ],
         "max": [
           12.95,
-          24.645,
+          24.67,
           1.49
         ],
         "center": [
           12,
-          24.4375,
+          24.425,
           1.245
         ],
         "size": [
           1.9,
-          0.415,
+          0.49,
           0.49
         ]
       }
@@ -38555,22 +41631,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.355,
+          12.33,
           23.05,
           1
         ],
         "max": [
-          12.77,
+          12.82,
           24.95,
           1.49
         ],
         "center": [
-          12.5625,
+          12.575,
           24,
           1.245
         ],
         "size": [
-          0.415,
+          0.49,
           1.9,
           0.49
         ]
@@ -38604,24 +41680,24 @@
         ],
         "rotZ": 0,
         "min": [
-          11.98,
-          24.15,
+          12.059,
+          24.235,
           1
         ],
         "max": [
-          14.02,
-          24.835,
-          2.105
+          13.941,
+          24.915,
+          1.982395
         ],
         "center": [
           13,
-          24.4925,
-          1.5525
+          24.575,
+          1.491197
         ],
         "size": [
-          2.04,
-          0.685,
-          1.105
+          1.882,
+          0.68,
+          0.982395
         ]
       }
     },
@@ -38653,24 +41729,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.165,
-          23.98,
+          12.085,
+          24.059,
           1
         ],
         "max": [
-          12.85,
-          26.02,
-          2.105
+          12.765,
+          25.941,
+          1.982395
         ],
         "center": [
-          12.5075,
+          12.425,
           25,
-          1.5525
+          1.491197
         ],
         "size": [
-          0.685,
-          2.04,
-          1.105
+          0.68,
+          1.882,
+          0.982395
         ]
       }
     },
@@ -38702,24 +41778,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          10.98,
-          24.165,
+          11.059,
+          24.085,
           1
         ],
         "max": [
-          13.02,
-          24.85,
-          2.105
+          12.941,
+          24.765,
+          1.982395
         ],
         "center": [
           12,
-          24.5075,
-          1.5525
+          24.425,
+          1.491197
         ],
         "size": [
-          2.04,
-          0.685,
-          1.105
+          1.882,
+          0.68,
+          0.982395
         ]
       }
     },
@@ -38751,24 +41827,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.15,
-          22.98,
+          12.235,
+          23.059,
           1
         ],
         "max": [
-          12.835,
-          25.02,
-          2.105
+          12.915,
+          24.941,
+          1.982395
         ],
         "center": [
-          12.4925,
+          12.575,
           24,
-          1.5525
+          1.491197
         ],
         "size": [
-          0.685,
-          2.04,
-          1.105
+          0.68,
+          1.882,
+          0.982395
         ]
       }
     },
@@ -38801,23 +41877,23 @@
         "rotZ": 0,
         "min": [
           12.05,
-          24.2425,
+          24.3035,
           1
         ],
         "max": [
           13.95,
-          24.8875,
-          1.49
+          24.8465,
+          1.494
         ],
         "center": [
           13,
-          24.565,
-          1.245
+          24.575,
+          1.247
         ],
         "size": [
           1.9,
-          0.645,
-          0.49
+          0.543,
+          0.494
         ]
       }
     },
@@ -38849,24 +41925,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.1125,
+          12.1535,
           24.05,
           1
         ],
         "max": [
-          12.7575,
+          12.6965,
           25.95,
-          1.49
+          1.494
         ],
         "center": [
-          12.435,
+          12.425,
           25,
-          1.245
+          1.247
         ],
         "size": [
-          0.645,
+          0.543,
           1.9,
-          0.49
+          0.494
         ]
       }
     },
@@ -38899,23 +41975,23 @@
         "rotZ": 3.141593,
         "min": [
           11.05,
-          24.1125,
+          24.1535,
           1
         ],
         "max": [
           12.95,
-          24.7575,
-          1.49
+          24.6965,
+          1.494
         ],
         "center": [
           12,
-          24.435,
-          1.245
+          24.425,
+          1.247
         ],
         "size": [
           1.9,
-          0.645,
-          0.49
+          0.543,
+          0.494
         ]
       }
     },
@@ -38947,24 +42023,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.2425,
+          12.3035,
           23.05,
           1
         ],
         "max": [
-          12.8875,
+          12.8465,
           24.95,
-          1.49
+          1.494
         ],
         "center": [
-          12.565,
+          12.575,
           24,
-          1.245
+          1.247
         ],
         "size": [
-          0.645,
+          0.543,
           1.9,
-          0.49
+          0.494
         ]
       }
     },
@@ -39579,7 +42655,7 @@
       "web": {
         "pos": [
           12.5,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -39590,17 +42666,17 @@
         ],
         "max": [
           13,
-          24.1,
+          24.14,
           5
         ],
         "center": [
           12.5,
-          24.05,
+          24.07,
           3
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -39627,13 +42703,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           24.5,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           24,
           1
         ],
@@ -39643,12 +42719,12 @@
           5
         ],
         "center": [
-          12.95,
+          12.93,
           24.5,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           4
         ]
@@ -39677,13 +42753,13 @@
       "web": {
         "pos": [
           12.5,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           12,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -39693,12 +42769,12 @@
         ],
         "center": [
           12.5,
-          24.95,
+          24.93,
           3
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -39725,7 +42801,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24.5,
           1
         ],
@@ -39736,17 +42812,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           25,
           5
         ],
         "center": [
-          12.05,
+          12.07,
           24.5,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           1,
           4
         ]
@@ -39775,7 +42851,7 @@
       "web": {
         "pos": [
           13,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -39786,17 +42862,17 @@
         ],
         "max": [
           14,
-          24.1,
+          24.14,
           5
         ],
         "center": [
           13,
-          24.05,
+          24.07,
           3
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -39823,13 +42899,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           25,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           24,
           1
         ],
@@ -39839,12 +42915,12 @@
           5
         ],
         "center": [
-          12.95,
+          12.93,
           25,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           4
         ]
@@ -39873,13 +42949,13 @@
       "web": {
         "pos": [
           12,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           11,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -39889,12 +42965,12 @@
         ],
         "center": [
           12,
-          24.95,
+          24.93,
           3
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -39921,7 +42997,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24,
           1
         ],
@@ -39932,17 +43008,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           25,
           5
         ],
         "center": [
-          12.05,
+          12.07,
           24,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           4
         ]
@@ -39971,7 +43047,7 @@
       "web": {
         "pos": [
           12.5,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -39982,17 +43058,17 @@
         ],
         "max": [
           14,
-          24.1,
+          24.14,
           5
         ],
         "center": [
           12.5,
-          24.05,
+          24.07,
           3
         ],
         "size": [
           3,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -40019,13 +43095,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           24.5,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           23,
           1
         ],
@@ -40035,12 +43111,12 @@
           5
         ],
         "center": [
-          12.95,
+          12.93,
           24.5,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           3,
           4
         ]
@@ -40069,13 +43145,13 @@
       "web": {
         "pos": [
           12.5,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           11,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -40085,12 +43161,12 @@
         ],
         "center": [
           12.5,
-          24.95,
+          24.93,
           3
         ],
         "size": [
           3,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -40117,7 +43193,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24.5,
           1
         ],
@@ -40128,17 +43204,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           26,
           5
         ],
         "center": [
-          12.05,
+          12.07,
           24.5,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           3,
           4
         ]
@@ -40167,7 +43243,7 @@
       "web": {
         "pos": [
           13,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -40178,17 +43254,17 @@
         ],
         "max": [
           15,
-          24.1,
+          24.14,
           5
         ],
         "center": [
           13,
-          24.05,
+          24.07,
           3
         ],
         "size": [
           4,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -40215,13 +43291,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           25,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           23,
           1
         ],
@@ -40231,12 +43307,12 @@
           5
         ],
         "center": [
-          12.95,
+          12.93,
           25,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           4,
           4
         ]
@@ -40265,13 +43341,13 @@
       "web": {
         "pos": [
           12,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           10,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -40281,12 +43357,12 @@
         ],
         "center": [
           12,
-          24.95,
+          24.93,
           3
         ],
         "size": [
           4,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -40313,7 +43389,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24,
           1
         ],
@@ -40324,17 +43400,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           26,
           5
         ],
         "center": [
-          12.05,
+          12.07,
           24,
           3
         ],
         "size": [
-          0.1,
+          0.14,
           4,
           4
         ]
@@ -41140,23 +44216,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          13.995,
+          14,
           24.93,
           2.4
         ],
         "center": [
           13,
-          24.5,
+          24.4995,
           1.7
         ],
         "size": [
-          1.99,
-          0.86,
+          2,
+          0.861,
           1.4
         ]
       }
@@ -41190,22 +44266,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          25.995,
+          12.931,
+          26,
           2.4
         ],
         "center": [
-          12.5,
+          12.5005,
           25,
           1.7
         ],
         "size": [
-          0.86,
-          1.99,
+          0.861,
+          2,
           1.4
         ]
       }
@@ -41238,23 +44314,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          11.005,
+          11,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.4
         ],
         "center": [
           12,
-          24.5,
+          24.5005,
           1.7
         ],
         "size": [
-          1.99,
-          0.86,
+          2,
+          0.861,
           1.4
         ]
       }
@@ -41287,23 +44363,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          23.005,
+          12.069,
+          23,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.4
         ],
         "center": [
-          12.5,
+          12.4995,
           24,
           1.7
         ],
         "size": [
-          0.86,
-          1.99,
+          0.861,
+          2,
           1.4
         ]
       }
@@ -41336,23 +44412,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          14.995,
+          15,
           24.93,
           2.4
         ],
         "center": [
           13.5,
-          24.5,
+          24.4995,
           1.7
         ],
         "size": [
-          2.99,
-          0.86,
+          3,
+          0.861,
           1.4
         ]
       }
@@ -41386,22 +44462,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          26.995,
+          12.931,
+          27,
           2.4
         ],
         "center": [
-          12.5,
+          12.5005,
           25.5,
           1.7
         ],
         "size": [
-          0.86,
-          2.99,
+          0.861,
+          3,
           1.4
         ]
       }
@@ -41434,23 +44510,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          10.005,
+          10,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.4
         ],
         "center": [
           11.5,
-          24.5,
+          24.5005,
           1.7
         ],
         "size": [
-          2.99,
-          0.86,
+          3,
+          0.861,
           1.4
         ]
       }
@@ -41483,23 +44559,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          22.005,
+          12.069,
+          22,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.4
         ],
         "center": [
-          12.5,
+          12.4995,
           23.5,
           1.7
         ],
         "size": [
-          0.86,
-          2.99,
+          0.861,
+          3,
           1.4
         ]
       }
@@ -41532,23 +44608,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          15.995,
+          16,
           24.93,
           2.4
         ],
         "center": [
           14,
-          24.5,
+          24.4995,
           1.7
         ],
         "size": [
-          3.99,
-          0.86,
+          4,
+          0.861,
           1.4
         ]
       }
@@ -41582,22 +44658,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          27.995,
+          12.931,
+          28,
           2.4
         ],
         "center": [
-          12.5,
+          12.5005,
           26,
           1.7
         ],
         "size": [
-          0.86,
-          3.99,
+          0.861,
+          4,
           1.4
         ]
       }
@@ -41630,23 +44706,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          9.005,
+          9,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.4
         ],
         "center": [
           11,
-          24.5,
+          24.5005,
           1.7
         ],
         "size": [
-          3.99,
-          0.86,
+          4,
+          0.861,
           1.4
         ]
       }
@@ -41679,23 +44755,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          21.005,
+          12.069,
+          21,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.4
         ],
         "center": [
-          12.5,
+          12.4995,
           23,
           1.7
         ],
         "size": [
-          0.86,
-          3.99,
+          0.861,
+          4,
           1.4
         ]
       }
@@ -41728,23 +44804,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          13.995,
+          14,
           24.93,
           2.5
         ],
         "center": [
           13,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          1.99,
-          0.86,
+          2,
+          0.861,
           1.5
         ]
       }
@@ -41778,22 +44854,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          25.995,
+          12.931,
+          26,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           25,
           1.75
         ],
         "size": [
-          0.86,
-          1.99,
+          0.861,
+          2,
           1.5
         ]
       }
@@ -41826,23 +44902,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          11.005,
+          11,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           12,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          1.99,
-          0.86,
+          2,
+          0.861,
           1.5
         ]
       }
@@ -41875,23 +44951,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          23.005,
+          12.069,
+          23,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           24,
           1.75
         ],
         "size": [
-          0.86,
-          1.99,
+          0.861,
+          2,
           1.5
         ]
       }
@@ -41924,23 +45000,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          14.995,
+          15,
           24.93,
           2.5
         ],
         "center": [
           13.5,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          2.99,
-          0.86,
+          3,
+          0.861,
           1.5
         ]
       }
@@ -41974,22 +45050,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          26.995,
+          12.931,
+          27,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           25.5,
           1.75
         ],
         "size": [
-          0.86,
-          2.99,
+          0.861,
+          3,
           1.5
         ]
       }
@@ -42022,23 +45098,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          10.005,
+          10,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           11.5,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          2.99,
-          0.86,
+          3,
+          0.861,
           1.5
         ]
       }
@@ -42071,23 +45147,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          22.005,
+          12.069,
+          22,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           23.5,
           1.75
         ],
         "size": [
-          0.86,
-          2.99,
+          0.861,
+          3,
           1.5
         ]
       }
@@ -42120,23 +45196,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          15.995,
+          16,
           24.93,
           2.5
         ],
         "center": [
           14,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          3.99,
-          0.86,
+          4,
+          0.861,
           1.5
         ]
       }
@@ -42170,22 +45246,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          27.995,
+          12.931,
+          28,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           26,
           1.75
         ],
         "size": [
-          0.86,
-          3.99,
+          0.861,
+          4,
           1.5
         ]
       }
@@ -42218,23 +45294,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          9.005,
+          9,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           11,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          3.99,
-          0.86,
+          4,
+          0.861,
           1.5
         ]
       }
@@ -42267,23 +45343,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          21.005,
+          12.069,
+          21,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           23,
           1.75
         ],
         "size": [
-          0.86,
-          3.99,
+          0.861,
+          4,
           1.5
         ]
       }
@@ -42316,23 +45392,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          13.995,
+          14,
           24.93,
           2.5
         ],
         "center": [
           13,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          1.99,
-          0.86,
+          2,
+          0.861,
           1.5
         ]
       }
@@ -42366,22 +45442,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          25.995,
+          12.931,
+          26,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           25,
           1.75
         ],
         "size": [
-          0.86,
-          1.99,
+          0.861,
+          2,
           1.5
         ]
       }
@@ -42414,23 +45490,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          11.005,
+          11,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           12,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          1.99,
-          0.86,
+          2,
+          0.861,
           1.5
         ]
       }
@@ -42463,23 +45539,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          23.005,
+          12.069,
+          23,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           24,
           1.75
         ],
         "size": [
-          0.86,
-          1.99,
+          0.861,
+          2,
           1.5
         ]
       }
@@ -42512,23 +45588,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          14.995,
+          15,
           24.93,
           2.5
         ],
         "center": [
           13.5,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          2.99,
-          0.86,
+          3,
+          0.861,
           1.5
         ]
       }
@@ -42562,22 +45638,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          26.995,
+          12.931,
+          27,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           25.5,
           1.75
         ],
         "size": [
-          0.86,
-          2.99,
+          0.861,
+          3,
           1.5
         ]
       }
@@ -42610,23 +45686,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          10.005,
+          10,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           11.5,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          2.99,
-          0.86,
+          3,
+          0.861,
           1.5
         ]
       }
@@ -42659,23 +45735,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          22.005,
+          12.069,
+          22,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           23.5,
           1.75
         ],
         "size": [
-          0.86,
-          2.99,
+          0.861,
+          3,
           1.5
         ]
       }
@@ -42708,23 +45784,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.005,
-          24.07,
+          12,
+          24.069,
           1
         ],
         "max": [
-          15.995,
+          16,
           24.93,
           2.5
         ],
         "center": [
           14,
-          24.5,
+          24.4995,
           1.75
         ],
         "size": [
-          3.99,
-          0.86,
+          4,
+          0.861,
           1.5
         ]
       }
@@ -42758,22 +45834,22 @@
         "rotZ": 1.570796,
         "min": [
           12.07,
-          24.005,
+          24,
           1
         ],
         "max": [
-          12.93,
-          27.995,
+          12.931,
+          28,
           2.5
         ],
         "center": [
-          12.5,
+          12.5005,
           26,
           1.75
         ],
         "size": [
-          0.86,
-          3.99,
+          0.861,
+          4,
           1.5
         ]
       }
@@ -42806,23 +45882,23 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          9.005,
+          9,
           24.07,
           1
         ],
         "max": [
-          12.995,
-          24.93,
+          13,
+          24.931,
           2.5
         ],
         "center": [
           11,
-          24.5,
+          24.5005,
           1.75
         ],
         "size": [
-          3.99,
-          0.86,
+          4,
+          0.861,
           1.5
         ]
       }
@@ -42855,23 +45931,23 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.07,
-          21.005,
+          12.069,
+          21,
           1
         ],
         "max": [
           12.93,
-          24.995,
+          25,
           2.5
         ],
         "center": [
-          12.5,
+          12.4995,
           23,
           1.75
         ],
         "size": [
-          0.86,
-          3.99,
+          0.861,
+          4,
           1.5
         ]
       }
@@ -43102,24 +46178,24 @@
         ],
         "rotZ": 0,
         "min": [
-          11.72,
+          11.71258,
           24.384,
-          3.68
+          3.6752
         ],
         "max": [
-          13.28,
-          24.6,
+          13.29134,
+          24.61162,
           5
         ],
         "center": [
-          12.5,
-          24.492,
-          4.34
+          12.50196,
+          24.49781,
+          4.3376
         ],
         "size": [
-          1.56,
-          0.216,
-          1.32
+          1.57876,
+          0.22762,
+          1.3248
         ]
       }
     },
@@ -43157,24 +46233,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.4,
-          23.72,
-          3.68
+          12.38838,
+          23.71258,
+          3.6752
         ],
         "max": [
           12.616,
-          25.28,
+          25.29134,
           5
         ],
         "center": [
-          12.508,
-          24.5,
-          4.34
+          12.50219,
+          24.50196,
+          4.3376
         ],
         "size": [
-          0.216,
-          1.56,
-          1.32
+          0.22762,
+          1.57876,
+          1.3248
         ]
       }
     },
@@ -43212,24 +46288,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          11.72,
-          24.4,
-          3.68
+          11.70866,
+          24.38838,
+          3.6752
         ],
         "max": [
-          13.28,
+          13.28742,
           24.616,
           5
         ],
         "center": [
-          12.5,
-          24.508,
-          4.34
+          12.49804,
+          24.50219,
+          4.3376
         ],
         "size": [
-          1.56,
-          0.216,
-          1.32
+          1.57876,
+          0.22762,
+          1.3248
         ]
       }
     },
@@ -43268,23 +46344,23 @@
         "rotZ": 4.712389,
         "min": [
           12.384,
-          23.72,
-          3.68
+          23.70866,
+          3.6752
         ],
         "max": [
-          12.6,
-          25.28,
+          12.61162,
+          25.28742,
           5
         ],
         "center": [
-          12.492,
-          24.5,
-          4.34
+          12.49781,
+          24.49804,
+          4.3376
         ],
         "size": [
-          0.216,
-          1.56,
-          1.32
+          0.22762,
+          1.57876,
+          1.3248
         ]
       }
     },
@@ -47452,12 +50528,12 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13.015,
-          24.972,
+          25.25,
           2.02
         ],
         "center": [
@@ -47467,7 +50543,7 @@
         ],
         "size": [
           1.015,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -47501,12 +50577,12 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25.015,
           2.02
         ],
@@ -47516,7 +50592,7 @@
           1.51
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
           1.02
         ]
@@ -47552,12 +50628,12 @@
         "rotZ": 3.141593,
         "min": [
           11.985,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
+          25.25,
           2.02
         ],
         "center": [
@@ -47567,7 +50643,7 @@
         ],
         "size": [
           1.015,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -47601,12 +50677,12 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.028,
+          11.75,
           23.985,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
           2.02
         ],
@@ -47616,7 +50692,7 @@
           1.51
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
           1.02
         ]
@@ -47652,12 +50728,12 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13.015,
-          24.972,
+          25.25,
           2.02
         ],
         "center": [
@@ -47667,7 +50743,7 @@
         ],
         "size": [
           1.015,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -47701,12 +50777,12 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25.015,
           2.02
         ],
@@ -47716,7 +50792,7 @@
           1.51
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
           1.02
         ]
@@ -47752,12 +50828,12 @@
         "rotZ": 3.141593,
         "min": [
           11.985,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
+          25.25,
           2.02
         ],
         "center": [
@@ -47767,7 +50843,7 @@
         ],
         "size": [
           1.015,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -47801,12 +50877,12 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.028,
+          11.75,
           23.985,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
           2.02
         ],
@@ -47816,7 +50892,7 @@
           1.51
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
           1.02
         ]
@@ -47852,23 +50928,23 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13.015,
-          24.972,
-          2.25
+          25.25,
+          2.22
         ],
         "center": [
           12.5075,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
           1.015,
-          0.944,
-          1.25
+          1.5,
+          1.22
         ]
       }
     },
@@ -47901,24 +50977,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25.015,
-          2.25
+          2.22
         ],
         "center": [
           12.5,
           24.5075,
-          1.625
+          1.61
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
-          1.25
+          1.22
         ]
       }
     },
@@ -47952,23 +51028,23 @@
         "rotZ": 3.141593,
         "min": [
           11.985,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
-          2.25
+          25.25,
+          2.22
         ],
         "center": [
           12.4925,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
           1.015,
-          0.944,
-          1.25
+          1.5,
+          1.22
         ]
       }
     },
@@ -48001,24 +51077,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.028,
+          11.75,
           23.985,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
-          2.25
+          2.22
         ],
         "center": [
           12.5,
           24.4925,
-          1.625
+          1.61
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
-          1.25
+          1.22
         ]
       }
     },
@@ -48052,23 +51128,23 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13.015,
-          24.972,
-          2.25
+          25.25,
+          2.22
         ],
         "center": [
           12.5075,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
           1.015,
-          0.944,
-          1.25
+          1.5,
+          1.22
         ]
       }
     },
@@ -48101,24 +51177,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.028,
+          11.75,
           24,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25.015,
-          2.25
+          2.22
         ],
         "center": [
           12.5,
           24.5075,
-          1.625
+          1.61
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
-          1.25
+          1.22
         ]
       }
     },
@@ -48152,23 +51228,23 @@
         "rotZ": 3.141593,
         "min": [
           11.985,
-          24.028,
+          23.75,
           1
         ],
         "max": [
           13,
-          24.972,
-          2.25
+          25.25,
+          2.22
         ],
         "center": [
           12.4925,
           24.5,
-          1.625
+          1.61
         ],
         "size": [
           1.015,
-          0.944,
-          1.25
+          1.5,
+          1.22
         ]
       }
     },
@@ -48201,24 +51277,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.028,
+          11.75,
           23.985,
           1
         ],
         "max": [
-          12.972,
+          13.25,
           25,
-          2.25
+          2.22
         ],
         "center": [
           12.5,
           24.4925,
-          1.625
+          1.61
         ],
         "size": [
-          0.944,
+          1.5,
           1.015,
-          1.25
+          1.22
         ]
       }
     },
@@ -51750,7 +54826,7 @@
       "web": {
         "pos": [
           13,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -51761,17 +54837,17 @@
         ],
         "max": [
           14,
-          24.1,
+          24.14,
           3
         ],
         "center": [
           13,
-          24.05,
+          24.07,
           2
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -51799,13 +54875,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           25,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           24,
           1
         ],
@@ -51815,12 +54891,12 @@
           3
         ],
         "center": [
-          12.95,
+          12.93,
           25,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           2
         ]
@@ -51850,13 +54926,13 @@
       "web": {
         "pos": [
           12,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           11,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -51866,12 +54942,12 @@
         ],
         "center": [
           12,
-          24.95,
+          24.93,
           2
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           2
         ]
       }
@@ -51899,7 +54975,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24,
           1
         ],
@@ -51910,17 +54986,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           25,
           3
         ],
         "center": [
-          12.05,
+          12.07,
           24,
           2
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           2
         ]
@@ -51950,7 +55026,7 @@
       "web": {
         "pos": [
           13,
-          24.05,
+          24.07,
           1
         ],
         "rotZ": 0,
@@ -51961,17 +55037,17 @@
         ],
         "max": [
           14,
-          24.1,
+          24.14,
           4
         ],
         "center": [
           13,
-          24.05,
+          24.07,
           2.5
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           3
         ]
       }
@@ -51999,13 +55075,13 @@
       "lines": [],
       "web": {
         "pos": [
-          12.95,
+          12.93,
           25,
           1
         ],
         "rotZ": 1.570796,
         "min": [
-          12.9,
+          12.86,
           24,
           1
         ],
@@ -52015,12 +55091,12 @@
           4
         ],
         "center": [
-          12.95,
+          12.93,
           25,
           2.5
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           3
         ]
@@ -52050,13 +55126,13 @@
       "web": {
         "pos": [
           12,
-          24.95,
+          24.93,
           1
         ],
         "rotZ": 3.141593,
         "min": [
           11,
-          24.9,
+          24.86,
           1
         ],
         "max": [
@@ -52066,12 +55142,12 @@
         ],
         "center": [
           12,
-          24.95,
+          24.93,
           2.5
         ],
         "size": [
           2,
-          0.1,
+          0.14,
           3
         ]
       }
@@ -52099,7 +55175,7 @@
       "lines": [],
       "web": {
         "pos": [
-          12.05,
+          12.07,
           24,
           1
         ],
@@ -52110,17 +55186,17 @@
           1
         ],
         "max": [
-          12.1,
+          12.14,
           25,
           4
         ],
         "center": [
-          12.05,
+          12.07,
           24,
           2.5
         ],
         "size": [
-          0.1,
+          0.14,
           2,
           3
         ]
@@ -53479,22 +56555,22 @@
         "rotZ": 0,
         "min": [
           11.5,
-          24.01,
+          23.9995,
           -3
         ],
         "max": [
           14.5,
-          24.207,
+          24.21702,
           -1
         ],
         "center": [
           13,
-          24.1085,
+          24.10826,
           -2
         ],
         "size": [
           3,
-          0.197,
+          0.21752,
           2
         ]
       }
@@ -53533,17 +56609,17 @@
         ],
         "max": [
           14.99,
-          24.185,
+          24.1922,
           -16.79
         ],
         "center": [
           14,
-          24.0925,
+          24.0961,
           -17.385
         ],
         "size": [
           1.98,
-          0.185,
+          0.1922,
           1.19
         ]
       }
@@ -53654,22 +56730,22 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.793,
+          12.78298,
           23.5,
           -3
         ],
         "max": [
-          12.99,
+          13.0005,
           26.5,
           -1
         ],
         "center": [
-          12.8915,
+          12.89174,
           25,
           -2
         ],
         "size": [
-          0.197,
+          0.21752,
           3,
           2
         ]
@@ -53703,7 +56779,7 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.815,
+          12.8078,
           25.01,
           -17.98
         ],
@@ -53713,12 +56789,12 @@
           -16.79
         ],
         "center": [
-          12.9075,
+          12.9039,
           26,
           -17.385
         ],
         "size": [
-          0.185,
+          0.1922,
           1.98,
           1.19
         ]
@@ -53831,22 +56907,22 @@
         "rotZ": 3.141593,
         "min": [
           10.5,
-          24.793,
+          24.78298,
           -3
         ],
         "max": [
           13.5,
-          24.99,
+          25.0005,
           -1
         ],
         "center": [
           12,
-          24.8915,
+          24.89174,
           -2
         ],
         "size": [
           3,
-          0.197,
+          0.21752,
           2
         ]
       }
@@ -53880,7 +56956,7 @@
         "rotZ": 3.141593,
         "min": [
           10.01,
-          24.815,
+          24.8078,
           -17.98
         ],
         "max": [
@@ -53890,12 +56966,12 @@
         ],
         "center": [
           11,
-          24.9075,
+          24.9039,
           -17.385
         ],
         "size": [
           1.98,
-          0.185,
+          0.1922,
           1.19
         ]
       }
@@ -54006,22 +57082,22 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.01,
+          11.9995,
           22.5,
           -3
         ],
         "max": [
-          12.207,
+          12.21702,
           25.5,
           -1
         ],
         "center": [
-          12.1085,
+          12.10826,
           24,
           -2
         ],
         "size": [
-          0.197,
+          0.21752,
           3,
           2
         ]
@@ -54060,17 +57136,17 @@
           -17.98
         ],
         "max": [
-          12.185,
+          12.1922,
           23.99,
           -16.79
         ],
         "center": [
-          12.0925,
+          12.0961,
           23,
           -17.385
         ],
         "size": [
-          0.185,
+          0.1922,
           1.98,
           1.19
         ]
@@ -55176,22 +58252,22 @@
         "min": [
           0,
           24,
-          1.025
+          1
         ],
         "max": [
           30,
           30,
-          1.039
+          1.07
         ],
         "center": [
           15,
           27,
-          1.032
+          1.035
         ],
         "size": [
           30,
           6,
-          0.014
+          0.07
         ]
       }
     },
@@ -55241,22 +58317,22 @@
         "min": [
           12,
           12,
-          1.025
+          1
         ],
         "max": [
           18,
           42,
-          1.039
+          1.07
         ],
         "center": [
           15,
           27,
-          1.032
+          1.035
         ],
         "size": [
           6,
           30,
-          0.014
+          0.07
         ]
       }
     },
@@ -57050,7 +60126,7 @@
         "rotZ": 0,
         "min": [
           12.13,
-          24.189,
+          24.24,
           1
         ],
         "max": [
@@ -57060,12 +60136,12 @@
         ],
         "center": [
           12.5,
-          24.5245,
+          24.55,
           1.92
         ],
         "size": [
           0.74,
-          0.671,
+          0.62,
           1.84
         ]
       }
@@ -57112,17 +60188,17 @@
           1
         ],
         "max": [
-          12.811,
+          12.76,
           24.87,
           2.84
         ],
         "center": [
-          12.4755,
+          12.45,
           24.5,
           1.92
         ],
         "size": [
-          0.671,
+          0.62,
           0.74,
           1.84
         ]
@@ -57171,17 +60247,17 @@
         ],
         "max": [
           12.87,
-          24.811,
+          24.76,
           2.84
         ],
         "center": [
           12.5,
-          24.4755,
+          24.45,
           1.92
         ],
         "size": [
           0.74,
-          0.671,
+          0.62,
           1.84
         ]
       }
@@ -57223,7 +60299,7 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.189,
+          12.24,
           24.13,
           1
         ],
@@ -57233,12 +60309,12 @@
           2.84
         ],
         "center": [
-          12.5245,
+          12.55,
           24.5,
           1.92
         ],
         "size": [
-          0.671,
+          0.62,
           0.74,
           1.84
         ]
@@ -57281,24 +60357,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.1,
-          24.103,
+          12.09,
+          24.098,
           1
         ],
         "max": [
-          12.88,
-          24.804,
-          2.88
+          12.91,
+          24.85,
+          2.9
         ],
         "center": [
-          12.49,
-          24.4535,
-          1.94
+          12.5,
+          24.474,
+          1.95
         ],
         "size": [
-          0.78,
-          0.701,
-          1.88
+          0.82,
+          0.752,
+          1.9
         ]
       }
     },
@@ -57339,24 +60415,24 @@
         ],
         "rotZ": 1.570796,
         "min": [
-          12.196,
-          24.1,
+          12.15,
+          24.09,
           1
         ],
         "max": [
-          12.897,
-          24.88,
-          2.88
+          12.902,
+          24.91,
+          2.9
         ],
         "center": [
-          12.5465,
-          24.49,
-          1.94
+          12.526,
+          24.5,
+          1.95
         ],
         "size": [
-          0.701,
-          0.78,
-          1.88
+          0.752,
+          0.82,
+          1.9
         ]
       }
     },
@@ -57397,24 +60473,24 @@
         ],
         "rotZ": 3.141593,
         "min": [
-          12.12,
-          24.196,
+          12.09,
+          24.15,
           1
         ],
         "max": [
-          12.9,
-          24.897,
-          2.88
+          12.91,
+          24.902,
+          2.9
         ],
         "center": [
-          12.51,
-          24.5465,
-          1.94
+          12.5,
+          24.526,
+          1.95
         ],
         "size": [
-          0.78,
-          0.701,
-          1.88
+          0.82,
+          0.752,
+          1.9
         ]
       }
     },
@@ -57455,24 +60531,24 @@
         ],
         "rotZ": 4.712389,
         "min": [
-          12.103,
-          24.12,
+          12.098,
+          24.09,
           1
         ],
         "max": [
-          12.804,
-          24.9,
-          2.88
+          12.85,
+          24.91,
+          2.9
         ],
         "center": [
-          12.4535,
-          24.51,
-          1.94
+          12.474,
+          24.5,
+          1.95
         ],
         "size": [
-          0.701,
-          0.78,
-          1.88
+          0.752,
+          0.82,
+          1.9
         ]
       }
     },
@@ -59742,22 +62818,22 @@
         "rotZ": 0,
         "min": [
           12.05,
-          24.355,
+          24.33,
           1.1
         ],
         "max": [
           12.95,
-          24.77,
+          24.82,
           1.59
         ],
         "center": [
           12.5,
-          24.5625,
+          24.575,
           1.345
         ],
         "size": [
           0.9,
-          0.415,
+          0.49,
           0.49
         ]
       }
@@ -60844,22 +63920,22 @@
         "rotZ": 0,
         "min": [
           12.05,
-          24.355,
+          24.33,
           1.1
         ],
         "max": [
           13.95,
-          24.77,
+          24.82,
           1.59
         ],
         "center": [
           13,
-          24.5625,
+          24.575,
           1.345
         ],
         "size": [
           1.9,
-          0.415,
+          0.49,
           0.49
         ]
       }
@@ -63042,7 +66118,7 @@
         "rotZ": 0,
         "min": [
           12.13,
-          24.339,
+          24.39,
           1.1
         ],
         "max": [
@@ -63052,12 +66128,12 @@
         ],
         "center": [
           12.5,
-          24.6745,
+          24.7,
           2.02
         ],
         "size": [
           0.74,
-          0.671,
+          0.62,
           1.84
         ]
       }
@@ -64140,24 +67216,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.1,
-          24.253,
+          12.09,
+          24.248,
           1.1
         ],
         "max": [
-          12.88,
-          24.954,
-          2.98
+          12.91,
+          25,
+          3
         ],
         "center": [
-          12.49,
-          24.6035,
-          2.04
+          12.5,
+          24.624,
+          2.05
         ],
         "size": [
-          0.78,
-          0.701,
-          1.88
+          0.82,
+          0.752,
+          1.9
         ]
       }
     },
@@ -69638,23 +72714,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.06,
-          24.0125,
+          12.05,
+          24.018,
           1.1
         ],
         "max": [
-          14.94,
-          25.9875,
+          14.952732,
+          25.958498,
           3.8
         ],
         "center": [
-          13.5,
-          25,
+          13.501366,
+          24.988249,
           2.45
         ],
         "size": [
-          2.88,
-          1.975,
+          2.902732,
+          1.940498,
           2.7
         ]
       }
@@ -80568,12 +83644,12 @@
         "rotZ": 0,
         "min": [
           12,
-          24.028,
+          23.75,
           1.1
         ],
         "max": [
           13,
-          24.972,
+          25.25,
           2.12
         ],
         "center": [
@@ -80583,7 +83659,7 @@
         ],
         "size": [
           1,
-          0.944,
+          1.5,
           1.02
         ]
       }
@@ -90395,23 +93471,23 @@
         ],
         "rotZ": 0,
         "min": [
-          12.29,
-          24.14,
+          12.3,
+          24.032,
           1.1
         ],
         "max": [
-          12.71,
-          24.66,
+          12.7,
+          24.68,
           4.6
         ],
         "center": [
           12.5,
-          24.4,
+          24.356,
           2.85
         ],
         "size": [
-          0.42,
-          0.52,
+          0.4,
+          0.648,
           3.5
         ]
       }
@@ -93697,7 +96773,7 @@
       "web": {
         "pos": [
           12.5,
-          24.05,
+          24.07,
           1.1
         ],
         "rotZ": 0,
@@ -93708,17 +96784,17 @@
         ],
         "max": [
           13,
-          24.1,
+          24.14,
           5.1
         ],
         "center": [
           12.5,
-          24.05,
+          24.07,
           3.1
         ],
         "size": [
           1,
-          0.1,
+          0.14,
           4
         ]
       }
@@ -95303,24 +98379,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.02,
-          24.414,
-          3.27
+          12.008408,
+          24.40578,
+          3.2649
         ],
         "max": [
-          12.98,
-          24.586,
+          12.9851,
+          24.59422,
           4
         ],
         "center": [
-          12.5,
+          12.496754,
           24.5,
-          3.635
+          3.63245
         ],
         "size": [
-          0.96,
-          0.172,
-          0.73
+          0.976692,
+          0.18844,
+          0.7351
         ]
       }
     },
@@ -95404,24 +98480,24 @@
         ],
         "rotZ": 0,
         "min": [
-          11.72,
+          11.7155,
           24.42,
-          2.68
+          2.6752
         ],
         "max": [
-          13.28,
+          13.290584,
           24.58,
           4
         ],
         "center": [
-          12.5,
+          12.503042,
           24.5,
-          3.34
+          3.3376
         ],
         "size": [
-          1.56,
+          1.575084,
           0.16,
-          1.32
+          1.3248
         ]
       }
     },
@@ -95508,24 +98584,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.02,
-          24.393,
-          2.74
+          12.0149,
+          24.367,
+          2.7349
         ],
         "max": [
-          12.98,
-          24.59,
+          12.9851,
+          24.6028,
           4
         ],
         "center": [
           12.5,
-          24.4915,
-          3.37
+          24.4849,
+          3.36745
         ],
         "size": [
-          0.96,
-          0.197,
-          1.26
+          0.9702,
+          0.2358,
+          1.2651
         ]
       }
     },
@@ -95759,24 +98835,24 @@
         ],
         "rotZ": 0,
         "min": [
-          12.02,
-          24.414,
-          3.27
+          12.008408,
+          24.40578,
+          3.2649
         ],
         "max": [
-          12.98,
-          24.586,
+          12.9851,
+          24.59422,
           4
         ],
         "center": [
-          12.5,
+          12.496754,
           24.5,
-          3.635
+          3.63245
         ],
         "size": [
-          0.96,
-          0.172,
-          0.73
+          0.976692,
+          0.18844,
+          0.7351
         ]
       }
     },
@@ -95817,24 +98893,24 @@
         ],
         "rotZ": 0,
         "min": [
-          11.72,
+          11.7155,
           24.42,
-          2.68
+          2.6752
         ],
         "max": [
-          13.28,
+          13.290584,
           24.58,
           4
         ],
         "center": [
-          12.5,
+          12.503042,
           24.5,
-          3.34
+          3.3376
         ],
         "size": [
-          1.56,
+          1.575084,
           0.16,
-          1.32
+          1.3248
         ]
       }
     },
