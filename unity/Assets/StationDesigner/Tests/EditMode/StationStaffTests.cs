@@ -263,8 +263,8 @@ namespace Metro.EditModeTests {
                 ("zoo", 9, new Dictionary<StaffRole, int> {
                     [StaffRole.Office] = 6, [StaffRole.Mechanic] = 2, [StaffRole.Cleaner] = 1,
                 }),
-                ("tanwei", 27, new Dictionary<StaffRole, int> {
-                    [StaffRole.Office] = 10, [StaffRole.Mechanic] = 16, [StaffRole.Cleaner] = 1,
+                ("tanwei", 15, new Dictionary<StaffRole, int> {
+                    [StaffRole.Office] = 10, [StaffRole.Mechanic] = 4, [StaffRole.Cleaner] = 1,
                 }),
                 ("tianhe", 48, new Dictionary<StaffRole, int> {
                     [StaffRole.Store] = 24, [StaffRole.Ticketing] = 2, [StaffRole.Office] = 17,
@@ -309,6 +309,61 @@ namespace Metro.EditModeTests {
 
             var posts = StationStaffPlanner.Build(read.Document, read.Index, session.WalkGraph);
             Assert.AreEqual(9, posts.Count, "Workspace graph must match Zoo's 9 automatic staff posts");
+        }
+
+        [Test]
+        public void MechanicsTieToAccessibleMachinesSkipEmptyZonesAndAvoidRail() {
+            // 1. Empty restricted zone spawns no mechanic.
+            var emptyCells = SolidFloor(0, 5, 0, 6, -5, "unpaid");
+            foreach (JObject c in emptyCells) if ((int)c["y"] >= 3) c["zone"] = "restricted";
+            var (eDoc, eIdx, eGraph) = LoadWithGraph(WrapSave("empty-mech", emptyCells, new JArray()));
+            Assert.AreEqual(0, StationStaffPlanner.Build(eDoc, eIdx, eGraph).Count(p => p.Role == StaffRole.Mechanic));
+
+            // 2. Sealed room with a cabinet spawns no mechanic; adding a door or direct passage enables it.
+            var roomCells = SolidFloor(0, 5, 0, 7, -5, "");
+            foreach (JObject c in roomCells) if ((int)c["y"] <= 2) c["zone"] = "unpaid";
+            for (int x = 0; x <= 5; x++) {
+                roomCells.Add(new JObject { ["x"] = x, ["y"] = 3, ["z"] = -4, ["fill"] = "solid" });
+            }
+            var cabMod = new JArray {
+                new JObject { ["id"] = "cab-1", ["type"] = "electrical-cabinet", ["x"] = 1, ["y"] = 6, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject() },
+            };
+            var (sDoc, sIdx, sGraph) = LoadWithGraph(WrapSave("sealed-mech", roomCells, cabMod));
+            Assert.AreEqual(0, StationStaffPlanner.Build(sDoc, sIdx, sGraph).Count(p => p.Role == StaffRole.Mechanic), "sealed room has no mechanic");
+
+            var openWallCells = new JArray(roomCells.Where(c => !((int)c["z"] == -4 && (int)c["x"] == 2 && (int)c["y"] == 3)));
+            var doorMods = new JArray {
+                new JObject { ["id"] = "cab-1", ["type"] = "electrical-cabinet", ["x"] = 1, ["y"] = 6, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject() },
+                new JObject { ["id"] = "entry-door", ["type"] = "door", ["x"] = 2, ["y"] = 3, ["z"] = -5, ["w"] = 1, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "steel-1" } },
+            };
+            var (dDoc, dIdx, dGraph) = LoadWithGraph(WrapSave("door-mech", openWallCells, doorMods));
+            var doorMechs = StationStaffPlanner.Build(dDoc, dIdx, dGraph).Where(p => p.Role == StaffRole.Mechanic).ToList();
+            Assert.AreEqual(1, doorMechs.Count, "door access to station zone enables mechanic");
+            Assert.AreEqual("cab-1", doorMechs[0].Id);
+
+            var acMods = new JArray {
+                new JObject { ["id"] = "ac-1", ["type"] = "ac-unit", ["x"] = 1, ["y"] = 6, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject() },
+            };
+            var (pDoc, pIdx, pGraph) = LoadWithGraph(WrapSave("passage-mech", openWallCells, acMods));
+            var passageMechs = StationStaffPlanner.Build(pDoc, pIdx, pGraph).Where(p => p.Role == StaffRole.Mechanic).ToList();
+            Assert.AreEqual(1, passageMechs.Count, "direct passage without a door enables mechanic for ac-unit");
+            Assert.AreEqual("ac-1", passageMechs[0].Id);
+
+            // 3. Machine near track / tunnel / bridge spawns no mechanic.
+            foreach (var cfg in new[] {
+                new JObject { ["line"] = "L1", ["dir"] = 1 },
+                new JObject { ["line"] = "L1", ["dir"] = 1, ["tunnel"] = true },
+                new JObject { ["line"] = "L1", ["dir"] = 1, ["bridge"] = true },
+            }) {
+                var railCells = SolidFloor(0, 10, 0, 12, -5, "unpaid");
+                foreach (JObject c in railCells) if ((int)c["y"] >= 9) c["zone"] = "restricted";
+                var railMods = new JArray {
+                    new JObject { ["id"] = "trk", ["type"] = "track", ["x"] = 0, ["y"] = 12, ["z"] = -5, ["w"] = 10, ["d"] = 3, ["rot"] = 0, ["cfg"] = cfg },
+                    new JObject { ["id"] = "cab-near", ["type"] = "electrical-cabinet", ["x"] = 2, ["y"] = 10, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject() },
+                };
+                var (rDoc, rIdx, rGraph) = LoadWithGraph(WrapSave("rail-mech", railCells, railMods));
+                Assert.AreEqual(0, StationStaffPlanner.Build(rDoc, rIdx, rGraph).Count(p => p.Role == StaffRole.Mechanic), "no mechanic near track/tunnel/bridge");
+            }
         }
     }
 }

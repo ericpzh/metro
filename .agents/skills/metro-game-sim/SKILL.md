@@ -120,8 +120,10 @@ cuts (`sim/openings.ts`, `sim/rampSurface.ts`), and single-verdict placement rul
   walk loops across all 7 roles (`security`, `ticketing`, `driver`, `store`, `office`,
   `mechanic`, `cleaner`) independently of passenger `Rng`, enforcing floor support and
   swept body clearance (`equipmentIntersectsStaff` in `sim/placement.ts`), desk rotation
-  every `OFFICE_SHIFT_SECONDS` (`1800 s`), restricted-zone cabinet/inspection patrols
-  (`MECHANIC_INSPECTION_SECONDS = 12 s`), cleaner bin loops, staggered patrols, and
+  every `OFFICE_SHIFT_SECONDS` (`1800 s`), machine-tied mechanic patrols (`electrical-cabinet`
+  and `ac-unit`, never empty `restricted` zones, 3 m same-storey rail/tunnel/bridge exclusion,
+  station-zone reachability via doors or direct passages, `MECHANIC_INSPECTION_SECONDS = 12 s`),
+  cleaner bin loops, staggered patrols, and
   staff-only door crossings (`sim/staffDoorways.ts`, `graph.staffDoorLinks`). Cosmetic
   module edits refresh staff when `staffChangedOnCosmeticEdit` detects module changes.
 - **Clock and demand** — `sim/demand.ts` uses separate `workday` and `offday` curves scaled by

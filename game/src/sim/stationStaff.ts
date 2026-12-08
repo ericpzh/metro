@@ -1,9 +1,11 @@
 import { counterVariant } from './counters.ts'
 import { floorSpeed } from './finishes.ts'
+import { floorDecorCells } from './floorDecor.ts'
 import { virtualSolidAt } from './ground.ts'
 import { edgeDecorCurtainOffset, equipmentIntersectsStaff, type ModuleBox } from './placement.ts'
 import { EDGE_KIND, cellKey, type StationGraph } from './station.ts'
-import { rotateLocal } from './track.ts'
+import { rotateLocal, trackCells } from './track.ts'
+import { hasRoundTunnel, tunnelCells } from './tunnel.ts'
 import { shapeOf, shapeRectangles, type Module, type StationData } from './types.ts'
 import { ZONE_INDEX } from './zones.ts'
 
@@ -23,6 +25,9 @@ export interface StaffPost extends StaffPoint {
 
 const DESKS_PER_EMPLOYEE = 4
 const BINS_PER_CLEANER = 20
+const MACHINES_PER_MECHANIC = 20
+const MACHINE_LINK_STEPS = 16
+const RAIL_EXCLUSION_MARGIN = 3
 const CARDINAL = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const
 
 function localPoint(mod: Module, u: number, v: number, yaw: number, rot = mod.rot ?? 0): StaffPoint {
@@ -74,7 +79,8 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       virtualSolidAt(data.cells, data.modules, Math.floor(point.x), Math.floor(point.y), point.z - 1)
   }
   const modules = data.modules.filter(m => m.type === 'desk' || m.type === 'booth' || m.type === 'checkout' ||
-    m.type === 'bin' || m.type === 'xray-scanner' || m.type === 'metal-detector' || m.type === 'electrical-cabinet')
+    m.type === 'bin' || m.type === 'xray-scanner' || m.type === 'metal-detector' ||
+    m.type === 'electrical-cabinet' || m.type === 'ac-unit')
     .sort(byLocation)
   const rooms = new Map<string, string>()
   const officeCells = new Map(data.cells.filter(c => c.fill === 'solid' && c.room === 'office')
@@ -101,7 +107,16 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
   const screening: Array<{ base: Module; scanner?: Module; detector?: true }> = []
   const occupied = new Set<string>()
   const bins: Extract<Module, { type: 'bin' }>[] = []
-  const cabinets = new Map<number, StaffPost>()
+  const machines = new Map<number, StaffPost>()
+  const railExclusion = buildRailExclusion(data)
+  const nearRail = (x: number, y: number, z: number): boolean => {
+    for (const box of railExclusion) {
+      if (Math.abs(box.z - z) <= 2 && x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) return true
+    }
+    return false
+  }
+  const nearRailNode = (node: number): boolean =>
+    nearRail(Math.floor(graph.nodeX[node]), Math.floor(graph.nodeY[node]), graph.nodeZ[node] - 1)
   const add = (m: Module, role: StaffRole, task: StaffTask, point: StaffPoint, seated = false): StaffPost | undefined => {
     if (!standsOnFloor(point) || !hasClearance(point, m.id, seated)) return
     posts.push({ id: m.id, role, task, ...point, seated })
@@ -132,11 +147,13 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     } else if (m.type === 'bin') {
       bins.push(m)
       occupied.add(cellKey(m.x, m.y, m.z))
-    } else if (m.type === 'electrical-cabinet') {
+    } else if (m.type === 'electrical-cabinet' || m.type === 'ac-unit') {
       const point = localPoint(m, 1, -.88, Math.PI / 2)
       const node = graph.nodeIndex.get(pointKey(point))
-      if (node !== undefined && graph.nodeZone[node] === ZONE_INDEX.restricted && hasClearance(point, m.id)) {
-        cabinets.set(node, { id: m.id, role: 'mechanic', task: 'cabinet', ...point })
+      if (node !== undefined && !nearRailNode(node) &&
+        !floorDecorCells(m).some(([cx, cy]) => nearRail(cx, cy, m.z)) &&
+        hasClearance(point, m.id)) {
+        machines.set(node, { id: m.id, role: 'mechanic', task: 'cabinet', ...point })
       }
     }
   }
@@ -217,7 +234,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       if (patrol) Object.assign(post, { patrol, staggerPatrol: true })
     }
   }
-  if (data.cells.some(c => c.zone === 'restricted')) addMechanics(graph, posts, cabinets, aisleClear)
+  if (machines.size) addMechanics(graph, posts, machines, aisleClear, nearRailNode)
   for (const post of posts) occupied.add(pointKey(post))
   if (bins.length) addCleaners(data, graph, bins, posts, aisleClear, hasClearance)
   return posts
@@ -287,36 +304,149 @@ function workLoop(graph: StationGraph, stops: WorkStop[], allow: (node: number) 
   return patrol
 }
 
-function addMechanics(graph: StationGraph, posts: StaffPost[], cabinets: Map<number, StaffPost>, clear: (node: number) => boolean): void {
-  const visited = new Uint8Array(graph.nodeCount)
-  const restrictedAisle = (node: number) => graph.nodeZone[node] === ZONE_INDEX.restricted && clear(node)
-  for (let node = 0; node < graph.nodeCount; node++) {
-    if (visited[node] || !restrictedAisle(node)) continue
-    const queue = [node]
-    visited[node] = 1
-    for (const next of queue) staffPatrolNeighbours(graph, next, restrictedAisle, neighbour => {
-      if (!visited[neighbour]) {
-        visited[neighbour] = 1
-        queue.push(neighbour)
-      }
-    })
-    const stops: WorkStop[] = queue.flatMap(node => {
-      const cabinet = cabinets.get(node)
-      return cabinet ? [{ node, point: cabinet }] : []
-    })
-    if (!stops.length) stops.push({ node, point: { ...pointAt(graph, node), task: 'inspection' } })
-    let farthest = -1, inspection: number | undefined
-    const home = stops[0].node
-    for (const candidate of queue) {
-      if (cabinets.has(candidate) || candidate === home) continue
-      const distance = Math.hypot(graph.nodeX[candidate] - graph.nodeX[home], graph.nodeY[candidate] - graph.nodeY[home])
-      if (distance > farthest) { farthest = distance; inspection = candidate }
+interface RailExclusionBox { x0: number; x1: number; y0: number; y1: number; z: number }
+
+function buildRailExclusion(data: StationData): RailExclusionBox[] {
+  const boxes: RailExclusionBox[] = []
+  for (const m of data.modules) {
+    if (m.type !== 'track') continue
+    const cells = hasRoundTunnel(m) ? tunnelCells(m) : trackCells(m)
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const [x, y] of cells) {
+      if (x < x0) x0 = x
+      if (y < y0) y0 = y
+      if (x > x1) x1 = x
+      if (y > y1) y1 = y
     }
-    if (inspection !== undefined) stops.push({ node: inspection, point: { ...pointAt(graph, inspection), task: 'inspection' } })
-    const patrol = workLoop(graph, stops, restrictedAisle, false)
-    const { point } = stops[0]
-    posts.push({ ...point, id: cabinets.get(stops[0].node)?.id ?? `mechanic:${graph.nodeKey[node]}`,
-      role: 'mechanic', patrol, staggerPatrol: true })
+    if (x0 <= x1) {
+      boxes.push({
+        x0: x0 - RAIL_EXCLUSION_MARGIN, x1: x1 + RAIL_EXCLUSION_MARGIN,
+        y0: y0 - RAIL_EXCLUSION_MARGIN, y1: y1 + RAIL_EXCLUSION_MARGIN,
+        z: m.z,
+      })
+    }
+  }
+  for (const c of data.cells) {
+    if (c.fill === 'solid' && c.finish?.top === 'floor.track') {
+      boxes.push({
+        x0: c.x - RAIL_EXCLUSION_MARGIN, x1: c.x + RAIL_EXCLUSION_MARGIN,
+        y0: c.y - RAIL_EXCLUSION_MARGIN, y1: c.y + RAIL_EXCLUSION_MARGIN,
+        z: c.z,
+      })
+    }
+  }
+  return boxes
+}
+
+function stationZoneAccessible(graph: StationGraph): Uint8Array {
+  let hasExplicitStationZone = false
+  for (let n = 0; n < graph.nodeCount; n++) {
+    const z = graph.nodeZone[n]
+    if (z === ZONE_INDEX.unpaid || z === ZONE_INDEX.paid || z === ZONE_INDEX.platform) {
+      hasExplicitStationZone = true
+      break
+    }
+  }
+  const isStationZone = (z: number) => hasExplicitStationZone
+    ? (z === ZONE_INDEX.unpaid || z === ZONE_INDEX.paid || z === ZONE_INDEX.platform)
+    : z === ZONE_INDEX.none
+  // Build reverse CSR edges so one-way escalators/gates do not hide physically connected rooms.
+  const revCount = new Int32Array(graph.nodeCount)
+  for (let u = 0; u < graph.nodeCount; u++) {
+    for (let e = graph.adjStart[u]; e < graph.adjStart[u + 1]; e++) revCount[graph.adjTo[e]]++
+  }
+  const revStart = new Int32Array(graph.nodeCount + 1)
+  for (let n = 0; n < graph.nodeCount; n++) revStart[n + 1] = revStart[n] + revCount[n]
+  const revTo = new Int32Array(revStart[graph.nodeCount])
+  const revCursor = revStart.slice()
+  for (let u = 0; u < graph.nodeCount; u++) {
+    for (let e = graph.adjStart[u]; e < graph.adjStart[u + 1]; e++) revTo[revCursor[graph.adjTo[e]]++] = u
+  }
+  const reachable = new Uint8Array(graph.nodeCount)
+  const queue: number[] = []
+  for (let n = 0; n < graph.nodeCount; n++) {
+    if (isStationZone(graph.nodeZone[n])) {
+      reachable[n] = 1
+      queue.push(n)
+    }
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const n = queue[i]
+    for (let e = graph.adjStart[n]; e < graph.adjStart[n + 1]; e++) {
+      const to = graph.adjTo[e]
+      if (!reachable[to]) { reachable[to] = 1; queue.push(to) }
+    }
+    for (let e = revStart[n]; e < revStart[n + 1]; e++) {
+      const to = revTo[e]
+      if (!reachable[to]) { reachable[to] = 1; queue.push(to) }
+    }
+    for (const { to } of graph.staffDoorLinks.get(n) ?? []) {
+      if (!reachable[to]) { reachable[to] = 1; queue.push(to) }
+    }
+  }
+  return reachable
+}
+
+function addMechanics(
+  graph: StationGraph,
+  posts: StaffPost[],
+  machines: Map<number, StaffPost>,
+  clear: (node: number) => boolean,
+  nearRailNode: (node: number) => boolean,
+): void {
+  const accessible = stationZoneAccessible(graph)
+  const mechanicAisle = (node: number) => clear(node) && !nearRailNode(node)
+  const restrictedAisle = (node: number) => graph.nodeZone[node] === ZONE_INDEX.restricted && mechanicAisle(node)
+  const eligible = new Map<number, StaffPost>()
+  for (const [node, post] of machines) {
+    if (accessible[node] && mechanicAisle(node)) eligible.set(node, post)
+  }
+  if (!eligible.size) return
+  const claimed = new Set<number>()
+  for (const seed of eligible.keys()) {
+    if (claimed.has(seed)) continue
+    claimed.add(seed)
+    const cluster = [seed]
+    const bestDist = new Map<number, number>([[seed, 0]])
+    const queue = [seed]
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i]
+      const dist = bestDist.get(cur)!
+      if (dist >= MACHINE_LINK_STEPS) continue
+      staffPatrolNeighbours(graph, cur, mechanicAisle, next => {
+        let nextDist = dist + 1
+        if (eligible.has(next) && !claimed.has(next) && cluster.length < MACHINES_PER_MECHANIC) {
+          claimed.add(next)
+          cluster.push(next)
+          nextDist = 0
+        }
+        const prev = bestDist.get(next)
+        if (prev === undefined || nextDist < prev) {
+          bestDist.set(next, nextDist)
+          queue.push(next)
+        }
+      })
+    }
+    const stops: WorkStop[] = cluster.map(node => ({ node, point: eligible.get(node)! }))
+    if (stops.length === 1 && graph.nodeZone[seed] === ZONE_INDEX.restricted) {
+      const visited = new Set([seed])
+      const room = [seed]
+      for (const cur of room) staffPatrolNeighbours(graph, cur, restrictedAisle, next => {
+        if (!visited.has(next)) { visited.add(next); room.push(next) }
+      })
+      let farthest = -1, inspection: number | undefined
+      for (const candidate of room) {
+        if (candidate === seed) continue
+        const distance = Math.hypot(graph.nodeX[candidate] - graph.nodeX[seed], graph.nodeY[candidate] - graph.nodeY[seed])
+        if (distance > farthest) { farthest = distance; inspection = candidate }
+      }
+      if (inspection !== undefined) stops.push({ node: inspection, point: { ...pointAt(graph, inspection), task: 'inspection' } })
+    }
+    const allRestricted = stops.every(stop => graph.nodeZone[stop.node] === ZONE_INDEX.restricted)
+    const patrol = (allRestricted ? workLoop(graph, stops, restrictedAisle, false) : undefined)
+      ?? workLoop(graph, stops, mechanicAisle, false)
+    const first = eligible.get(stops[0].node)!
+    posts.push({ ...first, role: 'mechanic', patrol, staggerPatrol: true })
   }
 }
 

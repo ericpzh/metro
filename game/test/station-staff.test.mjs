@@ -81,7 +81,7 @@ test('equipment assigns fixed posts and each office gets about one employee per 
     ...rectangle(0, 15, 0, 4),
     ...rectangle(0, 8, 5, 6, { room: 'office' }),
     ...rectangle(10, 13, 5, 6, { room: 'office' }),
-    ...rectangle(0, 3, 8, 10, { zone: 'restricted' }),
+    ...rectangle(0, 3, 7, 10, { zone: 'restricted' }),
     ...rectangle(8, 10, 8, 10, { zone: 'restricted' }),
   ]
   const modules = [
@@ -106,9 +106,9 @@ test('equipment assigns fixed posts and each office gets about one employee per 
   assert.deepEqual(role('ticketing').map(post => post.task), ['ticketBooth', 'helpDesk'])
   assert.deepEqual(role('office').map(post => post.id), ['west-1', 'west-5', 'east-0'])
   assert.ok(role('office').every(post => post.seated), 'office employees occupy chairs')
-  assert.equal(role('mechanic').length, 2, 'each equipment area has one mechanic')
+  assert.equal(role('mechanic').length, 1, 'only the area with a machine gets a mechanic; empty equipment zones do not')
   assert.ok(role('mechanic').find(post => post.id === 'cabinet'), 'a cabinet gives the mechanic a specific post')
-  assert.deepEqual(role('mechanic').map(post => post.task), ['cabinet', 'inspection'])
+  assert.deepEqual(role('mechanic').map(post => post.task), ['cabinet'])
   assert.equal(role('cleaner').length, 0)
   const withoutCheckout = station(cells, modules.filter(m => m.type !== 'checkout'))
   assert.equal(stationStaff(withoutCheckout, buildGraph(withoutCheckout)).filter(post => post.role === 'store').length, 0)
@@ -201,7 +201,10 @@ test('office rotations use reachable unblocked desks and leave the first desk af
 })
 
 test('a mechanic patrols the equipment zone, works at cabinets and follows the staff door crossing', () => {
-  const data = station(rectangle(0, 1, -3, 2, { zone: 'restricted' }), [
+  const data = station([
+    ...rectangle(0, 1, -3, 2, { zone: 'restricted' }),
+    ...rectangle(0, 1, -5, -4, { zone: 'unpaid' }),
+  ], [
     equipment('cabinet', 'electrical-cabinet', 0, 2),
     equipment('door', 'door', 0, 0, { variant: 'steel-2' }, { w: 2 }),
   ])
@@ -224,6 +227,58 @@ test('a mechanic patrols the equipment zone, works at cabinets and follows the s
     assert.ok(visited.has(-3) && visited.has(1), 'both ends of the zone are visited')
     assert.ok(crossings.length > 0 && crossings.length < 50, 'doors open only during an occasional crossing')
   } finally { view.dispose() }
+})
+
+test('mechanics tie to accessible machines, skip empty equipment zones, and stay clear of tracks, tunnels, and bridges', () => {
+  // 1. Empty restricted zone spawns no mechanic even when connected to the station.
+  const emptyZone = station([
+    ...rectangle(0, 4, 0, 2, { zone: 'unpaid' }),
+    ...rectangle(0, 4, 3, 6, { zone: 'restricted' }),
+  ], [])
+  assert.equal(stationStaff(emptyZone, buildGraph(emptyZone)).filter(p => p.role === 'mechanic').length, 0)
+
+  // 2. A machine in a sealed room (walled off from station zones) spawns no mechanic,
+  //    while adding a staff door or opening a direct passage enables it (even without a restricted zone).
+  const roomFloor = [
+    ...rectangle(0, 5, 0, 2, { zone: 'unpaid' }),
+    ...rectangle(0, 5, 3, 7),
+  ]
+  const fullWall = Array.from({ length: 6 }, (_, x) => ({ ...tile(x, 3), z: -4 }))
+  const sealed = station([...roomFloor, ...fullWall], [equipment('cab-1', 'electrical-cabinet', 1, 6)])
+  assert.equal(stationStaff(sealed, buildGraph(sealed)).filter(p => p.role === 'mechanic').length, 0, 'sealed room has no mechanic')
+
+  const wallWithDoorGap = fullWall.filter(c => c.x !== 2)
+  const viaDoor = station([...roomFloor, ...wallWithDoorGap], [
+    equipment('cab-1', 'electrical-cabinet', 1, 6),
+    equipment('entry-door', 'door', 2, 3, { variant: 'steel-1' }, { w: 1 }),
+  ])
+  const doorMechs = stationStaff(viaDoor, buildGraph(viaDoor)).filter(p => p.role === 'mechanic')
+  assert.equal(doorMechs.length, 1, 'door access to station zone enables the mechanic')
+  assert.equal(doorMechs[0].id, 'cab-1')
+
+  const directPassage = station([...roomFloor, ...wallWithDoorGap], [
+    equipment('ac-1', 'ac-unit', 1, 6),
+  ])
+  const passageMechs = stationStaff(directPassage, buildGraph(directPassage)).filter(p => p.role === 'mechanic')
+  assert.equal(passageMechs.length, 1, 'direct passage without a door also enables the mechanic for ac-unit')
+  assert.equal(passageMechs[0].id, 'ac-1')
+
+  // 3. Machines near platform tracks, tunnels, or bridges never spawn mechanics.
+  for (const [label, cfg] of [
+    ['platform track', { line: 'L1', dir: 1 }],
+    ['tunnel', { line: 'L1', dir: 1, tunnel: true }],
+    ['bridge', { line: 'L1', dir: 1, bridge: true }],
+  ]) {
+    const nearRail = station([
+      ...rectangle(0, 10, 0, 8, { zone: 'unpaid' }),
+      ...rectangle(0, 10, 9, 12, { zone: 'restricted' }),
+    ], [
+      { id: 'trk', type: 'track', x: 0, y: 12, z: -5, w: 10, d: 3, rot: 0, cfg },
+      equipment('cab-near', 'electrical-cabinet', 2, 10),
+    ])
+    const mechs = stationStaff(nearRail, buildGraph(nearRail)).filter(p => p.role === 'mechanic')
+    assert.equal(mechs.length, 0, `no mechanic near ${label}`)
+  }
 })
 
 test('work follows the simulation clock, freezes on pause and keeps the phase across detail changes', () => {

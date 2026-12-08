@@ -151,6 +151,13 @@ namespace Metro.Build {
         public const double MechanicInspectionSeconds = 12.0;
         const int DesksPerEmployee = 4;
         const int BinsPerCleaner = 20;
+        const int MachinesPerMechanic = 20;
+        const int MachineLinkSteps = 16;
+        const int RailExclusionMargin = 3;
+        const int ZoneNone = 0;
+        const int ZoneUnpaid = 2;
+        const int ZonePaid = 3;
+        const int ZonePlatform = 4;
         const int ZoneRestricted = 5;
 
         static readonly (int Dx, int Dy)[] Cardinal = { (0, -1), (1, 0), (0, 1), (-1, 0) };
@@ -164,6 +171,14 @@ namespace Metro.Build {
         struct WorkStop {
             public int Node;
             public StaffPoint Point;
+        }
+
+        struct RailExclusionBox {
+            public int X0;
+            public int X1;
+            public int Y0;
+            public int Y1;
+            public int Z;
         }
 
         sealed class BodyEntry {
@@ -332,6 +347,7 @@ namespace Metro.Build {
                     case "xray-scanner":
                     case "metal-detector":
                     case "electrical-cabinet":
+                    case "ac-unit":
                         modules.Add(m);
                         break;
                     case "door":
@@ -348,11 +364,9 @@ namespace Metro.Build {
             var rooms = new Dictionary<string, string>(StringComparer.Ordinal);
             var officeCells = new Dictionary<string, StationCellRecord>(StringComparer.Ordinal);
             var officeKeys = new List<string>();
-            bool hasRestrictedCell = false;
             for (int i = 0; i < document.Cells.Count; i++) {
                 var c = document.Cells[i];
                 if (c == null) continue;
-                if (c.Zone == "restricted") hasRestrictedCell = true;
                 if (c.IsSolid && c.Room == "office") {
                     string key = StationWalkGraph.CellKey(c.X, c.Y, c.Z);
                     if (!officeCells.ContainsKey(key)) {
@@ -396,7 +410,20 @@ namespace Metro.Build {
             var screening = new List<ScreeningLane>();
             var occupied = new HashSet<string>(StringComparer.Ordinal);
             var bins = new List<StationModuleRecord>();
-            var cabinets = new Dictionary<int, StaffPost>();
+            var machines = new Dictionary<int, StaffPost>();
+            var machineOrder = new List<int>();
+            var railExclusion = BuildRailExclusion(document);
+            bool NearRail(int x, int y, int z) {
+                for (int r = 0; r < railExclusion.Count; r++) {
+                    var box = railExclusion[r];
+                    if (Math.Abs(box.Z - z) <= 2 && x >= box.X0 && x <= box.X1 && y >= box.Y0 && y <= box.Y1) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            bool NearRailNode(int node) =>
+                NearRail((int)Math.Floor(graph.NodeX[node]), (int)Math.Floor(graph.NodeY[node]), (int)Math.Floor(graph.NodeZ[node]) - 1);
 
             StaffPost Add(StationModuleRecord m, StaffRole role, StaffTask task, StaffPoint point, bool seated = false) {
                 if (!StandsOnFloor(point) || !HasClearance(point, m.Id, seated)) return null;
@@ -469,12 +496,15 @@ namespace Metro.Build {
                         occupied.Add(StationWalkGraph.CellKey(m.X, m.Y, m.Z));
                         break;
 
-                    case "electrical-cabinet": {
+                    case "electrical-cabinet":
+                    case "ac-unit": {
                         var point = LocalPoint(m, 1.0, -0.88, Math.PI * 0.5);
                         if (TryNodeForPoint(graph, point, out int node) &&
-                            graph.NodeZone[node] == ZoneRestricted &&
+                            !NearRailNode(node) &&
+                            !MachineNearRail(m, NearRail) &&
                             HasClearance(point, m.Id)) {
-                            cabinets[node] = new StaffPost {
+                            if (!machines.ContainsKey(node)) machineOrder.Add(node);
+                            machines[node] = new StaffPost {
                                 Id = m.Id ?? "",
                                 Role = StaffRole.Mechanic,
                                 Task = StaffTask.Cabinet,
@@ -619,8 +649,8 @@ namespace Metro.Build {
                 }
             }
 
-            if (hasRestrictedCell) {
-                AddMechanics(graph, posts, cabinets, AisleClear);
+            if (machines.Count > 0) {
+                AddMechanics(graph, posts, machines, machineOrder, AisleClear, NearRailNode);
             }
             for (int i = 0; i < posts.Count; i++) occupied.Add(PointKey(posts[i].BasePoint));
             if (bins.Count > 0) {
@@ -776,69 +806,224 @@ namespace Metro.Build {
             return patrol.ToArray();
         }
 
+        static List<RailExclusionBox> BuildRailExclusion(StationDocument document) {
+            var boxes = new List<RailExclusionBox>();
+            if (document == null) return boxes;
+            for (int i = 0; i < document.Modules.Count; i++) {
+                var m = document.Modules[i];
+                if (m == null || m.Type != "track") continue;
+                var cells = StationTunnelRules.Footprint(m);
+                int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;
+                for (int c = 0; c < cells.Length; c++) {
+                    int x = (int)Math.Round(cells[c].X), y = (int)Math.Round(cells[c].Y);
+                    if (x < x0) x0 = x;
+                    if (y < y0) y0 = y;
+                    if (x > x1) x1 = x;
+                    if (y > y1) y1 = y;
+                }
+                if (x0 <= x1) {
+                    boxes.Add(new RailExclusionBox {
+                        X0 = x0 - RailExclusionMargin,
+                        X1 = x1 + RailExclusionMargin,
+                        Y0 = y0 - RailExclusionMargin,
+                        Y1 = y1 + RailExclusionMargin,
+                        Z = m.Z,
+                    });
+                }
+            }
+            for (int i = 0; i < document.Cells.Count; i++) {
+                var c = document.Cells[i];
+                if (c != null && c.IsSolid && string.Equals(c.FinishTop, "floor.track", StringComparison.Ordinal)) {
+                    boxes.Add(new RailExclusionBox {
+                        X0 = c.X - RailExclusionMargin,
+                        X1 = c.X + RailExclusionMargin,
+                        Y0 = c.Y - RailExclusionMargin,
+                        Y1 = c.Y + RailExclusionMargin,
+                        Z = c.Z,
+                    });
+                }
+            }
+            return boxes;
+        }
+
+        static bool MachineNearRail(StationModuleRecord m, Func<int, int, int, bool> nearRail) {
+            int d = m.Type == "ac-unit" ? 2 : 1;
+            for (int u = 0; u < 3; u++) {
+                for (int v = 0; v < d; v++) {
+                    var (dx, dy) = StationStaffDoorways.RotateLocal(m.Rotation, u, v);
+                    if (nearRail(m.X + dx, m.Y + dy, m.Z)) return true;
+                }
+            }
+            return false;
+        }
+
+        static bool[] StationZoneAccessible(StationWalkGraph graph) {
+            bool hasExplicitStationZone = false;
+            for (int n = 0; n < graph.NodeCount; n++) {
+                int z = graph.NodeZone[n];
+                if (z == ZoneUnpaid || z == ZonePaid || z == ZonePlatform) {
+                    hasExplicitStationZone = true;
+                    break;
+                }
+            }
+            bool IsStationZone(int z) => hasExplicitStationZone
+                ? (z == ZoneUnpaid || z == ZonePaid || z == ZonePlatform)
+                : z == ZoneNone;
+
+            var revCount = new int[graph.NodeCount];
+            for (int u = 0; u < graph.NodeCount; u++) {
+                var adj = graph.AdjTo[u];
+                if (adj == null) continue;
+                for (int e = 0; e < adj.Length; e++) revCount[adj[e]]++;
+            }
+            var revStart = new int[graph.NodeCount + 1];
+            for (int n = 0; n < graph.NodeCount; n++) revStart[n + 1] = revStart[n] + revCount[n];
+            var revTo = new int[revStart[graph.NodeCount]];
+            var revCursor = new int[graph.NodeCount];
+            Array.Copy(revStart, revCursor, graph.NodeCount);
+            for (int u = 0; u < graph.NodeCount; u++) {
+                var adj = graph.AdjTo[u];
+                if (adj == null) continue;
+                for (int e = 0; e < adj.Length; e++) revTo[revCursor[adj[e]]++] = u;
+            }
+
+            var reachable = new bool[graph.NodeCount];
+            var queue = new List<int>();
+            for (int n = 0; n < graph.NodeCount; n++) {
+                if (IsStationZone(graph.NodeZone[n])) {
+                    reachable[n] = true;
+                    queue.Add(n);
+                }
+            }
+            for (int q = 0; q < queue.Count; q++) {
+                int n = queue[q];
+                var adj = graph.AdjTo[n];
+                if (adj != null) {
+                    for (int e = 0; e < adj.Length; e++) {
+                        int to = adj[e];
+                        if (!reachable[to]) { reachable[to] = true; queue.Add(to); }
+                    }
+                }
+                for (int e = revStart[n]; e < revStart[n + 1]; e++) {
+                    int to = revTo[e];
+                    if (!reachable[to]) { reachable[to] = true; queue.Add(to); }
+                }
+                if (graph.StaffDoorLinks.TryGetValue(n, out var links)) {
+                    for (int l = 0; l < links.Count; l++) {
+                        int to = links[l].To;
+                        if (!reachable[to]) { reachable[to] = true; queue.Add(to); }
+                    }
+                }
+            }
+            return reachable;
+        }
+
         static void AddMechanics(
             StationWalkGraph graph,
             List<StaffPost> posts,
-            Dictionary<int, StaffPost> cabinets,
-            Func<int, bool> clear) {
-            var visited = new bool[graph.NodeCount];
-            bool RestrictedAisle(int node) => graph.NodeZone[node] == ZoneRestricted && clear(node);
+            Dictionary<int, StaffPost> machines,
+            List<int> machineOrder,
+            Func<int, bool> clear,
+            Func<int, bool> nearRailNode) {
+            var accessible = StationZoneAccessible(graph);
+            bool MechanicAisle(int node) => clear(node) && !nearRailNode(node);
+            bool RestrictedAisle(int node) => graph.NodeZone[node] == ZoneRestricted && MechanicAisle(node);
+
+            var eligible = new Dictionary<int, StaffPost>();
+            var eligibleOrder = new List<int>();
+            for (int i = 0; i < machineOrder.Count; i++) {
+                int node = machineOrder[i];
+                if (accessible[node] && MechanicAisle(node) && machines.TryGetValue(node, out var post)) {
+                    eligible[node] = post;
+                    eligibleOrder.Add(node);
+                }
+            }
+            if (eligible.Count == 0) return;
+
+            var claimed = new HashSet<int>();
+            var cluster = new List<int>();
+            var bestDist = new Dictionary<int, int>();
             var queue = new List<int>();
-            for (int node = 0; node < graph.NodeCount; node++) {
-                if (visited[node] || !RestrictedAisle(node)) continue;
+            var room = new List<int>();
+            var roomVisited = new HashSet<int>();
+
+            for (int i = 0; i < eligibleOrder.Count; i++) {
+                int seed = eligibleOrder[i];
+                if (claimed.Contains(seed)) continue;
+                claimed.Add(seed);
+                cluster.Clear();
+                cluster.Add(seed);
+                bestDist.Clear();
+                bestDist[seed] = 0;
                 queue.Clear();
-                queue.Add(node);
-                visited[node] = true;
+                queue.Add(seed);
                 for (int q = 0; q < queue.Count; q++) {
-                    StaffPatrolNeighbours(graph, queue[q], RestrictedAisle, neighbour => {
-                        if (!visited[neighbour]) {
-                            visited[neighbour] = true;
-                            queue.Add(neighbour);
+                    int cur = queue[q];
+                    int dist = bestDist[cur];
+                    if (dist >= MachineLinkSteps) continue;
+                    StaffPatrolNeighbours(graph, cur, MechanicAisle, next => {
+                        int nextDist = dist + 1;
+                        if (eligible.ContainsKey(next) && !claimed.Contains(next) && cluster.Count < MachinesPerMechanic) {
+                            claimed.Add(next);
+                            cluster.Add(next);
+                            nextDist = 0;
+                        }
+                        if (!bestDist.TryGetValue(next, out int prev) || nextDist < prev) {
+                            bestDist[next] = nextDist;
+                            queue.Add(next);
                         }
                     });
                 }
-                var stops = new List<WorkStop>();
-                for (int q = 0; q < queue.Count; q++) {
-                    int n = queue[q];
-                    if (cabinets.TryGetValue(n, out var cabinet)) {
-                        stops.Add(new WorkStop { Node = n, Point = cabinet.BasePoint });
+
+                var stops = new List<WorkStop>(cluster.Count + 1);
+                for (int c = 0; c < cluster.Count; c++) {
+                    int n = cluster[c];
+                    stops.Add(new WorkStop { Node = n, Point = eligible[n].BasePoint });
+                }
+                if (stops.Count == 1 && graph.NodeZone[seed] == ZoneRestricted) {
+                    room.Clear();
+                    roomVisited.Clear();
+                    room.Add(seed);
+                    roomVisited.Add(seed);
+                    for (int q = 0; q < room.Count; q++) {
+                        StaffPatrolNeighbours(graph, room[q], RestrictedAisle, next => {
+                            if (roomVisited.Add(next)) room.Add(next);
+                        });
+                    }
+                    double farthest = -1.0;
+                    int inspection = -1;
+                    for (int q = 0; q < room.Count; q++) {
+                        int cand = room[q];
+                        if (cand == seed) continue;
+                        double dist = Hypot(graph.NodeX[cand] - graph.NodeX[seed], graph.NodeY[cand] - graph.NodeY[seed]);
+                        if (dist > farthest) {
+                            farthest = dist;
+                            inspection = cand;
+                        }
+                    }
+                    if (inspection >= 0) {
+                        var insp = PointAt(graph, inspection);
+                        insp.Task = StaffTask.Inspection;
+                        stops.Add(new WorkStop { Node = inspection, Point = insp });
                     }
                 }
-                if (stops.Count == 0) {
-                    var p = PointAt(graph, node);
-                    p.Task = StaffTask.Inspection;
-                    stops.Add(new WorkStop { Node = node, Point = p });
+
+                bool allRestricted = true;
+                for (int s = 0; s < stops.Count; s++) {
+                    if (graph.NodeZone[stops[s].Node] != ZoneRestricted) { allRestricted = false; break; }
                 }
-                double farthest = -1.0;
-                int inspection = -1;
-                int home = stops[0].Node;
-                for (int q = 0; q < queue.Count; q++) {
-                    int cand = queue[q];
-                    if (cabinets.ContainsKey(cand) || cand == home) continue;
-                    double dist = Hypot(graph.NodeX[cand] - graph.NodeX[home], graph.NodeY[cand] - graph.NodeY[home]);
-                    if (dist > farthest) {
-                        farthest = dist;
-                        inspection = cand;
-                    }
-                }
-                if (inspection >= 0) {
-                    var insp = PointAt(graph, inspection);
-                    insp.Task = StaffTask.Inspection;
-                    stops.Add(new WorkStop { Node = inspection, Point = insp });
-                }
-                var patrol = WorkLoop(graph, stops, RestrictedAisle, approach: false);
-                var firstPoint = stops[0].Point;
-                string id = cabinets.TryGetValue(stops[0].Node, out var homeCab) && !string.IsNullOrEmpty(homeCab.Id)
-                    ? homeCab.Id
-                    : ("mechanic:" + graph.NodeKey[node]);
+                StaffPoint[] patrol = allRestricted ? WorkLoop(graph, stops, RestrictedAisle, approach: false) : null;
+                if (patrol == null) patrol = WorkLoop(graph, stops, MechanicAisle, approach: false);
+
+                var first = eligible[stops[0].Node];
                 posts.Add(new StaffPost {
-                    Id = id,
+                    Id = first.Id,
                     Role = StaffRole.Mechanic,
-                    Task = firstPoint.Task != StaffTask.None ? firstPoint.Task : StaffTask.Inspection,
-                    X = firstPoint.X,
-                    Y = firstPoint.Y,
-                    Z = firstPoint.Z,
-                    Yaw = firstPoint.Yaw,
+                    Task = first.Task != StaffTask.None ? first.Task : StaffTask.Cabinet,
+                    X = first.X,
+                    Y = first.Y,
+                    Z = first.Z,
+                    Yaw = first.Yaw,
                     Patrol = patrol,
                     StaggerPatrol = true,
                 });

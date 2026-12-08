@@ -128,8 +128,10 @@ enamel walls or bleed behind their backing plane. Verify with `StationBulbLights
 For station staffing across Web and Unity, use the simulation skill for work posts (with body-clearance
 and floor-support checks via `equipmentIntersectsStaff` / `StationStaffPlanner.StaffBodySpatialIndex`,
 reserving full envelopes for escalators/walkways and multi-box bodies for stairs/canopies/hangers),
-office desk rotations (`OFFICE_SHIFT_SECONDS` / `OfficeShiftSeconds`), mechanic restricted-zone patrols
-(`MECHANIC_INSPECTION_SECONDS` / `MechanicInspectionSeconds`), cleaner bin loops, staggered patrols,
+office desk rotations (`OFFICE_SHIFT_SECONDS` / `OfficeShiftSeconds`), machine-tied mechanic patrols
+(`electrical-cabinet` and `ac-unit`, never empty `restricted` zones, excluding a 3 m same-storey
+buffer around all tracks/tunnels/bridges, and requiring accessibility via `StaffDoorLinks` or direct
+passage to station zones; `MECHANIC_INSPECTION_SECONDS` / `MechanicInspectionSeconds`), cleaner bin loops, staggered patrols,
 and door access (`StaffDoorLinks` in both `StationWalkGraphBuilder` and `StationWalkGraphWorkspace`).
 Placed swing doors and office doors block public routes and passenger movement even during a staff
 crossing, while patrolling staff swing standing doors open (`ModuleMotion`). Public restroom doors
