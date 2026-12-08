@@ -78,7 +78,10 @@ namespace Metro.Build {
             foreach (var cell in document.Cells) {
                 if (cell == null) continue;
                 records[cell.Key] = cell;
-                if (!cell.IsSolid) continue;
+                if (!cell.IsSolid) {
+                    if (cell.Z == world.GroundZ) world.groundHoles.Add((cell.X, cell.Y));
+                    continue;
+                }
                 world.solids.Add(cell.Key);
                 var shape = StationCellRules.ShapeOf(cell.Tags);
                 if (!shape.IsFull) world.shapes[cell.Key] = shape;
@@ -87,57 +90,73 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Collect every street-level hole in <paramref name="document"/> — both explicit
+        /// <c>void</c> records at <paramref name="groundZ"/> and module-derived openings
+        /// (tracks, ramps, lifts, head-house exits).
+        /// </summary>
+        public static HashSet<(int X, int Y)> CollectGroundHoles(StationDocument document,
+            int groundZ = StationPaintSnapshot.GroundZ) {
+            var holes = new HashSet<(int, int)>();
+            if (document == null) return holes;
+            AddGroundHoles(document, groundZ, holes);
+            return holes;
+        }
+
+        /// <summary>
         /// `groundHoleAt`: the street plane is open where the document dug a hole and where a
         /// module's own footprint occupies it — a ground-level rail bed, a run landing, an exit
         /// pad. `StationFootprints.IsGroundHole` is the same question as a point query; this is
         /// the set form so a drag rectangle can ask it once per cell.
         /// </summary>
-        void AddModuleGroundHoles(StationDocument document) {
+        void AddModuleGroundHoles(StationDocument document) =>
+            AddGroundHoles(document, GroundZ, groundHoles);
+
+        static void AddGroundHoles(StationDocument document, int groundZ, HashSet<(int X, int Y)> holes) {
             for (int i = 0; i < document.Cells.Count; i++) {
                 var cell = document.Cells[i];
-                if (cell == null || cell.Z != GroundZ || cell.IsSolid) continue;
-                groundHoles.Add((cell.X, cell.Y));
+                if (cell == null || cell.Z != groundZ || cell.IsSolid) continue;
+                holes.Add((cell.X, cell.Y));
             }
             foreach (var module in document.Modules) {
                 if (module == null) continue;
                 switch (module.Type) {
                     case "track": {
-                        if (!StationFootprints.TrackCutsGround(module, GroundZ)) break;
+                        if (!StationFootprints.TrackCutsGround(module, groundZ)) break;
                         foreach (var at in StationTunnelRules.Footprint(module))
-                            groundHoles.Add(((int)Math.Round(at.X), (int)Math.Round(at.Y)));
+                            holes.Add(((int)Math.Round(at.X), (int)Math.Round(at.Y)));
                         break;
                     }
                     case "stair":
                     case "escalator":
                     case "walkway": {
-                        foreach (var at in StationFootprints.Footprint(module)) AddGroundHole(at);
+                        foreach (var at in StationFootprints.Footprint(module)) AddGroundHole(at, groundZ, holes);
                         break;
                     }
                     case "lift": {
                         int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
                         int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
-                        if (lo < GroundZ && hi > GroundZ) {
+                        if (lo < groundZ && hi > groundZ) {
                             int size = StationFootprints.LiftSize(module);
                             for (int lx = 0; lx < size; lx++)
                                 for (int ly = 0; ly < size; ly++)
-                                    groundHoles.Add((module.X + lx, module.Y + ly));
+                                    holes.Add((module.X + lx, module.Y + ly));
                         }
                         break;
                     }
                     case "exit": {
                         var style = module.Config.Text("style");
                         if (style == "doorway" || style == "virtual") break;
-                        foreach (var at in StationFootprints.ExitFootprint(module)) AddGroundHole(at);
+                        foreach (var at in StationFootprints.ExitFootprint(module)) AddGroundHole(at, groundZ, holes);
                         break;
                     }
                 }
             }
         }
 
-        void AddGroundHole(StationPoint at) {
+        static void AddGroundHole(StationPoint at, int groundZ, HashSet<(int X, int Y)> holes) {
             int x = (int)Math.Round(at.X);
             int y = (int)Math.Round(at.Y);
-            if (Math.Abs(at.Z - GroundZ) < 1e-9) groundHoles.Add((x, y));
+            if (Math.Abs(at.Z - groundZ) < 1e-9) holes.Add((x, y));
         }
 
         public StationCellRecord Find(int x, int y, int z) =>
@@ -188,7 +207,10 @@ namespace Metro.Build {
         /// <summary>The course above leaves the top face at least partly exposed.</summary>
         bool OpenAbove(int x, int y, int z) {
             var key = new StationCellKey(x, y, z + 1);
-            if (!solids.Contains(key)) return true;
+            if (!solids.Contains(key)) {
+                if (z + 1 == GroundZ && !IsGroundHole(x, y)) return false;
+                return true;
+            }
             if (!shapes.TryGetValue(key, out var shape)) return false;
             return shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
                    shape.Kind == StationShapeKind.Cuts ||
@@ -217,8 +239,28 @@ namespace Metro.Build {
         public const string CoverSoilFinish = "floor.soil";
         public const string SuspendedCeilingTag = "suspended-ceiling";
         public const string OpeningCeilingTag = "opening-ceiling";
+        public const string PaintedGroundTag = "painted-ground";
+        public const string WallTag = "wall";
+        public const string AutoWallTag = "auto-wall";
         /// <summary>Extra Z offset to keep zone overlays and previews above road decks and paint markings.</summary>
         public const double RoadOverlayLift = 0.04;
+
+        /// <summary>
+        /// True for an explicit <c>GROUND_Z</c> cell that only exists in the document because of an
+        /// underground edit on B1 (painting B1's ceiling underside or a B1 wall course reaching
+        /// <c>z = 0</c>) and carries no explicit non-street surface zone or room.
+        /// </summary>
+        public static bool IsUndergroundArtifactAtGround(StationCellRecord cell, StationCellShape shape,
+            int groundZ = StationPaintSnapshot.GroundZ) {
+            if (cell == null || cell.Z != groundZ) return false;
+            if (!string.IsNullOrEmpty(cell.Room)) return false;
+            if (!string.IsNullOrEmpty(cell.Zone) &&
+                !string.Equals(cell.Zone, "outside", StringComparison.Ordinal)) return false;
+            if (cell.HasTag(PaintedGroundTag)) return true;
+            if (!string.IsNullOrEmpty(cell.FinishOf(StationFinishFace.Bottom))) return true;
+            if (shape.IsFull && (cell.HasTag(WallTag) || cell.HasTag(AutoWallTag))) return true;
+            return false;
+        }
 
         /// <summary>
         /// True when an <c>opening-ceiling</c> tag at <paramref name="z"/> sits in the overhead

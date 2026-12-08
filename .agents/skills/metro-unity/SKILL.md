@@ -431,7 +431,11 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   and `ceilingCells.ts` across `StationZoneWorld`, `StationZoneMap`, `StationCellNormalization`,
   `StationSaveCandidate`, `StationLocalEdit`, and `StationDocumentStreamingReader` (`suspended-ceiling`
   always non-floor; `opening-ceiling` only excludes overhead plates with `z - StoreyBand(z, levelBase) >= 3`;
-  sloped `tri-upper` wedges excluded while exposed flat-top `tri-lower` wedges stay zoneable).
+  sloped `tri-upper` wedges excluded while exposed flat-top `tri-lower` wedges stay zoneable;
+  `StationZoneWorld.OpenAbove` and `StationZoneMap` treat untouched virtual street at `GroundZ`
+  as solid so buried `z = -1` wall tops stay excluded; and `StationZoneLimits.IsUndergroundArtifactAtGround`
+  filters B1 `painted-ground` / `finish.bottom` / unshaped `wall`/`auto-wall` records at `z = 0`
+  without an explicit non-street zone or room out of `StationZoneMap.Floors` / `FloorsAt`).
   `StationZoneSurfaceLiftIndex` (`+0.10 m` raised sidewalk/lawn, `+0.004 m` flat, `+0.04 m` road) lifts
   zone overlay quads (`StationOverlayViews`, which also invalidates cached zone bands on `sidewalk`/`lawn`/`road`
   deltas), labels (`StationZoneMap.Labels`), and `ZoneTool` top-face previews (`StationPlacementPreview.ShowZone`).

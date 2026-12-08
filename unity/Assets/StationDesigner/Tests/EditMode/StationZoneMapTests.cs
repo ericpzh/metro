@@ -835,6 +835,75 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(verts.Any(v => Math.Abs(v.y - (1f + StationOverlayRenderer.ZoneQuadLift + (float)StationZoneLimits.RoadOverlayLift)) < 1e-4f),
                 "zone quads over roads must lift above road decks");
         }
+
+        [Test]
+        public void BasementCeilingPaintAndWallCoursesAtGroundDoNotLeakOntoZeroMetreZoneMap() {
+            StationCellRecord GroundCell(int x, string zone, string room, string[] tags, string top, string bottom) {
+                var finish = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (!string.IsNullOrEmpty(top)) finish["top"] = top;
+                if (!string.IsNullOrEmpty(bottom)) finish["bottom"] = bottom;
+                return new StationCellRecord(x, 0, 0, "full", "solid", zone, tags ?? Array.Empty<string>(), finish, room, "");
+            }
+
+            var cells = new[] {
+                // B1 ceiling painted with `painted-ground` tag.
+                GroundCell(0, "outside", "", new[] { "painted-ground" }, null, "ceil.baffle"),
+                // Legacy B1 ceiling paint without `painted-ground` tag.
+                GroundCell(1, "outside", "", null, "floor.concrete", "ceil.baffle"),
+                // Full-block B1 wall courses reaching z = 0 with no surface zone.
+                GroundCell(2, "", "", new[] { "wall" }, "floor.concrete", null),
+                GroundCell(3, "", "", new[] { "auto-wall" }, null, null),
+                // Explicitly zoned / room-tinted grade cells over B1 ceiling must still appear.
+                GroundCell(4, "paid", "", new[] { "painted-ground" }, null, "ceil.baffle"),
+                GroundCell(5, "outside", "store", new[] { "painted-ground" }, null, "ceil.baffle"),
+            };
+            var doc = Document(cells, Array.Empty<StationModuleRecord>());
+            var index = new StationIndex(doc);
+            var world = StationZoneWorld.Build(index);
+
+            for (int x = 0; x <= 5; x++) {
+                Assert.IsTrue(world.IsFloor(x, 0, 0), $"grade cell ({x},0,0) remains zoneable");
+            }
+
+            var floorsSlow = StationZoneMap.FloorsAt(doc, 0);
+            var floorsFast = StationZoneMap.FloorsAt(doc, index, 0);
+            CollectionAssert.AreEquivalent(
+                new[] { "4,0,0", "5,0,0" },
+                floorsSlow.Select(f => $"{f.X},{f.Y},{f.Z}").ToArray(),
+                "unindexed FloorsAt(0) must omit B1 ceiling/wall artifacts");
+            CollectionAssert.AreEquivalent(
+                new[] { "4,0,0", "5,0,0" },
+                floorsFast.Select(f => $"{f.X},{f.Y},{f.Z}").ToArray(),
+                "indexed FloorsAt(0) must omit B1 ceiling/wall artifacts");
+        }
+
+        [Test]
+        public void BasementWallTopsUnderUntouchedVirtualStreetAreExcludedFromB1ZoneMap() {
+            var emptyFinish = (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(StringComparer.Ordinal);
+            var cells = new[] {
+                Cell(0, 0, -5, "unpaid"),
+                // Buried under untouched virtual street at z = 0.
+                Cell(1, 0, -1, "", "", new[] { "wall" }),
+                // Exposed under an explicit dug ground hole at z = 0.
+                Cell(2, 0, -1, "", "", new[] { "wall" }),
+                new StationCellRecord(2, 0, 0, "full", "void", "", Array.Empty<string>(), emptyFinish, "", ""),
+            };
+            var doc = Document(cells, Array.Empty<StationModuleRecord>());
+            var index = new StationIndex(doc);
+            var world = StationZoneWorld.Build(index);
+
+            Assert.IsFalse(world.IsFloor(1, 0, -1), "z=-1 wall top under virtual street is buried");
+            Assert.IsTrue(world.IsFloor(2, 0, -1), "z=-1 wall top under explicit ground hole is exposed");
+
+            var floorsSlow = StationZoneMap.FloorsAt(doc, -5);
+            var floorsFast = StationZoneMap.FloorsAt(doc, index, -5);
+            CollectionAssert.AreEquivalent(
+                new[] { "0,0,-5", "2,0,-1" },
+                floorsSlow.Select(f => $"{f.X},{f.Y},{f.Z}").ToArray());
+            CollectionAssert.AreEquivalent(
+                new[] { "0,0,-5", "2,0,-1" },
+                floorsFast.Select(f => $"{f.X},{f.Y},{f.Z}").ToArray());
+        }
     }
 
     /// <summary>Small helper so a test can read a label's colour without a Color32 cast.</summary>

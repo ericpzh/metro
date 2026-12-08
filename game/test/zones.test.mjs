@@ -738,3 +738,60 @@ test('zone surface lift clears raised paving, flat paving, lawns, and roads at g
   assert.equal(labels.length, 1)
   assert.equal(labels[0].z, 1.06 + OUTDOOR_SURFACE_HEIGHT)
 })
+
+test('basement ceiling paint and wall courses at z = 0 do not leak onto the 0 m zone map', () => {
+  const cells = [
+    // B1 ceiling painted with `painted-ground` tag (modern save).
+    { x: 0, y: 0, z: 0, fill: 'solid', zone: 'outside', tags: ['painted-ground'], finish: { bottom: 'ceil.baffle' } },
+    // Legacy B1 ceiling paint without `painted-ground` tag.
+    { x: 1, y: 0, z: 0, fill: 'solid', zone: 'outside', finish: { bottom: 'ceil.baffle', top: 'floor.concrete' } },
+    // Full-block B1 wall course reaching z = 0 with no surface zone.
+    { x: 2, y: 0, z: 0, fill: 'solid', tags: ['wall'], finish: { top: 'floor.concrete' } },
+    { x: 3, y: 0, z: 0, fill: 'solid', tags: ['auto-wall'] },
+    // Explicitly zoned surface cell over B1 ceiling must still appear.
+    { x: 4, y: 0, z: 0, fill: 'solid', zone: 'paid', tags: ['painted-ground'], finish: { bottom: 'ceil.baffle' } },
+    // Explicitly room-tinted surface cell over B1 ceiling must still appear.
+    { x: 5, y: 0, z: 0, fill: 'solid', zone: 'outside', room: 'store', tags: ['painted-ground'], finish: { bottom: 'ceil.baffle' } },
+  ]
+  const state = toState({ name: 'b1-leak', seed: 1, cells, modules: [], lines: [] })
+
+  // All of these remain valid grade floors for the zone brush.
+  for (let x = 0; x <= 5; x++) assert.equal(zoneFloorAt(state.cells, state.modules, x, 0, 0), true)
+
+  // Only the explicitly zoned/room-tinted grade cells appear on the 0 m zone map.
+  assert.deepEqual(
+    zoneMapFloorsAt(state.cells, 0, state.modules).map((c) => `${c.x},${c.y},${c.z}`),
+    ['4,0,0', '5,0,0'],
+  )
+
+  // Painting a non-street zone onto a B1-ceiling cell makes it appear; erasing hides it again.
+  const zoned = paintZoneCells(state, [[0, 0, 0]], 'unpaid')
+  assert.deepEqual(
+    zoneMapFloorsAt(zoned.cells, 0, zoned.modules).map((c) => `${c.x},${c.y},${c.z}`).sort(),
+    ['0,0,0', '4,0,0', '5,0,0'],
+  )
+  const erased = eraseZoneCells(zoned, [[0, 0, 0]])
+  assert.deepEqual(
+    zoneMapFloorsAt(erased.cells, 0, erased.modules).map((c) => `${c.x},${c.y},${c.z}`),
+    ['4,0,0', '5,0,0'],
+  )
+})
+
+test('basement wall tops at z = -1 under untouched virtual street are excluded from the B1 zone map', () => {
+  const cells = [
+    // B1 floor at z = -5.
+    { x: 0, y: 0, z: -5, fill: 'solid', zone: 'unpaid' },
+    // B1 wall top at z = -1 buried under untouched virtual street at z = 0.
+    { x: 1, y: 0, z: -1, fill: 'solid', tags: ['wall'] },
+    // B1 wall top at z = -1 under an explicit dug hole at z = 0 (exposed).
+    { x: 2, y: 0, z: -1, fill: 'solid', tags: ['wall'] },
+    { x: 2, y: 0, z: 0, fill: 'void' },
+  ]
+  const state = toState({ name: 'b1-wall-top', seed: 1, cells, modules: [], lines: [] })
+  assert.equal(zoneFloorAt(state.cells, state.modules, 1, 0, -1), false)
+  assert.equal(zoneFloorAt(state.cells, state.modules, 2, 0, -1), true)
+  assert.deepEqual(
+    zoneMapFloorsAt(state.cells, -5, state.modules).map((c) => `${c.x},${c.y},${c.z}`),
+    ['0,0,-5', '2,0,-1'],
+  )
+})

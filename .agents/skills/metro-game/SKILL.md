@@ -100,7 +100,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `isFloorCell` (`build/model/Zones.ts`) matches `render/ceilingCells.ts`: `suspended-ceiling`
     is never floor, while `opening-ceiling` only excludes overhead plates (`z - storeyBand(z) >= 3`)
     so upper-storey floor slabs above carved shafts stay zoneable; sloped `tri-upper` wedges are
-    excluded while exposed flat-top `tri-lower` wedges remain zoneable; `zoneSurfaceLift`
+    excluded while exposed flat-top `tri-lower` wedges remain zoneable; `openAbove` treats
+    untouched virtual street at `GROUND_Z` (`!groundHoleReader`) as solid so buried `z = -1`
+    basement wall tops stay non-floor; `zoneMapFloors` filters out `isUndergroundArtifactAtGround`
+    (`painted-ground`, `finish.bottom`, or unshaped `wall`/`auto-wall` cells at `z = 0` with no
+    explicit non-street zone or room) so B1 ceiling paint and wall courses do not project onto
+    the `0 m` zone map; `zoneSurfaceLift`
     (`sim/zones.ts`) lifts zone overlay quads (`Viewport.tsx`), labels (`zoneRegionLabels`), and
     `ZoneTool` top-face ghosts (`GhostSystem.setFaceGhost(..., true)`) above raised/flat
     sidewalks, lawns, and road decks.

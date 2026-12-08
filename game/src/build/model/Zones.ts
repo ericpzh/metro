@@ -4,14 +4,14 @@
 
 import { finishOf, floorSpeed } from '../../sim/finishes.ts';
 import { STOREY_HEIGHT, storeyBand } from '../../sim/constants.ts';
-import { GROUND_Z, groundHoleAt } from '../../sim/ground.ts';
+import { GROUND_Z, PAINTED_GROUND, groundHoleAt, groundHoleReader } from '../../sim/ground.ts';
 import { zoneDisplayIndexOf, zoneOf, zoneSurfaceLift, type ZonePaint } from '../../sim/zones.ts';
 import { DEFAULT_ZONE, shapeOf, type Cell, type CellShape, type Module, type RoomKind, type Zone } from '../../sim/types.ts';
 import { trackCells } from '../../sim/track.ts';
 import { OPENING_CEILING } from '../../sim/openings.ts';
 import { SUSPENDED_CEILING } from './Ceilings.ts';
 import { cellKey, NEIGH4 } from './Cells.ts';
-import { thinWallSideMap } from './Walls.ts';
+import { AUTO_WALL, thinWallSideMap, WALL } from './Walls.ts';
 import type { StationState } from './State.ts';
 
 /* ----------------------------------------------------------- zones (§4.5) */
@@ -56,9 +56,22 @@ function isCeilingPlate(cell: Pick<Cell, 'z' | 'tags'>, base = 0, height = STORE
  * A **吊顶** — and any other ceiling plate over a shaft — is the ceiling, not
  * floor, even where its own top face is the only exposed one (`isCeilingPlate`).
  */
-function openAbove(x: number, y: number, z: number, solid: ReadonlySet<string>, shapes: ReadonlyMap<string, CellShape>): boolean {
+function openAbove(
+  x: number,
+  y: number,
+  z: number,
+  solid: ReadonlySet<string>,
+  shapes: ReadonlyMap<string, CellShape>,
+  groundHole?: (x: number, y: number) => boolean,
+): boolean {
   const key = cellKey(x, y, z + 1);
-  if (!solid.has(key)) return true;
+  if (!solid.has(key)) {
+    // The street at GROUND_Z is stored inverted: absence is solid ground unless
+    // a hole is dug or carved by a module, so a wall top at z = -1 under untouched
+    // street is buried, not an exposed floor.
+    if (groundHole && z + 1 === GROUND_Z && !groundHole(x, y)) return false;
+    return true;
+  }
   const shape = shapes.get(key);
   return shape?.kind === 'half' || shape?.kind === 'corner' || shape?.kind === 'cuts' || (shape?.kind === 'triangle' && shape.triangle === 'lower');
 }
@@ -79,6 +92,7 @@ function isFloorCell(
   shapes: ReadonlyMap<string, CellShape>,
   base = 0,
   height = STOREY_HEIGHT,
+  groundHole?: (x: number, y: number) => boolean,
 ): boolean {
   const shape = shapes.get(cellKey(cell.x, cell.y, cell.z));
   return (
@@ -88,9 +102,28 @@ function isFloorCell(
     shape?.kind !== 'corner' &&
     shape?.kind !== 'cuts' &&
     !(shape?.kind === 'triangle' && shape.triangle === 'upper') &&
-    openAbove(cell.x, cell.y, cell.z, solid, shapes) &&
+    openAbove(cell.x, cell.y, cell.z, solid, shapes, groundHole) &&
     (floorSpeed(cell) > 0 || (finishOf(cell, 'top') === 'floor.track' && !solid.has(cellKey(cell.x, cell.y, cell.z - 1))))
   );
+}
+
+/**
+ * True for an explicit `GROUND_Z` cell that only exists in `cells` because of an
+ * underground edit on B1 (painting B1's ceiling underside or a B1 wall course
+ * reaching `z = 0`) and carries no explicit non-street surface zone or room.
+ *
+ * The street plane itself is stored inverted and omitted from `zoneMapFloors`;
+ * letting these B1-created `z = 0` records render on the 0 m zone map projects
+ * B1's ceiling and wall outlines onto the street above.
+ */
+function isUndergroundArtifactAtGround(cell: Cell, shape: CellShape | undefined): boolean {
+  if (cell.z !== GROUND_Z) return false;
+  if (cell.room !== undefined) return false;
+  if (cell.zone !== undefined && cell.zone !== 'outside') return false;
+  if (cell.tags?.includes(PAINTED_GROUND) === true) return true;
+  if (cell.finish?.bottom !== undefined) return true;
+  if (shape === undefined && (cell.tags?.includes(WALL) === true || cell.tags?.includes(AUTO_WALL) === true)) return true;
+  return false;
 }
 
 /**
@@ -147,10 +180,11 @@ function floorOf(
   z: number,
   base = 0,
   height = STOREY_HEIGHT,
+  groundHole: (x: number, y: number) => boolean = groundHoleReader(cells, modules),
 ): boolean {
   const cell = byKey.get(cellKey(x, y, z));
-  if (cell) return isFloorCell(cell, solid, shapes, base, height);
-  return z === GROUND_Z && openAbove(x, y, z, solid, shapes) && !groundHoleAt(cells, modules, x, y);
+  if (cell) return isFloorCell(cell, solid, shapes, base, height, groundHole);
+  return z === GROUND_Z && openAbove(x, y, z, solid, shapes, groundHole) && !groundHole(x, y);
 }
 
 /**
@@ -226,9 +260,10 @@ export function paintZone(state: StationState, x: number, y: number, z: number, 
   // floor cell under it, so that cell's top is buried and takes no zone.
   const floors = solidKeys(state.cells);
   const shapes = thinWallSideMap(state.cells, state.modules);
+  const groundHole = groundHoleReader(state.cells, state.modules);
   const targets = new Set<number>();
   const start = solid.get(cellKey(x, y, z));
-  if (start === undefined || !isFloorCell(state.cells[start], floors, shapes, state.levelBase, state.storeyHeight)) return state;
+  if (start === undefined || !isFloorCell(state.cells[start], floors, shapes, state.levelBase, state.storeyHeight, groundHole)) return state;
   if (!bucket) {
     targets.add(start);
   } else {
@@ -242,7 +277,7 @@ export function paintZone(state: StationState, x: number, y: number, z: number, 
       return (
         idx !== undefined &&
         zoneOf(state.cells[idx]) === startZone &&
-        isFloorCell(state.cells[idx], floors, shapes, state.levelBase, state.storeyHeight)
+        isFloorCell(state.cells[idx], floors, shapes, state.levelBase, state.storeyHeight, groundHole)
       );
     };
     const seen = new Set<string>([cellKey(x, y, z)]);
@@ -250,7 +285,7 @@ export function paintZone(state: StationState, x: number, y: number, z: number, 
     while (queue.length > 0) {
       const [cx, cy, cz] = queue.pop() as [number, number, number];
       const idx = solid.get(cellKey(cx, cy, cz));
-      if (idx === undefined || !isFloorCell(state.cells[idx], floors, shapes, state.levelBase, state.storeyHeight)) continue;
+      if (idx === undefined || !isFloorCell(state.cells[idx], floors, shapes, state.levelBase, state.storeyHeight, groundHole)) continue;
       targets.add(idx);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const k = cellKey(cx + dx, cy + dy, cz);
@@ -293,10 +328,11 @@ export function paintZoneCells(
   for (const c of state.cells) byKey.set(cellKey(c.x, c.y, c.z), c);
   const solid = solidKeys(state.cells);
   const shapes = thinWallSideMap(state.cells, state.modules);
+  const groundHole = groundHoleReader(state.cells, state.modules);
   const keys = new Set<string>();
   for (const [x, y, z] of cells) {
     if (keys.has(cellKey(x, y, z))) continue;
-    if (floorOf(solid, byKey, shapes, state.cells, state.modules, x, y, z, state.levelBase, state.storeyHeight)) keys.add(cellKey(x, y, z));
+    if (floorOf(solid, byKey, shapes, state.cells, state.modules, x, y, z, state.levelBase, state.storeyHeight, groundHole)) keys.add(cellKey(x, y, z));
   }
   if (keys.size === 0) return state;
   const isRoom = zone === 'store' || zone === 'toilet' || zone === 'office';
@@ -400,7 +436,10 @@ export function zoneMapFloors(cells: readonly Cell[], modules: readonly Module[]
   const all = cells;
   const solid = solidKeys(all);
   const shapes = thinWallSideMap(all, modules);
-  const out = all.filter((c) => isFloorCell(c, solid, shapes, base, height));
+  const groundHole = groundHoleReader(all, modules);
+  const out = all.filter(
+    (c) => !isUndergroundArtifactAtGround(c, shapes.get(cellKey(c.x, c.y, c.z))) && isFloorCell(c, solid, shapes, base, height, groundHole),
+  );
   // A placed rail digs its bed, so those cells are gone from `cells`. Add the
   // module footprint back as a synthetic restricted cell, so the zone map still
   // tints and names the track.

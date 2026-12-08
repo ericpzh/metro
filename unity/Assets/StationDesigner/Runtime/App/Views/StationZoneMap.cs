@@ -260,10 +260,11 @@ namespace Metro.App.Views {
                 var shape = StationCellRules.ShapeOf(cell.Tags);
                 if (!shape.IsFull) shapes[cell.Key] = shape;
             }
+            var groundHoles = StationZoneWorld.CollectGroundHoles(document);
             var have = new HashSet<StationCellKey>();
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
-                if (cell == null || !IsFloorCell(cell, solid, shapes, document)) continue;
+                if (cell == null || !IsFloorCell(cell, solid, shapes, groundHoles, document)) continue;
                 // Explicit cells only: the infinite street is never materialised (its
                 // plane is one uniform, unlabelled zone already).
                 floors.Add(new StationZoneFloor(cell.X, cell.Y, cell.Z, cell.Zone, cell.Room, false));
@@ -350,11 +351,15 @@ namespace Metro.App.Views {
         static bool IsFloorCellIndexed(StationCellRecord cell, StationIndex index, StationDocument document) {
             if (IsCeilingPlate(cell, document)) return false;
             var shape = StationCellRules.ShapeOf(cell.Tags);
+            if (StationZoneLimits.IsUndergroundArtifactAtGround(cell, shape)) return false;
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
                 shape.Kind == StationShapeKind.Cuts ||
                 (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             var above = index.GetCell(new StationCellKey(cell.X, cell.Y, cell.Z + 1));
-            if (above != null && above.IsSolid) {
+            if (above == null) {
+                if (cell.Z + 1 == StationPaintSnapshot.GroundZ && !StationFootprints.IsGroundHole(index, cell.X, cell.Y))
+                    return false;
+            } else if (above.IsSolid) {
                 var aboveShape = StationCellRules.ShapeOf(above.Tags);
                 bool openAbove = aboveShape.Kind == StationShapeKind.Half ||
                                  aboveShape.Kind == StationShapeKind.Corner ||
@@ -387,14 +392,15 @@ namespace Metro.App.Views {
         /// itself — but it leaves the floor *under* it partly open, which is why
         /// <see cref="OpenAbove"/> reads the shape of the course above.
         /// </summary>
-        static bool IsFloorCell(StationCellRecord cell, HashSet<StationCellKey> solid, Dictionary<StationCellKey, StationCellShape> shapes, StationDocument document) {
+        static bool IsFloorCell(StationCellRecord cell, HashSet<StationCellKey> solid, Dictionary<StationCellKey, StationCellShape> shapes, HashSet<(int X, int Y)> groundHoles, StationDocument document) {
             if (cell == null || !cell.IsSolid) return false;
             if (IsCeilingPlate(cell, document)) return false;
             var shape = ShapeAt(shapes, cell.Key);
+            if (StationZoneLimits.IsUndergroundArtifactAtGround(cell, shape)) return false;
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
                 shape.Kind == StationShapeKind.Cuts ||
                 (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
-            if (!OpenAbove(cell.X, cell.Y, cell.Z, solid, shapes)) return false;
+            if (!OpenAbove(cell.X, cell.Y, cell.Z, solid, shapes, groundHoles)) return false;
             var top = FinishTop(cell);
             bool trackBed = string.Equals(StationFinishIds.BaseId(top), TrackBedFinish, StringComparison.Ordinal);
             return FloorSpeed(top) > 0 ||
@@ -410,9 +416,12 @@ namespace Metro.App.Views {
         /// The course above leaves the top face at least partly exposed: absent, or a
         /// piece thinner than a block (half wall, corner, cut piece, lower wedge).
         /// </summary>
-        static bool OpenAbove(int x, int y, int z, HashSet<StationCellKey> solid, Dictionary<StationCellKey, StationCellShape> shapes) {
+        static bool OpenAbove(int x, int y, int z, HashSet<StationCellKey> solid, Dictionary<StationCellKey, StationCellShape> shapes, HashSet<(int X, int Y)> groundHoles) {
             var key = new StationCellKey(x, y, z + 1);
-            if (!solid.Contains(key)) return true;
+            if (!solid.Contains(key)) {
+                if (z + 1 == StationPaintSnapshot.GroundZ && !groundHoles.Contains((x, y))) return false;
+                return true;
+            }
             if (!shapes.TryGetValue(key, out var shape)) return false;
             return shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
                    shape.Kind == StationShapeKind.Cuts ||
