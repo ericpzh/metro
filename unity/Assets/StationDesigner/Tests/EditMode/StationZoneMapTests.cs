@@ -122,7 +122,7 @@ namespace Metro.EditModeTests {
             }
             // H — ceiling plates: exposed on top, still the ceiling.
             cells.Add(Cell(13, 0, 0, "paid", "", new[] { "suspended-ceiling" }, "ceil.baffle"));
-            cells.Add(Cell(14, 0, 0, "paid", "", new[] { "opening-ceiling" }, "ceil.metal"));
+            cells.Add(Cell(14, 0, 4, "paid", "", new[] { "opening-ceiling" }, "ceil.metal"));
             // I — a track bed at the foot of its column (floor) and the coping above it (buried).
             cells.Add(Cell(13, 2, 0, "paid", "", null, "floor.track"));
             cells.Add(Cell(13, 3, 0, "paid", "", null, "floor.track"));
@@ -223,7 +223,7 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(HasFloor(floors, 10, 6, 0), "the raised floor's own support is buried");
             // Structure is never floor.
             Assert.IsFalse(HasFloor(floors, 13, 0, 0), "a suspended ceiling plate is not floor");
-            Assert.IsFalse(HasFloor(floors, 14, 0, 0), "an opening-ceiling plate is not floor");
+            Assert.IsFalse(HasFloor(floors, 14, 0, 4), "an overhead opening-ceiling plate is not floor");
             Assert.IsFalse(HasFloor(floors, 13, 3, 0), "the bed under a track-finish coping is buried");
             Assert.IsFalse(HasFloor(floors, 13, 3, 1), "a track-finish coping on fill is not the foot of its column");
             Assert.IsFalse(HasFloor(floors, 13, 4, 0), "cover soil is solid but not walkable");
@@ -274,16 +274,16 @@ namespace Metro.EditModeTests {
                 Assert.IsFalse(HasFloor(floors, 0, 0, 1), string.Join("+", tag) + " is not floor itself");
             }
 
-            // A lower wedge's *slope* is the cell's own top face, so the source counts the
-            // wedge as floor too, beside the floor it leaves open underneath.
+            // A lower wedge's top face is flat and walkable, while it hangs from the ceiling
+            // leaving the floor underneath it open too.
             var wedge = Document(new[] {
                 Cell(0, 0, 0, "paid"),
                 Cell(0, 0, 1, "paid", "", new[] { "tri-lower:s" }),
             }, Array.Empty<StationModuleRecord>());
             var wedgeFloors = StationZoneMap.FloorsAt(wedge, 0);
-            Assert.AreEqual(2, wedgeFloors.Count, "a lower wedge is floor and leaves the floor under it open");
+            Assert.AreEqual(2, wedgeFloors.Count, "a lower wedge has a flat top floor and leaves the floor under it open");
             Assert.IsTrue(HasFloor(wedgeFloors, 0, 0, 0), "the floor under a lower wedge stays floor");
-            Assert.IsTrue(HasFloor(wedgeFloors, 0, 0, 1), "a lower wedge's own slope is floor");
+            Assert.IsTrue(HasFloor(wedgeFloors, 0, 0, 1), "a lower wedge's flat top is floor");
         }
 
         [Test]
@@ -731,6 +731,109 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(57, state.ZoneCells);
             Assert.AreEqual(7, state.LabelCount);
             Assert.AreSame(firstMesh, state.ZoneMeshes[0], "returning to a previously built zone band should reuse its cached mesh");
+        }
+
+        [Test]
+        public void UpperStoreyOpeningCeilingFloorRemainsZoneableWhileOverheadPlatesStayExcluded() {
+            var cells = new[] {
+                Cell(53, 20, -10, "unpaid", "", new[] { "opening-ceiling" }, "floor.concrete"),
+                Cell(53, 21, -11, "unpaid", "", new[] { "opening-ceiling" }, "floor.concrete"),
+                Cell(54, 20, -10, "unpaid", "", new[] { "suspended-ceiling" }, "ceil.baffle"),
+            };
+            var doc = Document(cells, Array.Empty<StationModuleRecord>());
+            var index = new StationIndex(doc);
+            var world = StationZoneWorld.Build(index);
+
+            Assert.IsTrue(world.IsFloor(53, 20, -10), "upper-storey floor slab tagged opening-ceiling remains zoneable");
+            Assert.IsFalse(world.IsFloor(53, 21, -11), "overhead opening-ceiling plate at z=-11 stays non-floor");
+            Assert.IsFalse(world.IsFloor(54, 20, -10), "suspended-ceiling stays non-floor at any height");
+
+            var floorsSlow = StationZoneMap.FloorsAt(doc, -10);
+            var floorsFast = StationZoneMap.FloorsAt(doc, index, -10);
+            Assert.IsTrue(HasFloor(floorsSlow, 53, 20, -10));
+            Assert.IsTrue(HasFloor(floorsFast, 53, 20, -10));
+            Assert.IsFalse(HasFloor(floorsSlow, 54, 20, -10));
+            Assert.IsFalse(HasFloor(floorsFast, 54, 20, -10));
+            Assert.AreEqual(0, StationZoneMap.FloorsAt(doc, index, -15).Count, "overhead plate at z=-11 is excluded from band -15");
+        }
+
+        [Test]
+        public void SlopedTriUpperWedgesAreExcludedWhileFlatTopTriLowerWedgesRemainZoneable() {
+            var cells = new[] {
+                Cell(67, 34, -10, "", "", new[] { "wall", "tri-lower:e" }),
+                Cell(67, 34, -9, "", "", new[] { "wall", "tri-upper:w" }),
+                Cell(66, 34, -9, "", "", new[] { "wall", "tri-lower:e" }),
+                Cell(66, 34, -8, "", "", new[] { "wall", "tri-upper:w" }),
+                Cell(66, 34, -10, "unpaid"),
+                Cell(57, 16, 0, "outside", "", new[] { "wall", "tri-lower:w" }),
+            };
+            var doc = Document(cells, Array.Empty<StationModuleRecord>());
+            var index = new StationIndex(doc);
+            var world = StationZoneWorld.Build(index);
+            var floorsSlow = StationZoneMap.FloorsAt(doc, -10);
+            var floorsFast = StationZoneMap.FloorsAt(doc, index, -10);
+
+            foreach (var (x, y, z) in new[] { (67, 34, -10), (67, 34, -9), (66, 34, -9), (66, 34, -8) }) {
+                Assert.IsFalse(world.IsFloor(x, y, z), $"wedge at {x},{y},{z} must not be floor");
+                Assert.IsFalse(HasFloor(floorsSlow, x, y, z), $"wedge at {x},{y},{z} must not appear in FloorsAt");
+                Assert.IsFalse(HasFloor(floorsFast, x, y, z), $"wedge at {x},{y},{z} must not appear in indexed FloorsAt");
+            }
+            Assert.IsTrue(world.IsFloor(66, 34, -10), "real floor below a lower wedge remains zoneable");
+            Assert.IsTrue(HasFloor(floorsFast, 66, 34, -10), "real floor below a lower wedge appears on the zone map");
+            Assert.IsTrue(world.IsFloor(57, 16, 0), "exposed flat-top tri-lower wedge at (57,16,0) remains zoneable");
+            Assert.IsTrue(HasFloor(StationZoneMap.FloorsAt(doc, index, 0), 57, 16, 0), "exposed flat-top tri-lower wedge appears on the zone map");
+        }
+
+        [Test]
+        public void GroundZoneOverlayAndLabelsLiftAboveSidewalksLawnsAndRoads() {
+            StationModuleRecord Mod(string id, string type, int x, int y, int z, int w = 1, int d = 1, bool flat = false) {
+                var cfg = flat
+                    ? new ModuleConfig(new Dictionary<string, string>(StringComparer.Ordinal) { ["flat"] = "true" })
+                    : ModuleConfig.Empty;
+                var facts = new ModuleFacts {
+                    Id = id, Type = type, X = x, Y = y, Z = z, Width = w, Depth = d, Config = cfg,
+                };
+                return new StationModuleRecord(id, type, x, y, z, 0, w, d, 1, false, null, null,
+                    Array.Empty<string>(), "", facts);
+            }
+
+            var cells = new List<StationCellRecord>();
+            var modules = new List<StationModuleRecord>();
+            for (int x = 0; x < 3; x++) {
+                for (int y = 0; y < 2; y++) {
+                    cells.Add(Cell(x, y, 0, "outside"));
+                    modules.Add(Mod($"sw-{x}-{y}", "sidewalk", x, y, 0));
+                }
+            }
+            cells.Add(Cell(5, 0, 0, "outside"));
+            modules.Add(Mod("sw-flat", "sidewalk", 5, 0, 0, flat: true));
+            cells.Add(Cell(6, 0, 0, "outside"));
+            modules.Add(Mod("lawn-1", "lawn", 6, 0, 0));
+            cells.Add(Cell(8, 0, 0, "outside"));
+            modules.Add(Mod("road-1", "road", 8, 0, 0, w: 4, d: 2));
+
+            var doc = Document(cells, modules);
+            var index = new StationIndex(doc);
+            var lift = StationZoneSurfaceLiftIndex.Build(index);
+
+            Assert.AreEqual(StationFootprints.OutdoorSurfaceHeight, lift.LiftAt(0, 0, 0), 1e-9);
+            Assert.AreEqual(StationFootprints.OutdoorSurfaceFlatHeight, lift.LiftAt(5, 0, 0), 1e-9);
+            Assert.AreEqual(StationFootprints.OutdoorSurfaceHeight, lift.LiftAt(6, 0, 0), 1e-9);
+            Assert.AreEqual(StationZoneLimits.RoadOverlayLift, lift.LiftAt(8, 0, 0), 1e-9);
+            Assert.AreEqual(0.0, lift.LiftAt(20, 20, 0), 1e-9);
+
+            var floors = StationZoneMap.FloorsAt(doc, index, 0);
+            var labels = StationZoneMap.Labels(floors, "zh-CN", index);
+            Assert.AreEqual(1, labels.Count);
+            Assert.AreEqual(1.0 + StationZoneMap.LabelLift + StationFootprints.OutdoorSurfaceHeight, labels[0].Z, 1e-9);
+
+            var built = Build(doc);
+            built.Overlay.SetView(zones: true, density: false, level: 0);
+            var verts = built.State.ZoneMeshes[0].vertices;
+            Assert.IsTrue(verts.Any(v => Math.Abs(v.y - (1f + StationOverlayRenderer.ZoneQuadLift + (float)StationFootprints.OutdoorSurfaceHeight)) < 1e-4f),
+                "zone quads over raised sidewalks must lift above 1.10 m paving");
+            Assert.IsTrue(verts.Any(v => Math.Abs(v.y - (1f + StationOverlayRenderer.ZoneQuadLift + (float)StationZoneLimits.RoadOverlayLift)) < 1e-4f),
+                "zone quads over roads must lift above road decks");
         }
     }
 

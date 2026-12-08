@@ -31,7 +31,7 @@ import { removeFloor, toData, zoneMapFloorsAt, zoneRegionLabels } from '../build
 import { StationGeometry } from './stationGeometry.ts'
 import { trussRoofTop } from '../sim/structures.ts'
 import type { CellShape } from '../sim/types.ts'
-import { zoneDisplayIndexOf } from '../sim/zones.ts'
+import { zoneDisplayIndexOf, zoneSurfaceLift } from '../sim/zones.ts'
 import { dragOffset, snapOffset, walkAlong } from '../render/section.ts'
 import { placementPreviewKey, selectSimAgent, setFrameHandler, setRouteHandler, signModuleWithPreview, useStore, type Tool } from './store.ts'
 import { ViewCube } from './ViewCube.tsx'
@@ -320,13 +320,15 @@ export function Viewport(): React.ReactElement {
       // on the street plane (`zoneIndexOf`) — so the map tints the floor the
       // crowd and the graph already read it as.
       const zone = zoneDisplayIndexOf(c)
+      const lift = zoneSurfaceLift(station.modules, c.x, c.y, c.z)
       quads[i * 3] = c.x + 0.5
       quads[i * 3 + 1] = c.y + 0.5
-      quads[i * 3 + 2] = c.z + 1.02
+      quads[i * 3 + 2] = c.z + 1.02 + lift
       zones[i] = zone
       h = Math.imul(h ^ (c.x + 4096), 16777619)
       h = Math.imul(h ^ (c.y + 4096), 16777619)
       h = Math.imul(h ^ (c.z + 4096), 16777619)
+      h = Math.imul(h ^ Math.round(lift * 1000), 16777619)
       h = Math.imul(h ^ zone, 16777619)
     })
     const labels = zoneRegionLabels(floors, station.modules)

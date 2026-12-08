@@ -749,20 +749,21 @@ namespace Metro.EditModeTests {
         [Test]
         public void AddingBlockBelowOpeningCeilingClearsTagAndRestoresFloorInZoneMap() {
             var save = BaseSave(new JArray {
-                CellJson(2, 2, -5, tags: new[] { "opening-ceiling" }),
+                CellJson(2, 2, -1, tags: new[] { "opening-ceiling" }),
             });
             var readBefore = ReadSave(save);
 
-            // While tagged opening-ceiling, StationZoneMap excludes (2,2,-5) as floor.
+            // While tagged opening-ceiling in the overhead ceiling band (-1 - (-5) = 4 >= 3),
+            // StationZoneMap excludes (2,2,-1) as floor.
             var zonesBefore = StationZoneMap.FloorsAt(readBefore.Document, readBefore.Index, -5);
-            Assert.IsFalse(zonesBefore.Any(f => f.X == 2 && f.Y == 2 && f.Z == -5),
-                "opening-ceiling slab must be excluded from StationZoneMap floors");
+            Assert.IsFalse(zonesBefore.Any(f => f.X == 2 && f.Y == 2 && f.Z == -1),
+                "overhead opening-ceiling slab must be excluded from StationZoneMap floors");
 
-            // Adding a supporting block directly below at (2,2,-6) must clear opening-ceiling via AddOpeningCeilingCleanup.
+            // Adding a supporting block directly below at (2,2,-2) must clear opening-ceiling via AddOpeningCeilingCleanup.
             var world = StationCellEditWorld.Build(readBefore.Index, new StationCellReservations(readBefore.Index));
-            var patch = StationCellPlanner.PlanAddCells(world, new[] { new StationCellKey(2, 2, -6) });
+            var patch = StationCellPlanner.PlanAddCells(world, new[] { new StationCellKey(2, 2, -2) });
             Assert.IsTrue(patch.Writes.Any(w =>
-                w.Key.Equals(new StationCellKey(2, 2, -5)) &&
+                w.Key.Equals(new StationCellKey(2, 2, -1)) &&
                 w.Mode == StationCellWriteMode.AppendTags &&
                 w.RemoveTags.Contains(StationCellPlanner.OpeningCeilingTag)),
                 "PlanAddCells must emit opening-ceiling removal write for slab above");
@@ -772,13 +773,13 @@ namespace Metro.EditModeTests {
             var readAfter = StationDocumentReader.Read(patchedJson, StationSource.None);
             Assert.IsNotNull(readAfter.Document);
 
-            var restored = readAfter.Index.GetCell(2, 2, -5);
+            var restored = readAfter.Index.GetCell(2, 2, -1);
             Assert.IsNotNull(restored);
             Assert.IsFalse(restored.HasTag(StationCellPlanner.OpeningCeilingTag),
                 "opening-ceiling tag must be cleared once block is added below");
 
             var zonesAfter = StationZoneMap.FloorsAt(readAfter.Document, readAfter.Index, -5);
-            Assert.IsTrue(zonesAfter.Any(f => f.X == 2 && f.Y == 2 && f.Z == -5),
+            Assert.IsTrue(zonesAfter.Any(f => f.X == 2 && f.Y == 2 && f.Z == -1),
                 "clearing opening-ceiling must restore the slab as a floor in StationZoneMap");
         }
     }

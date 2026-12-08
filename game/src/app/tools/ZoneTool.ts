@@ -98,7 +98,7 @@ export class ZoneTool extends ToolController {
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setFaceGhost([anchor], 'top', brushColour(brush))
+    scene.setFaceGhost([anchor], 'top', brushColour(brush), true)
     scene.setCursor(anchor, true)
   }
 
@@ -129,7 +129,7 @@ export class ZoneTool extends ToolController {
         const cells = rectCells(zd.anchor, target, zd.z, false)
         const floor = cells.filter(([x, y, z]) => this.ctx.floors().has(cellKey(x, y, z)))
         scene.setGhost([], 'remove')
-        scene.setFaceGhost(floor, 'top', brushColour(zd.brush))
+        scene.setFaceGhost(floor, 'top', brushColour(zd.brush), true)
       })
       scene.setCursor(target, true)
       return
@@ -140,7 +140,7 @@ export class ZoneTool extends ToolController {
     // could be painted on, so the ghost goes and the cursor reads refused.
     scene.setGhost([], 'remove')
     const onFloor = hit.solid && this.ctx.floors().has(cellKey(hit.cell[0], hit.cell[1], hit.cell[2]))
-    if (onFloor) scene.setFaceGhost([hit.cell], 'top', brushColour(st.zoneBrush))
+    if (onFloor) scene.setFaceGhost([hit.cell], 'top', brushColour(st.zoneBrush), true)
     else scene.clearFaceGhost()
     scene.setCursor(hit.cell, onFloor)
   }
@@ -174,7 +174,7 @@ export class ZoneTool extends ToolController {
       : []
     scene.setGhost([], 'remove')
     scene.setModulePreview(modules.length ? modules : null, plan.blockedBy !== null)
-    if (!modules.length) scene.setFaceGhost(cells, 'top', plan.blockedBy || plan.boothTooLarge ? 0xff7a7a : facilityColour(kind))
+    if (!modules.length) scene.setFaceGhost(cells, 'top', plan.blockedBy || plan.boothTooLarge ? 0xff7a7a : facilityColour(kind), true)
     scene.setCursor(target, true)
   }
 

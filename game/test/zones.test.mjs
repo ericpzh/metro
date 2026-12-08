@@ -18,7 +18,8 @@ import {
   zoneMapFloorsAt,
   zoneRegionLabels,
 } from '../src/build/model.ts'
-import { crossingDir, ZONE_INDEX, zoneDisplayIndexOf, zoneIndexOf, zoneOf } from '../src/sim/zones.ts'
+import { crossingDir, ROAD_ZONE_OVERLAY_LIFT, ZONE_INDEX, zoneDisplayIndexOf, zoneIndexOf, zoneOf, zoneSurfaceLift } from '../src/sim/zones.ts'
+import { OUTDOOR_SURFACE_FLAT_HEIGHT, OUTDOOR_SURFACE_HEIGHT } from '../src/sim/constants.ts'
 import { ZONES } from '../src/sim/types.ts'
 
 /** A 2 m corridor x=0..12, unpaid up to x=4 and paid from x=5, with a line at
@@ -646,4 +647,94 @@ test('filling under a carved ceiling restores its floor classification', async (
   const wall = addWalls(state, [[153, -104, -6]], null, 1)
   assert.equal(wall.changed, 1)
   assert.equal(zoneFloorAt(wall.state.cells, [], 153, -104, -5), true)
+})
+
+test('upper-storey floor slabs tagged opening-ceiling remain zoneable while overhead plates stay excluded', () => {
+  const cells = [
+    // Upper-storey floor at z=-10 tagged opening-ceiling by a ramp carving z=-15 below.
+    { x: 53, y: 20, z: -10, fill: 'solid', tags: ['opening-ceiling'], finish: { top: 'floor.concrete', bottom: 'ceil.baffle' } },
+    // True overhead opening-ceiling plate at z=-11 (c.z - storeyBand(-11) === 4 >= 3).
+    { x: 53, y: 21, z: -11, fill: 'solid', tags: ['opening-ceiling'], finish: { top: 'floor.concrete', bottom: 'ceil.baffle' } },
+    // Explicit suspended ceiling at z=-10 stays non-floor at any height.
+    { x: 54, y: 20, z: -10, fill: 'solid', tags: ['suspended-ceiling'], finish: { top: 'ceil.baffle', bottom: 'ceil.baffle' } },
+  ]
+  const state = toState({ name: 'zoo-opening-ceiling', seed: 1, cells, modules: [], lines: [] })
+  assert.equal(zoneFloorAt(state.cells, state.modules, 53, 20, -10), true)
+  assert.equal(zoneFloorAt(state.cells, state.modules, 53, 21, -11), false)
+  assert.equal(zoneFloorAt(state.cells, state.modules, 54, 20, -10), false)
+
+  const keys = zoneFloorKeys(state.cells)
+  assert.equal(keys.has('53,20,-10'), true)
+  assert.equal(keys.has('53,21,-11'), false)
+  assert.equal(keys.has('54,20,-10'), false)
+
+  const map = zoneMapFloorsAt(state.cells, -10)
+  assert.deepEqual(map.map((c) => `${c.x},${c.y},${c.z}`), ['53,20,-10'])
+
+  const painted = paintZoneCells(state, [[53, 20, -10], [53, 21, -11], [54, 20, -10]], 'unpaid')
+  assert.equal(zoneAt(painted.cells, 53, 20, -10), 'unpaid')
+  assert.equal(zoneAt(painted.cells, 53, 21, -11), 'none')
+  assert.equal(zoneAt(painted.cells, 54, 20, -10), 'none')
+  // Reloading preserves the zone on the upper-storey floor slab.
+  const reloaded = toState(toData(painted))
+  assert.equal(zoneAt(reloaded.cells, 53, 20, -10), 'unpaid')
+})
+
+test('sloped tri-upper wedges are not zonable floors while flat-top tri-lower wedges remain zonable', () => {
+  const cells = [
+    // Diagonal strut: tri-lower underneath tri-upper (covered by tri-upper's flat base).
+    { x: 67, y: 34, z: -10, fill: 'solid', tags: ['wall', 'tri-lower:e'] },
+    { x: 67, y: 34, z: -9, fill: 'solid', tags: ['wall', 'tri-upper:w'] },
+    { x: 66, y: 34, z: -9, fill: 'solid', tags: ['wall', 'tri-lower:e'] },
+    { x: 66, y: 34, z: -8, fill: 'solid', tags: ['wall', 'tri-upper:w'] },
+    // A real floor below a lower wedge remains zonable.
+    { x: 66, y: 34, z: -10, fill: 'solid' },
+    // Exposed tri-lower wedge (e.g. (57,16,0) chamfered slab): its top face is flat and zonable.
+    { x: 57, y: 16, z: 0, fill: 'solid', tags: ['wall', 'tri-lower:w'] },
+  ]
+  const state = toState({ name: 'triangles', seed: 1, cells, modules: [], lines: [] })
+  const keys = zoneFloorKeys(state.cells)
+  const mapKeys = new Set(zoneMapFloorsAt(state.cells, -10).map((c) => `${c.x},${c.y},${c.z}`))
+  for (const [x, y, z] of [[67, 34, -10], [67, 34, -9], [66, 34, -9], [66, 34, -8]]) {
+    assert.equal(zoneFloorAt(state.cells, state.modules, x, y, z), false, `${x},${y},${z} wedge is not floor`)
+    assert.equal(keys.has(`${x},${y},${z}`), false)
+    assert.equal(mapKeys.has(`${x},${y},${z}`), false)
+    assert.equal(paintZoneCells(state, [[x, y, z]], 'paid'), state)
+  }
+  assert.equal(zoneFloorAt(state.cells, state.modules, 66, 34, -10), true)
+  assert.equal(keys.has('66,34,-10'), true)
+  assert.equal(mapKeys.has('66,34,-10'), true)
+  // Flat-top tri-lower at (57, 16, 0) is zonable and appears on the ground zone map.
+  assert.equal(zoneFloorAt(state.cells, state.modules, 57, 16, 0), true)
+  assert.equal(keys.has('57,16,0'), true)
+  assert.equal(zoneMapFloorsAt(state.cells, 0).some((c) => c.x === 57 && c.y === 16 && c.z === 0), true)
+  assert.equal(zoneAt(paintZoneCells(state, [[57, 16, 0]], 'outside').cells, 57, 16, 0), 'outside')
+})
+
+test('zone surface lift clears raised paving, flat paving, lawns, and roads at ground level', () => {
+  const modules = [
+    { id: 'sw-raised', type: 'sidewalk', x: 0, y: 0, z: 0, rot: 0, cfg: {} },
+    { id: 'sw-flat', type: 'sidewalk', x: 1, y: 0, z: 0, rot: 0, cfg: { flat: true } },
+    { id: 'lawn-1', type: 'lawn', x: 2, y: 0, z: 0, rot: 0, cfg: {} },
+    { id: 'road-1', type: 'road', x: 4, y: 0, z: 0, w: 4, d: 2, rot: 0, cfg: { direction: 'two-way' } },
+  ]
+  assert.equal(zoneSurfaceLift(modules, 0, 0, 0), OUTDOOR_SURFACE_HEIGHT)
+  assert.equal(zoneSurfaceLift(modules, 1, 0, 0), OUTDOOR_SURFACE_FLAT_HEIGHT)
+  assert.equal(zoneSurfaceLift(modules, 2, 0, 0), OUTDOOR_SURFACE_HEIGHT)
+  assert.equal(zoneSurfaceLift(modules, 5, 1, 0), ROAD_ZONE_OVERLAY_LIFT)
+  assert.equal(zoneSurfaceLift(modules, 9, 9, 0), 0)
+  assert.equal(zoneSurfaceLift(modules, 0, 0, -5), 0)
+
+  // Zone region labels over raised sidewalks lift above the 0.10 m paving.
+  const cells = []
+  const sidewalks = []
+  for (let x = 0; x < 3; x++) {
+    for (let y = 0; y < 2; y++) {
+      cells.push({ x, y, z: 0, fill: 'solid', zone: 'outside' })
+      sidewalks.push({ id: `sw-${x}-${y}`, type: 'sidewalk', x, y, z: 0, rot: 0, cfg: {} })
+    }
+  }
+  const labels = zoneRegionLabels(zoneMapFloorsAt(cells, 0, sidewalks), sidewalks)
+  assert.equal(labels.length, 1)
+  assert.equal(labels[0].z, 1.06 + OUTDOOR_SURFACE_HEIGHT)
 })

@@ -172,11 +172,11 @@ namespace Metro.Build {
         /// </summary>
         bool IsFloorCell(StationCellRecord cell) {
             if (cell == null || !cell.IsSolid) return false;
-            if (cell.HasTag(StationZoneLimits.SuspendedCeilingTag) ||
-                cell.HasTag(StationZoneLimits.OpeningCeilingTag)) return false;
+            if (StationZoneLimits.IsCeilingPlate(cell, LevelBase, StoreyHeight)) return false;
             var shape = ShapeAt(cell.Key);
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
-                shape.Kind == StationShapeKind.Cuts) return false;
+                shape.Kind == StationShapeKind.Cuts ||
+                (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             if (!OpenAbove(cell.X, cell.Y, cell.Z)) return false;
             var top = string.IsNullOrEmpty(cell.FinishTop) ? StationFinishIds.DefaultMaterial : cell.FinishTop;
             var id = StationFinishIds.BaseId(top);
@@ -211,12 +211,30 @@ namespace Metro.Build {
         }
     }
 
-    /// <summary>The two finish families the floor rule reads, and the tag pair that means "ceiling".</summary>
-    static class StationZoneLimits {
+    /// <summary>The two finish families the floor rule reads, the ceiling-plate rule, and outdoor surface lifts.</summary>
+    public static class StationZoneLimits {
         public const string TrackBedFinish = "floor.track";
         public const string CoverSoilFinish = "floor.soil";
         public const string SuspendedCeilingTag = "suspended-ceiling";
         public const string OpeningCeilingTag = "opening-ceiling";
+        /// <summary>Extra Z offset to keep zone overlays and previews above road decks and paint markings.</summary>
+        public const double RoadOverlayLift = 0.04;
+
+        /// <summary>
+        /// True when an <c>opening-ceiling</c> tag at <paramref name="z"/> sits in the overhead
+        /// ceiling band of its storey (<c>z - storeyBand(z) &gt;= 3</c>), matching <c>ceilingCells.ts</c>
+        /// and <c>build/model/Zones.ts</c>. Upper-storey floor slabs tagged by a ramp carving below
+        /// (<c>z - storeyBand(z) &lt; 3</c>) remain walkable floors.
+        /// </summary>
+        public static bool IsOpeningCeilingPlate(int z, int levelBase = 0, int storeyHeight = 5) =>
+            z - StationCellPlanner.StoreyBand(z, levelBase, storeyHeight) >= 3;
+
+        /// <summary>True when a cell is a ceiling plate rather than a walkable floor.</summary>
+        public static bool IsCeilingPlate(StationCellRecord cell, int levelBase = 0, int storeyHeight = 5) {
+            if (cell == null) return false;
+            if (cell.HasTag(SuspendedCeilingTag)) return true;
+            return cell.HasTag(OpeningCeilingTag) && IsOpeningCeilingPlate(cell.Z, levelBase, storeyHeight);
+        }
 
         /// <summary>
         /// `floorSpeed`: the finish table's two zero-speed floors are the track bed and cover
@@ -227,6 +245,73 @@ namespace Metro.Build {
             if (string.Equals(id, TrackBedFinish, StringComparison.Ordinal)) return 0;
             if (string.Equals(id, CoverSoilFinish, StringComparison.Ordinal)) return 0;
             return 1;
+        }
+
+        /// <summary>
+        /// Height offset above a floor block's top face (<c>z + 1</c>) needed for zone overlays,
+        /// labels, and brush previews to clear raised outdoor paving, lawns, and roads.
+        /// </summary>
+        public static double SurfaceLift(StationIndex index, int x, int y, int z) =>
+            StationZoneSurfaceLiftIndex.Build(index).LiftAt(x, y, z);
+    }
+
+    /// <summary>
+    /// Per-call lookup of outdoor paving tiles (<c>sidewalk</c>, <c>lawn</c>) and <c>road</c> decks
+    /// so zone overlays, labels, and brush previews sit cleanly above ground-level surfaces.
+    /// </summary>
+    public readonly struct StationZoneSurfaceLiftIndex {
+        readonly Dictionary<StationCellKey, double> tiles;
+        readonly IReadOnlyList<StationModuleRecord> roads;
+
+        StationZoneSurfaceLiftIndex(Dictionary<StationCellKey, double> tiles, IReadOnlyList<StationModuleRecord> roads) {
+            this.tiles = tiles;
+            this.roads = roads;
+        }
+
+        public static StationZoneSurfaceLiftIndex Build(StationIndex index) {
+            if (index == null) return default;
+            var sidewalks = index.ModulesOfType("sidewalk");
+            var lawns = index.ModulesOfType("lawn");
+            var roads = index.ModulesOfType("road");
+            int tileCount = sidewalks.Count + lawns.Count;
+            if (tileCount == 0 && roads.Count == 0) return default;
+            Dictionary<StationCellKey, double> map = null;
+            if (tileCount > 0) {
+                map = new Dictionary<StationCellKey, double>(tileCount);
+                AddTiles(map, sidewalks);
+                AddTiles(map, lawns);
+            }
+            return new StationZoneSurfaceLiftIndex(map, roads.Count > 0 ? roads : null);
+        }
+
+        static void AddTiles(Dictionary<StationCellKey, double> map, IReadOnlyList<StationModuleRecord> modules) {
+            for (int i = 0; i < modules.Count; i++) {
+                var m = modules[i];
+                if (m == null) continue;
+                double h = m.Config.Bool("flat")
+                    ? StationFootprints.OutdoorSurfaceFlatHeight
+                    : StationFootprints.OutdoorSurfaceHeight;
+                var key = new StationCellKey(m.X, m.Y, m.Z);
+                if (!map.TryGetValue(key, out var existing) || h > existing) map[key] = h;
+            }
+        }
+
+        public double LiftAt(int x, int y, int z) {
+            if (tiles != null && tiles.TryGetValue(new StationCellKey(x, y, z), out var tileLift)) {
+                return tileLift;
+            }
+            if (roads != null) {
+                double px = x + 0.5;
+                double py = y + 0.5;
+                for (int i = 0; i < roads.Count; i++) {
+                    var r = roads[i];
+                    if (r == null || r.Z != z) continue;
+                    if (px >= r.X && px < r.X + r.Width && py >= r.Y && py < r.Y + r.Depth) {
+                        return StationZoneLimits.RoadOverlayLift;
+                    }
+                }
+            }
+            return 0;
         }
     }
 

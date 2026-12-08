@@ -5,7 +5,7 @@
 import { finishOf, floorSpeed } from '../../sim/finishes.ts';
 import { STOREY_HEIGHT, storeyBand } from '../../sim/constants.ts';
 import { GROUND_Z, groundHoleAt } from '../../sim/ground.ts';
-import { zoneDisplayIndexOf, zoneOf, type ZonePaint } from '../../sim/zones.ts';
+import { zoneDisplayIndexOf, zoneOf, zoneSurfaceLift, type ZonePaint } from '../../sim/zones.ts';
 import { DEFAULT_ZONE, shapeOf, type Cell, type CellShape, type Module, type RoomKind, type Zone } from '../../sim/types.ts';
 import { trackCells } from '../../sim/track.ts';
 import { OPENING_CEILING } from '../../sim/openings.ts';
@@ -31,8 +31,13 @@ import type { StationState } from './State.ts';
  * 无分区 tag on the ceiling — a plate floating over the room's head — which is
  * what the demo stations were still carrying.
  */
-function isCeilingPlate(cell: Pick<Cell, 'tags'>): boolean {
-  return cell.tags?.includes(SUSPENDED_CEILING) === true || cell.tags?.includes(OPENING_CEILING) === true;
+function isCeilingPlate(cell: Pick<Cell, 'z' | 'tags'>, base = 0, height = STOREY_HEIGHT): boolean {
+  if (cell.tags?.includes(SUSPENDED_CEILING) === true) return true;
+  // Ramp carving tags the lowest surviving slab above an opened shaft, which can
+  // be the walkable floor slab of the storey above (c.z - floorZ < 3). Match
+  // `render/ceilingCells.ts`: only overhead plates in the upper part of a storey
+  // are treated as ceilings rather than floor.
+  return cell.tags?.includes(OPENING_CEILING) === true && cell.z - storeyBand(cell.z, base, height) >= 3;
 }
 
 /**
@@ -68,13 +73,21 @@ function cellShapes(cells: readonly Cell[]): Map<string, CellShape> {
   return shapes;
 }
 
-function isFloorCell(cell: Cell, solid: ReadonlySet<string>, shapes: ReadonlyMap<string, CellShape>): boolean {
+function isFloorCell(
+  cell: Cell,
+  solid: ReadonlySet<string>,
+  shapes: ReadonlyMap<string, CellShape>,
+  base = 0,
+  height = STOREY_HEIGHT,
+): boolean {
+  const shape = shapes.get(cellKey(cell.x, cell.y, cell.z));
   return (
     cell.fill === 'solid' &&
-    !isCeilingPlate(cell) &&
-    shapes.get(cellKey(cell.x, cell.y, cell.z))?.kind !== 'half' &&
-    shapes.get(cellKey(cell.x, cell.y, cell.z))?.kind !== 'corner' &&
-    shapes.get(cellKey(cell.x, cell.y, cell.z))?.kind !== 'cuts' &&
+    !isCeilingPlate(cell, base, height) &&
+    shape?.kind !== 'half' &&
+    shape?.kind !== 'corner' &&
+    shape?.kind !== 'cuts' &&
+    !(shape?.kind === 'triangle' && shape.triangle === 'upper') &&
     openAbove(cell.x, cell.y, cell.z, solid, shapes) &&
     (floorSpeed(cell) > 0 || (finishOf(cell, 'top') === 'floor.track' && !solid.has(cellKey(cell.x, cell.y, cell.z - 1))))
   );
@@ -92,11 +105,11 @@ function isFloorCell(cell: Cell, solid: ReadonlySet<string>, shapes: ReadonlyMap
  * Returns the list it was given when nothing carried a label, so a clean
  * document costs no allocation.
  */
-export function clearCeilingZoneLabels(cells: readonly Cell[]): Cell[] {
+export function clearCeilingZoneLabels(cells: readonly Cell[], base = 0, height = STOREY_HEIGHT): Cell[] {
   let kept: Cell[] | null = null;
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i];
-    if ((c.zone === undefined && c.room === undefined) || !isCeilingPlate(c)) {
+    if ((c.zone === undefined && c.room === undefined) || !isCeilingPlate(c, base, height)) {
       if (kept) kept.push(c);
       continue;
     }
@@ -132,9 +145,11 @@ function floorOf(
   x: number,
   y: number,
   z: number,
+  base = 0,
+  height = STOREY_HEIGHT,
 ): boolean {
   const cell = byKey.get(cellKey(x, y, z));
-  if (cell) return isFloorCell(cell, solid, shapes);
+  if (cell) return isFloorCell(cell, solid, shapes, base, height);
   return z === GROUND_Z && openAbove(x, y, z, solid, shapes) && !groundHoleAt(cells, modules, x, y);
 }
 
@@ -144,10 +159,18 @@ function floorOf(
  * 分区 control. A tool asks about a whole drag rectangle a pointer move at a
  * time and reads a prebuilt key set instead (`zoneFloorKeys`).
  */
-export function zoneFloorAt(cells: readonly Cell[], modules: readonly Module[], x: number, y: number, z: number): boolean {
+export function zoneFloorAt(
+  cells: readonly Cell[],
+  modules: readonly Module[],
+  x: number,
+  y: number,
+  z: number,
+  base = 0,
+  height = STOREY_HEIGHT,
+): boolean {
   const byKey = new Map<string, Cell>();
   for (const c of cells) byKey.set(cellKey(c.x, c.y, c.z), c);
-  return floorOf(solidKeys(cells), byKey, thinWallSideMap(cells, modules), cells, modules, x, y, z);
+  return floorOf(solidKeys(cells), byKey, thinWallSideMap(cells, modules), cells, modules, x, y, z, base, height);
 }
 
 /**
@@ -157,9 +180,15 @@ export function zoneFloorAt(cells: readonly Cell[], modules: readonly Module[], 
  * the document never stores. Incremental callers pass the full shape index so a
  * changed floor sees a cut block just outside the candidate list.
  */
-export function zoneFloorKeys(cells: readonly Cell[], solid: ReadonlySet<string> = solidKeys(cells), shapes: ReadonlyMap<string, CellShape> = cellShapes(cells)): Set<string> {
+export function zoneFloorKeys(
+  cells: readonly Cell[],
+  solid: ReadonlySet<string> = solidKeys(cells),
+  shapes: ReadonlyMap<string, CellShape> = cellShapes(cells),
+  base = 0,
+  height = STOREY_HEIGHT,
+): Set<string> {
   const out = new Set<string>();
-  for (const c of cells) if (isFloorCell(c, solid, shapes)) out.add(cellKey(c.x, c.y, c.z));
+  for (const c of cells) if (isFloorCell(c, solid, shapes, base, height)) out.add(cellKey(c.x, c.y, c.z));
   return out;
 }
 
@@ -199,7 +228,7 @@ export function paintZone(state: StationState, x: number, y: number, z: number, 
   const shapes = thinWallSideMap(state.cells, state.modules);
   const targets = new Set<number>();
   const start = solid.get(cellKey(x, y, z));
-  if (start === undefined || !isFloorCell(state.cells[start], floors, shapes)) return state;
+  if (start === undefined || !isFloorCell(state.cells[start], floors, shapes, state.levelBase, state.storeyHeight)) return state;
   if (!bucket) {
     targets.add(start);
   } else {
@@ -213,7 +242,7 @@ export function paintZone(state: StationState, x: number, y: number, z: number, 
       return (
         idx !== undefined &&
         zoneOf(state.cells[idx]) === startZone &&
-        isFloorCell(state.cells[idx], floors, shapes)
+        isFloorCell(state.cells[idx], floors, shapes, state.levelBase, state.storeyHeight)
       );
     };
     const seen = new Set<string>([cellKey(x, y, z)]);
@@ -221,7 +250,7 @@ export function paintZone(state: StationState, x: number, y: number, z: number, 
     while (queue.length > 0) {
       const [cx, cy, cz] = queue.pop() as [number, number, number];
       const idx = solid.get(cellKey(cx, cy, cz));
-      if (idx === undefined || !isFloorCell(state.cells[idx], floors, shapes)) continue;
+      if (idx === undefined || !isFloorCell(state.cells[idx], floors, shapes, state.levelBase, state.storeyHeight)) continue;
       targets.add(idx);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const k = cellKey(cx + dx, cy + dy, cz);
@@ -267,7 +296,7 @@ export function paintZoneCells(
   const keys = new Set<string>();
   for (const [x, y, z] of cells) {
     if (keys.has(cellKey(x, y, z))) continue;
-    if (floorOf(solid, byKey, shapes, state.cells, state.modules, x, y, z)) keys.add(cellKey(x, y, z));
+    if (floorOf(solid, byKey, shapes, state.cells, state.modules, x, y, z, state.levelBase, state.storeyHeight)) keys.add(cellKey(x, y, z));
   }
   if (keys.size === 0) return state;
   const isRoom = zone === 'store' || zone === 'toilet' || zone === 'office';
@@ -364,14 +393,14 @@ export function eraseZoneCells(state: StationState, cells: Array<[number, number
  * same mistake one piece to the side: its top face is not the storey's floor, so
  * a tint there hangs over the room's head (`isFloorCell`).
  */
-export function zoneMapFloors(cells: readonly Cell[], modules: readonly Module[] = []): Cell[] {
+export function zoneMapFloors(cells: readonly Cell[], modules: readonly Module[] = [], base = 0, height = STOREY_HEIGHT): Cell[] {
   // Explicit cells only: the overlay tints the floor a player built. The
   // infinite street would add tens of thousands of quads to every map for a
   // plane that is one uniform, unlabelled zone already.
   const all = cells;
   const solid = solidKeys(all);
   const shapes = thinWallSideMap(all, modules);
-  const out = all.filter((c) => isFloorCell(c, solid, shapes));
+  const out = all.filter((c) => isFloorCell(c, solid, shapes, base, height));
   // A placed rail digs its bed, so those cells are gone from `cells`. Add the
   // module footprint back as a synthetic restricted cell, so the zone map still
   // tints and names the track.
@@ -405,7 +434,7 @@ export function zoneMapFloors(cells: readonly Cell[], modules: readonly Module[]
  */
 export function zoneMapFloorsAt(cells: readonly Cell[], z: number, modules: readonly Module[] = [], base = 0, height = STOREY_HEIGHT): Cell[] {
   const storey = storeyBand(z, base, height);
-  return zoneMapFloors(cells, modules).filter((c) => storeyBand(c.z, base, height) === storey);
+  return zoneMapFloors(cells, modules, base, height).filter((c) => storeyBand(c.z, base, height) === storey);
 }
 
 /** A zone-name label for the zone map, in world coordinates. */
@@ -427,7 +456,7 @@ const LABEL_MIN_CELLS = 6;
  * zone map then names each area (付费区, 站台 …) instead of leaving the player to
  * read colours — the text is what makes it a map.
  */
-export function zoneRegionLabels(floors: readonly Cell[], _modules: readonly Module[] = []): ZoneLabel[] {
+export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Module[] = []): ZoneLabel[] {
   const byKey = new Map<string, Cell>();
   for (const c of floors) byKey.set(cellKey(c.x, c.y, c.z), c);
   const seen = new Set<string>();
@@ -468,7 +497,7 @@ export function zoneRegionLabels(floors: readonly Cell[], _modules: readonly Mod
         best = c;
       }
     }
-    labels.push({ x: best.x + 0.5, y: best.y + 0.5, z: best.z + 1.06, zone });
+    labels.push({ x: best.x + 0.5, y: best.y + 0.5, z: best.z + 1.06 + zoneSurfaceLift(modules, best.x, best.y, best.z), zone });
   }
   return labels;
 }

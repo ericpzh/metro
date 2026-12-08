@@ -935,7 +935,13 @@ namespace Metro.App {
                 var rgb = preview.Colour;
                 var colour = new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.42f);
                 var material = ZoneMaterial(colour);
-                foreach (var cell in tintCells) BuildBox(FaceBounds(cell, StationFace.Top), material, cellOwned);
+                var surfaceLift = StationZoneSurfaceLiftIndex.Build(index);
+                foreach (var cell in tintCells) {
+                    var bounds = FaceBounds(cell, StationFace.Top);
+                    float lift = (float)surfaceLift.LiftAt(cell.X, cell.Y, cell.Z);
+                    if (lift > 0f) bounds.center += new Vector3(0f, lift, 0f);
+                    BuildBox(bounds, material, cellOwned);
+                }
             }
             if (preview.HasCursor) {
                 bool cursorOk = string.IsNullOrEmpty(preview.Notice) && !preview.Erase;

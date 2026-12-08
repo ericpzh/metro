@@ -97,6 +97,13 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   - `store`, `toilet`, and `office` are room-purpose zone paints (`Cell.room`) applied
     via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Concourse
     folder (`ConcourseFolder.tsx`) and stand on the pointed block's floor (`facilityStandZ`).
+    `isFloorCell` (`build/model/Zones.ts`) matches `render/ceilingCells.ts`: `suspended-ceiling`
+    is never floor, while `opening-ceiling` only excludes overhead plates (`z - storeyBand(z) >= 3`)
+    so upper-storey floor slabs above carved shafts stay zoneable; sloped `tri-upper` wedges are
+    excluded while exposed flat-top `tri-lower` wedges remain zoneable; `zoneSurfaceLift`
+    (`sim/zones.ts`) lifts zone overlay quads (`Viewport.tsx`), labels (`zoneRegionLabels`), and
+    `ZoneTool` top-face ghosts (`GhostSystem.setFaceGhost(..., true)`) above raised/flat
+    sidewalks, lawns, and road decks.
 - **Immutable commits & undo:** Every document edit passes through
   `StationSlice.commit`, keeping up to `UNDO_MAX_FRAMES = 40` immutable snapshots
   sharing untouched records, clearing contact finishes (`clearContactFinishes`),

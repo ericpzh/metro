@@ -275,15 +275,20 @@ namespace Metro.App.Views {
                 var delta = context.Delta;
                 for (int i = 0; i < delta.RemovedCells.Count; i++) TouchZ(delta.RemovedCells[i].Z);
                 for (int i = 0; i < delta.ChangedCells.Count; i++) TouchZ(delta.ChangedCells[i].Z);
+                static bool AffectsZoneOverlay(string type) =>
+                    string.Equals(type, "track", StringComparison.Ordinal) ||
+                    string.Equals(type, "sidewalk", StringComparison.Ordinal) ||
+                    string.Equals(type, "lawn", StringComparison.Ordinal) ||
+                    string.Equals(type, "road", StringComparison.Ordinal);
                 for (int i = 0; i < delta.RemovedModules.Count; i++) {
                     if (context.PrevIndex != null && context.PrevIndex.TryGetModule(delta.RemovedModules[i], out var oldMod) &&
-                        oldMod != null && string.Equals(oldMod.Type, "track", StringComparison.Ordinal)) {
+                        oldMod != null && AffectsZoneOverlay(oldMod.Type)) {
                         TouchZ(oldMod.Z);
                     }
                 }
                 for (int i = 0; i < delta.ChangedModules.Count; i++) {
                     var mod = delta.ChangedModules[i];
-                    if (mod != null && string.Equals(mod.Type, "track", StringComparison.Ordinal)) {
+                    if (mod != null && AffectsZoneOverlay(mod.Type)) {
                         TouchZ(mod.Z);
                     }
                 }
@@ -429,6 +434,7 @@ namespace Metro.App.Views {
             };
 
             var floors = StationZoneMap.FloorsAt(state.Document, state.Index, state.Level);
+            var surfaceLift = StationZoneSurfaceLiftIndex.Build(state.Index);
             var kept = new List<StationZoneFloor>(floors.Count);
             var byCategory = new List<Vector3>[StationZoneMap.CategoryCount];
             for (int i = 0; i < floors.Count; i++) {
@@ -438,7 +444,7 @@ namespace Metro.App.Views {
                 built.Floors.Add(floor);
                 var vertices = byCategory[floor.Display];
                 if (vertices == null) byCategory[floor.Display] = vertices = new List<Vector3>();
-                AddQuad(vertices, floor);
+                AddQuad(vertices, floor, (float)surfaceLift.LiftAt(floor.X, floor.Y, floor.Z));
             }
             built.ZoneCells = kept.Count;
             for (int category = 0; category < byCategory.Length; category++) {
@@ -446,7 +452,7 @@ namespace Metro.App.Views {
                 var tint = StationZoneMap.Category(category).Tint;
                 AddZoneBandMesh(state, built, byCategory[category], tint, "zone " + category, ZoneSortingOrder);
             }
-            var labels = StationZoneMap.Labels(kept, state.Locale);
+            var labels = StationZoneMap.Labels(kept, state.Locale, state.Index);
             var font = StationOverlayFont.Resolve(state.World != null ? state.World.Font : null);
             if (font == null && labels.Count > 0) built.PainterNote = "no-font";
             for (int i = 0; i < labels.Count; i++) {
@@ -725,8 +731,8 @@ namespace Metro.App.Views {
             new Vector3(floor.X + .5f, floor.Y + .5f, floor.Z + 1f);
 
         /// <summary>Document (x, y, z) → Unity (x, z, y). One quad per floor cell, full size.</summary>
-        static void AddQuad(List<Vector3> vertices, in StationZoneFloor floor) {
-            AddQuad(vertices, floor.X, floor.Y, floor.Z + 1f + ZoneQuadLift);
+        static void AddQuad(List<Vector3> vertices, in StationZoneFloor floor, float surfaceLift = 0f) {
+            AddQuad(vertices, floor.X, floor.Y, floor.Z + 1f + ZoneQuadLift + surfaceLift);
         }
 
         static void AddQuad(List<Vector3> vertices, int x, int y, float elevation) {

@@ -138,19 +138,20 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
   }));
   const normalizedData = { ...data, lines };
   const normalizedModules = repaired.modules.map(normalizeModuleCfg);
+  const levelBase = normalizeLevelBase(data.levelBase, storeyHeight);
   const state: StationState = {
     cityStyle: normalizeCityStyle(data.city ?? data.cityStyle),
     name: data.name,
     nameEn: typeof data.nameEn === 'string' ? data.nameEn.trim() : '',
     seed: data.seed,
-    levelBase: normalizeLevelBase(data.levelBase, storeyHeight),
+    levelBase,
     storeyHeight,
     // Off-grid cells are dropped here, where every load path passes: they are
     // unreachable junk no tool can address, so a station that keeps them can never
     // be cleaned from inside the game (`repairGrid`). A zone label sitting on a
     // ceiling plate — dead paint no overlay draws, which the 分区 brush could not
     // even reach to erase — goes the same way (§4.5, `clearCeilingZoneLabels`).
-    cells: clearContactFinishes(clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules))),
+    cells: clearContactFinishes(clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules), levelBase, storeyHeight)),
     // A save written before ad screens carried a poster (or the demo) gets one
     // printed now, so a loaded station shows the same campaign on every frame
     // instead of re-rolling it at draw time.

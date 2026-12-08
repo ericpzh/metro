@@ -50,8 +50,12 @@ namespace Metro.Persistence {
                 if (mod.Property("storeyHeight") != null) mod["storeyHeight"]=5;
                 StationModuleEdits.NormalizeModuleConfigInPlace(mod);
             }
+            var baseValue=source["levelBase"];
+            double level=baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float) ? (double)baseValue : 0;
+            if (double.IsNaN(level) || double.IsInfinity(level)) level=0;
+            int levelBase=(int)Math.Max(0,Math.Min(4,Math.Floor(level+.5)));
             StationCellNormalization.StripTrackBedCellsInPlace(keptCells, keptModules);
-            StationCellNormalization.NormalizeArrayInPlace(keptCells);
+            StationCellNormalization.NormalizeArrayInPlace(keptCells, levelBase);
             // The day repair reads four authored keys only: repair a small object instead of
             // serializing and re-parsing the whole station for it (plan 29 §3).
             var dayInput=new JObject {
@@ -64,15 +68,12 @@ namespace Metro.Persistence {
             var city=source["city"]?.Type == JTokenType.Null ? source["cityStyle"] : source["city"] ?? source["cityStyle"];
             string cityName=city?.Type == JTokenType.String ? (string)city : "";
             cityName = StationCityStyles.Normalize(cityName);
-            var baseValue=source["levelBase"];
-            double level=baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float) ? (double)baseValue : 0;
-            if (double.IsNaN(level) || double.IsInfinity(level)) level=0;
             int? savedLevel = TryReadSavedLevel(source["activeLevel"]);
             var candidate=new JObject {
                 ["name"]=source["name"]?.Type == JTokenType.String ? source["name"].DeepClone() : "未命名车站",
                 ["nameEn"]=source["nameEn"]?.Type == JTokenType.String ? ((string)source["nameEn"]).Trim() : "",
                 ["seed"]=source["seed"]?.Type == JTokenType.Integer || source["seed"]?.Type == JTokenType.Float ? source["seed"].DeepClone() : new JValue(1234567),
-                ["cityStyle"]=cityName, ["levelBase"]=Math.Max(0,Math.Min(4,Math.Floor(level+.5))),
+                ["cityStyle"]=cityName, ["levelBase"]=levelBase,
                 ["storeyHeight"]=5,
                 ["cells"]=keptCells, ["modules"]=keptModules,
                 ["lines"]=JArray.Parse(StationLineRepair.RepairJson(linesJson)),

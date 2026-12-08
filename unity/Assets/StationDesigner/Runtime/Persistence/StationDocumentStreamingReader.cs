@@ -226,9 +226,15 @@ namespace Metro.Persistence {
             if (modules == null) modules = new List<StationModuleRecord>();
             if (rawLines == null) rawLines = new JArray();
 
+            var baseValue = rootEnvelope["levelBase"];
+            double level = baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float)
+                ? (double)baseValue : 0;
+            if (double.IsNaN(level) || double.IsInfinity(level)) level = 0;
+            int levelBase = (int)Math.Max(0, Math.Min(4, Math.Floor(level + 0.5)));
+
             StationCellRecord[] cells;
             try {
-                cells = NormalizeAndBuildCells(rawCells, modules, interner, scratchFinish, scratchSb);
+                cells = NormalizeAndBuildCells(rawCells, modules, interner, scratchFinish, scratchSb, levelBase);
                 rawCells.Clear();
                 rawCells = null;
 
@@ -248,11 +254,6 @@ namespace Metro.Persistence {
             string city = cityToken?.Type == JTokenType.String ? (string)cityToken : "";
             city = StationCityStyles.Normalize(city);
 
-            var baseValue = rootEnvelope["levelBase"];
-            double level = baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float)
-                ? (double)baseValue : 0;
-            if (double.IsNaN(level) || double.IsInfinity(level)) level = 0;
-            int levelBase = (int)Math.Max(0, Math.Min(4, Math.Floor(level + 0.5)));
             int? savedLevel = StationSaveCandidate.TryReadSavedLevel(rootEnvelope["activeLevel"]);
 
             var dayInput = new JObject {
@@ -597,7 +598,8 @@ namespace Metro.Persistence {
             List<StationModuleRecord> modules,
             StringInterner interner,
             List<KeyValuePair<string, string>> scratchFinish,
-            StringBuilder sb) {
+            StringBuilder sb,
+            int levelBase) {
             if (modules != null && modules.Count > 0 && rawCells.Count > 0) {
                 HashSet<StationCellKey> dugTrackBed = null;
                 for (int i = 0; i < modules.Count; i++) {
@@ -639,7 +641,8 @@ namespace Metro.Persistence {
             for (int i = 0; i < count; i++) {
                 var c = rawCells[i];
                 bool suspended = HasTag(c.Tags, "suspended-ceiling");
-                bool openingCeiling = HasTag(c.Tags, "opening-ceiling");
+                bool openingCeiling = HasTag(c.Tags, "opening-ceiling") &&
+                    StationZoneLimits.IsOpeningCeilingPlate(c.Z, levelBase);
 
                 if (c.FallbackObj != null) {
                     var obj = c.FallbackObj;

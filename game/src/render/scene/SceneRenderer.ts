@@ -1145,9 +1145,9 @@ export class SceneRenderer {
     this.ghostSys.setGhost(cells, kind, colour, thin, refused)
   }
 
-  setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number): void {
+  setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     this.requestRender()
-    this.ghostSys.setFaceGhost(cells, face, colour)
+    this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces)
   }
 
   clearFaceGhost(): void {

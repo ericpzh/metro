@@ -263,7 +263,7 @@ namespace Metro.App.Views {
             var have = new HashSet<StationCellKey>();
             for (int i = 0; i < cells.Count; i++) {
                 var cell = cells[i];
-                if (cell == null || !IsFloorCell(cell, solid, shapes)) continue;
+                if (cell == null || !IsFloorCell(cell, solid, shapes, document)) continue;
                 // Explicit cells only: the infinite street is never materialised (its
                 // plane is one uniform, unlabelled zone already).
                 floors.Add(new StationZoneFloor(cell.X, cell.Y, cell.Z, cell.Zone, cell.Room, false));
@@ -322,7 +322,7 @@ namespace Metro.App.Views {
                     var cell = page[i];
                     if (cell == null || !cell.IsSolid) continue;
                     if (Band(cell.Z, document) != band) continue;
-                    if (!IsFloorCellIndexed(cell, index)) continue;
+                    if (!IsFloorCellIndexed(cell, index, document)) continue;
                     floors.Add(new StationZoneFloor(cell.X, cell.Y, cell.Z, cell.Zone, cell.Room, false));
                     have.Add(cell.Key);
                 }
@@ -347,11 +347,12 @@ namespace Metro.App.Views {
             return floors;
         }
 
-        static bool IsFloorCellIndexed(StationCellRecord cell, StationIndex index) {
-            if (IsCeilingPlate(cell)) return false;
+        static bool IsFloorCellIndexed(StationCellRecord cell, StationIndex index, StationDocument document) {
+            if (IsCeilingPlate(cell, document)) return false;
             var shape = StationCellRules.ShapeOf(cell.Tags);
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
-                shape.Kind == StationShapeKind.Cuts) return false;
+                shape.Kind == StationShapeKind.Cuts ||
+                (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             var above = index.GetCell(new StationCellKey(cell.X, cell.Y, cell.Z + 1));
             if (above != null && above.IsSolid) {
                 var aboveShape = StationCellRules.ShapeOf(above.Tags);
@@ -386,12 +387,13 @@ namespace Metro.App.Views {
         /// itself — but it leaves the floor *under* it partly open, which is why
         /// <see cref="OpenAbove"/> reads the shape of the course above.
         /// </summary>
-        static bool IsFloorCell(StationCellRecord cell, HashSet<StationCellKey> solid, Dictionary<StationCellKey, StationCellShape> shapes) {
+        static bool IsFloorCell(StationCellRecord cell, HashSet<StationCellKey> solid, Dictionary<StationCellKey, StationCellShape> shapes, StationDocument document) {
             if (cell == null || !cell.IsSolid) return false;
-            if (IsCeilingPlate(cell)) return false;
+            if (IsCeilingPlate(cell, document)) return false;
             var shape = ShapeAt(shapes, cell.Key);
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
-                shape.Kind == StationShapeKind.Cuts) return false;
+                shape.Kind == StationShapeKind.Cuts ||
+                (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Upper)) return false;
             if (!OpenAbove(cell.X, cell.Y, cell.Z, solid, shapes)) return false;
             var top = FinishTop(cell);
             bool trackBed = string.Equals(StationFinishIds.BaseId(top), TrackBedFinish, StringComparison.Ordinal);
@@ -399,9 +401,10 @@ namespace Metro.App.Views {
                    (trackBed && !solid.Contains(new StationCellKey(cell.X, cell.Y, cell.Z - 1)));
         }
 
-        /// <summary>True for the two tags that mean "this block is a ceiling, not floor".</summary>
-        static bool IsCeilingPlate(StationCellRecord cell) =>
-            cell.HasTag(SuspendedCeilingTag) || cell.HasTag(OpeningCeilingTag);
+        /// <summary>True for a ceiling plate rather than a walkable floor.</summary>
+        static bool IsCeilingPlate(StationCellRecord cell, StationDocument document) =>
+            StationZoneLimits.IsCeilingPlate(cell, document != null ? document.LevelBase : 0,
+                document != null ? document.StoreyHeight : 5);
 
         /// <summary>
         /// The course above leaves the top face at least partly exposed: absent, or a
@@ -445,9 +448,13 @@ namespace Metro.App.Views {
         /// a tie resolves to the first region cell in that walk — deterministic and
         /// independent of any hash order.
         /// </summary>
-        public static IReadOnlyList<StationZoneLabel> Labels(IReadOnlyList<StationZoneFloor> floors, string locale) {
+        public static IReadOnlyList<StationZoneLabel> Labels(IReadOnlyList<StationZoneFloor> floors, string locale) =>
+            Labels(floors, locale, null);
+
+        public static IReadOnlyList<StationZoneLabel> Labels(IReadOnlyList<StationZoneFloor> floors, string locale, StationIndex index) {
             var labels = new List<StationZoneLabel>();
             if (floors == null || floors.Count == 0) return labels;
+            var surfaceLift = StationZoneSurfaceLiftIndex.Build(index);
             var byKey = new Dictionary<StationCellKey, StationZoneFloor>();
             for (int i = 0; i < floors.Count; i++) byKey[floors[i].Key] = floors[i];
             var seen = new HashSet<StationCellKey>();
@@ -494,8 +501,9 @@ namespace Metro.App.Views {
                     }
                 }
                 var category = Category(display);
+                double lift = surfaceLift.LiftAt(best.X, best.Y, best.Z);
                 labels.Add(new StationZoneLabel(
-                    best.X + 0.5, best.Y + 0.5, best.Z + 1 + LabelLift, display, region.Count,
+                    best.X + 0.5, best.Y + 0.5, best.Z + 1 + LabelLift + lift, display, region.Count,
                     category.Label(locale), category.Colour, category.Id, best.X, best.Y, best.Z));
             }
             return labels;

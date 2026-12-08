@@ -17,6 +17,7 @@ import { buildModule, disposeObject } from '../../models.ts'
 import type { ClockRig } from '../../models.ts'
 import type { ModuleContext } from '../../models.ts'
 import { HALF_WALL_T, ROAD_NODE_HANDLE_CAPACITY } from '../../../sim/constants.ts'
+import { zoneSurfaceLift } from '../../../sim/zones.ts'
 import { rampFillKeys, type SlopeCut } from '../../../sim/openings.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
 import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
@@ -494,7 +495,7 @@ export class GhostSystem extends SceneSystem {
    * may present two surfaces in one slot (an outer face and an inner one, or two
    * rows), so it takes one quad per surface.
    */
-  setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number): void {
+  setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     if (cells.length === 0) {
       if (this.faceGhost) this.faceGhost.visible = false
       return
@@ -577,7 +578,8 @@ export class GhostSystem extends SceneSystem {
       } else {
         const inset = isHalfWallShape(shape) && face === halfWallInnerFace(shape.side) ? HALF_WALL_T : 0
         const off = 0.505 - inset
-        pos.set(x + 0.5 + nx * off, y + 0.5 + ny * off, z + 0.5 + nz * off)
+        const lift = liftAboveSurfaces && face === 'top' && this.ctx.stationData ? zoneSurfaceLift(this.ctx.stationData.modules, x, y, z) : 0
+        pos.set(x + 0.5 + nx * off, y + 0.5 + ny * off, z + 0.5 + nz * off + lift)
         q.setFromUnitVectors(FACE_UP, az.set(nx, ny, nz))
         scale.set(1, 1, 1)
         const bounds = wallShapeBounds(shape)

@@ -12,7 +12,25 @@ import { msg } from './i18n.ts'
 // the fare line, so an unpainted station still grows no barrier of its own. One
 // rule, read by the sim, the build tools and the 分区 map alike.
 
-import { DEFAULT_ZONE, ZONES, type Cell, type GateDir, type RoomKind, type Zone } from './types.ts'
+import { DEFAULT_ZONE, ZONES, type Cell, type GateDir, type Module, type RoomKind, type Zone } from './types.ts'
+import { outdoorSurfaceHeightOf, outdoorSurfaceIndex, surfaceKey } from './outdoorSurfaces.ts'
+import { roadContainsPoint } from './roads.ts'
+
+/** Extra Z offset to keep zone overlays and previews above road decks and paint markings. */
+export const ROAD_ZONE_OVERLAY_LIFT = 0.04
+
+/**
+ * Height offset above a floor block's top face (`z + 1`) needed for zone overlays,
+ * labels, and brush previews to clear raised outdoor paving, lawns, and roads.
+ */
+export function zoneSurfaceLift(modules: readonly Module[], x: number, y: number, z: number): number {
+  if (modules.length === 0) return 0
+  const { tiles, roads } = outdoorSurfaceIndex(modules)
+  const tile = tiles.get(surfaceKey(x, y, z))
+  if (tile) return outdoorSurfaceHeightOf(tile)
+  if (roads.length > 0 && roadContainsPoint(roads, x + 0.5, y + 0.5, z)) return ROAD_ZONE_OVERLAY_LIFT
+  return 0
+}
 
 export type ZonePaint = Zone | RoomKind
 

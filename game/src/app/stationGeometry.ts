@@ -1,6 +1,7 @@
 import { cellKey, thinWallSideMap, zoneFloorKeys } from '../build/model.ts'
 import { populationEdit } from '../sim/populationEdit.ts'
 import { groundWindow, patchGround, resizeGround, withGround } from '../sim/ground.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { packKey, type StationData } from '../sim/types.ts'
 import { thinWallCells } from '../sim/openings.ts'
 import { isBridgeModelEdit, isEquipmentContentEdit, isEquipmentModelEdit, signBoardsOnlyChange } from '../render/moduleDependencies.ts'
@@ -14,7 +15,7 @@ function geometryOf(data: StationData, thins = thinWallSideMap(data.cells, data.
   return {
     ground,
     solids,
-    floors: zoneFloorKeys(ground, solids, thins),
+    floors: zoneFloorKeys(ground, solids, thins, data.levelBase ?? 0, data.storeyHeight ?? STOREY_HEIGHT),
     thins,
   }
 }
@@ -75,7 +76,7 @@ export class StationGeometry {
     }
     for(const c of ground)if(candidates.has(packKey(c.x,c.y,c.z)))affected.push(c)
     for(const c of affected)if(c.fill==='solid')solids.add(cellKey(c.x,c.y,c.z))
-    for(const key of zoneFloorKeys(affected,solids,thins))floors.add(key)
+    for(const key of zoneFloorKeys(affected,solids,thins,data.levelBase??0,data.storeyHeight??STOREY_HEIGHT))floors.add(key)
     return {ground,solids,floors,thins}
   }
 
@@ -162,7 +163,7 @@ export class StationGeometry {
         for (const c of edit.added) maybeAddVirtualGround(c)
       }
       for (const c of thinWallCells(affectedEdited, data.modules)) thins.set(cellKey(c.x, c.y, c.z), c.shape)
-      for (const k of zoneFloorKeys(affected, solids, thins)) floors.add(k)
+      for (const k of zoneFloorKeys(affected, solids, thins, data.levelBase ?? 0, data.storeyHeight ?? STOREY_HEIGHT)) floors.add(k)
       this.geometry = { ground, solids, floors, thins }
       this.data = data
       return this.geometry

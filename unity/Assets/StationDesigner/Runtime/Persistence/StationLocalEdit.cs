@@ -497,9 +497,10 @@ namespace Metro.Persistence {
                 return previousIndex.GetNormalizationNeighbour(k);
             }
 
+            int levelBase = previousIndex?.Document?.LevelBase ?? 0;
             foreach (var pair in working) {
                 if (pair.Value.Json == null) continue;
-                StationCellNormalization.NormalizeCellRecord(pair.Value.Json, LookupNeighbour);
+                StationCellNormalization.NormalizeCellRecord(pair.Value.Json, LookupNeighbour, levelBase);
             }
 
             foreach (var pair in working) {

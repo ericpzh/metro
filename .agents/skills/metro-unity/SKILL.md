@@ -421,6 +421,15 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `gateChrome` to `Chrome`). Keep `_AdditionalLightsPosition[perObjectLightIndex].w`
   (never `.position.w`) in `StationStainless.hlsl` so WebGL (`gles3`) compiles with 0
   shader errors. Verify with `StationStainlessSteelTests`.
+- **Zone floor rules & ground-level overlay lifts:** `StationZoneLimits.IsCeilingPlate` /
+  `IsOpeningCeilingPlate` (`Metro.Build/StationZonePlanning.cs`) mirrors Web's `build/model/Zones.ts`
+  and `ceilingCells.ts` across `StationZoneWorld`, `StationZoneMap`, `StationCellNormalization`,
+  `StationSaveCandidate`, `StationLocalEdit`, and `StationDocumentStreamingReader` (`suspended-ceiling`
+  always non-floor; `opening-ceiling` only excludes overhead plates with `z - StoreyBand(z, levelBase) >= 3`;
+  sloped `tri-upper` wedges excluded while exposed flat-top `tri-lower` wedges stay zoneable).
+  `StationZoneSurfaceLiftIndex` (`+0.10 m` raised sidewalk/lawn, `+0.004 m` flat, `+0.04 m` road) lifts
+  zone overlay quads (`StationOverlayViews`, which also invalidates cached zone bands on `sidewalk`/`lawn`/`road`
+  deltas), labels (`StationZoneMap.Labels`), and `ZoneTool` top-face previews (`StationPlacementPreview.ShowZone`).
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
   Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of
