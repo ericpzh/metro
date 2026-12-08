@@ -986,6 +986,7 @@ namespace Metro.App {
                 noseDoc = consist.DocumentPosition;
                 return true;
             }
+            var lampRoot = consist.LampRig?.Root?.transform;
             float maxX = float.NegativeInfinity;
             float minZ = float.PositiveInfinity;
             float maxZ = float.NegativeInfinity;
@@ -993,6 +994,10 @@ namespace Metro.App {
             for (int i = 0; i < renderers.Length; i++) {
                 var r = renderers[i];
                 if (r == null || !r.enabled) continue;
+                // Exclude volumetric headlight/taillight beam cones and optical flare quads
+                // (TrainLampRig extends ~19 m ahead of the physical cab).
+                if (lampRoot != null && r.transform.IsChildOf(lampRoot)) continue;
+                if (r.transform.parent != null && string.Equals(r.transform.parent.name, "TrainLampRig", StringComparison.Ordinal)) continue;
                 var wb = r.bounds;
                 if (wb.size.sqrMagnitude < 1e-8f) continue;
                 var dMin = StationCameraSpace.ToDocument(wb.min);

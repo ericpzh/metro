@@ -165,10 +165,28 @@ export async function connectUnityCapture({ exePath, language, width, height, ou
     }
   }
 
+  async function ensureUiLocale() {
+    const want = language === 'en' ? 'en' : 'zh-CN'
+    for (let i = 0; i < 3; i++) {
+      const cur = await call('ui.eval', { code: `document.documentElement.lang` })
+      if (cur === want) return
+      await call('ui.eval', {
+        code: `new Promise(r => {
+          const btn = [...document.querySelectorAll('button.settingsAction')].find(b => /切换语言|Switch language/i.test(b.title || b.getAttribute('aria-label') || '') || /English|中文/.test(b.textContent || ''));
+          btn?.click();
+          requestAnimationFrame(() => requestAnimationFrame(() => r(document.documentElement.lang)));
+        })`,
+      })
+    }
+    const finalLang = await call('ui.eval', { code: `document.documentElement.lang` })
+    if (finalLang !== want) throw new Error(`Unity UI language remained ${finalLang} (expected ${want})`)
+  }
+
   return {
     readyInfo,
     call,
     ensureBlueprintTheme,
+    ensureUiLocale,
     async close() {
       try { await call('quit', {}, 5000) } catch {}
       try { socket.destroy() } catch {}
@@ -640,6 +658,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       })`,
     })
     await client.ensureBlueprintTheme()
+    await client.ensureUiLocale()
   }
 
   // 2. Scene-specific setup, warmup, framing & capture

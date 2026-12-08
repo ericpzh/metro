@@ -13,7 +13,7 @@ export const placementLayout=[
  ...['vending-476','vending-477'].map(id=>item(id,'vending','west-wall')),
  ...['shelf-cooler-dark-1595','shelf-cooler-dark-1596','shelf-cooler-dark-1597'].map(id=>item(id,'shelf-cooler-dark','shop-wall')),
  ...['shelf-dark-tall-1598','shelf-dark-tall-1599'].map(id=>item(id,'shelf-dark-tall','shop-wall')),
- ...['checkout-1116','checkout-1117'].map(id=>item(id,'checkout','shop-counter')),
+ item('checkout-1117','checkout','shop-counter'),
  item('bin-484','bin','paid-hall'),
 ]
 export const serviceRooms=['ticket-9625','ticket-579'].map(sourceId=>{
