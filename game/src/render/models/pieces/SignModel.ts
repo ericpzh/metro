@@ -2,13 +2,12 @@
 
 import * as THREE from 'three'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, slab, plate, placeLocal } from '../PieceBuilder.ts'
+import { PieceBuilder, modelCeilingLocal, slab, plate, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { mountedSignBoards, signBoardsOf, signBoardsPanel, signMountSpec, signStyleFor } from '../../../sim/sign.ts'
 import type { SignBoards, SignLayout, SignPanelSize } from '../../../sim/sign.ts'
 import type { Module } from '../../../sim/types.ts'
 import { BOOTH_SIGN_PANEL_Z, WALL_SIGN_STAND_OFF } from '../../../sim/boothSigns.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
 /* ----------------------------------------------------------------- sign */
@@ -67,7 +66,7 @@ function buildSign(ctx: ModuleContext, mod: Extract<Module, { type: 'sign' }>): 
   // over its cell, or the line the player aimed at — its own 0.65 m of rod and plate, so a board
   // under a 4 m ceiling hangs where it always did and still hugs a taller one. The **wall** board
   // is bolted at `panelZ` as it always was.
-  if (spec.hung) mountHangingSign(ctx, mod, boards, panel, hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules) - SIGN_HANG, g)
+  if (spec.hung) mountHangingSign(ctx, mod, boards, panel, modelCeilingLocal(ctx, mod) - SIGN_HANG, g)
   else mountWallSign(ctx, mod, boards, panel, mod.cfg.boothId ? BOOTH_SIGN_PANEL_Z : spec.panelZ, g)
   return g
 }
@@ -96,7 +95,7 @@ function mountHangingSign(
 ): void {
   const W = panel.w
   const H = panel.h
-  const ceiling = hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules)
+  const ceiling = modelCeilingLocal(ctx, mod)
   const rodX = Math.max(0.22, W / 2 - 0.35)
   const rodMat = signStyleFor(ctx.data.cityStyle).rodFinish === 'darkSteel' ? ctx.mats.darkSteel : ctx.mats.steel
   const rodBottom = zc + H / 2

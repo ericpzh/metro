@@ -2,13 +2,12 @@
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { canvasTexture, PieceBuilder, plate, slab, placeLocal } from '../PieceBuilder.ts'
+import { canvasTexture, modelCeilingLocal, PieceBuilder, plate, slab, placeLocal } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { clockHandAngles, clockTextOf, dayAt } from '../../../sim/clock.ts'
 import type { SimCalendar } from '../../../sim/clock.ts'
 import { SIM_DAY, timeOfDayOf } from '../../../sim/constants.ts'
 import { DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_ROD_OFFSET } from '../../../sim/hangers.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 import type { Module } from '../../../sim/types.ts'
 import type { trainCountdown } from '../../../sim/trainSchedule.ts'
 import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
@@ -495,7 +494,7 @@ function buildDigitalClock(mats: ModelMaterials, ceiling: number, display = mats
 export class ClockModel extends PieceBuilder {
   readonly kind = 'clock'
   build(mod: Extract<Module, { type: 'clock' }>): THREE.Group {
-    const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules)
+    const ceiling = modelCeilingLocal(this.ctx, mod)
     const mats = this.ctx.mats
     if (mod.cfg?.variant === 'countdown') {
       const map = canvasTexture(384, 152, () => {})

@@ -1,10 +1,9 @@
 // Ceiling-mounted 监控 variants (§5.7): 枪机, 球机 and 半球机.
 
 import * as THREE from 'three'
-import { PieceBuilder, slab, placeLocal } from '../PieceBuilder.ts'
+import { PieceBuilder, modelCeilingLocal, slab, placeLocal } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
@@ -288,7 +287,7 @@ export class CctvModel extends PieceBuilder {
   readonly kind = 'cctv'
   build(mod: Extract<Module, { type: 'cctv' }>): THREE.Group {
     const mats = this.ctx.mats
-    const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules)
+    const ceiling = modelCeilingLocal(this.ctx, mod)
     const model = mod.cfg.variant === 'post' ? buildPost(mats) : mod.cfg.variant === 'ptz' ? buildPtz(mats, ceiling) : mod.cfg.variant === 'dome' ? buildDome(mats, ceiling) : buildCctv(mats, ceiling)
     model.traverse(part => {
       if (!(part instanceof THREE.Mesh) || part.userData.lowDetailGeometry) return

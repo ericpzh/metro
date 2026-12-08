@@ -15,7 +15,8 @@ import { drawDesktopScreen } from './desktopScreen.ts'
 import { VENDING_FACES, drawAtmMarquee, drawAtmScreen, drawVendingBase, drawVendingPanel } from './VendingArtwork.ts'
 import type { MachineFaceSize } from './VendingArtwork.ts'
 import type { FenceArms, FenceConnectionIndex } from '../../sim/fences.ts'
-import { edgeDecorCurtainOffset } from '../../sim/placement.ts'
+import { edgeDecorCurtainOffset, hangCeilingLocal } from '../../sim/placement.ts'
+import { explodedCeilingLocal } from '../explodedView.ts'
 import { PANEL_SIZE, makeSignBoards, signPlate } from '../../sim/sign.ts'
 import type { SignBoards, SignLayout, SignPanelSize } from '../../sim/sign.ts'
 import type { TvPairSlot } from '../../sim/tvs.ts'
@@ -1289,6 +1290,17 @@ export interface ModuleContext {
   owned?: THREE.Material[]
 }
 
+
+/**
+ * Resolve a ceiling-hung fixture's local mount height above `mod.z + 1`.
+ * In a standalone exploded view, ceiling slabs and upper floors are stripped
+ * or shifted apart, so preserve the mount resolved against the source station.
+ */
+export function modelCeilingLocal(ctx: ModuleContext, mod: Module, fallback?: number): number {
+  const preset = explodedCeilingLocal(ctx.data, mod.id)
+  if (preset !== undefined) return preset
+  return hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules, fallback)
+}
 
 /** Position a locally-built group at its cell and apply the 90° rotation. */
 export function placeLocal(group: THREE.Group, mod: Module): THREE.Group {

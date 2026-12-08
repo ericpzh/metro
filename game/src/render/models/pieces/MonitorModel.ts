@@ -1,9 +1,8 @@
 import * as THREE from 'three'
 import { planarArtworkDetail } from '../../planarArtworkDetail.ts'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, ownedMaterial, slab, plate, placeLocal } from '../PieceBuilder.ts'
+import { PieceBuilder, modelCeilingLocal, ownedMaterial, slab, plate, placeLocal } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 import { rotateLocal } from '../../../sim/track.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
@@ -21,7 +20,7 @@ export class MonitorModel extends PieceBuilder {
     // The **ceiling** cabinet rides just under the surface it hangs from (`hangCeilingLocal`): the
     // slab over its cell, or the line the player aimed at — its own 0.9 m of rod. The **wall** one
     // is bolted at eye height, exactly as it always was.
-    const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules)
+    const ceiling = modelCeilingLocal(this.ctx, mod)
     const z = wall ? 1.5 : ceiling - MONITOR_HANG
     const y = wall ? -0.40 : 0
     const mats = this.ctx.mats

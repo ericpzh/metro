@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { setModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, slab } from '../PieceBuilder.ts'
+import { PieceBuilder, modelCeilingLocal, slab } from '../PieceBuilder.ts'
 import { LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec, type LightModule } from '../../../sim/lights.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 
 /** Flush ceiling housing and a downward-facing diffuser (§5.7). */
 export class LightModel extends PieceBuilder {
@@ -16,7 +15,7 @@ export class LightModel extends PieceBuilder {
     // else the real slab overhead — and with no slab to read (a ghost in an empty station) the
     // nominal storey line stands in. The 5 m grid line floated a 基准高度-1 station's lights a
     // metre below their ceiling.
-    const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules, lightCeilingZ(mod) - mod.z - 1)
+    const ceiling = modelCeilingLocal(this.ctx, mod, lightCeilingZ(mod) - mod.z - 1)
     // The diffuser fills the bottom centimetre. A full-depth steel body would
     // put its bottom face on the luminous face, making the two surfaces flicker.
     const diffuserDepth = 0.01

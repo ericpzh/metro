@@ -1,8 +1,22 @@
 import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
 import type { Cell, Module, StationData } from '../sim/types.ts'
 import { isWallBlock, packKey, shapeOf } from '../sim/types.ts'
-import { isWallMounted, moduleEnvelope, moduleFootprint } from '../sim/placement.ts'
+import { hangCeilingLocal, isCeilingHung, isWallMounted, moduleEnvelope, moduleFootprint } from '../sim/placement.ts'
+import { lightCeilingZ } from '../sim/lights.ts'
+import { ventCeilingZ } from '../sim/vents.ts'
 import { GROUND_Z } from '../sim/ground.ts'
+
+/**
+ * Resolved local ceiling heights for exploded presentation documents.
+ * Exploded trays strip ceiling slabs and translate upper storeys apart, so
+ * ceiling-hung builders read the mount computed from the unexploded source.
+ */
+const explodedCeilingMounts = new WeakMap<StationData, ReadonlyMap<string, number>>()
+
+/** Return the source-resolved ceiling local height for an exploded module, if present. */
+export function explodedCeilingLocal(data: StationData, moduleId: string): number | undefined {
+  return explodedCeilingMounts.get(data)?.get(moduleId)
+}
 
 const hiddenTypes = new Set(['roof', 'road', 'sidewalk', 'lawn', 'tree', 'traffic-light'])
 export function isExplodedStructure(module: Module): boolean {
@@ -303,7 +317,16 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
         cfg: { ...m.cfg, rises: undefined } }
     })
   })
+  const ceilingMounts = new Map<string, number>()
   const moved = pieces.map((m): Module => {
+    if (m.type !== 'hanger' && isCeilingHung(m)) {
+      const fallback = m.type === 'light'
+        ? lightCeilingZ(m) - m.z - 1
+        : m.type === 'vent'
+          ? ventCeilingZ(m) - m.z - 1
+          : undefined
+      ceilingMounts.set(m.id, hangCeilingLocal(m, data.cells, data.modules, fallback))
+    }
     // Wall artwork is owned by the storey containing its visible panel, which
     // can differ from the saved mounting anchor. Match ModuleSystem's slicing.
     const box = isWallMounted(m) && ['sign', 'billboard', 'calligraphy', 'linemap', 'glass', 'mirror', 'monitor'].includes(m.type) ? moduleEnvelope(m) : null
@@ -325,7 +348,9 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     }
     return result
   })
-  return { frontWalls, data: { ...data, cells, modules: moved }, levels, offsets, direction }
+  const presentation: StationData = { ...data, cells, modules: moved }
+  if (ceilingMounts.size) explodedCeilingMounts.set(presentation, ceilingMounts)
+  return { frontWalls, data: presentation, levels, offsets, direction }
 }
 
 /** Reuse one output buffer per stream; never modify worker-owned coordinates. */

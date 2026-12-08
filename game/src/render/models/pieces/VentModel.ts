@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, slab } from '../PieceBuilder.ts'
+import { PieceBuilder, modelCeilingLocal, slab } from '../PieceBuilder.ts'
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ, type VentModule } from '../../../sim/vents.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 
 /** A flush ceiling grille with a recessed dark duct and separated metal blades (§5.7). */
 export class VentModel extends PieceBuilder {
@@ -13,7 +12,7 @@ export class VentModel extends PieceBuilder {
     // else the real slab overhead — and with no slab to read (a ghost in an empty station) the
     // nominal storey line stands in. The 5 m grid line floated a 基准高度-1 station's vents a
     // metre below their ceiling.
-    const ceiling = hangCeilingLocal(mod, this.ctx.data.cells, this.ctx.data.modules, ventCeilingZ(mod) - mod.z - 1)
+    const ceiling = modelCeilingLocal(this.ctx, mod, ventCeilingZ(mod) - mod.z - 1)
     const border = 0.045
     const opening = VENT_WIDTH - border * 2
     const edge = (VENT_WIDTH - border) / 2

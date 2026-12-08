@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { explodedView, explodedPoses, explodedLiftPoses, EXPLODED_LIFT_ABSENT } from '../src/render/explodedView.ts'
+import { explodedView, explodedCeilingLocal, explodedPoses, explodedLiftPoses, EXPLODED_LIFT_ABSENT } from '../src/render/explodedView.ts'
 import { ExplodedLayout } from '../src/render/explodedLayout.ts'
+import { buildModule } from '../src/render/models.ts'
 import * as THREE from 'three'
 import { stubCanvas } from './support/stub-canvas.mjs'
-import { moduleFootprint } from '../src/sim/placement.ts'
+import { hangCeilingLocal, isCeilingHung, moduleFootprint } from '../src/sim/placement.ts'
+import { lightCeilingZ } from '../src/sim/lights.ts'
+import { ventCeilingZ } from '../src/sim/vents.ts'
 import { readFileSync } from 'node:fs'
 
 const slab = z => Array.from({ length: 25 }, (_, i) => ({ x: i % 5, y: Math.floor(i / 5), z, fill: 'solid' }))
@@ -366,3 +369,92 @@ test('ExplodedLayout preserves separate draw boundaries for transparent untextur
     globalThis.document = prevDoc
   }
 })
+
+test('exploded view keeps every ceiling-hung family at its source storey ceiling height', () => {
+  const prevDoc = globalThis.document
+  const mkCanvas = (w = 32, h = 16) => {
+    const node = { width: w, height: h }, { g } = stubCanvas(w, h)
+    g.canvas = node; node.getContext = () => g
+    return node
+  }
+  globalThis.document = { createElement: () => mkCanvas() }
+
+  const suspended = { x: 2, y: 3, z: -16, fill: 'solid', tags: ['suspended-ceiling'] }
+  const source = station(
+    [...slab(-20), ...slab(-15), ...slab(-10), suspended],
+    [
+      // Anchored under shifted upper floor slab (-15 m) on the -20 m tray
+      { id: 'tv-b2', type: 'tv', x: 1, y: 1, z: -16, rot: 0, ceilingAnchored: true, cfg: {} },
+      { id: 'sign-b2', type: 'sign', x: 2, y: 1, z: -16, rot: 0, ceilingAnchored: true, cfg: { mount: 'ceiling' } },
+      { id: 'clock-b2', type: 'clock', x: 3, y: 1, z: -16, rot: 0, ceilingAnchored: true, cfg: {} },
+      { id: 'cctv-b2', type: 'cctv', x: 1, y: 2, z: -16, rot: 0, ceilingAnchored: true, cfg: {} },
+      { id: 'mon-b2', type: 'monitor', x: 2, y: 2, z: -16, rot: 0, ceilingAnchored: true, cfg: { mount: 'ceiling' } },
+      { id: 'light-b2', type: 'light', x: 3, y: 2, z: -16, rot: 0, ceilingAnchored: true, cfg: { variant: 'rectangular' } },
+      { id: 'vent-b2', type: 'vent', x: 1, y: 3, z: -16, rot: 0, ceilingAnchored: true, cfg: {} },
+      // Anchored under a stripped suspended-ceiling block (-16 m) on the -20 m tray
+      { id: 'light-susp', type: 'light', x: 2, y: 3, z: -17, rot: 0, ceilingAnchored: true, cfg: { variant: 'circular' } },
+      // Floor-anchored (unflagged) piece whose real ceiling is the -15 m slab
+      { id: 'sign-floor', type: 'sign', x: 3, y: 3, z: -20, rot: 0, cfg: { mount: 'ceiling' } },
+      // Anchored under shifted upper floor slab (-10 m) on the -15 m tray
+      { id: 'tv-b1', type: 'tv', x: 2, y: 2, z: -11, rot: 0, ceilingAnchored: true, cfg: {} },
+    ],
+  )
+
+  const tex = new THREE.CanvasTexture(mkCanvas())
+  const mats = new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshStandardMaterial({ name: String(k) })) })
+  const makeCtx = (data) => ({
+    mats,
+    ads: { adFace: (_slug, w, h) => ({ geometry: new THREE.PlaneGeometry(w, h), material: mats.black }) },
+    data,
+    trackCells: new Set(),
+    tvPlate: () => tex,
+    signFace: () => ({ map: tex }),
+    finish: () => mats.steel,
+    preview: false,
+  })
+
+  try {
+    const exp = explodedView(source)
+    const srcCtx = makeCtx(source)
+    const expCtx = makeCtx(exp.data)
+    for (const orig of source.modules) {
+      const moved = exp.data.modules.find(m => m.id === orig.id)
+      assert.ok(moved, `missing ${orig.id}`)
+      const srcGroup = buildModule(orig, srcCtx)
+      const expGroup = buildModule(moved, expCtx)
+      const srcBox = new THREE.Box3().setFromObject(srcGroup)
+      const expBox = new THREE.Box3().setFromObject(expGroup)
+      assert.ok(Math.abs(expBox.min.z - srcBox.min.z) < 1e-6, `${orig.id} min.z drifted: ${expBox.min.z} vs ${srcBox.min.z}`)
+      assert.ok(Math.abs(expBox.max.z - srcBox.max.z) < 1e-6, `${orig.id} max.z drifted: ${expBox.max.z} vs ${srcBox.max.z}`)
+      assert.ok(expBox.max.z <= -9.99, `${orig.id} floated toward ground level (${expBox.max.z})`)
+    }
+  } finally {
+    tex.dispose()
+    for (const mat of Object.values(mats)) mat.dispose()
+    globalThis.document = prevDoc
+  }
+})
+
+for (const fixture of ['demo-station', 'tanwei-station', 'tianhe-station']) {
+  test(`${fixture}: exploded view preserves source ceiling mount for every ceiling-hung module`, () => {
+    const source = JSON.parse(readFileSync(new URL(`../src/data/${fixture}.json`, import.meta.url)))
+    const exp = explodedView(source)
+    const byId = new Map(source.modules.map(m => [m.id, m]))
+    let checked = 0
+    for (const moved of exp.data.modules) {
+      if (moved.type === 'hanger' || !isCeilingHung(moved)) continue
+      const orig = byId.get(moved.id)
+      assert.ok(orig)
+      const fallback = orig.type === 'light'
+        ? lightCeilingZ(orig) - orig.z - 1
+        : orig.type === 'vent'
+          ? ventCeilingZ(orig) - orig.z - 1
+          : undefined
+      const expected = hangCeilingLocal(orig, source.cells, source.modules, fallback)
+      const actual = explodedCeilingLocal(exp.data, moved.id)
+      assert.equal(actual, expected, `${fixture} ${moved.id}`)
+      checked++
+    }
+    assert.ok(checked > 0)
+  })
+}

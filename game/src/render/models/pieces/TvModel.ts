@@ -2,14 +2,13 @@
 
 import * as THREE from 'three'
 import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, ownedMaterial, slab, plate, plateOf, placeLocal } from '../PieceBuilder.ts'
+import { PieceBuilder, modelCeilingLocal, ownedMaterial, slab, plate, plateOf, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { posterFor } from '../../../sim/billboards.ts'
 import { TV_BEZEL, TV_SCREEN_WIDTH, type TvPairSlot } from '../../../sim/tvs.ts'
 import { tvStyleFor } from '../../../sim/cityStyles.ts'
 import type { Module } from '../../../sim/types.ts'
 import { tvPosterRectFor } from '../../stationDisplay.ts'
-import { hangCeilingLocal } from '../../../sim/placement.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
 /**
@@ -93,7 +92,7 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
   // The screen rides **just under** the surface it hangs from (`hangCeilingLocal`): the slab over
   // its cell, or the line the player aimed at — its own 0.85 m of rod, so it hugs the ceiling the
   // way it always did and follows a taller one instead of keeping a height of its own.
-  const ceiling = hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules)
+  const ceiling = modelCeilingLocal(ctx, mod)
   const zc = ceiling - TV_HANG
   // A lone 电视 is one slim panel (0.1 m through). A pair is **two** of them back to
   // back, not a box as deep as the cell: the two screens sit against each other and
