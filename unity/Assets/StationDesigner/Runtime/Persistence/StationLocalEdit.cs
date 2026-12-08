@@ -403,10 +403,6 @@ namespace Metro.Persistence {
                 var w = patch.Writes[i];
                 if (w == null) continue;
                 writtenKeys.Add(w.Key);
-                if (previousIndex.HasUnsupportedBridgePillarSite(w.Key.X, w.Key.Y)) {
-                    code = "local-bridge-pillars";
-                    return false;
-                }
             }
             if (writtenKeys.Count == 0) return true;
 
@@ -817,6 +813,26 @@ namespace Metro.Persistence {
                 return null;
             }
 
+            if (TryReconcileBridgePillars(committed.Index, index, previous.City, modulePages, delta,
+                    out var bridgeModulePages, out var bridgeReconciledCount) && bridgeReconciledCount > 0) {
+                modulePages = bridgeModulePages;
+                document = new StationDocument(
+                    previous.Name, previous.NameEn, previous.City, previous.Seed,
+                    previous.LevelBase, previous.StoreyHeight, previous.Day,
+                    cellPages, modulePages, previous.Lines,
+                    previous.DroppedCells, previous.DroppedModules,
+                    new StationSource(sourceId ?? "", ""), savedAt,
+                    null,
+                    doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
+                    doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
+                    rawRootJson, savedLevel: previous.SavedLevel);
+                StationDocumentReader.RegisterRootHeader(document, rootHeader);
+                if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
+                    code = rejection?.Code ?? "local-index-failed";
+                    return null;
+                }
+            }
+
             if (TryReconcileCeilingModules(committed.Index, index, previous.City, modulePages, delta,
                     out var reconciledModulePages, out var reconciledCount) && reconciledCount > 0) {
                 modulePages = reconciledModulePages;
@@ -845,6 +861,208 @@ namespace Metro.Persistence {
         }
 
         static readonly string[] CeilingHungModuleTypes = { "light", "vent", "sign", "clock", "tv", "cctv", "monitor" };
+
+        /// <summary>
+        /// Local incremental counterpart of <c>StationDocumentReader.SyncBridgePillars</c>:
+        /// keeps bridge tracks and bridge-owned piers on the same bounded local path as
+        /// platform and tunnel tracks by removing orphaned bridge piers and adding missing
+        /// valid piers whenever a bridge track, bridge pier, or unsupported bridge column
+        /// changes.
+        /// </summary>
+        static bool TryReconcileBridgePillars(StationIndex previousIndex, StationIndex nextIndex, string city,
+            StationRecordPages<StationModuleRecord> modulePages, StationIndexDelta delta,
+            out StationRecordPages<StationModuleRecord> updatedPages, out int reconciledCount) {
+            updatedPages = modulePages;
+            reconciledCount = 0;
+            if (previousIndex == null || nextIndex == null || delta == null) return false;
+
+            HashSet<string> touchedBridgeIds = null;
+            bool checkOrphans = false;
+            void TouchBridge(string id) {
+                if (string.IsNullOrEmpty(id)) return;
+                (touchedBridgeIds ??= new HashSet<string>(StringComparer.Ordinal)).Add(id);
+            }
+            void InspectModule(StationModuleRecord m) {
+                if (m == null) return;
+                if (string.Equals(m.Type, "track", StringComparison.Ordinal) && m.Config.Bool("bridge")) {
+                    checkOrphans = true;
+                    TouchBridge(m.Id);
+                } else if (string.Equals(m.Type, "pillar", StringComparison.Ordinal)) {
+                    var bridgeId = m.Config.Text("bridgeId");
+                    if (bridgeId.Length > 0) {
+                        checkOrphans = true;
+                        TouchBridge(bridgeId);
+                    }
+                }
+            }
+
+            for (int i = 0; i < delta.RemovedModules.Count; i++) InspectModule(previousIndex.GetModule(delta.RemovedModules[i]));
+            for (int i = 0; i < delta.ChangedModules.Count; i++) {
+                var nextMod = delta.ChangedModules[i];
+                InspectModule(previousIndex.GetModule(nextMod.Id));
+                InspectModule(nextMod);
+            }
+
+            HashSet<(int X, int Y)> touchedUnsupportedCols = null;
+            for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                var c = delta.ChangedCells[i];
+                if (previousIndex.HasUnsupportedBridgePillarSite(c.X, c.Y))
+                    (touchedUnsupportedCols ??= new HashSet<(int, int)>()).Add((c.X, c.Y));
+            }
+            for (int i = 0; i < delta.RemovedCells.Count; i++) {
+                var c = delta.RemovedCells[i];
+                if (previousIndex.HasUnsupportedBridgePillarSite(c.X, c.Y))
+                    (touchedUnsupportedCols ??= new HashSet<(int, int)>()).Add((c.X, c.Y));
+            }
+
+            if (!checkOrphans && (touchedBridgeIds == null || touchedBridgeIds.Count == 0) &&
+                (touchedUnsupportedCols == null || touchedUnsupportedCols.Count == 0)) {
+                return false;
+            }
+
+            var tracks = nextIndex.ModulesOfType("track");
+            var elevatedBridges = new List<StationModuleRecord>();
+            var supportIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int t = 0; t < tracks.Count; t++) {
+                var bridge = tracks[t];
+                if (bridge == null || !bridge.Config.Bool("bridge") || bridge.Z <= StationBridgePillars.GroundTrackMaxZ) continue;
+                elevatedBridges.Add(bridge);
+                var removed = RemovedBridgePillarsOf(bridge);
+                int width = Math.Max(1, bridge.Width);
+                for (int i = 4; i + 4 <= width; i += StationBridgePillars.Bay) {
+                    var pid = StationBridgePillars.PillarId(bridge.Id, i);
+                    if (!removed.Contains(pid)) supportIds.Add(pid);
+                }
+                if (touchedUnsupportedCols != null) {
+                    int depth = Math.Max(1, bridge.Depth);
+                    for (int i = 4; i + 4 <= width; i += StationBridgePillars.Bay) {
+                        StationFootprints.RotateLocal(bridge.Rotation, i, Math.Floor(depth / 2.0), out var dx, out var dy);
+                        if (touchedUnsupportedCols.Contains((bridge.X + (int)Math.Round(dx), bridge.Y + (int)Math.Round(dy)))) {
+                            TouchBridge(bridge.Id);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            StationRecordPages<StationModuleRecord>.Builder builder = null;
+            StationRecordPages<StationModuleRecord>.Builder EnsureBuilder() => builder ??= modulePages.ToBuilder();
+
+            // 1. Remove any bridge-owned pillar whose parent bridge was removed or resized away from this bay.
+            if (checkOrphans) {
+                var pillars = nextIndex.ModulesOfType("pillar");
+                for (int i = 0; i < pillars.Count; i++) {
+                    var p = pillars[i];
+                    if (p == null) continue;
+                    if (p.Config.Text("bridgeId").Length == 0) continue;
+                    if (supportIds.Contains(p.Id)) continue;
+                    if (!nextIndex.TryGetModulePage(p.Id, out _, out int pageId)) continue;
+                    if (!EnsureBuilder().RemoveFromPage(pageId, m => string.Equals(m.Id, p.Id, StringComparison.Ordinal))) continue;
+                    for (int d = delta.ChangedModules.Count - 1; d >= 0; d--) {
+                        if (string.Equals(delta.ChangedModules[d].Id, p.Id, StringComparison.Ordinal)) delta.ChangedModules.RemoveAt(d);
+                    }
+                    delta.ModulePageIds.Remove(p.Id);
+                    if (previousIndex.TryGetModule(p.Id, out _) && !delta.RemovedModules.Contains(p.Id)) {
+                        delta.RemovedModules.Add(p.Id);
+                    }
+                    reconciledCount++;
+                }
+            }
+
+            // 2. Add any missing valid bridge piers for touched elevated bridges.
+            if (touchedBridgeIds != null && touchedBridgeIds.Count > 0) {
+                for (int b = 0; b < elevatedBridges.Count; b++) {
+                    var bridge = elevatedBridges[b];
+                    if (!touchedBridgeIds.Contains(bridge.Id)) continue;
+                    var candidates = StationBridgePillars.Candidates(nextIndex, bridge);
+                    for (int c = 0; c < candidates.Count; c++) {
+                        var draft = candidates[c];
+                        if (nextIndex.TryGetModule(draft.Id, out _)) continue;
+                        var candJson = new JObject {
+                            ["id"] = draft.Id,
+                            ["type"] = "pillar",
+                            ["x"] = draft.X,
+                            ["y"] = draft.Y,
+                            ["z"] = draft.Z,
+                            ["rot"] = 0,
+                            ["cfg"] = new JObject {
+                                ["size"] = "thick",
+                                ["height"] = (double)(bridge.Z - draft.Z),
+                                ["bridgeId"] = bridge.Id,
+                            },
+                        };
+                        if (!TryBuildProjectedModule(candJson, city, out var built, out _)) continue;
+                        if (!BridgePillarPlacementAllowed(nextIndex, built)) continue;
+                        int appendedPage = EnsureBuilder().Append(built);
+                        delta.RemovedModules.Remove(built.Id);
+                        delta.ChangedModules.Add(built);
+                        delta.ModulePageIds[built.Id] = appendedPage;
+                        reconciledCount++;
+                    }
+                }
+            }
+
+            if (reconciledCount == 0 || builder == null) return false;
+            updatedPages = builder.Build(modulePages);
+            return true;
+        }
+
+        static HashSet<string> RemovedBridgePillarsOf(StationModuleRecord bridge) {
+            var removed = new HashSet<string>(StringComparer.Ordinal);
+            var text = bridge.Config.Text("removedBridgePillars");
+            if (string.IsNullOrEmpty(text)) return removed;
+            int at = 0;
+            while (at < text.Length) {
+                int open = text.IndexOf('"', at);
+                if (open < 0) break;
+                int close = text.IndexOf('"', open + 1);
+                if (close < 0) break;
+                removed.Add(text.Substring(open + 1, close - open - 1));
+                at = close + 1;
+            }
+            return removed;
+        }
+
+        static bool BridgePillarPlacementAllowed(StationIndex index, StationModuleRecord candidate) {
+            if (!StationFootprints.TryClearance(candidate, out var box, out _)) return false;
+            int minX = (int)Math.Floor(box.X0);
+            int maxX = (int)Math.Ceiling(box.X1) - 1;
+            int minY = (int)Math.Floor(box.Y0);
+            int maxY = (int)Math.Ceiling(box.Y1) - 1;
+            int minZ = (int)Math.Floor(box.Z0);
+            int maxZ = (int)Math.Ceiling(box.Z1) - 1;
+            for (int x = minX; x <= maxX; x++) {
+                for (int y = minY; y <= maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        var cell = index.GetCell(x, y, z);
+                        if (cell != null && cell.IsSolid && box.Overlaps(new StationBox(x, y, z, x + 1, y + 1, z + 1))) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            var floorCell = index.GetCell(candidate.X, candidate.Y, candidate.Z);
+            if (floorCell == null || !floorCell.IsSolid) {
+                if (candidate.Z != 0 || StationFootprints.IsGroundHole(index, candidate.X, candidate.Y)) return false;
+            }
+            var tracks = index.ModulesOfType("track");
+            for (int i = 0; i < tracks.Count; i++) {
+                var tr = tracks[i];
+                if (tr == null || (tr.Z != candidate.Z && tr.Z != candidate.Z + 1)) continue;
+                foreach (var tc in StationFootprints.TrackCells(tr)) {
+                    if (tc.X == candidate.X && tc.Y == candidate.Y && (tc.Z == candidate.Z || tc.Z == candidate.Z + 1)) {
+                        return false;
+                    }
+                }
+            }
+            foreach (var module in index.Document.ModulePages) {
+                if (module == null || string.Equals(module.Id, candidate.Id, StringComparison.Ordinal)) continue;
+                if (Math.Abs(module.X - candidate.X) > 200 || Math.Abs(module.Y - candidate.Y) > 200) continue;
+                if (!StationFootprints.TryClearance(module, out var other, out _)) return false;
+                if (box.Overlaps(other)) return false;
+            }
+            return true;
+        }
 
         /// <summary>
         /// Port of <c>sim/placement.ts:reconcileCeilingAfterEdit</c>: whenever solid/void
@@ -1047,10 +1265,6 @@ namespace Metro.Persistence {
                 return cfg != null && cfg["stocked"]?.Type == JTokenType.Boolean && (bool)cfg["stocked"]
                     ? null : "local-room-furniture";
             }
-            if (type == "track" && cfg != null &&
-                cfg["bridge"]?.Type == JTokenType.Boolean && (bool)cfg["bridge"]) return "local-bridge-pillars";
-            if (type == "pillar" && cfg != null && StationDocumentReader.Str(cfg["bridgeId"]).Length > 0)
-                return "local-bridge-pillars";
             return null;
         }
 
@@ -1063,8 +1277,6 @@ namespace Metro.Persistence {
             if (type == "shop" || type == "retail" || type == "booth") {
                 return record.Config.Bool("stocked") ? null : "local-room-furniture";
             }
-            if (type == "track" && record.Config.Bool("bridge")) return "local-bridge-pillars";
-            if (type == "pillar" && record.Config.Text("bridgeId").Length > 0) return "local-bridge-pillars";
             return null;
         }
 

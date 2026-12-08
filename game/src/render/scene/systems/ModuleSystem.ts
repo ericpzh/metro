@@ -502,6 +502,19 @@ export class ModuleSystem extends SceneSystem {
     this.applyMovingModule()
     this.ghost?.refreshFencePreviewLevels?.()
   }
+
+  /** Incrementally resync a small set of mutated equipment roots (e.g. async CCTV screen
+   *  mode switches) via EquipmentBatches's local delta path without invalidating the station cache. */
+  syncChangedEquipmentRoots(roots: ReadonlySet<THREE.Object3D>): void {
+    if (roots.size === 0) return
+    const removed = new Set<THREE.Object3D>(roots)
+    const added = new Set<THREE.Object3D>(roots)
+    this.equipmentGenerationRev++
+    this.pendingBatchDelta = { removed, added, appended: false }
+    this.batchDeltaValid = true
+    this.syncBatches()
+  }
+
   applySourceDetail(root: THREE.Object3D): void {
     if (root.userData.surfaceTile === true) return
     const reduced = this.ctx.detailEnabled !== false && detailHeight(root.userData.levelZs,

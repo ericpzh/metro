@@ -186,10 +186,45 @@ export function buildCctvCatalog(data: Pick<StationData, 'cells' | 'modules' | '
   const levelBase = normalizeLevelBase(data.levelBase, data.storeyHeight)
   const storeyHeight = data.storeyHeight ?? STOREY_HEIGHT
 
+  return buildCctvCatalogFromInputs(cctvs, data.cells, data.modules, {
+    levelBase,
+    storeyHeight,
+    solidKeys,
+  })
+}
+
+/**
+ * Worker-friendly catalog builder that accepts pre-filtered CCTV modules, an optional
+ * precomputed solid-cell key set (only the 3 forward sightline cells per CCTV are needed),
+ * and optional precomputed per-CCTV ceiling offsets so background workers never need the
+ * full 150k-cell / 76k-module station arrays.
+ */
+export function buildCctvCatalogFromInputs(
+  cctvs: readonly CctvModule[],
+  cells: readonly Cell[] = [],
+  modules: readonly Module[] = [],
+  options?: {
+    levelBase?: number
+    storeyHeight?: number
+    solidKeys?: ReadonlySet<number>
+    ceilingLocals?: ReadonlyMap<string, number>
+  },
+): CctvCameraPose[] {
+  if (cctvs.length === 0) return []
+  const storeyHeight = options?.storeyHeight ?? STOREY_HEIGHT
+  const levelBase = normalizeLevelBase(options?.levelBase, storeyHeight)
+  const solidKeys = options?.solidKeys
+  const ceilingLocals = options?.ceilingLocals
+
   // Compute poses in raw order first, then assign deterministic CAM-01..N numbers by storey desc, x, y, id.
   const raw = cctvs.map((mod) => ({
     mod,
-    pose: cctvCameraPose(mod, data.cells, data.modules, { levelBase, storeyHeight, solidKeys }),
+    pose: cctvCameraPose(mod, cells, modules, {
+      levelBase,
+      storeyHeight,
+      solidKeys,
+      ceilingLocal: ceilingLocals?.get(mod.id),
+    }),
   }))
 
   raw.sort((a, b) =>
@@ -275,13 +310,55 @@ function spreadOrder<T>(items: readonly T[]): T[] {
 export function assignMonitorCctvs(
   data: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight'>,
 ): { catalog: CctvCameraPose[]; byMonitor: Map<string, MonitorAssignment> } {
-  const catalog = buildCctvCatalog(data)
+  const cctvs: CctvModule[] = []
+  const monitors: MonitorModule[] = []
+  for (let i = 0; i < data.modules.length; i++) {
+    const mod = data.modules[i]!
+    if (mod.type === 'cctv') cctvs.push(mod)
+    else if (mod.type === 'monitor') monitors.push(mod)
+  }
+  const solidKeys = cctvs.length > 0 ? buildSolidCellKeySet(data.cells) : undefined
+  return assignMonitorCctvsFromInputs({
+    cctvs,
+    monitors,
+    cells: data.cells,
+    modules: data.modules,
+    levelBase: data.levelBase,
+    storeyHeight: data.storeyHeight,
+    solidKeys,
+  })
+}
+
+/**
+ * Worker-friendly monitor assignment using pre-filtered `cctvs`/`monitors` and optional
+ * precomputed `solidKeys`/`ceilingLocals`.
+ */
+export function assignMonitorCctvsFromInputs(input: {
+  cctvs: readonly CctvModule[]
+  monitors: readonly MonitorModule[]
+  cells?: readonly Cell[]
+  modules?: readonly Module[]
+  levelBase?: number
+  storeyHeight?: number
+  solidKeys?: ReadonlySet<number>
+  ceilingLocals?: ReadonlyMap<string, number>
+}): { catalog: CctvCameraPose[]; byMonitor: Map<string, MonitorAssignment> } {
+  const catalog = buildCctvCatalogFromInputs(
+    input.cctvs,
+    input.cells ?? [],
+    input.modules ?? [],
+    {
+      levelBase: input.levelBase,
+      storeyHeight: input.storeyHeight,
+      solidKeys: input.solidKeys,
+      ceilingLocals: input.ceilingLocals,
+    },
+  )
   const byMonitor = new Map<string, MonitorAssignment>()
   const walls: MonitorModule[] = []
   const ceilings: MonitorModule[] = []
-  for (let i = 0; i < data.modules.length; i++) {
-    const mod = data.modules[i]!
-    if (mod.type !== 'monitor') continue
+  for (let i = 0; i < input.monitors.length; i++) {
+    const mod = input.monitors[i]!
     if (mod.cfg.mount === 'wall') walls.push(mod)
     else ceilings.push(mod)
   }
@@ -320,8 +397,8 @@ export function assignMonitorCctvs(
     })
   }
 
-  const levelBase = normalizeLevelBase(data.levelBase, data.storeyHeight)
-  const storeyHeight = data.storeyHeight ?? STOREY_HEIGHT
+  const levelBase = normalizeLevelBase(input.levelBase, input.storeyHeight)
+  const storeyHeight = input.storeyHeight ?? STOREY_HEIGHT
 
   for (const mon of ceilings) {
     const monBand = storeyBand(mon.z, levelBase, storeyHeight)

@@ -4,6 +4,11 @@ Active performance invariants for the Unity 6 URP runtime (`unity/`) and shared
 React/Unity bridge (`game/src/unity-web/`). See [performance.md](performance.md)
 for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 
+> **Scope note:** Unity performance analysis and benchmark matrices target
+> **Windows Desktop (`.exe`)** and **EditMode/PlayMode** suites only. **Unity
+> WebGL is deprecated from performance analysis** (WebGL runtime/packaging
+> invariants below are retained solely as engineering reference).
+
 ## Model detail profiles & non-active storey LODs
 
 - **3-tier model detail** (`StationGraphicsSettings.cs`,
@@ -140,15 +145,15 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   suppression, and single-level target indexing to visit only affected storey
   bands on Q/E switches. Unchanged accepted `view.set level` commands no-op
   without running `Visibility.Apply` or `RefreshHover`.
-- **Measured Tianhe Park 108-object placement, movement & pick latency (`b8f775b1` + local lawn variants, `high` / `native` FSR, default AA `4×` MSAA desktop / `2×` MSAA WebGL, `0×` & `1×`)**:
+- **Measured Tianhe Park 108-object placement, movement & pick latency (`b8f775b1` + local lawn variants, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
   Full matrix in [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
   All newly added families (`mirror`, `vending-wide`, `atm`, `xray-scanner`,
   `metal-detector`, `lawn-striped`) stay on Unity's local retained-view path,
-  and all **75–77** movable objects relocate `+1 m` on the local path with zero
+  and all **75** movable objects relocate `+1 m` on the local path with zero
   fallbacks. However, `bridge` remains on `local-bridge-pillars + full-stage-install`
-  (`11,369.4 / 11,657.9 ms` on `.exe` and deterministic WASM OOM on WebGL), and
-  default MSAA + higher-poly prefabs + light-aware contact shadows increased
-  baseline placement P50 (`27.9 → 44.6 ms` Desktop, `57.3 → 176.2 ms` WebGL):
+  (`11,369.4 / 11,657.9 ms` on `.exe`), and default `4×` MSAA + higher-poly
+  prefabs + light-aware contact shadows increased baseline placement P50
+  (`27.9 → 44.6 ms` Desktop):
   - **Unity Desktop `.exe` (Mono, D3D12, `build-20261207224908451`)**: `106/108` OK
     (**105** local / **1** fallback on `bridge`); Paused `0×` P50 **`44.6 ms`**
     (local-only **`44.6 ms`**), Mean **`189.4 ms`**, P90 **`195.9 ms`**, P95
@@ -161,15 +166,6 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
     adoption **`46.3–46.5 ms`**); **`+1 m` Move commit/drop** across **75**
     movable objects (**75** local / **0** fallback) hits P50 **`54.1 ms`** (0×) /
     **`65.5 ms`** (1×), P90 **`154.7 / 146.6 ms`**, Max **`258.9 / 230.0 ms`**.
-  - **Unity WebGL (IL2CPP WASM, ANGLE D3D11, `pack-20261207232825857`)**: `105/108`
-    OK (**105** local / **0** fallback, **1** WASM OOM on `bridge`); Paused `0×`
-    P50 **`176.2 ms`**, Mean **`235.7 ms`**, P90 **`282.9 ms`**, P95 **`326.7 ms`**,
-    Max **`3,085.4 ms`** (`calligraphy-wei-h`; `monitor-wall` `948.9 ms`); Live
-    `1×` P50 **`201.2 ms`**, Mean **`249.8 ms`**, P90 **`327.4 ms`**, P95
-    **`359.0 ms`**, Max **`2,902.6 ms`**. Real-click pick host `ack` is
-    **`5.0–5.3 ms`** (Eyedropper/Select) / **`13.5–14.2 ms`** (Move); **`+1 m`
-    Move commit/drop** across **77** movable objects hits P50 **`176.3 ms`** (0×)
-    / **`182.5 ms`** (1×), P90 **`215.0 / 224.3 ms`**, Max **`386.4 / 398.1 ms`**.
   - Two harness cases return placement refusals in Unity: `exit-doorway-1`
     (`refused: exit-below-ground` on concourse `z = -5`) and `psd-end-cover`
     (`refused: floor` at `[-5, -10, -10]` on `edge-track-11-left`).
@@ -288,18 +284,6 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   - `tianhe` Balanced / High Regular (`b8f775b1`): **50.6 / 51.0 FPS** (1% low **22.6 / 22.4**, worst **54.2 / 56.2 ms**, peak Unity RAM **7.03 / 6.99 GB**, OS WS **6.34 / 6.45 GB**)
   - `tianhe` Low / Balanced / High Exploded (`b8f775b1`): **81.1 / 81.6 / 81.0 FPS** (1% low **45.7 / 46.4 / 42.8**, worst **30.0 / 26.9 / 29.6 ms**, peak Unity RAM **6.63 / 6.62 / 6.45 GB**, OS WS **6.63 / 6.55 / 6.42 GB** — `≥ 75 FPS / ≥ 35 1% low` still met, but Unity Exploded RAM nearly doubled from `3.55 GB` in `83ec9909`)
   - `tianhe` Low / Balanced / High Tour (`b8f775b1`): **221.3 / 219.3 / 219.4 FPS** (1% low **41.2 / 38.4 / 41.8**, worst **39.8 / 51.5 / 39.1 ms**, peak Unity RAM **6.49 / 6.61 / 6.44 GB**, OS WS **5.61 / 5.54 / 5.63 GB** — down from `322.8–329.0 FPS` in `83ec9909`)
-- **Measured Unity WebGL playback results** (`tianhe` refreshed on `b8f775b1` +
-  local lawns, `pack-20261207232825857`, default `2×` MSAA; `zoo` / `tanwei`
-  retained from `83ec9909`, `pack-20261203105124044`;
-  [perf-benchmark-matrix.md](perf-benchmark-matrix.md); Chrome 158 hardware GPU
-  RTX 4080 SUPER, `1600×900`, 16×, `native` FSR, `473–475` ticks/30 s regular;
-  excludes `#if !UNITY_WEBGL` background sim worker, desktop URP tuning, and
-  interior shadow-caster toggles):
-  - `zoo` Low Regular (`83ec9909`): **51.65 FPS** (1% low **9.52**, worst **205.7 ms**, Chrome OS WS **3,307 MB**); Exploded: **59.66 FPS** (1% low **27.33**, worst **176.1 ms**)
-  - `tanwei` Low Regular (`83ec9909`): **39.49 FPS** (1% low **4.54**, worst **324.5 ms**, Chrome OS WS **3,927 MB**); Exploded: **58.22 FPS** (1% low **20.62**, worst **164.8 ms**)
-  - `tianhe` Low / Balanced / High Regular (`b8f775b1`): **7.91 / 7.85 / 7.97 FPS** (1% low **2.47 / 2.48 / 2.47**, worst **417.8 / 413.0 / 413.0 ms**, Chrome OS WS **7,184 / 7,134 / 7,162 MB** — down from `10.69–10.92 FPS`, `5.79–5.84 GB` in `83ec9909`)
-  - `tianhe` Low / Balanced / High Exploded (`b8f775b1`): **FAIL (3/3 deterministic WASM OOM — `abort("OOM")` at `abortOnCannotGrowMemory`)** — regressed from `16.25–16.28 FPS` passing in `83ec9909` after exploded tray memory climbed ~`+3.0 GB` (`3.55 → 6.45–6.63 GB` on Desktop) past the Wasm32 `4096 MiB` ceiling.
-  - `tianhe` Low / Balanced / High Tour (`b8f775b1`): **39.90 / 37.75 / 41.01 FPS** (1% low **2.04 / 1.32 / 1.95**, worst **2,274 / 5,209 / 3,093 ms**, Chrome OS WS **6,660 / 6,678 / 6,662 MB** — down from `45.73–46.27 FPS`, `925–942 ms` worst in `83ec9909`)
 - **Exploded view (`StationExplodedTrayBuilder.cs`, `StationExplodedView.cs`)**:
   Borrows the active `StationFinishLibrary`, builds only service-track consists
   using `CompactConsistInstance`, keeps `StationInstancedSurfaceBatch` props
@@ -309,7 +293,9 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   releases temporary build tables on completion, and clears native mesh buffers
   synchronously on close (plus `GC.Collect()` on WebGL close).
 
-## WebGL memory & Cloudflare packaging
+## WebGL memory & Cloudflare packaging (legacy / deprecated from perf analysis)
+
+_Unity WebGL is no longer tracked in performance sweeps or benchmark matrices; these runtime invariants are kept for packaging and maintenance only._
 
 - **Wasm32 4 GiB ceiling**: `webGLMaximumMemorySize` stays pinned at `4096`
   (`unity/ProjectSettings/ProjectSettings.asset`, effective ceiling ~4,080 MiB).

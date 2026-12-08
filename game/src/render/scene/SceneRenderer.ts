@@ -462,6 +462,7 @@ export class SceneRenderer {
     this.cctvMonitors.crowd = this.crowd
     this.cctvMonitors.trains = this.trains
     this.cctvMonitors.roads = this.roads
+    this.cctvMonitors.onTextureUpdated = () => this.requestRender()
 
     this.cameraSys.setPreset('iso')
     this.animate()

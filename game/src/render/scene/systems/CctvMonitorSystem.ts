@@ -1,19 +1,37 @@
 // CctvMonitorSystem — maps placed `monitor` screens (12-pane control-room walls and
 // 1-pane ceiling platform monitors) to the actual 3D field of view of station `cctv`
-// cameras using lazy, amortized low-resolution offscreen snapshots (zero steady-state
-// GPU cost when no monitor is in view).
+// cameras using a fully asynchronous, non-blocking pipeline:
+//
+// 1. Station edits never run CCTV catalog assignment or rendering synchronously:
+//    `syncMonitors()` debounces and offloads `assignMonitorCctvsFromInputs()` to a
+//    background Web Worker (`cctvWorker.ts`) using only compact CCTV/monitor metadata.
+// 2. Offscreen captures never call `LevelSystem.applyLevel()` or mutate `ctx.hideUI`
+//    or `EquipmentBatches`: same-storey cameras render in-place; cross-storey/sliced
+//    cameras use a lightweight local visibility override scoped strictly to the camera's
+//    storey band and `CCTV_FAR` radius.
+// 3. GPU readback uses WebGL2 async PBOs (`PIXEL_PACK_BUFFER` + `fenceSync`) polled
+//    with 0-timeout `clientWaitSync`, and transfers raw pixels zero-copy to `cctvWorker`
+//    for off-thread linear->sRGB grading, scanlines, vignette, and OffscreenCanvas HUD
+//    compositing (`ImageBitmap` blit back to the monitor `CanvasTexture`).
 
 import * as THREE from 'three'
 import {
-  assignMonitorCctvs,
+  assignMonitorCctvsFromInputs,
   MONITOR_WALL_COLS,
   MONITOR_WALL_ROWS,
   type CctvCameraPose,
+  type CctvModule,
   type MonitorAssignment,
+  type MonitorModule,
 } from '../../../sim/monitors.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
+import { hasAuthoredSolid } from '../../../sim/solidCellIndex.ts'
+import { rotateLocal } from '../../../sim/track.ts'
+import { STOREY_HEIGHT, normalizeLevelBase } from '../../../sim/constants.ts'
+import { packKey, type Module, type StationData } from '../../../sim/types.ts'
 import { t } from '../../../sim/i18n.ts'
-import type { Module, StationData } from '../../../sim/types.ts'
+import { BATCH_SOURCE_LAYER } from '../../batchGeometry.ts'
+import { isSurfaceObject } from './renderable.ts'
 import { SceneSystem, type SceneContext } from './SceneSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
@@ -21,6 +39,12 @@ import type { ChunkSystem } from './ChunkSystem.ts'
 import type { CrowdSystem } from './CrowdSystem.ts'
 import type { TrainSystem } from './TrainSystem.ts'
 import type { RoadTrafficSystem } from './RoadTrafficSystem.ts'
+import {
+  drawCctvHud,
+  gradeCctvPixels,
+  type CctvWorkerRequest,
+  type CctvWorkerResponse,
+} from './cctvWorker.ts'
 
 const WALL_TILE_W = 256
 const WALL_TILE_H = 128
@@ -30,24 +54,14 @@ const SCRATCH_RT_W = CEIL_TILE_W
 const SCRATCH_RT_H = CEIL_TILE_H
 const MONITOR_MAX_VIEW_DIST = 42
 const STROBE_FRAME_INTERVAL = 14
-const MAX_BURST_TILES_PER_FRAME = 12
+const EDIT_COOLDOWN_MS = 220
+const SYNC_DEBOUNCE_MS = 120
 const WALL_FOV_DEG = 58
 const CEIL_FOV_DEG = 52
 const CCTV_NEAR = 0.22
 const CCTV_FAR = 45
 const OUTDOOR_SKY_COLOR = new THREE.Color(0x9ac1e4)
 const UNDERGROUND_CLEAR_COLOR = new THREE.Color(0x0b0f16)
-
-// Offscreen WebGLRenderTarget readback yields linear RGB bytes; map to sRGB once for CanvasTexture.
-const LINEAR_TO_SRGB = (() => {
-  const lut = new Uint8Array(256)
-  for (let i = 0; i < 256; i++) {
-    const u = i / 255
-    const s = u <= 0.0031308 ? 12.92 * u : 1.055 * Math.pow(u, 1 / 2.4) - 0.055
-    lut[i] = Math.min(255, Math.max(0, Math.round(s * 255)))
-  }
-  return lut
-})()
 
 interface MonitorRuntime {
   readonly id: string
@@ -65,12 +79,27 @@ interface MonitorRuntime {
   assignment: MonitorAssignment
   /** Per-slot camera ID already painted, or null if dirty/uncaptured. */
   capturedIds: Array<string | null>
-  /** Per-slot dirty flag (true = needs capture on next visible opportunity). */
+  /** Per-slot dirty flag (true = needs capture on next async opportunity). */
   dirty: boolean[]
+  /** Per-slot in-flight flag (PBO readback or worker grading currently running). */
+  inFlight: boolean[]
   /** World bounding sphere center + radius for fast visibility gating. */
   center: THREE.Vector3
   radius: number
   strobeCursor: number
+}
+
+interface PendingPboReadback {
+  pbo: WebGLBuffer
+  sync: WebGLSync
+  gl: WebGL2RenderingContext
+  monitorId: string
+  slotIndex: number
+  cam: CctvCameraPose
+  clockText: string
+  isWall: boolean
+  w: number
+  h: number
 }
 
 export class CctvMonitorSystem extends SceneSystem {
@@ -80,15 +109,22 @@ export class CctvMonitorSystem extends SceneSystem {
   crowd!: CrowdSystem
   trains!: TrainSystem
   roads!: RoadTrafficSystem
+  /** Optional callback wired by SceneRenderer to request a repaint when async work finishes. */
+  onTextureUpdated: (() => void) | null = null
 
   private monitors = new Map<string, MonitorRuntime>()
   private catalog: CctvCameraPose[] = []
+  /** Lazily indexed module roots per storey band for fast local cross-storey CCTV capture. */
+  private rootsByBand = new Map<number, THREE.Object3D[]>()
+  private rootsBandIndexDirty = true
 
   private renderTarget: THREE.WebGLRenderTarget | null = null
-  private pixelBuf: Uint8Array | null = null
-  private tileCanvas: HTMLCanvasElement | null = null
-  private tileCtx: CanvasRenderingContext2D | null = null
-  private tileImage: ImageData | null = null
+  private pbo: WebGLBuffer | null = null
+  private pboGl: WebGL2RenderingContext | null = null
+  private pendingReadback: PendingPboReadback | null = null
+  private fallbackTileCanvas: HTMLCanvasElement | null = null
+  private fallbackTileCtx: CanvasRenderingContext2D | null = null
+
   private readonly captureCam = new THREE.PerspectiveCamera(WALL_FOV_DEG, 2, CCTV_NEAR, CCTV_FAR)
   private readonly frustum = new THREE.Frustum()
   private readonly projScreen = new THREE.Matrix4()
@@ -96,6 +132,19 @@ export class CctvMonitorSystem extends SceneSystem {
   private readonly lookTarget = new THREE.Vector3()
   private frameCounter = 0
   private enabled = true
+  private disposed = false
+
+  // Async worker & debounce state
+  private worker: Worker | null = null
+  private workerInitTried = false
+  private assignJobId = 0
+  private gradeJobId = 0
+  private pendingSyncData: StationData | null = null
+  private syncTimer: ReturnType<typeof setTimeout> | null = null
+  private cooldownTimer: ReturnType<typeof setTimeout> | null = null
+  private syncIdleId: number | null = null
+  private lastEditTime = 0
+  private hasCompletedInitialSync = false
 
   constructor(ctx: SceneContext) {
     super(ctx)
@@ -109,8 +158,9 @@ export class CctvMonitorSystem extends SceneSystem {
     this.enabled = on
   }
 
-  /** Mark every bound monitor pane dirty so it re-snapshots when next in view. */
+  /** Mark every bound monitor pane dirty so it re-snapshots asynchronously when next in view. */
   refreshAll(): void {
+    this.lastEditTime = performance.now()
     for (const mon of this.monitors.values()) {
       for (let i = 0; i < mon.dirty.length; i++) {
         mon.dirty[i] = true
@@ -120,26 +170,200 @@ export class CctvMonitorSystem extends SceneSystem {
   }
 
   /**
-   * Bind placed `monitor` roots after `ModuleSystem.buildModules` and before `LevelSystem.applyLevel`.
-   * When the station has at least one CCTV, hides the decorative vector shapes (`monitor-view-*` /
-   * `low-planar-artwork`) and mounts one clean textured `monitor-cctv-screen` quad per monitor.
+   * Schedule an asynchronous monitor catalog sync after `ModuleSystem.buildModules`.
+   * Never blocks the edit commit or render frame — all catalog extraction and assignment
+   * runs after a debounce/idle yield in the background `cctvWorker`.
    */
   syncMonitors(data: StationData): void {
-    if (typeof document === 'undefined' || !this.enabled) return
-    const { catalog, byMonitor } = assignMonitorCctvs(data)
-    this.catalog = catalog
+    if (typeof document === 'undefined' || !this.enabled || this.disposed) return
+    this.pendingSyncData = data
+    this.rootsBandIndexDirty = true
+    this.lastEditTime = performance.now()
+    this.scheduleAsyncSync()
+  }
 
+  private scheduleAsyncSync(): void {
+    if (this.syncTimer !== null) {
+      clearTimeout(this.syncTimer)
+      this.syncTimer = null
+    }
+    if (this.cooldownTimer !== null) {
+      clearTimeout(this.cooldownTimer)
+      this.cooldownTimer = null
+    }
+    if (this.syncIdleId !== null && typeof cancelIdleCallback === 'function') {
+      cancelIdleCallback(this.syncIdleId)
+      this.syncIdleId = null
+    }
+    const delay = this.hasCompletedInitialSync ? SYNC_DEBOUNCE_MS : 0
+    this.syncTimer = setTimeout(() => {
+      this.syncTimer = null
+      if (this.disposed) return
+      const run = (): void => {
+        this.syncIdleId = null
+        if (this.disposed) return
+        const data = this.pendingSyncData
+        if (!data || data !== this.ctx.stationData) return
+        this.dispatchAssignJob(data)
+      }
+      if (typeof requestIdleCallback === 'function') {
+        this.syncIdleId = requestIdleCallback(run, { timeout: 500 })
+      } else {
+        run()
+      }
+    }, delay)
+  }
+
+  private ensureWorker(): Worker | null {
+    if (this.worker) return this.worker
+    if (this.workerInitTried || typeof Worker === 'undefined') return null
+    this.workerInitTried = true
+    try {
+      const w = new Worker(new URL('./cctvWorker.ts', import.meta.url), { type: 'module' })
+      w.onmessage = (ev: MessageEvent<CctvWorkerResponse>) => this.handleWorkerMessage(ev.data)
+      w.onerror = () => {
+        // Fall back gracefully if worker fails to load in a restricted environment.
+        this.worker?.terminate()
+        this.worker = null
+      }
+      this.worker = w
+      return w
+    } catch {
+      return null
+    }
+  }
+
+  /** Extract only compact CCTV + monitor metadata and dispatch catalog assignment off-thread. */
+  private dispatchAssignJob(data: StationData): void {
+    if (!this.enabled || this.disposed) return
+    const cctvs: CctvModule[] = []
+    const monitors: MonitorModule[] = []
+    const mods = data.modules
+    for (let i = 0; i < mods.length; i++) {
+      const mod = mods[i]!
+      if (mod.type === 'cctv') cctvs.push(mod)
+      else if (mod.type === 'monitor') monitors.push(mod)
+    }
+
+    const jobId = ++this.assignJobId
+
+    // Fast exit if no monitors exist in the station at all.
+    if (monitors.length === 0) {
+      this.applyAssignResult(jobId, [], [])
+      return
+    }
+
+    const storeyHeight = data.storeyHeight ?? STOREY_HEIGHT
+    const levelBase = normalizeLevelBase(data.levelBase, storeyHeight)
+
+    // Precompute only each CCTV's ceiling local offset and the 3 forward sightline solid keys
+    // via WeakMap-cached O(1) indexes (~0.05 ms for 72 CCTVs) so the worker never clones 150k cells.
+    const ceilingLocals: Array<[string, number]> = []
+    const solidKeyList: number[] = []
+    const seenKeys = new Set<number>()
+    for (let i = 0; i < cctvs.length; i++) {
+      const mod = cctvs[i]!
+      const variant = mod.cfg.variant === 'post' || mod.cfg.variant === 'ptz' || mod.cfg.variant === 'dome'
+        ? mod.cfg.variant
+        : 'bullet'
+      const ceiling = variant === 'post' ? 4 : hangCeilingLocal(mod, data.cells, data.modules, storeyHeight - 1)
+      ceilingLocals.push([mod.id, ceiling])
+      const underside = mod.z + 1 + ceiling
+      const downPitch = variant === 'bullet' ? 0.21 : 0.28
+      const advance = variant === 'dome' ? 0.24 : 0.26
+      const baseZ = variant === 'bullet'
+        ? underside - 0.37 - 0.17 * Math.sin(downPitch)
+        : variant === 'dome'
+          ? underside - 0.173
+          : underside - 0.49
+      const checkZ = Math.floor(baseZ - advance * Math.sin(downPitch))
+      const [rawFx, rawFy] = rotateLocal(mod.rot, 0, -1)
+      const fx = rawFx || 0
+      const fy = rawFy || 0
+      for (let step = 1; step <= 3; step++) {
+        const cx = mod.x + fx * step
+        const cy = mod.y + fy * step
+        if (hasAuthoredSolid(data.cells, cx, cy, checkZ)) {
+          const k = packKey(cx, cy, checkZ)
+          if (!seenKeys.has(k)) {
+            seenKeys.add(k)
+            solidKeyList.push(k)
+          }
+        }
+      }
+    }
+
+    const solidKeys = new Float64Array(solidKeyList)
+    const worker = this.ensureWorker()
+    if (worker) {
+      const msg: CctvWorkerRequest = {
+        type: 'assign',
+        jobId,
+        levelBase,
+        storeyHeight,
+        cctvs,
+        monitors,
+        solidKeys,
+        ceilingLocals,
+      }
+      worker.postMessage(msg, [solidKeys.buffer])
+      return
+    }
+
+    // Async microtask fallback when Worker is unavailable.
+    queueMicrotask(() => {
+      if (this.disposed || jobId !== this.assignJobId) return
+      const solidSet = new Set<number>(solidKeyList)
+      const { catalog, byMonitor } = assignMonitorCctvsFromInputs({
+        cctvs,
+        monitors,
+        levelBase,
+        storeyHeight,
+        solidKeys: solidSet,
+        ceilingLocals: new Map(ceilingLocals),
+      })
+      this.applyAssignResult(jobId, catalog, [...byMonitor.entries()])
+    })
+  }
+
+  private handleWorkerMessage(res: CctvWorkerResponse): void {
+    if (this.disposed) return
+    if (res.type === 'assignResult') {
+      this.applyAssignResult(res.jobId, res.catalog, res.assignments)
+      return
+    }
+    if (res.type === 'gradeResult') {
+      this.applyGradeResult(res)
+    }
+  }
+
+  private applyAssignResult(
+    jobId: number,
+    catalog: CctvCameraPose[],
+    assignments: Array<[string, MonitorAssignment]>,
+  ): void {
+    if (this.disposed || jobId !== this.assignJobId) return
+    const data = this.ctx.stationData
+    if (!data) return
+
+    this.hasCompletedInitialSync = true
+    this.catalog = catalog
+    const byMonitor = new Map<string, MonitorAssignment>(assignments)
     const activeIds = new Set<string>()
     const hasCctvs = catalog.length > 0
+    const changedRoots = new Set<THREE.Object3D>()
+    let needsRender = false
 
-    let visibilityChanged = false
     for (const root of this.modules.moduleMeshes.children) {
       if (root.userData.moduleType !== 'monitor') continue
       const mod = root.userData.module as Extract<Module, { type: 'monitor' }> | undefined
       if (!mod) continue
       const assignment = byMonitor.get(mod.id)
       if (!assignment || !hasCctvs) {
-        if (this.restoreDecorativeScreen(root)) visibilityChanged = true
+        if (this.restoreDecorativeScreen(root)) {
+          changedRoots.add(root)
+          needsRender = true
+        }
         continue
       }
       activeIds.add(mod.id)
@@ -156,21 +380,74 @@ export class CctvMonitorSystem extends SceneSystem {
       } else {
         runtime.assignment = assignment
       }
-      if (this.attachScreenToRoot(runtime, root, mod, data)) visibilityChanged = true
-      // Mark slots dirty whenever the station document changed (architecture/edits) or assignment shifted.
+      if (this.attachScreenToRoot(runtime, root, mod, data)) {
+        changedRoots.add(root)
+        needsRender = true
+      }
+      // Mark slots dirty lazily (will be captured 1 tile at a time after edit cooldown).
       for (let i = 0; i < runtime.dirty.length; i++) {
         runtime.dirty[i] = true
       }
-      this.paintStandbyPlaceholders(runtime)
+      if (this.paintStandbyPlaceholders(runtime)) needsRender = true
     }
 
-    if (visibilityChanged) this.modules.batches.invalidateViews()
+    // Update ONLY the monitor roots whose `cctvMode` transitioned via local delta (~0.5 ms),
+    // never invalidating the whole station's 76k-module EquipmentBatches cache.
+    if (changedRoots.size > 0) {
+      this.modules.syncChangedEquipmentRoots(changedRoots)
+    }
 
     for (const [id, runtime] of [...this.monitors]) {
       if (activeIds.has(id)) continue
       this.disposeMonitor(runtime)
       this.monitors.delete(id)
     }
+
+    if (needsRender || this.monitors.size > 0) this.onTextureUpdated?.()
+  }
+
+  private applyGradeResult(res: Extract<CctvWorkerResponse, { type: 'gradeResult' }>): void {
+    const mon = this.monitors.get(res.monitorId)
+    if (!mon || res.slotIndex < 0 || res.slotIndex >= mon.dirty.length) {
+      res.bitmap?.close()
+      return
+    }
+    mon.inFlight[res.slotIndex] = false
+
+    const col = res.slotIndex % mon.cols
+    const row = Math.floor(res.slotIndex / mon.cols)
+    const ox = col * res.w
+    const oy = row * res.h
+    const g = mon.context
+
+    if (res.bitmap) {
+      g.drawImage(res.bitmap, 0, 0, res.w, res.h, ox, oy, res.w, res.h)
+      res.bitmap.close()
+    } else if (res.gradedPixels) {
+      const ctx = this.ensureFallbackTileCtx(res.w, res.h)
+      if (ctx && this.fallbackTileCanvas) {
+        const img = new ImageData(new Uint8ClampedArray(res.gradedPixels), res.w, res.h)
+        ctx.putImageData(img, 0, 0)
+        g.drawImage(this.fallbackTileCanvas, 0, 0, res.w, res.h, ox, oy, res.w, res.h)
+        drawCctvHud(g, ox, oy, res.w, res.h, res.isWall, res.label, res.floorCode, res.clockText)
+      }
+    }
+
+    mon.dirty[res.slotIndex] = false
+    mon.capturedIds[res.slotIndex] = res.camModuleId
+    mon.texture.needsUpdate = true
+    this.onTextureUpdated?.()
+  }
+
+  private ensureFallbackTileCtx(w: number, h: number): CanvasRenderingContext2D | null {
+    if (typeof document === 'undefined') return null
+    if (!this.fallbackTileCanvas || this.fallbackTileCanvas.width !== w || this.fallbackTileCanvas.height !== h) {
+      this.fallbackTileCanvas = document.createElement('canvas')
+      this.fallbackTileCanvas.width = w
+      this.fallbackTileCanvas.height = h
+      this.fallbackTileCtx = this.fallbackTileCanvas.getContext('2d')
+    }
+    return this.fallbackTileCtx
   }
 
   private createMonitorRuntime(id: string, assignment: MonitorAssignment): MonitorRuntime {
@@ -208,6 +485,7 @@ export class CctvMonitorSystem extends SceneSystem {
       assignment,
       capturedIds: new Array<string | null>(slotCount).fill(null),
       dirty: new Array<boolean>(slotCount).fill(true),
+      inFlight: new Array<boolean>(slotCount).fill(false),
       center: new THREE.Vector3(),
       radius: isWall ? 2.2 : 0.8,
       strobeCursor: 0,
@@ -281,7 +559,7 @@ export class CctvMonitorSystem extends SceneSystem {
   }
 
   /** Draw standby/unassigned tiles and subtle placeholder frames for not-yet-captured panes. */
-  private paintStandbyPlaceholders(runtime: MonitorRuntime): void {
+  private paintStandbyPlaceholders(runtime: MonitorRuntime): boolean {
     const { context: g, cols, tileW, tileH, assignment } = runtime
     const total = assignment.slots.length
     let changed = false
@@ -300,6 +578,7 @@ export class CctvMonitorSystem extends SceneSystem {
       changed = true
     }
     if (changed) runtime.texture.needsUpdate = true
+    return changed
   }
 
   private drawStandbyTile(
@@ -334,12 +613,37 @@ export class CctvMonitorSystem extends SceneSystem {
   }
 
   /**
-   * Called in `SceneRenderer.animate` right before `crowd.renderAgents(now, mainCam)`.
-   * Returns true if any monitor texture updated (so demand-rendering knows to repaint).
+   * Non-blocking per-frame step called in `SceneRenderer.animate`.
+   * 1. Polls any in-flight WebGL2 async PBO readback with 0 ms timeout and dispatches raw
+   *    pixels to `cctvWorker` for off-thread grading + HUD compositing.
+   * 2. After edit cooldown, enqueues at most ONE visible dirty/strobe tile per frame
+   *    without ever calling `LevelSystem.applyLevel()` or rebuilding `EquipmentBatches`.
    */
   update(renderer: THREE.WebGLRenderer, mainCamera: THREE.Camera, now: number, standalone: boolean): boolean {
-    if (!this.enabled || standalone || this.monitors.size === 0 || this.catalog.length === 0) return false
+    if (!this.enabled || standalone || this.disposed) return false
     if (typeof document === 'undefined') return false
+
+    // 1. Always poll in-flight async PBO readback first (0-timeout, non-blocking).
+    if (this.pendingReadback) {
+      this.pollPendingReadback()
+      // Keep render loop ticking while PBO DMA is still completing.
+      if (this.pendingReadback) return true
+    }
+
+    if (this.monitors.size === 0 || this.catalog.length === 0) return false
+
+    // Never compete with an edit commit frame — wait until edits settle.
+    const elapsedSinceEdit = now - this.lastEditTime
+    if (elapsedSinceEdit < EDIT_COOLDOWN_MS) {
+      if (this.hasPendingBursts() && this.cooldownTimer === null) {
+        const waitMs = Math.max(16, Math.ceil(EDIT_COOLDOWN_MS - elapsedSinceEdit) + 16)
+        this.cooldownTimer = setTimeout(() => {
+          this.cooldownTimer = null
+          if (!this.disposed) this.onTextureUpdated?.()
+        }, waitMs)
+      }
+      return false
+    }
 
     this.frameCounter++
     this.projScreen.multiplyMatrices(mainCamera.projectionMatrix, mainCamera.matrixWorldInverse)
@@ -363,86 +667,67 @@ export class CctvMonitorSystem extends SceneSystem {
     const activeBand = this.ctx.activeZ
     const canCaptureSameStoreyInPlace = !this.ctx.cutaway && !this.ctx.hideWalls && !this.ctx.autoCeiling
 
-    // 1. Collect dirty (initial / post-edit / paged) slots on visible monitors.
-    const inPlaceDirty: Array<{ mon: MonitorRuntime; slot: number; cam: CctvCameraPose }> = []
-    const fullOpaqueDirty: Array<{ mon: MonitorRuntime; slot: number; cam: CctvCameraPose }> = []
+    // 2. Pick at most ONE dirty slot on visible monitors (prioritizing same-storey in-place).
+    let nextDirty: { mon: MonitorRuntime; slot: number; cam: CctvCameraPose; needsLocalOverride: boolean } | null = null
     for (const mon of visibleMonitors) {
       for (let i = 0; i < mon.dirty.length; i++) {
-        if (!mon.dirty[i]) continue
+        if (!mon.dirty[i] || mon.inFlight[i]) continue
         const cam = mon.assignment.slots[i]
         if (!cam) { mon.dirty[i] = false; continue }
-        if (straightOpaqueNow || (canCaptureSameStoreyInPlace && cam.storeyBandZ === activeBand)) {
-          inPlaceDirty.push({ mon, slot: i, cam })
-        } else {
-          fullOpaqueDirty.push({ mon, slot: i, cam })
+        const inPlace = straightOpaqueNow || (canCaptureSameStoreyInPlace && cam.storeyBandZ === activeBand)
+        if (inPlace) {
+          nextDirty = { mon, slot: i, cam, needsLocalOverride: false }
+          break
+        }
+        if (!nextDirty) {
+          nextDirty = { mon, slot: i, cam, needsLocalOverride: true }
         }
       }
+      if (nextDirty && !nextDirty.needsLocalOverride) break
     }
 
-    let updated = false
-
-    // Capture in-place dirty slots first (zero visibility toggle).
-    if (inPlaceDirty.length > 0) {
-      const count = Math.min(inPlaceDirty.length, MAX_BURST_TILES_PER_FRAME)
-      this.withCaptureEnvironment(renderer, false, () => {
-        for (let i = 0; i < count; i++) {
-          const item = inPlaceDirty[i]!
-          this.captureOneTile(renderer, item.mon, item.slot, item.cam, now)
-        }
-      })
-      updated = true
+    if (nextDirty) {
+      this.enqueueOneTile(renderer, nextDirty.mon, nextDirty.slot, nextDirty.cam, nextDirty.needsLocalOverride, now)
+      return true
     }
 
-    // Capture cross-storey / sliced dirty slots in one grouped full-opaque burst.
-    if (!updated && fullOpaqueDirty.length > 0) {
-      const count = Math.min(fullOpaqueDirty.length, MAX_BURST_TILES_PER_FRAME)
-      this.withCaptureEnvironment(renderer, true, () => {
-        for (let i = 0; i < count; i++) {
-          const item = fullOpaqueDirty[i]!
-          this.captureOneTile(renderer, item.mon, item.slot, item.cam, now)
-        }
-      })
-      updated = true
-    }
-
-    // 2. Amortized security-cam strobe: 1 tile every STROBE_FRAME_INTERVAL frames while looking
-    // at a monitor, ONLY for cameras on currently opaque storeys (0 visibility toggle!).
-    if (!updated && this.frameCounter % STROBE_FRAME_INTERVAL === 0) {
+    // 3. Amortized security-cam strobe: 1 tile every STROBE_FRAME_INTERVAL frames while looking
+    // at a monitor, ONLY for cameras on currently opaque storeys (0 visibility override!).
+    if (this.frameCounter % STROBE_FRAME_INTERVAL === 0) {
       for (const mon of visibleMonitors) {
         const total = mon.assignment.slots.length
         for (let step = 0; step < total; step++) {
           const idx = (mon.strobeCursor + step) % total
+          if (mon.inFlight[idx]) continue
           const cam = mon.assignment.slots[idx]
           if (!cam) continue
           const isOpaqueNow = straightOpaqueNow || (canCaptureSameStoreyInPlace && cam.storeyBandZ === activeBand)
           if (!isOpaqueNow) continue
           mon.strobeCursor = (idx + 1) % total
-          this.withCaptureEnvironment(renderer, false, () => {
-            this.captureOneTile(renderer, mon, idx, cam, now)
-          })
-          updated = true
-          break
+          this.enqueueOneTile(renderer, mon, idx, cam, false, now)
+          return true
         }
-        if (updated) break
       }
     }
 
-    return updated
+    return false
   }
 
-  /** True if any visible monitor still has uncaptured dirty slots waiting for next frame burst. */
+  /** True if any visible monitor still has uncaptured dirty slots ready to capture or an in-flight readback. */
   hasPendingBursts(): boolean {
+    if (this.pendingReadback) return true
+    if (performance.now() - this.lastEditTime < EDIT_COOLDOWN_MS) return false
     for (const mon of this.monitors.values()) {
       if (!mon.root?.visible) continue
       for (let i = 0; i < mon.dirty.length; i++) {
-        if (mon.dirty[i] && mon.assignment.slots[i]) return true
+        if ((mon.dirty[i] || mon.inFlight[i]) && mon.assignment.slots[i]) return true
       }
     }
     return false
   }
 
   private ensureScratch(): boolean {
-    if (this.renderTarget && this.pixelBuf && this.tileCanvas && this.tileCtx && this.tileImage) return true
+    if (this.renderTarget) return true
     if (typeof document === 'undefined') return false
     this.renderTarget = new THREE.WebGLRenderTarget(SCRATCH_RT_W, SCRATCH_RT_H, {
       depthBuffer: true,
@@ -450,14 +735,43 @@ export class CctvMonitorSystem extends SceneSystem {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     })
-    this.pixelBuf = new Uint8Array(SCRATCH_RT_W * SCRATCH_RT_H * 4)
-    this.tileCanvas = document.createElement('canvas')
-    this.tileCanvas.width = SCRATCH_RT_W
-    this.tileCanvas.height = SCRATCH_RT_H
-    this.tileCtx = this.tileCanvas.getContext('2d')
-    if (!this.tileCtx) return false
-    this.tileImage = this.tileCtx.createImageData(SCRATCH_RT_W, SCRATCH_RT_H)
     return true
+  }
+
+  private ensurePbo(gl: WebGL2RenderingContext): WebGLBuffer | null {
+    if (this.pbo && this.pboGl === gl) return this.pbo
+    const buf = gl.createBuffer()
+    if (!buf) return null
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf)
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, SCRATCH_RT_W * SCRATCH_RT_H * 4, gl.STREAM_READ)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    this.pbo = buf
+    this.pboGl = gl
+    return buf
+  }
+
+  private ensureRootsBandIndex(): void {
+    if (!this.rootsBandIndexDirty) return
+    this.rootsBandIndexDirty = false
+    this.rootsByBand.clear()
+    const children = this.modules.moduleMeshes.children
+    for (let i = 0; i < children.length; i++) {
+      const root = children[i]!
+      const levelZs = root.userData.levelZs as number[] | undefined
+      const lz = root.userData.levelZ as number | undefined
+      if (Array.isArray(levelZs) && levelZs.length > 0) {
+        for (let j = 0; j < levelZs.length; j++) {
+          const band = levelZs[j]!
+          let list = this.rootsByBand.get(band)
+          if (!list) { list = []; this.rootsByBand.set(band, list) }
+          list.push(root)
+        }
+      } else if (lz !== undefined) {
+        let list = this.rootsByBand.get(lz)
+        if (!list) { list = []; this.rootsByBand.set(lz, list) }
+        list.push(root)
+      }
+    }
   }
 
   private isWorldSceneChild(child: THREE.Object3D): boolean {
@@ -479,16 +793,30 @@ export class CctvMonitorSystem extends SceneSystem {
     return false
   }
 
-  private withCaptureEnvironment(renderer: THREE.WebGLRenderer, forceFullOpaque: boolean, run: () => void): void {
+  /**
+   * Render one CCTV tile into `this.renderTarget` and start an async WebGL2 PBO readback
+   * (zero `LevelSystem.applyLevel()`, zero `EquipmentBatches` rebuild, zero GPU sync stall).
+   */
+  private enqueueOneTile(
+    renderer: THREE.WebGLRenderer,
+    mon: MonitorRuntime,
+    slotIndex: number,
+    cam: CctvCameraPose,
+    needsLocalOverride: boolean,
+    now: number,
+  ): void {
     if (!this.ensureScratch()) return
+    const rt = this.renderTarget!
+    const w = mon.tileW
+    const h = mon.tileH
+
     const prevTarget = renderer.getRenderTarget()
     const prevClearColor = new THREE.Color()
     renderer.getClearColor(prevClearColor)
     const prevClearAlpha = renderer.getClearAlpha()
     const prevLocalClipping = renderer.localClippingEnabled
 
-    // Temporarily hide all non-world editor furniture (grid, cursor, ghosts, selection,
-    // section sheet, route lines, density/zone overlays) using a clean world-root allowlist.
+    // Temporarily hide all non-world editor furniture (grid, cursor, ghosts, selection, etc.).
     const hiddenEditorChildren: THREE.Object3D[] = []
     for (const child of this.ctx.scene.children) {
       if (!child.visible || this.isWorldSceneChild(child)) continue
@@ -496,183 +824,301 @@ export class CctvMonitorSystem extends SceneSystem {
       hiddenEditorChildren.push(child)
     }
 
-    const prevHideUI = this.ctx.hideUI
-    const prevCutaway = this.ctx.cutaway
-    const prevHideWalls = this.ctx.hideWalls
-    const prevAutoCeiling = this.ctx.autoCeiling
-    const prevHideRoof = this.ctx.hideRoof
-    const prevHideGround = this.ctx.hideGround
-    let toggledVisibility = false
+    // Local visibility/material restore list for cross-storey or sliced captures (zero applyLevel).
+    const savedVis: Array<{ obj: THREE.Object3D; visible: boolean }> = []
+    const savedMats: Array<{ mesh: THREE.Mesh | THREE.LineSegments; material: THREE.Material | THREE.Material[] }> = []
+    const prevBatchesRootVis = this.modules.batches.root.visible
+    let usedLocalOverride = false
 
     try {
-      if (forceFullOpaque && (!prevHideUI || prevCutaway || prevHideWalls || prevAutoCeiling || prevHideRoof || prevHideGround)) {
-        this.ctx.hideUI = true
-        this.ctx.cutaway = false
-        this.ctx.hideWalls = false
-        this.ctx.autoCeiling = false
-        this.ctx.hideRoof = false
-        this.ctx.hideGround = false
-        this.level.applyLevel()
-        toggledVisibility = true
+      if (needsLocalOverride) {
+        usedLocalOverride = true
+        this.applyLocalStoreyOverride(cam, savedVis, savedMats)
       }
+
+      this.captureCam.fov = mon.isWall ? WALL_FOV_DEG : CEIL_FOV_DEG
+      this.captureCam.aspect = w / h
+      this.captureCam.near = CCTV_NEAR
+      this.captureCam.far = CCTV_FAR
+      this.captureCam.position.set(cam.eye[0], cam.eye[1], cam.eye[2])
+      this.lookTarget.set(
+        cam.eye[0] + cam.forward[0],
+        cam.eye[1] + cam.forward[1],
+        cam.eye[2] + cam.forward[2],
+      )
+      this.captureCam.lookAt(this.lookTarget)
+      this.captureCam.updateProjectionMatrix()
+      this.captureCam.updateMatrixWorld(true)
+
+      // Pack visible passengers inside this CCTV's frustum (main frame immediately re-packs for mainCamera).
+      this.crowd.renderAgents(now, this.captureCam, true)
+      if (!usedLocalOverride) {
+        this.modules.batches.updateDetail(this.captureCam, h)
+      }
+      this.modules.surfaces.updateDetail(this.captureCam, h)
+
+      const levelBase = this.ctx.stationData?.levelBase ?? 0
       renderer.localClippingEnabled = false
-      renderer.setClearColor(0x0b0f16, 1)
-      run()
+      renderer.setClearColor(cam.storeyBandZ >= levelBase ? OUTDOOR_SKY_COLOR : UNDERGROUND_CLEAR_COLOR, 1)
+      rt.viewport.set(0, 0, w, h)
+      rt.scissor.set(0, 0, w, h)
+      rt.scissorTest = true
+      renderer.setRenderTarget(rt)
+      renderer.clear(true, true, false)
+
+      if (usedLocalOverride) {
+        // Render directly from unbatched source meshes on layer 0 + BATCH_SOURCE_LAYER.
+        this.captureCam.layers.enable(BATCH_SOURCE_LAYER)
+        renderer.render(this.ctx.scene, this.captureCam)
+      } else {
+        this.modules.batches.withHiddenSources(this.captureCam, () => {
+          this.modules.moduleMeshes.withVisibleRoots(() => {
+            renderer.render(this.ctx.scene, this.captureCam)
+          })
+        })
+      }
+      rt.scissorTest = false
+
+      mon.inFlight[slotIndex] = true
+      this.startAsyncReadback(renderer, rt, mon, slotIndex, cam, w, h)
     } finally {
+      if (usedLocalOverride) {
+        this.captureCam.layers.disable(BATCH_SOURCE_LAYER)
+        this.modules.batches.root.visible = prevBatchesRootVis
+        for (let i = savedMats.length - 1; i >= 0; i--) {
+          const entry = savedMats[i]!
+          entry.mesh.material = entry.material
+        }
+        for (let i = savedVis.length - 1; i >= 0; i--) {
+          const entry = savedVis[i]!
+          entry.obj.visible = entry.visible
+        }
+      }
       renderer.setRenderTarget(prevTarget)
       renderer.setClearColor(prevClearColor, prevClearAlpha)
       renderer.localClippingEnabled = prevLocalClipping
-
-      if (toggledVisibility) {
-        this.ctx.hideUI = prevHideUI
-        this.ctx.cutaway = prevCutaway
-        this.ctx.hideWalls = prevHideWalls
-        this.ctx.autoCeiling = prevAutoCeiling
-        this.ctx.hideRoof = prevHideRoof
-        this.ctx.hideGround = prevHideGround
-        this.level.applyLevel()
-      }
-
       for (const child of hiddenEditorChildren) child.visible = true
     }
   }
 
-  private captureOneTile(
-    renderer: THREE.WebGLRenderer,
-    mon: MonitorRuntime,
-    slotIndex: number,
+  /**
+   * Lightweight local override for a single cross-storey / sliced CCTV camera:
+   * hides `batches.root` (1 boolean flip, zero rebuild) and temporarily reveals only
+   * the camera's storey chunk meshes and nearby module roots within `CCTV_FAR`.
+   */
+  private applyLocalStoreyOverride(
     cam: CctvCameraPose,
-    now: number,
+    savedVis: Array<{ obj: THREE.Object3D; visible: boolean }>,
+    savedMats: Array<{ mesh: THREE.Mesh | THREE.LineSegments; material: THREE.Material | THREE.Material[] }>,
   ): void {
-    const rt = this.renderTarget!
-    const w = mon.tileW
-    const h = mon.tileH
+    this.modules.batches.root.visible = false
+    const storeyHeight = this.ctx.stationData?.storeyHeight ?? STOREY_HEIGHT
+    const targetBand = cam.storeyBandZ
+    const aboveBand = targetBand + storeyHeight
 
-    this.captureCam.fov = mon.isWall ? WALL_FOV_DEG : CEIL_FOV_DEG
-    this.captureCam.aspect = w / h
-    this.captureCam.near = CCTV_NEAR
-    this.captureCam.far = CCTV_FAR
-    this.captureCam.position.set(cam.eye[0], cam.eye[1], cam.eye[2])
-    this.lookTarget.set(
-      cam.eye[0] + cam.forward[0],
-      cam.eye[1] + cam.forward[1],
-      cam.eye[2] + cam.forward[2],
-    )
-    this.captureCam.lookAt(this.lookTarget)
-    this.captureCam.updateProjectionMatrix()
-    this.captureCam.updateMatrixWorld(true)
-
-    // Pack visible passengers inside this CCTV's frustum (main frame immediately re-packs for mainCamera).
-    this.crowd.renderAgents(now, this.captureCam, true)
-    this.modules.batches.updateDetail(this.captureCam, h)
-    this.modules.surfaces.updateDetail(this.captureCam, h)
-
-    const levelBase = this.ctx.stationData?.levelBase ?? 0
-    renderer.setClearColor(cam.storeyBandZ >= levelBase ? OUTDOOR_SKY_COLOR : UNDERGROUND_CLEAR_COLOR, 1)
-    rt.viewport.set(0, 0, w, h)
-    rt.scissor.set(0, 0, w, h)
-    rt.scissorTest = true
-    renderer.setRenderTarget(rt)
-    renderer.clear(true, true, false)
-    this.modules.batches.withHiddenSources(this.captureCam, () => {
-      this.modules.moduleMeshes.withVisibleRoots(() => {
-        renderer.render(this.ctx.scene, this.captureCam)
-      })
-    })
-    rt.scissorTest = false
-
-    const buf = this.pixelBuf!
-    renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf)
-    this.blitPixelsWithHud(mon, slotIndex, cam, buf, w, h)
-    mon.dirty[slotIndex] = false
-    mon.capturedIds[slotIndex] = cam.moduleId
-    mon.texture.needsUpdate = true
-  }
-
-  /** Flip GL pixels top-down, apply crisp CCTV grade + scanlines, and stamp HUD badge + clock. */
-  private blitPixelsWithHud(
-    mon: MonitorRuntime,
-    slotIndex: number,
-    cam: CctvCameraPose,
-    pixels: Uint8Array,
-    w: number,
-    h: number,
-  ): void {
-    const img = this.tileImage!
-    const dst = img.data
-    const stride = SCRATCH_RT_W * 4
-    const invW = 1 / w
-    const invH = 1 / h
-
-    for (let y = 0; y < h; y++) {
-      const srcRow = (h - 1 - y) * w * 4
-      const dstRow = y * stride
-      const scan = (y & 1) === 0 ? 1.0 : 0.93
-      const ny = (y * invH - 0.5) * 2
-      const ny2 = ny * ny
-      for (let x = 0; x < w; x++) {
-        const s = srcRow + x * 4
-        const d = dstRow + x * 4
-        const nx = (x * invW - 0.5) * 2
-        const vig = Math.max(0.74, 1.0 - 0.16 * (nx * nx + ny2)) * scan
-        const r = LINEAR_TO_SRGB[pixels[s]!]!
-        const g = LINEAR_TO_SRGB[pixels[s + 1]!]!
-        const b = LINEAR_TO_SRGB[pixels[s + 2]!]!
-        const luma = 0.299 * r + 0.587 * g + 0.114 * b
-        // Subtle cool security-monitor desaturation + contrast lift (retains line & signage colour).
-        const rr = (luma * 0.18 + r * 0.82) * 0.96 * vig
-        const gg = (luma * 0.14 + g * 0.86) * 1.02 * vig
-        const bb = (luma * 0.14 + b * 0.86) * 1.04 * vig
-        dst[d] = rr > 255 ? 255 : rr
-        dst[d + 1] = gg > 255 ? 255 : gg
-        dst[d + 2] = bb > 255 ? 255 : bb
-        dst[d + 3] = 255
+    // Reveal chunk meshes on targetBand (and ceiling/floor slab on aboveBand) with base materials.
+    for (const band of [targetBand, aboveBand]) {
+      const group = this.chunks.levelGroups.get(band)
+      if (!group) continue
+      if (!group.visible) {
+        savedVis.push({ obj: group, visible: group.visible })
+        group.visible = true
+      }
+      for (const child of group.children) {
+        const mesh = child as THREE.Mesh
+        if (!mesh.isMesh) continue
+        if (!mesh.visible) {
+          savedVis.push({ obj: mesh, visible: mesh.visible })
+          mesh.visible = true
+        }
+        const base = (this.chunks.outlineSet.has(mesh) ? mesh.userData.baseMaterial : mesh.userData.base) as THREE.Material | THREE.Material[] | undefined
+        if (base && mesh.material !== base) {
+          savedMats.push({ mesh, material: mesh.material })
+          mesh.material = base
+        }
       }
     }
 
-    const tCtx = this.tileCtx!
-    tCtx.putImageData(img, 0, 0, 0, 0, w, h)
-
-    const col = slotIndex % mon.cols
-    const row = Math.floor(slotIndex / mon.cols)
-    const ox = col * w
-    const oy = row * h
-    const g = mon.context
-    g.drawImage(this.tileCanvas!, 0, 0, w, h, ox, oy, w, h)
-
-    // Thin dark bezel separating panes on multi-pane walls.
-    g.strokeStyle = '#04070a'
-    g.lineWidth = mon.isWall ? 3 : 4
-    g.strokeRect(ox + 1.5, oy + 1.5, w - 3, h - 3)
-
-    // Top-left camera HUD pill: `CAM-01 · B2`
-    const fontSize = mon.isWall ? 11 : 14
-    g.font = `700 ${fontSize}px ui-monospace, Consolas, monospace`
-    const tag = `${cam.label} · ${cam.floorCode}`
-    const tw = Math.ceil(g.measureText(tag).width)
-    const padX = 5
-    const barH = fontSize + 6
-    g.fillStyle = 'rgba(6, 11, 16, 0.72)'
-    g.fillRect(ox + 5, oy + 5, tw + padX * 2, barH)
-    g.fillStyle = '#d4f3f6'
-    g.textBaseline = 'middle'
-    g.fillText(tag, ox + 5 + padX, oy + 5 + barH * 0.5 + 0.5)
-
-    // Top-right live status dot + bottom-right station clock
-    g.fillStyle = '#3be880'
-    g.beginPath()
-    g.arc(ox + w - 11, oy + 12, mon.isWall ? 3 : 4, 0, Math.PI * 2)
-    g.fill()
-
-    if (this.ctx.clockText) {
-      const clock = this.ctx.clockText
-      const cw = Math.ceil(g.measureText(clock).width)
-      g.fillStyle = 'rgba(6, 11, 16, 0.68)'
-      g.fillRect(ox + w - cw - padX * 2 - 5, oy + h - barH - 5, cw + padX * 2, barH)
-      g.fillStyle = '#a8d8de'
-      g.fillText(clock, ox + w - cw - padX - 5, oy + h - barH * 0.5 - 4.5)
+    // Reveal only nearby module roots on targetBand within CCTV_FAR + margin.
+    this.ensureRootsBandIndex()
+    const bandRoots = this.rootsByBand.get(targetBand)
+    if (bandRoots) {
+      const ex = cam.eye[0]
+      const ey = cam.eye[1]
+      const maxDistSq = (CCTV_FAR + 6) * (CCTV_FAR + 6)
+      for (let i = 0; i < bandRoots.length; i++) {
+        const root = bandRoots[i]!
+        if (root.userData.contactBlobKey !== undefined || root.userData.surfaceTile === true) continue
+        const dx = root.position.x - ex
+        const dy = root.position.y - ey
+        if (dx * dx + dy * dy > maxDistSq) continue
+        if (!root.visible) {
+          savedVis.push({ obj: root, visible: root.visible })
+          root.visible = true
+        }
+        root.traverse((o) => {
+          if (!isSurfaceObject(o)) return
+          const base = o.userData.base as THREE.Material | THREE.Material[] | undefined
+          if (base && o.material !== base) {
+            savedMats.push({ mesh: o as THREE.Mesh | THREE.LineSegments, material: o.material })
+            o.material = base
+          }
+        })
+      }
     }
-    g.textBaseline = 'alphabetic'
+
+    // Reveal active trains on targetBand.
+    for (const train of this.trains.trainGroup.children) {
+      if (train.userData.parked === true) continue
+      const zs = train.userData.levelZs as number[] | undefined
+      const lz = train.userData.levelZ as number | undefined
+      const onBand = zs ? zs.includes(targetBand) : lz === targetBand
+      if (!onBand) continue
+      if (!train.visible) {
+        savedVis.push({ obj: train, visible: train.visible })
+        train.visible = true
+      }
+      train.traverse((o) => {
+        if (!isSurfaceObject(o)) return
+        const base = o.userData.base as THREE.Material | THREE.Material[] | undefined
+        if (base && o.material !== base) {
+          savedMats.push({ mesh: o as THREE.Mesh | THREE.LineSegments, material: o.material })
+          o.material = base
+        }
+      })
+    }
+  }
+
+  /**
+   * Initiate a non-blocking WebGL2 PBO readback into `PIXEL_PACK_BUFFER` + `fenceSync`.
+   * Falls back to `readRenderTargetPixels` + async worker grading on WebGL1.
+   */
+  private startAsyncReadback(
+    renderer: THREE.WebGLRenderer,
+    rt: THREE.WebGLRenderTarget,
+    mon: MonitorRuntime,
+    slotIndex: number,
+    cam: CctvCameraPose,
+    w: number,
+    h: number,
+  ): void {
+    const gl = renderer.getContext()
+    const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext
+    if (isWebGL2) {
+      const pbo = this.ensurePbo(gl)
+      if (pbo) {
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo)
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+        if (sync) {
+          gl.flush()
+          this.pendingReadback = {
+            pbo,
+            sync,
+            gl,
+            monitorId: mon.id,
+            slotIndex,
+            cam,
+            clockText: this.ctx.clockText || '',
+            isWall: mon.isWall,
+            w,
+            h,
+          }
+          return
+        }
+      }
+    }
+
+    // Fallback when WebGL2 PBO/fenceSync is unavailable.
+    const buf = new Uint8Array(w * h * 4)
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf)
+    this.dispatchGradeJob(mon.id, slotIndex, cam, this.ctx.clockText || '', mon.isWall, w, h, buf)
+  }
+
+  private pollPendingReadback(): void {
+    const pending = this.pendingReadback
+    if (!pending) return
+    const { gl, sync, pbo, w, h } = pending
+    const status = gl.clientWaitSync(sync, 0, 0)
+    if (status === gl.TIMEOUT_EXPIRED) return
+
+    gl.deleteSync(sync)
+    this.pendingReadback = null
+
+    if (status === gl.WAIT_FAILED) {
+      const mon = this.monitors.get(pending.monitorId)
+      if (mon) mon.inFlight[pending.slotIndex] = false
+      return
+    }
+
+    const buf = new Uint8Array(w * h * 4)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo)
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+
+    this.dispatchGradeJob(
+      pending.monitorId,
+      pending.slotIndex,
+      pending.cam,
+      pending.clockText,
+      pending.isWall,
+      w,
+      h,
+      buf,
+    )
+  }
+
+  private dispatchGradeJob(
+    monitorId: string,
+    slotIndex: number,
+    cam: CctvCameraPose,
+    clockText: string,
+    isWall: boolean,
+    w: number,
+    h: number,
+    pixels: Uint8Array,
+  ): void {
+    const jobId = ++this.gradeJobId
+    const worker = this.ensureWorker()
+    if (worker) {
+      const msg: CctvWorkerRequest = {
+        type: 'grade',
+        jobId,
+        monitorId,
+        slotIndex,
+        camModuleId: cam.moduleId,
+        label: cam.label,
+        floorCode: cam.floorCode,
+        clockText,
+        isWall,
+        w,
+        h,
+        pixels,
+      }
+      worker.postMessage(msg, [pixels.buffer])
+      return
+    }
+
+    // Async microtask fallback when Worker is unavailable.
+    queueMicrotask(() => {
+      if (this.disposed) return
+      const gradedPixels = gradeCctvPixels(pixels, w, h)
+      this.applyGradeResult({
+        type: 'gradeResult',
+        jobId,
+        monitorId,
+        slotIndex,
+        camModuleId: cam.moduleId,
+        label: cam.label,
+        floorCode: cam.floorCode,
+        clockText,
+        isWall,
+        w,
+        h,
+        gradedPixels,
+      })
+    })
   }
 
   private disposeMonitor(mon: MonitorRuntime): void {
@@ -685,14 +1131,40 @@ export class CctvMonitorSystem extends SceneSystem {
   }
 
   dispose(): void {
+    this.disposed = true
+    if (this.syncTimer !== null) {
+      clearTimeout(this.syncTimer)
+      this.syncTimer = null
+    }
+    if (this.cooldownTimer !== null) {
+      clearTimeout(this.cooldownTimer)
+      this.cooldownTimer = null
+    }
+    if (this.syncIdleId !== null && typeof cancelIdleCallback === 'function') {
+      cancelIdleCallback(this.syncIdleId)
+      this.syncIdleId = null
+    }
+    if (this.pendingReadback) {
+      this.pendingReadback.gl.deleteSync(this.pendingReadback.sync)
+      this.pendingReadback = null
+    }
+    if (this.pbo && this.pboGl) {
+      this.pboGl.deleteBuffer(this.pbo)
+      this.pbo = null
+      this.pboGl = null
+    }
+    if (this.worker) {
+      this.worker.terminate()
+      this.worker = null
+    }
     for (const mon of this.monitors.values()) this.disposeMonitor(mon)
     this.monitors.clear()
+    this.rootsByBand.clear()
     this.catalog = []
+    this.pendingSyncData = null
     this.renderTarget?.dispose()
     this.renderTarget = null
-    this.pixelBuf = null
-    this.tileCanvas = null
-    this.tileCtx = null
-    this.tileImage = null
+    this.fallbackTileCanvas = null
+    this.fallbackTileCtx = null
   }
 }

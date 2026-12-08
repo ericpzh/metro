@@ -9,14 +9,15 @@ Active performance contracts, measurement rules, and per-model geometry inventor
 - **Comparable workloads**: Match fixture, build hash, hardware/GPU backend, quality/LOD profile, upscaling mode, camera, canvas size, DPR, speed, and timing boundary; keep clean runs, CPU profiles, and traces separate.
 - **Explicit boundaries**: Keep API-to-render, two-RAF, submitted-frame, GPU-completion, and display timings distinct. Targets: strictly `< 100 ms` editor feedback; `≥ 15 FPS` 1% low over 30 s at Low / normal view / 16×.
 - **No fabricated numbers**: Preserve failures, refusals, and unsupported cases separately; update this reference only when a task addresses performance or changes a budget or benchmark procedure.
+- **Active benchmark targets**: Performance analysis and regression matrices track **Web (Three.js)** and **Unity Desktop (`.exe`)** (plus headless Node / Unity EditMode suites). **Unity WebGL is deprecated from performance analysis** — do not build, run, or report Unity WebGL in perf sweeps.
 
 ## Sub-references
 
 - [perf-web.md](perf-web.md) — Three.js interactive budgets, picking, batching, derived-index release, paving, level slicing, sparse routing, traffic scaling, and exploded-view handoff.
-- [perf-unity.md](perf-unity.md) — Unity 6 URP 3-tier LODs, non-active storey step-down, FSR 1.0 upscaling, retained edits, WebGL memory/Brotli packaging, Windows `.exe` startup/benchmark, and sparse routing parity.
+- [perf-unity.md](perf-unity.md) — Unity 6 URP 3-tier LODs, non-active storey step-down, FSR 1.0 upscaling, retained edits, Windows `.exe` startup/benchmark, and sparse routing parity (Unity WebGL deprecated from perf analysis).
 - [perf-benchmarks.md](perf-benchmarks.md) — verified `npm` scripts, browser/route benchmarks, Unity EditMode/PlayMode perf suites, and standalone player benchmarks.
-- [perf-benchmark-matrix.md](perf-benchmark-matrix.md) — full 264-combination serial benchmark matrix (240 `regular`/`explode` + 24 LOD0 close-up `tour`) across Web (Three.js localhost), Unity WebGL (localhost), and Unity Desktop (`.exe`).
-- [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) — full 108-object real-click placement, movement & pick latency matrix on Tianhe Park (Paused `0×` and Live `1×` peak rush) across Unity Desktop (`.exe`), Unity WebGL, and Web (Three.js).
+- [perf-benchmark-matrix.md](perf-benchmark-matrix.md) — serial cross-engine benchmark matrix (`regular`, `explode`, and LOD0 close-up `tour`) across Web (Three.js localhost) and Unity Desktop (`.exe`).
+- [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) — full 108-object real-click placement, movement & pick latency matrix on Tianhe Park (Paused `0×` and Live `1×` peak rush) across Unity Desktop (`.exe`) and Web (Three.js).
 - [unity-model-lod-inventory.md](unity-model-lod-inventory.md) — Unity `LOD0`/`LOD1`/`LOD2` triangle inventory across rigid prefabs, procedural probes, compacted trains, and passengers.
 
 ## Long tunnel erase interaction

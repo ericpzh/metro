@@ -6,12 +6,18 @@ import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
 import { MonitorModel } from '../src/render/models/pieces/MonitorModel.ts'
 import {
   assignMonitorCctvs,
+  assignMonitorCctvsFromInputs,
   buildCctvCatalog,
   buildSolidCellKeySet,
   cctvCameraPose,
   cctvFloorCode,
   MONITOR_WALL_PANES,
 } from '../src/sim/monitors.ts'
+import { gradeCctvPixels } from '../src/render/scene/systems/cctvWorker.ts'
+import { hangCeilingLocal } from '../src/sim/placement.ts'
+import { hasAuthoredSolid } from '../src/sim/solidCellIndex.ts'
+import { rotateLocal } from '../src/sim/track.ts'
+import { packKey } from '../src/sim/types.ts'
 
 const loadDemo = (name) => {
   const raw = JSON.parse(readFileSync(new URL(`../src/data/${name}`, import.meta.url), 'utf8'))
@@ -219,4 +225,91 @@ test('MonitorModel places ceiling and wall monitors at finite coordinates even w
     `wall monitor without w must have finite position, got (${gWall.position.x}, ${gWall.position.y}, ${gWall.position.z})`)
   assert.equal(gWall.position.x, 83.5)
   assert.equal(gWall.position.y, 21.5)
+})
+
+test('assignMonitorCctvsFromInputs matches assignMonitorCctvs on Tianhe Park with compact worker inputs', () => {
+  const tianhe = loadDemo('tianhe-station.json')
+  const full = assignMonitorCctvs(tianhe)
+
+  const cctvs = tianhe.modules.filter((m) => m.type === 'cctv')
+  const monitors = tianhe.modules.filter((m) => m.type === 'monitor')
+  const ceilingLocals = new Map()
+  const solidKeys = new Set()
+  for (const mod of cctvs) {
+    const variant = mod.cfg.variant === 'post' || mod.cfg.variant === 'ptz' || mod.cfg.variant === 'dome'
+      ? mod.cfg.variant
+      : 'bullet'
+    const ceiling = variant === 'post' ? 4 : hangCeilingLocal(mod, tianhe.cells, tianhe.modules, tianhe.storeyHeight - 1)
+    ceilingLocals.set(mod.id, ceiling)
+    const underside = mod.z + 1 + ceiling
+    const downPitch = variant === 'bullet' ? 0.21 : 0.28
+    const advance = variant === 'dome' ? 0.24 : 0.26
+    const baseZ = variant === 'bullet'
+      ? underside - 0.37 - 0.17 * Math.sin(downPitch)
+      : variant === 'dome'
+        ? underside - 0.173
+        : underside - 0.49
+    const checkZ = Math.floor(baseZ - advance * Math.sin(downPitch))
+    const [rawFx, rawFy] = rotateLocal(mod.rot, 0, -1)
+    const fx = rawFx || 0
+    const fy = rawFy || 0
+    for (let step = 1; step <= 3; step++) {
+      const cx = mod.x + fx * step
+      const cy = mod.y + fy * step
+      if (hasAuthoredSolid(tianhe.cells, cx, cy, checkZ)) solidKeys.add(packKey(cx, cy, checkZ))
+    }
+  }
+
+  const compact = assignMonitorCctvsFromInputs({
+    cctvs,
+    monitors,
+    levelBase: tianhe.levelBase,
+    storeyHeight: tianhe.storeyHeight,
+    solidKeys,
+    ceilingLocals,
+  })
+
+  assert.equal(compact.catalog.length, full.catalog.length)
+  assert.deepEqual(
+    compact.catalog.map((c) => [c.moduleId, c.label, c.clearCells, c.storeyBandZ]),
+    full.catalog.map((c) => [c.moduleId, c.label, c.clearCells, c.storeyBandZ]),
+  )
+  assert.equal(compact.byMonitor.size, full.byMonitor.size)
+  for (const [id, expected] of full.byMonitor) {
+    const actual = compact.byMonitor.get(id)
+    assert.ok(actual, `missing monitor ${id}`)
+    assert.deepEqual(
+      actual.slots.map((s) => s?.moduleId ?? null),
+      expected.slots.map((s) => s?.moduleId ?? null),
+    )
+  }
+})
+
+test('gradeCctvPixels flips Y, applies sRGB LUT + scanlines, and outputs opaque RGBA', () => {
+  const w = 4
+  const h = 2
+  const src = new Uint8Array(w * h * 4)
+  // GL top row (y=1) -> Canvas top row (y=0): bright linear grey (128, 128, 128)
+  for (let x = 0; x < w; x++) {
+    const o = w * 4 + x * 4
+    src[o] = 128
+    src[o + 1] = 128
+    src[o + 2] = 128
+    src[o + 3] = 255
+  }
+  // GL bottom row (y=0) -> Canvas bottom row (y=1): dark (0, 0, 0)
+  const graded = gradeCctvPixels(src, w, h)
+  assert.equal(graded.length, w * h * 4)
+  // Top row should be noticeably brighter than bottom row after Y-flip + sRGB lift.
+  assert.ok(graded[0] > 120, `expected sRGB-lifted top pixel > 120, got ${graded[0]}`)
+  assert.equal(graded[3], 255)
+  assert.equal(graded[w * 4], 0)
+  assert.equal(graded[w * 4 + 3], 255)
+})
+
+test('CctvMonitorSystem never calls level.applyLevel or toggles ctx.hideUI during captures', () => {
+  const src = readFileSync(new URL('../src/render/scene/systems/CctvMonitorSystem.ts', import.meta.url), 'utf8')
+  assert.ok(!src.includes('this.level.applyLevel('), 'CctvMonitorSystem must never call level.applyLevel()')
+  assert.ok(!src.includes('this.ctx.hideUI ='), 'CctvMonitorSystem must never mutate ctx.hideUI')
+  assert.ok(!src.includes('invalidateViews('), 'CctvMonitorSystem must use local root delta instead of batches.invalidateViews()')
 })

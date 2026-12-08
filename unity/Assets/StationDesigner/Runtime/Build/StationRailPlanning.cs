@@ -733,6 +733,15 @@ namespace Metro.Build {
                 if (!string.Equals(module.Config.Text("from"), track.Id, StringComparison.Ordinal)) continue;
                 plan.RemoveModuleIds.Add(module.Id);
             }
+            if (track.Config.Bool("bridge")) {
+                var pillars = index.ModulesOfType("pillar");
+                for (int i = 0; i < pillars.Count; i++) {
+                    var pillar = pillars[i];
+                    if (pillar == null) continue;
+                    if (!string.Equals(pillar.Config.Text("bridgeId"), track.Id, StringComparison.Ordinal)) continue;
+                    if (!plan.RemoveModuleIds.Contains(pillar.Id)) plan.RemoveModuleIds.Add(pillar.Id);
+                }
+            }
             return plan;
         }
         /// <summary>

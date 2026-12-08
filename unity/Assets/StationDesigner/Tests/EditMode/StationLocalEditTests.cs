@@ -459,11 +459,23 @@ namespace Metro.EditModeTests {
             var tanwei = Fixture("tanwei");
             var bridge = tanwei.Index.ModulesOfType("track").FirstOrDefault(m => m.Config.Bool("bridge"));
             Assert.IsNotNull(bridge, "the Tanwei fixture carries a bridge track");
-            Assert.AreEqual("local-bridge-pillars", Refusal(tanwei, () => Remove(bridge.Id)), "bridge track");
+            // Bridge tracks and bridge-owned piers stay on the bounded local path (matching platform & tunnel)
+            // and reconcile owned piers identically to a full StationDocumentReader.Read.
+            var bridgeRemoveLocal = StationLocalEdit.TryApplyCells(tanwei, Remove(bridge.Id), "fixture", out var bridgeRemoveCode);
+            Assert.IsNotNull(bridgeRemoveLocal, "bridge track remove uses local path: " + bridgeRemoveCode);
+            var bridgeRemoveFullJson = StationModuleEdits.Apply(StationDocumentReader.Write(tanwei.Document, DateTimeOffset.UtcNow), StationModuleEditMode.Remove, null, bridge.Id, out var fullBridgeRemoveCode);
+            Assert.IsNotNull(bridgeRemoveFullJson, fullBridgeRemoveCode);
+            var bridgeRemoveFull = StationDocumentReader.Read(bridgeRemoveFullJson, StationSource.None);
+            Assert.AreEqual(Canonical(bridgeRemoveFull.Document.NormalizedJson), Canonical(bridgeRemoveLocal.Document.NormalizedJson), "bridge track remove matches full read");
 
             var pillar = tanwei.Index.ModulesOfType("pillar").FirstOrDefault(m => m.Config.Text("bridgeId").Length > 0);
             Assert.IsNotNull(pillar, "the Tanwei fixture carries a bridge-owned pillar");
-            Assert.AreEqual("local-bridge-pillars", Refusal(tanwei, () => Remove(pillar.Id)), "bridge pillar");
+            var pillarRemoveLocal = StationLocalEdit.TryApplyCells(tanwei, Remove(pillar.Id), "fixture", out var pillarRemoveCode);
+            Assert.IsNotNull(pillarRemoveLocal, "bridge pillar remove uses local path: " + pillarRemoveCode);
+            var pillarRemoveFullJson = StationModuleEdits.Apply(StationDocumentReader.Write(tanwei.Document, DateTimeOffset.UtcNow), StationModuleEditMode.Remove, null, pillar.Id, out var fullPillarRemoveCode);
+            Assert.IsNotNull(pillarRemoveFullJson, fullPillarRemoveCode);
+            var pillarRemoveFull = StationDocumentReader.Read(pillarRemoveFullJson, StationSource.None);
+            Assert.AreEqual(Canonical(pillarRemoveFull.Document.NormalizedJson), Canonical(pillarRemoveLocal.Document.NormalizedJson), "bridge pillar remove matches full read");
 
             var invalidSign = new StationEditDraft { Id = "local-test-bad-sign", Type = "sign", X = 1, Y = 1, Z = 0, Rotation = 0 };
             invalidSign.JsonKeys.Add("front");

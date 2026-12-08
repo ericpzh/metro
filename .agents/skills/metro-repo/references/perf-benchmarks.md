@@ -9,14 +9,16 @@ measurement. See [performance.md](performance.md) for engineering rules,
 
 - **Isolate runs**: Run production builds (`npm --prefix game run build` or
   Unity `Release` builds) with zero concurrent builds, tests, or profilers.
-- **Hardware GPU**: Use hardware GPU rendering (`METRO_BROWSER_GPU=hardware` for
-  Unity WebGL verifiers; default hardware ANGLE for web browser benchmarks).
-  Never publish `--software-gpu`, profiled, or incomplete captures to shared
-  matrices.
-- **Tianhe Park object placement & pick latency matrix**: See
-  [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) for the 102-object
-  real-click placement & pick latency matrix on Tianhe Park (`0×` Paused & `1×`
-  peak rush) across Unity Desktop (`.exe`), Unity WebGL, and Web (Three.js).
+- **Hardware GPU**: Use hardware GPU rendering (default hardware ANGLE for web
+  browser benchmarks; native D3D12 for Unity Desktop `.exe`). Never publish
+  `--software-gpu`, profiled, or incomplete captures to shared matrices.
+- **Active targets**: Performance sweeps target **Web (Three.js)** and **Unity
+  Desktop (`.exe`)** (plus headless Node / Unity EditMode suites). **Unity WebGL
+  is deprecated from performance analysis.**
+- **Tianhe Park object placement, movement & pick latency matrix**: See
+  [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) for the 108-object
+  real-click placement, movement & pick latency matrix on Tianhe Park (`0×`
+  Paused & `1×` peak rush) across Unity Desktop (`.exe`) and Web (Three.js).
 - **Separate instrumentation**: Collect clean timings, CPU profiles, and Chrome
   traces in separate runs.
 - **Shared playback presets** (`bench-sim-stalls.mjs`, `/benchmark`, and
@@ -97,25 +99,11 @@ Run via `unity/scripts/metro-editor.ps1 test -Mode <EditMode|PlayMode> -TestFilt
 | `StationBenchmarkRecorderTests` | EditMode | Native frame recorder commands & `-benchmark` route parsing |
 | `StationRoadTests` | EditMode | Lane-scaled traffic signals & capacity-metered arrivals |
 
-### WebGL Release build, verify & benchmark route
+### WebGL (deprecated for performance analysis)
 
-```powershell
-# Build public WebGL pack (StationGameLocal.unity)
-npm run build:unity -- --scene StationGameLocal
-
-# Stage Brotli-compressed <=20 MiB chunks & deploy /game/unity/* (/game/unity/benchmark)
-npm run stage:unity
-npm run deploy:unity
-npm run test:unity
-
-# Hardware-GPU WebGL verifier (model-detail playback & optional load-probe markers)
-$env:METRO_BROWSER_GPU = 'hardware'
-$env:METRO_STATIC_SERVER = '1'
-node tools/unity-web/verify-station-game.mjs .preview/unity/<run> --packed <pack-dir> `
-  --demo zoo --locale en --timeout-ms 180000 --only model-detail-performance
-# Add --load-probe for allocation/Wasm-growth markers; add --sample-speed 16 --sample-profile low
-# to isolate a single Tianhe Park sample in a fresh browser session.
-```
+Unity WebGL is deprecated from performance benchmarking and matrices. For Unity
+WebGL packaging, staging, and deploy commands, see the
+[metro-unity-web](../../metro-unity-web/SKILL.md) skill.
 
 ### Windows standalone `.exe` & automated hardware benchmark
 
