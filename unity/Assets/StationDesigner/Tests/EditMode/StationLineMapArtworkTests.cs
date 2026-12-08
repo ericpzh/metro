@@ -381,10 +381,30 @@ namespace Metro.EditModeTests {
             return bounds;
         }
 
+        static bool IsHardwareMesh(Transform node, Transform root) {
+            for (var cursor = node; cursor != null && cursor != root; cursor = cursor.parent) {
+                var name = cursor.name;
+                if (name == "linemap-edge-top" || name == "linemap-edge-bottom" ||
+                    name == "linemap-edge-left" || name == "linemap-edge-right" ||
+                    name == "linemap-plinth-hw") {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         static void AssertAdaptedLineMapBounds(GameObject root, bool isStand, Vector2 expectedPanel, string label) {
             var filters = root.GetComponentsInChildren<MeshFilter>(true);
-            Assert.AreEqual(isStand ? 5 : 3, filters.Length, label + " mesh count");
-            var boxes = filters.Select(f => RootLocalBoundsOf(root.transform, f)).ToList();
+            var baseFilters = filters.Where(f => !IsHardwareMesh(f.transform, root.transform)).ToList();
+            var hwFilters = filters.Where(f => IsHardwareMesh(f.transform, root.transform)).ToList();
+            Assert.AreEqual(isStand ? 7 : 3, baseFilters.Count, label + " base mesh count");
+            Assert.AreEqual(isStand ? 15 : 12, hwFilters.Count, label + " framing hardware mesh count");
+            var boxes = baseFilters.Select(f => RootLocalBoundsOf(root.transform, f)).ToList();
+            var hwBoxes = hwFilters.Select(f => RootLocalBoundsOf(root.transform, f)).ToList();
+
+            var total = boxes[0];
+            foreach (var b in boxes) total.Encapsulate(b);
+            foreach (var b in hwBoxes) total.Encapsulate(b);
 
             if (!isStand) {
                 var plate = boxes.Single(b => b.size.z < 0.01f);
@@ -398,6 +418,9 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(expectedPanel.x + 0.12f, bezel.size.x, 0.01f, label + " wall bezel width");
                 Assert.AreEqual(expectedPanel.y + 0.14f, bezel.size.y, 0.01f, label + " wall bezel height");
                 Assert.AreEqual(0.04f, bezel.size.z, 0.01f, label + " wall bezel depth");
+                Assert.AreEqual(expectedPanel.x + 0.12f, total.size.x, 0.01f, label + " wall total width with hardware");
+                Assert.AreEqual(expectedPanel.y + 0.14f, total.size.y, 0.01f, label + " wall total height with hardware");
+                Assert.AreEqual(0.1922f, total.size.z, 0.01f, label + " wall total depth with hardware");
                 return;
             }
 
@@ -409,14 +432,22 @@ namespace Metro.EditModeTests {
             }
             var plinth = boxes.Single(b => b.size.y < 0.15f && b.size.x > 0.4f);
             var post = boxes.Single(b => b.size.x < 0.25f && b.size.z < 0.25f && b.size.y > 0.2f);
-            var body = boxes.Single(b => b.size.x > 0.9f && b.size.z >= 0.05f);
+            var body = boxes.Single(b => b.size.x > 0.9f && b.size.z >= 0.08f);
+            var bezels = boxes.Where(b => b.size.x > 0.9f && b.size.z >= 0.01f && b.size.z < 0.05f).ToList();
+            Assert.AreEqual(2, bezels.Count, label + " stand has 2 steel bezel slabs");
             Assert.AreEqual(0.62f, plinth.size.x, 0.01f, label + " plinth width");
             Assert.AreEqual(0.07f, plinth.size.y, 0.01f, label + " plinth height");
             Assert.AreEqual(expectedPanel.x + 0.06f, body.size.x, 0.01f, label + " stand body width");
             Assert.AreEqual(expectedPanel.y + 0.06f, body.size.y, 0.01f, label + " stand body height");
-            Assert.AreEqual(0.11f, body.size.z, 0.01f, label + " stand body depth");
+            Assert.AreEqual(0.12f, body.size.z, 0.01f, label + " stand body depth");
+            foreach (var bezel in bezels) {
+                Assert.AreEqual(expectedPanel.x + 0.10f, bezel.size.x, 0.01f, label + " stand bezel width");
+                Assert.AreEqual(expectedPanel.y + 0.10f, bezel.size.y, 0.01f, label + " stand bezel height");
+            }
             Assert.LessOrEqual(post.min.y, plinth.max.y + 1e-3f, label + " post seats into plinth");
             Assert.GreaterOrEqual(post.max.y, body.min.y - 1e-3f, label + " post reaches board bottom with no gap");
+            Assert.AreEqual(expectedPanel.x + 0.10f, total.size.x, 0.01f, label + " stand total width with hardware");
+            Assert.LessOrEqual(total.max.y, 2.301f, label + " stand stays inside 2.30 m height envelope");
         }
 
         [TestCase("xian")]

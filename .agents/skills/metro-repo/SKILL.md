@@ -479,18 +479,35 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
 
 ### Per-City Network Maps (`linemap`)
 
+- Both `linemap-wall` and `linemap-stand` (`LineMapModel.ts` + `DisplayFrameHardware.ts`)
+  use the same industrial backlit lightbox framing details as `BillboardModel.ts` (stepped
+  stainless snap-door bezel strictly outside the `frameW × frameH` aperture, recessed dark
+  EPDM gasket, corner miters & counterbored security screws, perimeter fasteners,
+  door-to-chassis parting seams, barrel hinges & quarter-turn cam locks, top/bottom/side
+  cooling louvers & weep holes, right-flank LED-driver access hatch + conduit gland +
+  rating nameplate, rear wall-mount cleats on `wall`, and dual-sided steel bezel backing
+  slabs `frameW + 0.10 × frameH + 0.10` + bolted plinth anchor plate/post collar +
+  underside post receiver saddle on `stand`), all tagged `omitModelDetail` to preserve
+  Web Low-LOD budgets (`4` wall / `16` stand).
 - Non-square city network maps (`PlateFit.Contain`) adapt the full 3D `linemap` model
   geometry to the fitted print rectangle (`frameW × frameH` inside the `1.8 × 1.8 m`
   canonical panel) so wall frames and standing totems leave no top/bottom or left/right
   gaps: wall housing (`frameW + 0.08 × frameH + 0.10`), wall bezel
-  (`frameW + 0.12 × frameH + 0.14`), standing board body (`frameW + 0.06 × frameH + 0.06`),
-  and standing post height rising cleanly to `base = zc - frameHeight / 2`.
-- Keep Web (`LineMapModel.ts`, `lineMapArt.ts`, and `linemap-stand.png` per-city thumbnails)
-  and Unity (`StationLineMapArtwork.cs` `FittedPanelSize` / `AdaptGeometry` / `FitPreview`,
-  `StationPlacementPreview.cs` `TryBuildPrefabGhost`, and `StationModuleGroups.cs`
-  `DisplayMetadataRefreshStage.Commit` adding refreshed records to `UpdatedRecords` for
-  `StationScenePicker`) in sync. Recompute from immutable `mesh.bounds.size` so multi-city
-  switches and placeholder fallbacks stay idempotent; verify with Web `line-map` and Unity
+  (`frameW + 0.12 × frameH + 0.14`), standing chassis (`frameW + 0.06 × frameH + 0.06`),
+  standing dual steel bezels (`frameW + 0.10 × frameH + 0.10`), standing post height
+  rising cleanly to `base = zc - frameHeight / 2`, and four edge-anchored framing hardware
+  groups (`linemap-edge-{top,bottom,left,right}`, leaving `linemap-plinth-hw` fixed) that
+  slide and 1-axis-scale to hug the adapted aperture with zero gasket gap.
+- Keep Web (`LineMapModel.ts`, `lineMapArt.ts`, and all 12-city `linemap-{wall,stand}.png`
+  menu thumbnails), Unity assets (`tools/unity-assets/export-printed.mjs`,
+  `ReviewPrinted.cs`, GUID-safe `linemap-{wall,stand}.glb` promotion, `catalogue.json`,
+  and `LinemapWall` 3,250 → 878 tris / `LinemapStand` 5,204 → 1,056 tris rigid LODs),
+  and Unity runtime (`StationLineMapArtwork.cs` `FittedPanelSize` / `AdaptGeometry` /
+  `FitPreview`, `StationPlacementPreview.cs` `TryBuildPrefabGhost`, and
+  `StationModuleGroups.cs` `DisplayMetadataRefreshStage.Commit` adding refreshed records
+  to `UpdatedRecords` for `StationScenePicker`) in sync. Recompute from immutable
+  `mesh.bounds.size` and root axes so multi-city switches and placeholder fallbacks stay
+  idempotent; verify with Web `line-map`, `menu-thumbnails`, and Unity
   `StationLineMapArtworkTests`.
 
 ### CCTV-Mapped Security Monitors (`monitor` ↔ `cctv`)

@@ -416,27 +416,49 @@ function normalOf(mesh) {
   return new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()))
 }
 
-test('the wall board hangs one lit face on the wall', () => {
+test('the wall board hangs one lit face on the wall with billboard-style framing hardware', () => {
   const mod = placed('linemap-wall')
-  const { meshes, asked } = build(mod)
+  const { meshes, asked, box } = build(mod)
   assert.equal(asked.length, 1, 'one plate for the piece')
   assert.deepEqual(asked[0].panel, { w: LINE_MAP_SPECS.wall.panelW, h: LINE_MAP_SPECS.wall.panelH })
   assert.equal(asked[0].id, mod.id)
-  // A housing, a steel edge and the lit face.
-  assert.equal(meshes.length, 3)
+  // A housing, a steel edge and the lit face, plus four edge-anchored hardware groups.
+  const baseMeshes = meshes.filter((m) => !m.name.startsWith('linemap-'))
+  const hwMeshes = meshes.filter((m) => m.name.startsWith('linemap-'))
+  assert.equal(baseMeshes.length, 3)
+  assert.ok(hwMeshes.length >= 12, 'all four edges emit merged darkSteel/steel/black hardware meshes')
+  for (const m of hwMeshes) {
+    assert.ok(m.geometry.index.count > 0, `${m.name} has triangles`)
+    assert.equal(m.userData.lowDetailGeometry?.index?.count, 0, `${m.name} omits Low-LOD triangles`)
+  }
   const faces = meshes.filter((m) => m.geometry.type === 'PlaneGeometry')
   assert.equal(faces.length, 1, 'a board on a wall is read from one side')
   assert.equal(faces[0].userData.lineMapFace, 'front')
   assert.ok(normalOf(faces[0]).y < -0.99, 'facing away from the wall it is bolted to, into the room')
   const glass = new THREE.Box3().setFromObject(faces[0]).getSize(new THREE.Vector3())
   assert.ok(Math.abs(glass.z - LINE_MAP_SPECS.wall.panelH) < 1e-6, 'the face is the panel it reserved')
+  const size = box.getSize(new THREE.Vector3())
+  assert.ok(Math.abs(size.x - (LINE_MAP_SPECS.wall.panelW + 0.12)) < 1e-4, `wall width ${size.x} keeps outer frame envelope`)
+  assert.ok(Math.abs(size.z - (LINE_MAP_SPECS.wall.panelH + 0.14)) < 1e-4, `wall height ${size.z} keeps outer frame envelope`)
+  // Map face centre remains 100% unobstructed from the viewing side.
+  const center = faces[0].getWorldPosition(new THREE.Vector3())
+  const normal = normalOf(faces[0])
+  const ray = new THREE.Raycaster(center.clone().addScaledVector(normal, 1), normal.clone().negate())
+  assert.equal(ray.intersectObjects(meshes, false)[0]?.object, faces[0], 'wall map face is unobstructed')
 })
 
-test('the totem prints the map on both faces, off one texture', () => {
+test('the totem prints the map on both faces, off one texture, with dual-sided framing hardware', () => {
   const mod = placed('linemap-stand')
   const { mats, meshes, asked, box } = build(mod)
-  // A plinth, a post, the board's body and a face each side.
-  assert.equal(meshes.length, 5)
+  // Plinth, post, chassis, front & back steel bezels, and two lit faces, plus edge & plinth hardware.
+  const baseMeshes = meshes.filter((m) => !m.name.startsWith('linemap-'))
+  const hwMeshes = meshes.filter((m) => m.name.startsWith('linemap-'))
+  assert.equal(baseMeshes.length, 7)
+  assert.ok(hwMeshes.length >= 15, 'stand emits four edge groups plus plinth hardware')
+  for (const m of hwMeshes) {
+    assert.ok(m.geometry.index.count > 0, `${m.name} has triangles`)
+    assert.equal(m.userData.lowDetailGeometry?.index?.count, 0, `${m.name} omits Low-LOD triangles`)
+  }
   assert.equal(asked.length, 1, 'the two faces are one map, so the scene mints one plate')
   const faces = meshes.filter((m) => m.geometry.type === 'PlaneGeometry')
   assert.equal(faces.length, 2, 'both faces are lit')
@@ -446,12 +468,18 @@ test('the totem prints the map on both faces, off one texture', () => {
   const normals = faces.map(normalOf)
   assert.ok(normals.some((n) => n.y > 0.99), 'one face looks one way')
   assert.ok(normals.some((n) => n.y < -0.99), 'and the other the opposite way')
-  for (const f of faces) assert.equal(f.material.name, 'map', 'both wear a map material')
+  for (const f of faces) {
+    assert.equal(f.material.name, 'map', 'both wear a map material')
+    const center = f.getWorldPosition(new THREE.Vector3())
+    const normal = normalOf(f)
+    const ray = new THREE.Raycaster(center.clone().addScaledVector(normal, 1), normal.clone().negate())
+    assert.equal(ray.intersectObjects(meshes, false)[0]?.object, f, `stand ${f.userData.lineMapFace} map face is unobstructed`)
+  }
   assert.equal(faces[0].material, faces[1].material, 'one texture, two planes')
   // The plinth is what stands on the floor, and the whole piece fits the cell and the
-  // 1.9 m head its envelope reserves.
-  const plinth = meshes.filter((m) => m.material === mats.darkSteel)
-  assert.equal(plinth.length, 2, 'a plinth and the board’s body')
+  // 2.3 m head its envelope reserves.
+  const plinth = baseMeshes.filter((m) => m.material === mats.darkSteel)
+  assert.equal(plinth.length, 2, 'a plinth and the board’s chassis')
   assert.ok(plinth.some((m) => Math.abs(m.position.z - 0.035) < 1e-9), 'the plinth is on the floor')
   assert.ok(box.min.z > -1e-6 && box.max.z <= LINE_MAP_SPECS.stand.height + 1e-6, `drawn inside its own head (${box.max.z} m)`)
   assert.ok(box.max.x - box.min.x <= 2 && box.max.y - box.min.y <= 1, 'and inside its own two-cell run')
@@ -459,7 +487,8 @@ test('the totem prints the map on both faces, off one texture', () => {
 
 test('a ctx with no scene behind it still draws a board', () => {
   const mats = new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshBasicMaterial({ name: String(k) })) })
-  let meshes = 0
+  let baseMeshes = 0
+  let hwMeshes = 0
   const group = buildModule(placed('linemap-stand'), {
     mats,
     data: { name: '公园前', seed: 1, cells: [], modules: [], lines: [] },
@@ -467,9 +496,12 @@ test('a ctx with no scene behind it still draws a board', () => {
     finish: () => mats.steel,
   })
   group.traverse((o) => {
-    if (o.isMesh) meshes++
+    if (!o.isMesh) return
+    if (o.name.startsWith('linemap-')) hwMeshes++
+    else baseMeshes++
   })
-  assert.equal(meshes, 5, 'the kit’s own empty board is the fallback')
+  assert.equal(baseMeshes, 7, 'the kit’s own empty board is the fallback')
+  assert.ok(hwMeshes >= 15, 'fallback build includes framing and plinth hardware')
 })
 
 /**
@@ -688,23 +720,38 @@ test('non-square city maps adapt wall frame and standing totem post with no gap'
     const expectedH = Math.min(LINE_MAP_PANEL_H, LINE_MAP_PANEL_W / aspect)
 
     const wall = buildWithAspect('linemap-wall', aspect)
-    const wallHousing = wall.meshes.find((m) => m.material === mats.darkSteel)
-    const wallBezel = wall.meshes.find((m) => m.material === mats.steel)
-    const wallFace = wall.meshes.find((m) => m.geometry.type === 'PlaneGeometry')
+    const wallBase = wall.meshes.filter((m) => !m.name.startsWith('linemap-'))
+    const wallHousing = wallBase.find((m) => m.material === mats.darkSteel)
+    const wallBezel = wallBase.find((m) => m.material === mats.steel)
+    const wallFace = wallBase.find((m) => m.geometry.type === 'PlaneGeometry')
     assert.ok(wallHousing && wallBezel && wallFace, `${label}: wall parts built`)
     assert.ok(Math.abs(sizeOf(wallFace).x - expectedW) < 1e-5 && Math.abs(sizeOf(wallFace).z - expectedH) < 1e-5, `${label}: wall face matches map aspect`)
     assert.ok(Math.abs(sizeOf(wallHousing).x - (expectedW + 0.08)) < 1e-5 && Math.abs(sizeOf(wallHousing).z - (expectedH + 0.1)) < 1e-5, `${label}: wall housing fits map with no gap`)
     assert.ok(Math.abs(sizeOf(wallBezel).x - (expectedW + 0.12)) < 1e-5 && Math.abs(sizeOf(wallBezel).z - (expectedH + 0.14)) < 1e-5, `${label}: wall bezel fits map with no gap`)
+    const wallTotal = new THREE.Box3()
+    for (const m of wall.meshes) wallTotal.union(boxOf(m))
+    const wallSize = wallTotal.getSize(new THREE.Vector3())
+    assert.ok(Math.abs(wallSize.x - (expectedW + 0.12)) < 1e-4 && Math.abs(wallSize.z - (expectedH + 0.14)) < 1e-4, `${label}: wall framing hardware stays inside adapted envelope`)
 
     const stand = buildWithAspect('linemap-stand', aspect)
-    const darkParts = stand.meshes.filter((m) => m.material === mats.darkSteel)
+    const standBase = stand.meshes.filter((m) => !m.name.startsWith('linemap-'))
+    const darkParts = standBase.filter((m) => m.material === mats.darkSteel)
     const plinth = darkParts.find((m) => sizeOf(m).z < 0.2)
     const body = darkParts.find((m) => sizeOf(m).z > 0.5)
-    const post = stand.meshes.find((m) => m.material === mats.steel)
-    const faces = stand.meshes.filter((m) => m.geometry.type === 'PlaneGeometry')
-    assert.ok(plinth && body && post && faces.length === 2, `${label}: stand parts built`)
+    const post = standBase.find((m) => m.material === mats.steel && sizeOf(m).x < 0.3)
+    const standBezels = standBase.filter((m) => m.material === mats.steel && sizeOf(m).x > 0.5)
+    const faces = standBase.filter((m) => m.geometry.type === 'PlaneGeometry')
+    assert.ok(plinth && body && post && standBezels.length === 2 && faces.length === 2, `${label}: stand parts built`)
     assert.ok(Math.abs(sizeOf(body).x - (expectedW + 0.06)) < 1e-5 && Math.abs(sizeOf(body).z - (expectedH + 0.06)) < 1e-5, `${label}: stand body fits map with no gap`)
+    for (const b of standBezels) {
+      assert.ok(Math.abs(sizeOf(b).x - (expectedW + 0.10)) < 1e-5 && Math.abs(sizeOf(b).z - (expectedH + 0.10)) < 1e-5, `${label}: stand bezel fits map with no gap`)
+    }
     assert.ok(boxOf(post).min.z <= boxOf(plinth).max.z + 1e-5, `${label}: stand post seats in plinth`)
     assert.ok(boxOf(post).max.z >= boxOf(body).min.z - 1e-5, `${label}: stand post reaches adapted board bottom with no gap`)
+    const standTotal = new THREE.Box3()
+    for (const m of stand.meshes) standTotal.union(boxOf(m))
+    const standSize = standTotal.getSize(new THREE.Vector3())
+    assert.ok(Math.abs(standSize.x - (expectedW + 0.10)) < 1e-4, `${label}: stand framing hardware stays inside adapted width`)
+    assert.ok(standTotal.max.z <= 1 + LINE_MAP_SPECS.stand.height + 1e-4, `${label}: stand stays inside its head`)
   }
 })

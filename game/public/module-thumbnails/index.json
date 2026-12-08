@@ -551,12 +551,12 @@
     {
       "id": "linemap-stand",
       "file": "linemap-stand.png",
-      "bytes": 8160
+      "bytes": 10274
     },
     {
       "id": "linemap-wall",
       "file": "linemap-wall.png",
-      "bytes": 9868
+      "bytes": 10817
     },
     {
       "id": "metal-detector",

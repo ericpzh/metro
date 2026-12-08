@@ -313,7 +313,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `Road` | road | 0 / 5 | 50 | 50 | 50 | 100.0% | Miss |
 | `StreetArrows` | — | 0 / 5 | 50 | 50 | 50 | 100.0% | Miss |
 | `StairBlock` | generated:stair, stair-block | 0 / 4 | 48 | 48 | 48 | 100.0% | Miss |
-| `LinemapStand` | linemap-stand | 0 / 5 | 40 | 40 | 40 | 100.0% | Miss |
+| `LinemapStand` | linemap-stand | 13 / 22 | 1056 | 2964 | 5204 | 20.3% | Pass |
 | `CityGuidepostXian` | — | 0 / 6 | 32 | 32 | 32 | 100.0% | Miss |
 | `CityGuidepostZhengzhou` | — | 0 / 6 | 32 | 32 | 32 | 100.0% | Miss |
 | `CityGuidepostHangzhou` | — | 0 / 4 | 28 | 28 | 28 | 100.0% | Miss |
@@ -329,7 +329,7 @@ Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs
 | `ExitDoorway2` | exit-doorway-2 | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
 | `ExitDoorway3` | exit-doorway-3 | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
 | `ExitDoorway4` | exit-doorway-4 | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
-| `LinemapWall` | linemap-wall | 0 / 3 | 26 | 26 | 26 | 100.0% | Miss |
+| `LinemapWall` | linemap-wall | 10 / 15 | 878 | 2074 | 3250 | 27.0% | Pass |
 | `BridgeEdgeConcrete` | — | 0 / 2 | 24 | 24 | 24 | 100.0% | Miss |
 | `LightRectangular` | light-rectangular | 0 / 2 | 24 | 24 | 24 | 100.0% | Miss |
 | `TrainMarkBeijing` | — | 0 / 2 | 14 | 14 | 14 | 100.0% | Miss |

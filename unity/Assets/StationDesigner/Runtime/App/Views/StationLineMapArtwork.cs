@@ -38,6 +38,15 @@ namespace Metro.App.Views {
         public const float CanonicalPanelSize = 1.8f;
         const float StandDefaultCenterY = 1.35f;
         const float StandPlinthHalfHeight = 0.035f;
+        const float WallBorderW = 0.06f;
+        const float WallGasketW = 0.011f;
+        const float StandBorderW = 0.05f;
+        const float StandGasketW = 0.010f;
+        const string EdgeTopName = "linemap-edge-top";
+        const string EdgeBottomName = "linemap-edge-bottom";
+        const string EdgeLeftName = "linemap-edge-left";
+        const string EdgeRightName = "linemap-edge-right";
+        const string PlinthHardwareName = "linemap-plinth-hw";
 
         /// <summary>
         /// The displayed map panel dimensions in metres for a texture under <paramref name="fit"/>,
@@ -227,10 +236,11 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Resize the housing/bezel/board body (preserving exact `LineMapModel.ts` border pads) and
-        /// extend the stand post to meet the adapted board bottom so non-square city maps leave no gap.
-        /// Computed strictly from immutable mesh bounds and root axes, so repeated city switches stay
-        /// exact and drift-free.
+        /// Resize the housing/bezel/board body (preserving exact `LineMapModel.ts` border pads),
+        /// slide and 1-axis-scale the four edge-anchored framing hardware groups (`linemap-edge-*`)
+        /// to match the adapted aperture with zero gasket gap, and extend the stand post to meet the
+        /// adapted board bottom so non-square city maps leave no gap. Computed strictly from
+        /// immutable mesh bounds and root axes, so repeated city switches stay exact and drift-free.
         /// </summary>
         static void AdaptGeometry(GameObject root, List<MeshRenderer> plates, bool scalePrintPlates,
             Vector2 canonicalPanel, Vector2 fittedPanel, bool isStand) {
@@ -248,9 +258,21 @@ namespace Metro.App.Views {
             Vector3 postMeshCenter = Vector3.zero;
             float postOrigHeight = 0f;
             int postWAxis = 0, postHAxis = 1, postDAxis = 2;
+            Transform edgeTop = null, edgeBottom = null, edgeLeft = null, edgeRight = null;
+
+            foreach (var child in root.GetComponentsInChildren<Transform>(true)) {
+                if (!child) continue;
+                switch (child.name) {
+                    case EdgeTopName: edgeTop = child; break;
+                    case EdgeBottomName: edgeBottom = child; break;
+                    case EdgeLeftName: edgeLeft = child; break;
+                    case EdgeRightName: edgeRight = child; break;
+                }
+            }
 
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
                 if (!renderer) continue;
+                if (IsInsideHardwareGroup(renderer.transform, root.transform)) continue;
                 var filter = renderer.GetComponent<MeshFilter>();
                 var mesh = filter != null ? filter.sharedMesh : null;
                 if (mesh == null) continue;
@@ -273,7 +295,8 @@ namespace Metro.App.Views {
                     continue;
                 }
 
-                // Wall housing (`1.88 x 1.90`), wall bezel (`1.92 x 1.94`), or stand board body (`1.86 x 1.86`).
+                // Wall housing (`1.88 x 1.90`), wall bezel (`1.92 x 1.94`), stand chassis (`1.86 x 1.86`),
+                // or stand front/back steel bezels (`1.90 x 1.90`).
                 if (origSize.x >= 1.5f && origSize.y >= 1.5f) {
                     float padW = Mathf.Max(0f, origSize.x - canonicalPanel.x);
                     float padH = Mathf.Max(0f, origSize.y - canonicalPanel.y);
@@ -299,8 +322,22 @@ namespace Metro.App.Views {
                 }
             }
 
+            float zc = hasBoardCenterY ? boardCenterY : StandDefaultCenterY;
+            float borderW = isStand ? StandBorderW : WallBorderW;
+            float gasketW = isStand ? StandGasketW : WallGasketW;
+            float topBotScaleX = (canonicalPanel.x + 2f * borderW) > 1e-4f
+                ? (fittedPanel.x + 2f * borderW) / (canonicalPanel.x + 2f * borderW)
+                : 1f;
+            float sideScaleY = (canonicalPanel.y + 2f * gasketW) > 1e-4f
+                ? (fittedPanel.y + 2f * gasketW) / (canonicalPanel.y + 2f * gasketW)
+                : 1f;
+
+            AdaptHardwareEdge(root.transform, edgeTop, new Vector3(0f, zc + fittedPanel.y * 0.5f, 0f), topBotScaleX, 1f);
+            AdaptHardwareEdge(root.transform, edgeBottom, new Vector3(0f, zc - fittedPanel.y * 0.5f, 0f), topBotScaleX, 1f);
+            AdaptHardwareEdge(root.transform, edgeLeft, new Vector3(-fittedPanel.x * 0.5f, zc, 0f), 1f, sideScaleY);
+            AdaptHardwareEdge(root.transform, edgeRight, new Vector3(fittedPanel.x * 0.5f, zc, 0f), 1f, sideScaleY);
+
             if (isStand && postNode != null) {
-                float zc = hasBoardCenterY ? boardCenterY : StandDefaultCenterY;
                 float baseY = zc - fittedPanel.y * 0.5f;
                 float targetPostH = Mathf.Max(0.1f, baseY - StandPlinthHalfHeight);
                 float targetPostCenterY = baseY * 0.5f + StandPlinthHalfHeight;
@@ -314,11 +351,30 @@ namespace Metro.App.Views {
             }
         }
 
-        static bool TryResolveRootAxes(Transform root, Transform node, Mesh mesh,
-            out int widthAxis, out int heightAxis, out int depthAxis, out Vector3 origRootSize) {
+        static bool IsInsideHardwareGroup(Transform node, Transform root) {
+            for (var cursor = node; cursor != null && cursor != root; cursor = cursor.parent) {
+                var name = cursor.name;
+                if (name == EdgeTopName || name == EdgeBottomName || name == EdgeLeftName ||
+                    name == EdgeRightName || name == PlinthHardwareName) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static void AdaptHardwareEdge(Transform root, Transform edge, Vector3 targetRootLocalPos,
+            float scaleW, float scaleH) {
+            if (root == null || edge == null) return;
+            if (!TryResolveNodeRootAxes(root, edge, out int wAxis, out int hAxis, out int dAxis, out _)) return;
+            edge.position = root.TransformPoint(targetRootLocalPos);
+            SetAxisScale(edge, wAxis, hAxis, dAxis, scaleW, scaleH, 1f);
+        }
+
+        static bool TryResolveNodeRootAxes(Transform root, Transform node,
+            out int widthAxis, out int heightAxis, out int depthAxis, out Vector3 axisLengths) {
             widthAxis = heightAxis = depthAxis = -1;
-            origRootSize = Vector3.zero;
-            if (root == null || node == null || mesh == null) return false;
+            axisLengths = Vector3.zero;
+            if (root == null || node == null) return false;
             var pToRoot = node.parent != null
                 ? root.worldToLocalMatrix * node.parent.localToWorldMatrix
                 : root.worldToLocalMatrix;
@@ -343,11 +399,22 @@ namespace Metro.App.Views {
                     depthAxis = i;
                 }
             }
+            axisLengths = new Vector3(lengths[widthAxis], lengths[heightAxis], lengths[depthAxis]);
+            return true;
+        }
+
+        static bool TryResolveRootAxes(Transform root, Transform node, Mesh mesh,
+            out int widthAxis, out int heightAxis, out int depthAxis, out Vector3 origRootSize) {
+            origRootSize = Vector3.zero;
+            if (mesh == null || !TryResolveNodeRootAxes(root, node, out widthAxis, out heightAxis, out depthAxis, out var lengths)) {
+                widthAxis = heightAxis = depthAxis = -1;
+                return false;
+            }
             var meshSize = mesh.bounds.size;
             origRootSize = new Vector3(
-                meshSize[widthAxis] * lengths[widthAxis],
-                meshSize[heightAxis] * lengths[heightAxis],
-                meshSize[depthAxis] * lengths[depthAxis]);
+                meshSize[widthAxis] * lengths.x,
+                meshSize[heightAxis] * lengths.y,
+                meshSize[depthAxis] * lengths.z);
             return true;
         }
 

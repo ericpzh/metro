@@ -103,8 +103,8 @@ const MODELS = [
   { paletteId: 'floor-mark-waiting', prefab: 'FloorMarkWaiting', id: 'station.floor-mark.waiting', kind: 'floor-mark', variant: 'waiting', width: 3, depth: 2, height: 0, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'sign-ceiling', prefab: 'SignCeiling', id: 'station.sign.ceiling', kind: 'sign', variant: 'ceiling', width: 1.9, depth: 0.16, height: 0.85, textures: 1, lines: 0, pitch: 3 },
   { paletteId: 'sign-wall', prefab: 'SignWall', id: 'station.sign.wall', kind: 'sign', variant: 'wall', width: 1.9, depth: 0, height: 0.4, textures: 1, lines: 0, pitch: 3 },
-  { paletteId: 'linemap-stand', prefab: 'LinemapStand', id: 'station.linemap.stand', kind: 'linemap', variant: 'stand', width: 1.86, depth: 0.62, height: 2.28, textures: 1, lines: 0, pitch: 3 },
-  { paletteId: 'linemap-wall', prefab: 'LinemapWall', id: 'station.linemap.wall', kind: 'linemap', variant: 'wall', width: 1.92, depth: 0.18, height: 1.94, textures: 1, lines: 0, pitch: 3 },
+  { paletteId: 'linemap-stand', prefab: 'LinemapStand', id: 'station.linemap.stand', kind: 'linemap', variant: 'stand', width: 1.9, depth: 0.62, height: 2.3, textures: 1, lines: 0, pitch: 3 },
+  { paletteId: 'linemap-wall', prefab: 'LinemapWall', id: 'station.linemap.wall', kind: 'linemap', variant: 'wall', width: 1.92, depth: 0.192, height: 1.94, textures: 1, lines: 0, pitch: 3 },
 ].map(spec => ({ ...spec, file: `${spec.paletteId}.glb` }))
 
 const mats = createModelMaterials()
@@ -381,6 +381,7 @@ const summary = {
     'game/src/render/models/pieces/FloorMarkModel.ts',
     'game/src/render/models/pieces/SignModel.ts',
     'game/src/render/models/pieces/LineMapModel.ts',
+    'game/src/render/models/pieces/DisplayFrameHardware.ts',
     'game/src/render/models/PieceBuilder.ts',
     'game/src/render/floorMarkArt.ts',
     'game/src/render/signFace.ts',

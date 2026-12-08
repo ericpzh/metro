@@ -7557,6 +7557,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/LineMapModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/lineMapFace.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
@@ -7594,24 +7595,25 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.9300000071525574,
+          -0.949999988079071,
           -0.3100000023841858,
           -1.490116086078075e-10
         ],
         "max": [
-          0.9300000071525574,
+          0.949999988079071,
           0.3100000023841858,
-          2.2800000071525575
+          2.300000000745058
         ]
       },
-      "triangles": 40,
+      "triangles": 5204,
       "materials": [
+        "black",
         "darkSteel",
         "lineMapPlaceholder",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Printed.unity",
       "promoted": {
@@ -7645,6 +7647,7 @@
       "category": "Reusable station pieces",
       "sourcePaths": [
         "game/src/render/models/pieces/LineMapModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
         "game/src/render/lineMapFace.ts",
         "game/src/render/models/PieceBuilder.ts",
         "game/src/build/model/Equipment.ts",
@@ -7683,23 +7686,24 @@
         "units": "metres",
         "min": [
           -0.9599999785423279,
-          -0.49999999821186064,
+          -0.5,
           0.9899999713897705
         ],
         "max": [
           0.9599999785423279,
-          -0.3149999999999996,
+          -0.3077999949455261,
           2.9300000286102295
         ]
       },
-      "triangles": 26,
+      "triangles": 3250,
       "materials": [
+        "black",
         "darkSteel",
         "lineMapPlaceholder",
         "steel"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
       "validationScene": "Assets/StationDesigner/Generated/Review/Printed.unity",
       "promoted": {
