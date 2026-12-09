@@ -117,7 +117,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationPointerRouter` routes `StationSectionDrag` first and resolves at most
   one `StationScenePicker.PickRay` per pointer event (accelerated by a 2-level
   `RecordGroup` + `16 m × 16 m` XY spatial DDA grid and pre-warmed on non-batch
-  station loads alongside `StationCellTool` and `StationEditHost`). Within that
+  station loads alongside `StationCellTool` and `StationEditHost`;
+  `StationScenePicker` `RayTriangle`/`TestRecordGroup`/`WinsOver`/`PopulateSpatialGrid`
+  and `StationCellView.RayTriangle` reject `NaN`/non-finite distances and group
+  bounds so degenerate geometry cannot corrupt picking or win over finite hits). Within that
   pick, `ActiveWorkPlane` plus `CellNonActiveStorey`/`ModuleNonActiveStorey` let
   `StationCellTool` (`CellOf`/`PointOf`) anchor block/cut/wall adds onto the
   exact displayed grid level over visible off-level street ground and ghosted

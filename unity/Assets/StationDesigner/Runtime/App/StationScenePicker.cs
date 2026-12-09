@@ -944,7 +944,7 @@ namespace Metro.App {
                     continue;
                 }
                 var sample = Surface(body, worldRay, context, bodyLimit);
-                if (!sample.Found) continue;
+                if (!sample.Found || float.IsNaN(sample.Distance) || float.IsInfinity(sample.Distance)) continue;
 
                 var candidate = new ModuleCandidate(group, body, sample, body.IsSurface);
                 if (!hasBest || WinsOver(candidate, best)) {
@@ -962,6 +962,8 @@ namespace Metro.App {
         /// prop beats a coincident surface tile, then nearer distance, then ordinal module ID.
         /// </summary>
         static bool WinsOver(in ModuleCandidate challenger, in ModuleCandidate incumbent) {
+            if (float.IsNaN(challenger.Sample.Distance) || float.IsInfinity(challenger.Sample.Distance)) return false;
+            if (float.IsNaN(incumbent.Sample.Distance) || float.IsInfinity(incumbent.Sample.Distance)) return true;
             float delta = challenger.Sample.Distance - incumbent.Sample.Distance;
             if (delta < -StationSceneHit.CoincidentTieMetres) return true;
             if (delta > StationSceneHit.CoincidentTieMetres) return false;
@@ -1133,23 +1135,23 @@ namespace Metro.App {
             var det = Vector3.Dot(e1, pvec);
             const float eps = 1e-7f;
             if (cull == CullMode.Back) {
-                if (det <= eps) return false;
+                if (!(det > eps)) return false;
             } else if (cull == CullMode.Front) {
-                if (det >= -eps) return false;
+                if (!(det < -eps)) return false;
             } else {
-                if (det > -eps && det < eps) return false;
+                if (!(det >= eps || det <= -eps)) return false;
             }
             var invDet = 1f / det;
             var tvec = ray.origin - v0;
             var u = Vector3.Dot(tvec, pvec) * invDet;
-            if (u < -1e-5f || u > 1f + 1e-5f) return false;
+            if (!(u >= -1e-5f && u <= 1f + 1e-5f)) return false;
             var qvec = Vector3.Cross(tvec, e1);
             var v = Vector3.Dot(ray.direction, qvec) * invDet;
-            if (v < -1e-5f || u + v > 1f + 1e-5f) return false;
+            if (!(v >= -1e-5f && u + v <= 1f + 1e-5f)) return false;
             var t = Vector3.Dot(e2, qvec) * invDet;
-            if (t < minDistance || t > maxDistance || t >= bestDistance) return false;
+            if (float.IsNaN(t) || float.IsInfinity(t) || t < minDistance || t > maxDistance || t >= bestDistance) return false;
             var faceNormal = Vector3.Cross(e1, e2);
-            if (faceNormal.sqrMagnitude <= 1e-12f) return false;
+            if (!(faceNormal.sqrMagnitude > 1e-12f)) return false;
             distance = t;
             normal = (det >= 0f ? faceNormal : -faceNormal).normalized;
             return true;
@@ -1480,6 +1482,14 @@ namespace Metro.App {
             return ramps != null ? ramps.ToArray() : Array.Empty<Body>();
         }
 
+        static bool IsFiniteBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) =>
+            !float.IsNaN(minX) && !float.IsInfinity(minX) &&
+            !float.IsNaN(minY) && !float.IsInfinity(minY) &&
+            !float.IsNaN(minZ) && !float.IsInfinity(minZ) &&
+            !float.IsNaN(maxX) && !float.IsInfinity(maxX) &&
+            !float.IsNaN(maxY) && !float.IsInfinity(maxY) &&
+            !float.IsNaN(maxZ) && !float.IsInfinity(maxZ);
+
         static void PopulateSpatialGrid(Index idx, RecordGroup[] groups) {
             idx.Groups = groups;
             idx.SnapRamps = CollectSnapRamps(groups);
@@ -1504,6 +1514,7 @@ namespace Metro.App {
             for (int g = 0; g < groups.Length; g++) {
                 var grp = groups[g];
                 grp.GroupId = g;
+                if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) continue;
                 if (grp.MinX < wMinX) wMinX = grp.MinX;
                 if (grp.MinY < wMinY) wMinY = grp.MinY;
                 if (grp.MinZ < wMinZ) wMinZ = grp.MinZ;
@@ -1526,6 +1537,11 @@ namespace Metro.App {
                 }
             }
 
+            if (float.IsInfinity(wMinX)) {
+                idx.HasWorldBounds = false;
+                idx.OversizedGroups = Array.Empty<int>();
+                return;
+            }
             idx.HasWorldBounds = true;
             idx.WorldMinX = wMinX; idx.WorldMinY = wMinY; idx.WorldMinZ = wMinZ;
             idx.WorldMaxX = wMaxX; idx.WorldMaxY = wMaxY; idx.WorldMaxZ = wMaxZ;
@@ -1545,6 +1561,7 @@ namespace Metro.App {
                 var builders = new List<int>[(int)totalCells];
                 for (int g = 0; g < groups.Length; g++) {
                     var grp = groups[g];
+                    if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) continue;
                     int x0 = Mathf.FloorToInt((grp.MinX - 1e-3f) * Index.InvGridCellSize);
                     int y0 = Mathf.FloorToInt((grp.MinY - 1e-3f) * Index.InvGridCellSize);
                     int x1 = Mathf.FloorToInt((grp.MaxX + 1e-3f) * Index.InvGridCellSize);
@@ -1569,6 +1586,7 @@ namespace Metro.App {
                 var builders = new Dictionary<long, List<int>>(groups.Length);
                 for (int g = 0; g < groups.Length; g++) {
                     var grp = groups[g];
+                    if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) continue;
                     int x0 = Mathf.FloorToInt((grp.MinX - 1e-3f) * Index.InvGridCellSize);
                     int y0 = Mathf.FloorToInt((grp.MinY - 1e-3f) * Index.InvGridCellSize);
                     int x1 = Mathf.FloorToInt((grp.MaxX + 1e-3f) * Index.InvGridCellSize);

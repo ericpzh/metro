@@ -77,9 +77,12 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 * **One pick per pointer event**: `CameraSystem.withPointerPick` caches a single
   raycast per event across tool queries, traversing independent visible roots once with
-  `BATCH_SOURCE_LAYER` (layer 31) temporarily enabled and rejecting hits with any
-  invisible ancestor (`visibleThroughParents`). Instanced paving resolves
-  `hit.instanceId` through `userData.surfaceModuleIds`.
+  `BATCH_SOURCE_LAYER` (layer 31) temporarily enabled, rejecting hits with any
+  invisible ancestor (`visibleThroughParents`), and filtering out non-finite
+  `hit.distance` intersections (re-sorting if any are dropped) so a malformed transform
+  cannot poison Three.js's hit sort order (`CalligraphyModel` also defaults omitted/non-positive
+  `mod.w` to `1` cell). Instanced paving resolves `hit.instanceId` through
+  `userData.surfaceModuleIds`.
 * **Surface & grid snapping**: `pickCells` (`pickCell.ts`) samples the hit block 0.02 m
   inside the surface and snaps only the outward placement step via
   `faceAxis`/`faceStep`. `pickPlacement` prioritizes the nearest visible object surface

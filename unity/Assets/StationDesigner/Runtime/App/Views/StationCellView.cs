@@ -1048,28 +1048,29 @@ namespace Metro.App.Views {
             var determinant = Vector3.Dot(edge1, h);
             switch (cull) {
                 case CullMode.Back:
-                    if (determinant <= epsilon) return false;
+                    if (!(determinant > epsilon)) return false;
                     break;
                 case CullMode.Front:
-                    if (determinant >= -epsilon) return false;
+                    if (!(determinant < -epsilon)) return false;
                     break;
                 default:
-                    if (determinant > -epsilon && determinant < epsilon) return false;
+                    if (!(determinant >= epsilon || determinant <= -epsilon)) return false;
                     break;
             }
             var inverse = 1f / determinant;
             var s = ray.origin - a;
             var u = inverse * Vector3.Dot(s, h);
-            if (u < 0f || u > 1f) return false;
+            if (!(u >= 0f && u <= 1f)) return false;
             var q = Vector3.Cross(s, edge1);
             var v = inverse * Vector3.Dot(ray.direction, q);
-            if (v < 0f || u + v > 1f) return false;
+            if (!(v >= 0f && u + v <= 1f)) return false;
             var t = inverse * Vector3.Dot(edge2, q);
-            if (t <= epsilon || t < minDistance || t > maxDistance || t >= bestDistance) return false;
+            if (float.IsNaN(t) || float.IsInfinity(t) || t <= epsilon || t < minDistance || t > maxDistance || t >= bestDistance) return false;
             distance = t;
             normal = Vector3.Cross(edge1, edge2);
             if (determinant < 0f) normal = -normal;
-            if (normal.sqrMagnitude > 0f) normal.Normalize();
+            if (!(normal.sqrMagnitude > 0f)) return false;
+            normal.Normalize();
             return true;
         }
 

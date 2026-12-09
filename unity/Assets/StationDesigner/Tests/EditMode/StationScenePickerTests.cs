@@ -1784,5 +1784,88 @@ namespace Metro.Tests {
                 if (probeRoot != null) UnityEngine.Object.DestroyImmediate(probeRoot);
             }
         }
+
+        [Test]
+        public void NonFiniteTriangleAndOmittedCalligraphyWidthCannotCorruptPicking() {
+            var envelope = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "tianhe picker probe", ["city"] = "guangzhou", ["seed"] = 7,
+                ["levelBase"] = 0, ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray(),
+                    ["modules"] = new JArray(
+                        new JObject {
+                            ["id"] = "tvm-recharge-probe", ["type"] = "tvm",
+                            ["x"] = 4, ["y"] = 51, ["z"] = -5, ["rot"] = 0,
+                            ["cfg"] = new JObject { ["variant"] = "recharge" },
+                        },
+                        new JObject {
+                            ["id"] = "calligraphy-no-w", ["type"] = "calligraphy",
+                            ["x"] = 10, ["y"] = -67, ["z"] = -10, ["rot"] = 3,
+                            ["panelH"] = 2.6,
+                            ["cfg"] = new JObject {
+                                ["style"] = "zhimangxing", ["axis"] = "v",
+                                ["showEnglish"] = true, ["pillarId"] = "pillar-thick-267",
+                            },
+                        }),
+                    ["lines"] = new JArray(),
+                },
+            };
+            var read = StationDocumentReader.Read(envelope.ToString(Formatting.None),
+                new StationSource("test:picker-nan", ""));
+            Assert.IsNotNull(read?.Document, "probe document loads");
+            var probeRoot = new GameObject("picker nan probe");
+            var probeWorld = new StationWorldView(probeRoot.transform, "picker nan",
+                Array.Empty<IStationViewRenderer>(), new StationViewAssets());
+            Mesh nanMesh = null;
+            GameObject kiosk = null;
+            GameObject broken = null;
+            try {
+                probeWorld.Build(read.Document, read.Index);
+                kiosk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                UnityEngine.Object.DestroyImmediate(kiosk.GetComponent<Collider>());
+                kiosk.transform.SetParent(probeRoot.transform, false);
+                kiosk.transform.position = StationCoordinates.Point(new Vector3(4.5f, 51.5f, -3f));
+                probeWorld.RegisterModule("equipment", "tvm-recharge-probe", kiosk, "tvm-recharge",
+                    new StationBox(4, 51, -4, 5, 52, -2), -5, -5);
+
+                // Synthetic degenerate mesh with NaN vertices overlapping the kiosk's spatial cell.
+                broken = new GameObject("broken-calligraphy");
+                broken.transform.SetParent(probeRoot.transform, false);
+                var mf = broken.AddComponent<MeshFilter>();
+                var mr = broken.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = kiosk.GetComponent<MeshRenderer>().sharedMaterial;
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Assert, "Converting invalid MinMaxAABB");
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Assert, "Converting invalid MinMaxAABB");
+                nanMesh = new Mesh {
+                    vertices = new[] {
+                        new Vector3(float.NaN, float.NaN, float.NaN),
+                        new Vector3(float.NaN, float.NaN, float.NaN),
+                        new Vector3(float.NaN, float.NaN, float.NaN),
+                    },
+                    triangles = new[] { 0, 1, 2 },
+                };
+                nanMesh.bounds = new Bounds(StationCoordinates.Point(new Vector3(4.5f, 51.5f, -3f)), Vector3.one * 4f);
+                mf.sharedMesh = nanMesh;
+                probeWorld.RegisterModule("displays", "calligraphy-no-w", broken, "calligraphy",
+                    new StationBox(4, 51, -4, 5, 52, -2), -5, -5);
+
+                StationScenePicker.Reset();
+                var ray = DocRay(new Vector3(2.8f, 49.0f, -1.2f), new Vector3(1.7f, 2.5f, -1.8f));
+                var hit = StationScenePicker.PickRay(probeWorld, ray, -5);
+                Assert.IsTrue(hit.HasModule, "valid kiosk must still be picked despite NaN triangle sibling");
+                Assert.AreEqual("tvm-recharge-probe", hit.Module.Id);
+                Assert.IsFalse(float.IsNaN(hit.ModuleDistance) || float.IsInfinity(hit.ModuleDistance));
+            } finally {
+                StationScenePicker.Reset();
+                if (nanMesh != null) UnityEngine.Object.DestroyImmediate(nanMesh);
+                if (broken != null) UnityEngine.Object.DestroyImmediate(broken);
+                if (kiosk != null) UnityEngine.Object.DestroyImmediate(kiosk);
+                probeWorld.Dispose();
+                UnityEngine.Object.DestroyImmediate(probeRoot);
+            }
+        }
     }
 }
