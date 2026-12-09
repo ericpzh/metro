@@ -16,12 +16,12 @@ export const stationPreview = (file) => `${import.meta.env.BASE_URL}stations/${f
 /** The gameplay demo lives on Bilibili (Chinese) or YouTube (English); the hero embeds its player. */
 export const demoVideoUrl = (lang = 'zh') =>
   lang === 'en'
-    ? 'https://www.youtube.com/watch?v=yLM1jJ5SnXs'
+    ? 'https://youtu.be/xbacHWSJJhY'
     : 'https://www.bilibili.com/video/BV1ErW76rEPZ'
 
 const demoVideoPlayer = (lang = 'zh') =>
   lang === 'en'
-    ? 'https://www.youtube.com/embed/yLM1jJ5SnXs'
+    ? 'https://www.youtube.com/embed/xbacHWSJJhY'
     : 'https://player.bilibili.com/player.html?bvid=BV1ErW76rEPZ&page=1&high_quality=1&danmaku=0&as_wide=1&muted=1'
 
 export const demoVideoEmbed = (lang = 'zh') =>
