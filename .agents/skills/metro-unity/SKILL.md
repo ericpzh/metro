@@ -303,7 +303,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   virtual landings, per-flight bidirectional `WalkEdgeKind.Stair` servers, and
   `ComputeBlockedLandingSeams` with incremental `StageCellDelta` seam diffing) and
   `StationServiceRuntime` resolves half-metre landings via `FloorZ2Of` / `TryNodeAtFloor`
-  (`StationRampJoinTests`, `StationMultiStoreyRampTests`). Local line
+  (`StationRampJoinTests`, `StationMultiStoreyRampTests`). `VerticalModuleViews.StairWallSides`
+  probes both the tread course and the `+0.835 m` upper wall-bracket course (without clamping to
+  `high.z`) so pit walls stopping at an upper floor slab never emit floating wall-mounted handrails,
+  and `FitStairFencePillars` / `BuildBandFencePillars` emit detailed fence-matching receiver posts
+  via `AppendFenceReceiverPost` (matching `OutdoorModuleViews.AppendFencePost` / `AppendBlueSteelPost`,
+  seating joining stair handrails into the cylindrical post center; verified by
+  `StationFenceAndDragPlacementTests` and `VerticalModuleViewTests`). Local line
   edits (`edit.line.update`/`add`/`remove`, undo/redo) project changed `Lines`
   through `StationSessionProjection.Delta` → `StationSessionDelta.Lines` →
   `StationSessionDocument.ApplyDelta` (O(1) reference-equal skip otherwise);

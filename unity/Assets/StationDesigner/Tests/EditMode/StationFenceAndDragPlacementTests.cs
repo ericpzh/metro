@@ -81,10 +81,76 @@ namespace Metro.EditModeTests {
                 float railEnd = rail.Where(v => v.z > 0f).Max(v => v.x);
                 float postEnd = posts.Where(v => v.z > 0f).Max(v => v.x);
                 var joinWorld = flight.TransformPoint(new Vector3(railEnd, 0f, 0f));
-                Assert.AreEqual(WorldBoundsOf(pillar).center.z - .046f, joinWorld.z, .005f,
-                    "the top rail stops at the near face of the landing receiver");
+                Assert.AreEqual(WorldBoundsOf(pillar).center.z, joinWorld.z, .005f,
+                    "the top rail seats cleanly into the cylindrical landing post");
                 Assert.Less(postEnd, 7.54f, "the joined side has no second newel past the treads");
                 Assert.Greater(posts.Where(v => v.z < 0f).Max(v => v.x), 8f, "the opposite side keeps its return");
+            } finally {
+                view.Dispose();
+                UnityEngine.Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void PitWalledStairWithoutUpperWallUsesBalustradeAndDetailedFencePost() {
+            // Reproduces 西塱.metro.json stair-582 near (59, -21, -5): a 2-flight centerForward stair
+            // climbing from (59, -13, -10) via (59, -17, -7.5) to (59, -21, -5) with a pit wall at
+            // x=60, z=-9..-6 and upper floor slab at z=-5, but NO wall above the upper floor (z=-4).
+            const string flightsJson =
+                "[{\"from\":{\"x\":59,\"y\":-13,\"z\":-10},\"to\":{\"x\":59,\"y\":-17,\"z\":-7.5}}," +
+                "{\"from\":{\"x\":59,\"y\":-17,\"z\":-7.5},\"to\":{\"x\":59,\"y\":-21,\"z\":-5}}]";
+            var stair = new ModuleFacts {
+                Id = "stair-582", Type = "stair", X = 59, Y = -13, Z = -10, Rotation = 2,
+                From = At(59, -13, -10), To = At(59, -21, -5),
+                Config = Config(("style", "centerForward"), ("width", "1.79"), ("flights", flightsJson)),
+            };
+            var fence592 = Fence("fence-592", 60, -21, -5, 3, "glass");
+            var fence593 = Fence("fence-593", 60, -20, -5, 3, "glass");
+            var facts = new[] { stair, fence592, fence593 };
+
+            var solids = new HashSet<StationCellKey>();
+            for (int y = -22; y <= -13; y++) {
+                solids.Add(new StationCellKey(60, y, -10));
+                for (int z = -9; z <= -6; z++) solids.Add(new StationCellKey(60, y, z));
+                solids.Add(new StationCellKey(60, y, -5));
+            }
+            Func<int, int, int, bool> solid = (x, y, z) => solids.Contains(new StationCellKey(x, y, z));
+
+            var conns = StationFenceConnections.For(facts);
+            var n592 = OutdoorModuleViews.Neighbours(fence592, conns);
+            Assert.IsTrue(n592.West && n592.PillarWest && n592.North,
+                "fence-592 must snap west to stair-582's upper edge and north to fence-593");
+            Assert.AreEqual(0f, n592.SealWest, 1e-4f, "fence-592 stops flush at cell edge x=60.000");
+
+            var view = BuildVerticalView(stair, facts, out var holder, solid);
+            try {
+                // Lower flight is fully enclosed by the pit wall (-9..-6) and keeps its wall-mounted rail.
+                Assert.IsTrue(view.TryGetPart("wall-handrail-left-0", out _), "lower flight keeps wall-mounted rail");
+                Assert.IsFalse(view.TryGetPart("handrail-left-0", out _), "lower flight suppresses balustrade on walled side");
+
+                // Upper flight emerges above z=-5 into open air (z=-4) so it must NOT assume a wall.
+                Assert.IsFalse(view.TryGetPart("wall-handrail-left-1", out _),
+                    "upper flight must not draw floating wall-mounted handrails above open concourse");
+                Assert.IsTrue(view.TryGetPart("handrail-left-1", out _),
+                    "upper flight must draw its glass balustrade handrail");
+
+                // Fence-snapping post matches the detailed cylindrical fence post and meets fence-592 flush at x=60.
+                Assert.IsTrue(view.TryGetPart("fence-pillar", out var pillar), "stair must emit fence-pillar at upper edge");
+                var pb = WorldBoundsOf(pillar);
+                Assert.AreEqual(60.002f, pb.max.x, 0.004f, "receiver post meets fence-592 flush at x=60");
+                Assert.AreEqual(-20.5f, pb.center.z, 0.01f, "receiver post aligns with fence-592 centerline y=-20.5");
+                Assert.AreEqual(-4.0f, pb.min.y, 0.005f, "receiver post rests on concourse floor z=-4.0");
+                Assert.AreEqual(-3.001f, pb.max.y, 0.01f, "receiver post height matches fence top rail (0.999 m)");
+                var pillarMesh = pillar.GetComponent<MeshFilter>().sharedMesh;
+                Assert.Greater(pillarMesh.vertexCount, 120,
+                    "receiver post uses detailed cylindrical tube + clamps + top rail bridge rather than 3 flat boxes");
+
+                // Upper flight's left handrail must seat into the receiver post without an extra curved newel.
+                var flight1 = view.Root.Find("flight-1");
+                var railVerts = flight1.Find("handrails").GetComponent<MeshFilter>().sharedMesh.vertices;
+                float railMaxX = railVerts.Where(v => v.z > 0f).Max(v => v.x);
+                var joinWorld = flight1.TransformPoint(new Vector3(railMaxX, 0f, 0f));
+                Assert.AreEqual(-20.5f, joinWorld.z, 0.01f, "upper stair handrail seats into receiver post at y=-20.5");
             } finally {
                 view.Dispose();
                 UnityEngine.Object.DestroyImmediate(holder);
@@ -273,7 +339,7 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(54.000f, pillarBounds.max.x, 0.004f, "pillar outer face sits flush at cell edge x=54.000 meeting fence-367");
                 Assert.AreEqual(23.5f, pillarBounds.center.z, 0.01f, "pillar aligns along-run with fence-367 centerline y=23.5");
                 Assert.AreEqual(-14.0f, pillarBounds.min.y, 0.005f, "pillar rests on upper landing deck");
-                Assert.AreEqual(-12.985f, pillarBounds.max.y, 0.01f, "pillar rises to ~1.015 m capping fence top rail");
+                Assert.AreEqual(-13.001f, pillarBounds.max.y, 0.01f, "pillar rises to 0.999 m matching fence top rail");
             } finally {
                 escView4077.Dispose();
                 UnityEngine.Object.DestroyImmediate(eHolder4077);
@@ -360,7 +426,11 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(-99.000f, pb.max.z, 0.005f, "pillar meets fence-480 flush at y=-99.000");
                 Assert.AreEqual(89.5f, pb.center.x, 0.01f, "pillar aligns with fence-480 centerline x=89.5");
                 Assert.AreEqual(-4.0f, pb.min.y, 0.005f, "pillar sits on concourse floor z=-4.0");
-                Assert.AreEqual(-2.985f, pb.max.y, 0.01f, "pillar rises to ~1.015 m capping fence top rail");
+                Assert.AreEqual(-3.001f, pb.max.y, 0.01f, "pillar rises to 0.999 m matching fence top rail");
+                Assert.IsTrue(stairView138.TryGetPart("handrail-right-3", out _),
+                    "stair-centerForward-138 upper flight has no wall above concourse and keeps its balustrade");
+                Assert.IsFalse(stairView138.TryGetPart("wall-handrail-right-3", out _),
+                    "stair-centerForward-138 upper flight must not draw floating wall-mounted handrails");
             } finally {
                 stairView138.Dispose();
                 UnityEngine.Object.DestroyImmediate(sHolder138);
@@ -428,7 +498,7 @@ namespace Metro.EditModeTests {
                 var wpb = WorldBoundsOf(walkPillar);
                 Assert.AreEqual(5.910f, wpb.min.z, 0.005f, "walkway pillar clears straight handrail outer face at y=5.910");
                 Assert.AreEqual(6.000f, wpb.max.z, 0.005f, "walkway pillar outer face flush at y=6.000");
-                Assert.AreEqual(2.015f, wpb.size.y, 0.01f, "walkway pillar matches 2 m tall steel-blue fence");
+                Assert.AreEqual(2.000f, wpb.size.y, 0.01f, "walkway pillar matches 2 m tall steel-blue fence");
             } finally {
                 walkView.Dispose();
                 UnityEngine.Object.DestroyImmediate(walkHolder);

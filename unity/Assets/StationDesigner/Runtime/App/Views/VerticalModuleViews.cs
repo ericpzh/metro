@@ -523,7 +523,9 @@ namespace Metro.App.Views {
         const float StairLandingThickness = .5f;
         const float StairRailHeight = .95f;
         const float StairRailRadius = .035f;
-        const float StairFencePillarShaftWidth = .092f;
+        const float StairFencePostRadius = .026f;
+        const float StairFenceTopRailHeight = .97f;
+        const float StairFenceTopRailRadius = .029f;
         const float StairLead = .34f;
         const float StairReturnRadius = .25f;
         const float StairTransitionLength = .3f;
@@ -2094,13 +2096,13 @@ namespace Metro.App.Views {
                     float zEnd = floor + StairRailHeight;
                     int fenceEnds = sign > 0 ? spec.FenceLeft : spec.FenceRight;
                     if ((fenceEnds & (1 << end)) != 0) {
-                        // The fence receiver is centred on the landing cell. End the tube
-                        // at its near face and seat a flat pane just short of the post.
-                        float lead = inner - StairFencePillarShaftWidth * .5f;
+                        // The fence receiver post is centred on the landing cell. Seat the stair
+                        // handrail into the cylindrical post and end the flat pane inside its clamps.
+                        float lead = inner - StairFencePostRadius;
                         float start = xEnd - o * .02f;
-                        float stop = xEnd + o * (lead + .003f);
+                        float stop = xEnd + o * inner;
                         StairTube(handrails, new Vector3(start, y, zEnd), new Vector3(stop, y, zEnd), StairRailRadius, 16);
-                        float glassStart = xEnd + o * .03f, glassEnd = xEnd + o * (lead - .01f);
+                        float glassStart = xEnd + o * .03f, glassEnd = xEnd + o * (lead - .004f);
                         glass.Box(new Vector3((glassStart + glassEnd) * .5f, y, floor + StairRailHeight * .5f + .015f),
                             new Vector3(Mathf.Abs(glassEnd - glassStart), .025f, StairRailHeight - .15f), Quaternion.identity);
                         continue;
@@ -3338,29 +3340,19 @@ namespace Metro.App.Views {
                     }
                     if (!hasFence) continue;
 
-                    // Standard 1 m fences reach 0.999 m (top rail r = 0.029 at z = 0.97); a 1.015 m
-                    // steel column seats rail, glass, and clamps flush on its uninterrupted shaft
-                    // (0.038..1.001 m) while staying clear of the 30° lower straight handrail above.
-                    // A 2 m steel-blue fence gets a matching 2.015 m column.
-                    float pillarHeight = tallFence ? 2.015f : 1.015f;
+                    // Detailed cylindrical fence post matching `OutdoorModuleViews.AppendFencePost`
+                    // (or square blue-steel post for 2 m tall fences): floor shoe spans
+                    // [innerEdge, outerEdge] to stay clear of the moving handrail while the top rail
+                    // bridge and glass clamps seat flush at the cell boundary.
                     float outerEdge = halfW;
                     // Torus handrail outer edge sits at halfW - 0.095 m; straight handrail at halfW - 0.090 m.
                     float innerEdge = (escalator && !tallFence) ? halfW - .094f : halfW - .090f;
                     float pillarW = outerEdge - innerEdge;
                     float acrossCenter = side * ((innerEdge + outerEdge) * .5f);
-                    var columnBase = landingCenter + across * acrossCenter;
-
-                    const float baseHeight = .038f;
-                    const float capHeight = .014f;
-                    float shaftHeight = pillarHeight - baseHeight - capHeight;
-                    // Three non-overlapping stacked boxes (zero coplanar faces): base shoe matching
-                    // the fence post shoe, flush shaft receiving the fence rail/clamps, and top cap.
-                    pillarMesh.Box(columnBase + docUp * (baseHeight * .5f),
-                        new Vector3(.108f, pillarW, baseHeight), pillarRot);
-                    pillarMesh.Box(columnBase + docUp * (baseHeight + shaftHeight * .5f),
-                        new Vector3(.092f, pillarW, shaftHeight), pillarRot);
-                    pillarMesh.Box(columnBase + docUp * (pillarHeight - capHeight * .5f),
-                        new Vector3(.102f, pillarW, capHeight), pillarRot);
+                    var shoeBase = landingCenter + across * acrossCenter;
+                    var outerBase = landingCenter + across * (side * outerEdge);
+                    AppendFenceReceiverPost(pillarMesh, shoeBase, shoeBase, outerBase,
+                        horizontal, across, across * side, pillarW, tallFence, 0);
                 }
             }
             if (pillarMesh.VertexCount == 0) return;
@@ -3368,6 +3360,71 @@ namespace Metro.App.Views {
             view.Meshes.Add(pillarMesh.Build(context.Root, material, "fence-pillar"));
             var pillarNode = context.Root.Find("fence-pillar");
             if (pillarNode != null) view.Register("fence-pillar", pillarNode, false);
+        }
+
+        /// <summary>
+        /// Emits a detailed fence-snapping receiver post matching <see cref="OutdoorModuleViews.AppendFencePost"/>
+        /// (floor shoe, 12-sided cylindrical stainless upright tube, top-rail bridge + cap, and paired
+        /// glass-clamp collars) or <c>AppendBlueSteelPost</c> for 2 m <c>steel-blue</c> fences.
+        /// </summary>
+        static void AppendFenceReceiverPost(
+            PartMesh mesh,
+            Vector3 shoeBase,
+            Vector3 postBase,
+            Vector3 outerBase,
+            Vector3 alongAxis,
+            Vector3 acrossAxis,
+            Vector3 outwardAxis,
+            float pillarW,
+            bool tallFence,
+            int stairJoinAlongDir) {
+            var docUp = new Vector3(0f, 0f, 1f);
+            var rightAcross = Vector3.Cross(docUp, alongAxis).normalized;
+            var boxRot = RotationFromBasis(alongAxis, rightAcross, docUp);
+            if (tallFence) {
+                const float tallShoeH = .03f;
+                const float postW = .045f;
+                const float postH = 2.0f;
+                mesh.Box(shoeBase + docUp * (tallShoeH * .5f), new Vector3(.08f, pillarW, tallShoeH), boxRot);
+                mesh.Box(postBase + docUp * (postH * .5f), new Vector3(postW, postW, postH), boxRot);
+                float bridgeLen = Mathf.Max(0f, Vector3.Dot(outerBase - postBase, outwardAxis));
+                if (bridgeLen > 1e-4f) {
+                    foreach (float rz in new[] { .06f, .72f, 1.975f }) {
+                        StairTube(mesh, postBase + docUp * rz, outerBase + docUp * rz, .025f, 12);
+                    }
+                    mesh.Box(postBase + outwardAxis * (bridgeLen * .5f) + docUp * .39f,
+                        new Vector3(.018f, bridgeLen, .60f), boxRot);
+                }
+                return;
+            }
+
+            const float shoeH = .036f;
+            const float shoeAlong = .11f;
+            mesh.Box(shoeBase + docUp * (shoeH * .5f), new Vector3(shoeAlong, pillarW, shoeH), boxRot);
+            StairTube(mesh, postBase + docUp * .035f, postBase + docUp * StairFenceTopRailHeight, StairFencePostRadius, 12);
+            // Clean cylindrical cap closing the upright-to-rail junction at the fence top-rail height.
+            StairTube(mesh,
+                postBase + docUp * (StairFenceTopRailHeight - .004f),
+                postBase + docUp * (StairFenceTopRailHeight + StairFenceTopRailRadius),
+                StairFenceTopRailRadius, 12);
+            float railSpan = Vector3.Dot(outerBase - postBase, outwardAxis);
+            if (railSpan > 1e-4f) {
+                StairTube(mesh,
+                    postBase + docUp * StairFenceTopRailHeight,
+                    outerBase + docUp * StairFenceTopRailHeight,
+                    StairFenceTopRailRadius, 12);
+            }
+            // Paired glass-clamp collars matching `AppendFenceRail`'s flush clamps at 0.18 m and 0.78 m.
+            const float collarBack = .028f;
+            float clampLen = Mathf.Max(.056f, railSpan + collarBack);
+            Vector3 clampCenterXY = postBase + outwardAxis * (clampLen * .5f - collarBack);
+            foreach (float cz in new[] { .18f, .78f }) {
+                mesh.Box(clampCenterXY + docUp * cz, new Vector3(.044f, clampLen, .032f), boxRot);
+                if (stairJoinAlongDir != 0) {
+                    mesh.Box(postBase + alongAxis * (stairJoinAlongDir * .0225f) + docUp * cz,
+                        new Vector3(.045f, .044f, .032f), boxRot);
+                }
+            }
         }
 
         /// <summary>
@@ -3455,30 +3512,38 @@ namespace Metro.App.Views {
                         float innerPos = cellEdge - side * inwardDepth;
                         int end = pt.z == low.z ? 0 : 1;
                         float railAcross = treadEdge + side * .07f;
+                        bool joinedHandrail = false;
                         if (hasHandrail && (end == 0 ? spec.OuterLower : spec.OuterUpper) &&
                             (railAcross - outerPos) * side <= StairRailRadius &&
                             (innerPos - railAcross) * side <= StairRailRadius) {
                             if (isLeft) spec.FenceLeft |= 1 << end;
                             else spec.FenceRight |= 1 << end;
+                            joinedHandrail = true;
                         }
                         float pillarW = Mathf.Abs(outerPos - innerPos);
                         float acrossCentre = (outerPos + innerPos) * .5f;
-                        float pillarHeight = tallFence ? 2.015f : 1.015f;
+                        float postHalf = tallFence ? .0225f : StairFencePostRadius;
+                        float loBound = Mathf.Min(innerPos, outerPos) + postHalf;
+                        float hiBound = Mathf.Max(innerPos, outerPos) - postHalf;
+                        float postAcross = joinedHandrail && loBound <= hiBound
+                            ? Mathf.Clamp(railAcross, loBound, hiBound)
+                            : acrossCentre;
 
-                        const float baseHeight = .038f;
-                        const float capHeight = .014f;
-                        float shaftHeight = pillarHeight - baseHeight - capHeight;
-                        Vector3 BaseCenter(float zMid) => acrossX
-                            ? new Vector3(acrossCentre, alongCentre, floorZ + zMid)
-                            : new Vector3(alongCentre, acrossCentre, floorZ + zMid);
-                        Vector3 BoxSize(float alongLen, float h) => acrossX
-                            ? new Vector3(pillarW, alongLen, h)
-                            : new Vector3(alongLen, pillarW, h);
+                        Vector3 alongAxis = acrossX ? new Vector3(0f, 1f, 0f) : new Vector3(1f, 0f, 0f);
+                        Vector3 acrossAxis = acrossX ? new Vector3(1f, 0f, 0f) : new Vector3(0f, 1f, 0f);
+                        Vector3 outwardAxis = acrossAxis * side;
+                        Vector3 PointOnLanding(float acrossCoord) => acrossX
+                            ? new Vector3(acrossCoord, alongCentre, floorZ)
+                            : new Vector3(alongCentre, acrossCoord, floorZ);
+                        // Direction along `alongAxis` pointing back toward the stair treads from this landing.
+                        float climbAlong = acrossX ? cuy : cux;
+                        int stairJoinAlongDir = joinedHandrail
+                            ? (end == 0 ? (climbAlong >= 0f ? 1 : -1) : (climbAlong >= 0f ? -1 : 1))
+                            : 0;
 
                         pillarMesh ??= new PartMesh(pivot);
-                        pillarMesh.Box(BaseCenter(baseHeight * .5f), BoxSize(.108f, baseHeight), Quaternion.identity);
-                        pillarMesh.Box(BaseCenter(baseHeight + shaftHeight * .5f), BoxSize(StairFencePillarShaftWidth, shaftHeight), Quaternion.identity);
-                        pillarMesh.Box(BaseCenter(pillarHeight - capHeight * .5f), BoxSize(.102f, capHeight), Quaternion.identity);
+                        AppendFenceReceiverPost(pillarMesh, PointOnLanding(acrossCentre), PointOnLanding(postAcross),
+                            PointOnLanding(outerPos), alongAxis, acrossAxis, outwardAxis, pillarW, tallFence, stairJoinAlongDir);
                     }
                 }
             }
@@ -4046,11 +4111,16 @@ namespace Metro.App.Views {
                 float cx = low.x + ux * i;
                 float cy = low.y + uy * i;
                 float along = acrossX ? cy : cx;
-                int z = Mathf.FloorToInt(Mathf.Min(low.z + 1f + ((i + .5f) / run) * rise + 1e-9f, high.z));
+                float treadZ = low.z + 1f + ((i + .5f) / run) * rise;
+                int zTread = Mathf.FloorToInt(Mathf.Min(treadZ + 1e-9f, high.z));
+                // Wall-mounted handrails attach at 0.70 m and 0.90 m above the treads (upper bracket at +0.835 m).
+                // Probe both the tread course and the upper bracket course so a pit wall stopping at the upper
+                // floor slab (`high.z`) without a wall above it (`high.z + 1`) never produces floating wall brackets.
+                int zRail = Mathf.FloorToInt(treadZ + .835f + 1e-9f);
                 float centre = acrossX ? cx + .5f + slide.x : cy + .5f + slide.y;
                 int lo = Mathf.CeilToInt(centre - half - .5f);
                 int hi = Mathf.FloorToInt(centre + half - .5f);
-                bool Probe(int side) {
+                bool ProbeAt(int side, int z) {
                     float a = centre + side * right * half;
                     float b = centre + side * right * reach;
                     for (int k = Mathf.FloorToInt(Mathf.Min(a, b)); k <= Mathf.CeilToInt(Mathf.Max(a, b)) - 1; k++) {
@@ -4060,6 +4130,7 @@ namespace Metro.App.Views {
                     int outer = side * right > 0 ? hi + 1 : lo - 1;
                     return solid(acrossX ? outer : (int)along, acrossX ? (int)along : outer, z);
                 }
+                bool Probe(int side) => ProbeAt(side, zTread) && (zRail == zTread || ProbeAt(side, zRail));
                 rightWall = rightWall && Probe(1);
                 leftWall = leftWall && Probe(-1);
             }

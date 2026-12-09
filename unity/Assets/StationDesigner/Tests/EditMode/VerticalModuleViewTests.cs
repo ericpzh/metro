@@ -133,7 +133,7 @@ public class VerticalModuleViewTests {
             foreach (var module in Modules(save, type)) built.Add(Build(save, module));
         Assert.AreEqual(21, built.Count, "14 escalators + 5 stairs + 2 lifts");
         Assert.AreEqual(14, built.Count(view => view.UsedPrefab && view.Kind == VerticalModuleKind.Escalator), "escalator prefab matches");
-        Assert.AreEqual(0, built.Count(view => view.UsedPrefab && view.Kind == VerticalModuleKind.Stair), "Zoo stairs carry a wall side, so no exact stair prefab");
+        Assert.AreEqual(1, built.Count(view => view.UsedPrefab && view.Kind == VerticalModuleKind.Stair), "uncovered street stair-straight-4061 has no upper wall and uses exact stair prefab");
         Assert.AreEqual(0, built.Count(view => view.UsedPrefab && view.Kind == VerticalModuleKind.Lift), "Zoo lifts are longer than the 5 m reference");
         foreach (var view in built) {
             Assert.IsTrue(view.TryGetPart("pivot", out _), view.ModuleId + " pivot");
@@ -334,17 +334,18 @@ public class VerticalModuleViewTests {
             var view = Build(save, module, wallSides);
             var id = (string)module["id"];
             var style = (string)module["cfg"]["style"];
+            var flights = (JArray)module["cfg"]["flights"];
+            if (id == "stair-straight-4061") {
+                Assert.AreEqual("straight", style);
+                Assert.IsTrue(view.UsedPrefab, id + " climbs into an uncovered street exit with no wall at z=1, so it keeps both balustrades");
+                Assert.AreEqual(new Vector3(81.5f, 16.5f, -4f), Document(view, "lower-landing"), id + " lower landing");
+                Assert.AreEqual(new Vector3(89.5f, 16.5f, 1f), Document(view, "upper-landing"), id + " upper landing");
+                continue;
+            }
             Assert.IsFalse(view.UsedPrefab, id + " must not use the two-rail reference prefab when a wall hugs it");
             Assert.AreEqual("wall-sides", view.PrefabRejectReason, id + " rejection reason");
-            var flights = (JArray)module["cfg"]["flights"];
             Assert.AreEqual(flights.Count, view.Parts.Count(part => part.Name.StartsWith("flight-", StringComparison.Ordinal)), id + " flight count");
             switch (id) {
-                case "stair-straight-4061":
-                    Assert.AreEqual("straight", style);
-                    AssertHandrails(view, 1, new[] { true }, new[] { false });
-                    Assert.AreEqual(new Vector3(81.5f, 16.5f, -4f), Document(view, "lower-landing"), id + " lower landing");
-                    Assert.AreEqual(new Vector3(89.5f, 16.5f, 1f), Document(view, "upper-landing"), id + " upper landing");
-                    break;
                 case "stair-straight-4077":
                     AssertHandrails(view, 1, new[] { false }, new[] { true });
                     break;
