@@ -181,6 +181,13 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - Screen doors follow the berthed train through opening, closing, pause and city
   presentation changes. Unity exploded trays retain independently animated
   screen leaves and sample the same motion frame as the train.
+- In Unity, `StationPsdEndRules` resolves screen endpoints and straight or 90°
+  joins between fixed panels. `StationModuleRuns` passes the preceding accepted
+  panel through the shared placement resolver so drag preview and commit carry
+  the same glass plane and sticker-facing side. Persist the length trim on the
+  corner and carry the across-panel offset through straight continuations.
+  Verify both turn directions and continuation after save/reload with
+  `StationPsdEndSnapTests`.
 - Keep `psd-end` panels (`PsdModel.ts` `fixedSpan && !housingOnly`, Unity
   `OpeningModuleViews.BuildEnd`, and the promoted `PsdEnd` prefab/rigid LOD)
   free of track-edge `psd-threshold`, `psd-concrete-foundation`, and

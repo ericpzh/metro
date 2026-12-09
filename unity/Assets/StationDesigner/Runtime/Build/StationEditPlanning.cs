@@ -285,8 +285,9 @@ namespace Metro.Build {
         public bool CalligraphyEnglish;
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
-        /// <summary>When true, a dragged <c>psd-end</c> row lays plain grid panels instead of folding onto one corner.</summary>
+        /// <summary>Skip PSD snapping when probing an unadjusted footprint.</summary>
         public bool SkipPsdCornerSnap;
+        internal StationModuleRecord PreviousPsdEnd;
         /// <summary>When true, a dragged stacked 玻璃幕墙 row keeps the lower curtain's facing rotation.</summary>
         public bool LockStackRotation;
         /// <summary>When true, multi-cell dragged run slots skip single-click curtain stack clamping.</summary>
@@ -1158,15 +1159,12 @@ namespace Metro.Build {
             }
             StationWallAim.AlignDecor(candidate, request.Hit);
             if (index != null) StationWallAim.SnapFixture(index, candidate, request);
-            // The 站台门 end panel seats itself on the nearest screen endpoint (or on the
-            // glass plane a neighbouring panel holds) before the verdict runs; its cover stacks
-            // on the full-height support under the click. Multi-cell drags opt out of corner
-            // snap so the row lays metre-grid panels instead of folding onto one corner.
+            // Use the same snap for clicks and run slots before checking clearance.
             if (string.Equals(candidate.Type, "psd-end", StringComparison.Ordinal)) {
                 if (string.Equals(candidate.Text("variant"), "cover", StringComparison.Ordinal))
                     StationPsdEndRules.TrySnapCover(index, candidate, request.TargetModuleId);
                 else if (!request.SkipPsdCornerSnap)
-                    StationPsdEndRules.TrySnap(index, candidate);
+                    StationPsdEndRules.TrySnap(index, candidate, request.PreviousPsdEnd);
             }
             if (!string.Equals(candidate.Type, "hanger", StringComparison.Ordinal) &&
                 StationFootprints.IsCeilingHung(candidate.Type, new ModuleConfig(candidate.Config))) {

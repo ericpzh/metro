@@ -2,18 +2,8 @@
 using System.Collections.Generic;
 
 namespace Metro.Build {
-    /// <summary>
-    /// The 站台门 end panel's snap (`sim/psdEnds.ts` `snapPsdEnd`): a perpendicular return is
-    /// seated on the **nearest run endpoint** in its own corner tile, so the end door's glass
-    /// meets the screen line instead of floating a few centimetres off it. The panel keeps its
-    /// anchor cell  only its local `offset` and the `corner` it belongs to change  which is
-    /// also why a snapped panel's clearance is trimmed at the tile boundary.
-    ///
-    /// A panel with no screen in reach carries the **glass plane** of a neighbouring end panel
-    /// across a tile instead, so a row of returns lines up along one plane.
-    /// </summary>
     public static class StationPsdEndRules {
-        /// <summary>`psdEndOffset`: a corner's length trim applies only when `corner` names a screen.</summary>
+        /// <summary>`psdEndOffset`: only a corner carries a length trim.</summary>
         public static void Offset(StationModuleRecord m, out double x, out double y) {
             if (m == null) { x = 0; y = 0; return; }
             x = m.Config.Has("corner") ? m.OffsetX : 0;
@@ -41,7 +31,7 @@ namespace Metro.Build {
         /// `snapPsdEnd`: seat <paramref name="draft"/> on the nearest screen endpoint, or on the
         /// glass plane a neighbouring panel already holds. Returns true when the draft moved.
         /// </summary>
-        public static bool TrySnap(StationIndex index, StationEditDraft draft) {
+        public static bool TrySnap(StationIndex index, StationEditDraft draft, StationModuleRecord previous = null) {
             if (index == null || draft == null) return false;
             if (!string.Equals(draft.Type, "psd-end", StringComparison.Ordinal)) return false;
             if (string.Equals(draft.Text("variant"), "cover", StringComparison.Ordinal)) return false;
@@ -53,53 +43,95 @@ namespace Metro.Build {
             double bestDistance = SnapReach;
             StationModuleRecord bestScreen = null;
             double bestOffsetX = 0, bestOffsetY = 0;
+            int bestRotation = draft.Rotation;
+            if (TryJoin(previous, draft, psd, out var priorX, out var priorY, out var priorRotation, out _)) {
+                ApplyJoin(draft, previous, priorX, priorY, priorRotation);
+                return true;
+            }
             foreach (var screen in index.Document.Modules) {
                 if (screen == null || screen.Type != "platform-edge") continue;
                 if (screen.Z != draft.Z) continue;
                 if (!string.Equals(ScreenHeight(index, screen), psd, StringComparison.Ordinal)) continue;
-                if (!TryCorner(screen, draft.X, draft.Y, draft.Rotation, out var ox, out var oy, out var distance) ||
+                if (!TryCorner(screen, draft.X, draft.Y, draft.Rotation, out var ox, out var oy, out var distance, out var facing) ||
                     distance >= bestDistance) continue;
+                // Re-express the same corner in the frame whose front faces the platform.
+                if (facing != draft.Rotation) {
+                    ox = -ox;
+                    oy = 0.68 - oy;
+                }
+                bestRotation = facing;
                 bestScreen = screen;
                 bestOffsetX = ox;
                 bestOffsetY = oy;
                 bestDistance = distance;
             }
             if (bestScreen != null) {
+                draft.Rotation = bestRotation;
                 draft.OffsetX = bestOffsetX;
                 draft.OffsetY = bestOffsetY;
                 draft.Set("corner", bestScreen.Id);
                 return true;
             }
-            // A real screen endpoint takes priority over a neighbouring panel's continuation;
-            // with none in reach, carry only the glass plane across tiles  never the corner's
-            // length trim.
-            bool snapped = false;
-            foreach (var other in index.Document.Modules) {
-                if (other == null || other.Type != "psd-end") continue;
-                if (string.Equals(other.Config.Text("variant"), "cover", StringComparison.Ordinal)) continue;
-                if (string.Equals(other.Id, draft.Id, StringComparison.Ordinal)) continue;
-                if (other.Z != draft.Z) continue;
-                if (!string.Equals(other.Config.Text("psd"), psd, StringComparison.Ordinal)) continue;
-                int relative = StationFootprints.NormRot(other.Rotation) - StationFootprints.NormRot(draft.Rotation);
-                StationFootprints.RotateLocal(relative, 1, 0, out var axisX2, out _);
-                if (Math.Abs(axisX2) < 0.99) continue;
-                StationFootprints.RotateLocal(-StationFootprints.NormRot(draft.Rotation),
-                    draft.X - other.X, draft.Y - other.Y, out var along, out var across);
-                if (Math.Abs(along - Math.Round(along)) > 1e-9 || Math.Abs(Math.Abs(along) - 1) > 1e-9) continue;
-                if (Math.Abs(across) > 1e-9) continue;
-                Offset(other, out _, out var oy);
-                StationFootprints.RotateLocal(other.Rotation, 0, oy - 0.34, out var gx, out var gy);
-                StationFootprints.RotateLocal(draft.Rotation, Math.Round(along), 0, out var stepX, out var stepY);
-                StationFootprints.RotateLocal(-StationFootprints.NormRot(draft.Rotation),
-                    other.X + gx + stepX - draft.X, other.Y + gy + stepY - draft.Y, out var cx2, out var cy2);
-                double distance2 = Math.Sqrt(cx2 * cx2 + cy2 * cy2);
-                if (distance2 >= bestDistance) continue;
-                draft.OffsetX = 0;
-                draft.OffsetY = cy2 + 0.34;
-                bestDistance = distance2;
-                snapped = true;
+            StationModuleRecord bestPanel = null;
+            foreach (var other in index.ModulesOfType("psd-end")) {
+                if (!TryJoin(other, draft, psd, out var ox, out var oy, out var rotation, out var distance) ||
+                    distance >= bestDistance) continue;
+                bestPanel = other;
+                bestOffsetX = ox;
+                bestOffsetY = oy;
+                bestRotation = rotation;
+                bestDistance = distance;
             }
-            return snapped;
+            if (bestPanel == null) return false;
+            ApplyJoin(draft, bestPanel, bestOffsetX, bestOffsetY, bestRotation);
+            return true;
+        }
+
+        static void ApplyJoin(StationEditDraft draft, StationModuleRecord other, double x, double y, int rotation) {
+            draft.Rotation = rotation;
+            draft.OffsetX = x;
+            draft.OffsetY = y;
+            if (Math.Abs(x) > 1e-9 || StationFootprints.NormRot(rotation - other.Rotation) % 2 != 0)
+                draft.Set("corner", other.Id);
+        }
+
+        static (double X, double Y) End(StationModuleRecord panel, bool high) {
+            Offset(panel, out var ox, out var oy);
+            double along = high ? Math.Min(0.5, 0.5 + ox) : Math.Max(-0.5, -0.5 + ox);
+            StationFootprints.RotateLocal(panel.Rotation, along, oy - 0.34, out var dx, out var dy);
+            return (panel.X + dx, panel.Y + dy);
+        }
+
+        static bool TryJoin(StationModuleRecord other, StationEditDraft draft, string height,
+            out double ox, out double oy, out int rotation, out double distance) {
+            ox = oy = 0;
+            rotation = draft.Rotation;
+            distance = SnapReach;
+            if (other == null || other.Z != draft.Z || other.Id == draft.Id ||
+                other.Config.Text("variant") == "cover" || other.Config.Text("psd") != height ||
+                (other.X == draft.X && other.Y == draft.Y)) return false;
+
+            for (int i = 0; i < 2; i++) {
+                bool high = i == 1;
+                var end = End(other, high);
+                double dx = end.X - draft.X, dy = end.Y - draft.Y;
+                StationFootprints.RotateLocal(-draft.Rotation, dx, dy, out var along, out var across);
+                if (Math.Abs(along) > 0.5 + 1e-9 || Math.Abs(across) > 0.5 + 1e-9 ||
+                    Math.Abs(along) < 1e-9) continue;
+
+                // Connect the start of the new panel to the end of the preceding one (or
+                // vice versa). This preserves the sticker-facing side around a right angle.
+                int facing = StationFootprints.NormRot(draft.Rotation + ((along < 0) != high ? 2 : 0));
+                if (StationFootprints.NormRot(facing - other.Rotation) == 2) continue;
+                double reach = Math.Sqrt(dx * dx + dy * dy);
+                if (reach >= distance) continue;
+                StationFootprints.RotateLocal(-facing, dx, dy, out var x, out var y);
+                ox = x + (high ? 0.5 : -0.5);
+                oy = y + 0.34;
+                rotation = facing;
+                distance = reach;
+            }
+            return distance < SnapReach;
         }
 
         /// <summary>
@@ -159,8 +191,9 @@ namespace Metro.Build {
         }
 
         static bool TryCorner(StationModuleRecord screen, int x, int y, int rotation,
-            out double ox, out double oy, out double distance) {
+            out double ox, out double oy, out double distance, out int facing) {
             ox = oy = 0;
+            facing = StationFootprints.NormRot(rotation);
             distance = SnapReach;
             int relative = StationFootprints.NormRot(screen.Rotation) - StationFootprints.NormRot(rotation);
             StationFootprints.RotateLocal(relative, 1, 0, out var axisX, out _);
@@ -176,6 +209,10 @@ namespace Metro.Build {
                 StationFootprints.RotateLocal(-StationFootprints.NormRot(rotation), dx + intoX * 0.5,
                     dy + intoY * 0.5, out ox, out oy);
                 oy += 0.34;
+                facing = StationFootprints.NormRot(rotation);
+                StationFootprints.RotateLocal(facing, 0, 1, out var nx, out var ny);
+                StationFootprints.RotateLocal(screen.Rotation, end < 0 ? 1 : -1, 0, out var fx, out var fy);
+                if (nx * fx + ny * fy < 0) facing = (facing + 2) % 4;
                 distance = reach;
             }
             return distance < SnapReach;
@@ -186,22 +223,17 @@ namespace Metro.Build {
                 screen.Type != "platform-edge" || panel.Z != screen.Z ||
                 panel.Config.Text("corner") != screen.Id || panel.Config.Text("psd") != ScreenHeight(index, screen))
                 return false;
-            return TryCorner(screen, panel.X, panel.Y, panel.Rotation, out var ox, out var oy, out _) &&
+            return TryCorner(screen, panel.X, panel.Y, panel.Rotation, out var ox, out var oy, out _, out _) &&
                 Math.Abs(panel.OffsetX - ox) < 1e-6 && Math.Abs(panel.OffsetY - oy) < 1e-6;
         }
 
         public static bool IsEndJoin(StationModuleRecord a, StationModuleRecord b) {
             if (a.Type != "psd-end" || b.Type != "psd-end" || a.Z != b.Z ||
                 a.Config.Text("variant") == "cover" || b.Config.Text("variant") == "cover" ||
-                a.Config.Text("psd") != b.Config.Text("psd") || (a.X == b.X && a.Y == b.Y) ||
-                StationFootprints.NormRot(a.Rotation - b.Rotation) % 2 != 0) return false;
+                a.Config.Text("psd") != b.Config.Text("psd") || (a.X == b.X && a.Y == b.Y)) return false;
 
-            (double X, double Y) End(StationModuleRecord m, bool high) {
-                Offset(m, out var ox, out var oy);
-                double along = high ? Math.Min(0.5, 0.5 + ox) : Math.Max(-0.5, -0.5 + ox);
-                StationFootprints.RotateLocal(m.Rotation, along, oy - 0.34, out var dx, out var dy);
-                return (m.X + dx, m.Y + dy);
-            }
+            if (StationFootprints.NormRot(a.Rotation - b.Rotation) % 2 != 0 &&
+                a.Config.Text("corner") != b.Id && b.Config.Text("corner") != a.Id) return false;
             bool Meets((double X, double Y) p, (double X, double Y) q) {
                 double x = p.X - q.X, y = p.Y - q.Y;
                 return x * x + y * y < 1e-12;

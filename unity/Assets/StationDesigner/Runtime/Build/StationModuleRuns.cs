@@ -237,6 +237,10 @@ namespace Metro.Build {
             step = 1;
             if (!dragging) return new List<StationCellKey> { anchor };
             int axis = LineAxis(anchor, target);
+            if (paletteId == "psd-end" && (anchor.X != target.X || anchor.Y != target.Y)) {
+                effectiveRotation = baseRot % 2 == axis ? baseRot : baseRot ^ 1;
+                return LineAnchors(anchor, target, step);
+            }
             if (!SupportsLineSpacing(paletteId)) {
                 return LineCells(anchor, target, anchor.Z);
             }
@@ -290,9 +294,9 @@ namespace Metro.Build {
             StationCellKey anchor, StationCellKey target, bool dragging, bool remove) {
             var cells = RunSlots(index, template, anchor, target, dragging, remove, out var rot, out var step);
             var effectiveTemplate = template;
-            bool skipPsdSnap = dragging && cells.Count > 1;
-            if (!remove && template != null && (rot != template.Rotation || (skipPsdSnap && !template.SkipPsdCornerSnap))) {
-                effectiveTemplate = CloneTemplateWithRotation(template, rot, skipPsdCornerSnap: skipPsdSnap);
+            bool skipCurtainSnap = dragging && cells.Count > 1;
+            if (!remove && template != null && (rot != template.Rotation || (skipCurtainSnap && !template.SkipCurtainStackSnap))) {
+                effectiveTemplate = CloneTemplateWithRotation(template, rot, skipCurtainSnap);
             }
             var plan = PlanAdd(index, effectiveTemplate, null, cells, remove);
             plan.EffectiveRotation = rot;
@@ -377,8 +381,10 @@ namespace Metro.Build {
             var taken = new HashSet<string>(StringComparer.Ordinal);
             var usedCells = new HashSet<StationCellKey>();
             int next = index.Document.ModuleCount + 1;
+            StationModuleRecord previousPsdEnd = null;
             foreach (var cell in cells) {
                 var request = CloneForCell(template, cell, template.Rotation);
+                request.PreviousPsdEnd = previousPsdEnd;
                 request.Id = NextRunId(index, template.ToolType, ref next, taken);
                 var placement = StationModulePlacement.Resolve(index, request);
                 if (placement.Candidate == null) {
@@ -413,6 +419,8 @@ namespace Metro.Build {
                 placement.Candidate.Id = request.Id;
                 StationAdPosters.RollFor(placement.Candidate);
                 plan.Accepted.Add(placement.Candidate);
+                if (placement.Candidate.Type == "psd-end" && placement.Candidate.Text("variant") != "cover")
+                    previousPsdEnd = StationModulePlacement.ToRecord(placement.Candidate);
                 if (placement.OppositeTv != null) {
                     placement.OppositeTv.Id = NextRunId(index, template.ToolType, ref next, taken);
                     StationAdPosters.RollFor(placement.OppositeTv);
@@ -505,7 +513,7 @@ namespace Metro.Build {
         }
 
         static StationPlacementRequest CloneTemplateWithRotation(StationPlacementRequest template, int rotation,
-            bool skipPsdCornerSnap = false) =>
+            bool skipCurtainSnap = false) =>
             new StationPlacementRequest {
                 ToolType = template.ToolType,
                 Variant = template.Variant,
@@ -533,9 +541,9 @@ namespace Metro.Build {
                 CalligraphyAxis = template.CalligraphyAxis,
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 PsdEndHeight = template.PsdEndHeight,
-                SkipPsdCornerSnap = template.SkipPsdCornerSnap || skipPsdCornerSnap,
+                SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
-                SkipCurtainStackSnap = template.SkipCurtainStackSnap || skipPsdCornerSnap,
+                SkipCurtainStackSnap = template.SkipCurtainStackSnap || skipCurtainSnap,
                 HasWallLine = template.HasWallLine,
                 WallCourse = template.WallCourse,
                 WallNormalX = template.WallNormalX,

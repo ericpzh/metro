@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Metro.App;
 using Metro.Build;
 using Metro.Persistence;
@@ -68,16 +68,18 @@ namespace Metro.EditModeTests {
                 Hit = new StationPlacementHit(x, y, z, x, y, z + 1, true, new StationPoint(x + 0.5, y + 0.5, z + 1), z + 1),
             };
 
-        [Test]
-        public void AnEndPanelSeatsItselfOnTheNearScreenEndpoint() {
+        [TestCase(4, 3)]
+        [TestCase(7, 1)]
+        public void AnEndPanelSeatsItselfOnTheScreenEndpointFacingThePlatform(int x, int facing) {
             // The screen's glass runs along y = 3 with its right side toward +y, so the panel
             // placed on that cell finds the endpoint 0.6 m away and takes the corner.
-            var plan = StationModulePlacement.Resolve(index, Request(4, 3, 1, 1));
+            var plan = StationModulePlacement.Resolve(index, Request(x, 3, 1, 1));
             Assert.AreNotEqual("unsupported-family", plan.Reason);
             var draft = plan.Candidate;
             Assert.IsNotNull(draft);
             Assert.AreEqual("edge-track-1-right", draft.Text("corner"), "the panel names the screen it seats on");
             Assert.Greater(Math.Abs(draft.OffsetY), 0.0001, "and records where along the tile it sits");
+            Assert.AreEqual(facing, draft.Rotation);
         }
 
         [Test]
@@ -247,7 +249,7 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
-        public void SingleCellModuleRunStillSnapsPsdEndEvenWhenDraggingFlagIsSet() {
+        public void DraggedEndPanelsContinueTheScreenCornerIncludingTheFirstSlot() {
             var envelope = Save();
             var cells = (JArray)envelope["static"]["cells"];
             for (int y = 1; y <= 3; y++) {
@@ -263,11 +265,46 @@ namespace Metro.EditModeTests {
 
             var far = new StationCellKey(4, 1, 2);
             var row = StationModuleRuns.PlanRun(read.Index, template, anchor, far, dragging: true, remove: false);
-            Assert.Greater(row.Accepted.Count, 1, "multi-cell drag should place a row of panels");
-            foreach (var panel in row.Accepted) {
-                Assert.AreEqual("", panel.Text("corner"),
-                    "a multi-cell dragged row still lays plain metre-grid panels without folding onto one corner");
+            Assert.AreEqual(3, row.Accepted.Count, row.Reason);
+            Assert.AreEqual("edge-track-1-right", row.Accepted[0].Text("corner"));
+            for (int i = 1; i < row.Accepted.Count; i++) {
+                Assert.AreEqual("", row.Accepted[i].Text("corner"));
+                Assert.AreEqual(row.Accepted[0].Rotation, row.Accepted[i].Rotation);
+                Assert.AreEqual(row.Accepted[0].OffsetY, row.Accepted[i].OffsetY, 1e-9);
+                Assert.IsTrue(StationPsdEndRules.IsEndJoin(
+                    StationModulePlacement.ToRecord(row.Accepted[i - 1]),
+                    StationModulePlacement.ToRecord(row.Accepted[i])));
             }
+        }
+
+        [TestCase(5, 1)]
+        [TestCase(3, 3)]
+        public void RightAngleExtensionKeepsTheStickerSideThroughTheTurn(int x, int facing) {
+            var envelope = Save();
+            var modules = (JArray)envelope["static"]["modules"];
+            modules.Add(new JObject {
+                ["id"] = "fixed-panel", ["type"] = "psd-end",
+                ["x"] = 4, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["psd"] = "half" },
+            });
+            var read = StationDocumentReader.Read(envelope.ToString(), StationSource.None);
+            var first = read.Index.GetModule("fixed-panel");
+            var request = Request(x, 4, 0, rotation: 1);
+            var turn = StationModulePlacement.Resolve(read.Index, request);
+            Assert.IsTrue(turn.Ok, turn.Reason);
+            Assert.AreEqual(facing, turn.Candidate.Rotation);
+            Assert.AreEqual(first.Id, turn.Candidate.Text("corner"));
+            Assert.IsTrue(StationPsdEndRules.IsEndJoin(first, StationModulePlacement.ToRecord(turn.Candidate)));
+            turn.Candidate.Id = StationModulePlacement.NextId(read.Index, turn.Candidate.Type);
+            modules.Add(StationModuleEdits.ToSaveRecord(turn.Candidate));
+            read = StationDocumentReader.Read(envelope.ToString(), StationSource.None);
+
+            var next = StationModulePlacement.Resolve(read.Index, Request(x, 5, 0, rotation: facing + 2));
+            Assert.IsTrue(next.Ok, next.Reason);
+            Assert.AreEqual(facing, next.Candidate.Rotation);
+            Assert.AreEqual(turn.Candidate.OffsetY, next.Candidate.OffsetY, 1e-9);
+            Assert.IsTrue(StationPsdEndRules.IsEndJoin(read.Index.GetModule(turn.Candidate.Id),
+                StationModulePlacement.ToRecord(next.Candidate)));
         }
     }
 }

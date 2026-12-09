@@ -2023,32 +2023,31 @@ namespace Metro.App {
                 float decalScale = Mathf.Min(1f, doorH / (2.95f - .05f - PsdHeaderHeight));
                 float bandMid = z0 + 1.12f * decalScale;
                 float bandHeight = .15f * decalScale;
-                float fixedBandAcross = wall - toward * .075f + shiftY;
-                if (fixedBandAcross >= -.5f - 1e-6f && fixedBandAcross <= .5f + 1e-6f) {
-                    float bandMinX = -.5f, bandMaxX = .5f;
-                    if (housing != null) {
-                        float bandLoY = bandMid - bandHeight * .5f;
-                        float bandHiY = bandMid + bandHeight * .5f;
-                        for (int i = 0; i < housing.Count; i++) {
-                            var box = housing[i];
-                            if (Mathf.Min(bandHiY, box.Max.y) - Mathf.Max(bandLoY, box.Min.y) < 1e-6f) continue;
-                            if (fixedBandAcross < box.Min.z - 1e-6f || fixedBandAcross > box.Max.z + 1e-6f) continue;
-                            if (ox > 0f) bandMinX = Mathf.Max(bandMinX, box.Max.x);
-                            else if (ox < 0f) bandMaxX = Mathf.Min(bandMaxX, box.Min.x);
-                        }
+                // A snapped glass plane can run along the tile boundary. Keep its decal
+                // on the same facing side at the clipped edge of the panel.
+                float fixedBandAcross = Mathf.Clamp(wall - toward * .075f + shiftY, -.5f, .5f);
+                float bandMinX = -.5f, bandMaxX = .5f;
+                if (housing != null) {
+                    float bandLoY = bandMid - bandHeight * .5f;
+                    float bandHiY = bandMid + bandHeight * .5f;
+                    for (int i = 0; i < housing.Count; i++) {
+                        var box = housing[i];
+                        if (Mathf.Min(bandHiY, box.Max.y) - Mathf.Max(bandLoY, box.Min.y) < 1e-6f) continue;
+                        if (fixedBandAcross < box.Min.z - 1e-6f || fixedBandAcross > box.Max.z + 1e-6f) continue;
+                        if (ox > 0f) bandMinX = Mathf.Max(bandMinX, box.Max.x);
+                        else if (ox < 0f) bandMaxX = Mathf.Min(bandMaxX, box.Min.x);
                     }
-                    float bandX0 = Mathf.Max(x0 + shiftX, bandMinX);
-                    float bandX1 = Mathf.Min(x0 + len + shiftX, bandMaxX);
-                    float bandW = bandX1 - bandX0;
-                    if (bandW > .05f) {
-                        float clampedAcross = Mathf.Clamp(fixedBandAcross, -.5f, .5f);
-                        float decalFacing = toward < 0f ? 1f : -1f;
-                        var fixedDecalRoot = OpeningBuilder.Node(holder, "psd-decals", Vector3.zero);
-                        AddDecalSlot(view.decals, fixedDecalRoot, PsdHeaderKind.FixedBand, -1,
-                            bandX0, bandX1, clampedAcross, bandMid, bandHeight,
-                            decalFacing, 1024, 128, bandW / 1.2f, false, view.Header,
-                            Local((bandX0 + bandX1) * .5f, clampedAcross, bandMid));
-                    }
+                }
+                float bandX0 = Mathf.Max(x0 + shiftX, bandMinX);
+                float bandX1 = Mathf.Min(x0 + len + shiftX, bandMaxX);
+                float bandW = bandX1 - bandX0;
+                if (bandW > .05f) {
+                    float decalFacing = toward < 0f ? 1f : -1f;
+                    var fixedDecalRoot = OpeningBuilder.Node(holder, "psd-decals", Vector3.zero);
+                    AddDecalSlot(view.decals, fixedDecalRoot, PsdHeaderKind.FixedBand, -1,
+                        bandX0, bandX1, fixedBandAcross, bandMid, bandHeight,
+                        decalFacing, 1024, 128, bandW / 1.2f, false, view.Header,
+                        Local((bandX0 + bandX1) * .5f, fixedBandAcross, bandMid));
                 }
             }
             cavity.Trim((part, role, centre, size) => {
@@ -2081,8 +2080,9 @@ namespace Metro.App {
                 for (int i = 0; i < station.Count; i++) {
                     var candidate = station[i];
                     if (candidate == null) continue;
-                    if (!string.Equals(candidate.Type, "platform-edge", StringComparison.Ordinal)) continue;
                     if (!string.Equals(candidate.Id, request.Corner, StringComparison.Ordinal)) continue;
+                    if (candidate.Type == "psd-end") { note = "end-panel-join"; return null; }
+                    if (candidate.Type != "platform-edge") continue;
                     corner = candidate;
                     break;
                 }
