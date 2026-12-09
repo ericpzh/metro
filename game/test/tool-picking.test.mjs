@@ -85,3 +85,50 @@ test('fresh and moved ceiling props share aim and the same support verdict below
     assert.equal(equipmentReason([], [], fresh, true), 'ceiling', `${type} still needs real support`)
   }
 })
+
+test('non-finite raycast hits cannot corrupt picking order for nearby modules', () => {
+  const { cam } = cameraRig()
+  const modules = new THREE.Group()
+  const kiosk = new THREE.Group()
+  kiosk.userData = { moduleId: 'tvm-recharge', moduleType: 'tvm' }
+  const kioskMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), new THREE.MeshBasicMaterial())
+  kioskMesh.position.set(0, 0, 0)
+  kiosk.add(kioskMesh)
+
+  const far = new THREE.Group()
+  far.userData = { moduleId: 'far-pillar', moduleType: 'pillar' }
+  const farMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial())
+  farMesh.position.set(0, 6, 0)
+  far.add(farMesh)
+
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 0.2, 4), new THREE.MeshBasicMaterial())
+  wall.position.set(0, 2, 0)
+  wall.updateMatrixWorld(true)
+
+  const broken = new THREE.Group()
+  broken.userData = { moduleId: 'broken-mod', moduleType: 'calligraphy' }
+  const brokenMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial())
+  brokenMesh.raycast = (_raycaster, intersects) => {
+    intersects.push({ distance: Number.NaN, point: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN), object: brokenMesh })
+  }
+  broken.add(brokenMesh)
+
+  modules.add(far, broken, kiosk)
+  modules.updateMatrixWorld(true)
+  cam.modules = { moduleMeshes: modules }
+  cam.setPickables([wall])
+  cam.camera.position.set(0, -4, 0)
+  cam.camera.lookAt(0, 0, 0)
+  cam.camera.updateMatrixWorld(true)
+  try {
+    assert.equal(cam.pickModule(640, 410), 'tvm-recharge')
+    const hit = cam.pick(640, 410, 0, true)
+    assert.equal(hit?.moduleId, 'tvm-recharge')
+  } finally {
+    cam.dispose()
+    for (const m of [kioskMesh, farMesh, wall, brokenMesh]) {
+      m.geometry.dispose()
+      m.material.dispose()
+    }
+  }
+})

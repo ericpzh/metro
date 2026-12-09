@@ -620,7 +620,16 @@ export class CameraSystem extends SceneSystem {
       const mask = this.raycaster.layers.mask
       this.raycaster.layers.enable(BATCH_SOURCE_LAYER)
       let hits: THREE.Intersection[]
-      try { hits = this.raycaster.intersectObjects(independent, true).filter(hit => visibleThroughParents(hit.object)) }
+      try {
+        const raw = this.raycaster.intersectObjects(independent, true)
+        let hadNonFinite = false
+        hits = []
+        for (const hit of raw) {
+          if (!Number.isFinite(hit.distance)) { hadNonFinite = true; continue }
+          if (visibleThroughParents(hit.object)) hits.push(hit)
+        }
+        if (hadNonFinite) hits.sort((a, b) => a.distance - b.distance)
+      }
       finally { this.raycaster.layers.mask = mask }
       const blockHits: THREE.Intersection[] = []
       const moduleHits: Array<{ hit: THREE.Intersection; moduleId: string; moduleType: string }> = []

@@ -701,3 +701,19 @@ test('pillar-mounted lettering moves with its pillar and is removed with it', as
   const withBridge = { ...data, modules: [bridge, pier, ink] }
   assert.equal(removeModule(withBridge, bridge.id).modules.length, 0, 'deleting a bridge also removes its pier lettering')
 })
+
+test('calligraphy model defaults missing width to 1 cell so its transform stays finite', () => {
+  const { group } = build({
+    id: 'calligraphy-no-w',
+    type: 'calligraphy',
+    x: 10,
+    y: -67,
+    z: -10,
+    rot: 3,
+    panelH: 2.6,
+    cfg: { style: 'zhimangxing', axis: 'v', showEnglish: true, pillarId: 'pillar-thick-267' },
+  })
+  group.updateMatrixWorld(true)
+  assert.deepEqual(group.position.toArray(), [10.5, -66.5, -9])
+  assert.ok(group.matrixWorld.elements.every(Number.isFinite), 'missing w must not poison matrixWorld with NaN')
+})

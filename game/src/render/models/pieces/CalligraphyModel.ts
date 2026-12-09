@@ -38,7 +38,8 @@ function buildCalligraphy(ctx: ModuleContext, mod: Extract<Module, { type: 'call
   const style = mod.cfg?.style ?? 'kai'
   const panel = calligraphyPanelSize(axis, mod.w, mod.panelH)
   const g = new THREE.Group()
-  const [dx, dy] = rotateLocal(mod.rot, (mod.w - 1) / 2, 0)
+  const widthCells = mod.w > 0 ? mod.w : 1
+  const [dx, dy] = rotateLocal(mod.rot, (widthCells - 1) / 2, 0)
   g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
   g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
 
