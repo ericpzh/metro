@@ -301,7 +301,6 @@ export const messages = {
   road_reverse: { zh: '反向', en: 'Reverse flow' },
   reverse_road: { zh: '切换道路行驶方向', en: 'Reverse road direction' },
   road_nodes_distinct: { zh: '请拖动到另一个道路节点', en: 'Drag to another road node' },
-  road_width_value: { zh: '道路宽 {0} m', en: 'Road width {0} m' },
   road_node_hint: { zh: '拖动连接节点 · Tab 宽度 · Shift+Tab 方向', en: 'Drag between nodes · Tab width · Shift+Tab traffic' },
   road: { zh: '道路', en: 'Road' },
   road_one_way: { zh: '单向', en: 'One-way' },
@@ -963,6 +962,38 @@ export const messages = {
     "zh": "超宽",
     "en": "Extra wide"
   },
+  "narrowest": {
+    "zh": "极窄",
+    "en": "Narrowest"
+  },
+  "widest": {
+    "zh": "极宽",
+    "en": "Widest"
+  },
+  "shortest": {
+    "zh": "极短",
+    "en": "Shortest"
+  },
+  "longest": {
+    "zh": "极长",
+    "en": "Longest"
+  },
+  "extra_low": {
+    "zh": "超矮",
+    "en": "Extra low"
+  },
+  "extra_high": {
+    "zh": "超高",
+    "en": "Extra high"
+  },
+  "lowest": {
+    "zh": "极矮",
+    "en": "Lowest"
+  },
+  "highest": {
+    "zh": "极高",
+    "en": "Highest"
+  },
   "small": {
     "zh": "小",
     "en": "Small"
@@ -1418,14 +1449,6 @@ export const messages = {
   "mirror": {
     "zh": "镜子",
     "en": "Mirror"
-  },
-  "mirror_width_value": {
-    "zh": "宽 {0} m",
-    "en": "Width {0} m"
-  },
-  "mirror_height_value": {
-    "zh": "高 {0} m",
-    "en": "Height {0} m"
   },
   "wayfinding_post": {
     "zh": "导向柱",

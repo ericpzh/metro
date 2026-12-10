@@ -1,4 +1,4 @@
-import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 // Staircase geometry — GAME-SPEC.md §5.1.
 //
 // A stair climbs one chosen run — 超短 2 m … 超长 6 m (`sim/rampLengths.ts`) — and
@@ -68,7 +68,7 @@ export function stairTreadWidth(m: StairModule): number {
  * business (see the block-grid note), and a player who wants a wider 双跑楼梯
  * wants "宽", not "2.04 m".
  */
-export const STAIR_WIDTH_LABELS = [msg('narrow'), msg('medium'), msg('wide')] as const
+export const STAIR_WIDTH_LABELS = [sizeScaleLabel('width', 0, 3), sizeScaleLabel('width', 1, 3), sizeScaleLabel('width', 2, 3)] as const
 
 /** The name the Tab tile wears for a stair width: 窄 / 中 / 宽. */
 export function stairWidthLabel(width: number): string {

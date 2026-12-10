@@ -25,7 +25,7 @@ import type { Module, Vec3i } from './types.ts'
 import { defaultRampLength, rampLengthOf, rampLengthSpec, type RampLength, type RampSpan } from './rampLengths.ts'
 import { STAIR_RISE, stairFacing } from './stairs.ts'
 import { ESCALATOR_BAND, ESCALATOR_BALUSTRADE, ESCALATOR_SKIRT_INSET, ESCALATOR_TRANSITION_LENGTH, STOREY_HEIGHT } from './constants.ts'
-import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 
 type Escalator = Extract<Module, { type: 'escalator' }>
 
@@ -47,14 +47,14 @@ export function escalatorWidthOf(m: Pick<RampPiece, 'cfg'>): EscalatorWidth {
   return m.cfg.width === 3 ? 3 : m.cfg.width === 2 ? 2 : 1
 }
 
-/** The next width the tile cycles to (窄 1 → 宽 2 → 超宽 3 → 窄). */
+/** The next width the tile cycles to (窄 1 → 中 2 → 宽 3 → 窄). */
 export function nextEscalatorWidth(width: EscalatorWidth): EscalatorWidth {
   return ESCALATOR_WIDTHS[(ESCALATOR_WIDTHS.indexOf(width) + 1) % ESCALATOR_WIDTHS.length]
 }
 
-/** The name the width tile wears for one of the three plan widths. */
+/** The name the width tile wears for one of the three plan widths: 窄 / 中 / 宽. */
 export function escalatorWidthLabel(width: EscalatorWidth): string {
-  return msg(width === 3 ? 'extra_wide' : width === 2 ? 'wide' : 'narrow')
+  return sizeScaleLabel('width', width - 1, 3)
 }
 
 /** Level treads follow a smooth bend into each flat landing (§5.1), then return under the comb. */
@@ -177,7 +177,7 @@ export function nextEscalatorDir(dir: EscalatorDir): EscalatorDir {
  * An omitted length is the document's own default (`defaultRampLength`): 长 5 m
  * on one floor, 长 10 m on two. `dir` orders `from`/`to`
  * (up: base → top, down: top → base) without moving the run, so up and down
- * share one footprint. `width` is the plan width: 窄 1, 宽 2 or 超宽 3 blocks.
+ * share one footprint. `width` is the plan width: 窄 1, 中 2 or 宽 3 blocks.
  */
 export function escalatorModule(base: Vec3i, rot: number, dir: EscalatorDir, id: string, width: EscalatorWidth = 1, length?: RampLength, storeyHeight = STOREY_HEIGHT, span: RampSpan = 'single'): Module {
   const [dx, dy] = stairFacing(rot)

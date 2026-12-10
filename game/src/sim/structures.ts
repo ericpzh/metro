@@ -1,4 +1,5 @@
 import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 import { DEFAULT_MATERIAL } from './finishes.ts'
 // Above-ground equipment; dimensions shared by placement and the models (§4.1, §5).
 import { inCellOffset } from './inCellPositions.ts'
@@ -20,9 +21,8 @@ export function nextPillarLength(length: number): PillarLength {
 }
 /** The name the Tab tile wears for a section: 超短 / 短 / 中 / 长 / 超长. */
 export function pillarLengthLabel(length: number): string {
-  const labels = ['ultra_short', 'short', 'medium', 'long', 'ultra_long'] as const
   const index = PILLAR_LENGTHS.indexOf(length as PillarLength)
-  return msg(labels[index < 0 ? 3 : index])
+  return sizeScaleLabel('length', index < 0 ? 3 : index, PILLAR_LENGTHS.length)
 }
 /** The section a placed pillar arms when picked; a legacy height falls back to 长. */
 export function pillarSectionOf(height: number | undefined): PillarLength {
@@ -36,7 +36,7 @@ export function nextRoofWidth(width: number): number {
   return ROOF_WIDTHS[(index + 1) % ROOF_WIDTHS.length]
 }
 export function roofWidthLabel(width: number): string {
-  return width === 8 ? msg('medium') : width === 12 ? msg('wide') : msg('narrow')
+  return sizeScaleLabel('width', Math.max(0, ROOF_WIDTHS.indexOf(width as (typeof ROOF_WIDTHS)[number])), ROOF_WIDTHS.length)
 }
 export function supportedRoofWidth(width?: number): number {
   return width === 8 || width === 12 ? width : 4

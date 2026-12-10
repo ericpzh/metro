@@ -1,4 +1,5 @@
 import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 import { CHECKOUT_HEIGHT } from './constants.ts'
 import { rotateLocal } from './track.ts'
 import type { Module } from './types.ts'
@@ -10,7 +11,7 @@ export function counterLength(value?: number): CounterLength {
 }
 export const nextCounterLength = (value: number): CounterLength => COUNTER_LENGTHS[(COUNTER_LENGTHS.indexOf(counterLength(value)) + 1) % COUNTER_LENGTHS.length]!
 export function counterLengthLabel(value: number): string {
-  return msg((['short', 'medium', 'long', 'ultra_long'] as const)[counterLength(value) - 1]!)
+  return sizeScaleLabel('length', counterLength(value) - 1, COUNTER_LENGTHS.length)
 }
 export function counterCells(mod: Extract<Module, { type: 'checkout' }>): Array<[number, number, number]> {
   return Array.from({ length: counterLength(mod.w) }, (_, i) => {

@@ -125,7 +125,7 @@ export function rampBodyHalf(m: Module): number {
  * 窄 / 中 / 宽 fill 1 / 2 / 3 lanes, so a wide stair's opening and its cut are that
  * many cells across rather than only the one cell its walking line happens to
  * name. A **扶梯** fills one block, two for the wide piece, or three for the
- * 超宽 one (`cfg.width`).
+ * 宽 one (`cfg.width`).
  *
  * A piece saved at an older, off-grid width keeps a **single-cell** core: its
  * treads overhang into the cells beside it, and those are kept whole and thinned

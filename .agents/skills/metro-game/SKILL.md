@@ -205,6 +205,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `上三角块`/`下三角块` tile (`toggleTriKind`) in `ActionRow.tsx`; `triangles` and
     `triKind` stay unchanged in `ToolSlice`, `toolAdapter.ts`, saves
     (`tri-upper:<side>`/`tri-lower:<side>`), and Unity `StationCellTool.cs`.
+  - Builder size tiles are one shared ladder: `moduleBuilderAttributes` in
+    `app/store/builderAttributes.ts` names every 2–6-option width/length/height
+    with `sizeScaleLabel` from `sim/scaleLabels.ts` (窄/宽, 短/长, 矮/高 plus the
+    超/极 rungs). Never hand-write a scale or append metres to a tile; the
+    dimension mark carries the exact size. Guard it with
+    `builder-attributes.test.mjs`.
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared

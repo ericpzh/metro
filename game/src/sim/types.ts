@@ -672,7 +672,7 @@ export type Module =
        * A 自动步道 (`sim/walkways.ts`): the level member of the ramp family, an
        * escalator with no climb. The two landings are the `from`/`to` endpoints on
        * one storey; `dir` orders them (the one-way travel the sim reads), and
-       * `width` is 1, 2 or 3 blocks (窄 / 宽 / 超宽). Its moving band is carried along the
+       * `width` is 1, 2 or 3 blocks (窄 / 中 / 宽). Its moving band is carried along the
        * run exactly as an escalator's is.
        */
       type: 'walkway'

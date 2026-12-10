@@ -1,6 +1,7 @@
 // Shared builder capabilities for module transforms and variants. The rail and
 // keyboard read this same ordered list, so controls, icons and shortcuts agree.
 import { msg } from '../../sim/i18n.ts'
+import { sizeScaleLabel } from '../../sim/scaleLabels.ts'
 import { counterLengthLabel } from '../../sim/counters.ts'
 import { mirrorHeightLabel, mirrorWidthLabel } from '../../sim/mirrors.ts'
 import { escalatorWidthLabel } from '../../sim/escalators.ts'
@@ -145,12 +146,12 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (type.startsWith('pillar-slim')) attrs.push({ kind: 'position', label: msg('position_value_9', s.moduleRot + 1), shortcut: 'R', activate: s.rotateModule, transform: true, visual: 'grid-position' })
 
   if (type === 'road') {
-    attrs.push(variant('width', msg('road_width_value', s.roadWidth), s.cycleRoadWidth))
+    attrs.push(variant('width', sizeScaleLabel('width', [6, 12, 18, 24].indexOf(s.roadWidth), 4), s.cycleRoadWidth))
     attrs.push(variant('direction', msg(s.roadDirection === 'one-way' ? 'road_one_way' : 'road_two_way'), s.toggleRoadDirection))
   }
   if (type === 'curtain-wall') {
-    attrs.push(variant('width', msg(s.curtainWidth === 1 ? 'extra_narrow' : s.curtainWidth === 2 ? 'narrow' : s.curtainWidth === 3 ? 'medium' : 'wide'), s.cycleCurtainWidth))
-    attrs.push(variant('height', msg(s.curtainHeight === 2 ? 'short' : s.curtainHeight === 3 ? 'medium' : 'long'), s.cycleCurtainHeight))
+    attrs.push(variant('width', sizeScaleLabel('width', s.curtainWidth - 1, 4), s.cycleCurtainWidth))
+    attrs.push(variant('height', sizeScaleLabel('height', s.curtainHeight - 2, 3), s.cycleCurtainHeight))
   }
   if (type === 'mirror') {
     attrs.push(variant('width', mirrorWidthLabel(s.mirrorWidth), s.cycleMirrorWidth))
@@ -165,7 +166,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push(variant('span', msg(s.escalatorSpan === 'triple' ? 'triple_storey' : s.escalatorSpan === 'double' ? 'double_storey' : 'single_storey'), s.cycleEscalatorSpan))
     attrs.push(variant('direction', msg(s.escalatorDir), s.cycleEscalatorDir))
   }
-  // The 自动步道 is the escalator's level twin: it shares the 窄/宽/超宽 width and
+  // The 自动步道 is the escalator's level twin: it shares the 窄/中/宽 width and
   // the up/down direction tabs, and carries its own three-length cycle beside them.
   if (type === 'walkway') {
     attrs.push(variant('width', escalatorWidthLabel(s.escalatorWidth), s.cycleEscalatorWidth))
@@ -176,7 +177,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (type.startsWith('pillar')) attrs.push(variant('length', pillarLengthLabel(s.pillarLength), s.cyclePillarLength))
   if (type === 'light-rectangular') attrs.push({ kind: 'position', label: msg('position_value_9', s.lightPosition + 1), shortcut: undefined, activate: s.cycleLightPosition, visual: 'grid-position' })
   if (isCounterType(type)) attrs.push(variant('length', counterLengthLabel(s.counterLength), s.cycleCounterLength))
-  if (isBenchType(type) && type !== 'bench-office-1') attrs.push(variant('width', msg(type.endsWith('-2') ? 'wide' : 'narrow'), s.cycleBenchWidth))
+  if (isBenchType(type) && type !== 'bench-office-1') attrs.push(variant('width', sizeScaleLabel('width', type.endsWith('-2') ? 1 : 0, 2), s.cycleBenchWidth))
   if (isStairType(type)) {
     attrs.push(variant(
       type === 'stair-block' ? 'height' : 'width',
@@ -196,7 +197,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
       visual: 'stair-lift',
     })
   }
-  if (isDoorType(type)) attrs.push(variant('width', msg(s.doorWide ? 'wide' : 'narrow'), s.toggleDoorWidth))
+  if (isDoorType(type)) attrs.push(variant('width', sizeScaleLabel('width', s.doorWide ? 1 : 0, 2), s.toggleDoorWidth))
   if (type === 'roof-shell' || type === 'roof-truss' || type === 'roof-tapered' || type === 'roof-canopy') attrs.push(variant('width', roofWidthLabel(s.roofWidth), s.cycleRoofWidth))
   if (type === 'roof') attrs.push({ ...variant('position', msg(s.roofPlateSnap === 'lower' ? 'roof_snap_lower' : 'roof_snap_upper'), s.cycleRoofPlateSnap), visual: 'roof-snap' })
   if (type === 'lift') {

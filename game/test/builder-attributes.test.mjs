@@ -20,13 +20,27 @@ test('closed action rows retain a rendered snapshot without hidden store subscri
   assert.deepEqual(moduleBuilderAttributes('escalator',snapshot).map(a=>a.label),moduleBuilderAttributes('escalator',useStore.getState()).map(a=>a.label))
 })
 
+test('every size tile reads the same 2–6 option scale', () => {
+  const state = stateWith()
+  const roadWidth = (roadWidth) => moduleBuilderAttributes('road', stateWith({ roadWidth })).find(a => a.kind === 'width').label
+  assert.deepEqual([6, 12, 18, 24].map(roadWidth), ['超窄', '窄', '宽', '超宽'])
+  const curtainWidth = (curtainWidth) => moduleBuilderAttributes('curtain-wall', stateWith({ curtainWidth })).find(a => a.kind === 'width').label
+  assert.deepEqual([1, 2, 3, 4].map(curtainWidth), ['超窄', '窄', '宽', '超宽'])
+  const curtainHeight = (curtainHeight) => moduleBuilderAttributes('curtain-wall', stateWith({ curtainHeight })).find(a => a.kind === 'height').label
+  assert.deepEqual([2, 3, 4].map(curtainHeight), ['矮', '中', '高'])
+  // 2–6 options, one ladder: 窄/宽 and 短/长 swap in for the axis, never 超宽 at three.
+  assert.equal(moduleBuilderAttributes('escalator', stateWith({ escalatorWidth: 3 })).find(a => a.kind === 'width').label, '宽')
+  assert.equal(moduleBuilderAttributes('checkout', stateWith({ counterLength: 2 })).find(a => a.kind === 'length').label, '短')
+  assert.equal(moduleBuilderAttributes('lift', stateWith({ liftInterval: 4 })).find(a => a.kind === 'length').label, '短')
+})
+
 test('module attributes use the shared priority and first two variant shortcuts', () => {
   const state = stateWith()
   const escalator = moduleBuilderAttributes('escalator', state)
   assert.deepEqual(escalator.map(({ kind }) => kind), ['rotation', 'width', 'length', 'span', 'direction', 'style'])
   assert.deepEqual(escalator.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab', undefined, undefined, undefined])
   const widthTile = (width) => moduleBuilderAttributes('escalator', stateWith({ escalatorWidth: width })).find((a) => a.kind === 'width').label
-  assert.deepEqual([1, 2, 3].map(widthTile), ['窄', '宽', '超宽'], 'the width tile names all three plan widths')
+  assert.deepEqual([1, 2, 3].map(widthTile), ['窄', '中', '宽'], 'the width tile names all three plan widths')
 
   const curtain = moduleBuilderAttributes('curtain-wall', state)
   assert.deepEqual(curtain.map(({ kind }) => kind), ['rotation', 'width', 'height'])
@@ -35,8 +49,8 @@ test('module attributes use the shared priority and first two variant shortcuts'
   const mirror = moduleBuilderAttributes('mirror', state)
   assert.deepEqual(mirror.map(({ kind }) => kind), ['rotation', 'width', 'height'])
   assert.deepEqual(mirror.map(({ shortcut }) => shortcut), ['R', 'Tab', 'Shift+Tab'])
-  assert.deepEqual([1, 2, 3, 4].map(mirrorWidth => moduleBuilderAttributes('mirror', stateWith({ mirrorWidth })).find(a => a.kind === 'width').label), ['宽 1 m', '宽 2 m', '宽 3 m', '宽 4 m'])
-  assert.deepEqual([1, 2, 3, 4].map(mirrorHeight => moduleBuilderAttributes('mirror', stateWith({ mirrorHeight })).find(a => a.kind === 'height').label), ['高 1 m', '高 2 m', '高 3 m', '高 4 m'])
+  assert.deepEqual([1, 2, 3, 4].map(mirrorWidth => moduleBuilderAttributes('mirror', stateWith({ mirrorWidth })).find(a => a.kind === 'width').label), ['超窄', '窄', '宽', '超宽'])
+  assert.deepEqual([1, 2, 3, 4].map(mirrorHeight => moduleBuilderAttributes('mirror', stateWith({ mirrorHeight })).find(a => a.kind === 'height').label), ['超矮', '矮', '高', '超高'])
 })
 
 test('the 自动步道 carries the escalator’s two shared tabs and its own level lengths', () => {
@@ -319,7 +333,7 @@ test('every counter shares the 1–4 m length control and refreshes its ghost wi
         const state = useStore.getState(), attrs = moduleBuilderAttributes(state.moduleType, state)
         assert.deepEqual(attrs.map(a => a.kind), ['rotation', 'length'])
         assert.equal(attrs[1].shortcut, 'Tab')
-        assert.equal(attrs[1].label, ['短', '中', '长', '超长'][length - 1])
+        assert.equal(attrs[1].label, ['超短', '短', '长', '超长'][length - 1])
         assert.equal(state.counterLength, length)
         assert.deepEqual(dimensionSelection('length', state.moduleType, state), { selected: length - 1, count: 4 })
         keys.push(placementPreviewKey(state))

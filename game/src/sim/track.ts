@@ -1,4 +1,4 @@
-import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 import { PSD_FULL_DOOR_WIDTH_SCALE, PSD_WALL_OFFSET } from './constants.ts'
 import { doorCentres, doorWidthAt, type StockClass } from './stock.ts'
 // Track geometry and orientation — GAME-SPEC §5.4 track kit, §4.3 track bed.
@@ -75,7 +75,6 @@ export function trackHeadroom(track: TrackModule): number {
 
 /** Length presets shared by the tunnel and elevated track tools. */
 export const TRACK_RUN_LENGTHS = [4, 16, 32, 64, 128] as const
-const TRACK_RUN_LABELS = [msg('extra_short'), msg('short'), msg('medium'), msg('long'), msg('extra_long')] as const
 
 export function supportedTrackRunLength(length: number): number {
   return TRACK_RUN_LENGTHS.reduce((closest, candidate) =>
@@ -88,7 +87,8 @@ export function nextTrackRunLength(length: number): number {
 }
 
 export function trackRunLengthLabel(length: number): string {
-  return TRACK_RUN_LABELS[TRACK_RUN_LENGTHS.indexOf(supportedTrackRunLength(length) as (typeof TRACK_RUN_LENGTHS)[number])]
+  const index = TRACK_RUN_LENGTHS.indexOf(supportedTrackRunLength(length) as (typeof TRACK_RUN_LENGTHS)[number])
+  return sizeScaleLabel('length', index, TRACK_RUN_LENGTHS.length)
 }
 
 export type TrackModule = Extract<Module, { type: 'track' }>

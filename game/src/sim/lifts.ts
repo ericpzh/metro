@@ -28,6 +28,7 @@
 import { rotateLocal } from './track.ts'
 import { STOREY_HEIGHT } from './constants.ts'
 import { msg, type MessageKey } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 import type { LiftDoorSide, Module, Vec3i } from './types.ts'
 
 /** The default floor interval, in blocks. */
@@ -104,7 +105,8 @@ export function nextLiftInterval(interval: LiftInterval): LiftInterval {
 
 /** The name the action tile wears for an interval: 超短 / 短 / 中 / 长 / 超长. */
 export function liftIntervalLabel(interval: LiftInterval | undefined): string {
-  return msg((LIFT_INTERVALS.find((s) => s.interval === interval) ?? LIFT_INTERVALS[2]).label)
+  const index = LIFT_INTERVALS.findIndex((s) => s.interval === interval)
+  return sizeScaleLabel('length', index < 0 ? 2 : index, LIFT_INTERVALS.length)
 }
 
 export type LiftModule = Extract<Module, { type: 'lift' }>

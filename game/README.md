@@ -341,8 +341,8 @@ It also pins the run: a consist is drawn in from beyond the entrance end of its
 runs right through a built tunnel or bridge instead of vanishing beside the platform.
 
 Stairs and escalators carry passengers single-file on narrow runs and in
-spaced columns on wider runs — one column per plan block. A 宽 escalator serves
-twice the narrow rate and a 超宽 one three times it. Boarding times within a tick
+spaced columns on wider runs — one column per plan block. A 中 escalator serves
+twice the narrow rate and a 宽 one three times it. Boarding times within a tick
 keep successive escalator riders on separate steps;
 narrow stair flights let the current direction clear before admitting opposing
 traffic. `test/ramp-passengers.test.mjs` pins spacing, rotated/reversed escalators,
@@ -1729,7 +1729,7 @@ wide — because its body genuinely fills more than one cell, so it needs a bay 
 collides. A run in the same column one
 storey down still stacks and is still refused.
 
-**扶梯 窄 / 宽 / 超宽** places one escalator spanning one, two or three blocks — in every
+**扶梯 窄 / 中 / 宽** places one escalator spanning one, two or three blocks — in every
 单层 / 双层 / 三层 span. Every width has a single continuous moving step band and balustrades only
 at the outer edges. Its block footprint, floor supports, carved openings, passenger columns, rate
 and picker width follow the same piece in every rotation and travel direction. Older saves without
@@ -1774,7 +1774,7 @@ actual cap slope. A flush cap keeps a single centreline row at 65 mm radius; a w
 **Escalators are placed the same way.** The **扶梯** button drops a fixed run at the length the player has
 armed: its base sits on the hovered floor cell, it climbs that length's rise and run along the placement
 rotation, and the finished run previews as a translucent ghost; **R** turns it, **Tab** cycles its
-窄 / 宽 / 超宽 width, **Shift+Tab** its length, its **单层 / 双层** tile flips one floor against two (the
+窄 / 中 / 宽 width, **Shift+Tab** its length, its **单层 / 双层** tile flips one floor against two (the
 双层 family runs 7 m → 11 m, with 长 10 m as the two-storey default), and its direction tile flips
 travel between up and down. The
 placement ghost carries a bright arrow over the run pointing the
@@ -3044,7 +3044,7 @@ approximated); neither needs WebGL.
   the dropped cell to the storey above, a down run keeps the same footprint entered from the top,
   the direction cycle flips up ↔ down, two runs may not share a footprint but the next bay over is
   free, placing one carves its slab, and the scenario rig's pre-placed runs are that same piece at the
-  same dimensions. 宽 and 超宽 place one two- or three-block module with every landing column
+  same dimensions. 中 and 宽 place one two- or three-block module with every landing column
   supported and carved in all rotations and directions; the hover key includes the width. The 双层 tile builds the
   two-floor family at its own rise and run, leaves the one-floor family armed while it is on, and
   redraws the ghost when it flips.

@@ -228,6 +228,27 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   root (AST-checks direct JSX, attribute, canvas `fillText`/`strokeText`, and
   `drawModelText` sinks; review indirect data paths by hand).
 
+### UI Size Tiles
+
+- Every player-facing builder size tile (`width`, `length`, `height`) with 2–6
+  options uses the shared ladder in `game/src/sim/scaleLabels.ts`
+  (`sizeScaleLabel`). Do not hand-write a one-off scale or append metres to an
+  action tile — the dimension mark carries the exact size.
+  - **Width** 窄/宽: 2 = 窄/宽 · 3 = 窄/中/宽 ·
+    4 = 超窄/窄/宽/超宽 · 5 = 超窄/窄/中/宽/超宽 ·
+    6 = 极窄/超窄/窄/宽/超宽/极宽
+  - **Length** 短/长: 2 = 短/长 · 3 = 短/中/长 ·
+    4 = 超短/短/长/超长 · 5 = 超短/短/中/长/超长 ·
+    6 = 极短/超短/短/长/超长/极长
+  - **Height** 矮/高: 2 = 矮/高 · 3 = 矮/中/高 ·
+    4 = 超矮/矮/高/超高 · 5 = 超矮/矮/中/高/超高 ·
+    6 = 极矮/超矮/矮/高/超高/极高
+- Route exit, road, curtain wall, mirror, escalator/walkway, bench/door,
+  counter, pillar, lift interval, ramp, track run, roof, and stair labels
+  through `sizeScaleLabel`; keep the 7-rung line-spacing control and semantic
+  pairs (小/大, 半高/全高, 平铺/凸起) out of the scale. Verify with
+  `game/test/builder-attributes.test.mjs`.
+
 ### Shared Branding
 
 - Approved single source: `design/icon/station-designer-blue-bold.png`.

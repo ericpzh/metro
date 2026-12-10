@@ -1,4 +1,4 @@
-import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 import { wallCourses } from './courses.ts'
 import { rotateLocal } from './track.ts'
 
@@ -25,11 +25,11 @@ export function nextMirrorSpan(value: number): MirrorSpan {
 }
 
 export function mirrorWidthLabel(width: number): string {
-  return msg('mirror_width_value', mirrorSpan(width))
+  return sizeScaleLabel('width', mirrorSpan(width) - 1, MIRROR_SPANS.length)
 }
 
 export function mirrorHeightLabel(height: number): string {
-  return msg('mirror_height_value', mirrorSpan(height))
+  return sizeScaleLabel('height', mirrorSpan(height) - 1, MIRROR_SPANS.length)
 }
 
 /** Cells spanned horizontally along local +x by a wall-hanging mirror. */

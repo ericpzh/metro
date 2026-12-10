@@ -125,7 +125,7 @@ export interface ToolSlice {
   roofPlateSnap: 'lower' | 'upper'
   /** Escalator travel direction, cycled with Tab (up/down). */
   escalatorDir: 'up' | 'down'
-  /** Plan width a newly placed 扶梯 / 自动步道 spans: 窄 1, 宽 2, 超宽 3 blocks. */
+  /** Plan width a newly placed 扶梯 / 自动步道 spans: 窄 1, 中 2, 宽 3 blocks. */
   balustradeStyle: BalustradeStyle
   escalatorWidth: EscalatorWidth
   /**
@@ -272,7 +272,7 @@ export interface ToolSlice {
   cycleRoofPlateSnap: () => void
   /** Flip the escalator travel direction up ↔ down (Tab). */
   cycleEscalatorDir: () => void
-  /** Cycle a 扶梯 / 自动步道 plan width 窄 1 → 宽 2 → 超宽 3 from its rail tile. */
+  /** Cycle a 扶梯 / 自动步道 plan width 窄 1 → 中 2 → 宽 3 from its rail tile. */
   cycleEscalatorWidth: () => void
   /** Point the width at a placed piece's own (the 吸取 tool copies it). */
   setEscalatorWidth: (width: EscalatorWidth) => void
