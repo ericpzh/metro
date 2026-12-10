@@ -13,7 +13,7 @@ import { CgColorPicker } from 'react-icons/cg'
 import { App } from '../app/windows/AppShell.tsx'
 import { ViewCube } from '../app/ViewCube.tsx'
 import type { ViewCubeAdapter } from '../app/ViewCubeAdapter.ts'
-import { useStore } from '../app/store.ts'
+import { moduleLabel, useStore } from '../app/store.ts'
 import { getLanguage, initLanguage, useLanguage } from '../app/i18n.ts'
 import { isBenchmarkPath } from '../app/languageRoute.ts'
 import { msg, subscribeLanguage, t } from '../sim/i18n.ts'
@@ -1125,7 +1125,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     } else if ((kind === 'module' || kind === 'cell' || kind === 'agent') && key) {
       if (`${kind}|${key}` !== lastSelection) {
         lastSelection = `${kind}|${key}`
-        useStore.getState().select({ kind, key, label: kind === 'agent' ? msg('passenger_value', Number(key)) : label })
+        useStore.getState().select({ kind, key, label: kind === 'agent' ? msg('passenger_value', Number(key)) : kind === 'module' ? moduleLabel(label) : label })
       }
     } else if (lastSelection) {
       lastSelection = ''

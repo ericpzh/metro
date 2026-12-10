@@ -217,6 +217,13 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - Keep authored station names, sign text, and line termini untouched; fixed
   English glosses on bilingual physical signs belong in `printed_*` catalogue
   keys so UI language toggles preserve them.
+- **Unity bridge selections**: C# `state.edit.selectionLabel` carries a raw
+  record type for modules (`platform-edge`). Adopt it through `moduleLabel()` in
+  `game/src/unity-web/main.tsx` so the shared `InfoCard` renders the catalogue
+  label and `translate()` follows the player's language (`站台门` /
+  `Platform doors`). Keep staff roles (`msg("staff_role_<role>")`), passengers
+  (`passenger_value`), and cell coordinates on their existing paths; never print
+  a module type verbatim.
 - After copy or text-rendering changes, run `npm run audit:i18n` from the repo
   root (AST-checks direct JSX, attribute, canvas `fillText`/`strokeText`, and
   `drawModelText` sinks; review indirect data paths by hand).
