@@ -4,7 +4,7 @@
 // spacing it was laid at, in one undo step.
 //
 // The pitch is the piece's own footprint plus the 间隔, so a piece wider than
-// one tile turns its long axis with the drag and abuts its neighbour at 超短
+// one tile turns its long axis with the drag and abuts its neighbour at 极短
 // without overlapping. Wall panels keep the wall face they were aimed at;
 // ceiling fittings keep finding their own slab.
 import test from 'node:test'
@@ -86,12 +86,12 @@ function harness({ modules = [], cells = [], type = 'bench-steel-1', rot = 0, sp
   return { tool, drag, event, previews, ghosts, dragTo, lastPreview: () => previews.at(-1) }
 }
 
-test('the 间隔 ladder defaults to 超短 (0 blocks) and names all seven marks', () => {
+test('the 间隔 ladder defaults to 极短 (0 blocks) and names all seven marks', () => {
   assert.equal(LINE_SPACING_DEFAULT, 0)
   assert.deepEqual(LINE_SPACING_OPTIONS.map((o) => o.value), [0, 1, 2, 3, 4, 5, 6])
-  assert.deepEqual(LINE_SPACING_OPTIONS.map((o) => o.label), ['超短', '短', '中短', '中', '中长', '长', '超长'])
+  assert.deepEqual(LINE_SPACING_OPTIONS.map((o) => o.label), ['极短', '超短', '短', '中', '长', '超长', '极长'])
   assert.equal(nextLineSpacing(0), 1)
-  assert.equal(nextLineSpacing(6), 0, '超长 wraps back to 超短')
+  assert.equal(nextLineSpacing(6), 0, '极长 wraps back to 极短')
   const s = useStore.getState()
   assert.equal(s.lineSpacing, 0, 'the game opens continuous')
   s.setLineSpacing(9)
@@ -99,7 +99,7 @@ test('the 间隔 ladder defaults to 超短 (0 blocks) and names all seven marks'
   s.setLineSpacing(0)
 })
 
-test('the 间隔 resets to 超短 when another decor piece is armed', () => {
+test('the 间隔 resets to 极短 when another decor piece is armed', () => {
   const before = useStore.getState()
   try {
     useStore.getState().setModuleType('bench-steel-1')
@@ -167,7 +167,7 @@ test('a long tile follows the drag axis and its pitch is footprint plus 间隔',
   const bench = createModule('bench-steel-2', 0, 0, 0, 'bench')
   assert.equal(lineSpan([bench], 0), 2, '2 m along its own width axis')
   assert.equal(lineSpan([bench], 1), 1)
-  assert.equal(lineStep([bench], 0, 0), 2, '超短: the next 2 m bench starts where this one ends')
+  assert.equal(lineStep([bench], 0, 0), 2, '极短: the next 2 m bench starts where this one ends')
   assert.equal(lineStep([bench], 0, 2), 4, 'two empty blocks between two 2 m benches')
   assert.equal(lineRunRotation(0, 1, 2, 1), 1, 'dragged along y, the bench turns its length onto y')
   assert.equal(lineRunRotation(0, 0, 2, 1), 0, 'already along x')
@@ -187,7 +187,7 @@ test('a long tile follows the drag axis and its pitch is footprint plus 间隔',
   assert.equal(lineAnchorCount([0, 0, 0], [2, 0, 0], 3), 1, 'a drag shorter than one pitch is one piece')
 })
 
-test('超短 lays a continuous 1 m row and 间隔 2 leaves exactly two empty blocks', () => {
+test('极短 lays a continuous 1 m row and 间隔 2 leaves exactly two empty blocks', () => {
   const continuous = harness({ type: 'bench-steel-1' })
   continuous.dragTo([0, 0], [3, 0])
   assert.deepEqual(useStore.getState().station.modules.map((m) => m.x), [0, 1, 2, 3])
@@ -201,7 +201,7 @@ test('超短 lays a continuous 1 m row and 间隔 2 leaves exactly two empty blo
   assert.equal(useStore.getState().past.length, 1)
 })
 
-test('a 2 m bench dragged along y turns with the drag and abuts at 超短 without overlap', () => {
+test('a 2 m bench dragged along y turns with the drag and abuts at 极短 without overlap', () => {
   const h = harness({ type: 'bench-steel-2' })
   const preview = h.dragTo([0, 0], [0, 5])
   assert.equal(preview.mods.length, 3)
@@ -222,7 +222,7 @@ test('wall decor lays a row against the aimed wall as one commit', () => {
   ]
   const h = harness({ cells, type: 'billboard-standard' })
   const preview = h.dragTo([0, 0], [5, 0])
-  assert.equal(preview.mods.length, 3, '2 m posters at 超短: three of them across six cells')
+  assert.equal(preview.mods.length, 3, '2 m posters at 极短: three of them across six cells')
   const placed = useStore.getState().station.modules
   assert.deepEqual(placed.map((m) => [m.x, m.y, m.z, m.rot]), [[0, 0, 0, 2], [2, 0, 0, 2], [4, 0, 0, 2]])
   assert.ok(placed.every((m) => m.cfg.poster), 'each poster keeps its own campaign')
@@ -242,14 +242,14 @@ test('ceiling fittings space along the slab at the 间隔', () => {
   assert.equal(useStore.getState().past.length, 1)
 })
 
-test('a 1.56 m TV row uses a two-cell pitch at 超短 so screens do not overlap', () => {
+test('a 1.56 m TV row uses a two-cell pitch at 极短 so screens do not overlap', () => {
   const cells = [
     ...Array.from({ length: 7 }, (_, x) => solid(x, 0, 0)),
     ...Array.from({ length: 7 }, (_, x) => solid(x, 0, 3)),
   ]
   const h = harness({ cells, type: 'tv' })
   const preview = h.dragTo([0, 0], [4, 0])
-  assert.equal(preview.mods.length, 3, '超短: a TV spans its own two-cell width, not one cell')
+  assert.equal(preview.mods.length, 3, '极短: a TV spans its own two-cell width, not one cell')
   const placed = useStore.getState().station.modules
   assert.deepEqual(placed.map((m) => m.x), [0, 2, 4])
   assert.ok(placed.every((m) => m.type === 'tv' && m.ceilingAnchored))

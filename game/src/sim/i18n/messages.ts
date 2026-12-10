@@ -3918,14 +3918,6 @@ export const messages = {
     "zh": "间隔",
     "en": "Spacing"
   },
-  "medium_short": {
-    "zh": "中短",
-    "en": "Medium-short"
-  },
-  "medium_long": {
-    "zh": "中长",
-    "en": "Medium-long"
-  },
   "placed_value_line_pieces_value_blockedvalue": {
     "zh": "已沿直线放置 {0} 件，{1} 处被阻挡{2}",
     "en": "Placed {0} pieces along the line; {1} blocked{2}"

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { activateModuleBuilderShortcut, isStraightStairType, moduleBuilderAttributes, useStore } from '../src/app/store.ts'
 import { dimensionBars, dimensionMarkAlign } from '../src/app/rail/shared/dimensionMark.ts'
 import { builderAttributeState } from '../src/app/store/builderAttributes.ts'
+import { sizeScaleLabel } from '../src/sim/scaleLabels.ts'
 
 function stateWith(actions = {}) {
   return { ...useStore.getState(), ...actions }
@@ -20,7 +21,7 @@ test('closed action rows retain a rendered snapshot without hidden store subscri
   assert.deepEqual(moduleBuilderAttributes('escalator',snapshot).map(a=>a.label),moduleBuilderAttributes('escalator',useStore.getState()).map(a=>a.label))
 })
 
-test('every size tile reads the same 2–6 option scale', () => {
+test('every size tile reads the same 2–7 option scale', () => {
   const state = stateWith()
   const roadWidth = (roadWidth) => moduleBuilderAttributes('road', stateWith({ roadWidth })).find(a => a.kind === 'width').label
   assert.deepEqual([6, 12, 18, 24].map(roadWidth), ['超窄', '窄', '宽', '超宽'])
@@ -28,10 +29,14 @@ test('every size tile reads the same 2–6 option scale', () => {
   assert.deepEqual([1, 2, 3, 4].map(curtainWidth), ['超窄', '窄', '宽', '超宽'])
   const curtainHeight = (curtainHeight) => moduleBuilderAttributes('curtain-wall', stateWith({ curtainHeight })).find(a => a.kind === 'height').label
   assert.deepEqual([2, 3, 4].map(curtainHeight), ['矮', '中', '高'])
-  // 2–6 options, one ladder: 窄/宽 and 短/长 swap in for the axis, never 超宽 at three.
+  // 2–7 options, one ladder: 窄/宽 and 短/长 swap in for the axis, never 超宽 at three.
   assert.equal(moduleBuilderAttributes('escalator', stateWith({ escalatorWidth: 3 })).find(a => a.kind === 'width').label, '宽')
   assert.equal(moduleBuilderAttributes('checkout', stateWith({ counterLength: 2 })).find(a => a.kind === 'length').label, '短')
   assert.equal(moduleBuilderAttributes('lift', stateWith({ liftInterval: 4 })).find(a => a.kind === 'length').label, '短')
+  // The 7-rung ladders add a 中 centre, and the 间隔 tile reads the length one.
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => sizeScaleLabel('length', i, 7)), ['极短', '超短', '短', '中', '长', '超长', '极长'])
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => sizeScaleLabel('width', i, 7)), ['极窄', '超窄', '窄', '中', '宽', '超宽', '极宽'])
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => sizeScaleLabel('height', i, 7)), ['极矮', '超矮', '矮', '中', '高', '超高', '极高'])
 })
 
 test('module attributes use the shared priority and first two variant shortcuts', () => {

@@ -9,7 +9,7 @@ import { rotateLocal } from '../../../sim/track.ts'
 // the pitch the 间隔 setting becomes.
 //
 // The pitch is measured the way the player reads the tile: **empty blocks
-// between pieces**, not the distance between anchors. A 3 m counter at 超短
+// between pieces**, not the distance between anchors. A 3 m counter at 极短
 // therefore repeats every 3 cells with no gap, and at 间隔 1 every 4 cells with
 // exactly one empty cell between two counters — no overlap at 0, and no
 // footprint-sized arithmetic for the player to do.

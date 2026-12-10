@@ -6,7 +6,7 @@ import { Block } from './Block.tsx'
 /**
  * The 间隔 tile under a line-capable piece (§5.4): **one square action tile**
  * whose artwork is the line's gap, cycled by clicking it like the width,
- * length and direction tiles. 超短 … 超长 are the seven contents of that tile
+ * length and direction tiles. 极短 … 极长 are the seven contents of that tile
  * — 0 to 6 empty blocks between one piece and the next.
  *
  * The artwork always shows the **whole row of eight boxes** (two pieces plus up
@@ -23,7 +23,7 @@ export function SpacingTile({ spacing, onCycle }: { spacing: LineSpacing; onCycl
   useLanguage()
   const option = LINE_SPACING_OPTIONS[spacing] ?? LINE_SPACING_OPTIONS[0]
   // The English names are long for a square tile; putting the tile's name on
-  // its own line keeps "Medium-long" whole instead of breaking after the hyphen.
+  // its own line keeps "Extra short" whole instead of wrapping mid-word.
   const separator = getLanguage() === 'en' ? '\n' : ' '
   return (
     <Block

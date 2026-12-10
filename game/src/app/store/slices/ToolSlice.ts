@@ -48,7 +48,7 @@ export interface ToolSlice {
   moduleRot: number
   /**
    * The number of **empty blocks** a line drag leaves between two pieces,
-   * 0 (超短, the default: continuous) … 6 (超长). It is a tool setting, not a
+   * 0 (极短, the default: continuous) … 6 (极长). It is a tool setting, not a
    * document field: the run it produces is the only thing saved. Switching the
    * armed decor / equipment resets it, so a distance is never remembered for the
    * next piece. See `sim/lineSpacing.ts` for the seven names and
@@ -57,7 +57,7 @@ export interface ToolSlice {
   lineSpacing: LineSpacing
   /** Arm one of the seven 间隔 marks from the rail's spacing tile. */
   setLineSpacing: (spacing: number) => void
-  /** Step the 间隔 on, wrapping 超长 → 超短. */
+  /** Step the 间隔 on, wrapping 极长 → 极短. */
   cycleLineSpacing: () => void
   calligraphyAxis: CalligraphyAxis
   setCalligraphyAxis: (axis: CalligraphyAxis) => void

@@ -206,11 +206,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `triKind` stay unchanged in `ToolSlice`, `toolAdapter.ts`, saves
     (`tri-upper:<side>`/`tri-lower:<side>`), and Unity `StationCellTool.cs`.
   - Builder size tiles are one shared ladder: `moduleBuilderAttributes` in
-    `app/store/builderAttributes.ts` names every 2–6-option width/length/height
+    `app/store/builderAttributes.ts` names every 2–7-option width/length/height
     with `sizeScaleLabel` from `sim/scaleLabels.ts` (窄/宽, 短/长, 矮/高 plus the
-    超/极 rungs). Never hand-write a scale or append metres to a tile; the
+    超/极 rungs), and the 7-rung 间隔 tile in `sim/lineSpacing.ts` reads the same
+    ladder. Never hand-write a scale or append metres to a tile; the
     dimension mark carries the exact size. Guard it with
-    `builder-attributes.test.mjs`.
+    `builder-attributes.test.mjs` and `decor-line.test.mjs`.
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared
