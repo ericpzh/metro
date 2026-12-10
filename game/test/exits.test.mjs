@@ -4,11 +4,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_SIDE, EXIT_W } from '../src/sim/exits.ts'
-import { attachedExitLift, exitBayCell, exitBayOffsets, exitBays, exitCentre, exitDoorCell, exitFloorAt, exitFloorBounds, exitFootprintCells, exitLandingBack, exitLiftBay, exitLiftDoorSideAllowed, exitLiftDoorTurns, exitRunHalf, exitRunOpenings, exitRunSnap, exitSide, exitSpan, exitWallPlanes, exitWidth, isExitHeadHouse, isExitLiftBay, snapExitToRamp, snapLiftToExitBay } from '../src/sim/exits.ts'
+import { attachedExitLift, exitBayCell, exitBayOffsets, exitBays, exitCentre, exitDoorCell, exitFloorAt, exitFloorBounds, exitFootprintCells, exitLandingBack, exitLiftBay, exitLiftDoorSideAllowed, exitLiftDoorTurns, exitRunHalf, exitRunOpenings, exitRunSnap, exitSide, exitSpan, exitWallPlanes, exitWellwaySpan, exitWidth, isExitHeadHouse, isExitLiftBay, snapExitToRamp, snapLiftToExitBay } from '../src/sim/exits.ts'
 import { STAIR_WIDTH_DOUBLE } from '../src/sim/stairs.ts'
 import { createModule, extendLift, toState } from '../src/build/model.ts'
 import { liftExtendedDown, liftModule, liftWithDoorSide } from '../src/sim/lifts.ts'
-import { placementBlocked } from '../src/sim/placement.ts'
+import { moduleFloorOk, placementBlocked } from '../src/sim/placement.ts'
 import { rotateLocal } from '../src/sim/track.ts'
 import { buildGraph } from '../src/sim/station.ts'
 import { buildSparseTopology } from '../src/sim/sparseGraph.ts'
@@ -299,6 +299,68 @@ test('placing a head-house from an escalator follows its uphill end in either tr
     const bay = width === 2 ? 0 : 1
     assert.deepEqual(exitBayCell(snapped, bay), [upper.x, upper.y, upper.z], `${direction}, rotation ${rot}: the first occupied bay meets the landing`)
     assert.equal(exitRunOpenings([escalator], snapped)[0].column, bay + (width - 1) / 2, 'the wellway follows the full width of the escalator')
+  }
+})
+
+test('picking either run aligns a wide exit to the same continuous opening', () => {
+  for (let rot = 0; rot < 4; rot++) {
+    const reference = variant(rot, { bays: 5, width: 7 })
+    const stairSnap = exitRunSnap([reference], ...exitBayCell(reference, 0))
+    const escalatorSnap = exitRunSnap([reference], ...exitBayCell(reference, 4))
+    const stair = createModule('stair-straight', stairSnap.base.x, stairSnap.base.y, stairSnap.base.z, 'bank-stair', stairSnap.rot)
+    const escalator = createModule('escalator', escalatorSnap.base.x, escalatorSnap.base.y, escalatorSnap.base.z, 'bank-escalator', escalatorSnap.rot, 1, 'down')
+    const bank = [stair, escalator]
+    for (const picked of bank) {
+      const snapped = snapExitToRamp(reference, picked, bank)
+      assert.deepEqual([snapped.x, snapped.y, snapped.z, snapped.rot], [reference.x, reference.y, reference.z, rot])
+      assert.deepEqual(exitWellwaySpan(exitRunOpenings(bank, snapped)), { lo: -0.5, hi: 4.5 })
+      const hole = { x: snapped.x, y: snapped.y, z: snapped.z, fill: 'void' }
+      assert.equal(moduleFloorOk([hole], bank, snapped), true, 'street access supports an exit over a carved shaft')
+    }
+  }
+})
+
+test('snapping a 7 m exit to a staggered 1-stair + two 2-wide escalator bank agrees from every run', () => {
+  for (let rot = 0; rot < 4; rot++) {
+    const reference = variant(rot, { bays: 5, width: 7 })
+    const stairSnap = exitRunSnap([reference], ...exitBayCell(reference, 0))
+    const esc1Snap = exitRunSnap([reference], ...exitBayCell(reference, 1))
+    const esc2Snap = exitRunSnap([reference], ...exitBayCell(reference, 3))
+    const stair = createModule('stair-straight', stairSnap.base.x, stairSnap.base.y, stairSnap.base.z, 'bank-stair', stairSnap.rot)
+    const esc1 = createModule('escalator', esc1Snap.base.x, esc1Snap.base.y, esc1Snap.base.z, 'bank-esc-1', esc1Snap.rot, 2, 'up')
+    const esc2 = createModule('escalator', esc2Snap.base.x, esc2Snap.base.y, esc2Snap.base.z, 'bank-esc-2', esc2Snap.rot, 2, 'down')
+    const bank = [stair, esc1, esc2]
+    for (const picked of bank) {
+      const snapped = snapExitToRamp(reference, picked, bank)
+      assert.deepEqual([snapped.x, snapped.y, snapped.z, snapped.rot], [reference.x, reference.y, reference.z, rot])
+      const runs = exitRunOpenings(bank, snapped)
+      assert.equal(runs.length, 3)
+      assert.deepEqual(exitWellwaySpan(runs), { lo: -0.5, hi: 3.5 + exitRunHalf(esc2) })
+      assert.equal(exitLandingBack(runs, 2.2), 1.5)
+    }
+  }
+})
+
+test('snapping an 8 m (6 m internal) exit to a 6 m rise 2-cell staggered bank agrees from every run', () => {
+  for (let rot = 0; rot < 4; rot++) {
+    const reference = variant(rot, { bays: 6, width: 8 })
+    // 6 m ultra-long rise: stair run = 9 (row -1), escalator run = 11 (row +1) around anchor row 0.
+    const stairSnap = exitRunSnap([reference], ...exitBayCell(reference, 0), 9, 6)
+    const esc1Snap = exitRunSnap([reference], ...exitBayCell(reference, 2), 9, 6)
+    const esc2Snap = exitRunSnap([reference], ...exitBayCell(reference, 4), 9, 6)
+    const [fx, fy] = [stairSnap.top.x - stairSnap.base.x, stairSnap.top.y - stairSnap.base.y].map(Math.sign)
+    const stair = createModule('stair-straight', stairSnap.base.x - fx, stairSnap.base.y - fy, stairSnap.base.z, 'u-stair', stairSnap.rot, STAIR_WIDTH_DOUBLE, 'up', 'lane', [], undefined, { rampLength: 'ultra-long' })
+    const esc1 = createModule('escalator', esc1Snap.base.x - fx, esc1Snap.base.y - fy, esc1Snap.base.z, 'u-esc-1', esc1Snap.rot, 2, 'up', 'lane', [], undefined, { rampLength: 'ultra-long' })
+    const esc2 = createModule('escalator', esc2Snap.base.x - fx, esc2Snap.base.y - fy, esc2Snap.base.z, 'u-esc-2', esc2Snap.rot, 2, 'down', 'lane', [], undefined, { rampLength: 'ultra-long' })
+    const bank = [stair, esc1, esc2]
+    for (const picked of bank) {
+      const snapped = snapExitToRamp(reference, picked, bank)
+      assert.deepEqual([snapped.x, snapped.y, snapped.z, snapped.rot], [reference.x, reference.y, reference.z, rot])
+      const runs = exitRunOpenings(bank, snapped)
+      assert.equal(runs.length, 3)
+      assert.deepEqual(exitWellwaySpan(runs), { lo: -0.5, hi: 4.5 + exitRunHalf(esc2) })
+      assert.equal(exitLandingBack(runs, 2.2), 1.5)
+    }
   }
 })
 

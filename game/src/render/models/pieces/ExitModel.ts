@@ -23,7 +23,7 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { PieceBuilder, finishSlab, canvasTexture, drawMetroMark, slab, plate, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_REACH, attachedExitLift, exitLandingBack, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
+import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_REACH, attachedExitLift, exitLandingBack, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
 import { EXIT_BASE_HEIGHT } from './ExitLanding.ts'
 import { DoorwayExitModel } from './DoorwayExitModel.ts'
 import { GuidepostModel } from './StreetDecorModel.ts'
@@ -255,7 +255,7 @@ function coalesceExitFloorDetail(pads: readonly THREE.Mesh[]): void {
  * 有盖 (covered, the default) draws the canopy, frame and glass; 无盖 (open)
  * drops the roof and walls and runs a railing where each wall stood, so the
  * sim barrier is identical and only the look changes. The bay count widens the
- * floor, frame and glass, and the run openings and interior dividers follow the
+ * floor, frame and glass, and the shared opening follows the
  * runs actually placed (`exitRunOpenings`), so two runs descend side by side
  * under one roof.
  *
@@ -393,42 +393,27 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const strip = (cx: number, w: number): void => {
     if (w > 0.02) pad(cx, stripY, w, stripLen)
   }
-  // The columns runs actually land in (`exitRunOpenings`) and the width each one
-  // needs. A run fits its own block, so the floor keeps a full block beside it —
-  // the concrete pad on each side covers the whole cell.
-  let prev = padLo
-  for (const run of runs) {
-    // A run descends here: leave a handrail-clear opening, or the balustrade
-    // surfaces through the strips beside it.
-    strip((prev + (run.column - run.half)) / 2, run.column - run.half - prev)
-    prev = Math.max(prev, run.column + run.half)
-  }
-  strip((prev + padHi) / 2, padHi - prev)
+  const wellway = exitWellwaySpan(runs)
+  if (wellway) {
+    strip((padLo + wellway.lo) / 2, wellway.lo - padLo)
+    strip((wellway.hi + padHi) / 2, padHi - wellway.hi)
+  } else strip(xc, W)
   for (const run of runs) {
     const hasEscalator = modelNeighbours(ctx, 'escalator').some((m) => {
       if (m.type !== 'escalator') return false
       return exitRunOpenings([m], mod).some((r) => r.column === run.column && r.row === run.row)
     })
     if (!hasEscalator) pad(run.column, run.row, run.half * 2, 1)
+    const approachStart = run.row + 0.5
+    if (approachStart < landingBack) {
+      pad(run.column, (approachStart + landingBack) / 2, run.half * 2, landingBack - approachStart)
+    }
   }
 
   if (!covered) coalesceExitFloorDetail(pads)
   const house = new THREE.Group()
   house.position.z = EXIT_BASE_HEIGHT
   g.add(house)
-
-  /**
-   * The interior dividers a head-house rails for itself: the midpoint between
-   * two runs with an empty block between them. Runs standing side by side share
-   * the two balustrades their own models already draw on the boundary, so nothing
-   * is drawn between those two — a rail there would cut through both of them.
-   */
-  const dividers: number[] = []
-  for (let i = 0; i + 1 < runs.length; i++) {
-    const a = runs[i]
-    const b = runs[i + 1]
-    if (b.column - a.column >= 2) dividers.push((a.column + b.column) / 2)
-  }
 
   // 无盖 railing: the 围栏 glass panel, not a bare steel rail — a steel top and
   // bottom rail with a glass sheet between them and a post at each joint. Built
@@ -487,10 +472,6 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     buildShanghaiCanopy(house,ctx,xc,W)
   } else if (covered && shenzhen) {
     buildShenzhenCanopy(house, ctx, xc, W)
-    for (const cx of dividers) {
-      slab(house, mats.steel, cx, -1.0, .95, .06, 2, .06)
-      for (const y of [-1.8,-.2]) slab(house, mats.steel, cx, y, .5, .06, .06, .9)
-    }
   } else if (covered) {
     // The reference head-house is a red steel frame, not a row of pillars: on
     // each side a post runs up to a top beam that wraps over the blue canopy,
@@ -606,14 +587,9 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       omitModelDetail(slab(house, mats.glow, xc, ly, topAt(ly) - 0.1, 0.16, 0.9, 0.04))
     }
 
-    // Handrail down each divider between two runs.
-    for (const cx of dividers) {
-      slab(house, mats.steel, cx, -1.0, 0.95, 0.06, 2.0, 0.06)
-      for (const s of [-1, 1]) for (let j = 0; j <= 1; j++) slab(house, mats.steel, cx, s * (0.2 + j * 1.6), 0.5, 0.06, 0.06, 0.9)
-    }
   } else {
     // 无盖: no canopy, frame or walls — a railing stands where each wall was, all
-    // the way along the sides and across the back, plus each divider between runs.
+    // the way along the sides and across the back.
     for (const sx of [-1, 1]) {
       const x = xc + sx * side
       if (bayHeight && bay?.side === sx) {
@@ -625,7 +601,6 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       if (bay.x - bay.size / 2 > xc - side) railX(BACKY, xc - side, bay.x - bay.size / 2)
       if (bay.x + bay.size / 2 < xc + side) railX(BACKY, bay.x + bay.size / 2, xc + side)
     } else railX(BACKY, xc - side, xc + side)
-    for (const cx of dividers) railZ(cx, BACKY, EXIT_GLASS_Y1)
   }
 
   // The exit's own name (A口 / 北门) prints on the header board, so renaming it in

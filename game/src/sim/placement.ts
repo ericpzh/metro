@@ -39,7 +39,7 @@ import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snap
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
 import { LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
 import { canopyBodyBoxes, canopyPostCells, CANOPY_ROOF_DROP, pillarSupportsBridge, pillarWidth, pillarOffset, ROOF_THICKNESS, TRUSS_ROOF_BASE, trussRoofTop, BRIDGE_DECK_DEPTH, bridgeBarrierTop } from './structures.ts'
-import { EXIT_L, attachedExitLift, exitSpan, exitBays, exitFloorAt, exitLiftBay, exitWidth, isExitHeadHouse } from './exits.ts'
+import { EXIT_L, attachedExitLift, exitDoorCell, exitSpan, exitFloorAt, exitLiftBay, isExitHeadHouse } from './exits.ts'
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
 import { GLASS_FRAME, glassModuleSpec, glassSpec, glassStandsOnFloor, glassWallCourses } from './glassPanels.ts'
 import { mirrorCells, mirrorSpan, mirrorWallCourses } from './mirrors.ts'
@@ -734,7 +734,15 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
         const panelBottom = m.cfg.mountZ ?? z0
         return wallPanelBox(m, cells, panelBottom + 0.04, panelBottom + 0.96)
       }
-      const rx = exitWidth(exitBays(m)) / 2
+      const { centre, half: rx } = exitSpan(m)
+      if (m.cfg.width !== undefined) {
+        const [dx, dy] = rotateLocal(m.rot, centre, 0)
+        const turning = normRot(m.rot) % 2 === 1
+        const hx = turning ? EXIT_L / 2 : rx
+        const hy = turning ? rx : EXIT_L / 2
+        return { x0: m.x + 0.5 + dx - hx, y0: m.y + 0.5 + dy - hy, z0,
+          x1: m.x + 0.5 + dx + hx, y1: m.y + 0.5 + dy + hy, z1: z0 + 3.4 }
+      }
       const ry = EXIT_L / 2
       const cx = m.x + 0.5
       const cy = m.y + 0.5
@@ -2849,17 +2857,18 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
         ? [...walkwayLandings(candidate), ...walkwayCoveredCells(candidate)].map((p) => [p.x, p.y] as [number, number])
         : moduleFootprint(candidate)
   const floorCurtain = isFloorCurtain(candidate)
-  for (const [bx, by] of footprint) {
-    const floor =
+  const floorAt = (bx: number, by: number): boolean =>
       hasAuthoredSolid(cells, bx, by, candidate.z) ||
       exitFloorAt(modules, bx, by, candidate.z) ||
       (candidate.z === GROUND_Z && (candidate.type === 'pillar'
         ? !groundHoleReader(cells, modules)(bx, by)
         : virtualSolidAt(cells, modules, bx, by, candidate.z))) ||
       (floorCurtain && curtainStackSupportedCell(modules, bx, by, candidate.z, candidate.rot ?? 0, candidate.id))
-    if (!floor) return false
+  if (candidate.type === 'exit' && isExitHeadHouse(candidate)) {
+    const [streetX, streetY] = exitDoorCell(candidate)
+    return floorAt(candidate.x, candidate.y) || floorAt(streetX, streetY)
   }
-  return true
+  return footprint.every(([x, y]) => floorAt(x, y))
 }
 
 /** Why a module may not be placed, or `''` when it may. */

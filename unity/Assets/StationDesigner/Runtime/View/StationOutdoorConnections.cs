@@ -1247,14 +1247,17 @@ namespace Metro.View {
         readonly List<StationExitRunOpening> runs;
         readonly List<StationExitPad> pads;
         readonly List<StationExitPad> landings;
+        readonly double wellwayLo, wellwayHi;
 
         StationExitOpenings(StationModuleRecord exitRecord, List<StationExitRunOpening> runOpenings,
             double padLo, double padHi, double width, double yHi, double landingBack, double corridorBackY,
-            double upperEdge, List<StationExitPad> strips, List<StationExitPad> runLandings) {
+            double upperEdge, double wellwayLo, double wellwayHi, List<StationExitPad> strips, List<StationExitPad> runLandings) {
             exit = exitRecord;
             runs = runOpenings;
             pads = strips;
             landings = runLandings;
+            this.wellwayLo = wellwayLo;
+            this.wellwayHi = wellwayHi;
             PadLo = padLo;
             PadHi = padHi;
             Width = width;
@@ -1266,7 +1269,7 @@ namespace Metro.View {
 
         public StationModuleRecord Exit => exit;
         public IReadOnlyList<StationExitRunOpening> Runs => runs;
-        /// <summary>The floor strips the head-house lays between the run columns, in exit-local
+        /// <summary>The floor strips the head-house lays outside the shared opening, in exit-local
         /// metres (`null` for a doorway/virtual exit, which draws no head-house pad).</summary>
         public IReadOnlyList<StationExitPad> Pads => pads;
         /// <summary>
@@ -1335,6 +1338,11 @@ namespace Metro.View {
             double stepDepth = .3;
             double upperEdge = yHi - stepDepth;
 
+            double wellwayLo = double.PositiveInfinity, wellwayHi = double.NegativeInfinity;
+            foreach (var run in runs) {
+                wellwayLo = Math.Min(wellwayLo, run.Column - run.Half);
+                wellwayHi = Math.Max(wellwayHi, run.Column + run.Half);
+            }
             var pads = new List<StationExitPad>();
             var landings = new List<StationExitPad>();
             if (headHouse) {
@@ -1348,23 +1356,25 @@ namespace Metro.View {
                 void Strip(double cx, double stripWidth) {
                     if (stripWidth > .02) pads.Add(new StationExitPad(cx, stripY, stripWidth, stripLength, BaseHeight));
                 }
-                double prev = padLo;
-                for (int i = 0; i < runs.Count; i++) {
-                    var run = runs[i];
-                    Strip((prev + (run.Column - run.Half)) / 2, run.Column - run.Half - prev);
-                    prev = Math.Max(prev, run.Column + run.Half);
+                if (runs.Count == 0) Strip(spanCentre, width);
+                else {
+                    Strip((padLo + wellwayLo) / 2, wellwayLo - padLo);
+                    Strip((wellwayHi + padHi) / 2, padHi - wellwayHi);
                 }
-                Strip((prev + padHi) / 2, padHi - prev);
                 // `buildExit`: every run that is not an escalator gets a concrete 1 m top
                 // landing over its own column; an escalator owns its deck and stays open.
                 for (int i = 0; i < runs.Count; i++) {
                     var run = runs[i];
-                    if (run.Escalator) continue;
-                    landings.Add(new StationExitPad(run.Column, run.Row, run.Half * 2, 1, BaseHeight));
+                    if (!run.Escalator)
+                        landings.Add(new StationExitPad(run.Column, run.Row, run.Half * 2, 1, BaseHeight));
+                    double approachStart = run.Row + .5;
+                    if (approachStart < landingBack)
+                        landings.Add(new StationExitPad(run.Column, (approachStart + landingBack) / 2,
+                            run.Half * 2, landingBack - approachStart, BaseHeight));
                 }
             }
             var description = new StationExitOpenings(exitRecord, runs, spanCentre - spanHalf, spanCentre + spanHalf,
-                width, yHi, landingBack, corridorBackY, upperEdge, pads, landings) {
+                width, yHi, landingBack, corridorBackY, upperEdge, wellwayLo, wellwayHi, pads, landings) {
                 Centre = spanCentre,
                 Half = spanHalf,
             };
@@ -1394,11 +1404,7 @@ namespace Metro.View {
             if (!IsHeadHouse || runs.Count == 0) return false;
             ExitLocal(x - exit.Facts.X, y - exit.Facts.Y, exit.Rotation, out var lx, out var ly);
             if (ly <= CorridorBack - 1e-9 || ly >= LandingBack - 1e-9) return false;
-            for (int i = 0; i < runs.Count; i++) {
-                var run = runs[i];
-                if (Math.Abs(lx - run.Column) <= run.Half + 1e-9) return true;
-            }
-            return false;
+            return lx >= wellwayLo - 1e-9 && lx <= wellwayHi + 1e-9;
         }
 
         /// <summary>Every wellway cell, in document order (`x`, then `y`).</summary>

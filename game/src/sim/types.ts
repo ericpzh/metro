@@ -489,7 +489,7 @@ export function isWallBlock(c: { tags?: string[] }): boolean {
  * fixed local x offsets (`exitBayOffsets`), and the floor, walls and model all
  * widen to match, so the drawn openings and the sim barrier agree.
  */
-export type ExitBays = 1 | 2 | 3 | 4
+export type ExitBays = 1 | 2 | 3 | 4 | 5 | 6
 
 export interface ExitCfg {
   style?: 'doorway' | 'virtual'
@@ -514,8 +514,10 @@ export interface ExitCfg {
    * look changes.
    */
   covered?: boolean
-  /** How many bays the head-house opens: 1, 2 (default), 3 or 4. */
+  /** How many one-metre run columns the head-house opens, from 1 to 6. */
   bays?: ExitBays
+  /** Width in metres. Older exits derive their width from bays. */
+  width?: number
 }
 
 export interface ModuleBase {

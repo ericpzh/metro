@@ -1,3 +1,4 @@
+import { EXIT_WIDTHS, isWidthAdjustableExit } from '../../../sim/exits.ts'
 import type { BuilderAttributeState } from '../../store/builderAttributes.ts'
 import { isBenchType, isCounterType, isDoorType, isStairType } from '../../store/catalog.ts'
 import { COUNTER_LENGTHS } from '../../../sim/counters.ts'
@@ -12,6 +13,7 @@ import { isOutdoorSurfacePalette } from '../../../sim/outdoorSurfaces.ts'
 export function dimensionSelection(kind: string, type: string, s: BuilderAttributeState): { selected: number; count: number } | undefined {
   const choice = (value: unknown, values: readonly unknown[]) => ({ selected: Math.max(0, values.indexOf(value)), count: values.length })
   if (kind === 'width') {
+    if (isWidthAdjustableExit(type)) return choice(s.exitWidth, EXIT_WIDTHS)
     if (type === 'road') return choice(s.roadWidth, [6, 12, 18, 24])
     if (type === 'curtain-wall') return choice(s.curtainWidth, [1, 2, 3, 4])
     if (type === 'mirror') return choice(s.mirrorWidth, MIRROR_SPANS)

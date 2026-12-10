@@ -1,3 +1,4 @@
+import { exitSpan } from '../../sim/exits.ts'
 import { ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { vendingPaletteId } from '../../sim/vendingMachines.ts'
 import { counterPaletteId } from '../../sim/counters.ts'
@@ -130,24 +131,11 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'stair':
       id = mod.cfg.block ? 'stair-block' : `stair-${mod.cfg.style ?? 'straight'}`
       break
-    case 'exit': {
-      const covered = mod.cfg.covered ?? true
-      const bays = mod.cfg.bays === 1 || mod.cfg.bays === 3 || mod.cfg.bays === 4 ? mod.cfg.bays : 2
-      if (mod.cfg.style === 'virtual') { id = 'exit-virtual'; break }
-      if (mod.cfg.style === 'doorway') { id = `exit-doorway-${bays}`; break }
-      id = covered
-        ? bays === 1
-          ? 'exit-covered-1'
-          : bays === 3
-            ? 'exit-covered-3'
-            : 'exit'
-        : bays === 1
-          ? 'exit-uncovered-1'
-          : bays === 3
-            ? 'exit-uncovered-3'
-            : 'exit-uncovered-2'
+    case 'exit':
+      id = mod.cfg.style === 'virtual' ? 'exit-virtual'
+        : mod.cfg.style === 'doorway' ? 'exit-doorway-1'
+        : mod.cfg.covered === false ? 'exit-uncovered-2' : 'exit'
       break
-    }
     case 'cctv':
       id = mod.cfg.variant === 'post' ? 'cctv-post' : mod.cfg.variant === 'ptz' ? 'cctv-ptz' : mod.cfg.variant === 'dome' ? 'cctv-dome' : 'cctv'
       break
@@ -304,6 +292,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   // the next click hangs are the one the player pointed at.
   if (mod.type === 'sign') st.adoptSignBoards(signBoardsOf(mod.cfg, st.station))
   st.setModuleType(optionId)
+  if (mod.type === 'exit' && mod.cfg.style !== 'virtual') useStore.setState({ exitWidth: Math.max(3, exitSpan(mod).half * 2) })
   if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish })
   if (mod.type === 'road') useStore.setState({ roadDirection: mod.cfg.direction, roadWidth: (mod.rot ?? 0) % 2 ? mod.d : mod.w })
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)

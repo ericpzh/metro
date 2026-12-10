@@ -21,6 +21,34 @@ test('closed action rows retain a rendered snapshot without hidden store subscri
   assert.deepEqual(moduleBuilderAttributes('escalator',snapshot).map(a=>a.label),moduleBuilderAttributes('escalator',useStore.getState()).map(a=>a.label))
 })
 
+test('Exit exposes four variants and cycles only the three physical widths', async () => {
+  const { familyFor, familyOptions } = await import('../src/app/store/catalog.ts')
+  const { settingsFor } = await import('../src/unity-web/toolAdapter.ts')
+  const { dimensionSelection } = await import('../src/app/rail/shared/dimensionSelection.ts')
+  const before = useStore.getState()
+  const physical = ['exit', 'exit-uncovered-2', 'exit-doorway-1']
+  const labels = ['极窄', '超窄', '窄', '宽', '超宽', '极宽']
+  assert.deepEqual(familyOptions(familyFor('exit')).map(option => option.id), [...physical, 'exit-virtual'])
+  try {
+    for (const id of physical) {
+      useStore.setState({ moduleType: id, exitWidth: 3 })
+      for (let width = 3; width <= 8; width++) {
+        const state = useStore.getState()
+        const tile = moduleBuilderAttributes(id, state).find(attribute => attribute.kind === 'width')
+        assert.equal(tile.shortcut, 'Tab')
+        assert.equal(tile.label, labels[width - 3])
+        assert.deepEqual(dimensionSelection('width', id, state), { selected: width - 3, count: 6 })
+        assert.equal(settingsFor(state).exitWidth, width)
+        tile.activate()
+      }
+      assert.equal(useStore.getState().exitWidth, 3)
+    }
+    assert.ok(!moduleBuilderAttributes('exit-virtual', useStore.getState()).some(attribute => attribute.kind === 'width'))
+  } finally {
+    useStore.setState(before)
+  }
+})
+
 test('every size tile reads the same 2–7 option scale', () => {
   const state = stateWith()
   const roadWidth = (roadWidth) => moduleBuilderAttributes('road', stateWith({ roadWidth })).find(a => a.kind === 'width').label

@@ -1997,6 +1997,8 @@ namespace Metro.App {
             }
             var request = BuildRequest(world, ray, pickContext, hit, carried, rotation, toolType, variant, width,
                 lineId, curtainHeight, mirrorHeight);
+            if (carried == null && (toolType == "exit" || toolType == "exit-uncovered-2" || toolType == "exit-doorway-1"))
+                request.ExitWidth = StationToolSelection.SettingInt("exitWidth", 0);
             if (carried == null && string.Equals(toolType, "roof", StringComparison.Ordinal)) {
                 // The 屋顶 tile's 贴顶 toggle pins the thin slab to the lower or upper half of
                 // the cell it was dropped on (`roofPlateSnap`).
@@ -2199,7 +2201,7 @@ namespace Metro.App {
             if (carried == null && !string.IsNullOrEmpty(toolType) &&
                 StationModuleFamilies.TryParseExit(toolType, out _, out _)) {
                 bool directRamp = hit != null && hit.TargetKind == StationSceneTargetKind.Module &&
-                                  StationModuleFamilies.IsRamp(hit.Module.Type);
+                                  StationScenePicker.IsEligibleSnapRamp(hit.Module);
                 if (!directRamp && world != null) {
                     var snapRamp = StationScenePicker.PickSnapRampInBounds(world, ray, pickContext, hit);
                     if (snapRamp != null) {

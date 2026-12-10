@@ -970,8 +970,7 @@ namespace Metro.Sim {
         /// exact same middle cell as the web simulation.
         /// </summary>
         internal static void ExitDoorCell(StationModuleFact module, out int x, out int y, out int z) {
-            int bays = module.ExitBays == 1 || module.ExitBays == 3 || module.ExitBays == 4 ? module.ExitBays : 2;
-            double centre = (bays - 1) * 0.5;
+            ExitSpan(module, out double centre, out _);
             int lx = (int)Math.Floor(centre + 0.5);
             int ly = module.ExitStyle == "doorway" || module.ExitStyle == "virtual" ? 0 : 2;
             int rot = ((module.Rot % 4) + 4) % 4;
@@ -1205,9 +1204,10 @@ namespace Metro.Sim {
         }
 
         internal static void ExitSpan(StationModuleFact module, out double centre, out double half) {
-            int bays = module.ExitBays == 1 || module.ExitBays == 3 || module.ExitBays == 4 ? module.ExitBays : 2;
-            centre = (bays - 1) * 0.5;
-            half = (bays + 2) * 0.5;
+            int bays = module.ExitBays >= 1 && module.ExitBays <= 6 ? module.ExitBays : 2;
+            int width = module.ExitWidth;
+            centre = (width == 1 || width == 2 ? width - 1 : bays - 1) * 0.5;
+            half = (width >= 1 && width <= 8 ? width : bays + 2) * 0.5;
         }
 
         internal static void ExitWallPlanesFor(StationModuleFact module, List<ExitWallPlane> output) {

@@ -185,6 +185,8 @@ export interface ToolSlice {
   cycleCounterLength: () => void
   hangerLength: 4 | 6 | 8
   cycleHangerLength: () => void
+  exitWidth: number
+  cycleExitWidth: () => void
   curtainWidth: 1 | 2 | 3 | 4
   cycleCurtainWidth: () => void
   curtainHeight: 2 | 3 | 4
@@ -387,6 +389,8 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cycleCounterLength: () => set(s => ({ counterLength: nextCounterLength(s.counterLength) })),
   hangerLength: 4,
   cycleHangerLength: () => set((s) => ({ hangerLength: s.hangerLength === 4 ? 6 : s.hangerLength === 6 ? 8 : 4 })),
+  exitWidth: 3,
+  cycleExitWidth: () => set((s) => ({ exitWidth: s.exitWidth === 8 ? 3 : s.exitWidth + 1 })),
   curtainWidth: 2,
   cycleCurtainWidth: () => set((s) => ({ curtainWidth: s.curtainWidth === 1 ? 2 : s.curtainWidth === 2 ? 3 : s.curtainWidth === 3 ? 4 : 1 })),
   curtainHeight: 4,

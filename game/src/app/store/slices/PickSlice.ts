@@ -70,6 +70,7 @@ export interface PickDraft {
   liftStyle: 'glass' | 'steel'
   counterLength: AppState['counterLength']
   hangerLength: 4 | 6 | 8
+  exitWidth: number
   curtainWidth: 1 | 2 | 3 | 4
   curtainHeight: 2 | 3 | 4
   mirrorWidth: MirrorSpan
@@ -149,6 +150,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         liftStyle: s.liftStyle,
         counterLength: s.counterLength,
         hangerLength: s.hangerLength,
+        exitWidth: s.exitWidth,
         curtainWidth: s.curtainWidth,
         curtainHeight: s.curtainHeight,
         mirrorWidth: s.mirrorWidth,
@@ -207,6 +209,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       liftStyle: d.liftStyle,
       counterLength: d.counterLength,
       hangerLength: d.hangerLength,
+      exitWidth: d.exitWidth,
       curtainWidth: d.curtainWidth,
       curtainHeight: d.curtainHeight,
       mirrorWidth: d.mirrorWidth,

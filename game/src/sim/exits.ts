@@ -67,16 +67,19 @@ export function isExitHeadHouse(m: ExitModule): boolean {
 /** The default bay count of an exit: the reference 双向 head-house. */
 export const DEFAULT_EXIT_BAYS: ExitBays = 2
 
-/** Normalise the bay count: only 1–4 are valid; anything else reads 2. */
+export function normalizeExitBays(value: number | undefined): ExitBays {
+  return value === 1 || value === 3 || value === 4 || value === 5 || value === 6 ? value : DEFAULT_EXIT_BAYS
+}
+
 export function exitBays(m: ExitModule): ExitBays {
-  return m.cfg.bays === 1 || m.cfg.bays === 3 || m.cfg.bays === 4 ? m.cfg.bays : DEFAULT_EXIT_BAYS
+  return normalizeExitBays(m.cfg.bays)
 }
 
 /**
  * The local x columns an exit's runs stand in: **side by side**, one run per bay
  * — one run per bay at offsets 0…bays−1. The player drops a stair
  * or escalator on each; the head-house is built around the group, with one full
- * block of floor at each end (`exitSpan`), so one to four bays span 3–6 blocks.
+ * block of floor at each end (`exitSpan`), so one to six bays span 3–8 blocks.
  */
 export function exitBayOffsets(bays: ExitBays): number[] {
   const out: number[] = []
@@ -86,7 +89,7 @@ export function exitBayOffsets(bays: ExitBays): number[] {
 
 /**
  * Width of the run group a head-house is built for, metres: one block per bay
- * plus a full block of floor each side — 3–6 blocks for one to four bays.
+ * plus a full block of floor each side — 3–8 blocks for one to six bays.
  */
 export function exitWidth(bays: ExitBays): number {
   return bays + 2
@@ -146,11 +149,20 @@ function runTop(run: Module): Vec3i | null {
 
 /**
  * The plan a head-house is drawn over and lays floor on: the flush bay group
- * with one full block of floor at each end — 3 / 4 / 5 blocks for the
- * 单向 / 双向 / 三向 / 四向.
+ * with one full block of floor at each end.
  */
+export const EXIT_WIDTHS = [3, 4, 5, 6, 7, 8] as const
+
+export function isWidthAdjustableExit(id: string): boolean {
+  return id === 'exit' || id === 'exit-uncovered-2' || id === 'exit-doorway-1'
+}
+
 export function exitSpan(m: ExitModule): ExitSpan {
   const bays = exitBays(m)
+  const width = m.cfg.width
+  if (typeof width === 'number' && Number.isInteger(width) && width >= 1 && width <= 8) {
+    return { centre: width < 3 ? (width - 1) / 2 : exitCentre(bays), half: width / 2 }
+  }
   return { centre: exitCentre(bays), half: exitWidth(bays) / 2 }
 }
 
@@ -219,21 +231,23 @@ export function snapLiftToExitBay(lift: LiftModule, modules: readonly Module[], 
     const [lx, ly] = direct && point
       ? exitLocal(point[0] - exit.x - 0.5, point[1] - exit.y - 0.5, exit.rot)
       : exitLocal(lift.x - exit.x, lift.y - exit.y, exit.rot)
-    const upperSide = exitBays(exit) + 1
-    const lowerSide = -1 - size
-    const leftDistance = Math.abs(lx + 1.5)
+    const { centre, half } = exitSpan(exit)
+    const firstColumn = Math.ceil(centre - half)
+    const upperSide = firstColumn + 2 * half
+    const lowerSide = firstColumn - size
+    const leftDistance = Math.abs(lx - (firstColumn - 0.5))
     const rightDistance = Math.abs(lx - (upperSide - 0.5))
-    const rear = direct ? Math.abs(ly - EXIT_BACK_Y) < Math.min(leftDistance, rightDistance)
-      : ly >= minimumRow - size && ly < minimumRow && lx >= -1 && lx < upperSide
+    const rear = size <= 2 * half && (direct ? Math.abs(ly - EXIT_BACK_Y) < Math.min(leftDistance, rightDistance)
+      : ly >= minimumRow - size && ly < minimumRow && lx >= firstColumn && lx < upperSide)
     let side: ExitLiftBay['side'] = 0
     if (!rear) {
       if (!direct && (ly < minimumRow || ly > EXIT_DOOR_Y)) continue
       if (direct) side = leftDistance < rightDistance ? -1 : 1
-      else if (lx >= lowerSide && lx < -1) side = -1
+      else if (lx >= lowerSide && lx < firstColumn) side = -1
       else if (lx >= upperSide && lx < upperSide + size) side = 1
       else continue
     }
-    const column = rear ? Math.max(-1, Math.min(upperSide - size, Math.floor(lx + 0.5))) : side < 0 ? lowerSide : upperSide
+    const column = rear ? Math.max(firstColumn, Math.min(upperSide - size, Math.floor(lx + 0.5))) : side < 0 ? lowerSide : upperSide
     const row = rear ? minimumRow - size : Math.max(minimumRow, Math.min(EXIT_DOOR_Y + 1 - size, Math.floor(ly + 0.5)))
     const [ax, ay] = exitRotate(column, row, exit.rot)
     const [bx, by] = exitRotate(column + size - 1, row + size - 1, exit.rot)
@@ -385,7 +399,7 @@ export function exitBayCell(m: ExitModule, column: number): [number, number, num
  * This lets the player place an exit from the equipment itself rather than
  * finding the exact floor cell under its landing.
  */
-export function snapExitToRamp(exit: ExitModule, ramp: Module): ExitModule | null {
+export function snapExitToRamp(exit: ExitModule, ramp: Module, modules: readonly Module[] = []): ExitModule | null {
   if (!isExitHeadHouse(exit) || (ramp.type !== 'stair' && ramp.type !== 'escalator')) return null
   if (ramp.type === 'stair' && (ramp.cfg.block || (ramp.cfg.style && ramp.cfg.style !== 'straight'))) return null
 
@@ -402,7 +416,54 @@ export function snapExitToRamp(exit: ExitModule, ramp: Module): ExitModule | nul
   const bay = Math.max(0, Math.floor((exitBays(exit) - width) / 2))
   const rotated = { ...exit, rot }
   const [bayX, bayY] = exitBayCell(rotated, bay)
-  return { ...rotated, x: exit.x + upper.x - bayX, y: exit.y + upper.y - bayY, z: upper.z }
+  const centred = { ...rotated, x: exit.x + upper.x - bayX, y: exit.y + upper.y - bayY, z: upper.z }
+  const openings = modules.flatMap((candidate) => {
+    if (candidate.id === ramp.id || (candidate.type !== 'stair' && candidate.type !== 'escalator')) return []
+    if (candidate.type === 'stair' && (candidate.cfg.block || (candidate.cfg.style && candidate.cfg.style !== 'straight'))) return []
+    const candidateTop = runTop(candidate)
+    if (!candidateTop || candidateTop.z !== top.z) return []
+    const bottom = candidate.from.z < candidate.to.z ? candidate.from : candidate.to
+    if (bottom.z === candidateTop.z) return []
+    const [, direction] = exitLocal(candidateTop.x - bottom.x, candidateTop.y - bottom.y, rot)
+    const [column, row] = exitLocal(candidateTop.x - centred.x, candidateTop.y - centred.y, rot)
+    return direction > 0 && Math.abs(row) <= 2 + 1e-6 ? [{ column, row, half: exitRunHalf(candidate) }] : []
+  })
+  if (openings.length === 0) return centred
+
+  const [pickedColumn] = exitLocal(top.x - centred.x, top.y - centred.y, rot)
+  const pickedHalf = exitRunHalf(ramp)
+  const bays = exitBays(exit)
+  const fits = (column: number, half: number, shift: number): boolean =>
+    column - half >= shift - 0.5 - 1e-6 && column + half <= shift + bays - 0.5 + 1e-6
+  let bestShift = 0
+  let bestRow = 0
+  let bestCount = 0
+  let bestOffset = Infinity
+  for (let shift = 1 - bays; shift < bays; shift++) {
+    if (!fits(pickedColumn, pickedHalf, shift)) continue
+    let count = 0
+    let firstRow = 0
+    let lastRow = 0
+    let lo = pickedColumn - pickedHalf
+    let hi = pickedColumn + pickedHalf
+    for (const { column, row, half } of openings) {
+      if (!fits(column, half, shift)) continue
+      count++
+      firstRow = Math.min(firstRow, row)
+      lastRow = Math.max(lastRow, row)
+      lo = Math.min(lo, column - half)
+      hi = Math.max(hi, column + half)
+    }
+    const offset = Math.abs((lo + hi - (bays - 1)) / 2 - shift)
+    if (count > bestCount || (count > 0 && count === bestCount && offset < bestOffset - 1e-6)) {
+      bestCount = count
+      bestOffset = offset
+      bestShift = shift
+      bestRow = Math.max(firstRow, lastRow - 1)
+    }
+  }
+  const [dx, dy] = exitRotate(bestShift, bestRow, rot)
+  return { ...centred, x: centred.x + dx, y: centred.y + dy }
 }
 
 /** One run's wellway in the head-house floor: the column it lands in, and its half-width. */
@@ -413,6 +474,15 @@ export interface ExitRunOpening {
   half: number
 }
 
+/** Outer limits of the shared opening under a bank of ramps. */
+export function exitWellwaySpan(runs: readonly ExitRunOpening[]): { lo: number; hi: number } | null {
+  if (runs.length === 0) return null
+  return {
+    lo: Math.min(...runs.map(run => run.column - run.half)),
+    hi: Math.max(...runs.map(run => run.column + run.half)),
+  }
+}
+
 /** The street-side edge of the run wellway, advanced through offset top landings. */
 export function exitLandingBack(runs: readonly ExitRunOpening[], upperLimit: number): number {
   return Math.min(upperLimit, Math.max(0.5, ...runs.map((run) => run.row + 0.5)))
@@ -420,8 +490,7 @@ export function exitLandingBack(runs: readonly ExitRunOpening[], upperLimit: num
 
 /**
  * The runs whose upper landing sits under this exit — the wellways its floor pad
- * must open for, and the columns its interior dividers stand between. Derived
- * from the runs actually placed rather than from the bay list.
+ * must open for. Derived from the runs actually placed.
  */
 export function exitRunOpenings(modules: readonly Module[], m: ExitModule): ExitRunOpening[] {
   const out: ExitRunOpening[] = []

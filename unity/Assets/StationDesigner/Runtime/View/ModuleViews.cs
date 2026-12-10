@@ -161,9 +161,15 @@ namespace Metro.View {
                     if (style == "doorway") return First("exit-doorway-" + Math.Min(bays, 4), "exit-doorway-1");
                     bool covered = !string.Equals(cfg.Text("covered"), "false", StringComparison.Ordinal);
                     if (covered) {
-                        var canopyBays = bays == 1 || bays == 3 || bays == 4 ? bays : 2;
-                        return First(CityPart(canopyBays == 2 ? "exit-canopy" : "exit-canopy-" + canopyBays), "exit-covered-" + bays, "exit");
+                        var canopyBays = bays == 1 || bays == 3 || bays == 4 ? bays : bays > 4 ? 4 : 2;
+                        string canopy = CityPart(canopyBays == 2 ? "exit-canopy" : "exit-canopy-" + canopyBays);
+                        if (cfg.Int("width", 0) > 0)
+                            return First(canopy, bays >= 4 ? CityPart("exit-canopy-4") : "", CityPart("exit-canopy"),
+                                "exit-covered-" + bays, bays >= 4 ? "exit-covered-3" : "exit", "exit");
+                        return First(canopy, "exit-covered-" + bays, "exit");
                     }
+                    if (bays >= 4 && cfg.Int("width", 0) > 0)
+                        return First("exit-uncovered-" + bays, "exit-uncovered-3", "exit-uncovered-1");
                     return First("exit-uncovered-" + bays, "exit-uncovered-1");
                 }
                 case "guidepost": {

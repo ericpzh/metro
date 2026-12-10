@@ -836,6 +836,151 @@ public class StationExitSnappingTests {
     static JObject SnapshotRow(string id) =>
         (JObject)((JArray)Oracle["snapExitToRamp"]).First(row => (string)row["id"] == id);
 
+    [TestCase("exit")]
+    [TestCase("exit-uncovered-2")]
+    public void PickingEitherRunSnapsToOneContinuousOpening(string toolType) {
+        var stair = RecordOf(new JObject {
+            ["id"] = "left", ["type"] = "stair", ["x"] = 12, ["y"] = 4, ["z"] = -5, ["rot"] = 0,
+            ["from"] = new JArray(12, 4, -5), ["to"] = new JArray(12, 12, 0),
+            ["cfg"] = new JObject { ["style"] = "straight", ["width"] = .68 },
+        });
+        var escalator = RecordOf(new JObject {
+            ["id"] = "right", ["type"] = "escalator", ["x"] = 16, ["y"] = 4, ["z"] = -5, ["rot"] = 0,
+            ["from"] = new JArray(16, 13, 0), ["to"] = new JArray(16, 4, -5),
+            ["cfg"] = new JObject { ["dir"] = "down" },
+        });
+        var bank = new[] { stair, escalator };
+        var exit = ExitRecord(toolType, 12, 12, 0, 0, 5);
+        foreach (var picked in bank) {
+            Assert.IsTrue(StationExitSnapping.TrySnapExitToRamp(exit, picked, out var snap, out var reason, bank), reason);
+            Assert.AreEqual(12, snap.X);
+            Assert.AreEqual(12, snap.Y);
+            Assert.AreEqual(0, snap.Rotation);
+        }
+        var openings = StationExitOpenings.For(bank, exit);
+        Assert.AreEqual(2, openings.Runs.Count);
+        Assert.AreEqual(StationExitOpenings.BaseHeight, StationRampOpenings.ExitLandingHeight(new[] { exit.Facts }, 16, 13, 0),
+            "the Unity ramp renderer sees the far end of a wider exit");
+        var hole = new JObject { ["x"] = 12, ["y"] = 12, ["z"] = 0, ["fill"] = "void" };
+        Assert.IsTrue(StationFootprints.ModuleFloorOk(exit, Document(new JArray { hole })),
+            "street access supports an exit over a carved shaft");
+        Assert.IsTrue(openings.IsWellwayCell(14, 10));
+        Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two side strips");
+        Assert.IsTrue(openings.LandingPads.Any(p => p.X == 0 && p.Y == 1),
+            "the lower stair landing connects to the street-side pad");
+    }
+
+    [TestCase("exit")]
+    [TestCase("exit-uncovered-2")]
+    public void StaggeredStairAndTwoWideEscalatorsSnapIdenticallyFromAnyRun(string toolType) {
+        var stair = RecordOf(new JObject {
+            ["id"] = "stair-1", ["type"] = "stair", ["x"] = 12, ["y"] = 4, ["z"] = -5, ["rot"] = 0,
+            ["from"] = new JArray(12, 4, -5), ["to"] = new JArray(12, 12, 0),
+            ["cfg"] = new JObject { ["style"] = "straight", ["width"] = .68 },
+        });
+        var esc1 = RecordOf(new JObject {
+            ["id"] = "esc-1", ["type"] = "escalator", ["x"] = 13, ["y"] = 4, ["z"] = -5, ["rot"] = 0,
+            ["from"] = new JArray(13, 4, -5), ["to"] = new JArray(13, 13, 0),
+            ["cfg"] = new JObject { ["dir"] = "up", ["width"] = 2 },
+        });
+        var esc2 = RecordOf(new JObject {
+            ["id"] = "esc-2", ["type"] = "escalator", ["x"] = 15, ["y"] = 4, ["z"] = -5, ["rot"] = 0,
+            ["from"] = new JArray(15, 13, 0), ["to"] = new JArray(15, 4, -5),
+            ["cfg"] = new JObject { ["dir"] = "down", ["width"] = 2 },
+        });
+        var bank = new[] { stair, esc1, esc2 };
+        var exit = ExitRecord(toolType, 12, 12, 0, 0, 5);
+        foreach (var picked in bank) {
+            Assert.IsTrue(StationExitSnapping.TrySnapExitToRamp(exit, picked, out var snap, out var reason, bank), reason);
+            Assert.AreEqual(12, snap.X, picked.Id);
+            Assert.AreEqual(12, snap.Y, picked.Id);
+            Assert.AreEqual(0, snap.Rotation, picked.Id);
+        }
+        var openings = StationExitOpenings.For(bank, exit);
+        Assert.AreEqual(3, openings.Runs.Count);
+        Assert.AreEqual(1.5, openings.LandingBack, Tolerance);
+        Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two outer side strips");
+        Assert.AreEqual(2, openings.LandingPads.Count, "stair top landing plus staggered approach strip");
+    }
+
+    [TestCase("exit")]
+    [TestCase("exit-uncovered-2")]
+    public void SixMetreRiseTwoCellStaggeredSixBayBankSnapsIdenticallyFromAnyRun(string toolType) {
+        var stair = RecordOf(new JObject {
+            ["id"] = "stair-6m", ["type"] = "stair", ["x"] = 12, ["y"] = 3, ["z"] = -6, ["rot"] = 0,
+            ["from"] = new JArray(12, 3, -6), ["to"] = new JArray(12, 12, 0),
+            ["cfg"] = new JObject { ["style"] = "straight", ["width"] = 1.36 },
+        });
+        var esc1 = RecordOf(new JObject {
+            ["id"] = "esc-6m-1", ["type"] = "escalator", ["x"] = 14, ["y"] = 3, ["z"] = -6, ["rot"] = 0,
+            ["from"] = new JArray(14, 3, -6), ["to"] = new JArray(14, 14, 0),
+            ["cfg"] = new JObject { ["dir"] = "up", ["width"] = 2 },
+        });
+        var esc2 = RecordOf(new JObject {
+            ["id"] = "esc-6m-2", ["type"] = "escalator", ["x"] = 16, ["y"] = 3, ["z"] = -6, ["rot"] = 0,
+            ["from"] = new JArray(16, 14, 0), ["to"] = new JArray(16, 3, -6),
+            ["cfg"] = new JObject { ["dir"] = "down", ["width"] = 2 },
+        });
+        var bank = new[] { stair, esc1, esc2 };
+        var exit = ExitRecord(toolType, 12, 13, 0, 0, 6);
+        foreach (var picked in bank) {
+            Assert.IsTrue(StationExitSnapping.TrySnapExitToRamp(exit, picked, out var snap, out var reason, bank), reason);
+            Assert.AreEqual(12, snap.X, picked.Id);
+            Assert.AreEqual(13, snap.Y, picked.Id);
+            Assert.AreEqual(0, snap.Rotation, picked.Id);
+        }
+        var openings = StationExitOpenings.For(bank, exit);
+        Assert.AreEqual(3, openings.Runs.Count);
+        Assert.AreEqual(1.5, openings.LandingBack, Tolerance);
+        Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two outer side strips");
+        Assert.IsTrue(openings.LandingPads.Any(p => Math.Abs(p.X - 0.5) < 1e-6 && Math.Abs(p.Y - 0.5) < 1e-6 && Math.Abs(p.Length - 2.0) < 1e-6),
+            "the 2-cell staggered stair landing bridges smoothly to the street-side pad");
+    }
+
+    [TestCase("guangzhou", 7, 5, "exit-covered-3")]
+    [TestCase("guangzhou", 8, 6, "exit-covered-3")]
+    [TestCase("hangzhou", 7, 5, "city:hangzhou:exit-canopy-4")]
+    [TestCase("hangzhou", 8, 6, "city:hangzhou:exit-canopy-4")]
+    [TestCase("shanghai", 7, 5, "city:shanghai:exit-canopy")]
+    public void WideCoveredExitResolvesToWidestAvailableCanopy(string city, int width, int bays, string expectedKey) {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue, "runtime catalogue asset missing");
+        var exit = RecordOf(new JObject {
+            ["id"] = "wide-canopy", ["type"] = "exit", ["x"] = 12, ["y"] = 12, ["z"] = 0, ["rot"] = 0,
+            ["cfg"] = new JObject { ["covered"] = true, ["bays"] = bays, ["width"] = width },
+        });
+        var visual = ModuleViews.Resolve(exit.Facts, System.Array.Empty<ModuleFacts>(), catalogue, city);
+        Assert.IsTrue(visual.HasModel);
+        Assert.AreEqual(expectedKey, visual.Key);
+    }
+
+    [TestCase("exit")]
+    [TestCase("exit-uncovered-2")]
+    public void ResolveUsesTheSelectedWidth(string toolType) {
+        var index = Document(new JArray { SolidCell(12, 12, 0) });
+        for (int width = 3; width <= 8; width++) {
+            var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = toolType, ExitWidth = width, Hit = Hit(12, 12, 0), Rotation = 1,
+            });
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual(width, plan.Candidate.Number("width"));
+            Assert.AreEqual(width - 2, plan.Candidate.Number("bays"));
+        }
+    }
+
+    [TestCase("exit-doorway-1", "doorway", true)]
+    [TestCase("exit-virtual", "virtual", false)]
+    public void ExitSurfaceDraftOnlyStoresWidthForTheGroundVariant(string toolType, string style, bool sized) {
+        for (int width = 3; width <= 8; width++) {
+            var request = new StationPlacementRequest {
+                ToolType = toolType, ExitWidth = width, Hit = Hit(12, 12, 0),
+            };
+            Assert.IsTrue(StationModuleFamilies.TryCreate(request, out var draft, out var reason), reason);
+            Assert.AreEqual(style, draft.Text("style"));
+            Assert.AreEqual(sized ? width : 0, draft.Number("width"));
+        }
+    }
+
     [Test]
     public void ResolveSnapsAFreshExitOntoThePickedRamp() {
         // The source's `buildPlacementModule` order: build at the pointer, then

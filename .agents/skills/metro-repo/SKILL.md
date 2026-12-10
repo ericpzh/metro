@@ -477,6 +477,25 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   the roof profile at both detail tiers. Keep the rear wall on its sill and
   split the glazing and sill around attached lift bays. Verify with
   `module-build`, `model-detail`, and `check:equipment-lod`.
+- **Wider exits, continuous openings, and ramp-bank snapping**: `exit`,
+  `exit-uncovered-2`, and `exit-doorway-1` share the 6-option width control
+  (`EXIT_WIDTHS = 3–8 m`, `bays = 1–6`, `cfg.width`, `sizeScaleLabel`). Both
+  renderers (`ExitModel.ts` `exitWellwaySpan` and Unity `StationExitOpenings` in
+  `StationOutdoorConnections.cs`) open one continuous wellway across the run
+  bank with no internal dividers between runs, bridge staggered stair landings
+  to `landingBack` without covering escalator decks, and allow street-door
+  support over carved shafts (`moduleFloorOk` / `StationFootprints.ModuleFloorOk`).
+  In Unity, `ModuleViews.Resolve` selects the widest available canopy
+  (`exit-canopy-4` / `exit-covered-3` / `exit-uncovered-3`), `FitExitPrefab`
+  scales the prefab to `cfg.width`, and `RetireExitPadRenderers` strips baked
+  plinths in both placed views (`StationModuleGroups.cs`) and previews
+  (`StationPlacementPreview.cs`). `snapExitToRamp` (`game/src/sim/exits.ts`) and
+  `TrySnapExitToRamp` (`StationExitSnapping.cs`) group same-direction runs
+  within `|row| <= 2` (covering both 1-cell 2–5 m and 2-cell 6 m `ultra-long`
+  stair/escalator staggers) and anchor at `max(firstRow, lastRow - 1)` so
+  clicking any run in a bank lands the exit identically. Verify with Web
+  `exits`, `builder-attributes`, `module-build`, `pick-tool`, `rail-families`,
+  and Unity `StationExitSnappingTests`.
 - Attached street elevators mount their street stone casing (`exit-elevator-bay`)
   under the owning `exit` view, while every pointer tool (Delete, right-click
   bulldoze, Select, Move, Picker `P`, and Lift extension) resolves hits on that

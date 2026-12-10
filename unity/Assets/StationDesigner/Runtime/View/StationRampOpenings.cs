@@ -103,10 +103,9 @@ namespace Metro.View {
             if (string.Equals(style, "virtual", StringComparison.Ordinal)) {
                 return x + 1 > exit.X && x < exit.X + 1 && y + 1 > exit.Y && y < exit.Y + 1;
             }
-            int baysRaw = (int)Math.Round(exit.Config.Number("bays", 2));
-            int bays = baysRaw == 1 || baysRaw == 3 || baysRaw == 4 ? baysRaw : 2;
-            double centre = (bays - 1) * .5;
-            double half = (bays + 2) * .5;
+            var span = StationFootprints.ExitSpan(exit.Config);
+            double centre = span.Centre;
+            double half = span.Half;
             bool doorway = string.Equals(style, "doorway", StringComparison.Ordinal);
             double lo = centre - half, hi = centre + half;
             double backY = doorway ? -.5 : -5.5;

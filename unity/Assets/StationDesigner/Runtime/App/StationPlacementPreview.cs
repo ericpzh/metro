@@ -2272,6 +2272,19 @@ namespace Metro.App {
                 position.y = (float)mount.Underside - prefabBounds.max.y;
             }
             go.transform.SetPositionAndRotation(position, rotation);
+            if (draft.Type == "exit") {
+                Views.StationStreetModuleRenderer.FitExitPrefab(go, record, visual.Key);
+                var openings = StationExitOpenings.For(index.Document.Modules, record);
+                if (openings.IsHeadHouse) {
+                    Views.StationStreetModuleRenderer.RetireExitPadRenderers(go, out _);
+                    var pad = new GameObject("preview exit pad");
+                    pad.transform.SetParent(go.transform, false);
+                    var mesh = Views.StationStreetModuleRenderer.BuildExitPadMesh(openings, "preview exit pad");
+                    pad.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    pad.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    TrackOwnedMeshes(new List<Mesh> { mesh }, target);
+                }
+            }
             if (string.Equals(draft.Type, "linemap", StringComparison.Ordinal)) {
                 Views.StationLineMapArtwork.FitPreview(go, index.Document?.City, facts);
             }

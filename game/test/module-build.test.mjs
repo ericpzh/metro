@@ -2120,6 +2120,21 @@ test('screen-door slide lanes clear fixed glass, posts and caps in every pose', 
   }
 })
 
+test('all physical exit widths reach the placed model and its preview', () => {
+  for (const [id, trim] of [['exit', 0.1], ['exit-uncovered-2', 0.04], ['exit-doorway-1', 0]]) {
+    for (let width = 3; width <= 8; width++) {
+      const mod = createModule(id, 4, 4, 0, 'sized-exit', 0, undefined, 'up', 'lane', [LINE], undefined, { exitWidth: width })
+      assert.equal(mod.cfg.width, width)
+      assert.equal(mod.cfg.bays, width - 2)
+      for (const preview of [false, true]) {
+        const { group } = build(mod, preview)
+        assert.equal(round(box(group).getSize(new THREE.Vector3()).x), width + trim, `${id}, ${width} m, preview=${preview}`)
+        disposeObject(group)
+      }
+    }
+  }
+})
+
 test('the sizes that are contracts hold, and not just the numbers above', () => {
   // The 闸机 is a 1020 mm machine, not a 1 m cube.
   assert.equal(round(box(build(palette('gate')).group).getSize(new THREE.Vector3()).z), 1.02)
@@ -2639,6 +2654,25 @@ test('Tanwei B and snapped exits open under the actual 1/2/3 m stair band in eve
       disposeObject(portal); disposeObject(stairs)
     }
   } finally { ctx.data = previous }
+})
+
+test('a wide shared exit opening has no concrete or rails between spaced runs', () => {
+  for (const covered of [true, false]) {
+    const exit = { id: 'shared-exit', type: 'exit', x: 0, y: 0, z: 0, rot: 0, cfg: { bays: 5, width: 7, covered } }
+    const stair = createModule('stair-straight', 0, -8, -5, 'left', 0)
+    const escalator = createModule('escalator', 4, -8, -5, 'right', 0)
+    ctx.data = { ...data, modules: [exit, stair, escalator], cityStyle: 'guangzhou' }
+    const portal = buildModule(exit, ctx)
+    portal.updateMatrixWorld(true)
+    portal.traverse((part) => {
+      if (!part.isMesh) return
+      const b = box(part)
+      if (b.max.z <= 1 || b.min.z >= 2.25) return
+      assert.ok(b.max.x < 2.49 || b.min.x > 2.51 || b.max.y <= -4 || b.min.y >= 0,
+        `${part.name || 'exit mesh'} crosses the shared opening`)
+    })
+    disposeObject(portal)
+  }
 })
 
 test('raised concrete exits meet connected runs without covering escalator terminal tracks', async () => {

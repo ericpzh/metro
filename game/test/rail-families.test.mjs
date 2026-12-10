@@ -113,7 +113,7 @@ test('every family owns variants, and no variant belongs to two families', () =>
       isFamilyOption(option.id),
       `${option.id}: the family predicate and the table agree`,
     )
-    if (family) assert.equal(claimed.get(option.id), family.key, `${option.id} resolves to the family that owns it`)
+    if (family && !option.legacy) assert.equal(claimed.get(option.id), family.key, `${option.id} resolves to the family that owns it`)
   }
 })
 
@@ -157,6 +157,10 @@ test('a variant never appears twice across all folders, and every palette option
     }
   }
   for (const option of MODULE_OPTIONS) {
+    if (option.legacy) {
+      assert.equal(drawnIds.has(option.id), false)
+      continue
+    }
     if (option.id === 'bridge') continue // rendered directly in RailFolder beside platform & tunnel
     assert.equal(drawnIds.has(option.id), true, `${option.id} is reachable from its build-rail folder`)
   }

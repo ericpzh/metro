@@ -186,6 +186,7 @@ namespace Metro.Build {
         /// that omits the width must not override it.
         /// </summary>
         public int Width;
+        public int ExitWidth;
         public string LineId = "";
         public StationPlacementHit Hit = StationPlacementHit.None;
         /// <summary>The record a 移动 carries; null for a fresh placement.</summary>
@@ -823,6 +824,10 @@ namespace Metro.Build {
                 candidate.Set(900, "inRate");
                 candidate.Set(true, "open");
                 candidate.Set(covered, "covered");
+                if (!virtualExit && request.ExitWidth >= 3 && request.ExitWidth <= 8) {
+                    candidate.Set(request.ExitWidth, "width");
+                    bays = request.ExitWidth - 2;
+                }
                 candidate.Set(bays, "bays");
                 draft = candidate;
                 return true;
@@ -1290,7 +1295,7 @@ namespace Metro.Build {
                     candidate.Set("name", StationModuleFamilies.NextExitName(index, candidate.Text("style") == "virtual"));
                     if (candidate.Text("style") != "virtual" && !string.IsNullOrEmpty(request.TargetModuleId) &&
                         index.TryGetModule(request.TargetModuleId, out var ramp) &&
-                        StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _)) {
+                        StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _, index.Document.Modules)) {
                         candidate.X = (int)Math.Round(exitSnap.X);
                         candidate.Y = (int)Math.Round(exitSnap.Y);
                         candidate.Z = (int)Math.Round(exitSnap.Z);

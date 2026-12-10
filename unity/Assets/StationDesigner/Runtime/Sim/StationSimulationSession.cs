@@ -115,6 +115,7 @@ namespace Metro.Sim {
         public string ExitStyle;
         /// <summary>An exit's bay count (<c>cfg.bays</c>: 1–4; 0 defaults to 2).</summary>
         public int ExitBays;
+        public int ExitWidth;
         /// <summary>True when an exit is explicitly closed (<c>cfg.open === false</c>).</summary>
         public bool ExitClosed;
         /// <summary>True when an exit carries an authored inflow rate (<c>cfg.inRate</c>).</summary>

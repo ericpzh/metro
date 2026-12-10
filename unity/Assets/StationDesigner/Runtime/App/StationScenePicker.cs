@@ -664,7 +664,7 @@ namespace Metro.App {
             return state.Grid.Band(cellZ) != state.ActiveLevel;
         }
 
-        static bool IsEligibleSnapRamp(StationModuleRecord module) {
+        internal static bool IsEligibleSnapRamp(StationModuleRecord module) {
             if (module == null || !module.From.HasValue || !module.To.HasValue) return false;
             if (string.Equals(module.Type, "escalator", StringComparison.Ordinal)) return true;
             if (!string.Equals(module.Type, "stair", StringComparison.Ordinal)) return false;

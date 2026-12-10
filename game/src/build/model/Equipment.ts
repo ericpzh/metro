@@ -21,7 +21,7 @@ import {
 import { escalatorModule, escalatorLandings, type EscalatorDir } from '../../sim/escalators.ts';
 import { walkwayLandings, walkwayModule, WALKWAY_LENGTH_DEFAULT, type WalkwayLength } from '../../sim/walkways.ts';
 import { defaultRampLength, type RampLength, type RampSpan } from '../../sim/rampLengths.ts';
-import { exitFloorAt, exitFootprintCells } from '../../sim/exits.ts';
+import { exitFloorAt, exitFootprintCells, isWidthAdjustableExit, normalizeExitBays } from '../../sim/exits.ts';
 import { DEFAULT_GLASS_VARIANT, glassSpec } from '../../sim/glassPanels.ts';
 import { mirrorSpan, type MirrorSpan } from '../../sim/mirrors.ts';
 import { DEFAULT_DOOR_VARIANT, doorSpec } from '../../sim/doors.ts';
@@ -44,7 +44,7 @@ import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
 import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, stairTurnCells } from '../../sim/stairs.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
-import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
+import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
 import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
 import { cellKey } from './Cells.ts';
@@ -104,6 +104,7 @@ function stationNameOf(source: SignLineInput): string {
  * an empty back.
  */
 export interface ModuleBuildSettings {
+  exitWidth?: number
   storeyHeight?: number
   /**
    * Editing base retained for caller compatibility; it never determines a mount.
@@ -497,12 +498,13 @@ function createModuleRaw(
       // 虚拟 1×1 surface exit: no head-house, drawn by the 导向柱 model.
       const parts = type.split('-');
       const covered = parts[1] !== 'uncovered';
-      const n = Number(parts[2]);
-      const bays: ExitBays = parts[1] === 'virtual' ? 1 : n === 1 || n === 3 || n === 4 ? n : 2;
+      const exitWidth = isWidthAdjustableExit(type) ? settings.exitWidth : undefined;
+      const n = exitWidth === undefined ? Number(parts[2]) : Math.max(1, exitWidth - 2);
+      const bays = parts[1] === 'virtual' ? 1 : normalizeExitBays(n);
       // The placeholder name is the fallback: the placement caller swaps in the
       // next free A ~ Z letter (`nextExitName`), so a fresh exit reads like real
       // signage. A save with no name, or all 26 letters used, keeps it.
-      return { id, type: 'exit', x, y, z, rot, cfg: { name: msg('unnamed_exit'), inRate: 900, open: true, covered, bays, ...(parts[1] === 'doorway' ? { style: 'doorway' as const } : parts[1] === 'virtual' ? { style: 'virtual' as const } : {}) } };
+      return { id, type: 'exit', x, y, z, rot, cfg: { name: msg('unnamed_exit'), inRate: 900, open: true, covered, bays, ...(exitWidth === undefined ? {} : { width: exitWidth }), ...(parts[1] === 'doorway' ? { style: 'doorway' as const } : parts[1] === 'virtual' ? { style: 'virtual' as const } : {}) } };
     }
     case 'escalator':
       // The one shared piece: the run always climbs from the dropped cell;

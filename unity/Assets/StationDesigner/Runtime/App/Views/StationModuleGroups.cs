@@ -4065,6 +4065,7 @@ namespace Metro.App.Views {
                 double mountZ = module.Config != null ? module.Config.Number("mountZ", module.Z + 1) : (module.Z + 1);
                 pivot.y += (float)(mountZ - (module.Z + 1));
                 root.transform.SetPositionAndRotation(pivot, ModulePlacement.Rotation(module.Rotation));
+                if (record != null) FitExitPrefab(root, record, key);
                 List<Material> doorwayMats = null;
                 ApplyDoorwayCityColour(context.Document != null ? context.Document.City : "", root, ref doorwayMats);
                 if (doorwayMats != null && doorwayMats.Count > 0) {
@@ -4085,6 +4086,7 @@ namespace Metro.App.Views {
             }
             var built = Place(context, module, entry, key, state);
             root = built.View;
+            if (record != null) FitExitPrefab(root, record, key);
             List<Mesh> exitMeshes = null;
             AddExitLiftBay(context.Index, record, context.Shader, state, cache, root, ref exitMeshes);
             // Plan 16 §5.3: the promoted exit prefabs bake their printed fascia or guide plates
@@ -4100,6 +4102,24 @@ namespace Metro.App.Views {
                 "runs:retired" + retired + ":" + openings.LandingPads.Count + "landing");
             AuditExitWellway(context, module, openings, root);
             return true;
+        }
+
+        internal static void FitExitPrefab(GameObject root, StationModuleRecord record, string key) {
+            int width = record.Config.Int("width", 0);
+            if (width < 1 || width > 8 || record.Config.Text("style") == "virtual") return;
+            int separator = key.LastIndexOf('-');
+            int bays = separator >= 0 && int.TryParse(key.Substring(separator + 1), out int suffix) ? suffix : 2;
+            float scale = (float)width / (bays + 2);
+            float shift = (float)StationFootprints.ExitSpan(record).Centre - (bays - 1) * .5f * scale;
+            if (scale == 1f && shift == 0f) return;
+
+            int childCount = root.transform.childCount;
+            var geometry = new GameObject("Exit geometry").transform;
+            geometry.SetParent(root.transform, false);
+            for (int i = 0; i < childCount; ++i)
+                root.transform.GetChild(0).SetParent(geometry, false);
+            geometry.localPosition = new Vector3(shift, 0, 0);
+            geometry.localScale = new Vector3(scale, 1, 1);
         }
 
         StagedStreetItem StageExitItem(
@@ -4125,6 +4145,7 @@ namespace Metro.App.Views {
             StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
             root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             StationEditTrace.AddInstantiatedPrefab();
+            FitExitPrefab(root, record, visual.Key);
 
             if (string.Equals(style, "doorway", StringComparison.Ordinal)) {
                 var pivot = Pivot(module, entry);
@@ -4363,10 +4384,9 @@ namespace Metro.App.Views {
             }
         }
 
-        Mesh BuildHeadHousePadStrips(Shader shader, WorldState state, StreetWorldCache cache,
-            ModuleFacts module, StationExitOpenings openings, GameObject root, out int retired) {
-            retired = 0;
-            Material concrete = null;
+        internal static int RetireExitPadRenderers(GameObject root, out Material concrete) {
+            int retired = 0;
+            concrete = null;
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
                 if (!renderer) continue;
                 // The promoted export used to tag its plinth **explicitly**: the GLB nodes are
@@ -4390,6 +4410,12 @@ namespace Metro.App.Views {
                 RetirePadGeometry(renderer);
                 retired++;
             }
+            return retired;
+        }
+
+        Mesh BuildHeadHousePadStrips(Shader shader, WorldState state, StreetWorldCache cache,
+            ModuleFacts module, StationExitOpenings openings, GameObject root, out int retired) {
+            retired = RetireExitPadRenderers(root, out var concrete);
             if (concrete == null) {
                 // The pad-free export carries no concrete material of its own, so the finish
                 // comes from its explicit runtime binding: the same `floor.concrete` station
@@ -4403,6 +4429,17 @@ namespace Metro.App.Views {
                 // A legacy prefab whose pad this has to strip is named so the export is traceable.
                 ExitNotes.Add("exit-pad-free:" + module.Id + " pads=" + openings.Pads.Count);
             }
+            var mesh = BuildExitPadMesh(openings, (string.IsNullOrEmpty(module.Id) ? "exit" : module.Id) + " pad");
+            var strips = new GameObject("exit pad strips");
+            strips.transform.SetParent(root.transform, false);
+            strips.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var stripRenderer = strips.AddComponent<MeshRenderer>();
+            stripRenderer.sharedMaterial = concrete;
+            stripRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return mesh;
+        }
+
+        internal static Mesh BuildExitPadMesh(StationExitOpenings openings, string name) {
             int padCount = openings.Pads.Count + openings.LandingPads.Count;
             var vertices = new List<Vector3>(padCount * 24);
             var triangles = new List<int>(padCount * 36);
@@ -4426,18 +4463,12 @@ namespace Metro.App.Views {
                     new Vector3((float)pad.X, (float)(pad.Height / 2), (float)pad.Y),
                     new Vector3((float)pad.Width, (float)pad.Height, (float)pad.Length));
             }
-            var mesh = new Mesh { name = (string.IsNullOrEmpty(module.Id) ? "exit" : module.Id) + " pad" };
+            var mesh = new Mesh { name = name };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            var strips = new GameObject("exit pad strips");
-            strips.transform.SetParent(root.transform, false);
-            strips.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var stripRenderer = strips.AddComponent<MeshRenderer>();
-            stripRenderer.sharedMaterial = concrete;
-            stripRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return mesh;
         }
 

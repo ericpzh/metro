@@ -23,6 +23,8 @@ export interface ModuleOption {
   type: string
   w: number
   h: number
+  /** Retained for old tool IDs and their baked thumbnails. */
+  legacy?: boolean
 }
 
 /**
@@ -182,17 +184,17 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   })),
   { id: 'linemap-wall', label: msg('wall_network_map'), type: 'linemap', w: 2, h: 1 },
   { id: 'linemap-stand', label: msg('standing_network_map'), type: 'linemap', w: 1, h: 1 },
-  { id: 'exit-covered-1', label: msg('covered_one_way'), type: 'exit', w: 1, h: 1 },
-  { id: 'exit', label: msg('covered_two_ways'), type: 'exit', w: 1, h: 1 },
-  { id: 'exit-covered-3', label: msg('covered_three_ways'), type: 'exit', w: 1, h: 1 },
-  { id: 'exit-uncovered-1', label: msg('uncovered_one_way'), type: 'exit', w: 1, h: 1 },
-  { id: 'exit-uncovered-2', label: msg('uncovered_two_ways'), type: 'exit', w: 1, h: 1 },
-  { id: 'exit-uncovered-3', label: msg('uncovered_three_ways'), type: 'exit', w: 1, h: 1 },
-  { id: 'exit-doorway-1', label: msg('ground_one_way'), type: 'exit', w: 3, h: 1 },
-  { id: 'exit-doorway-2', label: msg('ground_two_ways'), type: 'exit', w: 4, h: 1 },
-  { id: 'exit-doorway-3', label: msg('ground_three_ways'), type: 'exit', w: 5, h: 1 },
-  { id: 'exit-doorway-4', label: msg('ground_four_ways'), type: 'exit', w: 6, h: 1 },
-  { id: 'exit-virtual', label: msg('virtual_exit'), type: 'exit', w: 1, h: 1 },
+  { id: 'exit-covered-1', label: msg('covered_one_way'), type: 'exit', w: 1, h: 1, legacy: true },
+  { id: 'exit', label: msg('exit_covered'), type: 'exit', w: 1, h: 1 },
+  { id: 'exit-covered-3', label: msg('covered_three_ways'), type: 'exit', w: 1, h: 1, legacy: true },
+  { id: 'exit-uncovered-1', label: msg('uncovered_one_way'), type: 'exit', w: 1, h: 1, legacy: true },
+  { id: 'exit-uncovered-2', label: msg('exit_uncovered'), type: 'exit', w: 1, h: 1 },
+  { id: 'exit-uncovered-3', label: msg('uncovered_three_ways'), type: 'exit', w: 1, h: 1, legacy: true },
+  { id: 'exit-doorway-1', label: msg('exit_ground'), type: 'exit', w: 3, h: 1 },
+  { id: 'exit-doorway-2', label: msg('ground_two_ways'), type: 'exit', w: 4, h: 1, legacy: true },
+  { id: 'exit-doorway-3', label: msg('ground_three_ways'), type: 'exit', w: 5, h: 1, legacy: true },
+  { id: 'exit-doorway-4', label: msg('ground_four_ways'), type: 'exit', w: 6, h: 1, legacy: true },
+  { id: 'exit-virtual', label: msg('exit_virtual'), type: 'exit', w: 1, h: 1 },
   { id: 'escalator', label: msg('escalator'), type: 'escalator', w: 1, h: 1 },
   { id: 'walkway', label: msg('walkway'), type: 'walkway', w: 1, h: 1 },
   { id: 'lift', label: msg('lift'), type: 'lift', w: 1, h: 1 },
@@ -418,7 +420,7 @@ function isStandardFenceType(type: string): boolean {
 }
 
 /**
- * True for any of the six exit variants (出入口). The palette stores the option
+ * True for an Exit palette id, including the older size-specific IDs. The palette stores the option
  * id (`exit-covered-1`, `exit-uncovered-3`, …) while a placed module's `type` is
  * the bare `exit`, so both the id and the type read as an exit here. The build
  * rail files them under one 出入口 sub-menu.
@@ -745,7 +747,7 @@ export function isFamilyOption(id: string): boolean {
 
 /** Every variant of a family, in palette order. */
 export function familyOptions(family: ModuleFamily): ModuleOption[] {
-  return MODULE_OPTIONS.filter((m) => family.owns(m.id))
+  return MODULE_OPTIONS.filter((m) => !m.legacy && family.owns(m.id))
 }
 
 /** The families a folder shows, in the family table's own order (the grid's is `RAIL_ORDER`). */
@@ -1100,9 +1102,9 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
 import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

@@ -1,3 +1,4 @@
+import { EXIT_WIDTHS, isWidthAdjustableExit } from '../../sim/exits.ts'
 // Shared builder capabilities for module transforms and variants. The rail and
 // keyboard read this same ordered list, so controls, icons and shortcuts agree.
 import { msg } from '../../sim/i18n.ts'
@@ -63,6 +64,8 @@ const BUILDER_STATE_KEYS = [
   'cycleRoadWidth',
   'roadDirection',
   'toggleRoadDirection',
+  'exitWidth',
+  'cycleExitWidth',
   'curtainWidth',
   'cycleCurtainWidth',
   'curtainHeight',
@@ -148,6 +151,10 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (type === 'road') {
     attrs.push(variant('width', sizeScaleLabel('width', [6, 12, 18, 24].indexOf(s.roadWidth), 4), s.cycleRoadWidth))
     attrs.push(variant('direction', msg(s.roadDirection === 'one-way' ? 'road_one_way' : 'road_two_way'), s.toggleRoadDirection))
+  }
+  if (isWidthAdjustableExit(type)) {
+    const selected = EXIT_WIDTHS.findIndex(width => width === s.exitWidth)
+    attrs.push(variant('width', sizeScaleLabel('width', Math.max(0, selected), EXIT_WIDTHS.length), s.cycleExitWidth))
   }
   if (type === 'curtain-wall') {
     attrs.push(variant('width', sizeScaleLabel('width', s.curtainWidth - 1, 4), s.cycleCurtainWidth))

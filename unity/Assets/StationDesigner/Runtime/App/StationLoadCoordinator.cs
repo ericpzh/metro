@@ -1433,6 +1433,7 @@ namespace Metro.App {
                 Name = cfg.Text("name"),
                 HeadHouse = module.Type == "exit" && (!cfg.Has("headHouse") || cfg.Bool("headHouse")),
                 ExitStyle = module.Type == "exit" ? cfg.Text("style") : "",
+                ExitWidth = module.Type == "exit" ? cfg.Int("width", 0) : 0,
                 ExitBays = module.Type == "exit" ? (int)Math.Round(cfg.Number("bays", 2)) : 0,
                 ExitClosed = module.Type == "exit" && cfg.Has("open") && !cfg.Bool("open"),
                 HasExitInRate = module.Type == "exit" && cfg.Has("inRate"),

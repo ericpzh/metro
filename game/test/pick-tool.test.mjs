@@ -364,10 +364,12 @@ test('picking equipment arms its exact variant, copies its turn, and selects it'
   assert.equal(st().moduleRot, 3)
 
   ctxFor('e1').onDown(press([3, 1, 0]))
-  assert.equal(st().moduleType, 'exit-uncovered-3')
+  assert.equal(st().moduleType, 'exit-uncovered-2')
+  assert.equal(st().exitWidth, 5)
 
   ctxFor('e2').onDown(press([4, 1, 0]))
-  assert.equal(st().moduleType, 'exit-doorway-4', 'a four-way ground exit keeps its palette variant when picked')
+  assert.equal(st().moduleType, 'exit-doorway-1')
+  assert.equal(st().exitWidth, 6, 'an older ground exit retains its width when picked')
 
   ctxFor('e3').onDown(press([5, 1, 0]))
   assert.equal(st().moduleType, 'exit-virtual', 'a 虚拟 pillar exit arms its own tile')
@@ -660,7 +662,7 @@ test('picking any palette tile arms its placement, including all 设备柜 style
   const before = useStore.getState()
   try {
     const failures = []
-    for (const option of MODULE_OPTIONS) {
+    for (const option of MODULE_OPTIONS.filter(option => !option.legacy)) {
       const m = createModule(option.id, 0, 0, 0, `picked-${option.id}`, 1)
       if (!m) {
         failures.push(`${option.id}: createModule returns null`)

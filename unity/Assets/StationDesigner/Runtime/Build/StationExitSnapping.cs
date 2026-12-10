@@ -123,19 +123,21 @@ namespace Metro.Build {
                 double px = direct && point.HasValue ? point.Value.X - .5 : lift.X;
                 double py = direct && point.HasValue ? point.Value.Y - .5 : lift.Y;
                 ExitLocal(px - exit.X, py - exit.Y, exit.Rotation, out double lx, out double ly);
-                int left = -1 - size, right = StationFootprints.ExitBays(exit) + 1;
-                double leftDistance = Math.Abs(lx + 1.5), rightDistance = Math.Abs(lx - (right - .5));
-                bool rear = direct ? Math.Abs(ly - (FirstLiftRow - .5)) < Math.Min(leftDistance, rightDistance)
-                    : ly >= FirstLiftRow - size && ly < FirstLiftRow && lx >= -1 && lx < right;
+                var span = StationFootprints.ExitSpan(exit);
+                int firstColumn = (int)Math.Ceiling(span.Centre - span.Half);
+                int left = firstColumn - size, right = firstColumn + (int)(2 * span.Half);
+                double leftDistance = Math.Abs(lx - (firstColumn - .5)), rightDistance = Math.Abs(lx - (right - .5));
+                bool rear = size <= 2 * span.Half && (direct ? Math.Abs(ly - (FirstLiftRow - .5)) < Math.Min(leftDistance, rightDistance)
+                    : ly >= FirstLiftRow - size && ly < FirstLiftRow && lx >= firstColumn && lx < right);
                 int side = 0;
                 if (!rear) {
                     if (!direct && (ly < FirstLiftRow || ly > LastLiftRow)) continue;
                     if (direct) side = leftDistance < rightDistance ? -1 : 1;
-                    else if (lx >= left && lx < -1) side = -1;
+                    else if (lx >= left && lx < firstColumn) side = -1;
                     else if (lx >= right && lx < right + size) side = 1;
                     else continue;
                 }
-                int column = rear ? Math.Max(-1, Math.Min(right - size, (int)Math.Floor(lx + .5))) : side < 0 ? left : right;
+                int column = rear ? Math.Max(firstColumn, Math.Min(right - size, (int)Math.Floor(lx + .5))) : side < 0 ? left : right;
                 int row = rear ? FirstLiftRow - size : Math.Max(FirstLiftRow, Math.Min(LastLiftRow + 1 - size, (int)Math.Floor(ly + .5)));
                 ExitRotate(column, row, exit.Rotation, out double ax, out double ay);
                 ExitRotate(column + size - 1, row + size - 1, exit.Rotation, out double bx, out double by);
@@ -258,7 +260,7 @@ namespace Metro.Build {
         /// stair, a level run, missing endpoints).
         /// </summary>
         public static bool TrySnapExitToRamp(StationModuleRecord exit, StationModuleRecord ramp,
-            out StationExitSnap snap, out string reason) {
+            out StationExitSnap snap, out string reason, IReadOnlyList<StationModuleRecord> modules = null) {
             snap = default;
             reason = "";
             if (exit == null || ramp == null) { reason = "bad-request"; return false; }
@@ -289,7 +291,56 @@ namespace Metro.Build {
             double width = 1 + 2 * Math.Sqrt(Sq(top.X - upper.X) + Sq(top.Y - upper.Y));
             double bay = Math.Max(0, Math.Floor((StationFootprints.ExitBays(exit) - width) / 2));
             ExitBayCell(exit.X, exit.Y, rot, bay, out var bayX, out var bayY);
-            snap = new StationExitSnap(exit.X + upper.X - bayX, exit.Y + upper.Y - bayY, upper.Z, rot);
+            double x = exit.X + upper.X - bayX, y = exit.Y + upper.Y - bayY;
+            int bays = StationFootprints.ExitBays(exit);
+            int bestShift = 0;
+            double bestRow = 0;
+            if (modules != null) {
+                var openings = new List<(double Column, double Row, double Half)>();
+                foreach (var candidate in modules) {
+                    if (candidate == null || candidate.Id == ramp.Id) continue;
+                    var style = candidate.Config.Text("style");
+                    if (candidate.Type == "stair" && (candidate.Config.Bool("block") || (style.Length > 0 && style != "straight"))) continue;
+                    if (!TryRunTop(candidate, out var candidateTop) || candidateTop.Z != top.Z) continue;
+                    var a = candidate.From.Value;
+                    var b = candidate.To.Value;
+                    var bottom = a.Z < b.Z ? a : b;
+                    if (bottom.Z == candidateTop.Z) continue;
+                    ExitLocal(candidateTop.X - bottom.X, candidateTop.Y - bottom.Y, rot, out _, out var direction);
+                    ExitLocal(candidateTop.X - x, candidateTop.Y - y, rot, out var column, out var row);
+                    if (direction > 0 && Math.Abs(row) <= 2 + 1e-6)
+                        openings.Add((column, row, Math.Max(.5, StationRampRules.CorridorHalf(candidate))));
+                }
+                ExitLocal(top.X - x, top.Y - y, rot, out var pickedColumn, out _);
+                double pickedHalf = Math.Max(.5, StationRampRules.CorridorHalf(ramp));
+                bool Fits(double column, double half, int shift) =>
+                    column - half >= shift - .5 - 1e-6 && column + half <= shift + bays - .5 + 1e-6;
+                int bestCount = 0;
+                double bestOffset = double.PositiveInfinity;
+                for (int shift = 1 - bays; openings.Count > 0 && shift < bays; shift++) {
+                    if (!Fits(pickedColumn, pickedHalf, shift)) continue;
+                    int count = 0;
+                    double firstRow = 0, lastRow = 0;
+                    double lo = pickedColumn - pickedHalf, hi = pickedColumn + pickedHalf;
+                    foreach (var opening in openings) {
+                        if (!Fits(opening.Column, opening.Half, shift)) continue;
+                        count++;
+                        firstRow = Math.Min(firstRow, opening.Row);
+                        lastRow = Math.Max(lastRow, opening.Row);
+                        lo = Math.Min(lo, opening.Column - opening.Half);
+                        hi = Math.Max(hi, opening.Column + opening.Half);
+                    }
+                    double offset = Math.Abs((lo + hi - (bays - 1)) / 2 - shift);
+                    if (count > bestCount || (count > 0 && count == bestCount && offset < bestOffset - 1e-6)) {
+                        bestCount = count;
+                        bestOffset = offset;
+                        bestShift = shift;
+                        bestRow = Math.Max(firstRow, lastRow - 1);
+                    }
+                }
+            }
+            ExitRotate(bestShift, bestRow, rot, out var dx, out var dy);
+            snap = new StationExitSnap(x + dx, y + dy, upper.Z, rot);
             return true;
         }
 

@@ -288,7 +288,7 @@ namespace Metro.Build {
             var span = ExitSpan(m);
             var style = m.Config.Text("style");
             int doorY = style == "doorway" || style == "virtual" ? 0 : 2;
-            ExitRotate(Math.Round(span.Centre), doorY, m.Rotation, out var dx, out var dy);
+            ExitRotate(Math.Floor(span.Centre + .5), doorY, m.Rotation, out var dx, out var dy);
             return new StationPoint(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy), m.Z);
         }
 
@@ -299,15 +299,22 @@ namespace Metro.Build {
             public double Half { get; }
         }
 
-        public static ExitSpanValue ExitSpan(StationModuleRecord m) {
-            int bays = ExitBays(m);
+        public static ExitSpanValue ExitSpan(StationModuleRecord m) => ExitSpan(m.Config);
+
+        public static ExitSpanValue ExitSpan(ModuleConfig config) {
+            int bays = ExitBays(config);
+            int width = config.Int("width", 0);
+            if (width >= 1 && width <= 8)
+                return new ExitSpanValue((width < 3 ? width - 1 : bays - 1) / 2.0, width / 2.0);
             return new ExitSpanValue((bays - 1) / 2.0, (bays + 2) / 2.0);
         }
 
-        /// <summary>Port of <c>exitBays</c>: 1–4 are valid, anything else reads two.</summary>
-        public static int ExitBays(StationModuleRecord m) {
-            var bays = (int)Math.Round(m.Config.Number("bays", 2));
-            return bays == 1 || bays == 3 || bays == 4 ? bays : 2;
+        /// <summary>Port of <c>exitBays</c>: 1–6 are valid, anything else reads two.</summary>
+        public static int ExitBays(StationModuleRecord m) => ExitBays(m.Config);
+
+        static int ExitBays(ModuleConfig config) {
+            var bays = (int)Math.Round(config.Number("bays", 2));
+            return bays >= 1 && bays <= 6 ? bays : 2;
         }
 
         static void ExitRotate(double lx, double ly, int rot, out double x, out double y) {
@@ -560,13 +567,17 @@ namespace Metro.Build {
                     ? new[] { module.Point }
                     : Footprint(module);
             bool floorCurtain = IsFloorCurtain(module);
-            foreach (var cell in footprint) {
+            bool FloorAt(StationPoint cell) {
                 int x = (int)Math.Round(cell.X), y = (int)Math.Round(cell.Y);
-                bool floor = IsSolidAt(index, x, y, module.Z) ||
-                             IsExitFloorAt(index, x, y, module.Z) ||
-                             (module.Z == 0 && !IsGroundHole(index, x, y)) ||
-                             (floorCurtain && CurtainStackSupportedCell(index, x, y, module.Z, module.Rotation, module.Id));
-                if (!floor) return false;
+                return IsSolidAt(index, x, y, module.Z) ||
+                       IsExitFloorAt(index, x, y, module.Z) ||
+                       (module.Z == 0 && !IsGroundHole(index, x, y)) ||
+                       (floorCurtain && CurtainStackSupportedCell(index, x, y, module.Z, module.Rotation, module.Id));
+            }
+            if (StationExitSnapping.IsHeadHouse(module))
+                return FloorAt(module.Point) || FloorAt(ExitDoorCell(module));
+            foreach (var cell in footprint) {
+                if (!FloorAt(cell)) return false;
             }
             return true;
         }
@@ -1334,8 +1345,16 @@ namespace Metro.Build {
                         return true;
                     }
                     var span = ExitSpan(m);
-                    double rx = span.Half;   // exitWidth(bays) / 2
+                    double rx = span.Half;
                     double ry = 2.0;         // EXIT_L / 2
+                    if (m.Config.Int("width", 0) > 0) {
+                        RotateLocal(m.Rotation, span.Centre, 0, out double dx, out double dy);
+                        bool turning = NormRot(m.Rotation) % 2 == 1;
+                        double hx = turning ? ry : rx, hy = turning ? rx : ry;
+                        box = new StationBox(m.X + .5 + dx - hx, m.Y + .5 + dy - hy, z0,
+                            m.X + .5 + dx + hx, m.Y + .5 + dy + hy, z0 + 3.4);
+                        return true;
+                    }
                     double half = Math.Max(rx, ry);
                     // `flatEnvelope` builds every flat body from the cell's floor top
                     // (`z0 = m.z + 1`), the exit head-house included.

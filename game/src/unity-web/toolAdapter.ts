@@ -34,6 +34,7 @@ export interface ToolAdapterState {
   gateDoor: Setting
   tactileColour?: Setting
   sidewalkFlat?: boolean
+  exitWidth?: Setting
   curtainWidth: Setting
   curtainHeight: Setting
   mirrorWidth?: Setting
@@ -105,6 +106,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     gateDoor: state.gateDoor,
     tactileColour: state.tactileColour ?? 'default',
     sidewalkFlat: state.sidewalkFlat ?? false,
+    exitWidth: state.exitWidth ?? 3,
     curtainWidth: state.curtainWidth,
     curtainHeight: state.curtainHeight,
     mirrorWidth: state.mirrorWidth ?? 1,

@@ -1189,6 +1189,7 @@ export class EquipmentTool extends ToolController {
         st.station,
         st.currentBoards,
         {
+          exitWidth: st.exitWidth,
           curtainHeight: st.curtainHeight,
           mirrorHeight: st.mirrorHeight,
           storeyHeight: st.station.storeyHeight,
@@ -1246,7 +1247,7 @@ export class EquipmentTool extends ToolController {
     if (mod?.type === 'stair' && !mod.cfg.block && st.stairLift !== 'none') mod.cfg.stairLift = st.stairLift
     if (mod?.type === 'lift') mod.cfg.style = st.liftStyle
     if (mod?.type === 'light') mod.cfg.position = st.lightPosition
-    if (mod?.type === 'exit' && targetRamp) mod = snapExitToRamp(mod, targetRamp) ?? mod
+    if (mod?.type === 'exit' && targetRamp) mod = snapExitToRamp(mod, targetRamp, st.station.modules) ?? mod
     // The ghost and the eventual commit share this prospective id. Ads freeze their
     // campaign from that id when placed, so carry the same poster in the preview.
     if (mod?.type === 'billboard' && mod.cfg.poster === undefined) {
@@ -1393,7 +1394,7 @@ export class EquipmentTool extends ToolController {
       st.gateDoor,
       st.station,
       st.currentBoards,
-      { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight },
+      { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()
