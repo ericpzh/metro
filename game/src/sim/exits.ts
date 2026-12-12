@@ -686,10 +686,7 @@ export function exitOpeningCells(m: ExitModule, modules: readonly Module[]): Arr
   const runs = exitRunOpenings(modules.filter(run => run.type === 'stair' || run.type === 'escalator'), m)
   const wellway = exitWellwaySpan(runs)
   if (!wellway) return []
-  const { centre: xc, half: hw } = exitSpan(m)
-  const half = Math.min(hw - EXIT_WELLWAY_EDGE, EXIT_WELLWAY_WIDTH / 2)
-  const lo = Math.min(wellway.lo, xc - half)
-  const hi = Math.max(wellway.hi, xc + half)
+  const { lo, hi } = wellway
   const length = exitLengthMetrics(m)
   const streetCellEdge = Math.ceil(EXIT_BACK + 0.5) - 0.5
   const yHi = EXIT_LENGTH_PIVOT + (streetCellEdge - EXIT_LENGTH_PIVOT) * length.scale

@@ -2661,7 +2661,7 @@ test('the pieces whose numbers come from the sim use the sim’s numbers', () =>
 
 
 test('Tanwei B and snapped exits open under the actual 1/2/3 m stair band in every rotation', async () => {
-  const { snapExitToRamp, exitRunOpenings, exitSpan, EXIT_WELLWAY_EDGE } = await import('../src/sim/exits.ts')
+  const { snapExitToRamp, exitRunOpenings, exitSpan } = await import('../src/sim/exits.ts')
   const { stairFlightSlides } = await import('../src/sim/stairs.ts')
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/tanwei-exit-b.json', import.meta.url), 'utf8'))
   const cases = [fixture]
@@ -2695,16 +2695,15 @@ test('Tanwei B and snapped exits open under the actual 1/2/3 m stair band in eve
       for (const across of [-half + 0.05, 0, half - 0.05]) {
         assert.equal(floorAt(across), false, `${stair.id}: concrete must not cover either edge or the centre of the flight`)
       }
-      // The well is cut nearly the full inside width, so only a thin rim is left
-      // beside the frame rather than a full block on each side.
+      // Only the flight itself is open; the rest of the house is concrete, with
+      // the rim beside the frame and the floor right beside the flight filled.
       const { centre: houseCentre, half: houseHalf } = exitSpan(exit)
       const offset = houseCentre - exitRunOpenings([stair], exit)[0].column
-      const inner = houseHalf - EXIT_WELLWAY_EDGE
-      for (const across of [offset - inner + 0.05, offset, offset + inner - 0.05]) {
-        assert.equal(floorAt(across), false, `${stair.id}: the wellway opens nearly the full house width`)
-      }
       for (const across of [offset - houseHalf + 0.08, offset + houseHalf - 0.08]) {
         assert.equal(floorAt(across), true, `${stair.id}: a concrete rim remains beside the frame`)
+      }
+      for (const across of [-half - 0.1, half + 0.1]) {
+        if (Math.abs(across - offset) < houseHalf - 0.05) assert.equal(floorAt(across), true, `${stair.id}: concrete fills beside the flight`)
       }
       disposeObject(portal); disposeObject(stairs)
     }
@@ -2730,8 +2729,8 @@ test('a wide shared exit opening has no concrete or rails between spaced runs', 
   }
 })
 
-test('a wide head-house keeps a six-metre middle opening and fills the sides with concrete', async () => {
-  const { exitRunSnap, exitFloorBounds } = await import('../src/sim/exits.ts')
+test('a wide head-house opens only under its run and fills the sides with concrete', async () => {
+  const { exitRunSnap, exitFloorBounds, exitRunOpenings } = await import('../src/sim/exits.ts')
   const exit = { id: 'wide-mouth', type: 'exit', x: 0, y: 0, z: 0, rot: 0, cfg: { bays: 6, width: 8, covered: true } }
   const snap = exitRunSnap([exit], 4, 0, 0)
   assert.ok(snap, 'the wide house snaps a run')
@@ -2744,9 +2743,11 @@ test('a wide head-house keeps a six-metre middle opening and fills the sides wit
   const at = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, y, exit.z + 3), new THREE.Vector3(0, 0, -1)).intersectObjects(pads, false).length > 0
   const b = exitFloorBounds(exit)
   const y = b.y0 + 1.5
-  // The outer metre on each side is concrete; the middle six metres are open.
-  for (const x of [b.x0 + 0.5, b.x1 - 0.5]) assert.equal(at(x, y), true, `${round(x)}: the side is filled beside the middle opening`)
-  for (const x of [b.x0 + 1.5, b.x1 - 1.5, (b.x0 + b.x1) / 2]) assert.equal(at(x, y), false, `${round(x)}: the middle stays a six-metre opening`)
+  const [open] = exitRunOpenings([run], exit)
+  assert.equal(at(open.column, y), false, 'the run column stays open')
+  for (const x of [b.x0 + 0.5, b.x1 - 0.5, open.column - 2, open.column + 2]) {
+    if (x > b.x0 && x < b.x1) assert.equal(at(x, y), true, `${round(x)}: the floor beside the run is concrete`)
+  }
   disposeObject(portal)
 })
 

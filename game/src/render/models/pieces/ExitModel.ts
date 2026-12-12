@@ -23,7 +23,7 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { PieceBuilder, finishSlab, canvasTexture, drawMetroMark, slab, plate, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_LENGTH_PIVOT, EXIT_REACH, EXIT_W, EXIT_WELLWAY_EDGE, EXIT_WELLWAY_WIDTH, attachedExitLift, exitLengthMetrics, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
+import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_LENGTH_PIVOT, EXIT_REACH, EXIT_W, attachedExitLift, exitLengthMetrics, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
 import { EXIT_BASE_HEIGHT } from './ExitLanding.ts'
 import { DoorwayExitModel } from './DoorwayExitModel.ts'
 import { GuidepostModel } from './StreetDecorModel.ts'
@@ -420,9 +420,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     // house fills the extra width with concrete instead of opening the whole
     // plan. A run wider than the middle (a 2 m stair, a 3 m escalator bank)
     // still extends the cut, and narrow houses keep the rim beside the frame.
-    const half = Math.min(hw - EXIT_WELLWAY_EDGE, EXIT_WELLWAY_WIDTH / 2)
-    const lo = Math.min(wellway.lo, xc - half)
-    const hi = Math.max(wellway.hi, xc + half)
+    const { lo, hi } = wellway
     strip((padLo + lo) / 2, lo - padLo)
     strip((hi + padHi) / 2, padHi - hi)
   } else strip(xc, W)

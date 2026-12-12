@@ -1375,12 +1375,7 @@ namespace Metro.View {
                 }
                 if (runs.Count == 0) Strip(spanCentre, width);
                 else {
-                    // The middle opening is six metres — the standard run bank — and a
-                    // wider house fills the extra width with concrete instead of opening
-                    // the whole plan. A run wider than the middle still extends the cut.
-                    double half = Math.Min(spanHalf - WellwayEdge, WellwayWidth / 2);
-                    openingLo = Math.Min(wellwayLo, spanCentre - half);
-                    openingHi = Math.Max(wellwayHi, spanCentre + half);
+                    // Only the span of the runs is open; the rest of the plan is concrete.
                     Strip((padLo + openingLo) / 2, openingLo - padLo);
                     Strip((openingHi + padHi) / 2, padHi - openingHi);
                 }

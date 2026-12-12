@@ -503,7 +503,7 @@ namespace Metro.Build {
 
         /// <summary>
         /// Port of `exitOpeningCells`: the cells a head-house actually leaves open at
-        /// grade. Only the six-metre wellway (widened for a wider run) is cut, from one
+        /// grade. Only the span of the runs is cut, from one
         /// metre behind the runs to one metre short of the street; the concrete fills
         /// beside it sit on the pavement, so the block under them is not a hole.
         /// </summary>
@@ -545,9 +545,8 @@ namespace Metro.Build {
                 any = true;
             }
             if (!any) return false;
-            double openHalf = Math.Min(span.Half - ExitWellwayEdge, ExitWellwayWidth / 2);
-            lo = Math.Min(wellLo, span.Centre - openHalf);
-            hi = Math.Max(wellHi, span.Centre + openHalf);
+            lo = wellLo;
+            hi = wellHi;
             back = length.BackY + 1;
             front = length.StreetEdge - 1;
             return true;

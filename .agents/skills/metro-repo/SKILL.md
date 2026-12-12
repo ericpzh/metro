@@ -489,7 +489,12 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   (`EXIT_WIDTHS = 3–8 m`, `bays = 1–6`, `cfg.width`, `sizeScaleLabel`). Both
   renderers (`ExitModel.ts` `exitWellwaySpan` and Unity `StationExitOpenings` in
   `StationOutdoorConnections.cs`) open one continuous wellway across the run
-  bank with no internal dividers between runs, bridge staggered stair landings
+  bank with no internal dividers between runs. The opening is exactly the run
+  span (`exitWellwaySpan`; Unity `TryExitOpening` / `wellwayLo..Hi`) at every
+  width, covered or not: never widen it to a fixed 6 m or to the house width,
+  or narrow houses show dark pits beside the escalators. Everything else on the
+  plan is concrete, and `exitOpeningCells` / `ExitOpeningCells` cut ground only
+  under that span. Both renderers bridge staggered stair landings
   to `landingBack` without covering escalator decks, and allow street-door
   support over carved shafts (`moduleFloorOk` / `StationFootprints.ModuleFloorOk`).
   In Unity, `ModuleViews.Resolve` selects the widest available canopy
