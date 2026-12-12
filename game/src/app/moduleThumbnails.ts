@@ -23,6 +23,7 @@ import {
 } from '../render/models.ts'
 import { createMaterials } from '../render/materials.ts'
 import { createAdArt } from '../render/adArt.ts'
+import { genericAdArt } from '../render/genericAdFace.ts'
 import { createLineMapArt } from '../render/lineMapArt.ts'
 import { calligraphyPlate, drawCalligraphyPanel } from '../render/calligraphyFace.ts'
 import { loadAllCalligraphyFonts } from '../render/calligraphyFontLoader.ts'
@@ -928,7 +929,7 @@ export async function renderModulePieces(
   virtual.up.set(0, 0, 1)
   const mats: ModelMaterials = createModelMaterials()
   const finishes = createMaterials()
-  const ads = createAdArt(renderer)
+  const ads = genericAdArt(createAdArt(renderer))
   // The 广告牌 and 电视 icons print real posters, so wait for the artwork before
   // drawing them; the whole pass is already deferred off the first paint.
   await ads.load(() => {})

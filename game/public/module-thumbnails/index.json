@@ -41,52 +41,52 @@
     {
       "id": "billboard-16x9-3m",
       "file": "billboard-16x9-3m.png",
-      "bytes": 12361
+      "bytes": 7229
     },
     {
       "id": "billboard-16x9-4m",
       "file": "billboard-16x9-4m.png",
-      "bytes": 12096
+      "bytes": 6889
     },
     {
       "id": "billboard-4x3-3m",
       "file": "billboard-4x3-3m.png",
-      "bytes": 13397
+      "bytes": 7833
     },
     {
       "id": "billboard-4x3-4m",
       "file": "billboard-4x3-4m.png",
-      "bytes": 13311
+      "bytes": 7616
     },
     {
       "id": "billboard-large",
       "file": "billboard-large.png",
-      "bytes": 12329
+      "bytes": 7890
     },
     {
       "id": "billboard-panorama",
       "file": "billboard-panorama.png",
-      "bytes": 9262
+      "bytes": 6377
     },
     {
       "id": "billboard-portrait",
       "file": "billboard-portrait.png",
-      "bytes": 12240
+      "bytes": 8333
     },
     {
       "id": "billboard-square",
       "file": "billboard-square.png",
-      "bytes": 12808
+      "bytes": 8705
     },
     {
       "id": "billboard-standard",
       "file": "billboard-standard.png",
-      "bytes": 11716
+      "bytes": 7749
     },
     {
       "id": "billboard-wide",
       "file": "billboard-wide.png",
-      "bytes": 12378
+      "bytes": 8722
     },
     {
       "id": "bin",
@@ -101,12 +101,12 @@
     {
       "id": "busstop-long",
       "file": "busstop-long.png",
-      "bytes": 5777
+      "bytes": 5273
     },
     {
       "id": "busstop-short",
       "file": "busstop-short.png",
-      "bytes": 5974
+      "bytes": 5480
     },
     {
       "id": "calligraphy-chenfeng",
@@ -1056,12 +1056,12 @@
     {
       "id": "tv",
       "file": "tv.png",
-      "bytes": 9727
+      "bytes": 7770
     },
     {
       "id": "tv-double",
       "file": "tv-double.png",
-      "bytes": 10644
+      "bytes": 8793
     },
     {
       "id": "tvm",
@@ -1071,12 +1071,12 @@
     {
       "id": "tvm-recharge",
       "file": "tvm-recharge.png",
-      "bytes": 5789
+      "bytes": 8068
     },
     {
       "id": "tvm-recharge-wall",
       "file": "tvm-recharge-wall.png",
-      "bytes": 6925
+      "bytes": 9901
     },
     {
       "id": "urinal",

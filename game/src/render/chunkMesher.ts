@@ -64,6 +64,8 @@ export interface ChunkPart {
   uvs: Float32Array
   indices: Uint32Array
   triangles: number
+  /** Faces of cells in a wall column (`wallCells`): 隐藏墙壁 takes them whatever their finish. */
+  wall?: boolean
 }
 
 export interface ChunkGeometry {
@@ -639,6 +641,8 @@ export function meshChunk(
   insets?: ReadonlyMap<number, BlockInset>,
   /** Independently hidden ceilings must not remove adjacent block faces. */
   nonOccluding?: ReadonlySet<number>,
+  /** Cells standing in a full-storey vertical slice: their faces are tagged as wall. */
+  wallCells?: ReadonlySet<number>,
 ): ChunkGeometry {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
   // What a cell *voted* for its neighbours' exposure, and what it *draws*, are not the same
@@ -718,11 +722,14 @@ export function meshChunk(
   // parts (one per material) instead of one part repainted per face. A dense
   // array indexed by finish keeps the per-face selection off the string Map.
   const builders: Array<VecBuilder | null> = []
+  const wallBuilders: Array<VecBuilder | null> = []
+  let curWall = false
   const builderForIndex = (i: number): VecBuilder => {
-    let b = builders[i]
+    const list = curWall ? wallBuilders : builders
+    let b = list[i]
     if (!b) {
       b = { pos: [], nor: [], col: [], uv: [], idx: [] }
-      builders[i] = b
+      list[i] = b
     }
     return b
   }
@@ -739,6 +746,7 @@ export function meshChunk(
     if (!draws(x, y, z)) continue
     if (skip !== undefined && skip.has(key(x, y, z))) continue
     if (emit !== undefined && !emit.has(key(x, y, z))) continue
+    curWall = wallCells?.has(key(x, y, z)) === true
     // A cell is open above unless a cover stands on it. Which set answers that
     // depends on the pass: the storey pass culls only against a cover drawn in
     // the same pass (`emit`), so a solo storey keeps the caps a hidden storey
@@ -964,8 +972,8 @@ export function meshChunk(
   // Stock FINISH_LIST ids keep their order; a custom tint appends on first
   // sight, so parts still come out in a stable order for a given station.
   const parts: ChunkPart[] = []
-  for (let i = 0; i < builders.length; i++) {
-    const b = builders[i]
+  for (const [list, wall] of [[builders, false], [wallBuilders, true]] as const) for (let i = 0; i < list.length; i++) {
+    const b = list[i]
     if (!b) continue
     const finish = FINISH_IDS[i]
     if (isAggregateLook(finishDef(finish).look)) projectAggregateUvs(b, cx, cy)
@@ -977,6 +985,7 @@ export function meshChunk(
       uvs: new Float32Array(b.uv),
       indices: new Uint32Array(b.idx),
       triangles: b.idx.length / 3,
+      ...(wall ? { wall } : {}),
     })
   }
   let triangles = 0

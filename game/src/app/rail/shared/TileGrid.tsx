@@ -14,7 +14,7 @@ import {
   type ModuleFamily,
   type ModuleFolder,
 } from '../../store.ts'
-import { moduleThumbnail } from '../../moduleThumbnailAssets.ts'
+import { useModuleThumbnail } from '../../liveModuleThumbnails.ts'
 import { armedActionsAnchor } from '../helpers.ts'
 import { Block } from '../shared/Block.tsx'
 import { interleaveRows } from '../shared/InlinePanel.tsx'
@@ -32,6 +32,7 @@ export function useTileGridEntries(
 } {
   useLanguage()
   const city = useStore((s) => s.station.cityStyle)
+  const thumbFor = useModuleThumbnail()
   const tool = useStore((s) => s.tool)
   const setTool = useStore((s) => s.setTool)
   const moduleType = useStore((s) => s.moduleType)
@@ -50,7 +51,7 @@ export function useTileGridEntries(
           key={tile.anchor}
           label={translate(tile.family.label)}
           tile={tile.anchor}
-          thumb={moduleThumbnail(tile.family.key === 'roof' ? 'roof' : tile.family.key === 'pillar' ? 'pillar-thick' : familyOptions(tile.family)[0]?.id ?? '', city)}
+          thumb={thumbFor(tile.family.key === 'roof' ? 'roof' : tile.family.key === 'pillar' ? 'pillar-thick' : familyOptions(tile.family)[0]?.id ?? '', city)}
           active={tool === 'module' && pieceFamily === tile.family}
           submenu={familyOpen(tile.family)}
           onClick={() => {
@@ -71,7 +72,7 @@ export function useTileGridEntries(
           key={tile.anchor}
           label={translate(tile.option.label)}
           tile={tile.option.id}
-          thumb={moduleThumbnail(tile.option.id, city)}
+          thumb={thumbFor(tile.option.id, city)}
           active={tool === 'module' && moduleType === tile.option.id}
           onClick={() => {
             setModuleType(tile.option.id)

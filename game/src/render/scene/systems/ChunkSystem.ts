@@ -12,7 +12,7 @@ import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
-import { storeyBand } from '../../../sim/constants.ts'
+import { STOREY_HEIGHT, storeyBand } from '../../../sim/constants.ts'
 import { GROUND_Z, withGround, groundWindow, isPaintedGround } from '../../../sim/ground.ts'
 import { trackBedKeys, moduleEnvelope } from '../../../sim/placement.ts'
 import { OPENING_CEILING, rampFillKeys, stationRampSlopeCuts, thinWallCells } from '../../../sim/openings.ts'
@@ -1187,7 +1187,24 @@ export class ChunkSystem extends SceneSystem {
           }
           continue
         }
-        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, pass === 'c' ? undefined : suspended)
+        // 隐藏墙壁 wall columns: any (x, y) whose cells fill the storey from the
+        // metre above the slab to its top (block, 三角, 半墙, thin or tinted block
+        // alike) is one vertical slice, however it was built. Street pass excluded.
+        let wallCells: Set<number> | undefined
+        if (pass !== 'g') {
+          const columns = new Map<number, boolean>()
+          for (const c of chunkCells) {
+            const ck = c.x * 65536 + c.y
+            let full = columns.get(ck)
+            if (full === undefined) {
+              full = true
+              for (let dz = 1; dz < STOREY_HEIGHT && full; dz++) if (!this.ctx.solid.has(packKey(c.x, c.y, levelZ + dz))) full = false
+              columns.set(ck, full)
+            }
+            if (full) (wallCells ??= new Set()).add(packKey(c.x, c.y, c.z))
+          }
+        }
+        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, pass === 'c' ? undefined : suspended, wallCells)
         let chunk:ChunkGeometry
         if(pass==='g'&&nextWindow)chunk=this.plainGround(chunkCells,cx,cy,nextWindow,build)
         else {this.meshedCellVisits+=chunkCells.length;chunk=build()}
@@ -1210,7 +1227,7 @@ export class ChunkSystem extends SceneSystem {
           mesh.userData.levelZ = levelZ
           mesh.userData.cells = chunkCells.length
           // Tag wall faces so 隐藏墙壁 can fade them (and their outline) alone.
-          mesh.userData.wall = finishDef(part.finish).family === 'wall'
+          mesh.userData.wall = part.wall === true || finishDef(part.finish).family === 'wall'
           // An unsupported plate — and, on its own pass, the street: a plate is the
           // one thing 隐藏天花板 keeps above the room being edited, and the street is
           // the one plate 隐藏地面 can take away whole.

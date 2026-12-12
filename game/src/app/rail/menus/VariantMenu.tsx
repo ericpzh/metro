@@ -20,7 +20,7 @@ import { useLanguage } from '../../i18n.ts'
 import { familyOptions, type ModuleFamily } from '../../store.ts'
 import { parseCalligraphyPaletteId } from '../../../sim/calligraphy.ts'
 import { loadCalligraphyFont } from '../../../render/calligraphyFontLoader.ts'
-import { moduleThumbnail } from '../../moduleThumbnailAssets.ts'
+import { useModuleThumbnail } from '../../liveModuleThumbnails.ts'
 import { Block } from '../shared/Block.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
 import { useStore } from '../../store.ts'
@@ -28,6 +28,7 @@ import { useStore } from '../../store.ts'
 export function VariantMenu({ family, open }: { family: ModuleFamily; open: boolean }): React.ReactElement {
   useLanguage()
   const city = useStore(s => s.station.cityStyle)
+  const thumbFor = useModuleThumbnail()
   const tool = useStore((s) => s.tool)
   const moduleType = useStore((s) => s.moduleType)
   const setTool = useStore((s) => s.setTool)
@@ -39,7 +40,7 @@ export function VariantMenu({ family, open }: { family: ModuleFamily; open: bool
           key={m.id}
           label={translate(family.tileLabel ? family.tileLabel(m) : m.label)}
           tile={m.id}
-          thumb={moduleThumbnail(m.id, city)}
+          thumb={thumbFor(m.id, city)}
           active={tool === 'module' && moduleType === m.id}
           onClick={() => {
             const parsed = parseCalligraphyPaletteId(m.id)

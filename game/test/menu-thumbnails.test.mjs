@@ -43,7 +43,7 @@ test('palette thumbnails use static lazy-loaded assets instead of runtime WebGL 
 test('roof and pillar variant tiles render real object thumbnails', () => {
   const variants = read('app/rail/menus/VariantMenu.tsx')
   assert.doesNotMatch(variants, /family\.folder\s*===\s*['"]structure['"]/)
-  assert.match(variants, /thumb=\{moduleThumbnail\(m\.id, city\)\}/)
+  assert.match(variants, /thumb=\{thumbFor\(m\.id, city\)\}/)
 })
 
 test('city-branded exits, guideposts, maps, TVMs, turnstiles and bus stops have distinct cached Shenzhen PNGs', () => {
@@ -57,7 +57,7 @@ test('city-branded exits, guideposts, maps, TVMs, turnstiles and bus stops have 
   }
   for (const path of ['app/rail/shared/TileGrid.tsx','app/rail/menus/VariantMenu.tsx']) {
     assert.match(read(path), /station.cityStyle/)
-    assert.match(read(path), /moduleThumbnail\([^\n]+, city\)/)
+    assert.match(read(path), /thumbFor\([^\n]+, city\)/)
   }
 })
 
@@ -74,4 +74,13 @@ for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFEREN
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
     assert.ok(!png.equals(readFileSync(new URL(`${opt.id}.png`,assetDir))),opt.id)
   }
+})
+
+test('station-name tiles paint the live station name and ad tiles print a generic poster', () => {
+  const live = read('app/liveModuleThumbnails.ts')
+  assert.match(live, /s\.station\.name/)
+  assert.match(live, /drawCalligraphyPanel/)
+  assert.match(live, /moduleThumbnail\(id, city\)/, 'falls back to the baked PNG')
+  for (const path of ['app/rail/shared/TileGrid.tsx', 'app/rail/menus/VariantMenu.tsx']) assert.match(read(path), /useModuleThumbnail\(\)/)
+  assert.match(read('app/moduleThumbnails.ts'), /genericAdArt\(createAdArt\(renderer\)\)/, 'thumbnail bakes never print catalogue adverts')
 })
