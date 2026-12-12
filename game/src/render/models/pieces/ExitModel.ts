@@ -23,7 +23,7 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { PieceBuilder, finishSlab, canvasTexture, drawMetroMark, slab, plate, ownedMaterial, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_REACH, attachedExitLift, exitLandingBack, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
+import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_H, EXIT_L, EXIT_LENGTH_PIVOT, EXIT_REACH, EXIT_W, EXIT_WELLWAY_EDGE, EXIT_WELLWAY_WIDTH, attachedExitLift, exitLengthMetrics, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, exitRunOpenings, exitSpan, exitWellwaySpan, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
 import { EXIT_BASE_HEIGHT } from './ExitLanding.ts'
 import { DoorwayExitModel } from './DoorwayExitModel.ts'
 import { GuidepostModel } from './StreetDecorModel.ts'
@@ -325,7 +325,10 @@ export function buildExitLiftBay(
   }
   clad(bay, 'exit-elevator-cap', 0, 0, cap - 0.045, size + 0.02, size + 0.04, 0.09)
   if (side) clad(bay, 'exit-elevator-shared-wall', -side * (k + 0.045), 0, cap / 2, 0.105, size, cap)
-  else clad(bay, 'exit-elevator-shared-wall', 0, k + 0.045, cap / 2, size, 0.105, cap)
+  else {
+    const extension = exitLengthMetrics(exit).backY - front
+    clad(bay, 'exit-elevator-shared-wall', 0, k + 0.045 + extension / 2, cap / 2, size, 0.105 + extension, cap)
+  }
   parent.add(bay)
 }
 
@@ -333,6 +336,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const mats = ctx.mats
   const g = new THREE.Group()
   const { centre: xc, half: hw } = exitSpan(mod)
+  const length = exitLengthMetrics(mod, ctx.canonicalExitLength ? EXIT_W : undefined)
   const W = hw * 2 // across the run group plus its side blocks
   const L = EXIT_L // enclosed part: local y ∈ [−2, +2]
   const H = EXIT_H // canopy height above the walk
@@ -343,6 +347,13 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const entrance = cityStyleFor(ctx.data.cityStyle).entrance
   const lift = attachedExitLift(mod, modelNeighbours(ctx, 'lift'))
   const bay = lift && exitLiftBay(mod, lift)
+  // The canopy is stretched after it is built, so the elevator opening it must
+  // leave is carried back into the unstretched build frame here.
+  const bayBuild = bay ? {
+    ...bay,
+    back: EXIT_LENGTH_PIVOT + (bay.back - EXIT_LENGTH_PIVOT) / length.scale,
+    front: EXIT_LENGTH_PIVOT + (bay.front - EXIT_LENGTH_PIVOT) / length.scale,
+  } : undefined
   const bayHeight = lift ? exitLiftBayHeight(lift) : 0
   if (!ctx.preview && lift && bay && bayHeight) buildExitLiftBay(ctx, mod, g, bay, bayHeight, exitLiftDoorTurns(mod, lift, bay), lift.id)
   const referenceCity = isReferenceCityStyle(entrance) ? entrance : undefined
@@ -367,11 +378,21 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   // the back rail. Stairs receive a concrete top landing; escalators own their deck.
   const padLo = xc - hw
   const padHi = xc + hw
-  const yHi = Math.ceil(EXIT_BACK + 0.5) - 0.5 // cell-aligned street edge
-  // Older saves can have the exit anchor one row away from a stair's upper cell.
-  // Carry the wellway through that cell instead of leaving its floor cut beside it.
-  const landingBack = exitLandingBack(runs, yHi - 0.3)
-  const corridorBack = BACKY + 1 // the mouth-most cell stays floored under the rail
+  // The street cell edge scales with the house, so the plinth keeps the same
+  // share of the plan instead of growing a ragged strip at wide widths.
+  const streetCellEdge = Math.ceil(EXIT_BACK + 0.5) - 0.5
+  const yHi = EXIT_LENGTH_PIVOT + (streetCellEdge - EXIT_LENGTH_PIVOT) * length.scale
+  // The wellway follows the stretched plan: the longer house opens its floor
+  // rather than growing a solid apron behind the runs. Leave exactly one metre
+  // of full-width concrete at the back (the street/header end) and at the mouth,
+  // so the plate still marks the full house width.
+  const corridorBack = length.backY + 1
+  const openingFront = yHi - 1
+  // `generatedGround` drops whole street cells under the house, so the plate has
+  // to reach the same cell edge as the removed block or a sliver of the street
+  // shows through at the mouth. A scaled house's back wall is rarely on a cell
+  // boundary, so snap the plate's mouth edge outward to the block it removed.
+  const mouthEdge = Math.floor(length.backY + 0.5) - 0.5
   const concrete = ctx.finish('floor.concrete')
   const pads: THREE.Mesh[] = []
   const pad = (x: number, y: number, w: number, len: number, height = EXIT_BASE_HEIGHT): void => {
@@ -383,20 +404,27 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   // Two 125 mm risers fit inside the street-edge cell, like a stair block.
   const stepDepth = 0.3
   const upperEdge = yHi - stepDepth
-  pad(xc, (landingBack + upperEdge) / 2, W, upperEdge - landingBack)
+  pad(xc, (openingFront + upperEdge) / 2, W, upperEdge - openingFront)
   pad(xc, yHi - stepDepth / 2, W, stepDepth, EXIT_BASE_HEIGHT / 2)
   // The mouth-most row, solid full width so the back rail sits on the pad.
-  pad(xc, (BACKY + corridorBack) / 2, W, corridorBack - BACKY)
-  // The descending corridor between them opens only at a run column.
-  const stripLen = landingBack - corridorBack
-  const stripY = (landingBack + corridorBack) / 2
+  pad(xc, (mouthEdge + corridorBack) / 2, W, corridorBack - mouthEdge)
+  // The descending corridor between them opens across the stretched plan.
+  const stripLen = openingFront - corridorBack
+  const stripY = (openingFront + corridorBack) / 2
   const strip = (cx: number, w: number): void => {
     if (w > 0.02) pad(cx, stripY, w, stripLen)
   }
   const wellway = exitWellwaySpan(runs)
   if (wellway) {
-    strip((padLo + wellway.lo) / 2, wellway.lo - padLo)
-    strip((wellway.hi + padHi) / 2, padHi - wellway.hi)
+    // The middle opening is six metres — the standard run bank — and a wider
+    // house fills the extra width with concrete instead of opening the whole
+    // plan. A run wider than the middle (a 2 m stair, a 3 m escalator bank)
+    // still extends the cut, and narrow houses keep the rim beside the frame.
+    const half = Math.min(hw - EXIT_WELLWAY_EDGE, EXIT_WELLWAY_WIDTH / 2)
+    const lo = Math.min(wellway.lo, xc - half)
+    const hi = Math.max(wellway.hi, xc + half)
+    strip((padLo + lo) / 2, lo - padLo)
+    strip((hi + padHi) / 2, padHi - hi)
   } else strip(xc, W)
   for (const run of runs) {
     const hasEscalator = modelNeighbours(ctx, 'escalator').some((m) => {
@@ -405,14 +433,18 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     })
     if (!hasEscalator) pad(run.column, run.row, run.half * 2, 1)
     const approachStart = run.row + 0.5
-    if (approachStart < landingBack) {
-      pad(run.column, (approachStart + landingBack) / 2, run.half * 2, landingBack - approachStart)
+    if (approachStart < openingFront) {
+      pad(run.column, (approachStart + openingFront) / 2, run.half * 2, openingFront - approachStart)
     }
   }
 
   if (!covered) coalesceExitFloorDetail(pads)
   const house = new THREE.Group()
   house.position.z = EXIT_BASE_HEIGHT
+  if (length.scale !== 1) {
+    house.scale.y = length.scale
+    house.position.y = EXIT_LENGTH_PIVOT * (1 - length.scale)
+  }
   g.add(house)
 
   // 无盖 railing: the 围栏 glass panel, not a bare steel rail — a steel top and
@@ -548,9 +580,9 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       setModelDetail(panel, sheet(lowRoofSpans))
     }
     for (const sx of [-1, 1]) {
-      if (bayHeight && bay?.side === sx) {
-        sideGlass(sx, EXIT_GLASS_Y0, Math.min(EXIT_GLASS_Y1, bay.back))
-        sideGlass(sx, Math.max(EXIT_GLASS_Y0, bay.front), EXIT_GLASS_Y1)
+      if (bayBuild && bayHeight && bayBuild.side === sx) {
+        sideGlass(sx, EXIT_GLASS_Y0, Math.min(EXIT_GLASS_Y1, bayBuild.back))
+        sideGlass(sx, Math.max(EXIT_GLASS_Y0, bayBuild.front), EXIT_GLASS_Y1)
       } else sideGlass(sx, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
     }
     // The rear wall shares the side glass corners. Its sill butts against the side sills.
@@ -576,9 +608,9 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       house.add(panel)
       setModelDetail(panel, sheet(lowRoofSpans))
     }
-    if (bayHeight && bay?.side === 0) {
-      backGlass(xc - side, bay.x - bay.size / 2)
-      backGlass(bay.x + bay.size / 2, xc + side)
+    if (bayBuild && bayHeight && bayBuild.side === 0) {
+      backGlass(xc - side, bayBuild.x - bayBuild.size / 2)
+      backGlass(bayBuild.x + bayBuild.size / 2, xc + side)
     } else backGlass(xc - side, xc + side)
 
     // Under-canopy light strips down the middle, tucked under the wave.
@@ -592,14 +624,14 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     // the way along the sides and across the back.
     for (const sx of [-1, 1]) {
       const x = xc + sx * side
-      if (bayHeight && bay?.side === sx) {
-        if (bay.back > EXIT_GLASS_Y0) railZ(x, EXIT_GLASS_Y0, bay.back)
-        if (bay.front < EXIT_GLASS_Y1) railZ(x, bay.front, EXIT_GLASS_Y1)
+      if (bayBuild && bayHeight && bayBuild.side === sx) {
+        if (bayBuild.back > EXIT_GLASS_Y0) railZ(x, EXIT_GLASS_Y0, bayBuild.back)
+        if (bayBuild.front < EXIT_GLASS_Y1) railZ(x, bayBuild.front, EXIT_GLASS_Y1)
       } else railZ(x, EXIT_GLASS_Y0, EXIT_GLASS_Y1)
     }
-    if (bayHeight && bay?.side === 0) {
-      if (bay.x - bay.size / 2 > xc - side) railX(BACKY, xc - side, bay.x - bay.size / 2)
-      if (bay.x + bay.size / 2 < xc + side) railX(BACKY, bay.x + bay.size / 2, xc + side)
+    if (bayBuild && bayHeight && bayBuild.side === 0) {
+      if (bayBuild.x - bayBuild.size / 2 > xc - side) railX(BACKY, xc - side, bayBuild.x - bayBuild.size / 2)
+      if (bayBuild.x + bayBuild.size / 2 < xc + side) railX(BACKY, bayBuild.x + bayBuild.size / 2, xc + side)
     } else railX(BACKY, xc - side, xc + side)
   }
 

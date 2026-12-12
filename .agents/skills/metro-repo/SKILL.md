@@ -493,9 +493,21 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `TrySnapExitToRamp` (`StationExitSnapping.cs`) group same-direction runs
   within `|row| <= 2` (covering both 1-cell 2–5 m and 2-cell 6 m `ultra-long`
   stair/escalator staggers) and anchor at `max(firstRow, lastRow - 1)` so
-  clicking any run in a bank lands the exit identically. Verify with Web
-  `exits`, `builder-attributes`, `module-build`, `pick-tool`, `rail-families`,
-  and Unity `StationExitSnappingTests`.
+  clicking any run in a fitting bank lands the exit identically. Score the
+  physical span of each parallel run and leave 0.24 m for the house rim. When
+  placing a run inside an exit, clamp its first lane using the full lane count.
+  Reserve an 8 m head-house for the six-lane 2 m stair + two 2 m escalators bank.
+  Stretch wider houses about the street doorway by 0.5 m per metre above 4 m.
+  Export canonical Unity canopies at the original length, then fit the placed
+  model and ghost once. Use the wellway cells for generated pavement holes in
+  both full and incremental updates. Continue each landing to the street apron
+  while leaving the escalator deck to the escalator. Snap rear lift shafts to
+  the grid edge outside the stretched wall and span the gap with the shared
+  casing. Re-export and rebake the Shenzhen canopy when its rear glazing changes.
+  Verify with Web `exits`, `ground`, and `module-build` and Unity
+  `StationExitSnappingTests`. Cover all fitting one-, two-, and three-piece
+  banks at 1–3 lanes, all four turns, staggered rows, and both elevator sizes on
+  the two sides and rear of covered and uncovered houses.
 - Attached street elevators mount their street stone casing (`exit-elevator-bay`)
   under the owning `exit` view, while every pointer tool (Delete, right-click
   bulldoze, Select, Move, Picker `P`, and Lift extension) resolves hits on that

@@ -820,7 +820,8 @@ namespace Metro.App.Views {
                     parent.rotation * ModulePlacement.Rotation(attachedExit.Rotation));
                 StationStreetModuleRenderer.BuildExitLiftShell(bay, bayHeight,
                     StationExitSnapping.LiftDoorFaces(attachedExit, record, bay), hall,
-                    ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, null, meshes);
+                    ghostMaterial, ghostMaterial, ghostMaterial, ghostMaterial, null, meshes,
+                    StationFootprints.ExitLengthMetrics(attachedExit).BackY);
             }
             return true;
         }

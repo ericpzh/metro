@@ -1177,6 +1177,17 @@ namespace Metro.Sim {
         public const double ExitGlassY0 = -5.5;
         public const double ExitGlassY1 = 1.8;
         public const double ExitWallInset = 0.06;
+        public const double ExitLengthPivot = 2.0;
+        public const double ExitLengthGrowth = 0.5;
+        public const double ExitReferenceLength = 7.9;
+
+        /// <summary>`exitLengthMetrics`: the house stretches with width above the 4 m reference.</summary>
+        static double ExitLengthAt(StationModuleFact module, double y) {
+            ExitSpan(module, out _, out double half);
+            double extraWidth = Math.Max(0, half * 2 - 4.0);
+            double scale = 1 + extraWidth * ExitLengthGrowth / ExitReferenceLength;
+            return ExitLengthPivot + scale * (y - ExitLengthPivot);
+        }
 
         internal struct ExitWallPlane {
             public bool AxisX;
@@ -1247,9 +1258,9 @@ namespace Metro.Sim {
                 }
             }
 
-            AddSeg(centre - side, ExitGlassY0, centre - side, ExitGlassY1);
-            AddSeg(centre + side, ExitGlassY0, centre + side, ExitGlassY1);
-            AddSeg(centre - side, ExitBackY, centre + side, ExitBackY);
+            AddSeg(centre - side, ExitLengthAt(module, ExitGlassY0), centre - side, ExitLengthAt(module, ExitGlassY1));
+            AddSeg(centre + side, ExitLengthAt(module, ExitGlassY0), centre + side, ExitLengthAt(module, ExitGlassY1));
+            AddSeg(centre - side, ExitLengthAt(module, ExitBackY), centre + side, ExitLengthAt(module, ExitBackY));
         }
 
         internal static void ExitFootprintCellsFor(StationModuleFact module, List<(int X, int Y, int Z)> output) {
@@ -1263,7 +1274,8 @@ namespace Metro.Sim {
             double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
             double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
             (double lx, double ly)[] corners = {
-                (lo, ExitBackY), (hi, ExitBackY), (lo, ExitFrontY), (hi, ExitFrontY),
+                (lo, ExitLengthAt(module, ExitBackY)), (hi, ExitLengthAt(module, ExitBackY)),
+                (lo, ExitLengthAt(module, ExitFrontY)), (hi, ExitLengthAt(module, ExitFrontY)),
             };
             for (int c = 0; c < corners.Length; c++) {
                 ExitRotate(corners[c].lx, corners[c].ly, rot, out double wx, out double wy);

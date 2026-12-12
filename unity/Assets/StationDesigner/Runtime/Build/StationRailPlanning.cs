@@ -457,7 +457,7 @@ namespace Metro.Build {
                 if (module == null || module.Z != 0) continue;
                 var style = module.Config.Text("style");
                 if (style == "doorway" || style == "virtual") continue;
-                foreach (var cell in StationFootprints.ExitFootprint(module)) {
+                foreach (var cell in StationFootprints.ExitOpeningCells(index.Document.Modules, module, 0)) {
                     if (cell.Z == 0) holes.Add(((int)Math.Round(cell.X), (int)Math.Round(cell.Y)));
                 }
             }

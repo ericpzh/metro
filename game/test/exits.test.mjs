@@ -3,8 +3,8 @@
 // quarter-turn the renderer applies — otherwise the crowd leaves through a wall.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_SIDE, EXIT_W } from '../src/sim/exits.ts'
-import { attachedExitLift, exitBayCell, exitBayOffsets, exitBays, exitCentre, exitDoorCell, exitFloorAt, exitFloorBounds, exitFootprintCells, exitLandingBack, exitLiftBay, exitLiftDoorSideAllowed, exitLiftDoorTurns, exitRunHalf, exitRunOpenings, exitRunSnap, exitSide, exitSpan, exitWallPlanes, exitWellwaySpan, exitWidth, isExitHeadHouse, isExitLiftBay, snapExitToRamp, snapLiftToExitBay } from '../src/sim/exits.ts'
+import { EXIT_BACK, EXIT_BACK_Y, EXIT_GLASS_Y0, EXIT_GLASS_Y1, EXIT_LENGTH_GROWTH, EXIT_LENGTH_PIVOT, EXIT_REACH, EXIT_SIDE, EXIT_W } from '../src/sim/exits.ts'
+import { attachedExitLift, exitBayCell, exitBayOffsets, exitBays, exitCentre, exitDoorCell, exitFloorAt, exitFloorBounds, exitFootprintCells, exitLandingBack, exitLengthMetrics, exitLiftBay, exitLiftDoorSideAllowed, exitLiftDoorTurns, exitRunHalf, exitRunOpenings, exitRunSnap, exitSide, exitSpan, exitWallPlanes, exitWellwaySpan, exitWidth, isExitHeadHouse, isExitLiftBay, snapExitToRamp, snapLiftToExitBay } from '../src/sim/exits.ts'
 import { STAIR_WIDTH_DOUBLE } from '../src/sim/stairs.ts'
 import { createModule, extendLift, toState } from '../src/build/model.ts'
 import { liftExtendedDown, liftModule, liftWithDoorSide } from '../src/sim/lifts.ts'
@@ -241,6 +241,37 @@ test('the floor and side planes widen with the bay count', () => {
   near(Math.max(...sides.map((w) => w.at)), 4.0 - 0.06)
   near(exitSide(3), 2.44)
   near(exitSide(4), 2.94)
+})
+
+test('wider head-houses stretch lengthwise above the 4 m reference', () => {
+  const sized = (width) => variant(0, { width, bays: width - 2 })
+  const scaleOf = (width) => exitLengthMetrics(sized(width)).scale
+  // The narrow two keep the authored 3 / 4 m house unchanged.
+  assert.equal(scaleOf(3), 1)
+  assert.equal(scaleOf(4), 1)
+  assert.deepEqual(exitLengthMetrics(sized(4)), {
+    scale: 1, back: EXIT_BACK, backY: EXIT_BACK_Y,
+    glassY0: EXIT_GLASS_Y0, glassY1: EXIT_GLASS_Y1, reach: -5.6,
+  })
+  const referenceLength = EXIT_BACK + EXIT_REACH
+  for (const width of [5, 6, 7, 8]) {
+    const scale = 1 + ((width - 4) * EXIT_LENGTH_GROWTH) / referenceLength
+    const metrics = exitLengthMetrics(sized(width))
+    near(metrics.scale, scale)
+    near(metrics.back, EXIT_LENGTH_PIVOT + (EXIT_BACK - EXIT_LENGTH_PIVOT) * scale)
+    near(metrics.backY, EXIT_LENGTH_PIVOT + (EXIT_BACK_Y - EXIT_LENGTH_PIVOT) * scale)
+    near(metrics.glassY0, EXIT_LENGTH_PIVOT + (EXIT_GLASS_Y0 - EXIT_LENGTH_PIVOT) * scale)
+    // The street doorway's distance up the run does not move (its x follows the
+    // widening centre line, as before).
+    assert.equal(exitDoorCell(sized(width))[1], EXIT_LENGTH_PIVOT)
+  }
+  // The sim floor and walls follow the drawn, longer plan, at the gentler rate.
+  const wideScale = 1 + ((8 - 4) * EXIT_LENGTH_GROWTH) / referenceLength
+  const wide = exitFloorBounds(sized(8))
+  near(wide.y0, 0.5 + EXIT_LENGTH_PIVOT + (EXIT_BACK_Y - EXIT_LENGTH_PIVOT) * wideScale)
+  near(wide.y1, 0.5 + EXIT_LENGTH_PIVOT + (EXIT_BACK - EXIT_LENGTH_PIVOT) * wideScale)
+  const back = exitWallPlanes(sized(8)).find((w) => w.axis === 'y')
+  near(back.at, 0.5 + EXIT_LENGTH_PIVOT + (EXIT_BACK_Y - EXIT_LENGTH_PIVOT) * wideScale)
 })
 
 test('a head-house keeps its fixed width regardless of placed runs', () => {

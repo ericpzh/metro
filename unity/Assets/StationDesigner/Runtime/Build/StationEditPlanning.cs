@@ -1261,8 +1261,10 @@ namespace Metro.Build {
                 StationExitBaySnap? baySnap = null;
                 if (StationModuleFamilies.IsStraightRampPalette(request.ToolType, request.StairStyle) && request.Hit.HasCell) {
                     StationModuleFamilies.RampSpec(request, out var run, out var rise);
+                    int lanes = request.ToolType == "escalator" ? Math.Max(1, Math.Min(3, request.EscalatorWidth))
+                        : StationRampRules.StairLanes(request.StairWidth);
                     if (StationExitSnapping.TrySnapRunToExitBay(index.Document.Modules,
-                            request.Hit.X, request.Hit.Y, request.Hit.Z, run, rise, out var snap, out _)) {
+                            request.Hit.X, request.Hit.Y, request.Hit.Z, run, rise, out var snap, out _, lanes)) {
                         baySnap = snap;
                     }
                 }

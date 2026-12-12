@@ -51,8 +51,8 @@ test('prepared street windows return separate arrays and invalidate on actual op
   assert.deepEqual(withGround(cells,[ramp]),withGround(JSON.parse(JSON.stringify(cells)),JSON.parse(JSON.stringify([ramp]))))
 })
 import { blockIndex } from '../src/sim/blockIndex.ts'
-import { rampOpeningAt, rampOpeningsInWindow } from '../src/sim/openings.ts'
-import { exitFloorAt, exitFootprintCells } from '../src/sim/exits.ts'
+import { rampOpeningsInWindow } from '../src/sim/openings.ts'
+import { exitFloorAt, exitOpeningCells } from '../src/sim/exits.ts'
 import { buildGraph } from '../src/sim/station.ts'
 import { ceilingMountMissing, equipmentReason, moduleFloorOk } from '../src/sim/placement.ts'
 import { addCells, addFloor, createModule, paintFace, paintFaces, paintZone, paintZoneCells, removeCells, toState, zoneMapFloors } from '../src/build/model.ts'
@@ -140,16 +140,17 @@ test('a recorded block, a recorded hole, and the plane: three answers, one rule'
 })
 
 test('an opening the game derived is a hole with no record of its own', () => {
-  // The corridor a ramp carves and the floor an exit lays are cut out of the plane
-  // by the pieces themselves (`rampOpeningAt` / `exitFloorAt`), which is what keeps
-  // the demo's 130-odd surface openings out of its JSON.
+  // The corridor a ramp carves and the wellway an exit opens are cut out of the
+  // plane by the pieces themselves (`rampOpeningAt` / `exitOpeningCells`), which is
+  // what keeps the demo's 130-odd surface openings out of its JSON.
   assert.equal(groundHoleAt([], [ramp()], 0, 3), true, 'a cell in the carved corridor')
   assert.equal(virtualSolidAt([], [ramp()], 0, 3, GROUND_Z), false)
   assert.equal(solidAt([], [ramp()], 0, 3, GROUND_Z), false)
   assert.equal(groundHoleAt([], [ramp()], 0, 0), false, 'the landing sits on the walking line')
   assert.equal(groundHoleAt([], [ramp()], 5, 3), false, 'and the ground beyond the handrail is untouched')
-  assert.equal(groundHoleAt([], [exit()], 0, 0), true, 'an exit floor is a hole')
-  assert.equal(groundHoleAt([], [exit()], 5, 5), false, 'well outside its footprint is not')
+  assert.equal(groundHoleAt([], [exit()], 0, 0), false, 'a bare head-house floors its whole plan, so the street stays under it')
+  assert.equal(groundHoleAt([], [exit(), ramp()], 0, 0), true, 'the wellway a run drops through is a hole')
+  assert.equal(groundHoleAt([], [exit(), ramp()], 5, 5), false, 'well outside its footprint is not')
   assert.equal(groundHoleAt([], [virtual()], 0, 0), false, 'a 虚拟 pillar lays no floor, so the plane stays solid under it')
   assert.equal(exitFloorAt([virtual()], 0, 0, GROUND_Z), false)
   assert.equal(blockIndex([], [exit()]).opening(0, 0, 0), true, 'a head-house footprint is a reserved opening')
@@ -160,6 +161,16 @@ test('an opening the game derived is a hole with no record of its own', () => {
   const out = withGround([], [ramp()], 2)
   assert.equal(out.some((c) => c.x === 0 && c.y === 3), false, 'the corridor was paved back over')
   assert.equal(out.some((c) => c.x === 0 && c.y === 0), true, 'the landing is still ground under the run')
+  const underExit = withGround([], [exit()], 2)
+  assert.equal(underExit.some((c) => c.x === 0 && c.y === 0 && c.z === GROUND_Z && c.fill === 'solid'), true, 'the street is still paved under a bare head-house')
+  const underWellway = withGround([], [exit(), ramp()], 2)
+  assert.equal(underWellway.some((c) => c.x === 0 && c.y === 0 && c.z === GROUND_Z), false, 'the wellway stays open')
+  // A wide house keeps a full side-fill block, and that block is still street.
+  const wide = { id: 'xw', type: 'exit', x: 0, y: 0, z: 0, cfg: { name: 'A口', inRate: 900, open: true, bays: 6, width: 8 } }
+  const mid = { id: 'em', type: 'escalator', x: 3, y: 0, z: 0, from: { x: 3, y: 0, z: 0 }, to: { x: 3, y: 6, z: -5 }, cfg: { dir: 'down' } }
+  assert.equal(groundHoleAt([], [wide, mid], 3, 0), true, 'the middle is still the wellway')
+  assert.equal(groundHoleAt([], [wide, mid], -1, 0), false, 'the side fill keeps the block under it')
+  assert.equal(groundHoleAt([], [wide, mid], 6, 0), false, 'on the other side too')
   const underVirtual = withGround([], [virtual()], 2)
   assert.equal(underVirtual.some((c) => c.x === 0 && c.y === 0 && c.z === GROUND_Z && c.fill === 'solid'), true, 'the street is still paved under a 虚拟 pillar')
 })
@@ -198,13 +209,13 @@ test('the street enumerates its derived holes by run, not per street cell', () =
   const naive = new Set()
   for (let x = w.x0; x <= w.x1; x++) {
     for (let y = w.y0; y <= w.y1; y++) {
-      if (rampOpeningAt(modules, x, y, GROUND_Z) || exitFloorAt(modules, x, y, GROUND_Z)) naive.add(`${x},${y}`)
+      if (groundHoleAt([], modules, x, y)) naive.add(`${x},${y}`)
     }
   }
   const enumerated = rampOpeningsInWindow(modules, GROUND_Z, w)
   for (const m of modules) {
     if (m.type !== 'exit' || m.cfg.style === 'doorway' || m.cfg.style === 'virtual' || m.z !== GROUND_Z) continue
-    for (const [x, y] of exitFootprintCells(m)) {
+    for (const [x, y] of exitOpeningCells(m, modules)) {
       if (x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1) continue
       enumerated.add(`${x},${y}`)
     }
@@ -256,7 +267,7 @@ test('digging the street leaves one hole record, and nowhere else leaves any', (
   // A coordinate that is a hole either way needs none either: the ramp and the exit
   // derive their own, so removing the cell they open does not write a second one.
   assert.equal(removeCells(state([], [ramp()]), [[0, 3, 0]]).cells.length, 0, 'a carved corridor is already a hole')
-  assert.equal(removeCells(state([], [exit()]), [[0, 0, 0]]).cells.length, 0, 'and an exit floor is too')
+  assert.equal(removeCells(state([], [exit(), ramp()]), [[0, 0, 0]]).cells.length, 0, 'and a wellway is too')
 })
 
 test('a block fills a dug hole back, replacing the record instead of shadowing it', () => {

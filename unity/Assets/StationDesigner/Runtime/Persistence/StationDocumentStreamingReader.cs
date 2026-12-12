@@ -1021,7 +1021,7 @@ namespace Metro.Persistence {
                 } else if (m.Type == "exit") {
                     string style = m.Config.Text("style");
                     if (style != "doorway" && style != "virtual") {
-                        foreach (var ec in StationFootprints.ExitFootprint(m)) {
+                        foreach (var ec in StationFootprints.ExitOpeningCells(modules, m, 0)) {
                             if (ec.Z == 0) groundModuleHoles.Add(((long)(ec.X + 32768) << 20) | (uint)(ec.Y + 32768));
                         }
                     }

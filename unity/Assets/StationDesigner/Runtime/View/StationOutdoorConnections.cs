@@ -1242,28 +1242,33 @@ namespace Metro.View {
         public const double Back = 2.3;
         /// <summary>`EXIT_BACK_Y`: the back wall, local y (lands on the cell boundary at `y = −5`).</summary>
         public const double BackY = -5.5;
+        /// <summary>`EXIT_WELLWAY_EDGE`: concrete rim left beside the shared opening, metres.</summary>
+        public const double WellwayEdge = StationFootprints.ExitWellwayEdge;
+        /// <summary>`EXIT_WELLWAY_WIDTH`: width of the central opening a wide house keeps, metres.</summary>
+        public const double WellwayWidth = StationFootprints.ExitWellwayWidth;
 
         readonly StationModuleRecord exit;
         readonly List<StationExitRunOpening> runs;
         readonly List<StationExitPad> pads;
         readonly List<StationExitPad> landings;
-        readonly double wellwayLo, wellwayHi;
 
         StationExitOpenings(StationModuleRecord exitRecord, List<StationExitRunOpening> runOpenings,
             double padLo, double padHi, double width, double yHi, double landingBack, double corridorBackY,
-            double upperEdge, double wellwayLo, double wellwayHi, List<StationExitPad> strips, List<StationExitPad> runLandings) {
+            double upperEdge, double wellwayLo, double wellwayHi, double openingFront,
+            List<StationExitPad> strips, List<StationExitPad> runLandings) {
             exit = exitRecord;
             runs = runOpenings;
             pads = strips;
             landings = runLandings;
-            this.wellwayLo = wellwayLo;
-            this.wellwayHi = wellwayHi;
+            OpeningLo = wellwayLo;
+            OpeningHi = wellwayHi;
             PadLo = padLo;
             PadHi = padHi;
             Width = width;
             YHi = yHi;
             LandingBack = landingBack;
             CorridorBack = corridorBackY;
+            OpeningFront = openingFront;
             UpperEdge = upperEdge;
         }
 
@@ -1287,12 +1292,18 @@ namespace Metro.View {
         public double PadLo { get; }
         public double PadHi { get; }
         public double Width { get; }
-        /// <summary>Cell-aligned street edge, local y (`ceil(EXIT_BACK + 0.5) - 0.5`).</summary>
+        /// <summary>Cell-aligned street edge, local y (`exitLengthMetrics.StreetEdge`, scaled by width).</summary>
         public double YHi { get; }
         /// <summary>`exitLandingBack`: the street side of the wellway, advanced through offset tops.</summary>
         public double LandingBack { get; }
-        /// <summary>The mouth-most row stays floored under the back rail (`EXIT_BACK_Y + 1`).</summary>
+        /// <summary>One metre of plate behind the runs (`exitLengthMetrics.BackY + 1`).</summary>
         public double CorridorBack { get; }
+        /// <summary>The street side of the open wellway, one metre short of `YHi`.</summary>
+        public double OpeningFront { get; }
+        /// <summary>Local x of the open wellway's low edge (the 6 m band, widened for a wider run).</summary>
+        public double OpeningLo { get; private set; }
+        /// <summary>Local x of the open wellway's high edge.</summary>
+        public double OpeningHi { get; private set; }
         /// <summary>The upper floor's street-side edge, one riser short of `YHi`.</summary>
         public double UpperEdge { get; }
 
@@ -1332,9 +1343,14 @@ namespace Metro.View {
             double spanCentre = StationFootprints.ExitSpan(exitRecord).Centre;
             double spanHalf = StationFootprints.ExitSpan(exitRecord).Half;
             double width = spanHalf * 2;
-            double yHi = Math.Ceiling(Back + .5) - .5; // the street edge is cell-aligned
+            // The house stretches with its width, so the street cell edge, the back
+            // wall and the mouth block all follow `exitLengthMetrics`.
+            var length = StationFootprints.ExitLengthMetrics(exitRecord);
+            double yHi = length.StreetEdge;
             double landingBack = LandingBackOf(runs, yHi - .3);
-            double corridorBackY = BackY + 1; // the mouth-most row keeps floor under the rail
+            double corridorBackY = length.BackY + 1; // one metre of plate behind the runs
+            double openingFront = yHi - 1;           // one metre of plate at the street
+            double mouthEdge = length.MouthEdge;     // the removed street block at the mouth
             double stepDepth = .3;
             double upperEdge = yHi - stepDepth;
 
@@ -1345,21 +1361,28 @@ namespace Metro.View {
             }
             var pads = new List<StationExitPad>();
             var landings = new List<StationExitPad>();
+            double openingLo = wellwayLo, openingHi = wellwayHi;
             if (headHouse) {
                 double padLo = spanCentre - spanHalf;
                 double padHi = spanCentre + spanHalf;
-                pads.Add(new StationExitPad(spanCentre, (landingBack + upperEdge) / 2, width, upperEdge - landingBack, BaseHeight));
+                pads.Add(new StationExitPad(spanCentre, (openingFront + upperEdge) / 2, width, upperEdge - openingFront, BaseHeight));
                 pads.Add(new StationExitPad(spanCentre, yHi - stepDepth / 2, width, stepDepth, BaseHeight / 2));
-                pads.Add(new StationExitPad(spanCentre, (BackY + corridorBackY) / 2, width, corridorBackY - BackY, BaseHeight));
-                double stripLength = landingBack - corridorBackY;
-                double stripY = (landingBack + corridorBackY) / 2;
+                pads.Add(new StationExitPad(spanCentre, (mouthEdge + corridorBackY) / 2, width, corridorBackY - mouthEdge, BaseHeight));
+                double stripLength = openingFront - corridorBackY;
+                double stripY = (openingFront + corridorBackY) / 2;
                 void Strip(double cx, double stripWidth) {
                     if (stripWidth > .02) pads.Add(new StationExitPad(cx, stripY, stripWidth, stripLength, BaseHeight));
                 }
                 if (runs.Count == 0) Strip(spanCentre, width);
                 else {
-                    Strip((padLo + wellwayLo) / 2, wellwayLo - padLo);
-                    Strip((wellwayHi + padHi) / 2, padHi - wellwayHi);
+                    // The middle opening is six metres — the standard run bank — and a
+                    // wider house fills the extra width with concrete instead of opening
+                    // the whole plan. A run wider than the middle still extends the cut.
+                    double half = Math.Min(spanHalf - WellwayEdge, WellwayWidth / 2);
+                    openingLo = Math.Min(wellwayLo, spanCentre - half);
+                    openingHi = Math.Max(wellwayHi, spanCentre + half);
+                    Strip((padLo + openingLo) / 2, openingLo - padLo);
+                    Strip((openingHi + padHi) / 2, padHi - openingHi);
                 }
                 // `buildExit`: every run that is not an escalator gets a concrete 1 m top
                 // landing over its own column; an escalator owns its deck and stays open.
@@ -1368,13 +1391,13 @@ namespace Metro.View {
                     if (!run.Escalator)
                         landings.Add(new StationExitPad(run.Column, run.Row, run.Half * 2, 1, BaseHeight));
                     double approachStart = run.Row + .5;
-                    if (approachStart < landingBack)
-                        landings.Add(new StationExitPad(run.Column, (approachStart + landingBack) / 2,
-                            run.Half * 2, landingBack - approachStart, BaseHeight));
+                    if (approachStart < openingFront)
+                        landings.Add(new StationExitPad(run.Column, (approachStart + openingFront) / 2,
+                            run.Half * 2, openingFront - approachStart, BaseHeight));
                 }
             }
             var description = new StationExitOpenings(exitRecord, runs, spanCentre - spanHalf, spanCentre + spanHalf,
-                width, yHi, landingBack, corridorBackY, upperEdge, wellwayLo, wellwayHi, pads, landings) {
+                width, yHi, landingBack, corridorBackY, upperEdge, openingLo, openingHi, openingFront, pads, landings) {
                 Centre = spanCentre,
                 Half = spanHalf,
             };
@@ -1395,16 +1418,18 @@ namespace Metro.View {
         public bool CoversCell(int x, int y) => Covers(exit, x, y);
 
         /// <summary>
-        /// True when the cell is under a run's wellway — the part of the plate that is **open**
-        /// rather than floored: the run column's half-width, between the mouth row's inner edge and
-        /// the street-side landing. This is the cell the street plane and the pavers must leave
-        /// open, and the one the pad strips step around with the run's handrail clearance.
+        /// True when the cell is under the head-house's open wellway — the part of the plate that is
+        /// **open** rather than floored: the six-metre middle band (widened for a wider run) between
+        /// the mouth row's inner edge and the street-side landing. This is the cell the street plane
+        /// and the pavers must leave open; the concrete fills beside it stay on the pavement, so the
+        /// ground under them is not cut away. A centre on the edge stays ground, keeping the block
+        /// under the concrete rim.
         /// </summary>
         public bool IsWellwayCell(int x, int y) {
             if (!IsHeadHouse || runs.Count == 0) return false;
             ExitLocal(x - exit.Facts.X, y - exit.Facts.Y, exit.Rotation, out var lx, out var ly);
-            if (ly <= CorridorBack - 1e-9 || ly >= LandingBack - 1e-9) return false;
-            return lx >= wellwayLo - 1e-9 && lx <= wellwayHi + 1e-9;
+            if (ly <= CorridorBack + 1e-9 || ly >= OpeningFront - 1e-9) return false;
+            return lx > OpeningLo + 1e-9 && lx < OpeningHi - 1e-9;
         }
 
         /// <summary>Every wellway cell, in document order (`x`, then `y`).</summary>

@@ -35,10 +35,13 @@ import { emptyStation } from '../../game/src/data/reference-station.ts'
 import { createModule } from '../../game/src/build/model/Equipment.ts'
 import {
   EXIT_BACK,
+  EXIT_LENGTH_PIVOT,
   exitBays,
   exitCoversCell,
   exitFloorBounds,
   exitLandingBack,
+  exitLengthMetrics,
+  exitOpeningCells,
   exitRunHalf,
   exitRunOpenings,
   exitRunSnap,
@@ -193,7 +196,8 @@ function exitRecord(id) {
   const exit = zoo.modules.find((m) => m.id === id)
   if (!exit || exit.type !== 'exit') throw new Error('missing exit ' + id)
   const runs = exitRunOpenings(zoo.modules, exit)
-  const yHi = Math.ceil(EXIT_BACK + 0.5) - 0.5
+  const streetEdge = Math.ceil(EXIT_BACK + 0.5) - 0.5
+  const yHi = EXIT_LENGTH_PIVOT + (streetEdge - EXIT_LENGTH_PIVOT) * exitLengthMetrics(exit).scale
   const landingBack = exitLandingBack(runs, yHi - 0.3)
   const bounds = exitFloorBounds(exit)
   const cells = []
@@ -235,6 +239,7 @@ function exitRecord(id) {
     yHi: round(yHi),
     pads: exitPads(exit, zoo),
     groundCells: cells,
+    openingCells: exitOpeningCells(exit, zoo.modules),
     surfaceTiles: tiles,
     runModules,
   }

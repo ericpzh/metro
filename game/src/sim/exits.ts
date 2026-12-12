@@ -25,6 +25,18 @@ export const EXIT_W = 4.0
  * (`exitRunHalf`).
  */
 export const EXIT_BAY_HALF = 0.5
+/**
+ * Concrete rim left beside the shared wellway opening. The floor is cut nearly
+ * the full inside width, so a wide head-house reads as one open escalator well
+ * instead of a narrow slot; the rim still carries the side sill and railing.
+ */
+export const EXIT_WELLWAY_EDGE = 0.24
+/**
+ * Width of the central wellway. The standard two-escalator bank is six metres
+ * across; a wider head-house keeps that middle opening and fills the extra
+ * width with concrete beside it rather than opening the whole plan.
+ */
+export const EXIT_WELLWAY_WIDTH = 6
 /** Length of the enclosed part: local y ∈ [−EXIT_L/2, +EXIT_L/2]. */
 export const EXIT_L = 4.0
 /** Canopy height above the walk, metres. */
@@ -166,6 +178,57 @@ export function exitSpan(m: ExitModule): ExitSpan {
   return { centre: exitCentre(bays), half: exitWidth(bays) / 2 }
 }
 
+/**
+ * Local y the length extension pivots around: the street doorway. Widths at or
+ * below the reference 4 m house keep the authored length; wider houses stretch
+ * the canopy, glazing and back wall toward the mouth while the door, the run
+ * landings and the wellway stay where they were placed.
+ */
+export const EXIT_LENGTH_PIVOT = EXIT_DOOR_Y
+
+/**
+ * Extra head-house length per metre of width above the 4 m reference. 0.5 adds
+ * one metre of length for every two metres of width (2:1); use 1/3 for 3:1.
+ */
+export const EXIT_LENGTH_GROWTH = 0.5
+
+/** The authored reach + back span the growth rate is measured against. */
+const EXIT_REFERENCE_LENGTH = EXIT_BACK + EXIT_REACH
+
+export interface ExitLengthMetrics {
+  /** 1 for the 3 m and 4 m houses, growing with width above 4 m. */
+  scale: number
+  /** Local y of the canopy's street edge. */
+  back: number
+  /** Local y of the back wall. */
+  backY: number
+  /** Glass side's mouth-most and street-most y. */
+  glassY0: number
+  glassY1: number
+  /** Local y of the canopy reach over the run (negative). */
+  reach: number
+}
+
+/**
+ * The longitudinal plan of a head-house. The narrow 3 m and 4 m houses keep the
+ * authored length; wider ones add `EXIT_LENGTH_GROWTH` metres of length for each
+ * metre of width, rather than scaling both axes together (which quickly made the
+ * widest houses almost twice as deep as they needed to be).
+ */
+export function exitLengthMetrics(m: ExitModule, width = exitSpan(m).half * 2): ExitLengthMetrics {
+  const extraWidth = Math.max(0, width - EXIT_W)
+  const scale = 1 + (extraWidth * EXIT_LENGTH_GROWTH) / EXIT_REFERENCE_LENGTH
+  const map = (y: number): number => EXIT_LENGTH_PIVOT + scale * (y - EXIT_LENGTH_PIVOT)
+  return {
+    scale,
+    back: map(EXIT_BACK),
+    backY: map(EXIT_BACK_Y),
+    glassY0: map(EXIT_GLASS_Y0),
+    glassY1: map(EXIT_GLASS_Y1),
+    reach: map(-EXIT_REACH),
+  }
+}
+
 export function acceptsLiftBay(exit: ExitModule): boolean {
   return exit.z === 0 && isExitHeadHouse(exit) && exit.cfg.headHouse !== false
 }
@@ -188,10 +251,12 @@ export function exitLiftBay(exit: ExitModule, lift: LiftModule): ExitLiftBay | n
   const back = y - size / 2
   const front = y + size / 2
   const { centre, half } = exitSpan(exit)
-  if (lift.cfg.exitId && front === EXIT_BACK_Y && Math.abs(x - centre) + size / 2 <= half) {
+  const { backY } = exitLengthMetrics(exit)
+  const rearEdge = Math.floor(backY + 0.5) - 0.5
+  if (lift.cfg.exitId && front === rearEdge && Math.abs(x - centre) + size / 2 <= half) {
     return { side: 0, back, front, size, x }
   }
-  if (back < EXIT_BACK_Y || front > EXIT_DOOR_Y + 0.5) return null
+  if (back < backY || front > EXIT_DOOR_Y + 0.5) return null
   // Prior saves used an unlinked 2×2 steel shaft in just the front two rows.
   if (!lift.cfg.exitId && (exit.cfg.covered === false || lift.cfg.style !== 'steel' || size !== 2 ||
     front !== EXIT_DOOR_Y + 0.5 || quarter((lift.rot ?? 0) - (exit.rot ?? 0)) !== 2)) return null
@@ -223,7 +288,6 @@ export function exitLiftDoorSideAllowed(exit: ExitModule, lift: LiftModule, door
 export function snapLiftToExitBay(lift: LiftModule, modules: readonly Module[], targetId?: string, point?: readonly [number, number]): LiftModule {
   if (lift.z !== 0 && !targetId) return lift
   const size = liftSizeOf(lift)
-  const minimumRow = Math.ceil(EXIT_BACK_Y)
   for (const exit of modules) {
     if (exit.type !== 'exit' || !acceptsLiftBay(exit)) continue
     if (targetId && exit.id !== targetId) continue
@@ -232,13 +296,16 @@ export function snapLiftToExitBay(lift: LiftModule, modules: readonly Module[], 
       ? exitLocal(point[0] - exit.x - 0.5, point[1] - exit.y - 0.5, exit.rot)
       : exitLocal(lift.x - exit.x, lift.y - exit.y, exit.rot)
     const { centre, half } = exitSpan(exit)
+    const { backY } = exitLengthMetrics(exit)
+    const minimumRow = Math.ceil(backY)
+    const rearRow = Math.floor(backY + 0.5)
     const firstColumn = Math.ceil(centre - half)
     const upperSide = firstColumn + 2 * half
     const lowerSide = firstColumn - size
     const leftDistance = Math.abs(lx - (firstColumn - 0.5))
     const rightDistance = Math.abs(lx - (upperSide - 0.5))
-    const rear = size <= 2 * half && (direct ? Math.abs(ly - EXIT_BACK_Y) < Math.min(leftDistance, rightDistance)
-      : ly >= minimumRow - size && ly < minimumRow && lx >= firstColumn && lx < upperSide)
+    const rear = size <= 2 * half && (direct ? Math.abs(ly - backY) < Math.min(leftDistance, rightDistance)
+      : ly >= rearRow - size && ly < rearRow && lx >= firstColumn && lx < upperSide)
     let side: ExitLiftBay['side'] = 0
     if (!rear) {
       if (!direct && (ly < minimumRow || ly > EXIT_DOOR_Y)) continue
@@ -248,7 +315,7 @@ export function snapLiftToExitBay(lift: LiftModule, modules: readonly Module[], 
       else continue
     }
     const column = rear ? Math.max(firstColumn, Math.min(upperSide - size, Math.floor(lx + 0.5))) : side < 0 ? lowerSide : upperSide
-    const row = rear ? minimumRow - size : Math.max(minimumRow, Math.min(EXIT_DOOR_Y + 1 - size, Math.floor(ly + 0.5)))
+    const row = rear ? rearRow - size : Math.max(minimumRow, Math.min(EXIT_DOOR_Y + 1 - size, Math.floor(ly + 0.5)))
     const [ax, ay] = exitRotate(column, row, exit.rot)
     const [bx, by] = exitRotate(column + size - 1, row + size - 1, exit.rot)
     const x = exit.x + Math.min(ax, bx)
@@ -349,6 +416,7 @@ export function exitFloorBounds(m: ExitModule): { x0: number; y0: number; x1: nu
   const cy = m.y + 0.5
   const rot = quarter(m.rot)
   const { centre, half } = exitSpan(m)
+  const { back, backY } = exitLengthMetrics(m)
   const lo = centre - half
   const hi = centre + half
   let x0 = Infinity
@@ -356,10 +424,10 @@ export function exitFloorBounds(m: ExitModule): { x0: number; y0: number; x1: nu
   let x1 = -Infinity
   let y1 = -Infinity
   for (const [lx, ly] of [
-    [lo, m.cfg.style === 'doorway' ? -0.5 : EXIT_BACK_Y],
-    [hi, m.cfg.style === 'doorway' ? -0.5 : EXIT_BACK_Y],
-    [lo, m.cfg.style === 'doorway' ? 0.5 : EXIT_BACK],
-    [hi, m.cfg.style === 'doorway' ? 0.5 : EXIT_BACK],
+    [lo, m.cfg.style === 'doorway' ? -0.5 : backY],
+    [hi, m.cfg.style === 'doorway' ? -0.5 : backY],
+    [lo, m.cfg.style === 'doorway' ? 0.5 : back],
+    [hi, m.cfg.style === 'doorway' ? 0.5 : back],
   ] as Array<[number, number]>) {
     const [wx, wy] = exitRotate(lx, ly, rot)
     x0 = Math.min(x0, cx + wx)
@@ -415,7 +483,9 @@ export function snapExitToRamp(exit: ExitModule, ramp: Module, modules: readonly
   const width = 1 + 2 * Math.hypot(top.x - upper.x, top.y - upper.y)
   const bay = Math.max(0, Math.floor((exitBays(exit) - width) / 2))
   const rotated = { ...exit, rot }
-  const [bayX, bayY] = exitBayCell(rotated, bay)
+  // The stored endpoint may be the rightmost lane in a reversed stair.
+  const [topOffset] = exitLocal(top.x - upper.x, top.y - upper.y, rot)
+  const [bayX, bayY] = exitBayCell(rotated, bay - Math.min(0, 2 * topOffset))
   const centred = { ...rotated, x: exit.x + upper.x - bayX, y: exit.y + upper.y - bayY, z: upper.z }
   const openings = modules.flatMap((candidate) => {
     if (candidate.id === ramp.id || (candidate.type !== 'stair' && candidate.type !== 'escalator')) return []
@@ -424,22 +494,24 @@ export function snapExitToRamp(exit: ExitModule, ramp: Module, modules: readonly
     if (!candidateTop || candidateTop.z !== top.z) return []
     const bottom = candidate.from.z < candidate.to.z ? candidate.from : candidate.to
     if (bottom.z === candidateTop.z) return []
-    const [, direction] = exitLocal(candidateTop.x - bottom.x, candidateTop.y - bottom.y, rot)
+    const upper = candidate.from.z > candidate.to.z ? candidate.from : candidate.to
+    const [cross, direction] = exitLocal(upper.x - bottom.x, upper.y - bottom.y, rot)
     const [column, row] = exitLocal(candidateTop.x - centred.x, candidateTop.y - centred.y, rot)
-    return direction > 0 && Math.abs(row) <= 2 + 1e-6 ? [{ column, row, half: exitRunHalf(candidate) }] : []
+    return cross === 0 && direction > 0 && Math.abs(row) <= 2 + 1e-6 ? [{ column, row, half: exitRunHalf(candidate) }] : []
   })
   if (openings.length === 0) return centred
 
   const [pickedColumn] = exitLocal(top.x - centred.x, top.y - centred.y, rot)
   const pickedHalf = exitRunHalf(ramp)
-  const bays = exitBays(exit)
+  const { centre, half } = exitSpan(exit)
+  const usableHalf = half - EXIT_WELLWAY_EDGE
   const fits = (column: number, half: number, shift: number): boolean =>
-    column - half >= shift - 0.5 - 1e-6 && column + half <= shift + bays - 0.5 + 1e-6
+    Math.abs(column - shift - centre) + half <= usableHalf + 1e-6
   let bestShift = 0
   let bestRow = 0
   let bestCount = 0
   let bestOffset = Infinity
-  for (let shift = 1 - bays; shift < bays; shift++) {
+  for (let shift = Math.ceil(pickedColumn - centre - usableHalf); shift <= Math.floor(pickedColumn - centre + usableHalf); shift++) {
     if (!fits(pickedColumn, pickedHalf, shift)) continue
     let count = 0
     let firstRow = 0
@@ -454,7 +526,7 @@ export function snapExitToRamp(exit: ExitModule, ramp: Module, modules: readonly
       lo = Math.min(lo, column - half)
       hi = Math.max(hi, column + half)
     }
-    const offset = Math.abs((lo + hi - (bays - 1)) / 2 - shift)
+    const offset = Math.abs((lo + hi) / 2 - (shift + centre))
     if (count > bestCount || (count > 0 && count === bestCount && offset < bestOffset - 1e-6)) {
       bestCount = count
       bestOffset = offset
@@ -533,12 +605,12 @@ export interface ExitRunSnap {
   rot: number
 }
 
-export function exitRunSnap(modules: readonly Module[], x: number, y: number, z: number, run = STAIR_RUN, rise = STAIR_RISE): ExitRunSnap | null {
+export function exitRunSnap(modules: readonly Module[], x: number, y: number, z: number, run = STAIR_RUN, rise = STAIR_RISE, lanes = 1): ExitRunSnap | null {
   const exit = modules.find((m): m is ExitModule => m.type === 'exit' && isExitHeadHouse(m) && exitCoversCell(m, x, y, z))
   if (!exit) return null
   const [lx] = exitLocal(x - exit.x, y - exit.y, exit.rot)
   const bays = exitBays(exit)
-  const bay = Math.max(0, Math.min(bays - 1, lx))
+  const bay = Math.max(0, Math.min(Math.max(0, bays - lanes), lx))
   const [tx, ty, tz] = exitBayCell(exit, bay)
   // The run climbs from the mouth (local −y) up to the bay, so its base lies a
   // full run back along the head-house's own +y, its chosen rise down.
@@ -564,6 +636,7 @@ export function exitWallPlanes(m: ExitModule): ExitWall[] {
   const cy = m.y + 0.5
   const rot = quarter(m.rot)
   const { centre, half } = exitSpan(m)
+  const { backY, glassY0, glassY1 } = exitLengthMetrics(m)
   const side = half - 0.06
   const walls: ExitWall[] = []
   const seg = (lx0: number, ly0: number, lx1: number, ly1: number): void => {
@@ -575,8 +648,8 @@ export function exitWallPlanes(m: ExitModule): ExitWall[] {
       walls.push({ axis: 'y', at: cy + ay, min: cx + Math.min(ax, bx), max: cx + Math.max(ax, bx) })
     }
   }
-  for (const s of [-1, 1]) seg(centre + s * side, EXIT_GLASS_Y0, centre + s * side, EXIT_GLASS_Y1)
-  seg(centre - side, EXIT_BACK_Y, centre + side, EXIT_BACK_Y)
+  for (const s of [-1, 1]) seg(centre + s * side, glassY0, centre + s * side, glassY1)
+  seg(centre - side, backY, centre + side, backY)
   return walls
 }
 
@@ -594,6 +667,40 @@ export function exitFootprintCells(m: ExitModule): Array<[number, number, number
   for (let x = Math.floor(b.x0); x < b.x1; x++) {
     for (let y = Math.floor(b.y0); y < b.y1; y++) {
       out.push([x, y, m.z])
+    }
+  }
+  return out
+}
+
+/**
+ * The cells a head-house leaves **open** at grade: the wellway between the
+ * concrete side fills, from one metre behind the runs to one metre short of the
+ * street. The rest of the plan is a solid plinth sitting on the street, so the
+ * block under it stays instead of being cut away with the opening. A cell whose
+ * centre lies on the opening's edge stays ground, keeping the pavement under the
+ * concrete rim rather than leaving a floating slab.
+ */
+export function exitOpeningCells(m: ExitModule, modules: readonly Module[]): Array<[number, number, number]> {
+  if (!isExitHeadHouse(m)) return []
+  const runs = exitRunOpenings(modules.filter(run => run.type === 'stair' || run.type === 'escalator'), m)
+  const wellway = exitWellwaySpan(runs)
+  if (!wellway) return []
+  const { centre: xc, half: hw } = exitSpan(m)
+  const half = Math.min(hw - EXIT_WELLWAY_EDGE, EXIT_WELLWAY_WIDTH / 2)
+  const lo = Math.min(wellway.lo, xc - half)
+  const hi = Math.max(wellway.hi, xc + half)
+  const length = exitLengthMetrics(m)
+  const streetCellEdge = Math.ceil(EXIT_BACK + 0.5) - 0.5
+  const yHi = EXIT_LENGTH_PIVOT + (streetCellEdge - EXIT_LENGTH_PIVOT) * length.scale
+  const corridorBack = length.backY + 1
+  const openingFront = yHi - 1
+  const rot = quarter(m.rot)
+  const b = exitFloorBounds(m)
+  const out: Array<[number, number, number]> = []
+  for (let x = Math.floor(b.x0); x < b.x1; x++) {
+    for (let y = Math.floor(b.y0); y < b.y1; y++) {
+      const [lx, ly] = exitLocal(x - m.x, y - m.y, rot)
+      if (lx > lo && lx < hi && ly > corridorBack && ly < openingFront) out.push([x, y, m.z])
     }
   }
   return out

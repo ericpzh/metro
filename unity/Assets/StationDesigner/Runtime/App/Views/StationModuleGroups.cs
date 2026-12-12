@@ -4105,21 +4105,27 @@ namespace Metro.App.Views {
         }
 
         internal static void FitExitPrefab(GameObject root, StationModuleRecord record, string key) {
-            int width = record.Config.Int("width", 0);
+            bool headHouse = StationExitSnapping.IsHeadHouse(record);
+            var span = StationFootprints.ExitSpan(record);
+            int width = headHouse ? (int)(span.Half * 2) : record.Config.Int("width", 0);
             if (width < 1 || width > 8 || record.Config.Text("style") == "virtual") return;
             int separator = key.LastIndexOf('-');
             int bays = separator >= 0 && int.TryParse(key.Substring(separator + 1), out int suffix) ? suffix : 2;
             float scale = (float)width / (bays + 2);
-            float shift = (float)StationFootprints.ExitSpan(record).Centre - (bays - 1) * .5f * scale;
-            if (scale == 1f && shift == 0f) return;
+            float shift = (float)span.Centre - (bays - 1) * .5f * scale;
+            // A wider house also stretches lengthwise (the source's `exitLengthMetrics`),
+            // pivoting on the street doorway so the door and run landings stay put.
+            float lengthScale = headHouse ? (float)StationFootprints.ExitLengthMetrics(record).Scale : 1f;
+            float lengthShift = (float)(StationFootprints.ExitLengthPivot * (1 - lengthScale));
+            if (scale == 1f && shift == 0f && lengthScale == 1f) return;
 
             int childCount = root.transform.childCount;
             var geometry = new GameObject("Exit geometry").transform;
             geometry.SetParent(root.transform, false);
             for (int i = 0; i < childCount; ++i)
                 root.transform.GetChild(0).SetParent(geometry, false);
-            geometry.localPosition = new Vector3(shift, 0, 0);
-            geometry.localScale = new Vector3(scale, 1, 1);
+            geometry.localPosition = new Vector3(shift, 0, lengthShift);
+            geometry.localScale = new Vector3(scale, 1, lengthScale);
         }
 
         StagedStreetItem StageExitItem(
@@ -4235,13 +4241,14 @@ namespace Metro.App.Views {
             Material glass = null;
             var span = StationFootprints.ExitSpan(exit);
             bool covered = exit.Config.Bool("covered", true);
+            double backY = StationFootprints.ExitLengthMetrics(exit).BackY;
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
                 var material = renderer.sharedMaterial;
                 var materialName = material ? material.name : "";
                 bool glazing = materialName.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (glazing && !glass) glass = material;
                 bool rail = !covered && StationCommonMaterials.IsStainlessMaterial(material);
-                if (glazing || rail) TrimExitBarrier(renderer, root.transform, span, bay);
+                if (glazing || rail) TrimExitBarrier(renderer, root.transform, span, bay, backY);
             }
             var concrete = ExitConcreteMaterial(shader, state, cache);
             var steel = ExitElevatorStainlessMaterial(shader, state, cache);
@@ -4249,17 +4256,17 @@ namespace Metro.App.Views {
             var sign = TrackMaterial(shader, state, cache, "exitHeaderPlate_elevator", StationMaterials.Light, .5f, .02f);
             BuildExitLiftShell(bay, height, StationExitSnapping.LiftDoorFaces(exit, lift, bay), root.transform,
                 concrete, steel, trim, glass ? glass : steel, sign,
-                meshes ??= new List<Mesh>());
+                meshes ??= new List<Mesh>(), backY);
         }
 
-        static void TrimExitBarrier(MeshRenderer renderer, Transform hall, StationFootprints.ExitSpanValue span, StationExitLiftBay bay) {
+        static void TrimExitBarrier(MeshRenderer renderer, Transform hall, StationFootprints.ExitSpanValue span, StationExitLiftBay bay, double backY) {
             var part = renderer.transform;
             var mesh = renderer.GetComponent<MeshFilter>()?.sharedMesh;
             if (!mesh) return;
             var bounds = mesh.bounds;
             var centre = hall.InverseTransformPoint(part.TransformPoint(bounds.center));
             bool rear = bay.Side == 0;
-            float wall = rear ? (float)bay.Front : (float)(span.Centre + span.Half * bay.Side);
+            float wall = rear ? (float)backY : (float)(span.Centre + span.Half * bay.Side);
             if (Mathf.Abs((rear ? centre.z : centre.x) - wall) > .18f) return;
             var alongWall = rear ? Vector3.right : Vector3.forward;
             int axis = 0;
@@ -4304,7 +4311,7 @@ namespace Metro.App.Views {
         internal const string ExitLiftShellName = "exit-elevator-bay";
 
         internal static void BuildExitLiftShell(StationExitLiftBay bay, int height, int doors,
-            Transform parent, Material stone, Material steel, Material trim, Material glass, Material sign, List<Mesh> meshes) {
+            Transform parent, Material stone, Material steel, Material trim, Material glass, Material sign, List<Mesh> meshes, double? backY = null) {
             var root = new GameObject(ExitLiftShellName).transform;
             root.SetParent(parent, false);
             root.localPosition = new Vector3((float)bay.X, 0, (float)(bay.Back + bay.Front) * .5f);
@@ -4350,7 +4357,10 @@ namespace Metro.App.Views {
                 if (door) Box(0, k - .01f, (cap + 2.32f) * .5f, 1.45f * k, .075f, cap - 2.32f, turn);
             }
             Box(0, 0, cap - .045f, bay.Size + .02f, bay.Size + .04f, .09f);
-            if (bay.Side == 0) Box(0, k + .045f, cap * .5f, bay.Size, .105f, cap);
+            if (bay.Side == 0) {
+                float extension = (float)((backY ?? bay.Front) - bay.Front);
+                Box(0, k + .045f + extension * .5f, cap * .5f, bay.Size, .105f + extension, cap);
+            }
             else Box(-bay.Side * (k + .045f), 0, cap * .5f, .105f, bay.Size, cap);
             Mount("exit-elevator-stone", stone);
 

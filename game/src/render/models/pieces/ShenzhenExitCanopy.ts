@@ -92,7 +92,9 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
       face.name='shenzhen-front-metro-sign-face'
     }
   }
-  const rearBottom=.965, rearTop=shenzhenRoofHeight(EXIT_BACK_Y)-.06
+  // The mouth has no stone plinth across it, so the rear glass must reach the
+  // head-house base; stopping at the side plinth's top left the low end open.
+  const rearBottom=0, rearTop=shenzhenRoofHeight(EXIT_BACK_Y)-.06
   const rear=slab(house,ctx.mats.glass,centre,EXIT_BACK_Y,(rearBottom+rearTop)/2,width-.39,.035,rearTop-rearBottom)
   rear.name='shenzhen-rear-glass';panelModelDetail(rear)
   // Recessed downlights sit below the soffit, visible from the street approach.

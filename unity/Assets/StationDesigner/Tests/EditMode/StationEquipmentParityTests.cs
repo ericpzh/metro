@@ -209,12 +209,18 @@ namespace Metro.EditModeTests {
                     Assert.IsTrue(host.Coordinator.World.TryGetModule("exit-a", out var hall));
                     return hall.View;
                 }
-                int Panes() {
+                IEnumerable<MeshRenderer> HallGlass() {
                     var hall = Hall();
                     var bay = hall.transform.Find("exit-elevator-bay");
                     return hall.GetComponentsInChildren<MeshRenderer>(false)
-                        .Count(renderer => renderer.sharedMaterial && renderer.sharedMaterial.name.StartsWith("glass", StringComparison.Ordinal)
+                        .Where(renderer => renderer.sharedMaterial && renderer.sharedMaterial.name.StartsWith("glass", StringComparison.Ordinal)
                             && (bay == null || !renderer.transform.IsChildOf(bay)));
+                }
+                int Panes() => HallGlass().Count();
+                bool SidePaneAt(double x, double y) {
+                    var point = StationCoordinates.Point(new Vector3((float)x, (float)y, 2));
+                    return HallGlass().Any(renderer => Math.Abs(renderer.bounds.center.x - point.x) < .18f &&
+                        renderer.bounds.min.z < point.z && point.z < renderer.bounds.max.z);
                 }
                 int before = Panes();
                 Assert.Greater(before, 0, "the promoted canopy has individual glazing panels");
@@ -224,6 +230,9 @@ namespace Metro.EditModeTests {
                 request.LiftStyle = "glass";
                 var plan = StationModulePlacement.Resolve(host.Index, request);
                 Assert.IsTrue(plan.Ok, plan.Reason);
+                double liftCentre = plan.Candidate.Y + 1;
+                const double SideGlassX = 3.96;
+                if (covered) Assert.IsTrue(SidePaneAt(SideGlassX, liftCentre));
                 var patch = new StationCellPatch();
                 patch.ModuleAdds.Add(plan.Candidate);
                 Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "place lift", null, out _, out var code), code);
@@ -251,10 +260,11 @@ namespace Metro.EditModeTests {
 
                 Assert.IsTrue(StationLiftTool.Aim(host, roof, default));
                 Assert.AreEqual("exit-lift-extends-down-only", StationLiftTool.Plan.Reason);
-                if (covered) Assert.Less(Panes(), before);
+                if (covered) Assert.IsFalse(SidePaneAt(SideGlassX, liftCentre), "the shaft replaces its section of side glazing");
                 Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
                 Assert.IsNull(Hall().transform.Find("exit-elevator-bay"));
                 Assert.AreEqual(before, Panes());
+                if (covered) Assert.IsTrue(SidePaneAt(SideGlassX, liftCentre), "undo restores side glazing");
                 Assert.IsTrue(StationEditSession.TryRedo(host, out _, out code), code);
                 Assert.IsNotNull(Hall().transform.Find("exit-elevator-bay"));
 

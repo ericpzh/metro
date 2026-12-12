@@ -146,7 +146,8 @@ namespace Metro.Build {
                     case "exit": {
                         var style = module.Config.Text("style");
                         if (style == "doorway" || style == "virtual") break;
-                        foreach (var at in StationFootprints.ExitFootprint(module)) AddGroundHole(at, groundZ, holes);
+                        foreach (var at in StationFootprints.ExitOpeningCells(document.Modules, module, groundZ))
+                            AddGroundHole(at, groundZ, holes);
                         break;
                     }
                 }

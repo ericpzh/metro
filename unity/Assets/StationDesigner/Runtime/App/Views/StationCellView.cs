@@ -1609,8 +1609,8 @@ namespace Metro.App.Views {
                         var style = module.Config.Text("style");
                         if (style == "doorway" || style == "virtual") break;
                         var openings = ExitOpeningsFor(exits, module);
-                        if (module.Z == StationPaintSnapshot.GroundZ)
-                            foreach (var point in StationFootprints.ExitFootprint(module))
+                        if (module.Z == StationPaintSnapshot.GroundZ && openings != null)
+                            foreach (var point in StationFootprints.ExitOpeningCells(document.Modules, module, StationPaintSnapshot.GroundZ))
                                 if (input.GroundHoles.Add(CellKeyAt(point))) holes++;
                         if (openings != null) wellway += openings.WellwayCells().Count;
                         break;

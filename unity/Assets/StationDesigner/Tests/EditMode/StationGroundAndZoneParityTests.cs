@@ -325,8 +325,7 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void GroundRulesPreserveStreetUnderVirtualAndDoorwayExitsActAsCeilingRemoveIdempotentlyAndRestoreAfterTrack() {
-            // 1. Virtual & doorway exits at z=0 must NOT punch grade GroundHoles in StationCellRenderer.BuildInput (surgical fix #2);
-            //    head-house exits DO punch grade GroundHoles.
+            // 1. Only the wellway under a head-house with a run cuts grade.
             var modules = new JArray {
                 new JObject { ["id"] = "exit-virt", ["type"] = "exit", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["style"] = "virtual", ["name"] = "V" } },
                 new JObject { ["id"] = "exit-door", ["type"] = "exit", ["x"] = 6, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["style"] = "doorway", ["name"] = "D" } },
@@ -338,8 +337,20 @@ namespace Metro.EditModeTests {
                 "virtual exit at z=0 must leave street intact in BuildInput.GroundHoles");
             Assert.IsFalse(meshInput.GroundHoles.Contains(new StationCellKey(6, 2, 0)),
                 "doorway exit at z=0 must leave street intact in BuildInput.GroundHoles");
-            Assert.IsTrue(meshInput.GroundHoles.Contains(new StationCellKey(20, 2, 0)),
-                "head-house exit at z=0 must punch grade GroundHole");
+            Assert.IsFalse(meshInput.GroundHoles.Contains(new StationCellKey(20, 2, 0)),
+                "an empty head-house stands on intact pavement");
+            modules.Add(new JObject {
+                ["id"] = "stair", ["type"] = "stair", ["x"] = 20, ["y"] = -6, ["z"] = -5, ["rot"] = 0,
+                ["from"] = new JObject { ["x"] = 20, ["y"] = -6, ["z"] = -5 },
+                ["to"] = new JObject { ["x"] = 20, ["y"] = 2, ["z"] = 0 },
+                ["cfg"] = new JObject { ["style"] = "straight", ["width"] = .68 },
+            });
+            var withRun = ReadSave(BaseSave(new JArray { CellJson(0, 0, -5) }, modules));
+            var withRunMesh = StationCellRenderer.BuildInput(withRun.Document, null, null, null);
+            Assert.IsTrue(withRunMesh.GroundHoles.Contains(new StationCellKey(21, 1, 0)),
+                "the shared opening extends beside the run");
+            Assert.IsFalse(withRunMesh.GroundHoles.Contains(new StationCellKey(22, 4, 0)),
+                "pavement stays beneath the street apron");
 
             // 2. Virtual street at z=0 acts as ceiling for a clock at z=-5 unless (x,y,0) is explicit void.
             var clockMod = new JObject { ["id"] = "clk-1", ["type"] = "clock", ["x"] = 4, ["y"] = 4, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject() };

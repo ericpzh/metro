@@ -278,7 +278,7 @@ const assets = []
 for (const spec of CITIES) {
   const data = stationDocument(spec)
   const ctx = {
-    mats, data, ads: {}, trackCells: new Set(),
+    mats, data, ads: {}, trackCells: new Set(), canonicalExitLength: true,
     finish: (name) => (name === 'floor.concrete' ? exitConcrete : mats.darkSteel),
   }
 

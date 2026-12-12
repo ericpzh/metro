@@ -241,9 +241,12 @@ public class StationExitSnappingTests {
                 }
             }
             var cells = PlateCells(exit, openings);
-            double plateArea = openings.Width * (openings.YHi - StationExitOpenings.BackY);
-            Assert.AreEqual(plateArea, Area(actual) + cells.Count(cell => !Covers(actual, cell.LX, cell.LY)), 1e-6,
-                exit.Id + " pads + open cells must tile the plate");
+            var length = StationFootprints.ExitLengthMetrics(exit);
+            double plateArea = openings.Width * (openings.YHi - length.MouthEdge);
+            double openingArea = (openings.OpeningHi - openings.OpeningLo) * (openings.OpeningFront - openings.CorridorBack);
+            double landingArea = openings.LandingPads.Sum(landing => landing.Width * landing.Length);
+            Assert.AreEqual(plateArea, Area(actual) + openingArea - landingArea, 1e-6,
+                exit.Id + " pads and the remaining wellway must tile the plate");
             // Everything left open is a run's wellway — never a hole beside the runs — and the
             // stair landing really closes its own cell.
             foreach (var cell in cells) {
@@ -252,13 +255,15 @@ public class StationExitSnappingTests {
                     exit.Id + " opened " + cell.X + "," + cell.Y + " but no run descends there");
             }
             int stairRows = openings.Runs.Count(run => !run.Escalator);
-            Assert.AreEqual(stairRows, openings.LandingPads.Count, exit.Id + " one landing pad per non-escalator run");
+            Assert.AreEqual(stairRows, openings.LandingPads.Count(pad => Math.Abs(pad.Length - 1) < Tolerance &&
+                openings.Runs.Any(run => !run.Escalator && pad.X == run.Column && pad.Y == run.Row)),
+                exit.Id + " one top landing pad per non-escalator run");
         }
         // The asymmetry the fixture records: C holds a stair, B does not.
         var c = StationExitOpenings.For(zoo.Modules, ZooExit("exit-uncovered-2-258"));
         var b = StationExitOpenings.For(zoo.Modules, ZooExit("exit-uncovered-2-398"));
-        Assert.AreEqual(1, c.LandingPads.Count, "exit C's stair needs its concrete top landing");
-        Assert.AreEqual(0, b.LandingPads.Count, "exit B's two escalators own their decks");
+        Assert.AreEqual(3, c.LandingPads.Count, "exit C has a stair landing and two approach strips");
+        Assert.AreEqual(2, b.LandingPads.Count, "exit B has approaches to its two escalator decks");
         Assert.AreEqual(0, c.LandingPads[0].X, Tolerance, "the landing is on the stair's own column");
         Assert.AreEqual(1, c.LandingPads[0].Width, Tolerance, "one block wide");
         Assert.AreEqual(1, c.LandingPads[0].Length, Tolerance, "one block along the run");
@@ -302,10 +307,10 @@ public class StationExitSnappingTests {
             // export adds its own `exit-pad-free` note beside it, so count the composed ones.
             var composed = street.ExitNotes.Where(note => note.StartsWith("exit-floor-composed:", StringComparison.Ordinal)).ToList();
             Assert.AreEqual(2, composed.Count, "one note per head-house: " + string.Join("; ", street.ExitNotes));
-            Assert.AreEqual(1, composed.Count(note => note.EndsWith("1landing", StringComparison.Ordinal)),
-                "the stair bay composes one landing: " + string.Join("; ", street.ExitNotes));
-            Assert.AreEqual(1, composed.Count(note => note.EndsWith("0landing", StringComparison.Ordinal)),
-                "the escalator-only house composes none: " + string.Join("; ", street.ExitNotes));
+            Assert.AreEqual(1, composed.Count(note => note.EndsWith("3landing", StringComparison.Ordinal)),
+                "the stair exit composes its landing and two approaches: " + string.Join("; ", street.ExitNotes));
+            Assert.AreEqual(1, composed.Count(note => note.EndsWith("2landing", StringComparison.Ordinal)),
+                "the escalator-only exit composes two approaches: " + string.Join("; ", street.ExitNotes));
             foreach (var note in composed) {
                 StringAssert.StartsWith("exit-floor-composed:", note);
                 StringAssert.Contains("5strips:2runs:retired", note);
@@ -343,16 +348,23 @@ public class StationExitSnappingTests {
                 }
             }
 
-            // The cell ground's own opening: the whole plate is a ground hole, so the virtual
-            // street is not drawn under the pad at all (the pad is the floor there).
             var notes = new List<string>();
             var input = StationCellRenderer.BuildInput(capture.Context, null, notes);
+            var index = new StationIndex(zoo);
+            var incremental = StationCellMeshWorkspace.ComputeGroundHoles(index, StationRampOpenings.PrepareOpenings(index), 0);
+            Assert.That(incremental, Is.EquivalentTo(input.GroundHoles),
+                "incremental and full mesh builds must agree on ground holes");
             foreach (var row in ZooExits) {
                 var exit = ZooExit((string)row["id"]);
-                foreach (var cell in StationFootprints.ExitFootprint(exit)) {
-                    Assert.IsTrue(input.GroundHoles.Contains(new StationCellKey((int)cell.X, (int)cell.Y, (int)cell.Z)),
-                        exit.Id + " ground is not open at " + cell.X + "," + cell.Y);
-                }
+                var expected = row["openingCells"].Select(cell =>
+                    new StationCellKey((int)cell[0], (int)cell[1], (int)cell[2])).ToArray();
+                var opening = StationFootprints.ExitOpeningCells(zoo.Modules, exit, 0)
+                    .Select(cell => new StationCellKey((int)cell.X, (int)cell.Y, (int)cell.Z));
+                Assert.That(opening, Is.EquivalentTo(expected), exit.Id + " source wellway cells");
+                Assert.That(input.GroundHoles, Is.SupersetOf(expected), exit.Id + " wellway is open at grade");
+                Assert.IsTrue(StationFootprints.ExitFootprint(exit).Any(cell =>
+                    !input.GroundHoles.Contains(new StationCellKey((int)cell.X, (int)cell.Y, (int)cell.Z))),
+                    exit.Id + " has intact pavement beneath the rim");
             }
 
             // The paver exclusion is the same plate, and every saved tile under it is hidden
@@ -478,7 +490,8 @@ public class StationExitSnappingTests {
                         StringAssert.StartsWith("escalator-", hit.Owner,
                             where + " escalator top landing must belong to the escalator, not '" + hit.Name + "' (" + hit.Owner + ")");
                         Assert.AreNotEqual("exit pad strips", hit.Name, where + " is an escalator deck, not a concrete strip");
-                        Assert.GreaterOrEqual(hit.Z, tops - .03f, where + " escalator top landing was not lifted to the exit plinth");
+                        // The centre ray can hit a recessed upper tread before it reaches the comb.
+                        Assert.GreaterOrEqual(hit.Z, tops - .12f, where + " escalator tread is below the lifted landing");
                         Assert.LessOrEqual(hit.Z, tops + .06f, where + " escalator top landing rose above step/comb height");
                     } else {
                         Assert.IsTrue(hit.Found, where + " is open but the ray hit nothing at all");
@@ -493,11 +506,6 @@ public class StationExitSnappingTests {
                 // upper landing cell where each lifted escalator owns its own flat deck).
                 var openWells = openings.WellwayCells()
                     .Where(cell => !CoversTopFace(top, cell.X + .5f, cell.Y + .5f)).ToList();
-                int expectedOpen = openings.LandingPads.Count == 0 ? openings.WellwayCells().Count : -1;
-                if (expectedOpen >= 0) {
-                    Assert.AreEqual(expectedOpen, openWells.Count,
-                        id + " opens one wellway cell per run column");
-                }
                 var plateByKey = PlateCells(exit, openings).ToDictionary(c => (c.X, c.Y));
                 var descendingWells = openWells
                     .Where(cell => !plateByKey.TryGetValue((cell.X, cell.Y), out var local) ||
@@ -514,7 +522,8 @@ public class StationExitSnappingTests {
 
                 // The opposite condition: Exit C's stair landing is the one floored run column.
                 if (openings.LandingPads.Count > 0) {
-                    foreach (var landing in openings.LandingPads) {
+                    foreach (var landing in openings.LandingPads.Where(pad => openings.Runs.Any(run =>
+                        !run.Escalator && pad.X == run.Column && pad.Y == run.Row))) {
                         var cell = PlateCells(exit, openings).First(candidate =>
                             Math.Abs(candidate.LX - landing.X) < 1e-6 && Math.Abs(candidate.LY - landing.Y) < 1e-6);
                         var hit = FirstSurface(world, cell.X + .5f, cell.Y + .5f, exit.Facts.Z + 8f, exit.Facts.Z - 14f);
@@ -866,7 +875,7 @@ public class StationExitSnappingTests {
             "street access supports an exit over a carved shaft");
         Assert.IsTrue(openings.IsWellwayCell(14, 10));
         Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two side strips");
-        Assert.IsTrue(openings.LandingPads.Any(p => p.X == 0 && p.Y == 1),
+        Assert.IsTrue(openings.LandingPads.Any(p => p.X == 0 && Math.Abs(p.Y + p.Length / 2 - openings.OpeningFront) < Tolerance),
             "the lower stair landing connects to the street-side pad");
     }
 
@@ -900,7 +909,7 @@ public class StationExitSnappingTests {
         Assert.AreEqual(3, openings.Runs.Count);
         Assert.AreEqual(1.5, openings.LandingBack, Tolerance);
         Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two outer side strips");
-        Assert.AreEqual(2, openings.LandingPads.Count, "stair top landing plus staggered approach strip");
+        Assert.AreEqual(4, openings.LandingPads.Count, "stair top landing plus one approach per run");
     }
 
     [TestCase("exit")]
@@ -933,8 +942,97 @@ public class StationExitSnappingTests {
         Assert.AreEqual(3, openings.Runs.Count);
         Assert.AreEqual(1.5, openings.LandingBack, Tolerance);
         Assert.AreEqual(5, openings.Pads.Count, "three perimeter steps and two outer side strips");
-        Assert.IsTrue(openings.LandingPads.Any(p => Math.Abs(p.X - 0.5) < 1e-6 && Math.Abs(p.Y - 0.5) < 1e-6 && Math.Abs(p.Length - 2.0) < 1e-6),
+        Assert.IsTrue(openings.LandingPads.Any(p => Math.Abs(p.X - 0.5) < 1e-6 && Math.Abs(p.Y + p.Length / 2 - openings.OpeningFront) < 1e-6),
             "the 2-cell staggered stair landing bridges smoothly to the street-side pad");
+    }
+
+    [TestCase("exit")]
+    [TestCase("exit-uncovered-2")]
+    public void FittingBanksCentreFromEveryPickedRun(string toolType) {
+        // Every ordered sequence of up to three stair/escalator pieces at 1, 2 or 3 lanes.
+        for (int count = 1; count <= 3; count++)
+        for (int combination = 0; combination < (int)Math.Pow(6, count); combination++) {
+            var codes = Enumerable.Range(0, count).Select(i => combination / (int)Math.Pow(6, i) % 6).ToArray();
+            int total = codes.Sum(code => code % 3 + 1);
+            for (int bays = total; bays <= 6; bays++)
+            for (int turn = 0; turn < 4; turn++)
+            for (int stagger = 0; stagger <= 2; stagger++) {
+                var bank = new List<StationModuleRecord>();
+                int lane = 0;
+                for (int i = 0; i < count; i++) {
+                    int lanes = codes[i] % 3 + 1;
+                    bool stair = codes[i] < 3;
+                    bool reversed = (i + turn) % 2 != 0;
+                    int column = lane + (stair && reversed ? lanes - 1 : 0);
+                    int row = stair ? 0 : stagger;
+                    StationExitSnapping.ExitRotate(column, -8, turn, out var bx, out var by);
+                    StationExitSnapping.ExitRotate(column, row, turn, out var tx, out var ty);
+                    var lower = new JArray(40 + bx, 40 + by, -5);
+                    var upper = new JArray(40 + tx, 40 + ty, 0);
+                    bank.Add(RecordOf(new JObject {
+                        ["id"] = "run-" + i, ["type"] = stair ? "stair" : "escalator",
+                        ["x"] = 40 + bx, ["y"] = 40 + by, ["z"] = -5, ["rot"] = (4 - turn) % 4,
+                        ["from"] = reversed ? upper : lower, ["to"] = reversed ? lower : upper,
+                        ["cfg"] = new JObject { ["width"] = stair ? lanes * .68 : lanes },
+                    }));
+                    lane += lanes;
+                }
+                var exit = ExitRecord(toolType, 1, 1, 0, 0, bays);
+                string label = $"{toolType} [{string.Join(",", codes)}] turn {turn} stagger {stagger} bays {bays}";
+                StationExitSnap? first = null;
+                foreach (var picked in bank) {
+                    Assert.IsTrue(StationExitSnapping.TrySnapExitToRamp(exit, picked, out var snap, out var reason, bank), label + reason);
+                    Assert.AreEqual(turn, snap.Rotation, label);
+                    StationExitSnapping.ExitLocal(snap.X - 40, snap.Y - 40, turn, out var x, out var y);
+                    Assert.That(Math.Abs(x + (bays - 1) / 2.0 - (total - 1) / 2.0), Is.LessThanOrEqualTo(.5), label);
+                    int firstRow = codes.All(code => code >= 3) ? stagger : 0;
+                    int lastRow = codes.Any(code => code >= 3) ? stagger : 0;
+                    Assert.AreEqual(Math.Max(firstRow, lastRow - 1), y, label);
+                    if (first.HasValue) {
+                        Assert.AreEqual(first.Value.X, snap.X, label);
+                        Assert.AreEqual(first.Value.Y, snap.Y, label);
+                    }
+                    first = snap;
+                }
+            }
+        }
+    }
+
+    [TestCase("exit")]
+    [TestCase("exit-uncovered-2")]
+    public void RampLanesAndLiftBaysFollowTheExitEdges(string toolType) {
+        for (int bays = 1; bays <= 6; bays++)
+        for (int rot = 0; rot < 4; rot++) {
+            var exit = ExitRecord(toolType, 40, 40, 0, rot, bays);
+            var length = StationFootprints.ExitLengthMetrics(exit);
+            StationExitSnapping.ExitRotate(bays - 1, 0, rot, out var rx, out var ry);
+            for (int lanes = 1; lanes <= 3; lanes++) {
+                Assert.IsTrue(StationExitSnapping.TrySnapRunToExitBay(new[] { exit },
+                    40 + (int)rx, 40 + (int)ry, 0, 8, 5, out var snap, out var reason, lanes), reason);
+                Assert.AreEqual(Math.Max(0, bays - lanes), snap.Bay);
+            }
+            var index = Document(new JObject {
+                ["id"] = exit.Id, ["type"] = "exit", ["x"] = 40, ["y"] = 40, ["z"] = 0, ["rot"] = rot,
+                ["cfg"] = new JObject { ["bays"] = bays, ["covered"] = toolType == "exit" },
+            });
+            foreach (int size in new[] { 2, 3 })
+            foreach (int side in new[] { -1, 0, 1 }) {
+                double lx = side < 0 ? -1.5 : side > 0 ? bays + .5 : (bays - 1) * .5;
+                double ly = side == 0 ? length.BackY : 0;
+                StationExitSnapping.ExitRotate(lx, ly, rot, out var dx, out var dy);
+                var draft = new StationEditDraft { Id = "lift", Type = "lift", X = 40, Y = 40, Z = 0 };
+                draft.Set(size, "size");
+                Assert.IsTrue(StationExitSnapping.TrySnapLift(index, draft, exit.Id,
+                    new StationPoint(40.5 + dx, 40.5 + dy, 0)));
+                var lift = RecordOf(new JObject {
+                    ["id"] = "lift", ["type"] = "lift", ["x"] = draft.X, ["y"] = draft.Y, ["z"] = draft.Z, ["rot"] = draft.Rotation,
+                    ["cfg"] = new JObject { ["size"] = size, ["exitId"] = exit.Id },
+                });
+                Assert.IsTrue(StationExitSnapping.TryLiftBay(exit, lift, out var bay), $"{toolType} {bays} {rot} {size} {side}");
+                Assert.AreEqual(side, bay.Side);
+                if (side == 0) Assert.AreEqual(length.MouthEdge, bay.Front);
+            }
+        }
     }
 
     [TestCase("guangzhou", 7, 5, "exit-covered-3")]

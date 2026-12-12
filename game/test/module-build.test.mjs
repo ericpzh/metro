@@ -76,6 +76,7 @@ const { STAIR_RISE, STAIR_RUN, STAIR_WIDTH_DOUBLE, STAIR_WIDTH_NARROW, STAIR_WID
 const { LIFT_STEP, LIFT_RISE, liftExtendedUp, liftLandingRows, liftModule, liftWithDoorSide } = await import('../src/sim/lifts.ts')
 const { ESCALATOR_SPEED, ESCALATOR_BALUSTRADE, ESCALATOR_SURFACE_CLEARANCE, ESCALATOR_BASE_BURY, HALF_WALL_T, PSD_FULL_HEIGHT, PSD_HALF_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE, STAIR_RAIL_PROUD } = await import('../src/sim/constants.ts')
 const { RAMP_FOOT } = await import('../src/sim/openings.ts')
+const { EXIT_BASE_HEIGHT } = await import('../src/sim/exitLanding.ts')
 
 const { DOOR_SPECS } = await import('../src/sim/doors.ts')
 const { TrainSystem } = await import('../src/render/scene/systems/TrainSystem.ts')
@@ -2135,6 +2136,52 @@ test('all physical exit widths reach the placed model and its preview', () => {
   }
 })
 
+test('wider exits also grow lengthwise, keeping the head-house aspect', () => {
+  const depth = (width) => {
+    const mod = createModule('exit', 4, 4, 0, 'sized-exit', 0, undefined, 'up', 'lane', [LINE], undefined, { exitWidth: width })
+    const { group } = build(mod)
+    group.updateMatrixWorld(true)
+    // The concrete plinth reaches the street cell edge, so it is not part of the
+    // house's authored length; measure the canopy/house itself.
+    const house = new THREE.Box3()
+    group.traverse((part) => { if (part.isMesh && part.name !== 'exit-concrete-base') house.expandByObject(part) })
+    const size = house.getSize(new THREE.Vector3())
+    disposeObject(group)
+    return round(size.y)
+  }
+  const reference = depth(4)
+  assert.equal(depth(3), reference, 'the narrowest house keeps its authored length')
+  const wide = [5, 6, 7, 8].map(depth)
+  for (let i = 1; i < wide.length; i++) {
+    const growth = wide[i] - wide[i - 1]
+    assert.ok(growth > 0.3 && growth < 0.8, `each extra metre of width adds about half a metre of length (got ${round(growth)})`)
+  }
+  assert.ok(wide.at(-1) - reference > 1.6 && wide.at(-1) - reference < 2.5, 'the 8 m house is about 2 m longer than the reference')
+})
+
+test('a wider head-house opens its floor and keeps only one metre of plate at the back', async () => {
+  const { exitLengthMetrics } = await import('../src/sim/exits.ts')
+  for (const width of [4, 6, 8]) {
+    const mod = createModule('exit', 0, 0, 0, `plate-${width}`, 0, undefined, 'up', 'lane', [LINE], undefined, { exitWidth: width })
+    const { group } = build(mod)
+    const pads = []
+    group.traverse((o) => { if (o.name === 'exit-concrete-base') pads.push(o) })
+    const boxes = pads.map((p) => box(p))
+    const back = boxes.filter((b) => b.getCenter(new THREE.Vector3()).y > 0)
+    const backDepth = back.reduce((sum, b) => sum + (b.max.y - b.min.y), 0)
+    assert.ok(Math.abs(backDepth - 1) < 1e-6, `${width} m: only one metre of plate remains at the back (got ${round(backDepth)})`)
+    for (const b of back) {
+      assert.ok(Math.abs(b.max.x - b.min.x - width) < 1e-6, `${width} m: the back plate stays exactly the house width`)
+    }
+    const rear = boxes.sort((a, b) => a.min.y - b.min.y)[0]
+    const length = exitLengthMetrics(mod)
+    const mouthEdge = Math.floor(length.backY + 0.5) - 0.5
+    assert.ok(Math.abs(rear.min.y - (0.5 + mouthEdge)) < 1e-6, `${width} m: the mouth plate reaches the removed street block`)
+    assert.ok(rear.max.y - rear.min.y >= 1 - 1e-6, `${width} m: the mouth plate keeps its metre`)
+    disposeObject(group)
+  }
+})
+
 test('the sizes that are contracts hold, and not just the numbers above', () => {
   // The 闸机 is a 1020 mm machine, not a 1 m cube.
   assert.equal(round(box(build(palette('gate')).group).getSize(new THREE.Vector3()).z), 1.02)
@@ -2614,7 +2661,7 @@ test('the pieces whose numbers come from the sim use the sim’s numbers', () =>
 
 
 test('Tanwei B and snapped exits open under the actual 1/2/3 m stair band in every rotation', async () => {
-  const { snapExitToRamp, exitRunOpenings } = await import('../src/sim/exits.ts')
+  const { snapExitToRamp, exitRunOpenings, exitSpan, EXIT_WELLWAY_EDGE } = await import('../src/sim/exits.ts')
   const { stairFlightSlides } = await import('../src/sim/stairs.ts')
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/tanwei-exit-b.json', import.meta.url), 'utf8'))
   const cases = [fixture]
@@ -2648,8 +2695,16 @@ test('Tanwei B and snapped exits open under the actual 1/2/3 m stair band in eve
       for (const across of [-half + 0.05, 0, half - 0.05]) {
         assert.equal(floorAt(across), false, `${stair.id}: concrete must not cover either edge or the centre of the flight`)
       }
-      for (const across of [-half - 0.05, half + 0.05]) {
-        assert.equal(floorAt(across), true, `${stair.id}: concrete remains immediately outside both rails`)
+      // The well is cut nearly the full inside width, so only a thin rim is left
+      // beside the frame rather than a full block on each side.
+      const { centre: houseCentre, half: houseHalf } = exitSpan(exit)
+      const offset = houseCentre - exitRunOpenings([stair], exit)[0].column
+      const inner = houseHalf - EXIT_WELLWAY_EDGE
+      for (const across of [offset - inner + 0.05, offset, offset + inner - 0.05]) {
+        assert.equal(floorAt(across), false, `${stair.id}: the wellway opens nearly the full house width`)
+      }
+      for (const across of [offset - houseHalf + 0.08, offset + houseHalf - 0.08]) {
+        assert.equal(floorAt(across), true, `${stair.id}: a concrete rim remains beside the frame`)
       }
       disposeObject(portal); disposeObject(stairs)
     }
@@ -2671,6 +2726,53 @@ test('a wide shared exit opening has no concrete or rails between spaced runs', 
       assert.ok(b.max.x < 2.49 || b.min.x > 2.51 || b.max.y <= -4 || b.min.y >= 0,
         `${part.name || 'exit mesh'} crosses the shared opening`)
     })
+    disposeObject(portal)
+  }
+})
+
+test('a wide head-house keeps a six-metre middle opening and fills the sides with concrete', async () => {
+  const { exitRunSnap, exitFloorBounds } = await import('../src/sim/exits.ts')
+  const exit = { id: 'wide-mouth', type: 'exit', x: 0, y: 0, z: 0, rot: 0, cfg: { bays: 6, width: 8, covered: true } }
+  const snap = exitRunSnap([exit], 4, 0, 0)
+  assert.ok(snap, 'the wide house snaps a run')
+  const run = createModule('escalator', snap.base.x, snap.base.y, snap.base.z, 'wide-run', snap.rot, 2)
+  ctx.data = { ...data, modules: [exit, run] }
+  const portal = buildModule(exit, ctx)
+  portal.updateMatrixWorld(true)
+  const pads = []
+  portal.traverse((o) => { if (o.name === 'exit-concrete-base') pads.push(o) })
+  const at = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, y, exit.z + 3), new THREE.Vector3(0, 0, -1)).intersectObjects(pads, false).length > 0
+  const b = exitFloorBounds(exit)
+  const y = b.y0 + 1.5
+  // The outer metre on each side is concrete; the middle six metres are open.
+  for (const x of [b.x0 + 0.5, b.x1 - 0.5]) assert.equal(at(x, y), true, `${round(x)}: the side is filled beside the middle opening`)
+  for (const x of [b.x0 + 1.5, b.x1 - 1.5, (b.x0 + b.x1) / 2]) assert.equal(at(x, y), false, `${round(x)}: the middle stays a six-metre opening`)
+  disposeObject(portal)
+})
+
+test('a wide head-house plate covers every street block removed under it', async () => {
+  const { exitRunSnap, exitFloorBounds } = await import('../src/sim/exits.ts')
+  for (const width of [6, 7, 8]) for (let rot = 0; rot < 4; rot++) {
+    const exit = { id: `plate-${width}-${rot}`, type: 'exit', x: 0, y: 0, z: 0, rot, cfg: { bays: width - 2, width, covered: true } }
+    const plan = exitFloorBounds(exit)
+    const snap = exitRunSnap([exit], Math.floor((plan.x0 + plan.x1) / 2), Math.floor((plan.y0 + plan.y1) / 2), 0)
+    assert.ok(snap, `${width} m rotation ${rot}: a run lands under the house`)
+    const run = createModule('escalator', snap.base.x, snap.base.y, snap.base.z, 'plate-run', snap.rot, 2)
+    ctx.data = { ...data, modules: [exit, run] }
+    const portal = buildModule(exit, ctx)
+    portal.updateMatrixWorld(true)
+    const pads = []
+    portal.traverse((o) => { if (o.name === 'exit-concrete-base') pads.push(o) })
+    const covered = new THREE.Box3()
+    for (const p of pads) covered.union(box(p))
+    const b = exitFloorBounds(exit)
+    const tag = `${width} m rotation ${rot}`
+    // `generatedGround` drops whole cells under the house; the plate must reach
+    // the same edges or the street shows through as a strip at the mouth.
+    assert.ok(covered.min.x <= b.x0 + 1e-6, `${tag}: plate reaches the low-x cell edge`)
+    assert.ok(covered.max.x >= b.x1 - 1e-6, `${tag}: plate reaches the high-x cell edge`)
+    assert.ok(covered.min.y <= b.y0 + 1e-6, `${tag}: plate reaches the mouth cell edge`)
+    assert.ok(covered.max.y >= b.y1 - 1e-6, `${tag}: plate reaches the street cell edge`)
     disposeObject(portal)
   }
 })
@@ -2929,6 +3031,10 @@ for (const bays of [1,2,3]) for (const rot of [0,1,2,3]) test(`Shenzhen covered 
     if(['shenzhen-stone-plinth','shenzhen-glazing-mullion','shenzhen-front-jamb','shenzhen-glazing-base-gasket'].includes(o.name))opaque.push(o)
   })
   root.updateMatrixWorld(true)
+  const rearGlass = root.getObjectByName('shenzhen-rear-glass')
+  assert.ok(rearGlass, 'the rear glass panel is drawn')
+  const rearBox = box(rearGlass)
+  assert.ok(rearBox.min.z <= mod.z + 1 + EXIT_BASE_HEIGHT + 1e-6, 'the rear glass connects down to the head-house base')
   for(const pane of glass) for(const frame of opaque) {
     const overlap=new THREE.Box3().setFromObject(pane).intersect(new THREE.Box3().setFromObject(frame)).getSize(new THREE.Vector3())
     assert.ok(overlap.x*overlap.y*overlap.z < 1e-8,`${pane.name} must not overlap ${frame.name}`)

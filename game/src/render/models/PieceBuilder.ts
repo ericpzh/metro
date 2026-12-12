@@ -1188,6 +1188,8 @@ export interface PrintedFace {
 }
 
 export interface ModuleContext {
+  /** Unity fits the canonical exit prefab to the placed width and length. */
+  canonicalExitLength?: boolean
   /** Proposed geometry neighbours, separate from the immutable station caches. */
   previewCandidates?: readonly Module[]
   /** A fence preview overlays candidate connections without copying the document. */

@@ -1054,12 +1054,8 @@ namespace Metro.View {
                 if (module.Z == groundLevel &&
                     !string.Equals(style, "doorway", StringComparison.Ordinal) &&
                     !string.Equals(style, "virtual", StringComparison.Ordinal)) {
-                    foreach (var pt in StationFootprints.ExitFootprint(module)) {
-                        holes.Add(new StationCellKey(
-                            (int)Math.Round(pt.X, MidpointRounding.AwayFromZero),
-                            (int)Math.Round(pt.Y, MidpointRounding.AwayFromZero),
-                            groundLevel));
-                    }
+                    foreach (var cell in StationFootprints.ExitOpeningCells(index.Document.Modules, module, groundLevel))
+                        holes.Add(new StationCellKey((int)cell.X, (int)cell.Y, groundLevel));
                 }
             }
             if (ramps != null) {

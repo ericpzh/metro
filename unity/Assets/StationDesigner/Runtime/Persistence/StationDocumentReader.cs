@@ -1097,14 +1097,21 @@ namespace Metro.Persistence {
         /// <summary>
         /// The street plane's derived holes at one coordinate, for a pillar base
         /// (port of <c>groundHoleReader</c>): dug voids, ground-level tracks, run
-        /// landings and exit floor plates. The full ramp-corridor model belongs to
+        /// landings and exit wellways. The full ramp-corridor model belongs to
         /// the ground packet; a run landing is the conservative part of it a pillar
         /// candidate can meet at grade.
         /// </summary>
         sealed class GroundHoleReader {
             readonly JArray cells;
-            readonly JArray modules;
-            public GroundHoleReader(JArray cells, JArray modules) { this.cells = cells; this.modules = modules; }
+            readonly List<StationModuleRecord> modules = new List<StationModuleRecord>();
+            public GroundHoleReader(JArray cells, JArray modules) {
+                this.cells = cells;
+                foreach (var token in modules) {
+                    if (!(token is JObject module)) continue;
+                    var record = TryBuildModule(module);
+                    if (record != null) this.modules.Add(record);
+                }
+            }
             public bool IsHole(int x, int y) {
                 foreach (var token in cells) {
                     if (!(token is JObject cell)) continue;
@@ -1112,23 +1119,15 @@ namespace Metro.Persistence {
                     if (Math.Abs(StationDocumentReader.Num(cell["z"])) > 1e-9) continue;
                     if (StationDocumentReader.Str(cell["fill"]) != "solid") return true;
                 }
-                foreach (var token in modules) {
-                    if (!(token is JObject module)) continue;
-                    var type = StationDocumentReader.Str(module["type"]);
-                    var cfg = module["cfg"] as JObject;
-                    var record = TryBuildModule(module);
-                    if (record == null) continue;
+                foreach (var record in modules) {
+                    var type = record.Type;
                     if (type == "track" && StationFootprints.TrackCutsGround(record) &&
                         (TrackCellAt(record, x, y, record.Z) || StationTunnelRules.Contains(record, x, y, 0))) return true;
                     if (type == "stair" || type == "escalator" || type == "walkway" || type == "lift") {
                         foreach (var cell in StationFootprints.Footprint(record))
                             if (cell.Z == 0 && cell.X == x && cell.Y == y) return true;
                     }
-                    if (type == "exit" && StationDocumentReader.Str(cfg?["style"]) != "doorway" &&
-                        StationDocumentReader.Str(cfg?["style"]) != "virtual") {
-                        foreach (var cell in StationFootprints.ExitFootprint(record))
-                            if (cell.Z == 0 && cell.X == x && cell.Y == y) return true;
-                    }
+                    if (type == "exit" && StationFootprints.IsExitOpeningCell(modules, record, x, y)) return true;
                 }
                 return false;
             }

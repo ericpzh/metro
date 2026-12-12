@@ -270,8 +270,9 @@ namespace Metro.Build {
             var span = ExitSpan(m);
             bool doorway = m.Config.Text("style") == "doorway";
             double lo = span.Centre - span.Half, hi = span.Centre + span.Half;
-            double backY = doorway ? -0.5 : -5.5;
-            double frontY = doorway ? 0.5 : 2.3;
+            var length = ExitLengthMetrics(m);
+            double backY = doorway ? -0.5 : length.BackY;
+            double frontY = doorway ? 0.5 : length.Back;
             double x0 = double.PositiveInfinity, y0 = double.PositiveInfinity;
             double x1 = double.NegativeInfinity, y1 = double.NegativeInfinity;
             var corners = new[] { new[] { lo, backY }, new[] { hi, backY }, new[] { lo, frontY }, new[] { hi, frontY } };
@@ -307,6 +308,54 @@ namespace Metro.Build {
             if (width >= 1 && width <= 8)
                 return new ExitSpanValue((width < 3 ? width - 1 : bays - 1) / 2.0, width / 2.0);
             return new ExitSpanValue((bays - 1) / 2.0, (bays + 2) / 2.0);
+        }
+
+        /// <summary>`EXIT_W` (`sim/exits.ts`): the reference 4 m head-house width.</summary>
+        public const double ExitReferenceWidth = 4.0;
+        /// <summary>`EXIT_LENGTH_PIVOT` / `EXIT_DOOR_Y`: local y the length stretch pivots around.</summary>
+        public const double ExitLengthPivot = 2.0;
+        /// <summary>`EXIT_LENGTH_GROWTH`: added length per metre of width above the reference.</summary>
+        public const double ExitLengthGrowth = 0.5;
+        public const double ExitWellwayEdge = .24;
+        public const double ExitWellwayWidth = 6;
+        /// <summary>`EXIT_BACK + EXIT_REACH`: the authored span the growth rate is measured against.</summary>
+        public const double ExitReferenceLength = 7.9;
+
+        /// <summary>Port of `ExitLengthMetrics`: the authored length/stretch of a head-house.</summary>
+        public readonly struct ExitLengthValue {
+            public ExitLengthValue(double scale, double back, double backY, double glassY0, double glassY1,
+                double reach, double streetEdge) {
+                Scale = scale; Back = back; BackY = backY; GlassY0 = glassY0; GlassY1 = glassY1;
+                Reach = reach; StreetEdge = streetEdge;
+            }
+            /// <summary>1 for the 3 m and 4 m houses, growing with width above 4 m.</summary>
+            public double Scale { get; }
+            /// <summary>Local y of the canopy's street edge.</summary>
+            public double Back { get; }
+            /// <summary>Local y of the back wall.</summary>
+            public double BackY { get; }
+            /// <summary>The glass side's mouth-most y.</summary>
+            public double GlassY0 { get; }
+            /// <summary>The glass side's street-most y.</summary>
+            public double GlassY1 { get; }
+            /// <summary>Local y of the canopy reach over the run (negative).</summary>
+            public double Reach { get; }
+            /// <summary>The cell-aligned street edge the floor plate stops at.</summary>
+            public double StreetEdge { get; }
+            /// <summary>The cell edge of the removed ground block at the mouth.</summary>
+            public double MouthEdge => Math.Floor(BackY + 0.5) - 0.5;
+        }
+
+        public static ExitLengthValue ExitLengthMetrics(StationModuleRecord m) => ExitLengthMetrics(m.Config);
+
+        public static ExitLengthValue ExitLengthMetrics(ModuleConfig config) {
+            var span = ExitSpan(config);
+            double extraWidth = Math.Max(0, span.Half * 2 - ExitReferenceWidth);
+            double scale = 1 + extraWidth * ExitLengthGrowth / ExitReferenceLength;
+            double Map(double y) => ExitLengthPivot + scale * (y - ExitLengthPivot);
+            double streetCellEdge = Math.Ceiling(2.3 + 0.5) - 0.5;
+            return new ExitLengthValue(scale, Map(2.3), Map(-5.5), Map(-5.5), Map(1.8),
+                Map(-5.6), Map(streetCellEdge));
         }
 
         /// <summary>Port of <c>exitBays</c>: 1–6 are valid, anything else reads two.</summary>
@@ -447,12 +496,61 @@ namespace Metro.Build {
             for (int i = 0; i < exits.Count; i++) {
                 var module = exits[i];
                 if (module.Z != 0) continue;
-                var style = module.Config.Text("style");
-                if (style == "doorway" || style == "virtual") continue;
-                foreach (var cell in ExitFootprint(module))
-                    if (cell.Z == 0 && cell.X == x && cell.Y == y) return true;
+                if (IsExitOpeningCell(index.Document.Modules, module, x, y)) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Port of `exitOpeningCells`: the cells a head-house actually leaves open at
+        /// grade. Only the six-metre wellway (widened for a wider run) is cut, from one
+        /// metre behind the runs to one metre short of the street; the concrete fills
+        /// beside it sit on the pavement, so the block under them is not a hole.
+        /// </summary>
+        public static bool IsExitOpeningCell(IReadOnlyList<StationModuleRecord> modules, StationModuleRecord m, int x, int y) {
+            if (!TryExitOpening(modules, m, 0, out double lo, out double hi, out double back, out double front)) return false;
+            StationExitSnapping.ExitLocal(x - m.X, y - m.Y, m.Rotation, out double lx, out double ly);
+            return lx > lo && lx < hi && ly > back && ly < front;
+        }
+
+        public static IEnumerable<StationPoint> ExitOpeningCells(IReadOnlyList<StationModuleRecord> modules, StationModuleRecord exit, int groundZ) {
+            if (!TryExitOpening(modules, exit, groundZ, out double lo, out double hi, out double back, out double front))
+                yield break;
+            var bounds = ExitFloorBounds(exit);
+            for (int x = (int)Math.Floor(bounds.X0); x < bounds.X1; x++)
+                for (int y = (int)Math.Floor(bounds.Y0); y < bounds.Y1; y++) {
+                    StationExitSnapping.ExitLocal(x - exit.X, y - exit.Y, exit.Rotation, out double lx, out double ly);
+                    if (lx > lo && lx < hi && ly > back && ly < front) yield return new StationPoint(x, y, exit.Z);
+                }
+        }
+
+        static bool TryExitOpening(IReadOnlyList<StationModuleRecord> modules, StationModuleRecord m, int groundZ,
+            out double lo, out double hi, out double back, out double front) {
+            lo = hi = back = front = 0;
+            if (modules == null || m == null || m.Z != groundZ) return false;
+            var style = m.Config.Text("style");
+            if (style == "doorway" || style == "virtual") return false;
+            var span = ExitSpan(m);
+            var length = ExitLengthMetrics(m);
+            double wellLo = double.PositiveInfinity, wellHi = double.NegativeInfinity;
+            bool any = false;
+            var box = ExitFloorBounds(m);
+            foreach (var run in modules) {
+                if (!StationExitSnapping.TryRunTop(run, out var top) || Math.Abs(top.Z - m.Z) > 1e-9) continue;
+                if (!(top.X + 1 > box.X0 && top.X < box.X1 && top.Y + 1 > box.Y0 && top.Y < box.Y1)) continue;
+                StationExitSnapping.ExitLocal(top.X - m.X, top.Y - m.Y, m.Rotation, out double lx, out _);
+                double half = Math.Max(.5, StationRampRules.CorridorHalf(run));
+                wellLo = Math.Min(wellLo, lx - half);
+                wellHi = Math.Max(wellHi, lx + half);
+                any = true;
+            }
+            if (!any) return false;
+            double openHalf = Math.Min(span.Half - ExitWellwayEdge, ExitWellwayWidth / 2);
+            lo = Math.Min(wellLo, span.Centre - openHalf);
+            hi = Math.Max(wellHi, span.Centre + openHalf);
+            back = length.BackY + 1;
+            front = length.StreetEdge - 1;
+            return true;
         }
 
         /// <summary>Any non-tunnel track at grade or 1 m recesses its bed into the street course, so it cuts ground.</summary>

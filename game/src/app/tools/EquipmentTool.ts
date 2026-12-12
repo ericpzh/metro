@@ -26,6 +26,7 @@ import { extendedPillar } from '../../sim/structures.ts'
 import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
 import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthSpec } from '../../sim/rampLengths.ts'
+import { STAIR_WIDTH_NARROW } from '../../sim/stairs.ts'
 import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, snapExitToRamp, snapLiftToExitBay } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
@@ -1162,7 +1163,7 @@ export class EquipmentTool extends ToolController {
       // 单层 扶梯 take the shared 超长 6 m rung.
       const length = this.rampLengthFor(type)
       const spec = this.rampSnapSpec(type)
-      const snap = exitRunSnap(st.station.modules, cell[0], cell[1], cell[2], spec.run, spec.rise)
+      const snap = exitRunSnap(st.station.modules, cell[0], cell[1], cell[2], spec.run, spec.rise, type === 'escalator' ? st.escalatorWidth : Math.max(1, Math.round(st.stairWidth / STAIR_WIDTH_NARROW)))
       mod = type === 'escalator'
         ? escalatorModule(snap ? snap.base : { x: cell[0], y: cell[1], z: cell[2] }, snap ? snap.rot : placementRot, st.escalatorDir, id, st.escalatorWidth, length, st.station.storeyHeight, st.escalatorSpan)
         : snap
@@ -1561,7 +1562,7 @@ export class EquipmentTool extends ToolController {
     // A ramp dropped inside an exit snaps into a bay and descends to the floor
     // below, so the exit's own floor is enough to stand its upper landing on.
     const snapSpec = this.isStraightRamp(st.moduleType) ? this.rampSnapSpec(st.moduleType) : null
-    const snap = snapSpec ? exitRunSnap(st.station.modules, x, y, z, snapSpec.run, snapSpec.rise) : null
+    const snap = snapSpec ? exitRunSnap(st.station.modules, x, y, z, snapSpec.run, snapSpec.rise, st.moduleType === 'escalator' ? st.escalatorWidth : Math.max(1, Math.round(st.stairWidth / STAIR_WIDTH_NARROW))) : null
     const directCoverTarget = st.moduleType === 'psd-end-cover' && (pointed?.type === 'platform-edge' || pointed?.type === 'psd-end')
     const placeable = floorHere || !!liftExt || !!lift?.cfg.exitId || !!snap || directCoverTarget
     let mods: Module[] = []

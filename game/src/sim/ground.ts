@@ -18,7 +18,7 @@
 // that walk every cell — the walk graph and the chunk mesher — while every
 // point query (`solidAt`) and every membership skip (`virtualSolidAt`) answers
 // in O(1) without generating a cell. Pure data, no DOM, no three.
-import { exitFloorAt, exitFootprintCells, isExitHeadHouse } from './exits.ts'
+import { exitOpeningCells, isExitHeadHouse } from './exits.ts'
 // Function-level cycle with `openings.ts` (it reads `virtualSolidAt` for the
 // escalator landings): both sides only call across at runtime, never at module
 // evaluation, so the bindings are settled by the first call.
@@ -240,7 +240,7 @@ export function groundHoleAt(cells: readonly Cell[], modules: readonly Module[],
   for (const c of cells) {
     if (c.x === x && c.y === y && c.z === GROUND_Z && c.fill !== 'solid') return true
   }
-  return modules.some((m) => m.type === 'track' && trackCutsGround(m) && tunnelCellAt(m, x, y)) || rampOpeningAt(modules, x, y, GROUND_Z) || exitFloorAt(modules, x, y, GROUND_Z)
+  return moduleGroundHoleReader(modules)(x, y)
 }
 
 const groundHoleReaders = new WeakMap<readonly Cell[], WeakMap<readonly Module[], (x: number, y: number) => boolean>>()
@@ -250,10 +250,17 @@ function moduleGroundHoleReader(modules: readonly Module[]): (x: number, y: numb
   const cached = moduleGroundHoleReaders.get(modules)
   if (cached) return cached
   const tracks = modules.filter((m): m is TrackModule => m.type === 'track' && trackCutsGround(m))
+  // Only the wellway is a hole in the street; the concrete plinth beside it sits
+  // on the pavement, so those blocks stay and nothing floats over a void.
+  const exitOpenings = new Set<string>()
+  for (const m of modules) {
+    if (m.type !== 'exit' || !isExitHeadHouse(m) || m.z !== GROUND_Z) continue
+    for (const [x, y] of exitOpeningCells(m, modules)) exitOpenings.add(`${x},${y}`)
+  }
   const read = (x: number, y: number): boolean =>
     tracks.some(m => tunnelCellAt(m, x, y)) ||
     rampOpeningAt(modules, x, y, GROUND_Z) ||
-    exitFloorAt(modules, x, y, GROUND_Z)
+    exitOpenings.has(`${x},${y}`)
   moduleGroundHoleReaders.set(modules, read)
   return read
 }
@@ -482,7 +489,7 @@ function generatedGround(cells: readonly Cell[],modules: readonly Module[],w: Re
       continue
     }
     if (m.type !== 'exit' || !isExitHeadHouse(m) || m.z !== GROUND_Z) continue
-    for (const [x, y] of exitFootprintCells(m)) omit(x, y)
+    for (const [x, y] of exitOpeningCells(m, modules)) omit(x, y)
   }
   const out: Cell[] = []
   for (let x = w.x0; x <= w.x1; x++) {
