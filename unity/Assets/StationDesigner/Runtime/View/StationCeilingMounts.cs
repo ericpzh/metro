@@ -263,7 +263,7 @@ namespace Metro.View {
             bool isClock = string.Equals(item.Type, "clock", StringComparison.Ordinal);
             bool isCctv = string.Equals(item.Type, "cctv", StringComparison.Ordinal);
             bool isHungSign = string.Equals(item.Type, "sign", StringComparison.Ordinal) &&
-                !string.Equals(item.Config.Text("mount"), "wall", StringComparison.Ordinal);
+                item.Config.Text("mount") != "wall" && item.Config.Text("mount") != "bracket";
             if (!isTv && !isClock && !isCctv && !isHungSign) return false;
 
             var run = HangerCells(hanger);

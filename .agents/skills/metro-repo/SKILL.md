@@ -180,6 +180,21 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 
 ## Repo-Wide Engineering Rules
 
+### Side-Mounted Wayfinding Signs
+
+- Keep `sign-bracket` placement in Web (`bracketFaces.ts`, `placement.ts`) and
+  Unity (`StationBracketFaces`, `StationWallAim`) in sync. One scene pick selects
+  the block course and exposed face. The mounting point is fixed for that
+  block and face, independent of the pointer's position along it.
+- Each plate sits flush and centres in the span that fully supports it.
+  Plan diagonals turn the sign 45°. Upper and lower wedge ends use the
+  supported span near the thick corner. Keep the same saved face pose in the
+  hover, move and committed views. Validate support and shaped-block
+  clearance against the actual solid geometry.
+- Regenerate `sign-bracket.png` and its index entry with
+  `MENU_BASE_IDS=sign-bracket` when the model or tile framing changes. Verify
+  with Web `booth-sign.test.mjs` and Unity EditMode filter `BracketSign`.
+
 ### Platform Screen Doors
 
 - City-specific glass vinyl is painted by `PsdDecals.ts` for both Web and the

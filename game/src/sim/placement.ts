@@ -3,6 +3,7 @@ import { roadSurfaceReason } from './roadPlacement.ts'
 import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT } from './constants.ts'
 import { trafficLightSpec } from './trafficLights.ts'
 import { msg } from './i18n.ts'
+import { bracketFaceSupported, bracketIntersectsCell, bracketPlan, snapBracketFace } from './bracketFaces.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
@@ -576,6 +577,23 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       const half = PANEL_MIN_H / 2
       const panelZ = m.cfg.boothId ? BOOTH_SIGN_PANEL_Z : spec.panelZ
       const width = signBoardsPanel(mountedSignBoards('wall', signBoardsOf(m.cfg))).w
+      if (m.cfg.mount === 'bracket') {
+        const panel = signBoardsPanel(signBoardsOf(m.cfg))
+        const face = m.cfg.bracketFace
+        if (face) {
+          const plan = bracketPlan(m.x, m.y, face, panel.w + 0.12)
+          return { x0: Math.min(...plan.map(p => p[0])), x1: Math.max(...plan.map(p => p[0])),
+            y0: Math.min(...plan.map(p => p[1])), y1: Math.max(...plan.map(p => p[1])),
+            z0: z0 + panelZ + face.lift - half, z1: z0 + panelZ + face.lift + half }
+        }
+        const [sx, sy] = wallSide(m.rot)
+        const x = m.x + 0.5 + (m.cfg.bracketOffset?.x ?? 0) + sx * 0.5
+        const y = m.y + 0.5 + (m.cfg.bracketOffset?.y ?? 0) + sy * 0.5
+        const endX = x - sx * (panel.w + 0.12), endY = y - sy * (panel.w + 0.12)
+        return { x0: Math.min(x, endX) - Math.abs(sy) * 0.08, x1: Math.max(x, endX) + Math.abs(sy) * 0.08,
+          y0: Math.min(y, endY) - Math.abs(sx) * 0.08, y1: Math.max(y, endY) + Math.abs(sx) * 0.08,
+          z0: z0 + panelZ - half, z1: z0 + panelZ + half }
+      }
       if (m.cfg.boothId) {
         const dx = m.cfg.boothOffset?.x ?? 0, dy = m.cfg.boothOffset?.y ?? 0
         const rot = normRot(m.rot)
@@ -1583,6 +1601,43 @@ function pillarSupportsCalligraphy(pillar: Module, ink: Module): boolean {
     && ink.z + calligraphyBottom('v') + ink.panelH <= pillar.z + pillar.cfg.height - 0.1 + 1e-8
 }
 
+/** Resolve the bracket centre from the visible face and the pointer height. */
+export function aimBracketSign(
+  mod: Extract<Module, { type: 'sign' }>,
+  cell: readonly number[], place: readonly number[], point: readonly [number, number, number?] | undefined,
+  host?: Module, backing?: Cell,
+): typeof mod | null {
+  const height = point?.[2]
+  if (height === undefined) return null
+  const rot = [0, 1, 2, 3].find(r => {
+    const [dx, dy] = wallSide(r)
+    return cell[0] === place[0]! + dx && cell[1] === place[1]! + dy
+  })
+  const { pillarId: _host, bracketOffset: _offset, bracketFace: _face, ...cfg } = mod.cfg
+  if (!host && backing?.fill === 'solid' && (triangleOf(backing) || wallCutMask(backing))) {
+    const face = snapBracketFace(backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!)
+    return face ? { ...mod, x: backing.x, y: backing.y, z: backing.z - 1, rot: rot ?? 0, cfg: { ...cfg, bracketFace: face } } : null
+  }
+  if (rot === undefined) return null
+  const z = (host?.type === 'pillar' ? Math.floor(height) : cell[2]!) - 1
+  if (host?.type === 'pillar') {
+    const offset = pillarOffset(host)
+    const [sx, sy] = wallSide(rot)
+    const radius = pillarWidth(host) / 2 - (host.cfg.size === 'thick' ? 0.012 : 0)
+    return { ...mod, x: host.x, y: host.y, z, rot, cfg: { ...cfg, pillarId: host.id,
+      bracketOffset: { x: offset.x - sx * (0.5 + radius), y: offset.y - sy * (0.5 + radius) } } }
+  }
+  return { ...mod, x: place[0]!, y: place[1]!, z, rot, cfg }
+}
+
+function pillarSupportsBracket(pillar: Module, sign: Module): boolean {
+  if (pillar.type !== 'pillar' || sign.type !== 'sign' || sign.cfg.mount !== 'bracket' ||
+    sign.cfg.pillarId !== pillar.id || sign.x !== pillar.x || sign.y !== pillar.y) return false
+  const box = moduleEnvelope(sign)
+  const top = pillar.z + 1 + pillar.cfg.height - (pillar.cfg.bridgeId ? BRIDGE_DECK_DEPTH + 1 : 0)
+  return !!box && box.z0 >= pillar.z + 1 && box.z1 <= top
+}
+
 /**
  * True when a wall-mounted decoration has no wall behind it. Every cell of the run
  * needs its own backing — three cells wide needs three — and so does **every
@@ -1601,6 +1656,13 @@ function pillarSupportsCalligraphy(pillar: Module, ink: Module): boolean {
 export function wallMountMissing(cells: readonly Cell[], candidate: Module, modules: readonly Module[] = []): boolean {
   if (!isWallMounted(candidate)) return false
   if (candidate.type === 'calligraphy' && candidate.cfg.pillarId) return !modules.some(m => pillarSupportsCalligraphy(m, candidate))
+  if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.bracketFace) {
+    const backing = firstAuthoredCell(cells, candidate.x, candidate.y, candidate.z + 1)
+    return backing?.fill !== 'solid' || !bracketFaceSupported(backing, candidate.cfg.bracketFace)
+  }
+  if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.pillarId) {
+    return !modules.some(m => pillarSupportsBracket(m, candidate))
+  }
   if (candidate.type === 'sign' && candidate.cfg.boothId) {
     return !modules.some((m) => boothSupportsSign(m, candidate))
   }
@@ -1676,7 +1738,7 @@ export function wallMountMissing(cells: readonly Cell[], candidate: Module, modu
  */
 export function autofaceWallMount(cells: readonly Cell[], candidate: Module, near?: readonly [number, number], modules: readonly Module[] = [], facing?: readonly [number, number]): Module {
   if (!isWallMounted(candidate)) return candidate
-  if (candidate.type === 'sign' && candidate.cfg.boothId) return candidate
+  if (candidate.type === 'sign' && (candidate.cfg.boothId || candidate.cfg.mount === 'bracket')) return candidate
 
   const [bx, by] = baseCells(candidate)[0] ?? [candidate.x, candidate.y]
   // The camera's own look direction, in world space: `facing` is the step from the
@@ -2395,6 +2457,7 @@ export function placementColliders(modules: readonly Module[], candidate: Module
     if (m.type === 'road' && candidate.type === 'road') continue
     if (m === candidate || (candidate.id && m.id === candidate.id) || m === out[0]) continue
     if (!isFenceGlassPair(m, candidate) && (!placedBounds || !boxesOverlap(bounds, placedBounds))) continue
+    if (pillarSupportsBracket(m, candidate) || pillarSupportsBracket(candidate, m)) continue
     if (pillarSupportsCalligraphy(m, candidate) || pillarSupportsCalligraphy(candidate, m)) continue
     if (m.type === 'calligraphy' && candidate.type === 'calligraphy' && m.cfg.pillarId && m.cfg.pillarId === candidate.cfg.pillarId && m.rot !== candidate.rot) continue
     if (boothSupportsSign(m, candidate) || boothSupportsSign(candidate, m)) continue
@@ -2994,6 +3057,15 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   // is resolved from its backing and never from the ground. A **线网图's totem** is
   // not: it stands on the floor like a 售票机, so it falls through to the rules below.
   if (isWallMounted(candidate)) {
+    if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket') {
+      const box = moduleEnvelope(candidate)
+      const face = candidate.cfg.bracketFace
+      const plan = face ? bracketPlan(candidate.x, candidate.y, face, signBoardsPanel(signBoardsOf(candidate.cfg)).w + 0.12) : null
+      if (box) for (const c of solidCellsInBounds(cells, box)) {
+        if (plan ? bracketIntersectsCell(plan, box.z0, box.z1, c) :
+          boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })) return 'occupied'
+      }
+    }
     if (wallMountMissing(cells, candidate, modules)) {
       // A board bolted to the right booth face, at the right height, that this booth
       // cannot hold is a **width** problem. Saying "no solid wall behind it" would

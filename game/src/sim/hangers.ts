@@ -1,3 +1,4 @@
+import { signMountSpec } from './sign.ts'
 import { msg } from './i18n.ts'
 // Steel hanging supports, GAME-SPEC §5.7–5.8. Shared placement/model dimensions.
 import { rotateLocal, trackCells } from './track.ts'
@@ -73,7 +74,7 @@ export function hangerRoofMissing(cells: readonly Cell[], modules: readonly Modu
 /** Hanging rods must land on the bar centreline, rather than beside the beam. */
 export function hangerSupports(hanger: Module, item: Module): boolean {
   if (hanger.type !== 'hanger' || hanger.z !== item.z) return false
-  if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !(item.type === 'sign' && item.cfg.mount !== 'wall')) return false
+  if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !(item.type === 'sign' && signMountSpec(item.cfg.mount).hung)) return false
   if (!hangerCells(hanger).some(([x, y]) => x === item.x && y === item.y)) return false
   // The analogue clock's centre rod stays on the bar in every rotation.
   const centredClock = item.type === 'clock' && item.cfg?.variant !== 'digital' && item.cfg?.variant !== 'countdown'

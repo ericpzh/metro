@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { WALL_SIGN_STAND_OFF, boothHoldsSign, snapSignToBooth, boothSupportsSign } from '../src/sim/boothSigns.ts'
-import { equipmentReason, equipmentRefusalNotice, moduleEnvelope, moveCandidate, autofaceWallMount, placementColliders, wallMountMissing } from '../src/sim/placement.ts'
+import { aimBracketSign, equipmentReason, equipmentRefusalNotice, moduleEnvelope, moveCandidate, autofaceWallMount, placementColliders, wallMountMissing } from '../src/sim/placement.ts'
 import { createModule, toState } from '../src/build/model.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { buildModule } from '../src/render/models.ts'
@@ -25,6 +25,121 @@ function drawnBounds(sign) {
   group.updateMatrixWorld(true)
   return { group, box: new THREE.Box3().setFromObject(group) }
 }
+
+test('side-mounted signs follow the pointer across wall courses and pillar faces', () => {
+  const draft = createModule('sign-bracket', 0, 0, 0, 'bracket', 0)
+  const walls = [2, 3].map(z => ({ x: 0, y: 0, z, fill: 'solid', tags: ['wall'] }))
+  const sign = aimBracketSign(draft, [0, 0, 2], [0, 1, 2], [0.5, 1, 2.91])
+  assert.equal(equipmentReason(walls, [], sign), '')
+  assert.equal(equipmentReason(walls.slice(1), [], sign), 'wall')
+  const { box } = drawnBounds(sign)
+  assert.ok(Math.abs(box.min.y - 1) < 1e-6)
+  assert.equal(sign.z, 1)
+  assert.ok(Math.abs(box.getCenter(new THREE.Vector3()).z - 2.75) < 0.01)
+  assert.deepEqual(aimBracketSign(draft, [0, 0, 2], [0, 1, 2], [0.1, 1, 2.01]), sign)
+  assert.equal(aimBracketSign(draft, [0, 0, 3], [0, 1, 3], [0.5, 1, 3.01]).z, 2)
+
+  const pillar = { id: 'post', type: 'pillar', x: 4, y: 6, z: 0, cfg: { size: 'thick', height: 5 } }
+  const mounted = aimBracketSign(draft, [4, 6, 3], [5, 6, 3], [4.99, 6.5, 3.37], pillar)
+  assert.equal(mounted.z, 2)
+  assert.equal(mounted.rot, 3)
+  for (const size of ['thick', 'slim']) {
+    for (const [dx, dy, rotation] of [[1, 0, 3], [-1, 0, 1], [0, 1, 0], [0, -1, 2]]) {
+      const host = { ...pillar, cfg: { ...pillar.cfg, size } }
+      // An off-centre pick still uses the picked face, not its radial direction.
+      const sign = aimBracketSign(draft, [4, 6, 3], [4 + dx, 6 + dy, 3], [4.6, 6.85, 3.01], host)
+      assert.equal(sign.rot, rotation)
+      const { box } = drawnBounds(sign)
+      const nearFace = dx === 1 ? box.min.x - 4.5 : dx === -1 ? 4.5 - box.max.x
+        : dy === 1 ? box.min.y - 6.5 : 6.5 - box.max.y
+      assert.ok(Math.abs(nearFace - (size === 'thick' ? 0.488 : 0.15)) < 1e-6, JSON.stringify({ size, dx, dy, nearFace, offset: sign.cfg.bracketOffset }))
+    }
+  }
+  assert.equal(mounted.cfg.pillarId, pillar.id)
+  assert.equal(equipmentReason([], [pillar], mounted), '')
+  assert.equal(equipmentReason([], [], mounted), 'wall')
+  const loaded = parse(serialize(toState({ name: 'Test', cells: [], lines: [], modules: [pillar, mounted] })))
+  assert.ok(loaded.ok)
+  const restored = loaded.state.modules.find(m => m.id === mounted.id)
+  assert.equal(restored.z, mounted.z)
+  assert.deepEqual(restored.cfg.bracketOffset, mounted.cfg.bracketOffset)
+  assert.equal(restored.cfg.pillarId, pillar.id)
+  const earlier = { ...mounted, z: 3.37 - 2.65,
+    cfg: { ...mounted.cfg, bracketOffset: { x: mounted.cfg.bracketOffset.x - 1, y: 0 } } }
+  const repaired = toState({ name: 'Legacy bracket', cells: [], lines: [], modules: [pillar, earlier] }).modules[1]
+  assert.equal(repaired.z, mounted.z)
+  assert.deepEqual(repaired.cfg.bracketOffset, mounted.cfg.bracketOffset)
+})
+
+test('bracket plates sit flush with shaped blocks and fit within the solid face', () => {
+  const draft = createModule('sign-bracket', 0, 0, 0, 'bracket', 0)
+  const cases = [
+    ['tri-plan:w', [0.1, 0, 2.7], [0, -1, 2], 2, [0.5, 0]],
+    ['tri-plan:w', [0.5, 0.5, 2.7], [1, 0, 2], -0.5, [0.5, 0.5]],
+    ['half-wall:e', [0.5, 0.5, 2.7], [-1, 0, 2], 1, [0.5, 0.5]],
+    ['half-corner:e', [0.51, 0.5, 2.7], [0, -1, 2], 2, [0.75, 0.5]],
+    ['tri-upper:n', [1, 0.76, 2.6], [1, 0, 2], -1, [1, 0.915]],
+    ['tri-lower:n', [1, 0.4, 2.8], [1, 0, 2], -1, [1, 0.725]],
+  ]
+  for (const [tag, point, place, turn, contact] of cases) {
+    const backing = { x: 0, y: 0, z: 2, fill: 'solid', tags: [tag] }
+    const sign = aimBracketSign(draft, [0, 0, 2], place, point, undefined, backing)
+    assert.ok(sign, tag)
+    const face = sign.cfg.bracketFace
+    const secondHit = {
+      'tri-plan:w': place[1] === -1 ? [0.72, 0, 2.1] : [0.2, 0.8, 2.1],
+      'tri-upper:n': [1, 0.88, 2.2],
+      'tri-lower:n': [1, 0.86, 2.4],
+      'half-wall:e': [0.5, 0.9, 2.1],
+      'half-corner:e': [0.97, 0.5, 2.1],
+    }[tag]
+    if (secondHit) {
+      const next = aimBracketSign(draft, [0, 0, 2], place, secondHit, undefined, backing)
+      assert.deepEqual(next.cfg.bracketFace, face, tag + ' uses one fixed snap point')
+    }
+    assert.ok(Math.abs(Math.sin((face.turn - turn) * Math.PI / 4)) < 1e-8, tag)
+    assert.ok(Math.abs(face.x - contact[0]) < 1e-8 && Math.abs(face.y - contact[1]) < 1e-8, tag)
+    assert.equal(equipmentReason([backing], [], sign), '', tag)
+    assert.equal(equipmentReason([], [], sign), 'wall', tag)
+    const { group } = drawnBounds(sign)
+    const base = group.localToWorld(new THREE.Vector3(0, -0.5, 0.75))
+    assert.ok(Math.hypot(base.x - face.x, base.y - face.y, base.z - 2.75 - face.lift) < 1e-8, tag)
+    const loaded = parse(serialize(toState({ name: 'Shaped wall', cells: [backing], lines: [], modules: [sign] })))
+    assert.ok(loaded.ok)
+    assert.deepEqual(loaded.state.modules[0].cfg.bracketFace, face, tag)
+  }
+
+  const wedge = { x: 0, y: 0, z: 2, fill: 'solid', tags: ['tri-upper:n'] }
+  const slope = aimBracketSign(draft, [0, 0, 2], [0, 0, 3], [0.95, 0.65, 2.65], undefined, wedge)
+  assert.equal(slope.cfg.bracketFace.x, 1, 'aiming at the slope picks its near upright end')
+  assert.equal(equipmentReason([wedge], [], slope), '')
+})
+
+test('the pillar sign preview and click use the same pointer height', () => {
+  const previous = useStore.getState()
+  try {
+    const pillar = { id: 'post', type: 'pillar', x: 4, y: 6, z: 0, cfg: { size: 'slim', height: 5 } }
+    const station = toState({ name: 'test', cells: [], modules: [pillar], lines: [] })
+    useStore.setState({ station, tool: 'module', moduleType: 'sign-bracket', currentBoards: undefined,
+      signPreview: null, signEditorOpen: false, past: [], future: [] })
+    let preview
+    const scene = new Proxy({
+      setModulePreview: (mod, blocked) => { if (!blocked) preview = mod },
+    }, { get: (obj, key) => obj[key] ?? (() => {}) })
+    const tool = new EquipmentTool({ scene: () => scene, hover: { current: null }, drag: { current: null } })
+    const info = { clientX: 100, clientY: 200, button: 0, preventDefault: () => {},
+      hit: { cell: [4, 6, 3], place: [5, 6, 3], solid: true, normal: [1, 0, 0],
+        point: [4.65, 6.5, 3.37], moduleId: pillar.id } }
+    tool.onMove(info)
+    const hovered = preview
+    assert.equal(hovered.cfg.pillarId, pillar.id)
+    tool.onDown(info)
+    tool.onUp(info)
+    assert.deepEqual(useStore.getState().station.modules.find(m => m.type === 'sign'), hovered)
+  } finally {
+    useStore.setState(previous)
+  }
+})
 
 test('wall signs centre on every booth face and align their top with the header', () => {
   for (const kind of ['info', 'ticket']) for (const [w, h] of [[3, 3], [4, 4], [5, 6]]) for (const z of [0, -4]) {

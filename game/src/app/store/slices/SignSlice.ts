@@ -150,6 +150,9 @@ export const createSignSlice: StateCreator<AppState, [], [], SignSlice> = (set, 
       if (next.frontBg !== undefined) cfg.frontBg = next.frontBg
       if (next.backBg !== undefined) cfg.backBg = next.backBg
       if (m.cfg.mount !== undefined) cfg.mount = m.cfg.mount
+      if (m.cfg.pillarId !== undefined) cfg.pillarId = m.cfg.pillarId
+      if (m.cfg.bracketFace !== undefined) cfg.bracketFace = m.cfg.bracketFace
+      if (m.cfg.bracketOffset !== undefined) cfg.bracketOffset = { ...m.cfg.bracketOffset }
       if (m.cfg.boothId !== undefined) cfg.boothId = m.cfg.boothId
       if (m.cfg.boothOffset !== undefined) cfg.boothOffset = { ...m.cfg.boothOffset }
       return { ...m, cfg }
@@ -259,6 +262,9 @@ export function signModuleWithPreview(mod: Module, preview: AppState['signPrevie
   if (preview.boards.frontBg !== undefined) cfg.frontBg = preview.boards.frontBg
   if (preview.boards.backBg !== undefined) cfg.backBg = preview.boards.backBg
   if (mod.cfg.mount !== undefined) cfg.mount = mod.cfg.mount
+  if (mod.cfg.pillarId !== undefined) cfg.pillarId = mod.cfg.pillarId
+  if (mod.cfg.bracketFace !== undefined) cfg.bracketFace = mod.cfg.bracketFace
+  if (mod.cfg.bracketOffset !== undefined) cfg.bracketOffset = { ...mod.cfg.bracketOffset }
   if (mod.cfg.boothId !== undefined) cfg.boothId = mod.cfg.boothId
   if (mod.cfg.boothOffset !== undefined) cfg.boothOffset = { ...mod.cfg.boothOffset }
   return { ...mod, cfg }

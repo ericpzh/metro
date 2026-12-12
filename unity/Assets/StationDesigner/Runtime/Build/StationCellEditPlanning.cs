@@ -1365,7 +1365,7 @@ namespace Metro.Build {
                         ":" + (cfg.Bool("showEnglish") ? "1" : "0");
                 // `lineMapSpec`/`signMountSpec` answer a mount the two-value sets can name.
                 case "linemap": return "linemap:" + (cfg.Text("mount") == "stand" ? "stand" : "wall");
-                case "sign": return "sign:" + (cfg.Text("mount") == "wall" ? "wall" : "ceiling");
+                case "sign": return "sign:" + (cfg.Text("mount") is "wall" or "bracket" ? cfg.Text("mount") : "ceiling");
                 default: return module.Type;
             }
         }
@@ -1410,7 +1410,7 @@ namespace Metro.Build {
                     bool dependent =
                         (string.Equals(module.Type, "pillar", StringComparison.Ordinal) &&
                             cfg.Text("bridgeId").Length > 0 && seen.Contains(cfg.Text("bridgeId"))) ||
-                        (string.Equals(module.Type, "calligraphy", StringComparison.Ordinal) &&
+                        ((module.Type == "calligraphy" || module.Type == "sign") &&
                             cfg.Text("pillarId").Length > 0 && seen.Contains(cfg.Text("pillarId"))) ||
                         (string.Equals(module.Type, "platform-edge", StringComparison.Ordinal) &&
                             cfg.Text("from").Length > 0 && seen.Contains(cfg.Text("from")));

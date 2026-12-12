@@ -1323,17 +1323,17 @@ export function isSignModule(mod: Module): mod is Extract<Module, { type: 'sign'
  * than sniff a module. A sign with no mount at all — every save written before the
  * wall board existed — is the hanging one, which is what it was.
  */
-export type SignMount = 'ceiling' | 'wall'
+export type SignMount = 'ceiling' | 'wall' | 'bracket'
 
-/** The two mounts, in palette order: the hung board first, the wall board beside it. */
-export const SIGN_MOUNTS: readonly SignMount[] = ['ceiling', 'wall']
+/** Sign mounts in palette order. */
+export const SIGN_MOUNTS: readonly SignMount[] = ['ceiling', 'wall', 'bracket']
 
 /** The mount a sign with none is: the overhead board, as it always was. */
 export const DEFAULT_SIGN_MOUNT: SignMount = 'ceiling'
 
-/** True for the value of a `cfg.mount`, so a save cannot carry a third one. */
+/** True for a supported saved mount. */
 export function isSignMount(value: unknown): value is SignMount {
-  return value === 'ceiling' || value === 'wall'
+  return value === 'ceiling' || value === 'wall' || value === 'bracket'
 }
 
 /** The panel's centre above the floor top for the **hung** board, metres. */
@@ -1368,6 +1368,7 @@ export interface SignMountSpec {
 
 export const SIGN_MOUNT_SPECS: Record<SignMount, SignMountSpec> = {
   ceiling: { mount: 'ceiling', label: msg('hung_sign'), panelZ: SIGN_CEILING_PANEL_Z, hung: true, doubleSided: true },
+  bracket: { mount: 'bracket', label: msg('bracket_sign'), panelZ: 0.75, hung: false, doubleSided: true },
   wall: { mount: 'wall', label: msg('wall_sign'), panelZ: SIGN_WALL_PANEL_Z, hung: false, doubleSided: false },
 }
 
@@ -1396,7 +1397,7 @@ export function signMountOf(cfg: object | undefined): SignMount {
 
 /** True when this mount is the wall board. */
 export function isWallSignMount(mount: SignMount | undefined): boolean {
-  return !signMountSpec(mount).hung
+  return !signMountSpec(mount).doubleSided
 }
 
 /**

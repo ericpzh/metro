@@ -38,6 +38,7 @@ import {
   lineMapCells,
   moduleFootprint,
   moveRebuilds,
+  wallSide,
 } from '../../sim/placement.ts';
 import { trackCells, trackOriginForCentre, edgeCells } from '../../sim/track.ts';
 import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
@@ -446,7 +447,8 @@ function createModuleRaw(
     }
     case 'sign':
     case 'sign-ceiling':
-    case 'sign-wall': {
+    case 'sign-wall':
+    case 'sign-bracket': {
       // A board is born with a composed **front** (§5.8), not a blank face: the
       // station's first line is already on it, so a fresh sign is readable before
       // the player has opened its editor. The current pair, when there is one, is
@@ -459,7 +461,7 @@ function createModuleRaw(
       // boards it holds, and the bins rewrite is the editor's presentation — running
       // it again here moves marks the preview has already placed, so what hangs
       // would drift from what was arranged.
-      const mount: SignMount = type === 'sign-wall' ? 'wall' : DEFAULT_SIGN_MOUNT
+      const mount: SignMount = type === 'sign-wall' ? 'wall' : type === 'sign-bracket' ? 'bracket' : DEFAULT_SIGN_MOUNT
       const doubleSided = signMountSpec(mount).doubleSided
       const source = sign ? { front: sign.front, back: doubleSided ? sign.back : [] } : null
       const boards = source
@@ -745,6 +747,17 @@ export function ensureSignLayouts(modules: readonly Module[], lines: SignLineSou
   let changed = false;
   const out = modules.map((mod): Module => {
     if (mod.type !== 'sign') return mod;
+    if (mod.cfg.mount === 'bracket') {
+      const offset = mod.cfg.bracketOffset;
+      const [sx, sy] = wallSide(mod.rot);
+      // Older bracket signs were stored one metre toward the pillar and at a continuous height.
+      const inset = !!mod.cfg.pillarId && offset !== undefined && offset.x * sx + offset.y * sy >= 0;
+      if (inset || !Number.isInteger(mod.z)) {
+        const bracketOffset = inset ? { x: offset.x - sx, y: offset.y - sy } : offset;
+        mod = { ...mod, z: Math.floor(mod.z + 2.65) - 1, cfg: { ...mod.cfg, bracketOffset } };
+        changed = true;
+      }
+    }
     const boards = signBoardsOf(mod.cfg, lines);
     const same =
       mod.cfg.components === undefined &&
@@ -767,6 +780,9 @@ export function ensureSignLayouts(modules: readonly Module[], lines: SignLineSou
     if (boards.frontBg !== undefined) cfg.frontBg = boards.frontBg;
     if (boards.backBg !== undefined) cfg.backBg = boards.backBg;
     if (mod.cfg.mount !== undefined) cfg.mount = mod.cfg.mount;
+    if (mod.cfg.pillarId !== undefined) cfg.pillarId = mod.cfg.pillarId;
+    if (mod.cfg.bracketFace !== undefined) cfg.bracketFace = mod.cfg.bracketFace;
+    if (mod.cfg.bracketOffset !== undefined) cfg.bracketOffset = { ...mod.cfg.bracketOffset };
     if (mod.cfg.boothId !== undefined) cfg.boothId = mod.cfg.boothId;
     if (mod.cfg.boothOffset !== undefined) cfg.boothOffset = { ...mod.cfg.boothOffset };
     return { ...mod, cfg };
@@ -865,7 +881,7 @@ export function removeModule(state: StationState, id: string): StationState {
   }
   const removedPillars = new Set(state.modules.filter(m => m.type === 'pillar' && (m.id === id || m.cfg.bridgeId === id)).map(m => m.id));
   const modules = state.modules.filter((m) => m.id !== id && !(m.type === 'pillar' && m.cfg.bridgeId === id)
-    && !(m.type === 'calligraphy' && m.cfg.pillarId && removedPillars.has(m.cfg.pillarId))).map((m): Module => {
+    && !((m.type === 'calligraphy' || m.type === 'sign') && m.cfg.pillarId && removedPillars.has(m.cfg.pillarId))).map((m): Module => {
     if (gone?.type !== 'pillar' || gone.cfg.bridgeId !== m.id || m.type !== 'track') return m;
     // Deleting a generated pier is a persistent choice, carried by its bridge.
     // Otherwise the next edit or load would silently regenerate the same pier.
@@ -930,7 +946,7 @@ export function moveEquipment(state: StationState, moved: Module): StationState 
   if (!original) return state;
   if (moved.type === 'pillar' && original.type === 'pillar') {
     return { ...state, modules: state.modules.map(m => m.id === moved.id ? moved
-      : m.type === 'calligraphy' && m.cfg.pillarId === moved.id
+      : (m.type === 'calligraphy' || m.type === 'sign') && m.cfg.pillarId === moved.id
         ? { ...m, x: m.x + moved.x - original.x, y: m.y + moved.y - original.y, z: m.z + moved.z - original.z }
         : m) };
   }

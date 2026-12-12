@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -812,7 +813,7 @@ namespace Metro.Build {
                 case "monitor": return m.Config.Text("mount") == "wall";
                 case "tvm": return IsWallRecharge(m.Config);
                 case "exit": return m.Config.Text("style") == "doorway";
-                case "sign": return m.Config.Text("mount") == "wall";
+                case "sign": return m.Config.Text("mount") is "wall" or "bracket";
                 case "glass": return !GlassStandsOnFloor(m);
                 case "linemap": return m.Config.Text("mount") != "stand";
                 case "billboard":
@@ -863,7 +864,7 @@ namespace Metro.Build {
                 case "hanger-roof": return true;
                 case "cctv": return config.Text("variant") != "post";
                 case "monitor": return config.Text("mount") != "wall";
-                case "sign": return config.Text("mount") != "wall";
+                case "sign": return config.Text("mount") != "wall" && config.Text("mount") != "bracket";
                 case "hanger": return config.Text("mount") == "roof";
                 default: return false;
             }
@@ -975,7 +976,7 @@ namespace Metro.Build {
                 case "sign": {
                     if (!IsWallMounted(m)) return Array.Empty<int>();
                     // SIGN_WALL_PANEL_Z 1.65 with a PANEL_MIN_H 0.4 board: the second course.
-                    return Courses(1.45, 0.4);
+                    return m.Config.Text("mount") == "bracket" ? new[] { 0 } : Courses(1.45, 0.4);
                 }
                 default: return Array.Empty<int>();
             }
@@ -1255,13 +1256,29 @@ namespace Metro.Build {
                     const double half = panelMinH * 0.5;
                     const double standOff = 0.003;
                     bool hasBooth = !string.IsNullOrEmpty(m.Config.Text("boothId"));
-                    double panelZ = hasBooth ? 2.4 - half : 1.65;
+                    double panelZ = m.Config.Text("mount") == "bracket" ? 0.75 : hasBooth ? 2.4 - half : 1.65;
                     double width = SignBoardWidth(m.Config);
                     double dx = 0, dy = 0;
                     if (hasBooth) SignBoardWidthReader.TryReadPoint(m.Config.Json("boothOffset"), out dx, out dy);
                     int rot = NormRot(m.Rotation);
                     WallSide(rot, out var sx, out var sy);
                     double cx = m.X + 0.5 + dx, cy = m.Y + 0.5 + dy;
+                    if (m.Config.Text("mount") == "bracket") {
+                        if (StationBracketFaces.TryPose(m.Config, out var face)) {
+                            var outline = StationBracketFaces.Plan(m.X, m.Y, face, width + 0.12);
+                            box = new StationBox(outline.Min(p => p.Item1), outline.Min(p => p.Item2), z0 + panelZ + face.Lift - half,
+                                outline.Max(p => p.Item1), outline.Max(p => p.Item2), z0 + panelZ + face.Lift + half);
+                            return true;
+                        }
+                        SignBoardWidthReader.TryReadPoint(m.Config.Json("bracketOffset"), out dx, out dy);
+                        double x = cx + dx + sx * 0.5, y = cy + dy + sy * 0.5;
+                        double endX = x - sx * (width + 0.12), endY = y - sy * (width + 0.12);
+                        box = new StationBox(Math.Min(x, endX) - Math.Abs(sy) * 0.08,
+                            Math.Min(y, endY) - Math.Abs(sx) * 0.08, z0 + panelZ - half,
+                            Math.Max(x, endX) + Math.Abs(sy) * 0.08,
+                            Math.Max(y, endY) + Math.Abs(sx) * 0.08, z0 + panelZ + half);
+                        return true;
+                    }
                     double wallX = cx + sx * 0.5, wallY = cy + sy * 0.5;
                     double x0 = rot % 2 == 1 ? Math.Min(wallX, wallX - sx * standOff) : cx - width * 0.5;
                     double x1 = rot % 2 == 1 ? Math.Max(wallX, wallX - sx * standOff) : cx + width * 0.5;

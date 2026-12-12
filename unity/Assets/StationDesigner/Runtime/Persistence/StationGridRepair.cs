@@ -98,7 +98,7 @@ namespace Metro.Persistence {
                 bool wall = type == "billboard" || type == "calligraphy" || type == "mirror" ||
                     (type == "tunnel-fixture" && (string)cfg?["variant"] != "floor-conduit") ||
                     (type == "monitor" && (string)cfg?["mount"] == "wall") ||
-                    (type == "sign" && (string)cfg?["mount"] == "wall") ||
+                    (type == "sign" && ((string)cfg?["mount"] is "wall" or "bracket")) ||
                     (type == "linemap" && (string)cfg?["mount"] != "stand");
                 if (type == "glass") {
                     string variant = (string)cfg?["variant"];

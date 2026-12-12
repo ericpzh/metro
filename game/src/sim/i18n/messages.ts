@@ -3750,6 +3750,14 @@ export const messages = {
     "zh": "吊挂指示牌",
     "en": "Hung sign"
   },
+  "snap_side_sign": {
+    "zh": "沿墙壁或支柱侧面悬停，按米选择安装高度",
+    "en": "Hover over a wall or pillar side to choose the height in 1 m steps"
+  },
+  "bracket_sign": {
+    "zh": "侧挂指示牌",
+    "en": "Side-mounted sign"
+  },
   "wall_sign": {
     "zh": "墙面指示牌",
     "en": "Wall sign"

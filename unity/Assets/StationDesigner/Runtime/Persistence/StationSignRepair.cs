@@ -109,9 +109,23 @@ namespace Metro.Persistence {
                 front=Face(JArray.Parse(StationSignLayouts.Default(null))); back=new JArray();
             }
             var next=new JObject {["front"]=front,["back"]=back};
-            foreach(string name in new[]{"mount","boothId","boothOffset"}) if(cfg.Property(name)!=null) next[name]=cfg[name].DeepClone();
+            foreach(string name in new[]{"mount","boothId","boothOffset","pillarId","bracketOffset","bracketFace"}) if(cfg.Property(name)!=null) next[name]=cfg[name].DeepClone();
             string frontBg=NormalizeBg(cfg["frontBg"]); if(frontBg!=null) next["frontBg"]=frontBg;
             string backBg=NormalizeBg(cfg["backBg"]); if(backBg!=null) next["backBg"]=backBg;
+            if ((string)cfg["mount"] == "bracket") {
+                double z = Numeric(mod["z"], "height");
+                bool inset = false;
+                if (!string.IsNullOrEmpty((string)cfg["pillarId"]) && next["bracketOffset"] is JObject offset) {
+                    StationFootprints.WallSide((int?)mod["rot"] ?? 0, out int sx, out int sy);
+                    double x = Numeric(offset["x"], "bracket offset"), y = Numeric(offset["y"], "bracket offset");
+                    inset = x * sx + y * sy >= 0;
+                    if (inset) {
+                        offset["x"] = x - sx;
+                        offset["y"] = y - sy;
+                    }
+                }
+                if (inset || z != Math.Truncate(z)) mod["z"] = (int)Math.Floor(z + 2.65) - 1;
+            }
             mod["cfg"]=next; return mod.ToString(Formatting.None);
         }
     }

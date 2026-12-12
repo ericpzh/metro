@@ -25,6 +25,7 @@ function isHeadHouseExit(id: string): boolean {
 }
 
 function snapDescriptionForId(id: string): string | undefined {
+  if (id === 'sign-bracket') return msg('snap_side_sign')
   if (id === 'sign-wall') return msg('snap_booths')
   if (isDoorType(id)) return msg('snap_curtain_wall')
   if (id === 'curtain-wall') return msg('snap_curtain_and_doors')

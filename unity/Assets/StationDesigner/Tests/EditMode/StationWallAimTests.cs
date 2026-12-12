@@ -59,6 +59,68 @@ namespace Metro.EditModeTests {
             };
 
         [Test]
+        public void ABracketSignUsesThePickedFaceAndWallOrPillarCourse() {
+            var wall = WallHit("sign-bracket", 2, 2, 2, 2, 3);
+            var plan = StationModulePlacement.Resolve(index, wall);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("bracket", plan.Candidate.Text("mount"));
+            Assert.AreEqual(1, plan.Candidate.Z);
+
+            var save = Save();
+            ((JArray)save["static"]["modules"]).Add(new JObject {
+                ["id"] = "post", ["type"] = "pillar", ["x"] = 6, ["y"] = 2, ["z"] = 0,
+                ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 5 },
+            });
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var withPillar, out _));
+            var point = new StationPoint(6.82, 2.85, 3.37);
+            var side = new StationPoint(1, 0, 0);
+            var pillar = new StationPlacementRequest {
+                ToolType = "sign-bracket", TargetModuleId = "post", ModulePoint = point,
+                Hit = StationPlacementHit.FromNormal(point, side, true),
+            };
+            plan = StationModulePlacement.Resolve(withPillar, pillar);
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("post", plan.Candidate.Text("pillarId"));
+            Assert.AreEqual(2, plan.Candidate.Z);
+            Assert.AreEqual(3, plan.Candidate.Rotation);
+            var record = StationModulePlacement.ToRecord(plan.Candidate);
+            Assert.IsTrue(StationFootprints.TryClearance(record, out var bounds, out _));
+            Assert.AreEqual(6.988, bounds.X0, 1e-8);
+            Assert.Greater(bounds.X1, 7.9);
+        }
+
+        [TestCase("tri-plan:w", .1, 0, .7, 0, -1, 2, .5, 0)]
+        [TestCase("tri-upper:n", 1, .88, .2, 1, 0, -1, 1, .915)]
+        [TestCase("tri-lower:n", 1, .86, .4, 1, 0, -1, 1, .725)]
+        [TestCase("tri-plan:w", .5, .5, .7, 1, 0, -.5, .5, .5)]
+        [TestCase("half-wall:e", .5, .5, .7, -1, 0, 1, .5, .5)]
+        [TestCase("half-corner:e", .7, .5, .7, 0, -1, 2, .75, .5)]
+        [TestCase("tri-upper:n", 1, .76, .6, 1, 0, -1, 1, .915)]
+        [TestCase("tri-lower:n", 1, .4, .8, 1, 0, -1, 1, .725)]
+        public void BracketSignFitsTheSolidShapedFace(string tag, double x, double y, double z,
+                int dx, int dy, double turn, double contactX, double contactY) {
+            var save = Save();
+            ((JArray)save["static"]["cells"]).Add(new JObject {
+                ["x"] = 6, ["y"] = 6, ["z"] = 2, ["fill"] = "solid", ["tags"] = new JArray(tag),
+            });
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var shaped, out _));
+            var plan = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                ToolType = "sign-bracket",
+                Hit = new StationPlacementHit(6, 6, 2, 6 + dx, 6 + dy, 2, true,
+                    new StationPoint(6 + x, 6 + y, 2 + z), 2 + z),
+            });
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            var record = StationModulePlacement.ToRecord(plan.Candidate);
+            Assert.IsTrue(StationBracketFaces.TryPose(record.Config, out var face));
+            Assert.AreEqual(0, Math.Sin((face.Turn - turn) * Math.PI / 4), 1e-8);
+            Assert.AreEqual(contactX, face.X, 1e-8);
+            Assert.AreEqual(contactY, face.Y, 1e-8);
+            Assert.IsTrue(StationBracketFaces.Supported(shaped.GetCell(6, 6, 2), face));
+        }
+
+        [Test]
         public void AWallPieceStandsOnTheFloorAtTheFootOfTheColumn() {
             // The pointer hits the wall course at (2,2,2) from the air cell (2,3,2) in front.
             var at = StationModulePlacement.AimCell(index, WallHit("monitor-wall", 2, 2, 2, 2, 3));

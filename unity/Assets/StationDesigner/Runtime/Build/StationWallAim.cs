@@ -40,6 +40,8 @@ namespace Metro.Build {
             double height = box.Z1 - box.Z0;
             double inset = (record.Type == "sign" || record.Type == "tunnel-fixture") && height < 1 ? (1 - height) / 2 : 0;
             double z = record.ExactZ + hit.Z + inset - box.Z0;
+            if (record.Type == "sign" && record.Config.Text("mount") == "bracket")
+                z = hit.Z - 1;
             if (record.Type == "calligraphy") z = Math.Floor(z + 0.5);
             draft.ExactZ = z;
             draft.Z = (int)Math.Truncate(z);
@@ -59,6 +61,43 @@ namespace Metro.Build {
                 draft.Z = (int)Math.Floor(point.Z) - 1;
                 draft.ExactZ = null;
                 draft.Set("pillarId", pillar.Id);
+                return;
+            }
+            if (draft.Type == "sign" && draft.Text("mount") == "bracket") {
+                draft.Config.Remove("pillarId");
+                draft.Config.Remove("bracketOffset");
+                draft.JsonKeys.Remove("bracketOffset");
+                draft.Config.Remove("bracketFace");
+                draft.JsonKeys.Remove("bracketFace");
+                var faceHit = request.Hit;
+                var cell = index.GetCell(faceHit.X, faceHit.Y, faceHit.Z);
+                if (!request.ModulePoint.HasValue && cell?.IsSolid == true && !StationCellRules.ShapeOf(cell.Tags).IsFull) {
+                    if (!StationBracketFaces.Snap(cell, faceHit, out var face)) {
+                        draft.ExactZ = null;
+                        return;
+                    }
+                    draft.X = faceHit.X;
+                    draft.Y = faceHit.Y;
+                    draft.Z = faceHit.Z - 1;
+                    draft.ExactZ = draft.Z;
+                    draft.SetJson("bracketFace", face.Json());
+                    return;
+                }
+                if (!request.ModulePoint.HasValue || !IsSide(request.Hit) ||
+                    !index.TryGetModule(request.TargetModuleId, out var pillar) || pillar.Type != "pillar") return;
+                var point = request.ModulePoint.Value;
+                StationFootprints.PillarOffset(pillar, out double pillarOffsetX, out double pillarOffsetY);
+                draft.Rotation = FaceRotation(request.Hit, draft.Rotation);
+                StationFootprints.WallSide(draft.Rotation, out int sx, out int sy);
+                double radius = StationFootprints.PillarWidth(pillar) * 0.5 - (pillar.Config.Text("size") == "thick" ? 0.012 : 0);
+                draft.X = pillar.X;
+                draft.Y = pillar.Y;
+                draft.ExactZ = Math.Floor(point.Z) - 1;
+                draft.Z = (int)Math.Truncate(draft.ExactZ.Value);
+                draft.Set("pillarId", pillar.Id);
+                var format = System.Globalization.CultureInfo.InvariantCulture;
+                draft.SetJson("bracketOffset", "{\"x\":" + (pillarOffsetX - sx * (0.5 + radius)).ToString("R", format) +
+                    ",\"y\":" + (pillarOffsetY - sy * (0.5 + radius)).ToString("R", format) + "}");
                 return;
             }
             if (draft.Type != "sign" || draft.Text("mount") != "wall") return;
@@ -94,6 +133,12 @@ namespace Metro.Build {
                 double bottom = fixture.ExactZ + 0.4;
                 double top = support.Z + support.Config.Number("height", 5);
                 return bottom >= support.Z + 0.1 && bottom + fixture.PanelHeight <= top - 0.1;
+            }
+            if (support.Type == "pillar" && fixture.Type == "sign" && fixture.Config.Text("mount") == "bracket" &&
+                fixture.Config.Text("pillarId") == support.Id && fixture.X == support.X && fixture.Y == support.Y) {
+                return StationFootprints.TryClearance(support, out var pillarBox, out _) &&
+                    StationFootprints.TryClearance(fixture, out var signBox, out _) &&
+                    signBox.Z0 >= pillarBox.Z0 && signBox.Z1 <= pillarBox.Z1;
             }
             if (support.Type != "booth" || fixture.Type != "sign" ||
                 fixture.Config.Text("mount") != "wall" || fixture.Config.Text("boothId") != support.Id) return false;

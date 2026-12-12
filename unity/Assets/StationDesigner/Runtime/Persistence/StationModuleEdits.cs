@@ -248,7 +248,7 @@ namespace Metro.Persistence {
             var cfg = record["cfg"] as JObject;
             if (draft.Type == "sign" || draft.Type == "calligraphy") {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
-                foreach (var key in draft.Type == "sign" ? new[] { "boothId", "boothOffset" } : new[] { "pillarId" }) {
+                foreach (var key in draft.Type == "sign" ? new[] { "boothId", "boothOffset", "pillarId", "bracketOffset", "bracketFace" } : new[] { "pillarId" }) {
                     if (!draft.Config.TryGetValue(key, out var value)) cfg.Remove(key);
                     else cfg[key] = draft.JsonKeys.Contains(key) ? JToken.Parse(value) : new JValue(value);
                 }

@@ -652,11 +652,11 @@ namespace Metro.Build {
                 parsed.Type = "calligraphy";
                 var rest = id == "calligraphy" ? "kai" : id.Substring("calligraphy-".Length);
                 parsed.Variant = rest.Length > 0 ? rest : "kai";
-            } else if (id == "sign" || id == "sign-wall" || id == "sign-ceiling") {
+            } else if (id == "sign" || id == "sign-wall" || id == "sign-bracket" || id == "sign-ceiling") {
                 // A 标识: the palette id names its mount  the hung board by default, or the wall
                 // board  and it is born with a composed front (`defaultSignLayout`).
                 parsed.Type = "sign";
-                parsed.Variant = id == "sign-wall" ? "wall" : id == "sign-ceiling" ? "ceiling" : "";
+                parsed.Variant = id == "sign" ? "" : id.Substring("sign-".Length);
             } else if (id == "pillar" || id == "pillar-slim" || id == "pillar-thick") {
                 // A free-standing 支柱 (`createModule`'s pillar branch): one cell, one shaft, and
                 // the palette id names its gauge. Its height is the tool's armed section.
@@ -733,7 +733,7 @@ namespace Metro.Build {
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
             if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
-            if (id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall") return true;
+            if (id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
             if (id.StartsWith("linemap-", StringComparison.Ordinal) && id != "linemap-stand") return true;
@@ -1596,7 +1596,8 @@ namespace Metro.Build {
                     draft.CeilingAnchored = topOver;
                 }
             }
-            draft.ExactZ = source.ExactZ == source.Z ? (double?)null : z + source.ExactZ - source.Z;
+            draft.ExactZ = source.ExactZ == source.Z || (source.Type == "sign" && source.Config.Text("mount") == "bracket")
+                ? (double?)null : z + source.ExactZ - source.Z;
             StationWallAim.AlignDecor(draft, request.Hit);
             if (index != null) StationWallAim.SnapFixture(index, draft, request);
             if (draft.Type == "floor-mark" && index != null && index.Document.Lines.Count > 0)
@@ -1730,11 +1731,26 @@ namespace Metro.Build {
             // `equipmentReason`, so a refused placement still names what it would have hit.
             CollectColliders(index, record, box, colliders, unverified);
             if (wall) {
-                string backingId = draft.Type == "sign" ? draft.Text("boothId") : draft.Text("pillarId");
+                string backingId = draft.Type == "sign" && draft.Text("mount") != "bracket"
+                    ? draft.Text("boothId") : draft.Text("pillarId");
+                if (draft.Type == "sign" && draft.Text("mount") == "bracket") {
+                    if (!string.IsNullOrEmpty(backingId) && !index.TryGetModule(backingId, out _)) return "wall";
+                    var plan = StationBracketFaces.TryPose(record.Config, out var face)
+                        ? StationBracketFaces.Plan(record.X, record.Y, face, StationFootprints.SignBoardWidth(record.Config) + 0.12)
+                        : null;
+                    if (plan != null && !StationBracketFaces.Supported(index.GetCell(record.X, record.Y, record.Z + 1), face))
+                        return "wall";
+                    for (int x = (int)Math.Floor(box.X0 + 1e-8); x < box.X1 - 1e-8; x++)
+                        for (int y = (int)Math.Floor(box.Y0 + 1e-8); y < box.Y1 - 1e-8; y++)
+                            for (int z = (int)Math.Floor(box.Z0 + 1e-8); z < box.Z1 - 1e-8; z++)
+                                if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
+                                    (plan == null || StationBracketFaces.IntersectsCell(plan, box, cell))) return "occupied";
+                }
                 if (index.TryGetModule(backingId, out var backing)) {
                     if (!StationWallAim.SupportsFixture(backing, record))
                         return backing.Type == "booth" ? "booth-width" : "wall";
-                } else if (!WallSupport(index, record, draft.ExactZ.HasValue ? box : (StationBox?)null)) return "wall";
+                } else if (!StationBracketFaces.TryPose(record.Config, out _) &&
+                    !WallSupport(index, record, draft.ExactZ.HasValue ? box : (StationBox?)null)) return "wall";
                 return colliders.Count > 0 ? "occupied" : "";
             }
             bool cover = draft.Type == "psd-end" && draft.Text("variant") == "cover";

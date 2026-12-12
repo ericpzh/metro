@@ -76,7 +76,7 @@ function modelGhostKey(mod: Module): string {
                           // the wall board, and anything else — including a mount a save
                           // does not spell (`DEFAULT_SIGN_MOUNT`, `sim/sign.ts`) — is the
                           // hanging board it is drawn as.
-                          ? `:${mod.cfg.mount === 'wall' ? 'wall' : 'ceiling'}:${mod.cfg.boothId ?? ''}:${JSON.stringify(mod.cfg.boothOffset ?? {})}`
+                          ? `:${mod.cfg.mount ?? 'ceiling'}:${mod.cfg.boothId ?? ''}:${JSON.stringify(mod.cfg.bracketFace ?? mod.cfg.boothOffset ?? mod.cfg.bracketOffset ?? {})}`
                           : ''
   if (mod.type === 'monitor') return `monitor:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
   if (mod.type === 'mirror') return `mirror:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.cfg.height ?? 1}`

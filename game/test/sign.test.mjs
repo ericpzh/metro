@@ -159,10 +159,10 @@ test('a ceiling-hung piece needs an actual exposed ceiling', () => {
 })
 
 test('the piece is created with the mount its palette tile names', () => {
-  // Two mounts, in palette order, and one piece: the mount travels in `cfg` so every
+  // The mount travels in `cfg` so every
   // rule below can ask the module rather than the id it was armed with.
-  assert.deepEqual(SIGN_MOUNTS, ['ceiling', 'wall'])
-  assert.deepEqual(MODULE_OPTIONS.filter((m) => isSignType(m.id)).map((m) => m.id), ['sign-ceiling', 'sign-wall'])
+  assert.deepEqual(SIGN_MOUNTS, ['ceiling', 'wall', 'bracket'])
+  assert.deepEqual(MODULE_OPTIONS.filter((m) => isSignType(m.id)).map((m) => m.id), ['sign-ceiling', 'sign-wall', 'sign-bracket'])
   assert.equal(isSignMount('wall'), true)
   assert.equal(isSignMount('floor'), false)
   assert.equal(signMountOf({ mount: 'floor' }), 'ceiling', 'an unknown mount is the hung board')
@@ -170,7 +170,7 @@ test('the piece is created with the mount its palette tile names', () => {
   assert.equal(createModule('sign', 1, 2, 3, 's', 1)?.cfg.mount, 'ceiling', 'a bare type is the overhead board')
   assert.equal(createModule('sign-ceiling', 1, 2, 3, 's', 1)?.cfg.mount, 'ceiling')
   assert.equal(createModule('sign-wall', 1, 2, 3, 's', 1)?.cfg.mount, 'wall')
-  // ...and only the hung board gets a second face to print on.
+  assert.equal(createModule('sign-bracket', 1, 2, 3, 's', 1)?.cfg.mount, 'bracket')
   const boards = { front: SIGN_BACKLESS_FRONT, back: SIGN_BACK }
   const wall = createModule('sign-wall', 1, 2, 3, 'w', 0, undefined, 'up', 'lane', [LINE_2], boards)
   const hung = createModule('sign-ceiling', 1, 2, 3, 'c', 0, undefined, 'up', 'lane', [LINE_2], boards)
@@ -319,7 +319,7 @@ test('the mount vocabulary reads an id and a legacy save the way the piece does'
   assert.equal(signMountSpec('wall').doubleSided, false)
   // The palette tiles are built from that table, so the labels are its own words.
   const tiles = MODULE_OPTIONS.filter((m) => isSignType(m.id))
-  assert.deepEqual(tiles.map((m) => m.label), [signMountSpec('ceiling').label, signMountSpec('wall').label])
+  assert.deepEqual(tiles.map((m) => m.label), SIGN_MOUNTS.map(mount => signMountSpec(mount).label))
 
   // A **legacy save** — a single `components` list, and now a mount — is repaired to the
   // pair *and keeps the mount it was written with*, wall board included: the repair writes

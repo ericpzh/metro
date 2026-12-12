@@ -360,7 +360,7 @@ export function isSignType(type: string): boolean {
 export function isWallMountedType(type: string): boolean {
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return tunnelFixture !== 'floor-conduit'
-  return type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
+  return type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type === 'sign-bracket' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
 }
 
 /** True for the fence piece, which drags out a run like the wall tool. */
@@ -406,6 +406,7 @@ export function supportsLinePlacement(type: string): boolean {
 
 /** Pieces the generic line gesture must leave to their own tool or gesture. */
 const LINE_PLACEMENT_EXCLUDED: ReadonlySet<string> = new Set([
+  'sign-bracket',
   'road',
   'bridge',
   'track',

@@ -230,6 +230,7 @@ function viewDir(id: string): THREE.Vector3 {
   // A 指示牌 is composed of boards printed on its face — the hung one on both faces,
   // the wall one on the one face it has — so either tile looks straight at what it
   // prints.
+  if (id === 'sign-bracket') return new THREE.Vector3(-1, -0.38, 0.30).normalize()
   if (id.startsWith('sign')) return FRONT
   // A 时钟 is a dial facing **down**: from the isometric angle its icon would be
   // the bezel's dark top and nothing else, so its tile looks up at the face from
@@ -487,12 +488,13 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     }
     case 'sign':
     case 'sign-ceiling':
-    case 'sign-wall': {
+    case 'sign-wall':
+    case 'sign-bracket': {
       // The palette icon shows the front a fresh click would hang — the same default
       // `createModule` builds for a piece placed with no composed boards — and the
       // same empty back, because a thumbnail of the back would be a black tile. A
       // **wall** board has no back at all: the wall is behind it.
-      const mount: SignMount = id === 'sign-wall' ? 'wall' : DEFAULT_SIGN_MOUNT
+      const mount: SignMount = id === 'sign-wall' ? 'wall' : id === 'sign-bracket' ? 'bracket' : DEFAULT_SIGN_MOUNT
       const boards = makeSignBoards(undefined, station)
       return {
         id,

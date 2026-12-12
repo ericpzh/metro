@@ -12,7 +12,7 @@ namespace Metro.App {
     /* ------------------------------------------------------------------ the two mounts */
 
     /// <summary>The two ways a 指示牌 is fixed (port of `SignMount` in `sim/sign.ts`).</summary>
-    public enum StationSignMount { Ceiling = 0, Wall = 1 }
+    public enum StationSignMount { Ceiling = 0, Wall = 1, Bracket = 2 }
 
     /// <summary>One logical board face: 正面 or 背面 (`SignFaceName`).</summary>
     public enum StationSignFaceName { Front = 0, Back = 1 }
@@ -87,7 +87,7 @@ namespace Metro.App {
 
         public static string Face(StationSignFaceName face) => face == StationSignFaceName.Front ? "front" : "back";
         public static string Side(StationSignFaceName face) => face == StationSignFaceName.Front ? "left" : "right";
-        public static string Mount(StationSignMount mount) => mount == StationSignMount.Wall ? "wall" : "ceiling";
+        public static string Mount(StationSignMount mount) => mount == StationSignMount.Bracket ? "bracket" : mount == StationSignMount.Wall ? "wall" : "ceiling";
 
         static int Clamp(int value, int min, int max) => value < min ? min : value > max ? max : value;
     }
@@ -131,15 +131,15 @@ namespace Metro.App {
 
         /// <summary>The mount a config names, repaired: absent or unknown is the hanging board.</summary>
         public static StationSignMount Of(string mount) =>
-            string.Equals(mount, "wall", StringComparison.Ordinal) ? StationSignMount.Wall : StationSignMount.Ceiling;
+            mount == "bracket" ? StationSignMount.Bracket : mount == "wall" ? StationSignMount.Wall : StationSignMount.Ceiling;
 
         /// <summary>A hung 指示牌 is read from both sides; a wall board has a wall behind it.</summary>
         public static bool DoubleSided(StationSignMount mount) => mount != StationSignMount.Wall;
 
-        public static bool Hung(StationSignMount mount) => mount != StationSignMount.Wall;
+        public static bool Hung(StationSignMount mount) => mount == StationSignMount.Ceiling;
 
         public static float PanelZ(StationSignMount mount, bool booth) =>
-            Hung(mount) ? CeilingPanelZ : booth ? BoothPanelZ : WallPanelZ;
+            Hung(mount) ? CeilingPanelZ : mount == StationSignMount.Bracket ? 0.75f : booth ? BoothPanelZ : WallPanelZ;
 
         /// <summary>`hangCeilingLocal` semantics: the hang surface's local height, metres.</summary>
         public static float PanelCentre(StationSignMount mount, float hangCeilingLocal, bool booth) =>
@@ -1098,7 +1098,8 @@ namespace Metro.App {
             // RCA 15 §2: a promoted holder is accepted only on the verified contract
             // (`TryVerifyHolder`), and the printed plane then comes from the holder's own
             // measured clear exterior — never from a constant that may sit inside it.
-            var holder = holders.For(request.Mount);
+            bool bracket = request.Mount == StationSignMount.Bracket;
+            var holder = bracket ? null : holders.For(request.Mount);
             bool matched = TryVerifyHolder(holder, request.Mount, panel, PanelCentreZ, request.HangCeilingLocal,
                 out var clearance);
             HolderClearance = clearance;
@@ -1117,20 +1118,31 @@ namespace Metro.App {
                 FacePlaneZ = clearance.FaceZ;
             } else {
                 HolderSource = "parts";
-                FacePlaneZ = ProceduralFacePlane(hung);
+                FacePlaneZ = ProceduralFacePlane(hung || bracket);
                 BuildParts(materials, panel, hung);
             }
 
             bool doubleSided = StationSignMounts.DoubleSided(request.Mount);
             if (StationSignBoards.HasInk(mounted.Front, StationSignFaceName.Front)) {
-                front = BuildFaceSlot(materials, StationSignFaceName.Front, panel, hung, FacePlaneZ);
+                front = BuildFaceSlot(materials, StationSignFaceName.Front, panel, hung || bracket, FacePlaneZ);
                 if (front != null) BoardCount++;
             }
             if (doubleSided && StationSignBoards.HasInk(mounted.Back, StationSignFaceName.Back)) {
-                back = BuildFaceSlot(materials, StationSignFaceName.Back, panel, hung, FacePlaneZ);
+                back = BuildFaceSlot(materials, StationSignFaceName.Back, panel, hung || bracket, FacePlaneZ);
                 if (back != null) BoardCount++;
             }
             if (BoardCount == 0 && !hung && string.IsNullOrEmpty(Issue)) Issue = "no board content";
+            if (bracket) {
+                var rotation = Quaternion.Euler(0f, -90f, 0f);
+                const float bracketLength = 0.12f;
+                var offset = new Vector3(0f, 0f, -0.5f + bracketLength + panel.x * 0.5f);
+                foreach (Transform child in transform) {
+                    if (!child.gameObject.activeSelf) continue;
+                    child.localPosition = rotation * child.localPosition + offset;
+                    child.localRotation = rotation * child.localRotation;
+                }
+                BuildWallBracket(materials, panel.y);
+            }
             LocalBounds = Measure();
         }
 
@@ -1181,7 +1193,7 @@ namespace Metro.App {
         /// the sheet alone — the wall is its backing.
         /// </summary>
         void BuildParts(StationSignMaterials materials, Vector2 panel, bool hung) {
-            if (!hung) return;
+            if (!hung && Mount != StationSignMount.Bracket) return;
             float width = panel.x;
             float height = panel.y;
             float zc = PanelCentreZ;
@@ -1191,7 +1203,7 @@ namespace Metro.App {
             float rodLength = rodTop - rodBottom;
             float rodX = Mathf.Max(0.22f, width / 2f - 0.35f);
             var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
-            if (rodLength > 0.001f) {
+            if (hung && rodLength > 0.001f) {
                 float centre = (rodBottom + rodTop) / 2f;
                 for (int side = -1; side <= 1; side += 2) {
                     Box("rod", rodMat, new Vector3(side * rodX, centre, 0f),
@@ -1205,7 +1217,7 @@ namespace Metro.App {
                     rodHw.CeilingMountHardware(rodX, 0f, ceiling, 0.16f, 0.16f, 0.04f, 0.05f, rodBottom, HardwareBucket.Rod);
                     EmitHardware(rodHw, materials, rodMat, "sign-rod-bolts", "sign-rod-hardware");
                 }
-            } else if (string.IsNullOrEmpty(Issue)) {
+            } else if (hung && string.IsNullOrEmpty(Issue)) {
                 Issue = "no headroom for suspension rods";
             }
             // RCA 15 §2: the body is a **vertical** board — width, height, then the board's
@@ -1219,6 +1231,25 @@ namespace Metro.App {
                 new Vector3(width - 0.03f, height - 0.03f, StationSignMounts.BoardThickness + 0.012f));
 
             BuildSignFrameHardware(materials, rodMat, width, height, zc, rodX);
+        }
+
+        void BuildWallBracket(StationSignMaterials materials, float height) {
+            float y = PanelCentreZ;
+            Box("wall bracket", materials.DarkSteel, new Vector3(0f, y, -0.487f), new Vector3(0.16f, height, 0.014f));
+            Box("bracket neck", materials.DarkSteel, new Vector3(0f, y, -0.436f), new Vector3(0.076f, height - 0.08f, 0.088f));
+            Box("sign end shoe", materials.DarkSteel, new Vector3(0f, y, -0.386f), new Vector3(0.102f, height - 0.044f, 0.012f));
+            var hw = new SignFrameHardwareBuilder();
+            hw.Box(HardwareBucket.Black, 0f, y, -0.497f, 0.158f, height - 0.002f, 0.006f);
+            hw.Box(HardwareBucket.Steel, 0f, y, -0.478f, 0.148f, height - 0.012f, 0.004f);
+            foreach (int side in new[] { -1, 1 }) {
+                foreach (int end in new[] { -1, 1 }) {
+                    hw.Screw(FaceDir.PosZ, side * 0.056f, y + end * (height / 2f - 0.025f), -0.476f, 0.006f);
+                    hw.Screw(side < 0 ? FaceDir.NegX : FaceDir.PosX, side * 0.051f, y + end * (height / 2f - 0.06f), -0.386f, 0.0032f);
+                    hw.Box(HardwareBucket.DarkSteel, side * 0.044f, y + end * (height / 2f - 0.055f), -0.44f, 0.014f, 0.018f, 0.076f);
+                }
+                hw.Box(HardwareBucket.Black, side * 0.039f, y, -0.439f, 0.002f, height - 0.128f, 0.068f);
+            }
+            EmitHardware(hw, materials, materials.Steel, "sign-wall-bracket", null);
         }
 
         void ApplyHolderRodFinish(GameObject instance, StationSignMaterials materials) {
@@ -2585,13 +2616,31 @@ namespace Metro.App {
                 placement.x += offset.x;
                 placement.z += offset.y;
             }
+            if (record.Config.Text("mount") == "bracket") {
+                if (StationBracketFaces.TryPose(record.Config, out var face)) {
+                    double angle = face.Turn * Math.PI / 2;
+                    return new Vector3((float)(record.X + face.X - Math.Sin(angle) * 0.5),
+                        placement.y + (float)face.Lift, (float)(record.Y + face.Y + Math.Cos(angle) * 0.5));
+                }
+                var offset = ReadOffset(record.Config.Json("bracketOffset"));
+                placement.x += offset.x;
+                placement.z += offset.y;
+            }
             return placement;
         }
+
+        public static Quaternion Rotation(StationModuleRecord record) =>
+            StationBracketFaces.TryPose(record.Config, out var face)
+                ? Quaternion.Euler(0f, -90f * (float)face.Turn, 0f)
+                : ModulePlacement.Rotation(record.Rotation);
 
         /// <summary>The saved `cfg.boothOffset` in document axes (x, y), or zero.</summary>
         public static Vector2 BoothOffset(Metro.Build.StationModuleRecord record) {
             if (record == null) return Vector2.zero;
-            var json = record.Config.Json("boothOffset");
+            return ReadOffset(record.Config.Json("boothOffset"));
+        }
+
+        static Vector2 ReadOffset(string json) {
             if (string.IsNullOrEmpty(json) || json.TrimStart()[0] != '{') return Vector2.zero;
             try {
                 var offset = Newtonsoft.Json.Linq.JObject.Parse(json);
@@ -3235,7 +3284,7 @@ namespace Metro.App {
                 for (int i = 0; i < staged.Count; i++) {
                     var (record, view, hangLocal) = staged[i];
                     view.transform.SetParent(roleRoot, false);
-                    view.transform.SetPositionAndRotation(StationSignViews.Placement(record), ModulePlacement.Rotation(record.Rotation));
+                    view.transform.SetPositionAndRotation(StationSignViews.Placement(record), StationSignViews.Rotation(record));
 #if !UNITY_WEBGL
                     if (Application.isPlaying && !Application.isEditor) {
                         var signRenderers = view.GetComponentsInChildren<Renderer>(true);
@@ -3384,7 +3433,7 @@ namespace Metro.App {
                 var request = StationSignViews.RequestFor(record, lines, StationSignSignage.Locale, hangCeilingLocal, context.Document?.City);
                 var view = StationSignView.Build(request, materials, holders, root);
                 // The root carries the booth step in document axes (see `StationSignViews.Placement`).
-                view.transform.SetPositionAndRotation(StationSignViews.Placement(record), ModulePlacement.Rotation(record.Rotation));
+                view.transform.SetPositionAndRotation(StationSignViews.Placement(record), StationSignViews.Rotation(record));
                 // RCA 15 §2: a promoted holder refused for its geometry is a caveat on a
                 // drawn sign, not a silent fallback — the child that crossed the printed
                 // face is named here so a screenshot can be attributed to a renderer.

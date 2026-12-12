@@ -3,7 +3,8 @@
 // or the 信息 card flow (GAME-SPEC §9.5).
 
 import { glassModuleSpec } from '../../sim/glassPanels.ts'
-import { calligraphyOnPillar, isCeilingHung, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack } from '../../sim/placement.ts'
+import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
+import { aimBracketSign, calligraphyOnPillar, isCeilingHung, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack } from '../../sim/placement.ts'
 import type { Vec3i } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { ToolController } from './ToolController.ts'
@@ -174,7 +175,12 @@ export class MoveController extends ToolController {
       const { pillarId: _pillarId, ...cfg } = current.cfg
       current = { ...current, cfg }
     }
-    const pillarCandidate = h ? calligraphyOnPillar(current, st.station.modules.find(m => m.id === h.moduleId), h.point) : null
+    const host = h ? st.station.modules.find(m => m.id === h.moduleId) : undefined
+    const bracket = current.type === 'sign' && current.cfg.mount === 'bracket' ? current : null
+    const pillarCandidate = h && bracket
+      ? aimBracketSign(bracket, h.cell, h.place, h.point, host,
+        firstAuthoredCell(st.station.cells, ...h.cell))
+      : h ? calligraphyOnPillar(current, host, h.point) : null
     const stackHost = h && isFloorCurtain(current)
       ? st.station.modules.find(m => m.id === h.moduleId && m.id !== current.id && isFloorCurtain(m)
         && m.z + glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h === at.z)
@@ -182,7 +188,9 @@ export class MoveController extends ToolController {
     const stackCandidate = stackHost && isFloorCurtain(current) && isFloorCurtain(stackHost)
       ? snapCurtainToStack(current, stackHost, [at.x, at.y], st.station.modules, st.station.cells)
       : null
-    const { module: candidate, reason } = pillarCandidate
+    const { module: candidate, reason } = bracket && !pillarCandidate
+      ? { module: d.candidate ?? bracket, reason: 'wall' }
+      : pillarCandidate
       ? { module: pillarCandidate, reason: moveDropReason(st.station.cells, st.station.modules, pillarCandidate) }
       : stackCandidate
       ? { module: stackCandidate, reason: moveDropReason(st.station.cells, st.station.modules, stackCandidate) }
@@ -197,7 +205,7 @@ export class MoveController extends ToolController {
     scene.setCursor(isWallMounted(candidate) || isCeilingHung(candidate) ? null : [at.x, at.y, at.z], reason === '')
     scene.setModulePreview({ ...candidate, id: MOVE_GHOST_ID }, reason !== '')
     scene.setCollisionHighlight(reason === '' ? null : placementColliders(st.station.modules, candidate, st.station.cells).map((m) => m.id))
-    const reportedAt = candidate.type === 'calligraphy' ? { x: candidate.x, y: candidate.y, z: candidate.z } : at
+    const reportedAt = (candidate.type === 'calligraphy' || bracket) ? { x: candidate.x, y: candidate.y, z: candidate.z } : at
     st.aimMove(reportedAt, candidate, reason)
   }
 }

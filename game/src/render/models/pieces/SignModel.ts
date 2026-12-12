@@ -67,6 +67,32 @@ function buildSign(ctx: ModuleContext, mod: Extract<Module, { type: 'sign' }>): 
   // under a 4 m ceiling hangs where it always did and still hugs a taller one. The **wall** board
   // is bolted at `panelZ` as it always was.
   if (spec.hung) mountHangingSign(ctx, mod, boards, panel, modelCeilingLocal(ctx, mod) - SIGN_HANG, g)
+  else if (spec.mount === 'bracket') {
+    const bracket = new THREE.Group()
+    const length = 0.12
+    const z = spec.panelZ
+    slab(g, ctx.mats.darkSteel, 0, -0.487, z, 0.16, 0.014, panel.h)
+    slab(g, ctx.mats.darkSteel, 0, -0.436, z, 0.076, 0.088, panel.h - 0.08)
+    slab(g, ctx.mats.darkSteel, 0, -0.386, z, 0.102, 0.012, panel.h - 0.044)
+    const hardware = new DisplayFrameHardware()
+    hardware.box('black', 0, -0.497, z, 0.158, 0.006, panel.h - 0.002)
+    hardware.box('steel', 0, -0.478, z, 0.148, 0.004, panel.h - 0.012)
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        hardware.screw('+y', side * 0.056, -0.476, z + end * (panel.h / 2 - 0.025), 0.006)
+        hardware.screw(side < 0 ? '-x' : '+x', side * 0.051, -0.386, z + end * (panel.h / 2 - 0.06), 0.0032)
+      }
+      hardware.box('black', side * 0.039, -0.439, z, 0.002, 0.068, panel.h - 0.128)
+      for (const end of [-1, 1]) {
+        hardware.box('darkSteel', side * 0.044, -0.44, z + end * (panel.h / 2 - 0.055), 0.014, 0.076, 0.018)
+      }
+    }
+    hardware.flush(g, { black: ctx.mats.black, steel: ctx.mats.steel, darkSteel: ctx.mats.darkSteel }, { prefix: 'sign-wall-bracket' })
+    mountHangingSign(ctx, mod, boards, panel, spec.panelZ, bracket)
+    bracket.rotation.z = Math.PI / 2
+    bracket.position.y = -0.5 + length + panel.w / 2
+    g.add(bracket)
+  }
   else mountWallSign(ctx, mod, boards, panel, mod.cfg.boothId ? BOOTH_SIGN_PANEL_Z : spec.panelZ, g)
   return g
 }
@@ -102,7 +128,7 @@ function mountHangingSign(
   const rodTop = ceiling - 0.04
   const rodXs = [-rodX, rodX]
   const rodHw = new DisplayFrameHardware()
-  for (let i = 0; i < rodXs.length; i++) {
+  for (let i = 0; mod.cfg.mount !== 'bracket' && i < rodXs.length; i++) {
     const x = rodXs[i]!
     const rod = slab(g, rodMat, x, 0, (rodBottom + rodTop) / 2, 0.05, 0.05, rodTop - rodBottom)
     rod.name = `sign-rod-${i}`
@@ -283,6 +309,15 @@ export class SignModel extends PieceBuilder {
     if (mod.cfg.mount === 'wall' && mod.cfg.boothId) {
       group.position.x += mod.cfg.boothOffset?.x ?? 0
       group.position.y += mod.cfg.boothOffset?.y ?? 0
+    }
+    const face = mod.cfg.bracketFace
+    if (mod.cfg.mount === 'bracket' && face) {
+      const angle = face.turn * Math.PI / 2
+      group.rotation.z = angle
+      group.position.set(mod.x + face.x - Math.sin(angle) * 0.5, mod.y + face.y + Math.cos(angle) * 0.5, mod.z + 1 + face.lift)
+    } else if (mod.cfg.mount === 'bracket' && mod.cfg.bracketOffset) {
+      group.position.x += mod.cfg.bracketOffset.x
+      group.position.y += mod.cfg.bracketOffset.y
     }
     return group
   }

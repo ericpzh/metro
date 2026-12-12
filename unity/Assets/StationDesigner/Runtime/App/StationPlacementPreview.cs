@@ -2525,7 +2525,7 @@ namespace Metro.App {
             view.gameObject.name = "ghost " + draft.Id + " sign";
             view.transform.SetPositionAndRotation(
                 StationSignViews.Placement(record),
-                ModulePlacement.Rotation(record.Rotation));
+                StationSignViews.Rotation(record));
             var baseTint = ok
                 ? new Color(0x16 / 255f, 0x8c / 255f, 1f, 1f)
                 : new Color(1f, 0x30 / 255f, 0x30 / 255f, 1f);

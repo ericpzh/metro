@@ -34,6 +34,7 @@ import { liftExtendedDown, liftExtendedUp, liftModule, type LiftModule } from '.
 import {
   autofaceWallMount,
   calligraphyOnPillar,
+  aimBracketSign,
   blockerLabels,
   equipmentReason,
   equipmentRefusalNotice,
@@ -53,6 +54,7 @@ import {
   wallSide,
   type EquipmentRefusal,
 } from '../../sim/placement.ts'
+import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import type { Module } from '../../sim/types.ts'
 import { isCounterType } from '../store/catalog.ts'
@@ -1403,6 +1405,10 @@ export class EquipmentTool extends ToolController {
     }
     // A wall 指示牌 whose board is open in the editor draws the board being arranged.
     const printed = signModuleWithPreview(draft, st.signPreview)
+    if (printed.type === 'sign' && printed.cfg.mount === 'bracket') {
+      return aimBracketSign(printed, cell, place, near, st.station.modules.find(m => m.id === targetId),
+        firstAuthoredCell(st.station.cells, ...cell))
+    }
     let snapped = printed.type === 'sign' && near
       ? snapSignToBooth(st.station.modules, printed, [near[0], near[1]], cell[2], this.signBoothId ?? undefined)
       : printed

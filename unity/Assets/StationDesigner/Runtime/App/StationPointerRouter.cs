@@ -2063,7 +2063,8 @@ namespace Metro.App {
             if (carried == null &&
                 (string.Equals(toolType, "sign", StringComparison.Ordinal) ||
                  string.Equals(toolType, "sign-ceiling", StringComparison.Ordinal) ||
-                 string.Equals(toolType, "sign-wall", StringComparison.Ordinal))) {
+                 string.Equals(toolType, "sign-wall", StringComparison.Ordinal) ||
+                 string.Equals(toolType, "sign-bracket", StringComparison.Ordinal))) {
                 ApplySignBoardsSetting(request, StationToolSelection.Setting("signBoards"));
             }
             if (carried == null) {
@@ -2118,9 +2119,7 @@ namespace Metro.App {
             } else if (StationModuleFamilies.TryParse(toolType ?? "", variant ?? "", width, out var family)) {
                 pieceType = family.Type ?? "";
                 pieceVariant = family.Variant ?? "";
-                pieceMount = string.Equals(pieceType, "sign", StringComparison.Ordinal)
-                    ? (string.Equals(toolType, "sign-wall", StringComparison.Ordinal) ? "wall" : "ceiling")
-                    : pieceVariant;
+                pieceMount = pieceVariant;
             }
 
             var placementHit = StationPlacementHit.None;
@@ -3721,7 +3720,7 @@ namespace Metro.App {
                     return "calligraphy-" + Fallback(module.Config.Text("style"), "kai");
                 case "linemap": return module.Config.Text("mount") == "stand" ? "linemap-stand" : "linemap-wall";
                 case "monitor": return module.Config.Text("mount") == "wall" ? "monitor-wall" : "monitor-ceiling";
-                case "sign": return StationFootprints.IsCeilingHung(module) ? "sign-ceiling" : "sign-wall";
+                case "sign": return "sign-" + StationSignVocabulary.Mount(StationSignMounts.Of(module.Config.Text("mount")));
                 case "stair":
                     return module.Config.Bool("block")
                         ? "stair-block"

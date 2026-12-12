@@ -126,7 +126,7 @@ export function paletteIdForModule(mod: Module): string | null {
       // The two mounts are two tiles, so a picked sign arms the one it was hung as —
       // the wall board and the overhead board are different pieces off the same
       // palette row (`sim/sign.ts`).
-      id = signMountSpec(mod.cfg.mount).hung ? 'sign-ceiling' : 'sign-wall'
+      id = `sign-${signMountSpec(mod.cfg.mount).mount}`
       break
     case 'stair':
       id = mod.cfg.block ? 'stair-block' : `stair-${mod.cfg.style ?? 'straight'}`

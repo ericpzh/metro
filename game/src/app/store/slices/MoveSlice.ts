@@ -19,6 +19,11 @@ function exitMountZ(module: Module | null): number | undefined {
   return module?.type === 'exit' && module.cfg.style === 'doorway' ? module.cfg.mountZ : undefined
 }
 
+function bracketMount(module: Module | null): string {
+  if (module?.type !== 'sign' || module.cfg.mount !== 'bracket') return ''
+  return JSON.stringify([module.cfg.pillarId, module.cfg.bracketOffset, module.cfg.bracketFace])
+}
+
 function lightPosition(module: Module): number {
   return module.type === 'light' ? module.cfg.position ?? 0 : 0
 }
@@ -159,6 +164,7 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
     // nothing the player can see, so the card is not re-rendered for it.
     const samePosition = d.candidate?.type !== 'light' || candidate?.type !== 'light' || d.candidate.cfg.position === candidate.cfg.position
     const sameMount = exitMountZ(d.candidate) === exitMountZ(candidate)
+      && bracketMount(d.candidate) === bracketMount(candidate)
       && (d.candidate?.type !== 'calligraphy' || candidate?.type !== 'calligraphy'
         || (d.candidate.cfg.pillarId === candidate.cfg.pillarId && d.candidate.x === candidate.x && d.candidate.y === candidate.y && d.candidate.z === candidate.z))
     if (samePosition && sameMount && sameAt && d.reason === reason && (d.candidate?.rot ?? 0) === (candidate?.rot ?? 0)) return
@@ -213,6 +219,9 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
       to = { ...to, x: d.candidate.x, y: d.candidate.y, z: d.candidate.z,
         cfg: { ...cfg, ...(d.candidate.cfg.pillarId ? { pillarId: d.candidate.cfg.pillarId } : {}) } }
     }
+    if (to.type === 'sign' && to.cfg.mount === 'bracket' && d.candidate.type === 'sign') {
+      to = { ...to, cfg: { ...to.cfg, pillarId: d.candidate.cfg.pillarId, bracketOffset: d.candidate.cfg.bracketOffset, bracketFace: d.candidate.cfg.bracketFace } }
+    }
     // The attachment course is part of the pointer's aim, like position/rotation.
     // Reusing the old offset can move a legal wall mount down to street level.
     if (to.type === 'exit' && to.cfg.style === 'doorway' && d.candidate.type === 'exit') {
@@ -242,6 +251,7 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
     if (to.x === from.x && to.y === from.y && to.z === from.z && (to.rot ?? 0) === (from.rot ?? 0)
       && exitMountZ(to) === exitMountZ(from) && floorMarkAnchor(to) === floorMarkAnchor(from)
       && lightPosition(to) === lightPosition(from)
+      && bracketMount(to) === bracketMount(from)
       && (to.type !== 'calligraphy' || from.type !== 'calligraphy' || to.cfg.pillarId === from.cfg.pillarId)) {
       set({ moveDraft: null, notice: msg('position_unchanged') })
       return

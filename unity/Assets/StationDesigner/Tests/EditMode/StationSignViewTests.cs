@@ -225,6 +225,19 @@ public class StationSignViewTests {
         Assert.AreEqual(0, Parts(booth, "frame").Length, "the booth's frame is the backing");
     }
 
+    [Test] public void BracketSignProjectsFromTheWallAndPrintsBothFaces() {
+        var save = Save();
+        var lines = Lines(save);
+        var request = RequestFor(SignModules(save).First(m => (string)m["id"] == "sign-309"), lines);
+        request.Mount = StationSignMount.Bracket;
+        var view = Build(request);
+        Assert.AreEqual(2, view.BoardCount);
+        Assert.IsNotNull(view.transform.Find("wall bracket"));
+        Assert.IsNull(view.transform.Find("rod"));
+        Assert.That(view.LocalBounds.min.z, Is.EqualTo(-0.5f).Within(0.01f));
+        Assert.That(view.LocalBounds.max.z, Is.GreaterThan(0f));
+    }
+
     [Test] public void FrontAndBackAreDistinctBoards() {
         var save = Save();
         var lines = Lines(save);
