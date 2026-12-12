@@ -774,7 +774,13 @@ namespace Metro.View {
         public bool IsMasonryRoof(StationCellKey key) =>
             !groundKeys.Contains(key) && cells.TryGetValue(key, out var cell) &&
             StationCellSurfacePolicy.IsMasonryRoof(cell, StoreyBand(key.Z), input.StoreyHeight, input.GroundZ, lookup);
-        public bool IsWallCell(StationCellKey key) => cells.TryGetValue(key, out var c) && (c.Flags & StationMeshCellFlags.Wall) != 0;
+        public bool IsWallCell(StationCellKey key) {
+            if (!cells.TryGetValue(key, out var c)) return false;
+            if ((c.Flags & StationMeshCellFlags.Wall) != 0) return true;
+            // 隐藏墙壁: a full-height vertical slice is a wall however it was built (street pass excluded).
+            return !groundKeys.Contains(key) &&
+                StationWallRules.IsFullStoreyColumn(cells, key.X, key.Y, StoreyBand(key.Z), input.StoreyHeight);
+        }
         public bool IsHidden(StationCellKey key) => hidden.Contains(key);
         public bool IsFilled(StationCellKey key) => fills.Contains(key);
         public bool HasSlope(StationCellKey key) => slope.ContainsKey(key);

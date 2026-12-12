@@ -148,6 +148,8 @@ namespace Metro.App.Views {
         sealed class PropCombineBucket {
             public int TrayIndex;
             public Material SourceMaterial;
+            /// <summary>Wall-part geometry (tunnel casing/lining): flushed under the tray's WallsRoot.</summary>
+            public bool IsWall;
             public readonly List<Vector3> Positions = new List<Vector3>();
             public readonly List<Vector3> Normals = new List<Vector3>();
             public readonly List<Vector2> Uvs = new List<Vector2>();
@@ -231,6 +233,9 @@ namespace Metro.App.Views {
         readonly List<PropWorkItem> deferredItems = new List<PropWorkItem>();
         readonly Dictionary<(int tray, Material mat), PropCombineBucket> propBuckets =
             new Dictionary<(int tray, Material mat), PropCombineBucket>();
+        readonly Dictionary<(int tray, Material mat), PropCombineBucket> wallPropBuckets =
+            new Dictionary<(int tray, Material mat), PropCombineBucket>();
+        bool addingWallPart;
         readonly Dictionary<(int tray, Mesh mesh, int submesh, Material mat), List<Matrix4x4>> instancedPropBuckets =
             new Dictionary<(int tray, Mesh mesh, int submesh, Material mat), List<Matrix4x4>>();
         readonly Dictionary<(Mesh mesh, int submesh), CachedSourceSubmesh> sourceSubmeshCache =
@@ -1126,11 +1131,15 @@ namespace Metro.App.Views {
                 var mesh = filter.sharedMesh;
                 var matrix = filter.transform.localToWorldMatrix;
                 int submeshes = Mathf.Max(1, mesh.subMeshCount);
+                // A round tunnel's casing and lining (StationWallPart) are front-wall geometry:
+                // they land in the tray's WallsRoot and follow SetWallsVisibility.
+                addingWallPart = filter.GetComponentInParent<StationWallPart>(true) != null;
                 for (int s = 0; s < submeshes; s++) {
                     var mat = SubmeshMaterial(mats, s);
                     if (mat == null) continue;
                     AddMeshSubmeshToTray(ownerTrayIndex, mesh, s, mat, matrix);
                 }
+                addingWallPart = false;
             }
         }
 
@@ -1313,9 +1322,10 @@ namespace Metro.App.Views {
             Material sourceMaterial,
             Matrix4x4 worldMatrix) {
             var key = (trayIndex, sourceMaterial);
-            if (!propBuckets.TryGetValue(key, out var bucket)) {
-                bucket = new PropCombineBucket { TrayIndex = trayIndex, SourceMaterial = sourceMaterial };
-                propBuckets[key] = bucket;
+            var buckets = addingWallPart ? wallPropBuckets : propBuckets;
+            if (!buckets.TryGetValue(key, out var bucket)) {
+                bucket = new PropCombineBucket { TrayIndex = trayIndex, SourceMaterial = sourceMaterial, IsWall = addingWallPart };
+                buckets[key] = bucket;
             }
             var srcPos = src.Positions;
             int vCount = srcPos.Length;
@@ -1384,6 +1394,10 @@ namespace Metro.App.Views {
                 FlushPropBucket(bucket);
             }
             propBuckets.Clear();
+            foreach (var bucket in wallPropBuckets.Values) {
+                FlushPropBucket(bucket);
+            }
+            wallPropBuckets.Clear();
 
             if (instancedPropBuckets.Count > 0 && rootObject != null) {
                 var drawer = StationInstancedSurfaceDrawer.EnsureFor(rootObject.transform);
@@ -1431,13 +1445,13 @@ namespace Metro.App.Views {
             mesh.UploadMeshData(markNoLongerReadable: true);
             ownedMeshes.Add(mesh);
 
-            CreateTrayMeshObject(tray, tray.PropsRoot, mesh.name, mesh, bucket.SourceMaterial);
+            CreateTrayMeshObject(tray, bucket.IsWall ? tray.WallsRoot : tray.PropsRoot, mesh.name, mesh, bucket.SourceMaterial);
 
             tray.PickBuckets.Add(new PickBucket {
                 SourceWorldBounds = mesh.bounds,
                 Vertices = vertArr,
                 Triangles = triArr,
-                IsFrontWall = false,
+                IsFrontWall = bucket.IsWall,
             });
 
             bucket.Positions.Clear();
@@ -2455,6 +2469,7 @@ namespace Metro.App.Views {
             deferredItems.Clear();
             deferredItems.TrimExcess();
             propBuckets.Clear();
+            wallPropBuckets.Clear();
             instancedPropBuckets.Clear();
             sourceSubmeshCache.Clear();
             tempSurfaceParts.Clear();

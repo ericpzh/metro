@@ -122,6 +122,8 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
     geometry.setIndex(indices)
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = name
+    // 隐藏墙壁: the bore's casing and lining are the tunnel's walls.
+    if (name === 'tunnel-casing' || name === 'tunnel-concrete-lining') mesh.userData.wall = true
     g.add(mesh)
     positions.length = normals.length = colors.length = indices.length = uvs.length = 0
   }

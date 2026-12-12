@@ -470,3 +470,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 5. **Always rebuild the portable Windows `.exe`** (`npm run build:unity:windows` →
    `.preview/unity/StationDesigner.exe`) after Unity runtime, UI, or player fixes.
 6. Keep scratch projects, captures, and build outputs inside `.preview/unity/`.
+
+## Hide-walls parity
+Wall definition mirrors web `sim/wallDef.ts`: `StationWallRules` (Runtime/View) is the shared full-height-column rule used by `StationCellMesher`/`StationCellMeshWorkspace`, the exploded layout plan and tray builder; round tunnel casing/lining sit under a `StationWallPart` child registered as a Wall visibility target. Keep web and Unity changes in lockstep.
+

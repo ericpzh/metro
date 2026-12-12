@@ -1246,8 +1246,13 @@ namespace Metro.View {
             return roof;
         }
 
-        public bool IsWallCell(StationCellKey key) =>
-            authoredCells.TryGetValue(key, out var c) && (c.Flags & StationMeshCellFlags.Wall) != 0;
+        public bool IsWallCell(StationCellKey key) {
+            if (!authoredCells.TryGetValue(key, out var c)) return false;
+            if ((c.Flags & StationMeshCellFlags.Wall) != 0) return true;
+            // 隐藏墙壁: a full-height vertical slice is a wall however it was built (street pass excluded).
+            return !IsGroundPassKey(key) &&
+                StationWallRules.IsFullStoreyColumn(authoredCells, key.X, key.Y, StoreyBand(key.Z), storeyHeight);
+        }
 
         public bool IsHidden(StationCellKey key) => hiddenCells.Contains(key);
         public bool IsFilled(StationCellKey key) => slopeFills.Contains(key);

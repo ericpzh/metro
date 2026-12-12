@@ -631,8 +631,12 @@ namespace Metro.View {
                 for (int i = 0; i < own.Count; i++) {
                     var cell = own[i];
                     retainedSet.Add(cell.Key);
-                    bool wallCourse = cell.Z > z || (isCapBand && solidKeys.Contains(new StationCellKey(cell.X, cell.Y, cell.Z + 1)));
-                    bool frontWall = wallCourse && !IsInfill(cell) && !floorKeys.Contains(cell.Key) && (
+                    bool wallCourse = cell.Z > z || (isCapBand && solidKeys.Contains(new StationCellKey(cell.X, cell.Y, cell.Z + 1))) ||
+                        StationWallRules.IsFullStoreyColumn(solidKeys, cell.X, cell.Y, Band(cell.Z), storeyHeight);
+                    // The shared wall definition (StationWallRules): a bored tunnel's shell blocks are
+                    // walls wherever they stand, not only on the viewer-facing side.
+                    bool tunnelShell = HasTagPrefix(cell, StationWallRules.TunnelShellPrefix);
+                    bool frontWall = tunnelShell && !IsInfill(cell) && !floorKeys.Contains(cell.Key) || wallCourse && !IsInfill(cell) && !floorKeys.Contains(cell.Key) && (
                         (frontX.TryGetValue(cell.Y, out int maxXForY) && cell.X > maxXForY) ||
                         (frontY.TryGetValue(cell.X, out int minYForX) && cell.Y < minYForX) ||
                         (frontX.Count > 0 && !frontX.ContainsKey(cell.Y) && !frontY.ContainsKey(cell.X) &&
@@ -648,6 +652,23 @@ namespace Metro.View {
                 retainedSetsByLevel[z] = retainedSet;
                 frontWallsByLevel[z] = fwList;
                 frontWallSetsByLevel[z] = fwSet;
+            }
+
+            // Round tunnel bores are module geometry (casing + lining meshes are wall parts),
+            // so every cell of a retained bore's footprint, z in [track.z-1 .. track.z+5], joins
+            // its tray's wall set; the tray builder routes those meshes to WallsRoot.
+            for (int i = 0; i < candidateModules.Count; i++) {
+                var track = candidateModules[i];
+                if (!string.Equals(track.Type, "track", StringComparison.Ordinal) || !StationTunnelRules.IsRound(track.Config)) continue;
+                if (!frontWallSetsByLevel.TryGetValue(Band(track.ExactZ), out var tunnelSet)) continue;
+                var bore = StationTunnelRules.Footprint(track);
+                int trackZ = RoundInt(track.ExactZ);
+                for (int f = 0; f < bore.Length; f++) {
+                    int bx = RoundInt(bore[f].X), by = RoundInt(bore[f].Y);
+                    for (int bz = trackZ + StationTunnelRules.Bottom; bz <= trackZ + StationTunnelRules.Top; bz++) {
+                        tunnelSet.Add(new StationCellKey(bx, by, bz));
+                    }
+                }
             }
 
             // 9. Module storey ownership, per-storey lift slices, and retained source modules.

@@ -5284,8 +5284,12 @@ namespace Metro.App.Views {
         }
 
         static void AddTunnelParts(Transform root, StationTunnelMeshes parts, TrackPreviewPalette palette, List<Mesh> ownedMeshes, Material casing = null) {
-            AddTrackPart(root, parts.Casing, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingPart);
-            AddTrackPart(root, parts.Concrete, palette.TunnelConcrete, ownedMeshes, "tunnel-concrete-lining", parts.LiningColours);
+            // The casing and lining are the bore's walls: they sit under a StationWallPart so
+            // the view registry hides/fades them with 隐藏墙壁 while the rails stay drawn.
+            var wallHolder = new GameObject("tunnel-walls", typeof(StationWallPart)).transform;
+            wallHolder.SetParent(root, false);
+            AddTrackPart(wallHolder, parts.Casing, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingPart);
+            AddTrackPart(wallHolder, parts.Concrete, palette.TunnelConcrete, ownedMeshes, "tunnel-concrete-lining", parts.LiningColours);
             AddTrackPart(root, parts.Walkway, palette.Bed, ownedMeshes, "tunnel-service-walkway");
             AddTrackPart(root, parts.Steel, palette.Steel, ownedMeshes, "tunnel-fixture-steel");
             AddTrackPart(root, parts.Dark, palette.Dark, ownedMeshes, "tunnel-cables-and-drainage");

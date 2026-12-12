@@ -5,6 +5,8 @@ import { hangCeilingLocal, isCeilingHung, isWallMounted, moduleEnvelope, moduleF
 import { lightCeilingZ } from '../sim/lights.ts'
 import { ventCeilingZ } from '../sim/vents.ts'
 import { GROUND_Z } from '../sim/ground.ts'
+import { hasRoundTunnel, tunnelCells, TUNNEL_BOTTOM, TUNNEL_TOP } from '../sim/tunnel.ts'
+import { isFullStoreyColumn } from '../sim/wallDef.ts'
 
 /**
  * Resolved local ceiling heights for exploded presentation documents.
@@ -293,8 +295,12 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
       // so the wall control retains internal partitions and the far enclosure.
       // A cap-band wall foundation is also overhead relative to the room below.
       // Opening only its upper courses leaves a floating concrete perimeter strip.
-      const wallCourse = cell.z > z || (capRooms.has(z) && solidKeys.has(packKey(cell.x,cell.y,cell.z+1)))
-      const frontWall = wallCourse && !infill(cell) && !floorKeys.has(packKey(cell.x,cell.y,cell.z)) && (
+      const wallCourse = cell.z > z || (capRooms.has(z) && solidKeys.has(packKey(cell.x,cell.y,cell.z+1))) ||
+        isFullStoreyColumn(solidKeys, cell.x, cell.y, band(cell.z))
+      // The shared wall definition (`sim/wallDef.ts`): a bored tunnel's shell blocks are
+      // walls wherever they stand, not only on the viewer-facing side.
+      const tunnelShell = !!cell.tags?.some(t => t.startsWith('tunnel-shell:'))
+      const frontWall = tunnelShell && !infill(cell) && !floorKeys.has(packKey(cell.x,cell.y,cell.z)) || wallCourse && !infill(cell) && !floorKeys.has(packKey(cell.x,cell.y,cell.z)) && (
         (frontX.has(cell.y) && cell.x > frontX.get(cell.y)!) ||
         (frontY.has(cell.x) && cell.y < frontY.get(cell.x)!) ||
         (frontX.size > 0 && !frontX.has(cell.y) && !frontY.has(cell.x) &&
@@ -305,6 +311,14 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
       const translated = { ...cell, x: cell.x + dx * offset, y: cell.y + dy * offset }
       if (frontWall) frontWalls.push(translated)
       cells.push(translated)
+    }
+  }
+  // Round tunnel bores are module geometry (casing + lining meshes tagged `wall`),
+  // so their cells join the wall set directly, tray-shifted like everything else.
+  for (const m of modules) if (m.type === 'track' && hasRoundTunnel(m) && offsets.has(band(m.z))) {
+    const offset = offsets.get(band(m.z))!
+    for (const [x, y] of tunnelCells(m)) for (let z = m.z + TUNNEL_BOTTOM; z <= m.z + TUNNEL_TOP; z++) {
+      frontWalls.push({ x: x + dx * offset, y: y + dy * offset, z, fill: 'solid' } as Cell)
     }
   }
   const pieces = modules.flatMap((m): Module[] => {

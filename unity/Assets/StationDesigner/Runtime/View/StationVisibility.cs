@@ -806,11 +806,28 @@ namespace Metro.View {
             return true;
         }
 
+        bool InNestedWallPart(Transform t) {
+            for (; t != null && t != transform; t = t.parent) {
+                if (t.GetComponent<StationWallPart>() != null) return true;
+            }
+            return false;
+        }
+
         void Collect() {
             if (collected) return;
             collected = true;
             renderers = GetComponentsInChildren<Renderer>(true);
             colliders = GetComponentsInChildren<Collider>(true);
+            if (StationWallPart.Created > 0) {
+                // Wall parts below this root belong to their own Wall target.
+                var nested = GetComponentsInChildren<StationWallPart>(true);
+                bool any = false;
+                for (int i = 0; i < nested.Length && !any; i++) any = nested[i].gameObject != gameObject;
+                if (any) {
+                    renderers = Array.FindAll(renderers, r => !r || !InNestedWallPart(r.transform));
+                    colliders = Array.FindAll(colliders, c => !c || !InNestedWallPart(c.transform));
+                }
+            }
             int rCount = renderers.Length;
             meshFilters = new MeshFilter[rCount];
             baseMaterials = new Material[rCount][];
@@ -1451,6 +1468,14 @@ namespace Metro.View {
             else targets.Add(target);
             target.Configure(role, levels, groundBand, parked, floating, contactShadow, gradeOwned);
             AddToIndex(target);
+            // 隐藏墙壁: wall parts of a module (tunnel casing/lining) are their own Wall targets.
+            if (StationWallPart.Created > 0 && role != StationPartRole.Wall) {
+                var parts = root.GetComponentsInChildren<StationWallPart>(true);
+                for (int i = 0; i < parts.Length; i++) {
+                    if (parts[i].transform == root) continue;
+                    Register(parts[i].transform, StationPartRole.Wall, levels, groundBand, parked, floating, false, gradeOwned);
+                }
+            }
             return target;
         }
 

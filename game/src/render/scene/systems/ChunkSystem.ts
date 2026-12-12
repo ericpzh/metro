@@ -12,7 +12,8 @@ import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
-import { STOREY_HEIGHT, storeyBand } from '../../../sim/constants.ts'
+import { storeyBand } from '../../../sim/constants.ts'
+import { isFullStoreyColumn, taggedWallKeys } from '../../../sim/wallDef.ts'
 import { GROUND_Z, withGround, groundWindow, isPaintedGround } from '../../../sim/ground.ts'
 import { trackBedKeys, moduleEnvelope } from '../../../sim/placement.ts'
 import { OPENING_CEILING, rampFillKeys, stationRampSlopeCuts, thinWallCells } from '../../../sim/openings.ts'
@@ -203,6 +204,8 @@ export class ChunkSystem extends SceneSystem {
    * exactly this, so the drawn ground and the walked ground are one list.
    */
   private effectiveCells: Cell[] = []
+  private wallTagged = new Set<number>()
+  private wallTaggedFor: StationData | null | undefined
   /**
    * The keys of the generated street cells (`withGround`): every effective cell
    * the document does not hold. The street is the one surface the player can take
@@ -1192,16 +1195,19 @@ export class ChunkSystem extends SceneSystem {
         // alike) is one vertical slice, however it was built. Street pass excluded.
         let wallCells: Set<number> | undefined
         if (pass !== 'g') {
+          if (this.wallTaggedFor !== this.ctx.stationData) {
+            this.wallTagged = taggedWallKeys(this.ctx.stationData?.cells ?? [])
+            this.wallTaggedFor = this.ctx.stationData
+          }
           const columns = new Map<number, boolean>()
           for (const c of chunkCells) {
             const ck = c.x * 65536 + c.y
             let full = columns.get(ck)
             if (full === undefined) {
-              full = true
-              for (let dz = 1; dz < STOREY_HEIGHT && full; dz++) if (!this.ctx.solid.has(packKey(c.x, c.y, levelZ + dz))) full = false
+              full = isFullStoreyColumn(this.ctx.solid, c.x, c.y, levelZ)
               columns.set(ck, full)
             }
-            if (full) (wallCells ??= new Set()).add(packKey(c.x, c.y, c.z))
+            if (full || this.wallTagged.has(packKey(c.x, c.y, c.z))) (wallCells ??= new Set()).add(packKey(c.x, c.y, c.z))
           }
         }
         const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, pass === 'c' ? undefined : suspended, wallCells)
