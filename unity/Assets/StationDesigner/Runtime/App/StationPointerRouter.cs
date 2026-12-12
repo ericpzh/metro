@@ -2198,26 +2198,22 @@ namespace Metro.App {
 
             // `EquipmentTool.ts:pickSnapRamp`: head-house exits forgive tread gaps on straight
             // visible stairs/escalators via bounds only when not occluded by a nearer cell.
-            if (carried == null && !string.IsNullOrEmpty(toolType) &&
-                StationModuleFamilies.TryParseExit(toolType, out _, out _)) {
-                bool directRamp = hit != null && hit.TargetKind == StationSceneTargetKind.Module &&
-                                  StationScenePicker.IsEligibleSnapRamp(hit.Module);
-                if (!directRamp && world != null) {
-                    var snapRamp = StationScenePicker.PickSnapRampInBounds(world, ray, pickContext, hit);
-                    if (snapRamp != null) {
-                        targetModuleId = snapRamp.Id;
-                        if (!placementHit.HasCell && snapRamp.From.HasValue && snapRamp.To.HasValue) {
-                            var upper = snapRamp.From.Value.Z >= snapRamp.To.Value.Z
-                                ? snapRamp.From.Value
-                                : snapRamp.To.Value;
-                            int ux = (int)Math.Round(upper.X);
-                            int uy = (int)Math.Round(upper.Y);
-                            int uz = (int)Math.Round(upper.Z);
-                            placementHit = new StationPlacementHit(
-                                ux, uy, uz, ux, uy, uz, false,
-                                new StationPoint(ux + 0.5, uy + 0.5, uz + 1), uz + 1,
-                                new StationPoint(0, 0, 1));
-                        }
+            bool aimingExit = carried != null ? StationExitSnapping.IsHeadHouse(carried) :
+                StationModuleFamilies.TryParseExit(toolType, out _, out _);
+            if (aimingExit) {
+                var snapRamp = hit?.TargetKind == StationSceneTargetKind.Module && StationScenePicker.IsEligibleSnapRamp(hit.Module)
+                    ? hit.Module
+                    : StationScenePicker.PickSnapRampInBounds(world, ray, pickContext, hit);
+                if (snapRamp != null) {
+                    targetModuleId = snapRamp.Id;
+                    if (!placementHit.HasCell && StationExitSnapping.TryRunTop(snapRamp, out var upper)) {
+                        int ux = (int)Math.Floor(upper.X + .5);
+                        int uy = (int)Math.Floor(upper.Y + .5);
+                        int uz = (int)Math.Round(upper.Z);
+                        placementHit = new StationPlacementHit(
+                            ux, uy, uz, ux, uy, uz, false,
+                            new StationPoint(ux + 0.5, uy + 0.5, uz + 1), uz + 1,
+                            new StationPoint(0, 0, 1));
                     }
                 }
             }

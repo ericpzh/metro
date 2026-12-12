@@ -1289,21 +1289,20 @@ namespace Metro.Build {
                     TrySnapCurtainToStack(index, candidate, request.TargetModuleId, request.Hit);
                 }
                 if (candidate.Type == "lift") StationExitSnapping.TrySnapLift(index, candidate, request.TargetModuleId, request.ModulePoint);
-                // §5.2(a): a fresh head-house dropped on a picked ramp wraps that ramp's upper
-                // landing (`snapExitToRamp`). The source falls back to the unsnapped candidate
-                // when the pick is not a supported ramp, so a missing/failed snap is not a
-                // refusal here.
-                if (candidate.Type == "exit" && candidate.Text("style") != "doorway") {
+                if (candidate.Type == "exit" && candidate.Text("style") != "doorway")
                     candidate.Set("name", StationModuleFamilies.NextExitName(index, candidate.Text("style") == "virtual"));
-                    if (candidate.Text("style") != "virtual" && !string.IsNullOrEmpty(request.TargetModuleId) &&
-                        index.TryGetModule(request.TargetModuleId, out var ramp) &&
-                        StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _, index.Document.Modules)) {
-                        candidate.X = (int)Math.Round(exitSnap.X);
-                        candidate.Y = (int)Math.Round(exitSnap.Y);
-                        candidate.Z = (int)Math.Round(exitSnap.Z);
-                        candidate.Rotation = exitSnap.Rotation;
-                    }
-                }
+            }
+            if (candidate.Type == "exit" && index.TryGetModule(request.TargetModuleId, out var ramp) &&
+                StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _, index.Document.Modules)) {
+                candidate.X = (int)Math.Round(exitSnap.X);
+                candidate.Y = (int)Math.Round(exitSnap.Y);
+                candidate.Z = (int)Math.Round(exitSnap.Z);
+                candidate.ExactZ = null;
+                candidate.Rotation = exitSnap.Rotation;
+            }
+            if (candidate.Type == "sign" && candidate.Text("mount") == "bracket" && !candidate.ExactZ.HasValue) {
+                plan.Reason = "wall";
+                return plan;
             }
             plan.Candidate = candidate;
             plan.CellX = candidate.X;

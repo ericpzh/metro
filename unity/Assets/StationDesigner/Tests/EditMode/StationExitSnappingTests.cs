@@ -1,3 +1,4 @@
+using System.Reflection;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -963,7 +964,7 @@ public class StationExitSnappingTests {
                     int lanes = codes[i] % 3 + 1;
                     bool stair = codes[i] < 3;
                     bool reversed = (i + turn) % 2 != 0;
-                    int column = lane + (stair && reversed ? lanes - 1 : 0);
+                    int column = lane;
                     int row = stair ? 0 : stagger;
                     StationExitSnapping.ExitRotate(column, -8, turn, out var bx, out var by);
                     StationExitSnapping.ExitRotate(column, row, turn, out var tx, out var ty);
@@ -1032,6 +1033,78 @@ public class StationExitSnappingTests {
                 Assert.AreEqual(side, bay.Side);
                 if (side == 0) Assert.AreEqual(length.MouthEdge, bay.Front);
             }
+        }
+    }
+
+    [Test]
+    public void XilangBankSnapsThroughSceneHoverAndMove() {
+        JObject Point(int x, int y, double z) => new JObject { ["x"] = x, ["y"] = y, ["z"] = z };
+        JObject Escalator(int x) => new JObject {
+            ["id"] = x == 88 ? "escalator-349" : "escalator-342", ["type"] = "escalator",
+            ["x"] = x, ["y"] = 16, ["z"] = -10, ["rot"] = 2,
+            ["from"] = Point(x, -2, 0), ["to"] = Point(x, 16, -10),
+            ["cfg"] = new JObject { ["width"] = 2, ["dir"] = "down", ["incline"] = 30, ["style"] = "glass" },
+        };
+        JObject Flight(int fromY, double fromZ, int toY, double toZ) => new JObject {
+            ["from"] = Point(86, fromY, fromZ), ["to"] = Point(86, toY, toZ),
+        };
+        var stair = new JObject {
+            ["id"] = "stair-346", ["type"] = "stair", ["x"] = 86, ["y"] = 14, ["z"] = -10, ["rot"] = 2,
+            ["from"] = Point(86, 14, -10), ["to"] = Point(86, -2, 0),
+            ["cfg"] = new JObject {
+                ["style"] = "centerForward", ["width"] = 1.79,
+                ["flights"] = new JArray(Flight(14, -10, 10, -7.5), Flight(10, -7.5, 2, -2.5), Flight(2, -2.5, -2, 0)),
+            },
+        };
+        var exit = new JObject {
+            ["id"] = "exit-559", ["type"] = "exit", ["x"] = 90, ["y"] = -1, ["z"] = 0, ["rot"] = 2,
+            ["cfg"] = new JObject { ["bays"] = 6, ["width"] = 8, ["covered"] = true, ["name"] = "B" },
+        };
+        AssertXilangHover(Document(stair, Escalator(88), Escalator(90), exit));
+    }
+
+    static void AssertXilangHover(StationIndex index) {
+        var go = new GameObject("Xilang exit hover probe");
+        var prior = StationToolSelection.Settings;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        var renderers = new IStationViewRenderer[] { new VerticalModuleRenderer(), new StationStreetModuleRenderer() };
+        var world = new StationWorldView(go.transform, "xilang-hover", renderers,
+            new StationViewAssets { Catalogue = catalogue, Shader = ProbeShader() });
+        try {
+            world.Build(index.Document, index);
+            world.Activate();
+            var carried = index.GetModule("exit-559");
+            var requestFor = typeof(StationPointerRouter).GetMethod("RequestFor", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.IsNotNull(requestFor);
+            StationPlacementRequest Aim(Ray ray, StationPickContext pickContext, StationSceneHit hit, StationModuleRecord source) =>
+                (StationPlacementRequest)requestFor.Invoke(null, new object[] { world, ray, pickContext, hit, source, 0 });
+            var context = StationPickContext.Default(excludeModuleId: carried.Id);
+            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = "exit", ["exitWidth"] = 8 });
+            foreach (var target in new[] { (86f, "stair-346"), (88f, "escalator-349"), (90f, "escalator-342") }) {
+                bool aimed = false;
+                foreach (float y in new[] { -1.6f, -1.35f, -1.1f, -0.85f, -0.6f, -0.35f, 0f, 0.5f, 1f }) {
+                    var ray = new Ray(StationCoordinates.Point(new Vector3(target.Item1, y, 5)), Vector3.down);
+                    var hit = StationScenePicker.PickRay(world, ray, 0, context);
+                    var request = Aim(ray, context, hit, null);
+                    if (request.TargetModuleId != target.Item2) continue;
+                    aimed = true;
+                    foreach (var mode in new[] { request, Aim(ray, context, hit, carried) }) {
+                        var plan = StationModulePlacement.Resolve(index, mode);
+                        Assert.IsNotNull(plan.Candidate, target.Item2 + ": " + plan.Reason);
+                        Assert.AreEqual(8, plan.Candidate.Number("width"));
+                        Assert.AreEqual((90, -2, 0, 2), (plan.Candidate.X, plan.Candidate.Y, plan.Candidate.Z, plan.Candidate.Rotation), target.Item2);
+                        if (mode.Carried != null) Assert.IsTrue(plan.Ok, plan.Reason);
+                    }
+                }
+                Assert.IsTrue(aimed, "No pointer sample picked " + target.Item2);
+            }
+        } finally {
+            StationToolSelection.ApplySettings(new JObject {
+                ["moduleType"] = prior["moduleType"]?.DeepClone() ?? JValue.CreateNull(),
+                ["exitWidth"] = prior["exitWidth"]?.DeepClone() ?? JValue.CreateNull(),
+            });
+            world.Dispose();
+            UnityEngine.Object.DestroyImmediate(go);
         }
     }
 

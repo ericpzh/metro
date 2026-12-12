@@ -493,7 +493,11 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `TrySnapExitToRamp` (`StationExitSnapping.cs`) group same-direction runs
   within `|row| <= 2` (covering both 1-cell 2–5 m and 2-cell 6 m `ultra-long`
   stair/escalator staggers) and anchor at `max(firstRow, lastRow - 1)` so
-  clicking any run in a fitting bank lands the exit identically. Score the
+  hovering any run in a fitting bank lands the exit identically. Include the
+  collinear multi-flight `centerForward` stair and read the lane centre of its
+  top flight. Placement and move use the same Unity snap request. Regress with
+  a scene ray through each run of the Xilang bank near (87, −3, 0) as well as
+  resolver-only width cases. Score the
   physical span of each parallel run and leave 0.24 m for the house rim. When
   placing a run inside an exit, clamp its first lane using the full lane count.
   Reserve an 8 m head-house for the six-lane 2 m stair + two 2 m escalators bank.

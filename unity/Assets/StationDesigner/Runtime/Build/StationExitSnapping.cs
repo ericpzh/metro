@@ -220,12 +220,12 @@ namespace Metro.Build {
         /// families the tool lets an exit snap onto.
         /// </summary>
         public static bool IsSnapRamp(StationModuleRecord ramp) {
-            if (ramp == null) return false;
+            if (ramp == null || !ramp.From.HasValue || !ramp.To.HasValue || ramp.From.Value.Z == ramp.To.Value.Z) return false;
             if (string.Equals(ramp.Type, "escalator", StringComparison.Ordinal)) return true;
             if (!string.Equals(ramp.Type, "stair", StringComparison.Ordinal)) return false;
             if (ramp.Config.Bool("block")) return false;
             var style = ramp.Config.Text("style");
-            return style.Length == 0 || string.Equals(style, "straight", StringComparison.Ordinal);
+            return style.Length == 0 || style == "straight" || style == "centerForward";
         }
 
         /// <summary>
@@ -251,7 +251,15 @@ namespace Metro.Build {
                 // block across from the saved endpoint.
                 double slideX = 0, slideY = 0;
                 var flights = StairFlights(run, a, b);
-                if (flights.Count == 1) StairSlide(run, flights[0].Key, flights[0].Value, out slideX, out slideY);
+                if (flights.Count == 1) {
+                    var flight = flights[0];
+                    var low = flight.Key.Z <= flight.Value.Z ? flight.Key : flight.Value;
+                    var high = flight.Key.Z <= flight.Value.Z ? flight.Value : flight.Key;
+                    StairSlide(StairTreadWidth(run), low, high, out slideX, out slideY);
+                } else if (run.Config.Text("style") == "centerForward") {
+                    var flight = flights[fromIsTop ? 0 : flights.Count - 1];
+                    StairSlide(run.Config.Number("width", NarrowWidth), flight.Key, flight.Value, out slideX, out slideY);
+                }
                 top = new StationPoint(upper.X + slideX, upper.Y + slideY, upper.Z);
                 return true;
             }
@@ -275,7 +283,7 @@ namespace Metro.Build {
             if (stair) {
                 if (ramp.Config.Bool("block")) { reason = "blocking-stair"; return false; }
                 var style = ramp.Config.Text("style");
-                if (style.Length > 0 && !string.Equals(style, "straight", StringComparison.Ordinal)) {
+                if (style.Length > 0 && style != "straight" && style != "centerForward") {
                     reason = "turning-stair";
                     return false;
                 }
@@ -305,9 +313,7 @@ namespace Metro.Build {
             if (modules != null) {
                 var openings = new List<(double Column, double Row, double Half)>();
                 foreach (var candidate in modules) {
-                    if (candidate == null || candidate.Id == ramp.Id) continue;
-                    var style = candidate.Config.Text("style");
-                    if (candidate.Type == "stair" && (candidate.Config.Bool("block") || (style.Length > 0 && style != "straight"))) continue;
+                    if (!IsSnapRamp(candidate) || candidate.Id == ramp.Id) continue;
                     if (!TryRunTop(candidate, out var candidateTop) || candidateTop.Z != top.Z) continue;
                     var a = candidate.From.Value;
                     var b = candidate.To.Value;
@@ -452,9 +458,8 @@ namespace Metro.Build {
                 : width;
         }
 
-        static void StairSlide(StationModuleRecord stair, StationPoint from, StationPoint to, out double slideX, out double slideY) {
+        static void StairSlide(double width, StationPoint from, StationPoint to, out double slideX, out double slideY) {
             slideX = 0; slideY = 0;
-            double width = StairTreadWidth(stair);
             double grid = StairOnBlockGrid(width) ? (StairRunBlocks(width) - 1) * .5 : 0;
             if (grid == 0) return;
             double dx = to.X - from.X;

@@ -461,6 +461,11 @@ export function exitBayCell(m: ExitModule, column: number): [number, number, num
   return [m.x + dx, m.y + dy, m.z]
 }
 
+export function isSnapRamp(run: Module | undefined): run is Extract<Module, { type: 'stair' | 'escalator' }> {
+  return !!run && (run.type === 'escalator' || (run.type === 'stair' && !run.cfg.block &&
+    (!run.cfg.style || run.cfg.style === 'straight' || run.cfg.style === 'centerForward'))) && run.from.z !== run.to.z
+}
+
 /**
  * Reposition a head-house around a stair/escalator the player picked. Its bay
  * lands on the ramp's upper endpoint, and the mouth faces back down the run.
@@ -468,12 +473,10 @@ export function exitBayCell(m: ExitModule, column: number): [number, number, num
  * finding the exact floor cell under its landing.
  */
 export function snapExitToRamp(exit: ExitModule, ramp: Module, modules: readonly Module[] = []): ExitModule | null {
-  if (!isExitHeadHouse(exit) || (ramp.type !== 'stair' && ramp.type !== 'escalator')) return null
-  if (ramp.type === 'stair' && (ramp.cfg.block || (ramp.cfg.style && ramp.cfg.style !== 'straight'))) return null
+  if (!isExitHeadHouse(exit) || !isSnapRamp(ramp)) return null
 
   const upper = ramp.from.z >= ramp.to.z ? ramp.from : ramp.to
   const lower = ramp.from.z < ramp.to.z ? ramp.from : ramp.to
-  if (upper.z === lower.z) return null
 
   // Ramp catalogue turns are clockwise; exit model turns are counterclockwise.
   const rot = (4 - stairRotFor(Math.sign(upper.x - lower.x), Math.sign(upper.y - lower.y))) % 4
@@ -488,12 +491,10 @@ export function snapExitToRamp(exit: ExitModule, ramp: Module, modules: readonly
   const [bayX, bayY] = exitBayCell(rotated, bay - Math.min(0, 2 * topOffset))
   const centred = { ...rotated, x: exit.x + upper.x - bayX, y: exit.y + upper.y - bayY, z: upper.z }
   const openings = modules.flatMap((candidate) => {
-    if (candidate.id === ramp.id || (candidate.type !== 'stair' && candidate.type !== 'escalator')) return []
-    if (candidate.type === 'stair' && (candidate.cfg.block || (candidate.cfg.style && candidate.cfg.style !== 'straight'))) return []
+    if (candidate.id === ramp.id || !isSnapRamp(candidate)) return []
     const candidateTop = runTop(candidate)
     if (!candidateTop || candidateTop.z !== top.z) return []
     const bottom = candidate.from.z < candidate.to.z ? candidate.from : candidate.to
-    if (bottom.z === candidateTop.z) return []
     const upper = candidate.from.z > candidate.to.z ? candidate.from : candidate.to
     const [cross, direction] = exitLocal(upper.x - bottom.x, upper.y - bottom.y, rot)
     const [column, row] = exitLocal(candidateTop.x - centred.x, candidateTop.y - centred.y, rot)

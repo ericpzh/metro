@@ -395,6 +395,26 @@ test('snapping an 8 m (6 m internal) exit to a 6 m rise 2-cell staggered bank ag
   }
 })
 
+test('the Xilang bank centres over a three-flight straight stair and both escalators from any pick', () => {
+  const point = (x, y, z) => ({ x, y, z })
+  const flight = (fromY, fromZ, toY, toZ) => ({ from: point(86, fromY, fromZ), to: point(86, toY, toZ) })
+  const stair = {
+    id: 'stair', type: 'stair', x: 86, y: 14, z: -10, rot: 2,
+    from: point(86, 14, -10), to: point(86, -2, 0),
+    cfg: { style: 'centerForward', width: 1.79, flights: [flight(14, -10, 10, -7.5), flight(10, -7.5, 2, -2.5), flight(2, -2.5, -2, 0)] },
+  }
+  const bank = [stair, ...[88, 90].map(x => ({
+    id: `esc-${x}`, type: 'escalator', x, y: 16, z: -10, rot: 2,
+    from: point(x, -2, 0), to: point(x, 16, -10), cfg: { dir: 'down', width: 2 },
+  }))]
+  const house = exit(0)
+  Object.assign(house.cfg, { bays: 6, width: 8 })
+  for (const run of bank) {
+    const snapped = snapExitToRamp(house, run, bank)
+    assert.deepEqual([snapped.x, snapped.y, snapped.z, snapped.rot], [90, -2, 0, 2], run.id)
+  }
+})
+
 test('head-house placement from a ramp rejects virtual exits and turning stairs', () => {
   const turning = createModule('stair-right90', 0, 0, -5, 'turning', 0)
   const virtual = createModule('exit-virtual', 0, 0, 0, 'virtual')

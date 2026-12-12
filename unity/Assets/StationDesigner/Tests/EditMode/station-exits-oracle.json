@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "source": {
-    "head": "05702b09e5f3173b2e35b3b583d98f63df191720",
+    "head": "73d69b333cb245e0ca5614a828d59045aa985a29",
     "files": {
-      "game/src/sim/exits.ts": "ce84a59fc1857a1a08af4454da0d571da6da1bc716ebebc74359700d2de1274d",
+      "game/src/sim/exits.ts": "5f359c348beedb3baf4457327568cd64a7327d822d381c8192f8a8790a06cdd7",
       "game/src/sim/stairs.ts": "fc640d620e184549ea49f51db6a2c7381dc809fcdc7e9e701e1a7ac4b7d508a4",
       "game/src/render/models/pieces/ExitModel.ts": "ac800ce352acdba783cc76e694515a3f41be8f293a2ecf038d2f72dd435369e7",
       "unity/Assets/StationDesigner/Demos/zoo.metro.json": "593fe50afb840b0c6dfa364befe7be011d51a28bba87039dd5ac0d07be211f3a"

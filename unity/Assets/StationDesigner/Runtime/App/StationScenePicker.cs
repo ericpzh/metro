@@ -664,14 +664,8 @@ namespace Metro.App {
             return state.Grid.Band(cellZ) != state.ActiveLevel;
         }
 
-        internal static bool IsEligibleSnapRamp(StationModuleRecord module) {
-            if (module == null || !module.From.HasValue || !module.To.HasValue) return false;
-            if (string.Equals(module.Type, "escalator", StringComparison.Ordinal)) return true;
-            if (!string.Equals(module.Type, "stair", StringComparison.Ordinal)) return false;
-            if (module.Config.Bool("block")) return false;
-            var style = module.Config.Text("style");
-            return style.Length == 0 || string.Equals(style, "straight", StringComparison.Ordinal);
-        }
+        internal static bool IsEligibleSnapRamp(StationModuleRecord module) =>
+            StationExitSnapping.IsSnapRamp(module);
 
         /// <summary>
         /// Port of <c>SceneRenderer.isModuleVisible</c>: true when <paramref name="module"/> is

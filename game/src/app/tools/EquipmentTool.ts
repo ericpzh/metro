@@ -27,7 +27,7 @@ import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
 import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthSpec } from '../../sim/rampLengths.ts'
 import { STAIR_WIDTH_NARROW } from '../../sim/stairs.ts'
-import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, snapExitToRamp, snapLiftToExitBay } from '../../sim/exits.ts'
+import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isSnapRamp, snapExitToRamp, snapLiftToExitBay } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
 import { liftExtendedDown, liftExtendedUp, liftModule, type LiftModule } from '../../sim/lifts.ts'
@@ -82,10 +82,6 @@ function wallRotationForSide(dx: number, dy: number): number | null {
 
 function isHeadHouseExitType(type: string): boolean {
   return type === 'exit' || type.startsWith('exit-covered-') || type.startsWith('exit-uncovered-')
-}
-
-function isSnapRamp(mod: Module | undefined): mod is Extract<Module, { type: 'stair' | 'escalator' }> {
-  return !!mod && (mod.type === 'escalator' || (mod.type === 'stair' && !mod.cfg.block && (!mod.cfg.style || mod.cfg.style === 'straight')))
 }
 
 /** The immutable station document the shared placement verdict reads. */
