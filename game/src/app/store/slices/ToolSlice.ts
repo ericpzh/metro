@@ -91,15 +91,8 @@ export interface ToolSlice {
   halfWall: boolean
   halfCorner: boolean
   /**
-   * The 方块 tool's 三角 mode: instead of a whole block it lays a single **三角** — the
-   * cell cut on a 45° plane in *elevation*, so the piece is a wedge with one flat 1 m
-   * square in the X-Y plane, one full-height square, the slope across the cell and two
-   * triangular ends. Two shapes, both cut from a cell: `upper` (三角上) puts that flat
-   * square on the floor and `lower` (三角下) hangs it from the ceiling, and **R** picks
-   * which of the four sides of the cell the full-height face stands on. Each of the
-   * three cut pieces has its **own tile** (半墙 / 上三角块 / 下三角块), armed through the one
-   * `setCutMode` call, because they are three answers to one question — what shape does
-   * this click lay? — and Tab is the 生成墙壁 ring's key now, not a cut cycle.
+   * The 方块 tool's wedge mode. Tab cycles the upper, lower and plan wedges.
+   * R rotates the armed wedge through four directions.
    */
   triangles: boolean
   triKind: TriangleKind
@@ -257,10 +250,9 @@ export interface ToolSlice {
   setCutMode: (cut: CutMode | null) => void
   /** Flip the 三角 mode on/off without changing its shape — **R**'s neighbour. */
   toggleTriangles: () => void
-  /** Pick 三角上 or 三角下 while 三角 mode is on. */
-  /** Switch between upper and lower wedge while placing 三角块. */
+  /** Choose the wedge shape used by 三角 mode. */
   setTriKind: (kind: TriangleKind) => void
-  /** Flip between upper and lower wedge (action-row toggle and Tab shortcut). */
+  /** Cycle the wedge shape from the action row or Tab. */
   toggleTriKind: () => void
   /** Cycle the stair width one → two → three lanes (Tab). */
   cycleStairWidth: () => void
@@ -414,6 +406,8 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
     tool: t,
     previousTool: t === s.tool ? s.previousTool : s.tool,
     wallSnapCycle: 0,
+    ...(t !== s.tool && (t === 'wall' || s.tool === 'wall')
+      ? { halfWall: false, halfCorner: false, triangles: false, suspendedCeiling: false } : {}),
   })),
   // The cut modes of the 方块 tool are exclusive with the generated ring: a 半墙 or a
   // 三角 is what the patch grows instead of the ring, so either one refuses the
@@ -446,7 +440,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
     }),
   toggleTriangles: () => get().setTriangles(!get().triangles),
   setTriKind: (kind) => set({ triKind: kind }),
-  toggleTriKind: () => set((s) => ({ triKind: s.triKind === 'lower' ? 'upper' : 'lower' })),
+  toggleTriKind: () => set((s) => ({ triKind: s.triKind === 'upper' ? 'lower' : s.triKind === 'lower' ? 'plan' : 'upper' })),
   cycleStairWidth: () => set((s) => s.moduleType === 'stair-block'
     ? { stairBlockHeight: s.stairBlockHeight === 1 ? 0.5 : 1 }
     : { stairWidth: nextStairWidth(s.stairWidth) }),

@@ -221,6 +221,34 @@ namespace Metro.EditModeTests {
             Assert.IsNotNull(cell, "the cut course is laid in the cell above the floor");
         }
 
+        [TestCase(false, false, "", StationShapeKind.Full)]
+        [TestCase(true, false, "", StationShapeKind.Half)]
+        [TestCase(true, true, "", StationShapeKind.Corner)]
+        [TestCase(false, false, "upper", StationShapeKind.Triangle)]
+        [TestCase(false, false, "lower", StationShapeKind.Triangle)]
+        [TestCase(false, false, "plan", StationShapeKind.Triangle)]
+        public void WallToolPreviewsAndCommitsSelectedShape(bool half, bool corner, string triangle, StationShapeKind kind) {
+            Assert.IsTrue(StationToolSelection.TrySelect("wall", out _, out var code), code);
+            StationToolSelection.ApplySettings(new JObject {
+                ["halfWall"] = half, ["halfCorner"] = corner, ["triangles"] = triangle.Length > 0,
+                ["triKind"] = triangle, ["wallSnapCycle"] = 1,
+            });
+            var hit = StationCellFixture.Hit(7, 7, 0, true);
+            Assert.IsTrue(StationCellTool.Begin(host, hit, "wall", 0, Pointer(100, 100, 0), out var reason), reason);
+            var preview = StationCellTool.Preview;
+            var shape = preview.Check.Shape;
+            Assert.AreEqual(kind, shape.Kind);
+            if (!shape.IsFull) Assert.AreEqual(StationWallSide.E, shape.Side);
+            if (shape.IsTriangle) Assert.AreEqual(triangle, shape.Triangle.ToString().ToLowerInvariant());
+            Assert.Greater(preview.Check.Accepted.Count, 1);
+            Assert.IsTrue(StationCellTool.Finish(host, hit, Pointer(100, 100, 220), out code, out reason), code ?? reason);
+            foreach (var key in preview.Check.Accepted) {
+                var cell = host.Index.GetCell(key);
+                Assert.IsNotNull(cell);
+                Assert.AreEqual(shape, StationCellRules.ShapeOf(cell.Tags));
+            }
+        }
+
         void ArmBlock() {
             Assert.IsTrue(StationToolSelection.TrySelect("block", out _, out var code), code);
             StationToolSelection.ApplySettings(new JObject { ["halfWall"] = false, ["triangles"] = false });

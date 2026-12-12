@@ -50,8 +50,7 @@ export function useTileGridEntries(
           key={tile.anchor}
           label={translate(tile.family.label)}
           tile={tile.anchor}
-          thumb={folder === 'structure' ? undefined : moduleThumbnail(familyOptions(tile.family)[0]?.id ?? '', city)}
-          icon={folder === 'structure' ? tile.family.key : undefined}
+          thumb={moduleThumbnail(tile.family.key === 'roof' ? 'roof' : tile.family.key === 'pillar' ? 'pillar-thick' : familyOptions(tile.family)[0]?.id ?? '', city)}
           active={tool === 'module' && pieceFamily === tile.family}
           submenu={familyOpen(tile.family)}
           onClick={() => {
@@ -72,8 +71,7 @@ export function useTileGridEntries(
           key={tile.anchor}
           label={translate(tile.option.label)}
           tile={tile.option.id}
-          thumb={folder === 'structure' ? undefined : moduleThumbnail(tile.option.id, city)}
-          icon={folder === 'structure' ? tile.option.id : undefined}
+          thumb={moduleThumbnail(tile.option.id, city)}
           active={tool === 'module' && moduleType === tile.option.id}
           onClick={() => {
             setModuleType(tile.option.id)

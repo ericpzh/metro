@@ -39,7 +39,7 @@ namespace Metro.Build {
     public enum StationWallSide { N = 0, E = 1, S = 2, W = 3 }
 
     /// <summary>Which half of the cell a  wedge is (`TriangleKind`).</summary>
-    public enum StationTriangleKind { Upper = 0, Lower = 1 }
+    public enum StationTriangleKind { Upper = 0, Lower = 1, Plan = 2 }
 
     /// <summary>
     /// The shape a solid cell draws, normalized exactly as `shapeFromCutMask` /
@@ -173,7 +173,7 @@ namespace Metro.Build {
             StationShapeKind.Half => "half-wall:" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
             StationShapeKind.Corner => "half-corner:" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
             StationShapeKind.Cuts => "cuts:" + Mask.ToString(CultureInfo.InvariantCulture),
-            _ => "tri-" + (Triangle == StationTriangleKind.Upper ? "upper" : "lower") + ":" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
+            _ => "tri-" + (Triangle == StationTriangleKind.Plan ? "plan" : Triangle == StationTriangleKind.Upper ? "upper" : "lower") + ":" + StationFaces.Name(StationFaces.FaceOfSide(Side)),
         };
     }
 
@@ -238,10 +238,10 @@ namespace Metro.Build {
                 var at = tag.IndexOf(':');
                 if (at < 0) continue;
                 var family = tag.Substring(0, at);
-                if (family != "tri-upper" && family != "tri-lower") continue;
+                if (family != "tri-upper" && family != "tri-lower" && family != "tri-plan") continue;
                 var index = SidesIndex(tag.Substring(at + 1));
                 if (index < 0) continue;
-                return StationCellShape.Wedge(family == "tri-upper" ? StationTriangleKind.Upper : StationTriangleKind.Lower, SideAt(index));
+                return StationCellShape.Wedge(family == "tri-plan" ? StationTriangleKind.Plan : family == "tri-upper" ? StationTriangleKind.Upper : StationTriangleKind.Lower, SideAt(index));
             }
             return StationCellShape.Full;
         }
@@ -320,6 +320,10 @@ namespace Metro.Build {
                     : shape.Side == StationWallSide.S ? 1 - point.Y
                     : shape.Side == StationWallSide.E ? point.X
                     : 1 - point.X;
+                if (shape.Triangle == StationTriangleKind.Plan) {
+                    var (cx, cy) = PlanTriangleCorner(shape.Side);
+                    return Math.Abs(point.X - cx) + Math.Abs(point.Y - cy) <= 1;
+                }
                 return shape.Triangle == StationTriangleKind.Upper ? point.Z <= height : point.Z >= 1 - height;
             }
             if (shape.Kind == StationShapeKind.Cuts) {
@@ -346,9 +350,16 @@ namespace Metro.Build {
             return result;
         }
 
-        /// <summary>The face a 's slope wears (`triangleSlopeFace`).</summary>
-        public static StationFace TriangleSlopeFace(StationTriangleKind kind) =>
-            kind == StationTriangleKind.Upper ? StationFace.Top : StationFace.Bottom;
+        public static (int X, int Y) PlanTriangleCorner(StationWallSide side) =>
+            (side == StationWallSide.E || side == StationWallSide.S ? 1 : 0,
+             side == StationWallSide.N || side == StationWallSide.E ? 1 : 0);
+
+        /// <summary>The finish slot for the wedge's diagonal face.</summary>
+        public static StationFace TriangleSlopeFace(StationTriangleKind kind, StationWallSide side) => kind switch {
+            StationTriangleKind.Upper => StationFace.Top,
+            StationTriangleKind.Lower => StationFace.Bottom,
+            _ => PlanTriangleCorner(side).X == 1 ? StationFace.W : StationFace.E,
+        };
 
         /// <summary>The face a 's panel turns into its own clear half (`halfWallInnerFace`).</summary>
         public static StationWallSide HalfWallInnerFace(StationWallSide side) => side switch {
@@ -366,7 +377,8 @@ namespace Metro.Build {
                 if (tag == "wall" || tag == "auto-wall" || tag.StartsWith("tunnel-shell:", StringComparison.Ordinal)) return true;
                 if (tag.StartsWith("half-wall:", StringComparison.Ordinal) ||
                     tag.StartsWith("tri-upper:", StringComparison.Ordinal) ||
-                    tag.StartsWith("tri-lower:", StringComparison.Ordinal)) return true;
+                    tag.StartsWith("tri-lower:", StringComparison.Ordinal) ||
+                    tag.StartsWith("tri-plan:", StringComparison.Ordinal)) return true;
             }
             return false;
         }
@@ -384,7 +396,7 @@ namespace Metro.Build {
         /// </summary>
         public static List<StationCellPoint> BoundaryFace(StationCellShape shape, StationFace face) {
             var points = new List<StationCellPoint>(8);
-            if (shape.IsTriangle && TriangleSlopeFace(shape.Triangle) == face) return points;
+            if (shape.IsTriangle && TriangleSlopeFace(shape.Triangle, shape.Side) == face) return points;
             if (shape.Kind == StationShapeKind.Cuts) {
                 foreach (var rect in CutRectangles(shape.Mask)) {
                     if (face == StationFace.Top || face == StationFace.Bottom) {
@@ -885,7 +897,8 @@ namespace Metro.Build {
             }
             if (shape.Kind == StationShapeKind.Cuts && StationCellRules.CutInnerFaces(shape.Mask).Contains(face)) return true;
             if (vertical && shape.IsHalfWall && StationCellRules.HalfWallInnerFace(shape.Side) == sideFace) return true;
-            if (shape.IsTriangle && StationCellRules.TriangleSlopeFace(shape.Triangle) == face) return true;
+            if (shape.IsTriangle && StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side) == face) return true;
+            if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan && StationCellRules.BoundaryFace(shape, face).Count == 0) return false;
             StationFaces.Step(face, out var dx, out var dy, out var dz);
             var neighbour = new StationCellKey(key.X + dx, key.Y + dy, key.Z + dz);
             if (!occupied(neighbour)) return true;

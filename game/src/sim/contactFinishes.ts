@@ -3,6 +3,7 @@ import {
   cutRectangles,
   halfCornerMask,
   packKey,
+  planTriangleCorner,
   shapeOf,
   triangleSlopeFace,
   wallShapeBounds,
@@ -22,6 +23,10 @@ type Point = [number, number, number]
 function contains(shape: CellShape | null, [x, y, z]: Point): boolean {
   if (!shape) return true
   if (shape.kind === 'triangle') {
+    if (shape.triangle === 'plan') {
+      const [cx, cy] = planTriangleCorner(shape.side)
+      return Math.abs(x - cx) + Math.abs(y - cy) <= 1
+    }
     const height = shape.side === 'n' ? y : shape.side === 's' ? 1 - y : shape.side === 'e' ? x : 1 - x
     return shape.triangle === 'upper' ? z <= height : z >= 1 - height
   }
@@ -54,8 +59,8 @@ function cutBoundaryFace(mask: number, face: Face): Point[] {
 }
 
 /** Vertices of the piece's actual face on the cell boundary; inset/slope faces have none. */
-function boundaryFace(shape: CellShape | null, face: Face): Point[] {
-  if (shape?.kind === 'triangle' && triangleSlopeFace(shape.triangle) === face) return []
+export function boundaryFace(shape: CellShape | null, face: Face): Point[] {
+  if (shape?.kind === 'triangle' && triangleSlopeFace(shape.triangle, shape.side) === face) return []
   if (shape?.kind === 'cuts') return cutBoundaryFace(shape.mask, face)
   const b = wallShapeBounds(shape) ?? { x0: 0, x1: 1, y0: 0, y1: 1 }
   if ((face === 'e' && b.x1 < 1) || (face === 'w' && b.x0 > 0) ||

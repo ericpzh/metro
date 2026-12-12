@@ -518,6 +518,10 @@ export const messages = {
     "zh": "45° 斜切，水平面在下",
     "en": "Cut at 45°, with its flat face on the ground"
   },
+  "plan_wedge": {
+    "zh": "平面三角块",
+    "en": "Plan wedge"
+  },
   "lower_wedge": {
     "zh": "下三角块",
     "en": "Lower wedge"

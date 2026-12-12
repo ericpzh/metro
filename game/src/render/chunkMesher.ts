@@ -20,7 +20,7 @@ import { HALF_WALL_T } from '../sim/constants.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishDef } from '../sim/finishes.ts'
 import { rampSurfaceRegions, rampSurfaceHeight } from './rampSurfaceMesh.ts'
 import type { SlopeCut } from '../sim/openings.ts'
-import { isHalfWallShape, isTriangleShape, packKey as key, shapeRectangles, triangleSlopeFace } from '../sim/types.ts'
+import { isHalfWallShape, isTriangleShape, packKey as key, shapeRectangles, planTriangleCorner } from '../sim/types.ts'
 import type { Cell, CellShape, Face, FinishId, TriangleKind, TriSide, WallSide } from '../sim/types.ts'
 
 /** Finish id -> a small dense index, so a hot loop never does a string Map get. */
@@ -383,8 +383,11 @@ export function wedgeSlope(kind: TriangleKind, side: TriSide): {
   // **right-handed** frame whichever way the slope faces (the order `makeBasis` wants),
   // and the quad built from them lands on the diagonal instead of folding through it.
   const up = kind === 'upper' ? 1 : -1
-  const normal: [number, number, number] = [F.ux * s, F.uy * s, up * s]
-  const ridge: [number, number, number] = [F.vx, F.vy, 0]
+  const [cx, cy] = kind === 'plan' ? planTriangleCorner(side) : [0, 0]
+  const normal: [number, number, number] = kind === 'plan'
+    ? [(1 - 2 * cx) * s, (1 - 2 * cy) * s, 0]
+    : [F.ux * s, F.uy * s, up * s]
+  const ridge: [number, number, number] = kind === 'plan' ? [0, 0, 1] : [F.vx, F.vy, 0]
   const along: [number, number, number] = [
     ridge[1] * normal[2] - ridge[2] * normal[1],
     ridge[2] * normal[0] - ridge[0] * normal[2],
@@ -491,6 +494,22 @@ function pushWedge(
   const face = (pts: Array<[number, number, number]>, n: [number, number, number], ao: number): void =>
     pushFace(builderForIndex(finishOf(n)), pts, n, ao)
 
+  if (kind === 'plan') {
+    const [cx, cy] = planTriangleCorner(side)
+    const cap = (h: number): Array<[number, number, number]> => [
+      [x + cx, y + cy, z + h], [x + 1 - cx, y + cy, z + h], [x + cx, y + 1 - cy, z + h],
+    ]
+    const [a, b, c] = cap(0)
+    const [d, e, f] = cap(1)
+    if (open.up) face([d, e, f], [0, 0, 1], topAoAt(isSolid, x, y, z))
+    if (open.down) face([a, b, c], [0, 0, -1], 0.6)
+    if (open[cx ? 'e' : 'w']) face([a, c, f, d], [2 * cx - 1, 0, 0], wallAo(isSolid, x, y, z, 2 * cx - 1, 0))
+    if (open[cy ? 'n' : 's']) face([a, b, e, d], [0, 2 * cy - 1, 0], wallAo(isSolid, x, y, z, 0, 2 * cy - 1))
+    const { normal } = wedgeSlope(kind, side)
+    face([b, c, f, e], normal, wallAo(isSolid, x, y, z, 1 - 2 * cx, 1 - 2 * cy))
+    return
+  }
+
   // 1. The full-height face on the side the block hugs — what the piece is aimed
   //    with, and the one surface a run of them shares with the wall behind it.
   if (open[side]) {
@@ -532,7 +551,7 @@ function pushWedge(
   //    the surface drawn here is the surface the brush offers (`facePresent`).
   const slopeAo = upper ? topAoAt(isSolid, x, y, z) : wallAo(isSolid, x, y, z, F.ux, F.uy)
   pushFace(
-    builderForIndex(fin[triangleSlopeFace(kind)]),
+    builderForIndex(fin[upper ? 'top' : 'bottom']),
     upper ? [at(0, 0, 1), at(1, 0, 0), at(1, 1, 0), at(0, 1, 1)] : [at(0, 0, 0), at(1, 0, 1), at(1, 1, 1), at(0, 1, 0)],
     wedgeSlope(kind, side).normal,
     slopeAo,
@@ -673,7 +692,11 @@ export function meshChunk(
     const shape = thin?.get(key(nx, ny, nz))
     if (slope?.has(key(nx, ny, nz))) return false
     if (shape === undefined) return true
-    if (shape.kind === 'triangle') return shape.side === facing
+    if (shape.kind === 'triangle') {
+      if (shape.triangle !== 'plan') return shape.side === facing
+      const [cx, cy] = planTriangleCorner(shape.side)
+      return facing === (cx ? 'e' : 'w') || facing === (cy ? 'n' : 's')
+    }
     if (shape.kind === 'corner') return false
     // A compound cut covers at most the quarters it keeps, never the whole face:
     // leave the neighbour's face drawn. Where the two pieces do meet, both faces
@@ -735,11 +758,13 @@ export function meshChunk(
     const ownShape = thin?.get(key(x, y, z))
     if (!up) {
       const over = thin?.get(above)
-      if (over?.kind === 'cuts' || (over?.kind === 'corner' && !(ownShape?.kind === 'corner' && ownShape.side === over.side)) || (over?.kind === 'half' && !(ownShape?.kind === 'half' && ownShape.side === over.side)) || (over?.kind === 'triangle' && over.triangle !== 'upper')) up = true
+      const samePlan = over?.kind === 'triangle' && over.triangle === 'plan' && ownShape?.kind === 'triangle' && ownShape.triangle === 'plan' && over.side === ownShape.side
+      if (over?.kind === 'cuts' || (over?.kind === 'corner' && !(ownShape?.kind === 'corner' && ownShape.side === over.side)) || (over?.kind === 'half' && !(ownShape?.kind === 'half' && ownShape.side === over.side)) || (over?.kind === 'triangle' && over.triangle !== 'upper' && !samePlan)) up = true
     }
     if (!down) {
       const under = thin?.get(key(x, y, z - 1))
-      if (under?.kind === 'cuts' || (under?.kind === 'corner' && !(ownShape?.kind === 'corner' && ownShape.side === under.side)) || (under?.kind === 'half' && !(ownShape?.kind === 'half' && ownShape.side === under.side)) || (under?.kind === 'triangle' && under.triangle !== 'lower')) down = true
+      const samePlan = under?.kind === 'triangle' && under.triangle === 'plan' && ownShape?.kind === 'triangle' && ownShape.triangle === 'plan' && under.side === ownShape.side
+      if (under?.kind === 'cuts' || (under?.kind === 'corner' && !(ownShape?.kind === 'corner' && ownShape.side === under.side)) || (under?.kind === 'half' && !(ownShape?.kind === 'half' && ownShape.side === under.side)) || (under?.kind === 'triangle' && under.triangle !== 'lower' && !samePlan)) down = true
     }
     // Sides cull only against a covering block (`coversSide`): a full block, or
     // a wedge whose full-height face is the interface. A wedge's thin edge or
@@ -806,10 +831,10 @@ export function meshChunk(
         const s = thin?.get(key(nx, ny, z))
         return s?.kind === 'triangle' && s.triangle === thinShape.triangle && s.side === thinShape.side
       }
-      if (thinShape.side === 'e' || thinShape.side === 'w') {
+      if (thinShape.triangle !== 'plan' && (thinShape.side === 'e' || thinShape.side === 'w')) {
         if (sameAt(x, y + 1)) N = false
         if (sameAt(x, y - 1)) S = false
-      } else {
+      } else if (thinShape.triangle !== 'plan') {
         if (sameAt(x + 1, y)) E = false
         if (sameAt(x - 1, y)) W = false
       }

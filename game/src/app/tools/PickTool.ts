@@ -374,8 +374,8 @@ export function adoptPickedSuspendedCeiling(
   const shouldSelect = options?.select !== false
   const shouldNotify = options?.notify !== false
   st.beginPick()
-  st.setSuspendedCeiling(true)
   st.setTool('block')
+  st.setSuspendedCeiling(true)
   if (shouldSelect) st.select({ kind: 'cell', key: cellKey(cell[0], cell[1], cell[2]), label: `(${cell.join(', ')})` })
   if (shouldNotify) st.setNotice(msg('picked_value', msg('suspended_ceiling')))
 }

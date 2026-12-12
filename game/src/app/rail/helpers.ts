@@ -316,7 +316,7 @@ export function armedTiles(s: ArmedState): ArmedTiles {
       return { tile: anchor, actions: cut === null ? null : anchor }
     }
     case 'wall':
-      return { tile: 'wall', actions: null }
+      return { tile: 'wall', actions: armedCut(s) === null ? null : 'wall' }
     case 'move':
       return { tile: 'move', actions: null }
     case 'rail':

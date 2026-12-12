@@ -741,13 +741,18 @@ namespace Metro.EditModeTests {
         /* ====== 4. WEDGES, HALF-WALLS, WALL-CUTS, WALLS, SURFACES, LOCAL-EDIT, FACILITY */
 
         [Test]
-        public void AllEightWedgesMeshToExactHalfCubicMetreFiveFacesOutwardWindingAndDistinctSignatures() {
+        public void AllTwelveWedgesMeshToExactHalfCubicMetreFiveFacesOutwardWindingAndDistinctSignatures() {
             var signatures = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var tri in new[] { StationTriangleKind.Upper, StationTriangleKind.Lower }) {
+            foreach (var tri in new[] { StationTriangleKind.Upper, StationTriangleKind.Lower, StationTriangleKind.Plan }) {
                 foreach (var side in new[] { StationWallSide.N, StationWallSide.E, StationWallSide.S, StationWallSide.W }) {
                     var input = new StationCellMeshInput { VirtualGround = false, BuildGround = false, BuildCeilings = false };
+                    var slope = StationCellRules.TriangleSlopeFace(tri, side);
+                    const string enamel = "wall.enamel";
+                    var finish = tri != StationTriangleKind.Plan ? default :
+                        slope == StationFace.E ? new StationFinishSet(e: enamel) : new StationFinishSet(w: enamel);
+                    var shape = StationCellShape.Wedge(tri, side);
                     input.Cells.Add(new StationMeshCell {
-                        X = 0, Y = 0, Z = 0, Solid = true, Shape = StationCellShape.Wedge(tri, side),
+                        X = 0, Y = 0, Z = 0, Solid = true, Shape = shape, Finish = finish,
                     });
                     var res = StationCellMesher.Mesh(input);
                     double volume = SignedMeshVolumeAndCheckOutwardWinding(res);
@@ -764,11 +769,18 @@ namespace Metro.EditModeTests {
                         }
                     }
                     Assert.AreEqual(5, distinctNormals.Count, $"wedge {tri}:{side} must have exactly 5 distinct faces");
+                    if (tri == StationTriangleKind.Plan) {
+                        var painted = res.Groups.Single(group => group.FinishId == enamel);
+                        Assert.AreEqual(6, painted.Indices.Length, "Only the diagonal quad is painted");
+                        Assert.IsTrue(painted.Normals.All(n => Math.Abs(n.x) > 0.7f && Math.Abs(n.y) > 0.7f && n.z == 0),
+                            "The painted diagonal is vertical in document coordinates");
+                        Assert.AreEqual(slope, res.Faces.Single(face => face.FinishId == enamel).Face);
+                    }
                     verts.Sort(StringComparer.Ordinal);
                     signatures.Add(string.Join("|", verts));
                 }
             }
-            Assert.AreEqual(8, signatures.Count, "all 8 wedge orientations must produce 8 distinct mesh signatures");
+            Assert.AreEqual(12, signatures.Count, "all wedge orientations must produce distinct mesh signatures");
         }
 
         [Test]

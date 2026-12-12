@@ -3,12 +3,62 @@ import assert from 'node:assert/strict'
 import { addWalls, removeCells, storeyColumnsAt, storeyWallRun, toState } from '../src/build/model.ts'
 import { useStore } from '../src/app/store.ts'
 import { WallTool } from '../src/app/tools/WallTool.ts'
+import { packKey, shapeOf } from '../src/sim/types.ts'
 import { ownsContextMenu } from '../src/app/tools/geometry/pointer.ts'
 import { readFileSync } from 'node:fs'
 
 const block = (x, y, z, tags) => ({ x, y, z, fill: 'solid', ...(tags ? { tags } : {}) })
 const station = (cells, levelBase = 0) => toState({ name: 'columns', seed: 1, cells, modules: [], lines: [], levelBase })
 const heights = (cells) => cells.map(([, , z]) => z).sort((a, b) => a - b)
+
+test('G previews and places a full storey of the selected wall shape', () => {
+  const before = useStore.getState()
+  try {
+    for (const [mode, triangle, expected] of [
+      [null, 'upper', null],
+      ['half', 'upper', { kind: 'half', side: 'e' }],
+      ['corner', 'upper', { kind: 'corner', side: 'e' }],
+      ...['upper', 'lower', 'plan'].map(triangle => ['triangle', triangle, { kind: 'triangle', triangle, side: 'e' }]),
+    ]) {
+      useStore.setState({
+        station: station([block(2, 3, 0)]), tool: 'wall',
+        commit: next => useStore.setState({ station: next }),
+      })
+      const state = useStore.getState()
+      state.setCutMode(mode)
+      state.setTriKind(triangle)
+      let preview
+      const tool = new WallTool({
+        drag: { current: null },
+        hover: { current: null },
+        scene: () => ({
+          setGhost(cells, _mode, _other, shapes) { if (cells.length) preview = { cells, shapes } },
+          setCursor() {}, setModulePreview() {}, setFencePreview() {}, setCollisionHighlight() {},
+        }),
+      })
+      const press = {
+        button: 0, clientX: 0, clientY: 0, shiftKey: false, preventDefault() {},
+        hit: { cell: [2, 3, 0], place: [2, 3, 1], solid: true, point: [2.5, 3.5, 1] },
+      }
+      tool.onMove(press)
+      state.rotateWallSnap()
+      tool.refreshHover()
+      const hover = preview
+      tool.onDown(press)
+      assert.deepEqual(preview, hover, 'a stationary rotation updates the next wall press')
+      tool.onUp(press)
+      const courses = useStore.getState().station.cells.filter(cell => cell.tags?.includes('wall'))
+      assert.ok(courses.length > 1)
+      assert.deepEqual(courses.map(({ x, y, z }) => [x, y, z]), preview.cells)
+      for (const cell of courses) {
+        assert.deepEqual(shapeOf(cell), expected)
+        assert.deepEqual(preview.shapes?.get(packKey(cell.x, cell.y, cell.z)) ?? null, expected)
+      }
+    }
+  } finally {
+    useStore.setState(before)
+  }
+})
 
 test('G clears only the -15..-11 story when hit at -13', () => {
   const st = station([
@@ -143,7 +193,7 @@ test('G hover, press and drag previews agree with the committed story-bounded wa
         setGhost: (cells, mode) => { if (mode === 'add') ghost = cells },
         setCursor() {}, setCollisionHighlight() {}, setModulePreview() {}, setFencePreview() {},
       }
-      const ctx = { drag: { current: null }, scene: () => scene }
+      const ctx = { drag: { current: null }, hover: { current: null }, scene: () => scene }
       const tool = new WallTool(ctx)
       const event = (x, clientX = 0) => ({
         button: 0, clientX, clientY: 0, shiftKey: false, preventDefault() {},

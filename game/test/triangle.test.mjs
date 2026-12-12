@@ -44,7 +44,7 @@ import {
 import { GhostSystem } from '../src/render/scene/systems/GhostSystem.ts'
 import { GridSystem } from '../src/render/scene/systems/GridSystem.ts'
 import { DeleteTool } from '../src/app/tools/DeleteTool.ts'
-import { faceTargets } from '../src/app/tools/geometry/faces.ts'
+import { dominantFace, faceTargets } from '../src/app/tools/geometry/faces.ts'
 import { triangleLineCells, triangleRidgeAxis } from '../src/app/tools/geometry/cells.ts'
 import { placementPreviewKey, useStore } from '../src/app/store.ts'
 import { BlockTool } from '../src/app/tools/BlockTool.ts'
@@ -221,6 +221,49 @@ test('the 三角 kind and side are part of what a ghost and a chunk key off', ()
   assert.notEqual(k({ triangles: true, halfWall: false }), k({ triangles: false, halfWall: true }), 'and a 半墙 is a third')
 })
 
+test('plan wedges have triangular caps and paint the vertical diagonal in every rotation', () => {
+  for (const side of TRI_SIDES) {
+    const shape = { kind: 'triangle', triangle: 'plan', side }
+    const cell = { ...floor(0, 0), tags: [WALL, triangleTag('plan', side)] }
+    const mesh = meshWedge('plan', side, [cell])
+    assert.ok(Math.abs(mesh.volume - 0.5) < 1e-9)
+    assert.equal(mesh.byNormal.size, 5)
+    for (const z of [-1, 1]) {
+      assert.equal(mesh.tris.filter(t => t.n[2] === z).length, 1)
+      assert.equal(mesh.tris.find(t => t.n[2] === z).area, 0.5)
+    }
+
+    const diagonal = mesh.tris.find(t => t.n[0] !== 0 && t.n[1] !== 0)
+    assert.equal(diagonal.n[2], 0)
+    const face = dominantFace(diagonal.n)
+    assert.equal(face, triangleSlopeFace('plan', side))
+    const cells = [cell, floor(diagonal.n[0] > 0 ? 1 : -1, 0)]
+    const state = { ...empty(), cells }
+    const targets = faceTargets([[0, 0, 0]], face, solidKeys(cells), thinWallSideMap(cells))
+    const painted = paintFaces(state, targets, face, 'wall.enamel')
+    const reloaded = toState(painted)
+    assert.deepEqual(shapeOf(reloaded.cells[0]), shape)
+    assert.equal(reloaded.cells[0].finish[face], 'wall.enamel')
+    const triangles = meshWedge('plan', side, reloaded.cells, finishMapOf(reloaded.cells)).tris
+    const enamel = triangles.filter(t => t.finish === 'wall.enamel')
+    assert.equal(enamel.length, 2)
+    assert.ok(enamel.every(t => dot(t.n, diagonal.n) > 0.9999))
+
+    const ghost = new GhostSystem({ scene: new THREE.Scene(), thinSides: new Map([[packKey(0, 0, 0), shape]]) })
+    ghost.setFaceGhost([[0, 0, 0]], 'top', 0xffffff)
+    const cap = ghost.triangularFaceGhost
+    const matrix = new THREE.Matrix4()
+    cap.getMatrixAt(0, matrix)
+    const positions = cap.geometry.getAttribute('position')
+    const corners = Array.from({ length: positions.count }, (_, i) => {
+      const point = new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(matrix)
+      assert.ok(Math.abs(point.z - 1.005) < 1e-6)
+      return [point.x, point.y].join(',')
+    })
+    assert.deepEqual(corners.sort(), mesh.tris.find(t => t.n[2] === 1).v.map(p => p.slice(0, 2).join(',')).sort())
+  }
+})
+
 /* ------------------------------------------------------- the paint brush */
 
 /** The station's solid keys, the way `facePresent` takes them. */
@@ -234,7 +277,7 @@ test('a 三角’s slope is a surface to paint, block against it or not', () => 
   // was untexturable: the stroke fell through to the room's ceiling instead.
   for (const kind of ['upper', 'lower']) {
     const upper = kind === 'upper'
-    const slope = triangleSlopeFace(kind)
+    const slope = triangleSlopeFace(kind, 'w')
     // The wedge at (1,1,1), with a wall on the side it hugs, a block against the face its
     // slope leans to, and one under its base — so every axis-aligned face is covered.
     const wall = { x: 1, y: 1, z: 1, fill: 'solid', tags: [WALL, triangleTag(kind, 'w')] }
@@ -295,7 +338,7 @@ test('painting a wedge’s diagonal colours the slope the mesher draws', () => {
       { x: 0, y: 0, z: upper ? 1 : -1, fill: 'solid' },
     ]
     const state = toState({ name: 't', seed: 1, cells, modules: [], lines: [] })
-    const face = triangleSlopeFace(kind)
+    const face = triangleSlopeFace(kind, 'w')
     const thin = thinWallSideMap(state.cells)
     const targets = faceTargets([[0, 0, 0]], face, solidKeys(state.cells), thin)
     assert.deepEqual(targets, [[0, 0, 0]], `${kind}: the brush’s own target list offers the diagonal`)
@@ -349,7 +392,7 @@ test('the paint ghost sits on the diagonal, not on the cell’s ceiling', () => 
     // The slope leans up and away from the hugged (west) face for 上, down for 下.
     const n = new THREE.Vector3(SQ, 0, (triangle === 'upper' ? 1 : -1) * SQ)
     const thin = new Map([[packKey(1, 1, 1), { kind: 'triangle', triangle, side: 'w' }]])
-    const g = ghostOf(triangleSlopeFace(triangle), thin)
+    const g = ghostOf(triangleSlopeFace(triangle, 'w'), thin)
     assert.ok(g.z.clone().sub(n).length() < 1e-6, `${triangle}: the quad is turned to the slope's own normal`)
     const rel = g.pos.clone().sub(g.centre)
     assert.ok(rel.dot(n) > 0 && rel.dot(n) < 0.01, `${triangle}: a hair proud of the plane the cell centre is on`)
@@ -541,7 +584,7 @@ test('a 三角 click lays the tagged wedge its ghost previewed', () => {
   // The same contract the 半墙 click had to earn: the piece that lands is the piece
   // the ghost drew, and it lands as its own shape rather than as a whole block.
   const seen = new Set()
-  for (const kind of ['upper', 'lower']) {
+  for (const kind of ['upper', 'lower', 'plan']) {
     for (let cycle = 0; cycle < 4; cycle++) {
       station(kind, cycle)
       const { tool, ghosts } = ctxFor()
@@ -567,12 +610,12 @@ test('a 三角 click lays the tagged wedge its ghost previewed', () => {
     }
   }
   // R really does walk the cell: four steps reach all four sides of each kind.
-  assert.equal(seen.size, 8, `the tool lays all eight wedges, saw ${seen.size}`)
+  assert.equal(seen.size, 12, `the tool lays all twelve wedges, saw ${seen.size}`)
 })
 
-test('the 方块 tool carries the 三角 mode as one tile with an upper/lower toggle', () => {
+test('the 方块 tool carries the 三角 mode as one tile with a three-way shape toggle', () => {
   // The 结构 folder's three cut tiles (薄墙 / 薄墙角 / 三角块) each arm one piece
-  // through `setCutMode`. Upper vs lower wedge is toggled by `toggleTriKind` (bound
+  // through `setCutMode`. Wedge shape is cycled by `toggleTriKind` (bound
   // to the action-row tile and Tab) and preserved across re-selecting the 三角块 tile.
   useStore.setState({ tool: 'block', halfWall: false, triangles: false, triKind: 'upper', autoWalls: false, wallSnapCycle: 0 })
   const st = () => useStore.getState()
@@ -593,7 +636,9 @@ test('the 方块 tool carries the 三角 mode as one tile with an upper/lower to
   st().setCutMode('triangle')
   assert.equal(st().triKind, 'lower', 're-arming 三角块 preserves the last toggled kind')
   st().toggleTriKind()
-  assert.equal(st().triKind, 'upper', 'toggle flips back to 上三角块')
+  assert.equal(st().triKind, 'plan')
+  st().toggleTriKind()
+  assert.equal(st().triKind, 'upper', 'cycle returns to 上三角块')
   st().setCutMode(null)
   assert.equal(st().triangles, false, 'and off')
   assert.equal(st().halfWall, false)

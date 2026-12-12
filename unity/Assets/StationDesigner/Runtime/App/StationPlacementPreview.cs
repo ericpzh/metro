@@ -891,8 +891,45 @@ namespace Metro.App {
             var material = preview.Mode == "erase"
                 ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
                 : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
+            var wedgeVertices = new List<Vector3>();
+            var wedgeIndices = new List<int>();
             foreach (var cell in preview.Cells) {
-                BuildBox(FaceBounds(cell, preview.Face), material, cellOwned);
+                var record = index?.GetCell(cell);
+                var shape = record == null ? StationCellShape.Full : StationCellRules.ShapeOf(record.Tags);
+                var face = preview.Face;
+                if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
+                    (face == StationFace.Top || face == StationFace.Bottom ||
+                     face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side))) {
+                    var (cx, cy) = StationCellRules.PlanTriangleCorner(shape.Side);
+                    int start = wedgeVertices.Count;
+                    void Point(float x, float y, float z) =>
+                        wedgeVertices.Add(StationCoordinates.Point(new Vector3(cell.X + x, cell.Y + y, cell.Z + z)));
+                    if (face == StationFace.Top || face == StationFace.Bottom) {
+                        float z = face == StationFace.Top ? 1.005f : -0.005f;
+                        Point(cx, cy, z);
+                        Point(1 - cx, cy, z);
+                        Point(cx, 1 - cy, z);
+                    } else {
+                        float dx = (1 - 2 * cx) * 0.0035f, dy = (1 - 2 * cy) * 0.0035f;
+                        Point(1 - cx + dx, cy + dy, 0);
+                        Point(cx + dx, 1 - cy + dy, 0);
+                        Point(cx + dx, 1 - cy + dy, 1);
+                        Point(1 - cx + dx, cy + dy, 1);
+                        wedgeIndices.AddRange(new[] { start, start + 2, start + 3 });
+                    }
+                    wedgeIndices.AddRange(new[] { start, start + 1, start + 2 });
+                } else {
+                    BuildBox(FaceBounds(cell, face), material, cellOwned);
+                }
+            }
+            if (wedgeIndices.Count > 0) {
+                var mesh = new Mesh { name = "plan wedge paint surfaces", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.SetVertices(wedgeVertices);
+                mesh.SetTriangles(wedgeIndices, 0);
+                var group = new GameObject("plan wedge paint preview");
+                group.transform.SetParent(transform, false);
+                cellOwned.Add(group);
+                AttachGuideMesh(group.transform, "plan wedge paint surfaces", mesh, material);
             }
             StationEditSession.Ghost = Summary("faces");
         }
@@ -2698,7 +2735,7 @@ namespace Metro.App {
                 var record = index != null ? index.GetCell(cell) : null;
                 var shape = record == null ? StationCellShape.Full : StationCellRules.ShapeOf(record.Tags);
                 if (shape.Kind == StationShapeKind.Triangle) {
-                    var wedge = WedgeMesh(shape.Side, shape.Triangle == StationTriangleKind.Lower);
+                    var wedge = WedgeMesh(shape.Side, shape.Triangle);
                     int start = eraseVertices.Count;
                     var origin = StationCoordinates.Point(new Vector3(cell.X, cell.Y, cell.Z));
                     foreach (var vertex in wedge.vertices) eraseVertices.Add(origin + vertex);
@@ -2772,7 +2809,7 @@ namespace Metro.App {
         /// winding or normal can make the piece read as a whole block.
         /// </summary>
         void BuildWedge(StationCellKey cell, StationCellShape shape, Material material, List<GameObject> into) {
-            var mesh = WedgeMesh(shape.Side, shape.Triangle == Metro.Build.StationTriangleKind.Lower);
+            var mesh = WedgeMesh(shape.Side, shape.Triangle);
             var go = new GameObject("preview wedge");
             go.transform.SetParent(transform, false);
             go.transform.position = StationCoordinates.Point(new Vector3(cell.X, cell.Y, cell.Z));
@@ -2784,11 +2821,13 @@ namespace Metro.App {
             into.Add(go);
         }
 
-        readonly Dictionary<(StationWallSide Side, bool Lower), Mesh> wedges =
-            new Dictionary<(StationWallSide, bool), Mesh>();
+        readonly Dictionary<(StationWallSide Side, StationTriangleKind Kind), Mesh> wedges =
+            new Dictionary<(StationWallSide, StationTriangleKind), Mesh>();
 
-        Mesh WedgeMesh(StationWallSide side, bool lower) {
-            if (wedges.TryGetValue((side, lower), out var cached)) return cached;
+        Mesh WedgeMesh(StationWallSide side, StationTriangleKind kind) {
+            if (wedges.TryGetValue((side, kind), out var cached)) return cached;
+            bool lower = kind == StationTriangleKind.Lower;
+            var (cx, cy) = StationCellRules.PlanTriangleCorner(side);
             // Cross-section in (u, z): `u` is the plan axis the slope climbs across, `z` the
             // course. A wedge under the slope keeps z ≤ u; one over it keeps z ≥ 1 − u.
             var section = lower
@@ -2801,6 +2840,12 @@ namespace Metro.App {
                 for (int v = 0; v <= 1; v++) {
                     float u = point.x, z = point.y;
                     float dx, dy;
+                    if (kind == StationTriangleKind.Plan) {
+                        dx = cx == 1 ? u : 1f - u;
+                        dy = cy == 1 ? 1f - z : z;
+                        vertices.Add(new Vector3(dx, v, dy));
+                        continue;
+                    }
                     switch (side) {
                         case StationWallSide.S: dx = v; dy = 1f - u; break;
                         case StationWallSide.E: dx = u; dy = v; break;
@@ -2817,11 +2862,11 @@ namespace Metro.App {
                 int a = i * 2, b = ((i + 1) % 3) * 2;
                 indices.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
             }
-            var mesh = new Mesh { name = "edit preview wedge " + side + (lower ? " lower" : " upper") };
+            var mesh = new Mesh { name = "edit preview wedge " + side + " " + kind };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateBounds();
-            wedges[(side, lower)] = mesh;
+            wedges[(side, kind)] = mesh;
             return mesh;
         }
 

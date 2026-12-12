@@ -38,7 +38,7 @@ namespace Metro.Persistence {
             }
             foreach(var tag in tags) {
                 var split=tag.Split(':'); if(split.Length!=2 || Array.IndexOf(Sides,split[1])<0)continue;
-                if(split[0]=="tri-upper" || split[0]=="tri-lower")return new Shape{kind="triangle",side=split[1],triangle=split[0]=="tri-upper"?"upper":"lower"};
+                if(split[0]=="tri-upper" || split[0]=="tri-lower" || split[0]=="tri-plan")return new Shape{kind="triangle",side=split[1],triangle=split[0].Substring(4)};
             }
             return null;
         }
@@ -53,9 +53,16 @@ namespace Metro.Persistence {
             var rects=Rectangles(s.mask);
             return new Rect(rects.Min(r=>r.x0),rects.Max(r=>r.x1),rects.Min(r=>r.y0),rects.Max(r=>r.y1));
         }
+        static (int X, int Y) PlanCorner(Shape s) =>
+            StationCellRules.PlanTriangleCorner((StationWallSide)Array.IndexOf(Sides, s.side));
+
         static bool Contains(Shape s,Point p) {
             if(s==null)return true;
             if(s.kind=="triangle") {
+                if (s.triangle == "plan") {
+                    var (cx, cy) = PlanCorner(s);
+                    return Math.Abs(p.x - cx) + Math.Abs(p.y - cy) <= 1;
+                }
                 double h=s.side=="n"?p.y:s.side=="s"?1-p.y:s.side=="e"?p.x:1-p.x;
                 return s.triangle=="upper"?p.z<=h:p.z>=1-h;
             }
@@ -75,7 +82,11 @@ namespace Metro.Persistence {
         }
         static List<Point> Boundary(Shape s,string face) {
             var points=new List<Point>();
-            if(s?.kind=="triangle" && (s.triangle=="upper"?"top":"bottom")==face)return points;
+            if (s?.kind == "triangle") {
+                var diagonal = s.triangle == "plan" ? (PlanCorner(s).X == 1 ? "w" : "e")
+                    : s.triangle == "upper" ? "top" : "bottom";
+                if (face == diagonal) return points;
+            }
             if(s?.kind=="cuts") {
                 foreach(var r in Rectangles(s.mask)) {
                     if(face=="top"||face=="bottom") { double z=face=="top"?1:0;Push(points,r.x0,r.x1,r.y0,r.y1,z,z); }

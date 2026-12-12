@@ -1006,7 +1006,8 @@ namespace Metro.View {
                     t.StartsWith("tunnel-shell:", StringComparison.Ordinal) ||
                     t.StartsWith("half-wall:", StringComparison.Ordinal) ||
                     t.StartsWith("tri-upper:", StringComparison.Ordinal) ||
-                    t.StartsWith("tri-lower:", StringComparison.Ordinal)) {
+                    t.StartsWith("tri-lower:", StringComparison.Ordinal) ||
+                    t.StartsWith("tri-plan:", StringComparison.Ordinal)) {
                     return true;
                 }
             }
@@ -1029,6 +1030,7 @@ namespace Metro.View {
                 string t = tags[i];
                 if (t.StartsWith("tri-upper:", StringComparison.Ordinal) && t.Length == 11 && IsCardinalSide(t[10])) return true;
                 if (t.StartsWith("tri-lower:", StringComparison.Ordinal) && t.Length == 11 && IsCardinalSide(t[10])) return true;
+                if (t.StartsWith("tri-plan:", StringComparison.Ordinal) && t.Length == 10 && IsCardinalSide(t[9])) return true;
             }
             return false;
         }

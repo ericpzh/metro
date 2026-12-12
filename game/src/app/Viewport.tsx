@@ -511,6 +511,7 @@ export function Viewport(): React.ReactElement {
   useEffect(() => {
     tools.equipment.refreshHover()
     tools.block.refreshHover()
+    tools.wall.refreshHover()
   }, [placementKey, tools, exploded])
 
   // The same for the rail piece: R, the bound line and the direction all change

@@ -604,6 +604,11 @@
       "bytes": 9399
     },
     {
+      "id": "platform-section",
+      "file": "platform-section.png",
+      "bytes": 15353
+    },
+    {
       "id": "psd-end",
       "file": "psd-end.png",
       "bytes": 1804
@@ -879,6 +884,31 @@
       "bytes": 2213
     },
     {
+      "id": "structure-block",
+      "file": "structure-block.png",
+      "bytes": 18623
+    },
+    {
+      "id": "structure-ceiling",
+      "file": "structure-ceiling.png",
+      "bytes": 6767
+    },
+    {
+      "id": "structure-half-corner",
+      "file": "structure-half-corner.png",
+      "bytes": 13788
+    },
+    {
+      "id": "structure-half-wall",
+      "file": "structure-half-wall.png",
+      "bytes": 16921
+    },
+    {
+      "id": "structure-wall",
+      "file": "structure-wall.png",
+      "bytes": 17473
+    },
+    {
       "id": "tactile-warning",
       "file": "tactile-warning.png",
       "bytes": 3280
@@ -897,6 +927,11 @@
       "id": "traffic-light",
       "file": "traffic-light.png",
       "bytes": 2896
+    },
+    {
+      "id": "track-section",
+      "file": "track-section.png",
+      "bytes": 19922
     },
     {
       "id": "traffic-light-arm-12",
@@ -972,6 +1007,21 @@
       "id": "tunnel-cable-rack",
       "file": "tunnel-cable-rack.png",
       "bytes": 6327
+    },
+    {
+      "id": "tri-lower",
+      "file": "tri-lower.png",
+      "bytes": 16397
+    },
+    {
+      "id": "tri-plan",
+      "file": "tri-plan.png",
+      "bytes": 17775
+    },
+    {
+      "id": "tri-upper",
+      "file": "tri-upper.png",
+      "bytes": 17038
     },
     {
       "id": "tunnel-floor-conduit",

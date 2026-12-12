@@ -168,7 +168,7 @@ export function LeftRail(): React.ReactElement {
 
   const folders: Record<RailFolderKey, { count: number; body: React.ReactNode }> = {
     tools: { count: toolsFolderTiles(), body: <ToolsFolder /> },
-    structure: { count: 7 + folderTiles('structure').length, body: <StructureFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} /> },
+    structure: { count: 6 + folderTiles('structure').length, body: <StructureFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} /> },
     rail: { count: 3 + folderTiles('rail').length, body: <RailFolder subMenu={subMenu} onToggleSubMenu={toggleSubMenu} /> },
     access: moduleFolder('access'),
     partitions: moduleFolder('partitions'),

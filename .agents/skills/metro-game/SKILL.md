@@ -200,11 +200,22 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     (`calligraphyAxis`, `CalligraphyAxisArt` cross-bar glyph) in `ActionRow.tsx`;
     `parseCalligraphyPaletteId` preserves legacy `calligraphy-<style>-<h|v>` IDs and
     saved `cfg.style`/`cfg.axis`.
-  - Wedge blocks (`三角块`) are merged into a single `CUT_MODES` tile (`triangle`,
-    icon tracking `triKind`) in `StructureFolder.tsx` with a single `Tab`-toggled
-    `上三角块`/`下三角块` tile (`toggleTriKind`) in `ActionRow.tsx`; `triangles` and
-    `triKind` stay unchanged in `ToolSlice`, `toolAdapter.ts`, saves
-    (`tri-upper:<side>`/`tri-lower:<side>`), and Unity `StationCellTool.cs`.
+  - Structure has eight top-level tiles. The Block tool places individual cut
+    courses, and the Wall tool exposes full blocks, thin walls, thin corners,
+    and wedges for storey-height columns and runs. Use the shared `CUT_MODES`
+    and `ActionRow` controls. R rotates the cut and Tab cycles wedge variants
+    or positions a thin corner. Keep Web `WallTool` and Unity `StationCellTool`
+    preview and commit in sync.
+  - `triKind` cycles upper, lower and plan wedges. The `tri-plan:<side>` save
+    tag describes a vertical prism with triangular X–Y caps. Its diagonal uses
+    the east/west finish slot from the picker's X-axis tie rule. Keep picking,
+    paint overlays, contact cleanup and both meshers in agreement.
+  - Bake Structure and Rail thumbnails through `moduleThumbnails.ts` and
+    `tools/render-menu-thumbnails.mjs`. Render a single block for each wedge,
+    use the thin roof plate and thick pillar for family tiles, and use a platform
+    section with screen doors, the circular tunnel, and a bridge track section
+    for the three Rail parent tiles. Verify the generated PNG index with
+    `menu-thumbnails.test.mjs` and package the same assets with the Unity UI.
   - Builder size tiles are one shared ladder: `moduleBuilderAttributes` in
     `app/store/builderAttributes.ts` names every 2–7-option width/length/height
     with `sizeScaleLabel` from `sim/scaleLabels.ts` (窄/宽, 短/长, 矮/高 plus the

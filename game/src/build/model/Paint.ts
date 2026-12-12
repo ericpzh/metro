@@ -3,7 +3,7 @@
 import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
-import { contactFaceCovered } from '../../sim/contactFinishes.ts';
+import { boundaryFace, contactFaceCovered } from '../../sim/contactFinishes.ts';
 import { blockReason } from '../validation.ts';
 import {
   cutInnerFaces,
@@ -79,7 +79,8 @@ export function facePresent(
   // never covers them.
   if (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) return true;
   if (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face) return true;
-  if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle) === face) return true;
+  if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) return true;
+  if (isTriangleShape(shape) && shape.triangle === 'plan' && boundaryFace(shape, face).length === 0) return false;
   const step = FACE_STEP[face];
   const neighbourKey = cellKey(x + step[0], y + step[1], z + step[2]);
   if (!occupied(x + step[0], y + step[1], z + step[2])) return true;

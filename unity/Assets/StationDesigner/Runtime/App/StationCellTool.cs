@@ -323,7 +323,7 @@ namespace Metro.App {
                     Remove = remove,
                     Anchor = anchor,
                     Target = anchor,
-                    Shape = StationCellShape.Full,
+                    Shape = remove ? StationCellShape.Full : settings.Shape,
                     PressX = pointer.X,
                     PressY = pointer.Y,
                     PressTimeMs = pointer.TimeMs,
@@ -1048,7 +1048,9 @@ namespace Metro.App {
                 return new StationCellPreview {
                     Kind = "wall",
                     Cursor = hoverCell,
-                    Check = StationCellPlanner.CheckBlockCells(worldRef, column),
+                    Check = settings.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, column)
+                        : StationCellPlanner.CheckCutCells(worldRef, column, settings.Shape),
+                    Shape = settings.Shape,
                 };
             }
             if (string.Equals(tool, "delete", StringComparison.Ordinal)) {
@@ -1286,6 +1288,7 @@ namespace Metro.App {
                     Length = Math.Abs(target.X - anchor.X) + 1,
                     Width = Math.Abs(target.Y - anchor.Y) + 1,
                 };
+                tooLarge.Check.Shape = current.Shape;
                 tooLarge.Check.Blocked.AddRange(courses);
                 tooLarge.Check.Cells.AddRange(courses);
                 return tooLarge;
@@ -1293,7 +1296,9 @@ namespace Metro.App {
             return new StationCellPreview {
                 Kind = "wall",
                 Cursor = cursor,
-                Check = StationCellPlanner.CheckBlockCells(worldRef, courses),
+                Check = current.Shape.IsFull ? StationCellPlanner.CheckBlockCells(worldRef, courses)
+                    : StationCellPlanner.CheckCutCells(worldRef, courses, current.Shape),
+                Shape = current.Shape,
                 Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
                 Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
             };
@@ -1665,10 +1670,9 @@ namespace Metro.App {
                 var line = current.Dragging
                     ? StationCellPlanner.StraightLineCells(current.Anchor, current.Target, current.Anchor.Z)
                     : new List<StationCellKey> { current.Anchor };
-                // The 墙 (G) tool always lays full-thickness walls (`WallTool.ts:onUp` leaves
-                // `d.wallDirs` undefined so `side` is always null); `halfWall` belongs only to
-                // the 方块 tool's cut modes and may remain set in tool state after switching.
-                patch = StationCellPlanner.PlanWalls(worldRef, line, null, 0);
+                patch = current.Shape.IsFull ? StationCellPlanner.PlanWalls(worldRef, line, null, 0)
+                    : StationCellPlanner.PlanCut(worldRef,
+                        StationCellPlanner.StoreyWallRun(line, worldRef.LevelBase, worldRef.StoreyHeight), current.Shape);
             } else if (current.Kind == StationCellGestureKind.Delete) {
                 if (current.Sweep) {
                     if (current.LiftTrimEnd != StationLiftTrimEnd.None && current.ModuleIds.Count == 1 &&
@@ -1854,7 +1858,11 @@ namespace Metro.App {
                 StationToolSelection.SettingBool("halfWall"),
                 StationToolSelection.SettingBool("halfCorner"),
                 StationToolSelection.SettingBool("triangles"),
-                string.Equals(triKind, "lower", StringComparison.Ordinal) ? StationTriangleKind.Lower : StationTriangleKind.Upper,
+                triKind switch {
+                    "lower" => StationTriangleKind.Lower,
+                    "plan" => StationTriangleKind.Plan,
+                    _ => StationTriangleKind.Upper,
+                },
                 StationToolSelection.SettingInt("wallSnapCycle", 0),
                 StationToolSelection.SettingBool("autoWalls"),
                 StationToolSelection.SettingBool("suspendedCeiling"));

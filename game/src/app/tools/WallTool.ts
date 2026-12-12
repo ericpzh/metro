@@ -5,12 +5,12 @@ import { msg } from '../../sim/i18n.ts'
 // column lookup so release matches the 方块 preview.
 
 import { addWalls, removeCells } from '../../build/model.ts'
-import { checkBlockCells, previewNotice } from '../../build/validation.ts'
-import { triangleOf } from '../../sim/types.ts'
+import { checkBlockCells, checkCutCells, previewNotice } from '../../build/validation.ts'
+import { triangleOf, type CellShape } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { dragCellCount, straightLineCells, triangleLineCells } from './geometry/cells.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
-import { halfWallSideFor, wallSnapAt } from './geometry/walls.ts'
+import { cutShapeFor, shapeWallSide, thinGhost, wallSnapAt } from './geometry/walls.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
 import { storeyColumnsAt, wallColumnsAt, storeyWallRun } from '../../build/model.ts'
@@ -30,7 +30,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     const st = useStore.getState()
     const found = st.station.cells.find((c) => c.x === anchor[0] && c.y === anchor[1] && c.z === anchor[2])
     const tri = found ? triangleOf(found) : null
-    if (tri) return triangleLineCells(anchor, [target[0], target[1], z], z, tri.side)
+    if (tri && tri.kind !== 'plan') return triangleLineCells(anchor, [target[0], target[1], z], z, tri.side)
     return straightLineCells(anchor, target, z)
   }
 
@@ -40,15 +40,15 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
    * column can contain several candidates, so "this run is blocked" names the courses that are
    * really refused — the same rule `addWalls` applies on release.
    */
-  private showWallGhost(cells: Array<[number, number, number]>): void {
+  private showWallGhost(cells: Array<[number, number, number]>, shape: CellShape | null): void {
     const scene = this.ctx.scene()
     if (!scene) return
     const st = useStore.getState()
     // The whole run, every course: a course the station already holds is not a
     // candidate, and a course a piece holds is refused and drawn as a red box with
     // the offending piece highlighted (`checkBlockCells` keeps both lists).
-    const check = checkBlockCells(st.station, cells)
-    scene.setGhost(check.acceptedCells, 'add', undefined, undefined, check.blockedCells)
+    const check = shape ? checkCutCells(st.station, cells, shape) : checkBlockCells(st.station, cells)
+    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape), check.blockedCells)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
   }
 
@@ -65,6 +65,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     // the R-selected wall face; the remove path lifts exactly what the pointer
     // is on, the column's story while preserving its floor.
     const anchor = mode === 'add' ? wallSnapAt(hit, st.station.cells, st.wallSnapCycle).base : hit.cell
+    const shape = mode === 'add' ? cutShapeFor([anchor], [], st) : null
     this.ctx.drag.current = {
       active: true,
       button: info.button,
@@ -73,11 +74,12 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       z: anchor[2],
       shift: false,
       wall: true,
+      shape,
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
     }
-    if (mode === 'add') this.showWallGhost(storeyWallRun([anchor], st.station.levelBase, st.station.storeyHeight))
+    if (mode === 'add') this.showWallGhost(storeyWallRun([anchor], st.station.levelBase, st.station.storeyHeight), shape)
     else scene.setGhost(storeyColumnsAt(st.station, [anchor]), 'remove')
     scene.setCursor(anchor, true)
   }
@@ -129,20 +131,29 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
           const line = straightLineCells(d.anchor, target, d.z)
           const sceneNow = this.ctx.scene()
           if (!sceneNow) return
-          this.showWallGhost(storeyWallRun(line, useStore.getState().station.levelBase, useStore.getState().station.storeyHeight))
+          this.showWallGhost(storeyWallRun(line, useStore.getState().station.levelBase, useStore.getState().station.storeyHeight), d.shape ?? null)
           sceneNow.setCursor(line[line.length - 1], true)
         })
         return
       }
       if (d.mode === 'add') this.cancelPreview()
       const line = dragging ? (d.mode === 'remove' ? this.removeLine(d.anchor, target, d.z) : straightLineCells(d.anchor, target, d.z)) : [d.anchor]
-      if (d.mode === 'add') this.showWallGhost(storeyWallRun(line, st.station.levelBase, st.station.storeyHeight))
+      if (d.mode === 'add') this.showWallGhost(storeyWallRun(line, st.station.levelBase, st.station.storeyHeight), d.shape ?? null)
       else scene.setGhost(storeyColumnsAt(st.station, line), 'remove')
       scene.setCursor(dragging ? line[line.length - 1] : d.anchor, true)
       return
     }
-    const c = wallSnapAt(hit, st.station.cells, st.wallSnapCycle).base
-    this.showWallGhost(storeyWallRun([c], st.station.levelBase, st.station.storeyHeight))
+    this.ctx.hover.current = { cell: hit.cell, place: hit.place, solid: hit.solid, point: [hit.point[0], hit.point[1]] }
+    this.refreshHover()
+  }
+
+  override refreshHover(): void {
+    const scene = this.ctx.scene()
+    const hit = this.ctx.hover.current
+    const st = useStore.getState()
+    if (!scene || !hit?.point || st.tool !== 'wall' || this.ctx.drag.current?.active) return
+    const c = wallSnapAt({ ...hit, point: [hit.point[0], hit.point[1]] }, st.station.cells, st.wallSnapCycle).base
+    this.showWallGhost(storeyWallRun([c], st.station.levelBase, st.station.storeyHeight), cutShapeFor([c], [], st))
     scene.setCursor(c, true)
   }
 
@@ -158,8 +169,8 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     scene.setCollisionHighlight(null)
     const hit = info.hit
     const rect = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
-    const target = hit ? (d.mode === 'add' ? (hit.solid ? hit.place : hit.cell) : hit.cell) : d.anchor
     const st = useStore.getState()
+    const target = hit ? (d.mode === 'add' ? wallSnapAt(hit, st.station.cells, st.wallSnapCycle).base : hit.cell) : d.anchor
     // Refuse the whole run before allocating it. Count the remaining courses in
     // the anchor story, so the same 10,000-cell budget that covers a 方块
     // patch with generated walls covers this one too.
@@ -181,23 +192,23 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     // follows the cells that actually face open space and never re-snaps a
     // cell the pointer merely crossed on its way there.
     //
-    // The thickness side is the one R had stepped to at the press (`d.wallDirs`
-    // is the anchor's own candidate faces), so the wall laid is the wall the
-    // ghost showed.
+    // The press stores the selected shape, including its rotation, for both
+    // the run preview and the commit.
     const rawLine = d.single === true || !rect ? [d.anchor] : straightLineCells(d.anchor, target, d.z)
     const line = d.single === true || !rect || d.mode === 'add' ? rawLine : this.removeLine(d.anchor, target, d.z)
     if (d.mode === 'add') {
-      const side = d.wallDirs === undefined ? null : halfWallSideFor(line, d.wallDirs, st)
-      // The courses the release would lay, judged once: the count it refuses here and
-      // the red boxes the ghost drew are the same verdict (`checkBlockCells`), and a
-      // refusal that is about a piece of equipment says so rather than blaming a
-      // reserved opening.
-      const check = checkBlockCells(st.station, d.single === true ? [d.anchor] : storeyWallRun(line, useStore.getState().station.levelBase, useStore.getState().station.storeyHeight))
-      const { state: next, changed, blocked } = addWalls(st.station, line, side, d.single === true ? 1 : undefined)
+      const shape = d.shape ?? null
+      const triangle = shape?.kind === 'triangle' ? { kind: shape.triangle, side: shape.side } : null
+      const corner = shape?.kind === 'corner' ? shape.side : null
+      const { state: next, changed, blocked } = addWalls(st.station, line, shapeWallSide(shape), d.single === true ? 1 : undefined, triangle, corner)
       if (changed > 0) st.commit(next)
       // Name the conflict the red boxes showed — the piece, the corridor, the
       // rail bed — from the same preview the ghost drew.
-      if (blocked > 0) st.setNotice(previewNotice(st.station, check))
+      if (blocked > 0) {
+        const courses = d.single === true ? [d.anchor] : storeyWallRun(line, st.station.levelBase, st.station.storeyHeight)
+        const check = shape ? checkCutCells(st.station, courses, shape) : checkBlockCells(st.station, courses)
+        st.setNotice(previewNotice(st.station, check))
+      }
       else if (changed === 0) st.setNotice(msg('cannot_place_a_wall_here_a_wall_already_exists'))
     } else {
       const remove = st.tool === 'block' ? wallColumnsAt(st.station, line) : storeyColumnsAt(st.station, line)

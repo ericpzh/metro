@@ -14,7 +14,7 @@ import { RotateTile } from '../shared/RotateTile.tsx'
 import { InlinePanel, interleaveRows } from '../shared/InlinePanel.tsx'
 import { useTileGridEntries } from '../shared/TileGrid.tsx'
 import { LineItem } from '../items/LineItem.tsx'
-import { moduleThumbnail, TUNNEL_LINING_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
+import { moduleThumbnail, RAIL_SECTION_THUMBNAILS, TUNNEL_LINING_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
 
 export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey | null; onToggleSubMenu: (key: SubMenuKey) => void }): React.ReactElement {
   useLanguage()
@@ -80,7 +80,7 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
                 <Block
                   key="__platform"
                   label={t('platform')}
-                  icon="rail"
+                  thumb={moduleThumbnail(RAIL_SECTION_THUMBNAILS.platform)}
                   tile={PLATFORM_TILE}
                   active={tool === 'rail'}
                   submenu={platformOpen}
@@ -94,7 +94,7 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
                 <Block
                   key="__tunnel"
                   label={t('tunnel')}
-                  icon="tunnel"
+                  thumb={moduleThumbnail(TUNNEL_LINING_THUMBNAILS.round)}
                   tile={TUNNEL_TILE}
                   active={tool === 'tunnel'}
                   submenu={tunnelOpen}
@@ -108,7 +108,7 @@ export function RailFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey |
                 <Block
                   key="bridge"
                   label={t('track')}
-                  icon="bridge"
+                  thumb={moduleThumbnail(RAIL_SECTION_THUMBNAILS.track)}
                   tile="bridge"
                   active={bridgeOpen}
                   submenu={bridgeOpen}

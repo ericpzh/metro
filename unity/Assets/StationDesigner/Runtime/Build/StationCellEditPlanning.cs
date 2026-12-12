@@ -1624,6 +1624,7 @@ namespace Metro.Build {
                 if (tag.StartsWith("half-corner:", StringComparison.Ordinal)) return true;
                 if (tag.StartsWith("tri-upper:", StringComparison.Ordinal)) return true;
                 if (tag.StartsWith("tri-lower:", StringComparison.Ordinal)) return true;
+                if (tag.StartsWith("tri-plan:", StringComparison.Ordinal)) return true;
             }
             return false;
         }

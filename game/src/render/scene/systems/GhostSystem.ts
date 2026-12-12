@@ -20,7 +20,7 @@ import { HALF_WALL_T, ROAD_NODE_HANDLE_CAPACITY } from '../../../sim/constants.t
 import { zoneSurfaceLift } from '../../../sim/zones.ts'
 import { rampFillKeys, type SlopeCut } from '../../../sim/openings.ts'
 import { tvPairSlot } from '../../../sim/tvs.ts'
-import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
+import { cutInnerFaces, cutRectangles, halfWallInnerFace, isHalfWallShape, isTriangleShape, packKey, planTriangleCorner, triangleSlopeFace, wallShapeBounds } from '../../../sim/types.ts'
 import type { CellShape, Face, Module, StationData } from '../../../sim/types.ts'
 import { moduleGhostKey } from '../../moduleGhostKey.ts'
 import { hasRoundTunnel, tunnelBounds } from '../../../sim/tunnel.ts'
@@ -181,6 +181,7 @@ export class GhostSystem extends SceneSystem {
   /** Paint-drag preview: one flat quad per face a drag would paint (§9.5). */
   private faceGhost: THREE.InstancedMesh | null = null
   private faceGhostCapacity = GHOST_MAX
+  private triangularFaceGhost: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null
   /** Sibling systems; wired by the orchestrator. */
   plates!: PlateSystem
   modules!: ModuleSystem
@@ -349,7 +350,7 @@ export class GhostSystem extends SceneSystem {
           h = Math.imul(h ^ 4, 16777619)
           h = Math.imul(h ^ shape.mask, 16777619)
         } else {
-          h = Math.imul(h ^ (shape.kind === 'half' ? 0 : shape.kind === 'corner' ? 3 : shape.triangle === 'upper' ? 1 : 2), 16777619)
+          h = Math.imul(h ^ (shape.kind === 'half' ? 0 : shape.kind === 'corner' ? 3 : shape.triangle === 'upper' ? 1 : shape.triangle === 'lower' ? 2 : 5), 16777619)
           for (let i = 0; i < shape.side.length; i++) h = Math.imul(h ^ shape.side.charCodeAt(i), 16777619)
         }
       }
@@ -496,23 +497,22 @@ export class GhostSystem extends SceneSystem {
    * rows), so it takes one quad per surface.
    */
   setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
-    if (cells.length === 0) {
-      if (this.faceGhost) this.faceGhost.visible = false
-      return
-    }
+    this.clearFaceGhost()
+    if (cells.length === 0) return
     // A compound cut can present two surfaces in one finish slot, so the instance
     // list is built first and the pool is sized for every quad, not every cell.
+    const caps: Array<{ cell: [number, number, number]; corner: [number, number] }> = []
     const entries: Array<{ cell: [number, number, number]; shape: CellShape | undefined; patch: CutPaintPatch | null }> = []
     for (const cell of cells) {
       const shape = this.ctx.thinSides.get(packKey(cell[0], cell[1], cell[2]))
       if (shape?.kind === 'cuts') {
         for (const patch of cutPaintPatches(shape.mask, face)) entries.push({ cell, shape, patch })
+      } else if (shape?.kind === 'triangle' && shape.triangle === 'plan' && (face === 'top' || face === 'bottom')) {
+        caps.push({ cell, corner: planTriangleCorner(shape.side) })
       } else entries.push({ cell, shape, patch: null })
     }
-    if (entries.length === 0) {
-      if (this.faceGhost) this.faceGhost.visible = false
-      return
-    }
+    if (caps.length > 0) this.showTriangularFaceGhost(caps, face === 'top', colour)
+    if (entries.length === 0) return
     const n = entries.length
     if (this.faceGhost && n > this.faceGhostCapacity) {
       this.faceGhost.removeFromParent()
@@ -547,7 +547,7 @@ export class GhostSystem extends SceneSystem {
       // its own geometry, not the cell's, so its slope takes the diagonal itself (the
       // plane the wedge was sawn on passes through the cell's centre) and its three
       // axis-aligned faces keep the boundary, exactly as `facePresent` offers them.
-      if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle) === face) {
+      if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) {
         const plane = wedgeSlope(shape.triangle, shape.side)
         pos.set(x + 0.5 + plane.normal[0] * 0.005, y + 0.5 + plane.normal[1] * 0.005, z + 0.5 + plane.normal[2] * 0.005)
         // The quad's own axes are the slope's: `x` falls along the diagonal, `y` runs
@@ -601,8 +601,38 @@ export class GhostSystem extends SceneSystem {
     if (this.faceGhost.instanceColor) this.faceGhost.instanceColor.needsUpdate = true
   }
 
+  private showTriangularFaceGhost(caps: Array<{ cell: [number, number, number]; corner: [number, number] }>, top: boolean, colour: number): void {
+    if (!this.triangularFaceGhost || this.triangularFaceGhost.instanceMatrix.count < caps.length) {
+      const old = this.triangularFaceGhost
+      old?.removeFromParent()
+      old?.dispose()
+      old?.geometry.dispose()
+      old?.material.dispose()
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3))
+      const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
+      this.triangularFaceGhost = new THREE.InstancedMesh(geometry, material, Math.max(GHOST_MAX, caps.length))
+      this.triangularFaceGhost.renderOrder = 4
+      this.triangularFaceGhost.frustumCulled = false
+      this.ctx.scene.add(this.triangularFaceGhost)
+    }
+    const ghost = this.triangularFaceGhost
+    const matrix = new THREE.Matrix4()
+    caps.forEach(({ cell: [x, y, z], corner: [cx, cy] }, i) => {
+      // Reflect the cap about the cell centre by rotating it in its own plane.
+      matrix.set(1 - 2 * cx, 0, 0, x + cx, 0, 1 - 2 * cy, 0, y + cy,
+        0, 0, (1 - 2 * cx) * (1 - 2 * cy), z + (top ? 1.005 : -0.005), 0, 0, 0, 1)
+      ghost.setMatrixAt(i, matrix)
+    })
+    ghost.material.color.setHex(colour)
+    ghost.count = caps.length
+    ghost.visible = true
+    ghost.instanceMatrix.needsUpdate = true
+  }
+
   clearFaceGhost(): void {
     if (this.faceGhost) this.faceGhost.visible = false
+    if (this.triangularFaceGhost) this.triangularFaceGhost.visible = false
   }
 
   /**
@@ -999,6 +1029,13 @@ export class GhostSystem extends SceneSystem {
       ;(this.faceGhost.material as THREE.Material).dispose()
       this.faceGhost.dispose()
       this.faceGhost = null
+    }
+    if (this.triangularFaceGhost) {
+      this.triangularFaceGhost.removeFromParent()
+      this.triangularFaceGhost.geometry.dispose()
+      this.triangularFaceGhost.material.dispose()
+      this.triangularFaceGhost.dispose()
+      this.triangularFaceGhost = null
     }
     this.faceGhostCapacity = GHOST_MAX
   }

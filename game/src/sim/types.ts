@@ -186,27 +186,22 @@ export type TriSide = WallSide
  *   slope runs from that face's floor edge up to the opposite ceiling edge. The
  *   upper half of the cell, so the piece is the soffit under a diagonal.
  *
- * Four sides each, and the eight together are every way a cell admits this wedge.
+ * `plan` is a vertical prism with triangular X-Y caps. Its side names the
+ * retained corner in the same clockwise order as a thin wall corner.
  */
-export type TriangleKind = 'upper' | 'lower'
+export type TriangleKind = 'upper' | 'lower' | 'plan'
 
 /** Every side, in the order **R** steps them (a clockwise quarter-turn). */
 export const TRI_SIDES: readonly TriSide[] = ['n', 'e', 's', 'w']
 
 const TRI_SIDE_SET: readonly string[] = TRI_SIDES
 
-/**
- * Tag prefix on a **三角** block: `tri-upper:w`. Two families rather than one
- * because the pair is two shapes, not one shape turned — 上 stands its base on the
- * floor and 下 hangs it from the ceiling, and no rotation makes one into the other.
- * **R** then steps the side the block hugs, so the two families together span the
- * eight wedges a cell admits.
- */
 export const TRI_UPPER = 'tri-upper'
 export const TRI_LOWER = 'tri-lower'
+export const TRI_PLAN = 'tri-plan'
 
 export function triangleTag(kind: TriangleKind, side: TriSide): string {
-  return `${kind === 'upper' ? TRI_UPPER : TRI_LOWER}:${side}`
+  return `tri-${kind}:${side}`
 }
 
 /**
@@ -220,10 +215,10 @@ export function triangleOf(c: { tags?: string[] }): { kind: TriangleKind; side: 
     const at = t.indexOf(':')
     if (at < 0) continue
     const family = t.slice(0, at)
-    if (family !== TRI_UPPER && family !== TRI_LOWER) continue
+    if (family !== TRI_UPPER && family !== TRI_LOWER && family !== TRI_PLAN) continue
     const side = t.slice(at + 1)
     if (!TRI_SIDE_SET.includes(side)) continue
-    return { kind: family === TRI_UPPER ? 'upper' : 'lower', side: side as TriSide }
+    return { kind: family === TRI_UPPER ? 'upper' : family === TRI_LOWER ? 'lower' : 'plan', side: side as TriSide }
   }
   return null
 }
@@ -429,21 +424,13 @@ export function isTriangleShape(shape: CellShape | null | undefined): shape is {
   return shape?.kind === 'triangle'
 }
 
-/**
- * The cell's own face a **三角**'s **slope** wears: `top` for 上, whose slope faces up
- * the way a floor does, and `bottom` for 下, whose slope faces down the way a ceiling
- * does. It is the horizontal face the diagonal leans to, and the one the pointer reads
- * off it — a 45° normal ties on two axes and `faceAxis` gives the vertical one
- * (`render/pickCell.ts`), so the brush and the mesher must name the same slot.
- *
- * The slope is a face of the **piece**, not of its cell, which is why the three rules
- * that touch it read it from here rather than from the cell's neighbours:
- * `pushWedge` draws it in this finish, `facePresent` (`build/model/Paint.ts`) offers it
- * as a surface to paint, and the paint ghost (`GhostSystem`) puts its quad on the sawn
- * plane. A wedge dropped with a block over it has a slope the boundary rule alone would
- * call covered — and one the player can still see and paint.
- */
-export function triangleSlopeFace(kind: TriangleKind): 'top' | 'bottom' {
+export function planTriangleCorner(side: TriSide): [0 | 1, 0 | 1] {
+  return [side === 'e' || side === 's' ? 1 : 0, side === 'n' || side === 'e' ? 1 : 0]
+}
+
+/** The diagonal's finish slot. Match the picker, which breaks normal ties Z, X, Y. */
+export function triangleSlopeFace(kind: TriangleKind, side: TriSide): 'top' | 'bottom' | 'e' | 'w' {
+  if (kind === 'plan') return planTriangleCorner(side)[0] ? 'w' : 'e'
   return kind === 'upper' ? 'top' : 'bottom'
 }
 
@@ -478,7 +465,7 @@ export function isWallBlock(c: { tags?: string[] }): boolean {
   if (!tags) return false
   for (const t of tags) {
     if (t === 'wall' || t === 'auto-wall' || t.startsWith('tunnel-shell:')) return true
-    if (t.startsWith(`${HALF_WALL}:`) || t.startsWith(`${TRI_UPPER}:`) || t.startsWith(`${TRI_LOWER}:`)) return true
+    if (t.startsWith(`${HALF_WALL}:`) || t.startsWith(`${TRI_UPPER}:`) || t.startsWith(`${TRI_LOWER}:`) || t.startsWith(`${TRI_PLAN}:`)) return true
   }
   return false
 }

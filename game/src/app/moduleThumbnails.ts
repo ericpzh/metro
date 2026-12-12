@@ -50,8 +50,8 @@ import { boothBenchSpots } from '../build/model/Facilities.ts'
 import { boreTunnel } from '../build/model/TunnelShell.ts'
 import { meshChunk } from '../render/chunkMesher.ts'
 import { packKey } from '../sim/types.ts'
-import { TUNNEL_LINING_THUMBNAILS } from './moduleThumbnailAssets.ts'
-import type { BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
+import { RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from './moduleThumbnailAssets.ts'
+import type { CellShape, Face, FinishId, BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
 import { MODULE_OPTIONS } from './store.ts'
 
 /** The isometric direction the game opens on (`SceneRenderer.setPreset('iso')`). */
@@ -1258,6 +1258,89 @@ export async function renderModulePieces(
         else if (synthetic[sourceId]) rows.push({ id, label: synthetic[sourceId] })
       }
       return rows
+    }
+    if (!elevations) {
+      const wants = (id: string) => !options.ids || options.ids.includes(id)
+      const drawSection = (id: string, group: THREE.Object3D, direction: THREE.Vector3) => {
+        scene.add(group)
+        const centre = objectBox(group).getCenter(new THREE.Vector3())
+        camera.position.copy(centre).addScaledVector(direction.normalize(), 30)
+        camera.lookAt(centre)
+        camera.updateMatrixWorld(true)
+        const { x, y } = localSilhouette(group, camera)
+        const aspect = frame.width / frame.height
+        const half = Math.max((x[1] - x[0]) / aspect, y[1] - y[0]) * 0.54
+        const cx = (x[0] + x[1]) / 2
+        const cy = (y[0] + y[1]) / 2
+        camera.left = cx - half * aspect
+        camera.right = cx + half * aspect
+        camera.bottom = cy - half
+        camera.top = cy + half
+        camera.updateProjectionMatrix()
+        renderer.render(scene, camera)
+        out[id] = renderer.domElement.toDataURL('image/png')
+        scene.remove(group)
+        disposeObject(group)
+      }
+      const blockSection = (width: number, depth: number, height: number, shape?: CellShape, finish?: FinishId) => {
+        const cells: Array<{ x: number; y: number; z: number }> = []
+        const solid = new Set<number>()
+        const shapes = new Map<number, CellShape>()
+        const overrides = new Map<number, Partial<Record<Face, FinishId>>>()
+        for (let x = 0; x < width; x++) for (let y = 0; y < depth; y++) for (let z = 0; z < height; z++) {
+          cells.push({ x, y, z })
+          const key = packKey(x, y, z)
+          solid.add(key)
+          if (shape) shapes.set(key, shape)
+          if (finish) overrides.set(key, { top: finish, bottom: finish, n: finish, e: finish, s: finish, w: finish })
+        }
+        const chunk = meshChunk(solid, overrides, 0, 0, 0, height - 1, undefined, undefined, cells, shapes)
+        const section = new THREE.Group()
+        for (const part of chunk.parts) {
+          const geometry = new THREE.BufferGeometry()
+          geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3))
+          geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3))
+          geometry.setAttribute('color', new THREE.BufferAttribute(part.colors, 3))
+          geometry.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2))
+          geometry.setIndex(new THREE.BufferAttribute(part.indices, 1))
+          section.add(new THREE.Mesh(geometry, finishes.finish(part.finish)))
+        }
+        return section
+      }
+      for (const triangle of ['upper', 'lower', 'plan'] as const) {
+        const id = WEDGE_THUMBNAILS[triangle]
+        if (!wants(id)) continue
+        const view = triangle === 'plan' ? new THREE.Vector3(1, -0.5, 1.65)
+          : new THREE.Vector3(1, -0.7, triangle === 'upper' ? 0.35 : -0.35)
+        drawSection(id, blockSection(1, 1, 1, { kind: 'triangle', triangle, side: 'n' }), view)
+      }
+      const structure = STRUCTURE_THUMBNAILS
+      if (wants(structure.block)) drawSection(structure.block, blockSection(1, 1, 1), ISO.clone())
+      if (wants(structure.wall)) drawSection(structure.wall, blockSection(3, 1, 3, undefined, 'wall.plaster'), ISO.clone())
+      if (wants(structure.half)) drawSection(structure.half, blockSection(1, 1, 1, { kind: 'half', side: 'n' }), ISO.clone())
+      if (wants(structure.corner)) drawSection(structure.corner, blockSection(1, 1, 1, { kind: 'corner', side: 'n' }), ISO.clone())
+      if (wants(structure.ceiling)) {
+        drawSection(structure.ceiling, blockSection(2, 2, 1, undefined, 'ceil.baffle'), new THREE.Vector3(1, -1.2, -1.2))
+      }
+      const sections = RAIL_SECTION_THUMBNAILS
+      if (wants(sections.platform)) {
+        const length = 6
+        const group = blockSection(length, 3, 1)
+        const edge = sampleModule('platform-edge', station)
+        const track = buildModule({
+          id: 'preview-platform-track', type: 'track', x: 0, y: -2, z: 0, w: length, d: 3,
+          cfg: { line: '', power: 'third-rail' },
+        }, ctx)
+        const doors = edge?.type === 'platform-edge' ? buildModule({ ...edge, w: length }, ctx) : null
+        if (doors) group.add(doors)
+        if (track) group.add(track)
+        drawSection(sections.platform, group, new THREE.Vector3(1, -1.25, 1.15))
+      }
+      if (wants(sections.track)) {
+        const bridge = sampleModule('bridge', station)
+        const group = bridge?.type === 'track' ? buildModule({ ...bridge, w: 6 }, ctx) : null
+        if (group) drawSection(sections.track, group, new THREE.Vector3(1, -0.75, 0.85))
+      }
     }
     const wanted = elevations
       ? rowsFor([...elevations.ids, ...Object.keys(elevations.views ?? {})])

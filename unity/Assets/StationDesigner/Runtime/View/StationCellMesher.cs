@@ -917,14 +917,16 @@ namespace Metro.View {
                     if (over.Kind == StationShapeKind.Cuts ||
                         (over.Kind == StationShapeKind.Corner && !(ownShape.Kind == StationShapeKind.Corner && ownShape.Side == over.Side)) ||
                         (over.Kind == StationShapeKind.Half && !(ownShape.Kind == StationShapeKind.Half && ownShape.Side == over.Side)) ||
-                        (over.Kind == StationShapeKind.Triangle && over.Triangle != StationTriangleKind.Upper)) up = true;
+                        (over.Kind == StationShapeKind.Triangle && over.Triangle != StationTriangleKind.Upper &&
+                         !(over.Triangle == StationTriangleKind.Plan && ownShape.IsTriangle && ownShape.Triangle == over.Triangle && ownShape.Side == over.Side))) up = true;
                 }
                 if (!down) {
                     var under = session.ShapeAt(new StationCellKey(x, y, z - 1));
                     if (under.Kind == StationShapeKind.Cuts ||
                         (under.Kind == StationShapeKind.Corner && !(ownShape.Kind == StationShapeKind.Corner && ownShape.Side == under.Side)) ||
                         (under.Kind == StationShapeKind.Half && !(ownShape.Kind == StationShapeKind.Half && ownShape.Side == under.Side)) ||
-                        (under.Kind == StationShapeKind.Triangle && under.Triangle != StationTriangleKind.Lower)) down = true;
+                        (under.Kind == StationShapeKind.Triangle && under.Triangle != StationTriangleKind.Lower &&
+                         !(under.Triangle == StationTriangleKind.Plan && ownShape.IsTriangle && ownShape.Triangle == under.Triangle && ownShape.Side == under.Side))) down = true;
                 }
                 var e = SideOpen(x, y, z, x + 1, y, StationFace.W);
                 var w = SideOpen(x, y, z, x - 1, y, StationFace.E);
@@ -945,10 +947,10 @@ namespace Metro.View {
                         var other = session.ShapeAt(new StationCellKey(nx, ny, z));
                         return other.Kind == StationShapeKind.Triangle && other.Triangle == shape.Triangle && other.Side == shape.Side;
                     }
-                    if (shape.Side == StationWallSide.E || shape.Side == StationWallSide.W) {
+                    if (shape.Triangle != StationTriangleKind.Plan && (shape.Side == StationWallSide.E || shape.Side == StationWallSide.W)) {
                         if (SameAt(x, y + 1)) n = false;
                         if (SameAt(x, y - 1)) s = false;
-                    } else {
+                    } else if (shape.Triangle != StationTriangleKind.Plan) {
                         if (SameAt(x + 1, y)) e = false;
                         if (SameAt(x - 1, y)) w = false;
                     }
@@ -1201,6 +1203,25 @@ namespace Metro.View {
                 var open = new Dictionary<StationWallSide, bool> {
                     { StationWallSide.N, n }, { StationWallSide.E, e }, { StationWallSide.S, s }, { StationWallSide.W, w },
                 };
+                if (kind == StationTriangleKind.Plan) {
+                    var (cx, cy) = StationCellRules.PlanTriangleCorner(side);
+                    (double, double, double) a = (x + cx, y + cy, z), b = (x + 1 - cx, y + cy, z), c = (x + cx, y + 1 - cy, z);
+                    (double, double, double) d = (x + cx, y + cy, z + 1), g = (x + 1 - cx, y + cy, z + 1), f = (x + cx, y + 1 - cy, z + 1);
+                    var nx = 2d * cx - 1;
+                    var ny = 2d * cy - 1;
+                    if (up) Face3(new[] { d, g, f }, new[] { 0d, 0d, 1d }, (float)TopAoAt(x, y, z));
+                    if (down) Face3(new[] { a, b, c }, new[] { 0d, 0d, -1d }, 0.6f);
+                    if (cx == 1 ? e : w) Face3(new[] { a, c, f, d }, new[] { nx, 0d, 0d }, (float)WallAo(x, y, z, nx, 0));
+                    if (cy == 1 ? n : s) Face3(new[] { a, b, g, d }, new[] { 0d, ny, 0d }, (float)WallAo(x, y, z, 0, ny));
+
+                    var diagonal = new[] { -nx / Math.Sqrt(2), -ny / Math.Sqrt(2), 0d };
+                    var slot = StationCellRules.TriangleSlopeFace(kind, side);
+                    var finish = slot == StationFace.E ? eI : wI;
+                    var diagonalRole = SurfaceRole(x, y, z, finish, false, false);
+                    PushFace(Builder(diagonalRole, finish), new[] { b, c, f, g }, diagonal,
+                        (float)WallAo(x, y, z, -nx, -ny), Face(x, y, z, slot, finish, diagonalRole));
+                    return;
+                }
                 // 1. The full-height face on the side the block hugs.
                 if (open[side]) {
                     var normal = new[] { -frame.Ux, -frame.Uy, 0d };
@@ -1235,7 +1256,7 @@ namespace Metro.View {
                         ? new[] { At(0, 0, 1), At(1, 0, 0), At(1, 1, 0), At(0, 1, 1) }
                         : new[] { At(0, 0, 0), At(1, 0, 1), At(1, 1, 1), At(0, 1, 0) },
                     WedgeSlopeNormal(kind, side), slopeAo,
-                    Face(x, y, z, StationCellRules.TriangleSlopeFace(kind), slopeFinish, slopeRole, slope: true));
+                    Face(x, y, z, StationCellRules.TriangleSlopeFace(kind, side), slopeFinish, slopeRole, slope: true));
             }
 
             /* --------------------------------------------------- profile helpers */
@@ -1348,7 +1369,12 @@ namespace Metro.View {
                 if (session.HasSlope(neighbourKey)) return false;
                 var shape = session.ShapeAt(neighbourKey);
                 if (shape.IsFull) return true;
-                if (shape.Kind == StationShapeKind.Triangle) return shape.Side == StationFaces.Side(facing);
+                if (shape.IsTriangle) {
+                    if (shape.Triangle != StationTriangleKind.Plan) return shape.Side == StationFaces.Side(facing);
+                    var (cx, cy) = StationCellRules.PlanTriangleCorner(shape.Side);
+                    return facing == (cx == 1 ? StationFace.E : StationFace.W) ||
+                           facing == (cy == 1 ? StationFace.N : StationFace.S);
+                }
                 if (shape.Kind == StationShapeKind.Corner) return false;
                 if (shape.Kind == StationShapeKind.Cuts) return false;
                 if (shape.Side == StationFaces.Side(facing)) return true;

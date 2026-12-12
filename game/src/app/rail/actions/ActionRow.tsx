@@ -41,6 +41,7 @@ import { DimensionArt, DirectionArt, LiftSizeArt, LiftStyleArt, SlabThicknessArt
 import { dimensionMarkAlign } from '../shared/dimensionMark.ts'
 import { dimensionSelection } from '../shared/dimensionSelection.ts'
 import { Block } from '../shared/Block.tsx'
+import { moduleThumbnail, WEDGE_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
 import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
 import { SpacingTile } from '../shared/SpacingTile.tsx'
@@ -107,7 +108,7 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
   // The cut piece the 方块 click will lay, if any: its orientation is the one thing a
   // cut can be told about, and it is the same counter **R** turns.
   const cutArmed = armedCut(state)
-  const cut = tool === 'block' ? cutArmed : null
+  const cut = tool === 'block' || tool === 'wall' ? cutArmed : null
   const piece = tool === 'module' ? moduleType : null
   return (
     <>
@@ -116,8 +117,8 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
       ) : null}
       {cut === 'triangle' ? (
         <Block
-          label={t(state.triKind === 'lower' ? 'lower_wedge' : 'upper_wedge')}
-          icon={state.triKind === 'lower' ? 'triLower' : 'triUpper'}
+          label={t(state.triKind === 'plan' ? 'plan_wedge' : state.triKind === 'lower' ? 'lower_wedge' : 'upper_wedge')}
+          thumb={moduleThumbnail(WEDGE_THUMBNAILS[state.triKind])}
           shortcut="Tab"
           onClick={() => st().toggleTriKind()}
         />

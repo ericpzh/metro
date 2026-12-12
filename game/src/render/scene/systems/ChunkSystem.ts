@@ -35,7 +35,7 @@ import { changedModules, isBridgeModelEdit } from '../../moduleDependencies.ts'
  * wedges, so a chunk whose cell is re-tagged at the same coordinates must re-mesh.
  */
 function shapeKey(shape: CellShape): number {
-  const family = shape.kind === 'half' ? 0 : shape.kind === 'corner' ? 3 : shape.kind === 'cuts' ? 4 : shape.triangle === 'upper' ? 1 : 2
+  const family = shape.kind === 'half' ? 0 : shape.kind === 'corner' ? 3 : shape.kind === 'cuts' ? 4 : shape.triangle === 'upper' ? 1 : shape.triangle === 'lower' ? 2 : 5
   if (shape.kind === 'cuts') return family * 1000 + shape.mask
   const side = shape.side
   const corner = side.charCodeAt(0) * 31 + (side.length > 1 ? side.charCodeAt(1) : 0)
