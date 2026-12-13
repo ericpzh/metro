@@ -42,7 +42,7 @@ namespace Metro.Build {
             var slides = new List<(double, double)>(flights.Count);
             foreach (var _ in flights) slides.Add((0, 0));
             if (flights.Count == 0) return slides;
-            if (flights.Count > 2) {
+            if (flights.Count > 2 && string.Equals(m.Config.Text("style"), "centerForward", StringComparison.Ordinal)) {
                 // A 中直跑楼梯 over several storeys climbs in more than two flights, all carrying
                 // on: each band is centred across the blocks it fills, like a single run's.
                 double grid = Grid(StationRampRules.StairWidth(m));
@@ -70,7 +70,8 @@ namespace Metro.Build {
                 if (run > 1e-6) slides[0] = (Clean(dy / run * shift), Clean(-dx / run * shift));
                 return slides;
             }
-            // Two flights: the first's line and the second's starting point give the across step.
+            if (flights.Count < 2) return slides;
+            // Two or more flights: the first's line and the second's starting point give the across step.
             double grid2 = Grid(width);
             var first = flights[0];
             var second = flights[1];
@@ -83,11 +84,16 @@ namespace Metro.Build {
             double d2x = second.To.X - second.From.X;
             double d2y = second.To.Y - second.From.Y;
             if (Math.Abs(d2x * ux + d2y * uy) < 1e-9) {
-                // A 90° turn: each leg's band grows across its own run, toward the way the other
-                // leg travels, so the corner block is the first lane of both bands.
+                // A 90° turn (or chain of turns): the first leg grows toward the turn, and every
+                // later leg grows forward along the way the leg before it travelled.
                 double hand = d2x * uy - d2y * ux >= 0 ? 1 : -1;
                 slides[0] = (Clean(uy * grid2 * hand), Clean(-ux * grid2 * hand));
-                slides[1] = (Clean(ux * grid2), Clean(uy * grid2));
+                for (int i = 1; i < flights.Count; i++) {
+                    var p = flights[i - 1];
+                    double len = Math.Sqrt(Math.Pow(p.To.X - p.From.X, 2) + Math.Pow(p.To.Y - p.From.Y, 2));
+                    if (len < 1e-6) continue;
+                    slides[i] = (Clean((p.To.X - p.From.X) / len * grid2), Clean((p.To.Y - p.From.Y) / len * grid2));
+                }
                 return slides;
             }
             double across = rx * -uy + ry * ux;
@@ -95,7 +101,11 @@ namespace Metro.Build {
             double slide = ReturnSlide(offset, width);
             double side = across == 0 ? 0 : across > 0 ? -1 : 1;
             slides[0] = (Clean(uy * grid2), Clean(-ux * grid2));
-            slides[1] = (Clean(uy * grid2 - uy * side * slide), Clean(-ux * grid2 + ux * side * slide));
+            for (int i = 1; i < flights.Count; i++) {
+                slides[i] = (i % 2 == 1)
+                    ? (Clean(uy * grid2 - uy * side * slide), Clean(-ux * grid2 + ux * side * slide))
+                    : (Clean(uy * grid2), Clean(-ux * grid2));
+            }
             return slides;
         }
     }

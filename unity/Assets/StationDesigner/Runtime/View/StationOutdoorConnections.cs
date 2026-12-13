@@ -242,7 +242,7 @@ namespace Metro.View {
             for (int i = 0; i < flights.Count; i++) slides.Add(new StationRunPoint(0, 0, 0));
             double width = m.Config.Number("width", EscalatorBand);
             if (flights.Count == 0) return slides;
-            if (flights.Count > 2) {
+            if (flights.Count > 2 && string.Equals(m.Config.Text("style"), "centerForward", StringComparison.Ordinal)) {
                 double grid = StationOnGrid(width);
                 if (grid == 0) return slides;
                 for (int i = 0; i < flights.Count; i++) {
@@ -267,6 +267,7 @@ namespace Metro.View {
                 slides[0] = new StationRunPoint(Z(dy / run * grid), Z(-dx / run * grid), 0);
                 return slides;
             }
+            if (flights.Count < 2) return slides;
             var first = flights[0];
             var second = flights[1];
             double firstRun = Math.Sqrt(Sq(first.To.X - first.From.X) + Sq(first.To.Y - first.From.Y));
@@ -276,11 +277,17 @@ namespace Metro.View {
             double grid2 = StationOnGrid(width);
             double d2x = second.To.X - second.From.X;
             double d2y = second.To.Y - second.From.Y;
-            // A 90° turn: the legs are perpendicular, so each band grows across its own run.
-            if (d2x * ux + d2y * uy == 0) {
+            // A 90° turn (or chain of turns): the first leg grows toward the turn, and every
+            // later leg grows forward along the way the leg before it travelled.
+            if (Math.Abs(d2x * ux + d2y * uy) < 1e-9) {
                 double hand = d2x * uy - d2y * ux >= 0 ? 1 : -1;
                 slides[0] = new StationRunPoint(Z(uy * grid2 * hand), Z(-ux * grid2 * hand), 0);
-                slides[1] = new StationRunPoint(Z(ux * grid2), Z(uy * grid2), 0);
+                for (int i = 1; i < flights.Count; i++) {
+                    var p = flights[i - 1];
+                    double len = Math.Sqrt(Sq(p.To.X - p.From.X) + Sq(p.To.Y - p.From.Y));
+                    if (len < 1e-6) continue;
+                    slides[i] = new StationRunPoint(Z((p.To.X - p.From.X) / len * grid2), Z((p.To.Y - p.From.Y) / len * grid2), 0);
+                }
                 return slides;
             }
             double rx = second.From.X - first.From.X;
@@ -289,7 +296,11 @@ namespace Metro.View {
             double slide = StairReturnSlide(Math.Abs(across), width);
             double side = across == 0 ? 0 : across > 0 ? -1 : 1;
             slides[0] = new StationRunPoint(Z(uy * grid2), Z(-ux * grid2), 0);
-            slides[1] = new StationRunPoint(Z(uy * grid2 - uy * side * slide), Z(-ux * grid2 + ux * side * slide), 0);
+            for (int i = 1; i < flights.Count; i++) {
+                slides[i] = (i % 2 == 1)
+                    ? new StationRunPoint(Z(uy * grid2 - uy * side * slide), Z(-ux * grid2 + ux * side * slide), 0)
+                    : new StationRunPoint(Z(uy * grid2), Z(-ux * grid2), 0);
+            }
             return slides;
         }
 
@@ -350,12 +361,16 @@ namespace Metro.View {
         const double LandingJoinInsetMax = 0.35;
 
         /// <summary>Port of `stairQuarterTurn`: two perpendicular flights meeting at a corner square.</summary>
-        public static bool IsStairQuarterTurn(IReadOnlyList<StationStairFlight> flights) {
-            if (flights == null || flights.Count != 2) return false;
-            double d0x = flights[0].To.X - flights[0].From.X;
-            double d0y = flights[0].To.Y - flights[0].From.Y;
-            double d1x = flights[1].To.X - flights[1].From.X;
-            double d1y = flights[1].To.Y - flights[1].From.Y;
+        public static bool IsStairQuarterTurn(IReadOnlyList<StationStairFlight> flights) =>
+            flights != null && flights.Count == 2 && IsStairQuarterTurnAt(flights, 0);
+
+        /// <summary>True when the landing between flights <paramref name="index"/> and <c>index + 1</c> is a 90° corner.</summary>
+        public static bool IsStairQuarterTurnAt(IReadOnlyList<StationStairFlight> flights, int index) {
+            if (flights == null || index < 0 || index + 1 >= flights.Count) return false;
+            double d0x = flights[index].To.X - flights[index].From.X;
+            double d0y = flights[index].To.Y - flights[index].From.Y;
+            double d1x = flights[index + 1].To.X - flights[index + 1].From.X;
+            double d1y = flights[index + 1].To.Y - flights[index + 1].From.Y;
             return Math.Abs(d0x * d1x + d0y * d1y) < 1e-6;
         }
 
@@ -367,21 +382,25 @@ namespace Metro.View {
             double savedWidth,
             double treadWidth,
             int index) {
-            if (IsStairQuarterTurn(flights)) {
-                var corner = flights[0].To;
-                var slide = slides != null && slides.Count > 1 ? slides[1] : default;
-                bool alongX = Math.Abs(flights[1].To.X - flights[1].From.X) > 1e-6;
-                int ux = Math.Sign(flights[1].To.X - flights[1].From.X);
-                int uy = Math.Sign(flights[1].To.Y - flights[1].From.Y);
-                int depth = (int)Math.Round(alongX
-                    ? Math.Abs(flights[1].From.X - corner.X)
-                    : Math.Abs(flights[1].From.Y - corner.Y)) + 1;
+            if (IsStairQuarterTurnAt(flights, index)) {
+                var corner = flights[index].To;
+                int lanes = StairOnBlockGrid(savedWidth) ? StairRunBlocks(savedWidth) : 1;
+                var slide = slides != null && index + 1 < slides.Count ? slides[index + 1] : default;
+                var out2 = flights[index + 1];
+                bool alongX = Math.Abs(out2.To.X - out2.From.X) > 1e-6;
+                int ux = Math.Sign(out2.To.X - out2.From.X);
+                int uy = Math.Sign(out2.To.Y - out2.From.Y);
+                int reach = (int)Math.Round(alongX
+                    ? Math.Abs(out2.From.X - corner.X)
+                    : Math.Abs(out2.From.Y - corner.Y)) + 1;
+                int depth = index == 0 ? reach : Math.Max(reach, lanes);
+                int dir = index == 0 ? 1 : -1;
                 double centre = (alongX ? corner.Y : corner.X) + 0.5 + (alongX ? slide.Y : slide.X);
                 double lo = centre - treadWidth * 0.5;
                 double hi = centre + treadWidth * 0.5;
                 int minRun = int.MaxValue, maxRun = int.MinValue;
                 for (int along = 0; along < depth; along++) {
-                    int c = (int)Math.Round(alongX ? corner.X + ux * along : corner.Y + uy * along);
+                    int c = (int)Math.Round(alongX ? corner.X + dir * ux * along : corner.Y + dir * uy * along);
                     if (c < minRun) minRun = c;
                     if (c > maxRun) maxRun = c;
                 }

@@ -465,6 +465,11 @@ export function stairWallSides(
  * 2–6 m is one storey, 7–11 m two and 12–16 m three — so a saved piece answers
  * this from its own outer landings, exactly as `stairLengthOf` reads it.
  */
+/** Riser height, metres (StairModel's 1/6 m), and the most risers one run may carry. */
+export const STAIR_RISER_HEIGHT = 1 / 6
+export const STAIR_MAX_RUN_STEPS = 18
+const STAIR_MAX_RUN_RISE = STAIR_MAX_RUN_STEPS * STAIR_RISER_HEIGHT
+
 function stairStories(rise: number): number {
   const span = rampSpanOf(rise)
   return span === 'triple' ? 3 : span === 'double' ? 2 : 1
@@ -489,110 +494,94 @@ function stairStories(rise: number): number {
  * one-storey pair already used (`ceil(run / 2)` each), so the single-storey piece
  * is bit-for-bit what it was.
  */
-function alignedForwardFlights(base: Vec3i, rot: number, run: number, rise: number): StairFlight[] {
+/**
+ * The half-metre heights a multi-run climb's runs end at, bottom to top: a platform at the
+ * middle of every storey and at each intermediate storey floor (`2 × storeys` runs), with
+ * more runs added until none carries more than `STAIR_MAX_RUN_STEPS` risers.
+ */
+function stairRunLevels(rise: number): number[] {
   const stories = stairStories(rise)
-  // Whole half-metres: the platform tops, then the base and the top landing.
   const halfUnits = Math.round(rise * 2)
-  const levels = [0]
-  for (let k = 1; k <= stories; k++) levels.push(Math.round(halfUnits * (2 * k - 1) / (2 * stories)))
-  levels.push(halfUnits)
+  const levelsFor = (n: number): number[] => {
+    const out = [0]
+    for (let j = 1; j < n; j++) out.push(Math.round(halfUnits * j / n))
+    out.push(halfUnits)
+    return out
+  }
+  const tooTall = (ls: number[]): boolean => ls.some((l, i) => i > 0 && (l - ls[i - 1]) / 2 > STAIR_MAX_RUN_RISE + 1e-9)
+  let divisions = 2 * stories
+  let levels = levelsFor(divisions)
+  while (tooTall(levels) && divisions < 64) levels = levelsFor(++divisions)
+  return levels
+}
+
+/**
+ * Every run of a multi-run stair, in the `(forward, right)` frame of its placement, chained
+ * so each run repeats the turn the first one made:
+ *
+ *   * `centerForward` carries straight on;
+ *   * `leftForward` / `rightForward` side-step one `span` left / right, then back, so every storey keeps the first storey's footprint;
+ *   * `left90` / `right90` turn another 90° the same way at every platform (the first
+ *     corner is a `step`-deep square; later corners stand flush, their runs already laid on
+ *     the previous run's band);
+ *   * `left180` / `right180` turn back on themselves at every platform, each return run one
+ *     `span` further across than the last.
+ */
+function chainedFlights(base: Vec3i, rot: number, style: StairStyle, run: number, rise: number, span: number, step: number): StairFlight[] {
+  const levels = stairRunLevels(rise)
   const [fx, fy] = stairFacing(rot)
+  const [rx, ry] = stairRight(rot)
+  const at = (df: number, dr: number, z: number): Vec3i => ({ x: base.x + fx * df + rx * dr, y: base.y + fy * df + ry * dr, z })
   const flights: StairFlight[] = []
-  let along = 0
-  for (let i = 0; i < stories + 1; i++) {
+  let head: [number, number] = [1, 0]
+  let df = 0
+  let dr = 0
+  for (let i = 0; i < levels.length - 1; i++) {
     const climb = (levels[i + 1] - levels[i]) / 2
     const cells = Math.max(1, Math.ceil(climb / rise * run))
-    flights.push({
-      from: { x: base.x + fx * along, y: base.y + fy * along, z: base.z + levels[i] / 2 },
-      to: { x: base.x + fx * (along + cells), y: base.y + fy * (along + cells), z: base.z + levels[i + 1] / 2 },
-    })
-    along += cells
+    if (i > 0) {
+      switch (style) {
+        case 'right90': head = [-head[1], head[0]]; df += head[0] * (i === 1 ? step : 0); dr += head[1] * (i === 1 ? step : 0); break
+        case 'left90': head = [head[1], -head[0]]; df += head[0] * (i === 1 ? step : 0); dr += head[1] * (i === 1 ? step : 0); break
+        case 'right180': head = [-head[0], -head[1]]; dr += i % 2 === 1 ? span : -span; break
+        case 'left180': head = [-head[0], -head[1]]; dr += i % 2 === 1 ? -span : span; break
+        case 'rightForward': dr += i % 2 === 1 ? span : -span; break
+        case 'leftForward': dr += i % 2 === 1 ? -span : span; break
+        default: break
+      }
+    }
+    const from = at(df, dr, base.z + levels[i] / 2)
+    df += head[0] * cells
+    dr += head[1] * cells
+    flights.push({ from, to: at(df, dr, base.z + levels[i + 1] / 2) })
   }
   return flights
 }
 
+function stairAt(base: Vec3i, rot: number, df: number, dr: number, dz: number): Vec3i {
+  const [fx, fy] = stairFacing(rot)
+  const [rx, ry] = stairRight(rot)
+  return { x: base.x + fx * df + rx * dr, y: base.y + fy * df + ry * dr, z: base.z + dz }
+}
+
 /**
- * The fixed flights a placed stair of `style` runs from `base`, turned by the
- * placement rotation. Every flight climbs at the same slope; a `90` turns one
- * way or the other at the quarter-landing — its second leg laid `stairQuarterTurnOffset`
- * cells in, on the far edge of the square the two meet on — and the `180`s are
- * switchbacks whose two flights are parallel with the landing between them, the return
- * flight laid `stairSwitchbackOffset(width)` cells across, so no empty column is left
- * between the runs. The aligned forward shape climbs one flight per storey it spans,
- * with a platform between each pair (`alignedForwardFlights`).
- *
- * `width` is read by a switchback (its two flights are side by side, so the stair's own
- * width is what separates them) and by a 90° turn (its landing is a square one block of
- * side per lane, and that is how far in the second leg starts).
- *
- * `length` is the stair's own climb (`sim/rampLengths.ts`): 超短 2 m … 超长 6 m.
- * A **single-run** stair climbs it in one flight. A **turning** stair splits it
- * into two flights of half the rise with the turn platform between them — the
- * platform sits at 0.5 × the stair's rise (1 m for 超短, 3 m for 超长) — and each
- * flight takes the whole cells half the catalogue run rounds up to, so the
- * middle landing stays on the block grid and the piece needs no floor of its
- * own to stand on. An omitted `length` uses the five-metre 长 run.
+ * The fixed flights a placed stair of `style` runs from `base`, turned by the placement
+ * rotation. Every flight climbs at the same slope and every multi-run style repeats its
+ * turn at each platform (`chainedFlights`): `centerForward` carries straight on,
+ * `left/rightForward` side-step the same way before each run, `left/right90` keep turning
+ * 90° the same way, and `left/right180` switch back every time. A single-storey stair has
+ * two runs; taller climbs get a platform at each storey middle and floor, and no run
+ * carries more than `STAIR_MAX_RUN_STEPS` risers. A `straight` stair is one run.
  */
 export function stairFlightsFor(base: Vec3i, rot: number, style: StairStyle, width = STAIR_WIDTH_NARROW, length?: RampLength, storeyHeight = STOREY_HEIGHT, rampSpan: RampSpan = 'single'): StairFlight[] {
   const { run, rise } = stairLengthSpec(length ?? defaultRampLength(storeyHeight, rampSpan, 'stair'), rampSpan)
-  // A turn's two flights are whole cells of run each; the catalogue run is
-  // rounded up to an even split so the half-landing lands on a cell edge.
-  const flightRun = Math.max(1, Math.ceil(run / 2))
-  const flightRise = rise / 2
-  const [fx, fy] = stairFacing(rot)
-  const [rx, ry] = stairRight(rot)
-  const at = (df: number, dr: number, dz: number): Vec3i => ({
-    x: base.x + fx * df + rx * dr,
-    y: base.y + fy * df + ry * dr,
-    z: base.z + dz,
-  })
-  // The two flights of a switchback lie flush: the return run stands one block per lane
-  // across, and each run fills the blocks it stands in (`stairSwitchbackRunWidth`), so
-  // the pair covers `2 × lanes` blocks and its balustrades share the seam.
+  // Switchback / side-step runs lie flush: one block per lane across (`stairSwitchbackOffset`).
   const span = stairSwitchbackOffset(width)
-  // A 90° turn's departing leg starts on the far edge of the quarter-landing, so its
-  // treads begin exactly where the platform ends and no step stands over the landing
-  // (`stairQuarterTurnOffset`).
+  // A first 90° corner's departing leg starts on the far edge of its square landing.
   const step = stairQuarterTurnOffset(width)
-  switch (style) {
-    case 'right90':
-      return [
-        { from: base, to: at(flightRun, 0, flightRise) },
-        { from: at(flightRun, step, flightRise), to: at(flightRun, step + flightRun, rise) },
-      ]
-    case 'left90':
-      return [
-        { from: base, to: at(flightRun, 0, flightRise) },
-        { from: at(flightRun, -step, flightRise), to: at(flightRun, -step - flightRun, rise) },
-      ]
-    case 'right180':
-      return [
-        { from: base, to: at(flightRun, 0, flightRise) },
-        { from: at(flightRun, span, flightRise), to: at(0, span, rise) },
-      ]
-    case 'left180':
-      return [
-        { from: base, to: at(flightRun, 0, flightRise) },
-        { from: at(flightRun, -span, flightRise), to: at(0, -span, rise) },
-      ]
-    case 'leftForward':
-    case 'centerForward':
-    case 'rightForward': {
-      // The aligned forward stair is the shape that can put a platform in every
-      // storey of a multi-storey climb: its flights need no offset to carry on.
-      if (style === 'centerForward') return alignedForwardFlights(base, rot, run, rise)
-      const across = style === 'leftForward' ? -span : style === 'rightForward' ? span : 0
-      return [
-        { from: base, to: at(flightRun, 0, flightRise) },
-        { from: at(flightRun, across, flightRise), to: at(flightRun * 2, across, rise) },
-      ]
-    }
-    case 'straight':
-    default:
-      return [{ from: base, to: at(run, 0, rise) }]
-  }
+  if (style !== 'straight') return chainedFlights(base, rot, style, run, rise, span, step)
+  return [{ from: base, to: stairAt(base, rot, run, 0, rise) }]
 }
-
 /**
  * The catalogue length a **placed** stair was built at, read from its outer
  * landings — the same "endpoints are authoritative" rule the escalator answers
@@ -775,7 +764,7 @@ export function stairFlightSlides(m: StairModule): StairFlightSlide[] {
   // all carrying straight on (`alignedForwardFlights`). Each band is laid on the
   // block grid exactly as a single-run stair's is: centred across the blocks it
   // fills, so its treads and balustrades end on cell edges a wall can meet.
-  if (flights.length > 2) {
+  if (flights.length > 2 && m.cfg.style === 'centerForward') {
     const width = m.cfg.width ?? STAIR_WIDTH_NARROW
     const grid = stairOnBlockGrid(width) ? (stairRunBlocks(width) - 1) / 2 : 0
     if (grid === 0) return out
@@ -800,7 +789,7 @@ export function stairFlightSlides(m: StairModule): StairFlightSlide[] {
     if (run > 1e-6) out[0] = { dx: dy / run * shift || 0, dy: -dx / run * shift || 0 }
     return out
   }
-  if (flights.length !== 2) return out
+  if (flights.length < 2) return out
   const width = m.cfg.width ?? STAIR_WIDTH_NARROW
   const [first, second] = flights
   // The across step from the first flight's line to the second's: both flights
@@ -822,23 +811,33 @@ export function stairFlightSlides(m: StairModule): StairFlightSlide[] {
   // across **its own** run instead, toward the way the other leg travels: the block the
   // two legs share at the corner is then the first lane of both bands, and the hand is
   // the side the corner turns to (`right90` east, `left90` west) — a mirror pair.
+  // A chain of turns repeats it: the first run grows toward the turn, every later run
+  // grows forward along the way the run before it travelled.
   if (d2x * ux + d2y * uy === 0) {
     const hand = d2x * uy - d2y * ux >= 0 ? 1 : -1
     out[0] = { dx: z(uy * grid * hand), dy: z(-ux * grid * hand) }
-    out[1] = { dx: z(ux * grid), dy: z(uy * grid) }
+    for (let i = 1; i < flights.length; i++) {
+      const p = flights[i - 1]
+      const len = Math.hypot(p.to.x - p.from.x, p.to.y - p.from.y)
+      if (len < 1e-6) continue
+      out[i] = { dx: z((p.to.x - p.from.x) / len * grid), dy: z((p.to.y - p.from.y) / len * grid) }
+    }
     return out
   }
   // Component of the step across the run, in cells; its sign says which hand the
-  // return flight is on.
+  // return flight is on. Even runs stay on the first lane; odd runs sit on the offset lane.
   const across = rx * -uy + ry * ux
   const offset = Math.abs(across)
   const slide = stairReturnSlide(offset, width)
   const side = across === 0 ? 0 : across > 0 ? -1 : 1 // slide back toward the first run
   out[0] = { dx: z(uy * grid), dy: z(-ux * grid) }
-  out[1] = { dx: z(uy * grid - uy * side * slide), dy: z(-ux * grid + ux * side * slide) }
+  for (let i = 1; i < flights.length; i++) {
+    out[i] = i % 2 === 1
+      ? { dx: z(uy * grid - uy * side * slide), dy: z(-ux * grid + ux * side * slide) }
+      : { dx: z(uy * grid), dy: z(-ux * grid) }
+  }
   return out
 }
-
 /**
  * True for a two-flight stair whose legs meet at a **right angle** — the 90° quarter
  * turns. Their bands are perpendicular, so each leg's band grows across its own run
@@ -847,12 +846,18 @@ export function stairFlightSlides(m: StairModule): StairFlightSlide[] {
  */
 export function stairQuarterTurn(m: StairModule): boolean {
   const flights = stairFlights(m)
-  if (flights.length !== 2) return false
-  const [first, second] = flights
+  return flights.length === 2 && stairQuarterTurnAt(m, 0)
+}
+
+/** True when the landing between flights `i` and `i + 1` is a 90° corner. */
+function stairQuarterTurnAt(m: StairModule, i: number): boolean {
+  const flights = stairFlights(m)
+  if (i < 0 || i + 1 >= flights.length) return false
+  const first = flights[i]
+  const second = flights[i + 1]
   return (first.to.x - first.from.x) * (second.to.x - second.from.x)
     + (first.to.y - first.from.y) * (second.to.y - second.from.y) === 0
 }
-
 /**
  * The quarter-landing of a 90° turn: the **square** the two legs meet on, `lanes` cells
  * either way — the corner cell through to the departing leg's own lower landing (laid on
@@ -869,26 +874,31 @@ export function stairQuarterTurn(m: StairModule): boolean {
  * over are exactly the virtual landing cells the graph walks, and every edge of the square
  * is a cell edge.
  */
-function stairQuarterTurnCells(m: StairModule): Vec3i[] {
+function stairQuarterTurnCells(m: StairModule, i = 0): Vec3i[] {
   const flights = stairFlights(m)
-  const corner = flights[0].to
+  const corner = flights[i].to
   const width = m.cfg.width ?? STAIR_WIDTH_NARROW
   // A piece saved at an older, off-grid width has no lanes to lay (`stairOnBlockGrid`).
   const lanes = stairOnBlockGrid(width) ? stairRunBlocks(width) : 1
-  const slide = stairFlightSlides(m)[1]
+  const slide = stairFlightSlides(m)[i + 1]
   // The second flight's band spans the axis its own run does not use; the slide that
   // put the band on the block grid names that axis and the side its lanes lie on.
-  const alongX = flights[1].to.x !== flights[1].from.x
-  const [ux, uy] = [Math.sign(flights[1].to.x - flights[1].from.x), Math.sign(flights[1].to.y - flights[1].from.y)]
-  const depth = (alongX ? Math.abs(flights[1].from.x - corner.x) : Math.abs(flights[1].from.y - corner.y)) + 1
+  const out2 = flights[i + 1]
+  const alongX = out2.to.x !== out2.from.x
+  const [ux, uy] = [Math.sign(out2.to.x - out2.from.x), Math.sign(out2.to.y - out2.from.y)]
+  // The first corner's departing run starts on the square's far edge; a chained corner's run
+  // starts flush on the lane its incoming run ended on, with the square behind it.
+  const reach = (alongX ? Math.abs(out2.from.x - corner.x) : Math.abs(out2.from.y - corner.y)) + 1
+  const depth = i === 0 ? reach : Math.max(reach, lanes)
+  const dir = i === 0 ? 1 : -1
   const centre = (alongX ? corner.y : corner.x) + 0.5 + (alongX ? slide.dy : slide.dx)
   const first = Math.round(centre - lanes / 2)
   const out: Vec3i[] = []
   for (let across = 0; across < lanes; across++) {
     for (let along = 0; along < depth; along++) {
       out.push(alongX
-        ? { x: corner.x + ux * along, y: first + across, z: corner.z }
-        : { x: first + across, y: corner.y + uy * along, z: corner.z })
+        ? { x: corner.x + dir * ux * along, y: first + across, z: corner.z }
+        : { x: first + across, y: corner.y + dir * uy * along, z: corner.z })
     }
   }
   return out
@@ -902,24 +912,23 @@ function stairQuarterTurnCells(m: StairModule): Vec3i[] {
  * other pair of edges is the square itself, so what the platform covers is block-aligned
  * and the virtual walkable landing under it is the same square.
  */
-function stairQuarterTurnShape(m: StairModule): StairLandingShape {
+function stairQuarterTurnShape(m: StairModule, i = 0): StairLandingShape {
   const flights = stairFlights(m)
-  const corner = flights[0].to
+  const corner = flights[i].to
   const width = stairTreadWidth(m)
-  const slide = stairFlightSlides(m)[1]
-  const alongX = flights[1].to.x !== flights[1].from.x
+  const slide = stairFlightSlides(m)[i + 1]
+  const alongX = flights[i + 1].to.x !== flights[i + 1].from.x
   const centre = (alongX ? corner.y : corner.x) + 0.5 + (alongX ? slide.dy : slide.dx)
   const lo = centre - width / 2
   const hi = centre + width / 2
   // The square's own extent along the departing flight's run, in whole cells.
-  const run = stairQuarterTurnCells(m).map((c) => (alongX ? c.x : c.y))
+  const run = stairQuarterTurnCells(m, i).map((c) => (alongX ? c.x : c.y))
   const a0 = Math.min(...run)
   const a1 = Math.max(...run) + 1
   return alongX
     ? { x0: a0, y0: lo, x1: a1, y1: hi, z: corner.z }
     : { x0: lo, y0: a0, x1: hi, y1: a1, z: corner.z }
 }
-
 /**
  * Every cell an interior turn landing covers. These are the cells the stair model
  * draws its own 0.5 m platform over and `buildGraph` walks as **virtual** landing
@@ -934,7 +943,6 @@ function stairQuarterTurnShape(m: StairModule): StairLandingShape {
  * on (`stairQuarterTurnCells`).
  */
 export function stairTurnCells(m: StairModule): Vec3i[] {
-  if (stairQuarterTurn(m)) return stairQuarterTurnCells(m)
   const flights = stairFlights(m)
   const slides = stairFlightSlides(m)
   const width = m.cfg.width ?? STAIR_WIDTH_NARROW
@@ -942,6 +950,15 @@ export function stairTurnCells(m: StairModule): Vec3i[] {
   const out: Vec3i[] = []
   const seen = new Set<string>()
   for (let i = 0; i + 1 < flights.length; i++) {
+    if (stairQuarterTurnAt(m, i)) {
+      for (const c of stairQuarterTurnCells(m, i)) {
+        const k = `${c.x},${c.y},${c.z}`
+        if (seen.has(k)) continue
+        seen.add(k)
+        out.push(c)
+      }
+      continue
+    }
     const a = flights[i].to
     const b = flights[i + 1].from
     const acx = a.x + 0.5 + slides[i].dx
@@ -997,7 +1014,7 @@ export interface StairLandingShape {
 
 /** The platform of the landing between flights `i` and `i + 1` (`stairTurnConnectors`). */
 export function stairLandingShape(m: StairModule, i: number): StairLandingShape {
-  if (stairQuarterTurn(m)) return stairQuarterTurnShape(m)
+  if (stairQuarterTurnAt(m, i)) return stairQuarterTurnShape(m, i)
   const flights = stairFlights(m)
   const slides = stairFlightSlides(m)
   const width = m.cfg.width ?? STAIR_WIDTH_NARROW

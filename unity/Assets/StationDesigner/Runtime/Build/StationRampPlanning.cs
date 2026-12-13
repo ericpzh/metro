@@ -401,73 +401,82 @@ namespace Metro.Build {
             return 1;
         }
 
-        /// <summary>Port of <c>sim/stairs.ts:stairFlightsFor</c> for all 8 stair styles and 3 spans.</summary>
+        /// <summary>
+        /// Port of <c>sim/stairs.ts:stairRunLevels</c>: half-metre run end heights, bottom to top —
+        /// a platform at each storey middle and storey floor, more runs until none exceeds 18 risers.
+        /// </summary>
+        static int[] StairRunLevels(int rise) {
+            int stories = StairStories(rise);
+            int halfUnits = (int)Math.Round(rise * 2.0);
+            int divisions = 2 * stories;
+            int[] levels;
+            while (true) {
+                levels = new int[divisions + 1];
+                for (int j = 1; j < divisions; j++) {
+                    levels[j] = (int)Math.Round(halfUnits * j / (double)divisions, MidpointRounding.AwayFromZero);
+                }
+                levels[divisions] = halfUnits;
+                bool tooTall = false;
+                for (int i = 1; i <= divisions; i++) if ((levels[i] - levels[i - 1]) / 2.0 > 3.0 + 1e-9) tooTall = true;
+                if (!tooTall || divisions >= 64) break;
+                divisions++;
+            }
+            return levels;
+        }
+
+        /// <summary>
+        /// Port of <c>sim/stairs.ts:stairFlightsFor</c> for all 8 stair styles and 3 spans. Every
+        /// multi-run style repeats its turn at each platform: 90s keep turning the same way,
+        /// 180s switch back each time, forward stairs side-step the same way before every run.
+        /// </summary>
         public static List<(StationPoint From, StationPoint To)> StairFlightsFor(
             StationPoint basePt, int rot, string style, double width, string lengthId, string span) {
             RampSpecFor(span, lengthId, escalator: false, out int run, out int rise);
-            int flightRun = Math.Max(1, (int)Math.Ceiling(run / 2.0));
-            double flightRise = rise / 2.0;
             StationExitSnapping.StairFacing(rot, out int fx, out int fy);
             StairRight(rot, out int rx, out int ry);
-            StationPoint At(double df, double dr, double dz) =>
-                new StationPoint(basePt.X + fx * df + rx * dr, basePt.Y + fy * df + ry * dr, basePt.Z + dz);
+            StationPoint At(double df, double dr, double z) =>
+                new StationPoint(basePt.X + fx * df + rx * dr, basePt.Y + fy * df + ry * dr, z);
 
             int switchbackSpan = StairLanes(width > 0 ? width : Band);
             int quarterStep = switchbackSpan - 1;
             var flights = new List<(StationPoint From, StationPoint To)>(4);
+            style = style ?? "straight";
+            if (style == "straight" || string.IsNullOrEmpty(style)) {
+                flights.Add((basePt, At(run, 0, basePt.Z + rise)));
+                return flights;
+            }
 
-            switch (style ?? "straight") {
-                case "right90":
-                    flights.Add((basePt, At(flightRun, 0, flightRise)));
-                    flights.Add((At(flightRun, quarterStep, flightRise), At(flightRun, quarterStep + flightRun, rise)));
-                    break;
-                case "left90":
-                    flights.Add((basePt, At(flightRun, 0, flightRise)));
-                    flights.Add((At(flightRun, -quarterStep, flightRise), At(flightRun, -quarterStep - flightRun, rise)));
-                    break;
-                case "right180":
-                    flights.Add((basePt, At(flightRun, 0, flightRise)));
-                    flights.Add((At(flightRun, switchbackSpan, flightRise), At(0, switchbackSpan, rise)));
-                    break;
-                case "left180":
-                    flights.Add((basePt, At(flightRun, 0, flightRise)));
-                    flights.Add((At(flightRun, -switchbackSpan, flightRise), At(0, -switchbackSpan, rise)));
-                    break;
-                case "leftForward":
-                    flights.Add((basePt, At(flightRun, 0, flightRise)));
-                    flights.Add((At(flightRun, -switchbackSpan, flightRise), At(flightRun * 2, -switchbackSpan, rise)));
-                    break;
-                case "rightForward":
-                    flights.Add((basePt, At(flightRun, 0, flightRise)));
-                    flights.Add((At(flightRun, switchbackSpan, flightRise), At(flightRun * 2, switchbackSpan, rise)));
-                    break;
-                case "centerForward": {
-                    int stories = StairStories(rise);
-                    int halfUnits = (int)Math.Round(rise * 2.0);
-                    var levels = new int[stories + 2];
-                    levels[0] = 0;
-                    for (int k = 1; k <= stories; k++) {
-                        levels[k] = (int)Math.Round(halfUnits * (2 * k - 1) / (2.0 * stories), MidpointRounding.AwayFromZero);
+            int[] levels = StairRunLevels(rise);
+            int hf = 1, hr = 0; // heading in the (forward, right) frame
+            double df = 0, dr = 0;
+            for (int i = 0; i < levels.Length - 1; i++) {
+                double climb = (levels[i + 1] - levels[i]) / 2.0;
+                int cells = Math.Max(1, (int)Math.Ceiling(climb / rise * run));
+                if (i > 0) {
+                    switch (style) {
+                        case "right90": {
+                            int nf = -hr, nr = hf; hf = nf; hr = nr;
+                            df += hf * (i == 1 ? quarterStep : 0); dr += hr * (i == 1 ? quarterStep : 0);
+                            break;
+                        }
+                        case "left90": {
+                            int nf = hr, nr = -hf; hf = nf; hr = nr;
+                            df += hf * (i == 1 ? quarterStep : 0); dr += hr * (i == 1 ? quarterStep : 0);
+                            break;
+                        }
+                        case "right180": hf = -hf; hr = -hr; dr += i % 2 == 1 ? switchbackSpan : -switchbackSpan; break;
+                        case "left180": hf = -hf; hr = -hr; dr += i % 2 == 1 ? -switchbackSpan : switchbackSpan; break;
+                        case "rightForward": dr += i % 2 == 1 ? switchbackSpan : -switchbackSpan; break;
+                        case "leftForward": dr += i % 2 == 1 ? -switchbackSpan : switchbackSpan; break;
                     }
-                    levels[stories + 1] = halfUnits;
-                    int along = 0;
-                    for (int i = 0; i < stories + 1; i++) {
-                        double climb = (levels[i + 1] - levels[i]) / 2.0;
-                        int cells = Math.Max(1, (int)Math.Ceiling(climb / rise * run));
-                        flights.Add((
-                            new StationPoint(basePt.X + fx * along, basePt.Y + fy * along, basePt.Z + levels[i] / 2.0),
-                            new StationPoint(basePt.X + fx * (along + cells), basePt.Y + fy * (along + cells), basePt.Z + levels[i + 1] / 2.0)));
-                        along += cells;
-                    }
-                    break;
                 }
-                default:
-                    flights.Add((basePt, At(run, 0, rise)));
-                    break;
+                var from = At(df, dr, basePt.Z + levels[i] / 2.0);
+                df += hf * cells;
+                dr += hr * cells;
+                flights.Add((from, At(df, dr, basePt.Z + levels[i + 1] / 2.0)));
             }
             return flights;
         }
-
         /// <summary>Port of <c>sim/escalators.ts:escalatorLandings</c>.</summary>
         public static List<StationCellKey> EscalatorLandings(StationModuleRecord m) {
             var outCells = new List<StationCellKey>();
@@ -543,36 +552,44 @@ namespace Metro.Build {
         /// <summary>Port of <c>sim/stairs.ts:stairQuarterTurn</c>.</summary>
         public static bool StairQuarterTurn(StationModuleRecord m) {
             var flights = FlightsOf(m);
-            if (flights.Count != 2) return false;
-            var first = flights[0];
-            var second = flights[1];
+            return flights.Count == 2 && StairQuarterTurnAt(flights, 0);
+        }
+
+        /// <summary>True when the landing between flights <paramref name="i"/> and <c>i + 1</c> is a 90° corner.</summary>
+        static bool StairQuarterTurnAt(IReadOnlyList<(StationPoint From, StationPoint To)> flights, int i) {
+            if (flights == null || i < 0 || i + 1 >= flights.Count) return false;
+            var first = flights[i];
+            var second = flights[i + 1];
             double dot = (first.To.X - first.From.X) * (second.To.X - second.From.X)
                 + (first.To.Y - first.From.Y) * (second.To.Y - second.From.Y);
             return Math.Abs(dot) < 1e-9;
         }
 
         /// <summary>Port of <c>sim/stairs.ts:stairQuarterTurnCells</c>.</summary>
-        public static List<StationPoint> StairQuarterTurnCells(StationModuleRecord m) {
+        public static List<StationPoint> StairQuarterTurnCells(StationModuleRecord m, int i = 0) {
             var outCells = new List<StationPoint>();
             var flights = FlightsOf(m);
-            if (flights.Count < 2) return outCells;
-            var corner = flights[0].To;
+            if (i < 0 || i + 1 >= flights.Count) return outCells;
+            var corner = flights[i].To;
             double width = StairWidth(m);
             int lanes = StairOnBlockGrid(width) ? StairRunBlocks(width) : 1;
-            var slide = StationStairSlides.Slides(m)[1];
-            bool alongX = Math.Abs(flights[1].To.X - flights[1].From.X) > 1e-9;
-            int ux = Math.Sign(flights[1].To.X - flights[1].From.X);
-            int uy = Math.Sign(flights[1].To.Y - flights[1].From.Y);
-            int depth = (int)Math.Round(alongX
-                ? Math.Abs(flights[1].From.X - corner.X)
-                : Math.Abs(flights[1].From.Y - corner.Y)) + 1;
+            var slide = StationStairSlides.Slides(m)[i + 1];
+            var out2 = flights[i + 1];
+            bool alongX = Math.Abs(out2.To.X - out2.From.X) > 1e-9;
+            int ux = Math.Sign(out2.To.X - out2.From.X);
+            int uy = Math.Sign(out2.To.Y - out2.From.Y);
+            int reach = (int)Math.Round(alongX
+                ? Math.Abs(out2.From.X - corner.X)
+                : Math.Abs(out2.From.Y - corner.Y)) + 1;
+            int depth = i == 0 ? reach : Math.Max(reach, lanes);
+            int dir = i == 0 ? 1 : -1;
             double centre = (alongX ? corner.Y : corner.X) + 0.5 + (alongX ? slide.Dy : slide.Dx);
             int first = (int)Math.Floor(centre - lanes / 2.0 + 0.5);
             for (int across = 0; across < lanes; across++) {
                 for (int along = 0; along < depth; along++) {
                     outCells.Add(alongX
-                        ? new StationPoint(corner.X + ux * along, first + across, corner.Z)
-                        : new StationPoint(first + across, corner.Y + uy * along, corner.Z));
+                        ? new StationPoint(corner.X + dir * ux * along, first + across, corner.Z)
+                        : new StationPoint(first + across, corner.Y + dir * uy * along, corner.Z));
                 }
             }
             return outCells;
@@ -587,7 +604,6 @@ namespace Metro.Build {
             if (m == null || !string.Equals(m.Type, "stair", StringComparison.Ordinal) || m.Config.Bool("block")) {
                 return outCells;
             }
-            if (StairQuarterTurn(m)) return StairQuarterTurnCells(m);
             var flights = FlightsOf(m);
             if (flights.Count < 2) return outCells;
             var slides = StationStairSlides.Slides(m);
@@ -596,6 +612,16 @@ namespace Metro.Build {
             var style = m.Config.Text("style");
             var seen = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i + 1 < flights.Count; i++) {
+                if (StairQuarterTurnAt(flights, i)) {
+                    var qCells = StairQuarterTurnCells(m, i);
+                    for (int q = 0; q < qCells.Count; q++) {
+                        var c = qCells[q];
+                        string qk = ((int)Math.Round(c.X)) + "," + ((int)Math.Round(c.Y)) + "," + c.Z.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        if (!seen.Add(qk)) continue;
+                        outCells.Add(c);
+                    }
+                    continue;
+                }
                 var a = flights[i].To;
                 var b = flights[i + 1].From;
                 double acx = a.X + 0.5 + slides[i].Dx;

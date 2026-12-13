@@ -528,7 +528,8 @@ namespace Metro.EditModeTests {
             Assert.Less(LandingMeshDocVertices(viewFive, 0, "landing-rails").Min(v => v.x), 7.1f,
                 "height-mismatched landing keeps its west rail");
 
-            // 2. 3-storey centerForward (platforms at z = 2.5, 7.5, 12.5): 1st and 3rd match, 2nd differs in height (7.0).
+            // 2. 3-storey centerForward (5 platforms at z = 2.5, 5, 7.5, 10, 12.5):
+            //    indices 0 (z = 2.5) and 4 (z = 12.5) match; index 2 (z = 7.5) differs in height (7.0).
             var triple = MultiRunStairJson("triple", 0, 0, 0, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "long", span: "triple");
             var match1 = MultiRunStairJson("m1", 1, 0, 0, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "long", span: "single");
             var miss2 = MultiRunStairJson("m2", 1, 9, 5, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "medium", span: "single");
@@ -537,19 +538,19 @@ namespace Metro.EditModeTests {
             var all = new List<ModuleFacts> { tripleFacts, ModuleFactsReader.Read(match1), ModuleFactsReader.Read(miss2), ModuleFactsReader.Read(match3) };
 
             Assert.AreEqual(1, StationRunGeometry.StairLandingJoins(all, tripleFacts, 0).East.Count, "1st platform joins");
-            Assert.AreEqual(0, StationRunGeometry.StairLandingJoins(all, tripleFacts, 1).East.Count, "2nd platform does not join");
-            Assert.AreEqual(1, StationRunGeometry.StairLandingJoins(all, tripleFacts, 2).East.Count, "3rd platform joins");
+            Assert.AreEqual(0, StationRunGeometry.StairLandingJoins(all, tripleFacts, 2).East.Count, "middle platform does not join");
+            Assert.AreEqual(1, StationRunGeometry.StairLandingJoins(all, tripleFacts, 4).East.Count, "5th platform joins");
 
             var viewTriple = Build(triple, all);
-            // 1st platform: slab bridges east to 1.0, east rail dropped (only west rail < 0.2 remains).
+            // 1st platform (index 0): slab bridges east to 1.0, east rail dropped (only west rail < 0.2 remains).
             Assert.AreEqual(1.0f, LandingMeshDocVertices(viewTriple, 0, "landing-surface").Max(v => v.x), 1e-4f);
             Assert.Less(LandingMeshDocVertices(viewTriple, 0, "landing-rails").Max(v => v.x), 0.2f);
-            // 2nd platform: slab stays inset (< 0.95), both west and east rails kept (> 0.9).
-            Assert.Less(LandingMeshDocVertices(viewTriple, 1, "landing-surface").Max(v => v.x), 0.95f);
-            Assert.Greater(LandingMeshDocVertices(viewTriple, 1, "landing-rails").Max(v => v.x), 0.9f);
-            // 3rd platform: slab bridges east to 1.0, east rail dropped.
-            Assert.AreEqual(1.0f, LandingMeshDocVertices(viewTriple, 2, "landing-surface").Max(v => v.x), 1e-4f);
-            Assert.Less(LandingMeshDocVertices(viewTriple, 2, "landing-rails").Max(v => v.x), 0.2f);
+            // Middle platform (index 2): slab stays inset (< 0.95), both west and east rails kept (> 0.9).
+            Assert.Less(LandingMeshDocVertices(viewTriple, 2, "landing-surface").Max(v => v.x), 0.95f);
+            Assert.Greater(LandingMeshDocVertices(viewTriple, 2, "landing-rails").Max(v => v.x), 0.9f);
+            // 5th platform (index 4): slab bridges east to 1.0, east rail dropped.
+            Assert.AreEqual(1.0f, LandingMeshDocVertices(viewTriple, 4, "landing-surface").Max(v => v.x), 1e-4f);
+            Assert.Less(LandingMeshDocVertices(viewTriple, 4, "landing-rails").Max(v => v.x), 0.2f);
         }
 
         static StationSessionDocument ProjectJsonStation(string name, JArray cells, JArray modules) {
@@ -690,17 +691,18 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void MultiStoreyStairRoutingConnectsFirstAndThirdPlatformsIndependentlyAndBlocksHeightMismatches() {
-            // 1. 3-storey centerForward (z = 5..20, platforms at 7.5, 12.5, 17.5):
-            //    match1 joins 1st platform (7.5), miss2 mismatches 2nd (12.0 != 12.5), match3 joins 3rd (17.5).
+            // 1. 3-storey centerForward (z = 5..20, platforms at 7.5, 10, 12.5, 15, 17.5):
+            //    match1 (reversed, top at (1, 0, 10)) joins 1st platform (7.5),
+            //    miss2 mismatches 3rd (12.0 != 12.5), match3 joins 5th (17.5).
             var cells = new JArray();
             AddSolidRect(cells, -1, 0, -1, 0, 5);   // triple bottom + origin exit
             AddSolidRect(cells, 0, 0, 24, 24, 20);  // triple top stub
-            AddSolidRect(cells, 1, 1, 8, 8, 10);    // match1 top (bottom omitted so only reachable via 1st platform)
+            AddSolidRect(cells, 1, 1, 0, 0, 10);    // match1 top (bottom omitted so only reachable via 1st platform)
             AddSolidRect(cells, 1, 1, 15, 15, 14);  // miss2 top (bottom omitted)
             AddSolidRect(cells, 1, 1, 24, 25, 20);  // match3 top + destination exit
 
             var triple = MultiRunStairJson("triple", 0, 0, 5, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "long", span: "triple");
-            var match1 = MultiRunStairJson("m1", 1, 0, 5, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "long", span: "single");
+            var match1 = MultiRunStairJson("m1", 1, 8, 5, rot: 2, style: "centerForward", paletteWidth: 0.68, lengthId: "long", span: "single");
             var miss2 = MultiRunStairJson("m2", 1, 9, 10, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "medium", span: "single");
             var match3 = MultiRunStairJson("m3", 1, 16, 15, rot: 0, style: "centerForward", paletteWidth: 0.68, lengthId: "long", span: "single");
             var exitStart = BareExitJson("e-start", 0, -1, 5, "S", 3600);
@@ -713,7 +715,7 @@ namespace Metro.EditModeTests {
             var topo = StationSparseTopology.Build(graph, 19, null, null, out _);
 
             Assert.IsTrue(graph.TryNode(0, -1, 5, out int nOrigin));
-            Assert.IsTrue(graph.TryNode(1, 8, 10, out int nTop1));
+            Assert.IsTrue(graph.TryNode(1, 0, 10, out int nTop1));
             Assert.IsTrue(graph.TryNode(1, 15, 14, out int nTop2));
             Assert.IsTrue(graph.TryNode(1, 24, 20, out int nTop3));
 

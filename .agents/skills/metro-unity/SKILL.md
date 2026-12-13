@@ -293,7 +293,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationExitSnapping.LiftDoorSideAllowed`, and `StationLoadCoordinator.LiftDoorMasks`
   (`StationCityAndHostEditsTests`);
   stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Multi-run stairs
-  (`flights.Count >= 2`) evaluate middle-landing joins independently per platform via
+  (`flights.Count >= 2`, mirrored across `StationRampPlanning.StairRunLevels`/`StairFlightsFor`,
+  `StationStairSlides.Slides`, `StationRunGeometry.StairFlightSlides`/`IsStairQuarterTurnAt`/`StairLandingShape`,
+  and `VerticalModuleViews.StairFlightSlides`/`IsQuarterTurnAt`/`LandingShape`) place landings
+  at each storey middle and intermediate storey floor with ≤ 18 risers per run, repeat 90° turns
+  with per-pair quarter-turn corners, and alternate 180° switchback / side-step forward lanes to
+  keep the first storey's two-lane footprint; they evaluate middle-landing joins independently per platform via
   `StationRunGeometry.StairLandingJoins` / `StairLandingExposedEdges` (exact height match within
   `1e-6`, opposite exposed edge overlap): `VerticalModuleViews` drops separating railings, bridges
   landing slabs flush to the grid seam (full & partial spans), extends perpendicular outer rails to

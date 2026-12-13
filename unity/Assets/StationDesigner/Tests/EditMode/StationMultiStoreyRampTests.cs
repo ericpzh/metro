@@ -612,5 +612,89 @@ namespace Metro.EditModeTests {
                 Assert.Greater(meshed.Count, 0, $"cycle {cycle}: chunk mesh rebuilt cleanly");
             }
         }
+
+        [Test]
+        public void AllMultiRunStairStylesRespectMax18StepsRepeatTurnsKeepFootprintAndBuildInUnity() {
+            var spans = new (string Span, int Rise, int ExpectedRuns)[] {
+                ("single", 5, 2),
+                ("double", 10, 4),
+                ("triple", 15, 6),
+            };
+            var styles = new[] { "right90", "left90", "right180", "left180", "leftForward", "rightForward", "centerForward" };
+            double paletteWidth = 1.36; // medium (2 lanes)
+
+            foreach (var (span, rise, expectedRuns) in spans) {
+                foreach (var style in styles) {
+                    string label = $"{span}/{style}";
+                    var basePt = new StationPoint(0, 0, -rise);
+                    var flights = StationRampRules.StairFlightsFor(basePt, rot: 0, style, paletteWidth, "long", span);
+                    Assert.AreEqual(expectedRuns, flights.Count, label + " run count");
+
+                    double runWidth = StationRampRules.StairBuildWidth(style, paletteWidth);
+                    var flightsJson = new JArray();
+                    foreach (var (from, to) in flights) {
+                        Assert.LessOrEqual((to.Z - from.Z) * 6.0, 18.0 + 1e-9, label + " single run exceeds 18 risers");
+                        flightsJson.Add(new JObject {
+                            ["from"] = new JObject { ["x"] = from.X, ["y"] = from.Y, ["z"] = from.Z },
+                            ["to"] = new JObject { ["x"] = to.X, ["y"] = to.Y, ["z"] = to.Z },
+                        });
+                    }
+
+                    // 180° switchbacks and side-step forward stairs keep the first storey's two-lane footprint.
+                    if (style.EndsWith("180", StringComparison.Ordinal) || style.EndsWith("Forward", StringComparison.Ordinal)) {
+                        var distinctLanes = new HashSet<int>();
+                        foreach (var (from, _) in flights) distinctLanes.Add((int)Math.Round(from.X));
+                        Assert.LessOrEqual(distinctLanes.Count, 2, label + " drifted outside two-lane footprint");
+                    }
+
+                    // 90° turns keep turning the same way at every platform.
+                    if (style.EndsWith("90", StringComparison.Ordinal)) {
+                        int expectedSign = style == "right90" ? -1 : 1;
+                        for (int i = 1; i < flights.Count; i++) {
+                            int hx0 = Math.Sign(flights[i - 1].To.X - flights[i - 1].From.X);
+                            int hy0 = Math.Sign(flights[i - 1].To.Y - flights[i - 1].From.Y);
+                            int hx1 = Math.Sign(flights[i].To.X - flights[i].From.X);
+                            int hy1 = Math.Sign(flights[i].To.Y - flights[i].From.Y);
+                            Assert.AreEqual(expectedSign, hx0 * hy1 - hy0 * hx1, label + $" turn {i} direction");
+                        }
+                    }
+
+                    var modJson = new JObject {
+                        ["id"] = "ms-" + span + "-" + style,
+                        ["type"] = "stair",
+                        ["x"] = 0, ["y"] = 0, ["z"] = -rise, ["rot"] = 0, ["w"] = 1, ["d"] = 1,
+                        ["from"] = new JObject { ["x"] = flights[0].From.X, ["y"] = flights[0].From.Y, ["z"] = flights[0].From.Z },
+                        ["to"] = new JObject { ["x"] = flights[flights.Count - 1].To.X, ["y"] = flights[flights.Count - 1].To.Y, ["z"] = flights[flights.Count - 1].To.Z },
+                        ["cfg"] = new JObject { ["width"] = runWidth, ["style"] = style, ["flights"] = flightsJson },
+                    };
+
+                    // Verify Metro.Build slides & turn cells match Metro.View slides & landing shapes.
+                    var save = WrapSave(label, new JArray(), new JArray { modJson });
+                    var index = ReadIndex(save, out _);
+                    Assert.IsTrue(index.TryGetModule((string)modJson["id"], out var rec));
+                    var buildSlides = StationStairSlides.Slides(rec);
+                    var turnCells = StationRampRules.StairTurnCells(rec);
+                    Assert.Greater(turnCells.Count, 0, label + " has virtual turn cells");
+
+                    var facts = ModuleFactsReader.Read(modJson);
+                    var viewFlights = StationRunGeometry.StairFlights(facts);
+                    var viewSlides = StationRunGeometry.StairFlightSlides(facts, viewFlights);
+                    Assert.AreEqual(buildSlides.Count, viewSlides.Count, label + " slide count parity");
+                    for (int i = 0; i < buildSlides.Count; i++) {
+                        Assert.AreEqual(buildSlides[i].Dx, viewSlides[i].X, 1e-6, label + $" slide[{i}].x parity");
+                        Assert.AreEqual(buildSlides[i].Dy, viewSlides[i].Y, 1e-6, label + $" slide[{i}].y parity");
+                    }
+                    for (int i = 0; i + 1 < viewFlights.Count; i++) {
+                        var shape = StationRunGeometry.StairLandingShape(facts, i);
+                        Assert.Greater(shape.X1 - shape.X0, 0.5, label + $" landing {i} x span");
+                        Assert.Greater(shape.Y1 - shape.Y0, 0.5, label + $" landing {i} y span");
+                    }
+
+                    // Verify Unity 3D view builds cleanly for every multi-storey style.
+                    var view = BuildView(modJson);
+                    Assert.IsNotNull(view, label + " view built");
+                }
+            }
+        }
     }
 }

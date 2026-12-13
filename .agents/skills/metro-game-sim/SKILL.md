@@ -105,9 +105,13 @@ pose packing (`sim/trainFlags.ts`). See [rails-and-vertical.md](references/rails
 
 ### 3. Vertical Circulation, Gates, Exits, and Placement
 Shared `single`/`double`/`triple` ramp rise families (`sim/rampLengths.ts`: 2–6 / 7–11 /
-12–16 m), straight/turning/forward stairs (`sim/stairs.ts`), 30° escalators
-(`sim/escalators.ts`), flat step-free moving walkways (`sim/walkways.ts`), multi-storey
-mixed-interval lifts (`sim/lifts.ts`), gate policies and forecasts (`sim/gates.ts`,
+12–16 m), straight/turning/forward stairs (`sim/stairs.ts`: every multi-run style puts
+a landing at each storey middle and intermediate storey floor with ≤ `STAIR_MAX_RUN_STEPS`
+(18) risers per run via `stairRunLevels` / `chainedFlights`, repeating 90° turns, alternating
+180° switchback and side-step forward lanes to preserve the first storey's two-lane footprint,
+and evaluating quarter-turn cells/shapes per flight pair via `stairQuarterTurnAt`), 30°
+escalators (`sim/escalators.ts`), flat step-free moving walkways (`sim/walkways.ts`),
+multi-storey mixed-interval lifts (`sim/lifts.ts`), gate policies and forecasts (`sim/gates.ts`,
 `sim/gateTraffic.ts`), head-house/doorway/virtual exits (`sim/exits.ts`), exact ramp underside
 cuts (`sim/openings.ts`, `sim/rampSurface.ts`), and single-verdict placement rules
 (`sim/placement.ts`). See [rails-and-vertical.md](references/rails-and-vertical.md).

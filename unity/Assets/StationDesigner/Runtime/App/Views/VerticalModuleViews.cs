@@ -4038,7 +4038,7 @@ namespace Metro.App.Views {
             var slides = new List<Vector2>(flights.Count);
             for (int i = 0; i < flights.Count; i++) slides.Add(Vector2.zero);
             if (flights.Count == 0) return slides;
-            if (flights.Count > 2) {
+            if (flights.Count > 2 && string.Equals(style, "centerForward", StringComparison.Ordinal)) {
                 float grid = StairOnBlockGrid(width) ? (StairRunBlocks(width) - 1) * .5f : 0f;
                 for (int i = 0; i < flights.Count; i++) {
                     var delta = flights[i].To - flights[i].From;
@@ -4060,6 +4060,7 @@ namespace Metro.App.Views {
                 slides[0] = new Vector2(delta.y / run * grid, -delta.x / run * grid);
                 return slides;
             }
+            if (flights.Count < 2) return slides;
             var first = flights[0];
             var second = flights[1];
             var firstDelta = first.To - first.From;
@@ -4073,7 +4074,12 @@ namespace Metro.App.Views {
             if (Math.Abs(dot) < 1e-6f) {
                 float hand = secondDelta.x * uy - secondDelta.y * ux >= 0f ? 1f : -1f;
                 slides[0] = new Vector2(uy * grid2 * hand, -ux * grid2 * hand);
-                slides[1] = new Vector2(ux * grid2, uy * grid2);
+                for (int i = 1; i < flights.Count; i++) {
+                    var pd = flights[i - 1].To - flights[i - 1].From;
+                    float len = new Vector2(pd.x, pd.y).magnitude;
+                    if (len < 1e-6f) continue;
+                    slides[i] = new Vector2(pd.x / len * grid2, pd.y / len * grid2);
+                }
                 return slides;
             }
             float rx = second.From.x - first.From.x;
@@ -4083,7 +4089,11 @@ namespace Metro.App.Views {
             float slide = StairReturnSlide(offset, width);
             float side = across == 0f ? 0f : across > 0f ? -1f : 1f;
             slides[0] = new Vector2(uy * grid2, -ux * grid2);
-            slides[1] = new Vector2(uy * grid2 - uy * side * slide, -ux * grid2 + ux * side * slide);
+            for (int i = 1; i < flights.Count; i++) {
+                slides[i] = (i % 2 == 1)
+                    ? new Vector2(uy * grid2 - uy * side * slide, -ux * grid2 + ux * side * slide)
+                    : new Vector2(uy * grid2, -ux * grid2);
+            }
             return slides;
         }
 
@@ -4140,28 +4150,31 @@ namespace Metro.App.Views {
 
         struct Shape { public double x0, y0, x1, y1, z; }
 
-        static bool IsQuarterTurn(List<StairFlight> flights) {
-            if (flights.Count != 2) return false;
-            var d0 = flights[0].To - flights[0].From;
-            var d1 = flights[1].To - flights[1].From;
+        static bool IsQuarterTurnAt(List<StairFlight> flights, int index) {
+            if (index < 0 || index + 1 >= flights.Count) return false;
+            var d0 = flights[index].To - flights[index].From;
+            var d1 = flights[index + 1].To - flights[index + 1].From;
             return Math.Abs(d0.x * d1.x + d0.y * d1.y) < 1e-6f;
         }
 
         static Shape LandingShape(List<StairFlight> flights, List<Vector2> slides, string style, float savedWidth, float treadWidth, int index) {
-            if (IsQuarterTurn(flights)) {
-                var corner = flights[0].To;
+            if (IsQuarterTurnAt(flights, index)) {
+                var corner = flights[index].To;
                 int lanes = StairOnBlockGrid(savedWidth) ? StairRunBlocks(savedWidth) : 1;
-                var slide = slides.Count > 1 ? slides[1] : Vector2.zero;
-                bool alongX = Math.Abs(flights[1].To.x - flights[1].From.x) > 1e-6f;
-                int ux = Math.Sign(flights[1].To.x - flights[1].From.x);
-                int uy = Math.Sign(flights[1].To.y - flights[1].From.y);
-                int depth = Mathf.RoundToInt(alongX ? Mathf.Abs(flights[1].From.x - corner.x) : Mathf.Abs(flights[1].From.y - corner.y)) + 1;
+                var slide = index + 1 < slides.Count ? slides[index + 1] : Vector2.zero;
+                var out2 = flights[index + 1];
+                bool alongX = Math.Abs(out2.To.x - out2.From.x) > 1e-6f;
+                int ux = Math.Sign(out2.To.x - out2.From.x);
+                int uy = Math.Sign(out2.To.y - out2.From.y);
+                int reach = Mathf.RoundToInt(alongX ? Mathf.Abs(out2.From.x - corner.x) : Mathf.Abs(out2.From.y - corner.y)) + 1;
+                int depth = index == 0 ? reach : Math.Max(reach, lanes);
+                int dir = index == 0 ? 1 : -1;
                 float centre = (alongX ? corner.y : corner.x) + .5f + (alongX ? slide.y : slide.x);
                 double lo = centre - treadWidth * .5f;
                 double hi = centre + treadWidth * .5f;
                 int minRun = int.MaxValue, maxRun = int.MinValue;
                 for (int along = 0; along < depth; along++) {
-                    int c = Mathf.RoundToInt(alongX ? corner.x + ux * along : corner.y + uy * along);
+                    int c = Mathf.RoundToInt(alongX ? corner.x + dir * ux * along : corner.y + dir * uy * along);
                     if (c < minRun) minRun = c;
                     if (c > maxRun) maxRun = c;
                 }

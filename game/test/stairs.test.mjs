@@ -1075,13 +1075,13 @@ test('a 中直跑楼梯 puts one platform in the middle of every storey it climb
         assert.ok(m && m.type === 'stair')
         const where = `${span}/${spec.id}/${width}/rot ${rot}`
         const flights = stairFlights(m)
-        assert.equal(flights.length, stories + 1, `${where}: one flight per storey plus the last`)
+        assert.equal(flights.length, 2 * stories, `${where}: a flight between every platform`)
         assert.deepEqual(m.from, base, `${where}: the climb still starts on the placed cell`)
         assert.equal(m.to.z, 0, `${where}: the climb still reaches exactly one span up`)
         const blocks = stairRunBlocks(m.cfg.width)
         const storey = spec.rise / stories
-        for (let k = 1; k <= stories; k++) {
-          const middle = -spec.rise + Math.round((k - 0.5) * storey * 2) / 2
+        for (let k = 1; k < 2 * stories; k++) {
+          const middle = -spec.rise + Math.round(k * spec.rise * 2 / (2 * stories)) / 2
           assert.equal(flights[k - 1].to.z, middle, `${where}: platform ${k} is not in the middle of storey ${k}`)
           assert.equal(flights[k].from.z, middle, `${where}: a flight does not leave platform ${k}`)
           assert.ok(stairLandings(m).some((p) => p.z === middle && p.x === flights[k - 1].to.x && p.y === flights[k - 1].to.y), `${where}: platform ${k} is not a landing`)
@@ -1101,7 +1101,7 @@ test('a 中直跑楼梯 puts one platform in the middle of every storey it climb
         // piece stands on — and every band stays on the block grid so its treads
         // and balustrades end on cell edges.
         const cells = stairTurnCells(m)
-        assert.equal(cells.length, stories * blocks, `${where}: ${cells.length} landing cells for ${stories} storeys`)
+        assert.equal(cells.length, (2 * stories - 1) * blocks, `${where}: ${cells.length} landing cells for ${stories} storeys`)
         const [rx, ry] = stairRight(rot)
         const grid = (blocks - 1) / 2
         for (const slide of stairFlightSlides(m)) {
@@ -1124,7 +1124,7 @@ test('a multi-storey 中直跑楼梯 draws and walks its platform on every store
       const group = new StairModel({ mats, finish, data: { cells: [], modules: [stair] }, preview: false }).build(stair)
       group.updateMatrixWorld(true)
       const landings = group.children.filter((c) => c.name === 'stair-landing')
-      assert.equal(landings.length, stories, `${where}: one drawn platform per storey`)
+      assert.equal(landings.length, 2 * stories - 1, `${where}: one drawn platform per storey`)
       for (const [i, landing] of landings.entries()) {
         const box = new THREE.Box3()
         landing.traverse((o) => { if (o.name === 'stair-landing-surface' || o.name === 'stair-landing-frame') box.expandByObject(o) })
@@ -1273,10 +1273,10 @@ test('each middle platform of a multi-storey stair joins independently (e.g. 1st
   const mats = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) })
   const finish = () => new THREE.MeshStandardMaterial()
 
-  // 3-storey 15 m centerForward at x = 0: platforms at (0, 4, 2.5), (0, 12, 7.5), (0, 20, 12.5).
+  // 3-storey 15 m centerForward at x = 0: platforms every 2.5 m: (0, 4, 2.5), (0, 8, 5), (0, 12, 7.5), (0, 16, 10), (0, 20, 12.5).
   const triple = createModule('stair-centerForward', 0, 0, 0, 'triple', 0, STAIR_WIDTH_NARROW, 'up', 'lane', [], undefined, { rampLength: 'long', escalatorSpan: 'triple' })
-  assert.equal(stairFlights(triple).length, 4)
-  assert.deepEqual([0, 1, 2].map((i) => stairLandingShape(triple, i).z), [2.5, 7.5, 12.5])
+  assert.equal(stairFlights(triple).length, 6)
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => stairLandingShape(triple, i).z), [2.5, 5, 7.5, 10, 12.5])
 
   // 1st platform: exact height match at (1, 4, 2.5).
   const match1 = createModule('stair-centerForward', 1, 0, 0, 'm1', 0, STAIR_WIDTH_NARROW)
@@ -1288,15 +1288,15 @@ test('each middle platform of a multi-storey stair joins independently (e.g. 1st
 
   const modules = [triple, match1, miss2, match3]
   assert.deepEqual(stairLandingJoins(modules, triple, 0), { n: [], s: [], w: [], e: [{ lo: 4, hi: 5 }] })
-  assert.deepEqual(stairLandingJoins(modules, triple, 1), { n: [], s: [], w: [], e: [] })
-  assert.deepEqual(stairLandingJoins(modules, triple, 2), { n: [], s: [], w: [], e: [{ lo: 20, hi: 21 }] })
+  assert.deepEqual(stairLandingJoins(modules, triple, 2), { n: [], s: [], w: [], e: [] })
+  assert.deepEqual(stairLandingJoins(modules, triple, 4), { n: [], s: [], w: [], e: [{ lo: 20, hi: 21 }] })
 
   const group = new StairModel({ mats, finish, data: { cells: [], modules }, preview: false }).build(triple)
   group.updateMatrixWorld(true)
   const landings = group.children.filter((c) => c.name === 'stair-landing')
-  assert.equal(landings.length, 3)
+  assert.equal(landings.length, 5)
 
-  const [p1, p2, p3] = landings.map((l) => landingBoxes(l, mats))
+  const [p1, , p2, , p3] = landings.map((l) => landingBoxes(l, mats))
   // 1st platform: connected on east -> 1 outer west rail, slab reaches x = 1.
   assert.equal(p1.rails.length, 1, '1st platform drops east seam rail')
   assert.ok(Math.abs(p1.slab.max.x - 1) < 1e-6, '1st platform bridges east to x=1')
@@ -1510,4 +1510,31 @@ test('routing connects aligned multi-storey 1st and 3rd platforms, mixed 180+90 
   const mGoal = misGraph.nodeIndex.get(cellKey(1, 0, 9))
   assert.equal(new PathFinder(misGraph).search(mStart, mGoal, { stepFree: false, luggage: false }), null, 'height mismatch must be unreachable')
   assert.equal(buildSparseTopology(misGraph, 1).topology.canReach(mStart, mGoal, false), false, 'sparse topology must reject height mismatch')
+})
+
+test('every multi-run stair style repeats its turn at each platform, and no run exceeds 18 steps', () => {
+  const heading = (f) => [Math.sign(f.to.x - f.from.x), Math.sign(f.to.y - f.from.y)]
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0]
+  for (const [span, runs] of [['single', 2], ['double', 4], ['triple', 6]]) {
+    for (const style of ['right90', 'left90', 'right180', 'left180', 'leftForward', 'rightForward', 'centerForward']) {
+      const spec = rampLengthsFor(span, 'stair').find((s) => s.id === 'long')
+      const m = createModule(`stair-${style}`, 0, 0, -spec.rise, 't', 0, STAIR_WIDTH_DOUBLE, 'up', 'lane', [], undefined, { rampLength: 'long', escalatorSpan: span })
+      const flights = stairFlights(m)
+      const where = `${span}/${style}`
+      assert.equal(flights.length, runs, `${where}: run count`)
+      for (const f of flights) assert.ok((f.to.z - f.from.z) * 6 <= 18 + 1e-9, `${where}: a run has more than 18 steps`)
+      const turns = flights.slice(1).map((f, i) => cross(heading(flights[i]), heading(f)))
+      const dots = flights.slice(1).map((f, i) => heading(flights[i])[0] * heading(f)[0] + heading(flights[i])[1] * heading(f)[1])
+      if (style === 'right90') assert.ok(turns.every((t) => t === -1) || turns.every((t) => t === 1), `${where}: keeps turning the same way`)
+      if (style === 'left90') assert.ok(turns.every((t) => t === -1) || turns.every((t) => t === 1), `${where}: keeps turning the same way`)
+      if (style.endsWith('180')) assert.ok(dots.every((d) => d === -1), `${where}: turns back every run`)
+      if (style.endsWith('Forward')) assert.ok(dots.every((d) => d === 1), `${where}: carries on every run`)
+      assert.equal(stairTurnCells(m).length > 0, true, `${where}: landings`)
+      // A switchback keeps the first storey's two-lane footprint on every storey; a side-step stair zigzags between them.
+      if (style.endsWith('180') || style.endsWith('Forward')) {
+        const lanes = new Set(flights.map((f) => f.from.x * (style.endsWith('180') ? 1 : 1) + 0 * f.from.y + (stairFacing(0)[0] ? 0 : 0)))
+        assert.ok(lanes.size <= 2, `${where}: uses more than the first storey's two lanes`)
+      }
+    }
+  }
 })
