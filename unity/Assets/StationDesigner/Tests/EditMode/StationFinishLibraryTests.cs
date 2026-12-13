@@ -418,6 +418,15 @@ public class StationFinishLibraryTests {
             var aluzincCol = aluzincMat.GetColor("_BaseColor");
             Assert.Greater(aluzincCol.b, aluzincCol.r, "custom aluzinc keeps its painted blue-slate hue");
             Assert.IsTrue(library.Facts(paintedAluzinc).HasNeutralDetail, "aluzinc ships a neutral white-base detail map");
+
+            const string paintedMetalCeiling = "ceil.metal#ff4242";
+            Assert.IsTrue(library.IsKnown(paintedMetalCeiling), "a custom metal ceiling tint must resolve");
+            var metalCeilingMat = library.For(paintedMetalCeiling);
+            Assert.IsNotNull(metalCeilingMat.GetTexture("_BaseMap"), "custom metal ceiling must bind its neutral detail map");
+            var metalCeilingCol = metalCeilingMat.GetColor("_BaseColor");
+            Assert.Greater(metalCeilingCol.r, 0.9f, "custom metal ceiling keeps its painted red channel");
+            Assert.Less(metalCeilingCol.g, 0.4f, "custom metal ceiling is red, not stock grey");
+            Assert.IsTrue(library.Facts(paintedMetalCeiling).HasNeutralDetail, "metal ceiling ships a neutral white-base detail map");
         } finally {
             library.Dispose();
         }

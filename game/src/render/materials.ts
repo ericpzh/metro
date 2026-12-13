@@ -497,6 +497,7 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
   if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }
   if (def.look === 'metal-strips') return { roughness: 0.4, metalness: 0.5 }
   if (def.look === 'triangular-lattice') return { roughness: 0.43, metalness: 0.5 }
+  if (finishBaseId(def.id) === 'ceil.metal') return { roughness: 0.36, metalness: 0.08 }
   const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'
   return {
     roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'marble' ? 0.3 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,

@@ -2,7 +2,7 @@
   "version": 1,
   "generatedBy": "tools/unity-assets/export-station-finishes.mjs",
   "source": {
-    "sha": "b6e6f7ae9f6d8b2cae62f7b1775f52e1580b3bd6",
+    "sha": "a4ed47ba6a33fec646d076e2bb055c1ce7f3b502",
     "finishes": "game/src/sim/finishes.ts",
     "materials": "game/src/render/materials.ts",
     "contactFinishes": "game/src/sim/contactFinishes.ts"
@@ -581,15 +581,15 @@
       "detail": "detail/ceil.metal.png",
       "detailSha256": "5270eb984c0b89f34128cb8f350ddf972a8eeb4466f0b813fa20869aa7ca7d94",
       "surface": "surface/ceil.metal.png",
-      "surfaceSha256": "64f7ef12a28841b7caa4ff0d4fd076f3c189dc8a6e970455f3cea041fba2f95e",
+      "surfaceSha256": "7309ba67df6d2f1cad4aa56d327f52d5c343fc557356c4486f0c01bfe492cdf7",
       "tintMode": "baked",
       "baseTint": null,
       "neutral": true,
       "repeatU": 1,
       "repeatV": 1,
       "metresPerTile": 1,
-      "roughness": 0.35,
-      "metalness": 0.6,
+      "roughness": 0.36,
+      "metalness": 0.08,
       "width": 64,
       "height": 64,
       "doubleSided": true,
@@ -858,6 +858,6 @@
     "textures": 27,
     "detailTextures": 4,
     "surfaceTextures": 12,
-    "bytes": 14487796
+    "bytes": 14487797
   }
 }
