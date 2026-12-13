@@ -17,19 +17,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import {
+  DEFAULT_DOOR_HEIGHT,
   DEFAULT_DOOR_VARIANT,
   DOOR_FRAME,
+  DOOR_HEIGHTS,
   DOOR_MATERIAL_LABEL,
   DOOR_SPECS,
   DOOR_VARIANTS,
+  doorHeightLabel,
+  doorHeightOf,
   doorLabel,
   doorLeafHeight,
   doorLeafLabel,
   doorLeafWidths,
   doorOpeningWidth,
+  doorPanelHeight,
   doorSpec,
+  nextDoorHeight,
 } from '../src/sim/doors.ts'
 import {
+  curtainDoorShare,
   doorCells,
   equipmentReason,
   isWallMounted,
@@ -44,7 +51,7 @@ import {
 } from '../src/sim/placement.ts'
 import { createModule } from '../src/build/model.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
-import { MODULE_OPTIONS, isDecorType, isDoorType, isWallMountedType, moduleLabel } from '../src/app/store.ts'
+import { MODULE_OPTIONS, isDecorType, isDoorType, isWallMountedType, moduleBuilderAttributes, moduleLabel, useStore } from '../src/app/store.ts'
 import { sameSweepFamily, sweepFamily } from '../src/app/sweep.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { buildModule } from '../src/render/models.ts'
@@ -424,6 +431,79 @@ test('every door clears a two-block wall opening and reserves the same height', 
       assert.equal(blockReason([], [p], x, y, z + 2).ok, false, 'a block through the leaf remains blocked')
     }
   }
+})
+
+test('doors support 短/长 heights (2 m default, 3 m) and flush wide leaves across specs, UI, models, placement, curtain sharing, and saves', () => {
+  assert.deepEqual([...DOOR_HEIGHTS], [2, 3])
+  assert.equal(DEFAULT_DOOR_HEIGHT, 2)
+  assert.equal(DOOR_FRAME.meetGap, 0, 'wide double doors meet flush with no centre gap')
+  assert.equal(doorHeightOf(undefined), 2)
+  assert.equal(doorHeightOf(2), 2)
+  assert.equal(doorHeightOf(3), 3)
+  assert.equal(doorHeightOf(4), 2)
+  assert.equal(doorHeightOf(99), 2)
+  assert.equal(doorPanelHeight(2), 1.99)
+  assert.equal(doorPanelHeight(3), 2.99)
+  assert.equal(nextDoorHeight(2), 3)
+  assert.equal(nextDoorHeight(3), 2)
+  assert.equal(doorHeightLabel(2), '短')
+  assert.equal(doorHeightLabel(3), '长')
+
+  // Builder attributes expose width (Tab) and length 短/长 (Shift+Tab).
+  useStore.setState({ doorWide: false, doorHeight: 2 })
+  const attrs = moduleBuilderAttributes('door-steel-1', useStore.getState())
+  const widthAttr = attrs.find((a) => a.kind === 'width')
+  const lengthAttr = attrs.find((a) => a.kind === 'length')
+  assert.equal(widthAttr?.shortcut, 'Tab')
+  assert.equal(lengthAttr?.shortcut, 'Shift+Tab')
+  assert.equal(lengthAttr?.label, '短')
+  lengthAttr.activate()
+  assert.equal(useStore.getState().doorHeight, 3)
+  assert.equal(moduleBuilderAttributes('door-steel-1', useStore.getState()).find((a) => a.kind === 'length')?.label, '长')
+  lengthAttr.activate()
+  assert.equal(useStore.getState().doorHeight, 2)
+
+  // Factory omits cfg.height at default 2 m and writes 3 for tall doors.
+  const d2 = createModule('door-steel-1', 2, 2, 0, 'd2', 0, undefined, undefined, undefined, undefined, undefined, { doorHeight: 2 })
+  const d3 = createModule('door-steel-1', 2, 2, 0, 'd3', 0, undefined, undefined, undefined, undefined, undefined, { doorHeight: 3 })
+  const d3Wide = createModule('door-glass-2', 4, 2, 0, 'd3w', 0, undefined, undefined, undefined, undefined, undefined, { doorHeight: 3 })
+  assert.deepEqual(d2.cfg, { variant: 'steel-1' })
+  assert.deepEqual(d3.cfg, { variant: 'steel-1', height: 3 })
+  assert.deepEqual(d3Wide.cfg, { variant: 'glass-2', height: 3 })
+
+  // Ghost key & sweep family distinguish heights while preserving default 2 m key.
+  assert.notEqual(moduleGhostKey(d2), moduleGhostKey(d3))
+  assert.equal(sweepFamily(d2), 'door:steel-1')
+  assert.equal(sweepFamily(d3), 'door:steel-1:3')
+  assert.equal(sweepFamily(d3Wide), 'door:glass-2:3')
+  assert.equal(sameSweepFamily(d2, d3), false)
+
+  // Geometry bounds, ergonomic handle height, and clearance envelopes match 2/3 m.
+  for (const h of [2, 3]) {
+    const mod = createModule('door-wood-1', 0, 0, 0, `h${h}`, 0, undefined, undefined, undefined, undefined, undefined, { doorHeight: h })
+    const built = build(mod)
+    const expected = h - 0.01
+    assert.ok(Math.abs(built.box.max.z - expected) < 1e-6, `height ${h}: box.max.z=${built.box.max.z}`)
+    assert.ok(Math.abs(moduleEnvelope(mod).z1 - (1 + expected)) < 1e-6, `height ${h}: envelope z1`)
+    assert.equal(blockReason([], [mod], 0, 0, h).ok, false, `height ${h}: block at z=${h} blocked by leaf`)
+    assert.equal(blockReason([], [mod], 0, 0, h + 1).ok, true, `height ${h}: lintel at z=${h + 1} clears`)
+    const lever = built.meshes.find((m) => m.name === 'door-lever')
+    assert.ok(lever && Math.abs(lever.getWorldPosition(new THREE.Vector3()).z - 2) < 0.05, `height ${h}: lever stays at 1 m above floor`)
+  }
+
+  // Curtain-wall sharing: a 3 m door fits in a 3 m or 4 m curtain, not a 2 m curtain.
+  const curtain2 = { id: 'g2', type: 'glass', x: 2, y: 2, z: 0, rot: 0, w: 3, cfg: { variant: '3x4', curtainHeight: 2 } }
+  const curtain3 = { id: 'g3', type: 'glass', x: 2, y: 2, z: 0, rot: 0, w: 3, cfg: { variant: '3x4', curtainHeight: 3 } }
+  const curtain4 = { id: 'g4', type: 'glass', x: 2, y: 2, z: 0, rot: 0, w: 3, cfg: { variant: '3x4' } }
+  assert.equal(curtainDoorShare(curtain2, d3), false)
+  assert.equal(curtainDoorShare(curtain3, d3), true)
+  assert.equal(curtainDoorShare(curtain4, d3), true)
+
+  // Save round-trip preserves 3 m height.
+  const station = { name: 't', seed: 1, cells: flatStation(), modules: [d2, d3, d3Wide], lines: [] }
+  const round = parse(serialize(station))
+  assert.equal(round.ok, true)
+  assert.deepEqual(round.state.modules, station.modules)
 })
 
 

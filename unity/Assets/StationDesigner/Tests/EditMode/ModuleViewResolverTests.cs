@@ -24,7 +24,7 @@ public class ModuleViewResolverTests {
         "electrical-cabinet-regulated", "electrical-cabinet-automation", "electrical-cabinet-distribution",
         "clock", "clock-digital", "monitor-ceiling", "monitor-wall", "linemap-wall", "linemap-stand",
         "sign-ceiling", "sign-wall", "hanger-roof", "hanger-post", "glass-1x1", "glass-3x2", "curtain-wall",
-        "door-steel-1", "door-steel-2", "door-wood-1", "fence", "fence-gate", "fence-iron", "fence-steel-blue",
+        "door-steel-1", "door-steel-2", "door-wood-1", "door-wood-1-h3", "fence", "fence-gate", "fence-iron", "fence-steel-blue",
         "noise-barrier", "billboard-wide", "billboard-large", "shelf-dark-tall", "shelf-cooler-dark", "checkout",
         "shelf-cooler-open", "shelf-oden-counter", "shelf-oven-counter",
         "checkout-cafe", "exit", "exit-covered-1", "exit-covered-3", "exit-uncovered-1", "exit-uncovered-2",
@@ -166,6 +166,8 @@ public class ModuleViewResolverTests {
         Assert.AreEqual("checkout-cafe", Key(Module("checkout", ("variant", "cafe"))));
         Assert.AreEqual("glass-3x2", Key(Module("glass", ("variant", "3x2"))));
         Assert.AreEqual("door-wood-1", Key(Module("door", ("variant", "wood-1"))));
+        Assert.AreEqual("door-wood-1-h3", Key(Module("door", ("variant", "wood-1"), ("height", "3"))));
+        Assert.AreEqual("door-steel-2", Key(Module("door", ("variant", "steel-2"), ("height", "4"))));
         Assert.AreEqual("calligraphy-wei-h", Key(Module("calligraphy", ("style", "wei"), ("axis", "h"))));
         Assert.AreEqual("tactile-warning", Key(Module("tactile", ("variant", "warning"))));
         Assert.AreEqual("floor-mark-boarding", Key(Module("floor-mark", ("variant", "boarding"))));

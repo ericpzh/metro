@@ -1359,7 +1359,16 @@ namespace Metro.Build {
                 case "billboard": return "billboard:" + Spec(cfg.Text("variant"), BillboardVariants, "wide");
                 case "glass":
                     return "glass:" + Spec(cfg.Text("variant"), GlassVariants, "1x1") + ":" + cfg.Text("curtainHeight");
-                case "door": return "door:" + Spec(cfg.Text("variant"), DoorVariants, "steel-1");
+                case "mirror":
+                    return "mirror:" + StationFootprints.MirrorSpan(module.Width).ToString(CultureInfo.InvariantCulture) +
+                        "x" + StationFootprints.MirrorHeight(cfg).ToString(CultureInfo.InvariantCulture);
+                case "door": {
+                    var doorVariant = Spec(cfg.Text("variant"), DoorVariants, "steel-1");
+                    int doorHeight = StationFootprints.DoorHeightCells(cfg);
+                    return doorHeight == 2
+                        ? "door:" + doorVariant
+                        : "door:" + doorVariant + ":" + doorHeight.ToString(CultureInfo.InvariantCulture);
+                }
                 case "calligraphy":
                     return "calligraphy:" + (cfg.Text("style").Length == 0 ? "kai" : cfg.Text("style")) +
                         ":" + (cfg.Text("axis").Length == 0 ? "h" : cfg.Text("axis")) +

@@ -67,7 +67,7 @@ namespace Metro.AssetExample
             var manifest = JsonUtility.FromJson<Manifest>(
                 File.ReadAllText(Path.Combine(evidence, "export", "manifest.json")));
             Require(manifest?.assets != null, "The opening manifest has no assets");
-            Require(manifest.assets.Length == 10, $"Expected ten opening models, found {manifest.assets.Length}");
+            Require(manifest.assets.Length == 16, $"Expected sixteen opening models, found {manifest.assets.Length}");
 
             var parameters = manifest.parameters;
             Require(parameters != null, "The opening manifest has no parameters");
@@ -258,7 +258,7 @@ namespace Metro.AssetExample
             if (!File.Exists(Scene))
                 BuildReviewScene(manifest.assets);
 
-            Debug.Log($"OPENING_IMPORT_OK {manifest.assets.Length} models {string.Join(" ", summary)} row={RowX(0):F1}..{RowX(manifest.assets.Length - 1):F1}");
+            Debug.Log($"OPENING_IMPORT_OK {manifest.assets.Length} models {string.Join(" ", summary)} row={RowX(0, manifest.assets.Length):F1}..{RowX(manifest.assets.Length - 1, manifest.assets.Length):F1}");
         }
 
         public static void BuildWeb()
@@ -273,7 +273,7 @@ namespace Metro.AssetExample
         }
 
         /// <summary>Row position of model <paramref name="index"/>, centred on the origin.</summary>
-        private static float RowX(int index) => (index - 4.5f) * Spacing;
+        private static float RowX(int index, int count) => (index - (count - 1) * 0.5f) * Spacing;
 
         /// <summary>
         /// One review scene: the ten wrapper prefabs in a row at 2.4 m pitch, with a
@@ -288,7 +288,7 @@ namespace Metro.AssetExample
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Folder}/{assets[i].prefab}");
                 Require(prefab != null, $"Missing prefab for {assets[i].paletteId}");
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                instance.transform.position = new Vector3(RowX(i), 0, 0);
+                instance.transform.position = new Vector3(RowX(i, assets.Length), 0, 0);
                 instance.transform.rotation = Quaternion.identity;
             }
 

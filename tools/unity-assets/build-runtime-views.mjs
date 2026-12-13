@@ -193,6 +193,10 @@ export async function build() {
       add({ key: option.id, kind: 'generated', generator: 'mirror-panel', palette: true, status: 'DONE' })
       continue
     }
+    if (option.id === 'sign-bracket') {
+      add({ key: option.id, kind: 'generated', generator: 'sign-bracket', binding: 'sign-panels', palette: true, status: 'DONE' })
+      continue
+    }
     const row = rowPrefab(option.id === 'clock-countdown' ? 'clock-digital' : option.id)
     const entry = { key: option.id, kind: 'prefab', prefab: row.prefab, palette: true, status: PARTIAL.has(option.id) ? 'PARTIAL' : row.status }
     const generated = GENERATED[option.id]
@@ -215,6 +219,15 @@ export async function build() {
       const key = `${counterPaletteId(variant)}-${length}m`
       const recipe = catalogue.families.find(record => record.catalogueId === key)
       if (!recipe?.promoted?.prefab) throw Error('missing counter run prefab recipe: ' + key)
+      add({ key, kind: 'prefab', prefab: recipe.promoted.prefab, palette: false, status: 'DONE' })
+    }
+  }
+  // Tall swing doors (3 m) share the base material tiles and have dedicated prefabs.
+  for (const variant of ['steel-1', 'steel-2', 'wood-1', 'wood-2', 'glass-1', 'glass-2']) {
+    for (const height of [3]) {
+      const key = `door-${variant}-h${height}`
+      const recipe = catalogue.families.find(record => record.catalogueId === key)
+      if (!recipe?.promoted?.prefab) throw Error('missing tall door prefab recipe: ' + key)
       add({ key, kind: 'prefab', prefab: recipe.promoted.prefab, palette: false, status: 'DONE' })
     }
   }

@@ -3,13 +3,14 @@
 // escalator width and direction, 闸机 door) and the zone tool's brush (§4.5, §5.7).
 
 import { counterLength, nextCounterLength, type CounterLength } from '../../../sim/counters.ts'
+import { DEFAULT_DOOR_HEIGHT, doorHeightOf, nextDoorHeight } from '../../../sim/doors.ts'
 import { DEFAULT_MIRROR_HEIGHT, DEFAULT_MIRROR_WIDTH, nextMirrorSpan, type MirrorSpan } from '../../../sim/mirrors.ts'
 import type { StateCreator } from 'zustand'
 import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
 import { nextGateDoor } from '../../../sim/gates.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
-import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS } from '../../../sim/calligraphy.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
@@ -109,6 +110,8 @@ export interface ToolSlice {
   cycleStairLift: () => void
   /** Width of a newly placed swing door, cycled 窄/宽 like the stair width. */
   doorWide: boolean
+  /** Height of a newly placed swing door, toggled 短 2 m ↔ 长 3 m. */
+  doorHeight: DoorHeight
   stairBlockHeight: 0.5 | 1
   /** New pillar section length, cycled 超短 2 m → … → 超长 6 m with Tab. */
   pillarLength: PillarLength
@@ -258,6 +261,8 @@ export interface ToolSlice {
   cycleStairWidth: () => void
   toggleDoorWidth: () => void
   setDoorWidth: (wide: boolean) => void
+  cycleDoorHeight: () => void
+  setDoorHeight: (height: DoorHeight) => void
   cycleBenchWidth: () => void
   setStairBlockHeight: (height: 0.5 | 1) => void
   cyclePillarLength: () => void
@@ -350,6 +355,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   stairLift: 'none',
   cycleStairLift: () => set((s) => ({ stairLift: s.stairLift === 'none' ? 'left' : s.stairLift === 'left' ? 'right' : 'none' })),
   doorWide: false,
+  doorHeight: DEFAULT_DOOR_HEIGHT,
   stairBlockHeight: 1,
   pillarLength: PILLAR_LENGTH_DEFAULT,
   roofWidth: 4,
@@ -446,6 +452,8 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
     : { stairWidth: nextStairWidth(s.stairWidth) }),
   toggleDoorWidth: () => set((s) => ({ doorWide: !s.doorWide })),
   setDoorWidth: (doorWide) => set({ doorWide }),
+  cycleDoorHeight: () => set((s) => ({ doorHeight: nextDoorHeight(s.doorHeight) })),
+  setDoorHeight: (doorHeight) => set({ doorHeight: doorHeightOf(doorHeight) }),
   setStairBlockHeight: (stairBlockHeight) => set({ stairBlockHeight }),
   cyclePillarLength: () => set((s) => ({ pillarLength: nextPillarLength(s.pillarLength) })),
   cycleBenchWidth: () => set((s) => isBenchType(s.moduleType) && s.moduleType !== 'bench-office-1'

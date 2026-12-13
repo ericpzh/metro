@@ -19,7 +19,7 @@ import { benchSpec } from '../sim/benches.ts'
 import { billboardSpec } from '../sim/billboards.ts'
 import { glassModuleSpec } from '../sim/glassPanels.ts'
 import { mirrorSpan } from '../sim/mirrors.ts'
-import { doorSpec } from '../sim/doors.ts'
+import { DEFAULT_DOOR_HEIGHT, doorHeightOf, doorSpec } from '../sim/doors.ts'
 import { lineMapSpec } from '../sim/linemaps.ts'
 import { signMountSpec } from '../sim/sign.ts'
 import { removeModule, type StationState } from '../build/model.ts'
@@ -125,7 +125,11 @@ export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'mirror') return `mirror:${mirrorSpan(mod.w)}x${mirrorSpan(mod.cfg?.height)}`
   // A 门 sweeps by variant too: a 双开 stainless door does not collect the single
   // wooden ones beside it, and a drag takes the doors of one finish only.
-  if (mod.type === 'door') return `door:${doorSpec(mod.cfg?.variant).variant}`
+  if (mod.type === 'door') {
+    const h = doorHeightOf(mod.cfg?.height)
+    const variant = doorSpec(mod.cfg?.variant).variant
+    return h === DEFAULT_DOOR_HEIGHT ? `door:${variant}` : `door:${variant}:${h}`
+  }
   if (mod.type === 'calligraphy') return `calligraphy:${mod.cfg?.style ?? 'kai'}:${mod.cfg?.axis ?? 'h'}:${!!mod.cfg?.showEnglish}`
   if (mod.type === 'linemap') return `linemap:${lineMapSpec(mod.cfg?.mount).variant}`
   // A 指示牌 sweeps by mount on the same reasoning: a drag takes the boards hung over

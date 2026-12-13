@@ -129,6 +129,21 @@ perforated benches place three individual seats on a two-cell footprint. Keep th
 passenger stop poses aligned in `sim/benches.ts`, `BenchModel.ts`, and `StationActivityStops.cs`.
 Use `game/test/bench-model.test.mjs` and Unity `RuntimeCatalogueAssetTests` for these changes.
 
+For free-standing swing doors (`door`), keep the width (`窄`/`宽`, 1 m single leaf / 2 m double
+leaf via `Tab`) and height (`短`/`长`, 2 m default / 3 m via `Shift+Tab`, `DOOR_HEIGHTS = [2, 3]`,
+`cfg.height` omitted at 2 m, panel height `1.99 / 2.99 m`, vertical `DimensionArt` mark) in sync
+across Web (`sim/doors.ts`, `DoorModel.ts`, `GlassModel.ts`, `sim/placement.ts`, `ToolSlice.ts`,
+`PickTool.ts`, `sweep.ts`, `moduleGhostKey.ts`, `toolAdapter.ts`) and Unity (`StationFootprints.cs`,
+`ModuleViews.cs`, `StationEditPlanning.cs`, `StationPointerRouter.cs`, `StationCellTool.cs`,
+`StationModuleRuns.cs`, `StationCellEditPlanning.cs`, `StationModuleGroups.cs`). Keep
+`DOOR_FRAME.meetGap = 0` so double-door leaves meet flush with no center slit, guard curtain-wall
+cutouts when `doorHeight === curtainHeight` (and refuse taller doors in shorter curtains), and
+export all 12 door GLBs (`door-{steel,wood,glass}-{1,2}` and `-h3`) plus prefabs and rigid LODs
+via `tools/unity-assets/export-opening.mjs`, `ReviewOpening.cs`, `catalogue.json`, and
+`build-runtime-views.mjs`. Verify with `game/test/door-panel.test.mjs`, `builder-attributes.test.mjs`,
+`unity/tests/runtime-views.test.mjs`, and Unity `ModuleViewResolverTests`, `StationEquipmentParityTests`,
+`StationGlassPanelTests`, `OpeningModuleViewTests`, and `RuntimeCatalogueAssetTests`.
+
 For 3D lawns, use the renderer, Unity, and Unity assets skills. The `lawn` family exposes
 7 urban lawn variants (`lawn` plus `lawn-striped`, `lawn-clover`, `lawn-meadow`, `lawn-dry`,
 `lawn-stepping-stone`, `lawn-grass-paver`) with rectangular drag placement, eyedropper

@@ -24,7 +24,7 @@ import { defaultRampLength, type RampLength, type RampSpan } from '../../sim/ram
 import { exitFloorAt, exitFootprintCells, isWidthAdjustableExit, normalizeExitBays } from '../../sim/exits.ts';
 import { DEFAULT_GLASS_VARIANT, glassSpec } from '../../sim/glassPanels.ts';
 import { mirrorSpan, type MirrorSpan } from '../../sim/mirrors.ts';
-import { DEFAULT_DOOR_VARIANT, doorSpec } from '../../sim/doors.ts';
+import { DEFAULT_DOOR_HEIGHT, DEFAULT_DOOR_VARIANT, doorHeightOf, doorSpec } from '../../sim/doors.ts';
 import { DEFAULT_LINE_MAP_VARIANT, lineMapSpec } from '../../sim/linemaps.ts';
 import { liftModule, liftFootprintCells, liftLevels, defaultLiftInterval, LIFT_SIZE, type LiftInterval, type LiftSize } from '../../sim/lifts.ts';
 import { carveRampOpenings } from '../../sim/openings.ts'
@@ -113,6 +113,8 @@ export interface ModuleBuildSettings {
   levelBase?: number
   /** Set only when the resolved support is the surface directly above the anchor. */
   ceilingAnchored?: boolean
+  /** 门 only: vertical height in metres (2 / 3, default 2). */
+  doorHeight?: 2 | 3
   /** 玻璃板 only: the storeys of curtain the board leaves (2 / 3 / 4). */
   curtainHeight?: 2 | 3 | 4
   /** 镜子 only: vertical height in tiles (1..4 m). */
@@ -431,8 +433,9 @@ function createModuleRaw(
       // either side of the pointer rather than off to one hand.
       const variant: DoorVariant = type === 'door' ? DEFAULT_DOOR_VARIANT : (type.slice('door-'.length) as DoorVariant);
       const spec = doorSpec(variant);
+      const doorHeight = doorHeightOf(settings.doorHeight);
       const [ox, oy] = trackOriginForCentre(rot, x, y, spec.w, 1);
-      return { id, type: 'door', x: ox, y: oy, z, rot, w: spec.w, cfg: { variant: spec.variant } };
+      return { id, type: 'door', x: ox, y: oy, z, rot, w: spec.w, cfg: { variant: spec.variant, ...(doorHeight === DEFAULT_DOOR_HEIGHT ? {} : { height: doorHeight }) } };
     }
     case 'linemap':
     case 'linemap-wall':

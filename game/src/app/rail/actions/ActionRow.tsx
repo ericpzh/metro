@@ -28,6 +28,7 @@ import { useLanguage } from '../../i18n.ts'
 import {
   actionRowOpen,
   moduleBuilderAttributes,
+  isDoorType,
   isSignType,
   supportsLinePlacement,
   useStore,
@@ -174,7 +175,7 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
     : attribute.visual === 'slab-thickness' ? <SlabThicknessArt flat={state.sidewalkFlat} />
     : attribute.visual === 'lift-style' ? <LiftStyleArt style={state.liftStyle} />
     : attribute.visual === 'calligraphy-axis' ? <CalligraphyAxisArt axis={state.calligraphyAxis} />
-    : dimension ? <DimensionArt vertical={attribute.kind === 'height' || (attribute.kind === 'length' && (moduleType.startsWith('pillar') || moduleType === 'lift'))} {...dimension} align={dimensionMarkAlign(attribute.kind)} />
+    : dimension ? <DimensionArt vertical={attribute.kind === 'height' || (attribute.kind === 'length' && (moduleType.startsWith('pillar') || moduleType === 'lift' || isDoorType(moduleType)))} {...dimension} align={dimensionMarkAlign(attribute.kind)} />
     : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : state.escalatorDir} />
     : attribute.visual === 'roof-snap' ? (state.roofPlateSnap === 'lower' ? <LuArrowDownToLine /> : <LuArrowUpToLine />)
     : undefined

@@ -4,6 +4,7 @@ import { EXIT_WIDTHS, isWidthAdjustableExit } from '../../sim/exits.ts'
 import { msg } from '../../sim/i18n.ts'
 import { sizeScaleLabel } from '../../sim/scaleLabels.ts'
 import { counterLengthLabel } from '../../sim/counters.ts'
+import { doorHeightLabel } from '../../sim/doors.ts'
 import { mirrorHeightLabel, mirrorWidthLabel } from '../../sim/mirrors.ts'
 import { escalatorWidthLabel } from '../../sim/escalators.ts'
 import { rampLengthLabel } from '../../sim/rampLengths.ts'
@@ -105,6 +106,8 @@ const BUILDER_STATE_KEYS = [
   'cycleStairWidth',
   'doorWide',
   'toggleDoorWidth',
+  'doorHeight',
+  'cycleDoorHeight',
   'roofWidth',
   'cycleRoofWidth',
   'roofPlateSnap',
@@ -204,7 +207,10 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
       visual: 'stair-lift',
     })
   }
-  if (isDoorType(type)) attrs.push(variant('width', sizeScaleLabel('width', s.doorWide ? 1 : 0, 2), s.toggleDoorWidth))
+  if (isDoorType(type)) {
+    attrs.push(variant('width', sizeScaleLabel('width', s.doorWide ? 1 : 0, 2), s.toggleDoorWidth))
+    attrs.push(variant('length', doorHeightLabel(s.doorHeight), s.cycleDoorHeight))
+  }
   if (type === 'roof-shell' || type === 'roof-truss' || type === 'roof-tapered' || type === 'roof-canopy') attrs.push(variant('width', roofWidthLabel(s.roofWidth), s.cycleRoofWidth))
   if (type === 'roof') attrs.push({ ...variant('position', msg(s.roofPlateSnap === 'lower' ? 'roof_snap_lower' : 'roof_snap_upper'), s.cycleRoofPlateSnap), visual: 'roof-snap' })
   if (type === 'lift') {

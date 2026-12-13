@@ -1692,8 +1692,17 @@ namespace Metro.Build {
             }
         }
 
-        /// <summary>Port of <c>doorSpec(...).h</c>: every door variant is 1.99 m tall.</summary>
-        public static double DoorHeight(StationModuleRecord m) => 1.99;
+        /// <summary>Port of <c>doorHeightOf</c>: discrete standing door height in metres (2 or 3; default 2).</summary>
+        public static int DoorHeightCells(int height) => height == 3 ? 3 : 2;
+
+        /// <summary>Port of <c>doorHeightOf(m.cfg?.height)</c>.</summary>
+        public static int DoorHeightCells(ModuleConfig config) {
+            if (config == null || !config.Has("height")) return 2;
+            return DoorHeightCells((int)Math.Round(config.Number("height", 2)));
+        }
+
+        /// <summary>Port of <c>doorPanelHeight(m.cfg?.height)</c>: 1.99 or 2.99 m.</summary>
+        public static double DoorHeight(StationModuleRecord m) => DoorHeightCells(m?.Config) - 0.01;
 
         /// <summary>Port of <c>counterSpec(variant).height</c>.</summary>
         public static double CounterHeight(StationModuleRecord m) {

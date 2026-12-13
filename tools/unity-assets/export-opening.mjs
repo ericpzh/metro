@@ -72,7 +72,7 @@ const { GLTFExporter } = await import(pathToFileURL(gameRequire.resolve('three/a
 const { createModelMaterials } = await import('../../game/src/render/models/PieceBuilder.ts')
 const { createModule } = await import('../../game/src/build/model/Equipment.ts')
 const { buildModule } = await import('../../game/src/render/models.ts')
-const { DOOR_FRAME, doorSpec, doorLeafHeight, doorOpeningWidth } = await import('../../game/src/sim/doors.ts')
+const { DOOR_FRAME, doorSpec, doorLeafHeight, doorOpeningWidth, doorPanelHeight } = await import('../../game/src/sim/doors.ts')
 
 // The 闸机's own numbers (GateModel.ts). Declared here because the builder keeps
 // them module-private; `describe` below measures the built machine body and fails
@@ -82,13 +82,29 @@ const GATE = { width: 0.30, depth: 1.46, height: 1.02, lane: 0.5 - 0.30 }
 // `WALLS` in CubicleModel.ts: the two side panels and the back panel.
 const CUBICLE = { partitions: 3, partitionHeight: 1.8, doorWidth: 0.802, doorHeight: 1.75 }
 
+const DOOR_MODELS = [
+  { variant: 'steel-1', prefabBase: 'DoorSteel1' },
+  { variant: 'steel-2', prefabBase: 'DoorSteel2' },
+  { variant: 'wood-1', prefabBase: 'DoorWood1' },
+  { variant: 'wood-2', prefabBase: 'DoorWood2' },
+  { variant: 'glass-1', prefabBase: 'DoorGlass1' },
+  { variant: 'glass-2', prefabBase: 'DoorGlass2' },
+].flatMap(({ variant, prefabBase }) => [2, 3].map((height) => {
+  const suffix = height === 2 ? '' : `-h${height}`
+  const prefabSuffix = height === 2 ? '' : `H${height}`
+  return {
+    paletteId: `door-${variant}${suffix}`,
+    basePaletteId: `door-${variant}`,
+    doorHeight: height,
+    prefab: `${prefabBase}${prefabSuffix}.prefab`,
+    file: `door-${variant}${suffix}.glb`,
+    id: `station.door.${variant}${suffix}`,
+    kind: 'door',
+  }
+}))
+
 const MODELS = [
-  { paletteId: 'door-steel-1', prefab: 'DoorSteel1.prefab', file: 'door-steel-1.glb', id: 'station.door.steel-1', kind: 'door' },
-  { paletteId: 'door-steel-2', prefab: 'DoorSteel2.prefab', file: 'door-steel-2.glb', id: 'station.door.steel-2', kind: 'door' },
-  { paletteId: 'door-wood-1', prefab: 'DoorWood1.prefab', file: 'door-wood-1.glb', id: 'station.door.wood-1', kind: 'door' },
-  { paletteId: 'door-wood-2', prefab: 'DoorWood2.prefab', file: 'door-wood-2.glb', id: 'station.door.wood-2', kind: 'door' },
-  { paletteId: 'door-glass-1', prefab: 'DoorGlass1.prefab', file: 'door-glass-1.glb', id: 'station.door.glass-1', kind: 'door' },
-  { paletteId: 'door-glass-2', prefab: 'DoorGlass2.prefab', file: 'door-glass-2.glb', id: 'station.door.glass-2', kind: 'door' },
+  ...DOOR_MODELS,
   { paletteId: 'gate', prefab: 'Gate.prefab', file: 'gate.glb', id: 'station.gate.classic', kind: 'gate' },
   { paletteId: 'gate-new', prefab: 'GateNew.prefab', file: 'gate-new.glb', id: 'station.gate.modern', kind: 'gate' },
   { paletteId: 'cubicle', prefab: 'Cubicle.prefab', file: 'cubicle.glb', id: 'station.cubicle.shared', kind: 'cubicle' },
@@ -116,11 +132,12 @@ const OWNED = new Map([
 const paletteNames = new Map(Object.entries(mats).map(([name, material]) => [material, name]))
 
 /** Build one canonical module and put it back on a stable local origin. */
-function build(paletteId) {
-  const mod = createModule(paletteId, 0, 0, 0, `proof-${paletteId}`, 0)
-  assert.ok(mod, `${paletteId}: createModule returned null`)
+function build(spec) {
+  const settings = spec.doorHeight ? { doorHeight: spec.doorHeight } : undefined
+  const mod = createModule(spec.basePaletteId ?? spec.paletteId, 0, 0, 0, `proof-${spec.paletteId}`, 0, undefined, undefined, undefined, undefined, undefined, settings)
+  assert.ok(mod, `${spec.paletteId}: createModule returned null`)
   const root = buildModule(mod, ctx)
-  assert.ok(root, `${paletteId}: buildModule returned null`)
+  assert.ok(root, `${spec.paletteId}: buildModule returned null`)
   const placementOffset = root.position.toArray()
   root.position.set(0, 0, 0)
   root.rotation.set(0, 0, 0)
@@ -196,6 +213,7 @@ function inspect(root, paletteId) {
 function describe(spec, mod, root) {
   if (spec.kind === 'door') {
     const door = doorSpec(mod.cfg.variant)
+    const panelH = doorPanelHeight(mod.cfg.height)
     // `buildStandingDoor` uses the module's own run (`mod.w`, the spec's width).
     const width = Math.max(DOOR_FRAME.post * 2 + 0.2, mod.w)
     const opening = doorOpeningWidth(width)
@@ -209,8 +227,8 @@ function describe(spec, mod, root) {
       leaves,
       spanMetres: width,
       openingMetres: opening,
-      panelHeightMetres: door.h,
-      leafHeightMetres: doorLeafHeight(door.h),
+      panelHeightMetres: panelH,
+      leafHeightMetres: doorLeafHeight(panelH),
       leafPivot: 'passenger-swing-door',
       placement: 'leading edge of the anchor tile (rot 0)',
     }
@@ -266,7 +284,7 @@ await mkdir(out, { recursive: true })
 
 const assets = []
 for (const spec of MODELS) {
-  const { mod, root, placementOffset } = build(spec.paletteId)
+  const { mod, root, placementOffset } = build(spec)
   const facts = describe(spec, mod, root)
   const stats = inspect(root, spec.paletteId)
 

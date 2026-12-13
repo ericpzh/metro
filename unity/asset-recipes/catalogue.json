@@ -20401,6 +20401,524 @@
           1
         ]
       }
+    },
+    {
+      "id": "station.door.steel-1-h3",
+      "catalogueId": "door-steel-1-h3",
+      "family": "opening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DoorModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/doors.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural 门 swing-door geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"steel-1\", cfg.height = 3 (单开 steel): span 1 m, panel 2.99 m, 1 leaf, opening 0.88 m"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.09,
+          0
+        ],
+        "max": [
+          0.5,
+          0.09,
+          2.99
+        ]
+      },
+      "triangles": 720,
+      "materials": [
+        "binSteel",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 2,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/door-steel-1-h3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorSteel1H3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Opening.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-opening.mjs .preview/unity/opening-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family opening",
+      "parameters": {
+        "rotation": 0,
+        "spanMetres": 1,
+        "panelHeightMetres": 2.99,
+        "leaves": 1,
+        "material": "steel",
+        "placement": "leading edge of the anchor tile (rot 0)",
+        "placementOffset": [
+          0.5,
+          0.09,
+          1
+        ],
+        "stationData": "empty station document: { cells: [], modules: [], lines: [] }"
+      }
+    },
+    {
+      "id": "station.door.steel-2-h3",
+      "catalogueId": "door-steel-2-h3",
+      "family": "opening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DoorModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/doors.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural 门 swing-door geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"steel-2\", cfg.height = 3 (双开 steel): span 2 m, panel 2.99 m, 2 leaf, opening 1.88 m"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1,
+          -0.09,
+          0
+        ],
+        "max": [
+          1,
+          0.09,
+          2.99
+        ]
+      },
+      "triangles": 812,
+      "materials": [
+        "binSteel",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 2,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/door-steel-2-h3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorSteel2H3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Opening.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-opening.mjs .preview/unity/opening-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family opening",
+      "parameters": {
+        "rotation": 0,
+        "spanMetres": 2,
+        "panelHeightMetres": 2.99,
+        "leaves": 2,
+        "material": "steel",
+        "placement": "leading edge of the anchor tile (rot 0)",
+        "placementOffset": [
+          1,
+          0.09,
+          1
+        ],
+        "stationData": "empty station document: { cells: [], modules: [], lines: [] }"
+      }
+    },
+    {
+      "id": "station.door.wood-1-h3",
+      "catalogueId": "door-wood-1-h3",
+      "family": "opening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DoorModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/doors.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural 门 swing-door geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"wood-1\", cfg.height = 3 (单开 wood): span 1 m, panel 2.99 m, 1 leaf, opening 0.88 m"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.09,
+          0
+        ],
+        "max": [
+          0.5,
+          0.09,
+          2.99
+        ]
+      },
+      "triangles": 732,
+      "materials": [
+        "steel",
+        "wood",
+        "woodLight"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/door-wood-1-h3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorWood1H3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Opening.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-opening.mjs .preview/unity/opening-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family opening",
+      "parameters": {
+        "rotation": 0,
+        "spanMetres": 1,
+        "panelHeightMetres": 2.99,
+        "leaves": 1,
+        "material": "wood",
+        "placement": "leading edge of the anchor tile (rot 0)",
+        "placementOffset": [
+          0.5,
+          0.09,
+          1
+        ],
+        "stationData": "empty station document: { cells: [], modules: [], lines: [] }"
+      }
+    },
+    {
+      "id": "station.door.wood-2-h3",
+      "catalogueId": "door-wood-2-h3",
+      "family": "opening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DoorModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/doors.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural 门 swing-door geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"wood-2\", cfg.height = 3 (双开 wood): span 2 m, panel 2.99 m, 2 leaf, opening 1.88 m"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1,
+          -0.09,
+          0
+        ],
+        "max": [
+          1,
+          0.09,
+          2.99
+        ]
+      },
+      "triangles": 836,
+      "materials": [
+        "steel",
+        "wood",
+        "woodLight"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/door-wood-2-h3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorWood2H3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Opening.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-opening.mjs .preview/unity/opening-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family opening",
+      "parameters": {
+        "rotation": 0,
+        "spanMetres": 2,
+        "panelHeightMetres": 2.99,
+        "leaves": 2,
+        "material": "wood",
+        "placement": "leading edge of the anchor tile (rot 0)",
+        "placementOffset": [
+          1,
+          0.09,
+          1
+        ],
+        "stationData": "empty station document: { cells: [], modules: [], lines: [] }"
+      }
+    },
+    {
+      "id": "station.door.glass-1-h3",
+      "catalogueId": "door-glass-1-h3",
+      "family": "opening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DoorModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/doors.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural 门 swing-door geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"glass-1\", cfg.height = 3 (单开 glass): span 1 m, panel 2.99 m, 1 leaf, opening 0.88 m"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.09,
+          0
+        ],
+        "max": [
+          0.5,
+          0.09,
+          2.99
+        ]
+      },
+      "triangles": 720,
+      "materials": [
+        "binSteel",
+        "glass",
+        "steel"
+      ],
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 2,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/door-glass-1-h3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorGlass1H3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Opening.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-opening.mjs .preview/unity/opening-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family opening",
+      "parameters": {
+        "rotation": 0,
+        "spanMetres": 1,
+        "panelHeightMetres": 2.99,
+        "leaves": 1,
+        "material": "glass",
+        "placement": "leading edge of the anchor tile (rot 0)",
+        "placementOffset": [
+          0.5,
+          0.09,
+          1
+        ],
+        "stationData": "empty station document: { cells: [], modules: [], lines: [] }"
+      }
+    },
+    {
+      "id": "station.door.glass-2-h3",
+      "catalogueId": "door-glass-2-h3",
+      "family": "opening",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/DoorModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/doors.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural 门 swing-door geometry and palette",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"glass-2\", cfg.height = 3 (双开 glass): span 2 m, panel 2.99 m, 2 leaf, opening 1.88 m"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1,
+          -0.09,
+          0
+        ],
+        "max": [
+          1,
+          0.09,
+          2.99
+        ]
+      },
+      "triangles": 812,
+      "materials": [
+        "binSteel",
+        "glass",
+        "steel"
+      ],
+      "alphaMaterials": [
+        "glass"
+      ],
+      "textures": 2,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Opening.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/door-glass-2-h3.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorGlass2H3.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Opening.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-opening.mjs .preview/unity/opening-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family opening",
+      "parameters": {
+        "rotation": 0,
+        "spanMetres": 2,
+        "panelHeightMetres": 2.99,
+        "leaves": 2,
+        "material": "glass",
+        "placement": "leading edge of the anchor tile (rot 0)",
+        "placementOffset": [
+          1,
+          0.09,
+          1
+        ],
+        "stationData": "empty station document: { cells: [], modules: [], lines: [] }"
+      }
     }
   ]
 }

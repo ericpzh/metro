@@ -44,7 +44,7 @@ import { EXIT_L, attachedExitLift, exitDoorCell, exitSpan, exitFloorAt, exitLift
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
 import { GLASS_FRAME, glassModuleSpec, glassSpec, glassStandsOnFloor, glassWallCourses } from './glassPanels.ts'
 import { mirrorCells, mirrorSpan, mirrorWallCourses } from './mirrors.ts'
-import { doorSpec } from './doors.ts'
+import { doorHeightOf, doorPanelHeight } from './doors.ts'
 import { GROUND_Z, groundHoleAt, groundHoleReader, virtualSolidAt } from './ground.ts'
 import { lineMapSpec, LINE_MAP_FRAME_PAD, lineMapWallCourses } from './linemaps.ts'
 import { liftFootprintCells, liftSizeOf } from './lifts.ts'
@@ -318,7 +318,8 @@ export function snapDoorToCurtain(
   glass: Extract<Module, { type: 'glass' }>,
   cell: [number, number],
 ): Extract<Module, { type: 'door' }> {
-  if (glass.z !== door.z || !glassStandsOnFloor(glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight))) return door
+  const gSpec = glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight)
+  if (glass.z !== door.z || !glassStandsOnFloor(gSpec) || doorHeightOf(door.cfg?.height) > gSpec.h) return door
   const run = glassCells(glass)
   const index = run.findIndex(([x, y]) => x === cell[0] && y === cell[1])
   if (index < 0 || door.w > run.length) return door
@@ -332,7 +333,8 @@ export function curtainDoorShare(a: Module, b: Module): boolean {
   const glass = a.type === 'glass' ? a : b.type === 'glass' ? b : undefined
   const door = a.type === 'door' ? a : b.type === 'door' ? b : undefined
   if (!glass || !door || glass.z !== door.z || normRot(glass.rot) !== normRot(door.rot)) return false
-  if (!glassStandsOnFloor(glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight))) return false
+  const gSpec = glassModuleSpec(glass.cfg?.variant, glass.cfg?.curtainHeight)
+  if (!glassStandsOnFloor(gSpec) || doorHeightOf(door.cfg?.height) > gSpec.h) return false
   const wallCells = new Set(glassCells(glass).map(([x, y]) => `${x},${y}`))
   return doorCells(door).every(([x, y]) => wallCells.has(`${x},${y}`))
 }
@@ -505,10 +507,9 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       // A 门 **stands on the floor**: it is a doorway of its own — threshold, posts,
       // head and the leaves between them — so it reserves its run, from the floor top
       // to the top of its head, like a 货架, and needs nothing behind it. The height is
-      // the variant's own `DoorSpec.h` (`sim/doors.ts`), which is the height
-      // `DoorModel` draws it to: one table, so the box and the model cannot drift.
-      const spec = doorSpec(m.cfg?.variant)
-      return cellsAabb(doorCells(m), z0, z0 + spec.h)
+      // `doorPanelHeight(m.cfg?.height)` (`sim/doors.ts`: 1.99, 2.99, or 3.99 m), which
+      // is the exact height `DoorModel` draws it to: one source, so box and model agree.
+      return cellsAabb(doorCells(m), z0, z0 + doorPanelHeight(m.cfg?.height))
     }
     case 'guidepost':
       return { x0: m.x, y0: m.y, z0, x1: m.x + 1, y1: m.y + 1, z1: z0 + 4 }

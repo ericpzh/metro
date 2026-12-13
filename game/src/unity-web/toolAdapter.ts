@@ -40,6 +40,7 @@ export interface ToolAdapterState {
   mirrorWidth?: Setting
   mirrorHeight?: Setting
   doorWide: Setting
+  doorHeight?: Setting
   stairWidth: Setting
   stairLift: Setting
   stairBlockHeight: Setting
@@ -112,6 +113,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     mirrorWidth: state.mirrorWidth ?? 1,
     mirrorHeight: state.mirrorHeight ?? 1,
     doorWide: state.doorWide,
+    doorHeight: state.doorHeight ?? 2,
     stairWidth: state.stairWidth,
     stairLift: state.stairLift,
     stairBlockHeight: state.stairBlockHeight,

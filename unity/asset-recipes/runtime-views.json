@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 200,
+    "prefab": 206,
     "live": 105,
-    "generated": 20
+    "generated": 21
   },
   "problems": [],
   "views": [
@@ -2389,12 +2389,38 @@
       ]
     },
     {
+      "key": "door-glass-1-h3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorGlass1H3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.door.glass-1-h3",
+      "offset": [
+        0.5,
+        0.09,
+        1
+      ]
+    },
+    {
       "key": "door-glass-2",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorGlass2.prefab",
       "palette": false,
       "status": "DONE",
       "recipeId": "station.door.glass-2",
+      "offset": [
+        1,
+        0.09,
+        1
+      ]
+    },
+    {
+      "key": "door-glass-2-h3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorGlass2H3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.door.glass-2-h3",
       "offset": [
         1,
         0.09,
@@ -2415,12 +2441,38 @@
       ]
     },
     {
+      "key": "door-steel-1-h3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorSteel1H3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.door.steel-1-h3",
+      "offset": [
+        0.5,
+        0.09,
+        1
+      ]
+    },
+    {
       "key": "door-steel-2",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorSteel2.prefab",
       "palette": false,
       "status": "DONE",
       "recipeId": "station.door.steel-2",
+      "offset": [
+        1,
+        0.09,
+        1
+      ]
+    },
+    {
+      "key": "door-steel-2-h3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorSteel2H3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.door.steel-2-h3",
       "offset": [
         1,
         0.09,
@@ -2441,12 +2493,38 @@
       ]
     },
     {
+      "key": "door-wood-1-h3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorWood1H3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.door.wood-1-h3",
+      "offset": [
+        0.5,
+        0.09,
+        1
+      ]
+    },
+    {
       "key": "door-wood-2",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorWood2.prefab",
       "palette": false,
       "status": "DONE",
       "recipeId": "station.door.wood-2",
+      "offset": [
+        1,
+        0.09,
+        1
+      ]
+    },
+    {
+      "key": "door-wood-2-h3",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/DoorWood2H3.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.door.wood-2-h3",
       "offset": [
         1,
         0.09,
@@ -3900,6 +3978,19 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.sidewalk.warm-stone",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "sign-bracket",
+      "kind": "generated",
+      "generator": "sign-bracket",
+      "binding": "sign-panels",
+      "palette": true,
+      "status": "DONE",
       "offset": [
         0.5,
         0.5,

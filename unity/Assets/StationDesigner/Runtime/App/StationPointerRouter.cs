@@ -1981,6 +1981,7 @@ namespace Metro.App {
             string lineId = carried == null ? StationToolSelection.Setting("lineId") : "";
             int curtainHeight = StationToolSelection.SettingInt("curtainHeight", 4);
             int mirrorHeight = StationToolSelection.SettingInt("mirrorHeight", 1);
+            int doorHeight = StationToolSelection.SettingInt("doorHeight", 2);
             if (carried == null && !string.IsNullOrEmpty(toolType)) {
                 if ((string.Equals(toolType, "door", StringComparison.Ordinal) ||
                      toolType.StartsWith("door-", StringComparison.Ordinal)) &&
@@ -2011,7 +2012,7 @@ namespace Metro.App {
                 }
             }
             var request = BuildRequest(world, ray, pickContext, hit, carried, rotation, toolType, variant, width,
-                lineId, curtainHeight, mirrorHeight);
+                lineId, curtainHeight, mirrorHeight, doorHeight);
             if (carried == null && (toolType == "exit" || toolType == "exit-uncovered-2" || toolType == "exit-doorway-1"))
                 request.ExitWidth = StationToolSelection.SettingInt("exitWidth", 0);
             if (carried == null && string.Equals(toolType, "roof", StringComparison.Ordinal)) {
@@ -2123,7 +2124,7 @@ namespace Metro.App {
         /// </summary>
         public static StationPlacementRequest BuildRequest(StationWorldView world, Ray ray,
             in StationPickContext pickContext, StationSceneHit hit, StationModuleRecord carried,
-            int rotation, string toolType, string variant, int width, string lineId, int curtainHeight, int mirrorHeight = 1) {
+            int rotation, string toolType, string variant, int width, string lineId, int curtainHeight, int mirrorHeight = 1, int doorHeight = 2) {
             string pieceType = "";
             string pieceVariant = "";
             string pieceMount = "";
@@ -2243,6 +2244,7 @@ namespace Metro.App {
                 ModulePoint = modulePoint,
                 CurtainHeight = curtainHeight,
                 MirrorHeight = mirrorHeight > 0 ? mirrorHeight : 1,
+                DoorHeight = StationFootprints.DoorHeightCells(doorHeight),
             };
             if (carried == null) {
                 request.ToolType = toolType ?? "";
@@ -2345,6 +2347,7 @@ namespace Metro.App {
                 ModulePoint = point,
                 CurtainHeight = StationToolSelection.SettingInt("curtainHeight", 4),
                 MirrorHeight = StationToolSelection.SettingInt("mirrorHeight", 1),
+                DoorHeight = StationToolSelection.SettingInt("doorHeight", 2),
             });
             StationEditSession.Plan = plan;
             StationEditSession.MoveReason = plan.Reason;
@@ -2417,6 +2420,7 @@ namespace Metro.App {
                 ModulePoint = aim.ModulePoint,
                 CurtainHeight = aim.CurtainHeight > 0 ? aim.CurtainHeight : StationToolSelection.SettingInt("curtainHeight", 4),
                 MirrorHeight = aim.MirrorHeight > 0 ? aim.MirrorHeight : StationToolSelection.SettingInt("mirrorHeight", 1),
+                DoorHeight = aim.DoorHeight > 0 ? aim.DoorHeight : StationToolSelection.SettingInt("doorHeight", 2),
             });
             StationEditSession.Plan = plan;
             StationEditSession.MoveReason = plan.Reason;
@@ -3480,6 +3484,7 @@ namespace Metro.App {
             string lineId = String(payload, "lineId");
             int curtainHeight = Int(payload, "curtainHeight", 4);
             int mirrorHeight = Int(payload, "mirrorHeight", 1);
+            int doorHeight = Int(payload, "doorHeight", 2);
             int rotation = Int(payload, "rotation", 0);
             var carried = kind == "refused" && StationEditSession.HasCarried &&
                           host.Index.TryGetModule(StationEditSession.CarriedId, out var carriedRecord)
@@ -3510,7 +3515,7 @@ namespace Metro.App {
                     string.Equals(hit.Module.Type, "exit", StringComparison.Ordinal)) continue;
 
                 var request = StationPointerRouter.BuildRequest(world, ray, pickContext, hit, carried,
-                    reqRotation, toolType, variant, width, lineId, curtainHeight, mirrorHeight);
+                    reqRotation, toolType, variant, width, lineId, curtainHeight, mirrorHeight, doorHeight);
                 if (!request.Hit.HasCell) continue;
                 var plan = StationModulePlacement.Resolve(host.Index, request);
                 if (plan.Candidate == null || plan.CellZ != level) continue;

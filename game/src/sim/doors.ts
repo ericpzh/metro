@@ -1,4 +1,5 @@
 import { msg } from './i18n.ts'
+import { sizeScaleLabel } from './scaleLabels.ts'
 // Swing-door sizes and hardware — the 装饰 门 pieces (GAME-SPEC §5.7), and the one
 // table the **room doorway** is built from as well.
 //
@@ -22,7 +23,34 @@ import { msg } from './i18n.ts'
 // (its run and its height), the renderer and the palette thumbnails, so a size cannot
 // describe itself differently in two places. Pure data — no three, no DOM.
 
-import type { DoorMaterial, DoorVariant } from './types.ts'
+import type { DoorHeight, DoorMaterial, DoorVariant } from './types.ts'
+
+/** The discrete heights a standing door can be built to: 短 2 m (default) and 长 3 m. */
+export const DOOR_HEIGHTS = [2, 3] as const
+export const DEFAULT_DOOR_HEIGHT: DoorHeight = 2
+/** Header clearance in metres so an N-metre door clears an N-block-high wall opening. */
+export const DOOR_HEAD_CLEARANCE = 0.01
+
+/** Normalise a saved or input door height to one of the supported values (default 2 m). */
+export function doorHeightOf(value: unknown): DoorHeight {
+  return value === 3 ? 3 : DEFAULT_DOOR_HEIGHT
+}
+
+/** Exact built panel height in metres for a door height setting (1.99 or 2.99 m). */
+export function doorPanelHeight(height?: number): number {
+  return doorHeightOf(height) - DOOR_HEAD_CLEARANCE
+}
+
+/** Cycle the armed door height: 短 2 m ↔ 长 3 m. */
+export function nextDoorHeight(height: number): DoorHeight {
+  return doorHeightOf(height) === 3 ? 2 : 3
+}
+
+/** The UI tile label for a door height: 短 / 长. */
+export function doorHeightLabel(height: number): string {
+  const index = DOOR_HEIGHTS.indexOf(doorHeightOf(height))
+  return sizeScaleLabel('length', index < 0 ? 0 : index, DOOR_HEIGHTS.length)
+}
 
 export interface DoorSpec {
   variant: DoorVariant
@@ -125,8 +153,8 @@ export const DOOR_FRAME = {
   /** How far the leaf stops short of the head, and of each post, metres. */
   headGap: 0.01,
   jambGap: 0.01,
-  /** The gap between a pair's two leaves, at their meeting edges, metres. */
-  meetGap: 0.01,
+  /** The gap between a pair's two leaves, at their meeting edges, metres (0 = flush, no see-through slit). */
+  meetGap: 0,
   /** How proud of the leaf's front face the pull stands, metres. */
   handle: 0.05,
   /**

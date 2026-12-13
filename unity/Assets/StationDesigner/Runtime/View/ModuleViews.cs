@@ -117,7 +117,10 @@ namespace Metro.View {
                 }
                 case "door": {
                     var variant = cfg.Text("variant");
-                    return First(variant.Length > 0 ? "door-" + variant : "", "door-steel-1");
+                    int height = StationFootprints.DoorHeightCells(cfg);
+                    var suffix = height == 3 ? "-h3" : "";
+                    var baseKey = variant.Length > 0 ? "door-" + variant : "door-steel-1";
+                    return First(suffix.Length > 0 ? baseKey + suffix : baseKey, baseKey, "door-steel-1");
                 }
                 case "fence": {
                     var variant = cfg.Text("variant");

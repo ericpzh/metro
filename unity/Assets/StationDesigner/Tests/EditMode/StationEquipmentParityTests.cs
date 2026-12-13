@@ -1424,6 +1424,15 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(d.Width, StationFootprints.Footprint(rec).Length);
                 Assert.IsTrue(StationFootprints.TryClearance(rec, out var box, out var err), err);
                 Assert.AreEqual(1.99, box.Height, 1e-6, $"{d.Id} height is 1.99 m");
+
+                var tallReq = FloorHit(d.Id, 4, 4, 0, rot: 0);
+                tallReq.DoorHeight = 3;
+                var tallPlan = StationModulePlacement.Resolve(read.Index, tallReq);
+                Assert.IsTrue(tallPlan.Ok, $"{d.Id} h=3 stands on open floor: {tallPlan.Reason}");
+                var tallRec = StationModulePlacement.ToRecord(tallPlan.Candidate);
+                Assert.AreEqual(3, StationFootprints.DoorHeightCells(tallRec.Config), $"{d.Id} persists height=3");
+                Assert.IsTrue(StationFootprints.TryClearance(tallRec, out var tallBox, out var tallErr), tallErr);
+                Assert.AreEqual(2.99, tallBox.Height, 1e-6, $"{d.Id} h=3 clearance height");
             }
 
             // Walk graph passability: door & tree remain walkable; fence & fence-gate block their cell.

@@ -7,7 +7,7 @@ import { omitModelDetail, setModelDetail, surfaceModelDetail } from '../../model
 import { PieceBuilder } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from '../../../sim/glassPanels.ts'
-import { doorSpec } from '../../../sim/doors.ts'
+import { doorPanelHeight } from '../../../sim/doors.ts'
 import { curtainCornerJoin, curtainDoorShare, doorCells, glassCells, outdoorSurfaceLift } from '../../../sim/placement.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
 import type { Module } from '../../../sim/types.ts'
@@ -406,19 +406,29 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
         if (i >= 0) covered.add(i)
       }
     }
-    const cut = Math.max(...fittedDoors.map((door) => doorSpec(door.cfg?.variant).h))
+    const cut = Math.min(h, Math.max(...fittedDoors.map((door) => doorPanelHeight(door.cfg?.height))))
     const centerX = (i: number): number => i - (w - 1) / 2
+    const hasUpperBand = cut + rail * 2 < h - 1e-4
 
     // Outer vertical mullions run continuous full height wherever the end bay isn't occupied by a door.
-    if (!joinedEnds.has('start')) addVerticalMullion(-(w / 2 - post / 2), covered.has(0) ? cut : 0, h, true)
-    if (!joinedEnds.has('end')) addVerticalMullion(w / 2 - post / 2, covered.has(w - 1) ? cut : 0, h, true)
+    if (!joinedEnds.has('start')) {
+      if (!covered.has(0)) addVerticalMullion(-(w / 2 - post / 2), 0, h, true)
+      else if (hasUpperBand) addVerticalMullion(-(w / 2 - post / 2), cut, h, true)
+    }
+    if (!joinedEnds.has('end')) {
+      if (!covered.has(w - 1)) addVerticalMullion(w / 2 - post / 2, 0, h, true)
+      else if (hasUpperBand) addVerticalMullion(w / 2 - post / 2, cut, h, true)
+    }
 
-    // Upper transom above the door and full head rail.
-    addHorizontalTransom(leftEndX, rightEndX, cut + rail * 0.5, true)
-    addHorizontalTransom(leftEndX, rightEndX, h - rail * 0.5, true)
-    addGlazedOpening(leftEndX, rightEndX, cut + rail, h - rail, true)
+    // Upper transom above the door and full head rail when the curtain extends above the door.
+    if (hasUpperBand) {
+      addHorizontalTransom(leftEndX, rightEndX, cut + rail * 0.5, true)
+      addHorizontalTransom(leftEndX, rightEndX, h - rail * 0.5, true)
+      addGlazedOpening(leftEndX, rightEndX, cut + rail, h - rail, true)
+    }
 
     // Lower panels for any uncovered bay beside the door.
+    const sideTop = hasUpperBand ? cut : h
     let i = 0
     while (i < w) {
       if (covered.has(i)) { i++; continue }
@@ -428,8 +438,8 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
       const sectionLo = first === 0 ? leftEndX : centerX(first) - 0.5
       const sectionHi = last === w - 1 ? rightEndX : centerX(last) + 0.5
       addHorizontalTransom(sectionLo, sectionHi, rail * 0.5, false)
-      addHorizontalTransom(sectionLo, sectionHi, cut - rail * 0.5, false)
-      addGlazedOpening(sectionLo, sectionHi, rail, cut - rail, false)
+      addHorizontalTransom(sectionLo, sectionHi, sideTop - rail * 0.5, false)
+      addGlazedOpening(sectionLo, sectionHi, rail, sideTop - rail, false)
       i++
     }
     return g

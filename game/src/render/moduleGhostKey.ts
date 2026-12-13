@@ -66,7 +66,7 @@ function modelGhostKey(mod: Module): string {
                   : mod.type === 'glass'
                     ? `:${mod.w}:${mod.cfg.variant}:${mod.cfg.curtainHeight ?? ''}`
                     : mod.type === 'door'
-                      ? `:${mod.w}:${mod.cfg.variant}`
+                      ? `:${mod.w}:${mod.cfg.variant}:${mod.cfg.height ?? ''}`
                     : mod.type === 'calligraphy'
                       ? `:${mod.w}:${mod.panelH}:${mod.cfg.style}:${mod.cfg.axis}:${!!mod.cfg.showEnglish}:${mod.cfg.pillarId ?? ''}`
                       : mod.type === 'linemap'

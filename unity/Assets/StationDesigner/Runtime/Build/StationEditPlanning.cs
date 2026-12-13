@@ -253,6 +253,8 @@ namespace Metro.Build {
         public int CurtainHeight = 4;
         /// <summary>Wall-hanging mirror height in metres (1–4, default 1).</summary>
         public int MirrorHeight = 1;
+        /// <summary>Standing door height in metres (2 / 3 / 4, default 2).</summary>
+        public int DoorHeight = 2;
         /// <summary>
         /// Empty blocks left between consecutive pieces in a dragged equipment run (`lineSpacing`,
         /// 0..6, `sim/lineSpacing.ts`). Zero places pieces back-to-back at their footprint span.
@@ -309,14 +311,16 @@ namespace Metro.Build {
         public readonly StationPoint? ModulePoint;
         public readonly int CurtainHeight;
         public readonly int MirrorHeight;
+        public readonly int DoorHeight;
 
-        public StationPlacementAimInput(StationPlacementHit hit, string targetModuleId, StationPoint? modulePoint, int curtainHeight, int mirrorHeight = 1) {
+        public StationPlacementAimInput(StationPlacementHit hit, string targetModuleId, StationPoint? modulePoint, int curtainHeight, int mirrorHeight = 1, int doorHeight = 2) {
             HasValue = hit.HasCell || !string.IsNullOrEmpty(targetModuleId);
             Hit = hit;
             TargetModuleId = targetModuleId ?? "";
             ModulePoint = modulePoint;
             CurtainHeight = curtainHeight;
             MirrorHeight = mirrorHeight > 0 ? mirrorHeight : 1;
+            DoorHeight = StationFootprints.DoorHeightCells(doorHeight);
         }
     }
 
@@ -911,10 +915,13 @@ namespace Metro.Build {
                     if (mirrorHeight > 1) candidate.Set(mirrorHeight, "height");
                     break;
                 }
-                case "door":
+                case "door": {
                     candidate.Width = family.Width;
                     candidate.Set("variant", family.Variant.Length == 0 ? "steel-1" : family.Variant);
+                    int doorHeight = StationFootprints.DoorHeightCells(request.DoorHeight);
+                    if (doorHeight != 2) candidate.Set(doorHeight, "height");
                     break;
+                }
                 case "tactile":
                 case "floor-mark":
                     candidate.Set("variant", family.Variant.Length == 0 ? "guide" : family.Variant);
@@ -1250,7 +1257,7 @@ namespace Metro.Build {
             StationEditDraft candidate;
             if (request.Carried != null) {
                 plan.IsMove = true;
-                plan.AimInput = new StationPlacementAimInput(request.Hit, request.TargetModuleId, request.ModulePoint, request.CurtainHeight, request.MirrorHeight);
+                plan.AimInput = new StationPlacementAimInput(request.Hit, request.TargetModuleId, request.ModulePoint, request.CurtainHeight, request.MirrorHeight, request.DoorHeight);
                 candidate = MoveCandidate(index, request, out var moveReason);
                 if (candidate == null) { plan.Reason = moveReason; return plan; }
             } else {
@@ -1338,6 +1345,7 @@ namespace Metro.Build {
             if (host == null || !string.Equals(host.Type, "glass", StringComparison.Ordinal)) return false;
             if (!StationFootprints.GlassStandsOnFloor(host.Config)) return false;
             if (host.Z != door.Z) return false;
+            if (StationFootprints.DoorHeightCells((int)Math.Round(door.Number("height", 2))) > StationFootprints.GlassSpec(host.Config).H) return false;
             int cellX, cellY;
             if (point.HasValue) {
                 // The ray met the curtain's own drawn face: that is the run cell under the pointer.
@@ -2086,6 +2094,7 @@ namespace Metro.Build {
             if (glass.Z != door.Z) return false;
             if (StationFootprints.NormRot(glass.Rotation) != StationFootprints.NormRot(door.Rotation)) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
+            if (StationFootprints.DoorHeightCells(door.Config) > StationFootprints.GlassSpec(glass.Config).H) return false;
             var wall = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cell in RunCells(glass)) wall.Add(cell.X + "," + cell.Y);
             foreach (var cell in RunCells(door))

@@ -2,6 +2,7 @@ import { EXIT_WIDTHS, isWidthAdjustableExit } from '../../../sim/exits.ts'
 import type { BuilderAttributeState } from '../../store/builderAttributes.ts'
 import { isBenchType, isCounterType, isDoorType, isStairType } from '../../store/catalog.ts'
 import { COUNTER_LENGTHS } from '../../../sim/counters.ts'
+import { DOOR_HEIGHTS } from '../../../sim/doors.ts'
 import { MIRROR_SPANS } from '../../../sim/mirrors.ts'
 import { STAIR_WIDTHS } from '../../../sim/stairs.ts'
 import { rampLengthsFor, rampLengthSpec } from '../../../sim/rampLengths.ts'
@@ -31,6 +32,7 @@ export function dimensionSelection(kind: string, type: string, s: BuilderAttribu
     return choice(s.psdEndHeight, ['half', 'full'])
   }
   if (kind === 'length') {
+    if (isDoorType(type)) return choice(s.doorHeight, DOOR_HEIGHTS)
     if (isCounterType(type)) return choice(s.counterLength, COUNTER_LENGTHS)
     if (type === 'walkway') return choice(s.walkwayLength, ['short', 'medium', 'long'])
     if (type.startsWith('hanger')) return choice(s.hangerLength, [4, 6, 8])

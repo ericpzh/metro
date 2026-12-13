@@ -25,7 +25,7 @@ import * as THREE from 'three'
 import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
 import { PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
-import { DOOR_FRAME, doorLeafHeight, doorLeafWidths, doorOpeningWidth, doorSpec } from '../../../sim/doors.ts'
+import { DOOR_FRAME, doorLeafHeight, doorLeafWidths, doorOpeningWidth, doorPanelHeight, doorSpec } from '../../../sim/doors.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
 import type { DoorMaterial, Module } from '../../../sim/types.ts'
 
@@ -234,7 +234,7 @@ function buildStandingDoor(ctx: ModuleContext, mod: Extract<Module, { type: 'doo
   // Built straight in the module's own local frame, which is already the piece's own:
   // the group above carries the cell centre, the edge and the turn.
   const at: DoorFramePoint = (x, z, y) => [x, y, z]
-  return buildDoor(g, at, doorMaterials(ctx.mats, spec.material), { span: run, panelH: spec.h, leaves: spec.leaves })
+  return buildDoor(g, at, doorMaterials(ctx.mats, spec.material), { span: run, panelH: doorPanelHeight(mod.cfg?.height), leaves: spec.leaves })
 }
 
 export class DoorModel extends PieceBuilder {

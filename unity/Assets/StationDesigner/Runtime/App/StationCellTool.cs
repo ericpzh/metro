@@ -1452,6 +1452,7 @@ namespace Metro.App {
                 LineId = StationToolSelection.Setting("lineId"),
                 CurtainHeight = StationToolSelection.SettingInt("curtainHeight", 4),
                 MirrorHeight = StationToolSelection.SettingInt("mirrorHeight", 1),
+                DoorHeight = StationToolSelection.SettingInt("doorHeight", 2),
                 LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0)),
                 PillarLength = StationToolSelection.SettingInt("pillarLength", StationPillarPlanning.DefaultLength),
                 LightPosition = StationToolSelection.SettingInt("lightPosition", 0),

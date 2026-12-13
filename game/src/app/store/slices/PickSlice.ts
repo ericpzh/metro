@@ -80,6 +80,7 @@ export interface PickDraft {
   tactileColour: TactileColour
   sidewalkFlat: boolean
   doorWide: boolean
+  doorHeight: 2 | 3
   zoneBrush: ZoneBrush
   paintMode: PaintMode
   paintFinish: FinishId
@@ -160,6 +161,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         tactileColour: s.tactileColour,
         sidewalkFlat: s.sidewalkFlat,
         doorWide: s.doorWide,
+        doorHeight: s.doorHeight,
         zoneBrush: s.zoneBrush,
         paintMode: s.paintMode,
         paintFinish: s.paintFinish,
@@ -219,6 +221,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       tactileColour: d.tactileColour,
       sidewalkFlat: d.sidewalkFlat,
       doorWide: d.doorWide,
+      doorHeight: d.doorHeight,
       zoneBrush: d.zoneBrush,
       paintMode: d.paintMode,
       paintFinish: d.paintFinish,

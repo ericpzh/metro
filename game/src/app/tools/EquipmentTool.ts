@@ -1223,6 +1223,7 @@ export class EquipmentTool extends ToolController {
         st.currentBoards,
         {
           exitWidth: st.exitWidth,
+          doorHeight: st.doorHeight,
           curtainHeight: st.curtainHeight,
           mirrorHeight: st.mirrorHeight,
           storeyHeight: st.station.storeyHeight,

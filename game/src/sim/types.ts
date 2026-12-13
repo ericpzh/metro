@@ -571,6 +571,7 @@ export type DoorMaterial = 'steel' | 'wood' | 'glass'
  * furniture rather than a mount.
  */
 export type DoorVariant = 'steel-1' | 'steel-2' | 'wood-1' | 'wood-2' | 'glass-1' | 'glass-2'
+export type DoorHeight = 2 | 3
 
 /**
  * The hand a 站名 inscription is written in (§5.7): the six classic scripts (楷书,
@@ -846,7 +847,7 @@ export type Module =
    * the stainless finish, so the door a player hangs and the door a room closes
    * itself with are one drawing rather than two.
    */
-  | (ModuleBase & { type: 'door'; w: number; cfg: { variant: DoorVariant } })
+  | (ModuleBase & { type: 'door'; w: number; cfg: { variant: DoorVariant; height?: DoorHeight } })
   /**
    * Station-name calligraphy (站名, 装饰): the station's own name
    * (`StationData.name`) drawn as a large ink inscription and bolted to a wall —

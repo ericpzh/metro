@@ -6660,12 +6660,23 @@ namespace Metro.App.Views {
                 }
             }
             if (covered.Count > 0 && cut > 0f) {
-                if (!joined.Contains("start")) AddVerticalMullion(-(span - post * .5f), covered.Contains(0) ? cut : 0f, h);
-                if (!joined.Contains("end")) AddVerticalMullion(span - post * .5f, covered.Contains(run - 1) ? cut : 0f, h);
-                AddHorizontalTransom(leftEndX, rightEndX, cut + rail * .5f);
-                AddHorizontalTransom(leftEndX, rightEndX, h - rail * .5f);
-                AddGlazedOpening(leftEndX, rightEndX, cut + rail, h - rail);
+                cut = Mathf.Min(h, cut);
+                bool hasUpperBand = cut + rail * 2f < h - 1e-4f;
+                if (!joined.Contains("start")) {
+                    if (!covered.Contains(0)) AddVerticalMullion(-(span - post * .5f), 0f, h);
+                    else if (hasUpperBand) AddVerticalMullion(-(span - post * .5f), cut, h);
+                }
+                if (!joined.Contains("end")) {
+                    if (!covered.Contains(run - 1)) AddVerticalMullion(span - post * .5f, 0f, h);
+                    else if (hasUpperBand) AddVerticalMullion(span - post * .5f, cut, h);
+                }
+                if (hasUpperBand) {
+                    AddHorizontalTransom(leftEndX, rightEndX, cut + rail * .5f);
+                    AddHorizontalTransom(leftEndX, rightEndX, h - rail * .5f);
+                    AddGlazedOpening(leftEndX, rightEndX, cut + rail, h - rail);
+                }
 
+                float sideTop = hasUpperBand ? cut : h;
                 int cellIndex = 0;
                 while (cellIndex < run) {
                     if (covered.Contains(cellIndex)) { cellIndex++; continue; }
@@ -6675,8 +6686,8 @@ namespace Metro.App.Views {
                     float lo = first == 0 ? leftEndX : first - (w - 1) * .5f - .5f;
                     float hi = last == run - 1 ? rightEndX : last - (w - 1) * .5f + .5f;
                     AddHorizontalTransom(lo, hi, rail * .5f);
-                    AddHorizontalTransom(lo, hi, cut - rail * .5f);
-                    AddGlazedOpening(lo, hi, rail, cut - rail);
+                    AddHorizontalTransom(lo, hi, sideTop - rail * .5f);
+                    AddGlazedOpening(lo, hi, rail, sideTop - rail);
                     cellIndex++;
                 }
             } else {
@@ -7094,6 +7105,7 @@ namespace Metro.App.Views {
             if (glass.Z != door.Z) return false;
             if (StationFootprints.NormRot(glass.Rotation) != StationFootprints.NormRot(door.Rotation)) return false;
             if (!StationFootprints.GlassStandsOnFloor(glass.Config)) return false;
+            if (StationFootprints.DoorHeightCells(door.Config) > StationFootprints.GlassSpec(glass.Config).H) return false;
             var wall = new HashSet<string>(StringComparer.Ordinal);
             foreach (var cell in GlassCells(glass.Facts, GlassRun(glass))) wall.Add(cell.X + "," + cell.Y);
             foreach (var cell in GlassCells(door.Facts, Mathf.Max(1, door.Width)))
