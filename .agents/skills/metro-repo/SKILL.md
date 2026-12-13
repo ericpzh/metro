@@ -207,6 +207,17 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 
 ## Repo-Wide Engineering Rules
 
+### Web and Unity Parity (Mandatory)
+
+- **Every game change must be implemented in both the Web (`game/`) and Unity
+  (`unity/`) versions of the game** — including simulation rules, placement and
+  snapping, tools and previews, UI/controls, rendering, models/assets, and
+  save/load compatibility — unless the user explicitly scopes the task to a
+  single runtime.
+- Keep data schemas, behavior, visuals, and tests in sync across both runtimes,
+  and verify both the Web (`npm run test:game` / relevant `game/test/` suites)
+  and Unity (`metro-editor.ps1` / `unity/tests/` suites) sides before finishing.
+
 ### Side-Mounted Wayfinding Signs
 
 - Keep `sign-bracket` placement in Web (`bracketFaces.ts`, `placement.ts`) and
