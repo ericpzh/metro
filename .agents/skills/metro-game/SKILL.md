@@ -94,6 +94,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   - Loose equipment and decor support single-axis line placement
     (`supportsLinePlacement` in `app/store/catalog.ts`, spacing `0–6` blocks in
     `sim/lineSpacing.ts`, pitch arithmetic in `app/tools/geometry/linePlacement.ts`).
+  - `PaintTool` treats `roof` modules as press–drag–release gestures (`RoofPaint.ts`
+    `roofsInRect` / `paintRoofModules`): dragging projects onto the roof's horizontal
+    plane (`z + 0.125` / `0.875` / `6.125` for thin plates), matches `z`, thin/variant
+    family, and `plateSnap`, previews via `setModulePreview` (normalized so mixed
+    finishes still batch), and commits paint or right-drag erase in one undo frame
+    while keeping click, `surface` flood, `pick`, and touch tap intact.
   - `store`, `toilet`, and `office` are room-purpose zone paints (`Cell.room`) applied
     via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Concourse
     folder (`ConcourseFolder.tsx`) and stand on the pointed block's floor (`facilityStandZ`).

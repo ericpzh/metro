@@ -569,12 +569,73 @@ test('the paint pointer targets the roof model before the floor beneath it', () 
   const roof = createModule('roof', 0, 0, 0, 'roof')
   const state = { ...toState(emptyStation()), modules: [roof] }
   useStore.setState({ station: state, paintMode: 'single', paintFinish: 'ceil.metal' })
-  const tool = new PaintTool({ scene: () => ({}), pickModule: () => 'roof' })
+  const paint = { current: null }
+  const tool = new PaintTool({ scene: () => ({ clearFaceGhost() {}, setModulePreview() {} }), pickModule: () => 'roof', paint })
   tool.onDown({ clientX: 0, clientY: 0, button: 0, hit: null, preventDefault() {} })
+  tool.onUp({ clientX: 0, clientY: 0, button: 0, hit: null, preventDefault() {} })
   assert.equal(useStore.getState().station.modules[0].cfg.finish, 'ceil.metal')
   assert.deepEqual(useStore.getState().station.cells, state.cells)
   tool.onDown({ clientX: 0, clientY: 0, button: 2, hit: null, preventDefault() {} })
+  tool.onUp({ clientX: 0, clientY: 0, button: 2, hit: null, preventDefault() {} })
   assert.equal(useStore.getState().station.modules[0].cfg.finish, undefined)
+})
+
+test('material drag paints and erases a rectangle of thin roof tiles in one undo frame', async () => {
+  const mkPlate = (id, x, y, z, plateSnap) => ({
+    ...createModule('roof', x, y, z, id),
+    cfg: plateSnap ? { plateSnap } : {},
+  })
+  const modules = [
+    mkPlate('r00', 0, 0, 0, 'upper'),
+    mkPlate('r10', 1, 0, 0, 'upper'),
+    mkPlate('r01', 0, 1, 0, 'upper'),
+    mkPlate('r11', 1, 1, 0, 'upper'),
+    mkPlate('r20', 2, 0, 0, 'upper'),
+    mkPlate('lower00', 0, 0, 0, 'lower'),
+    mkPlate('otherZ', 0, 0, 5, 'upper'),
+  ]
+  const state = { ...toState(emptyStation()), modules }
+  useStore.setState({ station: state, past: [], future: [], paintMode: 'single', paintFinish: 'wall.enamel#2266cc' })
+  const previews = []
+  const scene = {
+    clearFaceGhost() {},
+    setCursor() {},
+    setModulePreview(mods, blocked, tint) { previews.push({ count: Array.isArray(mods) ? mods.length : mods ? 1 : 0, blocked, tint }) },
+    pickHorizontalPlane(cx, cy, planeZ, z) {
+      assert.equal(planeZ, 0.875, 'upper thin roof projects onto z + 0.875')
+      return { cell: [Math.round(cx / 20), Math.round(cy / 20), z], place: [0, 0, z], solid: false, normal: [0, 0, 1], point: [0, 0, planeZ] }
+    },
+  }
+  const paint = { current: null }
+  let picked = 'r00'
+  const tool = new PaintTool({ scene: () => scene, pickModule: () => picked, paint })
+  tool.onDown({ clientX: 0, clientY: 0, button: 0, hit: null, preventDefault() {} })
+  paint.current.downTime -= 300
+  picked = null
+  tool.onMove({ clientX: 20, clientY: 20, button: 0, hit: null, preventDefault() {} })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(previews.at(-1).count, 4, 'drag preview covers all four upper thin roof tiles in the 2x2 rectangle')
+  assert.equal(previews.at(-1).blocked, false)
+  tool.onUp({ clientX: 20, clientY: 20, button: 0, hit: null, preventDefault() {} })
+  const afterPaint = useStore.getState()
+  assert.equal(afterPaint.past.length, 1, 'drag paint commits in one undo frame')
+  const finishOf = (id) => afterPaint.station.modules.find((m) => m.id === id)?.cfg.finish
+  assert.deepEqual(
+    ['r00', 'r10', 'r01', 'r11', 'r20', 'lower00', 'otherZ'].map(finishOf),
+    ['wall.enamel#2266cc', 'wall.enamel#2266cc', 'wall.enamel#2266cc', 'wall.enamel#2266cc', undefined, undefined, undefined],
+  )
+  // Right-drag erases the dragged rectangle back to default in one undo frame.
+  picked = 'r00'
+  tool.onDown({ clientX: 0, clientY: 0, button: 2, hit: null, preventDefault() {} })
+  paint.current.downTime -= 300
+  picked = 'r10'
+  tool.onUp({ clientX: 20, clientY: 0, button: 2, hit: null, preventDefault() {} })
+  const afterErase = useStore.getState()
+  assert.equal(afterErase.past.length, 2)
+  assert.deepEqual(
+    ['r00', 'r10', 'r01', 'r11'].map((id) => afterErase.station.modules.find((m) => m.id === id)?.cfg.finish),
+    [undefined, undefined, 'wall.enamel#2266cc', 'wall.enamel#2266cc'],
+  )
 })
 
 test('the structure folder owns roof and pillar tiles while rail owns track-side equipment', () => {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.App.Views;
 using Metro.Build;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -13,6 +14,8 @@ namespace Metro.App {
     public sealed class StationPaintPreview {
         /// <summary>The cells whose face would be painted, in region order.</summary>
         public readonly List<StationCellKey> Cells = new List<StationCellKey>();
+        /// <summary>The roof modules that would be painted by a roof click, flood, or drag.</summary>
+        public readonly List<string> RoofIds = new List<string>();
         public StationCellKey Anchor;
         public StationFace Face;
         /// <summary>`single`, `surface`, `erase` or `pick`.</summary>
@@ -22,7 +25,7 @@ namespace Metro.App {
         /// <summary>A stable code when the whole gesture is refused (`no-face`, `over-limit`).</summary>
         public string Notice = "";
 
-        public bool HasPlan => Cells.Count > 0 || Notice.Length > 0 || TunnelId.Length > 0;
+        public bool HasPlan => Cells.Count > 0 || Notice.Length > 0 || TunnelId.Length > 0 || RoofIds.Count > 0;
 
         public JObject ToJson() {
             if (!HasPlan) return null;
@@ -34,6 +37,7 @@ namespace Metro.App {
                 ["notice"] = Notice ?? "",
             };
             if (TunnelId.Length > 0) json["moduleId"] = TunnelId;
+            if (RoofIds.Count > 0) json["roofIds"] = new JArray(RoofIds);
             var cells = new JArray();
             foreach (var cell in Cells) cells.Add(new JArray(cell.X, cell.Y, cell.Z));
             json["cells"] = cells;
@@ -62,6 +66,7 @@ namespace Metro.App {
         /// <summary>The last aimed region (null when the brush is not aiming a face).</summary>
         public static StationPaintPreview Preview => preview;
         public static bool HasGesture => gesture != null;
+        public static bool IsRoofGesture => gesture != null && gesture.RoofId.Length > 0;
 
         sealed class StationPaintGesture {
             public StationCellKey Anchor;
@@ -75,6 +80,9 @@ namespace Metro.App {
             public bool Dragging;
             public int Revision;
             public string TunnelId = "";
+            public string RoofId = "";
+            public string RoofVariant = "";
+            public string RoofPlateSnap = "";
             /// <summary>The flood region resolved once at the press, reused for preview and commit.</summary>
             public List<StationCellKey> Region;
         }
@@ -123,6 +131,39 @@ namespace Metro.App {
                 };
                 return true;
             }
+            if (IsRoof(hit)) {
+                if (mode == "pick") {
+                    var painted = hit.Module.Config.Text("finish");
+                    string lifted = painted.Length > 0 ? painted : StationStructureGeometry.DefaultRoofFinish;
+                    StationEditSession.PaintPick = new JObject {
+                        ["cell"] = new JArray(hit.Module.X, hit.Module.Y, hit.Module.Z),
+                        ["face"] = StationFaces.Name(StationFace.Top),
+                        ["finish"] = lifted,
+                    };
+                    preview = RoofPreview(new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z), mode, lifted, null);
+                    StationEditSession.Paint = preview;
+                    return true;
+                }
+                var anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                gesture = new StationPaintGesture {
+                    Anchor = anchor,
+                    Face = StationFace.Top,
+                    Button = button,
+                    Mode = mode,
+                    Finish = finish,
+                    PressX = pointer.X,
+                    PressY = pointer.Y,
+                    PressTimeMs = pointer.TimeMs,
+                    Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0,
+                    Revision = host.CurrentRevision,
+                    RoofId = hit.Module.Id,
+                    RoofVariant = hit.Module.Config.Text("variant"),
+                    RoofPlateSnap = hit.Module.Config.Text("plateSnap"),
+                };
+                preview = RoofPreview(anchor, mode, finish, new[] { hit.Module.Id });
+                StationEditSession.Paint = preview;
+                return true;
+            }
             var game = StationPaintGame.Current();
             if (game == null) { reason = "no-session"; return false; }
             if (!TryResolveFace(hit, out var cell, out var face)) { reason = "no-face"; return false; }
@@ -168,10 +209,31 @@ namespace Metro.App {
 
         /// <summary>Re-aim the brush at one fresh hit (a move, or a re-aimed cached pointer).</summary>
         public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
-            bool fresh = false) {
+            bool fresh = false, Ray ray = default) {
             if (gesture != null && gesture.TunnelId.Length > 0) return;
+            if (gesture != null && gesture.RoofId.Length > 0) {
+                if (host?.Index == null) return;
+                var anchorRoof = host.Index.GetModule(gesture.RoofId);
+                if (anchorRoof == null) return;
+                gesture.Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0;
+                gesture.Dragging = IsDeliberate(gesture, pointer);
+                var roofIds = gesture.Dragging
+                    ? RoofsInRect(host.Index, anchorRoof, gesture.Anchor, ResolveRoofTarget(gesture, hit, ray))
+                    : new List<string> { gesture.RoofId };
+                preview = RoofPreview(gesture.Anchor, gesture.Mode, gesture.Finish, roofIds);
+                StationEditSession.Paint = preview;
+                return;
+            }
             if (gesture == null && IsTunnelCasing(hit)) {
                 preview = TunnelPreview(hit, ArmedMode(), ArmedFinish());
+                StationEditSession.Paint = preview;
+                return;
+            }
+            if (gesture == null && IsRoof(hit)) {
+                string mode = ArmedMode();
+                if (mode == "pick") { preview = new StationPaintPreview(); StationEditSession.Paint = null; return; }
+                var anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
+                preview = RoofPreview(anchor, mode, ArmedFinish(), new[] { hit.Module.Id });
                 StationEditSession.Paint = preview;
                 return;
             }
@@ -214,7 +276,7 @@ namespace Metro.App {
         /// use, so the validation, the write set, the revision and the undo frame are shared.
         /// </summary>
         public static bool Finish(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
-            out string code, out string reason) {
+            out string code, out string reason, Ray ray = default) {
             code = null;
             reason = null;
             var current = gesture;
@@ -238,6 +300,35 @@ namespace Metro.App {
                 var patch = new StationCellPatch();
                 patch.ReplaceModule(draft);
                 return StationEditSession.TryApplyCells(host, patch, "paint tunnel", null, out _, out code);
+            }
+            if (current.RoofId.Length > 0) {
+                Cancel();
+                var anchorRoof = host?.Index?.GetModule(current.RoofId);
+                if (anchorRoof == null) { reason = "no-face"; return false; }
+                current.Dragging = IsDeliberate(current, pointer);
+                List<string> ids;
+                if (!current.Dragging && current.Mode == "surface") {
+                    ids = FloodRoofs(host.Index, anchorRoof);
+                } else if (current.Dragging) {
+                    ids = RoofsInRect(host.Index, anchorRoof, current.Anchor, ResolveRoofTarget(current, hit, ray));
+                } else {
+                    ids = new List<string> { current.RoofId };
+                }
+                string targetFinish = current.Mode == "erase" ? "" : current.Finish;
+                var patch = new StationCellPatch();
+                int changed = 0;
+                for (int i = 0; i < ids.Count; i++) {
+                    var roof = host.Index.GetModule(ids[i]);
+                    if (roof == null || !string.Equals(roof.Type, "roof", StringComparison.Ordinal)) continue;
+                    if (string.Equals(roof.Config.Text("finish"), targetFinish, StringComparison.Ordinal)) continue;
+                    var draft = StationModulePlacement.DraftOf(roof);
+                    if (targetFinish.Length == 0) draft.Config.Remove("finish");
+                    else draft.Set("finish", targetFinish);
+                    patch.ReplaceModule(draft);
+                    changed++;
+                }
+                if (changed == 0) return false;
+                return StationEditSession.TryApplyCells(host, patch, "paint roof", null, out _, out code);
             }
             var game = StationPaintGame.Current();
             if (game == null) { reason = "no-session"; return false; }
@@ -294,11 +385,107 @@ namespace Metro.App {
         static bool IsTunnelCasing(StationSceneHit hit) => hit != null && hit.ModuleWins &&
             hit.Module.Type == "track" && StationTunnelRules.IsRound(hit.Module.Config);
 
+        static bool IsRoof(StationSceneHit hit) => hit != null && hit.HasModule && hit.ModuleWins &&
+            hit.Module != null && string.Equals(hit.Module.Type, "roof", StringComparison.Ordinal);
+
         static StationPaintPreview TunnelPreview(StationSceneHit hit, string mode, string finish) => new StationPaintPreview {
             TunnelId = hit.Module.Id,
             Anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z),
             Face = DominantFace(hit.ModuleNormal), Mode = mode, Finish = finish,
         };
+
+        static StationPaintPreview RoofPreview(StationCellKey anchor, string mode, string finish, IEnumerable<string> ids) {
+            var p = new StationPaintPreview {
+                Anchor = anchor,
+                Face = StationFace.Top,
+                Mode = mode,
+                Finish = finish,
+            };
+            if (ids != null) p.RoofIds.AddRange(ids);
+            return p;
+        }
+
+        static float RoofPlaneZ(int anchorZ, string variant, string plateSnap) {
+            if (!StationRoofRules.IsVariant(variant)) return anchorZ + 1f + StationStructureGeometry.FlatRoofZ(plateSnap);
+            return anchorZ + (string.Equals(variant, "canopy", StringComparison.Ordinal) ? 5f : 6f);
+        }
+
+        static StationCellKey ResolveRoofTarget(StationPaintGesture current, StationSceneHit hit, Ray ray) {
+            bool anchorIsVariant = StationRoofRules.IsVariant(current.RoofVariant);
+            if (IsRoof(hit) && hit.Module.Z == current.Anchor.Z &&
+                StationRoofRules.IsVariant(hit.Module.Config.Text("variant")) == anchorIsVariant &&
+                (anchorIsVariant || string.Equals(hit.Module.Config.Text("plateSnap"), current.RoofPlateSnap, StringComparison.Ordinal))) {
+                return new StationCellKey(hit.Module.X, hit.Module.Y, current.Anchor.Z);
+            }
+            if (StationCellTool.TryRayHorizontalCell(ray,
+                    RoofPlaneZ(current.Anchor.Z, current.RoofVariant, current.RoofPlateSnap),
+                    current.Anchor.Z, out var projected)) {
+                return projected;
+            }
+            if (hit != null && hit.HasCell) {
+                return new StationCellKey(hit.Cell.X, hit.Cell.Y, current.Anchor.Z);
+            }
+            return current.Anchor;
+        }
+
+        static List<string> RoofsInRect(StationIndex index, StationModuleRecord anchor, StationCellKey a, StationCellKey b) {
+            var result = new List<string>();
+            if (index?.Document == null || anchor == null) return result;
+            int minX = Math.Min(a.X, b.X), maxX = Math.Max(a.X, b.X);
+            int minY = Math.Min(a.Y, b.Y), maxY = Math.Max(a.Y, b.Y);
+            bool anchorIsVariant = StationRoofRules.IsVariant(anchor.Config.Text("variant"));
+            string anchorSnap = anchor.Config.Text("plateSnap");
+            var modules = index.Document.Modules;
+            for (int i = 0; i < modules.Count; i++) {
+                var m = modules[i];
+                if (!string.Equals(m.Type, "roof", StringComparison.Ordinal) || m.Z != anchor.Z) continue;
+                if (StationRoofRules.IsVariant(m.Config.Text("variant")) != anchorIsVariant) continue;
+                if (!anchorIsVariant && !string.Equals(m.Config.Text("plateSnap"), anchorSnap, StringComparison.Ordinal)) continue;
+                var cells = StationFootprints.TrackCells(m);
+                for (int c = 0; c < cells.Length; c++) {
+                    var cell = cells[c];
+                    if (cell.X >= minX && cell.X <= maxX && cell.Y >= minY && cell.Y <= maxY) {
+                        result.Add(m.Id);
+                        break;
+                    }
+                }
+            }
+            return result;
+        }
+
+        static List<string> FloodRoofs(StationIndex index, StationModuleRecord anchor) {
+            var visited = new HashSet<string>(StringComparer.Ordinal) { anchor.Id };
+            var result = new List<string> { anchor.Id };
+            if (index?.Document == null) return result;
+            var byCell = new Dictionary<(int X, int Y), StationModuleRecord>();
+            var modules = index.Document.Modules;
+            for (int i = 0; i < modules.Count; i++) {
+                var m = modules[i];
+                if (!string.Equals(m.Type, "roof", StringComparison.Ordinal) || m.Z != anchor.Z) continue;
+                var cells = StationFootprints.TrackCells(m);
+                for (int c = 0; c < cells.Length; c++) {
+                    byCell[((int)Math.Round(cells[c].X), (int)Math.Round(cells[c].Y))] = m;
+                }
+            }
+            var queue = new Queue<StationModuleRecord>();
+            queue.Enqueue(anchor);
+            int[] dxs = { 1, -1, 0, 0 };
+            int[] dys = { 0, 0, 1, -1 };
+            while (queue.Count > 0) {
+                var m = queue.Dequeue();
+                var cells = StationFootprints.TrackCells(m);
+                for (int c = 0; c < cells.Length; c++) {
+                    int cx = (int)Math.Round(cells[c].X), cy = (int)Math.Round(cells[c].Y);
+                    for (int d = 0; d < 4; d++) {
+                        if (!byCell.TryGetValue((cx + dxs[d], cy + dys[d]), out var neighbour)) continue;
+                        if (!visited.Add(neighbour.Id)) continue;
+                        result.Add(neighbour.Id);
+                        queue.Enqueue(neighbour);
+                    }
+                }
+            }
+            return result;
+        }
 
         /// <summary>
         /// The face the brush would paint: the authored face for a plain block, the dominant axis

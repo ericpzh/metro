@@ -154,7 +154,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   preserves pick-driven selection across the ensuing `pick → target` tool
   switch (`PreserveNextToolChangeSelection`), ignores right-click/right-tap,
   and highlights hovered walls/blocks directly (`ShowCellHover`) rather than a
-  flat tile on the adjacent air cell. See
+  flat tile on the adjacent air cell. `StationPaintTool` also handles `roof`
+  modules (click, `surface` flood, `pick` eyedropper, and left/right-drag
+  rectangle paint/erase matching `z`, thin/variant family, and `plateSnap`),
+  projecting drags onto `FlatRoofZ` / truss elevation even across void/sky
+  misses in `StationPointerRouter`, highlighting `RoofIds` in
+  `StationPlacementPreview.ShowFaces`, and committing in one `StationCellPatch`
+  (`StationRoofTests`). See
   [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md).
 - **Equipment placement parity:** `StationModulePlacement` handles authored
   traffic lights, virtual exits and all four wall-doorway widths. Wall hits use

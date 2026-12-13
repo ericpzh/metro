@@ -887,6 +887,18 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("faces");
                 return;
             }
+            if (preview.RoofIds.Count > 0) {
+                var roofMat = preview.Mode == "erase"
+                    ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
+                    : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
+                for (int i = 0; i < preview.RoofIds.Count; i++) {
+                    if (!TryBlockerBounds(preview.RoofIds[i], out var roofBounds)) continue;
+                    roofBounds.Expand(0.01f);
+                    BuildBox(roofBounds, roofMat, cellOwned);
+                }
+                StationEditSession.Ghost = Summary("faces");
+                return;
+            }
             if (preview.Cells.Count == 0) return;
             var material = preview.Mode == "erase"
                 ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))

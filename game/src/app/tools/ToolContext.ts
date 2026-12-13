@@ -136,12 +136,16 @@ export interface AreaDrag {
   downTime: number
 }
 
-/** The paint tool's own drag: press a face, drag a rectangle on its plane. */
+/** The paint tool's own drag: press a face or roof, drag a rectangle on its plane. */
 export interface PaintDrag {
   active: boolean
   button: number
   face: Face
   anchor: [number, number, number]
+  /** Set when dragging across roof modules instead of cell faces. */
+  roofId?: string
+  roofVariant?: string
+  roofPlateSnap?: 'lower' | 'upper'
   sx: number
   sy: number
   downTime: number

@@ -427,7 +427,8 @@ namespace Metro.App {
                     } else if (camera != null) {
                         var releaseHit = StationEditScene.PickRay(host, host.Coordinator?.World, camera, ray,
                             activeLevel, visibility, false, out _, out _);
-                        committed = StationPaintTool.Finish(host, releaseHit, pointer, out code, out reason);
+                        committed = StationPaintTool.Finish(host, releaseHit, pointer, out code, out reason, ray);
+                        editHost.Preview?.ClearCells();
                         if (committed) {
                             StationPaintGame.Forget();
                             editHost.Bind(host);
@@ -636,6 +637,13 @@ namespace Metro.App {
                         editHost.Preview?.ClearGhost();
                         editHost.Preview?.ShowSurface(StationSurfaceTool.Preview);
                         reply["surface"] = StationEditSession.Surface != null ? StationEditSession.Surface.ToJson() : null;
+                    } else if (StationPaintTool.HasGesture && StationPaintTool.IsRoofGesture) {
+                        StationPaintTool.Aim(host, null, pointer, false, ray);
+                        StationPaintTool.Publish();
+                        editHost.EnsureBound(host);
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ShowFaces(StationPaintTool.Preview);
+                        reply["paint"] = StationEditSession.Paint != null ? StationEditSession.Paint.ToJson() : null;
                     } else if (StationCellTool.HasGesture && StationCellTool.Gesture.Remove) {
                         StationCellTool.Aim(host, null, pointer, false, ray);
                         StationCellTool.Publish();
@@ -1541,7 +1549,7 @@ namespace Metro.App {
             }
             if (tool != "select" && tool != "pick" && tool != "move") editHost.Preview?.ClearHover();
             if (StationPaintTool.HasGesture || string.Equals(tool, "paint", StringComparison.Ordinal)) {
-                StationPaintTool.Aim(host, hit, pointer);
+                StationPaintTool.Aim(host, hit, pointer, false, ray);
                 StationPaintTool.Publish();
                 editHost.Preview?.ClearGhost();
                 editHost.Preview?.ShowFaces(StationPaintTool.Preview);

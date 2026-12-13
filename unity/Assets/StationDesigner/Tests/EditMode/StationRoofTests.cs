@@ -2,6 +2,7 @@
 using Metro.App;
 using Metro.Build;
 using Metro.Persistence;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -207,6 +208,92 @@ namespace Metro.EditModeTests {
             // The hole itself is a loor refusal; the fixture's bench inside the bay is an
             // occupied one. Either way the piece never lands over the void.
             Assert.IsTrue(plan.Reason == "floor" || plan.Reason == "occupied", plan.Reason);
+        }
+
+        [Test]
+        public void ThinRoofMaterialDragPaintsAndErasesRectangleInOneRevision() {
+            var patch = new StationCellPatch();
+            void AddPlate(string id, int x, int y, int z, string plateSnap) {
+                var draft = new StationEditDraft { Id = id, Type = "roof", X = x, Y = y, Z = z, Width = 1, Depth = 1 };
+                if (!string.IsNullOrEmpty(plateSnap)) draft.Set("plateSnap", plateSnap);
+                patch.AddModule(draft);
+            }
+            AddPlate("r00", 2, 2, 1, "upper");
+            AddPlate("r10", 3, 2, 1, "upper");
+            AddPlate("r01", 2, 3, 1, "upper");
+            AddPlate("r11", 3, 3, 1, "upper");
+            AddPlate("r20", 4, 2, 1, "upper");
+            AddPlate("lower00", 2, 2, 1, "lower");
+            AddPlate("otherZ", 2, 2, 6, "upper");
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "seed thin roofs", null, out _, out var code), code);
+
+            StationToolSelection.TrySelect("paint", out _, out _);
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "single",
+                ["paintFinish"] = "wall.enamel#2266cc",
+            });
+
+            StationSceneHit RoofHit(string id) {
+                var mod = host.Index.GetModule(id);
+                return new StationSceneHit {
+                    Module = mod,
+                    ModuleDistance = 1f,
+                    ModuleNormal = new StationPoint(0, 0, 1),
+                };
+            }
+
+            int before = host.CurrentRevision;
+            Assert.IsTrue(StationPaintTool.Begin(host, RoofHit("r00"),
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0), 0, out var reason), reason);
+            Assert.IsTrue(StationPaintTool.IsRoofGesture);
+            Assert.AreEqual(1, StationPaintTool.Preview.RoofIds.Count);
+
+            // Drag onto r11 (deliberate press > 160 ms and > 4 px) previews and paints the 2x2 upper rectangle.
+            StationPaintTool.Aim(host, RoofHit("r11"),
+                StationPointerEvent.Synthetic(160, 160, 800, 600, timeMs: 220));
+            Assert.AreEqual(4, StationPaintTool.Preview.RoofIds.Count, "2x2 upper thin roof rectangle");
+            Assert.IsTrue(StationPaintTool.Finish(host, RoofHit("r11"),
+                StationPointerEvent.Synthetic(160, 160, 800, 600, timeMs: 260), out code, out reason), code ?? reason);
+            Assert.AreEqual(before + 1, host.CurrentRevision, "drag paint commits in one revision");
+
+            Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule("r00").Config.Text("finish"));
+            Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule("r10").Config.Text("finish"));
+            Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule("r01").Config.Text("finish"));
+            Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule("r11").Config.Text("finish"));
+            Assert.AreEqual("", host.Index.GetModule("r20").Config.Text("finish"));
+            Assert.AreEqual("", host.Index.GetModule("lower00").Config.Text("finish"));
+            Assert.AreEqual("", host.Index.GetModule("otherZ").Config.Text("finish"));
+
+            // Right-drag erases the dragged rectangle in one revision.
+            Assert.IsTrue(StationPaintTool.Begin(host, RoofHit("r00"),
+                StationPointerEvent.Synthetic(100, 100, 800, 600, button: 2, timeMs: 300), 2, out reason), reason);
+            Assert.IsTrue(StationPaintTool.Finish(host, RoofHit("r10"),
+                StationPointerEvent.Synthetic(160, 100, 800, 600, button: 2, timeMs: 520), out code, out reason), code ?? reason);
+            Assert.AreEqual("", host.Index.GetModule("r00").Config.Text("finish"));
+            Assert.AreEqual("", host.Index.GetModule("r10").Config.Text("finish"));
+            Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule("r01").Config.Text("finish"));
+            Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule("r11").Config.Text("finish"));
+
+            // Eyedropper lifts the roof finish without editing.
+            int revBeforePick = host.CurrentRevision;
+            StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "pick" });
+            Assert.IsTrue(StationPaintTool.Begin(host, RoofHit("r01"),
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 600), 0, out reason), reason);
+            Assert.IsFalse(StationPaintTool.HasGesture);
+            Assert.AreEqual("wall.enamel#2266cc", (string)StationEditSession.PaintPick?["finish"]);
+            Assert.AreEqual(revBeforePick, host.CurrentRevision);
+
+            // Surface mode click floods all connected roof plates at the same z.
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "surface",
+                ["paintFinish"] = "ceil.metal",
+            });
+            Assert.IsTrue(StationPaintTool.Begin(host, RoofHit("r00"),
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 700), 0, out reason), reason);
+            Assert.IsTrue(StationPaintTool.Finish(host, RoofHit("r00"),
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 740), out code, out reason), code ?? reason);
+            Assert.AreEqual("ceil.metal", host.Index.GetModule("r20").Config.Text("finish"));
+            Assert.AreEqual("", host.Index.GetModule("otherZ").Config.Text("finish"));
         }
     }
 }

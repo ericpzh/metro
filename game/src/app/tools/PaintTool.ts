@@ -1,27 +1,73 @@
-// The 材质 (paint) tool: press a face, drag a rectangle on its plane; a stair's
-// walking surface paints as one piece. The brush's own `pick` overlay lifts a
-// finish back into it; the 工具 folder's 吸取 (`P`) is the eyedropper players
-// reach for — it lifts equipment as well as finishes. Moved verbatim from
-// app/Viewport.tsx (GAME-SPEC §8: 材质 paint tools).
+// The 材质 (paint) tool: press a face or roof, drag a rectangle on its plane; a
+// stair's walking surface paints as one piece. The brush's own `pick` overlay
+// lifts a finish back into it; the 工具 folder's 吸取 (`P`) is the eyedropper
+// players reach for — it lifts equipment as well as finishes. Moved verbatim
+// from app/Viewport.tsx (GAME-SPEC §8: 材质 paint tools).
 
-import { eraseFaces, faceFinish, fillSurface, paintFaces, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface, paintTunnelCasing } from '../../build/model.ts'
-import { DEFAULT_ROOF_FINISH } from '../../sim/structures.ts'
+import { eraseFaces, faceFinish, fillSurface, paintFaces, paintRoofModules, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface, paintTunnelCasing, roofsInRect } from '../../build/model.ts'
+import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
 import { hasRoundTunnel } from '../../sim/tunnel.ts'
-import type { FinishId } from '../../sim/types.ts'
+import type { FinishId, Module } from '../../sim/types.ts'
+import type { SceneRenderer } from '../../render/scene.ts'
 import { useStore } from '../store.ts'
 import { dominantFace, faceTargets, planeCells } from './geometry/faces.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { ToolController } from './ToolController.ts'
-import type { PointerInfo } from './ToolContext.ts'
+import type { PaintDrag, PointerInfo } from './ToolContext.ts'
+
+type RoofModule = Extract<Module, { type: 'roof' }>
 
 /** Preview colour: the brush's own tint, or a warning red when erasing. */
 function paintColour(button: number, finish: FinishId): number {
   return button === 2 ? 0xff7a7a : finishDef(finish).tint
 }
 
+/** World elevation of a roof's horizontal drag plane, matching `RoofModel` / `placement.ts`. */
+function roofPlaneZ(z: number, variant?: string, plateSnap?: 'lower' | 'upper'): number {
+  if (!variant) {
+    if (plateSnap === 'lower') return z + 0.125
+    if (plateSnap === 'upper') return z + 0.875
+    return z + 1 + TRUSS_ROOF_BASE + ROOF_THICKNESS / 2
+  }
+  return variant === 'canopy' ? z + 5 : z + 6
+}
+
+/** Normalize a roof module for instanced ghost preview so mixed finishes still batch cleanly. */
+function previewRoof(m: RoofModule): RoofModule {
+  if (!m.cfg.finish) return m
+  const cfg = { ...m.cfg }
+  delete cfg.finish
+  return { ...m, cfg }
+}
+
 export class PaintTool extends ToolController {
   readonly tool = 'paint' as const
+
+  private resolveRoofTarget(
+    scene: SceneRenderer | null,
+    info: PointerInfo,
+    p: PaintDrag,
+    modules: readonly Module[],
+  ): [number, number, number] {
+    const pickedId = this.pickModuleAt(info)
+    const picked = pickedId ? modules.find((m) => m.id === pickedId) : undefined
+    if (
+      picked?.type === 'roof'
+      && picked.z === p.anchor[2]
+      && Boolean(picked.cfg.variant) === Boolean(p.roofVariant)
+      && (picked.cfg.variant || (picked.cfg.plateSnap ?? '') === (p.roofPlateSnap ?? ''))
+    ) {
+      return [picked.x, picked.y, p.anchor[2]]
+    }
+    if (typeof scene?.pickHorizontalPlane === 'function') {
+      const planeZ = roofPlaneZ(p.anchor[2], p.roofVariant, p.roofPlateSnap)
+      const projected = scene.pickHorizontalPlane(info.clientX, info.clientY, planeZ, p.anchor[2])
+      if (projected) return [projected.cell[0], projected.cell[1], p.anchor[2]]
+    }
+    if (info.hit) return [info.hit.cell[0], info.hit.cell[1], p.anchor[2]]
+    return p.anchor
+  }
 
   onDown(info: PointerInfo): void {
     const scene = this.ctx.scene()
@@ -87,8 +133,25 @@ export class PaintTool extends ToolController {
         st.resumePaintMode()
         return
       }
-      const next = paintRoofSurface(st.station, stair.id, info.button === 2 ? null : st.paintFinish, st.paintMode === 'surface')
-      if (next !== st.station) st.commit(next)
+      if (info.pointerType === 'touch' || !this.ctx.paint) {
+        const next = paintRoofSurface(st.station, stair.id, info.button === 2 ? null : st.paintFinish, st.paintMode === 'surface')
+        if (next !== st.station) st.commit(next)
+        return
+      }
+      this.ctx.paint.current = {
+        active: true,
+        button: info.button,
+        face: 'top',
+        anchor: [stair.x, stair.y, stair.z],
+        roofId: stair.id,
+        ...(stair.cfg.variant ? { roofVariant: stair.cfg.variant } : {}),
+        ...(stair.cfg.plateSnap ? { roofPlateSnap: stair.cfg.plateSnap } : {}),
+        sx: info.clientX,
+        sy: info.clientY,
+        downTime: performance.now(),
+      }
+      scene.clearFaceGhost?.()
+      scene.setModulePreview?.([previewRoof(stair)], info.button === 2, info.button === 2 ? undefined : finishDef(st.paintFinish).tint)
       return
     }
     if (stair && stair.type === 'stair') {
@@ -135,9 +198,28 @@ export class PaintTool extends ToolController {
     const hit = info.hit
     if (!scene) return
     const st = useStore.getState()
-    // Over a stair the brush finishes the **piece**, not the floor the ray found
-    // under its treads: the stair itself is ghosted as the target, and no cell
-    // face is previewed (that would point at the wrong thing).
+    const p = this.ctx.paint?.current
+    if (p?.active && p.roofId) {
+      const anchorRoof = st.station.modules.find((m): m is RoofModule => m.id === p.roofId && m.type === 'roof')
+      if (!anchorRoof) return
+      const target = this.resolveRoofTarget(scene, info, p, st.station.modules)
+      const key = ['roof', ...p.anchor, ...target, p.roofVariant ?? '', p.roofPlateSnap ?? '', p.button, st.paintFinish].join(':')
+      this.multiPlace.scheduleFrame(key, () => {
+        if (this.ctx.paint.current !== p) return
+        const targets = roofsInRect(st.station.modules, anchorRoof, [p.anchor[0], p.anchor[1]], [target[0], target[1]])
+        scene.clearFaceGhost?.()
+        scene.setModulePreview?.(
+          targets.map(previewRoof),
+          p.button === 2,
+          p.button === 2 ? undefined : finishDef(st.paintFinish).tint,
+        )
+      })
+      scene.setCursor?.(target, true)
+      return
+    }
+    // Over a stair/roof/pillar/track the brush finishes the **piece**, not the
+    // floor the ray found under it: the piece itself is ghosted as the target,
+    // and no cell face is previewed (that would point at the wrong thing).
     const stairId = this.pickModuleAt(info)
     const stair = stairId ? st.station.modules.find((m) => m.id === stairId) : undefined
     if (stair && (stair.type === 'stair' || stair.type === 'roof' || stair.type === 'pillar' || stair.type === 'track')) {
@@ -148,7 +230,6 @@ export class PaintTool extends ToolController {
     }
     scene.setModulePreview(null)
     if (!hit) return
-    const p = this.ctx.paint.current
     if (p?.active) {
       // The rectangle runs to the cell under the pointer, on the anchor plane.
       const key = [...p.anchor, ...hit.cell, p.face, p.button, st.paintFinish].join(':')
@@ -168,8 +249,27 @@ export class PaintTool extends ToolController {
 
   onUp(info: PointerInfo): void {
     this.cancelPreview()
-    const p = this.ctx.paint.current
-    this.ctx.paint.current = null
+    const p = this.ctx.paint?.current ?? null
+    if (this.ctx.paint) this.ctx.paint.current = null
+    if (p?.active && p.roofId) {
+      this.ctx.scene()?.setModulePreview?.(null)
+      const st = useStore.getState()
+      const rect = performance.now() - p.downTime >= LONG_PRESS_MS && isMoved(p, info)
+      const finish = p.button === 2 ? null : st.paintFinish
+      let next = st.station
+      if (!rect) {
+        next = paintRoofSurface(st.station, p.roofId, finish, st.paintMode === 'surface')
+      } else {
+        const anchorRoof = st.station.modules.find((m): m is RoofModule => m.id === p.roofId && m.type === 'roof')
+        if (anchorRoof) {
+          const target = this.resolveRoofTarget(this.ctx.scene(), info, p, st.station.modules)
+          const targets = roofsInRect(st.station.modules, anchorRoof, [p.anchor[0], p.anchor[1]], [target[0], target[1]])
+          next = paintRoofModules(st.station, targets.map((m) => m.id), finish)
+        }
+      }
+      if (next !== st.station) st.commit(next)
+      return
+    }
     if (p?.active) {
       this.ctx.scene()?.clearFaceGhost()
       const hit = info.hit
