@@ -822,33 +822,6 @@ export function outdoorSurfaceLift(modules: readonly Module[], m: Module): numbe
     return false
   }
   if (hasRaisedSurfaceUnder(m, box)) return OUTDOOR_SURFACE_HEIGHT
-  // A stacked floor-standing 玻璃幕墙 inherits the raised sidewalk/lawn lift of the
-  // supporting lower curtain column beneath it so upper rows sit flush on the lifted
-  // head rail without sinking 10 cm into the lower panel.
-  if (isFloorCurtain(m)) {
-    const rot = normRot(m.rot)
-    const visited = new Set<string>()
-    if (m.id) visited.add(m.id)
-    const queue: Array<Extract<Module, { type: 'glass' }>> = [m]
-    let steps = 0
-    while (queue.length > 0 && steps < 64) {
-      const cur = queue.shift()!
-      steps++
-      const cells = glassCells(cur)
-      for (const other of modules) {
-        if (!isFloorCurtain(other) || (other.id && visited.has(other.id))) continue
-        if (normRot(other.rot) !== rot) continue
-        const spec = glassModuleSpec(other.cfg?.variant, other.cfg?.curtainHeight)
-        if (other.z + spec.h !== cur.z) continue
-        const otherCells = glassCells(other)
-        if (!otherCells.some(([ox, oy]) => cells.some(([cx, cy]) => cx === ox && cy === oy))) continue
-        const otherBox = flatEnvelope(other)
-        if (otherBox && hasRaisedSurfaceUnder(other, otherBox)) return OUTDOOR_SURFACE_HEIGHT
-        if (other.id) visited.add(other.id)
-        queue.push(other)
-      }
-    }
-  }
   return 0
 }
 
@@ -861,7 +834,12 @@ export function moduleEnvelope(m: Module, modules: readonly Module[] = [], cells
   if (m.type === 'track' && hasRoundTunnel(m)) return tunnelBounds(m, modules)
   const box = rawModuleEnvelope(m, cells, modules)
   const lift = outdoorSurfaceLift(modules, m)
-  return box && lift ? { ...box, z0: box.z0 + lift, z1: box.z1 + lift } : box
+  if (!box || !lift) return box
+  // Floor-standing curtain walls shrink their height by the raised-surface lift so
+  // their top always ends at the exact integer metre `z + 1 + spec.h` and stacked
+  // upper rows stay on integer-metre elevations with zero offset drift.
+  if (isFloorCurtain(m)) return { ...box, z0: box.z0 + lift }
+  return { ...box, z0: box.z0 + lift, z1: box.z1 + lift }
 }
 
 function rawModuleEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Module[] = []): ModuleBox | null {

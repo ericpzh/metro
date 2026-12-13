@@ -64,7 +64,7 @@ function modelGhostKey(mod: Module): string {
                 : mod.type === 'gate'
                   ? `:${gateDoorOf(mod)}:${mod.cfg.variant ?? 'old'}:${mod.cfg.dir}`
                   : mod.type === 'glass'
-                    ? `:${mod.w}:${mod.cfg.variant}`
+                    ? `:${mod.w}:${mod.cfg.variant}:${mod.cfg.curtainHeight ?? ''}`
                     : mod.type === 'door'
                       ? `:${mod.w}:${mod.cfg.variant}`
                     : mod.type === 'calligraphy'

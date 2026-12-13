@@ -8,7 +8,7 @@ import { PieceBuilder } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from '../../../sim/glassPanels.ts'
 import { doorSpec } from '../../../sim/doors.ts'
-import { curtainCornerJoin, curtainDoorShare, doorCells, glassCells } from '../../../sim/placement.ts'
+import { curtainCornerJoin, curtainDoorShare, doorCells, glassCells, outdoorSurfaceLift } from '../../../sim/placement.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
 import type { Module } from '../../../sim/types.ts'
 
@@ -204,7 +204,12 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
   g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
 
   const w = run
-  const h = spec.h
+  // When a floor-standing curtain sits on a raised sidewalk/lawn (`lift = 0.10 m`),
+  // `models.ts` raises its root by `lift`; shrink the panel height by the same amount
+  // so its top always terminates at the exact integer metre `mod.z + 1 + spec.h` and
+  // stacked upper curtains stay flush on integer-metre elevations.
+  const lift = floorStanding ? outdoorSurfaceLift(ctx.data.modules, mod) : 0
+  const h = Math.max(GLASS_FRAME.rail * 2 + 0.04, spec.h - lift)
   const across = floorStanding ? 0 : -WALL_OFFSET
   // Exterior cap faces local -y for floor-standing curtains (leading tile edge)
   // and +y (into the room) for wall-mounted glass bolted against the -y wall.

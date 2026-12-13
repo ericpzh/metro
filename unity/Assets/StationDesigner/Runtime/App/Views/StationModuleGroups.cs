@@ -6064,20 +6064,6 @@ namespace Metro.App.Views {
                         var rec = list[i];
                         if (rec == null || batchedAffectedIds.Contains(rec.Id)) continue;
                         bool surfaceAffected = StationOutdoorSurfaceLift.OverlapsAnyCell(rec.Facts, rec, touchedSurfaceCells);
-                        if (!surfaceAffected && string.Equals(rec.Type, "glass", StringComparison.Ordinal) &&
-                            StationFootprints.GlassStandsOnFloor(rec.Config)) {
-                            var cells = GlassCells(rec.Facts, GlassRun(rec));
-                            for (int c = 0; c < cells.Count && !surfaceAffected; c++) {
-                                int cx = (int)Math.Round(cells[c].X);
-                                int cy = (int)Math.Round(cells[c].Y);
-                                foreach (var sc in touchedSurfaceCells) {
-                                    if (sc.X == cx && sc.Y == cy && rec.Z > sc.Z) {
-                                        surfaceAffected = true;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
                         if (!surfaceAffected) continue;
                         if (!IsBatchableEquipment(rec.Type)) {
                             proceduralDirtyIds.Add(rec.Id);
@@ -6504,7 +6490,10 @@ namespace Metro.App.Views {
             var innerPanes = new GlassParts();
 
             float w = run;
-            h = spec.H;
+            // Shrink a floor-standing curtain lifted by a raised sidewalk/lawn so its top
+            // always terminates at the exact integer metre `ExactZ + 1 + spec.H` and stacked
+            // upper rows remain on integer-metre elevations with zero offset drift.
+            h = Mathf.Max(GlassRail * 2f + .04f, spec.H - lift);
             // A short 玻璃板 sits flush against the −y wall; a floor-standing curtain sits on the leading edge.
             float across = floorStanding ? 0f : -GlassWallOffset;
             float dir = floorStanding ? -1f : 1f;

@@ -580,7 +580,7 @@ test('floor-standing 玻璃幕墙 stacks vertically into full multi-row facade g
   assert.deepEqual(saved.state.modules.map((m) => [m.id, m.z]), [['c-0-0', 0], ['c-0-1', 0], ['c-1-0', 4], ['c-1-1', 4], ['c-2-span', 8]])
 })
 
-test('stacked 玻璃幕墙 on a raised sidewalk inherits surface lift with zero overlap across all rotations', () => {
+test('stacked 玻璃幕墙 on a raised sidewalk shrinks bottom height so every row ends on exact integer metres', () => {
   for (const rot of [0, 1, 2, 3]) {
     const sidewalk = []
     for (let x = -4; x <= 4; x++) {
@@ -592,19 +592,31 @@ test('stacked 玻璃幕墙 on a raised sidewalk inherits surface lift with zero 
     const row1 = curtain(0, 0, 4, rot, 'c-1', '2x4', 4)
     const row2 = curtain(0, 0, 8, rot, 'c-2', '2x4', 4)
     const baseModules = [...sidewalk, row0]
+    const fullModules = [...baseModules, row1, row2]
     assert.equal(outdoorSurfaceLift(baseModules, row0), 0.1, `rot=${rot}: row 1 lifted on sidewalk`)
-    assert.equal(outdoorSurfaceLift(baseModules, row1), 0.1, `rot=${rot}: row 2 inherits row 1 sidewalk lift`)
+    assert.equal(outdoorSurfaceLift(baseModules, row1), 0, `rot=${rot}: stacked row 2 stays on integer elevation`)
+    assert.equal(outdoorSurfaceLift(fullModules, row2), 0, `rot=${rot}: stacked row 3 stays on integer elevation`)
     assert.equal(equipmentReason([], baseModules, row1), '', `rot=${rot}: row 2 stacks cleanly above sidewalk-lifted row 1`)
     assert.deepEqual(placementColliders(baseModules, row1), [], `rot=${rot}: zero collision between lifted row 1 and stacked row 2`)
     const env0 = moduleEnvelope(row0, baseModules)
     const env1 = moduleEnvelope(row1, [...baseModules, row1])
-    const env2 = moduleEnvelope(row2, [...baseModules, row1, row2])
-    assert.ok(Math.abs(env1.z0 - env0.z1) < 1e-9, `rot=${rot}: row 2 envelope z0 (${env1.z0}) flush with row 1 z1 (${env0.z1})`)
-    assert.ok(Math.abs(env2.z0 - env1.z1) < 1e-9, `rot=${rot}: row 3 envelope z0 (${env2.z0}) flush with row 2 z1 (${env1.z1})`)
+    const env2 = moduleEnvelope(row2, fullModules)
+    assert.ok(Math.abs(env0.z0 - 1.1) < 1e-9 && Math.abs(env0.z1 - 5.0) < 1e-9, `rot=${rot}: row 1 envelope [1.1, 5.0] (got [${env0.z0}, ${env0.z1}])`)
+    assert.ok(Math.abs(env1.z0 - 5.0) < 1e-9 && Math.abs(env1.z1 - 9.0) < 1e-9, `rot=${rot}: row 2 envelope [5.0, 9.0] (got [${env1.z0}, ${env1.z1}])`)
+    assert.ok(Math.abs(env2.z0 - 9.0) < 1e-9 && Math.abs(env2.z1 - 13.0) < 1e-9, `rot=${rot}: row 3 envelope [9.0, 13.0] (got [${env2.z0}, ${env2.z1}])`)
     assert.equal(equipmentReason([], [...baseModules, row1], row2), '', `rot=${rot}: row 3 stacks cleanly above row 2`)
+
+    // Rendered 3D geometry matches the exact integer-metre stack bounds (`build` shifts z by -1).
+    const box0 = build(row0, fullModules).box
+    const box1 = build(row1, fullModules).box
+    const box2 = build(row2, fullModules).box
+    assert.ok(Math.abs(box0.min.z - 0.1) < 1e-4 && Math.abs(box0.max.z - 4.0) < 1e-4, `rot=${rot}: row 1 mesh z [${box0.min.z + 1}, ${box0.max.z + 1}]`)
+    assert.ok(Math.abs(box1.min.z - 4.0) < 1e-4 && Math.abs(box1.max.z - 8.0) < 1e-4, `rot=${rot}: row 2 mesh z [${box1.min.z + 1}, ${box1.max.z + 1}]`)
+    assert.ok(Math.abs(box2.min.z - 8.0) < 1e-4 && Math.abs(box2.max.z - 12.0) < 1e-4, `rot=${rot}: row 3 mesh z [${box2.min.z + 1}, ${box2.max.z + 1}]`)
   }
 
-  // Removing the sidewalk under row 1 invalidates stacked upper curtain rows in moduleEditDelta.
+  // Removing the sidewalk under row 1 invalidates row 1 (which grows back to full 4.00 m)
+  // while stacked row 2 remains anchored at 5.00..9.00 m.
   const emptyCells = []
   const sw = { id: 'sw-0-0', type: 'sidewalk', x: 0, y: 0, z: 0, cfg: { variant: 'standard' } }
   const row0 = curtain(0, 0, 0, 0, 'c-0', '2x4', 4)
@@ -613,7 +625,7 @@ test('stacked 玻璃幕墙 on a raised sidewalk inherits surface lift with zero 
   const after = { name: 'sw', seed: 1, cells: emptyCells, modules: [row0, row1], lines: [] }
   const byType = new Map([['glass', [row0, row1]]])
   const delta = moduleEditDelta(before, after, byType, [row0, row1])
-  assert.ok(delta && delta.rebuild.some((m) => m.id === 'c-1'), 'removing sidewalk under row 1 marks stacked row 2 for rebuild')
+  assert.ok(delta && delta.rebuild.some((m) => m.id === 'c-0'), 'removing sidewalk under row 1 marks row 1 for rebuild')
 })
 
 test('the 幕墙 height tile reaches the piece the tool builds', () => {

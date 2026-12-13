@@ -233,7 +233,10 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
     `GlassModel` curtain walls (leaving the lower doorway section unglazed).
     Floor-standing `玻璃幕墙` panels also stack vertically onto coplanar lower curtains
     into full multi-row grids (`snapCurtainToStack`, `curtainStackSupportedCell`),
-    inherit the lower stack's `outdoorSurfaceLift` over raised `sidewalk`/`lawn` tiles,
+    shrink their drawn height and envelope bottom by `outdoorSurfaceLift` when standing
+    directly on raised `sidewalk`/`lawn` tiles (`h = spec.h - lift`) so their top always
+    ends on the exact integer metre `z + 1 + spec.h` and stacked upper rows remain at
+    `0 m` lift with zero offset drift,
     and slice by vertical envelope midpoint in `SceneSystem.moduleLevels`.
     Hardware is real-scale: a single leaf carries a 125 mm lever set (54 mm rose, 1.0 m high)
     plus a 28 mm lock cylinder, a pair carries slim 280 mm pulls, and every leaf has three butt

@@ -552,19 +552,23 @@ namespace Metro.Tests {
             var world = Build(Save(modules), out var root, out _);
             var rigGo = new GameObject("restore editor view rig");
             try {
-                // 1. Every stacked curtain above a sidewalk inherits the +0.10 m surface lift and
-                //    sits strictly flush on the lower curtain's head rail (zero 10 cm sink).
+                // 1. Row 1 on a raised sidewalk lifts by +0.10 m and shrinks its height to 3.90 m so its
+                //    head rail ends at exact integer metre 5.00 m; stacked upper rows stay on exact
+                //    integer-metre elevations (5.00..9.00 m, 9.00..13.00 m) with zero drift.
                 var lift = StationOutdoorSurfaceLift.ForIndex(world.Index);
                 Assert.AreEqual(StationOutdoorSurfaceLift.Height, lift.LiftOf(world.Index.GetModule("c-0-0")), 1e-4f);
-                Assert.AreEqual(StationOutdoorSurfaceLift.Height, lift.LiftOf(world.Index.GetModule("c-1-0")), 1e-4f);
-                Assert.AreEqual(StationOutdoorSurfaceLift.Height, lift.LiftOf(world.Index.GetModule("c-2-0")), 1e-4f);
+                Assert.AreEqual(0f, lift.LiftOf(world.Index.GetModule("c-1-0")), 1e-4f);
+                Assert.AreEqual(0f, lift.LiftOf(world.Index.GetModule("c-2-0")), 1e-4f);
 
                 Assert.IsTrue(world.TryGetModule("c-0-0", out var r0));
                 Assert.IsTrue(world.TryGetModule("c-1-0", out var r1));
                 Assert.IsTrue(world.TryGetModule("c-2-0", out var r2));
                 Assert.AreEqual(1.1f, (float)r0.Bounds.Z0, 0.02f, "row 1 starts at sidewalk top 1.10 m");
-                Assert.AreEqual((float)r0.Bounds.Z1, (float)r1.Bounds.Z0, 0.01f, "row 2 sits flush on row 1 head rail");
-                Assert.AreEqual((float)r1.Bounds.Z1, (float)r2.Bounds.Z0, 0.01f, "row 3 sits flush on row 2 head rail");
+                Assert.AreEqual(5.0f, (float)r0.Bounds.Z1, 0.01f, "row 1 shrinks to end at exact integer metre 5.00 m");
+                Assert.AreEqual(5.0f, (float)r1.Bounds.Z0, 0.01f, "row 2 sits flush at exact integer metre 5.00 m");
+                Assert.AreEqual(9.0f, (float)r1.Bounds.Z1, 0.01f, "row 2 ends at exact integer metre 9.00 m");
+                Assert.AreEqual(9.0f, (float)r2.Bounds.Z0, 0.01f, "row 3 sits flush at exact integer metre 9.00 m");
+                Assert.AreEqual(13.0f, (float)r2.Bounds.Z1, 0.01f, "row 3 ends at exact integer metre 13.00 m");
 
                 // 2. StationModuleLevels agrees with BuildWallGlassCore's midpoint storey band.
                 var grid = StationLevelGrid.FromDocument(0, 5);

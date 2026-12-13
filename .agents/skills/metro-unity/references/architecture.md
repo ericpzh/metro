@@ -56,7 +56,10 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   while `Facts.ExactZ` keeps fractional wall-mounted/vertical heights preserved
   across `ModulePlacement.Position`, `OpeningModuleViews.Pivot`,
   `BoothModuleViews.Pivot`, `StationStructureModuleViews`, and
-  `StationModuleGroups.BuildWallGlassGeometry`).
+  `StationModuleGroups.BuildWallGlassGeometry` — where floor-standing curtain walls
+  lifted by `StationOutdoorSurfaceLift` over raised `sidewalk`/`lawn` tiles shrink
+  their height to `spec.H - lift` so every panel's top terminates on the exact integer
+  metre `ExactZ + 1 + spec.H` and stacked upper rows stay at `0 m` lift).
   `StationCoordinates.Point(x, y, z)` maps `(x, y, z)` → Unity world `(x, z, y)`.
   Never add implicit `+0.5` or `+1` in raw `Point` conversions; use `CellCenter`
   and `FloorTop` explicitly.
