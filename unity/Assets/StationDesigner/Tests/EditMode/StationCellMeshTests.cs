@@ -406,7 +406,7 @@ public class StationCellMeshTests {
         Assert.IsTrue(File.Exists(Path.Combine(FinishDirectory, "finishes.json")),
             "The finish export is missing; run node tools/unity-assets/export-station-finishes.mjs");
         using var library = StationFinishLibrary.LoadFromDirectory(FinishDirectory, StationShader());
-        Assert.AreEqual(22, library.FinishCount, "exported finishes (21 stock + Zoo's tinted enamel)");
+        Assert.AreEqual(24, library.FinishCount, "exported finishes (23 stock + Zoo's tinted enamel)");
         Assert.AreEqual(0, library.UnknownFinishIds.Count, "no unknown finish in the export: " + string.Join(",", library.UnknownFinishIds));
         Assert.IsTrue(library.IsKnown("floor.concrete"));
         Assert.IsTrue(library.IsKnown("wall.enamel#ff4242"), "the save's tinted enamel is an exported finish of its own");

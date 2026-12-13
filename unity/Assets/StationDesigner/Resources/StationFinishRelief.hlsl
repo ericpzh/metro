@@ -2,6 +2,8 @@
 #define METRO_STATION_FINISH_RELIEF
 
 static const float CONCRETE_RELIEF = 6.0;
+static const float ALUZINC_RELIEF = 7.0;
+static const float ROOF_TILE_RELIEF = 8.0;
 
 // Integrate a periodic band over a pixel footprint so distant slats and narrow
 // panel joints do not alternate between solid and empty as the camera moves.
@@ -111,19 +113,289 @@ void ApplyConcreteFormwork(float2 planePosition, float2 panelSize, float3 across
     surface.smoothness = lerp(surface.smoothness, 0.12h, rim);
 }
 
+void RoofSlopeBasisOS(float3 normalOS, out float3 acrossOS, out float3 downOS)
+{
+    if (abs(normalOS.y) >= 0.995) {
+        acrossOS = float3(1.0, 0.0, 0.0);
+        downOS = float3(0.0, 0.0, -1.0);
+    } else if (abs(normalOS.y) <= 0.05) {
+        acrossOS = SafeNormalize(cross(float3(0.0, 1.0, 0.0), normalOS));
+        downOS = float3(0.0, -1.0, 0.0);
+    } else {
+        acrossOS = SafeNormalize(cross(float3(0.0, 1.0, 0.0), normalOS));
+        downOS = SafeNormalize(cross(acrossOS, normalOS));
+    }
+}
+
+float RoofHash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
+}
+
+float AluzincProfile(float u, float beadFade)
+{
+    float d = abs(u - 0.68);
+    float linearRamp = saturate((0.215 - d) / 0.120);
+    float softRamp = smoothstep(0.215, 0.095, d);
+    float rib = lerp(linearRamp, softRamp, 0.35);
+    float crownGroove = smoothstep(0.024, 0.0, d) * 0.045 * beadFade;
+    float panBead1 = smoothstep(0.028, 0.008, abs(u - 0.14));
+    float panBead2 = smoothstep(0.028, 0.008, abs(u - 0.30));
+    float beads = (panBead1 + panBead2) * 0.085 * beadFade;
+    return saturate(rib - crownGroove + beads);
+}
+
+void ApplyAluzincRoofRelief(float3 positionOS, float3 viewDirectionWS, float3 geometricNormal,
+    float3 normalOS, inout SurfaceData surface, inout half3 normalWS)
+{
+    float3 acrossOS, downOS;
+    RoofSlopeBasisOS(normalOS, acrossOS, downOS);
+    float3 acrossWS = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
+    float3 downWS = SafeNormalize(TransformObjectToWorldDir(downOS, false));
+    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, downOS));
+    float2 footprint = fwidth(plane);
+    float pixel = max(0.0005, max(footprint.x, footprint.y));
+
+    const float ribPitch = 0.25;
+    const float ribDepth = 0.036;
+    float facing = max(0.22, dot(viewDirectionWS, geometricNormal));
+    float parallaxFade = 1.0 - smoothstep(0.020, 0.090, pixel);
+    float beadFade = 1.0 - smoothstep(0.015, 0.055, pixel);
+    float normalFade = 1.0 - smoothstep(0.075, 0.240, pixel);
+
+    float2 pHit = plane;
+    float hHit = AluzincProfile(frac(plane.x / ribPitch), beadFade);
+    UNITY_BRANCH
+    if (parallaxFade > 0.001) {
+        float2 viewDir = float2(dot(viewDirectionWS, acrossWS), dot(viewDirectionWS, downWS)) / facing;
+        float2 maxShift = viewDir * (ribDepth * parallaxFade);
+        float prevH = 1.0;
+        float prevS = AluzincProfile(frac((plane.x + maxShift.x) / ribPitch), beadFade);
+        float bestT = 0.0;
+        bool hit = prevS >= 1.0;
+        if (hit) bestT = 1.0;
+        [unroll]
+        for (int i = 1; i <= 10; i++) {
+            if (!hit) {
+                float t = 1.0 - (float)i / 10.0;
+                float s = AluzincProfile(frac((plane.x + maxShift.x * t) / ribPitch), beadFade);
+                if (s >= t) {
+                    float denom = (prevH - prevS) + (s - t);
+                    float f = denom > 0.0001 ? saturate((prevH - prevS) / denom) : 0.5;
+                    bestT = lerp(prevH, t, f);
+                    hit = true;
+                }
+                prevH = t;
+                prevS = s;
+            }
+        }
+        pHit = plane + maxShift * bestT;
+        hHit = AluzincProfile(frac(pHit.x / ribPitch), beadFade);
+    }
+
+    float u = frac(pHit.x / ribPitch);
+    float du = max(0.004, pixel * 0.45 / ribPitch);
+    float hL = AluzincProfile(frac(u - du), beadFade);
+    float hR = AluzincProfile(frac(u + du), beadFade);
+    float slopeAcross = (hR - hL) / (2.0 * du * ribPitch) * ribDepth * normalFade;
+    float slopeDown = 0.0;
+
+    float2 sheetId = float2(floor(pHit.x), floor(pHit.y * 0.5));
+    half sheetVar = (half)((RoofHash(sheetId) - 0.5) * 0.05 * (1.0 - min(1.0, pixel * 2.0)));
+    surface.albedo *= 1.0h + sheetVar;
+
+    float flankDist = abs(u - 0.68);
+    float baseCrevice = smoothstep(0.045, 0.0, abs(flankDist - 0.220)) * (1.0 - hHit * 0.6);
+    float crownBand = smoothstep(0.115, 0.075, flankDist);
+    float shoulderEdge = smoothstep(0.025, 0.0, abs(flankDist - 0.098)) * beadFade;
+    float leftFlank = smoothstep(0.42, 0.52, u) * (1.0 - smoothstep(0.55, 0.60, u));
+    float rightFlank = smoothstep(0.76, 0.81, u) * (1.0 - smoothstep(0.88, 0.94, u));
+    half luma = dot(surface.albedo, half3(0.299h, 0.587h, 0.114h));
+    surface.albedo *= (half)(1.0 - baseCrevice * 0.22 * normalFade + leftFlank * 0.14 * normalFade - rightFlank * 0.26 * normalFade);
+    surface.albedo += half3(0.035h, 0.035h, 0.035h) * (half)shoulderEdge * (0.35h + 0.65h * luma);
+    surface.smoothness = lerp(surface.smoothness, 0.73h, (half)(crownBand * 0.65 * normalFade));
+    surface.smoothness = lerp(surface.smoothness, 0.48h, (half)(baseCrevice * normalFade));
+
+    // Transverse sheet overlap lap seam every 2.0 m down-slope.
+    float lapLocal = frac(pHit.y * 0.5) * 2.0;
+    float lapFilter = max(0.003, pixel * 0.8);
+    float lapShadow = (1.0 - smoothstep(0.005, 0.015 + lapFilter, lapLocal)) * normalFade;
+    float lapEdge = smoothstep(2.0 - 0.010 - lapFilter, 2.0 - 0.002, lapLocal) * beadFade;
+    surface.albedo *= (half)(1.0 - lapShadow * 0.64);
+    surface.albedo += half3(0.06h, 0.06h, 0.06h) * (half)lapEdge;
+    slopeDown -= lapShadow * 0.65;
+    surface.smoothness = lerp(surface.smoothness, 0.28h, (half)lapShadow);
+
+    // EPDM-sealed hex washer-head self-drilling fasteners every 1.0 m in each pan.
+    float screwFade = 1.0 - smoothstep(0.008, 0.036, pixel);
+    UNITY_BRANCH
+    if (screwFade > 0.001) {
+        float sx = (u - 0.22) * ribPitch;
+        float sy = frac(pHit.y + 0.58) - 0.5;
+        float r = length(float2(sx, sy));
+        float f = max(0.0014, pixel * 0.55);
+        float washer = (1.0 - smoothstep(0.0105 - f, 0.0105 + f, r)) * screwFade;
+        float head = (1.0 - smoothstep(0.0062 - f, 0.0062 + f, r)) * screwFade;
+        float screwDrop = (1.0 - smoothstep(0.0095 - f, 0.0145 + f, length(float2(sx - 0.0025, sy - 0.0045)))) * (1.0 - washer) * screwFade;
+        surface.albedo *= (half)(1.0 - screwDrop * 0.45);
+        surface.albedo = lerp(surface.albedo, surface.albedo * 0.24h, (half)washer);
+        half3 boltMetal = max(surface.albedo * 1.35h, half3(0.45h, 0.48h, 0.52h));
+        surface.albedo = lerp(surface.albedo, boltMetal, (half)head);
+        surface.smoothness = lerp(surface.smoothness, 0.16h, (half)washer);
+        surface.smoothness = lerp(surface.smoothness, 0.80h, (half)head);
+        float rim = washer - head;
+        float2 radial = float2(sx, sy) / max(0.0008, r);
+        slopeAcross += radial.x * rim * 0.35;
+        slopeDown += radial.y * rim * 0.35;
+    }
+
+    normalWS = normalize(normalWS - (half3)acrossWS * (half)slopeAcross - (half3)downWS * (half)slopeDown);
+}
+
+float RoofTileBarrel(float u, float v)
+{
+    float halfW = lerp(0.350, 0.382, v);
+    float dx = (u - 0.5) / halfW;
+    float inside = max(0.0, 1.0 - dx * dx);
+    float arch = sqrt(inside);
+    float valleyU = saturate((abs(u - 0.5) - halfW) / max(0.01, 0.5 - halfW));
+    float trough = 0.06 * valleyU * valleyU;
+    return max(arch, trough);
+}
+
+float RoofTileHeight(float2 p)
+{
+    const float tileW = 0.25;
+    const float courseH = 0.33333333;
+    float u = frac(p.x / tileW);
+    float v = frac(p.y / courseH);
+    float arch = RoofTileBarrel(u, v);
+    float tilt = 0.14 * v;
+    float lipT = saturate((v - 0.905) / 0.095);
+    float lipCap = sqrt(max(0.0, 1.0 - lipT * lipT));
+    float body = (0.10 + 0.76 * arch + tilt) * lerp(1.0, lipCap, smoothstep(0.895, 0.915, v));
+    return saturate(body);
+}
+
+void ApplyRoofTileRelief(float3 positionOS, float3 viewDirectionWS, float3 geometricNormal,
+    float3 normalOS, inout SurfaceData surface, inout half3 normalWS)
+{
+    float3 acrossOS, downOS;
+    RoofSlopeBasisOS(normalOS, acrossOS, downOS);
+    float3 acrossWS = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
+    float3 downWS = SafeNormalize(TransformObjectToWorldDir(downOS, false));
+    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, downOS));
+    float2 footprint = fwidth(plane);
+    float pixel = max(0.0005, max(footprint.x, footprint.y));
+
+    const float tileW = 0.25;
+    const float courseH = 0.33333333;
+    const float tileDepth = 0.052;
+    float facing = max(0.28, dot(viewDirectionWS, geometricNormal));
+    float parallaxFade = 1.0 - smoothstep(0.022, 0.095, pixel);
+    float normalFade = 1.0 - smoothstep(0.085, 0.260, pixel);
+
+    float2 pHit = plane;
+    UNITY_BRANCH
+    if (parallaxFade > 0.001) {
+        float2 viewDir = float2(dot(viewDirectionWS, acrossWS), dot(viewDirectionWS, downWS)) / facing;
+        float2 maxShift = viewDir * (tileDepth * parallaxFade);
+        float prevH = 1.0;
+        float prevS = RoofTileHeight(plane + maxShift);
+        float bestT = 0.0;
+        bool hit = prevS >= 1.0;
+        if (hit) bestT = 1.0;
+        [unroll]
+        for (int i = 1; i <= 10; i++) {
+            if (!hit) {
+                float t = 1.0 - (float)i / 10.0;
+                float s = RoofTileHeight(plane + maxShift * t);
+                if (s >= t) {
+                    float denom = (prevH - prevS) + (s - t);
+                    float f = denom > 0.0001 ? saturate((prevH - prevS) / denom) : 0.5;
+                    bestT = lerp(prevH, t, f);
+                    hit = true;
+                }
+                prevH = t;
+                prevS = s;
+            }
+        }
+        pHit = plane + maxShift * bestT;
+    }
+
+    float col = floor(pHit.x / tileW);
+    float row = floor(pHit.y / courseH);
+    float u = frac(pHit.x / tileW);
+    float v = frac(pHit.y / courseH);
+    float arch = RoofTileBarrel(u, v);
+
+    float eps = max(0.0035, pixel * 0.35);
+    float hL = RoofTileHeight(pHit - float2(eps, 0.0));
+    float hR = RoofTileHeight(pHit + float2(eps, 0.0));
+    float hU = RoofTileHeight(pHit - float2(0.0, eps));
+    float hD = RoofTileHeight(pHit + float2(0.0, eps));
+    float slopeAcross = (hR - hL) / (2.0 * eps) * tileDepth * normalFade;
+    float slopeDown = (hD - hU) / (2.0 * eps) * tileDepth * normalFade;
+
+    float h1 = RoofHash(float2(col, row));
+    float h2 = RoofHash(float2(col * 1.37 + 19.1, row * 2.13 + 7.3));
+    float h3 = RoofHash(float2(col * 0.73 + 5.7, row * 1.61 + 31.9));
+    half tileVarFade = (half)(1.0 - smoothstep(0.18, 0.55, pixel));
+    half3 kilnTint = half3(
+        (half)(0.90 + h1 * 0.21),
+        (half)(0.85 + h2 * 0.24 + (h1 - 0.5) * 0.05),
+        (half)(0.80 + h3 * 0.22));
+    surface.albedo *= lerp(half3(1.0h, 1.0h, 1.0h), kilnTint, tileVarFade);
+
+    float crownHighlight = smoothstep(0.45, 0.96, arch);
+    float streak = sin(u * 37.7 + h2 * 6.283) * 0.022 * (1.0 - smoothstep(0.015, 0.06, pixel));
+    surface.albedo *= (half)(1.0 + crownHighlight * 0.075 * normalFade + streak);
+
+    float valleyMask = 1.0 - smoothstep(0.05, 0.44, arch);
+    float sideSeam = (1.0 - smoothstep(0.008, 0.036 + pixel * 1.2, min(u, 1.0 - u))) * normalFade;
+    surface.albedo *= (half)(1.0 - valleyMask * 0.36 * normalFade - sideSeam * 0.24);
+
+    float upperArch = RoofTileBarrel(u, 1.0);
+    float shadowLen = 0.105 + 0.155 * upperArch;
+    float shadowEdge = max(0.016, pixel * 1.6);
+    float courseShadow = (1.0 - smoothstep(shadowLen - shadowEdge, shadowLen + shadowEdge * 1.4, v)) * (0.35 + 0.65 * normalFade);
+    float undercut = (1.0 - smoothstep(0.012, 0.052 + shadowEdge, v)) * normalFade;
+    surface.albedo *= (half)(1.0 - courseShadow * 0.60 - undercut * 0.30);
+
+    float frontLip = smoothstep(0.84, 0.91, v) * (1.0 - smoothstep(0.95, 1.0, v)) * arch * normalFade;
+    surface.albedo *= (half)(1.0 + frontLip * 0.12);
+
+    surface.smoothness = lerp(surface.smoothness, 0.30h, (half)(crownHighlight * 0.7 * normalFade));
+    surface.smoothness = lerp(surface.smoothness, 0.08h, (half)saturate(valleyMask * 0.7 + courseShadow * 0.8));
+
+    normalWS = normalize(normalWS - (half3)acrossWS * (half)slopeAcross - (half3)downWS * (half)slopeDown);
+}
+
 void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
     float4 profile, half3 tint, bool bakedJoints, inout SurfaceData surface, inout half3 normalWS)
 {
     // Trace into the painted face in original mesh coordinates so moving a tray
     // moves its finish, including at chunk boundaries.
     bool concrete = profile.x == CONCRETE_RELIEF;
+    bool aluzinc = profile.x == ALUZINC_RELIEF;
+    bool roofTile = profile.x == ROOF_TILE_RELIEF;
     bool concreteWall = concrete && abs(geometricNormal.y) < 0.001;
     bool concreteFloor = concrete && geometricNormal.y > 0.999;
     bool ceiling = profile.x >= 1.0 && profile.x <= 3.0 && geometricNormal.y < -0.9;
     UNITY_BRANCH
-    if (!(bakedJoints || concreteWall || concreteFloor || ceiling)
+    if (!(bakedJoints || concreteWall || concreteFloor || ceiling || aluzinc || roofTile)
         || dot(viewDirectionWS, geometricNormal) <= 0.0) return;
     float3 positionOS = TransformWorldToObject(positionWS);
+    if (aluzinc) {
+        ApplyAluzincRoofRelief(positionOS, viewDirectionWS, geometricNormal,
+            TransformWorldToObjectNormal(geometricNormal), surface, normalWS);
+        return;
+    }
+    if (roofTile) {
+        ApplyRoofTileRelief(positionOS, viewDirectionWS, geometricNormal,
+            TransformWorldToObjectNormal(geometricNormal), surface, normalWS);
+        return;
+    }
     float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
     if (profile.x < 3.0) {
         ApplyBaffleRelief(positionOS, rayOS, profile, tint, surface, normalWS);

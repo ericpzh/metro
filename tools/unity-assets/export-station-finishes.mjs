@@ -68,8 +68,9 @@ globalThis.document = {
   },
 }
 
-const { createMaterials, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
+const { createMaterials, finishCanvas, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
 const { isAggregateLook } = await import('../../game/src/render/aggregateFinish.ts')
+const { isRoofLook } = await import('../../game/src/render/roofFinish.ts')
 const {
   DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, customFinishId, finishBaseId,
   finishDef, finishPaletteGroups, finishTint,
@@ -121,7 +122,7 @@ function canvasFor(id) {
     // A custom tint keeps its base family wet: `wall.enamel#ff4242` is drawn by the
     // same canvas function with the tint in the id, exactly as the browser does.
     const material = mats.finish(id)
-    canvas = material.map.image
+    canvas = material.map?.image ?? finishCanvas(finishDef(id))
     textures.set(id, canvas)
   }
   return canvas
@@ -140,7 +141,7 @@ function neutralCanvas(id) {
  * without shipping a texture per colour. Any other custom tint resolves to the stock
  * base's baked albedo and a documented colour ratio (`StationFinishLibrary`).
  */
-const TINTABLE_LOOKS = new Set(['plaster', 'enamel'])
+const TINTABLE_LOOKS = new Set(['plaster', 'enamel', 'aluzinc'])
 const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel'])
 const clamp01 = (value) => Math.max(0, Math.min(1, value))
 const byte = (value) => Math.round(clamp01(value) * 255)
@@ -157,9 +158,10 @@ function jointDistance(pixel, spacing, offset) {
 async function surfaceFor(def, canvas, baseRoughness) {
   const brushed = BRUSHED_LOOKS.has(def.look)
   const stone = isAggregateLook(def.look)
+  const roof = isRoofLook(def.look)
   const tile = def.look === 'tile'
   const enamel = def.look === 'enamel'
-  if (!brushed && !stone && !tile && !enamel) return null
+  if (!brushed && !stone && !roof && !tile && !enamel) return null
 
   const { width, height } = canvas
   const source = canvas.getContext('2d').getImageData(0, 0, width, height).data
@@ -176,7 +178,7 @@ async function surfaceFor(def, canvas, baseRoughness) {
   }
   const relief = (x, y) => {
     if (tile || enamel) return joint(x, y) * (tile ? 0.38 : 0.2)
-    return luminance(index(x, y)) * (brushed ? 0.7 : def.look === 'concrete' ? 0.36 : 0.16)
+    return luminance(index(x, y)) * (brushed ? 0.7 : def.look === 'concrete' ? 0.36 : def.look === 'aluzinc' ? 0.28 : def.look === 'roof-tile' ? 0.42 : 0.16)
   }
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -190,6 +192,10 @@ async function surfaceFor(def, canvas, baseRoughness) {
         roughness = 0.44 - tone * 0.16
       } else if (def.look === 'concrete') {
         roughness = 0.84 - tone * 0.18
+      } else if (def.look === 'aluzinc') {
+        roughness = baseRoughness - tone * 0.22
+      } else if (def.look === 'roof-tile') {
+        roughness = baseRoughness - tone * 0.20
       } else if (brushed) {
         roughness -= tone * 0.32
       }
@@ -236,7 +242,8 @@ for (const id of libraryIds) {
   const baseId = finishBaseId(id)
   const tint = finishTint(id)
   const canvas = canvasFor(id)
-  const metresPerTile = def.look === 'obsidian' ? 4 : 1 / mats.finish(id).map.repeat.x
+  const mat = mats.finish(id)
+  const metresPerTile = def.look === 'obsidian' ? 4 : mat.map ? 1 / mat.map.repeat.x : 1
   const png = await canvas.toBuffer('image/png')
   const albedo = `${fileStem(id)}.png`
   files.set(albedo, png)

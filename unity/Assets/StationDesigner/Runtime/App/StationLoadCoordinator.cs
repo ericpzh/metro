@@ -1884,6 +1884,8 @@ namespace Metro.App {
                 case "wall.stainless":
                 case "wall.aluminum":
                 case "wall.soil":
+                case "roof.aluzinc":
+                case "roof.tile":
                     speed = 1.0;
                     cover = false;
                     return;
@@ -1922,6 +1924,8 @@ namespace Metro.App {
                 case "wall.stainless":
                 case "wall.aluminum":
                 case "wall.soil":
+                case "roof.aluzinc":
+                case "roof.tile":
                     return true;
                 default:
                     return false;

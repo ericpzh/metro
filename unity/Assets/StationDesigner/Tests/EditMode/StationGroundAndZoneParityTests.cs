@@ -31,6 +31,7 @@ namespace Metro.EditModeTests {
             "floor.tile", "floor.track", "floor.soil", "floor.obsidian",
             "ceil.baffle", "ceil.baffle-cross", "ceil.metal", "ceil.steel",
             "wall.plaster", "wall.enamel", "wall.stainless", "wall.aluminum", "wall.soil",
+            "roof.aluzinc", "roof.tile",
         };
 
         GameObject rootObject;
@@ -971,7 +972,7 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(graph.TryNode(3, 0, -5, out _), "floor.concrete must be walkable");
 
             // 4. All stock finishes paint and mesh cleanly on all 6 faces.
-            Assert.AreEqual(21, StockFinishes.Length);
+            Assert.AreEqual(23, StockFinishes.Length);
             var singleSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
             singleSnap.Add(0, 0, -5, true);
             singleSnap.Index();

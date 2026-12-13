@@ -29,6 +29,7 @@ test.beforeEach(() => {
     paintFinish: 'floor.granite',
     enamelColour: finishDef('wall.enamel').tint,
     plasterColour: finishDef('wall.plaster').tint,
+    aluzincColour: finishDef('roof.aluzinc').tint,
     moduleType: 'gate',
   })
 })
@@ -79,6 +80,19 @@ test('涂料 remembers its own colour and keeps the surface brush mode', () => {
   assert.equal(st().enamelColour, 0x1188ee, 'paint and enamel keep independent colours')
 })
 
+test('铝锌屋顶 remembers its own colour independently and keeps the brush mode', () => {
+  st().setPaintMode('surface')
+  st().setEnamelColour(0x1188ee)
+  st().setPlasterColour(0xdddddd)
+  st().setAluzincColour(0x3a4a5b)
+  st().selectPaintFinish(customFinishId('roof.aluzinc', st().aluzincColour))
+  assert.equal(st().paintMode, 'surface')
+  assert.equal(finishBaseId(st().paintFinish), 'roof.aluzinc')
+  assert.equal(finishTint(st().paintFinish), 0x3a4a5b)
+  assert.equal(st().enamelColour, 0x1188ee)
+  assert.equal(st().plasterColour, 0xdddddd)
+})
+
 test('取色 borrows the brush and hands it back in the mode it was entered with', () => {
   st().setPaintMode('surface')
   st().setPaintMode('pick')
@@ -103,16 +117,18 @@ test('saved custom colors are collected from the station and omit stock swatches
   const station = {
     cells: [
       { finish: { n: 'wall.enamel#f72b2b', top: 'wall.enamel#f72b2b' } },
-      { finish: { e: 'wall.enamel#2f7ef2', s: 'wall.plaster#abcdef' } },
+      { finish: { e: 'wall.enamel#2f7ef2', s: 'wall.plaster#abcdef', top: 'roof.aluzinc#34495e' } },
     ],
     modules: [
       { cfg: { finish: 'wall.enamel#ff4242' } },
       { cfg: { bridgeFinish: 'wall.enamel#f94848' } },
       { cfg: { finish: 'wall.plaster#123456' } },
+      { cfg: { finish: 'roof.aluzinc#223344' } },
     ],
   }
   assert.deepEqual(customPaintColoursInStation(station, 'wall.enamel'), [0xf72b2b, 0xf94848, 0xff4242])
   assert.deepEqual(customPaintColoursInStation(station, 'wall.plaster'), [0x123456, 0xabcdef])
+  assert.deepEqual(customPaintColoursInStation(station, 'roof.aluzinc'), [0x223344, 0x34495e])
 })
 
 test('each material owns a two-mode submenu, with Tab cycling and no current-color tile row', () => {

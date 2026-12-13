@@ -447,6 +447,8 @@ namespace Metro.App.Views {
                     "wall.enamel" => new Vector4(4f, 1f, 1f, .008f),
                     "floor.tile" => new Vector4(5f, .5f, .5f, .004f),
                     "floor.concrete" => new Vector4(6f, 2f, 1f, .004f),
+                    "roof.aluzinc" => new Vector4(7f, .25f, 2f, .036f),
+                    "roof.tile" => new Vector4(8f, .25f, 1f / 3f, .052f),
                     _ => Vector4.zero,
                 };
                 material.SetVector("_FinishRelief", relief);
@@ -462,6 +464,7 @@ namespace Metro.App.Views {
                     "wall.aluminum" => new Vector4(.58f, .92f, 4f, 0f),
                     "ceil.steel" => new Vector4(.65f, .82f, 4f, 0f),
                     "ceil.metal" => new Vector4(.56f, .85f, 4f, 0f),
+                    "roof.aluzinc" => new Vector4(.58f, .85f, 4f, 0f),
                     _ => Vector4.zero,
                 };
                 material.SetVector("_FixtureReflection", reflection);

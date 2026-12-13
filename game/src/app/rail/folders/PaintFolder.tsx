@@ -16,15 +16,17 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
   const tool = useStore((s) => s.tool)
   const paintMode = useStore((s) => s.paintMode)
   const paintFinish = useStore((s) => s.paintFinish)
-  const openColourMenu = subMenu === 'paint:wall.enamel' || subMenu === 'paint:wall.plaster'
+  const openColourMenu = subMenu === 'paint:wall.enamel' || subMenu === 'paint:wall.plaster' || subMenu === 'paint:roof.aluzinc'
   const station = useStore((s) => (openColourMenu ? s.station : null))
   const enamelColour = useStore((s) => s.enamelColour)
   const plasterColour = useStore((s) => s.plasterColour)
+  const aluzincColour = useStore((s) => s.aluzincColour)
   const st = useStore.getState
-  const colourFor = (id: string): number => id === 'wall.enamel' ? enamelColour : plasterColour
-  const menuFor = (id: string): 'enamel' | 'plaster' | null => id === 'wall.enamel' ? 'enamel' : id === 'wall.plaster' ? 'plaster' : null
+  const colourFor = (id: string): number => id === 'wall.enamel' ? enamelColour : id === 'roof.aluzinc' ? aluzincColour : plasterColour
+  const menuFor = (id: string): 'enamel' | 'plaster' | 'aluzinc' | null => id === 'wall.enamel' ? 'enamel' : id === 'wall.plaster' ? 'plaster' : id === 'roof.aluzinc' ? 'aluzinc' : null
   const changeColour = (id: string, colour: number): void => {
     if (id === 'wall.enamel') st().setEnamelColour(colour)
+    else if (id === 'roof.aluzinc') st().setAluzincColour(colour)
     else st().setPlasterColour(colour)
     st().selectPaintFinish(customFinishId(id, colour))
   }
@@ -35,6 +37,7 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
     const base = finishBaseId(paintFinish)
     if (base === 'wall.enamel') st().setEnamelColour(tint)
     if (base === 'wall.plaster') st().setPlasterColour(tint)
+    if (base === 'roof.aluzinc') st().setAluzincColour(tint)
   }, [paintFinish])
 
   return (

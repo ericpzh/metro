@@ -8,6 +8,7 @@ import { DEFAULT_MATERIAL, finishDef, finishMapOf } from '../src/sim/finishes.ts
 import { DEFAULT_ROOF_FINISH } from '../src/sim/structures.ts'
 import { finishMaterialProperties, obsidianPixelAt } from '../src/render/materials.ts'
 import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler } from '../src/render/aggregateFinish.ts'
+import { ROOF_GRAIN_METRES, ROOF_GRAIN_RESOLUTION, roofGrainSampler } from '../src/render/roofFinish.ts'
 import { CHUNK, buildSolidSet, meshChunk } from '../src/render/chunkMesher.ts'
 
 test('model labels shrink only when their actual ink exceeds the allotted width', () => {
@@ -72,6 +73,26 @@ test('material tuning keeps seams and periodic stone deterministic', () => {
   assert.deepEqual(obsidian, { roughness: 0.24, metalness: 0.02 })
   assert.deepEqual(steel, { roughness: 0.55, metalness: 0.4 })
   assert.deepEqual(hardwood, { roughness: 0.78, metalness: 0.02 })
+  assert.deepEqual(finishMaterialProperties(finishDef('roof.aluzinc')), { roughness: 0.32, metalness: 0.24 })
+  assert.deepEqual(finishMaterialProperties(finishDef('roof.tile')), { roughness: 0.78, metalness: 0.02 })
+})
+
+test('aluzinc and roof-tile grain samplers are deterministic, seamless, and detailed', () => {
+  assert.equal(ROOF_GRAIN_RESOLUTION / ROOF_GRAIN_METRES, 512)
+  for (const [look, id] of [['aluzinc', 'roof.aluzinc'], ['roof-tile', 'roof.tile']]) {
+    const tint = finishDef(id).tint
+    const sampler = roofGrainSampler(look, tint)
+    const pixel = (x, y, sample = sampler) => {
+      const rgba = new Uint8ClampedArray(4)
+      sample(rgba, 0, x, y)
+      return [...rgba]
+    }
+    assert.deepEqual(pixel(23.5, 41.5), pixel(23.5, 41.5, roofGrainSampler(look, tint)))
+    assert.deepEqual(pixel(-0.5, 41.5), pixel(ROOF_GRAIN_RESOLUTION - 0.5, 41.5))
+    assert.deepEqual(pixel(23.5, -0.5), pixel(23.5, ROOF_GRAIN_RESOLUTION - 0.5))
+    assert.ok(new Set(Array.from({ length: 16 }, (_, i) => pixel(i + 0.5, 41.5)[0])).size > 2,
+      `${look} has visible micro-grain variation`)
+  }
 })
 
 test('concrete and granite resolve fine detail while retaining a seamless four-metre tile', () => {

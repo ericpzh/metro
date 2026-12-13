@@ -36,6 +36,9 @@ public class StationFinishLibraryTests {
         var roots = new[] {
             "Assets/StationDesigner/Resources/StationFinishes/floor.concrete.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/wall.enamel.png",
+            "Assets/StationDesigner/Resources/StationFinishes/detail/roof.aluzinc.png",
+            "Assets/StationDesigner/Resources/StationFinishes/roof.aluzinc.png",
+            "Assets/StationDesigner/Resources/StationFinishes/roof.tile.png",
         };
         foreach (var path in roots) {
             Assert.IsTrue(File.Exists(path), "the staged export is missing " + path);
@@ -53,7 +56,7 @@ public class StationFinishLibraryTests {
     public void TheStagedExportLoadsEveryAlbedoFromResources() {
         var library = Load(out _);
         try {
-            Assert.AreEqual(21, library.FinishCount, "the export carries the 21 stock finishes");
+            Assert.AreEqual(23, library.FinishCount, "the export carries the 23 stock finishes");
             var missing = new List<string>();
             foreach (var id in library.Ids) {
                 var material = library.For(id);
@@ -119,7 +122,11 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(Vector4.zero, library.For("wall.plaster").GetVector("_FixtureReflection"));
         var stainless = library.For("wall.stainless").GetVector("_FixtureReflection");
         var aluminum = library.For("wall.aluminum").GetVector("_FixtureReflection");
+        var aluzinc = library.For("roof.aluzinc").GetVector("_FixtureReflection");
         Assert.AreEqual(4f, stainless.z);
+        Assert.AreEqual(4f, aluzinc.z);
+        Assert.AreEqual(aluzinc, library.For("roof.aluzinc#34495e").GetVector("_FixtureReflection"));
+        Assert.AreEqual(Vector4.zero, library.For("roof.tile").GetVector("_FixtureReflection"));
         Assert.Greater(stainless.x, aluminum.x, "brushed stainless has stronger fixture highlights");
         Assert.Less(stainless.y, aluminum.y, "aluminum uses a broader highlight");
     }
@@ -128,7 +135,8 @@ public class StationFinishLibraryTests {
     public void PhysicalSurfaceMapsAreLinearSharedAndBoundOnlyToSupportedFinishes() {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete",
-                     "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal" }) {
+                     "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal",
+                     "roof.aluzinc", "roof.tile" }) {
             var material = library.For(id);
             var surface = material.GetTexture("_FinishSurface") as Texture2D;
             Assert.IsNotNull(surface, id);
@@ -139,6 +147,8 @@ public class StationFinishLibraryTests {
         }
         Assert.AreSame(library.For("wall.enamel").GetTexture("_FinishSurface"),
             library.For("wall.enamel#ff4242").GetTexture("_FinishSurface"));
+        Assert.AreSame(library.For("roof.aluzinc").GetTexture("_FinishSurface"),
+            library.For("roof.aluzinc#384a5e").GetTexture("_FinishSurface"));
         Assert.IsFalse(library.For("floor.track").IsKeywordEnabled("_STATION_SURFACE_MAP"));
         Assert.IsEmpty(TextureProblems(library));
     }
@@ -170,14 +180,19 @@ public class StationFinishLibraryTests {
         var enamel = library.For("wall.enamel").GetVector("_FinishRelief");
         var tile = library.For("floor.tile").GetVector("_FinishRelief");
         var concrete = library.For("floor.concrete").GetVector("_FinishRelief");
+        var aluzinc = library.For("roof.aluzinc").GetVector("_FinishRelief");
+        var roofTile = library.For("roof.tile").GetVector("_FinishRelief");
         Assert.AreEqual(new Vector4(1, .28f, .28f, .115f), baffle);
         Assert.AreEqual(new Vector4(2, baffle.y, baffle.z, baffle.w), crosswise);
         Assert.AreEqual(new Vector4(3, .6f, 1.2f, .012f), panel);
         Assert.AreEqual(new Vector4(4, 1, 1, .008f), enamel);
         Assert.AreEqual(new Vector4(5, .5f, .5f, .004f), tile);
         Assert.AreEqual(new Vector4(6, 2f, 1f, .004f), concrete);
+        Assert.AreEqual(new Vector4(7, .25f, 2f, .036f), aluzinc);
+        Assert.AreEqual(new Vector4(8, .25f, 1f / 3f, .052f), roofTile);
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
         Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
+        Assert.AreEqual(aluzinc, library.For("roof.aluzinc#2d4155").GetVector("_FinishRelief"));
         Assert.AreEqual(Vector4.zero, library.For("ceil.steel").GetVector("_FinishRelief"));
         Assert.AreEqual(concrete, library.For("unknown-material").GetVector("_FinishRelief"));
         Assert.AreEqual(Vector4.zero, library.For("floor.granite").GetVector("_FinishRelief"));
@@ -270,6 +285,101 @@ public class StationFinishLibraryTests {
     }
 
     [Test]
+    public void GpuRoofMaterialsRenderRibsAndBarrelTiles() {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("GPU check requires graphics.");
+        var shader = StationFinishLibrary.FindShader();
+        using var library = StationFinishLibrary.LoadFromResources(Folder, shader);
+
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        var uvs = new List<Vector2>();
+        // Pitched roof sheet sloping downward toward -Z (eave) with ridge along X.
+        var edgeX = Vector3.right * 4f;
+        var edgeSlope = new Vector3(0f, -1.6f, -3.6f);
+        var normal = Vector3.Cross(edgeX, edgeSlope).normalized;
+        BoxFaces.AppendFaceUv(vertices, triangles, uvs, new Vector3(0f, 1.8f, 0f), normal * 0.01f, edgeX, edgeSlope);
+        var mesh = new Mesh();
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.SetUVs(0, uvs);
+        mesh.RecalculateNormals();
+
+        const int layer = 31;
+        var sheet = new GameObject("Roof finish test", typeof(MeshFilter), typeof(MeshRenderer)) { layer = layer };
+        sheet.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = sheet.GetComponent<MeshRenderer>();
+        var lightObject = new GameObject("Roof finish test key light", typeof(Light));
+        var keyLight = lightObject.GetComponent<Light>();
+        keyLight.type = LightType.Directional;
+        keyLight.color = new Color(1f, 0.98f, 0.94f);
+        keyLight.intensity = 1.6f;
+        lightObject.transform.rotation = Quaternion.LookRotation(new Vector3(-0.55f, -0.72f, 0.42f).normalized);
+        var cameraObject = new GameObject("Roof finish test camera", typeof(Camera));
+        var camera = cameraObject.GetComponent<Camera>();
+        var target = new RenderTexture(800, 600, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+        var previousTarget = RenderTexture.active;
+        var ambient = Shader.GetGlobalColor("_StationAmbient");
+        var hemiSky = Shader.GetGlobalColor("_StationHemiSky");
+        var hemiGround = Shader.GetGlobalColor("_StationHemiGround");
+        try {
+            Shader.SetGlobalColor("_StationAmbient", StationRenderRig.AmbientEquator);
+            Shader.SetGlobalColor("_StationHemiSky", new Color(0.42f, 0.48f, 0.56f, 1f));
+            Shader.SetGlobalColor("_StationHemiGround", new Color(0.18f, 0.17f, 0.16f, 1f));
+            camera.cullingMask = 1 << layer;
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.targetTexture = target;
+            camera.fieldOfView = 45f;
+            camera.transform.position = new Vector3(0.4f, 3.6f, -3.4f);
+            camera.transform.LookAt(new Vector3(0f, 1.8f, 0f));
+
+            int SampleSpread(string finishId) {
+                renderer.sharedMaterial = library.For(finishId);
+                camera.Render();
+                Assert.IsFalse(ShaderUtil.ShaderHasError(shader), "StationFinish.shader must compile cleanly for " + finishId);
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                var px = image.GetPixels32();
+                int minL = 255, maxL = 0;
+                for (int y = target.height / 3; y < target.height * 2 / 3; y++) {
+                    for (int x = target.width / 3; x < target.width * 2 / 3; x++) {
+                        var c = px[y * target.width + x];
+                        int l = (c.r * 3 + c.g * 6 + c.b) / 10;
+                        if (l < minL) minL = l;
+                        if (l > maxL) maxL = l;
+                    }
+                }
+                Assert.Greater(maxL, 35, finishId + " must render visibly lit roof pixels");
+                var dumpDir = System.Environment.GetEnvironmentVariable("METRO_ROOF_VISUAL_DIR");
+                if (!string.IsNullOrEmpty(dumpDir)) {
+                    Directory.CreateDirectory(dumpDir);
+                    File.WriteAllBytes(Path.Combine(dumpDir, "unity-" + finishId.Replace('#', '_') + ".png"), image.EncodeToPNG());
+                }
+                return maxL - minL;
+            }
+
+            Assert.Greater(SampleSpread("roof.aluzinc"), 30, "aluzinc roof ribs must produce strong light/shadow relief");
+            Assert.Greater(SampleSpread("roof.aluzinc#3d5a73"), 20, "custom-tinted aluzinc roof must preserve ribbed relief");
+            Assert.Greater(SampleSpread("roof.tile"), 35, "terracotta roof tiles must produce strong barrel & course-shadow relief");
+        } finally {
+            Shader.SetGlobalColor("_StationAmbient", ambient);
+            Shader.SetGlobalColor("_StationHemiSky", hemiSky);
+            Shader.SetGlobalColor("_StationHemiGround", hemiGround);
+            camera.targetTexture = null;
+            RenderTexture.active = previousTarget;
+            Object.DestroyImmediate(lightObject);
+            Object.DestroyImmediate(cameraObject);
+            Object.DestroyImmediate(sheet);
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(image);
+            Object.DestroyImmediate(target);
+        }
+    }
+
+    [Test]
     public void APaintedFinishMapsItsAlbedoAndKeepsThePaintedColour() {
         var library = Load(out _);
         try {
@@ -285,6 +395,14 @@ public class StationFinishLibraryTests {
             var facts = library.Facts(painted);
             Assert.AreEqual(1f, facts.RepeatU, 0.001f, "the export repeats one tile per metre");
             Assert.AreEqual(1f, facts.RepeatV, 0.001f, "the export repeats one tile per metre");
+
+            const string paintedAluzinc = "roof.aluzinc#2c4a6b";
+            Assert.IsTrue(library.IsKnown(paintedAluzinc), "a custom aluzinc tint must resolve");
+            var aluzincMat = library.For(paintedAluzinc);
+            Assert.IsNotNull(aluzincMat.GetTexture("_BaseMap"), "custom aluzinc must bind its neutral detail map");
+            var aluzincCol = aluzincMat.GetColor("_BaseColor");
+            Assert.Greater(aluzincCol.b, aluzincCol.r, "custom aluzinc keeps its painted blue-slate hue");
+            Assert.IsTrue(library.Facts(paintedAluzinc).HasNeutralDetail, "aluzinc ships a neutral white-base detail map");
         } finally {
             library.Dispose();
         }

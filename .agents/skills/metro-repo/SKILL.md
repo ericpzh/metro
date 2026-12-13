@@ -41,6 +41,20 @@ and [metro-unity](../metro-unity/SKILL.md). Bake the 3D tile PNGs with
 affected base assets. Verify Wall placement with `column-delete.test.mjs` and
 Unity `StationStructureBuilderTests`.
 
+For roads across Web and Unity, use the simulation, renderer, and Unity skills together.
+Keep `sim/roadPlacement.ts` (`roadSurfaceReason`) and `StationRoadLayout.SurfaceReason`
+aligned so roads can be placed at any height (underground, grade `0 m`, or elevated)
+wherever the footprint has a complete solid floor (or unexcavated `z = 0` street) and
+4 m of clear headroom (`dz = 1..4`, counting unexcavated `z = 0` virtual street as solid
+for `z = -4..-1`). Scope `hideGround`/`HideGround` to `z = 0` roads and their traffic
+(`ModuleSystem.ts`, `LevelSystem.ts`, `RoadTrafficSystem.ts`; Unity `StationSectionView`
+and `RoadVehicleViews`) so underground and elevated roads stay visible when hiding grade
+ground. Keep Unity's road preview (`StationRoadView.ShowPreview`, `StationRoadTool.Hover`,
+`StationRoadEdits` `SurfaceValid`, and `StationPointerRouter`) in parity with Web's
+translucent blue/red tinted asphalt deck, curbs, lane dashes/arrows, and cyan/gold node
+rings. Verify with `game/test/roads.test.mjs`, `game/test/road-performance.test.mjs`,
+`unity/tests/edit-notices.test.mjs`, and Unity `StationRoadTests` / `StationRoadParityTests`.
+
 For ambient road vehicle models, use the Unity assets and game renderer skills together.
 Keep the six promoted GLBs reproducible from `RoadVehicleModel.ts` and the builders in
 `game/src/render/models/pieces/vehicles/` through `tools/unity-assets/export-vehicle.mjs`.
@@ -68,6 +82,19 @@ per panel. Upward floor faces use 2 × 2 m saw-cut joints without tie holes.
 Keep relief in the shader and align it in original mesh metres so joints continue
 across chunks and stay attached when floor trays move. Verify the rendered wall
 and floor in Unity (`StationFinishLibraryTests`) and WebGL.
+
+For roof finishes (`roof.aluzinc` 铝锌屋顶 with custom colour and `roof.tile` 瓦片,
+grouped under `other` in `game/src/sim/finishes.ts`), keep the isotropic grain
+(`game/src/render/roofFinish.ts`) and slope-aware 3D parallax/normal relief
+(`game/src/render/roofRelief.ts` and Unity `StationFinishRelief.hlsl` profiles `7`
+and `8`, bound in `StationFinishLibrary.cs` and registered in `StationLoadCoordinator.cs`)
+in sync so ribs and barrel tiles run strictly downhill on pitched roof sheets and
+45° wedges while aligning continuously on flat decks. Export albedo, neutral
+`detail/roof.aluzinc.png`, and linear `surface/` maps via `export-station-finishes.mjs`
++ `ensure-meta.mjs`, omit pitched-roof steel standing-seam bars on `roof.tile` in
+`RoofModel.ts` and `StationStructureModuleViews.cs`, and verify with Web `surfaces`,
+`paint-mode`, `render-regressions` and Unity `StationFinishLibraryTests`,
+`StationCellMeshTests`, and `StationGroundAndZoneParityTests`.
 
 For brushed 304 stainless steel across Web and Unity, route every stainless surface
 through the shared common-materials registries rather than ad-hoc per-builder materials:

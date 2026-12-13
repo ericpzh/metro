@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { PieceBuilder, finishSlab } from '../PieceBuilder.ts'
 import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE, TRUSS_ROOF_EAVE, TRUSS_ROOF_SKIN, TRUSS_ROOF_CHORD, trussRoofRidge, CANOPY_ROOF_DROP, CANOPY_POST_RADIUS, canopyPosts } from '../../../sim/structures.ts'
+import { finishBaseId } from '../../../sim/finishes.ts'
 import type { Module } from '../../../sim/types.ts'
 import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
@@ -24,7 +25,9 @@ export class RoofModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'roof' }>): THREE.Group {
     const group = new THREE.Group()
     // The finish brush paints the roof sheets; the supporting truss stays steel.
-    const mat = this.ctx.finish(mod.cfg.finish ?? DEFAULT_ROOF_FINISH)
+    const finishId = mod.cfg.finish ?? DEFAULT_ROOF_FINISH
+    const isRoofTiles = finishBaseId(finishId) === 'roof.tile'
+    const mat = this.ctx.finish(finishId)
     const metal = this.ctx.mats.steel
     const darkSteel = this.ctx.mats.darkSteel ?? metal
     const black = this.ctx.mats.black ?? darkSteel
@@ -115,8 +118,10 @@ export class RoofModel extends PieceBuilder {
       const botSeamY = sheetMidY - ny * (roofThickness / 2 + 0.002)
       const botSeamZ = sheetMidZ - nz * (roofThickness / 2 + 0.002)
       for (let rx = -0.25; rx < length - 0.5; rx += 0.5) {
-        hw.box('darkSteel', rx + nx, ribY, ribZ, 0.024, ribLen, 0.024, angle, 0, 0)
-        hw.box('steel', rx + nx, ribY + ny * 0.013, ribZ + nz * 0.013, 0.030, ribLen, 0.006, angle, 0, 0)
+        if (!isRoofTiles) {
+          hw.box('darkSteel', rx + nx, ribY, ribZ, 0.024, ribLen, 0.024, angle, 0, 0)
+          hw.box('steel', rx + nx, ribY + ny * 0.013, ribZ + nz * 0.013, 0.030, ribLen, 0.006, angle, 0, 0)
+        }
         if (Math.abs((rx + 0.25) % 1) < 0.01) {
           hw.box('black', rx, botSeamY, botSeamZ, 0.012, slopeLen - 0.08, 0.005, angle, 0, 0)
         }

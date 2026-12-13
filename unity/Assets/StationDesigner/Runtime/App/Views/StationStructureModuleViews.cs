@@ -1339,6 +1339,7 @@ namespace Metro.App.Views {
         static StructureParts BuildRoofPartsCore(ModuleFacts module, Material sheet, Material steel,
             Material darkSteel, Material black, bool detailed,
             out string variant, out float length, out float width) {
+            bool isRoofTiles = string.Equals(StationFinishIds.BaseId(module.Config.Text("finish")), "roof.tile", StringComparison.Ordinal);
             var parts = new StructureParts();
             length = Math.Max(1, module.Width);
             width = Math.Max(1, module.Depth);
@@ -1419,8 +1420,10 @@ namespace Metro.App.Views {
                         float botSeamY = sheetMidY - ny * (skin * .5f + .002f);
                         float botSeamZ = sheetMidZ - nz * (skin * .5f + .002f);
                         for (float rx = -.25f; rx < length - .5f; rx += .5f) {
-                            parts.RotatedXBox(darkSteel, rx, ribY, ribZ, .024f, ribLen, .024f, angle);
-                            parts.RotatedXBox(steel, rx, ribY + ny * .013f, ribZ + nz * .013f, .030f, ribLen, .006f, angle);
+                            if (!isRoofTiles) {
+                                parts.RotatedXBox(darkSteel, rx, ribY, ribZ, .024f, ribLen, .024f, angle);
+                                parts.RotatedXBox(steel, rx, ribY + ny * .013f, ribZ + nz * .013f, .030f, ribLen, .006f, angle);
+                            }
                             if (Mathf.Abs(Mathf.Repeat(rx + .25f, 1f)) < .01f) {
                                 parts.RotatedXBox(black, rx, botSeamY, botSeamZ, .012f, run - .08f, .005f, angle);
                             }

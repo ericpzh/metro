@@ -473,6 +473,8 @@ export const messages = {
   "softwood": { "zh": "软木", "en": "Softwood" },
   "hardwood": { "zh": "硬木", "en": "Hardwood" },
   "aluminum_panels": { "zh": "铝板", "en": "Aluminum panels" },
+  "aluzinc_roof": { "zh": "铝锌屋顶", "en": "Aluzinc roof" },
+  "roof_tiles": { "zh": "瓦片", "en": "Roof tiles" },
   "hide_panel": { "zh": "隐藏{0}", "en": "Hide {0}" },
   "show_panel": { "zh": "显示{0}", "en": "Show {0}" },
   "view_cube": { "zh": "视角方块", "en": "view cube" },

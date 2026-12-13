@@ -35,7 +35,7 @@ export interface FinishDef {
   /** Rain cover / light, cosmetic in the base game (§4.3). */
   cover: boolean
   /** Which procedural base the renderer draws. */
-  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'stainless' | 'soil'
+  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
   /** Base tint, hexadecimal. */
   tint: number
 }
@@ -69,6 +69,9 @@ export const FINISH_LIST: readonly FinishDef[] = [
   { id: 'wall.stainless', label: msg('stainless_steel'), family: 'wall', speed: 1.0, cover: false, look: 'stainless', tint: 0x9aa2ab },
   { id: 'wall.aluminum', label: msg('aluminum_panels'), family: 'wall', speed: 1, cover: false, look: 'metal', tint: 0xc2c8cd },
   { id: 'floor.obsidian', label: msg('obsidian'), family: 'floor', speed: 1.0, cover: false, look: 'obsidian', tint: 0x282b2a },
+  // 屋顶 Roof materials — exposed in the 其他 palette category; paint any face.
+  { id: 'roof.aluzinc', label: msg('aluzinc_roof'), family: 'floor', speed: 1.0, cover: false, look: 'aluzinc', tint: 0x94a3b2 },
+  { id: 'roof.tile', label: msg('roof_tiles'), family: 'floor', speed: 1.0, cover: false, look: 'roof-tile', tint: 0xc26745 },
 ] as const
 
 const BY_ID = new Map<FinishId, FinishDef>(FINISH_LIST.map((f) => [f.id, f]))
@@ -90,7 +93,7 @@ export function finishPaletteGroups(): FinishGroup[] {
     { fam: 'stone', label: msg('material_stone'), ids: ['floor.concrete', 'floor.granite', 'floor.marble', 'floor.limestone', 'floor.sandstone', 'floor.slate', 'floor.soil', 'floor.obsidian'] },
     { fam: 'metal', label: msg('material_metal'), ids: ['wall.stainless', RAMP_SOFFIT_FINISH, 'wall.aluminum', 'ceil.metal'] },
     { fam: 'wood', label: msg('material_wood'), ids: ['floor.softwood', 'floor.hardwood'] },
-    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'ceil.baffle', 'ceil.baffle-cross', 'floor.track', 'floor.tile'] },
+    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'ceil.baffle', 'ceil.baffle-cross', 'floor.track', 'floor.tile', 'roof.aluzinc', 'roof.tile'] },
   ].map(({ fam, label, ids }) => ({ fam: fam as FinishGroup['fam'], label, items: ids.map((id) => finishDef(id)) }))
 }
 

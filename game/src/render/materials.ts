@@ -7,6 +7,8 @@ import * as THREE from 'three'
 import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLook } from './aggregateFinish.ts'
 import { createCommonStainless } from './commonMaterials.ts'
 import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
+import { ROOF_GRAIN_METRES, ROOF_GRAIN_RESOLUTION, isRoofLook, roofGrainSampler } from './roofFinish.ts'
+import { AluzincRoofMaterial, RoofTileMaterial } from './roofRelief.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, finishTint, type FinishDef } from '../sim/finishes.ts'
 import type { Cell, FinishId, Module, StationData } from '../sim/types.ts'
 
@@ -63,6 +65,18 @@ function aggregateCanvas(look: 'concrete' | 'granite', tint: number): HTMLCanvas
   const { c, g } = canvas(size)
   const pixels = g.createImageData(size, size)
   const sample = aggregateSampler(look, tint)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    sample(pixels.data, (y * size + x) * 4, x + 0.5, y + 0.5)
+  }
+  g.putImageData(pixels, 0, 0)
+  return c
+}
+
+function roofGrainCanvas(look: 'aluzinc' | 'roof-tile', tint: number): HTMLCanvasElement {
+  const size = ROOF_GRAIN_RESOLUTION
+  const { c, g } = canvas(size)
+  const pixels = g.createImageData(size, size)
+  const sample = roofGrainSampler(look, tint)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     sample(pixels.data, (y * size + x) * 4, x + 0.5, y + 0.5)
   }
@@ -338,7 +352,14 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
       return enamelCanvas(def.tint)
     case 'soil':
       return soilCanvas()
+    case 'aluzinc':
+    case 'roof-tile':
+      return roofGrainCanvas(def.look, def.tint)
   }
+}
+
+export function finishCanvas(def: FinishDef): HTMLCanvasElement {
+  return canvasFor(def)
 }
 
 function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
@@ -355,9 +376,16 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   }
   const props = finishMaterialProperties(def)
   const aggregate = isAggregateLook(def.look)
-  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : 1)
-  if (aggregate) map.anisotropy = 8
-  const Material = def.look === 'concrete' ? ConcreteFormworkMaterial : THREE.MeshStandardMaterial
+  const roof = isRoofLook(def.look)
+  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : roof ? 1 / ROOF_GRAIN_METRES : 1)
+  if (aggregate || roof) map.anisotropy = 8
+  const Material = def.look === 'concrete'
+    ? ConcreteFormworkMaterial
+    : def.look === 'aluzinc'
+      ? AluzincRoofMaterial
+      : def.look === 'roof-tile'
+        ? RoofTileMaterial
+        : THREE.MeshStandardMaterial
   return new Material({
     map,
     vertexColors: true,
@@ -373,6 +401,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
 /** Pure material tuning, shared with renderer tests without a browser canvas. */
 export function finishMaterialProperties(def: FinishDef): { roughness: number; metalness: number } {
   if (def.look === 'stainless') return { roughness: 0.28, metalness: 0.89 }
+  if (def.look === 'aluzinc') return { roughness: 0.32, metalness: 0.24 }
+  if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }
   const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'
   return {
     roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'marble' ? 0.3 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,
