@@ -128,20 +128,32 @@ function canvasFor(id) {
   return canvas
 }
 
-/** A neutral, white-base copy for a tintable look: multiply by a colour to tint it. */
+/** A neutral, white-base copy for a tintable finish: multiply by a colour to tint it. */
 function neutralCanvas(id) {
-  const def = finishDef(id)
-  return canvasFor(customFinishId(finishBaseId(id), 0xffffff))
+  const base = finishBaseId(id)
+  if (base === 'ceil.metal') {
+    const c = createCanvas(64, 64)
+    const g = c.getContext('2d')
+    g.fillStyle = '#ebebeb'
+    g.fillRect(0, 0, 64, 64)
+    for (let i = 0; i < 900; i++) {
+      const y = Math.floor(Math.random() * 64)
+      const v = 0.16 + Math.random() * 0.22
+      g.fillStyle = `rgba(255,255,255,${v.toFixed(2)})`
+      g.fillRect(0, y, 64, 1)
+    }
+    return c
+  }
+  return canvasFor(customFinishId(base, 0xffffff))
 }
 
 /**
- * Which looks get a neutral white-base copy. Only 涂料 (`wall.plaster`) and 搪瓷板
- * (`wall.enamel`) are tinted by the rail's colour pickers (`PaintFolder.tsx`), and a
- * white-base map is what lets Unity render `wall.enamel#ff4242` as a real red panel
- * without shipping a texture per colour. Any other custom tint resolves to the stock
- * base's baked albedo and a documented colour ratio (`StationFinishLibrary`).
+ * Which base finishes get a neutral white-base copy. Only 涂料 (`wall.plaster`),
+ * 搪瓷板 (`wall.enamel`), 铝锌屋顶 (`roof.aluzinc`), and 金属吊顶 (`ceil.metal`)
+ * are tinted by the rail's colour pickers (`PaintFolder.tsx`), and a white-base
+ * map lets Unity render custom tints without shipping a texture per colour.
  */
-const TINTABLE_LOOKS = new Set(['plaster', 'enamel', 'aluzinc'])
+const TINTABLE_IDS = new Set(['wall.plaster', 'wall.enamel', 'roof.aluzinc', 'ceil.metal'])
 const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel', 'metal-strips'])
 const clamp01 = (value) => Math.max(0, Math.min(1, value))
 const byte = (value) => Math.round(clamp01(value) * 255)
@@ -257,7 +269,7 @@ for (const id of libraryIds) {
     const surfacePng = await surfaceFor(def, canvas, props.roughness)
     if (surfacePng) files.set(surfacePath, surfacePng)
   }
-  const tintable = TINTABLE_LOOKS.has(def.look)
+  const tintable = TINTABLE_IDS.has(baseId)
   let detail = null
   let detailPng = null
   if (tintable) {

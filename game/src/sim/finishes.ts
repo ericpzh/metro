@@ -85,7 +85,7 @@ BY_ID.set('wall.soil', { id: 'wall.soil', label: msg('earth_wall'), family: 'wal
 /** A family block in the 材质 folder's palette, as it is headed there. */
 export interface FinishGroup {
   /** Material category; independent of the legacy face family. */
-  fam: 'stone' | 'metal' | 'wood' | 'other'
+  fam: 'stone' | 'metal' | 'wood' | 'ceiling' | 'other'
   /** The heading the folder prints over the block. */
   label: string
   items: FinishDef[]
@@ -95,9 +95,10 @@ export interface FinishGroup {
 export function finishPaletteGroups(): FinishGroup[] {
   return [
     { fam: 'stone', label: msg('material_stone'), ids: ['floor.concrete', 'floor.granite', 'floor.marble', 'floor.limestone', 'floor.sandstone', 'floor.slate', 'floor.soil', 'floor.obsidian'] },
-    { fam: 'metal', label: msg('material_metal'), ids: ['wall.stainless', RAMP_SOFFIT_FINISH, 'wall.aluminum', 'ceil.metal'] },
+    { fam: 'metal', label: msg('material_metal'), ids: ['wall.stainless', RAMP_SOFFIT_FINISH, 'wall.aluminum'] },
     { fam: 'wood', label: msg('material_wood'), ids: ['floor.softwood', 'floor.hardwood'] },
-    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'ceil.baffle', 'ceil.baffle-cross', 'ceil.metal-strips', 'ceil.metal-strips-cross', 'ceil.triangular-lattice', 'ceil.triangular-lattice-cross', 'floor.track', 'floor.tile', 'roof.aluzinc', 'roof.tile'] },
+    { fam: 'ceiling', label: msg('material_ceiling'), ids: ['ceil.baffle', 'ceil.baffle-cross', 'ceil.metal-strips', 'ceil.metal-strips-cross', 'ceil.triangular-lattice', 'ceil.triangular-lattice-cross', 'ceil.metal'] },
+    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'floor.track', 'floor.tile', 'roof.aluzinc', 'roof.tile'] },
   ].map(({ fam, label, ids }) => ({ fam: fam as FinishGroup['fam'], label, items: ids.map((id) => finishDef(id)) }))
 }
 

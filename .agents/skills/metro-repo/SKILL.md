@@ -85,11 +85,13 @@ and floor in Unity (`StationFinishLibraryTests`) and WebGL.
 
 For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`,
 `ceil.metal-strips`/`ceil.metal-strips-cross`, `ceil.triangular-lattice`/`ceil.triangular-lattice-cross`,
-`ceil.metal`, `wall.enamel`, `floor.tile`), keep `game/src/sim/finishes.ts`,
-`StationLoadCoordinator.cs`, Web shaders (`game/src/render/finishRelief.ts`
-`BaffleCeilingMaterial`/`PanelReliefMaterial` and `ceilingLattice.ts`), and Unity
-`StationFinishRelief.hlsl` (profiles `1`–`5`, `9`, `10`, bound in `StationFinishLibrary.cs`)
-in sync. Project strip cassette UVs in document metres across cell boundaries.
+`ceil.metal` with custom colour via `detail/ceil.metal.png` and `metalCeilingColour`,
+plus `wall.enamel` and `floor.tile`), keep the dedicated `ceiling` (`天花`) palette
+sub-group in `game/src/sim/finishes.ts`, `StationLoadCoordinator.cs`, Web shaders
+(`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial` and
+`ceilingLattice.ts`), and Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`, `10`,
+bound in `StationFinishLibrary.cs`) in sync. Project strip cassette UVs in document
+metres across cell boundaries.
 Material palette tiles in `PaintFolder.tsx` render flat, full-bleed 3D surface captures
 (`FINISH_THUMBNAILS` in `moduleThumbnailAssets.ts`, `drawFlatFinish` in `moduleThumbnails.ts`,
 and dynamic custom-tint recolouring in `liveFinishThumbnails.ts`) baked into

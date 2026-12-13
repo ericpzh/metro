@@ -34,6 +34,7 @@ export interface PaintSlice {
   enamelColour: number
   plasterColour: number
   aluzincColour: number
+  metalCeilingColour: number
 
   setPaintMode: (m: PaintMode) => void
   /** Hand the brush back after its own `pick` overlay, in whichever of 单块/整面 it was entered with. */
@@ -48,6 +49,7 @@ export interface PaintSlice {
   setEnamelColour: (colour: number) => void
   setPlasterColour: (colour: number) => void
   setAluzincColour: (colour: number) => void
+  setMetalCeilingColour: (colour: number) => void
 }
 
 export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set, get) => ({
@@ -57,6 +59,7 @@ export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set
   enamelColour: finishDef('wall.enamel').tint,
   plasterColour: finishDef('wall.plaster').tint,
   aluzincColour: finishDef('roof.aluzinc').tint,
+  metalCeilingColour: finishDef('ceil.metal').tint,
 
   // 取色 is a mode the player leaves the moment they pick a face, so it never
   // becomes the brush's setting; only 单块 / 整面 replace what `resumePaintMode`
@@ -73,4 +76,5 @@ export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set
   setEnamelColour: (colour) => set({ enamelColour: colour }),
   setPlasterColour: (colour) => set({ plasterColour: colour }),
   setAluzincColour: (colour) => set({ aluzincColour: colour }),
+  setMetalCeilingColour: (colour) => set({ metalCeilingColour: colour }),
 })

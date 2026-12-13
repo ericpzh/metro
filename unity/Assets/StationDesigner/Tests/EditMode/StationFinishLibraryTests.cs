@@ -37,6 +37,7 @@ public class StationFinishLibraryTests {
             "Assets/StationDesigner/Resources/StationFinishes/floor.concrete.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/wall.enamel.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/roof.aluzinc.png",
+            "Assets/StationDesigner/Resources/StationFinishes/detail/ceil.metal.png",
             "Assets/StationDesigner/Resources/StationFinishes/roof.aluzinc.png",
             "Assets/StationDesigner/Resources/StationFinishes/roof.tile.png",
         };
@@ -56,7 +57,10 @@ public class StationFinishLibraryTests {
     public void TheStagedExportLoadsEveryAlbedoFromResources() {
         var library = Load(out _);
         try {
-            Assert.AreEqual(25, library.FinishCount, "the export carries the 25 stock finishes");
+            Assert.AreEqual(27, library.FinishCount, "the export carries the 27 stock finishes");
+            Assert.IsTrue(library.Facts("ceil.metal").HasNeutralDetail, "metal ceiling has a neutral detail map for custom colours");
+            Assert.AreEqual(5, library.PaletteGroups.Count, "stone, metal, wood, ceiling, other");
+            Assert.AreEqual("ceiling", library.PaletteGroups[3].fam);
             var missing = new List<string>();
             var albedos = new HashSet<Texture>();
             foreach (var id in library.Ids) {
@@ -151,6 +155,8 @@ public class StationFinishLibraryTests {
             library.For("wall.enamel#ff4242").GetTexture("_FinishSurface"));
         Assert.AreSame(library.For("roof.aluzinc").GetTexture("_FinishSurface"),
             library.For("roof.aluzinc#384a5e").GetTexture("_FinishSurface"));
+        Assert.AreSame(library.For("ceil.metal").GetTexture("_FinishSurface"),
+            library.For("ceil.metal#556677").GetTexture("_FinishSurface"));
         Assert.IsFalse(library.For("floor.track").IsKeywordEnabled("_STATION_SURFACE_MAP"));
         Assert.IsEmpty(TextureProblems(library));
     }
@@ -199,6 +205,7 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
         Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
         Assert.AreEqual(aluzinc, library.For("roof.aluzinc#2d4155").GetVector("_FinishRelief"));
+        Assert.AreEqual(panel, library.For("ceil.metal#556677").GetVector("_FinishRelief"));
         Assert.AreEqual(Vector4.zero, library.For("ceil.steel").GetVector("_FinishRelief"));
         Assert.AreEqual(concrete, library.For("unknown-material").GetVector("_FinishRelief"));
         Assert.AreEqual(Vector4.zero, library.For("floor.granite").GetVector("_FinishRelief"));
