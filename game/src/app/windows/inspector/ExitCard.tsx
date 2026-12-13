@@ -19,23 +19,26 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
   const commit = useStore((s) => s.commit)
   const selected = useStore((s) => s.selected)
   const select = useStore((s) => s.select)
-  const [name, setName] = useState(mod.cfg.name)
-  const [rate, setRate] = useState(mod.cfg.inRate)
+  const modName = typeof mod.cfg?.name === 'string' ? mod.cfg.name : ''
+  const modInRate = typeof mod.cfg?.inRate === 'number' && Number.isFinite(mod.cfg.inRate) ? mod.cfg.inRate : 0
+  const modOpen = Boolean(mod.cfg?.open)
+  const [name, setName] = useState(modName)
+  const [rate, setRate] = useState(modInRate)
   const dragging = useRef(false)
   const pendingRate = useRef<number | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => setName(mod.cfg.name), [mod.id, mod.cfg.name])
+  useEffect(() => setName(modName), [mod.id, modName])
   useEffect(() => {
     if (dragging.current) return
     if (pendingRate.current !== null) {
-      if (mod.cfg.inRate === pendingRate.current) pendingRate.current = null
+      if (modInRate === pendingRate.current) pendingRate.current = null
       else return
     }
-    setRate(mod.cfg.inRate)
-  }, [mod.id, mod.cfg.inRate])
+    setRate(modInRate)
+  }, [mod.id, modInRate])
   useEffect(() => {
     pendingRate.current = null
-    setRate(mod.cfg.inRate)
+    setRate(modInRate)
   }, [mod.id])
 
   const isSelected = selected?.kind === 'module' && selected.key === mod.id
@@ -57,8 +60,8 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
   }
   const commitName = (): void => {
     const t = name.trim()
-    if (t && t !== mod.cfg.name) patch({ name: t })
-    else setName(mod.cfg.name)
+    if (t && t !== modName) patch({ name: t })
+    else setName(modName)
   }
   const pick = (): void => select({ kind: 'module', key: mod.id, label: moduleLabel('exit') })
 
@@ -78,7 +81,7 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur()
               else if (e.key === 'Escape') {
-                setName(mod.cfg.name)
+                setName(modName)
                 e.currentTarget.blur()
               }
             }}
@@ -86,13 +89,13 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
         </label>
         <button
           type="button"
-          className={mod.cfg.open ? 'exitSwitch on' : 'exitSwitch'}
+          className={modOpen ? 'exitSwitch on' : 'exitSwitch'}
           role="switch"
-          aria-checked={mod.cfg.open}
+          aria-checked={modOpen}
           aria-label={t('open')}
-          title={mod.cfg.open ? t('open') : t('closed')}
+          title={modOpen ? t('open') : t('closed')}
           onFocus={pick}
-          onClick={() => patch({ open: !mod.cfg.open })}
+          onClick={() => patch({ open: !modOpen })}
         >
           <span className="exitSwitchThumb" />
         </button>
@@ -114,7 +117,7 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
         onDragStart={pick}
         onDragEnd={() => {
           dragging.current = false
-          if (pendingRate.current !== null && mod.cfg.inRate === pendingRate.current) {
+          if (pendingRate.current !== null && modInRate === pendingRate.current) {
             pendingRate.current = null
           }
         }}

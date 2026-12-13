@@ -172,3 +172,15 @@ test('the current colour editor survives its own edits and leaves only colours s
   const withoutOld = { cells: [{ finish: { n: 'wall.enamel#123456' } }], modules: [] }
   assert.equal(customPaintColoursInStation(withoutOld, 'wall.enamel').includes(0xf72b2b), false)
 })
+
+test('customPaintColoursInStation tolerates modules with missing cfg', () => {
+  const station = {
+    cells: [],
+    modules: [
+      { id: 'bad-1', type: 'pillar', x: 0, y: 0, z: 0 },
+      { id: 'bad-2', type: 'roof', x: 0, y: 0, z: 0, cfg: null },
+      { id: 'good', type: 'pillar', x: 1, y: 0, z: 0, cfg: { finish: 'wall.enamel#224466' } },
+    ],
+  }
+  assert.deepEqual(customPaintColoursInStation(station, 'wall.enamel'), [0x224466])
+})

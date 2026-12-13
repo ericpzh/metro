@@ -76,7 +76,7 @@ export function Inspector(): React.ReactElement {
 
   const exits = useMemo(() => stationModules
     .filter((m) => m.type === 'exit')
-    .sort((a, b) => a.cfg.name.localeCompare(b.cfg.name, language, { sensitivity: 'base', numeric: true })), [language, stationModules])
+    .sort((a, b) => String(a.cfg?.name ?? '').localeCompare(String(b.cfg?.name ?? ''), language, { sensitivity: 'base', numeric: true })), [language, stationModules])
 
   // What each row shows and the count its header prints — the one half of a folder the
   // table cannot carry. 视图's is its own nine tiles (显示其他层 / 剖切 / 隐藏界面 /

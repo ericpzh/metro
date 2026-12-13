@@ -177,7 +177,7 @@ export function TimePanel(): React.ReactElement | null {
   const baseRate = useMemo(
     () =>
       stationModules.reduce(
-        (sum, m) => (m.type === 'exit' && m.cfg.open ? sum + Math.max(0, m.cfg.inRate) : sum),
+        (sum, m) => (m.type === 'exit' && m.cfg?.open && typeof m.cfg.inRate === 'number' && Number.isFinite(m.cfg.inRate) ? sum + Math.max(0, m.cfg.inRate) : sum),
         0,
       ),
     [stationModules],

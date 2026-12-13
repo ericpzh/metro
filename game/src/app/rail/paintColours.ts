@@ -26,11 +26,13 @@ export function customPaintColoursInStation(
     for (const side in finishes) add(finishes[side as keyof typeof finishes])
   }
   for (const module of station.modules) {
-    if ('finish' in module.cfg) add(module.cfg.finish)
-    if ('bridgeFinish' in module.cfg) add(module.cfg.bridgeFinish)
-    if ('tunnelFinish' in module.cfg) add(module.cfg.tunnelFinish)
-    if ('surfaceFinishes' in module.cfg && module.cfg.surfaceFinishes) {
-      const sf = module.cfg.surfaceFinishes
+    const cfg = module.cfg
+    if (!cfg || typeof cfg !== 'object') continue
+    if ('finish' in cfg) add(cfg.finish)
+    if ('bridgeFinish' in cfg) add(cfg.bridgeFinish)
+    if ('tunnelFinish' in cfg) add(cfg.tunnelFinish)
+    if ('surfaceFinishes' in cfg && cfg.surfaceFinishes) {
+      const sf = cfg.surfaceFinishes
       for (const key in sf) add(sf[key as keyof typeof sf])
     }
   }
