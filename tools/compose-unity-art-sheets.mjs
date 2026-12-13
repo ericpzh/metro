@@ -58,11 +58,15 @@ if (publish) {
   }
   const artRasterDirectory = resolve(artDirectory, rasterFolder)
   if (pngFiles.length) {
-    mkdirSync(artRasterDirectory, { recursive: true })
-    for (const file of pngFiles) await publishFile(resolve(root, rasterFolder, file), resolve(artRasterDirectory, file))
+    const pngDirectory = fileURLToPath(new URL('../png/', import.meta.url))
+    for (const directory of [artRasterDirectory, pngDirectory]) {
+      mkdirSync(directory, { recursive: true })
+      for (const file of pngFiles) await publishFile(resolve(root, rasterFolder, file), resolve(directory, file))
+    }
   }
   for (const file of files) await publishFile(resolve(root, file), resolve(artDirectory, file))
-  console.log(`Published ${files.length} Unity SVGs and ${pngFiles.length} 4K PNGs to art/`)
+  console.log(`Published ${files.length} Unity SVGs to art/`)
+  if (pngFiles.length) console.log(`Published ${pngFiles.length} 4K PNGs to both art/4k/ and png/`)
   process.exit(0)
 }
 

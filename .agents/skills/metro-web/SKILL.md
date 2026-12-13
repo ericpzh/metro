@@ -14,11 +14,10 @@ sheets behind it:
   apps strictly through URLs and build-time asset copies.
 * `art/*.svg` — generated bilingual sheets from Unity gameplay (11 sheets ×
   2 locales, `01`–`07`, `09`, `11`–`13` plus `*-en.svg`).
-* `art/4k/*.png` — static 3840-pixel-wide editions of those same sheets.
-* `png/*.png` — 300-DPI static PNG exports rasterised from `art/*.svg` via
-  `tools/svg-to-png.mjs`.
+* `art/4k/*.png` and `png/*.png` — matching static 3840-pixel-wide editions of
+  those same sheets.
 
-Regenerate `art/*.svg` and `art/4k/*.png` together using the Unity capture
+Regenerate the SVGs and both sets of PNGs together using the Unity capture
 pipeline. Let the web sync scripts stage the SVGs. The 4K PNGs are static
 downloads in the repo. The older `tools/gen-art.mjs` workflow generates the
 original illustrated sheets. Running it in the repo overwrites the Unity SVGs.

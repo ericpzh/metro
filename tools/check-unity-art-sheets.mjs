@@ -14,14 +14,18 @@ for (const { file } of [...gallery.zh.artworks, ...gallery.en.artworks]) {
   if (svg.length >= 25 * 1024 * 1024 || svg.toString('utf8', 0, 4) !== '<svg') {
     throw new Error('Invalid web SVG: ' + file)
   }
-  const png = resolve('art', '4k', file.replace(/\.svg$/, '.png'))
+  const pngName = file.replace(/\.svg$/, '.png')
+  const png = resolve('art', '4k', pngName)
   const { width, format } = await sharp(png).metadata()
   if (width !== 3840 || format !== 'png') throw new Error('Invalid 4K PNG: ' + png)
+  if (hash(readFileSync(png)) !== hash(readFileSync(resolve('png', pngName)))) {
+    throw new Error('4K PNG copies differ: ' + pngName)
+  }
   if (hash(svg) !== hash(readFileSync(resolve('web/dist/art', file)))) {
     throw new Error('Web build has a different SVG: ' + file)
   }
 }
-console.log('22 Unity SVGs match the web build, with 22 static 4K PNGs')
+console.log('22 Unity SVGs match the web build, and all 22 4K PNGs match in art/4k/ and png/')
 if (!url) process.exit(0)
 
 const page = await withPage({

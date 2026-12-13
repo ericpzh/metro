@@ -170,7 +170,7 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 | `game/` | Standalone React 19 + Three.js + Web Worker game (own `package.json`, Vite config, `test/`, `worker/`, `wrangler.jsonc`, and `src/unity-web/`). |
 | `unity/` | Unity 6 URP WebGL/Windows port (`Assets/StationDesigner/`, `scripts/metro-{editor,unity,local-player}.ps1`, `asset-recipes/`, `tests/`, `wrangler.jsonc`). |
 | `web/` | Bilingual React 19 + Vite showcase site deployed at `stationdesigner.com/` (Chinese `/`, English `/en/`). |
-| `art/`, `png/` | Generated bilingual Unity sheets (11 × 2 locales), 3840-pixel PNGs in `art/4k/`, and separate 300 DPI print renders in `png/`. |
+| `art/`, `png/` | Generated bilingual Unity sheets (11 × 2 locales) and matching 3840-pixel PNGs in `art/4k/` and `png/`. |
 | `model/` | Standalone Vite app (port `5175`) for soft-human passenger previews and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
 | `stats/` | Cloudflare Worker (`metro-stats`) + D1 schema/scripts/tests for `/stats/` totals and `/stats/report` feedback/save-share board. |
 | `video/` | Shipped bilingual gameplay demo MP4s, thumbnails, and authored demo-station inputs. |

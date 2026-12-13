@@ -41,14 +41,14 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 | --- | --- |
 | `build-art-demo-saves.mjs` | Creates the 11 editable art saves and stages supplied revisions in `.preview/art-demo-saves/`. |
 | `capture-unity-art-sheets.mjs`, `capture-unity-catalogue.mjs`, `demo-video/fullscreen-4k.ps1` | Capture the approved saves in a current Windows Unity player. With `--4k`, the player fills the primary 3840 × 2160 display. |
-| `compose-unity-art-sheets.mjs`, `unity-art-reference.mjs`, `check-unity-art-sheets.mjs` | Compose on the original layout templates, publish the bilingual SVGs and `art/4k/` PNGs, and verify the built gallery. |
+| `compose-unity-art-sheets.mjs`, `unity-art-reference.mjs`, `check-unity-art-sheets.mjs` | Compose on the original layout templates, publish the bilingual SVGs and matching `art/4k/` and `png/` exports, and verify the built gallery. |
 | `capture-unity-cutaway.mjs`, `capture-unity-gallery.mjs` | Earlier standalone Unity capture previews for reviewing cameras and demo scenes. |
 | `gen-art.mjs`, `iso.mjs` | Original illustrated-sheet generator and SVG drawing kit. Use the Unity capture workflow for the current gallery. |
 | `sheet-i18n.mjs` | English copy table for concept sheets (reuses `game/src/sim/i18n/messages.ts` for exact UI labels; maps `<text>`, Sheet `06` slider `aria-label`s, and live-readout literals). Paired with `--lang en` game captures for sheets `06`, `07`, and `09`. |
 | `sheet-01-hero-banded.mjs`, `sheet-01-hero.mjs`, `sheets-a.mjs`, `sheet-03-blocks.mjs`, `sheet-04-modules.mjs` | Generators for sheets `01` (active: `sheet-01-hero-banded.mjs`), `02`, `03`, and `04`. |
 | `sheet-05-trains.mjs`, `sheet-06-demand.mjs`, `demand-animation.mjs`, `sheet-07-interface.mjs`, `sheets-c.mjs` | Generators for sheets `05`, `06` (with interactive demand curve), `07`, and `09`. |
 | `sheet-11-trains3d.mjs`, `sheets-e.mjs`, `sheet-13-two-line.mjs` | Generators for sheets `11`, `12`, and `13`. |
-| `sheet-png.mjs`, `svg-to-png.mjs`, `zoom.mjs` | `sheet-png.mjs` rasterizes one SVG in headless Chrome (`--at <s>`); `svg-to-png.mjs` batch-renders `art/*.svg` → `png/*.png` at 300 DPI via `sharp`; `zoom.mjs` writes a cropped `*-zoom.svg`. |
+| `sheet-png.mjs`, `svg-to-png.mjs`, `zoom.mjs` | Original raster and zoom tools. Use the Unity compositor to refresh the tracked 4K copies in `png/`. |
 | `shots.mjs`, `sheet-plan.mjs` | Whole-sheet demo-station screenshot composer and panel layout definitions. |
 | `render-piece-views.mjs`, `station-piece-images.mjs`, `piece-views.mjs` | Captures game equipment/circulation models on isometric axes. `--hero --scale 4` writes `.preview/hero-piece-views/` consumed by **both** sheets `01` and `13` (`station-piece-images.mjs`); default writes `.preview/piece-views/` (`piece-views.mjs`). |
 | `render-piece-elevations.mjs`, `station-elevations.mjs` | Square-on piece elevations for Sheet `02`. |
