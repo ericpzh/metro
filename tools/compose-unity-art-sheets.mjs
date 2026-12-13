@@ -81,9 +81,10 @@ async function stillData(name, trim = false) {
     top: 12, bottom: 12, left: 12, right: 12, background: '#141c28',
   })
   if (uhd) {
-    const width = name === '07-interface' ? 3700 : name === '06-demand' ? 2300 :
-      name === '06-exits' ? 700 : name === '09-widget' ? 650 : name === '11-nose' ? 1150 :
-      name.endsWith('-front') ? 425 : 1120
+    const panel = name.replace(/-zh$/, '')
+    const width = panel === '07-interface' ? 3840 : panel === '06-demand' ? 2300 :
+      panel === '06-exits' ? 700 : panel === '09-widget' ? 650 : panel === '11-nose' ? 1150 :
+      panel.endsWith('-front') ? 425 : 1120
     image = image.resize({ width, withoutEnlargement: true })
   }
   const bytes = trim || uhd ? await image.png().toBuffer() : readFileSync(path)

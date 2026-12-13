@@ -9,7 +9,7 @@ import { waitFor, withPage } from './browser-harness.mjs'
 
 const { values: { url } } = parseArgs({ options: { url: { type: 'string' } } })
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-for (const { file } of [...gallery.zh.artworks, ...gallery.en.artworks]) {
+for (const { id, file } of [...gallery.zh.artworks, ...gallery.en.artworks]) {
   const svg = readFileSync(resolve('art', file))
   if (svg.length >= 25 * 1024 * 1024 || svg.toString('utf8', 0, 4) !== '<svg') {
     throw new Error('Invalid web SVG: ' + file)
@@ -23,6 +23,13 @@ for (const { file } of [...gallery.zh.artworks, ...gallery.en.artworks]) {
   }
   if (hash(svg) !== hash(readFileSync(resolve('web/dist/art', file)))) {
     throw new Error('Web build has a different SVG: ' + file)
+  }
+  if (id === '07') {
+    const screenshot = svg.toString('utf8').match(/data:image\/png;base64,([^"]+)/)?.[1]
+    const native = screenshot && await sharp(Buffer.from(screenshot, 'base64')).metadata()
+    if (native?.width !== 3840 || native.height !== 2160) {
+      throw new Error('Sheet 07 must embed a native 3840 × 2160 interface capture: ' + file)
+    }
   }
 }
 console.log('22 Unity SVGs match the web build, and all 22 4K PNGs match in art/4k/ and png/')
