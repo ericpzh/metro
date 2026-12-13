@@ -140,7 +140,12 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   multi-run `StairModel` landings query `stairLandingJoins` per platform independently to drop
   separating railings across exact-height aligned spans, bridge the `STAIR_RAIL_PROUD` slab gap
   flush to the grid seam (full and partial overlaps), and extend perpendicular outer rails to the
-  seam corner;
+  seam corner; stair soffits/stringers/landing frames and escalator trusses/undercrofts use the
+  deterministic seamless 256² satin-brushed dark architectural steel finish (`RampCladding.ts`
+  `mats.rampCladding` + `applyMetricCladdingUVs`) paired with subtle recessed panel seams
+  (`stairFlightUndersideDetails` / `stairLandingUndersideDetails` in `StairDetails.ts`,
+  `trussUndersideSeamsGeometry` / `undercroftSeamsGeometry` in `RampBandSurfaces.ts`, all
+  `omitModelDetail` to preserve Low-LOD budgets);
   `SinkModel.ts` builds a cantilevered `1.000 × 0.580 × 0.476 m` floating Nero Marquina black-marble
   vanity slab (`blackMarbleMaterial` in `RestroomFixtures.ts`, WeakMap-cached seamless 512² vein
   `CanvasTexture`) with flush side returns, recessed oval white porcelain basin, and

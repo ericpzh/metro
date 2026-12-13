@@ -171,3 +171,116 @@ export function handrailGeometry(length: number, detail: boolean, guide = false)
   geometry.setIndex(indices)
   return geometry
 }
+
+function detailBoxGeo(dx: number, dy: number, dz: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(dx, dy, dz).translate(x, y, z)
+  const geo = box.toNonIndexed()
+  box.dispose()
+  return geo
+}
+
+/**
+ * Subtle recessed cladding panel seams along an escalator/walkway truss soffit,
+ * aligned with the balustrade/skirt panel joints (`Math.ceil(length / 1.7)`).
+ */
+export function trussUndersideSeamsGeometry(
+  length: number,
+  width: number,
+  trussCentre: number,
+  trussDepth: number,
+): THREE.BufferGeometry | null {
+  const seams: THREE.BufferGeometry[] = []
+  const zBot = trussCentre - trussDepth / 2
+  const usableLen = Math.max(0.2, length - 0.16)
+
+  // Slim longitudinal shadow-gap reveals near both bottom edges.
+  for (const s of [-1, 1]) {
+    seams.push(detailBoxGeo(usableLen, 0.012, 0.004, length / 2, s * (width / 2 - 0.022), zBot - 0.002))
+  }
+
+  // Subtle central seam on wide escalators.
+  if (width >= 1.5) {
+    seams.push(detailBoxGeo(usableLen, 0.010, 0.004, length / 2, 0, zBot - 0.002))
+  }
+
+  // Transverse cladding panel joints aligned with the side-skirt joints.
+  const panels = Math.max(2, Math.ceil(length / 1.7))
+  for (let i = 1; i < panels; i++) {
+    const x = (i * length) / panels
+    seams.push(detailBoxGeo(0.010, Math.max(0.06, width - 0.04), 0.004, x, 0, zBot - 0.002))
+  }
+
+  if (!seams.length) return null
+  const merged = mergeGeometries(seams)
+  for (const g of seams) g.dispose()
+  return merged
+}
+
+/**
+ * Subtle recessed architectural cladding panel seams for the escalator undercroft:
+ * a clean base shadow-gap skirting reveal, vertical side-flank panel joints,
+ * and a flush recessed service-panel seam outline on the vertical rear face.
+ */
+export function undercroftSeamsGeometry(
+  foot: number,
+  end: number,
+  top: number,
+  slope: number,
+  rampFoot: number,
+  insetWidth: number,
+): THREE.BufferGeometry | null {
+  const seams: THREE.BufferGeometry[] = []
+  const halfZ = insetWidth / 2
+  const spanX = end - foot
+  if (spanX < 0.15 || top < 0.12) return null
+
+  const revealY = Math.min(0.09, top * 0.30)
+  const sideProud = 0.003 // strictly inside ESCALATOR_SURFACE_CLEARANCE (0.005 m)
+
+  // Base shadow-gap skirting reveal wrapping rear face and both side flanks.
+  seams.push(detailBoxGeo(0.004, 0.010, insetWidth, end + 0.002, revealY, 0))
+  const sideStart = Math.min(end - 0.05, foot + revealY / slope + 0.04)
+  const sideLen = end - sideStart
+  if (sideLen > 0.08) {
+    for (const s of [-1, 1]) {
+      seams.push(detailBoxGeo(sideLen, 0.010, sideProud, sideStart + sideLen / 2, revealY, s * (halfZ + sideProud / 2)))
+    }
+  }
+
+  // Flush recessed access-panel seam outline on the vertical rear face (`X = end`).
+  if (top >= 0.40 && insetWidth >= 0.46) {
+    const panelH = Math.min(0.62, top - revealY - 0.14)
+    const panelW = Math.min(0.58, insetWidth - 0.18)
+    if (panelH >= 0.22 && panelW >= 0.24) {
+      const baseY = revealY + 0.06
+      const cy = baseY + panelH / 2
+      const line = 0.009
+      seams.push(
+        detailBoxGeo(0.004, line, panelW, end + 0.002, baseY, 0),
+        detailBoxGeo(0.004, line, panelW, end + 0.002, baseY + panelH, 0),
+        detailBoxGeo(0.004, panelH, line, end + 0.002, cy, -panelW / 2),
+        detailBoxGeo(0.004, panelH, line, end + 0.002, cy, panelW / 2),
+      )
+      // Subtle centre seam on wide escalators.
+      if (insetWidth >= 1.5) {
+        seams.push(detailBoxGeo(0.004, panelH, line, end + 0.002, cy, 0))
+      }
+    }
+  }
+
+  // Vertical cladding panel joints on the triangular side flanks.
+  for (const s of [-1, 1]) {
+    const zSurf = s * (halfZ + sideProud / 2)
+    for (let x = end - 0.85; x > foot + 0.35; x -= 0.85) {
+      const h = x * slope - rampFoot - 0.02
+      if (h <= revealY + 0.08) break
+      const segH = h - revealY
+      seams.push(detailBoxGeo(0.010, segH, sideProud, x, revealY + segH / 2, zSurf))
+    }
+  }
+
+  if (!seams.length) return null
+  const merged = mergeGeometries(seams)
+  for (const g of seams) g.dispose()
+  return merged
+}

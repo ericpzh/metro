@@ -5,7 +5,8 @@ import { modelNeighbours } from '../../modelNeighbours.ts'
 import { DEFAULT_MATERIAL } from '../../../sim/finishes.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
 import { StairBlockModel } from './StairBlockModel.ts'
-import { STAIR_STRINGER_T, stairFoldedLift, stairLandingJoints, stairStepDetails, stairWallRail } from './StairDetails.ts'
+import { STAIR_STRINGER_T, stairFlightUndersideDetails, stairFoldedLift, stairLandingJoints, stairLandingUndersideDetails, stairStepDetails, stairWallRail } from './StairDetails.ts'
+import { applyMetricCladdingUVs } from './RampCladding.ts'
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
@@ -276,10 +277,11 @@ function buildStairFlight(
     // the wall.
     // Its outer face meets the rail's outer face, including when a wall replaces
     // the rail: no strip of exposed ground between the stair and its block edge.
-    const beam = slab(g, mats.darkSteel, midX, s * (half + 0.05), underside + STAIR_STRINGER_T / (2 * Math.cos(theta)), beamLen(STAIR_STRINGER_T), 0.11, STAIR_STRINGER_T)
+    const beam = slab(g, mats.rampCladding, midX, s * (half + 0.05), underside + STAIR_STRINGER_T / (2 * Math.cos(theta)), beamLen(STAIR_STRINGER_T), 0.11, STAIR_STRINGER_T)
     beam.rotation.y = -theta
     beam.name = 'stair-stringer'
     fitLandingEnds(beam)
+    applyMetricCladdingUVs(beam.geometry)
     surfaceModelDetail(beam, 'y')
     if (wallSides.has(s)) {
       const acrossX = dx === 0
@@ -317,11 +319,16 @@ function buildStairFlight(
   // carries on. Its own underside is the body line the ground is cut to.
   const sLo = yLo - (joinSides.has(-1) ? 0 : 0.03)
   const sHi = yHi + (joinSides.has(1) ? 0 : 0.03)
-  const soffit = slab(g, mats.darkSteel, midX, (sLo + sHi) / 2, underside + STAIR_SOFFIT_T / (2 * Math.cos(theta)), beamLen(STAIR_SOFFIT_T), sHi - sLo, STAIR_SOFFIT_T)
+  const soffit = slab(g, mats.rampCladding, midX, (sLo + sHi) / 2, underside + STAIR_SOFFIT_T / (2 * Math.cos(theta)), beamLen(STAIR_SOFFIT_T), sHi - sLo, STAIR_SOFFIT_T)
   soffit.rotation.y = -theta
   soffit.name = 'stair-soffit'
   fitLandingEnds(soffit)
+  applyMetricCladdingUVs(soffit.geometry)
   surfaceModelDetail(soffit, 'z', -1)
+  stairFlightUndersideDetails(
+    g, mats, midX, sLo, sHi, underside, STAIR_SOFFIT_T, theta,
+    beamLen(STAIR_SOFFIT_T),
+  )
   // The outer handrails level off at each landing and turn down into a newel
   // post on the floor, so a stair rail wraps round and reaches the ground instead
   // of stopping dead above the last tread. Wall-mounted rails use brackets.
@@ -487,8 +494,10 @@ function buildStairLanding(
     const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T)
     surfaceTop.name = 'stair-landing-surface'
     stairLandingJoints(g, mats, ax0, ay0, ax1, ay1, top)
-    const frame = slab(g, mats.darkSteel, mx, my, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, w, d, STAIR_LANDING_T - STAIR_TREAD_T)
+    const frame = slab(g, mats.rampCladding, mx, my, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, w, d, STAIR_LANDING_T - STAIR_TREAD_T)
     frame.name = 'stair-landing-frame'
+    applyMetricCladdingUVs(frame.geometry)
+    stairLandingUndersideDetails(g, mats, ax0, ay0, ax1, ay1, top - STAIR_LANDING_T)
   }
   addSlab(sx0, sy0, sx1, sy1)
   if (joins) {

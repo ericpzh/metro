@@ -6,7 +6,8 @@ import { PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { exitLandingHeight } from './ExitLanding.ts'
 import { addRampJoins } from './RampJoinModel.ts'
-import { balustradeGeometry, groovedPlate, handrailGeometry, newelShoeGeometry, skirtDetailsGeometry, skirtGeometry } from './RampBandSurfaces.ts'
+import { balustradeGeometry, groovedPlate, handrailGeometry, newelShoeGeometry, skirtDetailsGeometry, skirtGeometry, trussUndersideSeamsGeometry, undercroftSeamsGeometry } from './RampBandSurfaces.ts'
+import { applyMetricCladdingUVs } from './RampCladding.ts'
 import { addEscalatorIndicators } from './EscalatorIndicatorModel.ts'
 import { ESCALATOR_SPEED, ESCALATOR_STEP_PITCH, ESCALATOR_FLAT_LENGTH, ESCALATOR_SURFACE_CLEARANCE, ESCALATOR_BASE_BURY } from '../../../sim/constants.ts'
 import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorBandWidth, escalatorInclineRun, escalatorStepHeight } from '../../../sim/escalators.ts'
@@ -66,7 +67,15 @@ const UNDERCROFT_COURSE = 1
  * is the unit run from the lower landing to the upper one. Returns null for a run with no room
  * under it (a level one, or one whose lid is already on the floor).
  */
-function undercroftSolid(climb: THREE.Vector3, len: number, width: number, mat: THREE.Material): THREE.Mesh | null {
+interface UndercroftSpec {
+  foot: number
+  end: number
+  top: number
+  slope: number
+  insetWidth: number
+}
+
+function undercroftSpec(climb: THREE.Vector3, len: number, width: number): UndercroftSpec | null {
   const cosT = Math.hypot(climb.x, climb.y)
   const sinT = climb.z
   if (sinT < 0.05 || cosT < 0.05) return null
@@ -74,17 +83,15 @@ function undercroftSolid(climb: THREE.Vector3, len: number, width: number, mat: 
   const flat = len * cosT // the run's horizontal length
   const rise = len * sinT - RAMP_FOOT // the lid's height at the upper landing, inside the truss box
   const foot = RAMP_FOOT / slope // where the lid meets the floor: nothing below it to fill
-  // How far along the run the body reaches: the far edge of the last cell the ground's own
-  // filling covered, which is the last one the shaved plane crosses inside the course. Past it
-  // the run is the open shell it has always been.
   const courseEnd = (RAMP_FOOT + UNDERCROFT_COURSE) / slope
   const end = Math.min(flat, rise <= UNDERCROFT_COURSE ? flat : 0.5 + Math.ceil(courseEnd - 0.5))
-  // Its lid is the shaved plane **to its very end**, never flattened at the course line: the truss
-  // box follows the same underside plane, so a flat cap would leave the body's last
-  // stretch — and the end face itself — standing in a slit under the truss instead of meeting it.
   const top = end * slope - RAMP_FOOT
   if (top < 0.05 || end < foot + 0.05) return null
+  return { foot, end, top, slope, insetWidth: width - 2 * ESCALATOR_SURFACE_CLEARANCE }
+}
 
+function undercroftSolid(spec: UndercroftSpec, mat: THREE.Material): THREE.Mesh {
+  const { foot, end, top, insetWidth } = spec
   const section = new THREE.Shape()
   // Keep a closed body, but bury its base and inset its lid/flanks: sharing
   // the floor cap or the truss side plane causes depth-buffer flicker (§5.1).
@@ -93,9 +100,9 @@ function undercroftSolid(climb: THREE.Vector3, len: number, width: number, mat: 
   section.lineTo(end, top + ESCALATOR_SURFACE_CLEARANCE)
   section.lineTo(foot, ESCALATOR_SURFACE_CLEARANCE)
   section.closePath()
-  const insetWidth = width - 2 * ESCALATOR_SURFACE_CLEARANCE
   const geo = new THREE.ExtrudeGeometry(section, { depth: insetWidth, bevelEnabled: false })
   geo.translate(0, 0, -insetWidth / 2) // centred on the run's own line
+  applyMetricCladdingUVs(geo)
 
   const solid = new THREE.Mesh(geo, mat)
   solid.name = 'undercroft'
@@ -306,8 +313,16 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   // one block; wide adds a block to the band, truss and plates together, so no
   // centre balustrade divides it into two escalators. Both fit their own cells.
   const trussCentre = -escalatorTrussOffset(Math.hypot(t.x, t.y))
-  const truss = slab(g, mats.rampTread, len / 2, 0, trussCentre, len, W, ESCALATOR_TRUSS_DEPTH)
+  const truss = slab(g, mats.rampCladding, len / 2, 0, trussCentre, len, W, ESCALATOR_TRUSS_DEPTH)
   truss.name = 'truss'
+  applyMetricCladdingUVs(truss.geometry)
+  const trussSeams = trussUndersideSeamsGeometry(len, W, trussCentre, ESCALATOR_TRUSS_DEPTH)
+  if (trussSeams) {
+    const mesh = new THREE.Mesh(trussSeams, mats.darkSteel)
+    mesh.name = 'truss-soffit-seams'
+    g.add(mesh)
+    omitModelDetail(mesh)
+  }
   const stepW = escalatorBandWidth(mod)
   const skirtW = (W - stepW) / 2 + 0.03
   const skirtShape = skirtGeometry(len, skirtW)
@@ -395,16 +410,29 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   // The solid under the truss. `g` carries the run's own incline, so the wedge — built in
   // world axes, its floor level and its lid on the incline — goes in through the inverse of
   // that rotation, exactly as the step band does.
-  const solid = undercroftSolid(climb, len, W, mats.darkSteel)
-  if (solid) {
+  const ucSpec = undercroftSpec(climb, len, W)
+  if (ucSpec) {
+    const solid = undercroftSolid(ucSpec, mats.rampCladding)
     const inv = g.quaternion.clone().invert()
     const across = new THREE.Vector3().crossVectors(hdir, up).normalize() // (hdir, up, across) is right-handed
-    solid.quaternion
-      .copy(inv)
+    const ucQuat = inv.clone()
       .multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hdir, up, across)))
-    solid.position.copy(lower).sub(a).applyQuaternion(inv)
+    const ucPos = lower.clone().sub(a).applyQuaternion(inv)
+    solid.quaternion.copy(ucQuat)
+    solid.position.copy(ucPos)
     g.add(solid)
     g.userData.undercroft = solid
+    const ucSeams = undercroftSeamsGeometry(
+      ucSpec.foot, ucSpec.end, ucSpec.top, ucSpec.slope, RAMP_FOOT, ucSpec.insetWidth,
+    )
+    if (ucSeams) {
+      const mesh = new THREE.Mesh(ucSeams, mats.darkSteel)
+      mesh.name = 'undercroft-seams'
+      mesh.quaternion.copy(ucQuat)
+      mesh.position.copy(ucPos)
+      g.add(mesh)
+      omitModelDetail(mesh)
+    }
   }
   const plateLen = 0.3
   for (const dir of [-1, 1]) {

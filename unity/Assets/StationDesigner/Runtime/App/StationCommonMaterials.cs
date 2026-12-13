@@ -148,7 +148,107 @@ namespace Metro.App {
 
         static Texture2D cachedAlbedo;
         static Texture2D cachedSurface;
+        static Texture2D cachedRampCladding;
+        static Material sharedRampCladding;
         static readonly Material[] SharedSlots = new Material[Specs.Length];
+
+        const int RampCladdingSize = 256;
+
+        static float Hash2i(int x, int y) {
+            unchecked {
+                int h = (x * 374761393) + (y * 668265263);
+                h = (h ^ (int)((uint)h >> 13)) * 1274126177;
+                return (uint)(h ^ (int)((uint)h >> 16)) / 4294967296f;
+            }
+        }
+
+        static byte ClampByte(float v) => v <= 0f ? (byte)0 : v >= 255f ? (byte)255 : (byte)Mathf.RoundToInt(v);
+
+        /// <summary>
+        /// Deterministic 256x256 sRGB repeating satin-brushed powder-coated dark steel
+        /// cladding texture for stair soffits/stringers/landings and escalator trusses/undercrofts.
+        /// Mirrors Web's <c>RampCladding.ts</c> pixel-for-pixel.
+        /// </summary>
+        public static Texture2D RampCladdingTexture() {
+            if (cachedRampCladding) return cachedRampCladding;
+            var tex = new Texture2D(RampCladdingSize, RampCladdingSize, TextureFormat.RGBA32, mipChain: true, linear: false) {
+                name = "station-ramp-cladding",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            var pixels = new Color32[RampCladdingSize * RampCladdingSize];
+            const float tau = 2f * Mathf.PI;
+            for (int y = 0; y < RampCladdingSize; y++) {
+                float v = y / (float)RampCladdingSize;
+                float rowA = (Hash2i(0, y) - 0.5f) * 14f;
+                float rowB = (Hash2i(1, y >> 1) - 0.5f) * 8f;
+                float rowC = (Hash2i(2, (y + 1) >> 2) - 0.5f) * 5f;
+                float rowSum = rowA + rowB + rowC;
+                for (int x = 0; x < RampCladdingSize; x++) {
+                    float u = x / (float)RampCladdingSize;
+                    float sheetWave =
+                        Mathf.Sin(tau * (u + v)) * 7.0f +
+                        Mathf.Cos(tau * (u * 2f - v)) * 4.5f +
+                        Mathf.Sin(tau * (v * 3f + 0.35f)) * 3.5f;
+                    float brush =
+                        Mathf.Sin(tau * (v * 29f + u)) * 3.5f +
+                        Mathf.Cos(tau * (v * 61f - u * 2f)) * 2.2f;
+                    float micro = (Hash2i(x, y) - 0.5f) * 9f;
+                    byte l = ClampByte(208f + sheetWave + rowSum + brush + micro);
+                    pixels[y * RampCladdingSize + x] = new Color32(
+                        ClampByte(l * 0.96f),
+                        ClampByte(l * 0.99f),
+                        ClampByte(l * 1.03f),
+                        255);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            cachedRampCladding = tex;
+            return tex;
+        }
+
+        /// <summary>Create a caller-owned dark architectural cladding material for vertical palettes.</summary>
+        public static Material CreateRampCladding(Shader fallback = null, string name = "rampCladding") {
+            var shader = fallback ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default");
+            if (!shader) return null;
+            var mat = new Material(shader) {
+                name = string.IsNullOrEmpty(name) ? "rampCladding" : name,
+                enableInstancing = true,
+            };
+            var tex = RampCladdingTexture();
+            var col = (Color)new Color32(75, 83, 92, 255);
+            if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
+            if (mat.HasProperty(MainTexId)) mat.SetTexture(MainTexId, tex);
+            mat.mainTexture = tex;
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, col);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, col);
+            else mat.color = col;
+            if (mat.HasProperty(MetallicId)) mat.SetFloat(MetallicId, 0.14f);
+            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.48f);
+            return mat;
+        }
+
+        /// <summary>Shared GPU-instanced dark architectural cladding material for promoted prefabs.</summary>
+        public static Material SharedRampCladding() {
+            if (sharedRampCladding) return sharedRampCladding;
+            var mat = CreateRampCladding(null, "station-ramp-cladding");
+            if (!mat) return null;
+            mat.hideFlags = HideFlags.HideAndDontSave;
+            sharedRampCladding = mat;
+            return mat;
+        }
+
+        /// <summary>Upgrade an imported <c>rampCladding</c> material slot to the shared textured material.</summary>
+        public static Material ResolveRampCladdingMaterial(Material source) {
+            if (!source || source.renderQueue >= StationGlass.TransparentQueue) return source;
+            if (string.Equals(CleanMaterialName(source), "rampCladding", StringComparison.OrdinalIgnoreCase)) {
+                return SharedRampCladding() ?? source;
+            }
+            return source;
+        }
 
         /// <summary>Shared 1024x1024 sRGB #4 hairline-brushed 304 stainless albedo texture.</summary>
         public static Texture2D StainlessAlbedoMap() {
@@ -397,7 +497,7 @@ namespace Metro.App {
             var mat = string.IsNullOrEmpty(prefabName)
                 ? source
                 : StationBulbMaterials.ResolvePartMaterial(prefabName, nodeName, partBoundsSize, source);
-            return ResolveStainlessMaterial(mat);
+            return ResolveRampCladdingMaterial(ResolveStainlessMaterial(mat));
         }
 
         /// <summary>
@@ -418,7 +518,7 @@ namespace Metro.App {
                 if (mats == null || mats.Length == 0) continue;
                 bool changed = false;
                 for (int s = 0; s < mats.Length; s++) {
-                    var replaced = ResolveStainlessMaterial(mats[s]);
+                    var replaced = ResolveRampCladdingMaterial(ResolveStainlessMaterial(mats[s]));
                     if (!ReferenceEquals(replaced, mats[s])) {
                         mats[s] = replaced;
                         changed = true;

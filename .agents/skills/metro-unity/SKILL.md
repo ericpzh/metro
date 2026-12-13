@@ -453,7 +453,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   clones; `TryClassifyImportedStainless` upgrades `gateSteel` to `Brushed304` and
   `gateChrome` to `Chrome`). Keep `_AdditionalLightsPosition[perObjectLightIndex].w`
   (never `.position.w`) in `StationStainless.hlsl` so WebGL (`gles3`) compiles with 0
-  shader errors. Verify with `StationStainlessSteelTests`.
+  shader errors. Verify with `StationStainlessSteelTests`. `StationCommonMaterials` also owns
+  the deterministic 256² satin-brushed dark architectural cladding texture and material
+  (`RampCladdingTexture` / `CreateRampCladding` / `SharedRampCladding` / `PaletteRampCladding`)
+  shared by procedural and canonical prefab stair soffits/stringers/landings and escalator
+  trusses/undercrofts in `VerticalModuleViews` (`CloneMeshWithMetricPlanarUVs`,
+  `AddStairFlightUndersideDetails`, `AddLandingUndersideDetails`, `truss-soffit-seams`,
+  `undercroft-seams`).
 - **Zone floor rules & ground-level overlay lifts:** `StationZoneLimits.IsCeilingPlate` /
   `IsOpeningCeilingPlate` (`Metro.Build/StationZonePlanning.cs`) mirrors Web's `build/model/Zones.ts`
   and `ceilingCells.ts` across `StationZoneWorld`, `StationZoneMap`, `StationCellNormalization`,

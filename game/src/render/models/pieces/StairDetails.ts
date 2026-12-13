@@ -170,3 +170,116 @@ export function stairFoldedLift(parent: THREE.Group, mats: ModelMaterials, inner
     if (part !== housing && part !== deck) omitModelDetail(part, true)
   }
 }
+
+function detailBox(dx: number, dy: number, dz: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(dx, dy, dz).translate(x, y, z)
+  const geo = box.toNonIndexed()
+  box.dispose()
+  return geo
+}
+
+function emitMergedDetail(
+  parent: THREE.Object3D,
+  geometries: THREE.BufferGeometry[],
+  material: THREE.Material,
+  name: string,
+  position?: readonly [number, number, number],
+  rotY = 0,
+): void {
+  if (!geometries.length) return
+  const merged = mergeGeometries(geometries)
+  for (const g of geometries) g.dispose()
+  if (rotY !== 0) merged.rotateY(rotY)
+  if (position) merged.translate(position[0], position[1], position[2])
+  const mesh = new THREE.Mesh(merged, material)
+  mesh.name = name
+  parent.add(mesh)
+  omitModelDetail(mesh)
+}
+
+/**
+ * Subtle recessed cladding panel seams and edge shadow-gap reveals on a stair
+ * flight's underside soffit.
+ */
+export function stairFlightUndersideDetails(
+  parent: THREE.Group,
+  mats: ModelMaterials,
+  midX: number,
+  sLo: number,
+  sHi: number,
+  underside: number,
+  soffitThickness: number,
+  theta: number,
+  soffitLen: number,
+): void {
+  const sWide = sHi - sLo
+  const sMid = (sLo + sHi) / 2
+  const seams: THREE.BufferGeometry[] = []
+
+  const soffitOrigin: [number, number, number] = [midX, sMid, underside + soffitThickness / (2 * Math.cos(theta))]
+  const zFace = -soffitThickness / 2
+  const usableLen = Math.max(0.2, soffitLen - 0.14)
+
+  // Slim longitudinal edge shadow-gap reveals where the soffit meets the stringers.
+  for (const side of [-1, 1]) {
+    seams.push(detailBox(usableLen, 0.012, 0.004, 0, side * (sWide / 2 - 0.014), zFace - 0.002))
+  }
+
+  // Subtle central longitudinal panel seam on wide flights.
+  if (sWide >= 1.25) {
+    seams.push(detailBox(usableLen, 0.010, 0.004, 0, 0, zFace - 0.002))
+  }
+
+  // Transverse cladding sheet panel joints every ~1.6 m along the incline.
+  const bays = Math.max(2, Math.round(usableLen / 1.6))
+  for (let i = 1; i < bays; i++) {
+    const x = -usableLen / 2 + (usableLen * i) / bays
+    seams.push(detailBox(0.010, Math.max(0.04, sWide - 0.03), 0.004, x, 0, zFace - 0.002))
+  }
+
+  emitMergedDetail(parent, seams, mats.darkSteel, 'stair-soffit-seams', soffitOrigin, -theta)
+}
+
+/** Subtle recessed soffit cladding panel seams under a stair turn landing. */
+export function stairLandingUndersideDetails(
+  group: THREE.Group,
+  mats: ModelMaterials,
+  ax0: number,
+  ay0: number,
+  ax1: number,
+  ay1: number,
+  bottomZ: number,
+): void {
+  const w = ax1 - ax0
+  const d = ay1 - ay0
+  if (w < 0.25 || d < 0.25) return
+  const mx = (ax0 + ax1) / 2
+  const my = (ay0 + ay1) / 2
+  const seams: THREE.BufferGeometry[] = []
+
+  // Slim inset perimeter shadow reveal.
+  const inset = 0.025
+  seams.push(
+    detailBox(w - inset * 2, 0.010, 0.004, mx, ay0 + inset, bottomZ - 0.002),
+    detailBox(w - inset * 2, 0.010, 0.004, mx, ay1 - inset, bottomZ - 0.002),
+    detailBox(0.010, Math.max(0.02, d - inset * 2), 0.004, ax0 + inset, my, bottomZ - 0.002),
+    detailBox(0.010, Math.max(0.02, d - inset * 2), 0.004, ax1 - inset, my, bottomZ - 0.002),
+  )
+
+  // Transverse panel joint along the longer span.
+  if (w >= d) {
+    const bays = Math.max(2, Math.round(w / 1.15))
+    for (let i = 1; i < bays; i++) {
+      const x = ax0 + (w * i) / bays
+      seams.push(detailBox(0.010, d - inset * 2, 0.004, x, my, bottomZ - 0.002))
+    }
+  } else {
+    const bays = Math.max(2, Math.round(d / 1.15))
+    for (let i = 1; i < bays; i++) {
+      const y = ay0 + (d * i) / bays
+      seams.push(detailBox(w - inset * 2, 0.010, 0.004, mx, y, bottomZ - 0.002))
+    }
+  }
+
+  emitMergedDetail(group, seams, mats.darkSteel, 'stair-landing-soffit-seams')
+}

@@ -500,7 +500,7 @@ namespace Metro.App.Views {
         // `glass` opacity 0.20).
         public const int PaletteGlass = 10, PaletteSteel = 6, PaletteDark = 5, PaletteLight = 13, PaletteLine = 7, PaletteWarm = 8, PalettePlatform = 2, PaletteRed = 9, PaletteGreen = 12;
         public const int PaletteLiftSteel = 14, PaletteLiftGlass = 15;
-        public const int PaletteRampSteel = 16, PaletteRampTread = 17, PaletteRampRubber = 18;
+        public const int PaletteRampSteel = 16, PaletteRampTread = 17, PaletteRampRubber = 18, PaletteRampCladding = 19;
         public const float LiftGlassOpacity = .20f;
 
         /// <summary>The escalator family's authored reference run (Escalator.prefab).</summary>
@@ -557,6 +557,7 @@ namespace Metro.App.Views {
             new Color32(75, 120, 58, 255), new Color32(215, 227, 225, 255),
             new Color32(183, 189, 196, 255), StationGlass.DefaultTint,
             new Color32(182, 190, 195, 255), new Color32(81, 88, 95, 255), new Color32(23, 27, 32, 255),
+            new Color32(75, 83, 92, 255),
         };
 
         internal static void ConfigurePaletteMaterial(Material material, int palette) {
@@ -603,6 +604,9 @@ namespace Metro.App.Views {
             } else if (palette == PaletteLiftSteel || palette == PaletteRampSteel) {
                 var satin = StationCommonMaterials.CreateStainless(shader, name, StationStainlessPreset.SatinSheet);
                 if (satin) return satin;
+            } else if (palette == PaletteRampCladding) {
+                var cladding = StationCommonMaterials.CreateRampCladding(shader, name);
+                if (cladding) return cladding;
             }
             var material = new Material(shader) { color = Palette[palette], name = name };
             ConfigurePaletteMaterial(material, palette);
@@ -1967,12 +1971,41 @@ namespace Metro.App.Views {
                 view.Root = context.Root;
                 view.UsedPrefab = true;
                 view.PrefabKey = request.PrefabKey ?? "stair-straight";
-                // Older promoted prefabs need the finish meshes supplied by the runtime.
+                // Older promoted prefabs need the finish and underside detail meshes supplied by the runtime.
                 bool hasBakedFinish = Array.Exists(instance.GetComponentsInChildren<MeshFilter>(),
                     part => part.name == "stair-tile-joints");
-                if (!hasBakedFinish || liftSign != 0) {
+                bool hasBakedUnderside = Array.Exists(instance.GetComponentsInChildren<MeshFilter>(),
+                    part => part.name == "stair-soffit-seams");
+                if (!hasBakedUnderside) {
+                    var claddingMat = context.Material(PaletteRampCladding);
+                    foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
+                        string partName = renderer.gameObject.name;
+                        if (partName == "stair-soffit" || partName == "stair-stringer" || partName == "stair-landing-frame") {
+                            renderer.sharedMaterial = claddingMat;
+                            var mf = renderer.GetComponent<MeshFilter>();
+                            if (mf != null && mf.sharedMesh != null) {
+                                var cloned = CloneMeshWithMetricPlanarUVs(mf.sharedMesh);
+                                mf.sharedMesh = cloned;
+                                view.Meshes.Add(cloned);
+                            }
+                        }
+                    }
+                }
+                if (!hasBakedFinish || !hasBakedUnderside || liftSign != 0) {
                     var detailFrame = StairFlightFrame(context.Root, first, pivot, "stair-finish-detail");
-                    AddStairFlightDetails(context, view, detailFrame, first, liftSign, hasBakedFinish);
+                    if (!hasBakedFinish || liftSign != 0)
+                        AddStairFlightDetails(context, view, detailFrame, first, liftSign, hasBakedFinish);
+                    if (!hasBakedUnderside) {
+                        float pInner = (float)StationRunGeometry.StairTreadTrim(first.Run);
+                        float pStairRun = first.Run - pInner * 2f;
+                        if (pStairRun >= .2f && first.Rise >= 1e-3f) {
+                            float pHalf = first.TreadWidth * .5f;
+                            float pTheta = Mathf.Atan2(first.Rise, pStairRun);
+                            float pUnderside = first.Rise * .5f - StairBodyDrop;
+                            AddStairFlightUndersideDetails(context, view, detailFrame, first, pStairRun,
+                                pInner + pStairRun * .5f, -pHalf - .03f, pHalf + .03f, pUnderside, pTheta);
+                        }
+                    }
                 }
                 RegisterStairAnchors(view, specs, flights, pivot);
                 context.LevelMin = Mathf.FloorToInt(Mathf.Min(flights[0].From.z, flights[0].To.z));
@@ -2179,16 +2212,17 @@ namespace Metro.App.Views {
                         new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 0f), .025f);
                 }
             }
-            int paletteSteel = PaletteSteel, paletteDark = PaletteDark;
+            int paletteSteel = PaletteSteel, paletteCladding = PaletteRampCladding;
             if (treads.VertexCount > 0) view.Meshes.Add(treads.Build(frame, surfaceMaterial, "treads"));
             if (risers.VertexCount > 0) view.Meshes.Add(risers.Build(frame, surfaceMaterial, "risers"));
-            if (stringers.VertexCount > 0) view.Meshes.Add(stringers.Build(frame, context.Material(paletteDark), "stringers"));
-            if (soffit.VertexCount > 0) view.Meshes.Add(soffit.Build(frame, context.Material(paletteDark), "soffit"));
+            if (stringers.VertexCount > 0) view.Meshes.Add(stringers.Build(frame, context.Material(paletteCladding), "stringers"));
+            if (soffit.VertexCount > 0) view.Meshes.Add(soffit.Build(frame, context.Material(paletteCladding), "soffit"));
             if (handrails.VertexCount > 0) view.Meshes.Add(handrails.Build(frame, context.Material(paletteSteel), "handrails"));
             if (posts.VertexCount > 0) view.Meshes.Add(posts.Build(frame, context.Material(paletteSteel), "posts"));
             if (leftGlass.VertexCount > 0) view.Meshes.Add(leftGlass.Build(frame, context.Material(PaletteGlass), "stair-glass-left"));
             if (rightGlass.VertexCount > 0) view.Meshes.Add(rightGlass.Build(frame, context.Material(PaletteGlass), "stair-glass-right"));
             AddStairFlightDetails(context, view, frame, spec, liftSign);
+            AddStairFlightUndersideDetails(context, view, frame, spec, stairRun, midX, sLo, sHi, underside, theta);
             view.Register("treads-" + spec.Index, frame, false);
             // The middle tread is the traversal plane anchor packet C can snap to.
             if (spec.Steps > 0) {
@@ -2271,6 +2305,7 @@ namespace Metro.App.Views {
                 var mesh = new PartMesh(center);
                 var surface = new PartMesh(center);
                 var joints = new PartMesh(center);
+                var landingSeams = new PartMesh(center);
 
                 void AddSlab(float ax0, float ay0, float ax1, float ay1) {
                     float w = ax1 - ax0, d = ay1 - ay0;
@@ -2281,6 +2316,7 @@ namespace Metro.App.Views {
                     mesh.Box(new Vector3(mx, my, top - StairTreadThickness - (StairLandingThickness - StairTreadThickness) * .5f),
                         new Vector3(w, d, StairLandingThickness - StairTreadThickness), Quaternion.identity);
                     AddLandingTileJoints(joints, ax0, ay0, ax1, ay1, top);
+                    AddLandingUndersideDetails(landingSeams, ax0, ay0, ax1, ay1, top - StairLandingThickness);
                 }
 
                 AddSlab(sx0, sy0, sx1, sy1);
@@ -2317,8 +2353,9 @@ namespace Metro.App.Views {
                 landing.localRotation = Quaternion.identity;
                 view.Register("landing-" + i, landing, false);
                 view.Meshes.Add(surface.Build(landing, surfaceMaterial, "landing-surface"));
-                view.Meshes.Add(mesh.Build(landing, context.Material(PaletteDark), "landing-frame"));
+                view.Meshes.Add(mesh.Build(landing, context.Material(PaletteRampCladding), "landing-frame"));
                 if (joints.VertexCount > 0) view.Meshes.Add(joints.Build(landing, context.Material(PaletteDark), "stair-landing-tile-joints"));
+                if (landingSeams.VertexCount > 0) view.Meshes.Add(landingSeams.Build(landing, context.Material(PaletteDark), "stair-landing-soffit-seams"));
                 var landingWalls = request.Solid != null ? LandingWalls(flights, i, shape, request.Solid) : default(StairLandingWalls);
                 var slideIn = i < slides.Count ? slides[i] : Vector2.zero;
                 var slideOut = i + 1 < slides.Count ? slides[i + 1] : Vector2.zero;
@@ -2556,15 +2593,10 @@ namespace Metro.App.Views {
             view.UsedPrefab = true;
             view.PrefabKey = request.PrefabKey ?? "escalator";
             StationCommonMaterials.UpgradePrefabHierarchy(instance, request.Prefab.name);
-            // Preserve the canonical truss asset. The same procedural finish fits
-            // both this chassis and the other lengths, widths and walkway runs.
+            // Keep the canonical prefab root for bounds/anchors while rendering
+            // the metric-UV cladding truss, undercroft, and underside seams in
+            // `BuildBandDimensioned` so canonical and dimensioned runs match.
             foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>(true)) {
-                string part = renderer.gameObject.name;
-                if (part == "truss") {
-                    renderer.sharedMaterial = context.Material(PaletteRampTread);
-                    continue;
-                }
-                if (part == "undercroft") continue;
                 renderer.enabled = false;
                 renderer.forceRenderingOff = true;
             }
@@ -2583,6 +2615,8 @@ namespace Metro.App.Views {
 
             var truss = new PartMesh(band.Lower);
             var undercroft = new PartMesh(band.Lower);
+            var trussSeams = new PartMesh(band.Lower);
+            var undercroftSeams = new PartMesh(band.Lower);
             var skirt = new PartMesh(band.Lower);
             var skirtTrim = new PartMesh(band.Lower);
             var balustradeLeft = new PartMesh(band.Lower);
@@ -2604,11 +2638,32 @@ namespace Metro.App.Views {
             truss.Box(band.Lower + runRotation * new Vector3(band.Length * .5f, 0f, -trussOffset),
                 new Vector3(band.Length, band.BodyWidth, EscalatorTrussDepth), runRotation);
 
+            // Port of `trussUndersideSeamsGeometry` (RampBandSurfaces.ts): subtle recessed
+            // cladding panel seams aligned with the side-skirt panel joints.
+            {
+                float zBot = -trussOffset - EscalatorTrussDepth * .5f;
+                float usableLen = Mathf.Max(.2f, band.Length - .16f);
+                void TrussSeamBox(float dx, float dy, float dz, float x, float y, float z) =>
+                    trussSeams.Box(band.Lower + runRotation * new Vector3(x, y, z), new Vector3(dx, dy, dz), runRotation);
+
+                for (int s = -1; s <= 1; s += 2) {
+                    TrussSeamBox(usableLen, .012f, .004f, band.Length * .5f, s * (band.BodyWidth * .5f - .022f), zBot - .002f);
+                }
+                if (band.BodyWidth >= 1.5f) {
+                    TrussSeamBox(usableLen, .010f, .004f, band.Length * .5f, 0f, zBot - .002f);
+                }
+                int trussPanels = Mathf.Max(2, Mathf.CeilToInt(band.Length / 1.7f));
+                for (int i = 1; i < trussPanels; i++) {
+                    float x = (i * band.Length) / trussPanels;
+                    TrussSeamBox(.010f, Mathf.Max(.06f, band.BodyWidth - .04f), .004f, x, 0f, zBot - .002f);
+                }
+            }
+
             var horizontal = new Vector3(band.Climb.x, band.Climb.y, 0f);
             if (horizontal.sqrMagnitude > 1e-9f) horizontal.Normalize();
             var docUp = new Vector3(0f, 0f, 1f);
 
-            // Port of `undercroftSolid` (EscalatorModel.ts): dark-steel wedge over the 1 m course beneath the truss.
+            // Port of `undercroftSolid` & `undercroftSeamsGeometry` (EscalatorModel.ts / RampBandSurfaces.ts).
             if (sinT >= .05f && cosT >= .05f) {
                 float slope = sinT / cosT;
                 float flat = band.Length * cosT;
@@ -2625,6 +2680,53 @@ namespace Metro.App.Views {
                         new Vector2(end, top + EscalatorSurfaceClearance),
                         new Vector2(foot, EscalatorSurfaceClearance),
                     }, band.Lower - basis.y * (insetWidth * .5f), horizontal, docUp, basis.y, insetWidth);
+
+                    float halfZ = insetWidth * .5f;
+                    float spanX = end - foot;
+                    if (spanX >= .15f && top >= .12f) {
+                        var ucRot = RotationFromBasis(horizontal, basis.y, docUp);
+                        void UcSeamBox(float dx, float dy, float dz, float ux, float uy, float uz) =>
+                            undercroftSeams.Box(band.Lower + horizontal * ux + basis.y * uy + docUp * uz, new Vector3(dx, dy, dz), ucRot);
+
+                        float revealZ = Mathf.Min(.09f, top * .30f);
+                        const float sideProud = .003f;
+                        UcSeamBox(.004f, insetWidth, .010f, end + .002f, 0f, revealZ);
+                        float sideStart = Mathf.Min(end - .05f, foot + revealZ / slope + .04f);
+                        float sideLen = end - sideStart;
+                        if (sideLen > .08f) {
+                            for (int s = -1; s <= 1; s += 2) {
+                                UcSeamBox(sideLen, sideProud, .010f,
+                                    sideStart + sideLen * .5f, s * (halfZ + sideProud * .5f), revealZ);
+                            }
+                        }
+
+                        if (top >= .40f && insetWidth >= .46f) {
+                            float panelH = Mathf.Min(.62f, top - revealZ - .14f);
+                            float panelW = Mathf.Min(.58f, insetWidth - .18f);
+                            if (panelH >= .22f && panelW >= .24f) {
+                                float baseZ = revealZ + .06f;
+                                float cz = baseZ + panelH * .5f;
+                                const float line = .009f;
+                                UcSeamBox(.004f, panelW, line, end + .002f, 0f, baseZ);
+                                UcSeamBox(.004f, panelW, line, end + .002f, 0f, baseZ + panelH);
+                                UcSeamBox(.004f, line, panelH, end + .002f, -panelW * .5f, cz);
+                                UcSeamBox(.004f, line, panelH, end + .002f, panelW * .5f, cz);
+                                if (insetWidth >= 1.5f) {
+                                    UcSeamBox(.004f, line, panelH, end + .002f, 0f, cz);
+                                }
+                            }
+                        }
+
+                        for (int s = -1; s <= 1; s += 2) {
+                            float ySurf = s * (halfZ + sideProud * .5f);
+                            for (float x = end - .85f; x > foot + .35f; x -= .85f) {
+                                float h = x * slope - .5f - .02f;
+                                if (h <= revealZ + .08f) break;
+                                float segH = h - revealZ;
+                                UcSeamBox(.010f, sideProud, segH, x, ySurf, revealZ + segH * .5f);
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2741,11 +2843,12 @@ namespace Metro.App.Views {
                     horizontal * dir, basis.y * dir, docUp, .09f);
             }
 
-            if (!prefabInstance) {
-                view.Meshes.Add(truss.Build(runFrame, context.Material(PaletteRampTread), "truss"));
-                if (undercroft.VertexCount > 0) view.Meshes.Add(undercroft.Build(runFrame, context.Material(PaletteDark), "undercroft"));
-            }
+            var cladding = context.Material(PaletteRampCladding);
+            view.Meshes.Add(truss.Build(runFrame, cladding, "truss"));
+            if (undercroft.VertexCount > 0) view.Meshes.Add(undercroft.Build(runFrame, cladding, "undercroft"));
             var steel = BandSteel(context);
+            if (trussSeams.VertexCount > 0) view.Meshes.Add(trussSeams.Build(runFrame, context.Material(PaletteDark), "truss-soffit-seams"));
+            if (undercroftSeams.VertexCount > 0) view.Meshes.Add(undercroftSeams.Build(runFrame, context.Material(PaletteDark), "undercroft-seams"));
             var panel = steelBalustrade ? steel : context.Material(PaletteGlass);
             view.Meshes.Add(skirt.Build(runFrame, steel, "skirt"));
             view.Meshes.Add(skirtTrim.Build(runFrame, context.Material(PaletteDark), "side-skirt-trim"));

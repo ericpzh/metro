@@ -160,5 +160,97 @@ namespace Metro.App.Views {
             view.Meshes.Add(badge.Build(lift, context.Material(PaletteLine), "lift-accessibility-badge"));
             view.Meshes.Add(symbol.Build(lift, context.Material(PaletteLight), "lift-accessibility-symbol"));
         }
+
+        /// <summary>
+        /// Subtle recessed cladding panel seams and edge shadow-gap reveals on a stair
+        /// flight's underside soffit (port of `stairFlightUndersideDetails` in `StairDetails.ts`).
+        /// </summary>
+        static void AddStairFlightUndersideDetails(BuildContext context, VerticalModuleView view, Transform frame,
+            StairFlightSpec spec, float stairRun, float midX, float sLo, float sHi,
+            float underside, float theta) {
+            float sWide = sHi - sLo;
+            float sMid = (sLo + sHi) * .5f;
+            float cosT = Mathf.Cos(theta);
+            float tanT = Mathf.Tan(theta);
+            float slopeLen = Mathf.Sqrt(stairRun * stairRun + spec.Rise * spec.Rise);
+            float soffitLen = slopeLen - StairSoffitThickness * tanT;
+            float usableLen = Mathf.Max(.2f, soffitLen - .14f);
+            float zFace = -StairSoffitThickness * .5f;
+
+            var slopeRot = Quaternion.AngleAxis(-theta * Mathf.Rad2Deg, Vector3.up);
+            var soffitOrigin = new Vector3(midX, sMid, underside + StairSoffitThickness / (2f * cosT));
+
+            var seams = new PartMesh(Vector3.zero);
+            void SeamBox(float dx, float dy, float dz, float x, float y, float z) =>
+                seams.Box(soffitOrigin + slopeRot * new Vector3(x, y, z), new Vector3(dx, dy, dz), slopeRot);
+
+            for (int side = -1; side <= 1; side += 2) {
+                SeamBox(usableLen, .012f, .004f, 0f, side * (sWide * .5f - .014f), zFace - .002f);
+            }
+            if (sWide >= 1.25f) {
+                SeamBox(usableLen, .010f, .004f, 0f, 0f, zFace - .002f);
+            }
+
+            int bays = Mathf.Max(2, Mathf.RoundToInt(usableLen / 1.6f));
+            for (int i = 1; i < bays; i++) {
+                float x = -usableLen * .5f + (usableLen * i) / bays;
+                SeamBox(.010f, Mathf.Max(.04f, sWide - .03f), .004f, x, 0f, zFace - .002f);
+            }
+
+            if (seams.VertexCount > 0) view.Meshes.Add(seams.Build(frame, context.Material(PaletteDark), "stair-soffit-seams"));
+        }
+
+        /// <summary>Clone a promoted prefab mesh and project planar metric UVs from local vertices/normals.</summary>
+        static Mesh CloneMeshWithMetricPlanarUVs(Mesh source) {
+            var mesh = UnityEngine.Object.Instantiate(source);
+            mesh.name = source.name + "-cladding-uv";
+            var verts = mesh.vertices;
+            var norms = mesh.normals;
+            if (norms == null || norms.Length != verts.Length) {
+                mesh.RecalculateNormals();
+                norms = mesh.normals;
+            }
+            var uvs = new Vector2[verts.Length];
+            for (int i = 0; i < verts.Length; i++) {
+                var p = verts[i];
+                var n = norms[i];
+                float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+                if (ax >= ay && ax >= az) uvs[i] = new Vector2(p.z, p.y);
+                else if (ay >= ax && ay >= az) uvs[i] = new Vector2(p.x, p.z);
+                else uvs[i] = new Vector2(p.x, p.y);
+            }
+            mesh.uv = uvs;
+            return mesh;
+        }
+
+        /// <summary>Subtle recessed soffit cladding panel seams under a stair turn landing.</summary>
+        static void AddLandingUndersideDetails(PartMesh seams,
+            float ax0, float ay0, float ax1, float ay1, float bottomZ) {
+            float w = ax1 - ax0, d = ay1 - ay0;
+            if (w < .25f || d < .25f) return;
+            float mx = (ax0 + ax1) * .5f, my = (ay0 + ay1) * .5f;
+            const float inset = .025f;
+            var flat = Quaternion.identity;
+
+            seams.Box(new Vector3(mx, ay0 + inset, bottomZ - .002f), new Vector3(w - inset * 2f, .010f, .004f), flat);
+            seams.Box(new Vector3(mx, ay1 - inset, bottomZ - .002f), new Vector3(w - inset * 2f, .010f, .004f), flat);
+            float innerD = Mathf.Max(.02f, d - inset * 2f);
+            seams.Box(new Vector3(ax0 + inset, my, bottomZ - .002f), new Vector3(.010f, innerD, .004f), flat);
+            seams.Box(new Vector3(ax1 - inset, my, bottomZ - .002f), new Vector3(.010f, innerD, .004f), flat);
+
+            if (w >= d) {
+                int bays = Mathf.Max(2, Mathf.RoundToInt(w / 1.15f));
+                for (int i = 1; i < bays; i++) {
+                    float x = ax0 + (w * i) / bays;
+                    seams.Box(new Vector3(x, my, bottomZ - .002f), new Vector3(.010f, innerD, .004f), flat);
+                }
+            } else {
+                int bays = Mathf.Max(2, Mathf.RoundToInt(d / 1.15f));
+                for (int i = 1; i < bays; i++) {
+                    float y = ay0 + (d * i) / bays;
+                    seams.Box(new Vector3(mx, y, bottomZ - .002f), new Vector3(w - inset * 2f, .010f, .004f), flat);
+                }
+            }
+        }
     }
 }

@@ -29,6 +29,7 @@ import { TREE_SPECS, TREE_VARIANTS, type TreeLeafKind } from '../../sim/trees.ts
 import { drawSignPanel } from '../signFace.ts'
 import { drawRetailAtlas, retailAtlasSize } from './pieces/RetailArt.ts'
 import { createBenchFinishes } from './pieces/BenchFinishes.ts'
+import { createRampCladdingMaterial } from './pieces/RampCladding.ts'
 import { drawFireBoxLabel, drawFireStationGlassLabel } from './pieces/ExtinguisherArt.ts'
 import { drawTextileAtlas, textileAtlasSize } from './pieces/ClothingStock.ts'
 
@@ -159,6 +160,7 @@ export interface ModelMaterials extends ReturnType<typeof createBenchFinishes> {
   woodLight: THREE.MeshStandardMaterial
   woodDark: THREE.MeshStandardMaterial
   rampSteel: THREE.MeshStandardMaterial
+  rampCladding: THREE.MeshStandardMaterial
   rampTread: THREE.MeshStandardMaterial
   rampRubber: THREE.MeshPhysicalMaterial
   handrail: THREE.MeshStandardMaterial
@@ -865,6 +867,7 @@ export function createModelMaterials(): ModelMaterials {
     woodLight: new THREE.MeshStandardMaterial({ color: C.woodLight, roughness: 0.7, metalness: 0.04 }),
     woodDark: new THREE.MeshStandardMaterial({ color: C.woodDark, roughness: 0.66, metalness: 0.06 }),
     rampSteel: createCommonStainless('satinSheet', { name: 'rampSteel', color: 0xc0c5ca }),
+    rampCladding: createRampCladdingMaterial(),
     rampTread: new THREE.MeshStandardMaterial({ color: 0x51585f, metalness: 0.27, roughness: 0.49 }),
     rampRubber: new THREE.MeshPhysicalMaterial({
       color: 0x171b20, roughness: 0.35, clearcoat: 0.45, clearcoatRoughness: 0.28, envMap: rampReflection, envMapIntensity: 0.7,
