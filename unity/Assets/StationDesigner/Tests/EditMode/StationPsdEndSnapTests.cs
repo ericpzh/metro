@@ -306,5 +306,128 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(StationPsdEndRules.IsEndJoin(read.Index.GetModule(turn.Candidate.Id),
                 StationModulePlacement.ToRecord(next.Candidate)));
         }
+
+        [Test]
+        public void CornerAndSubsequentConnectedExtensionsRememberAndInheritLineColour() {
+            var envelope = Save();
+            var cells = (JArray)envelope["static"]["cells"];
+            for (int x = 2; x <= 8; x++) {
+                for (int y = 1; y <= 7; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 1, ["fill"] = "solid" });
+                }
+            }
+            envelope["static"]["lines"] = new JArray {
+                new JObject { ["id"] = "1", ["name"] = "Line 1", ["colour"] = "#f5bb17", ["psd"] = "full", ["stock"] = "A", ["cars"] = 6 },
+                new JObject { ["id"] = "2", ["name"] = "Line 2", ["colour"] = "#6f7d19", ["psd"] = "full", ["stock"] = "A", ["cars"] = 6 },
+            };
+            var modules = (JArray)envelope["static"]["modules"];
+            modules.Clear();
+            modules.Add(new JObject {
+                ["id"] = "edge-line-2-right", ["type"] = "platform-edge",
+                ["x"] = 4, ["y"] = 6, ["z"] = 1, ["rot"] = 0, ["w"] = 4,
+                ["cfg"] = new JObject { ["side"] = "right", ["psd"] = "full", ["line"] = "2", ["dir"] = "up" },
+            });
+
+            StationReadResult ReadCurrent() =>
+                StationDocumentReader.Read(envelope.ToString(Newtonsoft.Json.Formatting.None), StationSource.None);
+
+            StationPlacementRequest FullRequest(int x, int y, int rotation) {
+                var req = Request(x, y, 1, rotation);
+                req.PsdEndHeight = "full";
+                return req;
+            }
+
+            // 1. First panel at 90 deg against Line 2's platform-edge remembers corner AND line "2".
+            var read = ReadCurrent();
+            var first = StationModulePlacement.Resolve(read.Index, FullRequest(4, 6, 1));
+            Assert.IsTrue(first.Ok, first.Reason);
+            Assert.AreEqual("edge-line-2-right", first.Candidate.Text("corner"));
+            Assert.AreEqual("2", first.Candidate.Text("line"), "first corner panel must remember the screen's line");
+            first.Candidate.Id = "psd-end-1";
+            modules.Add(StationModuleEdits.ToSaveRecord(first.Candidate));
+
+            // 2. Second collinear panel further away snaps to the first panel and inherits line "2".
+            read = ReadCurrent();
+            var second = StationModulePlacement.Resolve(read.Index, FullRequest(4, 5, 1));
+            Assert.IsTrue(second.Ok, second.Reason);
+            Assert.AreEqual("", second.Candidate.Text("corner"), "collinear continuation keeps empty corner");
+            Assert.AreEqual("2", second.Candidate.Text("line"), "second continuation panel must inherit line 2");
+            Assert.AreEqual(first.Candidate.Rotation, second.Candidate.Rotation);
+            Assert.AreEqual(first.Candidate.OffsetY, second.Candidate.OffsetY, 1e-9);
+            second.Candidate.Id = "psd-end-2";
+            modules.Add(StationModuleEdits.ToSaveRecord(second.Candidate));
+
+            // 3. Third panel turns another 90 deg off the second panel and still inherits line "2".
+            read = ReadCurrent();
+            var third = StationModulePlacement.Resolve(read.Index, FullRequest(4, 4, 0));
+            Assert.IsTrue(third.Ok, third.Reason);
+            Assert.AreEqual("psd-end-2", third.Candidate.Text("corner"));
+            Assert.AreEqual("2", third.Candidate.Text("line"), "90 deg panel off an extension must inherit line 2");
+            third.Candidate.Id = "psd-end-3";
+            modules.Add(StationModuleEdits.ToSaveRecord(third.Candidate));
+
+            // 4. Fourth collinear panel connected to the 90 deg turn also inherits line "2".
+            read = ReadCurrent();
+            var fourth = StationModulePlacement.Resolve(read.Index, FullRequest(5, 4, 0));
+            Assert.IsTrue(fourth.Ok, fourth.Reason);
+            Assert.AreEqual("", fourth.Candidate.Text("corner"));
+            Assert.AreEqual("2", fourth.Candidate.Text("line"), "subsequent panel after a 90 deg turn must inherit line 2");
+            fourth.Candidate.Id = "psd-end-4";
+            modules.Add(StationModuleEdits.ToSaveRecord(fourth.Candidate));
+
+            // OpeningModuleViews.RequestFor resolves Line 2's olive colour for every panel in the chain.
+            read = ReadCurrent();
+            foreach (var id in new[] { "psd-end-1", "psd-end-2", "psd-end-3", "psd-end-4" }) {
+                var rec = read.Index.GetModule(id);
+                Assert.IsNotNull(rec, id);
+                var req = OpeningModuleViews.RequestFor(rec, read.Index);
+                Assert.AreEqual("2", req.LineId, id + " line id");
+                Assert.AreEqual("#6f7d19", req.LineColour, id + " must use Line 2 colour, not primary Line 1 yellow");
+            }
+
+            // 5. Legacy saves without cfg.line on any psd-end still resolve Line 2 across the whole connected chain.
+            foreach (var token in modules) {
+                if ((string)token["type"] == "psd-end" && token["cfg"] is JObject cfg) cfg.Remove("line");
+            }
+            read = ReadCurrent();
+            foreach (var id in new[] { "psd-end-1", "psd-end-2", "psd-end-3", "psd-end-4" }) {
+                var rec = read.Index.GetModule(id);
+                Assert.AreEqual("", rec.Config.Text("line"), "legacy fixture omits cfg.line");
+                Assert.AreEqual("2", StationPsdEndRules.ResolveLineId(read.Index, rec), id + " resolves through connected chain");
+                var req = OpeningModuleViews.RequestFor(rec, read.Index);
+                Assert.AreEqual("#6f7d19", req.LineColour, id + " legacy chain colour");
+            }
+
+            // 6. Dragged multi-panel run propagates Line 2 across every slot in the run.
+            while (modules.Count > 1) modules.RemoveAt(modules.Count - 1);
+            read = ReadCurrent();
+            var template = FullRequest(4, 6, 1);
+            var row = StationModuleRuns.PlanRun(read.Index, template,
+                new StationCellKey(4, 6, 2), new StationCellKey(4, 3, 2), dragging: true, remove: false);
+            Assert.AreEqual(4, row.Accepted.Count, row.Reason);
+            for (int i = 0; i < row.Accepted.Count; i++) {
+                Assert.AreEqual("2", row.Accepted[i].Text("line"), $"dragged slot {i} inherits line 2");
+            }
+        }
+
+        [Test]
+        public void MovingAnEndPanelClearsStaleLineOnOpenFloor() {
+            var envelope = Save();
+            envelope["static"]["lines"] = new JArray {
+                new JObject { ["id"] = "1", ["name"] = "Line 1", ["colour"] = "#f5bb17", ["psd"] = "full", ["stock"] = "A", ["cars"] = 6 },
+                new JObject { ["id"] = "2", ["name"] = "Line 2", ["colour"] = "#6f7d19", ["psd"] = "full", ["stock"] = "A", ["cars"] = 6 },
+            };
+            var modules = (JArray)envelope["static"]["modules"];
+            modules[1]["cfg"]["line"] = "2";
+            var read = StationDocumentReader.Read(envelope.ToString(Newtonsoft.Json.Formatting.None), StationSource.None);
+            var source = read.Index.GetModule("psd-end-full");
+            Assert.AreEqual("2", source.Config.Text("line"));
+
+            var open = Request(8, 8, 0, rotation: 1);
+            open.Carried = source;
+            var detached = StationModulePlacement.Resolve(read.Index, open);
+            Assert.IsTrue(detached.Ok, detached.Reason);
+            Assert.AreEqual("", detached.Candidate.Text("line"), "moving onto open floor clears stale line");
+        }
     }
 }

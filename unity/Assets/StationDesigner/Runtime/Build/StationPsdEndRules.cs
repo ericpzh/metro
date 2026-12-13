@@ -27,6 +27,89 @@ namespace Metro.Build {
             return "full";
         }
 
+        /// <summary>An end panel's own height (`cfg.psd`, defaulting to half).</summary>
+        static string EndHeight(StationModuleRecord panel) {
+            var own = panel?.Config.Text("psd");
+            return string.IsNullOrEmpty(own) ? "half" : own;
+        }
+
+        /// <summary>
+        /// Resolve the transit line id a `psd-end` panel belongs to: its direct `platform-edge`
+        /// corner when present, else its remembered `cfg.line`, else any connected `psd-end`
+        /// panel or `platform-edge` corner on the same storey and height.
+        /// </summary>
+        public static string ResolveLineId(StationIndex index, StationModuleRecord panel) {
+            if (panel == null || !string.Equals(panel.Type, "psd-end", StringComparison.Ordinal)) return "";
+            if (string.Equals(panel.Config.Text("variant"), "cover", StringComparison.Ordinal)) return "";
+
+            string directCorner = panel.Config.Text("corner");
+            if (index != null && !string.IsNullOrEmpty(directCorner) &&
+                index.TryGetModule(directCorner, out var directEdge) && directEdge != null &&
+                string.Equals(directEdge.Type, "platform-edge", StringComparison.Ordinal)) {
+                string edgeLine = directEdge.Config.Text("line");
+                if (!string.IsNullOrEmpty(edgeLine)) return edgeLine;
+            }
+
+            string ownLine = panel.Config.Text("line");
+            if (!string.IsNullOrEmpty(ownLine)) return ownLine;
+
+            if (index == null) return "";
+
+            string height = EndHeight(panel);
+            var sameStoreyEnds = new List<StationModuleRecord>();
+            var allEnds = index.ModulesOfType("psd-end");
+            for (int i = 0; i < allEnds.Count; i++) {
+                var candidate = allEnds[i];
+                if (candidate == null || candidate.Z != panel.Z) continue;
+                if (string.Equals(candidate.Config.Text("variant"), "cover", StringComparison.Ordinal)) continue;
+                if (!string.Equals(EndHeight(candidate), height, StringComparison.Ordinal)) continue;
+                sameStoreyEnds.Add(candidate);
+            }
+
+            var visited = new HashSet<StationModuleRecord>();
+            var visitedIds = new HashSet<string>(StringComparer.Ordinal);
+            var queue = new Queue<StationModuleRecord>();
+            void Enqueue(StationModuleRecord item) {
+                if (item == null) return;
+                if (!string.IsNullOrEmpty(item.Id) && !visitedIds.Add(item.Id)) return;
+                if (!visited.Add(item)) return;
+                queue.Enqueue(item);
+            }
+            Enqueue(panel);
+
+            string fallbackLine = "";
+            while (queue.Count > 0) {
+                var current = queue.Dequeue();
+                string cornerId = current.Config.Text("corner");
+                if (!string.IsNullOrEmpty(cornerId) &&
+                    index.TryGetModule(cornerId, out var cornerMod) && cornerMod != null) {
+                    if (string.Equals(cornerMod.Type, "platform-edge", StringComparison.Ordinal)) {
+                        string edgeLine = cornerMod.Config.Text("line");
+                        if (!string.IsNullOrEmpty(edgeLine)) return edgeLine;
+                    } else if (string.Equals(cornerMod.Type, "psd-end", StringComparison.Ordinal) &&
+                               !string.Equals(cornerMod.Config.Text("variant"), "cover", StringComparison.Ordinal)) {
+                        Enqueue(cornerMod);
+                    }
+                }
+                string currentLine = current.Config.Text("line");
+                if (!string.IsNullOrEmpty(currentLine) && fallbackLine.Length == 0) {
+                    fallbackLine = currentLine;
+                }
+                for (int i = 0; i < sameStoreyEnds.Count; i++) {
+                    var other = sameStoreyEnds[i];
+                    if (other == current) continue;
+                    if (!string.IsNullOrEmpty(other.Id) && visitedIds.Contains(other.Id)) continue;
+                    if (visited.Contains(other)) continue;
+                    bool cornerBackLink = !string.IsNullOrEmpty(current.Id) &&
+                        string.Equals(other.Config.Text("corner"), current.Id, StringComparison.Ordinal);
+                    if (cornerBackLink || IsEndJoin(current, other)) {
+                        Enqueue(other);
+                    }
+                }
+            }
+            return fallbackLine;
+        }
+
         /// <summary>
         /// `snapPsdEnd`: seat <paramref name="draft"/> on the nearest screen endpoint, or on the
         /// glass plane a neighbouring panel already holds. Returns true when the draft moved.
@@ -36,6 +119,7 @@ namespace Metro.Build {
             if (!string.Equals(draft.Type, "psd-end", StringComparison.Ordinal)) return false;
             if (string.Equals(draft.Text("variant"), "cover", StringComparison.Ordinal)) return false;
             draft.Config.Remove("corner");
+            draft.Config.Remove("line");
             draft.Config.Remove("offset");
             draft.JsonKeys.Remove("offset");
             draft.OffsetX = draft.OffsetY = 0;
@@ -45,7 +129,7 @@ namespace Metro.Build {
             double bestOffsetX = 0, bestOffsetY = 0;
             int bestRotation = draft.Rotation;
             if (TryJoin(previous, draft, psd, out var priorX, out var priorY, out var priorRotation, out _)) {
-                ApplyJoin(draft, previous, priorX, priorY, priorRotation);
+                ApplyJoin(index, draft, previous, priorX, priorY, priorRotation);
                 return true;
             }
             foreach (var screen in index.Document.Modules) {
@@ -70,29 +154,41 @@ namespace Metro.Build {
                 draft.OffsetX = bestOffsetX;
                 draft.OffsetY = bestOffsetY;
                 draft.Set("corner", bestScreen.Id);
+                string screenLine = bestScreen.Config.Text("line");
+                if (!string.IsNullOrEmpty(screenLine)) draft.Set("line", screenLine);
                 return true;
             }
             StationModuleRecord bestPanel = null;
+            string bestPanelLine = "";
             foreach (var other in index.ModulesOfType("psd-end")) {
-                if (!TryJoin(other, draft, psd, out var ox, out var oy, out var rotation, out var distance) ||
-                    distance >= bestDistance) continue;
+                if (!TryJoin(other, draft, psd, out var ox, out var oy, out var rotation, out var distance)) continue;
+                bool closer = distance < bestDistance - 1e-9;
+                bool tied = bestPanel != null && Math.Abs(distance - bestDistance) <= 1e-9;
+                if (!closer && !tied) continue;
+                string otherLine = ResolveLineId(index, other);
+                if (tied && (bestPanelLine.Length > 0 || otherLine.Length == 0)) continue;
                 bestPanel = other;
+                bestPanelLine = otherLine;
                 bestOffsetX = ox;
                 bestOffsetY = oy;
                 bestRotation = rotation;
                 bestDistance = distance;
             }
             if (bestPanel == null) return false;
-            ApplyJoin(draft, bestPanel, bestOffsetX, bestOffsetY, bestRotation);
+            ApplyJoin(index, draft, bestPanel, bestOffsetX, bestOffsetY, bestRotation, bestPanelLine);
             return true;
         }
 
-        static void ApplyJoin(StationEditDraft draft, StationModuleRecord other, double x, double y, int rotation) {
+        static void ApplyJoin(StationIndex index, StationEditDraft draft, StationModuleRecord other,
+            double x, double y, int rotation, string resolvedLine = null) {
             draft.Rotation = rotation;
             draft.OffsetX = x;
             draft.OffsetY = y;
             if (Math.Abs(x) > 1e-9 || StationFootprints.NormRot(rotation - other.Rotation) % 2 != 0)
                 draft.Set("corner", other.Id);
+            string lineId = resolvedLine ?? ResolveLineId(index, other);
+            if (!string.IsNullOrEmpty(lineId))
+                draft.Set("line", lineId);
         }
 
         static (double X, double Y) End(StationModuleRecord panel, bool high) {
@@ -108,7 +204,7 @@ namespace Metro.Build {
             rotation = draft.Rotation;
             distance = SnapReach;
             if (other == null || other.Z != draft.Z || other.Id == draft.Id ||
-                other.Config.Text("variant") == "cover" || other.Config.Text("psd") != height ||
+                other.Config.Text("variant") == "cover" || EndHeight(other) != height ||
                 (other.X == draft.X && other.Y == draft.Y)) return false;
 
             for (int i = 0; i < 2; i++) {
@@ -230,7 +326,7 @@ namespace Metro.Build {
         public static bool IsEndJoin(StationModuleRecord a, StationModuleRecord b) {
             if (a.Type != "psd-end" || b.Type != "psd-end" || a.Z != b.Z ||
                 a.Config.Text("variant") == "cover" || b.Config.Text("variant") == "cover" ||
-                a.Config.Text("psd") != b.Config.Text("psd") || (a.X == b.X && a.Y == b.Y)) return false;
+                EndHeight(a) != EndHeight(b) || (a.X == b.X && a.Y == b.Y)) return false;
 
             if (StationFootprints.NormRot(a.Rotation - b.Rotation) % 2 != 0 &&
                 a.Config.Text("corner") != b.Id && b.Config.Text("corner") != a.Id) return false;

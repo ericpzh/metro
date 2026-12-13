@@ -233,10 +233,18 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - In Unity, `StationPsdEndRules` resolves screen endpoints and straight or 90°
   joins between fixed panels. `StationModuleRuns` passes the preceding accepted
   panel through the shared placement resolver so drag preview and commit carry
-  the same glass plane and sticker-facing side. Persist the length trim on the
-  corner and carry the across-panel offset through straight continuations.
-  Verify both turn directions and continuation after save/reload with
-  `StationPsdEndSnapTests`.
+  the same glass plane, sticker-facing side, and line assignment. Persist the
+  length trim on the corner, carry the across-panel offset through straight
+  continuations, record `cfg.line` on the 90° corner panel from its parent
+  `platform-edge`, and inherit `cfg.line` across every subsequent snapped
+  continuation, dragged run, and chained 90° turn (clearing stale `cfg.line`
+  when moved onto open floor). `OpeningModuleViews.RequestFor` and
+  `OpeningModuleRenderer.TryStageDelta` resolve panel lines through
+  `StationPsdEndRules.ResolveLineId` (checking direct `platform-edge` corner,
+  remembered `cfg.line`, then connected same-storey `psd-end` chains via
+  `corner` / `IsEndJoin`) so legacy saves and live line-colour edits stay in
+  sync. Verify turn directions, continuations, and line inheritance after
+  save/reload with `StationPsdEndSnapTests`.
 - Keep `psd-end` panels (`PsdModel.ts` `fixedSpan && !housingOnly`, Unity
   `OpeningModuleViews.BuildEnd`, and the promoted `PsdEnd` prefab/rigid LOD)
   free of track-edge `psd-threshold`, `psd-concrete-foundation`, and

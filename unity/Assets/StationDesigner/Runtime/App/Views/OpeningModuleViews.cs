@@ -1213,9 +1213,9 @@ namespace Metro.App {
             if (request.Type == "psd-end" && !string.Equals(request.Variant, "cover", StringComparison.Ordinal) &&
                 string.IsNullOrEmpty(request.LineColour) && index != null) {
                 StationLineRecord endLine = null;
-                if (!string.IsNullOrEmpty(request.Corner) &&
-                    index.TryGetModule(request.Corner, out var cornerEdge) && cornerEdge != null) {
-                    endLine = LineOf(index, cornerEdge.Config.Text("line"));
+                string resolvedLineId = StationPsdEndRules.ResolveLineId(index, module);
+                if (!string.IsNullOrEmpty(resolvedLineId)) {
+                    endLine = LineOf(index, resolvedLineId);
                 }
                 if (endLine == null && index.Lines != null && index.Lines.Count > 0) {
                     endLine = index.Lines[0];
@@ -4165,6 +4165,7 @@ namespace Metro.App {
             HashSet<(int X, int Y, int Z)> touchedSurfaceCells = null;
             HashSet<string> changedOrRemovedEdgeIds = null;
             HashSet<string> changedOrRemovedTrackIds = null;
+            HashSet<int> changedOrRemovedPsdEndLevels = null;
 
             var dirtyCoverChunks = new HashSet<CoverChunkKey>();
             var removedOrMovedCoverIds = new HashSet<string>(StringComparer.Ordinal);
@@ -4192,6 +4193,7 @@ namespace Metro.App {
                 }
                 if (string.Equals(oldMod.Type, "psd-end", StringComparison.Ordinal) &&
                     !string.Equals(oldMod.Config.Text("variant"), "cover", StringComparison.Ordinal)) {
+                    (changedOrRemovedPsdEndLevels ??= new HashSet<int>()).Add(oldMod.Z);
                     rebuildHeaders = true;
                 }
                 if (!OpeningModuleViews.Owns(oldMod.Type)) continue;
@@ -4231,6 +4233,10 @@ namespace Metro.App {
                 }
                 if (string.Equals(mod.Type, "psd-end", StringComparison.Ordinal) &&
                     !string.Equals(mod.Config.Text("variant"), "cover", StringComparison.Ordinal)) {
+                    (changedOrRemovedPsdEndLevels ??= new HashSet<int>()).Add(mod.Z);
+                    if (context.PrevIndex.TryGetModule(mod.Id, out var prevEnd) && prevEnd != null) {
+                        changedOrRemovedPsdEndLevels.Add(prevEnd.Z);
+                    }
                     rebuildHeaders = true;
                 }
                 if (!OpeningModuleViews.Owns(mod.Type)) continue;
@@ -4343,15 +4349,10 @@ namespace Metro.App {
                         if (end == null || dirtyIds.Contains(end.Id)) continue;
                         var endCfg = end.Config ?? ModuleConfig.Empty;
                         if (string.Equals(endCfg.Text("variant"), "cover", StringComparison.Ordinal)) continue;
-                        string cornerLineId = primaryLineId;
-                        string cornerId = endCfg.Text("corner");
-                        if (!string.IsNullOrEmpty(cornerId) &&
-                            context.NextIndex.TryGetModule(cornerId, out var cornerEdge) && cornerEdge != null) {
-                            string candidateLine = cornerEdge.Config.Text("line");
-                            if (!string.IsNullOrEmpty(candidateLine)) cornerLineId = candidateLine;
-                        }
+                        string resolvedLineId = StationPsdEndRules.ResolveLineId(context.NextIndex, end);
+                        string endLineId = !string.IsNullOrEmpty(resolvedLineId) ? resolvedLineId : primaryLineId;
                         if (context.CityChanged ||
-                            (!string.IsNullOrEmpty(cornerLineId) && context.VisualChangedLineIds.Contains(cornerLineId))) {
+                            (!string.IsNullOrEmpty(endLineId) && context.VisualChangedLineIds.Contains(endLineId))) {
                             if (!state.ModuleToCoverChunk.ContainsKey(end.Id)) retiredIds.Add(end.Id);
                             dirtyIds.Add(end.Id);
                             rebuildHeaders = true;
@@ -4360,8 +4361,10 @@ namespace Metro.App {
                 }
             }
 
-            // Full-height `psd-end` returns trim against their corner `platform-edge` housing (`cfg.corner`).
-            if (changedOrRemovedEdgeIds != null && changedOrRemovedEdgeIds.Count > 0) {
+            // Full-height `psd-end` returns trim against their corner `platform-edge` housing (`cfg.corner`)
+            // and inherit line colour along connected `psd-end` chains.
+            if ((changedOrRemovedEdgeIds != null && changedOrRemovedEdgeIds.Count > 0) ||
+                (changedOrRemovedPsdEndLevels != null && changedOrRemovedPsdEndLevels.Count > 0)) {
                 var psdEnds = context.NextIndex.ModulesOfType("psd-end");
                 for (int i = 0; i < psdEnds.Count; i++) {
                     var end = psdEnds[i];
@@ -4369,11 +4372,24 @@ namespace Metro.App {
                     var cfg = end.Config ?? ModuleConfig.Empty;
                     if (string.Equals(cfg.Text("variant"), "cover", StringComparison.Ordinal)) continue;
                     string corner = cfg.Text("corner");
-                    if (corner.Length == 0 || !changedOrRemovedEdgeIds.Contains(corner)) continue;
+                    bool cornerChanged = changedOrRemovedEdgeIds != null &&
+                        corner.Length > 0 && changedOrRemovedEdgeIds.Contains(corner);
+                    bool lineChanged = false;
+                    if (!cornerChanged &&
+                        ((changedOrRemovedEdgeIds != null && changedOrRemovedEdgeIds.Count > 0) ||
+                         (changedOrRemovedPsdEndLevels != null && changedOrRemovedPsdEndLevels.Contains(end.Z)))) {
+                        string prevLine = context.PrevIndex.TryGetModule(end.Id, out var prevEnd) && prevEnd != null
+                            ? StationPsdEndRules.ResolveLineId(context.PrevIndex, prevEnd)
+                            : "";
+                        string nextLine = StationPsdEndRules.ResolveLineId(context.NextIndex, end);
+                        lineChanged = !string.Equals(prevLine, nextLine, StringComparison.Ordinal);
+                    }
+                    if (!cornerChanged && !lineChanged) continue;
                     if (!state.ModuleToCoverChunk.ContainsKey(end.Id)) {
                         retiredIds.Add(end.Id);
                     }
                     dirtyIds.Add(end.Id);
+                    if (lineChanged) rebuildHeaders = true;
                 }
             }
 

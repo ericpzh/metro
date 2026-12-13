@@ -207,7 +207,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   bare letter, and Shanghai uses numbered 号口 for both. Wall doorways keep
   the shared unnamed-exit label. A guidepost prefers the selected exit and
   falls back to the first exit in document order.
-  PSD end panels re-snap the corner and offset on Move. Covers re-snap their
+  PSD end panels re-snap the corner, `cfg.line`, and offset on Move (inheriting
+  line colour across connected continuations and chained 90° turns via
+  `StationPsdEndRules.ResolveLineId`). Covers re-snap their
   support, side and trim. Persist the resolved geometry with the same
   verdict used for preview. Both canvas and bridge Move acquisition use
   the Web move allowlist and exclude bridge-owned piers. Verify with
