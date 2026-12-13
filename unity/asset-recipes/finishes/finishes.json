@@ -2,7 +2,7 @@
   "version": 1,
   "generatedBy": "tools/unity-assets/export-station-finishes.mjs",
   "source": {
-    "sha": "76a42e81f108284b19543d36d7a430a7aaec5ab5",
+    "sha": "b6e6f7ae9f6d8b2cae62f7b1775f52e1580b3bd6",
     "finishes": "game/src/sim/finishes.ts",
     "materials": "game/src/render/materials.ts",
     "contactFinishes": "game/src/sim/contactFinishes.ts"
@@ -464,12 +464,12 @@
       "speed": 1,
       "cover": true,
       "albedo": "ceil.metal-strips.png",
-      "albedoBytes": 2409,
-      "albedoSha256": "9cbd7401006c3513e67d9f731fcc9bacd490fed3649e8b9d3da00e0a2bc9c237",
+      "albedoBytes": 2852,
+      "albedoSha256": "18a4ec60ab72cba8443392133778dcc0b252698144e96a0e8afe60cc45e36f1b",
       "detail": null,
       "detailSha256": null,
       "surface": "surface/ceil.metal-strips.png",
-      "surfaceSha256": "bc024b46f03b21b71f87ec63218e982857a4c693e553bb5525a1d611d9e72b9d",
+      "surfaceSha256": "a1bdb8b9619bf6802aa062606360c30ae0f3e8620bad864b8f47c50411d83195",
       "tintMode": "baked",
       "baseTint": null,
       "neutral": false,
@@ -493,12 +493,12 @@
       "speed": 1,
       "cover": true,
       "albedo": "ceil.metal-strips-cross.png",
-      "albedoBytes": 2374,
-      "albedoSha256": "512429b38a3530f564e95c4879be41383ef933a95341bcb5c8fa93550a88123e",
+      "albedoBytes": 2762,
+      "albedoSha256": "ca0208bc8f4e350f6ed96cc5c98f90abc654c225dddccc0053b15a4224931e15",
       "detail": null,
       "detailSha256": null,
       "surface": "surface/ceil.metal-strips-cross.png",
-      "surfaceSha256": "41809c65ae1daeca867b6e4bc3af1fbd90be6340647fc271d3683ea91f80d923",
+      "surfaceSha256": "48ac1740befc1438d67bf89279c9dc5005473988626550ed8817717ac9d2eb37",
       "tintMode": "baked",
       "baseTint": null,
       "neutral": false,
@@ -858,6 +858,6 @@
     "textures": 27,
     "detailTextures": 4,
     "surfaceTextures": 12,
-    "bytes": 14485854
+    "bytes": 14487796
   }
 }

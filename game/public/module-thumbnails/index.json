@@ -1181,7 +1181,7 @@
     {
       "id": "finish-ceil-metal-strips",
       "file": "finish-ceil-metal-strips.png",
-      "bytes": 1716
+      "bytes": 1635
     },
     {
       "id": "finish-ceil-triangular-lattice",
@@ -1236,7 +1236,7 @@
     {
       "id": "finish-ceil-metal-strips-cross",
       "file": "finish-ceil-metal-strips-cross.png",
-      "bytes": 1863
+      "bytes": 1773
     },
     {
       "id": "finish-ceil-triangular-lattice-cross",

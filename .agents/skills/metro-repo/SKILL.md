@@ -89,13 +89,20 @@ For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`
 plus `wall.enamel` and `floor.tile`), keep the dedicated `ceiling` (`天花`) palette
 sub-group in `game/src/sim/finishes.ts`, `StationLoadCoordinator.cs`, Web shaders
 (`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial` and
-`ceilingLattice.ts`), and Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`, `10`,
+`ceilingLattice.ts`), and Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`–`12`,
 bound in `StationFinishLibrary.cs`) in sync. Project strip cassette UVs in document
-metres across cell boundaries.
+metres across cell boundaries. Each 2 m strip cassette groups five strips with
+thin folded seams and wide dark channels between groups. Match the cassette
+insets and seam pitch in the albedo and both relief shaders, including the
+crosswise orientation. Verify the channels at a grazing angle from below.
 Material palette tiles in `PaintFolder.tsx` render flat, full-bleed 3D surface captures
 (`FINISH_THUMBNAILS` in `moduleThumbnailAssets.ts`, `drawFlatFinish` in `moduleThumbnails.ts`,
 and dynamic custom-tint recolouring in `liveFinishThumbnails.ts`) baked into
 `game/public/module-thumbnails/finish-*.png` and packaged with the Unity UI.
+After changing strip relief or albedo, rebuild the game and run
+`tools/render-menu-thumbnails.mjs` with `MENU_BASE_IDS` set to
+`finish-ceil-metal-strips,finish-ceil-metal-strips-cross`. Check both PNGs and
+their byte counts in the thumbnail index.
 Export Unity albedos and strip surface maps with `export-station-finishes.mjs` and
 `ensure-meta.mjs` using the
 [finish bake workflow](../metro-unity-assets/SKILL.md#finishes-posters-city-line-maps--train-marks),

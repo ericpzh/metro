@@ -202,6 +202,8 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(new Vector4(10, 1f, .048f, .13f), library.For("ceil.triangular-lattice-cross").GetVector("_FinishRelief"));
         Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips").GetTextureScale("_BaseMap"));
         Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips-cross").GetTextureScale("_BaseMap"));
+        Assert.AreEqual(11f, library.For("ceil.metal-strips").GetVector("_FinishRelief").x);
+        Assert.AreEqual(12f, library.For("ceil.metal-strips-cross").GetVector("_FinishRelief").x);
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
         Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
         Assert.AreEqual(aluzinc, library.For("roof.aluzinc#2d4155").GetVector("_FinishRelief"));

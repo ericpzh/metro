@@ -203,8 +203,13 @@ function metalStripCanvas(tint: number, crosswise: boolean): HTMLCanvasElement {
   const size = 512
   const { c, g } = canvas(size)
   const base = new THREE.Color(tint)
-  g.fillStyle = '#29282a'
+  g.fillStyle = '#18191d'
   g.fillRect(0, 0, size, size)
+  // Separate the five-strip cassettes with wide channels in both directions.
+  // Draw the same cassette in either orientation before applying the inset.
+  g.translate(size / 2, size / 2)
+  g.scale((crosswise ? 444 : 424) / 490, (crosswise ? 424 : 444) / 490)
+  g.translate(-size / 2, -size / 2)
   g.fillStyle = base.clone().multiplyScalar(0.68).getStyle()
   g.fillRect(11, 11, size - 22, size - 22)
   for (let strip = 0; strip < 5; strip++) {
@@ -442,6 +447,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const baseId = finishBaseId(def.id)
   const panelRelief: PanelReliefConfig | null = baseId === 'ceil.metal'
     ? { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
+    : strips
+      ? { mode: 'ceiling', size: [2, 2], jointWidth: 0.086, depth: 0.035, strips: baseId === 'ceil.metal-strips-cross' ? 'crosswise' : 'longitudinal' }
     : baseId === 'wall.enamel'
       ? { mode: 'wall', size: [1, 1], jointWidth: 0.012, depth: 0.008 }
       : baseId === 'floor.tile'

@@ -115,6 +115,34 @@ uniform vec2 panelSize;
 uniform float panelJointWidth;
 uniform float panelDepth;
 uniform float panelFaceMode;
+uniform float panelStripDirection;
+
+void applyStripRelief(vec2 plane, vec2 ray, vec3 across, vec3 up,
+  inout vec3 albedo, inout vec3 normal, inout float roughness) {
+  // Match the insets and scaled strip pitch of the 512 px albedo cassette.
+  float stripScale = 444.0 / 490.0;
+  vec3 pitch = vec3(2.0, 2.0, 0.375 * stripScale);
+  vec3 cycles = vec3(plane, plane.y - 1.0 + 0.9375 * stripScale) / pitch;
+  vec3 width = vec3(88.0 / 256.0, 68.0 / 256.0, 0.020 * stripScale) / pitch;
+  vec3 footprint = fwidth(cycles);
+  vec3 phase = fract(cycles + width * 0.5);
+  vec3 travel = clamp(vec3(ray, ray.y) * vec3(0.065, 0.065, 0.018) / pitch, -width, width);
+  vec3 sideWidth = abs(travel);
+  vec3 sidePhase = phase - (width - sideWidth) * step(vec3(0.0), travel);
+  // Only the four seams between strips belong to the cassette interior.
+  vec2 cassette = mod(plane, 2.0);
+  vec2 insideFrame = step(vec2(44.0, 34.0) / 256.0, cassette)
+    * step(cassette, vec2(468.0, 478.0) / 256.0);
+  float interiorRow = step(0.32, cassette.y) * step(cassette.y, 1.68);
+  vec3 side = vec3(finishBand(sidePhase.x, sideWidth.x, footprint.x) * insideFrame.y,
+    finishBand(sidePhase.y, sideWidth.y, footprint.y) * insideFrame.x,
+    finishBand(sidePhase.z, sideWidth.z, footprint.z) * interiorRow * insideFrame.x);
+  float visibleSide = max(side.x, max(side.y, side.z));
+  vec3 slope = -sign(travel) * side;
+  normal = normalize(normal * (1.0 - 0.7 * visibleSide) + slope.x * across + (slope.y + slope.z) * up);
+  albedo *= 1.0 + 2.5 * visibleSide;
+  roughness = mix(roughness, 0.52, visibleSide);
+}
 
 void applyPanelRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
   inout vec3 surfaceNormal, inout float roughness) {
@@ -138,6 +166,14 @@ void applyPanelRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
   );
   vec2 axisScale = vec2(max(0.0001, length(vPanelAcrossView)), max(0.0001, length(vPanelUpView)));
   vec2 ray = -vec2(dot(eye, across), dot(eye, up)) / (axisScale * max(0.035, facing));
+  if (panelStripDirection != 0.0) {
+    if (panelStripDirection > 0.0) {
+      applyStripRelief(vPanelFace.yx, ray.yx, up, across, albedo, surfaceNormal, roughness);
+    } else {
+      applyStripRelief(vPanelFace.xy, ray, across, up, albedo, surfaceNormal, roughness);
+    }
+    return;
+  }
   vec2 travel = clamp(ray * panelDepth / panelSize, -jointWidth, jointWidth);
   vec2 sideWidth = abs(travel);
   vec2 sidePhase = phase - (jointWidth - sideWidth) * step(vec2(0.0), travel);
@@ -160,6 +196,7 @@ export interface PanelReliefConfig {
   size: [number, number]
   jointWidth: number
   depth: number
+  strips?: 'longitudinal' | 'crosswise'
 }
 
 /** 3D parallax recessed panel joints for metal ceilings, enamel walls, and floor tiles. */
@@ -176,6 +213,7 @@ export class PanelReliefMaterial extends MeshStandardMaterial {
     shader.uniforms.panelJointWidth = { value: cfg.jointWidth }
     shader.uniforms.panelDepth = { value: cfg.depth }
     shader.uniforms.panelFaceMode = { value: modeCode }
+    shader.uniforms.panelStripDirection = { value: cfg.strips === 'crosswise' ? 1 : cfg.strips ? -1 : 0 }
     const isWall = cfg.mode === 'wall'
     const projectFace = isWall
       ? `

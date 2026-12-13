@@ -451,6 +451,8 @@ namespace Metro.App.Views {
                     "roof.tile" => new Vector4(8f, .25f, 1f / 3f, .052f),
                     "ceil.triangular-lattice" => new Vector4(9f, 1f, .048f, .13f),
                     "ceil.triangular-lattice-cross" => new Vector4(10f, 1f, .048f, .13f),
+                    "ceil.metal-strips" => new Vector4(11f, 0f, 0f, 0f),
+                    "ceil.metal-strips-cross" => new Vector4(12f, 0f, 0f, 0f),
                     _ => Vector4.zero,
                 };
                 material.SetVector("_FinishRelief", relief);

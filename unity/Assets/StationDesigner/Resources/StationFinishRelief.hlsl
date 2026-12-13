@@ -418,7 +418,8 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
     bool concreteWall = concrete && abs(geometricNormal.y) < 0.001;
     bool concreteFloor = concrete && geometricNormal.y > 0.999;
     bool lattice = profile.x == TRIANGULAR_LATTICE_RELIEF || profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
-    bool ceiling = ((profile.x >= 1.0 && profile.x <= 3.0) || lattice) && geometricNormal.y < -0.9;
+    bool strips = profile.x == 11.0 || profile.x == 12.0;
+    bool ceiling = ((profile.x >= 1.0 && profile.x <= 3.0) || lattice || strips) && geometricNormal.y < -0.9;
     UNITY_BRANCH
     if (!(bakedJoints || concreteWall || concreteFloor || ceiling || aluzinc || roofTile)
         || dot(viewDirectionWS, geometricNormal) <= 0.0) return;
@@ -434,6 +435,36 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
         return;
     }
     float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
+    if (strips) {
+        bool crosswise = profile.x == 12.0;
+        float2 plane = crosswise ? positionOS.zx : positionOS.xz;
+        float2 ray = (crosswise ? rayOS.zx : rayOS.xz) / max(0.035, rayOS.y);
+        // Cassette perimeter and four folded strip seams. Match finishRelief.ts.
+        float stripScale = 444.0 / 490.0;
+        float3 pitch = float3(2.0, 2.0, 0.375 * stripScale);
+        float3 cycles = float3(plane, plane.y - 1.0 + 0.9375 * stripScale) / pitch;
+        float3 width = float3(88.0 / 256.0, 68.0 / 256.0, 0.020 * stripScale) / pitch;
+        float3 footprint = fwidth(cycles);
+        float3 phase = frac(cycles + width * 0.5);
+        float3 travel = clamp(float3(ray, ray.y) * float3(0.065, 0.065, 0.018) / pitch, -width, width);
+        float3 sideWidth = abs(travel);
+        float3 sidePhase = phase - (width - sideWidth) * step(0.0, travel);
+        float2 cassette = frac(plane / 2.0) * 2.0;
+        float2 insideFrame = step(float2(44.0, 34.0) / 256.0, cassette)
+            * step(cassette, float2(468.0, 478.0) / 256.0);
+        float interiorRow = step(0.32, cassette.y) * step(cassette.y, 1.68);
+        float3 side = float3(FinishBand(sidePhase.x, sideWidth.x, footprint.x) * insideFrame.y,
+            FinishBand(sidePhase.y, sideWidth.y, footprint.y) * insideFrame.x,
+            FinishBand(sidePhase.z, sideWidth.z, footprint.z) * interiorRow * insideFrame.x);
+        float visibleSide = max(side.x, max(side.y, side.z));
+        float3 slope = -sign(travel) * side;
+        float3 normalOS = crosswise ? float3(slope.y + slope.z, 0.0, slope.x)
+            : float3(slope.x, 0.0, slope.y + slope.z);
+        normalWS = normalize(normalWS * (1.0 - 0.7 * visibleSide) + TransformObjectToWorldNormal(normalOS, false));
+        surface.albedo *= 1.0 + 2.5 * visibleSide;
+        surface.smoothness = lerp(surface.smoothness, 0.48, visibleSide);
+        return;
+    }
     if (lattice) {
         ApplyTriangularLattice(positionOS, rayOS, profile, tint, surface, normalWS);
         return;
