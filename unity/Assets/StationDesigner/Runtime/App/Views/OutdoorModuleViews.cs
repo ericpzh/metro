@@ -761,8 +761,12 @@ namespace Metro.App {
                     AddBox(darkVerts, darkTris, bx, 0f, 0.92f, 0.032f, 0.052f, 0.022f);
                 }
 
-                void AddRailingPost(float x, bool cap) {
-                    AddBox(steelVerts, steelTris, x, 0f, cap ? 0.88f : 0.9f, 0.08f, 0.08f, cap ? 0.66f : 0.7f);
+                void AddRailingPost(float x, int capDir) {
+                    bool cap = capDir != 0;
+                    float inset = cap ? 0.004f : 0f;
+                    float postW = 0.08f - inset;
+                    float postX = x - capDir * (inset * 0.5f);
+                    AddBox(steelVerts, steelTris, postX, 0f, cap ? 0.88f : 0.9f, postW, 0.08f, cap ? 0.66f : 0.7f);
                     float bp0 = Mathf.Max(minX, x - 0.086f);
                     float bp1 = Mathf.Min(maxX, x + 0.086f);
                     AddBox(darkVerts, darkTris, (bp0 + bp1) * 0.5f, 0f, 0.560f, bp1 - bp0, 0.132f, 0.020f);
@@ -792,9 +796,9 @@ namespace Metro.App {
                     AddBox(darkVerts, darkTris, (sad0 + sad1) * 0.5f, 0f, 1.198f, sad1 - sad0, 0.096f, 0.024f);
                 }
 
-                AddRailingPost(0f, false);
-                if (capStart) AddRailingPost(minX + postHalf, true);
-                if (capEnd) AddRailingPost(maxX - postHalf, true);
+                AddRailingPost(0f, 0);
+                if (capStart) AddRailingPost(minX + postHalf, -1);
+                if (capEnd) AddRailingPost(maxX - postHalf, 1);
             } else {
                 const float baseZ = 0.5f;
                 bool half = string.Equals(variant, "sound-barrier-half", StringComparison.Ordinal) ||
