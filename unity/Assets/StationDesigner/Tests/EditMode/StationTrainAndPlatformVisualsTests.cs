@@ -66,6 +66,108 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void DeletedPsdSideKeepsTrainDoorShutWhileNoPsdLineStillOpens() {
+            // Helper to build a two-sided platform save with configurable line.psd, edge psds, and direction.
+            string MakeSave(string linePsd, string leftPsd, string rightPsd, string dir = "up") {
+                var cells = new JArray();
+                for (int x = 0; x < 10; x++) {
+                    for (int y = -2; y <= 5; y++) {
+                        cells.Add(new JObject {
+                            ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid",
+                            ["zone"] = (y < 0 || y >= 3) ? "platform" : "none",
+                        });
+                    }
+                }
+                var modules = new JArray {
+                    new JObject {
+                        ["id"] = "track-1", ["type"] = "track", ["x"] = 0, ["y"] = 0, ["z"] = -5,
+                        ["rot"] = 0, ["w"] = 10, ["h"] = 1, ["d"] = 3,
+                        ["cfg"] = new JObject { ["line"] = "1", ["dir"] = dir },
+                    },
+                    new JObject {
+                        ["id"] = "edge-left", ["type"] = "platform-edge", ["x"] = 0, ["y"] = 3, ["z"] = -5,
+                        ["rot"] = 0, ["w"] = 10, ["h"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject { ["line"] = "1", ["dir"] = dir, ["side"] = "left", ["psd"] = leftPsd, ["from"] = "track-1" },
+                    },
+                    new JObject {
+                        ["id"] = "edge-right", ["type"] = "platform-edge", ["x"] = 0, ["y"] = -1, ["z"] = -5,
+                        ["rot"] = 0, ["w"] = 10, ["h"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject { ["line"] = "1", ["dir"] = dir, ["side"] = "right", ["psd"] = rightPsd, ["from"] = "track-1" },
+                    },
+                };
+                var lines = new JArray {
+                    new JObject {
+                        ["id"] = "1", ["name"] = "Line 1", ["colour"] = "#e3002b",
+                        ["stock"] = "A", ["cars"] = 6, ["direction"] = dir, ["psd"] = linePsd,
+                    },
+                };
+                return new JObject {
+                    ["format"] = "metro-save", ["formatVersion"] = 1, ["name"] = "DeletedPsdDoorTest",
+                    ["city"] = "guangzhou", ["seed"] = 1, ["levelBase"] = 0, ["storeyHeight"] = 5,
+                    ["static"] = new JObject { ["cells"] = cells, ["modules"] = modules, ["lines"] = lines },
+                }.ToString(Newtonsoft.Json.Formatting.None);
+            }
+
+            void AssertCase(string label, string json, int expectedTrackSides, int expectedBankMask,
+                bool expectedHasPlatform, int expectedPlatformPoints,
+                bool expectLeftService, bool expectRightService) {
+                var read = StationDocumentReader.Read(json, new StationSource(label, ""));
+                Assert.IsNotNull(read.Document, label + " document");
+                var simDoc = StationSessionProjection.Document(read.Document, read.Index);
+                var lineFact = simDoc.Lines[0];
+
+                Assert.IsTrue(StationTrainPose.TryBerth(simDoc, lineFact, true, "track-1",
+                    StationTrainPose.DefaultScale, out var simBerth, out var fail), label + ": " + fail);
+                Assert.AreEqual(expectedTrackSides, simBerth.TrackDoorSides, label + " sim TrackDoorSides");
+                Assert.AreEqual(expectedBankMask, simBerth.DoorBankMask, label + " sim DoorBankMask");
+                Assert.AreEqual(expectedHasPlatform, simBerth.HasPlatform, label + " sim HasPlatform");
+
+                var trackRec = read.Index.GetModule("track-1");
+                Assert.IsTrue(TrainConsistGeometry.TryBerth(read.Document, read.Index, read.Document.Lines[0],
+                    trackRec, (float)StationTrainPose.DefaultScale, out var viewBerth, out var vFail), label + ": " + vFail);
+                Assert.AreEqual(expectedTrackSides, viewBerth.TrackDoorSides, label + " view TrackDoorSides");
+                Assert.AreEqual(expectedBankMask, viewBerth.DoorBankMask, label + " view DoorBankMask");
+                Assert.AreEqual(expectedHasPlatform, viewBerth.HasPlatform, label + " view HasPlatform");
+                Assert.AreEqual(expectedPlatformPoints, viewBerth.PlatformPoints.Count, label + " view PlatformPoints");
+
+                var graph = StationWalkGraphBuilder.Build(simDoc);
+                var slots = StationServiceDoors.ForService(simDoc, graph, "1", "track-1", out _);
+                bool hasLeftSlot = false, hasRightSlot = false;
+                for (int i = 0; i < slots.Count; i++) {
+                    if (slots[i].PlatformId == "edge-left") hasLeftSlot = true;
+                    if (slots[i].PlatformId == "edge-right") hasRightSlot = true;
+                }
+                Assert.AreEqual(expectLeftService, hasLeftSlot, label + " left service doors");
+                Assert.AreEqual(expectRightService, hasRightSlot, label + " right service doors");
+            }
+
+            // 1. Full-PSD line with right PSD deleted -> only left train doors & service doors open.
+            AssertCase("full-right-deleted-up", MakeSave("full", "full", "none", "up"),
+                expectedTrackSides: 1, expectedBankMask: 1, expectedHasPlatform: true, expectedPlatformPoints: 1,
+                expectLeftService: true, expectRightService: false);
+
+            // 2. Half-PSD line with left PSD deleted -> only right train doors & service doors open.
+            AssertCase("half-left-deleted-up", MakeSave("half", "none", "half", "up"),
+                expectedTrackSides: 2, expectedBankMask: 2, expectedHasPlatform: true, expectedPlatformPoints: 1,
+                expectLeftService: false, expectRightService: true);
+
+            // 3. Down heading flips bank bits: full-PSD line with right PSD deleted -> left track side = bank 2.
+            AssertCase("full-right-deleted-down", MakeSave("full", "full", "none", "down"),
+                expectedTrackSides: 1, expectedBankMask: 2, expectedHasPlatform: true, expectedPlatformPoints: 1,
+                expectLeftService: true, expectRightService: false);
+
+            // 4. Full-PSD line with BOTH PSDs deleted -> neither side opens.
+            AssertCase("full-both-deleted", MakeSave("full", "none", "none", "up"),
+                expectedTrackSides: 0, expectedBankMask: 0, expectedHasPlatform: false, expectedPlatformPoints: 0,
+                expectLeftService: false, expectRightService: false);
+
+            // 5. No-PSD line ("none") -> bare edges ("none") are NOT deleted PSDs, so both sides open.
+            AssertCase("no-psd-line-both-open", MakeSave("none", "none", "none", "up"),
+                expectedTrackSides: 3, expectedBankMask: 3, expectedHasPlatform: true, expectedPlatformPoints: 2,
+                expectLeftService: true, expectRightService: true);
+        }
+
+        [Test]
         public void TrainDoorRigMovesZeroOneOrBothBanksIndependently() {
             var root = new GameObject("both-bank-rig-test");
             cleanup.Add(root);

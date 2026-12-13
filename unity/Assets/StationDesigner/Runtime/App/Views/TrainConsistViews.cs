@@ -581,7 +581,6 @@ namespace Metro.App.Views {
             var selectedEdges = new List<StationModuleRecord>(2);
             if (index != null) SelectBerthPlatformEdges(index, track, line.Id, direction, selectedEdges);
             else StationRailGeometry.SelectBerthPlatformEdges(document, track, line.Id, direction, selectedEdges);
-            var edge = selectedEdges.Count > 0 ? selectedEdges[0] : null;
             bool terminal = direction == StationTrainPose.TerminalDirection;
             int dirSign = terminal ? StationTrainPose.TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line);
             float approachRun = terminal && dirSign < 0 ? forward : back;
@@ -599,9 +598,12 @@ namespace Metro.App.Views {
                 }
             }
             int trackSides = 0;
+            StationModuleRecord activeEdge = null;
             var platformPoints = new List<Vector3>(selectedEdges.Count);
             for (int i = 0; i < selectedEdges.Count; i++) {
                 var m = selectedEdges[i];
+                if (StationTrainPose.IsDeletedPsdEdge(line.Psd, m.Config.Text("psd"))) continue;
+                if (activeEdge == null) activeEdge = m;
                 bool isLeft = string.Equals(m.Config.Text("side"), "left", StringComparison.Ordinal);
                 int bit = isLeft ? 1 : 2;
                 if ((trackSides & bit) == 0) {
@@ -616,11 +618,11 @@ namespace Metro.App.Views {
                 Terminal = terminal,
                 HalfLength = TrainConsist.Length(line.Stock, line.Cars, modelScale) * .5f,
                 ApproachRun = approachRun, DepartRun = terminal ? approachRun : forward,
-                HasPlatform = edge != null,
+                HasPlatform = activeEdge != null,
                 TrackDoorSides = trackSides,
                 DoorBankMask = StationTrainPose.ConsistDoorBankMask(trackSides, dirSign),
-                PlatformPoint = edge != null
-                    ? new Vector3(edge.X + .5f, edge.Y + .5f, edge.Z + .5f)
+                PlatformPoint = activeEdge != null
+                    ? new Vector3(activeEdge.X + .5f, activeEdge.Y + .5f, activeEdge.Z + .5f)
                     : new Vector3(position.x, position.y - 1.5f, position.z),
                 DefaultPlatformBank = 1,
                 Track = track,
@@ -2265,6 +2267,24 @@ namespace Metro.App.Views {
             }
 
             bool needsRebuild = context.LineStructureChanged;
+            if (!needsRebuild && context.VisualChangedLineIds.Count > 0 &&
+                context.PrevDocument != null && context.NextDocument != null) {
+                for (int i = 0; i < context.NextDocument.Lines.Count; i++) {
+                    var nextLine = context.NextDocument.Lines[i];
+                    if (nextLine == null || !context.VisualChangedLineIds.Contains(nextLine.Id)) continue;
+                    StationLineRecord prevLine = null;
+                    for (int p = 0; p < context.PrevDocument.Lines.Count; p++) {
+                        if (string.Equals(context.PrevDocument.Lines[p]?.Id, nextLine.Id, StringComparison.Ordinal)) {
+                            prevLine = context.PrevDocument.Lines[p];
+                            break;
+                        }
+                    }
+                    if (prevLine != null && !string.Equals(prevLine.Psd, nextLine.Psd, StringComparison.Ordinal)) {
+                        needsRebuild = true;
+                        break;
+                    }
+                }
+            }
             if (!needsRebuild) {
                 var delta = context.Delta;
                 for (int i = 0; i < delta.RemovedModules.Count; i++) {

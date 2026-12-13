@@ -126,6 +126,8 @@ namespace Metro.Sim {
         public string Dir;
         /// <summary>A platform edge's side (<c>cfg.side</c>: left/right).</summary>
         public string Side;
+        /// <summary>A platform edge's PSD height (<c>cfg.psd</c>: full/half/none, empty inherits line).</summary>
+        public string Psd;
         /// <summary>A module variant string the walk graph must distinguish (<c>cfg.variant</c>), e.g. `canopy`.</summary>
         public string Variant;
         /// <summary>The track module a platform edge boards (<c>cfg.from</c>).</summary>
@@ -171,6 +173,8 @@ namespace Metro.Sim {
         public string Id;
         /// <summary>The line's fallback direction label (<c>line.direction</c>).</summary>
         public string Direction;
+        /// <summary>The line's PSD setting (<c>line.psd</c>: full/half/none; empty defaults to full).</summary>
+        public string Psd;
         public double HeadwayPeak, HeadwayOffpeak, HeadwayLate;
         /// <summary>The stock class the line runs (<c>line.stock</c>: A … D, L).</summary>
         public string Stock;

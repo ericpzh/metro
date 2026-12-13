@@ -145,13 +145,35 @@ namespace Metro.Sim {
         }
 
         /// <summary>
+        /// True when a line runs platform screen doors (any value other than <c>"none"</c>;
+        /// empty/unset defaults to <c>"full"</c>, matching <c>derivePlatformEdges</c>).
+        /// </summary>
+        public static bool LineHasPsd(string linePsd) =>
+            !string.Equals(linePsd, "none", StringComparison.Ordinal);
+
+        /// <summary>
+        /// True when <paramref name="edgePsd"/> is <c>"none"</c> on a line that runs PSDs,
+        /// meaning the screen was deleted on that side and train doors must stay shut there.
+        /// </summary>
+        public static bool IsDeletedPsdEdge(string linePsd, string edgePsd) =>
+            LineHasPsd(linePsd) && string.Equals(edgePsd, "none", StringComparison.Ordinal);
+
+        /// <summary>
         /// Track-local platform side bitmask from a selected berth edge list:
         /// bit 0 = track +y (<c>left</c>), bit 1 = track -y (<c>right</c>).
         /// </summary>
-        public static int DoorSidesMask(IReadOnlyList<StationModuleFact> edges) {
+        public static int DoorSidesMask(IReadOnlyList<StationModuleFact> edges) =>
+            DoorSidesMask(edges, null);
+
+        /// <summary>
+        /// Track-local platform side bitmask from a selected berth edge list, skipping edges
+        /// whose PSD was deleted on a PSD-equipped line (<see cref="IsDeletedPsdEdge"/>).
+        /// </summary>
+        public static int DoorSidesMask(IReadOnlyList<StationModuleFact> edges, string linePsd) {
             int mask = 0;
             if (edges == null) return 0;
             for (int i = 0; i < edges.Count; i++) {
+                if (IsDeletedPsdEdge(linePsd, edges[i].Psd)) continue;
                 if (string.Equals(edges[i].Side, "left", StringComparison.Ordinal)) mask |= 1;
                 else mask |= 2;
                 if (mask == 3) break;
@@ -187,7 +209,14 @@ namespace Metro.Sim {
             if (document == null || track.Tunnel || track.Bridge) return 0;
             var selected = new List<StationModuleFact>(2);
             SelectBerthPlatformEdges(document, track, lineId, direction, selected);
-            return DoorSidesMask(selected);
+            string linePsd = null;
+            for (int i = 0; i < document.Lines.Count; i++) {
+                if (string.Equals(document.Lines[i].Id, lineId, StringComparison.Ordinal)) {
+                    linePsd = document.Lines[i].Psd;
+                    break;
+                }
+            }
+            return DoorSidesMask(selected, linePsd);
         }
 
         /// <summary>Maps track-local <see cref="TrackDoorSides"/> into consist-local door bank bits using travel heading.</summary>
@@ -328,12 +357,19 @@ namespace Metro.Sim {
             if (direction.Length == 0) direction = haveLine ? line.Direction : "up";
             var selectedEdges = new List<StationModuleFact>(2);
             SelectBerthPlatformEdges(document, track, line.Id ?? "", direction, selectedEdges);
-            bool hasEdge = selectedEdges.Count > 0;
-            var edge = hasEdge ? selectedEdges[0] : default;
+            string linePsd = haveLine ? line.Psd : null;
+            bool hasEdge = false;
+            StationModuleFact edge = default;
+            for (int i = 0; i < selectedEdges.Count; i++) {
+                if (IsDeletedPsdEdge(linePsd, selectedEdges[i].Psd)) continue;
+                edge = selectedEdges[i];
+                hasEdge = true;
+                break;
+            }
             bool terminal = track.Dir == TerminalDirection;
             int dirSign = terminal ? TerminalApproachSign(track.Width, back, forward, backStopped, forwardStopped) : DirectionSign(track, line, haveLine);
             double approachRun = terminal && dirSign < 0 ? forward : back;
-            int trackSides = DoorSidesMask(selectedEdges);
+            int trackSides = DoorSidesMask(selectedEdges, linePsd);
             int bankMask = ConsistDoorBankMask(trackSides, dirSign);
             var entry = new StationTrainBerth {
                 LineId = line.Id ?? track.LineId ?? "",

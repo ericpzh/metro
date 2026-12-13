@@ -402,6 +402,7 @@ namespace Metro.Sim {
             for (int i = 0; i < edges.Count; i++) {
                 var edge = edges[i];
                 if (!string.Equals(edge.LineId, lineId, StringComparison.Ordinal)) continue;
+                if (StationTrainPose.IsDeletedPsdEdge(haveLine ? line.Psd : null, edge.Psd)) continue;
                 var edgeSlots = ForEdge(document, graph, edge, hasTrack ? track : default, line, out string diagnostic);
                 if (diagnostic.Length > 0) diagnostics.Add(diagnostic);
                 for (int s = 0; s < edgeSlots.Count; s++) {

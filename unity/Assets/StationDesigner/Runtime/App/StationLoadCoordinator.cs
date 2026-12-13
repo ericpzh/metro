@@ -1440,6 +1440,7 @@ namespace Metro.App {
                 ExitInRate = module.Type == "exit" ? cfg.Number("inRate", 900) : 0,
                 Dir = cfg.Text("dir"),
                 Side = cfg.Text("side"),
+                Psd = module.Type == "platform-edge" ? cfg.Text("psd") : "",
                 Variant = cfg.Text("variant"),
                 RailId = cfg.Text("from"),
                 GateDir = GateDir(cfg.Text("dir")),
@@ -1789,7 +1790,7 @@ namespace Metro.App {
             if (document == null) return projected;
             foreach (var line in document.Lines) {
                 var fact = new StationLineFact {
-                    Id = line.Id, Direction = line.Direction,
+                    Id = line.Id, Direction = line.Direction, Psd = line.Psd ?? "",
                     HeadwayPeak = 150, HeadwayOffpeak = 240, HeadwayLate = 480,
                     Stock = line.Stock, Cars = line.Cars,
                     // −1 = the document authors no wave, so the service options' fallback
