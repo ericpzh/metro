@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLook } from './aggregateFinish.ts'
 import { createCommonStainless } from './commonMaterials.ts'
+import { TriangularLatticeMaterial } from './ceilingLattice.ts'
 import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
 import { ROOF_GRAIN_METRES, ROOF_GRAIN_RESOLUTION, isRoofLook, roofGrainSampler } from './roofFinish.ts'
 import { AluzincRoofMaterial, RoofTileMaterial } from './roofRelief.ts'
@@ -17,6 +18,8 @@ const STOCK_FINISHES: ReadonlySet<FinishId> = new Set<FinishId>([
   ...Object.values(DEFAULT_FINISH),
   RAMP_SOFFIT_FINISH,
 ])
+
+export const METAL_STRIP_TILE_METRES = 2
 
 export function isStockFinish(id: FinishId): boolean {
   return STOCK_FINISHES.has(id)
@@ -194,6 +197,46 @@ function baffleCanvas(crosswise: boolean): HTMLCanvasElement {
   return c
 }
 
+/** Five folded metal strips inside a 2 m cassette, with wider joints between cassettes. */
+function metalStripCanvas(tint: number): HTMLCanvasElement {
+  const size = 512
+  const { c, g } = canvas(size)
+  const base = new THREE.Color(tint)
+  g.fillStyle = '#29282a'
+  g.fillRect(0, 0, size, size)
+  g.fillStyle = base.clone().multiplyScalar(0.68).getStyle()
+  g.fillRect(11, 11, size - 22, size - 22)
+  for (let strip = 0; strip < 5; strip++) {
+    const top = Math.round(16 + strip * 96)
+    g.fillStyle = '#383639'
+    g.fillRect(15, top, size - 30, 96)
+    g.fillStyle = base.clone().multiplyScalar(0.96 + (strip % 3) * 0.02).getStyle()
+    g.fillRect(17, top + 3, size - 34, 91)
+  }
+  return c
+}
+
+/** Normal-incidence tile for the metric lattice, also used on non-ceiling faces. */
+function latticeCanvas(tint: number): HTMLCanvasElement {
+  const size = 256
+  const { c, g } = canvas(size)
+  g.fillStyle = '#222327'
+  g.fillRect(0, 0, size, size)
+  g.strokeStyle = new THREE.Color(tint).getStyle()
+  g.lineWidth = size * 0.048
+  g.strokeRect(0, 0, size, size)
+  g.beginPath()
+  g.moveTo(-size, 2 * size)
+  g.lineTo(2 * size, -size)
+  // Extend the two neighbouring diagonals into the wrapped corners.
+  g.moveTo(-size, size)
+  g.lineTo(size, -size)
+  g.moveTo(0, 2 * size)
+  g.lineTo(2 * size, 0)
+  g.stroke()
+  return c
+}
+
 /** Dark soil / world outside. */
 function soilCanvas(): HTMLCanvasElement {
   const { c, g } = canvas(128)
@@ -340,6 +383,10 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
       return trackCanvas()
     case 'baffle':
       return baffleCanvas(finishBaseId(def.id) === 'ceil.baffle-cross')
+    case 'metal-strips':
+      return metalStripCanvas(def.tint)
+    case 'triangular-lattice':
+      return latticeCanvas(def.tint)
     case 'metal':
       return steelCanvas(def.tint)
     case 'stainless':
@@ -377,7 +424,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const props = finishMaterialProperties(def)
   const aggregate = isAggregateLook(def.look)
   const roof = isRoofLook(def.look)
-  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : roof ? 1 / ROOF_GRAIN_METRES : 1)
+  const strips = def.look === 'metal-strips'
+  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : 1)
   if (aggregate || roof) map.anisotropy = 8
   const Material = def.look === 'concrete'
     ? ConcreteFormworkMaterial
@@ -385,9 +433,10 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
       ? AluzincRoofMaterial
       : def.look === 'roof-tile'
         ? RoofTileMaterial
-        : THREE.MeshStandardMaterial
-  return new Material({
+        : def.look === 'triangular-lattice' ? TriangularLatticeMaterial : THREE.MeshStandardMaterial
+  const material = new Material({
     map,
+    ...(strips && { bumpMap: map, bumpScale: 0.012 }),
     vertexColors: true,
     // 钢板 is the run's own truss colour: the escalator's dark steel is roughness
     // 0.55 / metalness 0.4 (`PieceBuilder` C.darkSteel), so the filling and the truss
@@ -396,6 +445,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
     metalness: props.metalness,
     side: def.family === 'ceiling' ? THREE.DoubleSide : THREE.FrontSide,
   })
+  if (material instanceof TriangularLatticeMaterial) material.userData.latticeTint = def.tint
+  return material
 }
 
 /** Pure material tuning, shared with renderer tests without a browser canvas. */
@@ -403,6 +454,8 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
   if (def.look === 'stainless') return { roughness: 0.28, metalness: 0.89 }
   if (def.look === 'aluzinc') return { roughness: 0.32, metalness: 0.24 }
   if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }
+  if (def.look === 'metal-strips') return { roughness: 0.4, metalness: 0.5 }
+  if (def.look === 'triangular-lattice') return { roughness: 0.43, metalness: 0.5 }
   const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'
   return {
     roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'marble' ? 0.3 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,

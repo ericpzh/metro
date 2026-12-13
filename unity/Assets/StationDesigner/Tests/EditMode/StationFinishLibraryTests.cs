@@ -56,17 +56,19 @@ public class StationFinishLibraryTests {
     public void TheStagedExportLoadsEveryAlbedoFromResources() {
         var library = Load(out _);
         try {
-            Assert.AreEqual(23, library.FinishCount, "the export carries the 23 stock finishes");
+            Assert.AreEqual(25, library.FinishCount, "the export carries the 25 stock finishes");
             var missing = new List<string>();
+            var albedos = new HashSet<Texture>();
             foreach (var id in library.Ids) {
                 var material = library.For(id);
                 Assert.IsNotNull(material, "finish '" + id + "' must resolve to a material");
                 var map = material.GetTexture("_BaseMap");
                 if (map == null) missing.Add(id);
+                else albedos.Add(map);
             }
             Assert.IsEmpty(missing, "finishes drawn without an albedo map (flat colour): " + string.Join(", ", missing));
             Assert.IsEmpty(TextureProblems(library), "staged finish textures report problems: " + string.Join("; ", TextureProblems(library)));
-            Assert.AreEqual(library.FinishCount, library.TextureCount,
+            Assert.AreEqual(library.FinishCount, albedos.Count,
                 "every finish must bind its own albedo (a shared fallback hides a missing map)");
         } finally {
             library.Dispose();
@@ -136,7 +138,7 @@ public class StationFinishLibraryTests {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete",
                      "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal",
-                     "roof.aluzinc", "roof.tile" }) {
+                     "roof.aluzinc", "roof.tile", "ceil.metal-strips" }) {
             var material = library.For(id);
             var surface = material.GetTexture("_FinishSurface") as Texture2D;
             Assert.IsNotNull(surface, id);
@@ -190,6 +192,8 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(new Vector4(6, 2f, 1f, .004f), concrete);
         Assert.AreEqual(new Vector4(7, .25f, 2f, .036f), aluzinc);
         Assert.AreEqual(new Vector4(8, .25f, 1f / 3f, .052f), roofTile);
+        Assert.AreEqual(new Vector4(9, 1f, .048f, .13f), library.For("ceil.triangular-lattice").GetVector("_FinishRelief"));
+        Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips").GetTextureScale("_BaseMap"));
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
         Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
         Assert.AreEqual(aluzinc, library.For("roof.aluzinc#2d4155").GetVector("_FinishRelief"));

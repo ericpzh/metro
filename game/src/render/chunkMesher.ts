@@ -100,8 +100,8 @@ interface VecBuilder {
   idx: number[]
 }
 
-/** Keep the document-space grain phase while allowing pavement templates to move by whole tiles. */
-function projectAggregateUvs({ pos, nor, uv }: VecBuilder, cx: number, cy: number): void {
+/** Keep the document-space finish phase while allowing templates to move by whole tiles. */
+function projectFinishUvs({ pos, nor, uv }: VecBuilder, cx: number, cy: number): void {
   const originX = Math.floor(cx / AGGREGATE_METRES) * AGGREGATE_METRES
   const originY = Math.floor(cy / AGGREGATE_METRES) * AGGREGATE_METRES
   for (let p = 0, t = 0; p < pos.length; p += 3, t += 2) {
@@ -976,7 +976,8 @@ export function meshChunk(
     const b = list[i]
     if (!b) continue
     const finish = FINISH_IDS[i]
-    if (isAggregateLook(finishDef(finish).look)) projectAggregateUvs(b, cx, cy)
+    const { look } = finishDef(finish)
+    if (isAggregateLook(look) || look === 'metal-strips') projectFinishUvs(b, cx, cy)
     parts.push({
       finish,
       positions: new Float32Array(b.pos),

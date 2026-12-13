@@ -68,7 +68,7 @@ globalThis.document = {
   },
 }
 
-const { createMaterials, finishCanvas, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
+const { METAL_STRIP_TILE_METRES, createMaterials, finishCanvas, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
 const { isAggregateLook } = await import('../../game/src/render/aggregateFinish.ts')
 const { isRoofLook } = await import('../../game/src/render/roofFinish.ts')
 const {
@@ -142,7 +142,7 @@ function neutralCanvas(id) {
  * base's baked albedo and a documented colour ratio (`StationFinishLibrary`).
  */
 const TINTABLE_LOOKS = new Set(['plaster', 'enamel', 'aluzinc'])
-const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel'])
+const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel', 'metal-strips'])
 const clamp01 = (value) => Math.max(0, Math.min(1, value))
 const byte = (value) => Math.round(clamp01(value) * 255)
 const eased = (value) => {
@@ -241,9 +241,13 @@ for (const id of libraryIds) {
   const def = finishDef(id)
   const baseId = finishBaseId(id)
   const tint = finishTint(id)
-  const canvas = canvasFor(id)
-  const mat = mats.finish(id)
-  const metresPerTile = def.look === 'obsidian' ? 4 : mat.map ? 1 / mat.map.repeat.x : 1
+  // MeshStandardMaterial and CanvasTexture allocate random UUIDs. Export the
+  // deterministic ceiling art directly to preserve the legacy finish RNG sequence.
+  const strips = def.look === 'metal-strips'
+  const newCeiling = strips || def.look === 'triangular-lattice'
+  const canvas = newCeiling ? finishCanvas(def) : canvasFor(id)
+  const mat = newCeiling ? null : mats.finish(id)
+  const metresPerTile = strips ? METAL_STRIP_TILE_METRES : def.look === 'obsidian' ? 4 : mat?.map ? 1 / mat.map.repeat.x : 1
   const png = await canvas.toBuffer('image/png')
   const albedo = `${fileStem(id)}.png`
   files.set(albedo, png)

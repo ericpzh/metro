@@ -83,6 +83,17 @@ Keep relief in the shader and align it in original mesh metres so joints continu
 across chunks and stay attached when floor trays move. Verify the rendered wall
 and floor in Unity (`StationFinishLibraryTests`) and WebGL.
 
+For metallic ceiling finishes (`ceil.metal-strips` 金属条板天花 and
+`ceil.triangular-lattice` 三角格栅天花), keep the shared Materials palette in
+`game/src/sim/finishes.ts` and stock finish handling in `StationLoadCoordinator.cs`
+in sync. Project strip cassette UVs in document metres across cell boundaries.
+Keep the lattice runner spacing and recess depth aligned between
+`ceilingLattice.ts` and `StationFinishRelief.hlsl`. Export the albedos and strip
+surface map with `export-station-finishes.mjs` and `ensure-meta.mjs` using the
+[finish bake workflow](../metro-unity-assets/SKILL.md#finishes-posters-city-line-maps--train-marks).
+Verify paint and reload in `surfaces.test.mjs` and verify Unity bindings and
+paint parity in `StationFinishLibraryTests` and `StationGroundAndZoneParityTests`.
+
 For roof finishes (`roof.aluzinc` 铝锌屋顶 with custom colour and `roof.tile` 瓦片,
 grouped under `other` in `game/src/sim/finishes.ts`), keep the isotropic grain
 (`game/src/render/roofFinish.ts`) and slope-aware 3D parallax/normal relief

@@ -29,7 +29,7 @@ namespace Metro.EditModeTests {
             "floor.granite", "floor.concrete", "floor.marble", "floor.limestone",
             "floor.sandstone", "floor.slate", "floor.softwood", "floor.hardwood",
             "floor.tile", "floor.track", "floor.soil", "floor.obsidian",
-            "ceil.baffle", "ceil.baffle-cross", "ceil.metal", "ceil.steel",
+            "ceil.baffle", "ceil.baffle-cross", "ceil.metal-strips", "ceil.triangular-lattice", "ceil.metal", "ceil.steel",
             "wall.plaster", "wall.enamel", "wall.stainless", "wall.aluminum", "wall.soil",
             "roof.aluzinc", "roof.tile",
         };
@@ -934,7 +934,7 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
-        public void SurfacesFlood142x142DoubleSuspendedCeilingNonWalkableFinishesAndAll20StockFinishesOnSixFaces() {
+        public void SurfacesFlood142x142DoubleSuspendedCeilingNonWalkableFinishesAndAllStockFinishesOnSixFaces() {
             // 1. StationFinishEdits.FloodRegion 142x142 (20,164 cells).
             const int side = 142;
             const int total = side * side;
@@ -972,7 +972,7 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(graph.TryNode(3, 0, -5, out _), "floor.concrete must be walkable");
 
             // 4. All stock finishes paint and mesh cleanly on all 6 faces.
-            Assert.AreEqual(23, StockFinishes.Length);
+            Assert.AreEqual(25, StockFinishes.Length);
             var singleSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
             singleSnap.Add(0, 0, -5, true);
             singleSnap.Index();

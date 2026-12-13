@@ -35,7 +35,7 @@ export interface FinishDef {
   /** Rain cover / light, cosmetic in the base game (§4.3). */
   cover: boolean
   /** Which procedural base the renderer draws. */
-  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
+  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal-strips' | 'triangular-lattice' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
   /** Base tint, hexadecimal. */
   tint: number
 }
@@ -58,6 +58,8 @@ export const FINISH_LIST: readonly FinishDef[] = [
   // 天花 Ceiling finish — bottom face.
   { id: 'ceil.baffle', label: msg('grille_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'baffle', tint: 0xe8ebef },
   { id: 'ceil.baffle-cross', label: msg('crosswise_baffle_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'baffle', tint: 0xe8ebef },
+  { id: 'ceil.metal-strips', label: msg('metal_strip_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal-strips', tint: 0xb6b3af },
+  { id: 'ceil.triangular-lattice', label: msg('triangular_lattice_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'triangular-lattice', tint: 0xa8a39c },
   { id: 'ceil.metal', label: msg('metal_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal', tint: 0x6b7480 },
   // 钢板: dark brushed steel, the finish a 楼梯 / 扶梯 soffit wears — and the one the
   // derived filling under a run's truss is drawn in, so the escalator reads as one
@@ -93,7 +95,7 @@ export function finishPaletteGroups(): FinishGroup[] {
     { fam: 'stone', label: msg('material_stone'), ids: ['floor.concrete', 'floor.granite', 'floor.marble', 'floor.limestone', 'floor.sandstone', 'floor.slate', 'floor.soil', 'floor.obsidian'] },
     { fam: 'metal', label: msg('material_metal'), ids: ['wall.stainless', RAMP_SOFFIT_FINISH, 'wall.aluminum', 'ceil.metal'] },
     { fam: 'wood', label: msg('material_wood'), ids: ['floor.softwood', 'floor.hardwood'] },
-    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'ceil.baffle', 'ceil.baffle-cross', 'floor.track', 'floor.tile', 'roof.aluzinc', 'roof.tile'] },
+    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'ceil.baffle', 'ceil.baffle-cross', 'ceil.metal-strips', 'ceil.triangular-lattice', 'floor.track', 'floor.tile', 'roof.aluzinc', 'roof.tile'] },
   ].map(({ fam, label, ids }) => ({ fam: fam as FinishGroup['fam'], label, items: ids.map((id) => finishDef(id)) }))
 }
 

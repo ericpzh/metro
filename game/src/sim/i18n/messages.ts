@@ -3592,6 +3592,14 @@ export const messages = {
     "zh": "横向格栅天花",
     "en": "Crosswise baffle ceiling"
   },
+  "metal_strip_ceiling": {
+    "zh": "金属条板天花",
+    "en": "Metal strip ceiling"
+  },
+  "triangular_lattice_ceiling": {
+    "zh": "三角格栅天花",
+    "en": "Triangular lattice ceiling"
+  },
   "metal_ceiling": {
     "zh": "金属吊顶",
     "en": "Metal ceiling"
