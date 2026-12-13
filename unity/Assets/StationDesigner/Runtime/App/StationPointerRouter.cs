@@ -1131,8 +1131,9 @@ namespace Metro.App {
                     return;
                 }
             }
-            if (string.Equals(tool, "module", StringComparison.Ordinal) && ModuleRunArmed() &&
-                (pointer.Button == 0 || pointer.Button == 2)) {
+            if (string.Equals(tool, "module", StringComparison.Ordinal) &&
+                ((ModuleRunArmed() && pointer.Button == 0) ||
+                 (pointer.Button == 2 && StationModuleRuns.SupportsRightDragDelete(StationToolSelection.Setting("moduleType"))))) {
                 var moduleType = StationToolSelection.Setting("moduleType");
                 if (pointer.Button == 2) {
                     var targetMod = hit.EquipmentModule(host.Index);

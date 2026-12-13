@@ -490,3 +490,6 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 ## Hide-walls parity
 Wall definition mirrors web `sim/wallDef.ts`: `StationWallRules` (Runtime/View) is the shared full-height-column rule used by `StationCellMesher`/`StationCellMeshWorkspace`, the exploded layout plan and tray builder; round tunnel casing/lining sit under a `StationWallPart` child registered as a Wall visibility target. Keep web and Unity changes in lockstep.
 
+## Delete tool & right-click drag parity
+`StationPointerRouter.BeginFamilyDelete` (Delete tool `B`) and `EquipmentTool` right-click/drag (`StationModuleRuns.SupportsRightDragDelete`, including `sign-bracket` and `psd-end-cover`) share `StationCellTool.BeginGenericLineRemove` / `StationModuleRuns.PlanGenericRemove` for every `IsLineDeletable` piece, matching Web's `DeleteTool` / `EquipmentTool.beginDeleteLine`. Keep `StationSweep.FamilyOf` in lockstep with Web's `sweep.ts` across all loose families (`urinal`, `mirror`, `tunnel-fixture`, `tree`, `hanger`, `pillar`, `court`, `electrical-cabinet` variants, `psd-end-cover`) and verify with `StationDeleteSweepTests`.
+

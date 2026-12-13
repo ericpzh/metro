@@ -468,6 +468,55 @@ namespace Metro.EditModeTests {
             Assert.IsNotNull(host.Index.GetCell(5, 1, FloorZ));
         }
 
+        /// <summary>
+        /// Urinals and all loose equipment/decor (including snapped sign-bracket and psd-end-cover)
+        /// support drag-delete identically via Delete tool (B) and Equipment right-click/drag, and
+        /// every loose type is covered by <see cref="StationSweep.FamilyOf"/>.
+        /// </summary>
+        [Test]
+        public void UrinalAndLooseEquipmentDragDeleteIdenticallyViaDeleteToolAndRightClick() {
+            // Sweep family coverage for urinal, mirror, tunnel-fixture, tree, hanger, pillar, court,
+            // electrical-cabinet variants, and psd-end-cover.
+            Assert.AreEqual("urinal", StationSweep.FamilyOf(Record("urinal", null)));
+            Assert.AreEqual("mirror:1x1", StationSweep.FamilyOf(Record("mirror", null)));
+            Assert.AreEqual("tunnel-fixture:wall-light", StationSweep.FamilyOf(Record("tunnel-fixture", "wall-light")));
+            Assert.AreEqual("tree:default", StationSweep.FamilyOf(Record("tree", null)));
+            Assert.AreEqual("court:pickleball", StationSweep.FamilyOf(Record("court", "pickleball")));
+            Assert.IsNull(StationSweep.FamilyOf(Record("court", "divider")));
+            Assert.AreEqual("electrical-cabinet-regulated", StationSweep.FamilyOf(Record("electrical-cabinet", "regulated")));
+            Assert.AreEqual("electrical-cabinet", StationSweep.FamilyOf(Record("electrical-cabinet", null)));
+
+            // Both sign-bracket and psd-end-cover claim secondary button for right-drag delete.
+            Assert.IsTrue(StationModuleRuns.SupportsRightDragDelete("urinal"));
+            Assert.IsTrue(StationModuleRuns.SupportsRightDragDelete("sign-bracket"));
+            Assert.IsTrue(StationModuleRuns.SupportsRightDragDelete("psd-end-cover"));
+
+            // Delete tool (B) drag across urinals removes the row in one commit.
+            Open(new JArray(
+                Module("u-1", "urinal", 1, 2, FloorZ),
+                Module("u-2", "urinal", 3, 2, FloorZ),
+                Module("u-3", "urinal", 5, 2, FloorZ),
+                Module("u-off", "urinal", 3, 7, FloorZ)));
+            Drag((1.5, 2.5), (5.5, 2.5));
+            AssertGone(host, "u-1", "u-2", "u-3");
+            AssertAlive(host, "u-off");
+
+            // Right-click drag with urinal armed removes the exact same row in one commit.
+            Open(new JArray(
+                Module("u-1", "urinal", 1, 2, FloorZ),
+                Module("u-2", "urinal", 3, 2, FloorZ),
+                Module("u-3", "urinal", 5, 2, FloorZ),
+                Module("u-off", "urinal", 3, 7, FloorZ)));
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var selCode), selCode);
+            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = "urinal" });
+            Assert.AreEqual("erase", StationToolSelection.RightClaim);
+            Handle("pointer.down", Pointer(1.5, 2.5, button: 2, buttons: 2, timeMs: 1000));
+            Handle("pointer.move", Pointer(5.5, 2.5, button: -1, buttons: 2, timeMs: 1300));
+            Handle("pointer.up", Pointer(5.5, 2.5, button: 2, buttons: 0, timeMs: 1500));
+            AssertGone(host, "u-1", "u-2", "u-3");
+            AssertAlive(host, "u-off");
+        }
+
         /// <summary>A bare piece for the pure family-key question, built without a document read.</summary>
         static StationModuleRecord Record(string type, string variant, int width = 1) {
             var config = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -91,6 +91,16 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// True when a palette id owns right-drag line removal in the equipment tool: every
+        /// <see cref="SupportsDragPlacement"/> palette plus snapped loose pieces (`sign-bracket`,
+        /// `psd-end-cover`) whose placed modules are line-deletable.
+        /// </summary>
+        public static bool SupportsRightDragDelete(string paletteId) =>
+            SupportsDragPlacement(paletteId) ||
+            string.Equals(paletteId, "sign-bracket", StringComparison.Ordinal) ||
+            string.Equals(paletteId, "psd-end-cover", StringComparison.Ordinal);
+
+        /// <summary>
         /// True for run families whose right-drag erase removes only matching type/variant records
         /// (`fence*`, `noise-barrier*`, `tactile*`, `court-divider`). All other draggable equipment
         /// palettes use generic loose-equipment line removal (<see cref="IsLineDeletable"/>).

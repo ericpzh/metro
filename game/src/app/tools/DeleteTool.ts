@@ -7,10 +7,12 @@ import { msg } from '../../sim/i18n.ts'
 import { removeFloor, removeLiftExtension, removeModule, sameCells } from '../../build/model.ts'
 import { moduleFootprint } from '../../sim/placement.ts'
 import { isOutdoorSurface } from '../../sim/outdoorSurfaces.ts'
+import { isLineDeletable } from '../../sim/lineDeletion.ts'
 import { liftRises } from '../../sim/lifts.ts'
 import type { Module } from '../../sim/types.ts'
 import { removeSweptModules, sweepFamily, sweepThrough } from '../sweep.ts'
 import { moduleLabel, useStore } from '../store.ts'
+import { EquipmentTool } from './EquipmentTool.ts'
 import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
 import { RoadTool } from './RoadTool.ts'
@@ -127,15 +129,18 @@ export class DeleteTool extends ToolController {
         new TileEquipmentTool(this.ctx).refreshHover()
         return
       }
+      const divider = picked.type === 'court' && picked.cfg.variant === 'divider'
+      const fence = picked.type === 'fence' || divider
+      if (!fence && isLineDeletable(picked)) {
+        new EquipmentTool(this.ctx).beginDeleteLine(info, hit, picked)
+        return
+      }
       info.preventDefault()
       // A fence panel is one cell of a run, so the delete tool drags it like
       // the 围栏 tool: press anchors, a drag draws a straight line, and the
-      // release lifts every panel on it. Any other module is removed whole —
-      // and an equipment (设备) or 装饰 piece starts a same-type sweep: hold
-      // the button and drag across matching pieces, and each one the pointer
-      // passes through is highlighted and joins the pending list (§9.5).
-      const divider = picked.type === 'court' && picked.cfg.variant === 'divider'
-      const fence = picked.type === 'fence' || divider
+      // release lifts every panel on it. Non-line-deletable structures (lifts,
+      // escalators, walkways, tracks, rooms, exits, stairs) keep their own
+      // teardown or same-type bank sweep here.
       const family = fence ? null : sweepFamily(picked)
       const liftExtension = picked.type === 'lift' && point ? liftExtensionAtPoint(picked, point) : undefined
       this.ctx.drag.current = {
@@ -189,6 +194,7 @@ export class DeleteTool extends ToolController {
     if (this.ctx.drag.current?.road) { new RoadTool(this.ctx).onMove(info); return }
     if (this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onMove(info); return }
     if (this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onMove(info); return }
+    if (this.ctx.drag.current?.decorLine) { new EquipmentTool(this.ctx).onMove(info); return }
     const scene = this.ctx.scene()
     const hit = info.hit
     if (!scene || !hit) return
@@ -290,6 +296,7 @@ export class DeleteTool extends ToolController {
   onUp(info: PointerInfo): void {
     if (this.ctx.drag.current?.road) { new RoadTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onUp(info); return }
+    if (this.ctx.drag.current?.decorLine) { new EquipmentTool(this.ctx).onUp(info); return }
     // The viewport routes module/fence/plain-block drags here (never a 围栏
     // placement run — that release belongs to the equipment tool). Each branch
     // below is the delete side of the release the press promised.

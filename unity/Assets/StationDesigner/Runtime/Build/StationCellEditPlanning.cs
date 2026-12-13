@@ -1284,9 +1284,9 @@ namespace Metro.Build {
 
         static readonly HashSet<string> Sweepable = new HashSet<string>(StringComparer.Ordinal) {
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "floor-mark", "gate", "tvm", "vending", "escalator", "walkway", "lift",
-            "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "guidepost", "busstop", "bin",
-            "extinguisher", "vent", "light", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
-            "linemap", "tv", "sign",
+            "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror", "guidepost", "busstop", "bin",
+            "extinguisher", "vent", "light", "tunnel-fixture", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
+            "linemap", "tv", "sign", "tree", "hanger", "pillar", "court",
         };
 
         /// <summary>A family default for an absent/legacy variant (`X ?? DEFAULT` in the source).</summary>
@@ -1335,10 +1335,11 @@ namespace Metro.Build {
                     return variant == "compact" || variant == "glass" ? "extinguisher-" + variant : "extinguisher";
                 }
                 case "gate": return cfg.Text("variant") == "new" ? "gate-new" : "gate";
-                case "psd-end": return "psd-end:" + cfg.Text("psd");
+                case "psd-end": return cfg.Text("variant") == "cover" ? "psd-end-cover:" + cfg.Text("psd") : "psd-end:" + cfg.Text("psd");
                 // These three read the raw `cfg.variant` in the source, default or not.
                 case "floor-mark": return "floor-mark:" + cfg.Text("variant");
                 case "busstop": return "busstop:" + cfg.Text("variant");
+                case "electrical-cabinet": return StationFootprints.ElectricalCabinetPaletteId(cfg.Text("variant"));
                 case "light": return "light-" + cfg.Text("variant");
                 case "clock": return StationFootprints.ClockPaletteId(cfg);
                 case "cctv": {
@@ -1366,6 +1367,11 @@ namespace Metro.Build {
                 // `lineMapSpec`/`signMountSpec` answer a mount the two-value sets can name.
                 case "linemap": return "linemap:" + (cfg.Text("mount") == "stand" ? "stand" : "wall");
                 case "sign": return "sign:" + (cfg.Text("mount") is "wall" or "bracket" ? cfg.Text("mount") : "ceiling");
+                case "tunnel-fixture": return "tunnel-fixture:" + cfg.Text("variant");
+                case "tree": return "tree:" + Default(cfg.Text("variant"), "default");
+                case "hanger": return "hanger:" + cfg.Text("mount") + ":" + module.Width.ToString(CultureInfo.InvariantCulture);
+                case "pillar": return "pillar:" + cfg.Text("size");
+                case "court": return cfg.Text("variant") == "divider" ? null : "court:" + cfg.Text("variant");
                 default: return module.Type;
             }
         }

@@ -124,7 +124,7 @@ namespace Metro.App {
                    string.Equals(id, "roof-canopy", StringComparison.Ordinal) ||
                    string.Equals(id, "stair-block", StringComparison.Ordinal) ||
                    Metro.Build.StationSurfaceRules.IsSurfacePalette(id) ||
-                   Metro.Build.StationModuleRuns.SupportsDragPlacement(id);
+                   Metro.Build.StationModuleRuns.SupportsRightDragDelete(id);
         }
 
         /// <summary>

@@ -66,7 +66,8 @@ for (const type of ['cctv', 'cctv-ptz', 'cctv-dome', 'clock', 'light-rectangular
       fixture.tool.onMove(event)
       assert.equal(preview.id, hung.id)
       fixture.tool.onDown(event)
-      assert.deepEqual(fixture.drag.current.modules, [hung.id])
+      assert.equal(fixture.drag.current.decorLine, true)
+      assert.equal(fixture.drag.current.lineRemoveId, hung.id)
       fixture.tool.onUp(event)
       assert.equal(useStore.getState().station.modules.length, 0)
       assert.ok(useStore.getState().station.cells.some(c => c.x === 1 && c.y === 1))
@@ -130,7 +131,8 @@ test('delete starts a block deletion when the module on the cell is hidden by th
     fixture.drag.current = null
     fixture.scene.isModuleVisible = () => true
     fixture.tool.onDown(fixture.event(1, 1))
-    assert.deepEqual(fixture.drag.current.modules, ['hidden-tvm'])
+    assert.equal(fixture.drag.current.decorLine, true)
+    assert.equal(fixture.drag.current.lineRemoveId, 'hidden-tvm')
   } finally { useStore.setState(before) }
 })
 
@@ -316,5 +318,137 @@ test('删除 (B) and the tile tool right-click tear paving down identically, dra
       assert.equal(useStore.getState().station.cells.length, 81, `${label}: no street block is touched`)
     }
     assert.equal(useStore.getState().past.length, 1, 'a paved run is one undo step, not one per tile')
+  } finally { useStore.setState(before) }
+})
+
+test('删除 (B) and EquipmentTool right-click drag-delete identically across all loose equipment and decor including urinal', () => {
+  const before = useStore.getState()
+  try {
+    const z = -4
+    const cells = Array.from({ length: 12 }, (_, x) => Array.from({ length: 12 }, (_, y) => ({ x, y, z, fill: 'solid' }))).flat()
+    // Representative palette id for every loose equipment/decor family (including urinal, mirror,
+    // tunnel-fixture, tree, hanger, pillar, court, sign-bracket, psd-end-cover).
+    const palettes = [
+      'urinal', 'sink', 'mirror', 'cubicle', 'bench-steel-1', 'shelf', 'desk', 'checkout',
+      'gate', 'tvm', 'vending', 'bin', 'extinguisher', 'ac-unit', 'electrical-cabinet',
+      'xray-scanner', 'metal-detector', 'floor-mark-boarding', 'psd-end', 'psd-end-cover',
+      'guidepost', 'busstop-short', 'vent', 'light-circular', 'tunnel-wall-light',
+      'clock', 'cctv', 'billboard-standard', 'glass-1x1', 'door-steel-1', 'calligraphy-kai',
+      'linemap-wall', 'monitor-ceiling', 'traffic-light', 'rail-signal', 'tv',
+      'sign-ceiling', 'sign-bracket', 'tree', 'hanger-roof', 'pillar-slim', 'court-pickleball',
+    ]
+
+    for (const palette of palettes) {
+      const makeRun = (toolMode) => {
+        const a = createModule(palette, 1, 2, z, 'a')
+        const b = createModule(palette, 5, 2, z, 'b')
+        const off = createModule(palette, 5, 8, z, 'off')
+        assert.ok(a && b && off, `createModule(${palette})`)
+        useStore.setState({
+          tool: toolMode,
+          moduleType: palette,
+          station: toState({ name: palette, seed: 1, cells, modules: [a, b, off], lines: [] }),
+          past: [], future: [], selected: null, notice: '',
+        })
+        const drag = { current: null }
+        const scene = {
+          setGhost() {}, setModulePreview() {}, setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
+          isModuleVisible: () => true,
+          pickModuleHit: () => ({ moduleId: 'a', point: [1.5, 2.5, z + 0.5] }),
+        }
+        const ctx = {
+          scene: () => scene,
+          drag,
+          hover: { current: null },
+          pickModule: () => 'a',
+          facing: () => undefined,
+          solids: () => new Set(cells.map((c) => `${c.x},${c.y},${c.z}`)),
+          showMeasure() {}, clearMeasure() {},
+        }
+        const ev = (x, y, button) => ({
+          clientX: x * 20, clientY: y * 20, button, buttons: button === 2 ? 2 : 1, shiftKey: false,
+          hit: { cell: [x, y, z], place: [x, y, z + 1], solid: true, point: [x + 0.5, y + 0.5, z + 1] },
+          preventDefault() {},
+        })
+        const ctrl = toolMode === 'delete' ? new DeleteTool(ctx) : new EquipmentTool(ctx)
+        const btn = toolMode === 'delete' ? 0 : 2
+        ctrl.onDown(ev(1, 2, btn))
+        assert.equal(drag.current?.decorLine, true, `${palette} (${toolMode}) must arm decorLine drag delete`)
+        drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+        ctrl.onMove(ev(5, 2, btn))
+        ctrl.onUp(ev(5, 2, btn))
+        const st = useStore.getState()
+        return {
+          ids: st.station.modules.map((m) => m.id),
+          past: st.past.length,
+          notice: st.notice,
+        }
+      }
+
+      const viaB = makeRun('delete')
+      const viaRight = makeRun('module')
+      assert.deepEqual(viaB.ids, ['off'], `${palette}: DeleteTool (B) drag removes row and keeps off-line piece`)
+      assert.deepEqual(viaB, viaRight, `${palette}: DeleteTool (B) and right-click drag must be 100% identical`)
+      assert.equal(viaB.past, 1, `${palette}: one undo step`)
+    }
+  } finally { useStore.setState(before) }
+})
+
+test('multi-cell drag from second cell, drag-back shrink, and single click on co-located pieces match between B and right-click', () => {
+  const before = useStore.getState()
+  try {
+    const z = -4
+    const cells = Array.from({ length: 10 }, (_, x) => Array.from({ length: 10 }, (_, y) => ({ x, y, z, fill: 'solid' }))).flat()
+
+    const run = (toolMode, modules, pickId, downCell, moveCells, upCell) => {
+      useStore.setState({
+        tool: toolMode,
+        moduleType: 'urinal',
+        station: toState({ name: 'parity', seed: 1, cells, modules, lines: [] }),
+        past: [], future: [], selected: null, notice: '',
+      })
+      const drag = { current: null }
+      const scene = {
+        setGhost() {}, setModulePreview() {}, setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
+        isModuleVisible: () => true,
+        pickModuleHit: () => ({ moduleId: pickId, point: [downCell[0] + 0.5, downCell[1] + 0.5, z + 0.5] }),
+      }
+      const ctx = {
+        scene: () => scene, drag, hover: { current: null }, pickModule: () => pickId, facing: () => undefined,
+        solids: () => new Set(cells.map((c) => `${c.x},${c.y},${c.z}`)), showMeasure() {}, clearMeasure() {},
+      }
+      const ev = (c, button) => ({
+        clientX: c[0] * 20, clientY: c[1] * 20, button, buttons: button === 2 ? 2 : 1, shiftKey: false,
+        hit: { cell: [c[0], c[1], z], place: [c[0], c[1], z + 1], solid: true, point: [c[0] + 0.5, c[1] + 0.5, z + 1] },
+        preventDefault() {},
+      })
+      const ctrl = toolMode === 'delete' ? new DeleteTool(ctx) : new EquipmentTool(ctx)
+      const btn = toolMode === 'delete' ? 0 : 2
+      ctrl.onDown(ev(downCell, btn))
+      if (moveCells.length > 0) {
+        drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+        for (const c of moveCells) ctrl.onMove(ev(c, btn))
+      }
+      ctrl.onUp(ev(upCell, btn))
+      return useStore.getState().station.modules.map((m) => m.id)
+    }
+
+    // 1. Multi-cell 2 m bench dragged from its 2nd cell (5, 5) to adjacent piece at (6, 5).
+    const multiB = run('delete', [createModule('bench-steel-2', 4, 5, z, 'wide'), createModule('bench-steel-1', 6, 5, z, 'next')], 'wide', [5, 5], [[6, 5]], [6, 5])
+    const multiR = run('module', [createModule('bench-steel-2', 4, 5, z, 'wide'), createModule('bench-steel-1', 6, 5, z, 'next')], 'wide', [5, 5], [[6, 5]], [6, 5])
+    assert.deepEqual(multiB, [])
+    assert.deepEqual(multiB, multiR)
+
+    // 2. Dragging out and returning to anchor shrinks back to only the pressed urinal.
+    const shrinkB = run('delete', [createModule('urinal', 1, 2, z, 'u1'), createModule('urinal', 4, 2, z, 'u2')], 'u1', [1, 2], [[4, 2], [1, 2]], [1, 2])
+    const shrinkR = run('module', [createModule('urinal', 1, 2, z, 'u1'), createModule('urinal', 4, 2, z, 'u2')], 'u1', [1, 2], [[4, 2], [1, 2]], [1, 2])
+    assert.deepEqual(shrinkB, ['u2'])
+    assert.deepEqual(shrinkB, shrinkR)
+
+    // 3. Single click on one co-located piece deletes only that piece.
+    const singleB = run('delete', [createModule('urinal', 2, 2, z, 'u1'), createModule('mirror', 2, 2, z, 'm1')], 'u1', [2, 2], [], [2, 2])
+    const singleR = run('module', [createModule('urinal', 2, 2, z, 'u1'), createModule('mirror', 2, 2, z, 'm1')], 'u1', [2, 2], [], [2, 2])
+    assert.deepEqual(singleB, ['m1'])
+    assert.deepEqual(singleB, singleR)
   } finally { useStore.setState(before) }
 })

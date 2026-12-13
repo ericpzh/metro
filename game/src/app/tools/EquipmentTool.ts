@@ -247,7 +247,7 @@ export class EquipmentTool extends ToolController {
     // Every loose 装饰 / 设备 piece lays a line: press, drag along one axis and
     // release to place the row at the rail's 间隔. Right-drag lifts the same row
     // back out (a quick right click still removes just the pointed piece).
-    if (supportsLinePlacement(st.moduleType) && info.button === 2) {
+    if ((supportsLinePlacement(st.moduleType) || st.moduleType === 'sign-bracket' || st.moduleType === 'psd-end-cover') && info.button === 2) {
       this.beginLineRemove(info, hit)
       return
     }
@@ -596,13 +596,13 @@ export class EquipmentTool extends ToolController {
       lineStackRot,
       linePress: [hit.cell[0], hit.cell[1], hit.cell[2]],
       lineTarget: anchor,
-      lineHit: {
+      lineHit: hit.place && hit.point ? {
         cell: [hit.cell[0], hit.cell[1], hit.cell[2]],
         place: [hit.place[0], hit.place[1], hit.place[2]],
         solid: hit.solid,
         point: [hit.point[0], hit.point[1], hit.point[2]],
         ...(hit.moduleId ? { moduleId: hit.moduleId } : {}),
-      },
+      } : undefined,
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
@@ -628,11 +628,20 @@ export class EquipmentTool extends ToolController {
    * single delete: the row never silently folds a 商店's walls or a 楼梯's
    * carved opening into a sweep.
    */
+  /**
+   * Start a straight-line delete for loose equipment/decor (`isLineDeletable`),
+   * shared by both right-drag delete in `EquipmentTool` and the `DeleteTool (B)`
+   * so both execute the exact same preview, target resolution, and commit.
+   */
+  beginDeleteLine(info: PointerInfo, hit: NonNullable<PointerInfo['hit']>, pointed: Module): void {
+    this.startLineRemove(info, hit, pointed)
+  }
+
   private beginLineRemove(info: PointerInfo, hit: NonNullable<PointerInfo['hit']>): void {
     const st = useStore.getState()
     const scene = this.ctx.scene()
     if (!scene) return
-    const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight)
+    const pointed = this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight))
     if (pointed && (pointed.type === 'shop' || pointed.type === 'booth' || pointed.type === 'retail')) {
       // A room is not a loose piece: the decor tool has always said to remove
       // its shelves one at a time, while the equipment tool removed the room
@@ -648,11 +657,21 @@ export class EquipmentTool extends ToolController {
       this.removePlacedModule(pointed)
       return
     }
-    const anchor: LineCell = pointed ? [pointed.x, pointed.y, pointed.z] : [hit.cell[0], hit.cell[1], hit.cell[2]]
+    this.startLineRemove(info, hit, pointed)
+  }
+
+  private startLineRemove(info: PointerInfo, hit: NonNullable<PointerInfo['hit']>, pointed: Module | undefined): void {
+    const scene = this.ctx.scene()
+    if (!scene) return
+    const anchor: LineCell = pointed
+      ? (moduleFootprint(pointed).some(([mx, my]) => mx === hit.cell[0] && my === hit.cell[1])
+        ? [hit.cell[0], hit.cell[1], pointed.z]
+        : [pointed.x, pointed.y, pointed.z])
+      : [hit.cell[0], hit.cell[1], hit.cell[2]]
     info.preventDefault()
     this.ctx.drag.current = {
       active: true,
-      button: 2,
+      button: info.button,
       mode: 'remove',
       anchor,
       z: anchor[2],
@@ -661,6 +680,13 @@ export class EquipmentTool extends ToolController {
       linePress: [hit.cell[0], hit.cell[1], hit.cell[2]],
       lineTarget: anchor,
       lineRemoveId: pointed?.id,
+      lineHit: hit.place && hit.point ? {
+        cell: [hit.cell[0], hit.cell[1], hit.cell[2]],
+        place: [hit.place[0], hit.place[1], hit.place[2]],
+        solid: hit.solid,
+        point: [hit.point[0], hit.point[1], hit.point[2]],
+        ...(hit.moduleId ? { moduleId: hit.moduleId } : {}),
+      } : undefined,
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
@@ -836,12 +862,15 @@ export class EquipmentTool extends ToolController {
     const out: Module[] = []
     const seen = new Set<string>()
     const first = drag.lineRemoveId ? st.station.modules.find((mod) => mod.id === drag.lineRemoveId) : undefined
-    if (first && isLineDeletable(first)) {
-      out.push(first)
-      seen.add(first.id)
+    const visibleFirst = first && isLineDeletable(first) ? this.visibleModule(first) : undefined
+    if (visibleFirst) {
+      out.push(visibleFirst)
+      seen.add(visibleFirst.id)
+      if (!dragging) return out
     }
     for (const mod of st.station.modules) {
       if (seen.has(mod.id) || !isLineDeletable(mod) || mod.z !== drag.anchor[2]) continue
+      if (!this.visibleModule(mod)) continue
       if (!moduleFootprint(mod).some(([x, y]) => keys.has(`${x},${y}`))) continue
       out.push(mod)
       seen.add(mod.id)
@@ -865,6 +894,7 @@ export class EquipmentTool extends ToolController {
     const scene = this.ctx.scene()
     if (!scene) return
     if (!hit) {
+      if (drag.mode === 'remove') return
       scene.setGhost([], 'add')
       scene.setModulePreview(null)
       scene.setCursor(null)
@@ -938,6 +968,10 @@ export class EquipmentTool extends ToolController {
         st.setNotice(dragged
           ? msg('nothing_to_remove_along_this_line')
           : msg(isDecorType(removeType) ? 'no_decoration_to_remove_here' : 'nothing_to_remove_here'))
+        return
+      }
+      if (modules.length === 1) {
+        this.removePlacedModule(modules[0]!)
         return
       }
       const gone = new Set(modules.map((mod) => mod.id))

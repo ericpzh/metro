@@ -62,6 +62,7 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   'checkout',
   'cubicle',
   'sink',
+  'urinal',
   'mirror',
   'guidepost',
   'busstop',
@@ -69,6 +70,7 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   'extinguisher',
   'vent',
   'light',
+  'tunnel-fixture',
   'clock',
   'cctv',
   'billboard',
@@ -78,6 +80,10 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   'linemap',
   'tv',
   'sign',
+  'tree',
+  'hanger',
+  'pillar',
+  'court',
 ])
 
 /**
@@ -96,7 +102,7 @@ export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'rail-signal') return mod.type
   if (mod.type === 'extinguisher') return mod.cfg.variant === 'compact' || mod.cfg.variant === 'glass' ? `extinguisher-${mod.cfg.variant}` : 'extinguisher'
   if (mod.type === 'gate') return mod.cfg.variant === 'new' ? 'gate-new' : 'gate'
-  if (mod.type === 'psd-end') return `psd-end:${mod.cfg.psd}`
+  if (mod.type === 'psd-end') return mod.cfg.variant === 'cover' ? `psd-end-cover:${mod.cfg.psd}` : `psd-end:${mod.cfg.psd}`
   if (mod.type === 'floor-mark') return `floor-mark:${mod.cfg.variant}`
   if (mod.type === 'busstop') return `busstop:${mod.cfg.variant}`
   if (mod.type === 'electrical-cabinet') return electricalCabinetPaletteId(mod.cfg.variant)
@@ -125,6 +131,11 @@ export function sweepFamily(mod: Module): string | null {
   // A 指示牌 sweeps by mount on the same reasoning: a drag takes the boards hung over
   // the concourse and leaves the ones bolted to the wall (and vice versa).
   if (mod.type === 'sign') return `sign:${signMountSpec(mod.cfg?.mount).mount}`
+  if (mod.type === 'tunnel-fixture') return `tunnel-fixture:${mod.cfg.variant}`
+  if (mod.type === 'tree') return `tree:${mod.cfg?.variant ?? 'default'}`
+  if (mod.type === 'hanger') return `hanger:${mod.cfg.mount}:${mod.w}`
+  if (mod.type === 'pillar') return `pillar:${mod.cfg.size}`
+  if (mod.type === 'court') return mod.cfg.variant === 'divider' ? null : `court:${mod.cfg.variant}`
   return mod.type
 }
 
