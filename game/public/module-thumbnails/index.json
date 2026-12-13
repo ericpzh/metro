@@ -1112,6 +1112,136 @@
       "id": "sign-bracket",
       "file": "sign-bracket.png",
       "bytes": 5706
+    },
+    {
+      "id": "finish-floor-granite",
+      "file": "finish-floor-granite.png",
+      "bytes": 40623
+    },
+    {
+      "id": "finish-floor-concrete",
+      "file": "finish-floor-concrete.png",
+      "bytes": 24923
+    },
+    {
+      "id": "finish-floor-marble",
+      "file": "finish-floor-marble.png",
+      "bytes": 18934
+    },
+    {
+      "id": "finish-floor-limestone",
+      "file": "finish-floor-limestone.png",
+      "bytes": 16157
+    },
+    {
+      "id": "finish-floor-sandstone",
+      "file": "finish-floor-sandstone.png",
+      "bytes": 19943
+    },
+    {
+      "id": "finish-floor-slate",
+      "file": "finish-floor-slate.png",
+      "bytes": 18348
+    },
+    {
+      "id": "finish-floor-softwood",
+      "file": "finish-floor-softwood.png",
+      "bytes": 14242
+    },
+    {
+      "id": "finish-floor-hardwood",
+      "file": "finish-floor-hardwood.png",
+      "bytes": 14129
+    },
+    {
+      "id": "finish-floor-tile",
+      "file": "finish-floor-tile.png",
+      "bytes": 1880
+    },
+    {
+      "id": "finish-floor-track",
+      "file": "finish-floor-track.png",
+      "bytes": 17206
+    },
+    {
+      "id": "finish-floor-soil",
+      "file": "finish-floor-soil.png",
+      "bytes": 14868
+    },
+    {
+      "id": "finish-ceil-baffle",
+      "file": "finish-ceil-baffle.png",
+      "bytes": 1765
+    },
+    {
+      "id": "finish-ceil-baffle-cross",
+      "file": "finish-ceil-baffle-cross.png",
+      "bytes": 2541
+    },
+    {
+      "id": "finish-ceil-metal-strips",
+      "file": "finish-ceil-metal-strips.png",
+      "bytes": 1716
+    },
+    {
+      "id": "finish-ceil-triangular-lattice",
+      "file": "finish-ceil-triangular-lattice.png",
+      "bytes": 4048
+    },
+    {
+      "id": "finish-ceil-metal",
+      "file": "finish-ceil-metal.png",
+      "bytes": 2748
+    },
+    {
+      "id": "finish-ceil-steel",
+      "file": "finish-ceil-steel.png",
+      "bytes": 1334
+    },
+    {
+      "id": "finish-wall-plaster",
+      "file": "finish-wall-plaster.png",
+      "bytes": 13619
+    },
+    {
+      "id": "finish-wall-enamel",
+      "file": "finish-wall-enamel.png",
+      "bytes": 3230
+    },
+    {
+      "id": "finish-wall-stainless",
+      "file": "finish-wall-stainless.png",
+      "bytes": 21793
+    },
+    {
+      "id": "finish-wall-aluminum",
+      "file": "finish-wall-aluminum.png",
+      "bytes": 1022
+    },
+    {
+      "id": "finish-floor-obsidian",
+      "file": "finish-floor-obsidian.png",
+      "bytes": 21001
+    },
+    {
+      "id": "finish-roof-aluzinc",
+      "file": "finish-roof-aluzinc.png",
+      "bytes": 26184
+    },
+    {
+      "id": "finish-roof-tile",
+      "file": "finish-roof-tile.png",
+      "bytes": 34409
+    },
+    {
+      "id": "finish-ceil-metal-strips-cross",
+      "file": "finish-ceil-metal-strips-cross.png",
+      "bytes": 1863
+    },
+    {
+      "id": "finish-ceil-triangular-lattice-cross",
+      "file": "finish-ceil-triangular-lattice-cross.png",
+      "bytes": 3487
     }
   ]
 }

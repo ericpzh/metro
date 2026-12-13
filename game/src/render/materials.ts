@@ -8,6 +8,7 @@ import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLo
 import { createCommonStainless } from './commonMaterials.ts'
 import { TriangularLatticeMaterial } from './ceilingLattice.ts'
 import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
+import { BaffleCeilingMaterial, PanelReliefMaterial, type PanelReliefConfig } from './finishRelief.ts'
 import { ROOF_GRAIN_METRES, ROOF_GRAIN_RESOLUTION, isRoofLook, roofGrainSampler } from './roofFinish.ts'
 import { AluzincRoofMaterial, RoofTileMaterial } from './roofRelief.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, finishTint, type FinishDef } from '../sim/finishes.ts'
@@ -198,7 +199,7 @@ function baffleCanvas(crosswise: boolean): HTMLCanvasElement {
 }
 
 /** Five folded metal strips inside a 2 m cassette, with wider joints between cassettes. */
-function metalStripCanvas(tint: number): HTMLCanvasElement {
+function metalStripCanvas(tint: number, crosswise: boolean): HTMLCanvasElement {
   const size = 512
   const { c, g } = canvas(size)
   const base = new THREE.Color(tint)
@@ -207,17 +208,19 @@ function metalStripCanvas(tint: number): HTMLCanvasElement {
   g.fillStyle = base.clone().multiplyScalar(0.68).getStyle()
   g.fillRect(11, 11, size - 22, size - 22)
   for (let strip = 0; strip < 5; strip++) {
-    const top = Math.round(16 + strip * 96)
+    const start = Math.round(16 + strip * 96)
     g.fillStyle = '#383639'
-    g.fillRect(15, top, size - 30, 96)
+    if (crosswise) g.fillRect(start, 15, 96, size - 30)
+    else g.fillRect(15, start, size - 30, 96)
     g.fillStyle = base.clone().multiplyScalar(0.96 + (strip % 3) * 0.02).getStyle()
-    g.fillRect(17, top + 3, size - 34, 91)
+    if (crosswise) g.fillRect(start + 3, 17, 91, size - 34)
+    else g.fillRect(17, start + 3, size - 34, 91)
   }
   return c
 }
 
 /** Normal-incidence tile for the metric lattice, also used on non-ceiling faces. */
-function latticeCanvas(tint: number): HTMLCanvasElement {
+function latticeCanvas(tint: number, crosswise: boolean): HTMLCanvasElement {
   const size = 256
   const { c, g } = canvas(size)
   g.fillStyle = '#222327'
@@ -226,13 +229,22 @@ function latticeCanvas(tint: number): HTMLCanvasElement {
   g.lineWidth = size * 0.048
   g.strokeRect(0, 0, size, size)
   g.beginPath()
-  g.moveTo(-size, 2 * size)
-  g.lineTo(2 * size, -size)
-  // Extend the two neighbouring diagonals into the wrapped corners.
-  g.moveTo(-size, size)
-  g.lineTo(size, -size)
-  g.moveTo(0, 2 * size)
-  g.lineTo(2 * size, 0)
+  if (crosswise) {
+    g.moveTo(-size, -size)
+    g.lineTo(2 * size, 2 * size)
+    g.moveTo(-size, 0)
+    g.lineTo(size, 2 * size)
+    g.moveTo(0, -size)
+    g.lineTo(2 * size, size)
+  } else {
+    g.moveTo(-size, 2 * size)
+    g.lineTo(2 * size, -size)
+    // Extend the two neighbouring diagonals into the wrapped corners.
+    g.moveTo(-size, size)
+    g.lineTo(size, -size)
+    g.moveTo(0, 2 * size)
+    g.lineTo(2 * size, 0)
+  }
   g.stroke()
   return c
 }
@@ -384,9 +396,9 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
     case 'baffle':
       return baffleCanvas(finishBaseId(def.id) === 'ceil.baffle-cross')
     case 'metal-strips':
-      return metalStripCanvas(def.tint)
+      return metalStripCanvas(def.tint, finishBaseId(def.id) === 'ceil.metal-strips-cross')
     case 'triangular-lattice':
-      return latticeCanvas(def.tint)
+      return latticeCanvas(def.tint, finishBaseId(def.id) === 'ceil.triangular-lattice-cross')
     case 'metal':
       return steelCanvas(def.tint)
     case 'stainless':
@@ -427,13 +439,25 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const strips = def.look === 'metal-strips'
   const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : 1)
   if (aggregate || roof) map.anisotropy = 8
+  const baseId = finishBaseId(def.id)
+  const panelRelief: PanelReliefConfig | null = baseId === 'ceil.metal'
+    ? { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
+    : baseId === 'wall.enamel'
+      ? { mode: 'wall', size: [1, 1], jointWidth: 0.012, depth: 0.008 }
+      : baseId === 'floor.tile'
+        ? { mode: 'floor', size: [0.5, 0.5], jointWidth: 0.009, depth: 0.004 }
+        : null
   const Material = def.look === 'concrete'
     ? ConcreteFormworkMaterial
     : def.look === 'aluzinc'
       ? AluzincRoofMaterial
       : def.look === 'roof-tile'
         ? RoofTileMaterial
-        : def.look === 'triangular-lattice' ? TriangularLatticeMaterial : THREE.MeshStandardMaterial
+        : def.look === 'baffle'
+          ? BaffleCeilingMaterial
+          : def.look === 'triangular-lattice'
+            ? TriangularLatticeMaterial
+            : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
   const material = new Material({
     map,
     ...(strips && { bumpMap: map, bumpScale: 0.012 }),
@@ -445,7 +469,17 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
     metalness: props.metalness,
     side: def.family === 'ceiling' ? THREE.DoubleSide : THREE.FrontSide,
   })
-  if (material instanceof TriangularLatticeMaterial) material.userData.latticeTint = def.tint
+  if (material instanceof BaffleCeilingMaterial) {
+    material.userData.baffleTint = def.tint
+    material.userData.baffleCrosswise = baseId === 'ceil.baffle-cross'
+  }
+  if (material instanceof TriangularLatticeMaterial) {
+    material.userData.latticeTint = def.tint
+    material.userData.latticeCrosswise = baseId === 'ceil.triangular-lattice-cross'
+  }
+  if (material instanceof PanelReliefMaterial && panelRelief) {
+    material.userData.panelRelief = panelRelief
+  }
   return material
 }
 

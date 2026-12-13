@@ -10,7 +10,7 @@ import { attachUnityUI, buildUnityUI } from '../../tools/unity-web/unity-ui-pack
 import { resourceType } from '../../tools/unity-web/release-contract.mjs'
 import { stageUnityDeploy, validatePublicPack } from '../../tools/unity-web/stage-deploy.mjs'
 import { MODULE_OPTIONS } from '../../game/src/app/store/catalog.ts'
-import { TUNNEL_LINING_THUMBNAILS } from '../../game/src/app/moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, TUNNEL_LINING_THUMBNAILS } from '../../game/src/app/moduleThumbnailAssets.ts'
 import {
   MUTABLE_BUILD_INPUTS,
   parseUnityStartArgs,
@@ -358,7 +358,7 @@ test('Unity UI bundle excludes Three.js crowd/map payloads and replaces default 
   }
   const pngMagic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
   assert.ok(MODULE_OPTIONS.length > 0, 'Expected MODULE_OPTIONS catalogue entries')
-  for (const id of [...MODULE_OPTIONS.map(option => option.id), ...Object.values(TUNNEL_LINING_THUMBNAILS)]) {
+  for (const id of [...MODULE_OPTIONS.map(option => option.id), ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(FINISH_THUMBNAILS)]) {
     const thumbPath = `UI/module-thumbnails/${id}.png`
     const packed = ui.files.get(thumbPath)
     assert.ok(packed, `Unity UI bundle missing module thumbnail: ${thumbPath}`)

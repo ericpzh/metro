@@ -1,5 +1,6 @@
 import type { CityStyle } from '../sim/cityStyles.ts'
-import type { TriangleKind, TunnelLining } from '../sim/types.ts'
+import { FINISH_LIST } from '../sim/finishes.ts'
+import type { FinishId, TriangleKind, TunnelLining } from '../sim/types.ts'
 // Build-rail thumbnails are pre-rendered into public PNG assets. Keep their URLs small
 // and let <img loading="lazy"> fetch them only as a palette tile nears the viewport.
 
@@ -24,6 +25,14 @@ export const STRUCTURE_THUMBNAILS = {
 } as const
 
 export const RAIL_SECTION_THUMBNAILS = { platform: 'platform-section', track: 'track-section' } as const
+
+export function finishThumbnailId(id: FinishId): string {
+  return `finish-${id.replaceAll('.', '-')}`
+}
+
+export const FINISH_THUMBNAILS: Record<string, string> = Object.fromEntries(
+  FINISH_LIST.map((f) => [f.id, finishThumbnailId(f.id)]),
+)
 
 export function isCitySpecificThumbnailId(id: string): boolean {
   return id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-')

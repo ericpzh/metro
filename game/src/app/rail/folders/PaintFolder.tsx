@@ -4,10 +4,11 @@ import { useEffect } from 'react'
 import { useStore } from '../../store.ts'
 import { finishPaletteGroups, customFinishId, finishBaseId, finishTint } from '../../../sim/finishes.ts'
 import { Block } from '../shared/Block.tsx'
-import { ColourTile, NewColorTile, hexColour } from '../shared/ColourTile.tsx'
+import { ColourTile, NewColorTile } from '../shared/ColourTile.tsx'
 import { InlinePanel, interleaveRows } from '../shared/InlinePanel.tsx'
 import type { SubMenuKey } from '../helpers.ts'
 import { customPaintColoursInStation } from '../paintColours.ts'
+import { useFinishThumbnail } from '../../liveFinishThumbnails.ts'
 
 // Material categories are shared with the capture pass. Choosing a finish or a
 // custom colour preserves the brush mode; each finish tile owns its mode submenu (§4.3).
@@ -21,6 +22,7 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
   const enamelColour = useStore((s) => s.enamelColour)
   const plasterColour = useStore((s) => s.plasterColour)
   const aluzincColour = useStore((s) => s.aluzincColour)
+  const finishThumb = useFinishThumbnail()
   const st = useStore.getState
   const colourFor = (id: string): number => id === 'wall.enamel' ? enamelColour : id === 'roof.aluzinc' ? aluzincColour : plasterColour
   const menuFor = (id: string): 'enamel' | 'plaster' | 'aluzinc' | null => id === 'wall.enamel' ? 'enamel' : id === 'wall.plaster' ? 'plaster' : id === 'roof.aluzinc' ? 'aluzinc' : null
@@ -53,7 +55,7 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
                 anchor: f.id,
                 node: (
                   <Block key={f.id} label={translate(f.label)} tile={f.id}
-                    tone={hexColour(colourMenu ? colourFor(f.id) : f.tint)}
+                    thumb={finishThumb(f.id, colourMenu ? colourFor(f.id) : undefined)}
                     active={tool === 'paint' && finishBaseId(paintFinish) === f.id}
                     submenu={subMenu === menu}
                     onClick={() => {

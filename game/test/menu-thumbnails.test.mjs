@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MODULE_OPTIONS } from '../src/app/store/catalog.ts'
 import { REFERENCE_CITY_STYLES } from '../src/sim/cityStyles.ts'
-import { isCitySpecificThumbnailId, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, isCitySpecificThumbnailId, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
+import { recolorFinishPixel } from '../src/app/liveFinishThumbnails.ts'
 
 const assetDir = new URL('../public/module-thumbnails/', import.meta.url)
 const index = JSON.parse(readFileSync(new URL('index.json', assetDir), 'utf8'))
@@ -11,7 +12,7 @@ const read = (path) => readFileSync(new URL(path, new URL('../src/', import.meta
 
 test('the complete menu catalogue has generated 132 px PNG thumbnails', () => {
   const indexedIds = index.thumbnails.map((thumbnail) => thumbnail.id).sort()
-  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(WEDGE_THUMBNAILS), ...Object.values(STRUCTURE_THUMBNAILS), ...Object.values(RAIL_SECTION_THUMBNAILS), ...Object.values(TUNNEL_LINING_THUMBNAILS)].sort()
+  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(WEDGE_THUMBNAILS), ...Object.values(STRUCTURE_THUMBNAILS), ...Object.values(RAIL_SECTION_THUMBNAILS), ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(FINISH_THUMBNAILS)].sort()
   assert.deepEqual(indexedIds, catalogueIds, 'every previewed palette option has one generated thumbnail')
   assert.equal(index.width, 132)
   assert.equal(index.height, 132)
@@ -83,4 +84,19 @@ test('station-name tiles paint the live station name and ad tiles print a generi
   assert.match(live, /moduleThumbnail\(id, city\)/, 'falls back to the baked PNG')
   for (const path of ['app/rail/shared/TileGrid.tsx', 'app/rail/menus/VariantMenu.tsx']) assert.match(read(path), /useModuleThumbnail\(\)/)
   assert.match(read('app/moduleThumbnails.ts'), /genericAdArt\(createAdArt\(renderer\)\)/, 'thumbnail bakes never print catalogue adverts')
+})
+
+test('material palette tiles render 3D finish captures instead of flat colour swatches', () => {
+  const paintFolder = read('app/rail/folders/PaintFolder.tsx')
+  assert.match(paintFolder, /useFinishThumbnail\(\)/)
+  assert.match(paintFolder, /thumb=\{finishThumb\(f\.id, colourMenu \? colourFor\(f\.id\) : undefined\)\}/)
+  assert.doesNotMatch(paintFolder, /tone=\{hexColour/)
+
+  // Recolouring a diffuse pixel to the stock tint is an identity, while switching
+  // to a custom colour preserves relative 3D shading and neutral specular sheen.
+  assert.deepEqual(recolorFinishPixel(47, 126, 242, 0x2f7ef2, 0x2f7ef2), [47, 126, 242])
+  const [r, g, b] = recolorFinishPixel(47, 126, 242, 0x2f7ef2, 0xd93829)
+  assert.ok(r > 180 && g < 80 && b < 70, `expected red-recoloured enamel, got [${r}, ${g}, ${b}]`)
+  const [darkR] = recolorFinishPixel(24, 63, 121, 0x2f7ef2, 0xd93829)
+  assert.ok(darkR < r * 0.6, 'shaded 3D face stays darker than the lit face')
 })

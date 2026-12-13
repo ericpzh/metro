@@ -51,7 +51,8 @@ import { boothBenchSpots } from '../build/model/Facilities.ts'
 import { boreTunnel } from '../build/model/TunnelShell.ts'
 import { meshChunk } from '../render/chunkMesher.ts'
 import { packKey } from '../sim/types.ts'
-import { RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from './moduleThumbnailAssets.ts'
+import { FINISH_LIST } from '../sim/finishes.ts'
+import { FINISH_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from './moduleThumbnailAssets.ts'
 import type { CellShape, Face, FinishId, BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
 import { MODULE_OPTIONS } from './store.ts'
 
@@ -1324,6 +1325,46 @@ export async function renderModulePieces(
       if (wants(structure.corner)) drawSection(structure.corner, blockSection(1, 1, 1, { kind: 'corner', side: 'n' }), ISO.clone())
       if (wants(structure.ceiling)) {
         drawSection(structure.ceiling, blockSection(2, 2, 1, undefined, 'ceil.baffle'), new THREE.Vector3(1, -1.2, -1.2))
+      }
+      const drawFlatFinish = (id: string, finish: FinishId) => {
+        const isWall = finish === 'floor.concrete' || finish.startsWith('wall.')
+        const isUnderside = finish === 'ceil.baffle' || finish === 'ceil.baffle-cross' || finish === 'ceil.metal'
+          || finish === 'ceil.triangular-lattice' || finish === 'ceil.triangular-lattice-cross'
+        const group = isWall ? blockSection(4, 1, 4, undefined, finish) : blockSection(4, 4, 1, undefined, finish)
+        scene.add(group)
+        const centre = isWall
+          ? new THREE.Vector3(2, 0, 2)
+          : new THREE.Vector3(2, 2, isUnderside ? 0 : 1)
+        const dir = isWall
+          ? new THREE.Vector3(0, -1, 0.22).normalize()
+          : finish === 'ceil.baffle'
+            ? new THREE.Vector3(0.22, 0, -1).normalize()
+            : isUnderside
+              ? new THREE.Vector3(0, -0.22, -1).normalize()
+              : new THREE.Vector3(0, -0.22, 1).normalize()
+        const half = finish === 'ceil.baffle' || finish === 'ceil.baffle-cross'
+          ? 0.7
+          : finish.startsWith('ceil.metal-strips') ? 1.1 : finish.startsWith('roof.') ? 0.9 : 1.0
+        const aspect = frame.height > 0 ? frame.width / frame.height : 1
+        camera.up.set(0, isWall ? 0 : 1, isWall ? 1 : 0)
+        camera.position.copy(centre).addScaledVector(dir, 10)
+        camera.lookAt(centre)
+        camera.left = -half * aspect
+        camera.right = half * aspect
+        camera.bottom = -half
+        camera.top = half
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld(true)
+        renderer.render(scene, camera)
+        out[id] = renderer.domElement.toDataURL('image/png')
+        camera.up.set(0, 0, 1)
+        scene.remove(group)
+        disposeObject(group)
+      }
+      for (const finish of FINISH_LIST) {
+        const id = FINISH_THUMBNAILS[finish.id]
+        if (!id || !wants(id)) continue
+        drawFlatFinish(id, finish.id)
       }
       const sections = RAIL_SECTION_THUMBNAILS
       if (wants(sections.platform)) {

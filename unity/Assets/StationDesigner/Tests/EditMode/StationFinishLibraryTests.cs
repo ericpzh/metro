@@ -138,7 +138,7 @@ public class StationFinishLibraryTests {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete",
                      "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal",
-                     "roof.aluzinc", "roof.tile", "ceil.metal-strips" }) {
+                     "roof.aluzinc", "roof.tile", "ceil.metal-strips", "ceil.metal-strips-cross" }) {
             var material = library.For(id);
             var surface = material.GetTexture("_FinishSurface") as Texture2D;
             Assert.IsNotNull(surface, id);
@@ -193,7 +193,9 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(new Vector4(7, .25f, 2f, .036f), aluzinc);
         Assert.AreEqual(new Vector4(8, .25f, 1f / 3f, .052f), roofTile);
         Assert.AreEqual(new Vector4(9, 1f, .048f, .13f), library.For("ceil.triangular-lattice").GetVector("_FinishRelief"));
+        Assert.AreEqual(new Vector4(10, 1f, .048f, .13f), library.For("ceil.triangular-lattice-cross").GetVector("_FinishRelief"));
         Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips").GetTextureScale("_BaseMap"));
+        Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips-cross").GetTextureScale("_BaseMap"));
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
         Assert.AreEqual(enamel, library.For("wall.enamel#efefef").GetVector("_FinishRelief"));
         Assert.AreEqual(aluzinc, library.For("roof.aluzinc#2d4155").GetVector("_FinishRelief"));

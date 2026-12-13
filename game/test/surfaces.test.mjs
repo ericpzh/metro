@@ -31,7 +31,7 @@ function corridor() {
   })
 }
 
-for (const finish of ['ceil.baffle-cross', 'ceil.metal-strips', 'ceil.triangular-lattice']) test(`${finish} paints the street underside beneath outdoor tiles and survives reload`, () => {
+for (const finish of ['ceil.baffle-cross', 'ceil.metal-strips', 'ceil.metal-strips-cross', 'ceil.triangular-lattice', 'ceil.triangular-lattice-cross']) test(`${finish} paints the street underside beneath outdoor tiles and survives reload`, () => {
   const cells = [0, 1, 2, 3, 4].map(x => ({ x, y: 0, z: -5, fill: 'solid' }))
   cells.push({ x: 2, y: 0, z: 0, fill: 'void' }, { x: 3, y: 0, z: -1, fill: 'solid' })
   const modules = [createModule('lawn', 0, 0, 0, 'lawn'), createModule('sidewalk', 1, 0, 0, 'paving')]
@@ -76,7 +76,7 @@ for (const finish of ['ceil.baffle-cross', 'ceil.metal-strips', 'ceil.triangular
     const part = chunk.parts.find(p => p.finish === finish)
     assert.ok(part?.indices.length, 'the ceiling finish survives reload and is meshed')
     for (let i = 2; i < part.normals.length; i += 3) assert.equal(part.normals[i], -1)
-    if (finish === 'ceil.metal-strips') {
+    if (finish === 'ceil.metal-strips' || finish === 'ceil.metal-strips-cross') {
       for (let i = 0; i < part.positions.length / 3; i++) {
         assert.equal(part.uvs[i * 2], part.positions[i * 3], 'cassette UVs span adjacent blocks')
         assert.equal(part.uvs[i * 2 + 1], part.positions[i * 3 + 1], 'cassette UVs span adjacent blocks')
@@ -127,7 +127,7 @@ test('the material palette lists each finish once in stone, metal, wood and othe
     ['混凝土', '花岗岩', '大理石', '石灰石', '砂岩', '板石', '覆土', '黑曜石'],
     ['不锈钢', '钢板', '铝板', '金属吊顶'],
     ['软木', '硬木'],
-    ['搪瓷板', '涂料', '格栅天花', '横向格栅天花', '金属条板天花', '三角格栅天花', '道床', '地砖', '铝锌屋顶', '瓦片'],
+    ['搪瓷板', '涂料', '格栅天花', '横向格栅天花', '金属条板天花', '横向金属条板天花', '三角格栅天花', '横向三角格栅天花', '道床', '地砖', '铝锌屋顶', '瓦片'],
   ])
   const ids = groups.flatMap((g) => g.items.map((f) => f.id))
   assert.equal(new Set(ids).size, FINISH_LIST.length)

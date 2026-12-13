@@ -17,10 +17,12 @@ vec3 latticeBand(vec3 phase, vec3 width, vec3 radius) {
 }
 
 uniform vec3 latticeTint;
+uniform float latticeCrosswise;
 void applyLattice(vec3 eye, vec3 geometricNormal, vec3 vertexShade, inout vec3 albedo,
   inout vec3 surfaceNormal, inout float roughness, inout float metalness) {
   // Two runners and a diagonal form a repeating pair of open triangular bays.
-  vec3 cycle = vec3(vLatticeFace.xy, vLatticeFace.x - vLatticeFace.y);
+  bool crosswise = latticeCrosswise > 0.5;
+  vec3 cycle = vec3(vLatticeFace.xy, crosswise ? vLatticeFace.x + vLatticeFace.y : vLatticeFace.x - vLatticeFace.y);
   vec3 radius = max(vec3(0.001), 0.5 * fwidth(cycle));
   float facing = dot(eye, geometricNormal);
   if (!gl_FrontFacing || vLatticeFace.z > -0.9 || facing <= 0.0) return;
@@ -29,7 +31,7 @@ void applyLattice(vec3 eye, vec3 geometricNormal, vec3 vertexShade, inout vec3 a
   vec3 axisY = normalize(vLatticeY);
   vec2 recess = -vec2(dot(eye, axisX), dot(eye, axisY)) * 0.13 /
     (vec2(length(vLatticeX), length(vLatticeY)) * max(0.025, facing));
-  vec3 sweep = clamp(vec3(recess, recess.x - recess.y), -1.0, 1.0);
+  vec3 sweep = clamp(vec3(recess, crosswise ? recess.x + recess.y : recess.x - recess.y), -1.0, 1.0);
   vec3 width = vec3(0.048, 0.048, 0.048 * sqrt(2.0));
   vec3 phase = fract(cycle + width * 0.5);
   vec3 front = latticeBand(phase, width, radius);
@@ -39,7 +41,7 @@ void applyLattice(vec3 eye, vec3 geometricNormal, vec3 vertexShade, inout vec3 a
   float side = max(0.0, metal - face);
   vec3 sideWeight = max(vec3(0.0), covered - front) * -sign(sweep);
   vec3 sideNormal = sideWeight.x * axisX + sideWeight.y * axisY +
-    sideWeight.z * normalize(axisX - axisY);
+    sideWeight.z * normalize(crosswise ? axisX + axisY : axisX - axisY);
   surfaceNormal = normalize(surfaceNormal * (1.0 - 0.8 * side) + sideNormal);
   albedo = vertexShade * (vec3(0.016, 0.017, 0.020) * (1.0 - metal) + latticeTint * (face + 0.63 * side));
   roughness = mix(0.85, roughness, metal);
@@ -51,6 +53,7 @@ void applyLattice(vec3 eye, vec3 geometricNormal, vec3 vertexShade, inout vec3 a
 export class TriangularLatticeMaterial extends MeshStandardMaterial {
   override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
     shader.uniforms.latticeTint = { value: new Color(this.userData.latticeTint) }
+    shader.uniforms.latticeCrosswise = { value: this.userData.latticeCrosswise ? 1.0 : 0.0 }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${varyings}`)
       .replace('#include <project_vertex>', `
@@ -79,6 +82,6 @@ export class TriangularLatticeMaterial extends MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return 'station-triangular-lattice'
+    return this.userData.latticeCrosswise ? 'station-triangular-lattice-cross' : 'station-triangular-lattice'
   }
 }

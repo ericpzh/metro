@@ -910,6 +910,14 @@ a.ghost:hover {
   object-fit: contain;
   pointer-events: none;
 }
+/* Flat 3D material surface captures fill the tile swatch edge-to-edge. */
+[data-tile^="floor."] .bpBlockArt img,
+[data-tile^="wall."] .bpBlockArt img,
+[data-tile^="ceil."] .bpBlockArt img,
+[data-tile^="roof."] .bpBlockArt img {
+  object-fit: cover;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.35);
+}
 
 /* Station names keep their real black lettering against a light backing in the palette. */
 [data-tile="__calligraphy"] .bpBlockArt,

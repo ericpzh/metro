@@ -5,6 +5,7 @@ static const float CONCRETE_RELIEF = 6.0;
 static const float ALUZINC_RELIEF = 7.0;
 static const float ROOF_TILE_RELIEF = 8.0;
 static const float TRIANGULAR_LATTICE_RELIEF = 9.0;
+static const float TRIANGULAR_LATTICE_CROSS_RELIEF = 10.0;
 
 // Integrate a periodic band over a pixel footprint so distant slats and narrow
 // panel joints do not alternate between solid and empty as the camera moves.
@@ -54,11 +55,12 @@ void ApplyTriangularLattice(float3 positionOS, float3 rayOS, float4 profile, hal
     inout SurfaceData surface, inout half3 normalWS)
 {
     // Match ceilingLattice.ts in original station metres.
+    bool crosswise = profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
     float2 plane = positionOS.xz / profile.y;
-    float3 cycle = float3(plane, plane.x - plane.y);
+    float3 cycle = float3(plane, crosswise ? plane.x + plane.y : plane.x - plane.y);
     float3 footprint = fwidth(cycle);
     float2 recess = rayOS.xz * (profile.w / (profile.y * max(0.025, rayOS.y)));
-    float3 sweep = clamp(float3(recess, recess.x - recess.y), -1.0, 1.0);
+    float3 sweep = clamp(float3(recess, crosswise ? recess.x + recess.y : recess.x - recess.y), -1.0, 1.0);
     float3 width = profile.z * float3(1.0, 1.0, sqrt(2.0));
     float3 phase = frac(cycle + width * 0.5);
     float3 front;
@@ -74,7 +76,7 @@ void ApplyTriangularLattice(float3 positionOS, float3 rayOS, float4 profile, hal
     float side = max(0.0, metal - face);
     float3 sideWeight = max(0.0, covered - front) * -sign(sweep);
     float3 sideOS = float3(sideWeight.x, 0.0, sideWeight.y) +
-        sideWeight.z * float3(0.707107, 0.0, -0.707107);
+        sideWeight.z * (crosswise ? float3(0.707107, 0.0, 0.707107) : float3(0.707107, 0.0, -0.707107));
     normalWS = normalize(normalWS * (1.0 - 0.8 * side) + TransformObjectToWorldNormal(sideOS, false));
     // Stock #a8a39c in linear colour, multiplied by the finish tint ratio and vertex shade.
     half3 runner = half3(0.392h, 0.366h, 0.332h);
@@ -415,7 +417,7 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
     bool roofTile = profile.x == ROOF_TILE_RELIEF;
     bool concreteWall = concrete && abs(geometricNormal.y) < 0.001;
     bool concreteFloor = concrete && geometricNormal.y > 0.999;
-    bool lattice = profile.x == TRIANGULAR_LATTICE_RELIEF;
+    bool lattice = profile.x == TRIANGULAR_LATTICE_RELIEF || profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
     bool ceiling = ((profile.x >= 1.0 && profile.x <= 3.0) || lattice) && geometricNormal.y < -0.9;
     UNITY_BRANCH
     if (!(bakedJoints || concreteWall || concreteFloor || ceiling || aluzinc || roofTile)

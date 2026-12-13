@@ -1867,7 +1867,9 @@ namespace Metro.App {
                 case "ceil.baffle":
                 case "ceil.baffle-cross":
                 case "ceil.metal-strips":
+                case "ceil.metal-strips-cross":
                 case "ceil.triangular-lattice":
+                case "ceil.triangular-lattice-cross":
                 case "ceil.metal":
                 case "ceil.steel":
                     speed = 1.0;
@@ -1921,7 +1923,9 @@ namespace Metro.App {
                 case "ceil.baffle":
                 case "ceil.baffle-cross":
                 case "ceil.metal-strips":
+                case "ceil.metal-strips-cross":
                 case "ceil.triangular-lattice":
+                case "ceil.triangular-lattice-cross":
                 case "ceil.metal":
                 case "ceil.steel":
                 case "wall.plaster":
