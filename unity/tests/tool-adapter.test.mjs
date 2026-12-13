@@ -20,7 +20,8 @@ import {
 } from '../../game/src/unity-web/toolAdapter.ts'
 import { adoptPickedFace, adoptPickedModule, adoptPickedSuspendedCeiling } from '../../game/src/app/tools/PickTool.ts'
 import { parseHostPick } from '../../game/src/unity-web/pickAdoption.ts'
-import { useStore } from '../../game/src/app/store.ts'
+import { actionsAnchorFor, familyFor, folderForModule, useStore } from '../../game/src/app/store.ts'
+import { subMenuForModule } from '../../game/src/app/rail/helpers.ts'
 
 /** A store-shaped state: only the fields the adapter reads, all at their defaults. */
 function toolState(overrides = {}) {
@@ -457,6 +458,35 @@ test('adoptPickedSuspendedCeiling arms block tool in suspendedCeiling mode, sync
     assert.equal(st.tool, 'pick')
     assert.equal(st.suspendedCeiling, false)
     assert.equal(st.halfWall, true)
+  } finally {
+    useStore.setState(before)
+  }
+})
+
+test('stair-block is a standalone top-level access tile in the shared Unity shell and syncs height through toolAdapter', () => {
+  const before = useStore.getState()
+  try {
+    assert.equal(familyFor('stair-block'), null)
+    assert.equal(folderForModule('stair-block'), 'access')
+    assert.equal(subMenuForModule('stair-block'), null)
+    assert.equal(actionsAnchorFor('stair-block'), 'stair-block')
+
+    useStore.setState({ tool: 'pick', moduleType: 'gate', stairBlockHeight: 1, moduleRot: 0 })
+    assert.equal(adoptPickedModule({
+      id: 'sb-1',
+      type: 'stair',
+      x: 2,
+      y: 3,
+      z: 0,
+      rot: 2,
+      cfg: { block: true, blockHeight: 0.5 },
+    }, { select: false, notify: false }), true)
+    const st = useStore.getState()
+    assert.equal(st.tool, 'module')
+    assert.equal(st.moduleType, 'stair-block')
+    assert.equal(st.stairBlockHeight, 0.5)
+    assert.equal(settingsFor(st).moduleType, 'stair-block')
+    assert.equal(settingsFor(st).stairBlockHeight, 0.5)
   } finally {
     useStore.setState(before)
   }

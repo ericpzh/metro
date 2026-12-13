@@ -176,7 +176,9 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
     'psd-end', 'psd-end-cover', familyAnchor('noise-barrier'), 'rail-signal',
     'clock-countdown', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-floor-conduit', 'tunnel-junction-box',
   ])
-  assert.deepEqual(anchors('access'), [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')])
+  assert.equal(familyFor('stair-block'), null, 'stair block is a standalone tile')
+  assert.equal(folderForModule('stair-block'), 'access', 'stair block lives at the top level of access')
+  assert.deepEqual(anchors('access'), [familyAnchor('stair'), 'stair-block', 'escalator', 'walkway', 'lift', familyAnchor('exit')])
   assert.deepEqual(anchors('partitions'), [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'])
   assert.deepEqual(anchors('concourse'), [familyAnchor('gate'), familyAnchor('tvm'), familyAnchor('vending'), 'atm', familyAnchor('bench'), 'bin'])
   assert.deepEqual(anchors('wayfinding'), [
@@ -256,6 +258,9 @@ test('the open slot follows the family table, so a variant cannot fold its own l
   }
   assert.equal(subMenuForModule('bin'), null, 'a piece of its own closes every list')
   assert.equal(subMenuForModule('bench-office-1'), null, 'office chair is a plain tile')
+  assert.equal(subMenuForModule('stair-block'), null, 'stair block is a plain tile')
+  assert.equal(actionsAnchorFor('stair-block'), 'stair-block', 'stair block anchors its action row to its own tile')
+  assert.equal(familyOptions(familyFor('stair-straight')).some((option) => option.id === 'stair-block'), false, 'stair family excludes stair block')
   assert.equal(subMenuForModule('gate'), 'gate')
 })
 

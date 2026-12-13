@@ -513,7 +513,8 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - Keep stair glass handrails round stainless steel. Fences on outer landing cells stop at the balustrade face, including preview and retained rebuilds. A fence beside a landing shares its steel receiver with the stair rail.
 - In Unity, use the shared `StationGlazing` surface for stair glass. Keep each flight side and landing edge in its own coplanar renderer so the reflection pass can resolve the pane's thin axis.
 - Full stairs save the optional `cfg.stairLift` side relative to looking uphill from the lower landing. The folded model is decorative. The builder tile shows 升降椅（无）/（左）/（右） with two outlined bars and fills the selected side. Keep placement previews, eyedropper settings, and the Unity tool bridge in sync.
-- Verify with Web `bay`, `builder-attributes`, and `module-build`, and Unity `VerticalModuleViewTests` and `StationGlassPanelTests`.
+- `楼梯块` (`stair-block`) is a standalone top-level tile in `通道` (`access`, `RAIL_ORDER.access` beside `楼梯`, excluded from the `stair` variant family via `isStairFamilyType` while keeping `isStairType('stair-block') === true`) across the shared Web and Unity React build rail; rebuild `game/dist-unity-ui/` (`npm --prefix game run build:unity-ui`) when changing rail layout so Unity Editor/Desktop and WebGL stay in sync.
+- Verify with Web `bay`, `builder-attributes`, `rail-families`, and `module-build`, plus Unity `tool-adapter.test.mjs`, `VerticalModuleViewTests`, and `StationGlassPanelTests`.
 
 ### Escalators and Moving Walkways
 

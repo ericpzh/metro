@@ -600,6 +600,10 @@ function isStationBenchType(id: string): boolean {
   return isBenchType(id) && id !== 'bench-office-1'
 }
 
+function isStairFamilyType(id: string): boolean {
+  return isStairType(id) && id !== 'stair-block'
+}
+
 const GIANT_BILLBOARD_IDS: ReadonlySet<string> = new Set([
   'billboard-16x9-3m', 'billboard-16x9-4m', 'billboard-4x3-3m', 'billboard-4x3-4m',
 ])
@@ -640,7 +644,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'roof', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
   { key: 'pillar', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
   { key: 'noise-barrier', owns: isNoiseBarrierType },
-  { key: 'stair', owns: isStairType },
+  { key: 'stair', owns: isStairFamilyType },
   { key: 'exit', owns: isExitType },
   { key: 'fence', owns: isStandardFenceType },
   { key: 'door', owns: isDoorType },
@@ -686,7 +690,7 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'roof', label: msg('roof'), folder: 'structure', owns: (id) => id === 'roof' || id === 'roof-shell' || id === 'roof-truss' || id === 'roof-tapered' || id === 'roof-canopy' },
   { key: 'pillar', label: msg('pillar'), folder: 'structure', owns: (id) => id === 'pillar' || id.startsWith('pillar-') },
   { key: 'noise-barrier', label: msg('noise_barrier'), folder: 'rail', owns: isNoiseBarrierType },
-  { key: 'stair', label: msg('stairs'), folder: 'access', owns: isStairType },
+  { key: 'stair', label: msg('stairs'), folder: 'access', owns: isStairFamilyType },
   { key: 'exit', label: msg('entrances'), folder: 'access', owns: isExitType },
   { key: 'fence', label: msg('fence'), folder: 'partitions', owns: isStandardFenceType },
   { key: 'door', label: msg('door'), folder: 'partitions', owns: isDoorType, tileLabel: (m) => m.label },
@@ -778,7 +782,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
     'psd-end', 'psd-end-cover', familyAnchor('noise-barrier'), 'rail-signal',
     'clock-countdown', 'tunnel-wall-light', 'tunnel-cable-rack', 'tunnel-floor-conduit', 'tunnel-junction-box',
   ],
-  access: [familyAnchor('stair'), 'escalator', 'walkway', 'lift', familyAnchor('exit')],
+  access: [familyAnchor('stair'), 'stair-block', 'escalator', 'walkway', 'lift', familyAnchor('exit')],
   partitions: [familyAnchor('fence'), familyAnchor('door'), familyAnchor('glass'), 'curtain-wall'],
   concourse: [familyAnchor('gate'), familyAnchor('tvm'), familyAnchor('vending'), 'atm', familyAnchor('bench'), 'bin'],
   wayfinding: [
