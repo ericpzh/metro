@@ -46,6 +46,7 @@ import {
 import { buildRampBandDirectionArrow } from '../../models/pieces/EscalatorModel.ts'
 import { buildLiftDoorDirectionArrows } from '../../models/pieces/LiftModel.ts'
 import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecurityScreeningModel.ts'
+import { buildCubicleDoorDirectionArrow } from '../../models/pieces/CubicleModel.ts'
 import { attachedExitLift, exitLiftBay, exitLiftBayHeight, type ExitModule } from '../../../sim/exits.ts'
 import type { LiftModule } from '../../../sim/lifts.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
@@ -1615,6 +1616,8 @@ export class ModuleSystem extends SceneSystem {
     let arrow: THREE.Group | null = null
     if (type === 'metal-detector') {
       arrow = buildMetalDetectorDirectionArrow(this.ensureDirectionArrowMaterial())
+    } else if (type === 'cubicle') {
+      arrow = buildCubicleDoorDirectionArrow(this.ensureDirectionArrowMaterial())
     } else if (type === 'escalator' || type === 'walkway') {
       const roll = group.userData.escalator as EscalatorRoll | undefined
       if (!roll || !(roll.inclineLen > 1e-4)) return null

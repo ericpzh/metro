@@ -3853,3 +3853,99 @@ test('escalator and walkway previews, hover, and selection use evenly spaced com
     disposeObject(walkRoot)
   }
 })
+
+test('toilet cubicle and standalone toilet previews, hover, and selection show door-direction arrows across all rotations', () => {
+  const expectedFrontDirs = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ]
+  const arrowWorldPoints = (root) => {
+    root.updateMatrixWorld(true)
+    const meshes = []
+    root.traverse((o) => { if (o.isMesh && o.name === 'preview-direction-arrow') meshes.push(o) })
+    const pts = []
+    const v = new THREE.Vector3()
+    for (const mesh of meshes) {
+      const pos = mesh.geometry.attributes.position
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+        pts.push(v.clone())
+      }
+    }
+    return { meshes, pts }
+  }
+  const assertPointsAlong = (pts, cx, cy, dx, dy, label) => {
+    const projs = pts.map((p) => (p.x - cx) * dx + (p.y - cy) * dy)
+    const minP = Math.min(...projs)
+    const maxP = Math.max(...projs)
+    assert.ok(minP > 0.58, `${label}: arrow clears cubicle door face (${minP} > 0.58)`)
+    assert.ok(maxP < 1.35, `${label}: arrow fits within the 1 m approach cell (${maxP} < 1.35)`)
+    assert.ok(maxP - minP > 0.60, `${label}: arrow has full shaft + head length (${maxP - minP})`)
+    const tipPts = pts.filter((p) => (p.x - cx) * dx + (p.y - cy) * dy >= maxP - 0.01)
+    const tipCenter = tipPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipPts.length)
+    assert.ok(Math.max(...tipPts.map((p) => p.distanceTo(tipCenter))) < 0.01, `${label}: apex tapers to one point`)
+    const tailPts = pts.filter((p) => (p.x - cx) * dx + (p.y - cy) * dy <= minP + 0.01)
+    const tailCenter = tailPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tailPts.length)
+    assert.ok(Math.max(...tailPts.map((p) => p.distanceTo(tailCenter))) > 0.06, `${label}: tail is flat shaft`)
+  }
+
+  for (const kind of ['cubicle', 'cubicle-toilet']) {
+    for (let rot = 0; rot < 4; rot++) {
+      const mod = createModule(kind, 4, 4, 0, `${kind}-dir-${rot}`, rot)
+      const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
+      const preview = buildModule(mod, { ...ctx, preview: true, data: { ...data, modules: [mod] } })
+      try {
+        assert.equal(placed.getObjectByName('preview-direction-arrow'), undefined, `placed ${kind} (rot=${rot}) has no baked arrow`)
+        const { meshes, pts } = arrowWorldPoints(preview)
+        assert.equal(meshes.length, 2, `${kind} preview (rot=${rot}) has shaft + head`)
+        for (const m of meshes) {
+          assert.equal(m.userData.previewOpacity, 0.90)
+          assert.equal(m.userData.previewTint, 0x48e08a)
+          assert.equal(m.userData.previewBlockedTint, 0xff4b42)
+          assert.equal(m.userData.omitModelDetail, undefined, 'direction arrow is preserved in Low detail')
+        }
+        const [dx, dy] = expectedFrontDirs[rot]
+        assertPointsAlong(pts, mod.x + 0.5, mod.y + 0.5, dx, dy, `${kind} rot=${rot}`)
+        assert.ok(Math.min(...pts.map((p) => p.z)) >= 1.0 + 0.10, `${kind} rot=${rot}: arrow clears raised sidewalk`)
+      } finally {
+        disposeObject(placed)
+        disposeObject(preview)
+      }
+    }
+  }
+
+  // Placed cubicle hover & selection overlays in ModuleSystem.
+  const placedCubicle = createModule('cubicle', 4, 4, 0, 'cubicle-placed-sel', 2)
+  const station = { ...data, modules: [placedCubicle] }
+  const cubicleRoot = buildModule(placedCubicle, { ...ctx, data: station })
+  cubicleRoot.userData.moduleId = placedCubicle.id
+  cubicleRoot.userData.moduleType = placedCubicle.type
+  const scene = new THREE.Scene()
+  const moduleSys = new ModuleSystem({ scene, stationData: station, modelMats: mats })
+  moduleSys.moduleMeshes.add(cubicleRoot)
+  moduleSys.moduleRootsById.set(placedCubicle.id, cubicleRoot)
+  try {
+    moduleSys.setHoverHighlight(placedCubicle.id)
+    assert.ok(scene.getObjectByName('preview-direction-arrow'), 'hovering a placed cubicle shows door-direction arrow')
+    const hoverInfo = arrowWorldPoints(scene)
+    assert.equal(hoverInfo.meshes.length, 2)
+    assertPointsAlong(hoverInfo.pts, 4.5, 4.5, 0, 1, 'hovered placed cubicle rot=2 points along +y')
+
+    moduleSys.setHoverHighlight(null)
+    assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined, 'clearing hover removes cubicle arrow')
+
+    moduleSys.setSelection(placedCubicle.id)
+    assert.ok(scene.getObjectByName('preview-direction-arrow'), 'selecting a placed cubicle shows door-direction arrow')
+    moduleSys.setHoverHighlight(placedCubicle.id)
+    assert.equal(arrowWorldPoints(scene).meshes.length, 2, 'hovering selected cubicle does not duplicate arrow')
+
+    moduleSys.setSelection(null)
+    moduleSys.setHoverHighlight(null)
+    assert.equal(scene.getObjectByName('preview-direction-arrow'), undefined, 'clearing selection removes cubicle arrow')
+  } finally {
+    moduleSys.disposeSelection()
+    disposeObject(cubicleRoot)
+  }
+})

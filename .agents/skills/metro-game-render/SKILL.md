@@ -145,7 +145,10 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   vanity slab (`blackMarbleMaterial` in `RestroomFixtures.ts`, WeakMap-cached seamless 512² vein
   `CanvasTexture`) with flush side returns, recessed oval white porcelain basin, and
   `createCommonStainless('chrome')` sensor faucet (`placeLocalWithEdgeInset(..., -0.21, ...)`) so
-  adjacent sinks butt seamlessly into one unbroken counter; `MirrorModel.ts` builds `1×1..4×4 m`
+  adjacent sinks butt seamlessly into one unbroken counter; `CubicleModel.ts` attaches an outward
+  `local -y` door-direction `preview-direction-arrow` (`buildCubicleDoorDirectionArrow`, reused by
+  `ModuleSystem.createDirectionArrowOverlay` for hover/selection) to both stall and standalone
+  toilet previews; `MirrorModel.ts` builds `1×1..4×4 m`
   wall-hanging mirrors (`sim/mirrors.ts`, flush `-y` wall mount, slim 12 mm brushed-metal bezel,
   WeakMap-cached silvered sheen map, `surfaceModelDetail` Low);
   `DisplayFrameHardware.ts` provides shared material-bucketed industrial frame, pole-mount,

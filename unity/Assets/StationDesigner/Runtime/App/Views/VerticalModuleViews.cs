@@ -828,7 +828,7 @@ namespace Metro.App.Views {
 
         /// <summary>
         /// Build a standalone floating travel/door-direction arrow for a placed <c>escalator</c>,
-        /// <c>walkway</c>, <c>metal-detector</c>, or <c>lift</c> (hover/selection overlay), using
+        /// <c>walkway</c>, <c>metal-detector</c>, <c>cubicle</c>, or <c>lift</c> (hover/selection overlay), using
         /// the exact same geometry and outdoor-surface / exit-landing lift as placement previews.
         /// </summary>
         public static bool TryBuildDirectionArrow(
@@ -853,8 +853,10 @@ namespace Metro.App.Views {
                 liftRenderer.receiveShadows = false;
                 return true;
             }
-            if (type == "metal-detector") {
-                arrowMesh = BuildMetalDetectorDirectionArrowMesh();
+            if (type == "metal-detector" || type == "cubicle") {
+                arrowMesh = type == "cubicle"
+                    ? BuildCubicleDoorDirectionArrowMesh()
+                    : BuildMetalDetectorDirectionArrowMesh();
                 if (arrowMesh == null) return false;
                 arrowGo = new GameObject("preview-direction-arrow");
                 arrowGo.transform.SetParent(parent, false);
@@ -1023,6 +1025,50 @@ namespace Metro.App.Views {
             var part = new PartMesh(Vector3.zero);
             var origin = normal * arrowZ;
             part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.16f, 0.08f), arrowRot);
+
+            var baseCenter = origin + t * headBase;
+            var tip = origin + t * headTip;
+            var c0 = baseCenter + normal * headRadius;
+            var c1 = baseCenter - side * headRadius;
+            var c2 = baseCenter - normal * headRadius;
+            var c3 = baseCenter + side * headRadius;
+            Vector3[] ring = { c0, c1, c2, c3 };
+            for (int i = 0; i < 4; i++) {
+                var a = ring[i];
+                var b = ring[(i + 1) & 3];
+                var mid = (a + b) * 0.5f;
+                var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                part.TriDoc(a, b, tip, outward);
+            }
+            part.QuadDoc(c0, c3, c2, c1, -t);
+
+            return part.BuildMesh("preview-direction-arrow");
+        }
+
+        /// <summary>
+        /// Local-space door-direction arrow for a <c>cubicle</c> (stall or standalone toilet,
+        /// <c>CubicleModel.ts</c> <c>buildCubicleDoorDirectionArrow</c>): shaft + 4-sided pyramid
+        /// head just outside the doorway (<c>local -y</c>, Unity <c>-z</c>), pointing outward.
+        /// </summary>
+        public static Mesh BuildCubicleDoorDirectionArrowMesh() {
+            var t = new Vector3(0f, -1f, 0f);
+            var normal = new Vector3(0f, 0f, 1f);
+            var side = Vector3.Cross(normal, t);
+            var arrowRot = RotationFromBasis(t, side, normal);
+
+            const float arrowZ = 0.32f;
+            const float headRadius = 0.17f;
+            const float headLength = 0.32f;
+            const float shaftStart = 0.62f;
+            const float shaftLen = 0.36f;
+            const float shaftEnd = shaftStart + shaftLen;
+            const float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+            const float headBase = shaftEnd;
+            const float headTip = headBase + headLength;
+
+            var part = new PartMesh(Vector3.zero);
+            var origin = normal * arrowZ;
+            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.14f, 0.07f), arrowRot);
 
             var baseCenter = origin + t * headBase;
             var tip = origin + t * headTip;

@@ -1264,5 +1264,120 @@ namespace Metro.EditModeTests {
             preview.ClearAll();
             Assert.AreEqual(0, FindArrows().Length, "ClearAll must remove all preview direction arrows");
         }
+
+        [Test]
+        public void CubiclePreviewHoverAndSelectionIncludeDoorDirectionArrowForAllRotations() {
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            (MeshRenderer Renderer, Mesh Mesh, Vector3[] WorldVerts) FindArrow() {
+                var arrows = preview.GetComponentsInChildren<MeshFilter>(false)
+                    .Where(f => f != null && f.gameObject.name == "preview-direction-arrow")
+                    .ToList();
+                Assert.AreEqual(1, arrows.Count, "Expected exactly one preview-direction-arrow child");
+                var filter = arrows[0];
+                var renderer = filter.GetComponent<MeshRenderer>();
+                Assert.IsNotNull(renderer);
+                Assert.IsTrue(renderer.enabled);
+                Assert.AreEqual(18, filter.sharedMesh.triangles.Length / 3,
+                    "Cubicle door-direction arrow must contain 12-tri shaft + 6-tri pyramid head");
+                var mtx = filter.transform.localToWorldMatrix;
+                var verts = filter.sharedMesh.vertices.Select(v => mtx.MultiplyPoint3x4(v)).ToArray();
+                return (renderer, filter.sharedMesh, verts);
+            }
+
+            void AssertPointsAlong(Vector3[] worldVerts, Vector3 centerWorld, Vector3 expectedOutwardWorld, string label) {
+                var dir = expectedOutwardWorld.normalized;
+                float minProj = worldVerts.Min(v => Vector3.Dot(v - centerWorld, dir));
+                float maxProj = worldVerts.Max(v => Vector3.Dot(v - centerWorld, dir));
+                Assert.Greater(minProj, 0.58f, label + ": arrow clears cubicle door face");
+                Assert.Less(maxProj, 1.35f, label + ": arrow fits within 1 m approach cell");
+                Assert.Greater(maxProj - minProj, 0.60f, label + ": full shaft + head length");
+                var tipVerts = worldVerts.Where(v => Vector3.Dot(v - centerWorld, dir) >= maxProj - 0.01f).ToArray();
+                var tipCenter = tipVerts.Aggregate(Vector3.zero, (a, b) => a + b) / tipVerts.Length;
+                Assert.Less(tipVerts.Max(v => Vector3.Distance(v, tipCenter)), 0.01f, label + ": forward apex");
+                var tailVerts = worldVerts.Where(v => Vector3.Dot(v - centerWorld, dir) <= minProj + 0.01f).ToArray();
+                var tailCenter = tailVerts.Aggregate(Vector3.zero, (a, b) => a + b) / tailVerts.Length;
+                Assert.Greater(tailVerts.Max(v => Vector3.Distance(v, tailCenter)), 0.06f, label + ": rear tail");
+            }
+
+            var expectedDocFrontDirs = new[] {
+                new Vector3(0f, -1f, 0f),
+                new Vector3(1f, 0f, 0f),
+                new Vector3(0f, 1f, 0f),
+                new Vector3(-1f, 0f, 0f),
+            };
+
+            foreach (string variant in new[] { "", "toilet" }) {
+                for (int rot = 0; rot < 4; rot++) {
+                    var draft = new StationEditDraft {
+                        Id = "g-cub-" + variant + "-" + rot, Type = "cubicle", X = 4, Y = 4, Z = 0, Rotation = rot,
+                    };
+                    if (variant.Length > 0) draft.Set("variant", variant);
+                    var centerWorld = StationCoordinates.Point(new Vector3(4.5f, 4.5f, 1f));
+                    var dirWorld = StationCoordinates.Point(expectedDocFrontDirs[rot]);
+
+                    preview.Show(new StationPlacementPlan { Candidate = draft, Reason = "" });
+                    var okArrow = FindArrow();
+                    Assert.AreEqual("edit escalator arrow", okArrow.Renderer.sharedMaterial.name);
+                    AssertPointsAlong(okArrow.WorldVerts, centerWorld, dirWorld, "preview variant=" + variant + " rot=" + rot);
+                    Assert.GreaterOrEqual(okArrow.WorldVerts.Min(v => v.y), 1f + 0.10f,
+                        "cubicle arrow must clear raised sidewalk height");
+
+                    preview.Show(new StationPlacementPlan { Candidate = draft, Reason = "blocked" });
+                    var badArrow = FindArrow();
+                    Assert.AreEqual("edit escalator arrow bad", badArrow.Renderer.sharedMaterial.name);
+                    AssertPointsAlong(badArrow.WorldVerts, centerWorld, dirWorld, "blocked variant=" + variant + " rot=" + rot);
+                }
+            }
+            preview.ClearAll();
+
+            // Placed cubicle hover & selection overlays.
+            var placedModules = new JArray {
+                new JObject {
+                    ["id"] = "placed-cub-rot2", ["type"] = "cubicle", ["x"] = 4, ["y"] = 4, ["z"] = 0, ["rot"] = 2,
+                    ["cfg"] = new JObject(),
+                },
+                new JObject {
+                    ["id"] = "placed-toilet-rot1", ["type"] = "cubicle", ["x"] = 8, ["y"] = 4, ["z"] = 0, ["rot"] = 1,
+                    ["cfg"] = new JObject { ["variant"] = "toilet" },
+                },
+            };
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0, modules: placedModules), activeLevel: 0);
+            preview = StationEditHost.Ensure().Preview;
+            Assert.IsTrue(host.Index.TryGetModule("placed-cub-rot2", out var placedCub));
+            Assert.IsTrue(host.Index.TryGetModule("placed-toilet-rot1", out var placedToilet));
+
+            preview.Hover(placedCub);
+            var hoverArrow = FindArrow();
+            Assert.AreEqual("edit escalator arrow", hoverArrow.Renderer.sharedMaterial.name);
+            AssertPointsAlong(hoverArrow.WorldVerts,
+                StationCoordinates.Point(new Vector3(4.5f, 4.5f, 1f)),
+                StationCoordinates.Point(expectedDocFrontDirs[2]),
+                "hovered placed cubicle rot=2");
+
+            preview.ClearHover();
+            Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "ClearHover must remove cubicle arrow");
+
+            preview.Select(placedToilet);
+            var selArrow = FindArrow();
+            AssertPointsAlong(selArrow.WorldVerts,
+                StationCoordinates.Point(new Vector3(8.5f, 4.5f, 1f)),
+                StationCoordinates.Point(expectedDocFrontDirs[1]),
+                "selected placed standalone toilet rot=1");
+
+            preview.Hover(placedToilet);
+            Assert.AreEqual(1, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "Hovering an already-selected cubicle must not duplicate the direction arrow");
+
+            preview.ClearSelection();
+            preview.ClearHover();
+            Assert.AreEqual(0, preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
+                "Clearing selection and hover must remove cubicle arrow");
+        }
     }
 }

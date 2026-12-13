@@ -13,6 +13,25 @@ function wallCentre(mod: Cubicle, x: number, y: number): [number, number] {
   return [mod.x + 0.5 + dx, mod.y + 0.5 + dy]
 }
 
+/**
+ * Bright 3D door-direction arrow placed just outside a toilet cubicle's
+ * doorway (or standalone toilet front, `local -y`) pointing outward onto the
+ * approach cell. Used for placement previews and hover/selection overlays.
+ */
+export function buildCubicleDoorDirectionArrow(mat: THREE.Material): THREE.Group {
+  const arrow = new THREE.Group()
+  arrow.name = 'preview-direction-arrow'
+  const arrowZ = 0.32
+  const shaft = slab(arrow, mat, 0, -0.80, arrowZ, 0.14, 0.36, 0.07)
+  shaft.name = 'preview-direction-arrow'
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.32, 4), mat)
+  head.name = 'preview-direction-arrow'
+  head.position.set(0, -1.14, arrowZ)
+  head.rotation.z = Math.PI
+  arrow.add(head)
+  return arrow
+}
+
 export class CubicleModel extends PieceBuilder {
   readonly kind = 'cubicle'
   build(mod: Cubicle): THREE.Group {
@@ -87,6 +106,17 @@ export class CubicleModel extends PieceBuilder {
         const { radius, tube } = geometry.parameters
         setModelDetail(part, new THREE.TorusGeometry(radius, tube, 4, 8))
       } else boxModelDetail(part)
+    }
+    if (this.ctx.preview) {
+      const arrow = buildCubicleDoorDirectionArrow(mats.ledGreen)
+      arrow.traverse(part => {
+        if ((part as THREE.Mesh).isMesh) {
+          part.userData.previewOpacity = 0.90
+          part.userData.previewTint = 0x48e08a
+          part.userData.previewBlockedTint = 0xff4b42
+        }
+      })
+      g.add(arrow)
     }
     return placeLocal(g, mod)
   }

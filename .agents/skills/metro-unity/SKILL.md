@@ -137,7 +137,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   attaches outward viewing-face direction arrows (`TryBuildDisplayDirectionArrowMesh`
   + `VerticalModuleViews.BuildDisplayFaceDirectionArrowMesh` with
   `EscalatorArrowMaterial(ok)`) to `clock`, `monitor`, and `tv` preview ghosts
-  (`StationPreviewShapeParityTests.DisplayPreviewsShowViewingFaceDirectionArrows`),
+  (`StationPreviewShapeParityTests.DisplayPreviewsShowViewingFaceDirectionArrows`) and
+  outward `local -y` door-direction arrows (`VerticalModuleViews.BuildCubicleDoorDirectionArrowMesh`
+  / `TryBuildDirectionArrow`) to `cubicle` (stall and standalone toilet) preview, hover, and
+  selection overlays (`StationPreviewShapeParityTests.CubiclePreviewHoverAndSelectionIncludeDoorDirectionArrowForAllRotations`),
   and suppresses only the 1 m grid
   cursor ring under `HideUi` (`隐藏界面`) so build previews, hover highlights, and
   `StationPointerRouter` hover/commit flows stay active like Web
