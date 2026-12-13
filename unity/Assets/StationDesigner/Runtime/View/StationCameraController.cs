@@ -395,8 +395,12 @@ namespace Metro.View {
             if (changed) Raise();
         }
 
-        /// <summary>The source <c>moveSpeed</c>: 4–45 m/s by orbit distance, Shift ×3.</summary>
-        public float MoveSpeed(bool fast = false) => StationCameraMath.MoveSpeed(State.Distance, fast);
+        /// <summary>
+        /// Source <c>moveSpeed</c>: inverse zoom scaling for both normal WASD and Shift+WASD
+        /// when zoomed in (2× zoom-in = 2× world m/s), linear with visible span when zoomed out,
+        /// and Shift ×3 everywhere.
+        /// </summary>
+        public float MoveSpeed(bool fast = false) => StationCameraMath.MoveSpeed(State, fast);
 
         /// <summary>
         /// Advance every held pan by the elapsed real seconds: the vertical pair at

@@ -87,8 +87,9 @@ test('Shift makes the vertical pan fast, as it does the ground pan', () => {
   fast.cam.panCameraVertical(0.2)
   const slow = plain.cam.camera.position.z - z0
   const quick = fast.cam.camera.position.z - z1
-  // Three times, to the float error of three multiplications of the same rate.
-  assert.ok(Math.abs(quick - slow * 3) < 1e-9, `shift step ${quick} is not 3x ${slow}`)
+  const expectedFast = panRate(fast.cam.camera.position.distanceTo(fast.cam.controls.target), true) * 0.2
+  assert.ok(quick > slow, `shift step ${quick} is not faster than ${slow}`)
+  assert.ok(Math.abs(quick - expectedFast) < 1e-9, `shift step ${quick} did not match fast panRate ${expectedFast}`)
 })
 
 test('a long hold keeps the angle and the distance exactly, so nothing clamps it', () => {

@@ -221,6 +221,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   grid height, overlays, hover re-aim) and never moves or resets the camera (`Position`,
   `Target`, orientation, zoom, and FOV stay put); only explicit `Frame()` (`camera.frame`)
   recentres on `(Bounds.center.x, Bounds.center.y, ActiveLevel + 1)` (`StationCameraTests`).
+  `StationCameraMath` mirrors Web's zoom limits (`MinDistance = 2f`, `OrthoZoomMin = 0.03f`)
+  and visible-span `MoveSpeedForSpan` (inverse zoom-in scaling below the 40 m reference span,
+  capped at `MaxBasePanSpeed = 30f` normal / `MaxShiftPanSpeed = 60f` Shift).
   `StationGraphicsSettings` owns `high` / `balanced` / `low` (`graphics.get` /
   `graphics.set`). Non-active storeys step down one Unity LOD tier
   (`High → LOD1`, `Balanced`/`Low → LOD2`) via

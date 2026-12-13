@@ -197,7 +197,8 @@ namespace Metro.EditModeTests {
             controller.Tick(1f);
             var fastStep = controller.Snapshot();
             float fastDz = fastStep.Target.z - normalStep.Target.z;
-            Assert.AreEqual(normalDz * 3f, fastDz, 1e-3f, "fast:true triples vertical pan rate");
+            Assert.Greater(fastDz, normalDz, "fast:true speeds up vertical pan");
+            Assert.AreEqual(StationCameraMath.MoveSpeed(controller.State, true), fastDz, 1e-3f, "fast:true matches MoveSpeed(state, true)");
 
             // Long vertical hold climbs freely past MaxDistance (400 m) without clamping target Z.
             controller.Tick(30f);

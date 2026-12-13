@@ -363,6 +363,15 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   (`隐藏屋顶` owns roofs) and Unity's `ApplyLevelChange` tracking
   `lastAppliedHideAbove` across `0 m` transitions.
 
+- **Camera WASD pan speed & max zoom**: Keep Web (`CameraSystem.ts` `cameraMoveSpeed`,
+  `minDistance = 2`, `orthoZoom` min `0.03`) and Unity (`StationCameraState.cs`
+  `StationCameraMath.MoveSpeedForSpan`, `MinDistance = 2f`, `OrthoZoomMin = 0.03f`)
+  in sync: compute world pan speed from visible vertical span (`2 * distance * tan(fov/2)`
+  in perspective, `2 * orthoSize` in ortho), scaling inversely with zoom below the 40 m
+  framing reference span and linearly above it, capped at `30 m/s` normal (`MAX_BASE_PAN_SPEED` /
+  `MaxBasePanSpeed`) and `60 m/s` with Shift (`MAX_SHIFT_PAN_SPEED` / `MaxShiftPanSpeed`).
+  Verify with Web `camera-orbit`/`camera-vertical-pan` and Unity `StationCameraTests` /
+  `StationCameraVisibilityParityTests`.
 - **Single pick & preview isolation** (`AGENTS.md`): Resolve at most one scene
   pick per pointer event and keep interactive preview work separate from
   document commits, undo history, and worker rebuilds.

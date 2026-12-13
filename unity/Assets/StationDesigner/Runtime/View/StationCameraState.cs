@@ -158,7 +158,7 @@ namespace Metro.View {
         public const float MaxFov = 120f;
 
         /// <summary>Source <c>controls.minDistance</c>.</summary>
-        public const float MinDistance = 4f;
+        public const float MinDistance = 2f;
         /// <summary>Source <c>controls.maxDistance</c>.</summary>
         public const float MaxDistance = 400f;
         /// <summary>Source <c>setStandalonePresentation</c> <c>controls.maxDistance</c>.</summary>
@@ -172,7 +172,7 @@ namespace Metro.View {
         /// <summary>The share of the bounds' diagonal the presets stand back by.</summary>
         public const float FramingDistanceShare = 0.9f;
         /// <summary>Source ortho wheel limits.</summary>
-        public const float OrthoZoomMin = 0.06f;
+        public const float OrthoZoomMin = 0.03f;
         public const float OrthoZoomMax = 16f;
         /// <summary>The share of the bounds' diagonal the ortho frustum's half-height is.</summary>
         public const float OrthoBaseShare = 0.7f;
@@ -278,9 +278,46 @@ namespace Metro.View {
                 length * Mathf.Cos(polar));
         }
 
-        /// <summary>Source <c>moveSpeed</c>: metres per second, scaled by the orbit distance.</summary>
+        private static readonly float DefaultFovSpanPerMetre = 2f * Mathf.Tan(DefaultFov * Mathf.Deg2Rad * .5f);
+        /// <summary>Normal WASD pan rate in visible screen-heights per second (source <c>PAN_SCREEN_HEIGHTS_PER_SEC</c>).</summary>
+        public static readonly float PanScreenHeightsPerSec = .4f / DefaultFovSpanPerMetre;
+        private static readonly float RefPanSpan = MinFramingDistance * DefaultFovSpanPerMetre;
+        /// <summary>Maximum base pan speed in world metres per second.</summary>
+        public const float MaxBasePanSpeed = 30f;
+        /// <summary>Maximum Shift+WASD pan speed in world metres per second.</summary>
+        public const float MaxShiftPanSpeed = 60f;
+
+        /// <summary>Visible vertical world span (m) at the target plane.</summary>
+        public static float VisibleSpan(float distance, float fovDegrees, bool orthographic, float orthoSize) =>
+            orthographic
+                ? 2f * Mathf.Max(.1f, orthoSize)
+                : 2f * Mathf.Max(1e-3f, distance) * Mathf.Tan(fovDegrees * Mathf.Deg2Rad * .5f);
+
+        /// <summary>Visible vertical world span (m) for the live camera state.</summary>
+        public static float VisibleSpan(StationCameraState state) =>
+            VisibleSpan(state.Distance, state.Fov, state.IsOrthographic, state.OrthoSize);
+
+        /// <summary>
+        /// Source <c>cameraMoveSpeed</c>: both normal WASD and Shift+WASD scale inversely
+        /// with zoom when zoomed in (2× zoom-in = 2× world m/s) and stay proportional to
+        /// visible span when zoomed out, capped at <see cref="MaxBasePanSpeed"/> (30 m/s)
+        /// and <see cref="MaxShiftPanSpeed"/> (60 m/s).
+        /// </summary>
+        public static float MoveSpeedForSpan(float visibleSpan, bool fast) {
+            float span = Mathf.Max(1e-3f, visibleSpan);
+            float linear = span * PanScreenHeightsPerSec;
+            float inverse = (PanScreenHeightsPerSec * RefPanSpan * RefPanSpan) / span;
+            float raw = Mathf.Max(linear, inverse) * (fast ? 3f : 1f);
+            return Mathf.Min(fast ? MaxShiftPanSpeed : MaxBasePanSpeed, raw);
+        }
+
+        /// <summary>Source <c>moveSpeed</c> for a live camera state (perspective or orthographic).</summary>
+        public static float MoveSpeed(StationCameraState state, bool fast) =>
+            MoveSpeedForSpan(VisibleSpan(state), fast);
+
+        /// <summary>Source <c>moveSpeed</c> for a default-FOV perspective orbit distance.</summary>
         public static float MoveSpeed(float distance, bool fast) =>
-            Mathf.Max(4f, Mathf.Min(45f, distance * .4f)) * (fast ? 3f : 1f);
+            MoveSpeedForSpan(VisibleSpan(distance, DefaultFov, false, 0f), fast);
 
         /// <summary>
         /// The Unity camera rotation for a document basis. The world mapping is a

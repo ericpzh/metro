@@ -58,6 +58,46 @@ export const FOV_MAX_DEG = 120
  */
 const POLAR_EPS = 0.02
 
+/**
+ * Visible vertical span per metre of orbit distance at `DEFAULT_FOV` (45°):
+ * `2 * tan(22.5°) ≈ 0.8284`.
+ */
+const DEFAULT_FOV_SPAN_PER_METRE = 2 * Math.tan(THREE.MathUtils.degToRad(DEFAULT_FOV) * 0.5)
+
+/**
+ * Normal WASD pan rate in visible screen-heights per second. Chosen so that at
+ * `DEFAULT_FOV` (45°) the world speed equals `distance * 0.4` m/s across the
+ * full zoom range without floor/ceiling clamping, keeping screen-space travel
+ * speed constant at every zoom level, FOV, and orthographic zoom.
+ */
+export const PAN_SCREEN_HEIGHTS_PER_SEC = 0.4 / DEFAULT_FOV_SPAN_PER_METRE
+
+/** Reference framing span (`40 m` at `DEFAULT_FOV = 45°`) where Shift+WASD is 3× normal. */
+const REF_PAN_SPAN = 40 * DEFAULT_FOV_SPAN_PER_METRE
+
+/** Maximum base pan speed in world metres per second. */
+export const MAX_BASE_PAN_SPEED = 30
+
+/** Maximum Shift+WASD pan speed in world metres per second. */
+export const MAX_SHIFT_PAN_SPEED = 60
+
+/**
+ * World-space pan speed (m/s) from the viewport's visible vertical span (m):
+ * - When zoomed in (`span <= REF_PAN_SPAN`): inversely proportional to `span`
+ *   (2× zoom-in = 2× world m/s = 4× screen speed) for both normal WASD and Shift+WASD.
+ * - When zoomed out (`span >= REF_PAN_SPAN`): proportional to `span` (constant
+ *   screen-space speed) so panning across a full station never stalls.
+ * - Normal speed is capped at `MAX_BASE_PAN_SPEED` (30 m/s); Shift multiplies by 3×
+ *   up to `MAX_SHIFT_PAN_SPEED` (60 m/s).
+ */
+export function cameraMoveSpeed(visibleSpan: number, fast: boolean): number {
+  const span = Math.max(1e-3, visibleSpan)
+  const linear = span * PAN_SCREEN_HEIGHTS_PER_SEC
+  const inverse = (PAN_SCREEN_HEIGHTS_PER_SEC * REF_PAN_SPAN * REF_PAN_SPAN) / span
+  const raw = Math.max(linear, inverse) * (fast ? 3 : 1)
+  return Math.min(fast ? MAX_SHIFT_PAN_SPEED : MAX_BASE_PAN_SPEED, raw)
+}
+
 /** Raycaster does not apply Object3D.visible while recursing, so reject hits
  * whose mesh or any parent was removed from the drawn scene by level slicing. */
 function visibleThroughParents(object: THREE.Object3D): boolean {
@@ -106,7 +146,7 @@ export class CameraSystem extends SceneSystem {
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.12
     this.controls.maxPolarAngle = Math.PI
-    this.controls.minDistance = 4
+    this.controls.minDistance = 2
     this.controls.maxDistance = 400
     this.controls.screenSpacePanning = true
     // Left and right belong to the tools; orbit is the middle button, the wheel
@@ -280,7 +320,7 @@ export class CameraSystem extends SceneSystem {
   zoomBy(factor: number): void {
     if (this.eyeView || !Number.isFinite(factor) || factor <= 0) return
     if (this.orthoOn) {
-      this.orthoZoom = THREE.MathUtils.clamp(this.orthoZoom * factor, 0.06, 16)
+      this.orthoZoom = THREE.MathUtils.clamp(this.orthoZoom * factor, 0.03, 16)
       this.applyOrtho()
       return
     }
@@ -468,15 +508,21 @@ export class CameraSystem extends SceneSystem {
     }
   }
 
+  /** Visible vertical world span (m) at the target plane, shared by pan and pixel-pan math. */
+  private visibleSpan(): number {
+    if (this.orthoOn) return 2 * Math.max(0.1, this.ortho.top)
+    const distance = Math.max(1e-3, this.camera.position.distanceTo(this.controls.target))
+    return 2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5)
+  }
+
   /**
-   * Metres per second a camera pan travels. It scales with the orbit distance —
-   * a zoomed-in view moves metres, a zoomed-out one crosses the station — and
-   * Shift multiplies it. Both pans share it (WASD across the ground and Ctrl+Q/E
-   * up the vertical) so the two cannot drift apart in feel.
+   * Metres per second a camera pan travels. Both normal WASD and Shift+WASD scale
+   * inversely with zoom when zoomed in (2× zoom-in = 2× world m/s) and stay
+   * proportional to visible span when zoomed out, with Shift multiplying by 3×.
+   * Both pans share it (WASD across the ground and Ctrl+Q/E up the vertical).
    */
   private moveSpeed(): number {
-    const distance = this.camera.position.distanceTo(this.controls.target)
-    return Math.max(4, Math.min(45, distance * 0.4)) * (this.ctx.keys.has('shift') ? 3 : 1)
+    return cameraMoveSpeed(this.visibleSpan(), this.ctx.keys.has('shift'))
   }
 
   /**
@@ -487,10 +533,7 @@ export class CameraSystem extends SceneSystem {
   panByScreenFraction(rightFraction: number, forwardFraction: number): void {
     if (this.eyeView || !Number.isFinite(rightFraction) || !Number.isFinite(forwardFraction)) return
     if (rightFraction === 0 && forwardFraction === 0) return
-    const distance = this.camera.position.distanceTo(this.controls.target)
-    const span = this.orthoOn
-      ? 2 * Math.max(0.1, this.ortho.top)
-      : 2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5)
+    const span = this.visibleSpan()
     const dir = new THREE.Vector3()
     this.camera.getWorldDirection(dir)
     dir.z = 0

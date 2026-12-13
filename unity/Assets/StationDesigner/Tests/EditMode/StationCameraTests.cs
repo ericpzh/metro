@@ -316,9 +316,11 @@ public class StationCameraTests {
         Assert.AreEqual(stopped, rig.State.Position.z, 1e-5, "a released hold does not climb");
 
         var fastBefore = rig.State.Position;
+        float fastSpeed = StationCameraMath.MoveSpeed(rig.State, true);
         rig.SetHeldVertical(1);
         rig.Tick(1f, fast: true);
-        Assert.AreEqual(fastBefore.z + speed * 3f, rig.State.Position.z, 1e-3, "Shift triples the pan rate");
+        Assert.AreEqual(fastBefore.z + fastSpeed, rig.State.Position.z, 1e-3, "Shift uses the fast pan rate");
+        Assert.Greater(fastSpeed, speed, "Shift is faster than normal");
     }
 
     [Test]
@@ -360,8 +362,68 @@ public class StationCameraTests {
         var fastBefore = fastRig.State.Position;
         fastRig.SetHeldPlanar(1f, 0f, fast: true);
         fastRig.Tick(1f);
-        float fastSpeed = StationCameraMath.MoveSpeed(fastRig.State.Distance, true);
+        float fastSpeed = StationCameraMath.MoveSpeed(fastRig.State, true);
         Assert.AreEqual(fastSpeed, (fastRig.State.Position - fastBefore).magnitude, 1e-3);
+    }
+
+    [Test]
+    public void WasdAndShiftScaleInverselyWhenZoomedInAndStayScreenConstantWhenZoomedOut() {
+        var rig = Rig();
+
+        float MeasureWorldSpeed(bool fast) {
+            var before = rig.State.Target;
+            rig.SetHeldPlanar(0f, 1f, fast: fast);
+            rig.Tick(0.25f);
+            rig.SetHeldPlanar(0f, 0f, fast: false);
+            return (rig.State.Target - before).magnitude / 0.25f;
+        }
+
+        // Zoomed in below the 40 m reference distance (and below the 30 m/s normal & 60 m/s Shift caps).
+        rig.Home();
+        rig.ZoomBy(36f / rig.State.Distance);
+        float normalAt36 = MeasureWorldSpeed(false);
+        float fastAt36 = MeasureWorldSpeed(true);
+        Assert.AreEqual(normalAt36 * 3f, fastAt36, 1e-2f, "Shift should be 3x normal at 36 m");
+
+        rig.ZoomBy(2f / 3f);
+        float normalAt24 = MeasureWorldSpeed(false);
+        float fastAt24 = MeasureWorldSpeed(true);
+        Assert.AreEqual(normalAt36 * 1.5f, normalAt24, 1e-2f, "1.5x zoom-in should scale normal world speed by 1.5x");
+        Assert.AreEqual(StationCameraMath.MaxShiftPanSpeed, fastAt24, 1e-2f, "Shift at 24 m should cap at 60 m/s");
+
+        // Zoomed out beyond the 40 m reference distance (below the 30 m/s cap): screen-space speed stays constant.
+        rig.Home();
+        rig.ZoomBy(45f / rig.State.Distance);
+        float rateOut1 = MeasureWorldSpeed(false) / StationCameraMath.VisibleSpan(rig.State);
+        rig.ZoomBy(1.5f); // 67.5 m (~27 m/s normal, Shift capped at 60 m/s)
+        float normalOut = MeasureWorldSpeed(false);
+        float rateOut2 = normalOut / StationCameraMath.VisibleSpan(rig.State);
+        Assert.AreEqual(rateOut1, rateOut2, 1e-4f, "zoomed-out screen rate should stay constant");
+        Assert.AreEqual(StationCameraMath.MaxShiftPanSpeed, MeasureWorldSpeed(true), 1e-2f, "zoomed-out Shift should cap at 60 m/s");
+
+        // Orthographic zoom-in also scales normal world speed inversely below the reference span.
+        rig.SetPreset(StationCameraPreset.Plan);
+        rig.State.OrthoZoom = 1f;
+        rig.ZoomBy(0.22f);
+        float orthoNormal1 = MeasureWorldSpeed(false);
+        float orthoFast1 = MeasureWorldSpeed(true);
+        Assert.AreEqual(orthoNormal1 * 3f, orthoFast1, 1e-2f, "ortho Shift should be 3x normal before cap");
+        rig.ZoomBy(2f / 3f);
+        float orthoNormal2 = MeasureWorldSpeed(false);
+        Assert.AreEqual(orthoNormal1 * 1.5f, orthoNormal2, 1e-2f, "ortho 1.5x zoom-in should scale normal world speed by 1.5x");
+        Assert.AreEqual(StationCameraMath.MaxShiftPanSpeed, MeasureWorldSpeed(true), 1e-2f, "ortho zoomed-in Shift should cap at 60 m/s");
+
+        // Extreme zoom-in reaches doubled max zoom (MinDistance = 2 m) and caps at 30 m/s normal, 60 m/s Shift.
+        rig.Home();
+        rig.ZoomBy(0.001f);
+        Assert.AreEqual(2f, rig.State.Distance, 1e-3f, "max zoom-in should reach MinDistance = 2 m");
+        Assert.AreEqual(StationCameraMath.MaxBasePanSpeed, MeasureWorldSpeed(false), 1e-2f, "extreme zoom-in normal speed should cap");
+        Assert.AreEqual(StationCameraMath.MaxShiftPanSpeed, MeasureWorldSpeed(true), 1e-2f, "extreme zoom-in Shift speed should cap");
+
+        rig.Home();
+        rig.ZoomBy(100f);
+        Assert.AreEqual(StationCameraMath.MaxBasePanSpeed, MeasureWorldSpeed(false), 1e-2f, "extreme zoom-out normal speed should cap");
+        Assert.AreEqual(StationCameraMath.MaxShiftPanSpeed, MeasureWorldSpeed(true), 1e-2f, "extreme zoom-out Shift speed should cap");
     }
 
     [Test]

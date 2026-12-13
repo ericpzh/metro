@@ -6,7 +6,7 @@
 // only needs a DOM-shaped element to attach the listeners it never gets to fire, and
 // the context is the two fields the camera reads (`keys`, `bounds`).
 import * as THREE from 'three'
-import { CameraSystem } from '../../src/render/scene/systems/CameraSystem.ts'
+import { CameraSystem, DEFAULT_FOV, cameraMoveSpeed } from '../../src/render/scene/systems/CameraSystem.ts'
 
 /** A DOM-shaped element: `OrbitControls` connects to it and nothing else runs. */
 export function stubElement() {
@@ -31,9 +31,10 @@ export function cameraRig() {
   return { cam, ctx, keys }
 }
 
-/** `CameraSystem.moveSpeed`: the rate both pans travel at, from the orbit distance. */
-export function panRate(distance) {
-  return Math.max(4, Math.min(45, distance * 0.4))
+/** `CameraSystem.moveSpeed`: the rate both pans travel at for a default-FOV perspective orbit distance. */
+export function panRate(distance, fast = false) {
+  const span = 2 * distance * Math.tan(THREE.MathUtils.degToRad(DEFAULT_FOV) * 0.5)
+  return cameraMoveSpeed(span, fast)
 }
 
 /** The camera's look direction — which *is* the view angle the pan may not change. */
