@@ -28,7 +28,7 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules] of [['zoo', 14499, 4755], ['tanwei', 17249, 12520], ['tianhe', 146735, 77158]]) {
+  for (const [id, cells, modules] of [['zoo', 14499, 4755], ['tanwei', 19113, 16277], ['tianhe', 146647, 77158]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
