@@ -356,9 +356,10 @@ namespace Metro.Tests {
                     var mount = StationCeilingMounts.For(built.document)
                         .Resolve(facts, StationCeilingMounts.FallbackFor(facts, built.document.StoreyHeight));
                     if (id == "monitor-ceiling-729") {
-                        Assert.AreEqual(StationCeilingMounts.SupportKind.CeilingSolid, mount.Support,
-                            "stale ceilingAnchored=true with no block at z+1 follows the real z=-11 slab");
-                        Assert.AreEqual(-11d, mount.Underside, 1e-9);
+                        Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, mount.Support,
+                            "authored ceilingAnchored=true stays at m.z + 1 instead of jumping up to a higher slab");
+                        Assert.AreEqual(-14d, mount.Underside, 1e-9);
+                        Assert.AreEqual(0d, mount.Local, 1e-9);
                     } else {
                         Assert.AreEqual(0d, mount.Local, 1e-9, id + " has a top block over its cell");
                     }
@@ -618,16 +619,16 @@ namespace Metro.Tests {
             Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(21, -2, 5)));
             CollectionAssert.Contains(world.EquipmentBlockersAt(21, -2, 5), "sign-floor-anchor");
 
-            // 3. Inverse stale true follows the real z=-16 slab in both mount resolver and clearance.
+            // 3. Explicit ceilingAnchored=true keeps its position at z + 1 even when a higher slab exists.
             var mounts = StationCeilingMounts.ForIndex(read.Index);
             var monMount = mounts.Resolve(Facts(read.Document, "monitor-stale-true"), 4);
-            Assert.AreEqual(StationCeilingMounts.SupportKind.CeilingSolid, monMount.Support);
-            Assert.AreEqual(-16d, monMount.Underside, 1e-9);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, monMount.Support);
+            Assert.AreEqual(-19d, monMount.Underside, 1e-9);
             Assert.IsTrue(StationFootprints.TryClearance(read.Index.GetModule("monitor-stale-true"), read.Index, out var monBox, out _));
-            Assert.AreEqual(-19d, monBox.Z0, 1e-9);
-            Assert.AreEqual(-16d, monBox.Z1, 1e-9);
-            Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(118, 1, -20)));
-            Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(118, 1, -17)));
+            Assert.AreEqual(-22d, monBox.Z0, 1e-9);
+            Assert.AreEqual(-19d, monBox.Z1, 1e-9);
+            Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(118, 1, -20)));
+            Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(118, 1, -17)));
 
             // 4. Tunnel underside keeps cctv-under-tunnel at z=-11, never jumping into the tunnel bore.
             Assert.IsTrue(StationCeilingAim.TopBlockOver(read.Index, 15, -107, -12));
@@ -635,7 +636,7 @@ namespace Metro.Tests {
             Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadTrackDeck, tunnelMount.Support);
             Assert.AreEqual(-11d, tunnelMount.Underside, 1e-9);
 
-            // 5. Local cell edit reconciles affected ceiling modules automatically.
+            // 5. Local cell edit reconciles floor-saved ceiling modules without moving props hung under a deleted suspended ceiling.
             var patch = new StationCellPatch();
             patch.Add(StationCellWrite.Set(new StationCellKey(21, -2, 11), isVoid: false));
             var edited = StationLocalEdit.TryApplyCells(read, patch, "ceiling-edit", out var code);
@@ -643,6 +644,40 @@ namespace Metro.Tests {
             var reconciledSign = edited.Index.GetModule("sign-floor-anchor");
             Assert.AreEqual(5, reconciledSign.Z, "sign-floor-anchor re-anchored to z=5 under z=6 slab");
             Assert.IsTrue(reconciledSign.CeilingAnchored);
+
+            // 6. Deleting a suspended ceiling above a hung prop keeps it at the exact same position (even with a higher slab above).
+            var deletePatch = new StationCellPatch();
+            deletePatch.Add(StationCellWrite.Drop(new StationCellKey(21, -2, 6)));
+            // Also delete the slab above sign-stale-false (stale ceilingAnchored=false) with a higher slab added first.
+            var afterDelete = StationLocalEdit.TryApplyCells(edited, deletePatch, "ceiling-delete", out code);
+            Assert.IsNotNull(afterDelete, code);
+            var stayedSign = afterDelete.Index.GetModule("sign-floor-anchor");
+            Assert.AreEqual(5, stayedSign.Z, "sign must stay at z=5 when ceiling above it is deleted");
+            Assert.IsTrue(stayedSign.CeilingAnchored);
+            var stayedMount = StationCeilingMounts.ForIndex(afterDelete.Index).Resolve(stayedSign.Facts, 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, stayedMount.Support);
+            Assert.AreEqual(6d, stayedMount.Underside, 1e-9, "rendered ceiling underside stays at z=6");
+            Assert.AreEqual(0d, stayedMount.Local, 1e-9);
+
+            // 7. Legacy stale ceilingAnchored=false directly under a deleted suspended ceiling is anchored in place instead of jumping upward.
+            var legacyRead = StationDocumentReader.Read(Save(new JArray {
+                Module("tv-legacy-hung", "tv", 7, 7, 5, ceilingAnchored: false, cfg: new JObject()),
+            }, new JArray {
+                Cell(7, 7, 1),
+                new JObject { ["x"] = 7, ["y"] = 7, ["z"] = 6, ["fill"] = "solid", ["tags"] = new JArray("suspended-ceiling") },
+                Cell(7, 7, 11),
+            }).ToString(Newtonsoft.Json.Formatting.None), new StationSource("legacy ceiling delete", ""));
+            var legacyDeletePatch = new StationCellPatch();
+            legacyDeletePatch.Add(StationCellWrite.Drop(new StationCellKey(7, 7, 6)));
+            var afterLegacyDelete = StationLocalEdit.TryApplyCells(legacyRead, legacyDeletePatch, "delete-suspended-ceiling", out code);
+            Assert.IsNotNull(afterLegacyDelete, code);
+            var stayedLegacy = afterLegacyDelete.Index.GetModule("tv-legacy-hung");
+            Assert.AreEqual(5, stayedLegacy.Z, "legacy ceiling prop stays at z=5 when suspended ceiling above it is deleted");
+            Assert.IsTrue(stayedLegacy.CeilingAnchored);
+            var stayedLegacyMount = StationCeilingMounts.ForIndex(afterLegacyDelete.Index).Resolve(stayedLegacy.Facts, 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, stayedLegacyMount.Support);
+            Assert.AreEqual(6d, stayedLegacyMount.Underside, 1e-9);
+            Assert.AreEqual(0d, stayedLegacyMount.Local, 1e-9);
         }
     }
 }

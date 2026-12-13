@@ -126,8 +126,9 @@ namespace Metro.Build {
 
         /// <summary>
         /// Port of <c>sim/placement.ts:resolveCeilingMount</c>: the single canonical world Z
-        /// of the ceiling underside a hung piece attaches to. Real grid support always wins
-        /// over a stale <c>ceilingAnchored</c> flag.
+        /// of the ceiling underside a hung piece attaches to. An explicit <c>ceilingAnchored</c>
+        /// flag keeps its position at <c>module.Z + 1</c> when the ceiling above it is removed
+        /// instead of jumping upwards to a higher slab.
         /// </summary>
         public static double ResolveCeilingZ(StationIndex index, StationModuleRecord module,
             double fallbackCeiling, out CeilingMountKind kind) {
@@ -156,7 +157,7 @@ namespace Metro.Build {
                     kind = roofHanger ? CeilingMountKind.HangerRoof : CeilingMountKind.HangerPost;
                     return module.Z + 1 + (roofHanger ? 3.8 : 2.8);
                 }
-                if (index.Document != null && index.Document.CellCount == 0 && module.CeilingAnchored) {
+                if (module.CeilingAnchored) {
                     kind = CeilingMountKind.AuthoredAnchor;
                     return module.Z + 1;
                 }

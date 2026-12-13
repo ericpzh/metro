@@ -290,9 +290,10 @@ namespace Metro.View {
 
         /// <summary>
         /// Port of <c>resolveCeilingMount</c> + <c>hangCeilingLocal</c> + <c>hangerLiftFor</c>:
-        /// real grid support (top block, hanger crossbar, nearest higher backing) always wins
-        /// over a stale <c>ceilingAnchored</c> flag; <c>AuthoredAnchor</c> applies only when
-        /// no real grid support exists (or on an empty-cell probe).
+        /// direct overhead support and hanger crossbars resolve first, then an explicit
+        /// <c>ceilingAnchored</c> flag keeps its position at <c>module.Z + 1</c> (so deleting a
+        /// suspended ceiling above a prop never pulls it upwards to a higher slab), and only
+        /// unanchored fixtures scan upwards for the nearest higher backing before falling back.
         /// For a roof hanger, the 1 m crossbar uplift (`3 + 1 = 4 m`) is included once here so both
         /// `StationSignView` and `PlaceCeilingFixture` share the exact beam datum without a second lift.
         /// </summary>
@@ -316,10 +317,7 @@ namespace Metro.View {
                         ? new Mount(SupportKind.HangerRoof, 3.8, module.Z)
                         : new Mount(SupportKind.HangerPost, 2.8, module.Z);
                 }
-                bool emptyCells = backingIndex != null
-                    ? (backingIndex.Document != null && backingIndex.Document.CellCount == 0)
-                    : (solids.Count == 0 && groundVoids.Count == 0);
-                if (emptyCells && module.CeilingAnchored) {
+                if (module.CeilingAnchored) {
                     return new Mount(SupportKind.AuthoredAnchor, 0, module.Z);
                 }
                 if (TryNearestBacking(module, out double local, out var ceilingKind)) {

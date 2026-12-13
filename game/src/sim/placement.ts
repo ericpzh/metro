@@ -1416,11 +1416,12 @@ export interface CeilingMount {
  * The single canonical ceiling-mount resolver shared by rendering, collision,
  * block occupancy and edit reconciliation.
  *
- * Real grid support always takes precedence over a saved `ceilingAnchored` flag:
+ * Ceiling-mount resolution precedence:
  * 1. `topBlockOver` — solid cell, unexcavated street, or track/tunnel underside at `m.z + 1`;
  * 2. authored `hanger` beam supporting `m`;
- * 3. `ceilingMountHeight` — nearest exposed underside strictly above `m.z + 1`;
- * 4. legacy `ceilingAnchored` fallback when no real support exists in the grid;
+ * 3. `ceilingAnchored` — keep an explicitly anchored fixture at `m.z + 1` so deleting a
+ *    suspended ceiling (or slab) above it never pulls it upwards to a higher slab;
+ * 4. `ceilingMountHeight` — nearest exposed underside strictly above `m.z + 1` (for unanchored fixtures);
  * 5. nominal storey fallback.
  */
 export function resolveCeilingMount(
@@ -1432,11 +1433,6 @@ export function resolveCeilingMount(
   const defaultLocal = fallbackLocal ?? ((m as { storeyHeight?: number }).storeyHeight ?? STOREY_HEIGHT) - 1
   if (cells) {
     if (topBlockOver(cells, m, modules)) return { ceiling: m.z + 1, local: 0, support: 'top-block' }
-    // An empty cell array with an explicit anchor is a cell-less unit/preview
-    // probe: do not pull an underground anchor up to the default virtual street.
-    if (cells.length === 0 && m.ceilingAnchored && !modules.some((h) => h.type === 'hanger' && hangerSupports(h, m))) {
-      return { ceiling: m.z + 1, local: 0, support: 'authored-anchor' }
-    }
     if (isCeilingHung(m)) {
       if (m.type !== 'hanger') {
         const { hangers } = ceilingModuleSupports(modules)
@@ -1453,6 +1449,7 @@ export function resolveCeilingMount(
             : { ceiling: m.z + 1 + HANGER_POST_BAR_TOP - HANGER_BAR_DEPTH, local: HANGER_POST_BAR_TOP - HANGER_BAR_DEPTH, support: 'hanger-post' }
         }
       }
+      if (m.ceilingAnchored) return { ceiling: m.z + 1, local: 0, support: 'authored-anchor' }
       const mount = ceilingMountHeight(cells, m, modules)
       if (mount !== null) return { ceiling: m.z + 1 + mount, local: mount, support: 'ceiling' }
     }
@@ -1559,7 +1556,41 @@ export function reconcileCeilingAfterEdit(
     }
     for (const [id, old] of prevById) if (!seen.has(id)) addSupportColumns(old)
   }
-  return reconcileCeilingModules(nextCells, nextModules, columns)
+  if (columns.size === 0) return nextModules as Module[]
+  let prevById: Map<string, Module> | null = null
+  let out: Module[] | null = null
+  for (let i = 0; i < nextModules.length; i++) {
+    const m = nextModules[i]
+    if (m.type === 'hanger' || !isCeilingHung(m)) continue
+    if (!columns.has(`${m.x},${m.y}`)) continue
+    let next: Module
+    if (!m.ceilingAnchored && !topBlockOver(nextCells, m, nextModules)) {
+      if (!prevById) {
+        prevById = new Map<string, Module>()
+        for (const pm of prevModules) {
+          if (pm.type !== 'hanger' && isCeilingHung(pm)) prevById.set(pm.id, pm)
+        }
+      }
+      const prevMod = prevById.get(m.id)
+      const hadOverhead = prevMod !== undefined
+        && prevMod.x === m.x && prevMod.y === m.y && prevMod.z === m.z
+        && topBlockOver(prevCells, prevMod, prevModules)
+      if (hadOverhead) {
+        const { hangers } = ceilingModuleSupports(nextModules)
+        const onHanger = hangers.some((h) => hangerSupports(h, m))
+        next = onHanger ? reconcileCeilingModule(m, nextCells, nextModules) : { ...m, ceilingAnchored: true }
+      } else {
+        next = reconcileCeilingModule(m, nextCells, nextModules)
+      }
+    } else {
+      next = reconcileCeilingModule(m, nextCells, nextModules)
+    }
+    if (next !== m) {
+      if (!out) out = nextModules.slice()
+      out[i] = next
+    }
+  }
+  return out ?? (nextModules as Module[])
 }
 
 /** Snap a vertical inscription to one cardinal side of a thick pillar. */

@@ -133,7 +133,7 @@ test('a hanger-mounted ceiling piece reserves beneath its crossbar and never cre
   assert.deepEqual(equipmentBlockingCell(modules, 4, -1, 14, cells).map((b) => b.id), ['sign-ceiling-254'])
 })
 
-test('inverse stale ceilingAnchored=true with a real higher slab follows the higher slab in render and collision', () => {
+test('ceilingAnchored=true stays at its authored height even when a higher slab exists above', () => {
   const cells = [solid(118, 1, -20), solid(118, 1, -16), solid(118, 1, -15)]
   const monitor = {
     id: 'monitor-ceiling-730',
@@ -143,11 +143,12 @@ test('inverse stale ceilingAnchored=true with a real higher slab follows the hig
     cfg: { mount: 'ceiling' },
   }
   const modules = [monitor]
-  assert.equal(hangCeilingLocal(monitor, cells, modules), 3, 'renderer hangs under the real z=-16 slab, not the floor')
+  assert.equal(hangCeilingLocal(monitor, cells, modules), 0, 'authored ceilingAnchored stays at m.z + 1 instead of jumping up to z=-16')
+  assert.equal(resolveCeilingMount(monitor, cells, modules).support, 'authored-anchor')
   const box = moduleEnvelope(monitor, modules, cells)
-  assert.deepEqual([box.z0, box.z1], [-19, -16])
-  assert.equal(moduleBlockedCells(modules, -20, cells).has('118,1,-20'), false)
-  assert.equal(moduleBlockedCells(modules, -17, cells).has('118,1,-17'), true)
+  assert.deepEqual([box.z0, box.z1], [-22, -19])
+  assert.equal(moduleBlockedCells(modules, -17, cells).has('118,1,-17'), false)
+  assert.equal(moduleBlockedCells(modules, -20, cells).has('118,1,-20'), true)
 })
 
 test('ceiling fittings under rectangular and round tunnel undersides stay anchored to track.z - 1', () => {
@@ -176,20 +177,30 @@ test('cell edits and commit reconcile stale ceiling anchors without teleporting 
     assert.equal(afterAdd.z, 5)
     assert.equal(afterAdd.ceilingAnchored, true)
 
-    // 2. Deleting a suspended ceiling under a higher slab re-anchors up to the higher slab.
+    // 2. Deleting a suspended ceiling under a higher slab keeps the hung prop at the same position.
     const withHigher = {
       ...useStore.getState().station,
       cells: [solid(4, 4, 1), solid(4, 4, 6, ['suspended-ceiling']), solid(4, 4, 11)],
-      modules: [{ ...floorSign, z: 5, ceilingAnchored: true }],
+      modules: [
+        { ...floorSign, z: 5, ceilingAnchored: true },
+        { id: 'light-hung', type: 'light', x: 4, y: 4, z: 5, rot: 0, ceilingAnchored: true, cfg: { variant: 'rectangular' } },
+        // Legacy stale ceilingAnchored=false directly under the deleted suspended ceiling also stays in place.
+        { id: 'tv-legacy-hung', type: 'tv', x: 4, y: 4, z: 5, rot: 0, cfg: {} },
+      ],
     }
     const afterRemove = removeCells(withHigher, [[4, 4, 6]])
-    assert.equal(afterRemove.modules[0].z, 10)
-    assert.equal(afterRemove.modules[0].ceilingAnchored, true)
+    for (const id of ['sign-floor', 'light-hung', 'tv-legacy-hung']) {
+      const m = afterRemove.modules.find((mod) => mod.id === id)
+      assert.equal(m.z, 5, `${id} must stay at z=5 when suspended ceiling is deleted`)
+      assert.equal(m.ceilingAnchored, true, `${id} keeps ceilingAnchored=true`)
+      assert.equal(resolveCeilingMount(m, afterRemove.cells, afterRemove.modules).ceiling, 6, `${id} stays at ceiling=6`)
+      assert.equal(hangCeilingLocal(m, afterRemove.cells, afterRemove.modules), 0, `${id} local height stays 0`)
+    }
 
-    // 3. Deleting the last ceiling over open sky leaves the fixture at its height rather than jumping 4 m up.
+    // 3. Deleting the remaining higher slab also leaves the fixture at its height.
     const openSky = removeCells(afterRemove, [[4, 4, 11]])
-    assert.equal(openSky.modules[0].z, 10)
-    assert.equal(openSky.modules[0].ceilingAnchored, true)
+    assert.equal(openSky.modules.find((m) => m.id === 'sign-floor').z, 5)
+    assert.equal(openSky.modules.find((m) => m.id === 'sign-floor').ceilingAnchored, true)
 
     // 4. Reconciling a stale-true hanger prop clears ceilingAnchored while keeping hanger.z.
     const hanger = { id: 'h1', type: 'hanger', x: 4, y: 4, z: 1, rot: 0, w: 4, cfg: { mount: 'post' } }

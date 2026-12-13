@@ -1108,7 +1108,31 @@ namespace Metro.Persistence {
                 for (int i = 0; i < list.Count; i++) {
                     var mod = list[i];
                     if (mod == null || !columns.Contains((mod.X, mod.Y))) continue;
-                    if (!StationCeilingAim.TryReconcile(nextIndex, mod, out int nextZ, out bool nextAnchored)) continue;
+                    if (!StationFootprints.IsCeilingHung(mod)) continue;
+                    int nextZ;
+                    bool nextAnchored;
+                    bool preserveRemovedCeiling = false;
+                    if (!mod.CeilingAnchored && !StationCeilingAim.TopBlockOver(nextIndex, mod.X, mod.Y, mod.Z)) {
+                        var prevMod = previousIndex.GetModule(mod.Id);
+                        if (prevMod != null && prevMod.X == mod.X && prevMod.Y == mod.Y && prevMod.Z == mod.Z &&
+                            StationCeilingAim.TopBlockOver(previousIndex, prevMod.X, prevMod.Y, prevMod.Z)) {
+                            bool onHanger = false;
+                            var hangers = nextIndex.ModulesOfType("hanger");
+                            for (int h = 0; h < hangers.Count; h++) {
+                                if (StationModulePlacement.HangerSupports(hangers[h], mod)) {
+                                    onHanger = true;
+                                    break;
+                                }
+                            }
+                            if (!onHanger) preserveRemovedCeiling = true;
+                        }
+                    }
+                    if (preserveRemovedCeiling) {
+                        nextZ = mod.Z;
+                        nextAnchored = true;
+                    } else if (!StationCeilingAim.TryReconcile(nextIndex, mod, out nextZ, out nextAnchored)) {
+                        continue;
+                    }
                     if (!nextIndex.TryGetModulePage(mod.Id, out _, out int pageId)) continue;
                     (updates ??= new List<(StationModuleRecord, int, int, bool)>()).Add((mod, pageId, nextZ, nextAnchored));
                 }

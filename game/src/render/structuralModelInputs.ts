@@ -6,7 +6,7 @@ import { hasRoundTunnel, tunnelCasing } from '../sim/tunnel.ts'
 import { pillarSupportsBridge } from '../sim/structures.ts'
 import { hangerCells, hangerRoofZ } from '../sim/hangers.ts'
 import { boothHeaderHang } from '../sim/booths.ts'
-import { ceilingMountHeight, outdoorSurfaceHidden, moduleEnvelope } from '../sim/placement.ts'
+import { resolveCeilingMount, outdoorSurfaceHidden, moduleEnvelope } from '../sim/placement.ts'
 import { bridgeBarrierCaps, neighboringGantryPosts } from './models/pieces/TrackGantry.ts'
 import { roadInkIntervals, roadLayout } from '../sim/roads.ts'
 import { ROAD_CURB_WIDTH, ROAD_DOUBLE_YELLOW_OFFSET, ROAD_EDGE_INSET, ROAD_JUNCTION_MARGIN } from '../sim/roadDetails.ts'
@@ -70,7 +70,7 @@ export function boothModelInputs(data: StationData, mod: Extract<Module, { type:
 }
 
 export function ceilingModelInputs(data: StationData, mod: Module): unknown {
-  return ceilingMountHeight(data.cells, mod, data.modules)
+  return resolveCeilingMount(mod, data.cells, data.modules).ceiling
 }
 
 export function surfaceModelInputs(data: StationData, mod: Module): unknown {
