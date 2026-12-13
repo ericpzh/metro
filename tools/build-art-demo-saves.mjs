@@ -10,9 +10,13 @@ const { values } = parseArgs({ options: {
   wusi: { type: 'string' }, section: { type: 'string' }, catalogue: { type: 'string' },
   boarding: { type: 'string' }, interchange: { type: 'string' }, park: { type: 'boolean' },
 } })
+// Approved capture inputs are tracked in art/saves/. The flags override any one
+// of them for a one-off retake; the defaults keep the published sheets reproducible.
+const approved = file => new URL('../art/saves/' + file + '.metro.json', import.meta.url)
 const supplied = {
-  '01': values.wusi, '02': values.section, '04': values.catalogue,
-  '12': values.boarding, '13': values.interchange,
+  '01': values.wusi ?? approved('01-cutaway'), '02': values.section ?? approved('02-section'),
+  '04': values.catalogue ?? approved('04-catalogue'), '12': values.boarding ?? approved('12-boarding'),
+  '13': values.interchange ?? approved('13-interchange'),
 }
 const zoo = JSON.parse(readFileSync(new URL('../unity/Assets/StationDesigner/Zoo/ZooSave.json', import.meta.url), 'utf8'))
 const service = { from: 23400, to: 84600 }

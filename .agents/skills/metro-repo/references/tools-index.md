@@ -39,7 +39,7 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 
 | Script(s) | Purpose |
 | --- | --- |
-| `build-art-demo-saves.mjs` | Creates the 11 editable art saves and stages supplied revisions in `.preview/art-demo-saves/`. |
+| `build-art-demo-saves.mjs` | Creates the 11 editable art saves in `.preview/art-demo-saves/`, defaulting the five approved inputs (01, 02, 04, 12, 13) from `art/saves/`. |
 | `capture-unity-art-sheets.mjs`, `capture-unity-catalogue.mjs`, `demo-video/fullscreen-4k.ps1` | Capture the approved saves in a current Windows Unity player. With `--4k`, the player fills the primary 3840 × 2160 display. |
 | `compose-unity-art-sheets.mjs`, `unity-art-reference.mjs`, `check-unity-art-sheets.mjs` | Compose on the original layout templates, publish the bilingual SVGs and matching `art/4k/` and `png/` exports, and verify the built gallery. |
 | `capture-unity-cutaway.mjs`, `capture-unity-gallery.mjs` | Earlier standalone Unity capture previews for reviewing cameras and demo scenes. |

@@ -32,11 +32,13 @@ primary display already set to 3840 × 2160. The helper
 display before the `--4k` capture proceeds.
 
 `tools/build-art-demo-saves.mjs` stages the 11 editable station saves in
-`.preview/art-demo-saves/`. Pass `--wusi`, `--section`, `--catalogue`,
-`--boarding`, and `--interchange` with the latest approved saves for sheets
-01, 02, 04, 12, and 13. `--park` sets the Chinese and English station names
-to 公园 and Park in the staged copies. Keep the supplied files intact.
-Sheets 06, 07, and 09 share the Zoo layout from their reference art.
+`.preview/art-demo-saves/`. The five approved capture inputs for sheets 01, 02,
+04, 12, and 13 are tracked in `art/saves/` and used as defaults; override any of
+them with `--wusi`, `--section`, `--catalogue`, `--boarding`, and `--interchange`
+for a one-off retake. `--park` sets the Chinese and English station names to
+公园 and Park in the staged copies; pass it to reproduce captures whose station
+name reads 公园 / Park. Keep the tracked saves intact. Sheets 06, 07, and 09
+share the Zoo layout from their reference art.
 
 ```powershell
 node tools/capture-unity-art-sheets.mjs --4k --exe $metroPlayer --ui-locale en
