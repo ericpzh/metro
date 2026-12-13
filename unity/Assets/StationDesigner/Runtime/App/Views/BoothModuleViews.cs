@@ -503,13 +503,15 @@ namespace Metro.App.Views {
                             float drop = Mathf.Max(0f, ceilLocal - HeaderTop);
                             if (drop > .04f) {
                                 float rodH = drop - .04f;
+                                float plateH = .04f - StationCeilingMounts.CeilingMountClearance;
                                 Box(rx, ry, HeaderTop + rodH * .5f, .05f, .05f, rodH, SlotSteel, lastTier: 1);
-                                Box(rx, ry, ceilLocal - .02f, .16f, .16f, .04f, SlotDarkSteel, lastTier: 0);
+                                Box(rx, ry, ceilLocal - StationCeilingMounts.CeilingMountClearance - plateH * .5f, .16f, .16f, plateH, SlotDarkSteel, lastTier: 0);
                                 if (rodH > .06f) {
                                     AddCeilingMountHardware(kit, yaw, rx, ry, ceilLocal, .16f, .16f, .04f, .05f, HeaderTop, SlotSteel);
                                 }
                             } else if (drop > .005f) {
-                                Box(rx, ry, HeaderTop + drop * .5f, .16f, .16f, drop, SlotDarkSteel, lastTier: 0);
+                                float bracketH = Mathf.Max(.002f, drop - StationCeilingMounts.CeilingMountClearance);
+                                Box(rx, ry, HeaderTop + bracketH * .5f, .16f, .16f, bracketH, SlotDarkSteel, lastTier: 0);
                             }
                         }
                     }

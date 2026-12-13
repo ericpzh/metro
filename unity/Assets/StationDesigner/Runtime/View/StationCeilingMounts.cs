@@ -43,6 +43,13 @@ namespace Metro.View {
         /// <summary>`DIGITAL_CLOCK_MOUNT_WIDTH` in `sim/hangers.ts`.</summary>
         public const double DigitalClockMountWidth = 0.09;
 
+        /// <summary>
+        /// Top-face inset below the ceiling underside (<c>CEILING_MOUNT_CLEARANCE</c>) so
+        /// ceiling-mounted plates, housings, and rods never z-fight through double-sided
+        /// suspended ceilings when viewed from above.
+        /// </summary>
+        public const float CeilingMountClearance = 0.003f;
+
         const double Epsilon = 1e-9;
 
         /// <summary>Which of the source's ordered branches answered.</summary>
@@ -429,6 +436,15 @@ namespace Metro.View {
                 return ceiling - module.Z - 1;
             }
             return storeyHeight - 1;
+        }
+
+        public static double FallbackFor(ModuleFacts module, StationDocument document) {
+            int storeyHeight = document != null && document.StoreyHeight > 0
+                ? document.StoreyHeight
+                : StationLevelGrid.LadderStep;
+            if (module == null || document == null) return FallbackFor(module, storeyHeight);
+            int bandHeight = StationFloors.BandHeight(module.ExactZ, document.Floors, document.LevelBase, storeyHeight);
+            return FallbackFor(module, bandHeight);
         }
 
         /* ---------------------------------------------------------- the trace */

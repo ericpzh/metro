@@ -1065,8 +1065,12 @@ namespace Metro.View {
                 Dark.Box(V(bx, y, .92f), S(.032f, .052f, .022f), lastTier: 0);
             }
 
-            void AddPost(float x, bool cap) {
-                Box(Steel, V(x, y, cap ? .88f : .9f), S(.08f, .08f, cap ? .66f : .7f));
+            void AddPost(float x, int capDir) {
+                bool cap = capDir != 0;
+                float inset = cap ? .004f : 0f;
+                float postW = .08f - inset;
+                float postX = x - capDir * (inset * .5f);
+                Box(Steel, V(postX, y, cap ? .88f : .9f), S(postW, .08f, cap ? .66f : .7f));
                 float bp0 = Mathf.Max(minX, x - .086f);
                 float bp1 = Mathf.Min(maxX, x + .086f);
                 Dark.Box(V((bp0 + bp1) * .5f, y, .560f), S(bp1 - bp0, .132f, .020f), lastTier: 1);
@@ -1091,10 +1095,10 @@ namespace Metro.View {
 
             for (float x = 0f; x < w; x += 2f) {
                 if (gantryOwnsUprights && Mathf.Approximately(Mathf.Repeat(x, 8f), 0f)) continue;
-                AddPost(x, false);
+                AddPost(x, 0);
             }
-            if (effCapStart) AddPost(minX + postHalf, true);
-            if (effCapEnd) AddPost(maxX - postHalf, true);
+            if (effCapStart) AddPost(minX + postHalf, -1);
+            if (effCapEnd) AddPost(maxX - postHalf, 1);
         }
 
         /// <summary>

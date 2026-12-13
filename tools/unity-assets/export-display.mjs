@@ -469,9 +469,10 @@ for (const spec of models) {
   const bounds = new THREE.Box3().setFromObject(root)
   const size = bounds.getSize(new THREE.Vector3())
 
-  // The hung pieces hang from the ceiling fallback; the standing ones stand on the floor.
+  // The hung pieces hang from the ceiling fallback (inset by CEILING_MOUNT_CLEARANCE = 3 mm);
+  // the standing ones stand on the floor.
   if (HUNG.has(spec.key)) {
-    assert.ok(close(bounds.max.z, CEILING, 0.002), `${spec.key}: does not reach the ${CEILING} m ceiling (${bounds.max.z})`)
+    assert.ok(close(bounds.max.z, CEILING - 0.003, 0.002), `${spec.key}: does not clear the ${CEILING} m ceiling (${bounds.max.z})`)
   }
   if (EDGE_PLACEMENT[spec.key]) {
     assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.key}: does not stand on the floor (${bounds.min.z})`)

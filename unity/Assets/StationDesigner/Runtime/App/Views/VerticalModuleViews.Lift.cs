@@ -432,8 +432,8 @@ namespace Metro.App.Views {
                 }
                 b.Frame.Box(new Vector3(sx * P, 0f, top - .05f), new Vector3(.08f * k, 1.7f * k, .1f), Quaternion.identity);
                 b.Frame.Box(new Vector3(0f, sx * P, top - .05f), new Vector3(1.7f * k, .08f * k, .1f), Quaternion.identity);
-                // Centre mullion, skirt, then ring beams and two panes per band on each side wall.
-                b.Frame.Box(new Vector3(sx * P, 0f, top * .5f), new Vector3(.08f * k, .06f * k, top), Quaternion.identity);
+                // Centre mullion (inset 2 mm from ring-beam X faces), skirt, then ring beams and two panes per band.
+                b.Frame.Box(new Vector3(sx * P, 0f, top * .5f), new Vector3(.076f * k, .06f * k, top), Quaternion.identity);
                 b.Steel.Box(new Vector3(sx * (G + T * .5f + .003f), 0f, .075f), new Vector3(.006f, 1.92f * k, .15f), Quaternion.identity);
                 foreach (var band in bands) {
                     float lo = band.x, hi = Mathf.Min(band.y, top);
@@ -790,10 +790,10 @@ namespace Metro.App.Views {
             float k = c.K, side = back ? 1f : -1f;
             float jamb = side * .93f * k;
             var b = c.Shaft;
-            b.Steel.Box(new Vector3(0f, side * .90f * k, L + .035f), new Vector3((c.Steel ? 1.74f : 1.88f) * k, .22f * k, .07f), Quaternion.identity);
+            b.Steel.Box(new Vector3(0f, side * .90f * k, L + .035f), new Vector3((c.Steel ? 1.74f : 1.76f) * k, .22f * k, .07f), Quaternion.identity);
             b.Black.Box(new Vector3(0f, side * .90f * k, L + .0705f), new Vector3(1.0f * k, .012f * k, .002f), Quaternion.identity);
             for (int s = -1; s <= 1; s += 2)
-                b.Steel.Box(new Vector3(s * .79f * k, jamb, L + 1.16f), new Vector3(.18f * k, .14f * k, 2.32f), Quaternion.identity);
+                b.Steel.Box(new Vector3(s * .79f * k, jamb, L + 1.195f), new Vector3(.18f * k, .14f * k, 2.25f), Quaternion.identity);
             b.Steel.Box(new Vector3(0f, jamb, L + 2.45f), new Vector3(1.74f * k, .14f * k, .26f), Quaternion.identity);
             if (streetBay) return;
             int index = c.Levels.IndexOf(level);
@@ -851,19 +851,26 @@ namespace Metro.App.Views {
             Material material, float height, float zCenter, bool cabin, LiftLeafDress dress) {
             float documentY = cabin ? (back ? .73f * k : -.73f * k) : 0f;
             float track = (back ? -1f : 1f) * .075f * k;
-            var mesh = BoxMesh("lift door leaf", new Vector3(LiftPanelWidth * k, height, .035f * k));
+            bool glazed = dress != null && dress.Glazed;
+            var mesh = BoxMesh("lift door leaf", new Vector3((glazed ? LiftPanelWidth - .002f : LiftPanelWidth) * k, glazed ? height - .002f : height, .035f * k));
             view.Meshes.Add(mesh);
-            Mesh frameMesh = null, stickerMesh = null;
-            if (dress != null && dress.Glazed) {
+            Mesh frameMesh = null, stickerMesh = null, astragalMesh = null;
+            if (glazed) {
                 var part = new PartMesh(Vector3.zero);
-                float w = LiftPanelWidth * k;
+                float innerW = (LiftPanelWidth - .10f) * k;
+                const float kickH = .49f;
                 for (int s = -1; s <= 1; s += 2)
                     part.Box(new Vector3(s * (LiftPanelWidth * .5f - .025f) * k, 0f, 0f), new Vector3(.05f * k, .06f * k, height), Quaternion.identity);
-                for (int s = -1; s <= 1; s += 2)
-                    part.Box(new Vector3(0f, 0f, s * (height * .5f - .04f)), new Vector3(w, .06f * k, .08f), Quaternion.identity);
-                part.Box(new Vector3(0f, 0f, -height * .5f + .265f), new Vector3(w, .06f * k, .45f), Quaternion.identity);
+                part.Box(new Vector3(0f, 0f, height * .5f - .04f), new Vector3(innerW, .06f * k, .08f), Quaternion.identity);
+                part.Box(new Vector3(0f, 0f, -height * .5f + kickH * .5f), new Vector3(innerW, .06f * k, kickH), Quaternion.identity);
                 frameMesh = part.BuildMesh("lift door leaf frame");
                 view.Meshes.Add(frameMesh);
+            }
+            {
+                var part = new PartMesh(Vector3.zero);
+                part.Box(new Vector3(LiftPanelWidth * .5f * k, 0f, 0f), new Vector3(.004f * k, .028f * k, height - .004f), Quaternion.identity);
+                astragalMesh = part.BuildMesh("lift door astragal");
+                view.Meshes.Add(astragalMesh);
             }
             if (dress != null && dress.StickerMaterial != null && dress.Facing != 0f) {
                 var part = new PartMesh(Vector3.zero);
@@ -874,15 +881,17 @@ namespace Metro.App.Views {
                 stickerMesh = part.BuildMesh("lift door leaf sticker");
                 view.Meshes.Add(stickerMesh);
             }
+            Material astragalMat = dress != null && dress.FrameMaterial != null ? dress.FrameMaterial : material;
             for (int sign = -1; sign <= 1; sign += 2) {
                 for (int i = 0; i < 2; i++) {
-                    float x = sign * (.18f + i * .36f) * k;
+                    float x = sign * (i == 0 ? LiftPanelWidth * .5f : .54f) * k;
                     var leaf = NewMeshObject("lift-door-leaf", parent, mesh, material);
                     leaf.localPosition = new Vector3(x, zCenter, documentY + i * track);
                     leaf.localRotation = Quaternion.identity;
                     if (frameMesh != null) NewMeshObject("lift-door-leaf-frame", leaf, frameMesh, dress.FrameMaterial);
+                    if (i == 0 && sign == -1) NewMeshObject("door-astragal", leaf, astragalMesh, astragalMat);
                     if (stickerMesh != null) NewMeshObject("lift-door-leaf-sticker", leaf, stickerMesh, dress.StickerMaterial);
-                    leaves.Add(new LiftLeaf { Transform = leaf, ClosedX = x, Sign = sign, Travel = i == 0 ? .5f : .14f });
+                    leaves.Add(new LiftLeaf { Transform = leaf, ClosedX = x, Sign = sign, Travel = i == 0 ? .68f - LiftPanelWidth * .5f : .14f });
                 }
             }
         }
@@ -908,8 +917,8 @@ namespace Metro.App.Views {
                 if (glass) {
                     for (int t = -1; t <= 1; t += 2) b.Steel.Box(new Vector3(x, t * .72f * k, 1.24f), new Vector3(.055f * k, .055f * k, 2.32f), Quaternion.identity);
                     b.Glass.Box(new Vector3(x, 0f, 1.3f), new Vector3(.025f * k, 1.38f * k, 2.12f), Quaternion.identity);
-                    b.Steel.Box(new Vector3(x, 0f, .2f), new Vector3(.055f * k, 1.44f * k, .2f), Quaternion.identity);
-                    b.Steel.Box(new Vector3(x, 0f, 2.3f), new Vector3(.055f * k, 1.44f * k, .12f), Quaternion.identity);
+                    b.Steel.Box(new Vector3(x, 0f, .2f), new Vector3(.055f * k, 1.385f * k, .2f), Quaternion.identity);
+                    b.Steel.Box(new Vector3(x, 0f, 2.3f), new Vector3(.055f * k, 1.385f * k, .12f), Quaternion.identity);
                 } else {
                     b.Steel.Box(new Vector3(x, 0f, 1.24f), new Vector3(.06f * k, 1.44f * k, 2.32f), Quaternion.identity);
                     // Brushed wall panels: recessed seams, a dark kick plate and a top frieze.
@@ -922,8 +931,8 @@ namespace Metro.App.Views {
             if (!anyBack) {
                 if (glass) {
                     b.Glass.Box(new Vector3(0f, .72f * k, 1.3f), new Vector3(1.38f * k, .025f * k, 2.12f), Quaternion.identity);
-                    b.Steel.Box(new Vector3(0f, .72f * k, .2f), new Vector3(1.44f * k, .055f * k, .2f), Quaternion.identity);
-                    b.Steel.Box(new Vector3(0f, .72f * k, 2.3f), new Vector3(1.44f * k, .055f * k, .12f), Quaternion.identity);
+                    b.Steel.Box(new Vector3(0f, .72f * k, .2f), new Vector3(1.385f * k, .055f * k, .2f), Quaternion.identity);
+                    b.Steel.Box(new Vector3(0f, .72f * k, 2.3f), new Vector3(1.385f * k, .055f * k, .12f), Quaternion.identity);
                 } else {
                     b.Steel.Box(new Vector3(0f, .72f * k, 1.24f), new Vector3(1.5f * k, .06f * k, 2.32f), Quaternion.identity);
                     foreach (float x in new[] { -.5f, .5f }) b.Dark.Box(new Vector3(x * k, (LiftInner - .032f) * k, 1.23f), new Vector3(.008f, .004f, 2.2f), Quaternion.identity);

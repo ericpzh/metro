@@ -449,10 +449,12 @@ namespace Metro.App.Views {
                         if (excludeIds != null && excludeIds.Contains(built.ModuleId)) continue;
                         if (removedIds.Contains(built.ModuleId) || dirtyIds.Contains(built.ModuleId)) continue;
                         if (!context.NextIndex.TryGetModule(built.ModuleId, out var modRecord) || modRecord == null) continue;
-                        var mount = mounts.Resolve(modRecord.Facts, StationCeilingMounts.FallbackFor(modRecord.Facts, storeyHeight));
+                        var mount = mounts.Resolve(modRecord.Facts, StationCeilingMounts.FallbackFor(modRecord.Facts, context.NextDocument));
                         if (Math.Abs(mount.Underside - built.Underside) <= 1e-5) continue;
                         float oldY = built.View.transform.position.y;
-                        float newY = built.MeasuredAttach ? (float)mount.Underside - built.AttachHeight : oldY;
+                        float newY = built.MeasuredAttach
+                        ? (float)mount.Underside - StationCeilingMounts.CeilingMountClearance - built.AttachHeight
+                        : oldY;
                         (ceilingMoves ??= new List<StagedCeilingMove>()).Add(
                             new StagedCeilingMove(built, newY, newY - oldY, mount.Underside));
                     }
@@ -472,7 +474,7 @@ namespace Metro.App.Views {
             var station = dirtyIds.Count > 0
                 ? (Owns("tv") ? context.GetNextFactsOfTypes("tv") : Array.Empty<ModuleFacts>())
                 : null;
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, context.NextDocument.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
 
             try {
                 foreach (var id in dirtyIds) {
@@ -500,11 +502,13 @@ namespace Metro.App.Views {
                     BuiltModule built;
                     StationViewRecord viewRecord;
                     if (UsesCeilingMountInLocal(module)) {
-                        var mount = context.GetNextCeilingMounts().Resolve(module, StationCeilingMounts.FallbackFor(module, storeyHeight));
+                        var mount = context.GetNextCeilingMounts().Resolve(module, StationCeilingMounts.FallbackFor(module, context.NextDocument));
                         var rotation = ModulePlacement.Rotation(module);
                         var pivot = Pivot(module, entry);
                         bool measured = TryAttachHeight(entry, visual.Key, out float attach);
-                        float elevation = measured ? (float)mount.Underside - attach : pivot.y;
+                        float elevation = measured
+                    ? (float)mount.Underside - StationCeilingMounts.CeilingMountClearance - attach
+                    : pivot.y;
                         go.transform.SetPositionAndRotation(new Vector3(pivot.x, elevation, pivot.z), rotation);
                         var bands = StationModuleLevels.Of(module, grid);
                         int levelMin = bands.Length > 0 ? bands[0] : StationModuleLevels.Band(grid, module.Z);
@@ -620,7 +624,7 @@ namespace Metro.App.Views {
                 if (diagnostic != null) context.ReportUnresolved("module-group", module.Type, module.Id, diagnostic);
                 return true;
             }
-            var mount = mounts.Resolve(module, StationCeilingMounts.FallbackFor(module, storeyHeight));
+            var mount = mounts.Resolve(module, StationCeilingMounts.FallbackFor(module, context.Document));
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationRigidModelLods.Apply(go, entry.prefab.name);
@@ -633,7 +637,7 @@ namespace Metro.App.Views {
             bool measured = TryAttachHeight(entry, key, out attach);
             float elevation = pivot.y;
             if (measured) {
-                elevation = (float)mount.Underside - attach;
+                elevation = (float)mount.Underside - StationCeilingMounts.CeilingMountClearance - attach;
             } else {
                 context.ReportUnresolved("ceiling-fixture-bounds", module.Type, module.Id,
                     "the prefab exposes no readable mesh bounds, so its attachment point cannot be aligned to " +
@@ -653,7 +657,7 @@ namespace Metro.App.Views {
             }
             colList.Add(built);
             state.Count++;
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
             var bands = StationModuleLevels.Of(module, grid);
             int levelMin = bands.Length > 0 ? bands[0] : StationModuleLevels.Band(grid, module.Z);
             int levelMax = bands.Length > 0 ? bands[bands.Length - 1] : levelMin;
@@ -2178,7 +2182,7 @@ namespace Metro.App.Views {
 
             int gradeBatchedCount = 0;
             HashSet<string> multiPartBatchedIds = null;
-            var levelGrid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
+            var levelGrid = StationLevelGrid.FromDocument(context.Document);
             foreach (var pair in buckets) {
                 var bk = pair.Key;
                 var bucket = pair.Value;
@@ -2455,7 +2459,7 @@ namespace Metro.App.Views {
             var dirtyList = new List<(int CX, int CY)>(dirtyChunks);
             var stagedChunks = new Dictionary<(int CX, int CY), SurfaceChunkBucket>(dirtyList.Count);
             var stagedChunkModuleIds = new Dictionary<(int CX, int CY), HashSet<string>>(dirtyList.Count);
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, context.NextDocument.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
 
             var candidateTiles = new List<ModuleFacts>();
             bool anyGradeTile = false;
@@ -4840,7 +4844,7 @@ namespace Metro.App.Views {
             var meshes = new List<Mesh>();
             AddTunnelParts(root.transform, StationTunnelMeshes.Fixture(module.Config.Text("variant")),
                 TunnelMaterials(shader, state, cache), meshes);
-            var bands = StationModuleLevels.Of(module, StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight));
+            var bands = StationModuleLevels.Of(module, StationLevelGrid.FromDocument(document));
             int band = bands.Length > 0 ? bands[0] : module.Z;
             bool hasBounds = TryDocumentBounds(root.transform, worldRoot, out var bounds);
             return new StagedStreetItem {
@@ -4968,7 +4972,7 @@ namespace Metro.App.Views {
                 AddTunnelParts(root.transform, StationTunnelMeshes.Lining(width, (int)depth, tunnelCasing),
                     palette, trackMeshes, casing);
             }
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             var bands = StationModuleLevels.Of(module, grid);
             int levelMin = bands.Length > 0 ? bands[0] : module.Z;
             int levelMax = bands.Length > 0 ? bands[bands.Length - 1] : levelMin;
@@ -5652,11 +5656,13 @@ namespace Metro.App.Views {
                 var bands = StationModuleLevels.Of(module, grid);
                 if (bands == null || bands.Length != 1) return false;
                 band = bands[0];
-                var mount = ceilingMounts.Resolve(module, StationCeilingMounts.FallbackFor(module, storeyHeight));
+                var mount = ceilingMounts.Resolve(module, StationCeilingMounts.FallbackFor(module, grid.BandHeight(module.ExactZ)));
                 rot = ModulePlacement.Rotation(module);
                 var pivot = Pivot(module, entry);
                 bool measured = TryAttachHeight(entry, key, out float attach);
-                float elevation = measured ? (float)mount.Underside - attach : pivot.y;
+                float elevation = measured
+                    ? (float)mount.Underside - StationCeilingMounts.CeilingMountClearance - attach
+                    : pivot.y;
                 pos = new Vector3(pivot.x, elevation, pivot.z);
                 return true;
             }
@@ -5688,7 +5694,7 @@ namespace Metro.App.Views {
 
             StationCeilingMounts ceilingMounts = null;
             int storeyHeight = Math.Max(1, context.Document.StoreyHeight);
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, storeyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
             bool canInstance = SystemInfo.supportsInstancing;
             glassNotes.Clear();
 
@@ -5848,7 +5854,7 @@ namespace Metro.App.Views {
             fallbackReason = null;
 
             var delta = context.Delta;
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, context.NextDocument.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
             int storeyHeight = Math.Max(1, context.NextDocument.StoreyHeight);
             var catalogue = context.World.Catalogue;
             bool hasBatchedGroups = batchCache.BatchedGroups.Count > 0;
@@ -6228,7 +6234,7 @@ namespace Metro.App.Views {
             go.transform.SetPositionAndRotation(
                 ModulePlacement.Resolve(context.Index != null ? context.Index.GetModule(module.Id) : null, entry, context.Index),
                 ModulePlacement.Rotation(module.Rotation));
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
             int band = StationModuleLevels.Band(grid, module.Z);
             if (TryDocumentBounds(go.transform, context.Root, out var bounds)) {
                 context.World.RegisterModule(Role, module.Id, go, key, bounds, band, band, new[] { band });
@@ -6291,7 +6297,7 @@ namespace Metro.App.Views {
                     : ModulePlacement.Position(module, entry) + StationCoordinates.Point(ModulePlacement.RunCentre(module)) +
                       new Vector3(0f, StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module), 0f),
                 ModulePlacement.Rotation(module.Rotation));
-            var grid = StationLevelGrid.FromDocument(document?.LevelBase ?? 0, Math.Max(1, document?.StoreyHeight ?? 5));
+            var grid = StationLevelGrid.FromDocument(document);
             int band = StationModuleLevels.Band(grid, module.Z);
             bool hasBounds = TryDocumentBounds(go.transform, worldRoot, out var bounds);
             return new StagedProceduralItem {
@@ -6332,7 +6338,7 @@ namespace Metro.App.Views {
             StationDocument document, StationIndex index, Shader shader, RuntimeCatalogue catalogue,
             Transform parent, Transform worldRoot, ModuleFacts module, WorldState state,
             Action<string, string, string, string> reportUnresolved) {
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             int band = StationModuleLevels.Band(grid, module.Z);
             var palette = shader != null ? Palette(shader, state) : null;
             EnsureArchitecturalGlazing(state, palette);
@@ -6849,7 +6855,7 @@ namespace Metro.App.Views {
                 out var root, out var mirrorMeshes, out float h);
 
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:mirror" };
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             if (!TryDocumentBounds(root.transform, worldRoot, out var bounds)) {
                 int fallbackBand = StationModuleLevels.Band(grid, module.ExactZ + 1 + h * .5);
                 reportUnresolved("mirror-bounds-missing", module.Type, module.Id,
@@ -6894,7 +6900,7 @@ namespace Metro.App.Views {
                 out var root, out var glassMeshes, out int run, out float h, out bool floorStanding, out int doorCount, out int joinedCount);
 
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:glass" };
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             if (!TryDocumentBounds(root.transform, worldRoot, out var bounds)) {
                 int fallbackBand = StationModuleLevels.Band(grid, module.Z + 1 + h * .5);
                 reportUnresolved("glass-bounds-missing", module.Type, module.Id,

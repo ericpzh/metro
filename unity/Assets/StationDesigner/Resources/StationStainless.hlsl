@@ -46,12 +46,12 @@ float3x3 BuildStainlessFrame(float3 positionWS, float3 geometricNormal, float de
     float3 rawT;
     float3 rawB;
     float2 metricUV;
-    if (an.y >= an.x && an.y >= an.z) {
+    if (an.y >= an.x + 1e-3 && an.y >= an.z + 1e-3) {
         // Horizontal sheet (bench seat, shelf, cap): brush runs lengthwise along object X.
         rawT = objRight;
         rawB = objFwd;
         metricUV = pLocal.xz * density;
-    } else if (an.z >= an.x) {
+    } else if (an.z + 1e-3 >= an.x) {
         // Front/back vertical face (bench apron, leg front, wall): horizontal brush along X.
         rawT = objRight;
         rawB = objUp;

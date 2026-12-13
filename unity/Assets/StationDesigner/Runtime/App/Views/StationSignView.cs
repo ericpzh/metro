@@ -1205,11 +1205,13 @@ namespace Metro.App {
             var rodMat = UsesDarkRods(CityStyle) ? materials.DarkSteel : materials.Steel;
             if (hung && rodLength > 0.001f) {
                 float centre = (rodBottom + rodTop) / 2f;
+                float plateH = 0.04f - StationCeilingMounts.CeilingMountClearance;
+                float plateY = ceiling - StationCeilingMounts.CeilingMountClearance - plateH * 0.5f;
                 for (int side = -1; side <= 1; side += 2) {
                     Box("rod", rodMat, new Vector3(side * rodX, centre, 0f),
                         new Vector3(0.05f, rodLength, 0.05f));
-                    Box("ceiling plate", materials.DarkSteel, new Vector3(side * rodX, ceiling - 0.02f, 0f),
-                        new Vector3(0.16f, 0.04f, 0.16f));
+                    Box("ceiling plate", materials.DarkSteel, new Vector3(side * rodX, plateY, 0f),
+                        new Vector3(0.16f, plateH, 0.16f));
                 }
                 if (rodLength > 0.06f) {
                     var rodHw = new SignFrameHardwareBuilder();
@@ -3416,7 +3418,7 @@ namespace Metro.App {
                 var mountKind = StationSignMounts.Of(record.Config.Text("mount"));
                 float? hangCeilingLocal = null;
                 if (StationSignMounts.Hung(mountKind)) {
-                    double fallback = StationCeilingMounts.FallbackFor(record.Facts, storeyHeight);
+                    double fallback = StationCeilingMounts.FallbackFor(record.Facts, context.Document);
                     var resolved = ceilingMounts.Resolve(record.Facts, fallback);
                     hangCeilingLocal = (float)resolved.Local;
                     StationCeilingMounts.Trace(record.Id,
@@ -3522,7 +3524,7 @@ namespace Metro.App {
                     foreach (var id in ids) {
                         if (removedIds.Contains(id) || dirtyIds.Contains(id)) continue;
                         if (!context.NextIndex.TryGetModule(id, out var rec) || rec == null) continue;
-                        double fallback = StationCeilingMounts.FallbackFor(rec.Facts, storeyHeight);
+                        double fallback = StationCeilingMounts.FallbackFor(rec.Facts, context.NextDocument);
                         float nextHang = (float)mounts.Resolve(rec.Facts, fallback).Local;
                         if (!worldScope.ById.TryGetValue(id, out var existing) || !existing.HangLocal.HasValue ||
                             Mathf.Abs(existing.HangLocal.Value - nextHang) > 1e-4f) {
@@ -3546,7 +3548,7 @@ namespace Metro.App {
                     var mountKind = StationSignMounts.Of(record.Config.Text("mount"));
                     float? hangCeilingLocal = null;
                     if (StationSignMounts.Hung(mountKind)) {
-                        double fallback = StationCeilingMounts.FallbackFor(record.Facts, storeyHeight);
+                        double fallback = StationCeilingMounts.FallbackFor(record.Facts, context.NextDocument);
                         var resolved = ceilingMounts.Resolve(record.Facts, fallback);
                         hangCeilingLocal = (float)resolved.Local;
                         if (resolved.Support == StationCeilingMounts.SupportKind.Fallback) {

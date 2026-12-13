@@ -108,7 +108,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   rail geometry in `StationRailMeshes.RailMeshBin`
   (`Box` via 24-vertex `OrientedBox`, `Tube`, `RibbedInsulator`) must keep
   positive outward signed volume so track-bed walls never backface-cull or
-  Z-fight lower storey caps (`StationRailGeometryTests`). See
+  Z-fight lower storey caps (`StationRailGeometryTests`). Keep procedural and
+  exported ceiling-mounted fixtures inset by `StationCeilingMounts.CeilingMountClearance`
+  (`3 mm`) below `mount.Underside` (`StationModuleGroups`, `StationSignView`,
+  `BoothModuleViews`, `StationStructureModuleViews`), keep `StationStainless.hlsl`'s
+  `1e-3` triplanar tie-breaker so 45° bevels never flicker, inset `StationRailMeshes`
+  end-cap posts by `4 mm` inside clamped collars, and keep `VerticalModuleViews.Lift`
+  glazed door frames, centre astragal, and landing sills non-overlapping. See
   [references/architecture.md](references/architecture.md).
 - **Retained incremental edits, single-pick routing & highlights:** Ordinary
   block/module edits, undo, and redo commit through `StationLocalEdit`,

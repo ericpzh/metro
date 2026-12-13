@@ -749,7 +749,7 @@ namespace Metro.App.Views {
             HangerNotes.Clear();
             StationMaterials palette = null;
             HangerBackingIndex hangerBacking = null;
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
             for (int i = 0; i < station.Length; i++) {
                 var module = station[i];
                 if (module == null || !Owns(module.Type)) continue;
@@ -959,7 +959,7 @@ namespace Metro.App.Views {
             }
 
             HangerBackingIndex backing = null;
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, context.NextDocument.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
             var retiredIds = new HashSet<string>(removedIds, StringComparer.Ordinal);
             var staged = new List<(ModuleFacts Module, string Kind, GameObject Root, List<Mesh> Meshes, StationViewRecord Record, long[] EndpointColumns, long? PillarColumn)>(dirtyIds.Count);
 
@@ -1137,7 +1137,7 @@ namespace Metro.App.Views {
                 new Vector3(width, barDepth, barDepth));
 
             if (detailed) {
-                float flangeLen = width + .056f;
+                float flangeLen = width;
                 for (int s = -1; s <= 1; s += 2) {
                     float sy = s * (barDepth * .5f + .005f);
                     parts.Box(steel, new Vector3(centre, sy, barTop - .007f), new Vector3(flangeLen, .010f, .014f));
@@ -1164,13 +1164,13 @@ namespace Metro.App.Views {
                 }
                 // Structural bolted splice flanges every 2 m along the crossbar span.
                 for (float sx = 1.5f; sx < width - 1f; sx += 2f) {
-                    parts.Box(black, new Vector3(sx, 0f, barMidZ), new Vector3(.004f, barDepth + .016f, barDepth - .002f));
+                    parts.Box(black, new Vector3(sx, 0f, barMidZ), new Vector3(.004f, barDepth + .022f, barDepth - .002f));
                     for (int dxi = -1; dxi <= 1; dxi += 2) {
-                        parts.Box(darkSteel, new Vector3(sx + dxi * .011f, 0f, barMidZ), new Vector3(.018f, barDepth + .020f, barDepth - .002f));
+                        parts.Box(darkSteel, new Vector3(sx + dxi * .011f, 0f, barMidZ), new Vector3(.018f, barDepth + .024f, barDepth - .002f));
                     }
                     for (int s = -1; s <= 1; s += 2) {
                         int face = s < 0 ? StructureParts.FaceNegY : StructureParts.FacePosY;
-                        float fy = s * (barDepth * .5f + .010f);
+                        float fy = s * (barDepth * .5f + .012f);
                         for (int dxi = -1; dxi <= 1; dxi += 2) {
                             for (int szi = -1; szi <= 1; szi += 2) {
                                 parts.Screw(steel, black, face, sx + dxi * .011f, fy, barMidZ + szi * .056f, .0048f, .0024f);
@@ -1245,8 +1245,9 @@ namespace Metro.App.Views {
                     double roofZ = backing.RoofZ(module, cell.X, cell.Y) ?? (module.Z + 5d);
                     if (e == 0) end0 = roofZ; else end1 = roofZ;
                     float height = Mathf.Max(0f, (float)(roofZ - (module.Z + 1d + barTop)));
-                    if (height > 0f) {
-                        parts.Box(steel, new Vector3(index, 0f, barTop + height * .5f), new Vector3(.08f, .08f, height));
+                    float rodHeight = Mathf.Max(0f, height - StationCeilingMounts.CeilingMountClearance - .001f);
+                    if (rodHeight > 0f) {
+                        parts.Box(steel, new Vector3(index, 0f, barTop + rodHeight * .5f), new Vector3(.08f, .08f, rodHeight));
                     }
                     if (!detailed) {
                         parts.Box(steel, new Vector3(index, 0f, barTop), new Vector3(.3f, .3f, .04f));
@@ -1276,7 +1277,8 @@ namespace Metro.App.Views {
                         }
                         if (height > .14f) {
                             float topZ = barTop + height;
-                            parts.Box(darkSteel, new Vector3(index, 0f, topZ - .017f), new Vector3(.26f, .26f, .032f));
+                            float plateH = .033f - StationCeilingMounts.CeilingMountClearance;
+                            parts.Box(darkSteel, new Vector3(index, 0f, topZ - StationCeilingMounts.CeilingMountClearance - plateH * .5f), new Vector3(.26f, .26f, plateH));
                             for (int sxi = -1; sxi <= 1; sxi += 2) {
                                 for (int syi = -1; syi <= 1; syi += 2) {
                                     parts.CylinderAxis(steel, index + sxi * .092f, syi * .092f, topZ - .035f, .011f, .005f, 2, 8);
