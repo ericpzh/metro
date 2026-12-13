@@ -526,6 +526,7 @@ function adopt(snapshot: StationSnapshot): void {
       sourceId: snapshot.sourceId,
       commandId: snapshot.lastCommitId ?? null,
       documentText: snapshot.document,
+      activeLevel: level,
     })
     // A demo link is a start, not a location: once the document is committed the
     // URL becomes the plain game path so a reload restores the player's station
@@ -569,6 +570,7 @@ function adopt(snapshot: StationSnapshot): void {
       commandId: snapshot.lastCommitId ?? null,
       documentText: null,
       delta,
+      activeLevel: level,
     })
     const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
     stationBridge.noteAdopted(snapshot.revision, t1 - t0, adoptionTarget)
@@ -879,6 +881,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     if (startScreenActive) return
     if (state.activeZ === previousLevel) return
     previousLevel = state.activeZ
+    autosave.noteLevel(state.activeZ)
     stationBridge.send('view.set', { key: 'level', value: state.activeZ })
   })
   const stopAdopting = stationBridge.onCommit(adopt)

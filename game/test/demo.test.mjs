@@ -28,11 +28,12 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules] of [['zoo', 14499, 4755], ['tanwei', 19113, 16277], ['tianhe', 146647, 77158]]) {
+  for (const [id, cells, modules, activeLevel] of [['zoo', 14499, 4755, -15], ['tanwei', 19113, 16277, 0], ['tianhe', 146647, 77158, -5]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
     assert.equal(data.modules.length, modules, id)
+    assert.equal(data.activeLevel, activeLevel, `${id}: baked demo preserves authored activeLevel`)
     assert.equal(loaded.droppedCells + loaded.droppedModules, 0, id)
     assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells), `${id}: authored blocks stay in place`)
     assert.deepEqual(loaded.state.modules, data.modules, `${id}: authored equipment stays in place`)

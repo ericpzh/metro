@@ -30,7 +30,7 @@
 //   the new revision dirty if storage rejects it (e.g. quota).
 
 import { AUTOSAVE_INTERVAL_MS, AUTOSAVE_KEY } from '../app/autosave.ts'
-import { parse } from '../persistence/save.ts'
+import { normalizeSavedLevel, parse } from '../persistence/save.ts'
 import type { StationCommitDelta } from './stationBridge.ts'
 
 export type AutosaveStorage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -45,6 +45,7 @@ export interface AutosaveCommitInput {
   commandId?: string | null
   documentText: string | null
   delta?: StationCommitDelta | null
+  activeLevel?: number
 }
 
 export interface WebGlAutosaveController {
@@ -54,6 +55,8 @@ export interface WebGlAutosaveController {
   noteReject(commandId: string): void
   /** Record a freshly committed station revision in O(1) without parsing or encoding. */
   noteCommit(input: AutosaveCommitInput): void
+  /** Record a depth-level change so the next autosave flush stamps `activeLevel`. */
+  noteLevel(level: number): void
   /** Synchronously flush the latest coherent dirty revision (encoding on demand if needed). */
   flush(): boolean
   /** Tear down interval, deferred encode handle, and lifecycle listeners. */
@@ -124,6 +127,7 @@ interface RevisionKey {
 }
 
 interface EncodedSnapshot extends RevisionKey {
+  activeLevel?: number
   text: string
 }
 
@@ -1048,6 +1052,7 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
       trackCommand() {},
       noteReject() {},
       noteCommit() {},
+      noteLevel() {},
       flush() { return false },
       dispose() {},
     }
@@ -1074,6 +1079,9 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
 
   let encoded: EncodedSnapshot | null = null
   let saved: RevisionKey | null = null
+  let currentLevel: number | undefined = undefined
+  let savedLevel: number | undefined = undefined
+  let levelOverridden = false
   let dirty = false
   let hasAdoptedCommit = false
   let lastSessionId = ''
@@ -1097,11 +1105,11 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
     onSequenceBroken?.()
   }
 
-  const materializeEncoded = (target: RevisionKey): string | null => {
+  const materializeEncoded = (target: RevisionKey, targetLevel: number | undefined): string | null => {
     if (disposed || !coherent || !docKey || !sameKey(docKey, target)) return null
-    if (sameKey(encoded, target) && encoded) return encoded.text
-    if (pendingDeltas.length === 0 && typeof baseDocumentText === 'string' && baseDocumentText.length > 0) {
-      encoded = { ...target, text: baseDocumentText }
+    if (sameKey(encoded, target) && encoded && encoded.activeLevel === targetLevel) return encoded.text
+    if (pendingDeltas.length === 0 && !levelOverridden && typeof baseDocumentText === 'string' && baseDocumentText.length > 0) {
+      encoded = { ...target, activeLevel: targetLevel, text: baseDocumentText }
       return baseDocumentText
     }
     if (!parsedDoc) {
@@ -1127,11 +1135,14 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
       }
       pendingDeltas = []
     }
+    if (targetLevel !== undefined) {
+      parsedDoc.header.set('activeLevel', String(targetLevel))
+    }
     try {
       const rawText = serializeRawAutosaveEnvelope(parsedDoc)
       const text = encodeEnvelopeFn ? encodeEnvelopeFn(rawText) : rawText
-      if (!disposed && coherent && docKey && sameKey(docKey, target) && text.length > 0) {
-        encoded = { ...target, text }
+      if (!disposed && coherent && docKey && sameKey(docKey, target) && currentLevel === targetLevel && text.length > 0) {
+        encoded = { ...target, activeLevel: targetLevel, text }
         return text
       }
       return null
@@ -1144,11 +1155,12 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
     cancelScheduledEncode()
     if (disposed || !coherent || !docKey) return
     const target: RevisionKey = { ...docKey }
+    const targetLevel = currentLevel
     encodeHandle = scheduleEncodeFn(() => {
       encodeHandle = null
-      if (disposed || !coherent || !docKey || !sameKey(docKey, target)) return
-      if (sameKey(encoded, target)) return
-      materializeEncoded(target)
+      if (disposed || !coherent || !docKey || !sameKey(docKey, target) || currentLevel !== targetLevel) return
+      if (sameKey(encoded, target) && encoded?.activeLevel === targetLevel) return
+      materializeEncoded(target, targetLevel)
     })
   }
 
@@ -1165,17 +1177,19 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
   const flush = (): boolean => {
     if (disposed || !dirty || !coherent || !docKey) return false
     const target: RevisionKey = { ...docKey }
-    if (sameKey(saved, target)) {
+    const targetLevel = currentLevel
+    if (sameKey(saved, target) && savedLevel === targetLevel) {
       dirty = false
       return false
     }
-    const text = materializeEncoded(target)
+    const text = materializeEncoded(target, targetLevel)
     if (!text) return false
     cancelScheduledEncode()
     try {
       storage.setItem(AUTOSAVE_KEY, text)
-      if (!disposed && coherent && docKey && sameKey(docKey, target)) {
+      if (!disposed && coherent && docKey && sameKey(docKey, target) && currentLevel === targetLevel) {
         saved = target
+        savedLevel = targetLevel
         dirty = false
         hasStoredSlot = true
       }
@@ -1183,6 +1197,20 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
     } catch {
       // Tolerate quota/security errors silently; keep dirty for a later retry.
       return false
+    }
+  }
+
+  const noteLevel: WebGlAutosaveController['noteLevel'] = (level) => {
+    if (disposed) return
+    const next = normalizeSavedLevel(level)
+    if (next === undefined || next === currentLevel) return
+    currentLevel = next
+    levelOverridden = true
+    if (!coherent || !docKey) return
+    if (encoded && encoded.activeLevel !== next) encoded = null
+    if (hasStoredSlot || dirty) {
+      dirty = !sameKey(saved, docKey) || savedLevel !== next
+      if (dirty) scheduleEncodeForLatest()
     }
   }
 
@@ -1194,11 +1222,13 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
     commandId,
     documentText,
     delta = null,
+    activeLevel,
   }) => {
     if (disposed || revision < 0) return
     const hasDoc = typeof documentText === 'string' && documentText.length > 0
     if (!hasDoc && !delta) return
 
+    const commitLevel = normalizeSavedLevel(activeLevel)
     const commandKind = commandId ? pendingCommands.get(commandId) : undefined
     if (commandId) pendingCommands.delete(commandId)
 
@@ -1224,20 +1254,23 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
       pendingDeltas = []
       docKey = key
       coherent = true
-      encoded = { ...key, text: documentText! }
+      if (commitLevel !== undefined) currentLevel = commitLevel
+      levelOverridden = false
+      encoded = { ...key, activeLevel: currentLevel, text: documentText! }
       hasAdoptedCommit = true
       lastSessionId = sessionId
       lastEpoch = stationEpoch
 
       if (isRestore) {
         saved = key
+        savedLevel = currentLevel
         dirty = false
         hasStoredSlot = true
         return
       }
 
       if (isWarmResync) {
-        if (sameKey(saved, key)) dirty = false
+        if (sameKey(saved, key) && savedLevel === currentLevel) dirty = false
         else if (saved !== null || dirty) dirty = true
         return
       }
@@ -1248,6 +1281,7 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
           hasStoredSlot = false
         }
         saved = key
+        savedLevel = currentLevel
         dirty = false
         return
       }
@@ -1258,13 +1292,14 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
         try { storage.removeItem(AUTOSAVE_KEY) } catch { /* Storage may be blocked. */ }
         hasStoredSlot = false
         saved = null
+        savedLevel = undefined
         dirty = true
         flush()
         return
       }
 
       // Full-envelope edit fallback on the current station (e.g. rail regen, track line removal).
-      dirty = !sameKey(saved, key)
+      dirty = !sameKey(saved, key) || savedLevel !== currentLevel
       return
     }
 
@@ -1288,11 +1323,12 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
     // Append raw host delta in O(1) — zero scanning or encoding during commit adoption.
     pendingDeltas.push(delta!)
     docKey = key
+    if (commitLevel !== undefined) currentLevel = commitLevel
     encoded = null
     hasAdoptedCommit = true
     lastSessionId = sessionId
     lastEpoch = stationEpoch
-    dirty = !sameKey(saved, key)
+    dirty = !sameKey(saved, key) || savedLevel !== currentLevel
     scheduleEncodeForLatest()
   }
 
@@ -1335,5 +1371,5 @@ export function createWebGlAutosave(options: CreateWebGlAutosaveOptions): WebGlA
     windowTarget?.removeEventListener('beforeunload', onBeforeUnload)
   }
 
-  return { trackCommand, noteReject, noteCommit, flush, dispose }
+  return { trackCommand, noteReject, noteCommit, noteLevel, flush, dispose }
 }

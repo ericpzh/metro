@@ -63,10 +63,12 @@ const cleanedCells = withAlignedModules.cells.map((c) => {
   return next
 })
 const shipped = clearedCeilingLabels ? { ...withAlignedModules, cells: cleanedCells } : withAlignedModules
+const savedLevel = result.activeLevel
 
 console.log(`input           ${input}`)
 console.log(`envelope        ${raw.format} v${raw.formatVersion} game ${raw.gameVersion} savedAt ${raw.savedAt}`)
 console.log(`name / seed     ${result.state.name} / ${result.state.seed}`)
+console.log(`activeLevel     ${savedLevel !== undefined ? `${savedLevel} m` : '(absent -> 0 m default)'}`)
 console.log(`loader repaired ${result.droppedCells} cells, ${result.droppedModules} modules`)
 console.log(`cells           raw ${rawStatic.cells.length} -> shipped ${shipped.cells.length}`)
 console.log(`modules         raw ${rawStatic.modules.length} -> shipped ${shipped.modules.length}`)
@@ -91,5 +93,6 @@ const again = toData(toState(shipped))
 console.log(`idempotent      ${JSON.stringify(again) === JSON.stringify(shipped) ? 'yes' : 'NO'}`)
 if (JSON.stringify(again) !== JSON.stringify(shipped)) throw new Error('Demo must round-trip before shipping')
 
-writeFileSync(OUT, JSON.stringify(shipped), 'utf8')
-console.log(`wrote           ${OUT} (${JSON.stringify(shipped).length} bytes)`)
+const output = savedLevel !== undefined ? { ...shipped, activeLevel: savedLevel } : shipped
+writeFileSync(OUT, JSON.stringify(output), 'utf8')
+console.log(`wrote           ${OUT} (${JSON.stringify(output).length} bytes)`)

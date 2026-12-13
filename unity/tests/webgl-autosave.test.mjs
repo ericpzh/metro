@@ -919,3 +919,55 @@ test('plan 42 §3: autosave validates final positions for existing/moved/inserte
   assert.match(finalSaved, /"bigRoot":9007199254740993\b/)
   autosave.dispose()
 })
+
+test('WebGL autosave stamps activeLevel across level-only switches and delta edits', () => {
+  const storage = memoryStorage()
+  const doc0 = serialize(makeStation('Level Station'), new Date('2026-12-13T06:00:00.000Z'), -15)
+  const autosave = createWebGlAutosave({
+    enabled: true,
+    storage,
+    windowTarget: null,
+    documentTarget: null,
+    setIntervalFn: () => 0,
+    clearIntervalFn: () => {},
+  })
+
+  // Opening/replacing a station persists immediately, then level-only switches update activeLevel.
+  autosave.trackCommand('c-open', 'replace')
+  autosave.noteCommit({
+    sessionId: 's-lvl',
+    revision: 0,
+    stationEpoch: 1,
+    sourceId: 'demo:zoo',
+    commandId: 'c-open',
+    documentText: doc0,
+    activeLevel: -15,
+  })
+  assert.equal(storage.ops.filter(([op]) => op === 'set').length, 1)
+  assert.equal(JSON.parse(storage.peek(AUTOSAVE_KEY)).activeLevel, -15)
+
+  autosave.noteLevel(-10)
+  assert.equal(autosave.flush(), true, 'level-only switch flushes updated activeLevel')
+  assert.equal(JSON.parse(storage.peek(AUTOSAVE_KEY)).activeLevel, -10)
+  assert.equal(autosave.flush(), false, 'unchanged level does not rewrite')
+
+  // Subsequent delta commits carry the live activeLevel.
+  autosave.noteLevel(-5)
+  autosave.noteCommit({
+    sessionId: 's-lvl',
+    revision: 1,
+    stationEpoch: 1,
+    sourceId: 'demo:zoo',
+    documentText: null,
+    activeLevel: -5,
+    delta: makeDelta(0, 1, {
+      savedAt: '2026-12-13T06:40:00.000Z',
+      name: 'Level Station Renamed',
+    }),
+  })
+  assert.equal(autosave.flush(), true)
+  const parsed = JSON.parse(storage.peek(AUTOSAVE_KEY))
+  assert.equal(parsed.name, 'Level Station Renamed')
+  assert.equal(parsed.activeLevel, -5)
+  autosave.dispose()
+})

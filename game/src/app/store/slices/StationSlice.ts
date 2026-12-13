@@ -277,10 +277,11 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
   loadReference: (id = 'zoo') => {
     // The demo file is guarded clean by `demo.test.mjs`, but the same repair runs
     // here: an off-grid block would be dropped rather than loaded, not refused.
-    const repaired = toStateRepairing(referenceStationDocument(id))
+    const doc = referenceStationDocument(id)
+    const repaired = toStateRepairing(doc)
     const previous = get().station
     const s = repaired.state
-    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: openingLevel(s), selected: null, moveDraft: null })
+    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: openingLevel(s, doc.activeLevel), selected: null, moveDraft: null })
     loadSim(toData(s), REFERENCE_BOOT)
     forgetDocumentCaches(previous.cells, previous.modules, s.cells, s.modules)
     if (repaired.droppedCells + repaired.droppedModules > 0) {

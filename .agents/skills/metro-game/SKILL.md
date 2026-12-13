@@ -141,7 +141,9 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   'tanwei', 'tianhe']` (`demo-station.json`, `tanwei-station.json`,
   `tianhe-station.json`), returned via `structuredClone` and booted cold at
   `DEFAULT_SIM_TIME` (`06:30`, `warmup: 0`, `REFERENCE_BOOT`). Refresh saves with
-  `node tools/bake-demo-station.mjs <file.metro.json>`.
+  `node tools/bake-demo-station.mjs <file.metro.json>` (which preserves each save's
+  authored `activeLevel` on `StationData` for both `StationSlice.loadReference` and
+  `tools/unity-parity/export-station-documents.mjs`).
 - **Startup & autosave (`main.tsx`, `boot.tsx`, `autosave.ts`, `demoRoute.ts`):**
   - Query flags `?capture-*` boot minimal capture modules for concept art and menu
     thumbnails without loading the full game.
@@ -151,10 +153,11 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     before autosave, replace the URL to `/game/` or `/game/en/`, and initialize the
     worker once.
   - Normal startup restores `metro-game.autosave.v1` if valid (via `readAutosaveEntry`),
-    otherwise opens an empty station; loads and autosave restores open at
+    otherwise opens an empty station; loads, demos, and autosave restores open at
     `openingLevel(station, savedLevel)` — the depth level recorded in `activeLevel` at
     save, defaulting to `0 m` when absent. Autosave
-    flushes committed `version` changes (recording the live `activeZ`) every
+    flushes committed `version` changes and level-only `activeZ` switches on an existing
+    stored autosave (recording the live `activeZ`) every
     `AUTOSAVE_INTERVAL_MS` (`300_000 ms`,
     5 min) plus `pagehide`/`visibilitychange`, and invalidates immediately on
     `stationEpoch` changes.

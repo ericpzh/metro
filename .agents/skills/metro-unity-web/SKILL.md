@@ -170,8 +170,9 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   and reconciles fallback selection on removal/undo/replacement; `carriedMoveAdapter.ts`
   surfaces carried-move targets and localized refusal reasons to `InfoCard.tsx`; `main.tsx`
   syncs `view.set { key: "theme" }` into `StationSkySystem`, runs lossless raw-JSON coalesced
-  WebGL autosave (`webglAutosave.ts`, validating final record positions and disabling itself on
-  desktop overlay and `/benchmark`), `MetroEditorWebView` forwards only allowlisted
+  WebGL autosave (`webglAutosave.ts`, stamping `activeLevel` via `noteLevel` and commits across
+  level-only switches and delta edits while validating final record positions and disabling
+  itself on desktop overlay and `/benchmark`), `MetroEditorWebView` forwards only allowlisted
   `/stats/report` & `/stats/en/report` popups (`NewWindowRequested`) to the system browser,
   and `MetroEditorWebView` + `desktopFiles.ts` expose `window.__metroDesktopFiles`
   (native WinForms `OpenFileDialog`/`SaveFileDialog` on a dedicated STA thread owned by Unity's

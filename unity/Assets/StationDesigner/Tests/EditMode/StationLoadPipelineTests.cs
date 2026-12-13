@@ -486,11 +486,12 @@ namespace Metro.EditModeTests {
             // app/openingLevel.ts: loading opens at the depth level recorded at save,
             // defaulting to 0 m when none was specified.
             var zoo = StationDocumentReader.Read(File.ReadAllText(DemoPath("zoo")), new StationSource("zoo", ""));
-            Assert.That(zoo.Document.SavedLevel, Is.Null, "legacy demo without activeLevel has no saved level");
-            Assert.That(zoo.Document.OpeningLevel, Is.EqualTo(0), "Zoo defaults to 0 m when no activeLevel is saved");
+            Assert.That(zoo.Document.SavedLevel, Is.EqualTo(-15), "Zoo demo preserves its authored -15 m activeLevel");
+            Assert.That(zoo.Document.OpeningLevel, Is.EqualTo(-15), "Zoo opens at its authored -15 m level");
 
             var tanwei = StationDocumentReader.Read(File.ReadAllText(DemoPath("tanwei")), new StationSource("tanwei", ""));
-            Assert.That(tanwei.Document.OpeningLevel, Is.EqualTo(0), "Tanwei defaults to 0 m when no activeLevel is saved");
+            Assert.That(tanwei.Document.SavedLevel, Is.EqualTo(0), "Tanwei demo preserves its authored 0 m activeLevel");
+            Assert.That(tanwei.Document.OpeningLevel, Is.EqualTo(0), "Tanwei opens at its authored 0 m level");
 
             // Saving at a specific depth level writes activeLevel and restores it on reload.
             string savedAtB3 = StationDocumentReader.Write(zoo.Document, new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero), -15);

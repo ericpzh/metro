@@ -42,18 +42,26 @@ export function readAutosave(storage: Storage): StationState | null {
 /** Watch committed documents only; previews and simulation frames never dirty a save. */
 export function watchAutosave(store: AutosaveStore, storage: Storage) {
   let savedVersion = store.getState().version
+  let savedLevel = store.getState().activeZ
+  let hasStored = false
+  try { hasStored = storage.getItem(AUTOSAVE_KEY) !== null } catch { hasStored = false }
   const flush = () => {
     const state = store.getState()
-    if (state.version === savedVersion) return
+    const versionChanged = state.version !== savedVersion
+    const levelChanged = hasStored && state.activeZ !== savedLevel
+    if (!versionChanged && !levelChanged) return
     try {
       storage.setItem(AUTOSAVE_KEY, serialize(state.station, new Date(), state.activeZ))
       savedVersion = state.version
+      savedLevel = state.activeZ
+      hasStored = true
     } catch { /* Keep dirty so the next interval retries unavailable/full storage. */ }
   }
   const unsubscribe = store.subscribe((state, previous) => {
     if (state.stationEpoch === previous.stationEpoch) return
     // Invalidate first: if the new station exceeds quota, never restore the old one.
     try { storage.removeItem(AUTOSAVE_KEY) } catch { /* Storage may be blocked. */ }
+    hasStored = false
     flush()
   })
   return { flush, unsubscribe }

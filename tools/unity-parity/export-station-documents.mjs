@@ -82,14 +82,14 @@ async function exportDemo(demo, sourceText) {
 
   const repaired = toStateRepairing(data)
   const savedAt = new Date(SAVED_AT)
-  const saved = serialize(repaired.state, savedAt)
+  const saved = serialize(repaired.state, savedAt, data.activeLevel)
 
   // The game's own file-open path: a damaged envelope must be refused and a
   // valid one must produce the same station. This is the round trip the plan
   // makes a condition of shipping a fixture.
   const reopened = parse(saved)
   if (!reopened.ok) throw new Error(`${demo.id}: exported envelope does not parse: ${reopened.error}`)
-  const resaved = serialize(reopened.state, savedAt)
+  const resaved = serialize(reopened.state, savedAt, reopened.activeLevel)
   if (resaved !== saved) throw new Error(`${demo.id}: load→save is not a fixed point (${saved.length} vs ${resaved.length} bytes)`)
   if (reopened.droppedCells !== 0 || reopened.droppedModules !== 0)
     throw new Error(`${demo.id}: reopened envelope still drops cells/modules (${reopened.droppedCells}/${reopened.droppedModules})`)

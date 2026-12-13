@@ -1036,6 +1036,8 @@ export interface StationData {
   seed: number
   /** The storey grid's offset within a storey: 0 up to `storeyHeight - 1`. */
   levelBase?: number
+  /** Default opening depth level (metres) recorded on baked demo stations. */
+  activeLevel?: number
   cells: Cell[]
   modules: Module[]
   lines: LineDef[]
