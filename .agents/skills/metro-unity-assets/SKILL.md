@@ -69,6 +69,12 @@ copy only the changed `.glb` files over `Generated/Models/` without touching exi
 or `.prefab`/`.prefab.meta` GUIDs, update matching rows in `unity/asset-recipes/catalogue.json`
 (or via `node tools/unity-assets/catalogue-add.mjs <row.json>`), refresh the live Editor, and bake
 only the modified prefabs via `metro bake_rigid_model_lod --prefab <PrefabName>`.
+Never overwrite a promoted `.glb` with a different mesh count or node order without
+re-baking its `Resources/ModelLods/Rigid/<PrefabName>.asset` sidecar (because
+`StationRigidModelLods.Apply` resolves `Entry.Source` by glTFast mesh `fileID` and replaces
+LOD0 with `Entry.Baked`, so shifted indices bind old hardware meshes onto wrong child
+transforms; in particular, `noise-barrier-railing.glb` is the 5-mesh uncapped interior tile
+while `OutdoorModuleViews.AddRailingPost` builds capped ground-railing ends procedurally).
 Delete `-SkipPromote` or `-KeepEvidence` scratch folders before finishing.
 
 After promoting prefabs or changing recipes, refresh and verify catalogues:

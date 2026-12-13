@@ -113,7 +113,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`3 mm`) below `mount.Underside` (`StationModuleGroups`, `StationSignView`,
   `BoothModuleViews`, `StationStructureModuleViews`), keep `StationStainless.hlsl`'s
   `1e-3` triplanar tie-breaker so 45° bevels never flicker, inset `StationRailMeshes`
-  end-cap posts by `4 mm` inside clamped collars, and keep `VerticalModuleViews.Lift`
+  and `OutdoorModuleViews` railing end-cap posts by `4 mm` inside clamped collars, and keep `VerticalModuleViews.Lift`
   glazed door frames, centre astragal, and landing sills non-overlapping. See
   [references/architecture.md](references/architecture.md).
 - **Retained incremental edits, single-pick routing & highlights:** Ordinary
