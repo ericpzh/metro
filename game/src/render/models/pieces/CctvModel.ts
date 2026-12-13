@@ -1,7 +1,7 @@
 // Ceiling-mounted 监控 variants (§5.7): 枪机, 球机 and 半球机.
 
 import * as THREE from 'three'
-import { PieceBuilder, modelCeilingLocal, slab, placeLocal } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, PieceBuilder, modelCeilingLocal, slab, placeLocal } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
@@ -31,7 +31,8 @@ function buildCctv(mats: ModelMaterials, ceiling = 3): THREE.Group {
   const headZ = ceiling - CCTV_HANG - 0.15
   // The mount is slim: a 0.14 m ceiling plate, a thin stem, a small clamp.
   const rodTop = ceiling - 0.004
-  slab(g, mats.darkSteel, 0.1, 0, ceiling - 0.02, 0.14, 0.14, 0.04)
+  const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
+  slab(g, mats.darkSteel, 0.1, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.14, 0.14, plateH)
   slab(g, mats.steel, 0.1, 0, (headZ + 0.15 + rodTop) / 2, 0.028, 0.028, rodTop - (headZ + 0.15))
   slab(g, mats.darkSteel, 0.1, 0, headZ + 0.125, 0.09, 0.08, 0.09)
   slab(g, mats.steel, 0.03, 0, headZ + 0.09, 0.16, 0.032, 0.032)
@@ -176,7 +177,9 @@ function buildPtz(mats: ModelMaterials, ceiling = 3, isPost = false): THREE.Grou
   // surface and the arm is the short reach down to the head.
   const headZ = ceiling - CCTV_HANG - 0.15
   const colTop = ceiling - 0.004
-  slab(g, mats.white, 0.18, 0.07, ceiling - 0.02, 0.16, 0.18, 0.04)
+  const ptzPlateClear = isPost ? 0 : CEILING_MOUNT_CLEARANCE
+  const ptzPlateH = 0.04 - ptzPlateClear
+  slab(g, mats.white, 0.18, 0.07, ceiling - ptzPlateClear - ptzPlateH / 2, 0.16, 0.18, ptzPlateH)
   slab(g, mats.white, 0.18, 0.07, (headZ + 0.19 + colTop) / 2, 0.1, 0.12, colTop - (headZ + 0.19))
   slab(g, mats.white, 0.065, 0.07, headZ + 0.17, 0.31, 0.12, 0.09)
   housing(g, mats.white, 0.115, 0.115, 0.1, -0.04, 0, headZ + 0.135)
@@ -242,7 +245,8 @@ function buildDome(mats: ModelMaterials, ceiling = 3): THREE.Group {
   // The dome bolts **flush** to the surface it hangs under — the one 监控 that is not on a stem,
   // so it rides at the line rather than a metre below it.
   const e = ceiling - 3
-  housing(g, mats.white, 0.165, 0.165, 0.06, 0, 0, 2.97 + e)
+  const domeBaseH = 0.06 - CEILING_MOUNT_CLEARANCE
+  housing(g, mats.white, 0.165, 0.165, domeBaseH, 0, 0, 3 - CEILING_MOUNT_CLEARANCE - domeBaseH / 2 + e)
   housing(g, mats.steel, 0.166, 0.166, 0.008, 0, 0, 2.937 + e)
   housing(g, mats.white, 0.165, 0.145, 0.085, 0, 0, 2.892 + e)
   housing(g, mats.white, 0.145, 0.132, 0.022, 0, 0, 2.84 + e)

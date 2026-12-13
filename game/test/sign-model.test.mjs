@@ -11,6 +11,7 @@
 // context, so `createModelMaterials` and the sign's plate are the real ones.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
 
 // ---------------------------------------------------------------- canvas stub
 // `models.ts` reaches for a canvas at import time (module materials), so the stub has
@@ -339,7 +340,7 @@ test('a hung sign rod reaches a nonstandard ceiling above a shifted storey', () 
     .map((m) => new THREE.Box3().setFromObject(m))
   const frame = boxes.find((b) => Math.abs((b.max.z - b.min.z) - 0.4) < 0.001 && (b.max.x - b.min.x) >= 1)
   const rods = boxes.filter((b) => Math.abs((b.max.x - b.min.x) - 0.05) < 0.001 && Math.abs((b.max.y - b.min.y) - 0.05) < 0.001)
-  const plates = boxes.filter((b) => Math.abs((b.max.x - b.min.x) - 0.16) < 0.001 && Math.abs((b.max.z - b.min.z) - 0.04) < 0.001)
+  const plates = boxes.filter((b) => Math.abs((b.max.x - b.min.x) - 0.16) < 0.001 && Math.abs((b.max.z - b.min.z) - (0.04 - CEILING_MOUNT_CLEARANCE)) < 0.001)
   assert.ok(frame, 'sign frame box is present')
   assert.equal(rods.length, 2, 'two suspension rods')
   assert.equal(plates.length, 2, 'two ceiling plates')

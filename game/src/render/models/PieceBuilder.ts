@@ -16,6 +16,7 @@ import { VENDING_FACES, drawAtmMarquee, drawAtmScreen, drawVendingBase, drawVend
 import type { MachineFaceSize } from './VendingArtwork.ts'
 import type { FenceArms, FenceConnectionIndex } from '../../sim/fences.ts'
 import { edgeDecorCurtainOffset, hangCeilingLocal } from '../../sim/placement.ts'
+import { floorHeightAt } from '../../sim/floors.ts'
 import { explodedCeilingLocal } from '../explodedView.ts'
 import { PANEL_SIZE, makeSignBoards, signPlate } from '../../sim/sign.ts'
 import type { SignBoards, SignLayout, SignPanelSize } from '../../sim/sign.ts'
@@ -1297,6 +1298,14 @@ export interface ModuleContext {
 
 
 /**
+ * Top-face inset below the ceiling underside (`z = ceiling`) for ceiling-mounted
+ * plates, housings, and suspension rods. Suspended/hang ceiling finishes use
+ * `THREE.DoubleSide`, so coplanar top faces at `z = ceiling` z-fight through
+ * the ceiling when viewed from above.
+ */
+export const CEILING_MOUNT_CLEARANCE = 0.003
+
+/**
  * Resolve a ceiling-hung fixture's local mount height above `mod.z + 1`.
  * In a standalone exploded view, ceiling slabs and upper floors are stripped
  * or shifted apart, so preserve the mount resolved against the source station.
@@ -1304,7 +1313,10 @@ export interface ModuleContext {
 export function modelCeilingLocal(ctx: ModuleContext, mod: Module, fallback?: number): number {
   const preset = explodedCeilingLocal(ctx.data, mod.id)
   if (preset !== undefined) return preset
-  return hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules, fallback)
+  const dynamicFallback = ctx.data.floors && ctx.data.floors.length > 0 && !mod.ceilingAnchored
+    ? floorHeightAt(mod.z, ctx.data.floors, ctx.data.levelBase ?? 0, ctx.data.storeyHeight) - 1
+    : fallback
+  return hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules, dynamicFallback)
 }
 
 /** Position a locally-built group at its cell and apply the 90° rotation. */

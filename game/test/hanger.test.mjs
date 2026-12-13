@@ -7,6 +7,7 @@ import { hangerCells, hangerPostCells, hangerRoofZ, hangerRoofMissing } from '..
 import { buildGraph, cellKey } from '../src/sim/station.ts'
 import { familyFor, familyOptions, isDecorType } from '../src/app/store/catalog.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
 import { buildModule } from '../src/render/models.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { toState } from '../src/build/model.ts'
@@ -133,7 +134,7 @@ test('steel beams measure 4/6/8m and suspension meets the actual roof surface', 
     assert.equal(!!g.getObjectByName('hanger-post'), m.cfg.mount === 'post')
     if (m.cfg.mount === 'roof') {
       const rod = g.getObjectByName('hanger-suspension')
-      assert.ok(Math.abs(rod.position.z + rod.geometry.parameters.depth / 2 + 1 - hangerRoofZ([], roofs, m, ...hangerCells(m)[0])) < 1e-6)
+      assert.ok(Math.abs(rod.position.z + rod.geometry.parameters.depth / 2 + 1 - (hangerRoofZ([], roofs, m, ...hangerCells(m)[0]) - CEILING_MOUNT_CLEARANCE - 0.001)) < 1e-6)
     }
   }
 })
@@ -201,12 +202,33 @@ test('hung fixtures bolt strictly to the hanger crossbar underside with zero int
       })
       fg.updateMatrixWorld(true)
       const fBox = new THREE.Box3().setFromObject(fg)
-      assert.ok(Math.abs(fBox.max.z - expectedUnderside) < 1e-4,
-        `${mount} ${fixture.id}: expected max.z=${expectedUnderside}, got ${fBox.max.z}`)
+      assert.ok(Math.abs(fBox.max.z - (expectedUnderside - CEILING_MOUNT_CLEARANCE)) < 1e-4,
+        `${mount} ${fixture.id}: expected max.z=${expectedUnderside - CEILING_MOUNT_CLEARANCE}, got ${fBox.max.z}`)
       assert.ok(fBox.max.z <= barBox.min.z + 1e-4, `${mount} ${fixture.id}: must not interpenetrate crossbar`)
       if (fixture.id === 'tv-end') {
         assert.ok(hangerFullBox.min.x <= fBox.min.x + 0.005,
           `${mount} tv-end: hanger end-cap (${hangerFullBox.min.x.toFixed(3)}) must back end-cell TV mount (${fBox.min.x.toFixed(3)})`)
+      }
+    }
+    // Steel side flange rails must stop at the bar ends [-0.5, w - 0.5] without overlapping the darkSteel end-cap collars.
+    const steelHw = hangerGroup.getObjectByName('hanger-hardware-steel')
+    assert.ok(steelHw, `${mount}: hanger emits steel hardware`)
+    const pos = steelHw.geometry.attributes.position
+    const idx = steelHw.geometry.index
+    const triCount = idx ? idx.count : pos.count
+    for (let i = 0; i < triCount; i += 3) {
+      const a = idx ? idx.getX(i) : i
+      const b = idx ? idx.getX(i + 1) : i + 1
+      const c = idx ? idx.getX(i + 2) : i + 2
+      const xs = [pos.getX(a), pos.getX(b), pos.getX(c)]
+      const ys = [pos.getY(a), pos.getY(b), pos.getY(c)]
+      const maxAbsY = Math.max(...ys.map(Math.abs))
+      // Side flange rails sit at |y| > 0.105 (HANGER_BAR_DEPTH / 2 = 0.10); end-cap screws are at |y| <= 0.08.
+      if (maxAbsY > 0.105) {
+        assert.ok(
+          Math.min(...xs) >= -0.5005 && Math.max(...xs) <= hanger.w - 0.5 + 0.0005,
+          `${mount}: steel side flange must stop at bar ends [-0.5, ${hanger.w - 0.5}], got [${Math.min(...xs)}, ${Math.max(...xs)}]`,
+        )
       }
     }
   }

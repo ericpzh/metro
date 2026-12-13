@@ -88,8 +88,9 @@ export class PanelMesh {
 export function panelPocket(face: PanelFace, opening: PanelRect, depth: number, returns: PanelMesh): PanelFace {
   const outer = panelRegion(face, opening)
   const inner = panelRegion(face, opening, depth)
-  const [entry, floor] = depth > 0 ? [outer, inner] : [inner, outer]
-  for (let i = 0; i < 4; i++) returns.face(cabinetWall(entry, floor, i))
+  // Both recessed pockets (depth > 0, inward returns) and raised lids (depth < 0, outward returns)
+  // keep [outer -> inner] order so side-wall normals always face the open gap.
+  for (let i = 0; i < 4; i++) returns.face(cabinetWall(outer, inner, i))
   return inner
 }
 

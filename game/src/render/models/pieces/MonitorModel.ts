@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { planarArtworkDetail } from '../../planarArtworkDetail.ts'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, modelCeilingLocal, ownedMaterial, slab, plate, placeLocal } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, PieceBuilder, modelCeilingLocal, ownedMaterial, slab, plate, placeLocal } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { rotateLocal } from '../../../sim/track.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
@@ -135,7 +135,8 @@ export class MonitorModel extends PieceBuilder {
       for (const x of [-0.30, 0.30]) {
         const rodTop = ceiling - 0.004
         tubeModelDetail(slab(g, mats.steel, x, y, (top + rodTop) / 2, 0.035, 0.035, rodTop - top))
-        omitModelDetail(slab(g, mats.darkSteel, x, y, ceiling - 0.02, 0.12, 0.12, 0.04))
+        const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
+        omitModelDetail(slab(g, mats.darkSteel, x, y, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.12, 0.12, plateH))
         hw.ceilingMountHardware(x, y, ceiling, 0.12, 0.12, 0.04, 0.035, top, 'steel')
       }
 

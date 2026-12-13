@@ -492,11 +492,11 @@ const FRAGMENT_EVAL = /* glsl */ `
 	vec3 stRawT;
 	vec3 stRawB;
 	vec2 stMetricUV;
-	if ( stAn.z >= stAn.x && stAn.z >= stAn.y ) {
+	if ( stAn.z >= stAn.x + 1e-3 && stAn.z >= stAn.y + 1e-3 ) {
 		stRawT = stObjRight;
 		stRawB = stObjFwd;
 		stMetricUV = stPLocal.xy * stDensity;
-	} else if ( stAn.y >= stAn.x ) {
+	} else if ( stAn.y + 1e-3 >= stAn.x ) {
 		stRawT = stObjRight;
 		stRawB = stObjUp;
 		stMetricUV = stPLocal.xz * stDensity;

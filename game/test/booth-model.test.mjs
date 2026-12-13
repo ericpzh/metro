@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { BOOTH_HEADER_MAX_HANG, BOOTH_HEADER_TOP, boothHeaderHang } from '../src/sim/booths.ts'
 import { equipmentReason, moduleEnvelope } from '../src/sim/placement.ts'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
 import { buildModule } from '../src/render/models.ts'
 import { boothBenchSpots } from '../src/build/model/Facilities.ts'
 import { cellEditInvalidatedModules, moduleEditDelta, retainedModuleIds } from '../src/render/moduleDependencies.ts'
@@ -260,7 +261,7 @@ test('information overhead top bar hangs from ceiling within 3 m and is omitted 
   assert.equal(plates.length, 4, 'four corner ceiling plates')
   assert.ok(hardware.length > 0, 'ceiling mount hardware (bolts, collars, clevis yokes) is generated')
   for (const { box } of rods) assert.ok(near(box.min.z, 1 + BOOTH_HEADER_TOP), 'rod starts at header top')
-  for (const { box } of plates) assert.ok(near(box.max.z, 5), 'ceiling plate meets slab underside at z = 5')
+  for (const { box } of plates) assert.ok(near(box.max.z, 5 - CEILING_MOUNT_CLEARANCE), 'ceiling plate clears slab underside at z = 5')
   for (const { mesh, box } of hardware) {
     assert.ok(box.min.z >= 1 + BOOTH_HEADER_TOP - EPS, 'hardware rests on or above header top')
     assert.ok(box.max.z <= 5 + EPS, 'hardware stays below ceiling underside')
@@ -276,7 +277,7 @@ test('information overhead top bar hangs from ceiling within 3 m and is omitted 
   const underground = build(booth('info', 3, 3, 0, 0, -5, 0))
   assert.equal(underground.boxes.filter(({ mesh }) => mesh.name === 'booth-suspension-rod').length, 4)
   for (const { box } of underground.boxes.filter(({ mesh }) => mesh.name === 'booth-suspension-plate')) {
-    assert.ok(near(box.max.z, 0), 'underground info canopy hangs from street plane z = 0')
+    assert.ok(near(box.max.z, 0 - CEILING_MOUNT_CLEARANCE), 'underground info canopy hangs cleanly below street plane z = 0')
   }
 
   // 6. Ground-level canopy roof (z = 0, variant = canopy) hangs within 3 m.

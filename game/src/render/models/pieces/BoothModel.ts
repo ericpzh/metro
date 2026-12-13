@@ -1,7 +1,7 @@
 // Reference service counters (§5): white information island / glazed ticket kiosk.
 import * as THREE from 'three'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, slab } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { boothCounterFittings, boothGlassDecals } from './BoothFittings.ts'
 import { BOOTH_PANE_LIFT, boothCounterPanels, boothGlazingShoe, cladBoothCounter } from './BoothCounterPanels.ts'
@@ -158,14 +158,16 @@ function buildBoothCanonical(
           const rod = slab(g, mats.steel, rx, ry, z + headerTop + rodH / 2, 0.05, 0.05, rodH)
           rod.name = 'booth-suspension-rod'
           tubeModelDetail(rod)
-          const plateMesh = slab(g, mats.darkSteel, rx, ry, z + ceilLocal - 0.02, 0.16, 0.16, 0.04)
+          const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
+          const plateMesh = slab(g, mats.darkSteel, rx, ry, z + ceilLocal - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.16, 0.16, plateH)
           plateMesh.name = 'booth-suspension-plate'
           omitModelDetail(plateMesh)
           if (rodH > 0.06) {
             rodHw.ceilingMountHardware(rx, ry, z + ceilLocal, 0.16, 0.16, 0.04, 0.05, z + headerTop, 'steel')
           }
         } else if (drop > 0.005) {
-          const bracket = slab(g, mats.darkSteel, rx, ry, z + headerTop + drop / 2, 0.16, 0.16, drop)
+          const bracketH = Math.max(0.002, drop - CEILING_MOUNT_CLEARANCE)
+          const bracket = slab(g, mats.darkSteel, rx, ry, z + headerTop + bracketH / 2, 0.16, 0.16, bracketH)
           bracket.name = 'booth-suspension-plate'
           omitModelDetail(bracket)
         }

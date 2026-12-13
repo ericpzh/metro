@@ -34,7 +34,8 @@ and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
   `cabinDoubleSided`; deterministic DOM-free 512² sRGB albedo + linear micro-surface
   `DataTexture`s bound via a single stateless `onBeforeCompile` /
   `customProgramCacheKey` `'station-stainless-304-v1'`, Z-up anisotropic GGX + dual
-  outdoor/underground IBL, hybrid UV-albedo panel mode for `LiftDetail` /
+  outdoor/underground IBL with a `1e-3` triplanar tie-breaker so 45° bevels never flicker,
+  hybrid UV-albedo panel mode for `LiftDetail` /
   `BoothCounterPanels`, Ghost/Clear translucency bypass, preserved original `material.name`
   and `material.color` hex for GLTF export, Low-LOD eligibility in `modelDetail.ts` /
   `trainDetail.ts`, untextured batch canonicalization in `materialCanonical.ts` (copying
@@ -162,9 +163,13 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   `omitModelDetail` (preserving Low-LOD budgets) across TVs, billboards, line maps
   (wall & stand via four edge-anchored hardware groups plus stand plinth hardware),
   monitors, digital/analogue clocks, hanging signs (with 12-city rod styling), info booth canopies (`BoothModel.ts`), pole-mounted CCTVs, hangers,
-  pillars, roofs, and bridge/standalone noise barriers and railings, while `resolveCeilingMount`
-  bolts hanger-mounted fixtures strictly to the crossbar underside (`barTop - HANGER_BAR_DEPTH`
-  = `3.8 / 2.8 m`, backed by `±0.536 m` bolted end-caps);
+  pillars, roofs, and bridge/standalone noise barriers and railings (end-cap posts inset
+  `4 mm` from `minX`/`maxX` so clamped collars wrap proudly without coplanar overlap),
+  while `resolveCeilingMount` bolts hanger-mounted fixtures to the crossbar underside
+  (`barTop - HANGER_BAR_DEPTH` = `3.8 / 2.8 m`, backed by `±0.536 m` bolted end-caps whose
+  side flange rails stop at `barLeft`/`barRight`) and ceiling-mounted plates/housings/rods
+  inset their top face by `CEILING_MOUNT_CLEARANCE` (`3 mm`) below `z = ceiling` so
+  `DoubleSide` suspended ceilings never z-fight from above;
   passengers use baked pose/activity atlases from `assets/`). `buildModule` runs
   `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `outdoorSurfaceLift`, and
   `hangerLiftFor`.

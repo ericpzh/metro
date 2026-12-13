@@ -158,6 +158,7 @@ test('stainless onBeforeCompile patches Three.js standard shaders with all unifo
   assert.ok(shader.vertexShader.includes('vStainlessWorldPos'))
   assert.ok(shader.vertexShader.includes('USE_INSTANCING'))
   assert.ok(shader.vertexShader.includes('USE_BATCHING'))
+  assert.ok(shader.fragmentShader.includes('stAn.y + 1e-3 >= stAn.x'), '45-degree bevels have deterministic triplanar tie-breaker')
   assert.ok(shader.fragmentShader.includes('stSampleEnvironment'))
   assert.ok(shader.fragmentShader.includes('stDirectLobe'))
   assert.ok(shader.fragmentShader.includes('stHighlightShoulder'))

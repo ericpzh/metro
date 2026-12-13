@@ -1560,7 +1560,7 @@ test('glass lifts expose their frame and moving car; steel keeps its solid enclo
     setDoors(group, 0)
     assert.equal(sizeOf(group), '2.04×2.04×5', `rot ${rot}`)
     const old = build({ ...mod, cfg: { style: 'steel' } })
-    assert.equal(old.meshes, 135, 'the steel lift carries modular 1x2/1x1 welded cladding panels plus the shared hoistway kit, car top, interior and floor indicators')
+    assert.equal(old.meshes, 137, 'the steel lift carries modular 1x2/1x1 welded cladding panels plus the shared hoistway kit, car top, interior and floor indicators')
     // The steel front wall makes the plan a centimetre asymmetric, so a quarter
     // turn swaps the two horizontal numbers. The foot ring is fitted inside the
     // 2 × 2 plan, so its 2.02 m bar is the short side now; the door side reaches

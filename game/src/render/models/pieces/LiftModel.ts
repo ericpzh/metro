@@ -142,20 +142,42 @@ function telescopingDoors(
 ): void {
   // Stickers face the way the second track steps: outward on a landing, inward in the car.
   const facing = Math.sign(trackStep) || 1
+  const stileW = 0.05 * k
+  const frameD = 0.06 * k
+  const innerW = (LIFT_PANEL_W - 0.10) * k
+  const kickH = 0.49
   for (const sign of [-1, 1]) for (let i = 0; i < 2; i++) {
-    const leaf = slab(parent, panel, sign * (0.18 + i * 0.36) * k, y + i * trackStep, z, LIFT_PANEL_W * k, 0.035 * k, height)
+    // Meet the two inner leaves (i === 0, same Y track) flush at x = 0 with zero overlap while
+    // stacking cleanly with the outer leaf (i === 1, separate Y track) at 0.68 m when open.
+    const leafX = sign * (i === 0 ? LIFT_PANEL_W / 2 : 0.54) * k
+    const leaf = slab(
+      parent,
+      panel,
+      leafX,
+      y + i * trackStep,
+      z,
+      (glazed ? LIFT_PANEL_W - 0.002 : LIFT_PANEL_W) * k,
+      0.035 * k,
+      glazed ? height - 0.002 : height,
+    )
     leaf.name = landing ? 'landing-door-leaf' : 'cabin-door-leaf'
     if (glazed) {
-      for (const x of [-1, 1]) slab(leaf, steel, x * (LIFT_PANEL_W / 2 - 0.025) * k, 0, 0, 0.05 * k, 0.06 * k, height)
-      for (const edge of [-1, 1]) slab(leaf, steel, 0, 0, edge * (height / 2 - 0.04), LIFT_PANEL_W * k, 0.06 * k, 0.08)
-      slab(leaf, steel, 0, 0, -height / 2 + 0.265, LIFT_PANEL_W * k, 0.06 * k, 0.45)
-      if (stripe) slab(leaf, stripe, 0, (y > 0 ? 0.024 : -0.024) * k, -0.16, (LIFT_PANEL_W - 0.08) * k, 0.012 * k, 0.025)
+      // Non-overlapping frame members: full-height stiles flank an inner top rail and inner kickplate.
+      for (const x of [-1, 1]) slab(leaf, steel, x * (LIFT_PANEL_W / 2 - 0.025) * k, 0, 0, stileW, frameD, height)
+      slab(leaf, steel, 0, 0, height / 2 - 0.04, innerW, frameD, 0.08)
+      slab(leaf, steel, 0, 0, -height / 2 + kickH / 2, innerW, frameD, kickH)
+      if (stripe) slab(leaf, stripe, 0, (y > 0 ? 0.024 : -0.024) * k, -0.16, innerW, 0.012 * k, 0.025)
+    }
+    if (i === 0 && sign === -1) {
+      // Recessed centre meeting-edge astragal bridging x = 0 cleanly without coplanar overlap.
+      const astragal = slab(leaf, steel, (LIFT_PANEL_W / 2) * k, 0, 0, 0.004 * k, 0.028 * k, height - 0.004)
+      astragal.name = 'door-astragal'
     }
     if (sticker && (!sticker.innerOnly || i === 0)) {
       atlasPlate(leaf, sticker.mat, sticker.cell, sticker.w * k, sticker.h, 0, facing * (0.0175 * k + 0.0015), sticker.z - z,
         facing < 0 ? 0 : Math.PI)
     }
-    registerDoorLeaf(leaf, sign, i === 0 ? 0.50 : 0.14, doors, side)
+    registerDoorLeaf(leaf, sign, i === 0 ? 0.68 - LIFT_PANEL_W / 2 : 0.14, doors, side)
   }
 }
 
@@ -226,9 +248,11 @@ function landingPortal(
   const jambY = side * 0.93 * k
   const face = side * k
   landingDoors(g, L, back, panel, steel, glazed, k, { mat: rig.deco.decal, cell: LIFT_CELLS.doorWarning, w: 0.27, h: 0.09, z: 1.46 })
-  slab(g, steel, 0, side * 0.90 * k, L + 0.035, (glazed ? 1.88 : 1.74) * k, 0.22 * k, 0.07)
+  // Keep the landing sill inside the side shaft-crossbeams (±0.94 * k) and seat the jambs
+  // cleanly on top of the 7 cm sill so neither sill nor jambs z-fight at the doorway corners.
+  slab(g, steel, 0, side * 0.90 * k, L + 0.035, (glazed ? 1.76 : 1.74) * k, 0.22 * k, 0.07)
   slab(g, mats.black, 0, side * 0.90 * k, L + 0.0705, 1.0 * k, 0.012 * k, 0.002)
-  for (const x of [-0.79, 0.79]) slab(g, steel, x * k, jambY, L + 1.16, 0.18 * k, 0.14 * k, 2.32)
+  for (const x of [-0.79, 0.79]) slab(g, steel, x * k, jambY, L + 1.195, 0.18 * k, 0.14 * k, 2.25)
   slab(g, steel, 0, jambY, L + 2.45, 1.74 * k, 0.14 * k, 0.26)
   atlasPlate(g, rig.deco.decal, plateCell(spec.label), 0.1, 0.1, 0, face + side * 0.001, L + 2.45, yaw)
   // Hall station on the right-hand jamb.
@@ -862,9 +886,9 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
     slab(g, frame, sx * P, 0, top - 0.05, 0.08 * k, 1.7 * k, 0.1).name = 'shaft-crossbeam'
     slab(g, frame, 0, sx * P, top - 0.05, 1.7 * k, 0.08 * k, 0.1).name = 'shaft-crossbeam'
   }
-  // Side walls: centre mullion, a ring beam at every band, two panes per band.
+  // Side walls: centre mullion (inset 2 mm from ring-beam X faces), ring beams, two panes per band.
   for (const sx of [-1, 1]) {
-    slab(g, frame, sx * P, 0, top / 2, 0.08 * k, 0.06 * k, top)
+    slab(g, frame, sx * P, 0, top / 2, 0.076 * k, 0.06 * k, top)
     slab(g, steel, sx * (G + GLASS_T / 2 + 0.003), 0, 0.075, 0.006, 1.92 * k, 0.15)
     for (const [b, t0] of bands) {
       const t = Math.min(t0, top)
@@ -954,8 +978,8 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
   for (const x of [-0.72 * k, 0.72 * k]) {
     for (const y of [-0.72 * k, 0.72 * k]) slab(cabin, steel, x, y, 1.24, 0.055 * k, 0.055 * k, 2.32)
     slab(cabin, glass, x, 0, 1.3, 0.025 * k, 1.38 * k, 2.12).name = 'cabin-glass'
-    slab(cabin, steel, x, 0, 0.2, 0.055 * k, 1.44 * k, 0.2)
-    slab(cabin, steel, x, 0, 2.3, 0.055 * k, 1.44 * k, 0.12)
+    slab(cabin, steel, x, 0, 0.2, 0.055 * k, 1.385 * k, 0.2)
+    slab(cabin, steel, x, 0, 2.3, 0.055 * k, 1.385 * k, 0.12)
   }
   cabinInterior(ctx, cabin, steel, rig, labels, order, k, true, anyBack)
   carTop(cabin, mats, k, anyBack)
@@ -965,8 +989,8 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
     glassCabinDoors(cabin, true, mats, steel, glass, cabinDoors, k, rig.deco)
   } else {
     slab(cabin, glass, 0, 0.72 * k, 1.3, 1.38 * k, 0.025 * k, 2.12).name = 'cabin-glass'
-    slab(cabin, steel, 0, 0.72 * k, 0.2, 1.44 * k, 0.055 * k, 0.2)
-    slab(cabin, steel, 0, 0.72 * k, 2.3, 1.44 * k, 0.055 * k, 0.12)
+    slab(cabin, steel, 0, 0.72 * k, 0.2, 1.385 * k, 0.055 * k, 0.2)
+    slab(cabin, steel, 0, 0.72 * k, 2.3, 1.385 * k, 0.055 * k, 0.12)
   }
   glassCabinDoors(cabin, false, mats, steel, glass, cabinDoors, k, rig.deco)
   g.userData.liftAnim = anim

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createModule, toState } from '../src/build/model.ts'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
 import { VentModel } from '../src/render/models/pieces/VentModel.ts'
 import { equipmentReason, moduleEnvelope, placementBlocked, isMovableModule } from '../src/sim/placement.ts'
 import { folderTiles, isDecorType } from '../src/app/store/catalog.ts'
@@ -32,9 +33,9 @@ test('the grille touches the ceiling and matches its collision bounds at every r
     const envelope = moduleEnvelope(vent)
     for (const axis of ['x', 'y', 'z']) {
       close(bounds.min[axis], envelope[`${axis}0`])
-      close(bounds.max[axis], envelope[`${axis}1`])
+      close(bounds.max[axis], axis === 'z' ? envelope.z1 - CEILING_MOUNT_CLEARANCE : envelope[`${axis}1`])
     }
-    close(bounds.max.z, z + 5)
+    close(bounds.max.z, z + 5 - CEILING_MOUNT_CLEARANCE)
     const backing = new THREE.Box3().setFromObject(model.children[4])
     for (const blade of model.children.slice(5)) {
       const box = new THREE.Box3().setFromObject(blade)
@@ -49,9 +50,9 @@ test('a grille hangs from the real slab, and from the top block over its own cel
   // under a **top block** hangs from that block (`hungCeilingAim`).
   const data = { mats: { steel: mat }, data: { cells: [{ x: 2, y: 3, z: 5, fill: 'solid' }, { x: 2, y: 3, z: 9, fill: 'solid' }], modules: [], lines: [] } }
   const flush = createModule('vent', 2, 3, 5, 'vent')
-  close(new THREE.Box3().setFromObject(new VentModel(data).build(flush)).max.z, 9)
+  close(new THREE.Box3().setFromObject(new VentModel(data).build(flush)).max.z, 9 - CEILING_MOUNT_CLEARANCE)
   const under = createModule('vent', 2, 3, 8, 'vent2')
-  close(new THREE.Box3().setFromObject(new VentModel(data).build(under)).max.z, 9, 'the cell under the top block hangs from it')
+  close(new THREE.Box3().setFromObject(new VentModel(data).build(under)).max.z, 9 - CEILING_MOUNT_CLEARANCE, 'the cell under the top block hangs from it')
 })
 
 test('vents require ceiling support, fit over furniture and refuse structural or fitting clashes', () => {

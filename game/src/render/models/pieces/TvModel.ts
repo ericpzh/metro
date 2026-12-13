@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, modelCeilingLocal, ownedMaterial, slab, plate, plateOf, placeLocal } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, PieceBuilder, modelCeilingLocal, ownedMaterial, slab, plate, plateOf, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { posterFor } from '../../../sim/billboards.ts'
 import { TV_BEZEL, TV_SCREEN_WIDTH, type TvPairSlot } from '../../../sim/tvs.ts'
@@ -131,7 +131,8 @@ function buildTv(ctx: ModuleContext, mod: Extract<Module, { type: 'tv' }>): THRE
       const rod = slab(g, rodMat, x, 0, (zc + sh / 2 + ceiling) / 2, 0.05, 0.05, ceiling - (zc + sh / 2) - 0.04)
       rod.name = `tv-rod-${i}`
       tubeModelDetail(rod)
-      omitModelDetail(slab(g, mats.darkSteel, x, 0, ceiling - 0.02, 0.16, 0.16, 0.04))
+      const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
+      omitModelDetail(slab(g, mats.darkSteel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.16, 0.16, plateH))
       hw.ceilingMountHardware(x, 0, ceiling, 0.16, 0.16, 0.04, 0.05, housingTop, 'rod')
     }
   }

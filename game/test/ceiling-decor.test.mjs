@@ -11,6 +11,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
+import { createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import {
   ceilingMountHeight,
   ceilingMountMissing,
@@ -473,8 +475,8 @@ test('球机 hugs the slab it hangs from and 半球机 snaps flush, taller ceili
   }
   const ptz = buildTall(createModule('cctv-ptz', 0, 0, 0, 'ptz', 0))
   const dome = buildTall(createModule('cctv-dome', 0, 0, 0, 'dome', 0))
-  assert.ok(Math.abs(ptz.max.z - 5) < 1e-6, '球机 mount touches the tall slab')
-  assert.ok(Math.abs(dome.max.z - 5) < 1e-6, '半球机 base sits flush under the tall slab')
+  assert.ok(Math.abs(ptz.max.z - (5 - CEILING_MOUNT_CLEARANCE)) < 1e-6, '球机 mount clears the tall slab underside')
+  assert.ok(Math.abs(dome.max.z - (5 - CEILING_MOUNT_CLEARANCE)) < 1e-6, '半球机 base clears the tall slab underside')
   assert.ok(ptz.min.z > 3.9, '球机 globe rides the short stem under the tall slab it hangs from')
   assert.ok(dome.min.z > 4.7, '半球机 rides up with the slab it is bolted to')
 })
@@ -485,7 +487,7 @@ test('球机 hangs below its arm and 半球机 sits flush beneath the ceiling in
     const dome = build(createModule('cctv-dome', 0, 0, 0, 'dome', rot))
     for (const { box, meshes } of [ptz, dome]) {
       assert.ok(box.min.x > -0.5 && box.max.x < 0.5 && box.min.y > -0.5 && box.max.y < 0.5, 'hardware stays inside its tile')
-      assert.ok(Math.abs(box.max.z - 4) < 1e-6, 'mount touches the slab without protruding through it')
+      assert.ok(Math.abs(box.max.z - (4 - CEILING_MOUNT_CLEARANCE)) < 1e-6, 'mount clears the slab without protruding through it')
       const shell = meshes.find((m) => m.geometry.type === 'SphereGeometry' && m.geometry.parameters.thetaStart === Math.PI / 2)
       assert.ok(shell, 'the glass cover is a lower hemisphere')
       const glassBox = new THREE.Box3().setFromObject(shell)
@@ -1230,5 +1232,47 @@ test('analogue clock and pole-mounted CCTV variants carry bolted pole hardware o
     if (paletteId === 'cctv-post') {
       assert.ok(Math.abs(box.min.z) < 1e-6, 'cctv-post base flange sits flush on z = 0')
     }
+  }
+})
+
+test('every ceiling-mounted piece stays strictly below a suspended ceiling underside to prevent z-fighting', () => {
+  const prevDoc = globalThis.document
+  const ctx2d = new Proxy({}, { get: (_t, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {} })
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) }
+  const mats = createModelMaterials()
+  const stubTex = new THREE.Texture()
+  const stubMat = new THREE.MeshBasicMaterial()
+  try {
+    const ceilingZ = 4
+    const cells = [{ x: 0, y: 0, z: 0, fill: 'solid' }, { x: 0, y: 0, z: ceilingZ, fill: 'solid', tags: ['suspended-ceiling'] }]
+    const ids = [
+      'light-rectangular', 'light-circular', 'vent', 'sign-ceiling', 'tv',
+      'clock', 'clock-digital', 'clock-countdown', 'cctv', 'cctv-ptz', 'cctv-dome', 'monitor-ceiling',
+    ]
+    for (const id of ids) {
+      const mod = createModule(id, 0, 0, 0, `ceil-${id}`, 0)
+      const owned = []
+      const group = buildModule(mod, {
+        mats,
+        data: { name: 't', seed: 1, cells, modules: [mod], lines: [] },
+        trackCells: new Set(),
+        owned,
+        tvPlate: () => stubTex,
+        ads: { adFace: (_s, w, h) => ({ geometry: new THREE.PlaneGeometry(w, h), material: stubMat }) },
+      })
+      group.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(group)
+      assert.ok(
+        box.max.z <= ceilingZ - CEILING_MOUNT_CLEARANCE + 1e-5,
+        `${id}: top face (${box.max.z.toFixed(4)}) must clear ceiling underside at z=${ceilingZ} by ${CEILING_MOUNT_CLEARANCE} m`,
+      )
+      disposeObject(group)
+      for (const m of owned) { if (m.map) m.map.dispose(); m.dispose() }
+    }
+  } finally {
+    stubTex.dispose()
+    stubMat.dispose()
+    disposeModelMaterials(mats)
+    globalThis.document = prevDoc
   }
 })

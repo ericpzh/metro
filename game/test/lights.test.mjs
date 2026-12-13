@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createModule, toState } from '../src/build/model.ts'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
 import { LightModel } from '../src/render/models/pieces/LightModel.ts'
 import { equipmentReason, moduleEnvelope, placementBlocked, movedModule } from '../src/sim/placement.ts'
 import { pillarOffset } from '../src/sim/structures.ts'
@@ -23,7 +24,7 @@ test('the luminous face sits below the steel backing without coincident visible 
     model.updateMatrixWorld(true)
     const housing = new THREE.Box3().setFromObject(model.children[0])
     const diffuser = new THREE.Box3().setFromObject(model.children[1])
-    close(housing.max.z, 5)
+    close(housing.max.z, 5 - CEILING_MOUNT_CLEARANCE)
     close(diffuser.max.z, housing.min.z)
     close(housing.min.z - diffuser.min.z, 0.01)
     assert.ok(diffuser.min.z < housing.min.z - 0.009, 'steel cannot compete with the emitting face in the depth buffer')
@@ -39,7 +40,7 @@ test('each light touches its ceiling with no gap, with collision matching the dr
       const envelope = moduleEnvelope(m)
       for (const axis of ['x', 'y', 'z']) {
         close(bounds.min[axis], envelope[`${axis}0`])
-        close(bounds.max[axis], envelope[`${axis}1`])
+        close(bounds.max[axis], axis === 'z' ? envelope.z1 - CEILING_MOUNT_CLEARANCE : envelope[`${axis}1`])
       }
       assert.equal(envelope.z1, z + 5, 'unsupported legacy preview keeps its authored offset without rounding to the editing grid')
     }
@@ -74,13 +75,13 @@ test('a light hangs from the real slab, and from the top block over its own cell
   const cells = [{ x: 2, y: 3, z: 5, fill: 'solid' }, { x: 2, y: 3, z: 9, fill: 'solid' }]
   const ctx2 = { mats: { steel: mat }, data: { cells, modules: [], lines: [] } }
   const flush = createModule('light-circular', 2, 3, 5, 'l')
-  close(new THREE.Box3().setFromObject(new LightModel(ctx2).build(flush)).max.z, 9, 'flush under the shifted station’s slab')
+  close(new THREE.Box3().setFromObject(new LightModel(ctx2).build(flush)).max.z, 9 - CEILING_MOUNT_CLEARANCE, 'flush under the shifted station’s slab')
   // A taller room: with no slab at 9 the light reaches the one at 10, not the 4 m line at 8.
   const tall = { mats: { steel: mat }, data: { cells: [{ x: 2, y: 3, z: 5, fill: 'solid' }, { x: 2, y: 3, z: 10, fill: 'solid' }], modules: [], lines: [] } }
-  close(new THREE.Box3().setFromObject(new LightModel(tall).build(flush)).max.z, 10, 'flush under a five-metre room’s slab')
+  close(new THREE.Box3().setFromObject(new LightModel(tall).build(flush)).max.z, 10 - CEILING_MOUNT_CLEARANCE, 'flush under a five-metre room’s slab')
   // The cell under the top block: the light hangs from that block, at its own cell's top.
   const under = createModule('light-circular', 2, 3, 8, 'l2')
-  close(new THREE.Box3().setFromObject(new LightModel(ctx2).build(under)).max.z, 9, 'the cell under the top block hangs from it')
+  close(new THREE.Box3().setFromObject(new LightModel(ctx2).build(under)).max.z, 9 - CEILING_MOUNT_CLEARANCE, 'the cell under the top block hangs from it')
 })
 
 test('the tool hangs a piece in the free cell under the top block of the column', () => {

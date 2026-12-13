@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { surfaceModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, slab } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, PieceBuilder, slab } from '../PieceBuilder.ts'
 import { HANGER_BAR_TOP, HANGER_BAR_DEPTH, HANGER_POST_BAR_TOP, HANGER_POST_WIDTH, HANGER_POST_OFFSET, hangerCells, hangerRoofZ } from '../../../sim/hangers.ts'
 import type { HangerModule } from '../../../sim/hangers.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
@@ -31,9 +31,9 @@ export class HangerModel extends PieceBuilder {
     //    (zero coplanar overlap with `hanger-bar`), front/rear T-slot cable channels, bolted end-cap
     //    closure plates (covering ±0.536 m so end-cell TV/sign plates bolt cleanly underneath without
     //    overhang), bay splice flanges, and top inspection covers.
-    const flangeLen = mod.w + 0.056
+    const flangeLen = mod.w
     // Top & bottom side flange rails hug the beam sides cleanly flush at barTop & barBottom
-    // (zero coplanar overlap with hanger-bar top/bottom quads, keeping exact [barBottom, barTop] Z bounds).
+    // and terminate at barLeft/barRight where the bolted end-cap collars begin (zero overlap).
     for (const sy of [-(HANGER_BAR_DEPTH / 2 + 0.005), HANGER_BAR_DEPTH / 2 + 0.005]) {
       hw.box('steel', centre, sy, barTop - 0.007, flangeLen, 0.010, 0.014)
       hw.box('steel', centre, sy, barBottom + 0.007, flangeLen, 0.010, 0.014)
@@ -59,12 +59,12 @@ export class HangerModel extends PieceBuilder {
 
     // Structural bolted splice flanges every 2 m along the crossbar span.
     for (let sx = 1.5; sx < mod.w - 1.0; sx += 2) {
-      hw.box('black', sx, 0, barMidZ, 0.004, HANGER_BAR_DEPTH + 0.016, HANGER_BAR_DEPTH - 0.002)
+      hw.box('black', sx, 0, barMidZ, 0.004, HANGER_BAR_DEPTH + 0.022, HANGER_BAR_DEPTH - 0.002)
       for (const dx of [-0.011, 0.011]) {
-        hw.box('darkSteel', sx + dx, 0, barMidZ, 0.018, HANGER_BAR_DEPTH + 0.020, HANGER_BAR_DEPTH - 0.002)
+        hw.box('darkSteel', sx + dx, 0, barMidZ, 0.018, HANGER_BAR_DEPTH + 0.024, HANGER_BAR_DEPTH - 0.002)
       }
       for (const face of ['-y', '+y'] as const) {
-        const fy = face === '-y' ? -(HANGER_BAR_DEPTH / 2 + 0.010) : (HANGER_BAR_DEPTH / 2 + 0.010)
+        const fy = face === '-y' ? -(HANGER_BAR_DEPTH / 2 + 0.012) : (HANGER_BAR_DEPTH / 2 + 0.012)
         for (const dx of [-0.011, 0.011]) {
           for (const sz of [-0.056, 0.056]) {
             hw.screw(face, sx + dx, fy, barMidZ + sz, 0.0048, 0.0024)
@@ -143,8 +143,9 @@ export class HangerModel extends PieceBuilder {
         const [x, y] = run[index]!
         const roof = hangerRoofZ(this.ctx.data.cells, this.ctx.data.modules, mod, x, y) ?? mod.z + 5
         const height = Math.max(0, roof - (mod.z + 1 + barTop))
-        if (height > 0) {
-          const rod = slab(group, steel, index, 0, barTop + height / 2, 0.08, 0.08, height)
+        const rodHeight = Math.max(0, height - CEILING_MOUNT_CLEARANCE - 0.001)
+        if (rodHeight > 0) {
+          const rod = slab(group, steel, index, 0, barTop + rodHeight / 2, 0.08, 0.08, rodHeight)
           rod.name = 'hanger-suspension'
           tubeModelDetail(rod)
         }
@@ -175,7 +176,8 @@ export class HangerModel extends PieceBuilder {
         // Upper roof/ceiling mounting flange plate + 4 anchor bolts + retaining collar.
         if (height > 0.14) {
           const topZ = barTop + height
-          hw.box('darkSteel', index, 0, topZ - 0.017, 0.26, 0.26, 0.032)
+          const plateH = 0.033 - CEILING_MOUNT_CLEARANCE
+          hw.box('darkSteel', index, 0, topZ - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.26, 0.26, plateH)
           for (const sx of [-0.092, 0.092]) {
             for (const sy of [-0.092, 0.092]) {
               hw.cyl('steel', index + sx, sy, topZ - 0.035, 0.011, 0.005, 'z', 8)

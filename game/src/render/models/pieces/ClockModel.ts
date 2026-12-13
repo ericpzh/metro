@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { canvasTexture, modelCeilingLocal, PieceBuilder, plate, slab, placeLocal } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, canvasTexture, modelCeilingLocal, PieceBuilder, plate, slab, placeLocal } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { clockHandAngles, clockTextOf, dayAt } from '../../../sim/clock.ts'
 import type { SimCalendar } from '../../../sim/clock.ts'
@@ -272,7 +272,8 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
   const rodTop = ceiling - 0.004
   slab(g, mats.darkSteel, 0, rodDepth, caseTop - 0.045, 0.09, 0.09, 0.09) // the lug on the case rim
   slab(g, mats.steel, 0, rodDepth, (rodBottom + rodTop) / 2, 0.03, 0.03, rodTop - rodBottom)
-  slab(g, mats.darkSteel, 0, rodDepth, ceiling - 0.018, 0.15, 0.15, 0.036)
+  const plateH = 0.036 - CEILING_MOUNT_CLEARANCE
+  slab(g, mats.darkSteel, 0, rodDepth, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.15, 0.15, plateH)
   // Bolted hanging-pole hardware matching TV / digital clock / monitor suspension fittings:
   // ceiling flange anchor bolts, upper locknut collar, bolted saddle yoke + clevis cross-bolt
   // on top of the rim lug, plus side lug fasteners and power/sync grommet.
@@ -421,7 +422,8 @@ function buildDigitalClock(mats: ModelMaterials, ceiling: number, display = mats
     const rodTop = ceiling - 0.004
     const rod = slab(g, mats.darkSteel, x, 0, (rodTop + caseTop) / 2, 0.028, 0.028, rodTop - caseTop)
     tubeModelDetail(rod)
-    omitModelDetail(slab(g, mats.steel, x, 0, ceiling - 0.01, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02))
+    const plateH = 0.02 - CEILING_MOUNT_CLEARANCE
+    omitModelDetail(slab(g, mats.steel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, plateH))
     hw.ceilingMountHardware(x, 0, ceiling, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02, 0.028, caseTop, 'darkSteel')
   }
   for (const side of [1, -1]) {

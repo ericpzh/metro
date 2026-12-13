@@ -57,8 +57,14 @@ export function buildBridgeRailing(
     hw.box('darkSteel', bx, y, 0.92, 0.032, 0.052, 0.022)
   }
 
-  const addPost = (x: number, cap: boolean): void => {
-    const post = slab(g, mats.steel, x, y, cap ? 0.88 : 0.9, 0.08, 0.08, cap ? 0.66 : 0.7)
+  const addPost = (x: number, cap: 'start' | 'end' | false): void => {
+    // Inset an end-cap post's outer face by 4 mm from minX/maxX so the clamped baseplate,
+    // collar sleeves, rail clamps, and handrail saddle wrap proudly around it without
+    // coplanar z-fighting, while keeping the inner face flush with railLo/railHi.
+    const inset = cap ? 0.004 : 0
+    const postW = 0.08 - inset
+    const postX = cap === 'start' ? x + inset / 2 : cap === 'end' ? x - inset / 2 : x
+    const post = slab(g, mats.steel, postX, y, cap ? 0.88 : 0.9, postW, 0.08, cap ? 0.66 : 0.7)
     post.name = 'bridge-railing-post'; beamModelDetail(post, 'z')
 
     // Bolted structural baseplate (bottom strictly flush at z = 0.55), collar sleeve, & 4 anchor bolts.
@@ -109,8 +115,8 @@ export function buildBridgeRailing(
     if (catenary && x % 8 === 0) continue
     addPost(x, false)
   }
-  if (capStart) addPost(minX + postHalf, true)
-  if (capEnd) addPost(maxX - postHalf, true)
+  if (capStart) addPost(minX + postHalf, 'start')
+  if (capEnd) addPost(maxX - postHalf, 'end')
 
   hw.flush(g, {
     darkSteel: mats.darkSteel ?? mats.steel,

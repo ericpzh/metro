@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
-import { PieceBuilder, modelCeilingLocal, slab, plate, placeLocal } from '../PieceBuilder.ts'
+import { CEILING_MOUNT_CLEARANCE, PieceBuilder, modelCeilingLocal, slab, plate, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { mountedSignBoards, signBoardsOf, signBoardsPanel, signMountSpec, signStyleFor } from '../../../sim/sign.ts'
 import type { SignBoards, SignLayout, SignPanelSize } from '../../../sim/sign.ts'
@@ -133,7 +133,8 @@ function mountHangingSign(
     const rod = slab(g, rodMat, x, 0, (rodBottom + rodTop) / 2, 0.05, 0.05, rodTop - rodBottom)
     rod.name = `sign-rod-${i}`
     tubeModelDetail(rod)
-    omitModelDetail(slab(g, ctx.mats.darkSteel, x, 0, ceiling - 0.02, 0.16, 0.16, 0.04))
+    const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
+    omitModelDetail(slab(g, ctx.mats.darkSteel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.16, 0.16, plateH))
     if (rodTop - rodBottom > 0.06) {
       rodHw.ceilingMountHardware(x, 0, ceiling, 0.16, 0.16, 0.04, 0.05, rodBottom, 'rod')
     }

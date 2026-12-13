@@ -256,3 +256,76 @@ test('the car pose is deterministic and reports a door fraction in 0..1', () => 
   assert.ok(pose[5] >= 0 && pose[5] <= 1, `door fraction out of range: ${pose[5]}`)
   assert.ok(pose[6] === 1 || pose[6] === 2, `door side out of range: ${pose[6]}`)
 })
+
+test('glazed lift doors keep non-overlapping frame members and a clean centre seam', async () => {
+  const THREE = await import('three')
+  const { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } = await import('../src/render/models.ts')
+  const prevDoc = globalThis.document
+  const ctx2d = new Proxy({}, { get: (_t, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {} })
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) }
+  try {
+    const mats = createModelMaterials()
+    const lift = { ...twoStorey(), cfg: { ...twoStorey().cfg, style: 'glass' } }
+    const data = { name: 't', seed: 1, cells: floors([0, LIFT_STEP]), modules: [lift], lines: [] }
+    const owned = []
+    const root = buildModule(lift, { mats, data, trackCells: new Set(), finish: () => mats.steel, owned })
+    try {
+      root.updateMatrixWorld(true)
+      const landings = root.userData.liftLandings ?? []
+      assert.ok(landings.length > 0, 'glazed lift builds landing doors')
+      for (const landing of landings) {
+        const leaves = landing.userData.doors ?? []
+        assert.equal(leaves.length, 4, 'four telescoping leaves per landing')
+        // Inner leaves (|x| < 0.3) share the same Y track and must not overlap at x = 0.
+        const inner = leaves.filter((l) => Math.abs(l.position.x) < 0.3)
+        assert.equal(inner.length, 2)
+        const [a, b] = inner.map((l) => {
+          const box = new THREE.Box3()
+          for (const c of l.children) if (c.isMesh && c.name !== 'door-astragal') box.expandByObject(c)
+          return box
+        }).sort((p, q) => p.min.x - q.min.x)
+        assert.ok(b.min.x >= a.max.x - 1e-6, `inner door leaves must not overlap (${a.max.x} vs ${b.min.x})`)
+        // Each glazed leaf's steel frame pieces (2 stiles, 1 top rail, 1 kickplate) must never overlap in volume.
+        for (const leaf of leaves) {
+          const frameBoxes = leaf.children
+            .filter((c) => c.isMesh && c.geometry.type === 'BoxGeometry' && c.name !== 'door-astragal')
+            .map((c) => new THREE.Box3().setFromObject(c))
+          assert.equal(frameBoxes.length, 4, 'two stiles, one top rail, one kickplate')
+          for (let i = 0; i < frameBoxes.length; i++) {
+            for (let j = i + 1; j < frameBoxes.length; j++) {
+              const p = frameBoxes[i], q = frameBoxes[j]
+              const ox = Math.min(p.max.x, q.max.x) - Math.max(p.min.x, q.min.x)
+              const oy = Math.min(p.max.y, q.max.y) - Math.max(p.min.y, q.min.y)
+              const oz = Math.min(p.max.z, q.max.z) - Math.max(p.min.z, q.min.z)
+              assert.ok(ox <= 1e-4 || oy <= 1e-4 || oz <= 1e-4, `glazed door frame pieces ${i} and ${j} overlap (${ox}, ${oy}, ${oz})`)
+            }
+          }
+        }
+      }
+      // Side shaft-crossbeams must not be coplanar on X with landing sills at the doorway corners.
+      const invRoot = root.matrixWorld.clone().invert()
+      const sideBeams = []
+      const sills = []
+      root.traverse((o) => {
+        if (!o.isMesh || o.geometry.type !== 'BoxGeometry') return
+        const box = new THREE.Box3().setFromObject(o).applyMatrix4(invRoot)
+        const sx = box.max.x - box.min.x, sy = box.max.y - box.min.y, sz = box.max.z - box.min.z
+        if (o.name === 'shaft-crossbeam' && sy > 1.5) sideBeams.push(box)
+        if (sx > 1.6 && sy > 0.2 && sy < 0.25 && Math.abs(sz - 0.07) < 0.005) sills.push(box)
+      })
+      assert.ok(sideBeams.length > 0 && sills.length > 0, 'found glazed shaft side beams and landing sills')
+      for (const sill of sills) {
+        for (const beam of sideBeams) {
+          assert.ok(Math.abs(sill.max.x - beam.max.x) > 0.01 && Math.abs(sill.min.x - beam.min.x) > 0.01,
+            `landing sill X [${sill.min.x}, ${sill.max.x}] must stay clear of side crossbeam X [${beam.min.x}, ${beam.max.x}]`)
+        }
+      }
+    } finally {
+      disposeObject(root)
+      for (const m of owned) { if (m.map) m.map.dispose(); m.dispose() }
+      disposeModelMaterials(mats)
+    }
+  } finally {
+    globalThis.document = prevDoc
+  }
+})

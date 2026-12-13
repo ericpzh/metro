@@ -333,3 +333,32 @@ test('line-coupled predicate flags exact photo-verified cities', () => {
     ['chengdu', 'chongqing', 'zhengzhou'],
   )
 })
+
+test('TVM rear service door lid side returns face outward into the gap rather than inward', () => {
+  const mod = createModule('tvm', 0, 0, 0, 'tvm-rear-returns', 0)
+  const root = buildModule(mod, ctxFor('guangzhou', '#00a3e0', [mod]))
+  const seams = meshByName(root, 'tvm-vent-and-hatch-recesses')
+  assert.ok(seams, 'TVM emits vent and hatch recesses')
+  const pos = seams.geometry.attributes.position
+  const norm = seams.geometry.attributes.normal
+  // The rear service door lid sits at y ∈ [0.294, 0.298] with its +x edge at x ≈ 0.2997.
+  // Its return wall must face +x (outward into the gap between lid and recess), not -x.
+  let checked = 0
+  for (let i = 0; i < pos.count; i += 3) {
+    const xs = [pos.getX(i), pos.getX(i + 1), pos.getX(i + 2)]
+    const ys = [pos.getY(i), pos.getY(i + 1), pos.getY(i + 2)]
+    const maxY = Math.max(...ys), minY = Math.min(...ys)
+    if (Math.abs(minY - 0.294) < 1e-4 && Math.abs(maxY - 0.298) < 1e-4) {
+      const avgX = (xs[0] + xs[1] + xs[2]) / 3
+      const nx = norm.getX(i)
+      if (Math.abs(avgX - 0.2997) < 0.002) {
+        assert.ok(nx > 0.9, `rear lid +x return must face +x (got nx=${nx})`)
+        checked++
+      } else if (Math.abs(avgX + 0.2997) < 0.002) {
+        assert.ok(nx < -0.9, `rear lid -x return must face -x (got nx=${nx})`)
+        checked++
+      }
+    }
+  }
+  assert.ok(checked >= 4, `verified all rear lid side-return triangles (got ${checked})`)
+})

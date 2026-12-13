@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createModule } from '../src/build/model.ts'
 import { PlateSystem } from '../src/render/scene/systems/PlateSystem.ts'
 import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
+import { CEILING_MOUNT_CLEARANCE } from '../src/render/models/PieceBuilder.ts'
 import { buildModule } from '../src/render/models.ts'
 import { equipmentReason, moduleEnvelope, moduleFootprint, wallSide, isCeilingHung, isWallMounted, isMovableModule } from '../src/sim/placement.ts'
 import { isDecorType, isWallMountedType, familyFor, familyOptions, folderTiles } from '../src/app/store/catalog.ts'
@@ -65,7 +66,7 @@ test('small hanging monitor fits one tile and suspension reaches a taller slab',
   assert.equal(equipmentReason(cells, [], m), '')
   const box = new THREE.Box3().setFromObject(buildModule(m, context(cells)))
   assert.ok(box.min.x >= 0 && box.max.x <= 1 && box.min.y >= 0 && box.max.y <= 1)
-  assert.ok(Math.abs(box.max.z - 6) < 1e-6, 'rods touch the actual ceiling underside')
+  assert.ok(Math.abs(box.max.z - (6 - CEILING_MOUNT_CLEARANCE)) < 1e-6, 'rods clear the actual ceiling underside')
 })
 
 test('ceiling and wall monitors include merged frame hardware that drops cleanly at Low detail', () => {
