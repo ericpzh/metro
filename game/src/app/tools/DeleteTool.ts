@@ -117,7 +117,7 @@ export class DeleteTool extends ToolController {
         : picked.cfg.variant === 'shell' ? 'roof-shell'
             : picked.cfg.variant === 'truss' ? 'roof-truss'
             : picked.cfg.variant === 'tapered-truss' ? 'roof-tapered' : 'roof'
-        const width = picked.type === 'roof' ? picked.d : 1
+        const width = picked.type === 'roof' ? (picked.d ?? 1) : 1
         const anchor: [number, number, number] = [picked.x, picked.y, picked.z]
         this.ctx.drag.current = {
           active: true, roof: true, deleteTile: true, button: info.button, mode: 'remove', anchor, z: picked.z,

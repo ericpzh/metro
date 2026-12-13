@@ -4,6 +4,7 @@
 
 import type { Root } from 'react-dom/client'
 import { App } from './App.tsx'
+import { UiErrorBoundary } from './UiErrorBoundary.tsx'
 import { Lab } from './Lab.tsx'
 import { initSim, useStore } from './store.ts'
 import { toData } from '../build/model.ts'
@@ -75,7 +76,11 @@ export function renderGame(root: Root): void {
       })
     } catch { /* Storage access may be disabled; the game still opens normally. */ }
   }
-  root.render(isLab ? <Lab /> : isBenchmark ? <BenchmarkRoute /> : <App />)
+  root.render(
+    <UiErrorBoundary onRecover={() => useStore.setState({ tool: 'select', selected: null })}>
+      {isLab ? <Lab /> : isBenchmark ? <BenchmarkRoute /> : <App />}
+    </UiErrorBoundary>,
+  )
   window.__metro = useStore
 
   // A demo link loaded its station (and its worker) above; a second `init` would

@@ -39,7 +39,8 @@ import { stairLengthOf } from '../../sim/stairs.ts'
 
 import { cellKey, faceFinish, facePresent, SUSPENDED_CEILING } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
-import { bridgeStopperEnd, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
+import { bridgeStopperEnd, supportedTrackRunLength, trackBedStyle, trackCatenaryStyle } from '../../sim/track.ts'
+import { glassSpec } from '../../sim/glassPanels.ts'
 import { tunnelLining } from '../../sim/tunnel.ts'
 import { finishLabel } from '../../sim/finishes.ts'
 import { moduleTarget } from './moduleTarget.ts'
@@ -245,7 +246,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     st.setModuleType('bridge')
     st.setTrackBed(trackBedStyle(mod))
     st.setStructureOptions({
-      bridgeLength: mod.w,
+      bridgeLength: supportedTrackRunLength(typeof mod.w === 'number' && Number.isFinite(mod.w) ? mod.w : 16),
       bridgeRailing: mod.cfg.bridgeRailing ?? 'railing',
       bridgeCatenaryStyle: trackCatenaryStyle(mod),
       bridgeStopper: bridgeStopperEnd(mod) !== 0,
@@ -258,7 +259,10 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     st.setTrackBed(trackBedStyle(mod))
     st.setRailCatenaryStyle(mod.cfg.catenaryStyle === 'gantry' ? 'gantry' : 'canopy')
     if (mod.cfg.tunnel) st.setTunnelLining(tunnelLining(mod))
-    else st.setRailDir(mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction ?? 'up')
+    else {
+      const rawDir = mod.cfg.dir ?? st.station.lines.find(line => line.id === mod.cfg.line)?.direction
+      st.setRailDir(rawDir === 'down' || rawDir === 'terminal' ? rawDir : 'up')
+    }
     st.setTool(mod.cfg.tunnel ? 'tunnel' : 'rail')
     if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })
     if (shouldNotify) st.setNotice(msg('picked_value', label))
@@ -294,12 +298,26 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   st.setModuleType(optionId)
   if (mod.type === 'exit' && mod.cfg.style !== 'virtual') useStore.setState({ exitWidth: Math.max(3, exitSpan(mod).half * 2) })
   if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish })
-  if (mod.type === 'road') useStore.setState({ roadDirection: mod.cfg.direction, roadWidth: (mod.rot ?? 0) % 2 ? mod.d : mod.w })
+  if (mod.type === 'road') {
+    const rawWidth = (mod.rot ?? 0) % 2 ? mod.d : mod.w
+    const roadWidth = rawWidth === 6 || rawWidth === 12 || rawWidth === 18 || rawWidth === 24 ? rawWidth : 6
+    useStore.setState({
+      roadDirection: mod.cfg.direction === 'one-way' ? 'one-way' : 'two-way',
+      roadWidth,
+    })
+  }
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)
-  if (mod.type === 'hanger') useStore.setState({ hangerLength: mod.w })
-  if (mod.type === 'glass' && optionId === 'curtain-wall') useStore.setState({ curtainWidth: Math.max(1, Math.min(4, mod.w)) as 1 | 2 | 3 | 4, curtainHeight: mod.cfg.curtainHeight ?? 4 })
+  if (mod.type === 'hanger') useStore.setState({ hangerLength: mod.w === 6 || mod.w === 8 ? mod.w : 4 })
+  if (mod.type === 'glass' && optionId === 'curtain-wall') {
+    const fallbackWidth = glassSpec(mod.cfg.variant).w
+    const rawWidth = typeof mod.w === 'number' && Number.isFinite(mod.w) ? mod.w : fallbackWidth
+    const curtainWidth = Math.max(1, Math.min(4, Math.round(rawWidth))) as 1 | 2 | 3 | 4
+    const rawHeight = mod.cfg.curtainHeight
+    const curtainHeight: 2 | 3 | 4 = rawHeight === 2 || rawHeight === 3 || rawHeight === 4 ? rawHeight : 4
+    useStore.setState({ curtainWidth, curtainHeight })
+  }
   if (mod.type === 'mirror') useStore.setState({ mirrorWidth: mirrorSpan(mod.w), mirrorHeight: mirrorSpan(mod.cfg.height) })
-  if (mod.type === 'psd-end' && mod.cfg.variant !== 'cover') useStore.setState({ psdEndHeight: mod.cfg.psd })
+  if (mod.type === 'psd-end' && mod.cfg.variant !== 'cover') useStore.setState({ psdEndHeight: mod.cfg.psd === 'full' ? 'full' : 'half' })
   if (mod.type === 'floor-mark' && mod.cfg.variant === 'direction' && mod.cfg.line) st.setRailLine(mod.cfg.line)
   if (mod.type === 'tactile') st.setTactileColour(tactileColourOf(mod.cfg.colour))
   if (mod.type === 'sidewalk' || mod.type === 'lawn') st.setSidewalkFlat(mod.cfg.flat === true)
@@ -316,7 +334,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     useStore.setState({ balustradeStyle: mod.cfg.style === 'steel' ? 'steel' : 'glass' })
   }
   if (mod.type === 'escalator') {
-    st.setEscalatorDir(mod.cfg.dir)
+    st.setEscalatorDir(mod.cfg.dir === 'down' ? 'down' : 'up')
     st.setEscalatorWidth(escalatorWidthOf(mod))
     // The span comes with the piece: a picked 双层 run arms the 双层 family at
     // its own length, so the next click rebuilds the same two-floor run.
@@ -329,7 +347,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   // A 自动步道 is picked at its own level length, and copies the shared
   // plan width and up/down direction the way the escalator does.
   if (mod.type === 'walkway') {
-    st.setEscalatorDir(mod.cfg.dir)
+    st.setEscalatorDir(mod.cfg.dir === 'down' ? 'down' : 'up')
     st.setEscalatorWidth(escalatorWidthOf(mod))
     st.setWalkwayLength(walkwayLengthOf(mod))
   }

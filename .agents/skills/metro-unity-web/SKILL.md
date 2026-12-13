@@ -137,9 +137,9 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `Time.frameCount` with zero-`JObject` reply streaming, and high-frequency
   `kind: "camera"` poses and `kind: "audio"` cues/ambience bypass the snapshot
   reducer entirely.
-- **One React tree & one overlay canvas:** `mountUnityUI` tears down any prior `activeShell`
-  before mounting; `StationDesktopUiPresenter` owns the single `StationDesktopUiCanvas`
-  (`DestroyOtherCanvases`, `OverlayCanvasCount()`).
+- **One React tree, error-boundary canvas retention & one overlay canvas:** `mountUnityUI` tears down any prior `activeShell`
+  before mounting, and wraps `UnityShellRoot` in `UiErrorBoundary` (`game/src/app/UiErrorBoundary.tsx`, pinned by `unity/tests/ui-error-boundary.test.mjs`) with `FallbackCanvasHost` so any unexpected React render error keeps the WebView2 hit-test `canvas` mounted in the DOM (preventing pointer/camera input lockup) and offers one-click UI recovery (`edit.cancel` + tool reset to `select`); `StationDesktopUiPresenter` owns the single `StationDesktopUiCanvas`
+  (`DestroyOtherCanvases`, `OverlayCanvasCount()`). Because `StationModuleEdits.ToSaveRecord` omits `w`/`d`/`h` when `<= 1`, shared pick/tool adoption (`PickTool.adoptPickedModule`, `ToolSlice`, `RailSlice`) must normalize omitted dimensions and optional `cfg` fields instead of passing `undefined` into `Math.min`/`Math.max` or `sim/i18n.ts`.
 
 ### 2. Dual-transport publishing, artwork recapture & `#game-loading`
 

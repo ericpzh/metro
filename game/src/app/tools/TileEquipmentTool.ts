@@ -53,7 +53,9 @@ function pieceAt(modules: readonly Module[], x: number, y: number, z: number, ty
 function bayStep(type: string, rot: number, width: number): [number, number] {
   const mod = createModule(type, 0, 0, 0, 'roof-step', rot, width)
   if (mod?.type !== 'roof') return [1, 1]
-  return rot % 2 === 0 ? [mod.w, mod.d] : [mod.d, mod.w]
+  const w = mod.w ?? 1
+  const d = mod.d ?? 1
+  return rot % 2 === 0 ? [w, d] : [d, w]
 }
 
 /** True for the two truss bays, which run lines rather than filling rectangles. */
@@ -66,7 +68,7 @@ function centredModule(type: string, x: number, y: number, z: number, id: string
   const st = useStore.getState()
   const mod = createModule(type, x, y, z, id, rot, width, 'up', 'lane', [], undefined, { storeyHeight: st.station.storeyHeight, sidewalkFlat: st.sidewalkFlat })
   if (mod?.type !== 'roof') return mod
-  const [dx, dy] = rotateLocal(rot, (mod.w - 1) / 2, (mod.d - 1) / 2)
+  const [dx, dy] = rotateLocal(rot, ((mod.w ?? 1) - 1) / 2, ((mod.d ?? 1) - 1) / 2)
   return { ...mod, x: Math.floor(x - dx), y: Math.floor(y - dy) }
 }
 

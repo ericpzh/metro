@@ -4314,3 +4314,39 @@ input.tileSlider {
 .explodedLoadingTrack { height:3px; overflow:hidden; margin-top:24px; background:var(--border, #426078); }
 .explodedLoadingTrack::after { content:''; display:block; width:38%; height:100%; background:var(--accent, #80cfff); animation:loading-sweep 1.5s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion:reduce) { .explodedLoadingTrack::after { animation:none; } }
+
+.uiRecoveryLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: none;
+}
+.uiRecoveryCard {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(520px, calc(100vw - 36px));
+  padding: 12px 16px;
+  border: 1px solid var(--border, #426078);
+  background: var(--panel, #202e3d);
+  color: var(--text, #edf1f5);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  zoom: var(--ui-scale, 1);
+}
+.uiRecoveryText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.uiRecoveryText span {
+  color: var(--muted, #b7c5d1);
+  font-size: 12px;
+}

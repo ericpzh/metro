@@ -228,10 +228,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   - Builder size tiles are one shared ladder: `moduleBuilderAttributes` in
     `app/store/builderAttributes.ts` names every 2–7-option width/length/height
     with `sizeScaleLabel` from `sim/scaleLabels.ts` (窄/宽, 短/长, 矮/高 plus the
-    超/极 rungs), and the 7-rung 间隔 tile in `sim/lineSpacing.ts` reads the same
+    超/极 rungs; clamps non-finite indices safely to `0`), and the 7-rung 间隔 tile in `sim/lineSpacing.ts` reads the same
     ladder. Never hand-write a scale or append metres to a tile; the
     dimension mark carries the exact size. Guard it with
-    `builder-attributes.test.mjs` and `decor-line.test.mjs`.
+    `builder-attributes.test.mjs`, `decor-line.test.mjs`, and `pick-tool.test.mjs`
+    (which also verifies `PickTool.adoptPickedModule` normalizes omitted `w`/`d`/`cfg` fields from Unity saves without producing `NaN` or invalid i18n keys).
+  - Both the standalone web shell (`app/boot.tsx`) and Unity shell (`unity-web/main.tsx`) wrap their root trees in `app/UiErrorBoundary.tsx` so a render exception shows a bilingual recovery banner instead of unmounting the app.
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared
@@ -250,7 +252,7 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   - All built-in UI, notice, and decal strings live in `sim/i18n/messages.ts`
     (verified by `npm run audit:i18n`). Use `msg()` for canonical Chinese data/notices,
     `t()` for active UI, `translate()` at presentation boundaries, `tForLanguage()` for
-    fixed-locale output, and `printed_*` keys for fixed English captions on bilingual
+    fixed-locale output (guarded via `Object.hasOwn` so unknown or undefined keys fall back safely instead of throwing), and `printed_*` keys for fixed English captions on bilingual
     signs.
   - Locale stays out of saves and worker state; `/game/` defaults to `zh-CN`,
     `/game/en/` defaults to `en`, each route persists its own override in

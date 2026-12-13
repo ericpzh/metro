@@ -11,6 +11,7 @@ import { TfiHandDrag } from 'react-icons/tfi'
 import { TbBulldozer } from 'react-icons/tb'
 import { CgColorPicker } from 'react-icons/cg'
 import { App } from '../app/windows/AppShell.tsx'
+import { UiErrorBoundary } from '../app/UiErrorBoundary.tsx'
 import { ViewCube } from '../app/ViewCube.tsx'
 import type { ViewCubeAdapter } from '../app/ViewCubeAdapter.ts'
 import { moduleLabel, useStore } from '../app/store.ts'
@@ -1244,23 +1245,43 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     }
   }
 
+  const recoverUi = (): void => {
+    useStore.setState({
+      tool: 'select',
+      selected: null,
+      curtainWidth: 2,
+      curtainHeight: 4,
+      escalatorDir: 'up',
+      railDir: 'up',
+      liftStyle: 'glass',
+      balustradeStyle: 'glass',
+      gateDoor: 'lane',
+      psdEndHeight: 'half',
+      hangerLength: 4,
+      roadWidth: 6,
+      roadDirection: 'two-way',
+    })
+    stationBridge.send('edit.cancel', {})
+  }
   const root = createRoot(element)
   root.render(
-    <UnityShellRoot
-      canvas={canvas}
-      host={host}
-      adapter={cameraAdapter}
-      desktop={desktopOverlay}
-      initialBenchmark={isBenchmark}
-      initialStartScreen={initialStartScreen}
-      registerToggle={open => { openDesktopBenchmark = open }}
-      registerReturnPrompt={open => { openReturnToStartPrompt = open }}
-      pickOpen={pickDesktopOpen}
-      saveFile={saveStationFile}
-      continueAutosave={continueAutosave}
-      onClosePromptChange={open => { closePromptOpen = open }}
-      onStartScreenChange={handleStartScreenChange}
-    />,
+    <UiErrorBoundary canvas={canvas} onRecover={recoverUi}>
+      <UnityShellRoot
+        canvas={canvas}
+        host={host}
+        adapter={cameraAdapter}
+        desktop={desktopOverlay}
+        initialBenchmark={isBenchmark}
+        initialStartScreen={initialStartScreen}
+        registerToggle={open => { openDesktopBenchmark = open }}
+        registerReturnPrompt={open => { openReturnToStartPrompt = open }}
+        pickOpen={pickDesktopOpen}
+        saveFile={saveStationFile}
+        continueAutosave={continueAutosave}
+        onClosePromptChange={open => { closePromptOpen = open }}
+        onStartScreenChange={handleStartScreenChange}
+      />
+    </UiErrorBoundary>,
   )
   // The committed snapshot is the player's public state; a browser check reads it
   // instead of scraping the DOM, and can drive the station through the same port

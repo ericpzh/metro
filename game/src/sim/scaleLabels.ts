@@ -40,5 +40,6 @@ const SCALES: Record<SizeAxis, Record<number, readonly MessageKey[]>> = {
 /** One rung's name for a `count`-option size tile on `axis`; values are clamped. */
 export function sizeScaleLabel(axis: SizeAxis, index: number, count: number): string {
   const rungs = SCALES[axis][count] ?? SCALES[axis][3]
-  return msg(rungs[Math.max(0, Math.min(rungs.length - 1, Math.round(index)))])
+  const safeIndex = Number.isFinite(index) ? Math.round(index) : 0
+  return msg(rungs[Math.max(0, Math.min(rungs.length - 1, safeIndex))])
 }

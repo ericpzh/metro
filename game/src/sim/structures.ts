@@ -58,9 +58,11 @@ export function canopyPostRows(width: number): readonly [number, number] {
 }
 export function canopyPosts(m: Extract<Module, { type: 'roof' }>): Array<{ x: number; y: number; height: number }> {
   const posts: Array<{ x: number; y: number; height: number }> = []
-  const ridge = trussRoofRidge(m.d)
-  for (const y of canopyPostRows(m.d)) for (let x = 0; x < m.w; x++) {
-    const height = ridge - (ridge - TRUSS_ROOF_EAVE) * Math.abs(y - (m.d - 1) / 2) / (m.d / 2) - CANOPY_ROOF_DROP - 0.1
+  const d = supportedRoofWidth(m.d)
+  const w = typeof m.w === 'number' && Number.isFinite(m.w) && m.w > 0 ? m.w : TRUSS_ROOF_BAY
+  const ridge = trussRoofRidge(d)
+  for (const y of canopyPostRows(d)) for (let x = 0; x < w; x++) {
+    const height = ridge - (ridge - TRUSS_ROOF_EAVE) * Math.abs(y - (d - 1) / 2) / (d / 2) - CANOPY_ROOF_DROP - 0.1
     posts.push({ x, y, height })
   }
   return posts

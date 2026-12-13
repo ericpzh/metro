@@ -75,7 +75,7 @@ export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, 
   setTunnelLining: (tunnelLining) => set({ tunnelLining }),
 
   setRailLine: (id) => set({ railLineId: id }),
-  setRailDir: (dir) => set({ railDir: dir }),
+  setRailDir: (dir) => set({ railDir: dir === 'down' || dir === 'terminal' ? dir : 'up' }),
   rotateRail: () => set((s) => ({ railRot: (s.railRot + 3) % 4 })),
   setRailCatenaryStyle: (style) => set({ railCatenaryStyle: style }),
   setTrackBed: (bed) => set({ trackBed: bed }),

@@ -24,9 +24,12 @@ function format(template: string, args: readonly unknown[]): string {
 export function msg(key: MessageKey, ...args: readonly unknown[]): string {
   return tForLanguage('zh-CN', key, ...args)
 }
+const messageTable: Readonly<Record<string, { readonly zh: string; readonly en: string }>> = messages
 /** Explicit-language copy for tools and fixed bilingual captions; never changes UI state. */
 export function tForLanguage(locale: Language, key: MessageKey, ...args: readonly unknown[]): string {
-  return format(messages[key][locale === 'en' ? 'en' : 'zh'], args)
+  const entry = Object.hasOwn(messageTable, key) ? messageTable[key] : undefined
+  if (!entry) return typeof key === 'string' ? key : ''
+  return format(entry[locale === 'en' ? 'en' : 'zh'], args)
 }
 /** Use a key directly when authoring new UI. Arguments may include authored names. */
 export function t(key: MessageKey, ...args: readonly unknown[]): string {

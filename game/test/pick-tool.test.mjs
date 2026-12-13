@@ -12,7 +12,10 @@ import { toState, addWalls, addSuspendedCeiling, createModule, paintFace, thinWa
 import { pickCells } from '../src/render/pickCell.ts'
 import { settleSignBoards, signBoardsOf } from '../src/sim/sign.ts'
 import { useStore } from '../src/app/store.ts'
-import { PickTool } from '../src/app/tools/PickTool.ts'
+import { moduleBuilderAttributes } from '../src/app/store/builderAttributes.ts'
+import { adoptPickedModule, PickTool } from '../src/app/tools/PickTool.ts'
+import { tForLanguage } from '../src/sim/i18n.ts'
+import { sizeScaleLabel } from '../src/sim/scaleLabels.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { STAIR_WIDTH_NARROW } from '../src/sim/stairs.ts'
 import { escalatorModule } from '../src/sim/escalators.ts'
@@ -761,4 +764,84 @@ test('picking each traffic-light variant copies its exact palette id and Esc res
       assert.equal(useStore.getState().moduleType, 'tvm')
     }
   } finally { useStore.setState(before) }
+})
+
+test('picking a 1-wide curtain wall with omitted w (Unity save format) never sets NaN or crashes i18n', () => {
+  const before = useStore.getState()
+  try {
+    // Unity StationModuleEdits.ToSaveRecord omits `w` when draft.Width <= 1.
+    const oneWide = {
+      id: 'cw-unity-1',
+      type: 'glass',
+      x: 4,
+      y: 2,
+      z: 0,
+      rot: 0,
+      cfg: { variant: '1x4' },
+    }
+    useStore.setState({
+      station: { ...toState(emptyStation()), modules: [oneWide] },
+      tool: 'pick',
+      curtainWidth: 3,
+      curtainHeight: 2,
+    })
+    assert.equal(adoptPickedModule(oneWide, { select: false }), true)
+    assert.equal(useStore.getState().moduleType, 'curtain-wall')
+    assert.equal(useStore.getState().curtainWidth, 1)
+    assert.equal(useStore.getState().curtainHeight, 4)
+    const attrs = moduleBuilderAttributes('curtain-wall', useStore.getState())
+    assert.ok(attrs.some((a) => a.kind === 'width' && a.label.length > 0))
+    assert.ok(attrs.some((a) => a.kind === 'height' && a.label.length > 0))
+
+    // A wider curtain wall with omitted w falls back to its variant's width, and invalid height falls back to 4.
+    const threeWide = {
+      id: 'cw-unity-3',
+      type: 'glass',
+      x: 8,
+      y: 2,
+      z: 0,
+      rot: 0,
+      cfg: { variant: '3x4', curtainHeight: 99 },
+    }
+    assert.equal(adoptPickedModule(threeWide, { select: false }), true)
+    assert.equal(useStore.getState().curtainWidth, 3)
+    assert.equal(useStore.getState().curtainHeight, 4)
+  } finally { useStore.setState(before, true) }
+})
+
+test('picking modules with omitted optional fields keeps store and builder attributes safe', () => {
+  const before = useStore.getState()
+  try {
+    const sparseModules = [
+      { id: 'esc-1', type: 'escalator', x: 0, y: 0, z: 0, rot: 0, from: [0, 0, 0], to: [10, 0, 5], cfg: {} },
+      { id: 'wk-1', type: 'walkway', x: 0, y: 0, z: 0, rot: 0, from: [0, 0, 0], to: [30, 0, 0], cfg: {} },
+      { id: 'rd-1', type: 'road', x: 0, y: 0, z: 0, rot: 0, cfg: {} },
+      { id: 'hg-1', type: 'hanger', x: 0, y: 0, z: 0, rot: 0, cfg: { mount: 'roof' } },
+      { id: 'pe-1', type: 'psd-end', x: 0, y: 0, z: 0, rot: 0, cfg: {} },
+      { id: 'br-1', type: 'track', x: 0, y: 0, z: 5, rot: 0, cfg: { bridge: true } },
+      { id: 'tr-1', type: 'track', x: 0, y: 0, z: -5, rot: 0, cfg: { line: 'L1', dir: 'invalid' } },
+    ]
+    useStore.setState({ station: { ...toState(emptyStation()), modules: sparseModules }, tool: 'pick' })
+    for (const mod of sparseModules) {
+      adoptPickedModule(mod, { select: false })
+      const st = useStore.getState()
+      assert.doesNotThrow(() => moduleBuilderAttributes(st.moduleType, st))
+    }
+    assert.equal(useStore.getState().railDir, 'up')
+    assert.equal(useStore.getState().escalatorDir, 'up')
+    assert.equal(useStore.getState().roadWidth, 6)
+    assert.equal(useStore.getState().roadDirection, 'two-way')
+    assert.equal(useStore.getState().hangerLength, 4)
+    assert.equal(useStore.getState().psdEndHeight, 'half')
+  } finally { useStore.setState(before, true) }
+})
+
+test('sizeScaleLabel and tForLanguage degrade safely on NaN or unknown keys', () => {
+  assert.ok(sizeScaleLabel('width', Number.NaN, 4).length > 0)
+  assert.ok(sizeScaleLabel('height', Number.POSITIVE_INFINITY, 3).length > 0)
+  assert.ok(sizeScaleLabel('length', Number.NEGATIVE_INFINITY, 5).length > 0)
+  assert.equal(tForLanguage('zh-CN', undefined), '')
+  assert.equal(tForLanguage('en', undefined), '')
+  assert.equal(tForLanguage('zh-CN', 'nonexistent_key_for_test'), 'nonexistent_key_for_test')
+  assert.equal(tForLanguage('zh-CN', 'toString'), 'toString')
 })
