@@ -39,7 +39,11 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 
 | Script(s) | Purpose |
 | --- | --- |
-| `gen-art.mjs`, `iso.mjs` | Regenerates the 11 active bilingual concept sheets (`01`–`07`, `09`, `11`–`13`) under `art/*.svg` (`--en` / `--en-only` writes `*-en.svg`). `iso.mjs` provides the isometric projection and SVG drawing kit. |
+| `build-art-demo-saves.mjs` | Creates the 11 editable art saves and stages supplied revisions in `.preview/art-demo-saves/`. |
+| `capture-unity-art-sheets.mjs`, `capture-unity-catalogue.mjs`, `demo-video/fullscreen-4k.ps1` | Capture the approved saves in a current Windows Unity player. With `--4k`, the player fills the primary 3840 × 2160 display. |
+| `compose-unity-art-sheets.mjs`, `unity-art-reference.mjs`, `check-unity-art-sheets.mjs` | Compose on the original layout templates, publish the bilingual SVGs and `art/4k/` PNGs, and verify the built gallery. |
+| `capture-unity-cutaway.mjs`, `capture-unity-gallery.mjs` | Earlier standalone Unity capture previews for reviewing cameras and demo scenes. |
+| `gen-art.mjs`, `iso.mjs` | Original illustrated-sheet generator and SVG drawing kit. Use the Unity capture workflow for the current gallery. |
 | `sheet-i18n.mjs` | English copy table for concept sheets (reuses `game/src/sim/i18n/messages.ts` for exact UI labels; maps `<text>`, Sheet `06` slider `aria-label`s, and live-readout literals). Paired with `--lang en` game captures for sheets `06`, `07`, and `09`. |
 | `sheet-01-hero-banded.mjs`, `sheet-01-hero.mjs`, `sheets-a.mjs`, `sheet-03-blocks.mjs`, `sheet-04-modules.mjs` | Generators for sheets `01` (active: `sheet-01-hero-banded.mjs`), `02`, `03`, and `04`. |
 | `sheet-05-trains.mjs`, `sheet-06-demand.mjs`, `demand-animation.mjs`, `sheet-07-interface.mjs`, `sheets-c.mjs` | Generators for sheets `05`, `06` (with interactive demand curve), `07`, and `09`. |

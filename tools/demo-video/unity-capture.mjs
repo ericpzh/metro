@@ -1,10 +1,11 @@
 // Deterministic offline Unity 6 (.exe) capture client & scene choreography for Station Designer.
 // Drives MetroStation.exe (-metroVideoPort <port> -metroSimSync) over loopback JSON-RPC and
 // writes locked-FPS H.264 takes directly via Unity's offscreen RenderTexture -> FFmpeg pipe.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createConnection, createServer } from 'node:net'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { serialize } from '../../game/src/persistence/save.ts'
 import { ui } from '../../web/src/i18n.js'
@@ -63,7 +64,7 @@ export function resolveUnityExe(explicitPath = '') {
   throw new Error('No Unity Windows executable found. Run: node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player')
 }
 
-export async function connectUnityCapture({ exePath, language, width, height, output }) {
+export async function connectUnityCapture({ exePath, language, width, height, output, fullscreen4k = false }) {
   const port = await findFreePort()
   const logPath = resolve(output, `unity-video-${language}-${process.pid}.log`)
   const route = language === 'en' ? '/game/en/zoo' : '/game/zoo'
@@ -139,7 +140,21 @@ export async function connectUnityCapture({ exePath, language, width, height, ou
     socket.write(JSON.stringify({ id, method, params }) + '\n')
   })
 
-  const readyInfo = await call('waitReady', { uiWidth: width, uiHeight: height, timeoutSeconds: 60 }, 70000)
+  let readyInfo
+  try {
+    readyInfo = await call('waitReady', { uiWidth: width, uiHeight: height, timeoutSeconds: 60 }, 70000)
+    if (fullscreen4k) {
+      const script = fileURLToPath(new URL('./fullscreen-4k.ps1', import.meta.url))
+      const report = execFileSync('powershell.exe', [
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-PlayerProcessId', String(proc.pid),
+      ], { encoding: 'utf8', windowsHide: true, timeout: 20000 })
+      console.log(report.trim())
+    }
+  } catch (error) {
+    socket.destroy()
+    if (!exited) proc.kill()
+    throw error
+  }
   console.log(`[unity-video] Ready: ${readyInfo.gpu} (${readyInfo.gpuApi}), Unity ${readyInfo.unityVersion}`)
 
   // Pre-install Blueprint theme & dismiss tutorial in the offscreen React UI once.

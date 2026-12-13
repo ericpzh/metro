@@ -10,8 +10,8 @@ either copes or it does not.
 |---|---|
 | [`GAME-SPEC.md`](GAME-SPEC.md) | The full design specification (draft 1). |
 | [`game/`](game/) | **The game** — React + three.js + a Web Worker sim. Own app, own deploy. |
-| [`art/`](art/) | Eleven concept sheets: drawings of the game, as SVG. Nine of them carry the game's own renders. |
-| [`tools/`](tools/) | The generators for both: `node tools/gen-art.mjs` redraws `art/`. |
+| [`art/`](art/) | Eleven bilingual sheets from Unity gameplay, with [4K still exports](art/4k). |
+| [`tools/`](tools/) | Game and art tools, including the [Unity capture and publishing workflow](.agents/skills/metro-web/SKILL.md#unity-art-capture). |
 | [`web/`](web/) | The concept-art website — React + Vite. |
 | [`model/`](model/) | Passenger bake sources, motion preview and sound studio. |
 | [`stats/`](stats/) | Global stats service — one Worker + D1, page and API at `stationdesigner.com/stats/`. |
@@ -371,12 +371,17 @@ node tools/render-train-cards.mjs        # -> .preview/train-cards/     (needs C
 node tools/render-piece-elevations.mjs   # -> .preview/piece-elevations/ (needs Chrome)
 node tools/render-piece-views.mjs        # -> .preview/piece-views/     (needs Chrome)
 node tools/render-passenger-cards.mjs    # -> .preview/passenger-cards/ (clothed humans for 01, 02, 12, 13)
-node tools/gen-art.mjs                   # rewrites art/*.svg
+node tools/gen-art.mjs                   # regenerates the original illustrated art/*.svg
 node tools/sheet-png.mjs 03              # rasterise one sheet, to look at it
 node tools/serve.mjs                     # a small local viewer for the sheets
 ```
 
-After approving a model-library change, run **`npm run art:models`** at the root.
+The commands above rebuild the original illustrated sheets. Use the
+[Unity capture workflow](.agents/skills/metro-web/SKILL.md#unity-art-capture)
+to refresh the current gallery.
+
+To refresh the illustrated sheets after a model-library change, run
+**`npm run art:models`** at the root.
 It regenerates exports and the game atlas, builds the game, captures all standing/
 walking variants, refreshes interface screenshots in both languages,
 regenerates sheets 01/02/07/12/13, validates animation, renders PNG previews,

@@ -1,6 +1,6 @@
 ---
 name: metro-web
-description: Work on the Station Designer concept-art site (`web/`), `metro` Worker (`worker/`, root `wrangler.jsonc`), and generated bilingual concept sheets (`art/`, `png/`). Use for site components, copy, bilingual routing, demo picker, brand icons, `tools/gen-art.mjs` / `tools/iso.mjs` sheets, Chrome captures, or deploys.
+description: Work on the Station Designer art site (`web/`), `metro` Worker, and bilingual Unity sheets (`art/*.svg`, `art/4k/`). Use for art captures, gallery components, bilingual routing, demo picker, brand icons, and site deployment.
 ---
 
 # Concept-Art Site (`web/`) and Sheets (`art/`, `png/`)
@@ -12,15 +12,56 @@ sheets behind it:
   `https://stationdesigner.com/` (Chinese default `/`, English `/en/`). It has
   its own `package.json`, imports nothing from `game/`, and couples to sibling
   apps strictly through URLs and build-time asset copies.
-* `art/*.svg` — generated bilingual concept sheets (11 sheets × 2 locales:
-  `01`–`07`, `09`, `11`–`13` plus `*-en.svg`).
+* `art/*.svg` — generated bilingual sheets from Unity gameplay (11 sheets ×
+  2 locales, `01`–`07`, `09`, `11`–`13` plus `*-en.svg`).
+* `art/4k/*.png` — static 3840-pixel-wide editions of those same sheets.
 * `png/*.png` — 300-DPI static PNG exports rasterised from `art/*.svg` via
   `tools/svg-to-png.mjs`.
 
-**Core invariant:** never hand-edit `art/*.svg`, `png/*.png`, `web/public/art/`,
-or `web/public/stations/`. Regenerate sheets through `tools/gen-art.mjs` (and
-print PNGs through `tools/svg-to-png.mjs`), and let `web`'s sync scripts copy
-published assets into `web/public/`.
+Regenerate `art/*.svg` and `art/4k/*.png` together using the Unity capture
+pipeline. Let the web sync scripts stage the SVGs. The 4K PNGs are static
+downloads in the repo. The older `tools/gen-art.mjs` workflow generates the
+original illustrated sheets. Running it in the repo overwrites the Unity SVGs.
+
+## Unity Art Capture
+
+Use a current local Windows player with the React UI worker available. Use
+`tools/unity-web/build-windows.mjs --no-bundle --out <directory>` when a fresh
+player is needed. Capture requires Node, FFmpeg with `libwebp_anim`, and the
+primary display already set to 3840 × 2160. The helper
+`tools/demo-video/fullscreen-4k.ps1` verifies that the player fills that
+display before the `--4k` capture proceeds.
+
+`tools/build-art-demo-saves.mjs` stages the 11 editable station saves in
+`.preview/art-demo-saves/`. Pass `--wusi`, `--section`, `--catalogue`,
+`--boarding`, and `--interchange` with the latest approved saves for sheets
+01, 02, 04, 12, and 13. `--park` sets the Chinese and English station names
+to 公园 and Park in the staged copies. Keep the supplied files intact.
+Sheets 06, 07, and 09 share the Zoo layout from their reference art.
+
+```powershell
+node tools/capture-unity-art-sheets.mjs --4k --exe $metroPlayer --ui-locale en
+node tools/capture-unity-art-sheets.mjs --4k --exe $metroPlayer --ui-locale zh 06 07 09
+node tools/capture-unity-catalogue.mjs --4k --exe $metroPlayer
+node tools/compose-unity-art-sheets.mjs --4k
+node tools/compose-unity-art-sheets.mjs --4k --publish
+npm --prefix web run build
+node tools/check-unity-art-sheets.mjs --url http://localhost:5173/
+```
+
+Supply sheet IDs as positional arguments to restrict a capture. For catalogue
+retakes, pass module types to the catalogue script. Publish a subset with
+`--publish --sheet 04 --sheet 13`. Before publishing, review the rendered
+sheets and moving panels in `.preview/unity-art-sheets/`. The compositor reads
+the original layout templates from the pinned Git revision in
+`tools/unity-art-reference.mjs`. A shallow checkout needs that revision
+available. Keep raw captures, MP4 masters, and working saves under `.preview/`.
+
+Capture sheet 04 from the save's current model variants and choose the camera
+for each usable face. Keep cell-count captions off the catalogue. Frame two
+cars in sheets 05 and 11, and use an empty-track Unity capture to remove the
+trench from sheet 11's train and cab panels. For 13 use the approved save's
+ground voids so the street furniture remains visible above the section.
 
 ## Commands
 
@@ -67,9 +108,9 @@ and run `npm run audit:i18n` afterward.
     width).
   * `Rail` tracks the visible sheet via `IntersectionObserver` across four
     reading sections.
-  * `Sheet` renders sheet `06` inside `<object type="image/svg+xml">` (with an
-    `<img>` fallback) so its interactive demand-curve sliders run; all other
-    sheets render via `<img>`.
+  * `Sheet` embeds sheets `01`, `02`, `05`, `06`, `11`, `12`, and `13` as
+    SVG documents so the captured animations and demand controls work. The
+    remaining sheets use `<img>`.
   * `DemoPicker` is the shared modal opened by both the nav and hero demo
     buttons (closes via Escape, backdrop, or `×`). Each card links straight to
     the game's own demo route (`/game/zoo`, `/game/en/tanwei`, `/game/tianhe`).
@@ -122,7 +163,7 @@ and run `npm run audit:i18n` afterward.
   and `game/dist` at `/game/` with the same 308 language/trailing-slash rules
   and powers `npm run check:demos`.
 
-## Concept-Sheet Pipeline (Overview)
+## Original Illustrated Sheet Pipeline
 
 `node tools/gen-art.mjs [nn …] [--en|--en-only]` builds sheets synchronously
 from `tools/sheet-*.mjs` / `tools/sheets-*.mjs` using the true-isometric drawing
