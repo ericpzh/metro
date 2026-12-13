@@ -51,7 +51,6 @@ function roadPlacementIndex(cells: readonly Cell[], modules: readonly Module[]):
 }
 /** §4.1 / §9.5: explicit floor or exit floor wins over a derived ground hole. */
 export function roadSurfaceReason(cells: readonly Cell[], modules: readonly Module[], r: Road): '' | 'road-ground' | 'track' | 'occupied' {
-  if (r.z < 0) return 'road-ground'
   const index = roadPlacementIndex(cells, modules)
   // Match placementOnTrack's existing anchor rule for a road module.
   const anchor = packKey(r.x, r.y, r.z)
@@ -60,7 +59,11 @@ export function roadSurfaceReason(cells: readonly Cell[], modules: readonly Modu
   for (let x = r.x; x < r.x + r.w; x++) for (let y = r.y; y < r.y + r.d; y++) {
     const key = packKey(x, y, r.z)
     if (!index.solid.has(key) && !index.exits.has(key) && (r.z !== 0 || index.holes.has(key))) return 'road-ground'
-    for (let dz = 1; dz <= 4; dz++) occupied ||= index.solid.has(packKey(x, y, r.z + dz))
+    for (let dz = 1; dz <= 4; dz++) {
+      const upZ = r.z + dz
+      const upKey = packKey(x, y, upZ)
+      occupied ||= index.solid.has(upKey) || (upZ === GROUND_Z && !index.holes.has(upKey))
+    }
   }
   return track ? 'track' : occupied ? 'occupied' : ''
 }

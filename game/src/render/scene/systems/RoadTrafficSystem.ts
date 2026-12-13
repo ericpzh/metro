@@ -231,14 +231,19 @@ export class RoadTrafficSystem extends SceneSystem {
     const time = this.from + (this.to - this.from) * alpha
     const visible = new Set<string>()
     const rootIds: string[] = []
+    const roadZById = new Map<string, number>()
+    for (const r of network.roads) roadZById.set(r.id, r.z)
     for (const root of items) if (root.visible) {
-      visible.add(root.userData.moduleId)
+      const id = root.userData.moduleId as string | undefined
+      const z = id !== undefined ? roadZById.get(id) : undefined
+      if (this.ctx.hideGround && (z === undefined || z === 0)) continue
+      if (id !== undefined) visible.add(id)
       rootIds.push(root.uuid)
     }
     const visibility = rootIds.join('|')
 
     // Always animate standalone or junction-linked traffic lights even when no road modules exist.
-    if (rootIds.length > 0 && !this.ctx.hideGround) {
+    if (rootIds.length > 0) {
       this.updateSignals(network, data.modules, time, items, visibility, clip)
     }
 
@@ -250,7 +255,7 @@ export class RoadTrafficSystem extends SceneSystem {
       this.root.visible = false
       return
     }
-    this.root.visible = !this.ctx.hideGround && visible.size > 0
+    this.root.visible = visible.size > 0
     if (!this.root.visible) {
       if (this.root.userData.key !== undefined) for (const mesh of this.root.children as THREE.InstancedMesh[]) mesh.count = 0
       this.audioCount = 0

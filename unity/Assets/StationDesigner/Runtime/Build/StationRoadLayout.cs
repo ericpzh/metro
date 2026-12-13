@@ -548,7 +548,6 @@ namespace Metro.Build {
         /// </summary>
         public static RoadSurfaceReason SurfaceReason(StationRoadRecord r, IRoadSurfaceContext context) {
             if (r == null) throw new ArgumentNullException(nameof(r));
-            if (r.Z < 0) return RoadSurfaceReason.Ground;
             if (context == null) return RoadSurfaceReason.None;
             bool track = false;
             bool occupied = false;
@@ -557,7 +556,10 @@ namespace Metro.Build {
                     bool covered = context.IsSolid(x, y, r.Z) || context.IsExitFloor(x, y, r.Z);
                     if (!covered && (r.Z != 0 || context.IsGroundHole(x, y, r.Z))) return RoadSurfaceReason.Ground;
                     track |= context.IsTrack(x, y, r.Z) || context.IsTrack(x, y, r.Z + 1);
-                    for (int dz = 1; dz <= 4; dz++) occupied |= context.IsSolid(x, y, r.Z + dz);
+                    for (int dz = 1; dz <= 4; dz++) {
+                        double upZ = r.Z + dz;
+                        occupied |= context.IsSolid(x, y, upZ) || (upZ == 0 && !context.IsGroundHole(x, y, 0));
+                    }
                 }
             if (track) return RoadSurfaceReason.Track;
             if (occupied || context.OverlapsModuleEnvelope(r)) return RoadSurfaceReason.Occupied;

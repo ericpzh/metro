@@ -69,6 +69,10 @@ const MESSAGES: Record<string, MessageKey> = {
   booth_maximum_size: 'booth_maximum_size',
   'no-floor': 'lay_a_complete_floor_before_drawing_a_room_here',
   'too-large': 'drag_area_too_large',
+  'road-ground': 'road_ground_refusal',
+  'road-width': 'road_width_refusal',
+  'road-nodes-distinct': 'road_nodes_distinct',
+  'no-road-to-remove': 'no_road_to_remove',
 }
 
 /** The tool-scoped overrides that read better than the generic sentence. */

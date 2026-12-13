@@ -274,6 +274,28 @@ namespace Metro.App.Views {
                 return !(hasNegative && hasPositive);
             }
 
+            /// <summary>Upward-facing (+Y) flat circular ring (annulus) centred at (cx, y, cz).</summary>
+            public void Ring(float cx, float y, float cz, float innerR, float outerR, int segments = 16) {
+                if (outerR <= innerR + 1e-4f || segments < 3) return;
+                int baseIndex = Vertices.Count;
+                for (int i = 0; i <= segments; i++) {
+                    float a = (i / (float)segments) * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                    Vertices.Add(new Vector3(cx + ca * innerR, y, cz + sa * innerR));
+                    Vertices.Add(new Vector3(cx + ca * outerR, y, cz + sa * outerR));
+                    Normals.Add(Vector3.up);
+                    Normals.Add(Vector3.up);
+                    Uvs.Add(new Vector2(i / (float)segments, 0f));
+                    Uvs.Add(new Vector2(i / (float)segments, 1f));
+                }
+                for (int i = 0; i < segments; i++) {
+                    int k = baseIndex + i * 2;
+                    // Left-handed +Y winding.
+                    Triangles.Add(k); Triangles.Add(k + 2); Triangles.Add(k + 3);
+                    Triangles.Add(k); Triangles.Add(k + 3); Triangles.Add(k + 1);
+                }
+            }
+
             public Mesh Build(string name) {
                 if (Vertices.Count == 0) return null;
                 var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -311,6 +333,12 @@ namespace Metro.App.Views {
 
         readonly List<Material> ownedMaterials = new List<Material>();
         readonly List<Mesh> ownedMeshes = new List<Mesh>();
+        readonly List<Mesh> previewMeshes = new List<Mesh>();
+        readonly Dictionary<(Paint, bool), Material> previewPaintCache = new Dictionary<(Paint, bool), Material>();
+        Shader previewLitShader;
+        Shader previewUnlitShader;
+        Material previewNodeCyan;
+        Material previewNodeGold;
         readonly List<SignalHead> signals = new List<SignalHead>();
         readonly List<SignalHead> pedestrianSignals = new List<SignalHead>();
         readonly List<Diagnostic> diagnostics = new List<Diagnostic>();
@@ -445,8 +473,10 @@ namespace Metro.App.Views {
             result[(int)Paint.SignalAmber] = Owned(unlit, new Color(1f, .741f, .207f), 1f);
             result[(int)Paint.SignalGreen] = Owned(unlit, new Color(.251f, .898f, .541f), 1f);
             result[(int)Paint.Unlit] = Owned(unlit, new Color(.125f, .145f, .133f), 1f);
-            previewAdd = Owned(unlit, new Color(1f, .82f, .18f), 1f);
-            previewDelete = Owned(unlit, new Color(1f, .28f, .2f), 1f);
+            previewLitShader = lit;
+            previewUnlitShader = unlit;
+            previewAdd = Owned(unlit, new Color(0x16 / 255f, 0x8c / 255f, 1f, 0.62f), 1f);
+            previewDelete = Owned(unlit, new Color(1f, 0x30 / 255f, 0x30 / 255f, 0.62f), 1f);
             return result;
         }
 
@@ -1106,6 +1136,78 @@ namespace Metro.App.Views {
             return !string.IsNullOrEmpty(moduleId);
         }
 
+        static readonly Color PreviewTintOk = new Color(0x16 / 255f, 0x8c / 255f, 1f, 1f);
+        static readonly Color PreviewTintBad = new Color(1f, 0x30 / 255f, 0x30 / 255f, 1f);
+        static readonly Color PreviewNodeCyanColor = new Color(0x42 / 255f, 0xca / 255f, 1f, 0.95f);
+        static readonly Color PreviewNodeGoldColor = new Color(1f, 0xdf / 255f, 0x70 / 255f, 0.95f);
+
+        Material PreviewMaterialFor(Paint paint, bool ok, int queueOffset) {
+            var key = (paint, ok);
+            if (previewPaintCache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var source = paints != null && (int)paint < paints.Length ? paints[(int)paint] : null;
+            var baseColor = source != null ? source.color : Color.white;
+            var tint = ok ? PreviewTintOk : PreviewTintBad;
+            var washed = Color.Lerp(baseColor, tint, 0.72f);
+            var shader = previewLitShader != null ? previewLitShader : Shader.Find("Universal Render Pipeline/Lit");
+            var mat = StationGlass.Create(shader, "road preview " + paint + (ok ? " ok" : " bad"),
+                washed, 0.62f, 0.15f, 0f, doubleSided: true);
+            if (source != null) {
+                Texture tex = null;
+                if (source.HasProperty("_BaseMap")) tex = source.GetTexture("_BaseMap");
+                if (tex == null && source.HasProperty("_MainTex")) tex = source.GetTexture("_MainTex");
+                if (tex != null) {
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+                }
+            }
+            if (mat.HasProperty("_VertexColorWeight")) mat.SetFloat("_VertexColorWeight", 0f);
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + queueOffset;
+            ownedMaterials.Add(mat);
+            previewPaintCache[key] = mat;
+            return mat;
+        }
+
+        Material PreviewNodeMaterial(bool selected) {
+            if (selected && previewNodeGold != null) return previewNodeGold;
+            if (!selected && previewNodeCyan != null) return previewNodeCyan;
+            var shader = Shader.Find("Metro/Station Highlight")
+                ?? previewUnlitShader
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Unlit/Color")
+                ?? previewLitShader;
+            var color = selected ? PreviewNodeGoldColor : PreviewNodeCyanColor;
+            var mat = new Material(shader) { name = selected ? "road preview node active" : "road preview node" };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_ZTest")) mat.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + (selected ? 11 : 10);
+            ownedMaterials.Add(mat);
+            if (selected) previewNodeGold = mat; else previewNodeCyan = mat;
+            return mat;
+        }
+
+        void AddPreviewMesh(Transform parent, MeshData data, Material material, string name) {
+            var mesh = data.Build(name);
+            if (mesh == null) return;
+            previewMeshes.Add(mesh);
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
         /// <summary>Ghost of the pending road-edit transaction (never a document write).</summary>
         public void ShowPreview(RoadEditPreview preview) {
             ClearPreview();
@@ -1114,51 +1216,106 @@ namespace Metro.App.Views {
             root.SetParent(transform, false);
             previewRoot = root;
             bool isDelete = preview.IsDelete || !string.IsNullOrEmpty(preview.SourceId);
-            var material = preview.Valid && !isDelete ? previewAdd : previewDelete;
-            var data = new MeshData();
+            bool ok = !isDelete && (preview.Valid ||
+                (string.Equals(preview.Code, "road-nodes-distinct", StringComparison.Ordinal) && preview.SurfaceValid));
             var record = preview.Candidate;
             var layout = StationRoadLayout.Layout(record);
-            float surface = (float)record.Z + 1.03f;
-            data.Quad(new Vector3(record.X, surface, record.Y),
-                new Vector3(record.X + record.W, surface, record.Y),
-                new Vector3(record.X + record.W, surface, record.Y + record.D),
-                new Vector3(record.X, surface, record.Y + record.D));
-            var mesh = data.Build("road preview");
-            ownedMeshes.Add(mesh);
-            var go = new GameObject("preview deck", typeof(MeshFilter), typeof(MeshRenderer));
-            go.transform.SetParent(root, false);
-            go.GetComponent<MeshFilter>().sharedMesh = mesh;
-            go.GetComponent<MeshRenderer>().sharedMaterial = material;
-            // Source RoadTool.setRoadNodePreview: every snap node on this elevation is
-            // visible while drawing, so authored endpoints and junctions are pickable.
-            var nodeData = new MeshData();
-            foreach (var node in Graph.Nodes) {
-                if (node.Z != record.Z) continue;
-                nodeData.Box(new Vector3((float)node.X, (float)record.Z + 1.045f, (float)node.Y),
-                    new Vector3(.35f, .02f, .35f));
+            bool acrossX = layout.AcrossX;
+            var graph = Graph;
+            var plan = StationRoadDetails.Plan(record, graph != null ? graph.Authored : null, null, null, preview: true);
+            float surface = (float)record.Z + 1.025f + (acrossX ? 0f : 0.0005f);
+
+            void WorldBox(double across, double along, double acrossSize, double alongSize,
+                out float cx, out float cz, out float sx, out float sz) {
+                var p = StationRoadLayout.Point(record, across, along);
+                cx = (float)p.X;
+                cz = (float)p.Y;
+                sx = (float)(acrossX ? acrossSize : alongSize);
+                sz = (float)(acrossX ? alongSize : acrossSize);
             }
-            var nodeMesh = nodeData.Build("road preview nodes");
-            if (nodeMesh != null) {
-                ownedMeshes.Add(nodeMesh);
-                var nodeGo = new GameObject("preview nodes", typeof(MeshFilter), typeof(MeshRenderer));
-                nodeGo.transform.SetParent(root, false);
-                nodeGo.GetComponent<MeshFilter>().sharedMesh = nodeMesh;
-                nodeGo.GetComponent<MeshRenderer>().sharedMaterial = material;
+
+            // 1. Translucent tinted asphalt deck (matches Web RoadModel + GhostSystem).
+            var deck = new MeshData();
+            deck.WorldTopQuad(
+                (float)(record.X + record.W * 0.5), surface, (float)(record.Y + record.D * 0.5),
+                record.W, record.D, StationRoadTextures.AsphaltTileMetres);
+            AddPreviewMesh(root, deck, PreviewMaterialFor(Paint.Deck, ok, 0), "preview deck");
+
+            // 2. Side curbstones.
+            var curbsGranite = new MeshData();
+            var curbsYellow = new MeshData();
+            var curbsBlack = new MeshData();
+            for (int i = 0; i < plan.Curbs.Count; i++) {
+                var c = plan.Curbs[i];
+                double len = c.Hi - c.Lo;
+                if (len < 0.02) continue;
+                WorldBox(c.Across, (c.Lo + c.Hi) * 0.5, c.Width, len, out float cx, out float cz, out float sx, out float sz);
+                float y0 = (float)record.Z + 1.0f;
+                float y1 = c.Kind == RoadCurbKind.Ramp ? surface + 0.007f : (float)(record.Z + 1.0 + StationRoadDetails.CurbHeight);
+                var target = c.Kind == RoadCurbKind.NoParkingYellow ? curbsYellow
+                    : c.Kind == RoadCurbKind.NoParkingBlack ? curbsBlack
+                    : curbsGranite;
+                target.CurbBox(cx, y0, y1, cz, sx, sz, !acrossX, StationRoadTextures.CurbTileMetres, 0.25f);
             }
-            for (int lane = 0; lane < layout.Lanes; lane++) {
-                var arrow = new MeshData();
-                var centre = StationRoadLayout.Point(record, (lane + .5) * layout.LaneWidth, layout.Length / 2);
-                AddArrow(arrow, record, new[] { RoadTurn.Straight }, centre.X, centre.Y,
-                    (float)record.Z + 1.07f, layout.AcrossX, StationRoadLayout.LaneSign(record, lane),
-                    Math.Min(1, Math.Min(layout.LaneWidth / 3, layout.Length / 3.2)));
-                var arrowMesh = arrow.Build("road preview arrows");
-                if (arrowMesh == null) continue;
-                ownedMeshes.Add(arrowMesh);
-                var arrowGo = new GameObject("preview arrow", typeof(MeshFilter), typeof(MeshRenderer));
-                arrowGo.transform.SetParent(root, false);
-                arrowGo.GetComponent<MeshFilter>().sharedMesh = arrowMesh;
-                arrowGo.GetComponent<MeshRenderer>().sharedMaterial = material;
+            AddPreviewMesh(root, curbsGranite, PreviewMaterialFor(Paint.Curb, ok, 1), "preview curb");
+            AddPreviewMesh(root, curbsYellow, PreviewMaterialFor(Paint.CurbYellow, ok, 1), "preview curb-yellow");
+            AddPreviewMesh(root, curbsBlack, PreviewMaterialFor(Paint.CurbBlack, ok, 1), "preview curb-black");
+
+            // 3. White edge/lane dashes, straight direction arrows, and yellow centerlines.
+            var white = new MeshData();
+            var yellow = new MeshData();
+            float whiteY = surface + 0.0105f;
+            float yellowY = surface + 0.0110f;
+            for (int i = 0; i < plan.WhiteStrips.Count; i++) {
+                var s = plan.WhiteStrips[i];
+                double len = s.Hi - s.Lo;
+                if (len < 0.04) continue;
+                WorldBox(s.Across, (s.Lo + s.Hi) * 0.5, s.Width, len, out float cx, out float cz, out float sx, out float sz);
+                white.WorldTopQuad(cx, whiteY, cz, sx, sz, StationRoadTextures.PaintTileMetres);
             }
+            for (int i = 0; i < plan.YellowStrips.Count; i++) {
+                var s = plan.YellowStrips[i];
+                double len = s.Hi - s.Lo;
+                if (len < 0.04) continue;
+                WorldBox(s.Across, (s.Lo + s.Hi) * 0.5, s.Width, len, out float cx, out float cz, out float sx, out float sz);
+                yellow.WorldTopQuad(cx, yellowY, cz, sx, sz, StationRoadTextures.PaintTileMetres);
+            }
+            for (int i = 0; i < plan.Arrows.Count; i++) {
+                var a = plan.Arrows[i];
+                AddArrow(white, record, a.Turns, a.X, a.Y, surface + 0.017f, a.Axis, a.Sign, a.Scale);
+            }
+            AddPreviewMesh(root, white, PreviewMaterialFor(Paint.White, ok, 2), "preview markings");
+            AddPreviewMesh(root, yellow, PreviewMaterialFor(Paint.Yellow, ok, 2), "preview markings-yellow");
+
+            // 4. Node handle rings (matches Web GhostSystem.setRoadNodePreview: cyan existing nodes, gold active endpoints).
+            var activeEndpoints = new List<RoadPosition>(2);
+            if (record.HasFrom) activeEndpoints.Add(record.From);
+            if (record.HasTo && (!record.HasFrom || !record.To.Equals(record.From))) activeEndpoints.Add(record.To);
+            float nodeY = (float)record.Z + 1.10f;
+            var existingNodes = new MeshData();
+            if (graph != null) {
+                for (int i = 0; i < graph.Nodes.Count; i++) {
+                    var node = graph.Nodes[i];
+                    if (Math.Abs(node.Z - record.Z) > 1e-4) continue;
+                    bool isEndpoint = false;
+                    for (int e = 0; e < activeEndpoints.Count; e++) {
+                        if (Math.Abs(activeEndpoints[e].X - node.X) < 1e-4 &&
+                            Math.Abs(activeEndpoints[e].Y - node.Y) < 1e-4) {
+                            isEndpoint = true;
+                            break;
+                        }
+                    }
+                    if (!isEndpoint) existingNodes.Ring((float)node.X, nodeY, (float)node.Y, 0.24f, 0.40f, 16);
+                }
+            }
+            AddPreviewMesh(root, existingNodes, PreviewNodeMaterial(selected: false), "preview nodes");
+
+            var endpointNodes = new MeshData();
+            for (int e = 0; e < activeEndpoints.Count; e++) {
+                endpointNodes.Ring((float)activeEndpoints[e].X, nodeY, (float)activeEndpoints[e].Y,
+                    0.24f * 1.6f, 0.40f * 1.6f, 16);
+            }
+            AddPreviewMesh(root, endpointNodes, PreviewNodeMaterial(selected: true), "preview active nodes");
         }
 
         public void ClearPreview() {
@@ -1167,6 +1324,8 @@ namespace Metro.App.Views {
                 else DestroyImmediate(previewRoot.gameObject);
             }
             previewRoot = null;
+            Kill(previewMeshes);
+            previewMeshes.Clear();
         }
 
         void OnDestroy() {

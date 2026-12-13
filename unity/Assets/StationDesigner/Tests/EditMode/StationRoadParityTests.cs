@@ -299,6 +299,36 @@ namespace Metro.EditModeTests {
                 width = 6, direction = "two-way", rot = 0,
             }, clean);
             Assert.IsTrue(crossPreview.Valid, "crossing an existing road on valid ground is allowed: " + crossPreview.Code);
+
+            // 8. Underground roads (z = -5 with solid floor, z = -2 under untouched vs dug z = 0 street).
+            var b1Road = Road("b1", 0, 0, -5, 12, 6, 1, "two-way");
+            var b1Floor = new StubSurfaceContext { SolidFn = (_, _, z) => z == -5 };
+            Assert.AreEqual(RoadSurfaceReason.None, StationRoadLayout.SurfaceReason(b1Road, b1Floor),
+                "supported B1 road at z = -5 with 4 m headroom below z = 0 must succeed");
+            Assert.IsNull(StationRoadLayout.PlacementRefusal(b1Road, b1Floor));
+            Assert.AreEqual(RoadSurfaceReason.Ground, StationRoadLayout.SurfaceReason(b1Road, emptyAir),
+                "unsupported underground road must refuse with Ground");
+
+            var shallowRoad = Road("shallow", 0, 0, -2, 12, 6, 1, "two-way");
+            var shallowClosed = new StubSurfaceContext { SolidFn = (_, _, z) => z == -2 };
+            Assert.AreEqual(RoadSurfaceReason.Occupied, StationRoadLayout.SurfaceReason(shallowRoad, shallowClosed),
+                "untouched z = 0 virtual street within 4 m above z = -2 must report Occupied");
+            var shallowDug = new StubSurfaceContext {
+                SolidFn = (_, _, z) => z == -2,
+                GroundHoleFn = (_, _, z) => z == 0,
+            };
+            Assert.AreEqual(RoadSurfaceReason.None, StationRoadLayout.SurfaceReason(shallowRoad, shallowDug),
+                "dug z = 0 street clears headroom for z = -2 road");
+
+            // 9. Grade ownership: only z = 0 roads are grade-owned; underground and elevated roads stay visible under HideGround.
+            StationModuleRecord RoadMod(string id, int z) => new StationModuleRecord(
+                id, "road", 0, 0, z, 0, 6, 12, 1, false, null, null, Array.Empty<string>(), "{}", null);
+            Assert.IsTrue(StationViewFeature.IsGradeModule(RoadMod("r0", 0)),
+                "z = 0 road is grade-owned");
+            Assert.IsFalse(StationViewFeature.IsGradeModule(RoadMod("rm5", -5)),
+                "z = -5 road must not be hidden by HideGround");
+            Assert.IsFalse(StationViewFeature.IsGradeModule(RoadMod("rp5", 5)),
+                "z = 5 road must not be hidden by HideGround");
         }
 
         [Test]

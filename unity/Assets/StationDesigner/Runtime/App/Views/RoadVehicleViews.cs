@@ -277,11 +277,12 @@ namespace Metro.App.Views {
                 if (key) { key.vehicleId = pose.Id; key.variant = variant; }
 
                 int band = StationModuleLevels.Band(grid, pose.RoadZ);
-                bool dirty = !slot.Bound || slot.Target.Parked || slot.LastBand != band ||
+                bool gradeOwned = (int)Math.Round(pose.RoadZ) == StationFootprints.GroundZ;
+                bool dirty = !slot.Bound || slot.Target.Parked || slot.LastBand != band || slot.Target.gradeOwned != gradeOwned ||
                     (stationWorld?.Visibility != null && stationWorld.Visibility.SectionClipping);
                 slot.BandSlot[0] = band;
                 slot.Target.levels = slot.BandSlot;
-                slot.Target.gradeOwned = true;
+                slot.Target.gradeOwned = gradeOwned;
                 slot.Target.parked = false;
                 slot.LastBand = band;
 
@@ -627,11 +628,12 @@ namespace Metro.App.Views {
                 if (key) { key.vehicleId = pose.Id; key.variant = variant; }
 
                 int band = StationModuleLevels.Band(grid, pose.RoadZ);
-                bool dirty = !slot.Bound || slot.Target.Parked || slot.LastBand != band ||
+                bool gradeOwned = (int)Math.Round(pose.RoadZ) == StationFootprints.GroundZ;
+                bool dirty = !slot.Bound || slot.Target.Parked || slot.LastBand != band || slot.Target.gradeOwned != gradeOwned ||
                     (stationWorld?.Visibility != null && stationWorld.Visibility.SectionClipping);
                 slot.BandSlot[0] = band;
                 slot.Target.levels = slot.BandSlot;
-                slot.Target.gradeOwned = true;
+                slot.Target.gradeOwned = gradeOwned;
                 slot.Target.parked = false;
                 slot.LastBand = band;
 

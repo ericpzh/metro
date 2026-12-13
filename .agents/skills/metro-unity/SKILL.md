@@ -354,7 +354,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   including `cfg.trackBed = "ballast"` gravel prisms/sleepers)
   and road (`StationRoadView`, driven by `Metro.Build.StationRoadDetails` and
   procedural `StationRoadTextures` with upward `+Y` normals, metric UVs, and
-  `_VertexColorWeight = 0` in parity with Web GB 5768.3 markings and CJJ 36 street details)
+  `_VertexColorWeight = 0` in parity with Web GB 5768.3 markings and CJJ 36 street details; `StationRoadLayout.SurfaceReason` allows roads at any height with a complete solid floor and 4 m clear headroom including unexcavated `z = 0` street, `StationRoadView.ShowPreview` renders Web-parity translucent blue/red tinted asphalt deck + curbs + lane dashes/arrows + cyan/gold node rings (including zero-length `Hover` and blocked drag previews via `RoadEditPreview.SurfaceValid`), and `StationSectionView` / `RoadVehicleViews` mark only `z == 0` roads/vehicles as `gradeOwned` so `HideGround` keeps underground and elevated roads visible)
   materials pass authored sRGB directly to `_BaseColor`
   (never `.linear`), map Three.js roughness to `_Smoothness = 1 - roughness`, and
   enable `_ENVIRONMENTREFLECTIONS_OFF`. Station finishes, architectural glazing

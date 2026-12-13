@@ -499,18 +499,35 @@ public class StationRoadTests {
     }
 
     [Test]
-    public void RoadEditRefusesGroundBelowZeroAndOverlongDrags() {
+    public void RoadEditAllowsSupportedUndergroundAndRefusesUnsupportedOrOverlongDrags() {
         var graph = StationRoadDocument.Read(Array.Empty<StationRoadRecord>());
-        var below = StationRoadEdits.Preview(graph, new RoadEditRequest {
-            mode = "add", z = -1, from = new[] { 0.0, 0.0 }, to = new[] { 10.0, 0.0 }, width = 6, direction = "one-way", rot = 1,
+        var belowUnsupported = StationRoadEdits.Preview(graph, new RoadEditRequest {
+            mode = "add", z = -5, from = new[] { 0.0, 0.0 }, to = new[] { 10.0, 0.0 }, width = 6, direction = "one-way", rot = 1,
         }, new EmptySurfaceContext());
-        Assert.IsFalse(below.Valid);
-        Assert.AreEqual("road-ground", below.Code);
+        Assert.IsFalse(belowUnsupported.Valid);
+        Assert.AreEqual("road-ground", belowUnsupported.Code);
+
+        var belowSupported = StationRoadEdits.Preview(graph, new RoadEditRequest {
+            mode = "add", z = -5, from = new[] { 0.0, 0.0 }, to = new[] { 10.0, 0.0 }, width = 6, direction = "one-way", rot = 1,
+        }, new FlatFloorSurfaceContext(-5));
+        Assert.IsTrue(belowSupported.Valid, "supported B1 road at z = -5 must be allowed: " + belowSupported.Code);
+        Assert.AreEqual(-5.0, belowSupported.Candidate.Z, 1e-6);
+
         var huge = StationRoadEdits.Preview(graph, new RoadEditRequest {
             mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 2000.0, 0.0 }, width = 6, direction = "one-way", rot = 1,
         });
         Assert.IsFalse(huge.Valid);
         Assert.AreEqual("drag-too-large", huge.Code);
+    }
+
+    sealed class FlatFloorSurfaceContext : IRoadSurfaceContext {
+        readonly double floorZ;
+        public FlatFloorSurfaceContext(double floorZ) { this.floorZ = floorZ; }
+        public bool IsSolid(int x, int y, double z) => z == floorZ;
+        public bool IsExitFloor(int x, int y, double z) => false;
+        public bool IsGroundHole(int x, int y, double z) => false;
+        public bool IsTrack(int x, int y, double z) => false;
+        public bool OverlapsModuleEnvelope(StationRoadRecord candidate) => false;
     }
 
     /* --------------------------------------------------------------- G3 traffic */
@@ -1536,6 +1553,83 @@ public class StationRoadTests {
             foreach (var n in markMesh.normals) Assert.Greater(n.y, 0.99f, "marking normal must point upward (+Y)");
             Assert.NotNull(nsRoot.Find("deck").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_BaseMap"),
                 "asphalt deck must bind procedural asphalt texture");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void RoadPreviewMatchesWebTranslucentDeckMarkingsAndNodeRings() {
+        var existing = StationRoadRecord.Create("r-existing", 20, -10, 0, 6, 20, 0, "two-way",
+            new RoadPosition(23, -7), new RoadPosition(23, 7));
+        var root = new GameObject("road-preview-parity-test");
+        try {
+            var shader = Shader.Find("Metro/Station Finish") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var view = StationRoadView.BuildRecords(root.transform, new[] { existing }, shader);
+            var graph = view.Graph;
+
+            // 1. Valid 4-lane one-way drag preview: translucent blue-tinted asphalt deck + curbs + markings/arrows + node rings.
+            var validPreview = StationRoadEdits.Preview(graph, new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 0.0, 30.0 },
+                width = 12, direction = "one-way", rot = 0,
+            });
+            Assert.IsTrue(validPreview.Valid);
+            Assert.IsTrue(validPreview.SurfaceValid);
+            view.ShowPreview(validPreview);
+
+            var previewRoot = root.transform.Find("road-edit-preview");
+            Assert.NotNull(previewRoot, "road-edit-preview root must exist");
+            var deck = previewRoot.Find("preview deck");
+            var curb = previewRoot.Find("preview curb");
+            var markings = previewRoot.Find("preview markings");
+            var existingNodes = previewRoot.Find("preview nodes");
+            var activeNodes = previewRoot.Find("preview active nodes");
+            Assert.NotNull(deck, "preview deck must be emitted");
+            Assert.NotNull(curb, "preview curb must be emitted");
+            Assert.NotNull(markings, "preview markings (dashes + direction arrows) must be emitted");
+            Assert.NotNull(existingNodes, "existing road node rings must be emitted");
+            Assert.NotNull(activeNodes, "active endpoint node rings must be emitted");
+
+            var deckMat = deck.GetComponent<MeshRenderer>().sharedMaterial;
+            var deckColor = ReadColor(deckMat);
+            Assert.Less(deckColor.a, 0.8f, "preview deck must be translucent, not an opaque slab");
+            Assert.Greater(deckColor.b, deckColor.r, "valid preview deck must be tinted blue like Web, not yellow");
+            Assert.NotNull(deckMat.GetTexture("_BaseMap") ?? deckMat.GetTexture("_MainTex"),
+                "preview deck must keep the procedural asphalt texture");
+
+            var markMat = markings.GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.Greater(markMat.renderQueue, deckMat.renderQueue,
+                "preview markings must draw in a higher transparent queue than the deck");
+            var activeNodeColor = ReadColor(activeNodes.GetComponent<MeshRenderer>().sharedMaterial);
+            Assert.Greater(activeNodeColor.r, 0.9f, "active endpoint rings must be gold (#ffdf70)");
+            Assert.Greater(activeNodeColor.g, 0.8f, "active endpoint rings must be gold (#ffdf70)");
+            var existingNodeColor = ReadColor(existingNodes.GetComponent<MeshRenderer>().sharedMaterial);
+            Assert.Greater(existingNodeColor.b, 0.9f, "existing node rings must be cyan (#42caff)");
+
+            // 2. Zero-length hover preview: SurfaceValid distinguishes blue (valid floor) vs red (blocked floor).
+            var hoverOk = StationRoadEdits.Preview(graph, new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 0.0, 0.0 },
+                width = 6, direction = "two-way", rot = 0,
+            });
+            Assert.IsFalse(hoverOk.Valid);
+            Assert.AreEqual("road-nodes-distinct", hoverOk.Code);
+            Assert.IsTrue(hoverOk.SurfaceValid);
+            view.ShowPreview(hoverOk);
+            var hoverOkColor = ReadColor(root.transform.Find("road-edit-preview/preview deck").GetComponent<MeshRenderer>().sharedMaterial);
+            Assert.Greater(hoverOkColor.b, hoverOkColor.r, "valid hover preview must tint blue");
+
+            var hoverBad = StationRoadEdits.Preview(graph, new RoadEditRequest {
+                mode = "add", z = -5, from = new[] { 0.0, 0.0 }, to = new[] { 0.0, 0.0 },
+                width = 6, direction = "two-way", rot = 0,
+            }, new EmptySurfaceContext());
+            Assert.IsFalse(hoverBad.Valid);
+            Assert.IsFalse(hoverBad.SurfaceValid);
+            view.ShowPreview(hoverBad);
+            var hoverBadColor = ReadColor(root.transform.Find("road-edit-preview/preview deck").GetComponent<MeshRenderer>().sharedMaterial);
+            Assert.Greater(hoverBadColor.r, hoverBadColor.b, "blocked hover preview must tint red");
+
+            view.ClearPreview();
+            Assert.IsNull(root.transform.Find("road-edit-preview"), "ClearPreview removes preview hierarchy");
         } finally {
             UnityEngine.Object.DestroyImmediate(root);
         }

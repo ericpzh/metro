@@ -13,9 +13,11 @@ const road = {id:'road',type:'road',x:40,y:0,z:0,w:12,d:96,rot:0,cfg:{direction:
 function originalReason(cells,modules,r) {
   const width=(r.rot??0)%2?r.d:r.w
   if(width<(r.cfg.direction==='two-way'?ROAD_LANE_WIDTH*2:ROAD_LANE_WIDTH))return 'road-width'
-  if(r.z<0||!moduleFloorOk(cells,modules,r))return 'road-ground'
+  if(!moduleFloorOk(cells,modules,r))return 'road-ground'
   if(placementOnTrack(cells,r,modules))return 'track'
+  const holes=new Set(cells.filter(c=>c.z===0&&c.fill!=='solid').map(c=>`${c.x},${c.y}`))
   if(cells.some(c=>c.fill==='solid'&&c.z>r.z&&c.z<=r.z+4&&c.x>=r.x&&c.x<r.x+r.w&&c.y>=r.y&&c.y<r.y+r.d))return 'occupied'
+  if(r.z<0&&r.z+4>=0){for(let x=r.x;x<r.x+r.w;x++)for(let y=r.y;y<r.y+r.d;y++)if(!holes.has(`${x},${y}`))return 'occupied'}
   return placementColliders(modules,r).length?'occupied':''
 }
 test('road preview prepares cells once instead of scanning the document per square metre',()=>{
@@ -35,17 +37,19 @@ test('road preview prepares cells once instead of scanning the document per squa
 })
 test('indexed road verdict agrees with the original for ground holes, exits, tracks, slabs and rotations',()=>{
   const floors=Array.from({length:20*20},(_,i)=>({x:i%20-5,y:Math.floor(i/20)-5,z:4,fill:'solid'}))
+  const b1Floors=Array.from({length:20*20},(_,i)=>({x:i%20-5,y:Math.floor(i/20)-5,z:-5,fill:'solid'}))
   const exit=createModule('exit',0,0,0,'exit')
   const ramp=createModule('stair',0,4,-4,'ramp')
   const fixtures=[
     {cells:[],modules:[]},
     {cells:[{x:0,y:0,z:0,fill:'void'}],modules:[]},
     {cells:floors,modules:[]},
+    {cells:b1Floors,modules:[]},
     {cells:[{x:0,y:0,z:0,fill:'solid',finish:{top:'floor.track'}}],modules:[]},
     {cells:[],modules:[exit,ramp].filter(Boolean)},
     {cells:[],modules:[{id:'track',type:'track',x:0,y:0,z:1,w:16,d:4,rot:1,cfg:{line:'5'}}]},
   ]
-  for(const {cells,modules} of fixtures)for(const x of [-2,0,5,30])for(const z of [0,4])for(let rot=0;rot<4;rot++) {
+  for(const {cells,modules} of fixtures)for(const x of [-2,0,5,30])for(const z of [-5,0,4])for(let rot=0;rot<4;rot++) {
     const r={...road,x,y:0,z,rot,w:6,d:8}
     assert.equal(equipmentReason(cells,modules,r),originalReason(cells,modules,r),JSON.stringify({x,z,rot}))
   }

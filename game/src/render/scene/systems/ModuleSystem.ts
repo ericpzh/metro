@@ -732,6 +732,7 @@ export class ModuleSystem extends SceneSystem {
         group.userData.surfaceHidden = outdoorSurfaceHidden(data.cells, data.modules, mod)
       }
       group.userData.roof = mod.type === 'roof'
+      if (mod.type === 'road') group.userData.ground = mod.z === GROUND_Z
       group.userData.suspendedCeiling = false
       group.userData.levelZs = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight)
       group.userData.groundBand = this.ctx.groundOf.get(`${mod.x},${mod.y}`)

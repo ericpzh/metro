@@ -31,6 +31,8 @@ namespace Metro.Build {
     /// <summary>What the ghost should draw before the document commits.</summary>
     public sealed class RoadEditPreview {
         public bool Valid;
+        /// <summary>True when the candidate's surface/width/headroom check passes (used to tint zero-length hover previews blue vs red).</summary>
+        public bool SurfaceValid;
         public bool IsDelete;
         public string Code = "";
         public StationRoadRecord Candidate;
@@ -115,9 +117,10 @@ namespace Metro.Build {
                 Lanes = layout.Lanes,
                 LaneWidth = layout.LaneWidth,
             };
+            var refusal = StationRoadLayout.PlacementRefusal(candidate, surfaces);
+            preview.SurfaceValid = string.IsNullOrEmpty(refusal);
             if (preview.Length < 1) { preview.Code = "road-nodes-distinct"; return preview; }
             if (layout.Width * layout.Length > MaxDragCells) { preview.Code = "drag-too-large"; return preview; }
-            var refusal = StationRoadLayout.PlacementRefusal(candidate, surfaces);
             if (!string.IsNullOrEmpty(refusal)) { preview.Code = refusal; return preview; }
             preview.Valid = true;
             preview.FromNode = graph.Node(StationRoadDocument.NodeId(candidate.From, z));

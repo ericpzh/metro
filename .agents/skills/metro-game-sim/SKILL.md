@@ -153,8 +153,12 @@ full-box T-junction clipping) plus CJJ 36 / GB/T 23858 municipal
 street details (granite & yellow-black no-parking curbs, barrier-free crosswalk ramps,
 wheel-track wear, braking pads, concrete/asphalt repair patches, tar cracks, round/rect
 manholes, and gutter drain grates), and `sim/roadTraffic.ts` runs fixed-step (`0.1 s`) metered
-vehicle simulation with exclusive junction reservations. Roads exclude pedestrian graph nodes
-and sweep-block pedestrian moves (`roadMoveClear`) on their floor only.
+vehicle simulation with exclusive junction reservations. `sim/roadPlacement.ts`
+(`roadSurfaceReason`) allows roads at any height (underground, grade, or elevated) wherever the
+footprint has a complete solid floor (or unexcavated `z = 0` street) and 4 m clear headroom
+(`dz = 1..4`, counting unexcavated `z = 0` virtual street as solid for `z = -4..-1`). Roads
+exclude pedestrian graph nodes and sweep-block pedestrian moves (`roadMoveClear`) on their floor
+only.
 
 ### 6. Worker Protocol, Edit Classification, and Cache Lifetime
 - `sim/worker.ts` handles `init`, `build`, `build-edit` (bounded splices via

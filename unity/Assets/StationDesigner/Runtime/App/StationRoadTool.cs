@@ -190,6 +190,35 @@ namespace Metro.App {
             return direction.Length > 0 ? direction : "two-way";
         }
 
+        /// <summary>Hover preview before pressing down (matches Web RoadTool single-node cap + node rings).</summary>
+        public static void Hover(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer) {
+            if (gesture != null) return;
+            if (host == null || !host.IsLoaded || hit == null || !hit.HasCell) {
+                preview = null;
+                hasAim = false;
+                StationRoadRenderer.Current?.ClearPreview();
+                StationEditSession.Road = null;
+                return;
+            }
+            var point = hit.Cell.Point;
+            var request = new RoadEditRequest {
+                mode = "add",
+                z = hit.Cell.Z,
+                from = new[] { point.X, point.Y },
+                to = new[] { point.X, point.Y },
+                width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6)),
+                direction = DirectionSetting(),
+                rot = StationToolSelection.SettingInt("rotation", 0),
+                expectedRevision = -1,
+            };
+            StationRoadEditService.TryPreview(host, request, out var aimed, out _);
+            hasAim = aimed != null && aimed.Candidate != null;
+            preview = hasAim ? aimed : null;
+            if (hasAim) StationRoadRenderer.Current?.ShowPreview(aimed);
+            else StationRoadRenderer.Current?.ClearPreview();
+            StationEditSession.Road = preview;
+        }
+
         /// <summary>Re-aim the stroke at the pointer's surface point and redraw its ghost.</summary>
         public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer) {
             if (gesture == null) return;
@@ -202,10 +231,15 @@ namespace Metro.App {
                 gesture.Request.rot = StationToolSelection.SettingInt("rotation", 0);
             }
             hasAim = true;
-            if (StationRoadEditService.TryPreview(host, gesture.Request, out var aimed, out _)) {
+            bool ok = StationRoadEditService.TryPreview(host, gesture.Request, out var aimed, out _);
+            if (gesture.Remove) {
+                preview = ok ? aimed : null;
+                StationRoadRenderer.Current?.ClearPreview();
+            } else if (aimed != null && aimed.Candidate != null) {
+                // Keep drawing blocked / zero-length road candidates (tinted red when refused,
+                // blue when valid) in parity with Web RoadTool.ts.
                 preview = aimed;
-                if (gesture.Remove) StationRoadRenderer.Current?.ClearPreview();
-                else StationRoadRenderer.Current?.ShowPreview(aimed);
+                StationRoadRenderer.Current?.ShowPreview(aimed);
             } else {
                 preview = null;
                 StationRoadRenderer.Current?.ClearPreview();

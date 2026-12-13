@@ -26,15 +26,25 @@ test('road widths derive whole lanes, equal opposing directions, and long-axis d
   assert.deepEqual([r.x,r.y,r.w,r.d,r.rot],[0,0,40,6,3])
   assert.equal(roadLayout(r).lanes,2)
 })
-test('roads share intersections but require complete supported ground at nonnegative heights', () => {
+test('roads share intersections and allow any height with complete supported floor and 4 m headroom', () => {
   const a = road(), cross = {...road(40,6),id:'b',x:-10,y:10,rot:1}
   assert.equal(equipmentReason([], [a], cross),'')
   assert.equal(equipmentReason([],[],{...a,z:-1}),'road-ground')
+  assert.equal(equipmentReason([],[],{...a,z:-5}),'road-ground')
   assert.equal(equipmentReason([],[],{...a,z:4}),'road-ground')
   assert.equal(equipmentReason([{x:2,y:2,z:0,fill:'void'}],[],a),'road-ground')
   assert.equal(equipmentReason([],[],road(5)),'road-width')
   const cells = moduleFootprint(a).map(([x,y])=>({x,y,z:4,fill:'solid'}))
   assert.equal(equipmentReason(cells,[],{...a,z:4}),'')
+  // Underground B1 (z = -5): complete floor with 4 m clear headroom below untouched z = 0 street.
+  const b1Cells = moduleFootprint(a).map(([x,y])=>({x,y,z:-5,fill:'solid'}))
+  assert.equal(equipmentReason(b1Cells,[],{...a,z:-5}),'')
+  assert.equal(equipmentReason([...b1Cells,{x:3,y:3,z:-2,fill:'solid'}],[],{...a,z:-5}),'occupied')
+  // Shallow underground (z = -2): untouched virtual street at z = 0 blocks 4 m headroom until dug out.
+  const shallowCells = moduleFootprint(a).map(([x,y])=>({x,y,z:-2,fill:'solid'}))
+  assert.equal(equipmentReason(shallowCells,[],{...a,z:-2}),'occupied')
+  const dugStreet = moduleFootprint(a).map(([x,y])=>({x,y,z:0,fill:'void'}))
+  assert.equal(equipmentReason([...shallowCells,...dugStreet],[],{...a,z:-2}),'')
   assert.equal(equipmentReason([{x:3,y:3,z:1,fill:'solid'}],[],a),'occupied')
   assert.ok(groundWindow([], [a]).y1 >= 39)
 })
@@ -360,4 +370,45 @@ test('road surface overlays use hollow tar borders and monotonic polygonOffset t
   for (const child of model.children) child.geometry?.dispose?.()
   for (const material of owned) material.dispose()
   white.dispose()
+})
+
+test('hideGround hides only 0 m roads while keeping underground and elevated roads visible, and RoadTool places at z = -5', async () => {
+  const { LevelSystem } = await import('../src/render/scene/systems/LevelSystem.ts')
+  const ctx = {
+    activeZ: -5, levelBase: 0, storeyHeight: 5,
+    ghost: true, autoCeiling: false, hideWalls: false, hideGround: true, hideRoof: false, hideUI: false, cutaway: false,
+    levelKey: '',
+  }
+  const levels = new LevelSystem(ctx)
+  const makeRoadRoot = (z) => {
+    const g = new THREE.Group()
+    g.userData.moduleType = 'road'
+    g.userData.module = { ...road(), z }
+    g.userData.ground = z === 0
+    g.userData.levelZs = [z]
+    return g
+  }
+  const grade = makeRoadRoot(0)
+  const underground = makeRoadRoot(-5)
+  const elevated = makeRoadRoot(5)
+  levels.applyGroupLevel(grade, 'module')
+  levels.applyGroupLevel(underground, 'module')
+  levels.applyGroupLevel(elevated, 'module')
+  assert.equal(grade.visible, false, '0 m road hides when hideGround is on')
+  assert.equal(underground.visible, true, 'underground z = -5 road stays visible when hideGround is on')
+  assert.equal(elevated.visible, true, 'elevated z = 5 road stays visible when hideGround is on')
+
+  // RoadTool end-to-end commit on an underground z = -5 floor slab.
+  const floorCells = []
+  for (let x = -4; x <= 10; x++) for (let y = -4; y <= 14; y++) floorCells.push({ x, y, z: -5, fill: 'solid' })
+  const state = { ...emptyStation(), cells: floorCells }
+  const drag = { current: null }, hover = { current: null }
+  const scene = { pickModule: () => null, setGhost() {}, setCursor() {}, setModulePreview() {} }
+  useStore.setState({ station: state, past: [], future: [], tool: 'module', moduleType: 'road', moduleRot: 0, roadDirection: 'two-way', roadWidth: 6 })
+  const tool = new RoadTool({ scene: () => scene, pickModule: () => null, drag, hover, clearMeasure() {}, showMeasure() {} })
+  const ev = (x, y) => ({ clientX: x, clientY: y, button: 0, buttons: 1, shiftKey: false, preventDefault() {}, hit: { cell: [x, y, -5], place: [x, y, -4], solid: true, point: [x, y] } })
+  tool.onDown(ev(0, 0)); tool.onMove(ev(0, 10)); tool.onUp(ev(0, 10))
+  const placed = useStore.getState().station.modules.find((m) => m.type === 'road')
+  assert.ok(placed, 'RoadTool commits a road on a supported z = -5 floor')
+  assert.equal(placed.z, -5)
 })

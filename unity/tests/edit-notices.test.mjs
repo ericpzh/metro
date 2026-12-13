@@ -110,3 +110,13 @@ test('lift-footprint maps to the lift floor message in both languages', () => {
   assert.match(noticeText(liftFloor, 'zh-CN'), /电梯/)
   assert.match(noticeText(liftFloor, 'en'), /lift needs a floor/i)
 })
+
+test('road refusal codes map to localized road messages without a 0 m height restriction', () => {
+  const roadGround = { kind: 'blocked', code: 'road-ground', tool: 'module', moduleType: 'road' }
+  assert.equal(noticeText(roadGround, 'zh-CN'), '道路需要完整的地面')
+  assert.equal(noticeText(roadGround, 'en'), 'Roads need a complete floor')
+
+  const roadWidth = { kind: 'blocked', code: 'road-width', tool: 'module', moduleType: 'road' }
+  assert.match(noticeText(roadWidth, 'zh-CN'), /3 m.*6 m/)
+  assert.match(noticeText(roadWidth, 'en'), /3 m.*6 m/)
+})

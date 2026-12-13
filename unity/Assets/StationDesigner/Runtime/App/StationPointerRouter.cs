@@ -1668,6 +1668,12 @@ namespace Metro.App {
                     return;
                 }
             }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && RoadArmed()) {
+                ClearPlan(host, editHost);
+                StationRoadTool.Hover(host, hit, pointer);
+                reply["road"] = StationEditSession.ToJson()["road"];
+                return;
+            }
             if (tool == "module") {
                 Hover(host, editHost, world, ray, pickContext, hit);
                 return;
@@ -2615,6 +2621,10 @@ namespace Metro.App {
             if (!keepHover) editHost.Preview?.ClearHover();
             editHost.Preview?.ClearGhost();
             editHost.Preview?.ClearCells();
+            if (!StationRoadTool.HasGesture) {
+                StationRoadRenderer.Current?.ClearPreview();
+                StationEditSession.Road = null;
+            }
             StationEditSession.Ghost = null;
         }
 
