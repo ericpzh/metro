@@ -1393,6 +1393,14 @@ export const messages = {
     "zh": "全高围栏",
     "en": "Full-height fence"
   },
+  "road_hoop_fence": {
+    "zh": "白色拱形护栏",
+    "en": "White hoop fence"
+  },
+  "street_picket_fence": {
+    "zh": "黑色竖杆护栏",
+    "en": "Black picket fence"
+  },
   "iron_fence": {
     "zh": "铁围栏",
     "en": "Iron fence"

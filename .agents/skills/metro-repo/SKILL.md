@@ -516,7 +516,7 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   `z`/`z - 1` before contact-finish clearing (guarded by `rail.test.mjs`,
   `demo.test.mjs`, and `StationRailToolTests`).
 - **Fence & sound-barrier snapping and end-cap beams**: Centre-line fences
-  (`glass`, `gate`, `iron`, `steel-blue`) and doorless gates never snap to
+  (`glass`, `gate`, `iron`, `steel-blue`, `road-hoop`, `street-picket`) and doorless gates never snap to
   edge-offset (`±0.34 m`) ground sound barriers or bridge railings
   (`sound-barrier`, `sound-barrier-half`, `bridge-railing`) in either Web
   (`sim/fences.ts`, `sim/placement.ts`, `GateModel.ts`, `GhostSystem.ts`) or
@@ -532,6 +532,17 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   GPU instancing in Unity (`TryResolveStaticPose`). Verify with `fence.test.mjs`,
   `fence-preview.test.mjs`, `overground.test.mjs`, `OutdoorModuleViewTests`,
   and `StationRailGeometryTests`.
+- White hoop (`fence-road-hoop`) and black picket (`fence-street-picket`)
+  fences are 1 m centre-line variants. Keep geometry in `RoadsideFence.ts`
+  and Unity's `OutdoorModuleViews.BuildRoadsideFence` aligned for isolated
+  panels, runs, corners, placement previews, and clipped stair-landing ends.
+  Export isolated Unity prefabs through `export-barrier.mjs` and
+  `ReviewBarrier.cs`, register the recipe and runtime view, and bake rigid LODs
+  for the affected prefabs. Refresh both shared palette thumbnails using
+  `MENU_BASE_IDS=fence-road-hoop,fence-street-picket`. Verify variant
+  round-tripping, eyedropper selection, and connected geometry with
+  `fence.test.mjs`, `pick-tool.test.mjs`, and
+  `StationFenceAndDragPlacementTests`.
 - Check `game/test/overground.test.mjs` and Unity's `StationRailToolTests` and
   `StationRailGeometryTests` when changing these rules. Unity applies railing
   changes to selected tracks through the revisioned `edit.rail.railing` edit.

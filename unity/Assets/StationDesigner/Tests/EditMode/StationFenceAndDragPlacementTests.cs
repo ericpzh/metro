@@ -16,7 +16,7 @@ namespace Metro.EditModeTests {
     /// <summary>
     /// End-to-end regression suite closing the four Unity editor testing gaps:
     /// 1. Fence snapping and sealing flush to escalators (narrow/wide), walkways, stairs,
-    ///    lane gates, doorless gates, and continuous one-axis runs across all four fence variants.
+    ///    lane gates, doorless gates, and continuous one-axis runs across the fence variants.
     /// 2. Drag previews drawing ONLY translucent 3D models / live-composed sealed fence runs
     ///    (never solid 1x1x1 blue cell cubes), plus doorless gate ghost panels and live adjacent
     ///    fence recomposition with clean restore on cancel.
@@ -39,6 +39,8 @@ namespace Metro.EditModeTests {
         [TestCase("iron")]
         [TestCase("steel-blue")]
         [TestCase("gate")]
+        [TestCase("road-hoop")]
+        [TestCase("street-picket")]
         public void FenceOnAnOuterStairLandingClearsBothNewelsInPreviewAndPlacedView(string variant) {
             var stair = Run("stair", "stairs", 4, 2, 0, 4, 10, 5, width: StationRunGeometry.EscalatorBand, style: "straight");
             var fence = Fence("landing-fence", 4, 10, 5, 0, variant);
@@ -542,9 +544,9 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0.50f, nGn.SealSouth, 1e-4f,
                 "fence on +-y side of doorless gate seals 0.50 m to reach the interior barrier plane");
 
-            // 5. Straight 3-cell run across all 4 fence variants: middle cell has ComposedArms == 1
+            // 5. Straight 3-cell run across the fence variants: middle cell has ComposedArms == 1
             //    and fewer triangles than isolated prefab (zero doubled end posts).
-            foreach (var variant in new[] { "glass", "iron", "gate", "steel-blue" }) {
+            foreach (var variant in new[] { "glass", "iron", "gate", "steel-blue", "road-hoop", "street-picket" }) {
                 var a = Fence("r0-" + variant, 0, 0, 0, 0, variant);
                 var b = Fence("r1-" + variant, 1, 0, 0, 0, variant);
                 var c = Fence("r2-" + variant, 2, 0, 0, 0, variant);

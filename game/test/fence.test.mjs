@@ -81,7 +81,7 @@ test('ground sound barriers match bridge profiles and reserve their full height 
 test('fence drag previews and places the selected variant, and deletion leaves decals behind', () => {
   const before = useStore.getState()
   try {
-    for (const type of ['fence', 'fence-gate', 'fence-iron', 'fence-steel-blue', 'noise-barrier', 'noise-barrier-half', 'noise-barrier-railing']) {
+    for (const type of ['fence', 'fence-gate', 'fence-iron', 'fence-steel-blue', 'fence-road-hoop', 'fence-street-picket', 'noise-barrier', 'noise-barrier-half', 'noise-barrier-railing']) {
       // The decal as the document holds it: a five-metre station stamps its grid
       // onto every module on the way in, and the deletion must leave exactly these.
       const decals = type === 'fence-gate' ? toState({ ...emptyStation(), modules: [createModule('tactile-guide', 0, 0, 0, 'decal')] }).modules : []
@@ -168,9 +168,9 @@ test('sound-barrier line drags retain the R-selected side in their preview and c
 })
 
 test('fence variants keep their save and preview identity, including legacy glass', () => {
-  const modules = ['fence', 'fence-gate', 'fence-iron', 'fence-steel-blue', 'noise-barrier', 'noise-barrier-half', 'noise-barrier-railing'].map((id, x) => createModule(id, x * 3, 0, 0, id, 1))
-  assert.deepEqual(modules.map((m) => m.cfg.variant), ['glass', 'gate', 'iron', 'steel-blue', 'sound-barrier', 'sound-barrier-half', 'bridge-railing'])
-  const state = toState({ ...emptyStation(), modules: [...modules, fence(12, 0, 0, 0, 'legacy')] })
+  const modules = ['fence', 'fence-gate', 'fence-iron', 'fence-steel-blue', 'fence-road-hoop', 'fence-street-picket', 'noise-barrier', 'noise-barrier-half', 'noise-barrier-railing'].map((id, x) => createModule(id, x * 3, 0, 0, id, 1))
+  assert.deepEqual(modules.map((m) => m.cfg.variant), ['glass', 'gate', 'iron', 'steel-blue', 'road-hoop', 'street-picket', 'sound-barrier', 'sound-barrier-half', 'bridge-railing'])
+  const state = toState({ ...emptyStation(), modules: [...modules, fence(30, 0, 0, 0, 'legacy')] })
   const loaded = parse(serialize(state))
   assert.equal(loaded.ok, true)
   assert.deepEqual(loaded.state.modules, state.modules)

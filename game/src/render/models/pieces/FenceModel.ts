@@ -6,6 +6,7 @@ import type { ModuleContext } from '../PieceBuilder.ts'
 import { fenceArms, fenceArmsAgainstRails, fenceConnectionIndex } from '../../../sim/fences.ts'
 import type { Module } from '../../../sim/types.ts'
 import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
+import { drawRoadsideFence } from './RoadsideFence.ts'
 import { drawBlueSteelFence } from './BlueSteelFence.ts'
 import { NoiseBarrierModel } from './NoiseBarrierModel.ts'
 
@@ -44,6 +45,7 @@ function buildFence(ctx: ModuleContext, mod: Extract<Module, { type: 'fence' }>)
   // (`railSides`) instead of running its rail, glass and end post through it.
   const arms = fenceArmsAgainstRails(fenceArms(mod.rot, { e, w, n, s }), connections.railSides(mod.x, mod.y, mod.z))
   if (mod.cfg.variant === 'steel-blue') drawBlueSteelFence(g, ctx, arms)
+  else if (mod.cfg.variant === 'road-hoop' || mod.cfg.variant === 'street-picket') drawRoadsideFence(g, ctx, arms, mod.cfg.variant)
   else drawFence(g, mats, arms, true, mod.cfg.variant === 'gate' || mod.cfg.variant === 'iron' ? mod.cfg.variant : 'glass')
   // The orientation is baked into the geometry (neighbour arms + caps), so the
   // group is positioned but never rotated — a 180° turn is the same panel.

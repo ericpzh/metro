@@ -127,6 +127,8 @@ namespace Metro.View {
                     switch (variant) {
                         case "gate": return Key("fence-gate");
                         case "iron": return Key("fence-iron");
+                        case "road-hoop": return Key("fence-road-hoop");
+                        case "street-picket": return Key("fence-street-picket");
                         case "steel-blue": return Key("fence-steel-blue");
                         // The save stores the source's own variant names (`sim/types.ts`);
                         // the palette aliases below stay for older recipes.

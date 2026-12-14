@@ -84,6 +84,10 @@ const MODELS = [
     source: 'game/src/render/models/pieces/FenceModel.ts' },
   { paletteId: 'fence-steel-blue', prefab: 'FenceSteelBlue', file: 'fence-steel-blue.glb', id: 'station.fence.steel-blue', kind: 'fence', variant: 'steel-blue',
     source: 'game/src/render/models/pieces/BlueSteelFence.ts' },
+  { paletteId: 'fence-road-hoop', prefab: 'FenceRoadHoop', file: 'fence-road-hoop.glb', id: 'station.fence.road-hoop', kind: 'fence', variant: 'road-hoop',
+    source: 'game/src/render/models/pieces/RoadsideFence.ts' },
+  { paletteId: 'fence-street-picket', prefab: 'FenceStreetPicket', file: 'fence-street-picket.glb', id: 'station.fence.street-picket', kind: 'fence', variant: 'street-picket',
+    source: 'game/src/render/models/pieces/RoadsideFence.ts' },
   { paletteId: 'noise-barrier', prefab: 'NoiseBarrier', file: 'noise-barrier.glb', id: 'station.noise-barrier.full', kind: 'fence', variant: 'sound-barrier',
     source: 'game/src/render/models/pieces/NoiseBarrierModel.ts' },
   { paletteId: 'noise-barrier-half', prefab: 'NoiseBarrierHalf', file: 'noise-barrier-half.glb', id: 'station.noise-barrier.half', kind: 'fence', variant: 'sound-barrier-half',
@@ -113,9 +117,11 @@ const COMPOSITION = {
     + 'base slab. Run continuation, L/T/+ junction arms are runtime composition; the prefab is one tile.',
 }
 
-// Builder-minted materials need a stable name from their authored colour. The
-// blue steel fence is the only one in this family (0x175585).
-const OWNED_NAMES = new Map([[0x175585, 'steelBlueFence']])
+// Builder-minted materials need stable names for Unity's composed fences.
+const OWNED_NAMES = new Map([
+  [0x175585, 'steelBlueFence'], [0xf2f2ee, 'roadHoopSteel'],
+  [0x27282a, 'roadHoopFoot'], [0x343638, 'streetPicketSteel'],
+])
 
 const mats = createModelMaterials()
 // Empty station document: no neighbours, no slab over the cell and no track

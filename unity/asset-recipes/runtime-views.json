@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 206,
+    "prefab": 208,
     "live": 105,
     "generated": 21
   },
@@ -2836,12 +2836,38 @@
       ]
     },
     {
+      "key": "fence-road-hoop",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/FenceRoadHoop.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.fence.road-hoop",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "fence-steel-blue",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/FenceSteelBlue.prefab",
       "palette": true,
       "status": "DONE",
       "recipeId": "station.fence.steel-blue",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "fence-street-picket",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/FenceStreetPicket.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.fence.street-picket",
       "offset": [
         0.5,
         0.5,

@@ -10,16 +10,16 @@ using UnityEngine.Rendering;
 namespace Metro.AssetExample
 {
     /// <summary>
-    /// Import the ten 围栏 / 隔音屏障 / 盲道 (fence, noise barrier and tactile) GLBs
+    /// Import the 围栏 / 隔音屏障 / 盲道 (fence, noise barrier and tactile) GLBs
     /// exported by export-barrier.mjs, wrap each in a prefab, verify
-    /// bounds/materials/anchors/facings and save one review scene with all ten
+    /// bounds/materials/anchors/facings and save one review scene with all
     /// models in a row.
     /// </summary>
     public static class ReviewBarrier
     {
         private const string Folder = "Assets/BarrierProof";
         private const string Scene = Folder + "/Barrier.unity";
-        private const int ExpectedAssets = 10;
+        private const int ExpectedAssets = 12;
         private const float RowSpacing = 1.4f;
 
         /// <summary>Row positions: ten pieces at 1.4 m spacing, centred on the origin.</summary>
@@ -72,7 +72,7 @@ namespace Metro.AssetExample
                 $"Expected {ExpectedAssets} barrier models in the manifest");
             var parameters = manifest.parameters;
             Require(parameters != null, "The manifest is missing its family parameters");
-            Require(parameters.assetCount == ExpectedAssets, "The family parameter assetCount is not 10");
+            Require(parameters.assetCount == ExpectedAssets, $"The family parameter assetCount is not {ExpectedAssets}");
             Require(parameters.rot == 0, "The family was exported at rot 0");
             Require(parameters.isolatedPanel, "The fence family must be exported as one isolated panel");
             Require(parameters.tactileDotsMerged, "The tactile dot field must be merged before export");

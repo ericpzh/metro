@@ -3790,6 +3790,8 @@ namespace Metro.App {
                         case "gate": return "fence-gate";
                         case "steel-blue": return "fence-steel-blue";
                         case "iron": return "fence-iron";
+                        case "road-hoop": return "fence-road-hoop";
+                        case "street-picket": return "fence-street-picket";
                         default: return "fence";
                     }
                 case "gate": return module.Config.Text("variant") == "new" ? "gate-new" : "gate";

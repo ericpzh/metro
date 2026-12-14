@@ -235,6 +235,8 @@ namespace Metro.App {
             switch (variant ?? "") {
                 case "gate": return "fence-gate";
                 case "iron": return "fence-iron";
+                case "road-hoop":
+                case "street-picket": return "fence-" + variant;
                 case "steel-blue": return "fence-steel-blue";
                 case "bridge-railing": return "noise-barrier-railing";
                 case "sound-barrier": return "noise-barrier";
@@ -605,7 +607,7 @@ namespace Metro.App {
             armCount = 0;
             failure = "";
             var variant = string.IsNullOrEmpty(request.Variant) ? "glass" : request.Variant;
-            if (variant != "glass" && variant != "iron" && variant != "gate" && variant != "steel-blue") {
+            if (variant != "glass" && variant != "iron" && variant != "gate" && variant != "steel-blue" && !IsRoadsideFence(variant)) {
                 failure = "fence-arms-uncomposed:variant:" + variant;
                 return false;
             }
@@ -635,6 +637,10 @@ namespace Metro.App {
             } else if (variant == "steel-blue") {
                 blueSteel = FirstMaterial(panel);
                 if (blueSteel == null) { failure = "fence-arms-unmaterialised:steel-blue"; return false; }
+            } else if (IsRoadsideFence(variant)) {
+                steel = ExtractNamedMaterial(panel, variant == "road-hoop" ? "roadHoopSteel" : "streetPicketSteel");
+                darkSteel = variant == "road-hoop" ? ExtractNamedMaterial(panel, "roadHoopFoot") : steel;
+                if (steel == null || darkSteel == null) { failure = "fence-arms-unmaterialised:" + variant; return false; }
             }
 
             var root = BuildComposedFenceObject(
@@ -659,7 +665,7 @@ namespace Metro.App {
             root = null;
             if (parent == null || ghostMaterial == null) return false;
             var normalized = string.IsNullOrEmpty(variant) ? "glass" : variant;
-            if (normalized != "glass" && normalized != "iron" && normalized != "gate" && normalized != "steel-blue") {
+            if (normalized != "glass" && normalized != "iron" && normalized != "gate" && normalized != "steel-blue" && !IsRoadsideFence(normalized)) {
                 return false;
             }
             root = BuildComposedFenceObject(
@@ -980,6 +986,12 @@ namespace Metro.App {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
 
+            if (IsRoadsideFence(variant)) {
+                armCount = BuildRoadsideFence(root.transform, variant == "road-hoop", arms,
+                    x0, x1, y0, y1, steel, darkSteel);
+                return root;
+            }
+
             if (variant == "steel-blue") {
                 var verts = new List<Vector3>();
                 var tris = new List<int>();
@@ -1190,6 +1202,92 @@ namespace Metro.App {
             AppendTube(vertices, triangles,
                 new Vector3(x - (alongY ? .18f : 0f), .035f, y - (alongY ? 0f : .18f)),
                 new Vector3(x + (alongY ? .18f : 0f), .035f, y + (alongY ? 0f : .18f)), .022f);
+        }
+
+        static bool IsRoadsideFence(string variant) => variant == "road-hoop" || variant == "street-picket";
+
+        // Matches RoadsideFence.ts. Seals extend only the horizontal rails.
+        static int BuildRoadsideFence(Transform parent, bool hoop, OutdoorFenceArms arms,
+            float x0, float x1, float y0, float y1, Material steel, Material foot) {
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            var feet = new List<Vector3>();
+            var footTriangles = new List<int>();
+
+            void Rail(float lo, float hi, float start, float end, bool north) {
+                Vector3 At(float s, float h) => north ? new Vector3(0f, h, s) : new Vector3(s, h, 0f);
+                void Box(float s, float h, float width, float height, float depth) =>
+                    BoxFaces.AppendAxisAligned(vertices, triangles, At(s, h),
+                        north ? new Vector3(depth, height, width) : new Vector3(width, height, depth));
+                foreach (float height in hoop ? new[] { .13f, .57f } : new[] { .13f, .71f, .9f })
+                    Box((lo + hi) / 2, height, hi - lo, height == .57f ? .022f : .042f, .041f);
+                Pickets(start, 0f);
+                Pickets(0f, end);
+
+                void Pickets(float a, float b) {
+                    float left = a + .055f, span = b - .055f - left;
+                    if (span <= 0f) return;
+                    int count = Mathf.Max(1, Mathf.FloorToInt(span / (hoop ? .13f : .085f) + .5f));
+                    for (int i = 0; i < count; i++) {
+                        float center = left + (i + .5f) * span / count;
+                        if (!hoop) {
+                            Box(center, .42f, .024f, .58f, .027f);
+                            continue;
+                        }
+                        float radius = Mathf.Min(.048f, span / count * .36f);
+                        var previous = At(center + radius, .88f);
+                        AppendTube(vertices, triangles, At(center + radius, .13f), previous, .009f);
+                        for (int step = 1; step <= 8; step++) {
+                            float angle = step * Mathf.PI / 8f;
+                            var next = At(center + radius * Mathf.Cos(angle), .88f + radius * Mathf.Sin(angle));
+                            AppendTube(vertices, triangles, previous, next, .009f);
+                            previous = next;
+                        }
+                        AppendTube(vertices, triangles, previous, At(center - radius, .13f), .009f);
+                    }
+                }
+            }
+
+            void Post(float x, float z) {
+                float height = hoop ? .96f : .94f;
+                BoxFaces.AppendAxisAligned(vertices, triangles, new Vector3(x, height / 2, z), new Vector3(.072f, height, .072f));
+                BoxFaces.AppendAxisAligned(vertices, triangles, new Vector3(x, height, z), new Vector3(.084f, .018f, .084f));
+                BoxFaces.AppendAxisAligned(hoop ? feet : vertices, hoop ? footTriangles : triangles,
+                    new Vector3(x, .018f, z), hoop ? new Vector3(.15f, .036f, .19f) : new Vector3(.095f, .036f, .095f));
+                if (!hoop) AppendFenceFinial(vertices, triangles, new Vector3(x, .967f, z));
+            }
+
+            int count = 0;
+            if (arms.RunsAlongX) { Rail(x0, x1, arms.X0, arms.X1, false); count++; }
+            if (arms.RunsAlongY) { Rail(y0, y1, arms.Y0, arms.Y1, true); count++; }
+            Post(0f, 0f);
+            float CapAt(float position, float reach, float footRadius) =>
+                hoop && reach < .5f ? Mathf.Min(position, reach - footRadius) : position;
+            if (arms.CapEast) Post(CapAt(arms.PostEast, arms.X1, .075f), 0f);
+            if (arms.CapWest) Post(-CapAt(-arms.PostWest, -arms.X0, .075f), 0f);
+            if (arms.CapNorth) Post(0f, CapAt(arms.PostNorth, arms.Y1, .095f));
+            if (arms.CapSouth) Post(0f, -CapAt(-arms.PostSouth, -arms.Y0, .095f));
+            AddPart(parent, "roadside fence steel", vertices, triangles, steel);
+            AddPart(parent, "roadside fence feet", feet, footTriangles, foot);
+            return count;
+        }
+
+        static void AppendFenceFinial(List<Vector3> vertices, List<int> triangles, Vector3 center) {
+            const int sides = 10, bands = 6;
+            int start = vertices.Count;
+            for (int band = 0; band <= bands; band++) {
+                float polar = band * Mathf.PI / bands;
+                for (int side = 0; side < sides; side++) {
+                    float angle = side * 2f * Mathf.PI / sides;
+                    vertices.Add(center + .033f * new Vector3(
+                        Mathf.Sin(polar) * Mathf.Cos(angle), Mathf.Cos(polar), Mathf.Sin(polar) * Mathf.Sin(angle)));
+                    if (band == bands) continue;
+                    int next = start + band * sides + (side + 1) % sides;
+                    int current = start + band * sides + side;
+                    if (band > 0) { triangles.Add(current); triangles.Add(next); triangles.Add(current + sides); }
+                    if (band < bands - 1) { triangles.Add(next); triangles.Add(next + sides); triangles.Add(current + sides); }
+                }
+            }
         }
 
         static void AppendBlueSteelRail(List<Vector3> vertices, List<int> triangles, float a, float b, bool alongY) {

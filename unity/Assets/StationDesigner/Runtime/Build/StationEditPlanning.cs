@@ -486,13 +486,15 @@ namespace Metro.Build {
                 parsed.Centred = true;
             } else if (id == "fence" || id == "noise-barrier" || id == "noise-barrier-half" ||
                        id == "noise-barrier-railing" || id == "fence-gate" ||
-                       id == "fence-steel-blue" || id == "fence-iron") {
+                       id == "fence-steel-blue" || id == "fence-iron" ||
+                       id == "fence-road-hoop" || id == "fence-street-picket") {
                 parsed.Type = "fence";
                 parsed.Variant = id == "noise-barrier" ? "sound-barrier"
                     : id == "noise-barrier-half" ? "sound-barrier-half"
                     : id == "noise-barrier-railing" ? "bridge-railing"
                     : id == "fence-gate" ? "gate"
                     : id == "fence-steel-blue" ? "steel-blue"
+                    : id == "fence-road-hoop" || id == "fence-street-picket" ? id.Substring("fence-".Length)
                     : id == "fence-iron" ? "iron"
                     : "glass";
             } else if (id == "tactile-guide" || id == "tactile-warning" || id == "tactile-warning-strip" || id == "tactile") {

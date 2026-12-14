@@ -3177,7 +3177,7 @@ export function equipmentRefusalNotice(reason: EquipmentRefusal, blockers: reado
 export function moduleTypeLabel(m: Module): string {
   if (m.type === 'psd-end' && m.cfg.variant === 'cover') return msg('screen_door_cover')
   if (m.type === 'court') return msg(m.cfg.variant === 'divider' ? 'court_divider' : m.cfg.variant === 'badminton' ? 'badminton_court' : 'pickleball_court')
-  if (m.type === 'fence') return m.cfg.variant === 'sound-barrier' ? msg('full_height_noise_barrier') : m.cfg.variant === 'sound-barrier-half' ? msg('half_height_noise_barrier') : m.cfg.variant === 'bridge-railing' ? msg('railing') : m.cfg.variant === 'gate' ? msg('door') : m.cfg.variant === 'steel-blue' ? msg('blue_steel_fence') : m.cfg.variant === 'iron' ? msg('iron_fence') : msg('glass_fence')
+  if (m.type === 'fence') return m.cfg.variant === 'sound-barrier' ? msg('full_height_noise_barrier') : m.cfg.variant === 'sound-barrier-half' ? msg('half_height_noise_barrier') : m.cfg.variant === 'bridge-railing' ? msg('railing') : m.cfg.variant === 'gate' ? msg('door') : m.cfg.variant === 'steel-blue' ? msg('blue_steel_fence') : m.cfg.variant === 'road-hoop' ? msg('road_hoop_fence') : m.cfg.variant === 'street-picket' ? msg('street_picket_fence') : m.cfg.variant === 'iron' ? msg('iron_fence') : msg('glass_fence')
   if (m.type === 'shop') {
     const kind = (m.cfg as { kind?: string } | undefined)?.kind
     if (kind === 'toilet') return msg('restroom')

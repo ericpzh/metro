@@ -1242,6 +1242,16 @@
       "id": "finish-ceil-triangular-lattice-cross",
       "file": "finish-ceil-triangular-lattice-cross.png",
       "bytes": 3487
+    },
+    {
+      "id": "fence-road-hoop",
+      "file": "fence-road-hoop.png",
+      "bytes": 3816
+    },
+    {
+      "id": "fence-street-picket",
+      "file": "fence-street-picket.png",
+      "bytes": 3118
     }
   ]
 }
