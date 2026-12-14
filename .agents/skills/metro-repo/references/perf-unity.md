@@ -105,7 +105,16 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   (`StationSurfaceModuleRenderer`), 64 × 64 m chunked static equipment
   (`StationEquipmentModuleRenderer` delta patching), 64 × 64 m spatial-chunked
   equipment contact shadows (`StationContactShadowRenderer` delta matrix
-  updates), straight fences/trees (`OutdoorModuleRenderer`), authored road
+  updates), straight fences/trees (`OutdoorModuleRenderer` skipping fence
+  connectivity and spatial-filtering `(Band, ChunkX, ChunkY)` when only trees
+  changed, backed by `StationOutdoorSurfaceLift.ForIndex` O(1) full-instance
+  caching keyed on `(sidewalk, lawn, exit, stair, escalator, walkway)` array
+  references), station staff (`StationStaffRenderer.TryStageLocalDelta` staging
+  `StagedStaffSkip` when `!CellsChanged` and no touched module is staff-relevant
+  or within 2 m of any existing staff post/patrol, and `StationStaffPlanner.Build`
+  iterating `StationIndex.ModulesByTypeMap`/`ModulesOfType`), cell edit worlds
+  (`StationCellEditWorld` copy-on-write `modulesByAnchorOverlay` avoiding 78k-entry
+  dictionary clones per click), authored road
   networks + ambient road traffic (`StationLocalEdit.TryApplyRoadSet` with
   semantic `RoadRecordUnchanged` diffing, `StationRoadComponents.Partition`
   connected-component partitioning, and component-scoped
@@ -114,7 +123,9 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   `StationOverlayRenderer`). On the simulation side, `StationSparseTopology`
   uses jagged `int[][]` adjacency with O(|dirtySectors|) `TryUpdateIncremental`
   and `OldToNewNode` claim remapping, `StationSimulationSession` uses
-  `AppendOnlyModules`/`InPlaceUpdateOnly` fast paths avoiding 76k-module scans,
+  `AppendOnlyModules`/`InPlaceUpdateOnly` and sim-inert cosmetic `Modules` reuse
+  (with `"exit"` indexed in `IsIndexedSimModuleType` and `StationServiceRuntime.SyncExitFacts`
+  reading `ModulesOfType("exit")`) avoiding 76k-module copies and scans,
   and `game/src/unity-web/stationBridge.ts` `reduce()` folds `payload.edit`
   immediately on `kind === "ack"`.
 - **Incremental PSD reset (`edit.rail.regen`)**: `StationHostEdits.PlanRegenRail`

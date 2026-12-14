@@ -978,6 +978,7 @@ namespace Metro.App.Views {
             public StationViewBuildContext Context;
             public StationDocument CachedDocument;
             public StationWalkGraph CachedGraph;
+            public List<StaffPost> CachedPosts;
             public PassengerSupportResolver Support;
             public int Serial;
             public LineRenderer RouteLine;
@@ -994,12 +995,114 @@ namespace Metro.App.Views {
         public static StationStaffRenderer Current { get; private set; }
         public IReadOnlyCollection<string> OpenDoors => newest?.View != null ? newest.View.OpenDoors : Array.Empty<string>();
 
+        sealed class StagedStaffSkip : IStationLocalRendererStage {
+            readonly State state;
+            readonly StationDocument nextDocument;
+            readonly StationIndex nextIndex;
+
+            public StagedStaffSkip(State state, StationDocument nextDocument, StationIndex nextIndex) {
+                this.state = state;
+                this.nextDocument = nextDocument;
+                this.nextIndex = nextIndex;
+            }
+
+            public void Commit(StationWorldView world, StationLocalViewCommit commit) {
+                if (state == null || nextDocument == null) return;
+                state.CachedDocument = nextDocument;
+                if (state.Support != null) {
+                    state.Support = state.Support.WithDocument(nextDocument, nextIndex);
+                    state.View?.SetSupportResolver(state.Support);
+                }
+            }
+
+            public void Dispose() { }
+        }
+
+        static bool IsStaffDirectlyRelevantType(string type) {
+            switch (type) {
+                case "desk":
+                case "booth":
+                case "checkout":
+                case "bin":
+                case "xray-scanner":
+                case "metal-detector":
+                case "electrical-cabinet":
+                case "ac-unit":
+                case "shop":
+                case "door":
+                case "glass":
+                case "track":
+                case "platform-edge":
+                case "stair":
+                case "escalator":
+                case "walkway":
+                case "lift":
+                case "exit":
+                case "gate":
+                case "psd-end":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        static bool ModuleTouchesAnyStaffPost(StationModuleRecord m, List<StaffPost> posts) {
+            if (m == null || posts == null || posts.Count == 0) return false;
+            string type = m.Type;
+            if (type == "shop" || type == "retail" || type == "sidewalk" || type == "lawn" ||
+                type == "tactile" || type == "floor-mark" || StationFootprints.IsCeilingHung(m)) {
+                return false;
+            }
+            if (!StationFootprints.TryClearance(m, out var env, out _) || env.IsEmpty) return false;
+            const double Margin = 2.0;
+            double x0 = env.X0 - Margin, x1 = env.X1 + Margin;
+            double y0 = env.Y0 - Margin, y1 = env.Y1 + Margin;
+            double z0 = env.Z0 - Margin, z1 = env.Z1 + Margin;
+            for (int i = 0; i < posts.Count; i++) {
+                var p = posts[i];
+                if (p == null) continue;
+                if (p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1 && p.Z >= z0 && p.Z <= z1) return true;
+                var route = p.Patrol;
+                if (route != null) {
+                    for (int r = 0; r < route.Length; r++) {
+                        var wp = route[r];
+                        if (wp.X >= x0 && wp.X <= x1 && wp.Y >= y0 && wp.Y <= y1 && wp.Z >= z0 && wp.Z <= z1) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        static bool CanSkipStaffRebuild(StationLocalDeltaContext context, List<StaffPost> posts) {
+            if (context?.Delta == null || context.CellsChanged) return false;
+            var delta = context.Delta;
+            for (int i = 0; i < delta.RemovedModules.Count; i++) {
+                if (!context.PrevIndex.TryGetModule(delta.RemovedModules[i], out var oldMod) || oldMod == null) return false;
+                if (IsStaffDirectlyRelevantType(oldMod.Type) || ModuleTouchesAnyStaffPost(oldMod, posts)) return false;
+            }
+            for (int i = 0; i < delta.ChangedModules.Count; i++) {
+                var mod = delta.ChangedModules[i];
+                if (mod == null) return false;
+                if (IsStaffDirectlyRelevantType(mod.Type) || ModuleTouchesAnyStaffPost(mod, posts)) return false;
+                if (context.PrevIndex.TryGetModule(mod.Id, out var prevMod) && prevMod != null &&
+                    (IsStaffDirectlyRelevantType(prevMod.Type) || ModuleTouchesAnyStaffPost(prevMod, posts))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         public bool TryStageLocalDelta(
             StationLocalDeltaContext context,
             out IStationLocalRendererStage stage,
             out string fallbackReason) {
             stage = null;
             fallbackReason = null;
+            if (context?.World != null && states.TryGetValue(context.World, out var state) &&
+                state.CachedDocument != null && state.View != null &&
+                CanSkipStaffRebuild(context, state.CachedPosts)) {
+                stage = new StagedStaffSkip(state, context.NextDocument, context.NextIndex);
+            }
             return true;
         }
 
@@ -1059,6 +1162,7 @@ namespace Metro.App.Views {
                     : new PassengerSupportResolver(document, index);
                 view.SetSupportResolver(state.Support);
                 var posts = StationStaffPlanner.Build(document, index, walkGraph);
+                state.CachedPosts = posts;
                 view.SetRoster(posts);
             }
 

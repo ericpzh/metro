@@ -1377,17 +1377,21 @@ namespace Metro.Sim {
         }
 
         internal void ApplyCosmeticDocument(StationSessionDocument next) {
+            var prevModules = document?.Modules;
             document = next ?? new StationSessionDocument();
-            SyncExitFacts(document);
+            if (!ReferenceEquals(prevModules, document.Modules)) {
+                SyncExitFacts(document);
+            }
             Invalidate();
         }
 
         void SyncExitFacts(StationSessionDocument next) {
             if (next == null || (exits.Count == 0 && (graph == null || graph.Exits.Count == 0))) return;
-            var byId = new Dictionary<string, StationModuleFact>(StringComparer.Ordinal);
-            for (int i = 0; i < next.Modules.Count; i++) {
-                var m = next.Modules[i];
-                if (m.Type == "exit" && !string.IsNullOrEmpty(m.Id)) byId[m.Id] = m;
+            var exitMods = next.ModulesOfType("exit");
+            var byId = new Dictionary<string, StationModuleFact>(exitMods.Count, StringComparer.Ordinal);
+            for (int i = 0; i < exitMods.Count; i++) {
+                var m = exitMods[i];
+                if (!string.IsNullOrEmpty(m.Id)) byId[m.Id] = m;
             }
             for (int i = 0; i < exits.Count; i++) {
                 var exit = exits[i];

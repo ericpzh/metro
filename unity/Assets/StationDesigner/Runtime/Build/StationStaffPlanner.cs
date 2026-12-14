@@ -192,47 +192,50 @@ namespace Metro.Build {
                 new Dictionary<(int X, int Y, int Z), List<BodyEntry>>();
             readonly List<BodyEntry> broad = new List<BodyEntry>();
 
-            public StaffBodySpatialIndex(IReadOnlyList<StationModuleRecord> modules) {
-                if (modules == null) return;
-                for (int i = 0; i < modules.Count; i++) {
-                    var m = modules[i];
-                    if (m == null) continue;
-                    string type = m.Type;
+            public StaffBodySpatialIndex(StationIndex index) {
+                if (index == null) return;
+                foreach (var kv in index.ModulesByTypeMap) {
+                    string type = kv.Key;
                     if (type == "shop" || type == "retail" || type == "sidewalk" || type == "lawn" ||
-                        type == "tactile" || type == "floor-mark" || StationFootprints.IsCeilingHung(m)) {
+                        type == "tactile" || type == "floor-mark") {
                         continue;
                     }
-                    if (!StationFootprints.TryClearance(m, out var env, out _) || env.IsEmpty) continue;
-                    // Match `sim/placement.ts:blockBodiesAt` (called by `equipmentIntersectsStaff`):
-                    // hangers, canopy roofs, and non-block stairs use their multi-box bodies;
-                    // escalators, walkways, and flat equipment reserve their full clearance envelope.
-                    List<StationBox> boxes;
-                    if (type == "hanger" || (type == "roof" && m.Config.Text("variant") == "canopy") ||
-                        (type == "stair" && !m.Config.Bool("block"))) {
-                        boxes = StationFootprints.CollisionBoxes(m, env);
-                    } else {
-                        boxes = new List<StationBox>(1) { env };
-                    }
-                    if (boxes == null || boxes.Count == 0) continue;
-                    var bounds = StationFootprints.CollisionBounds(boxes);
-                    var entry = new BodyEntry { Module = m, Envelope = bounds, Boxes = boxes };
-                    int x0 = (int)Math.Floor(bounds.X0), x1 = (int)Math.Ceiling(bounds.X1) - 1;
-                    int y0 = (int)Math.Floor(bounds.Y0), y1 = (int)Math.Ceiling(bounds.Y1) - 1;
-                    int z0 = (int)Math.Floor(bounds.Z0), z1 = (int)Math.Ceiling(bounds.Z1) - 1;
-                    long span = (long)(x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
-                    if (span <= 0 || span > 64) {
-                        broad.Add(entry);
-                        continue;
-                    }
-                    for (int z = z0; z <= z1; z++) {
-                        for (int y = y0; y <= y1; y++) {
-                            for (int x = x0; x <= x1; x++) {
-                                var key = (x, y, z);
-                                if (!buckets.TryGetValue(key, out var list)) {
-                                    list = new List<BodyEntry>(2);
-                                    buckets[key] = list;
+                    var bucket = kv.Value;
+                    for (int i = 0; i < bucket.Length; i++) {
+                        var m = bucket[i];
+                        if (m == null || StationFootprints.IsCeilingHung(m)) continue;
+                        if (!StationFootprints.TryClearance(m, out var env, out _) || env.IsEmpty) continue;
+                        // Match `sim/placement.ts:blockBodiesAt` (called by `equipmentIntersectsStaff`):
+                        // hangers, canopy roofs, and non-block stairs use their multi-box bodies;
+                        // escalators, walkways, and flat equipment reserve their full clearance envelope.
+                        List<StationBox> boxes;
+                        if (type == "hanger" || (type == "roof" && m.Config.Text("variant") == "canopy") ||
+                            (type == "stair" && !m.Config.Bool("block"))) {
+                            boxes = StationFootprints.CollisionBoxes(m, env);
+                        } else {
+                            boxes = new List<StationBox>(1) { env };
+                        }
+                        if (boxes == null || boxes.Count == 0) continue;
+                        var bounds = StationFootprints.CollisionBounds(boxes);
+                        var entry = new BodyEntry { Module = m, Envelope = bounds, Boxes = boxes };
+                        int x0 = (int)Math.Floor(bounds.X0), x1 = (int)Math.Ceiling(bounds.X1) - 1;
+                        int y0 = (int)Math.Floor(bounds.Y0), y1 = (int)Math.Ceiling(bounds.Y1) - 1;
+                        int z0 = (int)Math.Floor(bounds.Z0), z1 = (int)Math.Ceiling(bounds.Z1) - 1;
+                        long span = (long)(x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+                        if (span <= 0 || span > 64) {
+                            broad.Add(entry);
+                            continue;
+                        }
+                        for (int z = z0; z <= z1; z++) {
+                            for (int y = y0; y <= y1; y++) {
+                                for (int x = x0; x <= x1; x++) {
+                                    var key = (x, y, z);
+                                    if (!buckets.TryGetValue(key, out var list)) {
+                                        list = new List<BodyEntry>(2);
+                                        buckets[key] = list;
+                                    }
+                                    list.Add(entry);
                                 }
-                                list.Add(entry);
                             }
                         }
                     }
@@ -274,7 +277,7 @@ namespace Metro.Build {
             if (document == null || graph == null) return posts;
             index ??= new StationIndex(document);
 
-            var bodyIndex = new StaffBodySpatialIndex(document.Modules);
+            var bodyIndex = new StaffBodySpatialIndex(index);
             StationCellEditWorld lazyEditWorld = null;
             bool VirtualSolidAt(int x, int y, int z) {
                 if (z != StationFootprints.GroundZ) return false;
@@ -332,31 +335,26 @@ namespace Metro.Build {
                 return VirtualSolidAt(fx, fy, fz);
             }
 
-            // Collect and sort staff-attracting modules deterministically.
+            // Collect and sort staff-attracting modules deterministically using type buckets.
             var modules = new List<StationModuleRecord>();
             var placedDoors = new HashSet<string>(StringComparer.Ordinal);
             var floorGlass = new List<StationModuleRecord>();
-            for (int i = 0; i < document.Modules.Count; i++) {
-                var m = document.Modules[i];
-                if (m == null) continue;
-                switch (m.Type) {
-                    case "desk":
-                    case "booth":
-                    case "checkout":
-                    case "bin":
-                    case "xray-scanner":
-                    case "metal-detector":
-                    case "electrical-cabinet":
-                    case "ac-unit":
-                        modules.Add(m);
-                        break;
-                    case "door":
-                        if (!string.IsNullOrEmpty(m.Id)) placedDoors.Add(m.Id);
-                        break;
-                    case "glass":
-                        if (StationFootprints.GlassStandsOnFloor(m.Config)) floorGlass.Add(m);
-                        break;
+            foreach (var staffType in new[] { "desk", "booth", "checkout", "bin", "xray-scanner", "metal-detector", "electrical-cabinet", "ac-unit" }) {
+                var list = index.ModulesOfType(staffType);
+                for (int i = 0; i < list.Count; i++) {
+                    var m = list[i];
+                    if (m != null) modules.Add(m);
                 }
+            }
+            var doorList = index.ModulesOfType("door");
+            for (int i = 0; i < doorList.Count; i++) {
+                var m = doorList[i];
+                if (m != null && !string.IsNullOrEmpty(m.Id)) placedDoors.Add(m.Id);
+            }
+            var glassList = index.ModulesOfType("glass");
+            for (int i = 0; i < glassList.Count; i++) {
+                var m = glassList[i];
+                if (m != null && StationFootprints.GlassStandsOnFloor(m.Config)) floorGlass.Add(m);
             }
             modules.Sort(ByLocation);
 
@@ -393,9 +391,10 @@ namespace Metro.Build {
                     }
                 }
             }
-            for (int i = 0; i < document.Modules.Count; i++) {
-                var m = document.Modules[i];
-                if (m == null || m.Type != "shop" || m.Config.Text("kind") != "office") continue;
+            var shopList = index.ModulesOfType("shop");
+            for (int i = 0; i < shopList.Count; i++) {
+                var m = shopList[i];
+                if (m == null || m.Config.Text("kind") != "office") continue;
                 int mw = Math.Max(1, m.Width), mh = Math.Max(1, m.Depth);
                 for (int y = m.Y; y < m.Y + mh; y++) {
                     for (int x = m.X; x < m.X + mw; x++) {
@@ -412,7 +411,7 @@ namespace Metro.Build {
             var bins = new List<StationModuleRecord>();
             var machines = new Dictionary<int, StaffPost>();
             var machineOrder = new List<int>();
-            var railExclusion = BuildRailExclusion(document);
+            var railExclusion = BuildRailExclusion(document, index);
             bool NearRail(int x, int y, int z) {
                 for (int r = 0; r < railExclusion.Count; r++) {
                     var box = railExclusion[r];
@@ -806,11 +805,12 @@ namespace Metro.Build {
             return patrol.ToArray();
         }
 
-        static List<RailExclusionBox> BuildRailExclusion(StationDocument document) {
+        static List<RailExclusionBox> BuildRailExclusion(StationDocument document, StationIndex index) {
             var boxes = new List<RailExclusionBox>();
             if (document == null) return boxes;
-            for (int i = 0; i < document.Modules.Count; i++) {
-                var m = document.Modules[i];
+            var tracks = index != null ? index.ModulesOfType("track") : document.Modules;
+            for (int i = 0; i < tracks.Count; i++) {
+                var m = tracks[i];
                 if (m == null || m.Type != "track") continue;
                 var cells = StationTunnelRules.Footprint(m);
                 int x0 = int.MaxValue, y0 = int.MaxValue, x1 = int.MinValue, y1 = int.MinValue;

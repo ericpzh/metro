@@ -224,7 +224,7 @@ namespace Metro.Sim {
 
         static bool IsIndexedSimModuleType(string t) =>
             t == "track" || t == "platform-edge" || t == "gate" || t == "lift" ||
-            t == "road" || t == "escalator" || t == "walkway";
+            t == "road" || t == "escalator" || t == "walkway" || t == "exit";
 
         internal List<StationCellFact> EnsureCells() {
             if ((Cells == null || Cells.Count == 0) && LazyCells != null) {
@@ -1031,6 +1031,18 @@ namespace Metro.Sim {
             var normalizedDay = StationClock.NormalizeDay(day);
             var baseDoc = document ?? new StationSessionDocument();
             if (kind != StationDocumentEditKind.Structural) {
+                // For purely cosmetic edits that touch only sim-inert decor (e.g. trees, lawns,
+                // lights, signs) with no cell or line changes, reuse Modules directly instead of
+                // cloning the full 78k+ StationModuleFact list (~10 MB per click).
+                if (kind == StationDocumentEditKind.Cosmetic && delta != null &&
+                    delta.RemovedCells.Count == 0 && delta.ChangedCells.Count == 0 &&
+                    delta.Lines == null && delta.OrderedModules == null &&
+                    delta.OrderedModuleIds == null && IsCosmeticSimInertDelta(delta)) {
+                    var reused = baseDoc.ApplyDelta(stationId, levelBase, null,
+                        walkWorkspace != null ? (Func<List<StationCellFact>>)walkWorkspace.ExportAuthoredCells : null);
+                    stagedEdit = new StagedStationDocumentEdit(reused, normalizedDay, kind, walkGraph, null, walkWorkspace, null, true);
+                    return stagedEdit;
+                }
                 var nonStructDoc = baseDoc.ApplyDelta(stationId, levelBase, delta, walkWorkspace != null ? (Func<List<StationCellFact>>)walkWorkspace.ExportAuthoredCells : null);
                 stagedEdit = new StagedStationDocumentEdit(nonStructDoc, normalizedDay, kind, walkGraph, null, walkWorkspace, null, true);
                 return stagedEdit;
@@ -1051,6 +1063,26 @@ namespace Metro.Sim {
                 nextDoc, normalizedDay, StationDocumentEditKind.Structural,
                 stagedGraph.Graph, candidateFacts, stagedGraph.Workspace, stagedGraph.Delta, true);
             return stagedEdit;
+        }
+
+        static bool IsCosmeticSimInertDelta(StationSessionDelta delta) {
+            if (delta == null) return true;
+            if (delta.RemovedModules != null && delta.RemovedModules.Count > 0) return false;
+            if (delta.ChangedModules != null) {
+                for (int i = 0; i < delta.ChangedModules.Count; i++) {
+                    string t = delta.ChangedModules[i].Type ?? "";
+                    if (t == "exit" || t == "track" || t == "platform-edge" || t == "gate" ||
+                        t == "lift" || t == "road" || t == "escalator" || t == "walkway" ||
+                        t == "stair" || t == "door" || t == "fence" || t == "glass" ||
+                        t == "metal-detector" || t == "xray-scanner" || t == "bench" ||
+                        t == "tvm" || t == "vending" || t == "checkout" || t == "shelf" ||
+                        t == "cubicle" || t == "sink" || t == "booth" || t == "shop" ||
+                        t == "desk" || t == "bin") {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
 
         public StationSessionDocument CommittedDocument => document;

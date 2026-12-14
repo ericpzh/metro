@@ -516,7 +516,23 @@ namespace Metro.App {
                 else retiredIndividualIds.Add(id);
             }
 
-            var fenceFacts = (dirtyIds.Count > 0 || dirtyChunkSet.Count > 0)
+            bool needsFenceConnections = false;
+            foreach (var id in dirtyIds) {
+                if (context.NextIndex.TryGetModule(id, out var rec) && rec != null &&
+                    string.Equals(rec.Type, "fence", StringComparison.Ordinal)) {
+                    needsFenceConnections = true;
+                    break;
+                }
+            }
+            if (!needsFenceConnections) {
+                foreach (var ck in dirtyChunkSet) {
+                    if (ck.ViewKey != null && !ck.ViewKey.StartsWith("tree", StringComparison.Ordinal)) {
+                        needsFenceConnections = true;
+                        break;
+                    }
+                }
+            }
+            var fenceFacts = needsFenceConnections
                 ? context.GetNextFactsOfTypes("fence", "gate", "stair", "escalator", "walkway")
                 : null;
             var connections = fenceFacts != null ? StationFenceConnections.For(fenceFacts) : null;
@@ -584,12 +600,29 @@ namespace Metro.App {
                 var dirtyChunkList = new List<OutdoorChunkKey>(dirtyChunkSet);
                 if (dirtyChunkList.Count > 0) {
                     var itemsByChunk = new Dictionary<OutdoorChunkKey, (StationPrefabMeshTemplate Template, List<StationStaticPrefabItem> Items)>();
-                    var nextOutdoor = context.GetNextFactsOfTypes("fence", "tree");
+                    bool dirtyHasTree = false, dirtyHasFence = false;
+                    var dirtySpatial = new HashSet<(int Band, int CX, int CY)>();
+                    for (int i = 0; i < dirtyChunkList.Count; i++) {
+                        var ck = dirtyChunkList[i];
+                        dirtySpatial.Add((ck.Band, ck.ChunkX, ck.ChunkY));
+                        if (ck.ViewKey != null && ck.ViewKey.StartsWith("tree", StringComparison.Ordinal)) dirtyHasTree = true;
+                        else dirtyHasFence = true;
+                    }
+                    if (dirtyHasFence && connections == null) {
+                        var extraFenceFacts = context.GetNextFactsOfTypes("fence", "gate", "stair", "escalator", "walkway");
+                        connections = StationFenceConnections.For(extraFenceFacts);
+                    }
+                    var nextOutdoor = dirtyHasFence && dirtyHasTree
+                        ? context.GetNextFactsOfTypes("fence", "tree")
+                        : dirtyHasTree
+                            ? context.GetNextFactsOfTypes("tree")
+                            : context.GetNextFactsOfTypes("fence");
                     for (int i = 0; i < nextOutdoor.Length; i++) {
                         var m = nextOutdoor[i];
                         if (m == null) continue;
                         int band = StationModuleLevels.Band(grid, m.Z);
                         int cx = ChunkCoord(m.X), cy = ChunkCoord(m.Y);
+                        if (!dirtySpatial.Contains((band, cx, cy))) continue;
                         var visual = ModuleViews.Resolve(m, Array.Empty<ModuleFacts>(), catalogue);
                         if (!visual.HasModel) continue;
                         var ck = new OutdoorChunkKey(band, cx, cy, visual.Key);

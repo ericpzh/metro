@@ -284,6 +284,7 @@ namespace Metro.Build {
         readonly Dictionary<int, CachedFloorLevel> floorLevelCache;
         readonly Dictionary<(int X, int Y), HashSet<int>> reverseWallColumnOwners;
         readonly Dictionary<StationCellKey, List<string>> modulesByAnchor;
+        readonly Dictionary<StationCellKey, List<string>> modulesByAnchorOverlay;
         readonly Dictionary<int, List<StationModuleRecord>> equipmentCandidatesByZ;
         readonly Dictionary<int, Dictionary<StationCellKey, List<string>>> equipmentOwnersByLevel;
         readonly Dictionary<int, HashSet<StationCellKey>> equipmentByLevel = new Dictionary<int, HashSet<StationCellKey>>();
@@ -353,6 +354,7 @@ namespace Metro.Build {
             autoWallsByLevel = parent.autoWallsByLevel;
             coveredByFloorLevel = parent.coveredByFloorLevel;
             modulesByAnchor = parent.modulesByAnchor;
+            modulesByAnchorOverlay = parent.modulesByAnchorOverlay;
             equipmentCandidatesByZ = parent.equipmentCandidatesByZ;
             equipmentOwnersByLevel = parent.equipmentOwnersByLevel;
             Unverified.AddRange(parent.Unverified);
@@ -417,10 +419,26 @@ namespace Metro.Build {
                 trackFootprint = previous.trackFootprint;
                 platformDoors = previous.platformDoors;
                 modulesByAnchor = previous.modulesByAnchor;
+                modulesByAnchorOverlay = previous.modulesByAnchorOverlay;
                 equipmentCandidatesByZ = previous.equipmentCandidatesByZ;
                 equipmentOwnersByLevel = previous.equipmentOwnersByLevel;
             } else {
-                modulesByAnchor = new Dictionary<StationCellKey, List<string>>(previous.modulesByAnchor);
+                // Copy-on-write overlay over the 78k+ modulesByAnchor dictionary so single-module
+                // edits (e.g. placing a tree) allocate O(|delta|) instead of cloning ~4 MB per click.
+                if (previous.modulesByAnchorOverlay != null && previous.modulesByAnchorOverlay.Count > 128) {
+                    var flattened = new Dictionary<StationCellKey, List<string>>(previous.modulesByAnchor);
+                    foreach (var kv in previous.modulesByAnchorOverlay) {
+                        if (kv.Value == null || kv.Value.Count == 0) flattened.Remove(kv.Key);
+                        else flattened[kv.Key] = kv.Value;
+                    }
+                    modulesByAnchor = flattened;
+                    modulesByAnchorOverlay = new Dictionary<StationCellKey, List<string>>(4);
+                } else {
+                    modulesByAnchor = previous.modulesByAnchor;
+                    modulesByAnchorOverlay = previous.modulesByAnchorOverlay != null
+                        ? new Dictionary<StationCellKey, List<string>>(previous.modulesByAnchorOverlay)
+                        : new Dictionary<StationCellKey, List<string>>(4);
+                }
                 equipmentCandidatesByZ = new Dictionary<int, List<StationModuleRecord>>(previous.equipmentCandidatesByZ);
                 equipmentOwnersByLevel = new Dictionary<int, Dictionary<StationCellKey, List<string>>>(previous.equipmentOwnersByLevel);
 
@@ -645,18 +663,32 @@ namespace Metro.Build {
             HashSet<StationCellKey> clonedAnchors, HashSet<int> clonedEquipZ, out bool structural) {
             structural = module.Type == "exit" || module.Type == "track" || module.Type == "platform-edge";
             var anchor = new StationCellKey(module.X, module.Y, module.Z);
+            bool TryGetAnchorList(StationCellKey key, out List<string> existing) {
+                if (modulesByAnchorOverlay != null && modulesByAnchorOverlay.TryGetValue(key, out existing)) {
+                    return existing != null && existing.Count > 0;
+                }
+                return modulesByAnchor.TryGetValue(key, out existing) && existing != null && existing.Count > 0;
+            }
             if (add) {
-                if (!modulesByAnchor.TryGetValue(anchor, out var list)) {
-                    modulesByAnchor[anchor] = list = new List<string>(2);
+                if (!TryGetAnchorList(anchor, out var list)) {
+                    list = new List<string>(2);
+                    (modulesByAnchorOverlay ?? modulesByAnchor)[anchor] = list;
                     clonedAnchors.Add(anchor);
                 } else if (clonedAnchors.Add(anchor)) {
-                    modulesByAnchor[anchor] = list = new List<string>(list);
+                    list = new List<string>(list);
+                    (modulesByAnchorOverlay ?? modulesByAnchor)[anchor] = list;
                 }
                 list.Add(module.Id);
-            } else if (modulesByAnchor.TryGetValue(anchor, out var list)) {
-                if (clonedAnchors.Add(anchor)) modulesByAnchor[anchor] = list = new List<string>(list);
+            } else if (TryGetAnchorList(anchor, out var list)) {
+                if (clonedAnchors.Add(anchor)) {
+                    list = new List<string>(list);
+                    (modulesByAnchorOverlay ?? modulesByAnchor)[anchor] = list;
+                }
                 list.Remove(module.Id);
-                if (list.Count == 0) modulesByAnchor.Remove(anchor);
+                if (list.Count == 0) {
+                    if (modulesByAnchorOverlay != null) modulesByAnchorOverlay[anchor] = null;
+                    else modulesByAnchor.Remove(anchor);
+                }
             }
 
             if (IsRunOrRail(module.Type) && !(module.Type == "stair" && module.Config.Bool("block"))) return;
@@ -803,7 +835,12 @@ namespace Metro.Build {
 
         internal void CollectAnchoredModuleIds(HashSet<StationCellKey> cells, List<string> sink) {
             foreach (var cell in cells) {
-                if (!modulesByAnchor.TryGetValue(cell, out var ids)) continue;
+                List<string> ids;
+                if (modulesByAnchorOverlay != null && modulesByAnchorOverlay.TryGetValue(cell, out ids)) {
+                    if (ids == null || ids.Count == 0) continue;
+                } else if (!modulesByAnchor.TryGetValue(cell, out ids) || ids == null) {
+                    continue;
+                }
                 for (int i = 0; i < ids.Count; i++) {
                     var id = ids[i];
                     if (excludedModuleIds != null && excludedModuleIds.Contains(id)) continue;

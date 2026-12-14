@@ -28,6 +28,19 @@ namespace Metro.View {
         static readonly ConditionalWeakTable<IReadOnlyList<ModuleFacts>, StationOutdoorSurfaceLift> ByFacts =
             new ConditionalWeakTable<IReadOnlyList<ModuleFacts>, StationOutdoorSurfaceLift>();
 
+        // Reuse the entire StationOutdoorSurfaceLift instance (including its lazily built
+        // head-house and ramp-opening caches) across incremental edits whenever StationIndex
+        // shares the exact same surface, exit, and ramp arrays (O(1) on non-surface/non-ramp edits).
+        static readonly object CacheLock = new object();
+        static IReadOnlyList<StationModuleRecord> cachedSidewalks;
+        static IReadOnlyList<StationModuleRecord> cachedLawns;
+        static IReadOnlyList<StationModuleRecord> cachedExits;
+        static IReadOnlyList<StationModuleRecord> cachedStairs;
+        static IReadOnlyList<StationModuleRecord> cachedEscalators;
+        static IReadOnlyList<StationModuleRecord> cachedWalkways;
+        static HashSet<StationCellKey> cachedTiles;
+        static StationOutdoorSurfaceLift cachedInstance;
+
         readonly HashSet<StationCellKey> tiles;
         readonly StationIndex sourceIndex;
         readonly IReadOnlyList<ModuleFacts> sourceFacts;
@@ -56,16 +69,45 @@ namespace Metro.View {
                 ByIndex.Add(index, Empty);
                 return Empty;
             }
-            var set = new HashSet<StationCellKey>();
-            for (int i = 0; i < sidewalks.Count; i++) {
-                var m = sidewalks[i];
-                if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
+            var exits = index.ModulesOfType("exit");
+            var stairs = index.ModulesOfType("stair");
+            var escalators = index.ModulesOfType("escalator");
+            var walkways = index.ModulesOfType("walkway");
+            StationOutdoorSurfaceLift built;
+            lock (CacheLock) {
+                bool sameSurfaces = ReferenceEquals(cachedSidewalks, sidewalks) && ReferenceEquals(cachedLawns, lawns);
+                if (sameSurfaces && cachedInstance != null &&
+                    ReferenceEquals(cachedExits, exits) &&
+                    ReferenceEquals(cachedStairs, stairs) &&
+                    ReferenceEquals(cachedEscalators, escalators) &&
+                    ReferenceEquals(cachedWalkways, walkways)) {
+                    built = cachedInstance;
+                } else {
+                    HashSet<StationCellKey> set;
+                    if (sameSurfaces) {
+                        set = cachedTiles;
+                    } else {
+                        set = new HashSet<StationCellKey>(sidewalks.Count + lawns.Count);
+                        for (int i = 0; i < sidewalks.Count; i++) {
+                            var m = sidewalks[i];
+                            if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                        }
+                        for (int i = 0; i < lawns.Count; i++) {
+                            var m = lawns[i];
+                            if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
+                        }
+                        cachedSidewalks = sidewalks;
+                        cachedLawns = lawns;
+                        cachedTiles = set;
+                    }
+                    built = set == null || set.Count == 0 ? Empty : new StationOutdoorSurfaceLift(set, index, null);
+                    cachedExits = exits;
+                    cachedStairs = stairs;
+                    cachedEscalators = escalators;
+                    cachedWalkways = walkways;
+                    cachedInstance = built;
+                }
             }
-            for (int i = 0; i < lawns.Count; i++) {
-                var m = lawns[i];
-                if (m != null && !StationSurfaceRules.IsFlat(m)) set.Add(new StationCellKey(m.X, m.Y, m.Z));
-            }
-            var built = set.Count == 0 ? Empty : new StationOutdoorSurfaceLift(set, index, null);
             ByIndex.Add(index, built);
             return built;
         }
