@@ -10,7 +10,8 @@ import { TileEquipmentTool } from '../src/app/tools/TileEquipmentTool.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
 import { OutdoorSurfaceModel, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
-import { surfaceBuckets } from '../src/render/surfaceBatches.ts'
+import { SurfaceBatches, surfaceBuckets } from '../src/render/surfaceBatches.ts'
+import { GhostSystem } from '../src/render/scene/systems/GhostSystem.ts'
 import { buildModule } from '../src/render/models.ts'
 import { TREE_VARIANTS, treePaletteId, treeSpec } from '../src/sim/trees.ts'
 import { TreeModel } from '../src/render/models/pieces/TreeModel.ts'
@@ -607,4 +608,82 @@ test('sidewalk and lawn lineSpacing: 0 keeps rectangular drag, > 0 lays 1D space
   dragRect([0, 0], [4, 3], 2)
   assert.equal(useStore.getState().station.modules.filter(m => m.type === 'sidewalk').length, 0, 'right-drag erase ignores spacing and clears the full rectangle')
   assert.equal(useStore.getState().station.modules.filter(m => m.type === 'lawn').length, 3, 'sidewalk erase leaves lawn untouched')
+})
+
+test('flat lawn preview over raised sidewalk cuts out the replaced pavement tile and restores on clear', () => {
+  const sw0 = createModule('sidewalk', 0, 0, 0, 'sw-0', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: false })
+  const sw1 = createModule('sidewalk', 1, 0, 0, 'sw-1', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: false })
+  const data = toState({ ...emptyStation(), modules: [sw0, sw1] })
+
+  // 1. Build a SurfaceBatches bucket containing both raised sidewalk tiles.
+  const makeRoot = (mod) => {
+    const root = new THREE.Object3D()
+    root.position.set(mod.x + 0.5, mod.y + 0.5, mod.z + 1)
+    root.userData = { surfaceTile: true, surfaceHidden: false, module: mod, levelZs: [0] }
+    return root
+  }
+  const surfaces = new SurfaceBatches()
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })
+  surfaces.sync([makeRoot(sw0), makeRoot(sw1)], data, mat, 64, 'v1', {
+    activeZ: 0, ghost: false, straight: false, ghostMaterial: (m) => m,
+  })
+  const mesh = surfaces.meshes()[0]
+  assert.equal(mesh.count, 2)
+
+  // 2. Wire a minimal GhostSystem against those SurfaceBatches.
+  const scene = new THREE.Scene()
+  const ghost = new GhostSystem({
+    scene,
+    stationData: data,
+    activeZ: 0,
+    levelBase: 0,
+    storeyHeight: 5,
+    groundOf: new Map(),
+    modelMats: { outdoorSurface: mat, white: mat },
+    ads: {},
+    trackCellSet: new Set(),
+    mats: { owns: (m) => m === mat, finish: () => mat },
+    solid: new Set(),
+    finishes: new Map(),
+    thinSides: new Map(),
+    slopeCuts: new Map(),
+  })
+  ghost.modules = { surfaces, batches: { equipmentDetailEnabled: true } }
+  ghost.plates = { ownsTexture: () => false }
+  ghost.clocks = { previewRigs: [] }
+
+  // 3. Preview flat grass on top of raised sidewalk sw-0.
+  const flatLawn = createModule('lawn', 0, 0, 0, 'roof-preview-0-0-0', 0, undefined, 'up', 'lane', [], undefined, { sidewalkFlat: true })
+  ghost.setModulePreview([flatLawn], false)
+
+  const m0 = new THREE.Matrix4()
+  const m1 = new THREE.Matrix4()
+  mesh.getMatrixAt(0, m0)
+  mesh.getMatrixAt(1, m1)
+  assert.equal(m0.elements[0], 0, 'replaced raised sidewalk tile sw-0 is hidden (cut out) during flat lawn preview')
+  assert.equal(m1.elements[0], 1, 'adjacent raised sidewalk tile sw-1 stays visible')
+  assert.equal(ghost.previewGroup.visible, true)
+  assert.equal(ghost.previewGroup.children.length, 1, 'flat lawn preview mesh is built in previewGroup')
+
+  // 4. Raycasting still hits the committed sw-0 tile without flickering, and keeps the matrix zeroed.
+  mesh.updateMatrixWorld(true)
+  const raycaster = new THREE.Raycaster(new THREE.Vector3(0.5, 0.5, 5), new THREE.Vector3(0, 0, -1))
+  const hits = raycaster.intersectObject(mesh, false)
+  assert.ok(hits.length > 0 && hits[0].instanceId === 0, 'raycasting remains stable against the committed sidewalk tile')
+  mesh.getMatrixAt(0, m0)
+  assert.equal(m0.elements[0], 0, 'raycast leaves the preview-hidden matrix zeroed for rendering')
+
+  // 5. Clearing the preview restores sw-0 immediately.
+  ghost.clearModulePreview()
+  mesh.getMatrixAt(0, m0)
+  assert.equal(m0.elements[0], 1, 'clearing preview restores the raised sidewalk tile')
+
+  // 6. Erase preview (passing the placed module itself) does not hide the existing sidewalk tile.
+  ghost.setModulePreview([sw0], true)
+  mesh.getMatrixAt(0, m0)
+  assert.equal(m0.elements[0], 1, 'erase preview keeps the existing tile visible for the red highlight')
+
+  ghost.dispose()
+  surfaces.dispose()
+  mat.dispose()
 })

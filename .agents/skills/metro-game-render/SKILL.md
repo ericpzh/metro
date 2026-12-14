@@ -99,7 +99,10 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   `GhostSystem` using `ModulePreviewDocument` and `modelNeighbours` overlays. Previews
   never mutate `StationData`, history, worker graphs, or live equipment batches (moving
   and adjacent fence roots mask only affected buckets via
-  `EquipmentBatches.setHiddenModules`).
+  `EquipmentBatches.setHiddenModules`, and outdoor surface replacement previews cut out
+  replaced tiles via `SurfaceBatches.setHiddenIds` / `StaticInstances.setHiddenIndices`
+  while keeping `StaticInstances.raycast` against committed transforms so flat grass/paving
+  previews are never occluded by raised sidewalks).
 
 ## Procedural Models, Meshing & Signage
 

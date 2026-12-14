@@ -103,6 +103,9 @@ export function visibleSurfaceSources(
 export class SurfaceBatches {
   readonly root = new THREE.Group()
   private entries = new Map<string, Entry>()
+  private idToEntry = new Map<string, { entry: Entry; index: number }>()
+  private hiddenIds: ReadonlySet<string> | null = null
+  private maskedEntries = new Set<Entry>()
   private key: string | null = null
   private material: THREE.Material | null = null
   private sliceKey = ''
@@ -184,8 +187,49 @@ export class SurfaceBatches {
     }
     for (const old of previous.values()) if (!reused.has(old)) this.release(old.mesh)
     this.entries = next
+    this.idToEntry.clear()
+    this.maskedEntries.clear()
     this.root.clear()
-    for (const entry of this.entries.values()) this.root.add(entry.mesh)
+    for (const entry of this.entries.values()) {
+      for (let i = 0; i < entry.ids.length; i++) this.idToEntry.set(entry.ids[i], { entry, index: i })
+      this.root.add(entry.mesh)
+    }
+    if (this.hiddenIds && this.hiddenIds.size > 0) this.applyHiddenIds()
+  }
+
+  /** Hide placed surface tiles temporarily during placement previews (e.g. flat grass cutting into raised sidewalk). */
+  setHiddenIds(ids: ReadonlySet<string> | null): void {
+    const next = ids && ids.size > 0 ? new Set(ids) : null
+    if (!next && !this.hiddenIds) return
+    if (next && this.hiddenIds && next.size === this.hiddenIds.size) {
+      let same = true
+      for (const id of next) if (!this.hiddenIds.has(id)) { same = false; break }
+      if (same) return
+    }
+    this.hiddenIds = next
+    this.applyHiddenIds()
+  }
+
+  private applyHiddenIds(): void {
+    const byEntry = new Map<Entry, Set<number>>()
+    if (this.hiddenIds) {
+      for (const id of this.hiddenIds) {
+        const hit = this.idToEntry.get(id)
+        if (!hit) continue
+        let indices = byEntry.get(hit.entry)
+        if (!indices) byEntry.set(hit.entry, indices = new Set())
+        indices.add(hit.index)
+      }
+    }
+    for (const entry of this.maskedEntries) {
+      if (!byEntry.has(entry)) entry.mesh.setHiddenIndices(null)
+    }
+    const nextMasked = new Set<Entry>()
+    for (const [entry, indices] of byEntry) {
+      entry.mesh.setHiddenIndices(indices)
+      nextMasked.add(entry)
+    }
+    this.maskedEntries = nextMasked
   }
 
   /** Slide LOD geometry against the final draw camera. */
@@ -201,6 +245,9 @@ export class SurfaceBatches {
   dispose(): void {
     for (const entry of this.entries.values()) this.release(entry.mesh)
     this.entries.clear()
+    this.idToEntry.clear()
+    this.maskedEntries.clear()
+    this.hiddenIds = null
     this.key = null
     this.material = null
   }

@@ -403,5 +403,74 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, Tiles("sidewalk"));
             Assert.AreEqual(3, Tiles("lawn"), "sidewalk erase leaves lawn tiles untouched");
         }
+
+        [Test]
+        public void FlatLawnPreviewOverRaisedSidewalkCutsOutExistingPavementAndRestoresOnClear() {
+            var catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<Metro.View.RuntimeCatalogue>(Metro.View.RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue, "RuntimeCatalogue.asset must exist");
+            UnityEngine.Object.DestroyImmediate(hostObject);
+            hostObject = new GameObject(StationGameHost.ObjectName);
+            host = hostObject.AddComponent<StationGameHost>();
+            host.catalogue = catalogue;
+            host.stationShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+            host.frameCameraOnCommit = false;
+            var awake = typeof(StationGameHost).GetMethod("Awake",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            awake.Invoke(host, null);
+            host.Coordinator.RegisterRenderer(new Metro.App.Views.StationSurfaceModuleRenderer());
+            var reopened = host.OpenDocument(StationCellFixture.Save, "file");
+            Assert.IsTrue(reopened.Accepted, reopened.ToString());
+
+            // 1. Lay two raised sidewalk tiles at (2, 5, 0) and (3, 5, 0).
+            ArmTile("sidewalk", flat: false);
+            var first = StationCellFixture.Hit(2, 5, 0, true);
+            var second = StationCellFixture.Hit(3, 5, 0, true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, first, Pointer(100, 100, 0), 0, out var reason), reason);
+            StationSurfaceTool.Aim(host, second, Pointer(140, 100, 120));
+            Assert.IsTrue(StationSurfaceTool.Finish(host, second, Pointer(140, 100, 160), out var code, out reason), code ?? reason);
+            Assert.AreEqual(2, Tiles("sidewalk"));
+
+            // Helper to count visible instanced sidewalk matrices in the world.
+            int VisibleSidewalkInstances() {
+                int count = 0;
+                foreach (var record in host.Coordinator.World.Records) {
+                    if (record?.View == null || record.SourceIds == null) continue;
+                    var batches = record.View.GetComponentsInChildren<Metro.App.Views.StationInstancedSurfaceBatch>(true);
+                    foreach (var batch in batches) {
+                        if (batch == null || batch.SourceStart == null || batch.SourceStart.Length == 0) continue;
+                        if (batch.DrawSlices == null) continue;
+                        foreach (var slice in batch.DrawSlices) if (slice != null) count += slice.Length;
+                    }
+                }
+                return count;
+            }
+
+            int baselineInstances = VisibleSidewalkInstances();
+            Assert.GreaterOrEqual(baselineInstances, 2, "both raised sidewalk tiles must be drawn in the instanced surface batch");
+
+            // 2. Hover flat grass over (2, 5, 0) and render the surface preview.
+            var previewGo = new GameObject("FlatLawnCutoutPreview");
+            try {
+                var preview = previewGo.AddComponent<StationPlacementPreview>();
+                preview.Bind(host.Index);
+
+                ArmTile("lawn", flat: true);
+                StationSurfaceTool.Aim(host, first, Pointer(100, 100, 220));
+                Assert.AreEqual(1, StationSurfaceTool.Preview.Cells.Count);
+                Assert.IsTrue(StationSurfaceTool.Preview.Flat);
+                Assert.AreEqual(1, StationSurfaceTool.Preview.RemoveModuleIds.Count, "flat lawn preview must mark the replaced raised sidewalk id");
+
+                preview.ShowSurface(StationSurfaceTool.Preview);
+                Assert.Less(VisibleSidewalkInstances(), baselineInstances,
+                    "showing flat grass preview over raised sidewalk must cut out the replaced sidewalk tile");
+
+                // 3. Clearing the preview restores the raised sidewalk tile.
+                preview.ClearCells();
+                Assert.AreEqual(baselineInstances, VisibleSidewalkInstances(),
+                    "clearing the surface preview must restore the raised sidewalk tile");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(previewGo);
+            }
+        }
     }
 }

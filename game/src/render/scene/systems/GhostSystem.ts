@@ -32,6 +32,7 @@ import type { ModuleSystem } from './ModuleSystem.ts'
 import type { ClockSystem } from './ClockSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import { fenceConnectionIndex } from '../../../sim/fences.ts'
+import { isOutdoorSurface, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from '../../../sim/outdoorSurfaces.ts'
 import { noiseBarrierAligned, noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { instanceRoofPreview } from '../../roofPreview.ts'
 import { PreviewMaterialCache } from '../../previewMaterialCache.ts'
@@ -679,7 +680,16 @@ export class GhostSystem extends SceneSystem {
       this.moduleDetail.sync()
       return
     }
+    const replacedSurfaceIds = new Set<string>()
+    let surfaceTiles: Map<string, Module> | null = null
     for (const piece of mods) {
+      if (isOutdoorSurface(piece)) {
+        surfaceTiles ??= outdoorSurfaceIndex(this.ctx.stationData.modules).tiles
+        const existing = surfaceTiles.get(surfaceKey(piece.x, piece.y, piece.z))
+        if (existing && existing.id !== piece.id && !sameOutdoorSurface(existing, piece)) {
+          replacedSurfaceIds.add(existing.id)
+        }
+      }
       const removingTunnel = blocked && piece.type === 'track' && hasRoundTunnel(piece)
         && this.ctx.stationData.modules.some(placed => placed === piece)
       let group: THREE.Object3D | null
@@ -701,6 +711,7 @@ export class GhostSystem extends SceneSystem {
       this.tintModuleGhost(group, piece, tint, 0.72, this.previewMats, this.previewBases, (m) => this.sceneOwns(m), this.modulePreviewMaterials)
       this.previewGroup.add(group)
     }
+    this.modules?.surfaces.setHiddenIds(replacedSurfaceIds.size > 0 ? replacedSurfaceIds : null)
     this.previewGroup.visible = true
     this.moduleDetail.sync()
   }
@@ -890,6 +901,7 @@ export class GhostSystem extends SceneSystem {
 
   /** Drop the hover preview's geometry and the materials/geometries it owns. */
   clearModulePreview(): void {
+    this.modules?.surfaces.setHiddenIds(null)
     this.moduleDetail.clear()
     if(this.roadNodes)this.roadNodes.visible=false
     for (const child of [...this.previewGroup.children]) {

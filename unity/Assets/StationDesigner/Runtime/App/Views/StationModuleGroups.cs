@@ -1021,8 +1021,29 @@ namespace Metro.App.Views {
             if ((hiddenSources ??= new HashSet<int>()).Add(sourceIndex)) RebuildDrawSlices();
         }
 
+        public void HideSources(IReadOnlyList<int> sourceIndices) {
+            if (sourceIndices == null || sourceIndices.Count == 0) return;
+            bool changed = false;
+            var set = hiddenSources ??= new HashSet<int>();
+            for (int i = 0; i < sourceIndices.Count; i++) {
+                int sourceIndex = sourceIndices[i];
+                if (sourceIndex < 0 || sourceIndex >= SourceStart.Length) continue;
+                if (set.Add(sourceIndex)) changed = true;
+            }
+            if (changed) RebuildDrawSlices();
+        }
+
         public void UnhideSource(int sourceIndex) {
             if (hiddenSources != null && hiddenSources.Remove(sourceIndex)) RebuildDrawSlices();
+        }
+
+        public void UnhideSources(IReadOnlyList<int> sourceIndices) {
+            if (hiddenSources == null || sourceIndices == null || sourceIndices.Count == 0) return;
+            bool changed = false;
+            for (int i = 0; i < sourceIndices.Count; i++) {
+                if (hiddenSources.Remove(sourceIndices[i])) changed = true;
+            }
+            if (changed) RebuildDrawSlices();
         }
 
         void RebuildDrawSlices() {

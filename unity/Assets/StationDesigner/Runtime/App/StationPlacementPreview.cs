@@ -53,6 +53,9 @@ namespace Metro.App {
         readonly List<RestorableInstanced> hiddenInstanced = new List<RestorableInstanced>();
         readonly List<Restorable> previewHidden = new List<Restorable>();
         readonly List<RestorableInstanced> previewHiddenInstanced = new List<RestorableInstanced>();
+        readonly List<Restorable> surfacePreviewHidden = new List<Restorable>();
+        readonly List<(Views.StationInstancedSurfaceBatch Batch, List<int> SourceIndices)> surfacePreviewHiddenInstanced =
+            new List<(Views.StationInstancedSurfaceBatch, List<int>)>();
         readonly List<GameObject> selectedOwned = new List<GameObject>();
         readonly List<GameObject> hoverOwned = new List<GameObject>();
         readonly List<Mesh> previewMeshes = new List<Mesh>();
@@ -826,7 +829,53 @@ namespace Metro.App {
         }
 
         /// <summary>Drop the cell ghost (pointer leave, a tool change, a commit).</summary>
+        void RestoreSurfacePreviewHidden() {
+            for (int i = 0; i < surfacePreviewHidden.Count; i++) {
+                var entry = surfacePreviewHidden[i];
+                if (entry.View != null) entry.View.SetActive(entry.Active);
+            }
+            surfacePreviewHidden.Clear();
+            for (int i = 0; i < surfacePreviewHiddenInstanced.Count; i++) {
+                var entry = surfacePreviewHiddenInstanced[i];
+                if (entry.Batch != null) entry.Batch.UnhideSources(entry.SourceIndices);
+            }
+            surfacePreviewHiddenInstanced.Clear();
+        }
+
+        void HideSurfacePreviewModules(StationWorldView world, IReadOnlyList<string> moduleIds) {
+            if (world == null || moduleIds == null || moduleIds.Count == 0) return;
+            var targets = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < moduleIds.Count; i++) {
+                var id = moduleIds[i];
+                if (!string.IsNullOrEmpty(id)) targets.Add(id);
+            }
+            if (targets.Count == 0) return;
+            foreach (var record in world.Records) {
+                if (record?.View == null) continue;
+                if (!string.IsNullOrEmpty(record.ModuleId) && targets.Contains(record.ModuleId)) {
+                    surfacePreviewHidden.Add(new Restorable { View = record.View, Active = record.View.activeSelf });
+                    record.View.SetActive(false);
+                } else if (record.SourceIds != null && record.SourceIds.Length > 0) {
+                    List<int> indices = null;
+                    for (int s = 0; s < record.SourceIds.Length; s++) {
+                        if (targets.Contains(record.SourceIds[s])) {
+                            (indices ??= new List<int>()).Add(s);
+                        }
+                    }
+                    if (indices == null) continue;
+                    var batches = record.View.GetComponentsInChildren<Views.StationInstancedSurfaceBatch>(true);
+                    for (int b = 0; b < batches.Length; b++) {
+                        var batch = batches[b];
+                        if (batch == null) continue;
+                        batch.HideSources(indices);
+                        surfacePreviewHiddenInstanced.Add((batch, indices));
+                    }
+                }
+            }
+        }
+
         public void ClearCells() {
+            RestoreSurfacePreviewHidden();
             if (eraseBatch != null) eraseBatch.SetActive(false);
             ClearLayer(cellOwned);
             ClearLayer(cursorOwned);
@@ -1576,6 +1625,11 @@ namespace Metro.App {
                     return;
                 }
             }
+            if (!preview.Erase && preview.RemoveModuleIds.Count > 0) {
+                // Cut replaced outdoor surface tiles out of the existing pavement so a flat
+                // replacement preview (4 mm) is not buried inside a raised tile (10 cm).
+                HideSurfacePreviewModules(CurrentWorld(), preview.RemoveModuleIds);
+            }
             if (preview.Cells.Count > 0) {
                 int rgb = StationSurfaceTool.ColourFor(preview.Type, preview.Variant, preview.Erase);
                 var colour = new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.5f);
@@ -1584,7 +1638,11 @@ namespace Metro.App {
             }
             if (preview.Refused.Count > 0) {
                 var red = CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f));
-                foreach (var cell in preview.Refused) BuildBox(SurfaceTileBounds(cell, preview.Flat), red, cellOwned);
+                foreach (var cell in preview.Refused) {
+                    bool flatBounds = preview.Flat &&
+                        !(index != null && StationSurfacePlanner.ModuleAt(index, cell.X, cell.Y, cell.Z) is { } held && !StationSurfaceRules.IsFlat(held));
+                    BuildBox(SurfaceTileBounds(cell, flatBounds), red, cellOwned);
+                }
             }
             StationEditSession.Ghost = Summary("surface");
         }

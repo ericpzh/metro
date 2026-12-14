@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { OUTDOOR_TILE_DETAIL_PX, STATIC_DETAIL_HYSTERESIS } from '../sim/constants.ts'
 
+const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0)
+
 /** Repeated static surfaces keep their original picking meshes on layer 31.
  * Transparent instances sort as whole source meshes, just like the unbatched view. */
 export class StaticInstances extends THREE.InstancedMesh {
@@ -11,6 +13,7 @@ export class StaticInstances extends THREE.InstancedMesh {
   private readonly minimalThreshold: number
   private readonly transforms: THREE.Matrix4[]
   private order: number[]
+  private hidden = new Set<number>()
   private sortedView: number[] = []
   private far = false
   private readonly centre = new THREE.Vector3()
@@ -55,6 +58,55 @@ export class StaticInstances extends THREE.InstancedMesh {
     return true
   }
 
+  /** Hide specific source indices from rendering without rebuilding buffers. */
+  setHiddenIndices(indices: ReadonlySet<number> | null): void {
+    const next = indices && indices.size > 0 ? indices : null
+    if (!next && this.hidden.size === 0) return
+    let changed = false
+    const slotOf = (source: number): number =>
+      this.order[source] === source ? source : this.order.indexOf(source)
+    for (const source of this.hidden) {
+      if (next?.has(source)) continue
+      const slot = slotOf(source)
+      if (slot >= 0) {
+        this.setMatrixAt(slot, this.transforms[source])
+        changed = true
+      }
+    }
+    if (next) {
+      for (const source of next) {
+        if (source < 0 || source >= this.transforms.length || this.hidden.has(source)) continue
+        const slot = slotOf(source)
+        if (slot >= 0) {
+          this.setMatrixAt(slot, ZERO_MATRIX)
+          changed = true
+        }
+      }
+    }
+    this.hidden = next ? new Set(next) : new Set()
+    if (changed) this.instanceMatrix.needsUpdate = true
+  }
+
+  /** Keep raycasting stable against the committed transforms while preview-hidden. */
+  override raycast(raycaster: THREE.Raycaster, intersects: THREE.Intersection[]): void {
+    if (this.hidden.size === 0) {
+      super.raycast(raycaster, intersects)
+      return
+    }
+    const restored: Array<{ slot: number; source: number }> = []
+    for (const source of this.hidden) {
+      const slot = this.order[source] === source ? source : this.order.indexOf(source)
+      if (slot < 0) continue
+      this.setMatrixAt(slot, this.transforms[source])
+      restored.push({ slot, source })
+    }
+    try {
+      super.raycast(raycaster, intersects)
+    } finally {
+      for (const { slot } of restored) this.setMatrixAt(slot, ZERO_MATRIX)
+    }
+  }
+
   private sort(camera: THREE.Camera): boolean {
     if (!(this.material as THREE.Material).transparent) return false
     const view = this.sortMatrix.multiplyMatrices(camera.matrixWorldInverse, this.matrixWorld).elements
@@ -70,7 +122,7 @@ export class StaticInstances extends THREE.InstancedMesh {
     }
     const order = this.order.slice().sort((a, b) => depth(a) - depth(b) || a - b)
     if (order.every((value, i) => value === this.order[i])) return false
-    order.forEach((source, i) => this.setMatrixAt(i, this.transforms[source]))
+    order.forEach((source, i) => this.setMatrixAt(i, this.hidden.has(source) ? ZERO_MATRIX : this.transforms[source]))
     this.instanceMatrix.needsUpdate = true
     this.order = order
     return true
