@@ -1896,6 +1896,7 @@ namespace Metro.App {
             if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "walkway", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "metal-detector", StringComparison.Ordinal) &&
+                !string.Equals(module.Type, "gate", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "cubicle", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "lift", StringComparison.Ordinal)) return;
             if (!Views.VerticalModuleViews.TryBuildDirectionArrow(module, index, transform,
@@ -2491,6 +2492,30 @@ namespace Metro.App {
                 if (OpeningModuleViews.TryBuildPreview(record, index, world?.Catalogue, transform, material,
                         out var openGo, out var openMeshes)) {
                     TrackOwnedMeshes(openMeshes, target);
+                    if (string.Equals(draft.Type, "gate", StringComparison.Ordinal)) {
+                        string gateDoor = record.Config.Text("door");
+                        string gateDir = record.Config.Text("dir");
+                        bool hasLane = !string.Equals(gateDoor, "fence", StringComparison.Ordinal) &&
+                                       !string.Equals(gateDoor, "none", StringComparison.Ordinal);
+                        if (hasLane && (string.Equals(gateDir, "in", StringComparison.Ordinal) ||
+                                        string.Equals(gateDir, "out", StringComparison.Ordinal))) {
+                            var gateArrowMesh = Views.VerticalModuleViews.BuildGateDirectionArrowMesh(
+                                string.Equals(gateDir, "out", StringComparison.Ordinal) ? -1 : 1);
+                            if (gateArrowMesh != null) {
+                                var arrowGo = new GameObject("preview-direction-arrow");
+                                arrowGo.transform.SetParent(openGo.transform, false);
+                                arrowGo.transform.localPosition = Vector3.zero;
+                                arrowGo.transform.localRotation = Quaternion.identity;
+                                arrowGo.AddComponent<MeshFilter>().sharedMesh = gateArrowMesh;
+                                var arrowRenderer = arrowGo.AddComponent<MeshRenderer>();
+                                arrowRenderer.sharedMaterial = EscalatorArrowMaterial(ok);
+                                arrowRenderer.forceMeshLod = 0;
+                                arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                                arrowRenderer.receiveShadows = false;
+                                TrackOwnedMeshes(new List<Mesh> { gateArrowMesh }, target);
+                            }
+                        }
+                    }
                     target.Add(openGo);
                     return true;
                 }

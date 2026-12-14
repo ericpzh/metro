@@ -3,6 +3,7 @@ import type { Agent, AgentPool } from './agents.ts'
 import { GATE_FORECAST_MIN_DRAIN_FRACTION, GATE_FORECAST_SECONDS, WALK_SPEED } from './constants.ts'
 import type { ServerDef, StationGraph } from './station.ts'
 import { AgentState, ZONES, type GateDir } from './types.ts'
+import { gateTravelDir } from './gates.ts'
 import { crossingDir } from './zones.ts'
 
 export class GateTraffic {
@@ -55,7 +56,13 @@ export class GateTraffic {
       if (a.servedFor === id) continue
       const prev = i > 0 ? a.path[i - 1] : n
       const next = i + 1 < a.path.length ? a.path[i + 1] : n
-      const dir = crossingDir(ZONES[g.nodeZone[prev]], ZONES[g.nodeZone[next]])
+      const srv = g.servers[id]
+      const zoneCross = crossingDir(ZONES[g.nodeZone[prev]], ZONES[g.nodeZone[next]])
+      const dir: GateDir = srv.gateMode && srv.gateMode !== 'both'
+        ? (srv.gateMode === 'in' ? 1 : -1)
+        : zoneCross !== 0
+          ? zoneCross
+          : gateTravelDir(srv.gateRot, Math.round(g.nodeX[next] - g.nodeX[prev]), Math.round(g.nodeY[next] - g.nodeY[prev]))
       this.reservations.set(a.id, { server: id, dir })
       this.incoming[id * 3 + dir + 1]++
       return

@@ -1238,6 +1238,7 @@ export class EquipmentTool extends ToolController {
           liftInterval: st.liftInterval,
           liftSize: st.liftSize,
           calligraphyAxis: st.calligraphyAxis,
+          gateDir: st.gateDir,
         },
       )
     }
@@ -1433,7 +1434,7 @@ export class EquipmentTool extends ToolController {
       st.gateDoor,
       st.station,
       st.currentBoards,
-      { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth },
+      { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()

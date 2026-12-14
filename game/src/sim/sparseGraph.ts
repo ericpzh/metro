@@ -415,8 +415,10 @@ export function buildSparseTopology(
       sig = hash32Mix(sig, graph.nodeZone[u])
       const gateSrv = serverForNode.get(u)
       if (gateSrv !== undefined) {
-        const gm = graph.servers[gateSrv].gateMode
+        const srv = graph.servers[gateSrv]
+        const gm = srv.gateMode
         sig = hash32Mix(sig, gm === 'in' ? 1 : gm === 'out' ? 2 : 3)
+        sig = hash32Mix(sig, srv.gateRot ?? 0)
       } else {
         sig = hash32Mix(sig, 0)
       }

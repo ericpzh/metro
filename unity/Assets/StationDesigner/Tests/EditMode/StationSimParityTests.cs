@@ -1894,4 +1894,44 @@ public class StationSimParityTests {
             Assert.AreEqual(0, loads.Count, mode + ": removing platform edge clears all doorLoads commitments");
         }
     }
+
+    [Test]
+    public void DirectionalTurnstilesEnforceOneWayPhysicalWayfindingWithoutZoneBarriers() {
+        var doc = new StationSessionDocument { StationId = "oneway-gates-unzoned", LevelBase = 0 };
+        const int z = -5;
+        for (int x = 0; x < 5; x++) {
+            for (int y = 0; y < 7; y++) {
+                doc.Cells.Add(Cell(x, y, z, zone: 0, solid: true, speed: 1.0));
+            }
+        }
+        foreach (int fx in new[] { 0, 2, 4 }) {
+            doc.Modules.Add(new StationModuleFact { Id = "fence-" + fx, Type = "fence", X = fx, Y = 3, Z = z, Rot = 0 });
+        }
+        // Reverse gate (out -> -y) at x=1, forward gate (in -> +y) at x=3.
+        doc.Modules.Add(new StationModuleFact {
+            Id = "g-rev", Type = "gate", X = 1, Y = 3, Z = z, Rot = 0, GateDir = -1, GateOpen = true, GateHasLane = true,
+        });
+        doc.Modules.Add(new StationModuleFact {
+            Id = "g-fwd", Type = "gate", X = 3, Y = 3, Z = z, Rot = 0, GateDir = 1, GateOpen = true, GateHasLane = true,
+        });
+
+        var opts = new StationWalkGraphOptions { ZoneBarriers = false, IncludeGround = false };
+        var built = StationWalkGraphBuilder.Build(doc, opts);
+        var ws = StationWalkGraphWorkspace.Build(doc, opts).Graph;
+
+        foreach (var (name, g) in new[] { ("builder", built), ("workspace", ws) }) {
+            var planner = new StationRoutePlanner(g);
+            // South -> North from (1,0) must detour through g-fwd at (3,3), never enter g-rev at (1,3).
+            var north = planner.Search(StationWalkGraph.CellKey(1, 0, z), StationWalkGraph.CellKey(1, 6, z), default);
+            Assert.IsTrue(north.Found, name + ": north path must exist via forward gate");
+            Assert.IsTrue(Array.IndexOf(north.Keys, StationWalkGraph.CellKey(3, 3, z)) >= 0, name + ": north path must use forward gate");
+            Assert.IsTrue(Array.IndexOf(north.Keys, StationWalkGraph.CellKey(1, 3, z)) < 0, name + ": north path must not cross reverse gate backwards");
+
+            // North -> South from (3,6) must detour through g-rev at (1,3), never enter g-fwd at (3,3).
+            var south = planner.Search(StationWalkGraph.CellKey(3, 6, z), StationWalkGraph.CellKey(3, 0, z), default);
+            Assert.IsTrue(south.Found, name + ": south path must exist via reverse gate");
+            Assert.IsTrue(Array.IndexOf(south.Keys, StationWalkGraph.CellKey(1, 3, z)) >= 0, name + ": south path must use reverse gate");
+            Assert.IsTrue(Array.IndexOf(south.Keys, StationWalkGraph.CellKey(3, 3, z)) < 0, name + ": south path must not cross forward gate backwards");
+        }
+    }
 }

@@ -12,8 +12,52 @@
 // setting — `R` turns the piece. The pure predicates live here so the graph, the
 // renderer and the tests all agree on the rules.
 
+import { msg } from './i18n.ts'
 import type { GateDir, GateDoor, GateDoorStored, GateMode } from './types.ts'
 import { rotateLocal } from './track.ts'
+
+/** The 闸机 direction modes in toggle order: two-way (default), forward, reverse. */
+export const GATE_MODES: readonly GateMode[] = ['both', 'in', 'out']
+
+/** Normalize a stored or tool gate direction mode, defaulting to two-way (`both`). */
+export function gateModeOf(mode: unknown): GateMode {
+  return mode === 'in' || mode === 'out' ? mode : 'both'
+}
+
+/** The next direction mode in the toggle cycle (`both` → `in` → `out` → `both`). */
+export function nextGateMode(mode: GateMode | undefined): GateMode {
+  const cur = gateModeOf(mode)
+  return GATE_MODES[(GATE_MODES.indexOf(cur) + 1) % GATE_MODES.length]
+}
+
+/** Localized builder tile label for a turnstile's travel direction mode. */
+export function gateModeLabel(mode: GateMode | undefined): string {
+  const cur = gateModeOf(mode)
+  return msg(cur === 'in' ? 'gate_dir_in' : cur === 'out' ? 'gate_dir_out' : 'gate_dir_both')
+}
+
+/**
+ * The allowed unit travel step `[dx, dy]` for a one-way turnstile, or `null` for a
+ * two-way gate. Matches `GateModel.ts`'s indicator faces: `in` enters from local `-y`
+ * and exits toward local `+y` (`rotateLocal(rot, 0, 1)`), while `out` runs the
+ * opposite way (`rotateLocal(rot, 0, -1)`).
+ */
+export function gateDirection(rot: number | undefined, mode: GateMode | undefined): readonly [number, number] | null {
+  const cur = gateModeOf(mode)
+  if (cur === 'both') return null
+  return rotateLocal(rot, 0, cur === 'in' ? 1 : -1)
+}
+
+/**
+ * Physical crossing sign along a turnstile's passage axis: `+1` when moving along
+ * local `-y → +y` (`in`), `-1` along local `+y → -y` (`out`), `0` if perpendicular
+ * or stationary.
+ */
+export function gateTravelDir(rot: number | undefined, dx: number, dy: number): GateDir {
+  const [fx, fy] = rotateLocal(rot, 0, 1)
+  const dot = dx * fx + dy * fy
+  return dot > 0 ? 1 : dot < 0 ? -1 : 0
+}
 
 /** The 闸机 choices in Tab order: the working lane (the default) and the fence. */
 export const GATE_DOORS: readonly GateDoor[] = ['lane', 'fence']

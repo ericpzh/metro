@@ -52,7 +52,7 @@ import { boreTunnel } from '../build/model/TunnelShell.ts'
 import { meshChunk } from '../render/chunkMesher.ts'
 import { packKey } from '../sim/types.ts'
 import { FINISH_LIST } from '../sim/finishes.ts'
-import { FINISH_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from './moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from './moduleThumbnailAssets.ts'
 import type { CellShape, Face, FinishId, BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
 import { MODULE_OPTIONS } from './store.ts'
 
@@ -343,6 +343,9 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     case 'gate-new':
       // The palette tile shows the default lane gate; the choice itself is Tab.
       return { id, type: 'gate', x: 0, y: 0, z: 0, rot: 0, cfg: { dir: 'both', door: 'lane', variant: id === 'gate-new' ? 'new' : 'old' } }
+    case 'gate-fence':
+    case 'gate-new-fence':
+      return { id, type: 'gate', x: 0, y: 0, z: 0, rot: 0, cfg: { dir: 'both', door: 'fence', variant: id === 'gate-new-fence' ? 'new' : 'old' } }
     case 'psd-end':
     case 'psd-end-cover':
       return createModule(id, 0, 0, 0, id)
@@ -1254,6 +1257,8 @@ export async function renderModulePieces(
         [TUNNEL_LINING_THUMBNAILS.round]: msg('tunnel_lining_round'),
         [TUNNEL_LINING_THUMBNAILS.blocks]: msg('tunnel_lining_blocks'),
         [TUNNEL_LINING_THUMBNAILS.none]: msg('tunnel_lining_none'),
+        [GATE_FENCE_THUMBNAILS.old]: msg('fence'),
+        [GATE_FENCE_THUMBNAILS.new]: msg('fence'),
       }
       const seen = new Set<string>()
       const rows: Array<{ id: string; label: string }> = []
@@ -1392,7 +1397,7 @@ export async function renderModulePieces(
     }
     const wanted = elevations
       ? rowsFor([...elevations.ids, ...Object.keys(elevations.views ?? {})])
-      : rowsFor(options.ids ?? [...MODULE_OPTIONS.map((o) => o.id), 'ticket', 'info', ...Object.values(TUNNEL_LINING_THUMBNAILS)])
+      : rowsFor(options.ids ?? [...MODULE_OPTIONS.map((o) => o.id), 'ticket', 'info', ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(GATE_FENCE_THUMBNAILS)])
     for (const opt of wanted) {
       // A `lift-car` is sampled as the lift it is a part of; everything else by its own id.
       const sourceId = views?.[opt.id]?.modelId ?? opt.id

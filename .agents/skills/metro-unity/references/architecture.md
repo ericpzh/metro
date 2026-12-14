@@ -163,10 +163,14 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   with the browser (`StationSparseRoutingTests`, `crowd-routing-oracle.json`).
 - **Fare gates, platform queues, errands & walking profiles:**
   - `StationWalkGraphBuilder`/`Workspace` enforce directional fare-line crossings
-    (`CrossingDir`, `GateAllows`, `GateLaneAllows`, `GateApproach`), exit
+    (`CrossingDir`, `GateAllows`, `GateLaneAllows`, `GateApproach`), physical one-way
+    turnstile direction (`AlongGateDirection` / `GatePhysicalDir` on cardinal edges
+    and `StaffDoorLinks`, plus `directedNodes` condensation reachability in
+    `PopulateGraphReachability` even when `!options.ZoneBarriers`), exit
     head-house enclosure wall planes, and activity-stop nodes (`StationActivityStops`:
     TVMs, vending, benches, shelves, cubicles, sinks, shops/retail/booths).
-  - `StationServiceRuntime` models committed two-way gate lanes, platform
+  - `StationServiceRuntime` models one-way (`DirectionAtGate` from `gate.Mode`) and
+    committed two-way gate lanes (falling back to `GatePhysicalDir` on unzoned floor), platform
     flanking waiting nodes (`PlatformWaitingNodes`, `PsdQueueClearDepth`), door
     load commitments, cabin alighting/boarding (alighters spawn inside the train
     cabin and walk out through the aligned train door and PSD; boarders walk into

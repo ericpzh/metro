@@ -32,6 +32,7 @@ export interface ToolAdapterState {
   moduleType: string
   moduleRot: number
   gateDoor: Setting
+  gateDir?: Setting
   tactileColour?: Setting
   sidewalkFlat?: boolean
   forestDensity?: Setting
@@ -106,6 +107,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     rotationRail: state.railRot,
     lineId: state.railLineId,
     gateDoor: state.gateDoor,
+    gateDir: state.gateDir ?? 'both',
     tactileColour: state.tactileColour ?? 'default',
     sidewalkFlat: state.sidewalkFlat ?? false,
     forestDensity: state.forestDensity ?? 'medium',

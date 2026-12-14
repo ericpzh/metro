@@ -47,6 +47,8 @@ import { buildRampBandDirectionArrow } from '../../models/pieces/EscalatorModel.
 import { buildLiftDoorDirectionArrows } from '../../models/pieces/LiftModel.ts'
 import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecurityScreeningModel.ts'
 import { buildCubicleDoorDirectionArrow } from '../../models/pieces/CubicleModel.ts'
+import { buildGateDirectionArrow } from '../../models/pieces/GateModel.ts'
+import { gateHasLane } from '../../../sim/gates.ts'
 import { attachedExitLift, exitLiftBay, exitLiftBayHeight, type ExitModule } from '../../../sim/exits.ts'
 import type { LiftModule } from '../../../sim/lifts.ts'
 import type { ClockRig, EscalatorRoll, ModuleContext } from '../../models.ts'
@@ -1619,6 +1621,14 @@ export class ModuleSystem extends SceneSystem {
     let arrow: THREE.Group | null = null
     if (type === 'metal-detector') {
       arrow = buildMetalDetectorDirectionArrow(this.ensureDirectionArrowMaterial())
+    } else if (type === 'gate') {
+      const data = this.ctx.stationData
+      const id = group.userData.moduleId as string | undefined
+      const mod = id && data
+        ? data.modules.find((m): m is Extract<Module, { type: 'gate' }> => m.type === 'gate' && m.id === id)
+        : undefined
+      if (!mod || !gateHasLane(mod) || (mod.cfg.dir !== 'in' && mod.cfg.dir !== 'out')) return null
+      arrow = buildGateDirectionArrow(mod.cfg.dir, this.ensureDirectionArrowMaterial())
     } else if (type === 'cubicle') {
       arrow = buildCubicleDoorDirectionArrow(this.ensureDirectionArrowMaterial())
     } else if (type === 'escalator' || type === 'walkway') {

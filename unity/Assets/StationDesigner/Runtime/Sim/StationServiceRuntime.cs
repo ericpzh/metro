@@ -4877,6 +4877,11 @@ namespace Metro.Sim {
 
         int DirectionAtGate(GateFact gate, int from, int to, int nextNode = -1) {
             if (graph == null) return 0;
+            if (gate != null && gate.Mode != 0) {
+                // One-way gate: the walk graph restricts travel to the gate's physical allowed
+                // direction, so any arriving walker is served regardless of floor zones.
+                return gate.Mode > 0 ? 1 : -1;
+            }
             if (from >= 0 && from < graph.NodeCount && nextNode >= 0 && nextNode < graph.NodeCount) {
                 int cross = StationWalkGraphBuilder.CrossingDir(graph.NodeZone[from], graph.NodeZone[nextNode]);
                 if (cross != 0) return cross;
@@ -4892,6 +4897,14 @@ namespace Metro.Sim {
                         int cross = StationWalkGraphBuilder.CrossingDir(graph.NodeZone[from], graph.NodeZone[to]);
                         if (cross != 0) return cross;
                     }
+                }
+                int refFrom = from;
+                int refTo = nextNode >= 0 && nextNode < graph.NodeCount ? nextNode : (to >= 0 && to < graph.NodeCount ? to : gate.Node);
+                if (refFrom != refTo) {
+                    int dx = (int)Math.Round(graph.NodeX[refTo] - graph.NodeX[refFrom]);
+                    int dy = (int)Math.Round(graph.NodeY[refTo] - graph.NodeY[refFrom]);
+                    int phys = StationWalkGraphBuilder.GatePhysicalDir(gate.Rotation, dx, dy);
+                    if (phys != 0) return phys;
                 }
             }
             return 0;

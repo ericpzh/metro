@@ -244,6 +244,14 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     (`calligraphyAxis`, `CalligraphyAxisArt` cross-bar glyph) in `ActionRow.tsx`;
     `parseCalligraphyPaletteId` preserves legacy `calligraphy-<style>-<h|v>` IDs and
     saved `cfg.style`/`cfg.axis`.
+  - Turnstiles (`gate`, `gate-new`) expose two `ActionRow.tsx` attribute tiles in
+    `builderAttributes.ts`: `Tab`-cycled travel direction (`gateDir`: `both` 双向 /
+    `in` 正向 / `out` 逆向, `DirectionArt`) and `Shift+Tab`-toggled lane vs fence
+    style (`gateDoor`: `lane` 门扇 / `fence` 围栏) rendered with real 12-city 132 px
+    3D PNG thumbnails (`gate`, `gate-new`, `gate-fence`, `gate-new-fence` via
+    `GATE_FENCE_THUMBNAILS` in `moduleThumbnailAssets.ts`, `moduleThumbnails.ts`,
+    and `tools/render-menu-thumbnails.mjs`). `PickTool` and `toolAdapter.ts`
+    preserve both `gateDoor` and `gateDir`.
   - Structure has eight top-level tiles. The Block tool places individual cut
     courses, and the Wall tool exposes full blocks, thin walls, thin corners,
     and wedges for storey-height columns and runs. Use the shared `CUT_MODES`

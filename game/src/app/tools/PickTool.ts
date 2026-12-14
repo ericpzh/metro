@@ -1,4 +1,5 @@
 import { exitSpan } from '../../sim/exits.ts'
+import { gateDoorOf, gateModeOf } from '../../sim/gates.ts'
 import { ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { vendingPaletteId } from '../../sim/vendingMachines.ts'
 import { counterPaletteId } from '../../sim/counters.ts'
@@ -377,7 +378,10 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
     const interval = LIFT_INTERVALS.find((s) => s.interval === Math.round(first))?.interval
     if (interval) st.setLiftInterval(interval)
   }
-  if (mod.type === 'gate') st.setGateDoor(mod.cfg.door ?? 'lane')
+  if (mod.type === 'gate') {
+    st.setGateDoor(gateDoorOf(mod))
+    st.setGateDir(gateModeOf(mod.cfg.dir))
+  }
   st.setTool('module')
   if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })
   if (shouldNotify) st.setNotice(msg('picked_value', label))

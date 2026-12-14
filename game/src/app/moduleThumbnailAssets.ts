@@ -26,6 +26,8 @@ export const STRUCTURE_THUMBNAILS = {
 
 export const RAIL_SECTION_THUMBNAILS = { platform: 'platform-section', track: 'track-section' } as const
 
+export const GATE_FENCE_THUMBNAILS = { old: 'gate-fence', new: 'gate-new-fence' } as const
+
 export function finishThumbnailId(id: FinishId): string {
   return `finish-${id.replaceAll('.', '-')}`
 }
@@ -36,7 +38,8 @@ export const FINISH_THUMBNAILS: Record<string, string> = Object.fromEntries(
 
 export function isCitySpecificThumbnailId(id: string): boolean {
   return id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-')
-    || id === 'tvm' || id === 'gate' || id === 'gate-new' || id === 'busstop-short' || id === 'busstop-long'
+    || id === 'tvm' || id === 'gate' || id === 'gate-new' || id === 'gate-fence' || id === 'gate-new-fence'
+    || id === 'busstop-short' || id === 'busstop-long'
 }
 
 export function moduleThumbnail(id: string, city: CityStyle = 'guangzhou'): string {

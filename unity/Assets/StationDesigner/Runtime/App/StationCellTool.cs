@@ -1473,6 +1473,7 @@ namespace Metro.App {
                 PillarLength = StationToolSelection.SettingInt("pillarLength", StationPillarPlanning.DefaultLength),
                 LightPosition = StationToolSelection.SettingInt("lightPosition", 0),
                 GateDoor = StationToolSelection.Setting("gateDoor"),
+                GateDir = StationToolSelection.Setting("gateDir"),
                 LiftStyle = StationToolSelection.Setting("liftStyle"),
                 BalustradeStyle = StationToolSelection.Setting("balustradeStyle"),
                 TactileColour = StationToolSelection.Setting("tactileColour"),

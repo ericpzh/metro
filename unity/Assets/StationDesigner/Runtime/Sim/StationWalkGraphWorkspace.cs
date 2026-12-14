@@ -1601,6 +1601,8 @@ namespace Metro.Sim {
                     bool toScreen = passageLanes.TryGetValue(pkB, out var toLane) && !toLane.FareMode.HasValue;
                     if ((fromScreen && !StationWalkGraphBuilder.AlongDetectorDirection(fromLane.Rotation, dx, dy)) ||
                         (toScreen && !StationWalkGraphBuilder.AlongDetectorDirection(toLane.Rotation, dx, dy))) continue;
+                    if ((fromLane.FareMode.HasValue && !StationWalkGraphBuilder.AlongGateDirection(fromLane.Rotation, fromLane.FareMode.Value, dx, dy)) ||
+                        (toLane.FareMode.HasValue && !StationWalkGraphBuilder.AlongGateDirection(toLane.Rotation, toLane.FareMode.Value, dx, dy))) continue;
                     if (!StationWalkGraphBuilder.GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
                             toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
                             nodeZone[fromNode], nodeZone[toNode], options.ZoneBarriers)) continue;
@@ -1851,6 +1853,8 @@ namespace Metro.Sim {
                 bool toScreening = passageLanes.TryGetValue(pkJ, out var toLane) && !toLane.FareMode.HasValue;
                 if ((fromScreening && !StationWalkGraphBuilder.AlongDetectorDirection(fromLane.Rotation, Cardinal[c].dx, Cardinal[c].dy)) ||
                     (toScreening && !StationWalkGraphBuilder.AlongDetectorDirection(toLane.Rotation, Cardinal[c].dx, Cardinal[c].dy))) continue;
+                if ((fromLane.FareMode.HasValue && !StationWalkGraphBuilder.AlongGateDirection(fromLane.Rotation, fromLane.FareMode.Value, Cardinal[c].dx, Cardinal[c].dy)) ||
+                    (toLane.FareMode.HasValue && !StationWalkGraphBuilder.AlongGateDirection(toLane.Rotation, toLane.FareMode.Value, Cardinal[c].dx, Cardinal[c].dy))) continue;
                 if (!StationWalkGraphBuilder.GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
                         toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(), zoneI, nodeZone[j], options.ZoneBarriers)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
@@ -2198,7 +2202,7 @@ namespace Metro.Sim {
             if (passageLanes.Count > 0) {
                 var directedNodes = new HashSet<int>();
                 foreach (var kv in passageLanes) {
-                    if (kv.Value.FareMode.HasValue && !options.ZoneBarriers) continue;
+                    if (kv.Value.FareMode.HasValue && kv.Value.FareMode.Value == 0 && !options.ZoneBarriers) continue;
                     Unpack3(kv.Key, out int gx, out int gy, out int gz);
                     if (TryGetNode(gx, gy, gz, out int gn)) directedNodes.Add(gn);
                     for (int c = 0; c < 4; c++) {

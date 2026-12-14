@@ -4,6 +4,7 @@ import { EXIT_WIDTHS, isWidthAdjustableExit } from '../../sim/exits.ts'
 import { msg } from '../../sim/i18n.ts'
 import { sizeScaleLabel } from '../../sim/scaleLabels.ts'
 import { counterLengthLabel } from '../../sim/counters.ts'
+import { gateModeLabel } from '../../sim/gates.ts'
 import { doorHeightLabel } from '../../sim/doors.ts'
 import { mirrorHeightLabel, mirrorWidthLabel } from '../../sim/mirrors.ts'
 import { escalatorWidthLabel } from '../../sim/escalators.ts'
@@ -123,6 +124,8 @@ const BUILDER_STATE_KEYS = [
   'cyclePsdEndHeight',
   'gateDoor',
   'cycleGateDoor',
+  'gateDir',
+  'cycleGateDir',
   'tactileColour',
   'cycleTactileColour',
   'sidewalkFlat',
@@ -227,7 +230,10 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push({ ...variant('style', msg(s.liftStyle), s.cycleLiftStyle), visual: 'lift-style' })
   }
   if (type === 'psd-end') attrs.push(variant('height', msg(s.psdEndHeight === 'half' ? 'half_height' : 'full_height'), s.cyclePsdEndHeight))
-  if (isGateType(type)) attrs.push(variant('style', msg(s.gateDoor === 'lane' ? 'doors' : 'fence'), s.cycleGateDoor))
+  if (isGateType(type)) {
+    attrs.push(variant('direction', gateModeLabel(s.gateDir), s.cycleGateDir))
+    attrs.push(variant('style', msg(s.gateDoor === 'lane' ? 'doors' : 'fence'), s.cycleGateDoor))
+  }
   if (type === 'tactile' || type.startsWith('tactile-')) {
     attrs.push({ ...variant('style', tactileColourLabel(s.tactileColour), s.cycleTactileColour), tone: tactileColourCss(s.tactileColour) })
   }

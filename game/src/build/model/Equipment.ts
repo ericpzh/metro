@@ -45,7 +45,8 @@ import { TRUSS_ROOF_BAY, supportedRoofWidth } from '../../sim/structures.ts';
 import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, stairTurnCells } from '../../sim/stairs.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
-import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
+import { gateModeOf } from '../../sim/gates.ts';
+import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GateMode, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
 import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
 import { cellKey } from './Cells.ts';
@@ -139,6 +140,8 @@ export interface ModuleBuildSettings {
   sidewalkFlat?: boolean
   /** 站名 only: horizontal (`h`) or vertical (`v`) layout when the palette id carries no axis suffix. */
   calligraphyAxis?: CalligraphyAxis
+  /** 闸机 only: passage direction mode (`both` default, `in` forward, `out` reverse). */
+  gateDir?: GateMode
 }
 
 /** The tactile variant a palette id builds; placement and variant-safe removal share it. */
@@ -226,7 +229,7 @@ function createModuleRaw(
       return { id, type: 'track', x, y, z, rot, w: 12, d: 3, cfg: { line: '1', power: 'third-rail', bridge: true } };
     case 'gate':
     case 'gate-new':
-      return { id, type: 'gate', x, y, z, rot, cfg: { dir: 'both', door, variant: type === 'gate-new' ? 'new' : 'old' } };
+      return { id, type: 'gate', x, y, z, rot, cfg: { dir: gateModeOf(settings.gateDir), door, variant: type === 'gate-new' ? 'new' : 'old' } };
     case 'psd-end':
       return { id, type: 'psd-end', x, y, z, rot, cfg: { psd: 'half' } };
     case 'psd-end-cover':

@@ -341,6 +341,26 @@ namespace Metro.Sim {
             return dx == fx && dy == fy;
         }
 
+        /// <summary>
+        /// Directional one-way turnstiles enforce their physical travel axis (`in` = +1: local -y -&gt; +y,
+        /// `out` = -1: local +y -&gt; -y) regardless of whether zone barriers are enabled; two-way (`both` = 0) allows any step.
+        /// </summary>
+        public static bool AlongGateDirection(int rotation, int fareMode, int dx, int dy) {
+            if (fareMode == 0) return true;
+            var (fx, fy) = DetectorForward(rotation);
+            return fareMode > 0 ? (dx == fx && dy == fy) : (dx == -fx && dy == -fy);
+        }
+
+        /// <summary>
+        /// Physical crossing sign along a turnstile's passage axis: +1 for local -y -&gt; +y,
+        /// -1 for local +y -&gt; -y, 0 if perpendicular or stationary.
+        /// </summary>
+        public static int GatePhysicalDir(int rotation, int dx, int dy) {
+            var (fx, fy) = DetectorForward(rotation);
+            int dot = dx * fx + dy * fy;
+            return dot > 0 ? 1 : dot < 0 ? -1 : 0;
+        }
+
         public static StationWalkGraphWorkspace BuildWorkspace(StationSessionDocument document, StationWalkGraphOptions options = null) =>
             StationWalkGraphWorkspace.Build(document, options);
 
@@ -576,6 +596,8 @@ namespace Metro.Sim {
                     passageLanes.TryGetValue(thereKey, out var toLane);
                     if ((graph.ScreeningDirections.ContainsKey(i) && !AlongDetectorDirection(fromLane.Rotation, step.dx, step.dy)) ||
                         (graph.ScreeningDirections.ContainsKey(j) && !AlongDetectorDirection(toLane.Rotation, step.dx, step.dy))) continue;
+                    if ((fromLane.FareMode.HasValue && !AlongGateDirection(fromLane.Rotation, fromLane.FareMode.Value, step.dx, step.dy)) ||
+                        (toLane.FareMode.HasValue && !AlongGateDirection(toLane.Rotation, toLane.FareMode.Value, step.dx, step.dy))) continue;
                     if (!GateStepAllowed(fromLane.FareMode.HasValue, fromLane.FareMode.GetValueOrDefault(),
                             toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(),
                             graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) continue;

@@ -1257,6 +1257,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       liftStyle: 'glass',
       balustradeStyle: 'glass',
       gateDoor: 'lane',
+      gateDir: 'both',
       psdEndHeight: 'half',
       hangerLength: 4,
       roadWidth: 6,

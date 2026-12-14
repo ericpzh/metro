@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MODULE_OPTIONS } from '../src/app/store/catalog.ts'
 import { REFERENCE_CITY_STYLES } from '../src/sim/cityStyles.ts'
-import { FINISH_THUMBNAILS, isCitySpecificThumbnailId, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, isCitySpecificThumbnailId, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
 import { recolorFinishPixel } from '../src/app/liveFinishThumbnails.ts'
 
 const assetDir = new URL('../public/module-thumbnails/', import.meta.url)
@@ -12,7 +12,7 @@ const read = (path) => readFileSync(new URL(path, new URL('../src/', import.meta
 
 test('the complete menu catalogue has generated 132 px PNG thumbnails', () => {
   const indexedIds = index.thumbnails.map((thumbnail) => thumbnail.id).sort()
-  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(WEDGE_THUMBNAILS), ...Object.values(STRUCTURE_THUMBNAILS), ...Object.values(RAIL_SECTION_THUMBNAILS), ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(FINISH_THUMBNAILS)].sort()
+  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(WEDGE_THUMBNAILS), ...Object.values(STRUCTURE_THUMBNAILS), ...Object.values(RAIL_SECTION_THUMBNAILS), ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(GATE_FENCE_THUMBNAILS), ...Object.values(FINISH_THUMBNAILS)].sort()
   assert.deepEqual(indexedIds, catalogueIds, 'every previewed palette option has one generated thumbnail')
   assert.equal(index.width, 132)
   assert.equal(index.height, 132)
@@ -48,7 +48,7 @@ test('roof and pillar variant tiles render real object thumbnails', () => {
 })
 
 test('city-branded exits, guideposts, maps, TVMs, turnstiles and bus stops have distinct cached Shenzhen PNGs', () => {
-  const ids = MODULE_OPTIONS.filter(o => isCitySpecificThumbnailId(o.id)).map(o => o.id)
+  const ids = [...MODULE_OPTIONS.map(o => o.id), ...Object.values(GATE_FENCE_THUMBNAILS)].filter(isCitySpecificThumbnailId)
   for (const id of ids) {
     const png = readFileSync(new URL(`shenzhen/${id}.png`, assetDir))
     const original = readFileSync(new URL(`${id}.png`, assetDir))
@@ -63,14 +63,14 @@ test('city-branded exits, guideposts, maps, TVMs, turnstiles and bus stops have 
 })
 
 test('Shanghai city models have cached 132px PNG previews',()=>{
-  for(const opt of MODULE_OPTIONS.filter(o => isCitySpecificThumbnailId(o.id))) {
+  for(const opt of [...MODULE_OPTIONS, ...Object.values(GATE_FENCE_THUMBNAILS).map(id => ({ id }))].filter(o => isCitySpecificThumbnailId(o.id))) {
     const png=readFileSync(new URL(`shanghai/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
   }
 })
 
 for(const city of ['chengdu','beijing','chongqing','wuhan','nanjing', ...REFERENCE_CITY_STYLES])test(`${city} exits, guideposts, maps, TVMs, turnstiles and bus stops have distinct cached 132px PNG previews`,()=>{
-  for(const opt of MODULE_OPTIONS.filter(o => isCitySpecificThumbnailId(o.id))) {
+  for(const opt of [...MODULE_OPTIONS, ...Object.values(GATE_FENCE_THUMBNAILS).map(id => ({ id }))].filter(o => isCitySpecificThumbnailId(o.id))) {
     const png=readFileSync(new URL(`${city}/${opt.id}.png`,assetDir))
     assert.equal(png.readUInt32BE(16),132);assert.equal(png.readUInt32BE(20),132)
     assert.ok(!png.equals(readFileSync(new URL(`${opt.id}.png`,assetDir))),opt.id)

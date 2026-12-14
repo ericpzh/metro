@@ -8,9 +8,9 @@ import { DEFAULT_MIRROR_HEIGHT, DEFAULT_MIRROR_WIDTH, nextMirrorSpan, type Mirro
 import type { StateCreator } from 'zustand'
 import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
-import { nextGateDoor } from '../../../sim/gates.ts'
+import { gateModeOf, nextGateDoor, nextGateMode } from '../../../sim/gates.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
-import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
+import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, GateMode, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS } from '../../../sim/calligraphy.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
@@ -195,6 +195,8 @@ export interface ToolSlice {
   psdEndHeight: 'half' | 'full'
   cyclePsdEndHeight: () => void
   gateDoor: GateDoor
+  /** Fare-gate travel direction: `both` (two-way default), `in` (forward), or `out` (reverse). */
+  gateDir: GateMode
   /** Tactile paving colour variant, cycled with Tab (`default` | `yellow` | `grey`). */
   tactileColour: TactileColour
   /** Sidewalk thickness mode: false = raised 10 cm curb (default), true = flush/material-like. */
@@ -300,6 +302,7 @@ export interface ToolSlice {
   cycleLiftStyle: () => void
   setLiftStyle: (style: 'glass' | 'steel') => void
   cycleGateDoor: () => void
+  cycleGateDir: () => void
   cycleTactileColour: () => void
   setTactileColour: (colour: TactileColour) => void
   forestDensity: ForestDensity
@@ -321,6 +324,8 @@ export interface ToolSlice {
   setWalkwayLength: (length: WalkwayLength) => void
   /** Point the 闸机 door at an absolute value (the 吸取 tool copies it). */
   setGateDoor: (door: GateDoor) => void
+  /** Point the 闸机 direction at an absolute value (the 吸取 tool copies it). */
+  setGateDir: (dir: GateMode) => void
 }
 
 export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, get) => ({
@@ -404,6 +409,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   psdEndHeight: 'half',
   cyclePsdEndHeight: () => set((s) => ({ psdEndHeight: s.psdEndHeight === 'half' ? 'full' : 'half' })),
   gateDoor: 'lane',
+  gateDir: 'both',
   tactileColour: DEFAULT_TACTILE_COLOUR,
   sidewalkFlat: false,
   setSidewalkFlat: (flat) => set({ sidewalkFlat: flat }),
@@ -490,6 +496,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cycleLiftStyle: () => set((s) => ({ liftStyle: s.liftStyle === 'glass' ? 'steel' : 'glass' })),
   setLiftStyle: (style) => set({ liftStyle: style === 'steel' ? 'steel' : 'glass' }),
   cycleGateDoor: () => set((s) => ({ gateDoor: nextGateDoor(s.gateDoor) })),
+  cycleGateDir: () => set((s) => ({ gateDir: nextGateMode(s.gateDir) })),
   cycleTactileColour: () => set((s) => ({ tactileColour: nextTactileColour(s.tactileColour) })),
   setTactileColour: (colour) => set({ tactileColour: tactileColourOf(colour) }),
   setZoneBrush: (z) => set({ zoneBrush: z }),
@@ -503,4 +510,5 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   setRampLength: (rampLength) => set({ rampLength }),
   setWalkwayLength: (walkwayLength) => set({ walkwayLength }),
   setGateDoor: (door) => set({ gateDoor: door === 'fence' ? 'fence' : 'lane' }),
+  setGateDir: (dir) => set({ gateDir: gateModeOf(dir) }),
 })

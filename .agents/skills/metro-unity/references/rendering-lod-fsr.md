@@ -326,10 +326,13 @@ and per-model triangle counts, see
     (`TryFlattenPreviewMesh`, `PreviewPartOrder`) flattens multi-part vertical
     ghosts (especially lifts) into one combined `UInt32` mesh in deterministic
     interior-to-exterior order to eliminate URP equal-bounds transparent sort
-    ties; `escalator`, `walkway`, `lift`, and `metal-detector` placement previews
-    (`BuildBandPreviewArrow`, `BuildLiftDoorDirectionArrowMesh` gated on
-    `arrowMaterial != null` so trim-remove highlights stay arrow-free, and
-    `BuildMetalDetectorDirectionArrowMesh`), placed hover overlays (`Hover`), and
+    ties; `escalator`, `walkway`, `lift`, `metal-detector`, and one-way lane `gate`
+    placement previews (`BuildBandPreviewArrow`, `BuildLiftDoorDirectionArrowMesh`
+    gated on `arrowMaterial != null` so trim-remove highlights stay arrow-free,
+    `BuildMetalDetectorDirectionArrowMesh`, and `BuildGateDirectionArrowMesh`
+    attached in the `OpeningModuleViews.TryBuildPreview` branch of
+    `StationPlacementPreview` only when `GateHasLane` and `dir` is `"in"`/`"out"`),
+    placed hover overlays (`Hover`), and
     selection overlays (`Select` via `VerticalModuleViews.TryBuildDirectionArrow`
     and `StationPlacementPreview.BuildDirectionArrowOverlay`) attach a bright unlit
     single-sided 3D direction arrow (`preview-direction-arrow`,
@@ -342,8 +345,10 @@ and per-model triangle counts, see
     single-storey runs, multiple along multi-storey escalators and moving
     walkways), outward landing arrows (`k + 0.22 m`
     to `k + 1.16 m`, `0.32 m` above floor, excluding attached exit shared walls) on
-    each open `lift` door face, and a `local −y → +y` arrow through `metal-detector`
-    arches; every delete path shares one translucent red surface overlay (`edit remove fill`)
+    each open `lift` door face, a `local −y → +y` arrow through `metal-detector`
+    arches, and a centered passage-lane arrow (`x = 0.15, z = 0.92`, `+y` for `in`
+    / `-y` for `out`) over one-way `gate` turnstiles; every delete path shares one
+    translucent red surface overlay (`edit remove fill`)
     + padded red wireframe (`edit cell blocker`) with no stray floor cursor
     square (`StationFenceAndDragPlacementTests`,
     `StationPreviewShapeParityTests`, `StationDeletePreviewParityTests`).

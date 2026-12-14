@@ -857,10 +857,20 @@ namespace Metro.App.Views {
                 liftRenderer.receiveShadows = false;
                 return true;
             }
-            if (type == "metal-detector" || type == "cubicle") {
-                arrowMesh = type == "cubicle"
-                    ? BuildCubicleDoorDirectionArrowMesh()
-                    : BuildMetalDetectorDirectionArrowMesh();
+            if (type == "metal-detector" || type == "cubicle" || type == "gate") {
+                if (type == "gate") {
+                    string door = record.Config.Text("door");
+                    if (string.Equals(door, "fence", StringComparison.Ordinal) ||
+                        string.Equals(door, "none", StringComparison.Ordinal)) return false;
+                    string dir = record.Config.Text("dir");
+                    if (!string.Equals(dir, "in", StringComparison.Ordinal) &&
+                        !string.Equals(dir, "out", StringComparison.Ordinal)) return false;
+                    arrowMesh = BuildGateDirectionArrowMesh(string.Equals(dir, "out", StringComparison.Ordinal) ? -1 : 1);
+                } else {
+                    arrowMesh = type == "cubicle"
+                        ? BuildCubicleDoorDirectionArrowMesh()
+                        : BuildMetalDetectorDirectionArrowMesh();
+                }
                 if (arrowMesh == null) return false;
                 arrowGo = new GameObject("preview-direction-arrow");
                 arrowGo.transform.SetParent(parent, false);
@@ -1029,6 +1039,53 @@ namespace Metro.App.Views {
             var part = new PartMesh(Vector3.zero);
             var origin = normal * arrowZ;
             part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.16f, 0.08f), arrowRot);
+
+            var baseCenter = origin + t * headBase;
+            var tip = origin + t * headTip;
+            var c0 = baseCenter + normal * headRadius;
+            var c1 = baseCenter - side * headRadius;
+            var c2 = baseCenter - normal * headRadius;
+            var c3 = baseCenter + side * headRadius;
+            Vector3[] ring = { c0, c1, c2, c3 };
+            for (int i = 0; i < 4; i++) {
+                var a = ring[i];
+                var b = ring[(i + 1) & 3];
+                var mid = (a + b) * 0.5f;
+                var outward = (mid - baseCenter).normalized * headLength + t * headRadius;
+                part.TriDoc(a, b, tip, outward);
+            }
+            part.QuadDoc(c0, c3, c2, c1, -t);
+
+            return part.BuildMesh("preview-direction-arrow");
+        }
+
+        /// <summary>
+        /// Local-space walk-through direction arrow for a directional one-way <c>gate</c>
+        /// (<c>GateModel.ts</c> <c>buildGateDirectionArrow</c>): shaft + 4-sided pyramid head
+        /// centred in the passage lane (<c>x = 0.15, z = 0.92</c>), pointing along local
+        /// <c>+y</c> for <c>forwardSign &gt; 0</c> (<c>in</c>) or <c>-y</c> for <c>out</c>.
+        /// </summary>
+        public static Mesh BuildGateDirectionArrowMesh(int forwardSign) {
+            float sign = forwardSign < 0 ? -1f : 1f;
+            var t = new Vector3(0f, sign, 0f);
+            var normal = new Vector3(0f, 0f, 1f);
+            var side = Vector3.Cross(normal, t);
+            var arrowRot = RotationFromBasis(t, side, normal);
+
+            const float laneX = 0.15f;
+            const float arrowZ = 0.92f;
+            const float headRadius = 0.19f;
+            const float headLength = 0.38f;
+            const float shaftStart = -0.45f;
+            const float shaftEnd = 0.09f;
+            const float shaftLen = shaftEnd - shaftStart;
+            const float shaftCenter = (shaftStart + shaftEnd) * 0.5f;
+            const float headBase = shaftEnd;
+            const float headTip = headBase + headLength;
+
+            var part = new PartMesh(Vector3.zero);
+            var origin = new Vector3(laneX, 0f, arrowZ);
+            part.Box(origin + t * shaftCenter, new Vector3(shaftLen, 0.15f, 0.07f), arrowRot);
 
             var baseCenter = origin + t * headBase;
             var tip = origin + t * headTip;

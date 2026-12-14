@@ -520,3 +520,43 @@ test('every calligraphy font variant exposes a Tab-toggled horizontal/vertical c
     assert.equal(useStore.getState().calligraphyAxis, 'h')
   } finally { useStore.setState(before, true) }
 })
+
+test('turnstiles expose direction and 3D-preview door toggles, update ghosts and Unity settings, and round-trip via eyedropper', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { createModule } = await import('../src/build/model.ts')
+  const { settingsFor } = await import('../src/unity-web/toolAdapter.ts')
+  const before = useStore.getState()
+  try {
+    for (const id of ['gate', 'gate-new']) {
+      useStore.setState({ moduleType: id, gateDoor: 'lane', gateDir: 'both' })
+      const keys = new Set()
+      for (const [dir, expectedLabel] of [['both', '双向'], ['in', '正向'], ['out', '逆向']]) {
+        const state = useStore.getState()
+        const attrs = moduleBuilderAttributes(id, state)
+        assert.deepEqual(attrs.map(a => a.kind), ['rotation', 'direction', 'style'], id)
+        assert.deepEqual(attrs.map(a => a.shortcut), ['R', 'Tab', 'Shift+Tab'], id)
+        assert.equal(attrs[1].label, expectedLabel, `${id}:${dir}`)
+        assert.equal(state.gateDir, dir)
+        assert.equal(settingsFor(state).gateDir, dir)
+        keys.add(placementPreviewKey(state))
+        assert.equal(activateModuleBuilderShortcut(id, state, 'Tab'), true)
+      }
+      assert.equal(useStore.getState().gateDir, 'both', 'cycles back to default two-way')
+      assert.equal(keys.size, 3, 'every direction state produces a distinct preview key')
+      assert.equal(activateModuleBuilderShortcut(id, useStore.getState(), 'Shift+Tab'), true)
+      assert.equal(useStore.getState().gateDoor, 'fence')
+    }
+    const actionRow = fs.readFileSync(new URL('../src/app/rail/actions/ActionRow.tsx', import.meta.url), 'utf8')
+    assert.match(actionRow, /gateThumb = isGateType\(moduleType\) && attribute\.kind === 'style'/, 'turnstile door tile uses 3D thumbnail')
+    assert.doesNotMatch(actionRow, /'turnstile'/, 'turnstile door tile no longer uses line icon')
+
+    const mod = createModule('gate-new', 1, 2, 0, 'picked-gate', 2, undefined, 'up', 'lane', [], undefined, { gateDir: 'out' })
+    adoptPickedModule(mod)
+    assert.equal(useStore.getState().moduleType, 'gate-new')
+    assert.equal(useStore.getState().gateDir, 'out')
+    assert.equal(useStore.getState().gateDoor, 'lane')
+    useStore.getState().cancelPick()
+    assert.equal(useStore.getState().gateDir, 'both')
+  } finally { useStore.setState(before, true) }
+})

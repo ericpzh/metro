@@ -155,10 +155,17 @@ encoding (`World.trainRenderState`) and renderer decoding.
   0.6 s`) `→ close → idle`. `liftRenderState` emits 7 floats per car:
   `[x, y, fromZ, toZ, carZ, doorOpen, sideMask]`.
 - **Fare gates and fences (`sim/gates.ts`, `sim/fences.ts`)** — A gate is either `cfg.door =
-  'lane'` (working turnstile, `GATE_RATE = 25/60 pax/s`, modes `in` / `out` / `both`) or
-  `'fence'` (solid barrier, no node or server). `gateDoorOf` reads `'right' | 'left'` as
-  `'lane'` and `'none'` as `'fence'`. Two-way gates commit their single lane to the first
-  direction served until that side drains (`nextGateIndex`). `fenceArms` joins adjacent fences,
+  'lane'` (working turnstile, `GATE_RATE = 25/60 pax/s`, modes `GATE_MODES = ['both', 'in', 'out']`
+  via `gateModeOf` / `nextGateMode`, defaulting to `'both'`) or `'fence'` (solid barrier, no node or
+  server). `gateDoorOf` reads `'right' | 'left'` as `'lane'` and `'none'` as `'fence'`. One-way
+  lane gates (`dir: 'in' | 'out'`) enforce their physical travel direction (`gateDirection`:
+  `rotateLocal(rot, 0, +1)` for `'in'`, `rotateLocal(rot, 0, -1)` for `'out'`, matching the green
+  LED approach face) directly on cardinal walk-graph edges in `buildGraph` (`sim/station.ts`)
+  regardless of `zoneBarriers`, mix `srv.gateRot` into sparse sector signatures (`sim/sparseGraph.ts`),
+  and derive admission direction directly from `srv.gateMode` (`1` / `-1`) in `World.ts` and
+  `gateTraffic.ts` so rotated or unzoned one-way lanes never deadlock. Two-way gates commit their
+  single lane to the first direction served until that side drains (`nextGateIndex`), falling back
+  to physical `gateTravelDir` when `zoneCross === 0`. `fenceArms` joins adjacent fences,
   gate machine sides (`gateSolidFaces`), and ramp/walkway landings (`railLandingAt`, skipping
   stair blocks).
 - **Exits (`sim/exits.ts`, `sim/exitLanding.ts`)** — Three styles: head-house

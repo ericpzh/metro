@@ -62,7 +62,7 @@ import { crowdedWalkEnd, spreadWalkRoute } from '../crowdRouting.ts'
 import { clearWalkSegment, walkingLaneNode, platformWaitingNodes } from '../walkingSpace.ts'
 import type { RoutingMode } from '../sparsePolicy.ts'
 import { SparseRouter, type CoarseItinerary, type SparseRouterOptions, type SparseRoutingStats, type SparseWalkerState } from '../sparseRouter.ts'
-import { gateLaneAllows } from '../gates.ts'
+import { gateLaneAllows, gateTravelDir } from '../gates.ts'
 import { GateTraffic } from '../gateTraffic.ts'
 import { roadMoveClear, roadContainsPoint, type Road } from '../roads.ts'
 import { passengerIsChild } from '../walking.ts'
@@ -3370,10 +3370,24 @@ export class World {
       // the zone it is heading into, read off the path around the gate node.
       const prev = a.pathIdx > 0 ? a.path[a.pathIdx - 1] : -1
       const next = a.pathIdx + 1 < a.path.length ? a.path[a.pathIdx + 1] : -1
-      a.gateDir = crossingDir(
-        ZONES[prev >= 0 ? g.nodeZone[prev] : g.nodeZone[cur]],
-        ZONES[next >= 0 ? g.nodeZone[next] : g.nodeZone[cur]],
-      )
+      const srv = g.servers[gate]
+      if (srv.gateMode && srv.gateMode !== 'both') {
+        // One-way gate: the walk graph restricts travel to the gate's physical
+        // allowed direction, so any arriving walker is served regardless of floor zones.
+        a.gateDir = srv.gateMode === 'in' ? 1 : -1
+      } else {
+        const zoneCross = crossingDir(
+          ZONES[prev >= 0 ? g.nodeZone[prev] : g.nodeZone[cur]],
+          ZONES[next >= 0 ? g.nodeZone[next] : g.nodeZone[cur]],
+        )
+        if (zoneCross !== 0) {
+          a.gateDir = zoneCross
+        } else {
+          const fromN = prev >= 0 ? prev : cur
+          const toN = next >= 0 ? next : cur
+          a.gateDir = gateTravelDir(srv.gateRot, Math.round(g.nodeX[toN] - g.nodeX[fromN]), Math.round(g.nodeY[toN] - g.nodeY[fromN]))
+        }
+      }
       // Wait outside the gate, on whichever side of the node the passenger is
       // actually standing when it reaches the queue.
       a.gateWaitNode = this.waitSideNode(a, cur)

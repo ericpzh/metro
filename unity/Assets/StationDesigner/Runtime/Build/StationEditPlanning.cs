@@ -277,6 +277,8 @@ namespace Metro.Build {
         public string SignBackBg = "";
         /// <summary>Fare gate door mode (`lane` | `fence`, `gateDoor`).</summary>
         public string GateDoor = "";
+        /// <summary>Fare gate travel direction (`both` | `in` | `out`, `gateDir`).</summary>
+        public string GateDir = "";
         /// <summary>Lift cabin wall style (`steel` | `glass`, `liftStyle`).</summary>
         public string LiftStyle = "";
         public string BalustradeStyle = "";
@@ -957,7 +959,9 @@ namespace Metro.Build {
                         candidate.Set(request.LightPosition.Value, "position");
                     break;
                 case "gate": {
-                    candidate.Set("dir", "both");
+                    string gateDir = string.Equals(request.GateDir, "in", StringComparison.Ordinal) ? "in"
+                        : string.Equals(request.GateDir, "out", StringComparison.Ordinal) ? "out" : "both";
+                    candidate.Set("dir", gateDir);
                     string gateDoor = string.Equals(request.GateDoor, "fence", StringComparison.Ordinal) ? "fence" : "lane";
                     candidate.Set("door", gateDoor);
                     candidate.Set("variant", family.Variant);

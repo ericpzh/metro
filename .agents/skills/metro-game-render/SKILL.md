@@ -166,7 +166,11 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   adjacent sinks butt seamlessly into one unbroken counter; `CubicleModel.ts` attaches an outward
   `local -y` door-direction `preview-direction-arrow` (`buildCubicleDoorDirectionArrow`, reused by
   `ModuleSystem.createDirectionArrowOverlay` for hover/selection) to both stall and standalone
-  toilet previews; `MirrorModel.ts` builds `1×1..4×4 m`
+  toilet previews; `GateModel.ts` attaches a bright green (`#48e08a`, `#ff4b42` when blocked)
+  passage-lane `preview-direction-arrow` (`buildGateDirectionArrow`, centered at local `x = 0.15,
+  z = 0.92`, pointing `+y` for `dir: 'in'` and `-y` for `dir: 'out'`, reused by
+  `ModuleSystem.createDirectionArrowOverlay` for hover/selection) on one-way lane turnstiles only
+  (omitted for `both` and `fence`); `MirrorModel.ts` builds `1×1..4×4 m`
   wall-hanging mirrors (`sim/mirrors.ts`, flush `-y` wall mount, slim 12 mm brushed-metal bezel,
   WeakMap-cached silvered sheen map, `surfaceModelDetail` Low);
   `DisplayFrameHardware.ts` provides shared material-bucketed industrial frame, pole-mount,

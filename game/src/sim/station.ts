@@ -39,7 +39,7 @@ import { hangerPostCells } from './hangers.ts'
 import { floorSpeed } from './finishes.ts'
 import { escalatorRun, escalatorBalustradeWidth, escalatorWidthOf } from './escalators.ts'
 import { walkwayCoveredCells } from './walkways.ts'
-import { gateAllows, gateHasLane } from './gates.ts'
+import { gateAllows, gateDirection, gateHasLane, gateModeOf } from './gates.ts'
 import { withGround } from './ground.ts'
 import { rampOpeningsInWindow } from './openings.ts'
 import { exitDoorCell, exitFloorBounds, exitFootprintCells, exitWallPlanes, isExitHeadHouse, EXIT_H, type ExitWall } from './exits.ts'
@@ -88,6 +88,7 @@ export interface ServerDef {
   waitCount: number
   /** Gate policy and the direction a two-way lane is currently committed to. */
   gateMode?: GateMode
+  gateRot?: number
   gateReader?: { x: number; y: number }
   lane?: GateDir
   /** A lift's single moving car; absent for every other server. */
@@ -626,6 +627,17 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     if (node !== undefined) screeningDirections.set(node, metalDetectorDirection(module.rot))
   }
 
+  // Directional one-way turnstiles enforce their physical travel direction (`in`: local -y -> +y,
+  // `out`: local +y -> -y) regardless of whether zone barriers are enabled.
+  const gateDirections = new Map<number, readonly [number, number]>()
+  for (const module of data.modules) {
+    if (module.type !== 'gate' || !gateHasLane(module)) continue
+    const dir = gateDirection(module.rot, module.cfg.dir)
+    if (!dir) continue
+    const node = nodeIndex.get(cellKey(module.x, module.y, module.z))
+    if (node !== undefined) gateDirections.set(node, dir)
+  }
+
   const doorThresholds = new Map<number, Map<number, string>>()
   const staffDoorLinks = new Map<number, Array<{ to: number; key: string }>>()
   const staffDoorWalls = new Map<number, RampWall[]>()
@@ -673,6 +685,9 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       const fromScreen = screeningDirections.get(i), toScreen = screeningDirections.get(j)
       if ((fromScreen && (fromScreen[0] !== dx || fromScreen[1] !== dy)) ||
         (toScreen && (toScreen[0] !== dx || toScreen[1] !== dy))) continue
+      const fromGate = gateDirections.get(i), toGate = gateDirections.get(j)
+      if ((fromGate && (fromGate[0] !== dx || fromGate[1] !== dy)) ||
+        (toGate && (toGate[0] !== dx || toGate[1] !== dy))) continue
       const here=cellKey(x,y,z),there=cellKey(nx,ny,z)
       if ((fixtureAccess.has(here)&&fixtureAccess.get(here)!==there)||(fixtureAccess.has(there)&&fixtureAccess.get(there)!==here)) continue
       // §4.5: a zone boundary is a movement barrier — when the station enforces
@@ -761,14 +776,15 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
         if (n !== undefined) {
           const id = addServer({
             kind: 'gate',
-            label: m.cfg.dir === 'both' ? msg('fare_gate') : m.cfg.dir === 'in' ? msg('entry_gate') : msg('exit_gate'),
+            label: gateModeOf(m.cfg.dir) === 'both' ? msg('fare_gate') : m.cfg.dir === 'in' ? msg('entry_gate') : msg('exit_gate'),
             rate: GATE_RATE,
             node: n,
             exitNode: -1,
             ride: 0,
             batch: 1,
             cycle: 0,
-            gateMode: m.cfg.dir,
+            gateMode: gateModeOf(m.cfg.dir),
+            gateRot: m.rot ?? 0,
             gateReader: (()=>{const [x,y]=rotateLocal(m.rot,-.3,0);return {x,y}})(),
           })
           serverForNode.set(n, id)

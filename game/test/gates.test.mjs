@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { buildGraph, metalDetectorDirection } from '../src/sim/station.ts'
-import { gateAllows, nextGateIndex } from '../src/sim/gates.ts'
+import { GATE_MODES, gateAllows, gateDirection, gateModeOf, nextGateIndex, nextGateMode } from '../src/sim/gates.ts'
 import { isSimInertDecorModule } from '../src/sim/decorInert.ts'
 import { AgentState } from '../src/sim/types.ts'
 
@@ -20,7 +20,7 @@ function flatStation(dir) {
   const modules = [
     { id: 'exit', type: 'exit', x: 0, y: 0, z: 0, cfg: { name: 'A口', inRate: 6000, open: true, headHouse: false } },
     { id: 'edge', type: 'platform-edge', x: 10, y: 0, z: 0, w: 3, cfg: { name: '1站台', line: '2', dir: 'up', side: 'left' } },
-    { id: 'g1', type: 'gate', x: 5, y: 0, z: 0, cfg: { dir } },
+    { id: 'g1', type: 'gate', x: 5, y: 0, z: 0, rot: 3, cfg: { dir } },
   ]
   const lines = [
     {
@@ -331,4 +331,62 @@ test('a two-way gate holds its lane until the committed side is clear', () => {
   for (let i = 0; i < 8 && server.queue.includes(aEntry.id); i++) w.tickOnce()
   assert.ok(!server.queue.includes(aEntry.id), 'the entering agent never got the flipped lane')
   assert.equal(pool.get(aEntry.id)?.gateDir, 1)
+})
+
+test('directional turnstiles enforce one-way physical travel even with zoneBarriers off across all rotations', () => {
+  assert.deepEqual([...GATE_MODES], ['both', 'in', 'out'])
+  assert.equal(nextGateMode('both'), 'in')
+  assert.equal(nextGateMode('in'), 'out')
+  assert.equal(nextGateMode('out'), 'both')
+  assert.equal(gateModeOf(undefined), 'both')
+  assert.equal(gateDirection(0, 'both'), null)
+
+  const z = -5
+  const cells = [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => ({ x, y, z, fill: 'solid', zone: 'none' })))
+  for (let rot = 0; rot < 4; rot++) {
+    for (const dir of ['in', 'out']) {
+      const gate = { id: 'g', type: 'gate', x: 0, y: 0, z, rot, cfg: { dir, door: 'lane' } }
+      const graph = buildGraph({ name: 'DirGate', seed: 1, cells, modules: [gate], lines: [] }, false)
+      const [fx, fy] = gateDirection(rot, dir)
+      const centre = `0,0,${z}`
+      for (const { x, y } of cells.filter(c => c.x || c.y)) {
+        const key = `${x},${y},${z}`
+        assert.equal(hasEdge(graph, key, centre), x === -fx && y === -fy, `rot=${rot} dir=${dir} entry from ${x},${y}`)
+        assert.equal(hasEdge(graph, centre, key), x === fx && y === fy, `rot=${rot} dir=${dir} exit to ${x},${y}`)
+      }
+    }
+  }
+})
+
+test('wayfinding routes around a backwards one-way turnstile and uses a forward one on unzoned floor', () => {
+  const z = -5
+  const cells = []
+  for (let x = 0; x < 5; x++) for (let y = 0; y < 7; y++) {
+    cells.push({ x, y, z, fill: 'solid', zone: 'none' })
+  }
+  // Row at y = 3: fences at x = 0, 2, 4; reverse gate (out -> -y) at x = 1; forward gate (in -> +y) at x = 3.
+  const modules = [
+    ...[0, 2, 4].map(x => ({ id: 'f-' + x, type: 'fence', x, y: 3, z, rot: 0, cfg: {} })),
+    { id: 'g-rev', type: 'gate', x: 1, y: 3, z, rot: 0, cfg: { dir: 'out', door: 'lane' } },
+    { id: 'g-fwd', type: 'gate', x: 3, y: 3, z, rot: 0, cfg: { dir: 'in', door: 'lane' } },
+    { id: 'goal-n', type: 'exit', x: 1, y: 6, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'N' } },
+    { id: 'goal-s', type: 'exit', x: 3, y: 0, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'S' } },
+  ]
+  for (const routingMode of ['sparse', 'legacy']) {
+    const world = new World({ name: 'OneWayRow', seed: 11, cells, modules, lines: [] }, 11, { zoneBarriers: false, routingMode })
+    // Going north from (1, 0) must detour to g-fwd at x=3, never cross g-rev at x=1 backwards.
+    const north = world.pool.spawn({ origin: 'exit:s', stops: [], dest: 'exit:goal-n' }, 1.5, 0.5, z + 1, 0)
+    world.startLeg(north)
+    // Going south from (3, 6) must detour to g-rev at x=1, never cross g-fwd at x=3 backwards.
+    const south = world.pool.spawn({ origin: 'exit:n', stops: [], dest: 'exit:goal-s' }, 3.5, 6.5, z + 1, 0)
+    world.startLeg(south)
+    for (let t = 0; t < 160 && (!north.dead || !south.dead); t++) {
+      world.tickOnce()
+      if (!north.dead) assert.equal(Math.floor(north.x) === 1 && Math.floor(north.y) === 3, false, `${routingMode}: north walker entered out-only gate`)
+      if (!south.dead) assert.equal(Math.floor(south.x) === 3 && Math.floor(south.y) === 3, false, `${routingMode}: south walker entered in-only gate`)
+    }
+    assert.equal(north.dead, true, `${routingMode}: north walker must finish via forward gate`)
+    assert.equal(south.dead, true, `${routingMode}: south walker must finish via reverse gate`)
+    assert.equal(world.metrics.stuck, 0, `${routingMode}: no passenger should be stuck`)
+  }
 })

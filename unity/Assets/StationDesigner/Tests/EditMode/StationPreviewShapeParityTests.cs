@@ -1379,5 +1379,85 @@ namespace Metro.EditModeTests {
                 .Count(f => f != null && f.gameObject.name == "preview-direction-arrow"),
                 "Clearing selection and hover must remove cubicle arrow");
         }
+
+        [Test]
+        public void DirectionalGatePreviewHoverAndSelectionShowGreenArrowOnlyForOneWayLanes() {
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            int ArrowCount() => preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow");
+
+            // Default two-way lane and fence gate omit the single-direction arrow.
+            var twoWay = new StationEditDraft { Id = "g-both", Type = "gate", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            twoWay.Set("dir", "both");
+            twoWay.Set("door", "lane");
+            preview.Show(new StationPlacementPlan { Candidate = twoWay, Reason = "" });
+            Assert.AreEqual(0, ArrowCount(), "Two-way gate preview must not show a one-way arrow");
+
+            var fenceGate = new StationEditDraft { Id = "g-fence", Type = "gate", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            fenceGate.Set("dir", "in");
+            fenceGate.Set("door", "fence");
+            preview.Show(new StationPlacementPlan { Candidate = fenceGate, Reason = "" });
+            Assert.AreEqual(0, ArrowCount(), "Fence gate preview must not show a one-way arrow");
+
+            var forwardDocDirs = new[] {
+                new Vector3(0f, 1f, 0f),
+                new Vector3(-1f, 0f, 0f),
+                new Vector3(0f, -1f, 0f),
+                new Vector3(1f, 0f, 0f),
+            };
+            foreach (string dir in new[] { "in", "out" }) {
+                float sign = dir == "out" ? -1f : 1f;
+                for (int rot = 0; rot < 4; rot++) {
+                    var draft = new StationEditDraft { Id = "g-" + dir + "-" + rot, Type = "gate", X = 4, Y = 4, Z = 0, Rotation = rot };
+                    draft.Set("dir", dir);
+                    draft.Set("door", "lane");
+                    preview.Show(new StationPlacementPlan { Candidate = draft, Reason = "" });
+                    Assert.AreEqual(1, ArrowCount(), $"Expected one arrow for dir={dir} rot={rot}");
+                    var filter = preview.GetComponentsInChildren<MeshFilter>(false)
+                        .First(f => f != null && f.gameObject.name == "preview-direction-arrow");
+                    var renderer = filter.GetComponent<MeshRenderer>();
+                    Assert.AreEqual("edit escalator arrow", renderer.sharedMaterial.name);
+                    var mtx = filter.transform.localToWorldMatrix;
+                    var worldVerts = filter.sharedMesh.vertices.Select(v => mtx.MultiplyPoint3x4(v)).ToArray();
+                    var expectedDir = StationCoordinates.Point(forwardDocDirs[rot] * sign).normalized;
+                    var centerWorld = StationCoordinates.Point(new Vector3(4.5f, 4.5f, 1f));
+                    float maxProj = worldVerts.Max(v => Vector3.Dot(v - centerWorld, expectedDir));
+                    float minProj = worldVerts.Min(v => Vector3.Dot(v - centerWorld, expectedDir));
+                    var tipVerts = worldVerts.Where(v => Vector3.Dot(v - centerWorld, expectedDir) >= maxProj - 0.01f).ToArray();
+                    var tipCenter = tipVerts.Aggregate(Vector3.zero, (a, b) => a + b) / tipVerts.Length;
+                    Assert.Less(tipVerts.Max(v => Vector3.Distance(v, tipCenter)), 0.01f, $"Apex must point along dir={dir} rot={rot}");
+                    Assert.Greater(maxProj - minProj, 0.85f, $"Full arrow span for dir={dir} rot={rot}");
+                }
+            }
+
+            // Placed directional gate hover & selection overlays.
+            var placedModules = new JArray {
+                new JObject {
+                    ["id"] = "placed-gate-in", ["type"] = "gate", ["x"] = 4, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["dir"] = "in", ["door"] = "lane" },
+                },
+                new JObject {
+                    ["id"] = "placed-gate-both", ["type"] = "gate", ["x"] = 6, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                    ["cfg"] = new JObject { ["dir"] = "both", ["door"] = "lane" },
+                },
+            };
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0, modules: placedModules), activeLevel: 0);
+            preview = StationEditHost.Ensure().Preview;
+            Assert.IsTrue(host.Index.TryGetModule("placed-gate-in", out var placedIn));
+            Assert.IsTrue(host.Index.TryGetModule("placed-gate-both", out var placedBoth));
+
+            preview.Hover(placedBoth);
+            Assert.AreEqual(0, ArrowCount(), "Hovering a two-way gate must not draw a one-way arrow");
+            preview.Hover(placedIn);
+            Assert.AreEqual(1, ArrowCount(), "Hovering a one-way gate must draw its direction arrow");
+            preview.ClearHover();
+            Assert.AreEqual(0, ArrowCount());
+            preview.Select(placedIn);
+            Assert.AreEqual(1, ArrowCount(), "Selecting a one-way gate must draw its direction arrow");
+            preview.ClearSelection();
+            Assert.AreEqual(0, ArrowCount());
+        }
     }
 }

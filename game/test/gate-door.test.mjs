@@ -385,3 +385,27 @@ test('fare gates carry recessed hatches, weld seams, hardware, IR sensors, decal
     }
   }
 })
+
+test('directional turnstile previews show a green arrow only for one-way lanes', () => {
+  const previewCtx = { ...ctxFor([]), preview: true }
+  const placedCtx = { ...ctxFor([]), preview: false }
+  const bothPreview = buildModule({ id: 'g-both', type: 'gate', x: 0, y: 0, z: 0, rot: 0, cfg: { dir: 'both', door: 'lane' } }, previewCtx)
+  assert.equal(bothPreview.getObjectByName('preview-direction-arrow'), undefined, 'two-way preview needs no direction arrow')
+
+  const fencePreview = buildModule({ id: 'g-fence', type: 'gate', x: 0, y: 0, z: 0, rot: 0, cfg: { dir: 'in', door: 'fence' } }, previewCtx)
+  assert.equal(fencePreview.getObjectByName('preview-direction-arrow'), undefined, 'doorless fence gate never shows a direction arrow')
+
+  const inPlaced = buildModule({ id: 'g-in-placed', type: 'gate', x: 0, y: 0, z: 0, rot: 0, cfg: { dir: 'in', door: 'lane' } }, placedCtx)
+  assert.equal(inPlaced.getObjectByName('preview-direction-arrow'), undefined, 'placed one-way gate omits preview arrow')
+
+  for (const [dir, expectedSign] of [['in', 1], ['out', -1]]) {
+    const g = buildModule({ id: `g-${dir}`, type: 'gate', x: 0, y: 0, z: 0, rot: 0, cfg: { dir, door: 'lane' } }, previewCtx)
+    const arrow = g.getObjectByName('preview-direction-arrow')
+    assert.ok(arrow, `one-way ${dir} preview must include a direction arrow`)
+    const cone = arrow.children.find(c => c.geometry?.type === 'ConeGeometry')
+    assert.ok(cone, `one-way ${dir} arrow must have a cone head`)
+    assert.ok(Math.sign(cone.position.y) === expectedSign, `one-way ${dir} arrow must point along ${expectedSign > 0 ? '+y' : '-y'}`)
+    assert.equal(cone.userData.previewTint, 0x48e08a, 'preview arrow uses bright green tint')
+    assert.equal(cone.userData.previewBlockedTint, 0xff4b42, 'blocked preview arrow switches to red')
+  }
+})

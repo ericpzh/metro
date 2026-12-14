@@ -2237,6 +2237,7 @@ namespace Metro.App {
             if (carried == null) {
                 request.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0));
                 request.GateDoor = StationToolSelection.Setting("gateDoor");
+                request.GateDir = StationToolSelection.Setting("gateDir");
                 request.LiftStyle = StationToolSelection.Setting("liftStyle");
                 request.BalustradeStyle = StationToolSelection.Setting("balustradeStyle");
                 request.TactileColour = StationToolSelection.Setting("tactileColour");
@@ -2425,6 +2426,12 @@ namespace Metro.App {
                     if (string.Equals(gateDoor, "fence", StringComparison.Ordinal) ||
                         string.Equals(gateDoor, "lane", StringComparison.Ordinal)) {
                         candidate.Set("door", gateDoor);
+                    }
+                    var gateDir = StationToolSelection.Setting("gateDir");
+                    if (string.Equals(gateDir, "both", StringComparison.Ordinal) ||
+                        string.Equals(gateDir, "in", StringComparison.Ordinal) ||
+                        string.Equals(gateDir, "out", StringComparison.Ordinal)) {
+                        candidate.Set("dir", gateDir);
                     }
                     break;
                 }

@@ -697,6 +697,23 @@ function addCabinetFabricationDetails(
   g.add(nameplate)
 }
 
+/** Bright 3D walk-through arrow in a one-way turnstile's lane (`in`: `-y → +y`, `out`: `+y → -y`). */
+export function buildGateDirectionArrow(dir: 'in' | 'out', mat: THREE.Material): THREE.Group {
+  const arrow = new THREE.Group()
+  arrow.name = 'preview-direction-arrow'
+  const sign = dir === 'out' ? -1 : 1
+  const laneX = 0.15
+  const arrowZ = 0.92
+  const shaft = slab(arrow, mat, laneX, -0.18 * sign, arrowZ, 0.15, 0.54, 0.07)
+  shaft.name = 'preview-direction-arrow'
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.38, 4), mat)
+  head.name = 'preview-direction-arrow'
+  head.position.set(laneX, 0.28 * sign, arrowZ)
+  if (sign < 0) head.rotation.z = Math.PI
+  arrow.add(head)
+  return arrow
+}
+
 /* ------------------------------------------------------------------ gate */
 
 // §5.2: the cabinet hugs the cell's −x edge (1.50 m long × 0.30 m wide); the two
@@ -1095,6 +1112,18 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
       false,
     )
     fencePost(g, mats, inner, 0)
+  }
+
+  if (ctx.preview && lane && (mod.cfg.dir === 'in' || mod.cfg.dir === 'out')) {
+    const arrow = buildGateDirectionArrow(mod.cfg.dir, mats.ledGreen)
+    arrow.traverse((part) => {
+      if ((part as THREE.Mesh).isMesh) {
+        part.userData.previewOpacity = 0.90
+        part.userData.previewTint = 0x48e08a
+        part.userData.previewBlockedTint = 0xff4b42
+      }
+    })
+    g.add(arrow)
   }
 
   g.userData.gateCityStyle = city

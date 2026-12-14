@@ -29,6 +29,7 @@ import {
   actionRowOpen,
   moduleBuilderAttributes,
   isDoorType,
+  isGateType,
   isSignType,
   supportsLinePlacement,
   useStore,
@@ -55,7 +56,8 @@ function actionTileState(state:AppState){
   return {...builderAttributeState(state),tool:state.tool,moduleType:state.moduleType,
     railLineId:state.railLineId,guideExitId:state.guideExitId,wallSnapCycle:state.wallSnapCycle,
     halfWall:state.halfWall,halfCorner:state.halfCorner,triangles:state.triangles,triKind:state.triKind,
-    calligraphyEnglish:state.calligraphyEnglish, station:{nameEn:state.station.nameEn,lines:state.station.lines,modules:state.station.modules.filter(m=>m.type==='exit')}}
+    calligraphyEnglish:state.calligraphyEnglish,cityStyle:state.station.cityStyle,
+    station:{nameEn:state.station.nameEn,lines:state.station.lines,modules:state.station.modules.filter(m=>m.type==='exit')}}
 }
 type ActionTileState=ReturnType<typeof actionTileState>
 
@@ -170,6 +172,9 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
     return <PositionTile position={position} shortcut={attribute.shortcut} onClick={attribute.activate} />
   }
   const dimension = dimensionSelection(attribute.kind, moduleType, state)
+  const gateThumb = isGateType(moduleType) && attribute.kind === 'style'
+    ? moduleThumbnail(state.gateDoor === 'fence' ? `${moduleType}-fence` : moduleType, state.cityStyle)
+    : undefined
   const art = attribute.kind === 'span' ? <StoreyArt span={state.escalatorSpan} />
     : attribute.kind === 'size' ? <LiftSizeArt size={state.liftSize} />
     : attribute.visual === 'slab-thickness' ? <SlabThicknessArt flat={state.sidewalkFlat} />
@@ -177,11 +182,11 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
     : attribute.visual === 'lift-style' ? <LiftStyleArt style={state.liftStyle} />
     : attribute.visual === 'calligraphy-axis' ? <CalligraphyAxisArt axis={state.calligraphyAxis} />
     : dimension ? <DimensionArt vertical={attribute.kind === 'height' || (attribute.kind === 'length' && (moduleType.startsWith('pillar') || moduleType === 'lift' || isDoorType(moduleType)))} {...dimension} align={dimensionMarkAlign(attribute.kind)} />
-    : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : state.escalatorDir} />
+    : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : isGateType(moduleType) ? (state.gateDir === 'both' ? 'two-way' : state.gateDir === 'in' ? 'up' : 'down') : state.escalatorDir} />
     : attribute.visual === 'roof-snap' ? (state.roofPlateSnap === 'lower' ? <LuArrowDownToLine /> : <LuArrowUpToLine />)
     : undefined
-  const icon = attribute.tone || art ? undefined : attribute.kind === 'style' ? (moduleType === 'gate' || moduleType === 'gate-new' ? 'turnstile' : 'block') : undefined
-  return <Block label={translate(attribute.label)} art={art} icon={icon} tone={attribute.tone} shortcut={attribute.shortcut} onClick={attribute.activate} />
+  const icon = gateThumb || attribute.tone || art ? undefined : attribute.kind === 'style' ? 'block' : undefined
+  return <Block label={translate(attribute.label)} thumb={gateThumb} art={art} icon={icon} tone={attribute.tone} shortcut={attribute.shortcut} onClick={attribute.activate} />
 }
 
 /** Cross-bar orientation glyph: active axis bar solid-filled on top, inactive axis bar outlined. */
